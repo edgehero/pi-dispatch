@@ -7,7 +7,7 @@ import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
 import { recordAnswered } from "../needs-you.mjs";
 import { returnedHtml, todoDayText, todoReportedHtml, todoStandsText } from "../todo-part.mjs";
 import { FORGE_JOB_RETENTION_DAYS } from "@edgehero/pi-dispatch/retention";
-import { outcomeBanner, outcomeNote } from "../../loaded-words.mjs";
+import { endedBeforeContainer, outcomeBanner, outcomeNote } from "../../loaded-words.mjs";
 import { stateLine } from "./loaded-parts.mjs";
 /**
  * The run page's panels (the outcome banner, progress, inbox, chat and the record's panels), split out of
@@ -654,7 +654,8 @@ export function runWorkspaceState(view) {
   if (!r) return { kind: "unknown", id, title: "Workspace unknown.", text: "This run's record is unavailable; no workspace or shell is inferred." };
   // Issue #1240: a council reads and votes. It changes no file, so nothing of it is there to open or to try.
   if (r.purpose === "council") return { kind: "nothing", id, title: "Nothing to open.", text: "A council reads a request and votes on it. It changes no file." };
-  if (refusedBeforeStart(r) || r.reason === "container-never-started") return { kind: "nothing", id, title: "Nothing to open.", text: r.reason === "container-never-started" ? "Its container never started." : "The run was refused before it started." };
+  // Issue #1360: a refusal that kept its count slot (`over-budget`) had no container either.
+  if (refusedBeforeStart(r) || endedBeforeContainer(r) || r.reason === "container-never-started") return { kind: "nothing", id, title: "Nothing to open.", text: r.reason === "container-never-started" ? "Its container never started." : "The run was refused before it started." };
   if (ownTaskOf(r) !== null) return { kind: "nothing", id, title: "It worked on a copy of the folder.", text: "The copy went with it. What it changed waits on its task, to read and to apply." };
   const published = data.workspace ?? {};
   const check = data.sandboxCheck;
@@ -901,8 +902,11 @@ export function runHost(view) {
   return titled("The host", html`${facts([["Host", r.host], [VENUE_LABEL, r.backend ?? UNATTRIBUTED_BACKEND], ["Heartbeat", Number.isFinite(age) ? `${ageText(age)} ago` : hostGap ?? "not published"], ["Newest failing doctor check", fail ? fail.label : doctorGap ?? "none in its newest result"], ["Queue waiting", queue ? count(queue.counts?.waiting) : queueGap], ["Queue running", queue ? count(queue.counts?.active) : queueGap]])}<a href="/fleet">Open Fleet for this host's queues and doctor checks</a>`);
 }
 
+/** What a viewer's page of an ended run leaves out, every part of it, and what of money and files it does not (issue #1360). */
+const ENDED_VIEWER_TEXT = "Operators only, for this attempt: its cost and tokens, its dollar and time limits, its memory, its transcript and failed tool calls, phase names and pi's notes, its chat, the secrets it could read, its sandbox and workspace, its session and plan, its parent and child runs, its raw log, the task's title and every action. What the whole task cost and the files the run kept are shown to you too, where there are any.";
+
 export function runViewer(view) {
-  return view.role !== "operator" ? ui.banner({ status: "idle", sm: true, icon: "shield", title: "Signed in as a viewer", body: "Transcripts, chat, phase names, the run's note, failure reasons and every action are shown to operators only. The files a run kept are shown to you too." }) : html``;
+  return view.role !== "operator" ? ui.banner({ status: "idle", sm: true, icon: "shield", title: "Signed in as a viewer", body: runEnded(view) ? ENDED_VIEWER_TEXT : "Transcripts, chat, phase names, the run's note, failure reasons and every action are shown to operators only. The files a run kept are shown to you too." }) : html``;
 }
 
 // ---- merge gate (issue #834) -----------------------------------------------------------------------------------------

@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { ROUTES } from "../src/console/server.mjs";
 import { RUN_LOG_CSP, getRunLog, parseRunLogQuery } from "../src/console/run-log-api.mjs";
-import { RUN_LOG_LINES, RUN_LOG_PATH, RUN_LOG_WORDS, runLogHref } from "../src/console/run-log-words.mjs";
+import { RUN_LOG_LINES, RUN_LOG_PATH, RUN_LOG_WORDS, runLogExtent, runLogHref, runLogSaid } from "../src/console/run-log-words.mjs";
 import { RUN_LOG_LINE_CHARS, RUN_LOG_TAIL_BYTES, readRunLog, runLogRedactor, runLogSecrets, runLogState } from "../src/run-log.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -23,11 +23,11 @@ const folder = (files = {}) => {
 const read = (text, over = {}) => readRunLog({ logsDir: folder({ [`${ID}.log`]: text }), jobId: ID, ...over });
 
 test("a log's last lines are read, blank lines dropped as /dispatch logs drops them, and what was left out is told", () => {
-  assert.deepEqual(read("one\n\ntwo\n   \nthree\n"), { lines: ["one", "two", "three"], cut: false, more: false });
+  assert.deepEqual(read("one\n\ntwo\n   \nthree\n"), { lines: ["one", "two", "three"], cut: false, more: false, blanked: false, shortened: false });
   const many = Array.from({ length: RUN_LOG_LINES + 5 }, (_, i) => `line ${i}`);
   const got = read(`${many.join("\n")}\n`);
   assert.deepEqual([got.lines.length, got.lines[0], got.lines.at(-1), got.cut, got.more], [RUN_LOG_LINES, "line 5", `line ${RUN_LOG_LINES + 4}`, false, true]);
-  assert.deepEqual(read(""), { lines: [], cut: false, more: false });
+  assert.deepEqual(read(""), { lines: [], cut: false, more: false, blanked: false, shortened: false });
 });
 
 test("a huge log is read by its end alone, in one bounded read, and its first, partial line is dropped", () => {
@@ -44,7 +44,7 @@ test("one long line is cut and the cut is counted, a pair of surrogates never ha
   assert.equal(long, `${"a".repeat(RUN_LOG_LINE_CHARS)} [1,234 more characters of this line are not shown]`);
   const [emoji] = read(`${"a".repeat(RUN_LOG_LINE_CHARS - 1)}\u{1F600}tail\n`).lines;
   assert.ok(emoji.startsWith(`${"a".repeat(RUN_LOG_LINE_CHARS - 1)} [6 more`), emoji.slice(-60));
-  assert.deepEqual(read("z".repeat(RUN_LOG_TAIL_BYTES + 10)), { lines: [], cut: true, more: false });
+  assert.deepEqual(read("z".repeat(RUN_LOG_TAIL_BYTES + 10)), { lines: [], cut: true, more: false, blanked: false, shortened: false });
 });
 
 test("no control, terminal escape or text-direction character passes, and markup stays the text it is", () => {
@@ -56,7 +56,7 @@ test("no control, terminal escape or text-direction character passes, and markup
 test("a secret goes before a line is cut: this deployment's values, the token shapes, a URL's password and a private key's block", () => {
   const dir = tempDir("run-log-env-");
   writeFileSync(join(dir, ".env"), "ANTHROPIC_API_KEY=plain-deployment-secret-1\nVALKEY_URL=redis://user:hunter2hunter2@db:6380\nPI_JOB_IMAGE=ghcr.io/edgehero/image\n", { mode: 0o600 });
-  const redact = runLogRedactor(runLogSecrets({ dir, env: { GH_TOKEN: "another-plain-secret-22", HOME: "/home/someone-long" } }));
+  const redact = runLogRedactor(runLogSecrets({ dir, env: { GH_TOKEN: "another-plain-secret-22", HOME: "/home/someone-long" } }).values);
   const key = `-----BEGIN RSA PRIVATE KEY-----\n${"QUJD".repeat(16)}\n-----END RSA PRIVATE KEY-----`;
   const lines = read(`key plain-deployment-secret-1 end\nother another-plain-secret-22\nghp_${"a1".repeat(18)}\n${key}\nimage ghcr.io/edgehero/image\nredis://user:hunter2hunter2@db:6380\nlast\n`, { redact }).lines.join("\n");
   for (const secret of ["plain-deployment-secret-1", "another-plain-secret-22", "ghp_a1", "QUJD", "hunter2hunter2"]) assert.ok(!lines.includes(secret), secret);
@@ -64,19 +64,90 @@ test("a secret goes before a line is cut: this deployment's values, the token sh
   // The secret straddles the place a long line is cut: it is gone before the cut, so no half of it is left.
   const straddling = read(`${"a".repeat(RUN_LOG_LINE_CHARS - 10)}plain-deployment-secret-1\n`, { redact }).lines[0];
   assert.ok(!straddling.includes("plain-depl"), straddling.slice(-80));
-  // A key whose first line is before the window, and one whose last line was not written yet.
-  assert.doesNotMatch(read(`${"QUJD".repeat(16)}\n-----END PRIVATE KEY-----\nafter\n`, { redact }).lines.join("\n"), /QUJD/);
-  assert.doesNotMatch(read(`before\n-----BEGIN PRIVATE KEY-----\n${"QUJD".repeat(16)}\n`, { redact }).lines.join("\n"), /QUJD/);
+});
+
+/** A key's lines as a tool prints them: whole lines of 64 characters, then a shorter one. */
+const KEY_BODY = `${`${"QUJD".repeat(16)}\n`.repeat(6)}QUJDRA==\n`;
+const BEGIN = "-----BEGIN PRIVATE KEY-----", END = "-----END PRIVATE KEY-----";
+/** `text` at the end of a log longer than what is read of one, so the read begins inside it. */
+const late = (text, over = {}) => read(`${"x".repeat(RUN_LOG_TAIL_BYTES)}\n${text}`, over);
+
+test("a private key that is cut goes whole at either end of the read, as it stands and in one line of JSON", () => {
+  const redact = runLogRedactor([]);
+  // Its start was not read: whole lines and the last one, or the last one alone.
+  for (const body of [KEY_BODY, "QUJDRA==\n", KEY_BODY.replaceAll("\n", "\r\n"), KEY_BODY.replaceAll(/^/gm, "  ").trimEnd().concat("\n")]) {
+    const { lines, cut } = late(`${body}${END}\nafter\n`, { redact });
+    assert.equal(cut, true);
+    assert.doesNotMatch(lines.join("\n"), /QUJD|PRIVATE KEY/, JSON.stringify(body.slice(0, 20)));
+    assert.equal(lines.at(-1), "after");
+  }
+  // Its end was not written yet, wherever the writer stands: after its first line, in a line, after a few characters.
+  for (const body of [`${KEY_BODY}`, KEY_BODY.slice(0, 200), KEY_BODY.slice(0, 64), "QUJ", "QUJ\n", ""]) for (const from of [read, late]) {
+    const { lines } = from(`before\n${BEGIN}\n${body}`, { redact });
+    assert.doesNotMatch(lines.join("\n"), /QUJ|PRIVATE KEY/, JSON.stringify(body.slice(-20)));
+    assert.equal(lines[0], "before");
+  }
+  const json = (text) => JSON.stringify({ key: text });
+  for (const text of [json(`${BEGIN}\n${KEY_BODY}${END}\n`), json(`${BEGIN}\n${KEY_BODY}`), json(`${BEGIN}\n${KEY_BODY}`).slice(0, 150)]) assert.doesNotMatch(read(`${text}\n`, { redact }).lines.join("\n"), /QUJD|PRIVATE KEY/, text.slice(-30));
+  // A log that goes on after a key nothing ended: the key goes, and the rest is still there.
+  const went = read(`${BEGIN}\n${KEY_BODY}npm test\n12 passed\n`, { redact });
+  assert.deepEqual([went.lines.slice(-2), went.lines.join("\n").includes("QUJD")], [["npm test", "12 passed"], false]);
+});
+
+test("the words around a key alone take nothing else away, and what was taken is never called all of it", () => {
+  const redact = runLogRedactor([]);
+  const said = (text, over) => { const got = read(text, { redact, ...over }); return [got.lines.join("\n"), runLogExtent(got), runLogSaid(got)]; };
+  const story = "one thing after another\ntests/keys/app.pem holds it\n0123456789abcdef is a short sum\n";
+  const altered = "From its first line, but not every character. What looks like a secret reads [redacted].";
+  assert.deepEqual(said(`${story}grep found ${END}\n${story}`), [`${story}grep found [redacted]\n${story.trimEnd()}`, "altered", altered], "an END with nothing before it");
+  assert.deepEqual(said(`grep found ${BEGIN} in a file\n${story}`), [`grep found [redacted] in a file\n${story.trimEnd()}`, "altered", altered], "a BEGIN nothing ends");
+  // A log read from its first byte lacks no beginning, so what stands before an END there is no key's end.
+  assert.deepEqual(said(`${story}done\n${END}\nnext\n`)[0], `${story}done\n[redacted]\nnext`);
+  const cut = late(`${story}grep found ${END}\n${story}`, { redact });
+  assert.deepEqual([cut.lines.join("\n"), runLogExtent(cut)], [`${story}grep found [redacted]\n${story.trimEnd()}`, "tail"], "nor in a read that began past the file's start");
+  // A BEGIN and an END a whole log apart are not one key.
+  const apart = read(`${BEGIN}\n${story.repeat(600)}${END}\nlast\n`, { redact, lines: 5_000 });
+  assert.ok(apart.lines.length > 1_800 && apart.lines.includes("tests/keys/app.pem holds it"));
+  assert.deepEqual(said(story), [story.trimEnd(), "whole", "All of it."]);
+  const long = read(`${"a b ".repeat(2_000)}\n`, { redact });
+  assert.deepEqual([runLogExtent(long), runLogSaid(long)], ["altered", "From its first line, but not every character. A long line is cut, and says so."]);
+});
+
+test("no log makes the console wait: the whole read of 256 KB of any worst case takes a moment", () => {
+  const redact = runLogRedactor(["a-deployment-secret-value", "another-secret-value"]);
+  const line = "QUJD".repeat(16);
+  for (const unit of ["a.", "a-", "a", "sk-", "authorization:", "authorization: ", "bearer ", " ", "\t", "://", "a://u", "@", "-----BEGIN ", BEGIN, `${BEGIN}\n`, END, `${END}\n`, `${BEGIN}\n${line}\n`, `${line}\n${END}\n`, `${line}\n`, `${line.slice(0, 39)}\n`, "a\n", "\n", "\\n", "\\", "a.\n", "sk-\n", "\u001b[", "[redacted]"]) for (const [head, tail] of [["", ""], ["", " x"], [`${BEGIN}\n`, " x"], ["", `\n${END}`]]) {
+    const text = `${head}${unit.repeat(Math.ceil((RUN_LOG_TAIL_BYTES - 200) / unit.length))}${tail}`.slice(-RUN_LOG_TAIL_BYTES);
+    for (const whole of [text, `${"x".repeat(RUN_LOG_TAIL_BYTES)}\n${text.slice(100)}`]) {
+      const logsDir = folder({ [`${ID}.log`]: whole });
+      const began = performance.now();
+      readRunLog({ logsDir, jobId: ID, redact });
+      const took = performance.now() - began;
+      // Some 10 ms each; one long line of `a.` took 19 seconds, and held up every other page meanwhile.
+      assert.ok(took < 1_500, `${JSON.stringify([head, unit, tail])}: ${Math.round(took)} ms`);
+    }
+  }
 });
 
 test("what is taken out is read of the deployment's file as it is then, by any spelling, and a file that cannot be read shows no log", () => {
   const dir = tempDir("run-log-env-");
-  const secrets = (text) => { writeFileSync(join(dir, ".env"), text, { mode: 0o600 }); return runLogSecrets({ dir }); };
-  assert.deepEqual(runLogSecrets({ dir: join(dir, "none") }), [], "no file, nothing of it");
+  const secrets = (text) => { writeFileSync(join(dir, ".env"), text, { mode: 0o600 }); const { values, known } = runLogSecrets({ dir }); assert.equal(known, true); return values; };
+  assert.deepEqual(runLogSecrets({ dir: join(dir, "none") }), { values: [], known: false }, "no file, nothing of it, and it says so");
+  assert.deepEqual(runLogSecrets({ dir: join(dir, "none"), env: { A_KEY: "of-the-environment" } }), { values: ["of-the-environment"], known: false });
   const found = secrets(`# A_KEY=in-a-comment\nexport A_KEY="double quoted value"\nB_TOKEN='single-quoted' # why\r\nC_SECRET=plain-value # why\nD_PASSWORD=has#hash\nPLAIN=not-taken\nHTTPS_PROXY=http://me:proxy-password@proxy:3128\n`);
   for (const value of ["double quoted value", "single-quoted", "plain-value", "has#hash", "proxy-password"]) assert.ok(found.includes(value), value);
   assert.ok(!found.includes("not-taken") && !found.includes("in-a-comment"));
   assert.ok(secrets("A_KEY=changed-since\n").includes("changed-since"));
+  // What the deployment hands its jobs, whatever it is called, and a password under a short name.
+  const handed = secrets("PI_FORWARD_ENV=STAGING_LOGIN\nSTAGING_LOGIN=bob-the-builder\nDB_PWD=pwd-of-the-db\nOTHER=stays-as-it-is\n");
+  assert.deepEqual(["bob-the-builder", "pwd-of-the-db", "stays-as-it-is"].map((value) => handed.includes(value)), [true, true, false]);
+  // A value of several lines is looked for line by line, however it is written; a quote nothing closes takes no other line.
+  for (const text of ['APP_KEY="first-line-of-it\nsecond-line-of-it\nlast-line-of-it"\nPLAIN=not-taken\n', 'APP_KEY="first-line-of-it\\nsecond-line-of-it\\nlast-line-of-it"\nPLAIN=not-taken\n']) {
+    const several = secrets(text);
+    for (const value of ["first-line-of-it", "second-line-of-it", "last-line-of-it"]) assert.ok(several.includes(value), `${text}: ${value}`);
+    assert.ok(!several.includes("not-taken"));
+  }
+  assert.ok(!secrets("A_KEY='open\nPLAIN=not-taken\n").some((value) => value.includes("not-taken")));
   assert.throws(() => runLogSecrets({ dir, readEnvFile: () => ({ bytes: null, absent: false, unreadable: "EACCES" }) }), { code: "RUN_LOG_SECRETS_UNREAD" });
 });
 
@@ -148,9 +219,18 @@ test("the route is an operator's, changes nothing, and answers plain text no pag
   const ok = await asked(`id=${ID}`);
   assert.equal(ok.status, 200);
   assert.equal(ok.body, "one\ntwo\n");
-  assert.deepEqual(ok.headers, { "content-type": "text/plain; charset=utf-8", "content-security-policy": RUN_LOG_CSP, "x-content-type-options": "nosniff", "cache-control": "no-store", "x-run-log": "whole" });
+  assert.deepEqual(ok.headers, { "content-type": "text/plain; charset=utf-8", "content-security-policy": RUN_LOG_CSP, "x-content-type-options": "nosniff", "cache-control": "no-store", "x-run-log": "whole", "x-run-log-said": "All of it." });
   assert.match(RUN_LOG_CSP, /^sandbox; default-src 'none';.*frame-ancestors 'none'$/);
   assert.equal((await asked(`id=${ID}`, { log: { lines: ["a"], cut: false, more: true } })).headers["x-run-log"], "tail");
+  const altered = await asked(`id=${ID}`, { log: { lines: ["a [redacted]"], cut: false, more: false, blanked: true } });
+  assert.deepEqual([altered.headers["x-run-log"], altered.headers["x-run-log-said"]], ["altered", "From its first line, but not every character. What looks like a secret reads [redacted]."]);
+  // No settings file was there: the log is shown, and what is not known stands in it, for a reader with no script too.
+  const unknown = await asked(`id=${ID}`, { log: { lines: ["one"], cut: false, more: false, keysKnown: false } });
+  assert.equal(unknown.body, `[${RUN_LOG_WORDS.keysUnknown}]\n\none\n`);
+  assert.equal(unknown.headers["x-run-log-said"], `All of it. ${RUN_LOG_WORDS.keysUnknown}`);
+  assert.match(RUN_LOG_WORDS.keysUnknown, /no settings file \(\.env\).*does not know the deployment's keys: they may stand in this log/);
+  // eslint-disable-next-line no-control-regex
+  for (const said of [altered, unknown].map((got) => got.headers["x-run-log-said"])) assert.match(said, /^[\x20-\x7e]+$/, "a header holds it");
   assert.equal((await asked(`id=${ID}`, { method: "HEAD" })).body, undefined);
   assert.equal((await asked(`id=${ID}`, { log: { lines: [], cut: false, more: false } })).body, "Its raw log is empty.\n");
   assert.match((await asked(`id=${ID}`, { log: { lines: [], cut: true, more: false } })).body, /longer than what is read/);

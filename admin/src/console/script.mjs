@@ -5055,7 +5055,7 @@ ${FIT_JS}
     runLog = { asking: true, said: "Reading it.", text: "" };
     fillRunLog(panel());
     fetch(path, { cache: "no-store", credentials: "same-origin", headers: { accept: "text/plain" } }).then(function (res) {
-      if (res.ok) return res.text().then(function (text) { return { said: res.headers.get("x-run-log") === "tail" ? "Its last lines. Earlier ones are left out." : "All of it.", text: text }; });
+      if (res.ok) return res.text().then(function (text) { return { said: res.headers.get("x-run-log-said") || "", text: text }; });
       return res.json().then(function (body) { return { said: "Not shown: " + (body && typeof body.error === "string" ? body.error : "the console refused it") + ".", text: "" }; });
     }).catch(function () { return { said: "Not shown: the console did not answer. Try again.", text: "" }; }).then(function (got) {
       runLog = got;

@@ -19507,18 +19507,31 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
   own `jobId`, by the record this host has or the fleet's mirror (else 404; 503 where neither could be read).
 - **200**: `text/plain; charset=utf-8`, the last 200 lines that are not blank, of the last 256 KB of `<logs>/<sanitized id>.log`,
   the first, partial line of that window dropped; a line past 4,096 characters is cut and says how many characters are not shown.
-  `X-Run-Log: tail` where earlier lines were left out, else `whole`; `Cache-Control: no-store`, `nosniff`, and
+  `X-Run-Log: tail` where earlier lines were left out, `altered` where something was blanked out or a line was cut, else `whole`;
+  `X-Run-Log-Said`, the sentence a page shows beside it, which is "All of it." for `whole` alone; `Cache-Control: no-store`, `nosniff`, and
   `Content-Security-Policy: sandbox; default-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`.
-- **Cleaned, in this order**: the values of the deployment's `.env` (read at each request) and of the console's environment under a name that holds KEY,
-  TOKEN, SECRET, PASS, CREDENTIAL, AUTH or ends in _PAT, or that are a URL with a password; a private key's block, also one that begins before or ends after the window; the
-  token shapes of `makeRedactor`; then the cut; then control, escape and text-direction characters become spaces. NOT caught: a secret
-  only the job held (a bundle's) with no known shape, or one that was transformed.
+- **Cleaned, in this order**: a private key; the values below; the header, address and token shapes of `makeRedactor`; then the cut; then control,
+  escape and text-direction characters become spaces.
+  - **A private key** with both its lines goes whole, up to 32 KB between them. Where one line is missing, only what reads as a key's lines
+    goes (runs of 40 or more base64 characters, and the shorter one beside them): after a BEGIN that nothing ends, and before an END
+    in a read that began past the file's first byte. Any other text around such a line stays.
+  - **The values** are `deploymentSecretValues`' (worker/src/redact-secrets.mjs) over the deployment's `.env`, read at each request, and the
+    console's environment: every variable a `PI_FORWARD_ENV` there names, whatever it is called; every one under a name that holds KEY, TOKEN,
+    SECRET, PASS, PWD (never `PWD` or `OLDPWD` themselves), CREDENTIAL or AUTH or ends in _PAT; every URL with a password, and that password; none of
+    `NON_SECRET_ENV_KEYS`. It is held to what the live transcript's redactor takes of a job's env (`secretValuesOf`) by a test, so what a deployment hands
+    a job is in both lists. A value of several lines, quoted over lines or with `\n`, is looked for whole and line by line.
+  - **The floor**: a value, or a line of one, under 8 characters (`MIN_SECRET_LENGTH`) is not looked for and passes.
+  - NOT caught: a secret only the job held (a bundle's) or one pi keeps in its `auth.json`, with no known shape, and one that was transformed.
+- **No `.env`** where the console looks: the log is answered, and its first line, before a blank one, and `X-Run-Log-Said` say that this console does not know
+  the deployment's keys there and that they may stand in it.
+- **Bounded in time**: every rule takes time linear in the text. A test reads 256 KB of each worst case.
 - **Refusals** are JSON `{ error }`, a fixed sentence that names the machine at most: 404 for a run of another machine ("it ran on
   <host>: ..."), for none captured, and for a link or anything else that is no regular file; 409 where such a thing took the file's place between
   the look and the read; 503 for a folder or a `.env` that could not be read. The machine that holds the log is never asked for it.
 - **The page's data** holds `rawLog: { state, host?, elsewhere? }` for an operator, `state` one of `here`, `elsewhere`, `none` and `unread`.
 - **Code evidence**: admin/src/run-log.mjs (`runLogState`, `readRunLog`, `runLogSecrets`, `runLogRedactor`),
-  admin/src/console/run-log-api.mjs (`getRunLog`), admin/src/console/run-log-words.mjs, admin/src/console/cli.mjs (the one wiring).
+  worker/src/redact-secrets.mjs (`deploymentSecretValues`, `makeRedactor`),
+  admin/src/console/run-log-api.mjs (`getRunLog`), admin/src/console/run-log-words.mjs (`runLogSaid`, `runLogExtent`), admin/src/console/cli.mjs (the one wiring).
 - **Traces to**: `REQ-CONSOLE-SECURITY`, `INT-RUN-HISTORY-FILE-CONTRACT`, `DES-OPERATOR-CONSOLE`, `OQ-044`
 
 ## INT-CONSOLE-EVENT-STREAM
@@ -23854,3 +23867,4 @@ is said before a run draws it.
 | 2026-12-23 (#1271, a first attempt's record) | **`INT-ARTIFACTS-STORE-CONTRACT` AMENDED**, "Two hosts, one run": on the host of a run's first attempt its own record was the only one read, so a later attempt elsewhere whose request shows images put none of the first one's files in doubt. The later attempt's record counts now, and the text names the three places a record is asked for. No key, record, store or version. |
 | 2026-12-23 (#1360, a port from the console, after its review) | **`INT-SANDBOX-CONTRACT` CORRECTED**, "Adds exactly": `publish-port-in-use` comes after a `--pin`, which stays, and before a network or a container. The code is UNCHANGED, checked. |
 | 2026-12-24 (#1360, a run's raw log) | **`INT-CONSOLE-RUN-LOG` NEW**: the route's one parameter, what of the file is answered, what is taken out of it and in which order, the headers and the refusals. `INT-RUN-HISTORY-FILE-CONTRACT` is UNCHANGED, checked: the file and who writes it are as they were. |
+| 2026-12-24 (#1360, a run's raw log, after its review) | **`INT-CONSOLE-RUN-LOG` AMENDED**: which values are looked for (what `PI_FORWARD_ENV` names, names in PWD, a value of several lines by its lines), the 8 character floor, a key with a missing line takes only a key's lines with it, `X-Run-Log: altered` and `X-Run-Log-Said`, what is said where no `.env` is there, and the bound on its time. Who may read it, the refusals and the page's data are UNCHANGED, checked. |

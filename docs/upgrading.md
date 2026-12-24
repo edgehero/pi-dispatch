@@ -470,7 +470,7 @@ alone, and nothing new is stored.
 
 **Where a worker runs with `PI_CAPTURE_JOB_LOGS=1`, know that an operator of the console on that same machine can now read the
 end of a run's raw log in the browser**, also of runs from before the upgrade and on a read-only console. Until now it took a
-terminal there. No viewer and no agent token can, and the deployment's own secrets and known token shapes are blanked out, but
+terminal there. No viewer and no agent token can, and the secrets the console finds in the deployment's `.env` and known token shapes are blanked out, but
 a secret that only the job held may still stand in it ([the raw log](console.md#the-raw-log)). There is no switch for the page
 apart from the capture: a machine that captures none shows none.
 

@@ -10,11 +10,12 @@
  *   - At most its last `RUN_LOG_TAIL_BYTES`, read once from the size it had when it was opened: a log that grows is read to that
  *     size, one that shrinks to what is left, one that is deleted to its end, since the file is held open.
  *   - Secrets go first, over the whole window and before any line is cut, so a cut never leaves half a key that no rule knows:
- *     the values the deployment's `.env` and this console's environment hold under a secret's name, read again each time
- *     (`runLogSecrets`: the console itself keeps no provider key, so what it holds of the `.env` is not enough), the token shapes
- *     the live transcript knows (`makeRedactor`), and a private key's block, also one whose start or end is outside the window.
- *     The terminal's reader does none of that: whoever reads there holds the machine. It is not a promise: a secret with no
- *     known shape that only the job held (a bundle's) passes, and the page says so.
+ *     the values the deployment's `.env` and this console's environment hold under a secret's name or hand to jobs, read again each
+ *     time (`runLogSecrets`: the console itself keeps no provider key, so what it holds of the `.env` is not enough), the token
+ *     shapes the live transcript knows (`makeRedactor`), and a private key's lines, also of one whose start or end is outside
+ *     the window. The terminal's reader does none of that: whoever reads there holds the machine. It is not a promise: a
+ *     secret with no known shape that only the job held (a bundle's) passes, and so does a value under 8 characters; the page
+ *     says so, and says it where no `.env` was there to read.
  *   - Then each line is held to `RUN_LOG_LINE_CHARS` and its control, escape and text-direction characters are replaced
  *     (`scrubControls`, the class the terminal's viewer uses).
  *
@@ -24,7 +25,7 @@ import nodeFs from "node:fs";
 import { join } from "node:path";
 import { sanitizeJobId } from "@edgehero/pi-dispatch/run-history";
 import { readDeploymentEnv } from "@edgehero/pi-dispatch/service-env";
-import { REDACTED, makeRedactor, secretValuesOf } from "@edgehero/pi-dispatch/redact-secrets";
+import { REDACTED, deploymentSecretValues, makeRedactor } from "@edgehero/pi-dispatch/redact-secrets";
 import { scrubControls } from "./panel.mjs";
 import { RUN_LOG_LINES } from "./console/run-log-words.mjs";
 
@@ -33,41 +34,86 @@ export const RUN_LOG_TAIL_BYTES = 256 * 1024;
 /** The longest line that is sent; what is past it is counted, not sent. */
 export const RUN_LOG_LINE_CHARS = 4096;
 
-/** A private key's block: whole, open to the end of what was read, or begun before it. */
-const KEY_BLOCK = /-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]{0,40}PRIVATE KEY-----|$)/g;
-const KEY_TAIL = /^(?:(?!-----BEGIN )[\s\S])*?-----END [A-Z ]{0,40}PRIVATE KEY-----/;
-/** The variables of a deployment whose values are secrets by their name; a path or an image name would only blank out the log. */
-const SECRET_NAME = /KEY|TOKEN|SECRET|PASS|CREDENTIAL|AUTH|_PAT$/i;
+/** The two lines around a private key, a PGP one's too. */
+const KEY_MARK = /-----(BEGIN|END) [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/g;
+/** The longest a key's block is taken for one: a key of 16,384 bits is 13 KB. */
+const KEY_BLOCK_CHARS = 32 * 1024;
+/** What stands between a key's lines, as they are or as `\n` in one line of JSON. */
+const GAP = String.raw`(?:\s|\\[nrt])`;
+/** A key's lines: whole ones of 40 characters or more, with the shorter one after them. A name, a path or a sentence is none. */
+const KEY_LINES = new RegExp(`[A-Za-z0-9+/]{40,}={0,2}(?:${GAP}+[A-Za-z0-9+/]{40,}={0,2})*(?:${GAP}+[A-Za-z0-9+/]{1,39}={0,2}(?=${GAP}|["']|$))?`, "g");
+/** The one line of a key that was cut right after it began, or whose end is all that was read: alone on its line. */
+const KEY_START = new RegExp(`^${GAP}+[A-Za-z0-9+/]{1,39}={0,2}(?=${GAP}*$|(?:[ \\t\\r]|\\\\[rt])*(?:\\n|\\\\n))`);
+const KEY_END = new RegExp(`(?:^|\\n|\\\\n)[ \\t]*[A-Za-z0-9+/]{1,39}={0,2}(?:[ \\t\\r]|\\\\[rt])*(?:\\n|\\\\n)[ \\t]*$`);
 
 const logPath = (logsDir, jobId) => join(String(logsDir), `${sanitizeJobId(jobId)}.log`);
 
-const isSecret = (name, value) => SECRET_NAME.test(name) || /^[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i.test(value);
-
-/**
- * The values to take out of a raw log on this machine: what `env` and the `.env` of the deployment in `dir` hold under a
- * secret's name, or as a URL with a password. The file is read more widely than any loader does, since a value too many only
- * blanks out more: a line of any key, quoted or not, with and without what follows a `#`. It throws where a file is there and
- * could not be read: a log is then not shown, since nobody knows what to take out. The values are used and dropped; none is
- * returned to a page.
- */
-export function runLogSecrets({ dir, env = {}, fs = nodeFs, readEnvFile = readDeploymentEnv }) {
-  const values = [];
-  const file = readEnvFile({ dir, fs });
-  if (file.bytes === null && !file.absent) throw Object.assign(new Error("the deployment's settings could not be read"), { code: "RUN_LOG_SECRETS_UNREAD" });
-  for (const line of file.bytes === null ? [] : file.bytes.toString("utf8").split(/\r?\n/)) {
-    const [, name, raw] = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line) ?? [];
+/** Every reading of a `.env`'s lines, as `[name, value]`: quoted or not, with and without what follows a `#`, and a quoted value of several lines. */
+function settingsOf(text) {
+  const lines = text.split(/\r?\n/);
+  const found = [];
+  for (const [i, line] of lines.entries()) {
+    const [, name, raw] = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line) ?? [];
     if (name === undefined) continue;
     const quoted = /^(["'])(.*?)\1/.exec(raw)?.[2] ?? null;
-    for (const value of new Set([raw, raw.replace(/\s+#.*$/, ""), ...(quoted === null ? [] : [quoted])])) if (isSecret(name, value)) values.push(value);
+    for (const value of new Set([raw.trim(), raw.replace(/\s#.*$/, "").trim(), ...(quoted === null ? [] : [quoted])])) found.push([name, value]);
+    // A quote that is not closed on its line: the value goes on to the line that closes it, where one does.
+    const quote = quoted === null ? /^["']/.exec(raw)?.[0] : undefined;
+    const end = quote === undefined ? -1 : lines.findIndex((next, at) => at > i && next.includes(quote));
+    if (end > i) found.push([name, [raw.slice(1), ...lines.slice(i + 1, end), lines[end].slice(0, lines[end].indexOf(quote))].join("\n")]);
   }
-  const held = Object.fromEntries(Object.entries(env ?? {}).filter(([name, value]) => typeof value === "string" && isSecret(name, value)));
-  return [...new Set(secretValuesOf(held, values))];
+  return found;
 }
 
-/** The redactor of a raw log: `values` (`runLogSecrets`), every token shape, any URL's password and a private key's block. */
+/**
+ * The values to take out of a raw log on this machine: `{ values, known }`, what `env` and the `.env` of the deployment in `dir`
+ * hold that is a secret by its name, by its shape, or because the deployment hands it to its jobs (`deploymentSecretValues`,
+ * the worker's own list). The file is read more widely than any loader does, since a value too many only blanks out more.
+ * `known` is false where no `.env` is there: this console then knows only its own environment's, and the log says so. It
+ * throws where a file is there and could not be read: a log is then not shown, since nobody knows what to take out. The
+ * values are used and dropped; none is returned to a page.
+ */
+export function runLogSecrets({ dir, env = {}, fs = nodeFs, readEnvFile = readDeploymentEnv }) {
+  const file = readEnvFile({ dir, fs });
+  if (file.bytes === null && !file.absent) throw Object.assign(new Error("the deployment's settings could not be read"), { code: "RUN_LOG_SECRETS_UNREAD" });
+  const settings = file.bytes === null ? [] : settingsOf(file.bytes.toString("utf8"));
+  return { values: deploymentSecretValues([...settings, ...Object.entries(env ?? {})]), known: file.bytes !== null };
+}
+
+/**
+ * `text` with its private keys taken out. A block with both its lines goes whole. Where one of them is missing, only what reads as a
+ * key's lines goes: after a `BEGIN` that nothing ends (a key still being written, or the words alone in a sentence), and, in a
+ * read that began past the file's start (`cut`), before an `END` whose beginning was not read. Everything else stays.
+ */
+function withoutKeyBlocks(text, cut) {
+  const marks = [...text.matchAll(KEY_MARK)];
+  if (marks.length === 0) return text;
+  const lines = (part) => part.replace(KEY_LINES, REDACTED);
+  let out = "";
+  let at = 0;
+  let open = false;
+  for (let i = 0; i < marks.length; i += 1) {
+    const mark = marks[i];
+    const before = text.slice(at, mark.index);
+    const headless = cut && i === 0 && mark[1] === "END";
+    out += headless ? lines(before).replace(KEY_END, REDACTED) : open ? openKey(before, lines) : before;
+    const next = marks[i + 1];
+    const whole = mark[1] === "BEGIN" && next?.[1] === "END" && next.index - mark.index <= KEY_BLOCK_CHARS;
+    const last = whole ? next : mark;
+    if (whole) i += 1;
+    out += REDACTED;
+    at = last.index + last[0].length;
+    open = mark[1] === "BEGIN" && !whole;
+  }
+  const rest = text.slice(at);
+  return out + (open ? openKey(rest, lines) : rest);
+}
+const openKey = (part, lines) => lines(part.replace(KEY_START, REDACTED));
+
+/** The redactor of a raw log: `values` (`runLogSecrets`), every token shape, any URL's password and a private key's lines. */
 export function runLogRedactor(values = []) {
   const redact = makeRedactor({ values });
-  return (text) => redact(String(text ?? "").replace(KEY_BLOCK, REDACTED).replace(KEY_TAIL, REDACTED));
+  return (text, { cut = false } = {}) => redact(withoutKeyBlocks(String(text ?? ""), cut));
 }
 
 /**
@@ -94,8 +140,9 @@ function lineOf(line) {
 }
 
 /**
- * The last lines of `jobId`'s log: `{ lines, cut, more }`, `cut` where the read began past the file's first byte (its first,
- * partial line dropped), `more` where lines before these were read and left out; `{ missing: true }` where there is no such
+ * The last lines of `jobId`'s log: `{ lines, cut, more, blanked, shortened }`, `cut` where the read began past the file's first byte
+ * (its first, partial line dropped), `more` where lines before these were read and left out, `blanked` where something was
+ * taken out as a secret and `shortened` where a line shown is not whole; `{ missing: true }` where there is no such
  * file, `{ refused: true }` for anything that is not a regular file. Any other failure throws, with no line in its message.
  */
 export function readRunLog({ logsDir, jobId, redact = runLogRedactor(), fs = nodeFs, lines = RUN_LOG_LINES }) {
@@ -132,7 +179,8 @@ export function readRunLog({ logsDir, jobId, redact = runLogRedactor(), fs = nod
     text = at < 0 ? "" : text.slice(at + 1);
   }
   // The runner writes a blank line before each of its events (issue #224); `/dispatch logs` drops them as well.
-  const all = redact(text).split("\n").filter((line) => line.trim() !== "");
+  const clean = redact(text, { cut });
+  const all = clean.split("\n").filter((line) => line.trim() !== "");
   const shown = all.slice(-lines);
-  return { lines: shown.map(lineOf), cut, more: all.length > shown.length };
+  return { lines: shown.map(lineOf), cut, more: all.length > shown.length, blanked: clean !== text, shortened: shown.some((line) => line.length > RUN_LOG_LINE_CHARS) };
 }

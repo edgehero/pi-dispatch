@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { makeLogSink, makeRecordWriter } from "@edgehero/pi-dispatch/run-history";
+import { RUN_LOG_WORDS } from "../src/console/run-log-words.mjs";
 import { endedRecord } from "./helpers/run-ended-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -24,6 +25,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const ID = "gh-4c2e";
 const MARK = "RAW-LINE-9c1e2f4d";
 const DEPLOYMENT_KEY = "deployment-model-key-1b2c3d4e5f";
+// Under a name that is no secret's: the deployment hands it to its jobs (PI_FORWARD_ENV), so a log can hold it.
+const FORWARDED = "bob-the-builder-5e6f";
 const SHAPED = `ghp_${"a1B2".repeat(9)}`;
 
 const STORE = BASE ? Object.assign(new URL(BASE), { pathname: "/10" }) : null;
@@ -38,7 +41,7 @@ function deployment({ readOnly = false } = {}) {
   const dir = tempDir("console-run-log-");
   const logsDir = join(dir, "logs");
   mkdirSync(logsDir);
-  writeFileSync(join(dir, ".env"), `VALKEY_URL=${STORE}\nPI_WORKER_NAME=mini1\nPI_LOGS_DIR=${logsDir}\nPI_CONSOLE_LISTEN=127.0.0.1:0\nANTHROPIC_API_KEY=${DEPLOYMENT_KEY}\n${readOnly ? "PI_CONSOLE_READ_ONLY=1\n" : ""}`);
+  writeFileSync(join(dir, ".env"), `VALKEY_URL=${STORE}\nPI_WORKER_NAME=mini1\nPI_LOGS_DIR=${logsDir}\nPI_CONSOLE_LISTEN=127.0.0.1:0\nANTHROPIC_API_KEY=${DEPLOYMENT_KEY}\nPI_FORWARD_ENV=STAGING_LOGIN\nSTAGING_LOGIN=${FORWARDED}\n${readOnly ? "PI_CONSOLE_READ_ONLY=1\n" : ""}`);
   chmodSync(join(dir, ".env"), 0o600);
   writeFileSync(join(dir, "triggers.json"), '{ "triggers": [] }\n');
   const record = makeRecordWriter({ logsDir });
@@ -102,7 +105,7 @@ test("a raw log reaches the operator who asked, and no other person, answer, fil
   dep.write({ jobId: "gh-elsewhere", host: "mini2" });
   dep.write({ jobId: "gh-nolog" });
   const sink = makeLogSink({ logsDir: dep.logsDir, enabled: true });
-  const nasty = `${MARK} \u001b[31mred\u001b[0m \u202Etfel\u202C <script>alert(1)</script> ${DEPLOYMENT_KEY} ${SHAPED}`;
+  const nasty = `${MARK} \u001b[31mred\u001b[0m \u202Etfel\u202C <script>alert(1)</script> ${DEPLOYMENT_KEY} ${FORWARDED} ${SHAPED}`;
   const logPath = join(dep.logsDir, `${ID}.log`);
   writeFileSync(logPath, `${nasty}\nlast line\n`);
   assert.equal(typeof sink, "function", "the worker's sink is the writer whose name this file has");
@@ -123,7 +126,8 @@ test("a raw log reaches the operator who asked, and no other person, answer, fil
     assert.ok(got.text.includes(MARK) && got.text.endsWith("last line\n"));
     assert.ok(got.text.includes("<script>alert(1)</script>"), "markup is the text it is");
     assert.doesNotMatch(got.text, /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/);
-    for (const secret of [DEPLOYMENT_KEY, SHAPED]) assert.ok(!got.text.includes(secret));
+    for (const secret of [DEPLOYMENT_KEY, FORWARDED, SHAPED]) assert.ok(!got.text.includes(secret));
+    assert.deepEqual([got.headers["x-run-log"], got.headers["x-run-log-said"]], ["altered", "From its first line, but not every character. What looks like a secret reads [redacted]."]);
     assert.equal(got.headers["content-type"], "text/plain; charset=utf-8");
     assert.equal(got.headers["cache-control"], "no-store");
     assert.equal(got.headers["x-content-type-options"], "nosniff");
@@ -169,6 +173,13 @@ test("a raw log reaches the operator who asked, and no other person, answer, fil
     const page = (await c.ask(`/run?id=${ID}`, { cookie: operator })).text;
     assert.ok(page.includes(`href="/api/run-log?id=${ID}"`), "the operator's page offers it");
     for (const cookie of [viewer, agent]) assert.ok(!(await c.ask(`/run?id=${ID}`, { cookie })).text.includes("run-log"), "and theirs says nothing of it");
+
+    // Its settings file is gone: the log is still shown, and it says first that the deployment's keys are not known here.
+    renameSync(join(dep.dir, ".env"), join(dep.dir, "moved.env"));
+    const blind = await c.ask(path, { cookie: operator });
+    renameSync(join(dep.dir, "moved.env"), join(dep.dir, ".env"));
+    assert.deepEqual([blind.status, blind.text.split("\n")[0], blind.text.endsWith("last line\n")], [200, `[${RUN_LOG_WORDS.keysUnknown}]`, true]);
+    assert.ok(blind.headers["x-run-log-said"].endsWith(RUN_LOG_WORDS.keysUnknown) && !blind.text.includes(SHAPED));
 
     // A log that is deleted between the page and the button.
     execFileSync("rm", [logPath]);

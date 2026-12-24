@@ -2796,12 +2796,14 @@ meanwhile turns into it by itself:
   calls kept after the transcript is gone, the `pi-dispatch chat` command that goes on with its session (or why there is
   none) and the transcript.
 - **What the agent could read**, an operator's: where the model key came from, the variables of a secret bundle by name,
-  each its value or a placeholder where the venue tells, the name the automation's own secret took from the bundle, and
+  each its value or, on OpenShell, a placeholder where the record tells, the name the automation's own secret took from the bundle, and
   folded under **Its sandbox** the venue, an OpenShell policy's mode, providers, placeholders and rule hosts, private
-  endpoints, and why the bundle, the live transcript or steering was skipped. What its forge token could reach is not recorded yet (#1311).
-  A run refused before its container started could read nothing, and it says so.
+  endpoints, and why the bundle, the live transcript or steering was skipped. What its forge token could reach is not recorded yet (#1311). A run on a folder gets
+  one only where its automation asks for it (`run.github`), and the page says that instead of claiming one.
+  A run refused before its container started could read nothing: it says so, and offers no workspace, shell or chat.
 - **Kept files**, as [A run's artifacts](#a-runs-artifacts) says.
-- **About this attempt**, at the side: the task, the attempt, what started it, how long it took, turns, model and cost, and
+- **About this attempt**, at the side: the task, the attempt, what started it (its automation's row, its schedule by name, the person who made
+  the task, another run, or pi-dispatch itself, and "not recorded" where neither the record nor the run's id says), how long it took, turns, model and cost, and
   folded under them:
   - **Tokens and dollars**: calls, tokens and cache for each model, where the credential came from, the token split, the
     job's cap with a line at 70%, where the agent is warned, and what the cost settled on. A floor is written with ≥.
@@ -2813,8 +2815,11 @@ meanwhile turns into it by itself:
     and the raw log.
   - **What it loaded**, as [What a run loaded](#what-a-run-loaded) says.
 
-A viewer's page has no cost, secrets, sandbox, transcript or raw log, and says so at its top. A part the console could not
-read says that, and is never drawn as empty. Old links to a panel of this page (`#p-cost`) lead to the part that holds it now.
+A viewer's page has nothing of this attempt's own cost and tokens, its dollar and time limits, its memory, its transcript and
+failed tool calls, phase names and pi's notes, its chat, the secrets it could read, its sandbox and workspace, its session and plan,
+its parent and child runs and its raw log, nor the task's title or any action, and the banner at its top names each of them. **This work** is a viewer's as it is an operator's,
+what the whole task and each of its runs cost included, and so are the kept files. A part the console could not
+read says that, and is never drawn as empty. What an older record does not hold reads "not recorded", never "none". Old links to a panel of this page (`#p-cost`) lead to the part that holds it now.
 
 #### The raw log
 
@@ -2827,9 +2832,14 @@ the file a worker writes where `PI_CAPTURE_JOB_LOGS=1` is set there (off by defa
   no fleet chat and no page's data ever holds a line of it, and neither does the audit log or the console's own output.
 - At most the last 200 lines within the file's last 256 KB, each cut at 4,096 characters. It is shown as text, with control,
   terminal and text-direction characters taken out, and the browser is told to keep no copy.
-- The values the deployment's `.env` and the console's environment hold under a secret's name, known token shapes and private keys
-  are blanked out. `/dispatch logs` blanks nothing. **A secret that only the job held**, such as a bundle's, with no known shape **can still stand
-  in it**, as can issue text and what people wrote.
+- What the deployment's `.env` and the console's environment hold as a secret is blanked out: a value under a name with KEY, TOKEN,
+  SECRET, PASS, PWD, CREDENTIAL or AUTH in it, a URL's password, and every variable `PI_FORWARD_ENV` hands to jobs, whatever its name. So are known
+  token shapes and private keys. A value under 8 characters is not looked for. `/dispatch logs` blanks nothing.
+- **A secret that only the job held**, such as a bundle's, or a key pi keeps in its `auth.json`, with no known shape, **can still stand in
+  it**, as can issue text and what people wrote.
+- What was blanked out reads `[redacted]`, and the line above the log says so: only a log shown whole is called "All of it."
+- Where this console finds no `.env` of the deployment, the log is still shown, and says first that **this console does not know the
+  deployment's keys, so they may stand in it**.
 
 `GET /api/run-log?id=<run>` is the address behind the button: plain text for an operator's session, and 403 for everybody else.
 
@@ -2890,7 +2900,8 @@ cancel reads cancelled and a park reads awaiting input in the banner, transcript
 
 An ended run's page is [its own](#the-page-of-an-ended-run). A run refused before it
 started collapses the unused panels into one sentence, explains the host rule and offers Fleet and an eligible re-run.
-A viewer banner explains the hidden transcript, phase names, notes, failure details and actions; no form or command
+A viewer's banner names what is kept from them on the page they have: on a run at work the transcript, chat, phase names, notes, failure
+details and actions, on an ended run [every part of the attempt that is an operator's](#the-page-of-an-ended-run). No form or command
 is sent to a viewer. Every reason shown on this page must be a reason token, so an older worker's error text is hidden.
 
 ### This work

@@ -159,7 +159,7 @@ test("the raw log is asked for on a click, written as text, said when it is refu
   let answer = null;
   const fetch = (url, init = {}) => {
     asked.push({ url: String(url), init });
-    return new Promise((resolve, reject) => (answer = { ok: (text, tail) => resolve({ ok: true, status: 200, headers: { get: (n) => (n === "x-run-log" ? (tail ? "tail" : "whole") : null) }, text: async () => text }), refuse: (error) => resolve({ ok: false, status: 404, json: async () => ({ error }) }), fail: () => reject(new TypeError("Failed to fetch")) }));
+    return new Promise((resolve, reject) => (answer = { ok: (text, tail) => resolve({ ok: true, status: 200, headers: { get: (n) => (n === "x-run-log-said" ? tail : null) }, text: async () => text }), refuse: (error) => resolve({ ok: false, status: 404, json: async () => ({ error }) }), fail: () => reject(new TypeError("Failed to fetch")) }));
   };
   const w = runConsoleScript(CONSOLE_SCRIPT, drawn, { url: `/run?id=${ID}`, fetch });
   const box = () => w.document.querySelector("[data-run-log-out]");
@@ -173,11 +173,11 @@ test("the raw log is asked for on a click, written as text, said when it is refu
   assert.equal(mine()[0].url, `/api/run-log?id=${ID}`);
   assert.equal(mine()[0].init.cache, "no-store");
   assert.equal(said(), "Reading it.");
-  answer.ok("<img src=x onerror=alert(1)>\nlast\n", true);
+  answer.ok("<img src=x onerror=alert(1)>\nlast\n", "Its last lines. Earlier ones are left out. What looks like a secret reads [redacted].");
   await flush();
   assert.equal(box().textContent, "<img src=x onerror=alert(1)>\nlast\n");
   assert.equal(box().querySelector("img"), null, "markup in a log is text");
-  assert.equal(said(), "Its last lines. Earlier ones are left out.");
+  assert.equal(said(), "Its last lines. Earlier ones are left out. What looks like a secret reads [redacted].", "what the answer says of itself, and no word of the script's own");
   // An update of the panel draws the box empty again: what was read is written back.
   w.EventSource.streams[0].emit("open");
   const { "p-wr-props": html } = await endedPanels();
@@ -193,4 +193,111 @@ test("the raw log is asked for on a click, written as text, said when it is refu
   answer.fail();
   await flush();
   assert.equal(said(), "Not shown: the console did not answer. Try again.");
+});
+
+/** The text of one row of About this attempt, of a drawn panel or page. */
+const rowOf = (html, name) => new RegExp(`<dt>${name}</dt><dd><span>(.*?)</span></dd></div>`, "s").exec(html)?.[1].replace(/<[^>]+>/g, "").replaceAll("&#39;", "'") ?? null;
+/** What a reader reads of panels: their words alone. */
+const wordsOf = (html) => html.replace(/<[^>]+>/g, "").replaceAll("&#39;", "'");
+const without = (record, ...keys) => Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
+
+test("what started a run is what its record or its id says, and not recorded where neither does: never a person or another run by default", async () => {
+  const none = { triggerIndex: null, triggerType: null };
+  const started = async (over, { role = "operator", drop = [] } = {}) => {
+    const record = without(endedRecord({ ...none, ...over }), ...drop);
+    return rowOf((await endedPanels({ role, id: record.jobId, record, work: { none: true }, fleet: { runTrigger: async () => null } }))["p-wr-props"], "Started by");
+  };
+  const folder = { kind: "local", target: "/srv/notes" };
+  for (const [over, words] of [
+    [{ jobId: "repeat:nightly-report:1791000000000", ...folder }, /^the schedule nightly-report, for .*UTC$/],
+    [{ jobId: "manual:tidy:1764903600000", ...folder }, /^hand, from the schedule tidy$/],
+    [{ jobId: "roadmap-due:plan:1764903600000", ...folder }, /^its roadmap, which was due, from the schedule plan$/],
+    [{ jobId: "repeat:odd" }, /^not recorded$/],
+    [{ jobId: "gh-child", parentJobId: "gh-parent" }, /^another run gh-parent$/],
+    [{ jobId: "council-1a2b", purpose: "council", council: { id: "a".repeat(64) } }, /^pi-dispatch: a council on a request of this project$/],
+    [{ jobId: "gh-review", purpose: "merge-review" }, /^pi-dispatch: a merge grant's review$/],
+    [{ jobId: "gh-review", kind: "merge-review" }, /^pi-dispatch: a merge grant's review$/],
+    [{ jobId: "resident-news-1", ...folder }, /^not recorded$/],
+    [{ startedBy: "new-task", newTask: { project: "web", by: "rosa", options: [] } }, /^rosa, who made the task here$/],
+    [{ startedBy: "roadmap-drive", roadmapDrive: { project: "web", roadmap: "autumn" } }, /^a drive of its project's roadmap$/],
+    [{ jobId: "gh-9.r1", recoveryOf: "gh-9" }, /^a recovery of a run that was lost gh-9$/],
+    [{ ...folder, localEvent: { id: "on-push", forge: "github", type: "label", digest: "a".repeat(64) } }, /^the automation on-push \(label\)$/],
+    [{}, /^not recorded$/],
+    [{ recoveryOf: "gh-1\"><b>", parentJobId: "a b", fork: { fromJob: "<i>" } }, /^not recorded$/],
+  ]) assert.match(await started(over), words, JSON.stringify(over));
+  assert.equal(await started({}, { drop: ["triggerIndex", "triggerType"] }), "not recorded", "a forge record without the field");
+  assert.match(await started({ triggerIndex: 4, triggerType: "comment" }), /^row 5 \(comment\)$/);
+  for (const purpose of ["answer-draft", "zero-touch-grouping", "model-pool-check", "dispatcher-decision", "task-draft"]) assert.match(await started({ purpose }), /^pi-dispatch: /, purpose);
+  // A reader who is no operator learns neither a person's name nor another run's id.
+  assert.equal(await started({ startedBy: "new-task", newTask: { project: "web", by: "rosa", options: [] } }, { role: "viewer" }), "a person, who made the task here");
+  assert.equal(await started({ jobId: "gh-child", parentJobId: "gh-parent" }, { role: "viewer" }), "another run");
+});
+
+test("a run refused before its container offers nothing of one: no workspace, no shell, no chat, no sandbox", async () => {
+  const refused = endedRecord({ outcome: "policy", reason: "over-budget", budgetReserved: true, exitCode: null, turns: null, tokens: null, usage: null, session: null, progress: null, artifacts: null, loaded: null, baseSha: null });
+  const chat = { jobStatus: async () => ({ found: true, state: "completed" }) };
+  const panels = await endedPanels({ record: refused, fleet: chat });
+  assert.match(panels["p-workspace"], /Nothing to open\.<\/b> The run was refused before it started\./);
+  assert.doesNotMatch(wordsOf(Object.values(panels).join("")), /Open in Terminal|pi-dispatch sandbox|pi-dispatch chat|Try it before you merge|Prepare from this run|reopens a retained workspace/);
+  assert.match(panels["p-wr-did"], /refused before its container started, so there is no session to go on with/);
+  assert.match(panels["p-wr-could"], /Nothing: it was refused before its container started\./);
+  assert.match(wordsOf(panels["p-wr-could"]), /WorkspaceNo workspace was made: it was refused before its container started\.[^]*Its live transcriptNo live transcript/);
+  assert.equal(rowOf(panels["p-wr-outcome"], "Change"), "none: it was refused before its container started");
+  assert.equal(rowOf(panels["p-wr-outcome"], "First pass"), null);
+  // One that did start has all three.
+  const ran = await endedPanels();
+  assert.match(rowOf(ran["p-wr-outcome"], "Change"), /not recorded yet: waits for #1308/);
+  assert.match(wordsOf(ran["p-workspace"]), /Open in Terminal[^]*pi-dispatch sandbox/);
+  assert.match(wordsOf(ran["p-wr-did"]), /pi-dispatch chat/);
+  assert.match(ran["p-wr-could"], /reopens a retained workspace/);
+});
+
+test("the page says of a run only what its record holds: a key that is not there is not recorded, one that is null did not apply", async () => {
+  const facts = ["replica", "replicas", "session", "plan", "dollars", "parentJobId", "skillSteps", "steered"];
+  const old = await endedPanels({ record: without(endedRecord(), ...facts) });
+  const props = old["p-wr-props"];
+  for (const name of ["Replica", "Session", "Plan", "Reserved", "Parent"]) assert.equal(rowOf(props, name), "not recorded", name);
+  assert.match(props, /its parent is not recorded/);
+  assert.match(old["p-wr-did"], /<p class="wf-sys__l">No steps are recorded\.<\/p>/);
+  assert.doesNotMatch(Object.values(old).join(""), /declares no steps|sets no run\.steer|keeps no session|ran once|no dollar window|no parent/);
+  assert.match(old["p-wr-could"], /<dt>Steering of this run<\/dt><dd><span>none is recorded/);
+  const known = (await endedPanels({ record: endedRecord({ session: null, dollars: null }) }))["p-wr-props"];
+  assert.deepEqual(["Replica", "Session", "Plan", "Reserved", "Parent"].map((name) => rowOf(known, name)), ["none", "it had none", "none", "no dollar window applied", "none"]);
+  assert.match(known, /no parent, no child found/);
+  // A run on nothing the forge has: its record names nothing, and no more is said.
+  assert.equal(rowOf((await endedPanels({ record: without(endedRecord(), "target"), work: { none: true } }))["p-wr-outcome"], "Pull request"), "none: its record names no issue or pull request");
+  // A log of another machine: whether that machine captured one is not known here.
+  assert.match((await endedPanels({ runLog: { state: () => ({ state: "elsewhere", host: "mini2" }) } }))["p-wr-props"], /If mini2 captured one, read it there/);
+});
+
+test("a forge token is said to be had by a run on a forge alone, and a bundle's variable says its value where the venue passes it", async () => {
+  const could = async (over) => (await endedPanels({ record: endedRecord(over) }))["p-wr-could"].replace(/<[^>]+>/g, "");
+  assert.match(await could(), /Its forge tokenwhat it could reach and until when is not recorded yet: waits for #1311/);
+  assert.match(await could({ kind: "local", target: "/srv/notes" }), /A forge tokena run on a folder gets one only where its automation asks for it \(run\.github\); whether this one did is not recorded yet/);
+  assert.match(await could({ purpose: "merge-review" }), /A forge tokenwhether it got one is not recorded yet/);
+  assert.match(await could(), /EXPORT_API_KEY its value, SENTRY_DSN its value\. NPM_TOKEN/);
+  const bundle = endedRecord().bundle;
+  assert.match(await could({ backend: "openshell", bundle: { ...bundle, placeholders: 1, plain: 1, placeholderNames: ["SENTRY_DSN"] } }), /EXPORT_API_KEY its value, SENTRY_DSN a placeholder/);
+  assert.match(await could({ bundle: { ...bundle, placeholders: 1, plain: 1 } }), /EXPORT_API_KEY, SENTRY_DSN\. NPM_TOKEN.*1 as a placeholder, 1 as a value/, "counted and not named: which is which is not said");
+  assert.match(await could({ backend: "openshell", bundle }), /EXPORT_API_KEY, SENTRY_DSN\. NPM_TOKEN/, "which were swapped is not recorded: neither is said");
+});
+
+test("a viewer's banner names what is held back, and each of it is: this attempt's money too, while the task's stays", async () => {
+  const viewer = await endedPanels({ role: "viewer" }), operator = await endedPanels();
+  const banner = wordsOf(viewer["p-viewer"]);
+  const rest = (panels) => Object.entries(panels).filter(([id]) => !["p-viewer", "p-wr-work"].includes(id)).map(([, html]) => html + wordsOf(html)).join("");
+  for (const [named, held] of [
+    ["its cost and tokens", /Tokens and dollars|<dt>Used</], ["its dollar and time limits", /Limits it ran under/], ["its memory", /Memory and size/], ["failed tool calls", /sorts by created date/],
+    ["its chat", /pi-dispatch chat/], ["the secrets it could read", /EXPORT_API_KEY/], ["its sandbox and workspace", /pi-dispatch sandbox/], ["its session and plan", /<dt>Session</],
+    ["its parent and child runs", /<dt>Parent</], ["its raw log", /data-run-log/], ["the task's title", /Sort exports by date/], ["every action", /data-act|name="csrf"|Preview a re-run/],
+  ]) {
+    assert.ok(banner.includes(named), named);
+    assert.match(rest(operator), held, `an operator has ${named}`);
+    assert.doesNotMatch(rest(viewer), held, `a viewer has not: ${named}`);
+  }
+  // This work is a viewer's as it is an operator's, its cost too, and so are the kept files: the banner says that as well.
+  assert.match(banner, /What the whole task cost and the files the run kept are shown to you too/);
+  assert.match(viewer["p-wr-work"], /\$0\.71/);
+  assert.match(viewer["p-artifacts"], /exports-newest-first\.png/);
+  assert.doesNotMatch(rest(viewer), /\$0\.71/);
 });

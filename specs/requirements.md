@@ -2094,7 +2094,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   bars changes and this changes nothing, as `/dispatch logs` reads the same file with no switch that narrows it. It
   is not audited, as a transcript and a kept file are not. What is read is bounded and one regular file, never a link; the
   deployment's own secrets, the known token shapes and private keys are blanked out before a line is cut, and where the deployment's `.env`
-  is there and cannot be read no log is shown. A secret that only the job held and that has no known shape is NOT caught, and
+  is there and cannot be read no log is shown. The deployment's own secrets include every value it hands its jobs (`PI_FORWARD_ENV`),
+  whatever its name. Where no `.env` is there the log is shown and says, with it, that the deployment's keys are not known; and what
+  was blanked out is said, so no such answer is called all of the log. No text shall make the redaction hold up the console. A secret that only the job held and that has no known shape is NOT caught, and
   the page says so where it is asked for. Acceptance: `admin/test/console-run-log.test.mjs` and, over the real program and
   real HTTP, `admin/test/console-run-log.integration.test.mjs`.
 
@@ -2950,7 +2952,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   sandbox folded, Kept files (`p-artifacts`), and About this attempt (`p-wr-props`) with tokens and dollars, the limits it ran
   under, memory and size, related runs, Under the hood and what it loaded folded. A run at work, one that asked a person, one
   refused before it started, one whose job is in line again under its id and one a recovery goes on from keep the page they had;
-  every part of a page asks one rule (`runEnded`). A page open while its run ends shall become the ended page by its live update,
+  every part of a page asks one rule (`runEnded`). The page shall state no fact its record does not hold: what is not there reads "not
+  recorded", what started a run comes from its record or its id, and a run that ended before its container offers no workspace, shell or
+  chat. A viewer's banner shall name what is held back: this attempt's cost among it, while This work, with the whole task's cost, is a viewer's too. A page open while its run ends shall become the ended page by its live update,
   and be then what a reload draws. Every fact, sentence, action and address the page had shall stay, and a link to an old panel
   by its anchor shall land on what took its part. A part that could not be read says so, and the pill is then Not live. What no
   record holds yet names its issue: the change and the first pass (#1308), what the forge token could reach and an automation's
@@ -16053,3 +16057,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1360, Sandboxes, and a port from the console) | **`REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**, NEW top bullet "Sandboxes from its card, and a port from the console", with its acceptance: five panels, a workspace is of an id and a host, a port typed and previewed before its link, what refuses it, and that the console, the opener and the host each refuse by themselves; "The opener" says the link may carry one port. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one bullet that points to it, and the pill where the terminal targets could not be read. **UNCHANGED, checked**: `REQ-RESURRECTABLE-SANDBOX` (a port was always bound to `127.0.0.1` and refused under an armed policy; both are as they were), `REQ-SANDBOX-BROWSER-GATEWAY` (its links, its chooser and who may use them), `REQ-CONSOLE-SECURITY` (nothing is written, and the page stays an operator's). |
 | 2026-12-23 (#1360, Sandboxes, after its review) | **`REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**, its #1360 bullet: a port in use refuses before a network or a container, not before a pin, which was wrong; NEW what the preview also says (`0.0.0.0` inside the shell, an open shell that cannot be told) and "Not read is never "not set"" (the terminal targets, the browser terminals, a record of another host's attempt). **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the pill goes by the mark of those reads. |
 | 2026-12-24 (#1360, an ended run's page and its raw log) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet: an ended run's page from the WorkRun card, when a run counts as ended, the swap by a live update, and what waits for #1308 and #1311. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW top bullet: who may read a run's raw log on the console, what is taken out of it, what is not, and why a read-only console serves it and no audit row names it. `REQ-LIVE-TRANSCRIPT` and the admin extension's requirement name the new reader, words only; no tool gained anything. |
+| 2026-12-24 (#1360, an ended run's page and its raw log, after their review) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, its #1360 bullet: no fact the record does not hold, and what a viewer's banner names. **`REQ-CONSOLE-SECURITY` AMENDED**, its raw log bullet: the values a deployment hands its jobs are blanked out too, what was blanked out is said, and a console with no `.env` beside it says that it does not know the keys. Who may read a line is UNCHANGED, checked. |

@@ -15,6 +15,7 @@ import { RECOVERY_CAP } from "@edgehero/pi-dispatch/recovery-queue";
 import { recordedProgress } from "@edgehero/pi-dispatch/run-history";
 import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
+import { cronRunOf } from "@edgehero/pi-dispatch/bullmq-internals";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { sessionSavedOf } from "../run-api.mjs";
 import { coresText } from "@edgehero/pi-dispatch/size-suggest";
@@ -756,6 +757,67 @@ function props(pairs) {
 
 const operatorOf = (view) => view.role === "operator";
 
+/** What a fact no record of this run holds reads: a key that is null says that it did not apply, one that is not there says nothing. */
+const NOT_RECORDED = "not recorded";
+const orNotRecorded = (value, none) => (value === undefined ? NOT_RECORDED : none);
+/** `pairs` with the values of `over` in the place of their own: where this page can say less than the live page's shared pairs do. */
+const saidAs = (pairs, over) => pairs.map(([k, v]) => [k, Object.hasOwn(over, k) ? over[k] : v]);
+
+/** The runs pi-dispatch starts for itself, by the record's `purpose` (a refused review has it as its kind), as what started them. */
+const PURPOSE_STARTERS = Object.freeze({
+  council: "pi-dispatch: a council on a request of this project",
+  "merge-review": "pi-dispatch: a merge grant's review",
+  "answer-draft": "pi-dispatch: the answer rule, for a run that asks",
+  "zero-touch-grouping": "pi-dispatch: to group the questions runs ask",
+  "model-pool-check": "pi-dispatch: a check of a model pool",
+  "dispatcher-decision": "pi-dispatch: a dispatcher that had to decide",
+  "task-draft": "pi-dispatch: a draft of a task",
+});
+const purposeOf = (r) => (typeof r.purpose === "string" ? r.purpose : r.kind);
+
+/**
+ * What started an ended run, from its record and its id alone, or "not recorded": never a guess from what is missing. In this
+ * order: the automation's row it names, a local event's id, a person's new task, a roadmap's drive, a recovery, a fork, the
+ * run whose outbox asked for it, its schedule by its id (`cronRunOf`), and what pi-dispatch runs for itself. A reader who is
+ * no operator gets no person's name and no other run's id.
+ */
+export function starterText(r, view) {
+  const operator = operatorOf(view);
+  // A value that is no run's id is no record of one, and says nothing.
+  const names = (id) => typeof id === "string" && RUN_ID_RE.test(id);
+  const run = (id) => (operator ? html` ${runLink(id)}` : "");
+  const code = (id) => html`<span class="code">${bannerCut(id)}</span>`;
+  if (Number.isSafeInteger(r.triggerIndex)) {
+    const t = view.data?.trigger ?? null;
+    const words = t === null ? null : triggerWords(t, view.role);
+    return html`<a class="link" href="${hrefTo(view, "trigger", { index: r.triggerIndex }) ?? hrefOf("config")}">${words ?? `row ${r.triggerIndex + 1}`}</a>${words === null ? (typeof r.triggerType === "string" ? ` (${r.triggerType})` : null) : html` <small class="muted">row ${r.triggerIndex + 1} (${cell(r.triggerType)}), as the triggers file says now</small>`}`;
+  }
+  if (typeof r.localEvent?.id === "string") return html`the automation ${code(r.localEvent.id)}${typeof r.localEvent.type === "string" ? ` (${r.localEvent.type})` : ""}`;
+  if (r.startedBy === "new-task") return operator && typeof r.newTask?.by === "string" ? `${r.newTask.by}, who made the task here` : "a person, who made the task here";
+  if (r.startedBy === "roadmap-drive") return "a drive of its project's roadmap";
+  if (names(r.recoveryOf)) return html`a recovery of a run that was lost${run(r.recoveryOf)}`;
+  if (names(r.fork?.fromJob)) return html`a fork of another run${run(r.fork.fromJob)}`;
+  if (names(r.parentJobId)) return html`another run${run(r.parentJobId)}`;
+  const cron = cronRunOf(r.jobId);
+  if (cron !== null) {
+    const at = Number.isSafeInteger(cron.ms) && !Number.isNaN(new Date(cron.ms).getTime()) ? cron.ms : null;
+    if (cron.kind === "manual") return html`hand, from the schedule ${code(cron.id)}`;
+    if (cron.kind === "roadmap-due") return html`its roadmap, which was due, from the schedule ${code(cron.id)}`;
+    return html`the schedule ${code(cron.id)}${at === null ? null : html`, for ${clockHtml(at, view.now)}`}`;
+  }
+  return Object.hasOwn(PURPOSE_STARTERS, purposeOf(r) ?? "") ? PURPOSE_STARTERS[purposeOf(r)] : NOT_RECORDED;
+}
+
+/** Steering, as an ended run's record tells it: one that counts no message does not say that its automation asked for none. */
+const steeringText = (r, view) => (recordSkips(r).steerSkipped !== null || r.steered ? skipRows(r, view).find(([k]) => k === "Steering")[1] : "none is recorded");
+
+/** Whether a run got a forge token, as far as its record tells: which it had is in no record yet (issue #1311). */
+function forgeTokenText(r) {
+  if (Object.hasOwn(PURPOSE_STARTERS, purposeOf(r) ?? "")) return "whether it got one is not recorded yet: waits for #1311";
+  if (r.kind === "local") return html`a run on a folder gets one only where its automation asks for it (<span class="code">run.github</span>); whether this one did is not recorded yet: waits for #1311`;
+  return "what it could reach and until when is not recorded yet: waits for #1311";
+}
+
 /** How long it took, or null where its record has no two times. */
 function tookText(r) {
   const started = msOf(r.startedAt), ended = msOf(r.endedAt);
@@ -880,14 +942,16 @@ export function runEndedOutcome(view) {
   const pullText = own || council ? null
     : work.state === "unread" ? WORK_UNREAD : work.state === "newer" ? WORK_NEWER
     : pull !== null ? html`${pull.href ? ui.outLink({ href: pull.href, label: pull.label }) : pull.label} ${known ? workPullRequestText(pull.pr) : "not looked at yet"}`
-    : item === null ? "none: this run was on no issue or pull request" : work.state === "none" ? "not known: its task has no work record" : "none yet";
+    : item === null ? "none: its record names no issue or pull request" : work.state === "none" ? "not known: its task has no work record" : "none yet";
+  // Refused before its container started, it can have changed nothing, and there was no pass to judge.
+  const never = endedBeforeContainer(r);
   const pairs = council ? [] : [
-    ["Change", own ? "on its task, to read and to apply" : "which files it changed is not recorded yet: waits for #1308"],
+    ["Change", never ? "none: it was refused before its container started" : own ? "on its task, to read and to apply" : "which files it changed is not recorded yet: waits for #1308"],
     ["Pull request", pullText],
     ["Checks", checks === null ? null : html`${checks.mark ? html`${ui.mark(checks.mark, { beside: true })} ` : null}${checks.text}`],
     ["Review", known ? workReviewText(work.record) : null],
     ["Delivery", known ? deliveryText(pull) : null],
-    ["First pass", own ? null : "not recorded yet: waits for #1308"],
+    ["First pass", own || never ? null : "not recorded yet: waits for #1308"],
   ];
   const votes = councilHrefOf(r) === null ? null : ui.btn({ href: councilHrefOf(r), label: COUNCIL_VOTES, kind: "primary", icon: "fleet" });
   const target = forgeLinkOf(r, view.env);
@@ -916,10 +980,11 @@ function terminalPart(view) {
   const r = recordOf(view);
   const chat = view.data?.chat ?? null;
   if (!operatorOf(view) || chat === null || typeof chat !== "object") return null;
+  if (endedBeforeContainer(r)) return { sub: "not for this run", body: html`<p>It was refused before its container started, so there is no session to go on with.</p>` };
   if (r.purpose === "answer-draft") return { sub: "a draft helper", body: html`<p>This draft helper takes no replies. Review and send the answer from the parked source run ${runLink(r.answerDraft?.sourceRunId)}.</p>` };
   if (chat.unreachable) return { sub: "could not be read", body: html`<p class="warn">The queue could not be read (is Valkey reachable?), so whether this run can chat is unknown. The next refresh tries again.</p>` };
   if (chat.mode === "fork") {
-    const { why, body } = terminalChat(view, chat, r, runIdOf(view) ?? r.jobId);
+    const { why, body } = r.session === undefined ? { why: "Whether it kept a session is not recorded, so there is none here to fork.", body: null } : terminalChat(view, chat, r, runIdOf(view) ?? r.jobId);
     return why === null ? { sub: "its session was kept", body } : { sub: "not for this run", body: html`<p>${why}</p>` };
   }
   return { sub: "not for this run", body: html`<p>${typeof chat.says === "string" ? chat.says : "This run has no chat."}</p>` };
@@ -937,7 +1002,7 @@ export function runDid(view) {
   const p = recordedProgress(r.progress);
   const calls = p === undefined ? null : `${plural(p.steps ?? 0, "call")}${p.failed > 0 ? `, ${count(p.failed)} failed` : ""}`;
   const terminal = terminalPart(view);
-  const lead = steps === null && names === null ? html`<p class="wf-sys__l">${r.skillSteps ? "Its skill's steps were not recorded." : "Its skill declares no steps, and no phase of pi's is kept."}</p>` : null;
+  const lead = steps === null && names === null ? html`<p class="wf-sys__l">${r.skillSteps ? "Its skill's steps were not recorded." : "No steps are recorded."}</p>` : null;
   return html`<div class="wf-card__h"><h2>What pi did</h2></div><div class="run-did__b" data-live-fold>${steps}${names}${lead}${possibleCalls(view)}${steps !== null && !operatorOf(view) ? html`<p class="wf-sys__l">pi's own note on each step is for operators.</p>` : null}${foldHtml("Tool calls and turns", body ?? html`<p>This run's record holds no progress (${why}).</p>`, { sub: calls ?? "not recorded" })}${failedCallsFold(view)}${terminal === null ? null : foldHtml("Go on in your own terminal", terminal.body, { sub: terminal.sub })}</div>`;
 }
 
@@ -968,18 +1033,26 @@ export function runCould(view) {
   const credential = mainCredentialText(r);
   const got = recordBundle(r), b = got?.bundle ?? null;
   const given = (b?.variables ?? []).filter((name) => !b.shadowed.includes(name));
-  const how = (name) => (Array.isArray(b.placeholderNames) ? (b.placeholderNames.includes(name) ? " a placeholder" : " its value") : "");
+  // A venue whose container holds the credentials passes the value itself; where a layer holds them, the record names those it
+  // swapped, and one that only counts them does not tell which is which.
+  const named = Array.isArray(b?.placeholderNames), counted = Number.isSafeInteger(b?.placeholders);
+  const how = (name) => (named ? (b.placeholderNames.includes(name) ? " a placeholder" : " its value") : custody === "container" && !counted ? " its value" : "");
   const profile = recordSecretsProfile(r);
   const li = (icon, title, text) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${text}</small></span></li>`;
   const bundleText = b === null ? null : html`${given.length === 0 ? "none was passed" : given.map((name, i) => html`${i === 0 ? "" : ", "}<span class="code">${name}</span>${how(name)}`)}${b.shadowed.length > 0 ? html`. ${b.shadowed.map((name, i) => html`${i === 0 ? "" : ", "}<span class="code">${name}</span>`)}: the automation's own won, the bundle's was not passed` : null}${bundleCountsText(b) ? `. ${bundleCountsText(b)}` : ""}`;
-  const sandbox = html`${r.backend ? null : html`<p>A local run from before venues were recorded.</p>`}${props([...sandboxPairs(r, view).filter(([k]) => k !== "Who holds the credentials" && k !== "Replica"), ["Steering of this run", skipRows(r, view).find(([k]) => k === "Steering")[1]], ["Its live transcript", skipRows(r, view).find(([k]) => k === "Live transcript")[1]], ["Egress proxy", egressProxyText(r)]])}`;
+  // A run refused before its container started (the rule "What it loaded" goes by) was handed nothing and left no workspace: what its venue
+  // could do for one is not said. One that spent nothing at all keeps the page a live run has (`runEnded`), so this is a refusal
+  // that kept its count slot, `over-budget`.
+  const refused = endedBeforeContainer(r);
+  const facts = (names) => sandboxPairs(r, view).filter(([k]) => names(k));
+  const about = refused ? [...facts((k) => k === VENUE_LABEL), ["Workspace", "No workspace was made: it was refused before its container started."]] : facts((k) => k !== "Who holds the credentials" && k !== "Replica");
+  const sandbox = html`${r.backend ? null : html`<p>A local run from before venues were recorded.</p>`}${props([...about, ["Steering of this run", steeringText(r, view)], ["Its live transcript", skipRows(r, view).find(([k]) => k === "Live transcript")[1]], ["Egress proxy", egressProxyText(r)]])}`;
   const endpoints = recordPrivateEndpoints(r);
-  // A run refused before its container was handed nothing (the rule "What it loaded" goes by); a bundle's skip is still why. One that
-  // spent nothing at all keeps the page a live run has (`runEnded`), so this is a refusal that kept its count slot, `over-budget`.
-  const never = endedBeforeContainer(r) ? "Nothing: it was refused before its container started." : null;
+  // A bundle's skip still says why.
+  const never = refused ? "Nothing: it was refused before its container started." : null;
   const skipped = got?.bundleSkipped ? li("shield", "Its project's secret bundle was not given", `${got.bundleSkipped}: ${BUNDLE_SKIPPED_TEXT[got.bundleSkipped]}`) : null;
-  const items = never !== null ? [skipped].filter((item) => item !== null) : [html`${li("key", "Its model key", `${credential === null ? "where it came from is not recorded" : credential}. ${custody ? `Credentials on this venue: ${CUSTODY_TEXT[custody]}` : "Who holds it on this venue is not known"}`)}${b === null ? null : li("shield", `${plural(given.length, "variable")} of the secret bundle ${b.id}`, bundleText)}${skipped}${profile === null || profile === undefined ? null : li("shield", "Its automation's secrets", html`resolved through the profile <span class="code">${profile}</span>; which variables is not recorded yet: waits for #1311`)}${li("git", "Its forge token", "what it could reach and until when is not recorded yet: waits for #1311")}`];
-  return wfCard({ title: "What the agent could read", body: html`${never === null ? null : html`<p>${never}</p>`}${items.length === 0 ? null : html`<ul class="wf-next">${items}</ul>`}<div data-live-fold>${foldHtml("Its sandbox", sandbox, { sub: `${venue}${endpoints ? ", private endpoints" : ""}` })}</div><p class="wf-sys__l">Names only: no secret value reaches a log, a record or this page. Operators only.</p>` });
+  const items = never !== null ? [skipped].filter((item) => item !== null) : [html`${li("key", "Its model key", `${credential === null ? "where it came from is not recorded" : credential}. ${custody ? `Credentials on this venue: ${CUSTODY_TEXT[custody]}` : "Who holds it on this venue is not known"}`)}${b === null ? null : li("shield", `${plural(given.length, "variable")} of the secret bundle ${b.id}`, bundleText)}${skipped}${profile === null || profile === undefined ? null : li("shield", "Its automation's secrets", html`resolved through the profile <span class="code">${profile}</span>; which variables is not recorded yet: waits for #1311`)}${li("git", r.kind === "local" || Object.hasOwn(PURPOSE_STARTERS, purposeOf(r) ?? "") ? "A forge token" : "Its forge token", forgeTokenText(r))}`];
+  return wfCard({ title: "What the agent could read", body: html`${never === null ? null : html`<p>${never}</p>`}${items.length === 0 ? null : html`<ul class="wf-next">${items}</ul>`}<div data-live-fold>${foldHtml("Its sandbox", sandbox, { sub: refused ? `${venue}, not started` : `${venue}${endpoints ? ", private endpoints" : ""}` })}</div><p class="wf-sys__l">Names only: no secret value reaches a log, a record or this page. Operators only.</p>` });
 }
 
 /** Kept files (the card's `p-artifacts`) on an ended run: `runArtifacts`' body in the card's own frame. */
@@ -1009,7 +1082,7 @@ function lineagePairs(r, view) {
   const kids = Array.isArray(view.data?.children) ? view.data.children : [];
   const siblings = Array.isArray(view.data?.siblings) ? view.data.siblings : [];
   const own = [
-    ["Replica", Number.isInteger(r.replica) ? `${r.replica} of ${cell(r.replicas)}: each is its own sandbox, racing the others on the same event` : "none: it ran once"],
+    ["Replica", Number.isInteger(r.replica) ? `${r.replica} of ${cell(r.replicas)}: each is its own sandbox, racing the others on the same event` : orNotRecorded(r.replica, "none")],
     ["Continues as", goesOn(r, view) ? continuedAs(view) : null],
     ["Siblings", siblings.length > 0 ? siblings.map((s) => html`${runLink(s.jobId)} ${ui.outcomeBadge(s.outcome, recordReason(s))} `) : null],
     ...recoveryRows(r),
@@ -1017,7 +1090,7 @@ function lineagePairs(r, view) {
   ];
   if (!operatorOf(view)) return own;
   return [
-    ["Parent", r.parentJobId ? runLink(r.parentJobId) : "none"],
+    ["Parent", r.parentJobId ? runLink(r.parentJobId) : orNotRecorded(r.parentJobId, "none")],
     ["Children", kids.length > 0 ? kids.map((k) => html`${runLink(k.jobId)} ${outcomeText(k)} `) : null],
     ["The search for them", childSearchText(view.data, { found: kids.length })],
     ["Depth", cell(r.chainDepth)],
@@ -1031,7 +1104,7 @@ function rawLogPart(view) {
   const log = view.data?.rawLog;
   const id = runIdOf(view);
   if (!operatorOf(view) || log === null || log === undefined || id === null) return null;
-  const said = log.state === "elsewhere" ? html`<p>It ran on ${log.host}, and a raw log stays on the machine that wrote it. Read it there, with <span class="code">/dispatch logs ${id}</span> in pi.</p>`
+  const said = log.state === "elsewhere" ? html`<p>It ran on ${log.host}, and a raw log stays on the machine that wrote it. If ${log.host} captured one, read it there, with <span class="code">/dispatch logs ${id}</span> in pi.</p>`
     : log.state === "none" ? html`<p>${RUN_LOG_WORDS.none}</p>`
     : log.state === "unread" ? html`<p>${RUN_LOG_WORDS.unread}</p>` : null;
   if (said !== null) return html`<h3 class="wf-h3">${RUN_LOG_WORDS.title}</h3>${said}`;
@@ -1053,10 +1126,6 @@ export function runEndedProps(view) {
   const started = msOf(r.startedAt), ended = msOf(r.endedAt), queued = msOf(r.queuedAt);
   const card = (body) => html`<aside class="wf-card wf-side2" aria-label="About this attempt" data-live-fold>${body}</aside>`;
   if (fromNewerRelease(r)) return card(props([["Job", html`<span class="code">${cell(r.jobId)}</span>`], ["Attempt", cell(r.attempt)], ["Outcome", outcomeText(r)], [kindLabel(r.kind), cell(r.kind)], ["Project", cell(r.project)], ["Host", cell(r.host)], ["Started", clockHtml(started, view.now)], ["Ended", clockHtml(ended, view.now)], ["Took", tookText(r) ?? "-"], ["Read from", from]]));
-  const t = view.data?.trigger ?? null;
-  const row = Number.isSafeInteger(r.triggerIndex) ? r.triggerIndex : null;
-  const words = t === null ? null : triggerWords(t, view.role);
-  const starter = row === null ? "no automation: a person, or another run" : html`<a class="link" href="${hrefTo(view, "trigger", { index: row }) ?? hrefOf("config")}">${words ?? `row ${row + 1}`}</a>${words === null ? (typeof r.triggerType === "string" ? ` (${r.triggerType})` : null) : html` <small class="muted">row ${row + 1} (${cell(r.triggerType)}), as the triggers file says now</small>`}`;
   const item = workItemOfRun(r);
   const task = item === null ? null : hrefTo(view, "task", { item });
   const work = workOf(view);
@@ -1068,25 +1137,25 @@ export function runEndedProps(view) {
   const top = props([
     ["Task", html`${r.project ? html`${ui.ptag(r.project)} ` : null}${task === null ? null : html`<a class="link" href="${task}">${shortRef(item)}</a> `}${targetLink(r, view.env)}`],
     ["Attempt", html`${cell(r.attempt)} · <span class="code">${cell(r.jobId)}</span>${runPathLink(r) === null ? null : html` ${runPathLink(r)}`}`],
-    ["Started by", starter],
+    ["Started by", starterText(r, view)],
     ["Took", html`${tookText(r) ?? "-"}${Number.isFinite(ended) ? html` · ${timeHtml(ended, view.now)}` : null}`],
     ["Turns", turns],
     ["Model", html`${[r.provider, r.model].filter(Boolean).join(" / ") || "-"}${role === null ? "" : `, for the role ${role}`}`],
     ["Used", operator ? costText(cost.cost) : null],
     ["Follow-ups", back],
   ]);
-  const tokens = operator ? foldHtml("Tokens and dollars", html`${lines?.list}${cost.attempts}${cost.meter}${props([["Credential", mainCredentialText(r)], ...(lines?.pairs ?? []), ...cost.pairs])}${lines?.priced}`, { sub: r.tokens ? `${count(r.tokens.total)} tokens, ${costText(cost.cost)}` : "not metered" }) : null;
+  const tokens = operator ? foldHtml("Tokens and dollars", html`${lines?.list}${cost.attempts}${cost.meter}${props([["Credential", mainCredentialText(r)], ...(lines?.pairs ?? []), ...saidAs(cost.pairs, r.dollars === undefined ? { Reserved: NOT_RECORDED } : {})])}${lines?.priced}`, { sub: r.tokens ? `${count(r.tokens.total)} tokens, ${costText(cost.cost)}` : "not metered" }) : null;
   const limits = operator ? foldHtml("Limits it ran under", props([["Turns", turns], ["Turn warning", isNoLimit(r.maxTurns) ? null : limitWarningText(r.tokens?.turnsWarned, "turn limit")], ["Dollars", usdText(capMicrosOf(r))], ["Dollar warning", capMicrosOf(r) > 0 ? limitWarningText(r.tokens?.costWarned, "cost cap") : null], ...timePairs(r)]), { sub: "turns, dollars, time" }) : null;
   const memory = operator ? (() => { const { meter, pairs } = resourceParts(r); return foldHtml("Memory and size", html`${meter}${props(pairs)}`, { sub: r.resources ? `${mib(r.resources.memPeak)} at its peak` : "not reported" }); })() : null;
   const kids = Array.isArray(view.data?.children) ? view.data.children.length : 0;
   const lineage = lineagePairs(r, view);
-  const relatedSub = goesOn(r, view) ? "it goes on as another run" : !operator ? null : kids > 0 ? plural(kids, "child run") : view.data?.childrenIncomplete ? "child runs not known" : r.parentJobId ? "it has a parent" : "no parent, no child";
+  const relatedSub = goesOn(r, view) ? "it goes on as another run" : !operator ? null : kids > 0 ? plural(kids, "child run") : view.data?.childrenIncomplete ? "child runs not known" : r.parentJobId ? "it has a parent" : r.parentJobId === undefined ? "its parent is not recorded" : "no parent, no child found";
   const hood = foldHtml("Under the hood", html`${props([
     ["Machine", cell(r.host)], [VENUE_LABEL, cell(r.backend)], [kindLabel(r.kind), cell(r.kind)], ["Flow", cell(r.flow)], ["Outcome", outcomeText(r)], ["Reason", recordReason(r)], ["Exit code", cell(r.exitCode)],
     ["Model roles", roleChoiceText(r)], ["Agent refusals", modelRolesTelemetryOf(r.modelRoles)?.refusals.length || null], ["Model choice", modelChoiceSentence(r)],
     ["Provider failure", providerFailureSentence(r.providerFailure)], ["Provider reset", providerFailureOf(r.providerFailure)?.resetAt !== undefined ? exactTimeHtml(r.providerFailure.resetAt) : null],
-    ...(operator ? sessionPairs(r) : []), ["Council", councilLink(r)], ["MCP", triggerServersRow(view, r)],
-    ...(operator ? [] : [...skipRows(r, view), ["Egress proxy", egressProxyText(r)], ["Turn warning", isNoLimit(r.maxTurns) ? null : limitWarningText(r.tokens?.turnsWarned, "turn limit")]]),
+    ...(operator ? saidAs(sessionPairs(r), { ...(r.session ? {} : { Session: orNotRecorded(r.session, "it had none") }), ...(r.plan ? {} : { Plan: orNotRecorded(r.plan, "none") }) }) : []), ["Council", councilLink(r)], ["MCP", triggerServersRow(view, r)],
+    ...(operator ? [] : [...saidAs(skipRows(r, view), { Steering: steeringText(r, view) }), ["Egress proxy", egressProxyText(r)], ["Turn warning", isNoLimit(r.maxTurns) ? null : limitWarningText(r.tokens?.turnsWarned, "turn limit")]]),
     ["Queued", Number.isFinite(queued) ? clockHtml(queued, view.now) : null], ["Wait for a slot", Number.isFinite(queued) && Number.isFinite(started) ? ageText(started - queued) : null],
     ["Stalled re-pick", r.stalledRepick ? "This job was re-picked after its worker stopped reporting." : null],
     ["Started", clockHtml(started, view.now)], ["Ended", clockHtml(ended, view.now)], ["Read from", from],

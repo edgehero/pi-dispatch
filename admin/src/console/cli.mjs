@@ -1110,7 +1110,10 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // holds none of its provider keys.
       runLog: {
         state: (record) => runLogState({ logsDir: config.logsDir, record, self: m.readModel.doctorSelfName?.(side.env) ?? null, fs }),
-        read: (record) => readRunLog({ logsDir: config.logsDir, jobId: record?.jobId, redact: runLogRedactor(runLogSecrets({ dir: config.dir, env: { ...shellEnv, ...side.env }, fs })), fs }),
+        read: (record) => {
+          const { values, known } = runLogSecrets({ dir: config.dir, env: { ...shellEnv, ...side.env }, fs });
+          return { ...readRunLog({ logsDir: config.logsDir, jobId: record?.jobId, redact: runLogRedactor(values), fs }), keysKnown: known };
+        },
       },
       // Issue #1136: a resident's page's own reads: the triggers file's block, and on the resident's own host its feed copy
       // and audit rows (files alone; `readResidentLocal` says which host has them when this is not it).

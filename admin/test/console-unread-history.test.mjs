@@ -145,7 +145,7 @@ test("the run page says an incomplete child search was incomplete, and \"No chil
   assert.match(childSearchText({ childrenSearched: 0, childrenIncomplete: true }), /incomplete.*not known\. 0 runs were searched\.$/);
   assert.match(childSearchText({ childrenSearched: 100, childrenIncomplete: true }, { found: 1 }), /incomplete.*may be more than these\. 100 runs were searched\.$/);
   const finished = { chat: { state: "finished", mode: "none" }, transcript: { exists: false } };
-  for (const rec of [record(), record({ parentJobId: "gh-0" })]) {
+  for (const rec of [record({ parentJobId: null }), record({ parentJobId: "gh-0" })]) {
     const data = { ...finished, run: { record: rec, source: "local" } };
     const unread = await runPage({ ...data, childrenSearched: 0, childrenIncomplete: true });
     assert.match(unread, /The search for child runs was incomplete/);
@@ -155,7 +155,8 @@ test("the run page says an incomplete child search was incomplete, and \"No chil
     assert.ok(!read.includes("incomplete"));
   }
   assert.match(await runPage({ ...finished, run: { record: record(), source: "local" }, childrenSearched: 0, childrenIncomplete: true }), /Related runs child runs not known/);
-  assert.match(await runPage({ ...finished, run: { record: record(), source: "local" } }), /Related runs no parent, no child/);
+  assert.match(await runPage({ ...finished, run: { record: record({ parentJobId: null }), source: "local" } }), /Related runs no parent, no child found/);
+  assert.match(await runPage({ ...finished, run: { record: record(), source: "local" } }), /Related runs its parent is not recorded/, "a record without the field says nothing of a parent (issue #1360)");
   // Children this host holds are listed, and the note says there may be more.
   const some = await runPage({ ...finished, run: { record: record({ parentJobId: "gh-0" }), source: "local" }, children: [{ jobId: "gh-kid", outcome: "completed", reason: null, startedAt: null }], childrenSearched: 100, childrenIncomplete: true });
   assert.match(some, /gh-kid .*there may be more than these/);

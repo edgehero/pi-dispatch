@@ -19,7 +19,7 @@ const TITLE = "Sort exports by date";
 /** The card's run: every part of a record this page draws, as the worker writes it. */
 export const endedRecord = (over = {}) => ({
   jobId: ID, kind: "github", target: "acme/web#516", project: "web", host: "mini1", backend: "local", flow: "frontend-fix", provider: "anthropic", model: "claude-sonnet-5-5", modelRole: "strong",
-  outcome: "completed", reason: null, exitCode: 0, attempt: 1, turns: 23, maxTurns: 60, triggerIndex: 0, triggerType: "label", parentJobId: null, chainDepth: 0, chainRefused: 0,
+  outcome: "completed", reason: null, exitCode: 0, attempt: 1, turns: 23, maxTurns: 60, triggerIndex: 0, triggerType: "label", parentJobId: null, chainDepth: 0, chainRefused: 0, replica: null, replicas: null, plan: null,
   queuedAt: iso(NOW - 72 * MIN), startedAt: iso(NOW - 70 * MIN), endedAt: iso(NOW - 52 * MIN),
   tokens: { input: 52_110, output: 9_094, total: 61_204, calls: 31, cost: 0.71, rootTotal: 58_900, childTotal: 2_304, otherTotal: 0, turnsWarned: 0, timeWarned: 0, costWarned: 0, costChargedMicros: 710_000 },
   usage: { v: 1, models: [{ provider: "anthropic", model: "claude-sonnet-5-5", calls: 31, input: 52_110, output: 9_094, cacheRead: 48_300, cacheWrite: 6_210, cost: 0.71 }] },

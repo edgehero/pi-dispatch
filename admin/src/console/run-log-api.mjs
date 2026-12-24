@@ -19,7 +19,7 @@
  * Every other answer is a fixed sentence, which names the machine at most.
  */
 import { RUN_ID_RE } from "./panels/common.mjs";
-import { RUN_LOG_WORDS } from "./run-log-words.mjs";
+import { RUN_LOG_WORDS, runLogExtent, runLogSaid } from "./run-log-words.mjs";
 
 /** The policy the answer carries: a document that may run, load, style and send nothing. */
 export const RUN_LOG_CSP = "sandbox; default-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
@@ -60,7 +60,8 @@ export async function getRunLog(ctx) {
   if (state.state === "unread") return ctx.json(503, { error: RUN_LOG_WORDS.unread });
   if (read === null || read.missing) return ctx.json(404, { error: RUN_LOG_WORDS.none });
   if (read.refused) return ctx.json(409, { error: "what stands where its raw log belongs is not a file, so it was not opened" });
-  const body = `${read.lines.length === 0 ? (read.cut ? "Its last line is longer than what is read of a log, so none is shown." : "Its raw log is empty.") : read.lines.join("\n")}\n`;
-  ctx.res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "content-security-policy": RUN_LOG_CSP, "x-content-type-options": "nosniff", "cache-control": "no-store", "x-run-log": read.cut || read.more ? "tail" : "whole" });
+  // Without a script the button opens this answer by itself, so what is not known of the deployment's keys stands in it as well.
+  const body = `${read.keysKnown === false ? `[${RUN_LOG_WORDS.keysUnknown}]\n\n` : ""}${read.lines.length === 0 ? (read.cut ? "Its last line is longer than what is read of a log, so none is shown." : "Its raw log is empty.") : read.lines.join("\n")}\n`;
+  ctx.res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "content-security-policy": RUN_LOG_CSP, "x-content-type-options": "nosniff", "cache-control": "no-store", "x-run-log": runLogExtent(read), "x-run-log-said": runLogSaid(read) });
   ctx.res.end(ctx.req?.method === "HEAD" ? undefined : body);
 }
