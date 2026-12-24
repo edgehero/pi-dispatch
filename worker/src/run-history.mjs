@@ -2726,13 +2726,19 @@ export const recordSettlesAttempt = (record, opts) => recordVerdict(record, opts
  * `onReject(reason, source)` is told about every record it FOUND and refused (`source` is `local` or `mirror`,
  * `reason` one of `recordVerdict`'s tokens, never `absent`), so the caller can log why the failure path stood.
  *
+ * `failedEnds` (issue #1592) names the reasons with which a `failed` record settles the attempt after all, by every other
+ * rule of `recordVerdict`: an end that must never be started again. Only the processor's gate gives any, and only for a
+ * record this build reads, since a newer one's reason may mean something else. The failed listener gives none: what a
+ * failure owes is its to decide.
+ *
  * Resolves to the record or `null`, and NEVER rejects: a mirror fault is no record, which fails toward today's
  * behaviour (a failure comment, or a run).
  */
 export function makeSettledRecord({ readRecord, readMirrored = null }) {
-	return async function settledRecord(jobId, { attempt, since, onReject = () => {} } = {}) {
+	return async function settledRecord(jobId, { attempt, since, onReject = () => {}, failedEnds = [] } = {}) {
 		const judge = (record, source) => {
-			const why = recordVerdict(record, { jobId, attempt, since });
+			let why = recordVerdict(record, { jobId, attempt, since });
+			if (why === "failed" && record.outcome === "failed" && failedEnds.includes(record.reason) && recordReadable(record)) why = recordVerdict({ ...record, outcome: "completed" }, { jobId, attempt, since });
 			if (why !== null && why !== "absent") {
 				try {
 					onReject(why, source);

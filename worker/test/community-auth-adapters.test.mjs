@@ -343,3 +343,20 @@ for (const adapter of [legacyPrimary, primary]) test(`${adapter}: a service's st
 	const receipt = JSON.parse(fs.readFileSync(join(root, ".dispatch-auth-adapter.json"), "utf8"));
 	assert.equal(verifyCommunityAuthAdapter({ adapter, root, digest: receipt.digest }).compatibility, "verified");
 });
+
+test("issue #1593: a usage read names what passes by itself, and a stream that breaks off is one of them", async () => {
+	const body = (chunks, fails) => new ReadableStream({ start(controller) { for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk)); if (fails) controller.error(new TypeError("terminated")); else controller.close(); } });
+	const read = async (answer) => {
+		const adapters = createDefaultAuthAdapters({ now: () => 0, fetch: async () => answer() });
+		try { return await adapters["pi-anthropic-oauth@0.3.11"].usage({ access: "private-access" }); } catch (error) { return [error.code, error.transient === true]; }
+	};
+	for (const [name, answer, expected] of [
+		["no answer", () => { throw new TypeError("fetch failed"); }, ["auth-usage-unavailable", true]],
+		["a 429", () => new Response("{}", { status: 429 }), ["auth-usage-unavailable", true]],
+		["a 503", () => new Response("{}", { status: 503 }), ["auth-usage-unavailable", true]],
+		["a 401", () => new Response("{}", { status: 401 }), ["auth-usage-unavailable", false]],
+		["a stream that breaks off", () => new Response(body(["{\"five"], true)), ["auth-usage-unavailable", true]],
+		["a whole answer that is no JSON", () => new Response(body(["<html>"], false)), ["auth-response-invalid", false]],
+	]) assert.deepEqual(await read(answer), expected, name);
+	assert.deepEqual(await read(() => new Response(body(["{}"], false))), {});
+});
