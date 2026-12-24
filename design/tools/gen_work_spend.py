@@ -47,7 +47,7 @@ def days_svg(days, cap, held):
         out.append(f'<rect class="sp-bar" x="{x:.1f}%" y="{178 - h:.0f}" width="{64 / n:.1f}%" height="{h:.0f}" rx="7"/>')
         if up:
             out.append(f'<rect class="sp-held" x="{x:.1f}%" y="{178 - h - up:.0f}" width="{64 / n:.1f}%" height="{up:.0f}" rx="7"/>')
-        out.append(f'<text class="sp-v" x="{mid:.1f}%" y="{170 - h - up:.0f}" text-anchor="middle">${v:.2f}</text><text class="sp-d" x="{mid:.1f}%" y="196" text-anchor="middle">{d}</text><text class="sp-d sp-d--ok" x="{mid:.1f}%" y="211" text-anchor="middle">{m} merged</text>')
+        out.append(f'<text class="sp-v" x="{mid:.1f}%" y="{170 - h - up:.0f}" text-anchor="middle">${v:.2f}</text><text class="sp-d" x="{mid:.1f}%" y="196" text-anchor="middle">{d}</text><text class="sp-d sp-d--ok" x="{mid:.1f}%" y="211" text-anchor="middle">{m} <tspan class="sp-w">merged</tspan></text>')
     return f'<svg class="sp-chart" height="216" role="img" aria-label="Paid and merged by day">{"".join(out)}</svg>'
 
 
@@ -73,7 +73,8 @@ def detail_page():
     caps = wcard("Caps", banner("failed", "attention", "This week&#39;s spend counter was lost", "Valkey holds $4.10. The machines&#39; own runs come to $66.64, so the weekly cap lets too much start.", btn("Put it back", "primary", "rerun"), small=True) +
                  "".join(meterrow(*r) for r in [("Paid today", "deployment", .6, "$15.04", "$25.00"), ("Paid this week", "deployment", .03, "$4.10", "$120.00"), ("Paid this month", "deployment", .41, "$205.10", "$500.00"),
                                                 ("Jobs today", "new starts stop at 80%", .46, "46", "100"), ("Tokens today", "", .22, "4.4M", "20M"), ("api, a week", "its own limit", .45, "$18.20", "$40.00")]) +
-                 note("Held money counts. At Full another job waits; nothing that runs is stopped."), id_="p-caps", end='<a class="link" href="#">Edit caps</a>')
+                 note("Held money counts. At Full another job waits; nothing that runs is stopped.") +
+                 fold("If Valkey lost its history", '<p class="wf-say">After a flush or a restore Valkey no longer knows what was spent, and a cap opens again. Each machine adds up its own runs, and you see the sum before anything is written. A counter is only ever raised.</p>' + acts(btn("Check today&#39;s counter", "", "rerun"), btn("Check this month&#39;s counter", "", "rerun"))), id_="p-caps", end='<a class="link" href="#">Edit caps</a>')
     ask_ = wcard("Before a counter goes up", confirm("safe", "Raise this week&#39;s spend counter from $4.10 to $66.64", [
         "mini1: $41.20 from 88 runs, and $4.00 held for jobs that run now", "build3: $21.44 from 31 runs",
         "The weekly cap of $120.00 then has $53.36 left until 2026-12-28 00:00 UTC",
@@ -165,7 +166,8 @@ def capacity_page():
     hosts = f'<div class="wf-stack" id="p-cap-hosts" data-panel>{one("mini1", 5, "Docker, 4 slots")}{one("build3", 3, "Podman, 4 slots", banner("attention", "attention", "Its history is cut", "It starts on 19 Dec. The time before is drawn as no data, never as idle.", small=True))}</div>'
     k = wcard("How to read the chart", '<ul class="cp-key">' + "".join(f"<li>{s}<span>{t}</span></li>" for s, t in [
         ('<svg width="22" height="16"><rect class="cp-bar" x="4" y="1" width="12" height="14" rx="2"/></svg>', "Jobs at once, on average"), ('<svg width="22" height="16"><rect class="cp-peak" x="4" y="7" width="12" height="2"/></svg>', "The most at once"),
-        ('<svg width="22" height="16"><line class="cp-slots" x1="0" x2="22" y1="8" y2="8"/></svg>', "Its slots"), ('<svg width="22" height="16"><rect class="cp-nd-bg" width="22" height="16"/><line class="cp-hatch" x1="2" x2="14" y1="16" y2="0"/></svg>', "No data: neither busy nor idle")]) + "</ul>", id_="p-cap-key")
+        ('<svg width="22" height="16"><line class="cp-slots" x1="0" x2="22" y1="8" y2="8"/></svg>', "Its slots"), ('<svg width="22" height="16"><rect class="cp-nd-bg" width="22" height="16"/><line class="cp-hatch" x1="2" x2="14" y1="16" y2="0"/></svg>', "No data: neither busy nor idle"),
+        ('<svg width="22" height="16"><line class="cp-base" x1="0" x2="22" y1="15" y2="15"/></svg>', "Empty: idle, no job had a slot")]) + "</ul>", id_="p-cap-key")
     cov = wcard("What it counts", props([("Runs counted", "412"), ("Refused before a slot", "9"), ("Retried", "4"), ("Without a size", "0"), ("Running now", "2"), ("Live runs not counted", "0")]), id_="p-cap-coverage")
     st = wcard("In every state", tile_row(state_tile("fix", "Not read", "Nothing is drawn, so nothing reads as idle.", ""), state_tile("fix", "The machines were not read", "How many slots there are is not known; the hours of the records stand.", ""),
                                           state_tile(None, "No time in this range yet", "It says when the range starts.", "")), id_="p-cap-states")

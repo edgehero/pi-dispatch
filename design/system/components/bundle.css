@@ -1766,7 +1766,7 @@ input.cst-n { width: 76px; }
 .cp-hatch { stroke: var(--line-strong); stroke-width: 1; }
 .cp-key { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; line-height: 19px; }
 .cp-key li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: center; }
-@media (max-width: 760px) { .sp-v, .sp-d, .sp-ll, .cp-d, .cp-ll { font-size: 10px; } .sp-controls .seg { max-width: 100%; } }
+@media (max-width: 760px) { .sp-w { display: none; } .sp-v, .sp-d, .sp-ll, .cp-d, .cp-ll { font-size: 10px; } .sp-controls .seg { max-width: 100%; } }
 /* end of Spend's views */
 /* A goal's decisions (#1573): the list picks which one stands open beside it. Without :has a browser shows each of them, one under another. */
 .wdc-list { display: grid; flex: 1 1 280px; gap: 8px; align-content: start; min-width: 0; }

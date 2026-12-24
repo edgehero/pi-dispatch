@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "b826f437e7c34b72dcb44b34c04162a909085c26dc3966e2831e9c9266507e79";
+export const PULSE_CSS_SHA256 = "b6c72e6ebb1914b3ee5b977644238683addab8e086647a2519ad056c11ee77a0";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1782,7 +1782,7 @@ input.cst-n { width: 76px; }
 .cp-hatch { stroke: var(--line-strong); stroke-width: 1; }
 .cp-key { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; line-height: 19px; }
 .cp-key li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: center; }
-@media (max-width: 760px) { .sp-v, .sp-d, .sp-ll, .cp-d, .cp-ll { font-size: 10px; } .sp-controls .seg { max-width: 100%; } }
+@media (max-width: 760px) { .sp-w { display: none; } .sp-v, .sp-d, .sp-ll, .cp-d, .cp-ll { font-size: 10px; } .sp-controls .seg { max-width: 100%; } }
 /* end of Spend's views */
 /* A goal's decisions (#1573): the list picks which one stands open beside it. Without :has a browser shows each of them, one under another. */
 .wdc-list { display: grid; flex: 1 1 280px; gap: 8px; align-content: start; min-width: 0; }
