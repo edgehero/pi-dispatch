@@ -164,7 +164,6 @@ test("settles ONCE on every path where the container ran: completed, policy, abo
 		assert.equal(redis.store.get(DAY), settled, `${name}: the window holds the settled amount`);
 		assert.equal(redis.ops.filter((o) => o[0] === "incrby" && o[1] === DAY).length, 1, `${name}: one reserve`);
 		assert.equal(redis.ops.filter((o) => o[0] === "settle" && o[1] === DAY).length, settled === 2 * USD ? 0 : 1, `${name}: at most one settle`);
-		assert.equal(redis.ops.filter((o) => o[0] === "decrby").length, 0, `${name}: never also refunded`);
 		const record = how === "return" ? buildRecord({ job: { id: "j", data: {} }, result: out }) : buildRecord({ job: { id: "j", data: {} }, error: out });
 		assert.equal(record.dollars.basis, basis, `${name}: the record says so`);
 	}
@@ -247,7 +246,7 @@ test("issue #1104: every reason x started x killed x safeguard: only the never-s
 						assert.equal(r.outcome, "policy", name);
 						assert.equal(r.reason, reason, name);
 						assert.deepEqual(r.dollars, { reservedMicros: 2 * USD, settledMicros: 2 * USD, basis: "floor", modelBasis: null }, `${name}: settled at the floor`);
-						assert.equal(redis.ops.filter((o) => o[0] === "decrby").length, 0, `${name}: never also refunded`);
+						assert.equal(redis.ops.filter((o) => o[0] === "settle").length, 0, `${name}: never also refunded`);
 						assert.equal(redis.store.get("budget:2026-10-07"), 1, `${name}: the job-count slot stays spent`);
 						assert.deepEqual(calls.filter((c) => c[0] === "comment").map((c) => c[1]), [TERMINAL_COMMENTS[reason]], name);
 						assert.deepEqual(r.mainCredential, credential, name);
@@ -425,11 +424,11 @@ test("a dollar refusal whose job-count refund FAILED says budgetReserved: true",
 
 test("a dollar refusal whose dollar give-back failed for a key records the floor, not refunded", async () => {
 	const redis = keyedRedis({ [WEEK]: 49 * USD });
-	const decrby = redis.decrby;
+	const settle = redis.eval;
 	let n = 0;
-	redis.decrby = async (k, v) => {
+	redis.eval = async (...args) => {
 		if (n++ === 0) throw Object.assign(new Error("down"), { code: "ECONNRESET" });
-		return decrby(k, v);
+		return settle(...args);
 	};
 	const { deps: d, logs } = deps({ redis });
 	const r = await runJob(job, d);

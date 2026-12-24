@@ -105,16 +105,20 @@ function assertMicros(value, what, { positive }) {
 }
 
 /**
- * DECRBY every key already added to, BEST EFFORT PER KEY: each key is tried whatever happened to the one before it,
- * and a key whose DECRBY fails is logged (`dollar_giveback_error`, the error's code and the key, which is a date and
- * a fixed prefix, never a value) and left holding the amount. Never throws. Returns how many keys it could not give
- * back. One fault stranding every later key would leave a refused job's whole cap in windows it never ran in.
+ * Gives `amountMicros` back on every key already added to, BEST EFFORT PER KEY: each key is tried whatever happened to the
+ * one before it, and a key whose give-back fails is logged (`dollar_giveback_error`, the error's code and the key, which is
+ * a date and a fixed prefix, never a value) and left holding the amount. Never throws. Returns how many keys it could not
+ * give back. One fault stranding every later key would leave a refused job's whole cap in windows it never ran in.
+ *
+ * By the settlement's own step (`SETTLE_SCRIPT`), never a bare DECRBY (issue #1361): a key lost since the reserve is not
+ * made again below zero, and a restore of a lost counter that read this amount in the counter ends.
  */
 async function giveBack(redis, touched, amountMicros, log) {
 	let failed = 0;
 	for (const w of touched) {
 		try {
-			await redis.decrby(w.key, amountMicros);
+			const [status] = await redis.eval(SETTLE_SCRIPT, 1, w.key, String(-amountMicros));
+			logSettledKeys([w.key], [status], log);
 		} catch (error) {
 			failed++;
 			log("dollar_giveback_error", { code: typeof error?.code === "string" ? error.code : "error", key: w.key });

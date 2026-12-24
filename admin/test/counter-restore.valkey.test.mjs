@@ -23,7 +23,7 @@ after(() => redis?.disconnect());
 const restore = SPEND_ACTIONS.find((a) => a.name === "dollar-counter-restore");
 const usd = (n) => Math.round(n * 1e6);
 const TAG = "0123456789abcdef";
-const MONTHS = ["2032-01", "2032-02", "2032-03", "2032-04", "2032-05", "2032-06", "2032-07", "2032-08", "2032-09", "2032-10"];
+const MONTHS = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2032, i, 1)).toISOString().slice(0, 7));
 
 /** One machine and one console over the lane's own Valkey, in a month no other test uses. */
 async function deployment() {
@@ -137,6 +137,41 @@ test("a job that reserves after the counter was read and is refunded before the 
   const got = await d.console({ asked: async () => { job = await d.start("two", 0.5); d.running.pop(); }, answered: () => releaseDollars(redis, job.hold) }).confirm(out);
   assert.match(got.invalid, /^A run ended meanwhile/);
   assert.equal(await d.get(), "1000000");
+});
+
+/** A job Valkey refuses, held between its reserve and its give-back: `{ back() }` lets it give back and waits until it has. */
+async function refusedJob(d, dollars) {
+  let go;
+  let reached;
+  const gate = new Promise((resolve) => { go = resolve; });
+  const added = new Promise((resolve) => { reached = resolve; });
+  const client = { incrby: (...a) => redis.incrby(...a), expire: (...a) => redis.expire(...a), async eval(...a) { reached(); await gate; return redis.eval(...a); } };
+  const done = reserveDollars(client, { ledgers: [{ keyPrefix: "budget:usd", caps: { day: null, week: null, month: usd(1) } }], amountMicros: usd(dollars), now: new Date(d.now) });
+  await added;
+  return { async back() { go(); const got = await done; assert.deepEqual([got.allowed, got.stranded], [false, 0]); } };
+}
+
+test("a refused job whose money was in the counter as it was read, and a new one that takes as much: the counter reads the same, and the write is refused", { skip }, async () => {
+  const d = await deployment();
+  await d.ran("one", 6);
+  await redis.set(d.key, "1000000");
+  const refused = await refusedJob(d, 2);
+  assert.equal(await d.get(), "3000000");
+  const out = await d.console().preview();
+  const got = await d.console({ answered: async () => { await refused.back(); await d.start("two", 2); } }).confirm(out);
+  assert.equal(await d.get(), "3000000", "as it was read, and $8.00 is what a sum would have to say");
+  assert.match(got.invalid, /^A run ended meanwhile/);
+});
+
+test("a counter lost between a refused job's reserve and its give-back is not made again below zero, and can be put back", { skip }, async () => {
+  const d = await deployment();
+  await d.ran("one", 6);
+  const refused = await refusedJob(d, 2);
+  await d.lose();
+  await refused.back();
+  assert.equal(await d.get(), null);
+  assert.deepEqual(await d.console().confirm(await d.console().preview()), { ok: true });
+  assert.equal(await d.get(), "6000000");
 });
 
 test("a flush between the answers and the write takes the token along, and refuses it", { skip }, async () => {

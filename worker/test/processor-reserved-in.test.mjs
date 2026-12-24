@@ -159,7 +159,7 @@ test("no reservedIn where nothing is held in a deployment window: a refusal, an 
 	assert.equal(Object.hasOwn(refused.dollars, "reservedIn"), false);
 	// Refused with a give-back that failed: the record says floor, but no hold stands to say which windows keep it.
 	const stuck = keyedRedis({ [WEEK]: 49 * USD });
-	stuck.decrby = async () => {
+	stuck.eval = async () => {
 		throw Object.assign(new Error("down"), { code: "ECONNRESET" });
 	};
 	const stranded = await runJob(job, deps({ redis: stuck }).deps);

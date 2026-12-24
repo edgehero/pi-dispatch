@@ -8235,7 +8235,7 @@ decision model is still refused under a cap as `unboundable`.
      spend line: the amount is the job's effective per-job cap (`maxCostMicros`), which the runner enforces before
      every call, so it bounds the run and the worker needs no prices. Per active window `INCRBY key amount`, the TTL on
      the first write, then `total > cap` refuses (equal fits). A refusal gives back every key it touched at once,
-     BEST EFFORT PER KEY: each key's `DECRBY` is tried whatever happened to the one before, and a key that fails is
+     BEST EFFORT PER KEY: each key's give-back is tried whatever happened to the one before, and a key that fails is
      logged (`dollar_giveback_error`, with the key) and left holding the amount, which the record then shows as a
      `floor`. The job returns `{ outcome: "policy", reason: "dollar-cap" }` with every job-count slot given back (a
      ledger that did not issue the refusal gives back, the scoped ledger's rule), so `budgetReserved` is `false`
@@ -8423,7 +8423,10 @@ decision model is still refused under a cap as `unboundable`.
        `counter-restore:usd` before it reads anything, `settle_key` deletes that key whenever its delta is not 0, and
        `RAISE_COUNTER_SCRIPT` writes only while the token is its own and the value is the one read. A flush takes the token along and a
        second restore replaces it. A settlement at exactly the reservation deletes nothing, since the sum holds that amount already. A
-       refused reserve's own give-back (`giveBack`, no script) needs no token: its job says `moving`. REJECTED: writing first and taking
+       refused reserve's own give-back (`giveBack`) runs the same script (CORRECTED 2026-12-24): a bare `DECRBY` left the token, so the
+       amount could be in the counter as it was read, come off, and be put there again by another job's reserve before the write, and on a
+       counter lost in between it left one below zero. `dollar-key-writers.test.mjs` lists every command in the source that moves a
+       number in Valkey, so a new one is looked at. REJECTED: writing first and taking
        it back where a run turned out to have settled, since the button would then lower a counter. A resident may hold money that no run
        record says (`resident:budget:*` has no window names a sum could use), so its machine answers `residents` and nothing is raised.
      - **Not checked**: the job-count windows and the token counter (no record says which of their windows it counted
@@ -27819,6 +27822,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1361, after the second review of Spend) | **`DES-DOLLAR-RESERVE-AND-SETTLE` CORRECTED**: a refused reserve gives back by `settle_key` too, so it ends a restore that read its amount in the counter, and never makes a lost counter again below zero. |
 | 2026-12-24 (#1361, after a review of Spend) | **`DES-OPERATOR-CONSOLE` AMENDED**: the axis of Capacity's charts is in the reader's zone, by the one time rule (`data-axis-at`). `DES-COST-FOLD-BY-SCAN` UNCHANGED, checked. |
 | 2026-12-24 (#1361, after a review of the lost spend counter) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: the raise goes under a token of its own, which every settlement and give-back that moves money deletes (`settle_key`), since a counter that is missing or clamped reads the same after a run settled into it |
 | 2026-12-24 (#1361, a lost spend counter) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: a deployment window that lost its history is raised by one compare-and-raise script (`raiseWindowCounter`), to what the machines settled in it and their running jobs still hold. The reserve script UNCHANGED, checked |

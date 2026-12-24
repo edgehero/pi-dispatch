@@ -30,14 +30,6 @@ function keyedRedis({ failOn = {} } = {}) {
 			store.set(key, v);
 			return v;
 		},
-		async decrby(key, n) {
-			await step("decrby");
-			assert.ok(Number.isSafeInteger(n), `DECRBY takes integers only, got ${n}`);
-			calls.push(["decrby", key, n]);
-			const v = (store.get(key) ?? 0) - n;
-			store.set(key, v);
-			return v;
-		},
 		// SETTLE_SCRIPT's semantics, one atomic step: a missing key is skipped, a result below 0 is clamped back to 0.
 		async eval(script, numKeys, key, arg) {
 			await step("eval");
@@ -261,8 +253,8 @@ test("logSettledKeys names each key a settlement skipped or clamped, by its key,
 	logSettledKeys(["a"], undefined, () => assert.fail("no statuses, nothing to say"));
 });
 
-test("the give-back on refusal is best effort PER KEY: a failing DECRBY is logged and every other key is still given back", async () => {
-	const redis = keyedRedis({ failOn: { decrby: 1 } });
+test("the give-back on refusal is best effort PER KEY: a failing step is logged and every other key is still given back", async () => {
+	const redis = keyedRedis({ failOn: { eval: 1 } });
 	redis.store.set("budget:usd:m:2026-10", 99 * USD);
 	const logged = [];
 	const res = await reserveDollars(redis, { ledgers: dollarLedgers(caps(10 * USD, 50 * USD, 100 * USD)), amountMicros: 2 * USD, now: NOW, log: (e, f) => logged.push([e, f]) });
