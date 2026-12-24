@@ -56,6 +56,14 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   older or unreadable registry shape, and never diagnoses an idle empty, busy, paused or rate-limited
   consumer as stalled solely because no job was taken recently. Overdue work is corroboration for an
   operator diagnosis, not permission to restart or replay a paid job.
+- **AMENDED 2026-12-24 (#1595), one lost connection ends no running job.** A sandbox-control consumer that stopped for good is replaced
+  in the process, at most 3 times in 10 minutes, and no job is stopped for it. Where the process has to restart, it takes no new job
+  and the ones that run finish first, for at most one hour, before the bounded shutdown above. One exception: where nothing renews the
+  locks of the jobs that run any more, it shuts down at once, since another worker may take such a job and two would run it. A
+  connect that was broken off while its address was still being checked is a lost connection, which comes back, and no terminal end.
+  The log names the consumer, which of its connections ended and the last error before it. Tests:
+  `worker/test/consumer-supervision.test.mjs`, `worker/test/consumer-supervision.integration.test.mjs`,
+  `worker/test/connection.test.mjs`, `worker/test/start-wiring.test.mjs`.
 - **Traces to:** `DES-CONSUMER-LIVENESS`, `DES-RETENTION-SWEEPS-ON-A-TIMER`, `INT-HOST-CONSUMERS`.
 
 ## REQ-DISK-KEEPS-ITSELF-FREE
@@ -8694,7 +8702,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   cannot answer, the job is refused pre-spend rather than run unchecked. Given a second delivery for a
   target already held, it is refused `wait-superseded` rather than held beside the first, so one intent
   produces one paid run (since 2026-12-13, #1309, the first carries when the second was asked for, `INT-ASK-TIME-KEY`,
-  and is never then dropped for an item that closed in between); given a delivery after that hold has cleared, it is admitted. Given the authored
+  and is never then dropped for an item that closed in between); given a delivery after that hold has cleared, it is admitted, once
+  the 15 minutes a cleared hold is remembered for its siblings are over. AMENDED 2026-12-24 (#1602): given a Run again or a fork that a
+  person confirmed on the console after the hold cleared, it is admitted at once and meets its conditions like any other; one
+  confirmed while the first still waits ends `wait-superseded`, and its preview says that before the confirm. A request from a forge
+  keeps the 15 minutes (`worker/test/wait-gate.test.mjs`, `admin/test/bounded-requests.test.mjs`). Given the authored
   trigger declares conditions the job arrived WITHOUT — a service below the version floor dropped the
   field — the job is refused `wait-skew` pre-spend rather than run immediately, and the refusal names both
   causes -- a service below the floor, or one still running against an older copy of the file. Given the
@@ -11437,6 +11449,14 @@ Everything that follows a park is UNCHANGED, checked.
   release's record, is said as not known. Withdrawing an answer (`REQ-ANSWER-WITHDRAW`) is the act for answering again, and
   ends no question; an agent's cancel ends only an answered one, since no agent takes a question back. A comment whose bound
   question has ended never runs as an ordinary comment on its retry.
+- **An answer whose question ended while it waited in line starts nothing (ADDED 2026-12-24, issue #1601)**: a console's answer to a
+  saved conversation names the question it was given to, and the worker reads that question at the pickup, before the mint and
+  any reserve. Withdrawn, expired, closed or asked again for something else (`question-superseded`), or answered by another run
+  (`question-already-answered`): no run, nothing reserved, and the item hears why. Asked again in the same words, it is still an answer to
+  them. The job's own retry goes on, as the run that closed the question itself, and so does its recovery. A question that could
+  not be read refuses nothing: the job is tried again, free, and waits where a newer release wrote the record. An answer that names
+  no question (an earlier release's, or a reply on the forge) is judged by the conversation's `parked` mark alone, as before.
+  Tests: `worker/test/processor-question.test.mjs`, `worker/test/pickup-file-gates.test.mjs`.
 - **An answered record has a bounded life**: until its continuation claims it, the sweep queues the continuation again
   under the record's own job id on the item-check schedule (a no-op while that job exists, so it still runs at most
   once), and a fixed 30 days (`QUESTION_EXPIRY_MS`) after the answer the record ends `expired` (cause `unclaimed`) with
@@ -16807,3 +16827,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on: a run that waits for its machine is a state of its own with its Cancel, a run's page says what it needs of its host, and System says which machine starts no new job for its disk. A question closed with no answer is not called answered. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, one line: Run again and Fork are refused for a run that waits for its machine. |
 | 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A limit after the tools ran never repeats the work". **`REQ-RUN-RECOVERY` UNCHANGED, checked**: the exit was one it recovers from already, and what changes is the end where it cannot. |
 | 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A plan's usage that cannot be read costs no attempt". |
+| 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`REQ-CONSUMER-LIVENESS` AMENDED**: a dead sandbox-control consumer is replaced, and before a restart running jobs finish first, for at most one hour, unless their locks are no longer renewed. **`REQ-QUESTION-LIFECYCLE` AMENDED**, NEW bullet: an answer whose question ended while it waited in line starts nothing. **`REQ-WAIT-FOR` AMENDED**: a run a person confirmed after a hold cleared is admitted at once. |

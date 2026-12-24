@@ -618,6 +618,18 @@ with Ask pi or ⌘K on every page. Nothing you set up is renamed: its entry, `/c
   that waits, change a setting, change what may be spent or how it is split, and put a split back. Each one waits for your Confirm.
 - **A viewer may now open `/chat`** and read its rules. It shows a viewer no conversation, no state and no amount.
 
+### A lost connection no longer ends your running jobs (#1595), and three smaller fixes
+
+You change nothing for these, and they work once every worker runs this release.
+
+- **A worker that loses a connection for good lets its jobs finish**, for at most one hour, before it restarts
+  ([queue consumer health](multi-host.md#queue-consumer-health)). Until now every running job was stopped. During that hour it takes no
+  new job, so on one machine jobs can wait longer in line. If you have an alert on `consumer_failed` in the log: the restart may now come up to
+  an hour after it.
+- **An answer that waited in line starts no run once its question was withdrawn**, expired, or was asked again for something else (#1601).
+- **Run again and a fork run**, also when an earlier job of the same item finished [waiting](wait-for.md) less than 15 minutes ago (#1602).
+- **A very long error message no longer holds up the worker** while passwords are taken out of it (#1600).
+
 ## 5.8.1: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
 
 5.8.1 ships everything since 5.8.0: pull requests #1563 and #1565. Jobs, the worker and the console move from pi 1.10.0

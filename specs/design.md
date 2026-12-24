@@ -3486,6 +3486,21 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   close/reconnect, local pause and deliberate close do not. The failure drain stops local pickup, uses the
   existing cancellation/cleanup path and exits 1 within 30 seconds even if queue close never resolves.
   The service manager performs the restart. A bare command exits for its caller to restart.
+- **AMENDED 2026-12-24 (#1595), a lost connection ends no running job.** Four parts, and what was rejected:
+  - *The cause found.* BullMQ breaks off a connection that stays silent too long (`disconnect(true)`) and asks for a new one. Where
+    that happened while `JudgedConnector` was still checking the address, `connect()` threw, and ioredis answers a connector that
+    throws with a terminal `end`. It now returns a destroyed socket, as a failed address check does, so ioredis decides by its own rule:
+    reconnect, or end where the close was meant. That this is what happened in the incident of #1595 is not proven.
+  - *The sandbox-control consumer is replaced.* It takes no job, so its end concerns no running one. The supervisor closes the dead one
+    once what it was preparing ended (10 minutes at most) and has a new one take its role (`attach(…, { replace })`), and logs
+    `consumer_replaced`. A fourth time within 10 minutes, or a replacement that fails, is fatal as before.
+  - *A fatal end lets the jobs finish.* `drainFailedConsumer` holds every pickup (`consumer-failed`) and waits until no job runs, for
+    at most one hour (`FAILED_DRAIN_MS`), and only then the shutdown above starts, its 30 seconds counted from there. It waits no longer
+    where the connection that renews the jobs' locks has ended (`locksLost`): the lock then runs out, another worker may take the job, and two
+    runs of it would both be paid. `consumer_failed_drained` says how the wait ended (`idle`, `limit`, `locks-lost`, `stopped`).
+  - *The log says which.* `consumer_failed` and `consumer_replaced` carry `client` (`queue` or `blocking`) and `lastError`, scrubbed.
+  - *Rejected*: replacing a job consumer in the process, since BullMQ keeps the locks of its running jobs in the dead one; and waiting
+    without a bound, since the worker takes no new job meanwhile.
 - **Evidence:** BullMQ 5.80.4's consumer uses `_getNextJob`, `moveToActive` and `waitForJob`; the public
   `getNextJob` is not its loop. `waitForJob` catches connection failures and returns Infinity, so only a finite
   result counts as successful progress. The ordinary and blocking ioredis 5.11.1 clients can independently end.
@@ -3504,7 +3519,7 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   Valkey 9.1.3 (both BullMQ 5.80.4 and ioredis 5.11.1) recovered all three harmless consumers, due work
   and a recurring schedule.
   It did not reproduce the incident. Forced reconnect and terminal-end tests distinguish those paths;
-  no connector change is justified by that experiment. CI also exercises the repository's pinned Valkey.
+  no connector change is justified by that experiment (one was found necessary later, by #1595, above). CI also exercises the repository's pinned Valkey.
 - **UNCHANGED, checked:** `CONST-RETRY-INFRA-ONLY`, `CONST-BUDGET-BEFORE-TOKENS`, paid workers'
   `maxStalledCount: 0`, job admission gates, pause state and scheduler reconciliation. Restarting the
   process does not authorize another paid execution or introduce a second queue consumer owner.
@@ -28996,3 +29011,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on a run that still goes on: how a run that waits for its machine is told from one that failed, why the queue's row is read beside the record, why Run again and Fork are refused meanwhile, and that a question closed with no answer is no answer. `DES-HOST-FAULT-IS-NOT-THE-TASKS` is UNCHANGED, checked. |
 | 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet "A limit after the tools ran": the third answer of `observe`, who may repeat work, why the end is returned, what another binding is, a sign-in's own id and who compares it, and how a scheduled job that stalled after it stays ended. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**, NEW bullet "A returned failure that ends the job". **`DES-MODEL-FAILOVER` UNCHANGED, checked**: a safe retry still needs proof that no tool ran, so no switch and no redraw is lost. |
 | 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet "A usage read that fails before the start is waited for": what passes, how the time held is counted, why six hours and why not for a recovery, and what was rejected. |
+| 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`DES-CONSUMER-LIVENESS` AMENDED**: the connect that was broken off no longer ends a client, the sandbox-control consumer is replaced, a fatal end waits up to one hour for running jobs unless their locks are lost, and the log names the connection. **UNCHANGED, checked**: `DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` (what the mark stores and its 15 minutes stand; only who it speaks to changed, `REQ-WAIT-FOR`), `DES-AWAIT-INPUT-ENDS-THE-JOB` (the `parked` mark still decides whether there is a conversation to go on with) and `DES-QUESTION-RECORD-IS-THE-TRUTH` (the pickup reads the record and writes nothing). |

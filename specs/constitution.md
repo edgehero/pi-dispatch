@@ -1359,7 +1359,8 @@ passing, on the record — issue #80.)
   association are that start's, which passed this gate) and drops any `console` field. **It widens no webhook path.** The receiver's gate, its HMAC and its author checks are untouched,
   a forge payload cannot set `console` (it lives at job level, outside `trigger`, written only by `enqueueForgeJob`'s
   console caller and refused there unless it is a token name), and the worker gates the job exactly as a delivery's:
-  an answer still needs the key's `parked` mark (`not-parked` otherwise), and every job still reserves before it
+  an answer still needs the key's `parked` mark (`not-parked` otherwise) and, where it names its question, that this question still
+  stands (`question-superseded` otherwise, #1601), and every job still reserves before it
   spends. A re-run repeats a start that already passed this gate, on the retained data of that start, at an
   operator's request. This clause adds an operator door beside the webhook one; it never lets a forge user through
   it.
@@ -2360,3 +2361,4 @@ passing, on the record — issue #80.)
 | 2026-12-24 (#1264 beside #1567: a sign-in to an MCP server and a sandbox that waits) | `CONST-TOKEN-SCOPED-PER-JOB` UNCHANGED, checked: a job that waited is handed one server's access token and never the grant, as at its start. |
 | 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`CONST-RETRY-INFRA-ONLY` AMENDED**, a paragraph in the Why and one sentence in the Acceptance: a limit that is confirmed or cannot be ruled out, met after the tools ran, ends the job or continues it from its checkpoint, and never starts it again, a scheduled job that stalled after it included. What throws and is retried is otherwise as it was. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: the end settles what the run cost, as every other end after a container does. |
 | 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`CONST-RETRY-INFRA-ONLY` UNCHANGED, checked**: a wait spends no attempt, and its end is thrown as one that is not retried. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: the reading is before the first reservation, and nothing starts without it. |
+| 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`CONST-TRIGGER-AUTHOR-GATE` CLARIFIED**, one clause: an answer from the console that names its question also needs that question to stand. No rule is loosened. |
