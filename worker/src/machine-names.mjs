@@ -102,6 +102,8 @@ export const NAME_FILES = Object.freeze({
 	".env PI_WORKER_NAME": "moved", "triggers.json residents.*.worker": "holds", "triggers.json run.worker": "kept", "auth-connections.json ownerHost": "holds", "mcp.json mcpServers.*.signIn.host": "holds", "sandbox manifests": "holds", "run history and audit": "kept",
 	// The first is another machine's to a restore that asks (its seal key and image list stay out), the second is made at the first look under a new name.
 	"backup manifests": "kept", "console-seal-pins.json": "kept",
+	// What each try took from the dollar caps: under its old name it is another machine's to the sum, which then refuses and names it.
+	"dollars/*.json host": "kept",
 });
 
 const HELD_STATES = Object.freeze(["waiting", "paused", "prioritized", "delayed"]);

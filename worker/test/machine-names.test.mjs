@@ -95,7 +95,7 @@ test("every queue of one machine is in the table", () => {
 /** What a worker, a receiver or the command compares with this machine's own name: a file's field by its row in `NAME_FILES`, or what else it is. */
 const COMPARED = {
 	"auth-connections.json ownerHost": ["entry.ownerHost", "row.ownerHost"], "mcp.json mcpServers.*.signIn.host": ["server.signIn.host", "signIn.host"],
-	"triggers.json residents.*.worker": ["entry.worker"], "triggers.json run.worker": ["run.worker", "t.run.worker"], "backup manifests": ["manifest.host"],
+	"triggers.json residents.*.worker": ["entry.worker", "e.worker"], "dollars/*.json host": ["t.host"], "triggers.json run.worker": ["run.worker", "t.run.worker"], "backup manifests": ["manifest.host"],
 	"a row, a request or a lease in Valkey, or a job's data": ["answer.holder.host", "ask.host", "draft.host", "found.request.host", "h.name", "holder.host", "job.data.worker", "known.host", "m.host", "opened.host", "prior.request.host", "q.host", "r.host", "read.request.host", "record.host", "record.worker", "request.host", "row.draft.host", "status.host", "task.change.host", "task.host", "v.host"],
 	"the journal of the change itself, or its Confirm": ["journal.from", "journal.host", "journal.to", "planned.before", "confirm.name"],
 	"another host altogether: a proxy's list": ["b.allow", "b.block"], "the name itself": ["config.workerName"],
@@ -115,7 +115,7 @@ test("every field of a file that a machine compares with its own name is in the 
 	assert.deepEqual(strange(src), [], "say in NAME_FILES what a rename and a retirement do with it, or here why it is no file's");
 	const there = comparedWithTheName(src);
 	assert.deepEqual([...known].filter((field) => !there.has(field)), [], "nothing is listed that is not there");
-	for (const file of ["auth-connections.json ownerHost", "mcp.json mcpServers.*.signIn.host", "triggers.json residents.*.worker", "triggers.json run.worker", "backup manifests"]) assert.ok(Object.hasOwn(NAME_FILES, file), file);
+	for (const file of ["auth-connections.json ownerHost", "mcp.json mcpServers.*.signIn.host", "triggers.json residents.*.worker", "triggers.json run.worker", "backup manifests", "dollars/*.json host"]) assert.ok(Object.hasOwn(NAME_FILES, file), file);
 	for (const text of ["if (server.keeper?.host !== config.workerName) return;", "rows.filter((x) => host === x.keptOn);", "entry.home === workerName(env)"]) assert.equal(strange([["next.mjs", text]]).length, 1, text);
 });
 
