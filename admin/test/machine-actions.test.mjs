@@ -56,7 +56,7 @@ test("a preview says what is cut, moved, left and not undone", async () => {
   assert.match((await image(unproven)).summary.join("\n"), /nothing on that machine proves that it is the official image[^]*set PI_JOB_IMAGE to ghcr\.io\/edgehero\/pi-job:5\.9\.0 there/);
   assert.match((await image(unproven, "unchanged")).unchanged, /^mini1 has that image already\. Jobs there run pi-job:latest/);
   assert.match((await image({ kind: "official", value: "x" }, "unchanged")).unchanged, /uses it already/);
-  assert.match(await said("host-proxy-rules"), /3 lines new, 1 line gone\. Your own 2 lines are kept[^]*New acl and http_access lines: http_access deny blocked; http_access allow CONNECT SSL_ports\.\nGone acl and http_access lines: http_access allow old\.[^]*cuts the 1 job that runs there now: gh-1/);
+  assert.match(await said("host-proxy-rules"), /3 lines new, 1 line gone\. Your own 2 lines are kept[^]*cannot prove that the lists hold[^]*every job while everyone's block list has one\.\nNew acl and http_access lines: http_access deny blocked; http_access allow CONNECT SSL_ports\.\nGone acl and http_access lines: http_access allow old\.[^]*cuts the 1 job that runs there now: gh-1/);
   const check = async (venue) => (await act("host-venue-check").preview({ host: "mini1", venue }, world({ plan: () => ({ state: "planned", reason: "ready", digest: D, plan: { ...PLANS["venue-check"], venue } }) }).ctx)).summary.join("\n");
   assert.match(await check("podman"), /it starts a small container there, and stops after 300 seconds/);
   for (const venue of ["openshell", "openshell-bind"]) assert.match(await check(venue), /starts no sandbox, and stops after/);

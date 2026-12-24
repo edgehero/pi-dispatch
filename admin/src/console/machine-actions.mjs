@@ -204,6 +204,7 @@ export function machineLines(name, host, plan, now = Date.now()) {
     return [
       `Take this release's proxy rules on ${host}`,
       `The rules its release ships replace egress-proxy.conf: ${plural(plan.added, "line")} new, ${plural(plan.removed, "line")} gone. ${plan.own === 0 ? "You have no lines of your own in it." : `Your own ${plural(plan.own, "line")} ${plan.own === 1 ? "is" : "are"} kept.`} The old file stays beside it, as egress-proxy.conf.bak- and the time.`,
+      ...(plan.own === 0 ? [] : [`With an acl, http_access or include line of your own in it, ${host} cannot prove that the lists hold. It then refuses a job whose project or automation allows or blocks a host, and every job while everyone's block list has one.`]),
       plan.fresh.length === 0 ? "No acl or http_access line is new." : `New acl and http_access lines: ${plan.fresh.join("; ")}.`,
       ...(plan.gone.length === 0 ? [] : [`Gone acl and http_access lines: ${plan.gone.join("; ")}.`]),
       `The proxy (${proxiesText(plan.proxies)}) starts again, which ends every open connection through it. ${running === 0 ? "No job runs there now." : `It cuts the ${plural(running, "job")} that ${running === 1 ? "runs" : "run"} there now: ${jobsText(plan.jobs, plan.jobsMore)}. A model call that is cut may fail its job.`}`,
