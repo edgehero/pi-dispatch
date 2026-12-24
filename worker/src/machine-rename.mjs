@@ -3,9 +3,11 @@
  *
  * ONE LINE DECIDES. `PI_WORKER_NAME` in this deployment's `.env` is the name, and its write is the one step that changes it:
  *
+ *   0. the new name is taken in Valkey (`claimName`), in one step, for as long as this goes on: of two machines one gets it
  *   1. the journal is written (machine-journal.mjs)
  *   2. `.env` names the new name
- *   3. the worker restarts, and so takes the new name's queue and writes the new name's keys
+ *   3. the worker restarts. Before it is seen under the new name it looks once more whether that is its own (`ownName`): where another
+ *      has it, the old name is put back and it goes on under that. Then it takes the new name's queue and writes its keys
  *   4. what is left under the old name in Valkey is moved or removed (machine-names.mjs), and the journal goes
  *
  * A crash before 2 leaves the old name whole: the next start finds the journal under the old name and does 2 and 3 itself. One
@@ -19,11 +21,12 @@
  * NOT CHANGED: a run keeps the name its machine had, and an automation that names the old name waits for it until a person
  * changes the automation (the plan counts those of this machine's file).
  */
-import { createHash } from "node:crypto";
-import { envDigestInputs, planEnvChange, writeEnvChange } from "./host-env-ops.mjs";
+import { createHash, randomBytes } from "node:crypto";
+import { dropCutEnvEdit, envDigestInputs, planEnvChange, writeEnvChange } from "./host-env-ops.mjs";
 import { readJournal, removeJournal, writeJournal } from "./machine-journal.mjs";
 import { moveClaims } from "./machine-claims.mjs";
-import { clearNameKeys, moveJobs, nameTaken, removeQueues } from "./machine-names.mjs";
+import { AGAIN_MS, claimName, clearNameKeys, emptyName, freeName, moveJobs, nameInUse } from "./machine-names.mjs";
+import { carryFinished } from "./machine-queue.mjs";
 import { hostQueueName } from "./queue.mjs";
 
 const hash = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
@@ -36,9 +39,12 @@ export const planNameChange = (env, to) => planEnvChange({ ...env, op: "env-set"
 
 /**
  * `valkeyHere()` answers true, false or null (not known), `bound()` the bound rows, `taken(name)` whether something goes by it,
+ * `upgrading()` whether a fleet upgrade is on, `mark()` says this machine changes (false while one is) and `unmark()` takes that back,
+ * `hold()` lets this worker take no new job and `release()` ends that.
+ * `claim(name, token)` takes the name and answers whether it did, `free(name, token)` gives it back.
  * `automations()` how many rows of this machine's triggers file name it, `receiver()` `"restart"`, `"none"` or `"not-ours"`.
  */
-export function makeRename({ host, named, managed, manager, dir, env, fs, valkeyHere, bound, taken, automations, receiver, consoleHere, restart, lock = () => ({ release() {} }), now = Date.now, log = () => {} }) {
+export function makeRename({ host, named, managed, manager, dir, env, fs, valkeyHere, bound, taken, automations, receiver, consoleHere, restart, claim, free = async () => {}, mark = async () => true, unmark = async () => {}, upgrading = async () => false, hold = () => {}, release = () => {}, lock = () => ({ release() {} }), now = Date.now, log = () => {} }) {
 	async function look({ to }) {
 		if (!named) return refused("not-named");
 		if (!managed) return refused("not-managed");
@@ -51,6 +57,7 @@ export function makeRename({ host, named, managed, manager, dir, env, fs, valkey
 		if (planned.before !== host) return refused("name-shadowed");
 		const here = await valkeyHere();
 		if (here !== false) return refused(here === true ? "holds-valkey" : "valkey-unknown");
+		if (await upgrading().catch(() => true)) return refused("fleet-upgrading");
 		let rows;
 		let isTaken;
 		let naming;
@@ -68,24 +75,36 @@ export function makeRename({ host, named, managed, manager, dir, env, fs, valkey
 		async apply(input, expected, meta = {}) {
 			const locked = lock();
 			if (locked?.refusal) return refused(locked.refusal);
+			// No job begins between the look and the restart: what it would leave for a person goes by the old name.
+			hold();
+			let on = false;
+			let marked = false;
 			try {
 				const got = await look(input);
 				if (got.state) return got;
 				if (got.digest !== expected) return refused("plan-stale");
 				if (restart.underWay()) return refused("restarting");
+				try { marked = await mark(); } catch { return refused("bound-unread"); }
+				if (!marked) return refused("fleet-upgrading");
+				const token = randomBytes(16).toString("hex");
+				try { if (!(await claim(input.to, token))) return refused("name-taken", { plan: got.plan }); } catch { return refused("bound-unread"); }
+				const giveBack = () => free(input.to, token).catch(() => {}); // it ends by itself within a day
 				try {
-					writeJournal(dir, { v: 1, op: "rename", from: host, to: input.to, at: Number(now()), by: meta.by, tried: false, lock: locked?.text }, { fs });
-				} catch { return refused("unavailable"); }
+					writeJournal(dir, { v: 1, op: "rename", from: host, to: input.to, at: Number(now()), by: meta.by, tried: false, token, lock: locked?.text }, { fs });
+				} catch { await giveBack(); return refused("unavailable"); }
 				const wrote = writeEnvChange(got.planned, env);
 				if (wrote.state !== "applied") {
 					// Nothing was named anew. Where the write's end is not known, the next start reads which name the file has.
-					if (wrote.state === "refused") removeJournal(dir, { fs });
+					if (wrote.state === "refused") { removeJournal(dir, { fs }); await giveBack(); }
 					return { state: wrote.state === "refused" ? "refused" : "unknown", reason: wrote.reason };
 				}
 				log("machine_rename", { from: host, to: input.to, by: meta.by });
+				on = true;
 				restart.schedule({ mode: "drained", deadlineMs: 30 * 60_000 });
 				return { state: "applied", reason: "ready", effects: ["start-rename", "write-env", "restart-scheduled"], plan: got.plan };
 			} finally {
+				if (!on) release();
+				if (!on && marked) await unmark().catch(() => {}); // it ends by itself within a day
 				locked?.release?.();
 			}
 		},
@@ -104,6 +123,7 @@ export function renameAtStart({ dir, workerName, env, fs, lock = () => ({ releas
 	const locked = lock();
 	if (locked?.refusal) { log("machine_rename_waits", { from: journal.from, to: journal.to, why: locked.refusal }); return "none"; }
 	try {
+		dropCutEnvEdit(env);
 		const back = journal.tried || workerName !== journal.from;
 		const planned = planNameChange(env, back ? journal.from : journal.to);
 		if (planned.refusal) { log("machine_rename_waits", { from: journal.from, to: journal.to, why: planned.refusal }); return "none"; }
@@ -122,29 +142,56 @@ export function renameAtStart({ dir, workerName, env, fs, lock = () => ({ releas
 	}
 }
 
+/**
+ * Step 3's look, before this worker is seen under its new name: `"go-on"`, or `"restart"` where another has the name and the old one
+ * is in the file again. Nothing under the old name was moved before the first start that went on, so it is whole.
+ */
+export async function ownName({ dir, redis, open, env, fs, lock = () => ({ release() {} }), log = () => {}, ...look }) {
+	const { journal } = readJournal(dir, { fs });
+	if (journal?.op !== "rename" || journal.token === undefined) return "go-on";
+	if ((await claimName(redis, journal.to, journal.token)) && !(await nameInUse(redis, journal.to, { open, ...look }))) return "go-on";
+	const locked = lock();
+	if (locked?.refusal) { log("machine_rename_waits", { from: journal.from, to: journal.to, why: locked.refusal }); return "restart"; }
+	try {
+		dropCutEnvEdit(env);
+		const planned = planNameChange(env, journal.from);
+		if (planned.refusal || (!planned.unchanged && writeEnvChange(planned, env).state !== "applied")) { log("machine_rename_waits", { from: journal.from, to: journal.to, why: planned.refusal ?? "env" }); return "restart"; }
+		removeJournal(dir, { fs });
+		await freeName(redis, journal.to, journal.token).catch(() => {});
+		log("machine_rename_dropped", { from: journal.from, to: journal.to, why: "name-taken" });
+		return "restart";
+	} finally { locked?.release?.(); }
+}
+
 /** Step 4, once: true when nothing is left under the old name. `open(name)` opens a queue. */
-export async function finishRenameOnce({ dir, redis, open, fs, dropClaims = async () => true, afterwards = async () => {}, log = () => {} }) {
+export async function finishRenameOnce({ dir, redis, open, fs, again, dropClaims = async () => true, afterwards = async () => {}, log = () => {} }) {
 	const { journal } = readJournal(dir, { fs });
 	if (!journal || journal.op !== "rename") return true;
-	const from = open(hostQueueName(journal.from));
-	const to = open(hostQueueName(journal.to));
-	let moved;
-	try {
-		// The old queue's pause goes with it: a person paused this machine, not its name.
-		if (await from.isPaused()) await to.pause();
-		// A job that names this machine names it by its new name there.
-		({ moved } = await moveJobs(from, () => to, { dataOf: ({ data }) => (data?.worker === journal.from && data.localEvent === undefined ? { ...data, worker: journal.to } : data) }));
-		await moveClaims(redis, hostQueueName(journal.from), () => hostQueueName(journal.to));
-	} finally {
-		await Promise.all([from.close().catch(() => {}), to.close().catch(() => {})]);
-	}
-	const gone = await removeQueues(journal.from, { open });
-	if (!gone.ok) return false;
+	if (journal.token) await claimName(redis, journal.to, journal.token);
+	let moved = 0;
+	const settle = async () => {
+		const from = open(hostQueueName(journal.from));
+		const to = open(hostQueueName(journal.to));
+		try {
+			// The old queue's pause goes with it, once: a person paused this machine, not its name. Only a person pauses a queue here.
+			if (await from.isPaused()) { await to.pause(); await from.resume(); }
+			// A job that names this machine names it by its new name there.
+			const got = await moveJobs(redis, from, () => to, { dataOf: ({ data }) => (data?.worker === journal.from && data.localEvent === undefined ? { ...data, worker: journal.to } : data) });
+			moved += got.moved.length;
+			await moveClaims(redis, journal.from, () => hostQueueName(journal.to), { to: journal.to });
+			await carryFinished(redis, from, to);
+			return got.stayed.length === 0;
+		} finally {
+			await Promise.all([from.close().catch(() => {}), to.close().catch(() => {})]);
+		}
+	};
+	if (!(await emptyName(redis, journal.from, { open, settle, ...(again ? { again } : {}) }))) return false;
 	await clearNameKeys(redis, journal.from, { to: journal.to });
 	if (!(await dropClaims(journal.from))) return false;
 	await afterwards(journal);
 	removeJournal(dir, { fs });
-	log("machine_renamed", { from: journal.from, to: journal.to, jobs: moved.length });
+	if (journal.token) await freeName(redis, journal.to, journal.token);
+	log("machine_renamed", { from: journal.from, to: journal.to, jobs: moved });
 	return true;
 }
 
@@ -155,14 +202,18 @@ export function finishRename(deps, { everyMs = FINISH_EVERY_MS, setTimer = setTi
 	let running = Promise.resolve();
 	let resolveDone;
 	const done = new Promise((resolve) => { resolveDone = resolve; });
+	let stop;
+	const closing = new Promise((_, reject) => { stop = () => reject(Object.assign(new Error("the worker ends"), { code: "CLOSED" })); });
+	closing.catch(() => {});
+	const again = () => { let t; return Promise.race([new Promise((resolve) => { t = setTimer(resolve, AGAIN_MS); }), closing]).finally(() => clearTimer(t)); };
 	const tick = async () => {
 		if (closed) return;
 		let ended = false;
-		try { ended = await finishRenameOnce(deps); } catch (error) { deps.log?.("machine_rename_waits", { code: typeof error?.code === "string" ? error.code : "error" }); }
+		try { ended = await finishRenameOnce({ again, ...deps }); } catch (error) { deps.log?.("machine_rename_waits", { code: typeof error?.code === "string" ? error.code : "error" }); }
 		if (ended) return resolveDone(true);
 		if (!closed) timer = setTimer(() => { running = tick(); }, everyMs);
 		timer?.unref?.();
 	};
 	running = tick();
-	return { done, async close() { closed = true; if (timer) clearTimer(timer); await running; } };
+	return { done, async close() { closed = true; stop(); if (timer) clearTimer(timer); await running; } };
 }

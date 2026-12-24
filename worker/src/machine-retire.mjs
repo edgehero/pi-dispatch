@@ -21,7 +21,7 @@ import { childEnvOf, detachedManagerOf, launchDetached } from "./host-backup.mjs
 import { hostKey } from "./host-registry.mjs";
 import { MACHINE_BOUND } from "./machine-contract.mjs";
 import { readJournal, removeJournal, writeJournal, writeRetired } from "./machine-journal.mjs";
-import { boundHere, boundInValkey, clearNameKeys, cutShort, failedOn, giveJobsAway, jobsOn, mergeBound, removeQueues } from "./machine-names.mjs";
+import { boundHere, boundInValkey, clearNameKeys, cutShort, emptyName, failedOn, fleetUpgrading, giveJobsAway, hostChangingKey, jobsOn, mergeBound } from "./machine-names.mjs";
 import { hostQueueName } from "./queue.mjs";
 
 const hash = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
@@ -35,7 +35,7 @@ const HAND_ON_AGAIN_MS = 120_000;
 const OFF_AGAIN_MS = 15_000;
 
 /** `proxies()` the runtimes whose proxy is here, `timer()` whether the metrics timer is, `service()` null or why the worker's service cannot be removed here. */
-export function makeRetire({ host, named, managed, manager, dir, fs, valkeyHere, bound, failed, proxies, timer, service, receiverHere, consoleHere, detached, begin, lock = () => ({ release() {} }), now = Date.now, log = () => {} }) {
+export function makeRetire({ host, named, managed, manager, dir, fs, valkeyHere, bound, failed, proxies, timer, service, receiverHere, consoleHere, detached, begin, mark = async () => true, unmark = async () => {}, upgrading = async () => false, lock = () => ({ release() {} }), now = Date.now, log = () => {} }) {
 	async function look({ jobs, deadlineMin }) {
 		if (!named) return refused("not-named");
 		if (!managed) return refused("not-managed");
@@ -46,6 +46,7 @@ export function makeRetire({ host, named, managed, manager, dir, fs, valkeyHere,
 		if (!detached()) return refused("no-detached-run");
 		const cannot = await service();
 		if (cannot) return refused(cannot);
+		if (await upgrading().catch(() => true)) return refused("fleet-upgrading");
 		let rows, gone;
 		try { [rows, gone] = await Promise.all([bound(), failed()]); } catch { return refused("bound-unread"); }
 		const plan = { jobs, deadlineMin, bound: rows, failed: gone, proxies: await proxies(), timer: timer(), receiver: await receiverHere(), console: await consoleHere(), manager };
@@ -66,7 +67,10 @@ export function makeRetire({ host, named, managed, manager, dir, fs, valkeyHere,
 				if (got.state) return got;
 				if (got.digest !== expected) return refused("plan-stale");
 				const at = Number(now());
-				try { writeJournal(dir, { v: 1, op: "retire", host, jobs: input.jobs, until: at + input.deadlineMin * 60_000, at, by: meta.by, lock: locked?.text }, { fs }); } catch { return refused("unavailable"); }
+				let marked;
+				try { marked = await mark(); } catch { return refused("bound-unread"); }
+				if (!marked) return refused("fleet-upgrading");
+				try { writeJournal(dir, { v: 1, op: "retire", host, jobs: input.jobs, until: at + input.deadlineMin * 60_000, at, by: meta.by, lock: locked?.text }, { fs }); } catch { await unmark().catch(() => {}); return refused("unavailable"); }
 				log("machine_retire", { host, by: meta.by, jobs: input.jobs });
 				begin();
 				return { state: "applied", reason: "ready", effects: ["start-retire", "stop-worker"], plan: got.plan };
@@ -101,6 +105,7 @@ export async function retireAtStart({ dir, fs, host, openOwn, log = () => {} }) 
 /** A retirement that is not to be: the queue as a person had it, why it is off kept for its page, and the journal gone. */
 async function callOff({ dir, fs, journal, queue, why, now = Date.now, log }) {
 	if (journal.paused === false) await queue.resume();
+	await (await queue.client).del(hostChangingKey(journal.host));
 	await writeRetired(await queue.client, { v: 1, host: journal.host, at: Number(now()), by: journal.by, from: "machine", done: false, steps: [], off: why });
 	removeJournal(dir, { fs });
 	log("machine_retire_off", { host: journal.host, why });
@@ -182,7 +187,7 @@ export function launchFinish({ dir, execPath, cliPath, env, platform = process.p
  * worker takes work again. Once it is gone the jobs that may move are moved, whatever the person said of there being none, and one
  * that only this machine may run is named (`stuck`): it is cancelled, and the same command ends it.
  */
-export async function finishRetire({ dir, fs, redis, open, workerRuns = async () => false, removeWorker, removeProxies, removeTimer, now = Date.now, log = () => {} }) {
+export async function finishRetire({ dir, fs, redis, open, workerRuns = async () => false, removeWorker, removeProxies, removeTimer, again, now = Date.now, log = () => {} }) {
 	const { journal } = readJournal(dir, { fs });
 	if (journal?.op !== "retire") return { ok: false, none: true, steps: [] };
 	const { host } = journal;
@@ -210,7 +215,7 @@ export async function finishRetire({ dir, fs, redis, open, workerRuns = async ()
 		&& await step("jobs", async () => { const got = await settleJobs(redis, host, { open }); stuck = got.stuck; return got.state; })
 		&& await step("proxy", removeProxies)
 		&& await step("timer", removeTimer)
-		&& await step("queue", async () => ((await removeQueues(host, { open })).ok ? "done" : "failed"))
+		&& await step("queue", () => settleQueue(redis, host, { open, again, stuck: (ids) => { stuck = ids; } }))
 		&& await step("keys", async () => { await clearNameKeys(redis, host); return "done"; });
 	await said(all);
 	if (!all) return { ok: false, steps, ...(stuck.length > 0 ? { stuck } : {}) };
@@ -225,6 +230,9 @@ async function settleJobs(redis, host, { open }) {
 	return { state: stayed.length > 0 ? "failed" : moved.length > 0 ? "done" : "nothing", stuck: stayed };
 }
 
+/** The queues go once nothing comes on them any more (`emptyName`). */
+const settleQueue = async (redis, host, { open, again, stuck = () => {} }) => ((await emptyName(redis, host, { open, settle: async () => { const { stayed } = await giveJobsAway(redis, host, { open }); stuck(stayed); return stayed.length === 0; }, ...(again ? { again } : {}) })) ? "done" : "failed");
+
 /**
  * A machine that went away, retired from a console with nothing of that machine: planned by `goneFacts`, done by `retireGone`.
  * Only while its row is gone: a machine that beats retires itself, and one whose row was not read is not known to be gone.
@@ -236,19 +244,21 @@ export async function goneFacts(redis, host, { open, questions, tasks, automatio
 	if (Number(await redis.exists(hostKey(host))) !== 0) return { live: true, bound: [], cut: [], failed: 0 };
 	const runs = await cutShort(redis, host, { open });
 	const bound = mergeBound(MACHINE_BOUND, await boundInValkey(redis, host, { open, gone: true, questions, tasks }), boundHere({ automations: await automations(host) }));
-	return { live: false, bound: runs.all ? bound.filter((r) => r.what !== "running") : bound, cut: runs.all ? runs.ids : [], failed: await failedOn(host, { open }) };
+	return { live: false, upgrading: await fleetUpgrading(redis), bound: runs.all ? bound.filter((r) => r.what !== "running") : bound, cut: runs.all ? runs.ids : [], failed: await failedOn(host, { open }) };
 }
 /** Whether a gone machine may be retired as asked, or the reason it may not. */
 export function goneRefusal(facts, jobs) {
 	if (facts.live) return "machine-changing";
+	if (facts.upgrading) return "fleet-upgrading";
 	return facts.bound.some((r) => r.what !== "queued" && r.what !== "recovery") || (jobs !== "move" && facts.bound.some((r) => r.what === "queued")) ? "machine-bound" : null;
 }
-export async function retireGone({ redis, host, jobs, by, open, questions, tasks, automations, now = Date.now }) {
+export async function retireGone({ redis, host, jobs, by, open, questions, tasks, automations, again, now = Date.now }) {
+	if (await fleetUpgrading(redis)) return refused("fleet-upgrading");
 	const facts = await goneFacts(redis, host, { open, questions, tasks, automations });
 	const why = goneRefusal(facts, jobs);
 	if (why !== null) return refused(why, { facts });
 	const steps = [{ step: "jobs", state: (await settleJobs(redis, host, { open })).state }];
-	const queue = steps[0].state !== "failed" && (await removeQueues(host, { open })).ok;
+	const queue = steps[0].state !== "failed" && (await settleQueue(redis, host, { open, again })) === "done";
 	steps.push({ step: "queue", state: queue ? "done" : "failed" });
 	if (queue) { await clearNameKeys(redis, host); steps.push({ step: "keys", state: "done" }); }
 	await writeRetired(redis, { v: 1, host, at: Number(now()), by, from: "console", done: queue, steps });

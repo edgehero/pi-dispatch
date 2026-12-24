@@ -20,20 +20,21 @@ import { publishedJobId } from "./live-jobs.mjs";
 import { MACHINE_BOUND } from "./machine-contract.mjs";
 import { proxiesHere, removeProxies, removeTimer, removeWorker, valkeyIsHere } from "./machine-here.mjs";
 import { freeJournalLock, readJournal, writeJournal } from "./machine-journal.mjs";
-import { automationsOn, boundHere, boundInValkey, failedOn, mergeBound, nameTaken } from "./machine-names.mjs";
+import { automationsOn, claimName, freeName, boundHere, boundInValkey, failedOn, fleetUpgrading, hostChangingKey, markChanging, mergeBound, nameTaken } from "./machine-names.mjs";
 import { makeImagePull, makeMetricsTimer, makeServiceLog, makeVenueCheck, metricsTimerNow } from "./machine-ops.mjs";
 import { makeProxyOperations } from "./machine-proxy.mjs";
-import { finishRename, finishRenameOnce, makeRename, renameAtStart } from "./machine-rename.mjs";
+import { finishRename, finishRenameOnce, makeRename, ownName, renameAtStart } from "./machine-rename.mjs";
 import { drainForRetire, finishRetire, launchFinish, makeRetire, retireAtStart } from "./machine-retire.mjs";
 import { hostQueueName, makeQueue } from "./queue.mjs";
 import { SETUP_LOCK_FILE, acquireSetupLockNamingStale } from "./setup-lock.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
-import { deploymentValkeyContext } from "./valkey-endpoint.mjs";
+import { DEFAULT_VALKEY_URL, deploymentValkeyContext } from "./valkey-endpoint.mjs";
 
 const COMMAND_MS = 15_000;
 const NO_IMAGE_RE = /no such image|image not known/i;
 /** Why a worker takes no new job while its machine is retired (consumer-supervision.mjs `hold`). */
 export const RETIRE_HOLD = "machine-retire";
+const RENAME_HOLD = "machine-rename";
 const runner = (spawnFn, env) => (bin, args) => runWithInput((b, a, opts) => spawnFn(b, a, { ...opts, env }), bin, args, "", { timeoutMs: COMMAND_MS });
 const once = (events, rest) => makeDoctorSpawner({ intervalMs: 0, events: { overlapped: `${events}_overlapped`, spawnFailed: `${events}_failed`, finished: `${events}_finished` }, ...rest });
 
@@ -77,7 +78,7 @@ export function wireMachine({ config, env, redis, connection, deployDir, cliPath
 		return mergeBound(MACHINE_BOUND, await boundInValkey(redis, host, { open, questions: () => openQuestions(questions), tasks: () => folderTasks.rows() }), boundHere({ running, residents: mine, automations: leaving ? automations() : [], sandboxes: kept.map((r) => r.name), connections: await connections() }));
 	};
 	const under = () => readJournal(deployDir, { fs });
-	const shared = { host, named: config.workerNameDeclared === true, managed, dir: deployDir, fs, valkeyHere, bound, lock, now, log };
+	const shared = { host, named: config.workerNameDeclared === true, managed, dir: deployDir, fs, valkeyHere, bound, lock, now, log, upgrading: () => fleetUpgrading(redis) };
 	const finish = () => launchFinish({ dir: deployDir, execPath: process.execPath, cliPath, env, platform, uid, managed, ...(launch ? { launch } : {}) });
 	let draining = null;
 	const drain = () => {
@@ -94,11 +95,13 @@ export function wireMachine({ config, env, redis, connection, deployDir, cliPath
 	const operations = {
 		rename: makeRename({
 			...shared, manager: managerOf(platform), env: envFile, restart, receiver: receiverState, consoleHere: consoleInstalled,
-			taken: (name) => nameTaken(redis, name, { open }),
+			taken: (name) => nameTaken(redis, name, { open }), hold: () => supervisor()?.hold?.(RENAME_HOLD), release: () => supervisor()?.release?.(RENAME_HOLD),
+			mark: () => markChanging(redis, host, "rename"), unmark: () => redis.del(hostChangingKey(host)),
+			claim: (name, token) => claimName(redis, name, token), free: (name, token) => freeName(redis, name, token),
 			automations: () => automations().length,
 		}),
 		retire: makeRetire({
-			...shared, bound: () => bound({ leaving: true }), failed: () => failedOn(host, { open }), manager: managerOf(platform), proxies: () => proxiesHere(world), timer: () => ["linux", "darwin"].includes(platform) && metricsTimerNow({ platform, home, fs }).on === true,
+			...shared, mark: () => markChanging(redis, host, "retire"), unmark: () => redis.del(hostChangingKey(host)), bound: () => bound({ leaving: true }), failed: () => failedOn(host, { open }), manager: managerOf(platform), proxies: () => proxiesHere(world), timer: () => ["linux", "darwin"].includes(platform) && metricsTimerNow({ platform, home, fs }).on === true,
 			receiverHere: async () => (await receiverState()) !== "none", consoleHere: consoleInstalled, service: workerInstalled, begin: () => { setTimeout(drain, 250); },
 			// env-internal PATH: the operator's own command search path, to find systemd-run.
 			detached: () => detachedManagerOf({ platform, managed, path: env?.PATH }) !== null,
@@ -130,7 +133,9 @@ export function wireMachine({ config, env, redis, connection, deployDir, cliPath
 		changing: () => { const got = under(); return got.unread === true || got.journal !== null; },
 		/** At a start, once the worker is made: what a journal says is left to do. */
 		start() {
-			const { journal } = under();
+			const { journal, unread } = under();
+			// A mark of a change this folder knows nothing of any more: a start with no journal is the end of it.
+			if (journal === null && !unread && config.workerNameDeclared) redis.del(hostChangingKey(host)).catch(() => {});
 			if (journal?.op === "retire" && journal.host === host) drain();
 			if (journal?.op === "rename" && journal.to === host) {
 				finishing = finishRename({ dir: deployDir, redis, open, fs, log, dropClaims: dropClaims({ run, bins, dir: deployDir, fs }), afterwards: async () => {
@@ -152,11 +157,30 @@ export async function machineBeforeWorker({ config, deployDir, connection, fs = 
 	return (await retireAtStart({ dir: deployDir, fs, host: config.workerName, openOwn, log })) === "go-on" ? "hold" : "go";
 }
 
-/** `pi-dispatch worker`'s first step: a rename that was cut short (`renameAtStart`), judged before anything of the worker is built. */
-export function renameBeforeStart({ env, dir = process.cwd(), fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, log = () => {} }) {
+/**
+ * `pi-dispatch worker`'s first step: a rename that was cut short (`renameAtStart`), and whether the new name is this machine's own
+ * (`ownName`), judged before anything of the worker is built. Valkey is waited for: without it this worker could do nothing either.
+ */
+export async function renameBeforeStart({ env, dir = process.cwd(), fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, log = () => {}, connect = null, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
 	if (freeJournalLock(dir, { fs, uid })) log("machine_lock_freed", {});
 	if (readJournal(dir, { fs }).journal?.op !== "rename") return "none";
-	return renameAtStart({ dir, workerName: env.PI_WORKER_NAME ?? "", env: { dir, fs, uid, platform, processEnv: env, bootCheck: () => {} }, fs, lock: () => acquireSetupLockNamingStale(dir), log });
+	const files = { dir, env: { dir, fs, uid, platform, processEnv: env, bootCheck: () => {} }, fs, lock: () => acquireSetupLockNamingStale(dir), log };
+	const said = renameAtStart({ ...files, workerName: env.PI_WORKER_NAME ?? "" });
+	if (said !== "go-on") return said;
+	const url = env.VALKEY_URL ?? DEFAULT_VALKEY_URL;
+	for (let first = true; ; first = false) {
+		const context = deploymentValkeyContext({ env, cwd: dir, platform });
+		const redis = connect ? connect() : makeRedisClient(url, { failFast: true, lazyConnect: true, context });
+		redis.on?.("error", () => {}); // said below, once, by its code
+		const open = (name) => { const q = makeQueue(parseConnection(url, { failFast: true, context }), { name, metaWrite: false }); q.on("error", () => {}); return q; };
+		try {
+			if (!connect) await redis.connect();
+			return await ownName({ ...files, redis, open });
+		} catch (error) {
+			if (first) log("machine_rename_waits", { why: "valkey", code: typeof error?.code === "string" ? error.code : "error" });
+		} finally { if (!connect) redis.disconnect?.(); }
+		await wait(3_000);
+	}
 }
 
 /**

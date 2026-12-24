@@ -21,25 +21,25 @@ function site({ name = "old", pid = dead(), journal = rename } = {}) {
 	writeJournal(dir, { ...journal, lock: text });
 	return { dir, text, lock: join(dir, SETUP_LOCK_FILE), env: () => readFileSync(join(dir, ".env"), "utf8") };
 }
-const start = (w, name) => { const said = []; return { said, got: renameBeforeStart({ env: { PI_WORKER_NAME: name }, dir: w.dir, log: (event, f) => said.push([event, f.why]) }) }; };
+const start = async (w, name) => { const said = []; return { said, got: await renameBeforeStart({ env: { PI_WORKER_NAME: name }, dir: w.dir, connect: () => ({}), log: (event, f) => said.push([event, f.why]) }) }; };
 
-test("a worker ended while it wrote the name: the next start frees its lock and goes on, under either name", () => {
+test("a worker ended while it wrote the name: the next start frees its lock and goes on, under either name", async () => {
 	const before = site();
-	assert.deepEqual([start(before, "old").got, existsSync(before.lock)], ["restart", false]);
+	assert.deepEqual([(await start(before, "old")).got, existsSync(before.lock)], ["restart", false]);
 	assert.match(before.env(), /^PI_WORKER_NAME=new$/m);
 	const after = site({ name: "new" });
-	assert.deepEqual([start(after, "new").got, existsSync(after.lock)], ["go-on", false]);
+	assert.deepEqual([(await start(after, "new")).got, existsSync(after.lock)], ["go-on", false]);
 	const retire = site({ journal: { v: 1, op: "retire", host: "old", jobs: "none", until: 1_800_000_000_000, at: 1_800_000_000_000, by: "ann" } });
-	assert.deepEqual([start(retire, "old").got, existsSync(retire.lock)], ["none", false]);
+	assert.deepEqual([(await start(retire, "old")).got, existsSync(retire.lock)], ["none", false]);
 });
 
-test("a lock the journal does not name, or whose holder runs, stays, and the start says why it waits", () => {
+test("a lock the journal does not name, or whose holder runs, stays, and the start says why it waits", async () => {
 	const other = site();
 	writeJournal(other.dir, rename);
-	const seen = start(other, "old");
+	const seen = await start(other, "old");
 	assert.deepEqual([seen.got, seen.said, existsSync(other.lock)], ["none", [["machine_rename_waits", "setup-lock-stale"]], true]);
 	const runs = site({ pid: process.ppid });
-	assert.deepEqual([start(runs, "old").said, existsSync(runs.lock)], [[["machine_rename_waits", "setup-busy"]], true]);
+	assert.deepEqual([(await start(runs, "old")).said, existsSync(runs.lock)], [[["machine_rename_waits", "setup-busy"]], true]);
 	assert.equal(removeDeadSetupLock(runs.dir, `${dead()}:${"0".repeat(32)}`), false);
 	const own = site({ pid: process.pid });
 	assert.equal(freeJournalLock(own.dir), true, "a pid comes again: this process holds none yet");

@@ -27,7 +27,7 @@ const byName = (v) => typeof v === "string" && /^[a-z0-9][a-z0-9._-]{0,31}$/.tes
 export function journalOf(v) {
 	if (!object(v) || v.v !== 1 || !time(v.at) || !byName(v.by) || (v.lock !== undefined && !isSetupLockText(v.lock))) return null;
 	const lock = v.lock === undefined ? {} : { lock: v.lock };
-	if (v.op === "rename") return machineName(v.from) && machineName(v.to) && v.from !== v.to && typeof v.tried === "boolean" ? { v: 1, op: "rename", from: v.from, to: v.to, at: v.at, by: v.by, tried: v.tried, ...lock } : null;
+	if (v.op === "rename") return machineName(v.from) && machineName(v.to) && v.from !== v.to && typeof v.tried === "boolean" && (v.token === undefined || /^[a-f0-9]{32}$/.test(v.token)) ? { v: 1, op: "rename", from: v.from, to: v.to, at: v.at, by: v.by, tried: v.tried, ...(v.token === undefined ? {} : { token: v.token }), ...lock } : null;
 	// `drained`: the worker's own jobs are over, so the rest may stop it. `paused`: a person had paused the machine before.
 	const flags = ["drained", "paused"].filter((k) => v[k] !== undefined);
 	if (v.op === "retire") return machineName(v.host) && RETIRE_JOBS.includes(v.jobs) && time(v.until) && flags.every((k) => typeof v[k] === "boolean") ? { v: 1, op: "retire", host: v.host, jobs: v.jobs, until: v.until, at: v.at, by: v.by, ...Object.fromEntries(flags.map((k) => [k, v[k]])), ...lock } : null;

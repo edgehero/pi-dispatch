@@ -9,7 +9,7 @@ import { hostRetryKey } from "../src/host-lost.mjs";
 import { hostKey } from "../src/host-registry.mjs";
 import { MACHINE_JOURNAL_FILE, hostRetiredKey, readJournal, readRetired, writeJournal } from "../src/machine-journal.mjs";
 import { NAME_KEYS, NAME_QUEUES, boundInValkey, jobsOn, moveJobs } from "../src/machine-names.mjs";
-import { drainForRetire, finishRetire, makeRetire, retireAtStart, retireGone } from "../src/machine-retire.mjs";
+import { drainForRetire, finishRetire, makeRetire, retireAtStart, retireGone, goneRefusal } from "../src/machine-retire.mjs";
 import { QUEUE, hostQueueName, makeQueue } from "../src/queue.mjs";
 import { validHostResult } from "../src/setup-contract.mjs";
 import { killedAfter } from "./helpers/killed-after.mjs";
@@ -29,6 +29,10 @@ const names = new Set();
 /** The shared queue of these tests is one of their own: other suites use `pi-jobs` on the same Valkey. */
 const open = (name) => { const real = name === QUEUE ? shared : name; made.add(real); return makeQueue(parseConnection(url), { name: real }); };
 let n = 0;
+/** The wait for who read a machine's row before it went: nobody has here. */
+const again = async () => {};
+/** What changes something in Valkey: killed at a read is killed at the write before it. */
+const WRITES = ["eval", "del", "srem", "hset", "set", "renamenx"];
 after(async () => {
 	if (!redis) return;
 	for (const name of made) { const q = open(name); await q.obliterate({ force: true }).catch(() => {}); await q.close(); }
@@ -79,7 +83,14 @@ test("retire: what is in line holds it until a person says where it goes; the jo
 	assert.deepEqual(readJournal(m.dir).journal, { v: 1, op: "retire", host: m.host, jobs: "move", until: at + 30 * 60_000, at, by: "alice" });
 	assert.equal(begun.length, 1);
 	assert.equal((await op.plan({ jobs: "move", deadlineMin: 30 })).reason, "machine-changing");
-	const cases = [[{ valkeyHere: async () => true }, "holds-valkey"], [{ valkeyHere: async () => null }, "valkey-unknown"], [{ named: false }, "not-named"], [{ managed: false }, "not-managed"], [{ detached: () => false }, "no-detached-run"], [{ service: async () => "foreign-service" }, "foreign-service"], [{ bound: async () => { throw new Error("no"); } }, "bound-unread"]];
+	const refusedLate = await machine();
+	const begins = retireOf(refusedLate, { mark: async () => false });
+	const planned = await begins.op.plan({ jobs: "none", deadlineMin: 30 });
+	assert.equal((await begins.op.apply({ jobs: "none", deadlineMin: 30 }, planned.digest)).reason, "fleet-upgrading");
+	assert.deepEqual([begins.begun, readJournal(refusedLate.dir).journal], [[], null], "an upgrade that began meanwhile keeps it");
+	await refusedLate.own.close();
+	assert.equal(goneRefusal({ live: false, upgrading: true, bound: [] }, "move"), "fleet-upgrading");
+	const cases = [[{ upgrading: async () => true }, "fleet-upgrading"], [{ valkeyHere: async () => true }, "holds-valkey"], [{ valkeyHere: async () => null }, "valkey-unknown"], [{ named: false }, "not-named"], [{ managed: false }, "not-managed"], [{ detached: () => false }, "no-detached-run"], [{ service: async () => "foreign-service" }, "foreign-service"], [{ bound: async () => { throw new Error("no"); } }, "bound-unread"]];
 	const other = await machine();
 	for (const [over, reason] of cases) assert.equal((await retireOf(other, over).op.plan({ jobs: "none", deadlineMin: 30 })).reason, reason);
 	await redis.hset(hostRetryKey(other.host), "f", "{}");
@@ -162,7 +173,7 @@ test("the rest, killed at any step: the same command goes on, every job is on th
 		const jobs = (got) => (Array.isArray(got) ? got.map((j) => life.watch(j, { only: ["remove"], later: true })) : got);
 		const world = things();
 		const deps = (alive) => ({
-			dir: m.dir, now: () => at, fs: alive ? fs : life.watch(fs, { only: ["rmSync"] }), redis: alive ? redis : life.watch(redis, { later: true }),
+			again, dir: m.dir, now: () => at, fs: alive ? fs : life.watch(fs, { only: ["rmSync"] }), redis: alive ? redis : life.watch(redis, { only: WRITES, later: true }),
 			open: (name) => (alive ? open(name) : life.watch(open(name), { only: ["getJobs", "add", "pause", "obliterate"], wrap: { getJobs: jobs }, later: true })),
 			...world, ...(alive ? {} : Object.fromEntries(["removeWorker", "removeProxies", "removeTimer"].map((k) => [k, async () => { life.step(); const got = await world[k](); life.step(); return got; }]))),
 		});
@@ -173,8 +184,8 @@ test("the rest, killed at any step: the same command goes on, every job is on th
 		else {
 			assert.equal(first.ok, false, `kill ${kill}`);
 			// The one named command, until it says it is done.
-			const again = await finishRetire(deps(true));
-			assert.ok(again.ok || again.none, `kill ${kill}: ${JSON.stringify(again)}`);
+			const then = await finishRetire(deps(true));
+			assert.ok(then.ok || then.none, `kill ${kill}: ${JSON.stringify(then)}`);
 			ends.push(kill);
 		}
 		assert.equal(existsSync(join(m.dir, MACHINE_JOURNAL_FILE)), false, `kill ${kill}`);
@@ -193,9 +204,9 @@ test("the finish asked too early waits, and one step that cannot be done stops t
 	const m = await machine({ jobs: ["a"] });
 	writeJournal(m.dir, journalOf(m));
 	const world = things();
-	assert.deepEqual(await finishRetire({ dir: m.dir, fs, redis, open, workerRuns: async () => true, ...world }), { ok: false, waits: true, steps: [] });
+	assert.deepEqual(await finishRetire({ again, dir: m.dir, fs, redis, open, workerRuns: async () => true, ...world }), { ok: false, waits: true, steps: [] });
 	assert.equal(world.there.size, 3);
-	const failed = await finishRetire({ dir: m.dir, fs, redis, open, now: () => at, ...world, removeWorker: async () => "failed" });
+	const failed = await finishRetire({ again, dir: m.dir, fs, redis, open, now: () => at, ...world, removeWorker: async () => "failed" });
 	assert.deepEqual([failed.ok, failed.steps.at(-1)], [false, { step: "worker", state: "failed" }]);
 	assert.equal(await redis.exists(hostKey(m.host)), 1, "nothing in Valkey goes while its worker may write there");
 	assert.equal((await m.own.getJobCounts("waiting")).waiting, 1);
@@ -210,10 +221,10 @@ test("a job's duplicate window stays behind, so the shared queue's own never dro
 	const id = `${m.host}-twice`, deduplication = { id: `${m.host}-window`, ttl: 60_000 };
 	await q.add("job", {}, { jobId: `${m.host}-first`, deduplication });
 	await m.own.add("job", { n: 2 }, { jobId: id, deduplication, attempts: 3 });
-	assert.deepEqual((await moveJobs(m.own, () => q)).moved, [id]);
+	assert.deepEqual((await moveJobs(redis, m.own, () => q)).moved, [id]);
 	assert.deepEqual((await q.getJob(id)).data, { n: 2 });
 	await m.own.add("job", { n: 3 }, { jobId: id, timestamp: 5 });
-	await assert.rejects(moveJobs(m.own, () => q), { code: "JOB_ID_TAKEN" });
+	await assert.rejects(moveJobs(redis, m.own, () => q), { code: "JOB_ID_TAKEN" });
 	assert.deepEqual((await m.own.getJob(id)).data, { n: 3 }, "and it is still there");
 	await Promise.all([q.close(), m.own.close()]);
 });
@@ -224,7 +235,7 @@ test("a run a gone machine had begun is given up and said, and one whose lock st
 	const w = new Worker(m.own.name, null, { connection: parseConnection(url), autorun: false, lockDuration: 60_000 });
 	const job = await w.getNextJob("token");
 	await redis.del(hostKey(m.host));
-	const go = () => retireGone({ redis, host: m.host, jobs: "move", by: "alice", open, now: () => at });
+	const go = () => retireGone({ again, redis, host: m.host, jobs: "move", by: "alice", open, now: () => at });
 	assert.equal((await go()).reason, "machine-bound");
 	await redis.del(jobLockKeyOf(m.own, job.id));
 	const got = await go();
@@ -246,16 +257,16 @@ test("a run a gone machine had begun is given up and said, and one whose lock st
 test("a machine that went away: only while its row is gone, its jobs moved, nothing left; again is nothing more", { skip }, async () => {
 	const m = await machine({ jobs: ["a"] });
 	await m.own.close();
-	assert.equal((await retireGone({ redis, host: m.host, jobs: "move", by: "alice", open })).reason, "machine-changing", "one that beats retires itself");
+	assert.equal((await retireGone({ again, redis, host: m.host, jobs: "move", by: "alice", open })).reason, "machine-changing", "one that beats retires itself");
 	await redis.del(hostKey(m.host));
-	assert.equal((await retireGone({ redis, host: m.host, jobs: "none", by: "alice", open })).reason, "machine-bound");
+	assert.equal((await retireGone({ again, redis, host: m.host, jobs: "none", by: "alice", open })).reason, "machine-bound");
 	await redis.hset(hostRetryKey(m.host), "f", "{}");
-	assert.equal((await retireGone({ redis, host: m.host, jobs: "move", by: "alice", open })).reason, "machine-bound");
+	assert.equal((await retireGone({ again, redis, host: m.host, jobs: "move", by: "alice", open })).reason, "machine-bound");
 	await redis.del(hostRetryKey(m.host));
-	assert.equal((await retireGone({ redis, host: m.host, jobs: "move", by: "alice", open, now: () => at })).state, "applied");
+	assert.equal((await retireGone({ again, redis, host: m.host, jobs: "move", by: "alice", open, now: () => at })).state, "applied");
 	await nothingLeft(m);
 	assert.equal((await readRetired(redis, m.host)).from, "console");
-	assert.equal((await retireGone({ redis, host: m.host, jobs: "move", by: "alice", open, now: () => at })).state, "applied");
+	assert.equal((await retireGone({ again, redis, host: m.host, jobs: "move", by: "alice", open, now: () => at })).state, "applied");
 	await redis.del(hostRetiredKey(m.host));
 });
 

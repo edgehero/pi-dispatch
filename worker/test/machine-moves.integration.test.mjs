@@ -11,6 +11,8 @@ import { hostRetiredKey, writeJournal } from "../src/machine-journal.mjs";
 import { automationsOn, boundInValkey, clearNameKeys, giveJobsAway, jobsOn, removeQueues } from "../src/machine-names.mjs";
 import { finishRenameOnce } from "../src/machine-rename.mjs";
 import { finishRetire, goneFacts, retireGone } from "../src/machine-retire.mjs";
+import { makeEnqueueContinuation } from "../src/question-enqueue.mjs";
+import { makeQuestionStore, openQuestions } from "../src/question-record.mjs";
 import { QUEUE, hostQueueName, makeQueue } from "../src/queue.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -25,6 +27,8 @@ const shared = `moves-shared-${process.pid}`;
 const made = new Set([shared]), names = new Set();
 const open = (name) => { const real = name === QUEUE ? shared : name; made.add(real); return makeQueue(parseConnection(url), { name: real }); };
 let n = 0;
+/** The wait for who read a machine's row before it went: nobody has here. */
+const again = async () => {};
 after(async () => {
 	if (!redis) return;
 	for (const name of made) { const q = open(name); await q.obliterate({ force: true }).catch(() => {}); await q.close(); }
@@ -76,23 +80,103 @@ test("a machine that leaves: each job goes to a machine that can run it, and one
 	const got = await giveJobsAway(redis, host, { open });
 	assert.deepEqual([got.moved.sort(), got.stayed.sort()], [[`${host}-any`, `${host}-gpu`], [`${host}-local`, `${host}-named`]]);
 	assert.deepEqual([await ids(QUEUE), await ids(hostQueueName(gpu)), await ids(hostQueueName(host))], [[`${host}-any`], [`${host}-gpu`], [`${host}-local`, `${host}-named`]]);
-	assert.equal((await removeQueues(host, { open })).ok, false, "its queue stays while a job is in it");
+	assert.equal((await removeQueues(redis, host, { open })).ok, false, "its queue stays while a job is in it");
 	await own.close();
 });
 
-test("a move cut short goes on to the same queue, whatever the fleet is by then", opts, async () => {
+test("a move cut short, its job run and past its retention by then, runs it once, and its claims still follow", opts, async () => {
+	const { Worker } = await import("bullmq");
 	const label = `cut${process.pid}`;
 	const host = nameOf(), one = await beats([`l:${label}`]);
+	await beats([]);
 	const own = open(hostQueueName(host));
-	await own.add("job", { kind: "github", requires: [label] }, { jobId: `${host}-a` });
-	const stop = (name) => { const q = open(name); if (name !== hostQueueName(host)) return q; const list = q.getJobs.bind(q); q.getJobs = async (...a) => (await list(...a)).map((j) => { if (j) j.remove = async () => { throw new Error("killed"); }; return j; }); return q; };
-	await assert.rejects(giveJobsAway(redis, host, { open: stop }), /killed/);
-	await redis.del(hostKey(one));
-	await redis.srem(HOST_SET, one);
-	const two = await beats([`l:${label}`]);
+	const id = `${host}-a`, claim = CLAIM_KEYS["a review's job"].replace("*", id);
+	await own.add("job", { kind: "github", requires: [label] }, { jobId: id, attempts: 3, priority: 2, removeOnComplete: true });
+	await redis.set(claim, own.name, "EX", 500);
+	const dies = new Proxy(redis, { get: (t, k) => (k === "eval" ? async (...a) => { const got = await t.eval(...a); if (/machine-move/.test(a[0])) throw new Error("killed"); return got; } : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
+	await assert.rejects(giveJobsAway(dies, host, { open }), /killed/);
+	assert.deepEqual([await ids(hostQueueName(one)), await ids(own.name)], [[id], []], "never on two queues");
+	const there = open(hostQueueName(one));
+	const kept = await there.getJob(id);
+	assert.deepEqual([kept.opts.attempts, kept.opts.priority], [3, 2]);
+	let runs = 0;
+	const w = new Worker(there.name, async () => { runs += 1; }, { connection: parseConnection(url) });
+	for (let i = 0; i < 200 && (runs === 0 || await there.getJob(id)); i += 1) await new Promise((r) => setTimeout(r, 25));
+	assert.equal(await there.getJob(id), undefined, "past its retention");
 	await giveJobsAway(redis, host, { open });
-	assert.deepEqual([await ids(hostQueueName(one)), await ids(hostQueueName(two)), await ids(hostQueueName(host))], [[`${host}-a`], [], []], "on one queue, once");
-	await own.close();
+	await new Promise((r) => setTimeout(r, 300));
+	assert.deepEqual([runs, await redis.get(claim)], [1, there.name]);
+	await redis.del(claim);
+	await Promise.all([w.close(), there.close(), own.close()]);
+});
+
+test("a job a sender puts there in between: before the queue goes it is moved, after it the second look finds it", opts, async () => {
+	for (const when of ["before", "after"]) {
+		const host = nameOf(), late = open(hostQueueName(host)), id = `${host}-late`;
+		await redis.hset(hostKey(host), "name", host);
+		let sent = 0;
+		const send = async () => { sent += 1; await late.add("job", { kind: "github" }, { jobId: id }); };
+		const slow = new Proxy(redis, { get: (t, k) => (k === "eval" ? async (...a) => { if (when === "before" && sent === 0 && /machine-queue-remove/.test(a[0])) await send(); return t.eval(...a); } : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
+		const wait = async () => { assert.equal(await redis.exists(hostKey(host)), 0, "nobody who looks now finds the machine"); if (when === "after" && sent === 0) await send(); };
+		assert.equal((await retireGone({ redis: slow, host, jobs: "move", by: "alice", open, again: wait })).reason, "machine-changing", "one that beats retires itself");
+		await redis.del(hostKey(host));
+		assert.equal((await retireGone({ redis: slow, host, jobs: "move", by: "alice", open, again: wait })).state, "applied");
+		assert.deepEqual([sent, (await ids(QUEUE)).filter((x) => x === id), await redis.keys(`bull:${late.name}:*`)], [1, [id], []], when);
+		await late.close();
+	}
+});
+
+test("a rename takes along what is known of deliveries that are over, a failed job, and a pause a person made, not one of its own", opts, async () => {
+	const { Worker } = await import("bullmq");
+	for (const paused of [true, false]) {
+		const from = nameOf(), to = nameOf(), dir = tempDir("machine-moves-");
+		const own = open(hostQueueName(from)), now = open(hostQueueName(to));
+		const w = new Worker(own.name, async (j) => { if (j.data.bad) throw new Error("no"); }, { connection: parseConnection(url) });
+		await own.add("job", { kind: "github" }, { jobId: "gh-1", removeOnComplete: { age: 1_000 }, deduplication: { id: "issue-1", ttl: 60_000 } });
+		await own.add("job", { kind: "github", bad: true }, { jobId: "gh-2" });
+		for (let i = 0; i < 200 && (await own.getJobCounts("completed", "failed")).failed + (await own.getJobCounts("completed")).completed < 2; i += 1) await new Promise((r) => setTimeout(r, 25));
+		await w.close();
+		const ended = (await own.getJob("gh-1")).finishedOn;
+		if (paused) await own.pause();
+		writeJournal(dir, { v: 1, op: "rename", from, to, tried: false, at: Date.now(), by: "alice" }, { fs });
+		const cut = (name) => { const q = open(name); if (name === own.name) q.getJobSchedulers = async () => { throw new Error("cut"); }; return q; };
+		await assert.rejects(finishRenameOnce({ again, dir, redis, open: cut, fs }), /cut/);
+		if (paused) await now.resume(); // the person changes their mind meanwhile
+		assert.equal(await finishRenameOnce({ again, dir, redis, open, fs }), true);
+		await now.add("job", { kind: "github" }, { jobId: "gh-1" });
+		await now.add("job", { kind: "github" }, { jobId: "other", deduplication: { id: "issue-1", ttl: 60_000 } });
+		assert.deepEqual([await now.getJobCounts("waiting", "completed", "failed"), (await now.getJob("gh-1")).finishedOn, await now.isPaused()], [{ waiting: 0, paused: 0, completed: 1, failed: 1 }, ended, false]);
+		await Promise.all([own.close(), now.close()]);
+	}
+});
+
+test("a question goes along: its answer lands on a queue somebody reads", opts, async () => {
+	const store = makeQuestionStore({ redis });
+	const item = (number) => ({ kind: "github", repo: `acme/ops${process.pid}`, target: { type: "issue", number } });
+	const ask = async (host, number, over = {}) => { const got = await store.publish({ ...item(number), flow: "triage", key: "k", cue: "input", options: "free-text", mode: "fresh", runId: `run-${host}`, at: Date.now(), text: "Which?", continueJob: { ...item(number), flow: "triage", awaitInput: true, trigger: { deliveryId: "d" } }, queue: hostQueueName(host), ...over }); assert.equal(got.ok, true, JSON.stringify(got)); return got.record; };
+	const answer = async (id) => { const got = await store.readMany([id]); const record = got.records.get(id); await makeEnqueueContinuation({ queueNamed: (name) => open(name ?? QUEUE) })(record, { ...item(record.target.number), flow: "triage", trigger: { deliveryId: `ans-${id}` } }); return record; };
+	const from = nameOf(), to = nameOf(), dir = tempDir("machine-moves-");
+	const fresh = await ask(from, 1), kept = await ask(from, 2, { mode: "resume", sessionKey: "s-1", host: from });
+	const rows = await boundInValkey(redis, from, { open, questions: () => openQuestions(store) });
+	assert.deepEqual(rows.map((r) => [r.what, r.count]), [["question", 2]], "both hold the machine");
+	writeJournal(dir, { v: 1, op: "rename", from, to, tried: false, at: Date.now(), by: "alice" }, { fs });
+	assert.equal(await finishRenameOnce({ again, dir, redis, open, fs }), true);
+	assert.equal((await store.readMany([kept.id])).records.get(kept.id).host, to, "its conversation is on the machine that has the new name");
+	assert.equal((await answer(fresh.id)).queue, hostQueueName(to));
+	assert.equal((await ids(hostQueueName(to))).length, 1);
+	const q = open(hostQueueName(to));
+	await (await q.getJob((await ids(q.name))[0])).remove();
+	// And one that came after a retirement's last look.
+	writeJournal(dir, { v: 1, op: "retire", host: to, jobs: "none", drained: true, until: Date.now(), at: Date.now(), by: "alice" }, { fs });
+	const nothing = async () => "nothing";
+	const before = (await ids(QUEUE)).length;
+	assert.equal((await finishRetire({ again, dir, fs, redis, open, removeWorker: nothing, removeProxies: nothing, removeTimer: nothing })).ok, true);
+	await answer(fresh.id);
+	assert.equal((await ids(QUEUE)).length, before + 1);
+	const mine = [fresh.id, kept.id];
+	for (const id of mine) for (const set of ["open", "due", "check"]) await redis.zrem(`run:question:${set}`, id);
+	await redis.del(...mine.map((id) => `run:question:q:${id}`));
+	await q.close();
 });
 
 test("a run of its schedule that is due holds it; the next one does not, and on a machine that is gone neither does", opts, async () => {
@@ -107,13 +191,13 @@ test("a run of its schedule that is due holds it; the next one does not, and on 
 	// One in line: BullMQ removes none of a schedule that stands, so on a gone machine the schedule goes with the cancel.
 	await next.promote();
 	assert.deepEqual((await goneFacts(redis, host, { open })).bound.map((r) => [r.what, r.names]), [["pinned", [next.id]]]);
-	assert.equal((await retireGone({ redis, host, jobs: "move", by: "alice", open })).reason, "machine-bound");
+	assert.equal((await retireGone({ again, redis, host, jobs: "move", by: "alice", open })).reason, "machine-bound");
 	await redis.hset(hostKey(host), "name", host);
 	const cancel = async () => removeQueuedJob({ redis, queue: own, job: await own.getJob(next.id), jobId: next.id, touchStore: null });
 	assert.equal((await cancel()).ok, undefined, "a machine that is there has the schedule's say");
 	await redis.del(hostKey(host));
 	assert.equal((await cancel()).ok, true);
-	assert.equal((await retireGone({ redis, host, jobs: "move", by: "alice", open })).state, "applied");
+	assert.equal((await retireGone({ again, redis, host, jobs: "move", by: "alice", open })).state, "applied");
 	assert.deepEqual(await redis.keys(`bull:${hostQueueName(host)}:*`), []);
 	await own.close();
 });
@@ -127,7 +211,7 @@ test("a rename that was killed with a job running ends by itself: that run is en
 	await w.getNextJob("token");
 	await own.add("job", { kind: "local", worker: from }, { jobId: `${from}-waits` });
 	writeJournal(dir, { v: 1, op: "rename", from, to, tried: false, at: Date.now(), by: "alice" }, { fs });
-	const finish = (over = {}) => finishRenameOnce({ dir, redis, open, fs, ...over });
+	const finish = (over = {}) => finishRenameOnce({ again, dir, redis, open, fs, ...over });
 	assert.equal(await finish(), false, "somebody may still hold it: its lock runs");
 	await redis.del(jobLockKeyOf(own, `${from}-ran`));
 	assert.equal(await finish({ dropClaims: async () => false }), false, "Docker did not answer: tried again");
@@ -148,7 +232,7 @@ test("a job that came once the worker was gone: moved where it may, and one only
 	await own.add("job", { kind: "local" }, { jobId: `${host}-here` });
 	writeJournal(dir, { v: 1, op: "retire", host, jobs: "none", drained: true, until: Date.now(), at: Date.now(), by: "alice" }, { fs });
 	const nothing = async () => "nothing";
-	const finish = () => finishRetire({ dir, fs, redis, open, removeWorker: nothing, removeProxies: nothing, removeTimer: nothing });
+	const finish = () => finishRetire({ again, dir, fs, redis, open, removeWorker: nothing, removeProxies: nothing, removeTimer: nothing });
 	const got = await finish();
 	assert.deepEqual([got.ok, got.stuck, (await ids(QUEUE)).includes(`${host}-any`)], [false, [`${host}-here`], true]);
 	assert.equal((await removeQueuedJob({ redis, queue: own, job: await own.getJob(`${host}-here`), jobId: `${host}-here`, touchStore: null })).ok, true);
@@ -163,7 +247,7 @@ test("one that came while the worker was there calls it off, and the queue is as
 	await own.add("job", { kind: "github" }, { jobId: `${host}-late` });
 	writeJournal(dir, { v: 1, op: "retire", host, jobs: "none", paused: false, drained: true, until: Date.now(), at: Date.now(), by: "alice" }, { fs });
 	const never = async () => { throw new Error("nothing is removed"); };
-	const got = await finishRetire({ dir, fs, redis, open, workerRuns: async () => true, removeWorker: never, removeProxies: never, removeTimer: never });
+	const got = await finishRetire({ again, dir, fs, redis, open, workerRuns: async () => true, removeWorker: never, removeProxies: never, removeTimer: never });
 	assert.deepEqual([got.off.map((r) => [r.what, r.count]), await own.isPaused(), fs.readdirSync(dir).includes(".pi-dispatch-machine.json")], [[["queued", 1]], false, false]);
 	await own.close();
 });
@@ -179,20 +263,20 @@ test("a claim that names a queue names the one its job is on now, and only that 
 });
 
 test("every kind of claim is moved in Valkey, its expiry kept, and one that changed meanwhile is read again", opts, async () => {
-	const from = hostQueueName(nameOf()), mark = `mv${process.pid}`;
+	const host = nameOf(), from = hostQueueName(host), mark = `mv${process.pid}`;
 	const hashes = ["a start of the roadmap's drive", "an item's dated jobs"];
 	const keys = Object.entries(CLAIM_KEYS).filter(([, match]) => match.includes("*")).map(([what, match]) => [match.replace("*", mark), hashes.includes(what)]);
-	assert.equal(keys.length, 5, "a new kind of claim is tried here too");
+	assert.equal(keys.length, 6, "a new kind of claim is tried here too");
 	for (const [key, hash] of keys) { if (hash) await redis.hset(key, "f", JSON.stringify({ queue: from })); else await redis.set(key, from, "EX", 500); }
 	const [, [racy]] = keys;
 	const real = redis.eval.bind(redis);
 	let raced = false;
 	const client = new Proxy(redis, { get: (t, k) => (k !== "eval" ? (typeof t[k] === "function" ? t[k].bind(t) : t[k]) : async (...a) => { if (a[2] === racy && !raced) { raced = true; await redis.set(racy, JSON.stringify({ more: 1, queue: from }), "EX", 500); } return real(...a); }) });
 	try {
-		assert.equal(await moveClaims(client, from, () => QUEUE), 5);
+		assert.equal(await moveClaims(client, host, () => QUEUE), 6);
 		assert.equal(await redis.get(racy), JSON.stringify({ more: 1, queue: QUEUE }));
 		for (const [key, hash] of keys) { assert.ok((hash ? await redis.hget(key, "f") : await redis.get(key)).includes(QUEUE), key); if (!hash) assert.ok(await redis.ttl(key) > 400, `${key} still ends`); }
-		assert.equal(await moveClaims(redis, from, () => QUEUE), 0, "again is nothing more");
+		assert.equal(await moveClaims(redis, host, () => QUEUE), 0, "again is nothing more");
 	} finally { await redis.del(...keys.map(([key]) => key)); }
 });
 

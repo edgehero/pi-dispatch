@@ -10,6 +10,8 @@
 import { placedKey } from "./merge-gate-store.mjs";
 import { NEW_TASKS_KEY } from "./new-task.mjs";
 import { newTaskDeliveryId } from "./new-task-job.mjs";
+import { QUESTION_RECORD_PREFIX } from "./question-record.mjs";
+import { hostQueueName } from "./queue.mjs";
 import { roadmapKeys } from "./roadmap-store.mjs";
 import { datedLeaseKey, itemIndexKey } from "./wait-state.mjs";
 import { workRecordKey } from "./work-record.mjs";
@@ -17,6 +19,8 @@ import { workRecordKey } from "./work-record.mjs";
 export const CLAIM_KEYS = Object.freeze({
 	"a new task's ask": NEW_TASKS_KEY, "a start of the roadmap's drive": roadmapKeys("*").claims, "a review's job": placedKey("*"),
 	"a follow-up": workRecordKey("*"), "a dated job's lease": datedLeaseKey("*"), "an item's dated jobs": itemIndexKey("*"),
+	// Its answer goes on where its run was, however much later.
+	"a question to a person": `${QUESTION_RECORD_PREFIX}*`,
 });
 
 const SWAP = `-- machine-claim
@@ -50,29 +54,38 @@ export function claimOn(text, from, toOf, hint) {
 	return JSON.stringify(value);
 }
 
-/** Point every claim on queue `from` at `toOf(ids)`. How many changed; throws where Valkey does, and may run again. */
-export async function moveClaims(redis, from, toOf) {
+/**
+ * Point every claim on `host`'s own queue at `toOf(ids)`. A question's conversation is on that machine too: under its new name `to`,
+ * where it has one. How many changed; throws where Valkey does, and may run again.
+ */
+export async function moveClaims(redis, host, toOf, { to = null } = {}) {
+	const from = hostQueueName(host);
+	const named = (key, text) => {
+		if (to === null || !key.startsWith(QUESTION_RECORD_PREFIX) || !text?.includes(host)) return text;
+		try { const q = JSON.parse(text); return q?.host === host ? JSON.stringify({ ...q, host: to }) : text; } catch { return text; }
+	};
 	let changed = 0;
 	const put = async (key, field, read) => {
 		for (let i = 0; i < TRIES; i += 1) {
 			const raw = await read();
-			const next = claimOn(raw, from, toOf, field ?? key.slice(key.lastIndexOf(":") + 1));
+			const next = named(key, claimOn(raw, from, toOf, field ?? key.slice(key.lastIndexOf(":") + 1)));
 			if (next === raw) return;
 			if (Number(await redis.eval(SWAP, 1, key, field === null ? "0" : "1", field ?? "", raw, next)) === 1) { changed += 1; return; }
 		}
 		throw Object.assign(new Error("a claim changed under every try"), { code: "CLAIM_BUSY" });
 	};
-	for (const match of Object.values(CLAIM_KEYS)) {
-		let cursor = "0";
-		do {
-			const [next, keys] = match.includes("*") ? await redis.scan(cursor, "MATCH", match, "COUNT", 1000) : ["0", [match]];
-			cursor = next;
-			for (const key of keys) {
-				const type = await redis.type(key);
-				if (type === "string") await put(key, null, () => redis.get(key));
-				if (type === "hash") for (const field of Object.keys(await redis.hgetall(key))) await put(key, field, () => redis.hget(key, field));
-			}
-		} while (cursor !== "0");
-	}
+	// One walk over the keys for all of them.
+	const matches = Object.values(CLAIM_KEYS).map((match) => match.split("*"));
+	const isClaim = (key) => matches.some(([start, end]) => (end === undefined ? key === start : key.length >= start.length + end.length && key.startsWith(start) && key.endsWith(end)));
+	let cursor = "0";
+	do {
+		const [next, keys] = await redis.scan(cursor, "COUNT", 1000);
+		cursor = next;
+		for (const key of keys.filter(isClaim)) {
+			const type = await redis.type(key);
+			if (type === "string") await put(key, null, () => redis.get(key));
+			if (type === "hash") for (const field of Object.keys(await redis.hgetall(key))) await put(key, field, () => redis.hget(key, field));
+		}
+	} while (cursor !== "0");
 	return changed;
 }

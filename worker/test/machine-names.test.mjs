@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { MACHINE_BOUND } from "../src/machine-contract.mjs";
-import { NAME_KEYS, NAME_QUEUES, mergeBound } from "../src/machine-names.mjs";
+import { NAME_KEYS, NAME_QUEUES, fleetUpgrading, hostChangingKey, markChanging, mergeBound } from "../src/machine-names.mjs";
 
 // Issue #1361 (DES-MACHINE-LEAVES-NOTHING-UNREAD): every key that carries a machine's name is in the one table a rename and a
 // retirement work from. This reads the source, so a key added elsewhere fails here until somebody says what becomes of it.
@@ -16,18 +16,61 @@ const NOT_A_MACHINE = {
 	local: "a folder task's item", "resident:roadmap": "a resident's name", "skills:repo": "a repository's",
 	"sandbox:end": "a session's own number", "sandbox:ended": "a session's own number",
 };
-const src = ["../src/", "../../receiver/src/"].flatMap((dir) => readdirSync(new URL(dir, import.meta.url)).filter((f) => f.endsWith(".mjs")).map((f) => [f, readFileSync(new URL(dir + f, import.meta.url), "utf8")]));
+const read = (dirs) => dirs.flatMap((dir) => readdirSync(new URL(dir, import.meta.url)).filter((f) => f.endsWith(".mjs")).map((f) => [f, readFileSync(new URL(dir + f, import.meta.url), "utf8")]));
+const src = read(["../src/", "../../receiver/src/"]);
+/** Whoever writes to Valkey: the console and the gateway too. */
+const everywhere = [...src, ...read(["../../admin/src/", "../../admin/src/console/", "../../gateway/src/"])];
 
 /** Every template that starts as a key and continues with a value: `[family, value, file]`. */
-function keysInSource() {
+function keysInSource(files = src) {
 	const found = [];
-	for (const [file, text] of src) for (const m of text.matchAll(/`([a-z][a-z-]*(?::[a-z][a-z-]*)*):\$\{([^}`]+)\}/g)) found.push([m[1], m[2].trim(), file]);
+	for (const [file, text] of files) for (const m of text.matchAll(/`([a-z][a-z-]*(?::[a-z][a-z-]*)*):\$\{([^}`]+)\}/g)) found.push([m[1], m[2].trim(), file]);
 	return found;
 }
 
+/** What a machine is called where the name alone does not say it is one: by the word before the dot. */
+const HOSTS = /^(?:host|hostName|worker|workerName|h|h\.name|host\.name|self|m\.host|p\.host|params\.host|query\.host|config\.workerName|row\.host|data\.host|request\.host|known\.host|claim\.host|record\.host|v\.host|deps\.host|entry\.host|ownerHost|journal\.(?:from|to|host))$/;
+/**
+ * The other ways a key can be built from a name: a constant before it in a template, a `+`, and a function that builds it. Each is
+ * `[how, file]`, `how` with the constant's own text where the source says it.
+ */
+function builtOtherwise(files) {
+	const texts = new Map();
+	for (const [, text] of files) for (const m of text.matchAll(/const ([A-Z][A-Z0-9_]*) = ["'`]([a-z][a-z:-]*)["'`]/g)) texts.set(m[1], m[2]);
+	const word = (name) => texts.get(name) ?? name;
+	const found = [];
+	for (const [file, text] of files) {
+		for (const m of text.matchAll(/\$\{([A-Za-z_][\w.]*)\}([:@]?)\$\{([^}`]+)\}/g)) if (HOSTS.test(m[3].trim())) found.push([`${word(m[1])}${m[2]}<name>`, file]);
+		for (const m of text.matchAll(/(?:["'`]([a-z][a-z:-]*:)["'`]|\b([A-Z][A-Z0-9_]{2,}))\s*\+\s*([A-Za-z_.]+)/g)) if (HOSTS.test(m[3])) found.push([`${m[1] ?? word(m[2])}<name>`, file]);
+		for (const m of text.matchAll(/(?<!function )\b([a-z]\w*(?:Key|Channel|QueueName))\(\s*([A-Za-z_.]+)\s*[,)]/g)) if (HOSTS.test(m[2])) found.push([`${m[1]}()`, file]);
+	}
+	return found;
+}
+/** Each of those, by what it is: a builder of the table's, or why a rename has nothing to do with it. */
+const BUILT = {
+	...Object.fromEntries([...NAME_KEYS, ...NAME_QUEUES].filter((k) => k.of).map((k) => [`${k.of.name}()`, "the table's"])),
+	"hostRetiredKey()": "host:retired", "hostLoginKey()": "host:login", "hostRequestSlotKey()": "host:req:pending", "hostRequestResultKey()": "host:req:result",
+	"sandboxPrepareSlotKey()": "sandbox:prepare:pending", "sandboxSessionKey()": "sandbox:shell", "sandboxNoticeKey()": "sandbox:notice", "consumerQueueName()": "the machine's own queue",
+	"approvalDueKey()": "work bound to the machine: both are refused while it holds any",
+	"pi-jobs@<name>": "the machine's own queue",
+	"artifacts:request:<name>": "a channel: nothing is kept", "folder-change:request:<name>": "a channel: nothing is kept", "history:request:<name>": "a channel: nothing is kept",
+	"name@<name>": "a word on a page", "p.schedulerId@<name>": "a word on a page",
+};
+
+test("a key built from a machine's name any other way is one of the table's too, whoever writes it", () => {
+	const strange = (files) => [...new Set(builtOtherwise(files).filter(([how]) => !(how in BUILT)).map(([how, file]) => `${how} in ${file}`))];
+	assert.deepEqual(strange(everywhere), [], "say in machine-names.mjs what a rename and a retirement do with each");
+	const there = new Set(builtOtherwise(everywhere).map(([how]) => how));
+	assert.deepEqual(Object.entries(BUILT).filter(([how, why]) => why !== "the table's" && !there.has(how)).map(([how]) => how), [], "nothing is excused that is not there");
+	// Each way, as somebody would write it next: caught in any of the folders.
+	const next = "const NEW_PREFIX = \"host:new:\";\nredis.set(`${NEW_PREFIX}${host}`);";
+	for (const text of [next, "const NEW_PREFIX = \"host:new:\";\nredis.set(NEW_PREFIX + host);", "redis.set(\"host:new:\" + h.name);", "redis.set(hostNewKey(config.workerName));", "queue(`${NEW}@${request.host}`);"]) assert.equal(strange([...everywhere, ["next.mjs", text]]).length, 1, text);
+	assert.equal(keysInSource([["next.mjs", "redis.set(`host:new:${host}`)"]]).length, 1);
+});
+
 test("every key with a machine's name in it is in the table, with what becomes of it", () => {
 	const known = new Set(NAME_KEYS.map((k) => k.family));
-	const missing = keysInSource().filter(([family, value]) => (SPACES.test(family.split(":")[0]) || NAMES.test(value)) && !known.has(family) && !(family in NOT_A_MACHINE));
+	const missing = keysInSource(everywhere).filter(([family, value, file]) => src.some(([f]) => f === file) || HOSTS.test(value)).filter(([family, value]) => (SPACES.test(family.split(":")[0]) || NAMES.test(value)) && !known.has(family) && !(family in NOT_A_MACHINE));
 	assert.deepEqual([...new Set(missing.map(([family, value, file]) => `${family}:\${${value}} in ${file}`))], [], "say in machine-names.mjs what a rename and a retirement do with each");
 });
 
@@ -56,4 +99,21 @@ test("whoever puts a job on one machine's queue is known here: a new one asks wh
 
 test("what is bound in two places is said once, with the larger count, in the plan's order", () => {
 	assert.deepEqual(mergeBound(MACHINE_BOUND, [{ what: "queued", count: 2, names: [] }, { what: "running", count: 1, names: ["a"] }], [{ what: "running", count: 3, names: ["a", "b"] }]), [{ what: "running", count: 3, names: ["a", "b"] }, { what: "queued", count: 2, names: [] }]);
+});
+
+test("a machine that changes and a fleet upgrade that begins: whichever comes second sees the other", async () => {
+	const store = (upgrade) => { const m = new Map(upgrade === null ? [] : [["fleet:upgrade", upgrade]]); return { m, get: async (k) => m.get(k) ?? null, set: async (k, v) => m.set(k, v), del: async (k) => m.delete(k) }; };
+	const said = (state) => JSON.stringify({ v: 1, state });
+	for (const [raw, on] of [[null, false], [said("running"), true], [said("stopped"), true], [said("done"), false], [said("ended"), false], ["{", true], ["null", true]]) {
+		const redis = store(raw);
+		assert.equal(await fleetUpgrading(redis), on, String(raw));
+		assert.equal(await markChanging(redis, "m1", "rename"), !on);
+		assert.equal(redis.m.has(hostChangingKey("m1")), !on, "no mark stays where it did not begin");
+	}
+	// The upgrade that begins while the mark is being made is seen after it: the mark is there first.
+	const redis = store(null);
+	const order = [];
+	redis.set = async (k) => { order.push(k); redis.m.set("fleet:upgrade", said("running")); };
+	assert.equal(await markChanging(redis, "m1", "rename"), false);
+	assert.deepEqual(order, ["host:changing:m1"]);
 });

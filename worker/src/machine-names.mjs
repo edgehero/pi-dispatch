@@ -13,7 +13,7 @@
 import { approvalDueKey } from "./approval-state.mjs";
 import { diskHeldKey, diskKey } from "./disk-guard.mjs";
 import { backupsKey } from "./backup-record.mjs";
-import { JOB_FIELD, QUEUE_KEY, STALLED_FAILED_REASON, dueOfScore, isSchedulerJobId, jobKeyOf, jobLockKeyOf, queueKeyOf, scheduledForMillis } from "./bullmq-internals.mjs";
+import { QUEUE_KEY, STALLED_FAILED_REASON, isSchedulerJobId, jobLockKeyOf, queueKeyOf, scheduledForMillis } from "./bullmq-internals.mjs";
 import { DOCTOR_HOSTS, doctorKey } from "./doctor-results.mjs";
 import { HOOK_HOSTS, hookRunsKey } from "./hook-runs.mjs";
 import { hostLoadsKey } from "./host-loads.mjs";
@@ -22,6 +22,7 @@ import { HOST_SET, hostKey, readLiveHosts } from "./host-registry.mjs";
 import { onlyThere, placeJob } from "./job-placement.mjs";
 import { moveClaims } from "./machine-claims.mjs";
 import { MACHINE_LIMITS } from "./machine-contract.mjs";
+import { endSchedules, moveOne, removeIdle } from "./machine-queue.mjs";
 import { QUEUE, hostQueueName } from "./queue.mjs";
 import { RECOVER_PENDING_KEY, pointedJobDirs } from "./recovery-queue.mjs";
 import { SANDBOX_INVENTORY_HOSTS, sandboxInventoryKey } from "./sandbox-inventory.mjs";
@@ -30,8 +31,30 @@ import { subscriptionStatusKey } from "./subscription-status.mjs";
 import { UPDATES_HOSTS, updatesAppliedKey, updatesLookKey, updatesPiUpdateKey } from "./updates.mjs";
 import { WORKER_NAME_RE, hostRequestsQueueName, sandboxPrepareQueueName } from "./worker-name.mjs";
 
-/** Where each job of a machine that leaves goes: chosen once, so a move that was cut short never puts one job on two queues. */
+/** Where each job of a machine that leaves goes, so the claims on it can follow (`moveClaims`), also after a move that was cut short. */
 export const hostMovingKey = (host) => `host:moving:${host}`;
+
+/**
+ * A machine that is being renamed or retired says so here before it looks whether a fleet upgrade is on, and an upgrade that begins is
+ * in Valkey before it looks here: whichever comes second sees the other, and does not begin. It ends by itself after a day.
+ */
+export const hostChangingKey = (host) => `host:changing:${host}`;
+export const CHANGING_MS = 24 * 3_600_000;
+/** The console's own record of a fleet upgrade (admin/src/fleet-upgrade.mjs), open while it runs or stands still. */
+export const FLEET_UPGRADE_KEY = "fleet:upgrade";
+/** Whether an upgrade of the fleet is on. One that does not read is taken for one: it is a newer console's. */
+export async function fleetUpgrading(redis) {
+	const raw = await redis.get(FLEET_UPGRADE_KEY);
+	if (raw === null || raw === undefined) return false;
+	try { return !["done", "ended"].includes(JSON.parse(raw)?.state); } catch { return true; }
+}
+/** Mark `host` as changing: false, and no mark, while a fleet upgrade is on. */
+export async function markChanging(redis, host, op) {
+	await redis.set(hostChangingKey(host), op, "PX", CHANGING_MS);
+	if (!(await fleetUpgrading(redis))) return true;
+	await redis.del(hostChangingKey(host));
+	return false;
+}
 
 const place = (family, fate, rest = {}) => Object.freeze({ family, fate, ...rest });
 /** By key family (the text before the name). `of` builds the key, `set` is the index that lists the machine's name too. */
@@ -42,6 +65,7 @@ export const NAME_KEYS = Object.freeze([
 	place("host:fault", "removed", { of: faultKey }),
 	place("host:backups", "removed", { of: backupsKey }),
 	place("host:moving", "removed", { of: hostMovingKey }),
+	place("host:changing", "removed", { of: hostChangingKey }),
 	place("host:retry", "holds", { of: hostRetryKey, set: HOST_RETRY_HOSTS_KEY }),
 	place("doctor:h", "removed", { of: doctorKey, set: DOCTOR_HOSTS }),
 	place("doctor:loads", "removed", { of: hostLoadsKey }),
@@ -56,7 +80,7 @@ export const NAME_KEYS = Object.freeze([
 	place("host:login", "expires"), place("host:req:pending", "expires"), place("host:req:result", "expires"),
 	place("sandbox:prepare:pending", "expires"), place("sandbox:shell", "expires"), place("sandbox:notice", "expires"),
 	place("trigger-fire", "expires"),
-	place("host:retired", "kept"),
+	place("host:name", "expires"), place("host:retired", "kept"),
 	place("receiver:h", "shared"), place("poller:h", "shared"),
 ]);
 /** The machine's own queues, by the text before the name. */
@@ -88,47 +112,30 @@ export async function jobsOn(queue, { now = Date.now(), gone = false } = {}) {
 	return { waiting: [...new Map(waiting.map((j) => [j.id, j])).values()], active: active.filter(Boolean) };
 }
 
-const lockedOn = async (queue, job) => Number(await (await queue.client).exists(jobLockKeyOf(queue, job.id))) === 1;
-
-const HELD_BACK_MS = 3_600_000;
 /**
- * Give the jobs in line on `from` to the queue `placeOf(job)` answers, each under its own id and its own date; one it answers null for
- * stays. Added first and removed after, so a crash between leaves it on both; done again, the add of an id that is there changes
- * nothing. `from` has no reader by then: its machine has another name or no worker. An attempt a job has used stays used, and its
- * duplicate window stays behind, or the other queue's window for the same work would drop it. One whose id another job has there
- * already stops the move and stays, a schedule's run aside: the same id is the same run. `dataOf(job, over)` is its data there.
+ * Give the jobs in line on `from` to the queue `placeOf(job)` answers, each under its own id and date and with its attempts; one it
+ * answers null for stays, and one another job has the id of stops the move (a schedule's run aside: the same id is the same run).
+ * `from` has no reader by then: its machine has another name or no worker. `dataOf(job, over)` is its data there. Each move is one
+ * step in Valkey (machine-queue.mjs), so a job is never on two queues and never runs twice, however often this is done again.
  *
- * A RUN THAT WAS CUT SHORT IS ENDED, NEVER RUN AGAIN: one a stall check marked so, and one that is active with nobody's lock on it. It
- * goes along with that mark, so the next pickup fails it as every stalled job is, with its comment and its record, and starts
- * nothing. It is held back until the mark is on it. `{ moved, stayed }`, each a list of ids.
+ * A RUN THAT WAS CUT SHORT IS ENDED, NEVER RUN AGAIN: one that is active with nobody's lock on it goes along with the mark a stall
+ * check gives, so the next pickup fails it as every stalled job is, with its comment and its record, and starts nothing.
+ * `{ moved, stayed }`, each a list of ids.
  */
-export async function moveJobs(from, placeOf, { dataOf = (job) => job.data } = {}) {
+export async function moveJobs(redis, from, placeOf, { dataOf = (job) => job.data } = {}) {
 	const { waiting, active } = await jobsOn(from);
-	const redis = await from.client;
 	const moved = [], stayed = [];
-	const lost = [];
-	for (const job of active) (await lockedOn(from, job) ? stayed : lost).push(job);
-	for (const job of [...waiting, ...lost]) {
-		const over = lost.includes(job) ? STALLED_FAILED_REASON : job.deferredFailure;
-		const to = await placeOf(job, over !== undefined);
-		if (to === null) { stayed.push(job); continue; }
-		const score = await redis.zscore(queueKeyOf(from, QUEUE_KEY.delayed), job.id);
-		const due = score === null || score === undefined ? null : dueOfScore(Number(score));
-		const { repeat: _repeat, repeatJobKey: _key, parent: _parent, deduplication: _window, debounce: _older, ...opts } = job.opts ?? {};
-		const made = Number(job.attemptsMade ?? 0);
-		await to.add(job.name, dataOf(job, over !== undefined), { ...opts, jobId: job.id, timestamp: job.timestamp, ...(over === undefined ? { delay: due === null ? 0 : Math.max(0, due - job.timestamp), attempts: Math.max(1, (opts.attempts ?? 1) - made) } : { delay: Math.max(0, Date.now() - job.timestamp) + HELD_BACK_MS }) });
-		const there = await to.getJob(job.id);
-		if (!there || (there.timestamp !== job.timestamp && !isSchedulerJobId(job.id))) throw Object.assign(new Error("another job has this job's id"), { code: "JOB_ID_TAKEN" });
-		if (over !== undefined && await there.isDelayed()) {
-			await redis.hset(jobKeyOf(to, job.id), JOB_FIELD.deferredFailure, over, JOB_FIELD.stalls, "1", JOB_FIELD.attempts, String(made));
-			await there.promote();
-		}
-		// BullMQ removes no run of a schedule that stands, and nobody reads this one's any more.
-		if (job.repeatJobKey) await from.removeJobScheduler(job.repeatJobKey);
-		await job.remove();
-		moved.push(job.id);
+	for (const job of [...waiting, ...active]) {
+		const over = active.includes(job) || job.deferredFailure !== undefined;
+		const to = await placeOf(job, over);
+		if (to === null) { stayed.push(job.id); continue; }
+		const data = dataOf(job, over);
+		const got = await moveOne(redis, from, to, job.id, { data: data === job.data ? null : data, over: STALLED_FAILED_REASON, sameRun: isSchedulerJobId(job.id) });
+		if (got === "taken") throw Object.assign(new Error("another job has this job's id"), { code: "JOB_ID_TAKEN" });
+		if (got === "locked") stayed.push(job.id);
+		if (got === "moved") moved.push(job.id);
 	}
-	return { moved, stayed: stayed.map((job) => job.id) };
+	return { moved, stayed };
 }
 
 /** The live machines but `host`, by the registry. Throws where it was not read whole: what only `host` can run is then not known. */
@@ -152,37 +159,57 @@ export async function giveJobsAway(redis, host, { open }) {
 	const at = (name) => { if (!queues.has(name)) queues.set(name, open(name)); return queues.get(name); };
 	try {
 		// Its schedules end first, each with its next run: a run of one that stands could not be cancelled.
-		for (const { key } of await from.getJobSchedulers(0, -1, true)) await from.removeJobScheduler(key);
-		const got = await moveJobs(from, async (job, over) => {
+		await endSchedules(from);
+		const got = await moveJobs(redis, from, async (job, over) => {
 			if (!over && onlyThere(job, others)) return null;
-			// First write wins: the same job goes to the same queue however often this runs, whatever the fleet is by then.
-			await redis.hsetnx(hostMovingKey(host), job.id, over ? QUEUE : await place(job.id, job.data));
-			return at(await redis.hget(hostMovingKey(host), job.id));
-			// One that only ends here is not taken up again from a checkpoint on the machine that leaves.
-		}, { dataOf: (job, over) => { if (!over) return job.data; const { recover: _recover, ...data } = job.data ?? {}; return data; } });
+			const to = over ? QUEUE : await place(job.id, job.data);
+			// Before the job goes: its claims are pointed there afterwards, by this run or the next.
+			await redis.hset(hostMovingKey(host), job.id, to);
+			return at(to);
+			// One that only ends there is not taken up again from a checkpoint on the machine that leaves.
+		}, { dataOf: (job, over) => { if (!over || job.data?.recover === undefined) return job.data; const { recover: _recover, ...data } = job.data; return data; } });
 		const went = Object.entries(await redis.hgetall(hostMovingKey(host)));
-		await moveClaims(redis, hostQueueName(host), (ids) => went.find(([id]) => ids.some((one) => typeof one === "string" && one !== "" && id.endsWith(one)))?.[1] ?? QUEUE);
+		await moveClaims(redis, host, (ids) => went.find(([id]) => ids.some((one) => typeof one === "string" && one !== "" && id.endsWith(one)))?.[1] ?? QUEUE);
 		return got;
 	} finally {
 		await Promise.all([from, ...queues.values()].map((q) => q.close().catch(() => {})));
 	}
 }
 
+/** Nobody sends a machine another job once its row is gone, but for who read the row before: longer than a receiver keeps one (route.mjs). */
+export const AGAIN_MS = 6_000;
 /**
- * The queues of a machine that is gone or has another name now: removed with everything they held. `open(name)` answers a queue
- * handle of the caller's, which it closes. A job in line on `pi-jobs@<name>` stops it, since a queue nobody reads is the one
- * thing this must never remove work with.
+ * A name that is no more: first its row, so nobody places a job there any more; then `settle()`, which moves what is on its queue and
+ * answers whether nothing had to stay; then the queues, `pi-jobs@<name>` only in a moment nothing is on it. A sender who read the
+ * row before may still have put a job there: so `again()` waits that out, and it is all looked at once more. `true` when it is empty.
  */
-export async function removeQueues(host, { open }) {
+export async function emptyName(redis, host, { open, settle, again = () => new Promise((resolve) => setTimeout(resolve, AGAIN_MS)) }) {
+	await redis.del(hostKey(host));
+	await redis.srem(HOST_SET, host);
+	for (let look = 0, busy = 0; look < 2;) {
+		if (look > 0) await again();
+		if (!(await settle())) return false;
+		if ((await removeQueues(redis, host, { open })).ok) look += 1;
+		// One came between the two: moved in the next round.
+		else if ((busy += 1) > 5) return false;
+	}
+	return true;
+}
+
+/** The queues of a name that is no more: `ok` where nothing was on `pi-jobs@<name>`, else it stays and `jobs` says how many are. */
+export async function removeQueues(redis, host, { open }) {
 	for (const { family, of } of NAME_QUEUES) {
 		const queue = open(of(host));
 		try {
 			if (family === QUEUE) {
-				const { waiting, active } = await jobsOn(queue);
-				if (waiting.length > 0 || active.length > 0) return { ok: false, jobs: waiting.length + active.length };
+				await endSchedules(queue);
+				const jobs = await removeIdle(redis, queue);
+				if (jobs > 0) return { ok: false, jobs };
+			} else {
+				// A question to that very machine, of minutes: nobody answers it any more.
+				await queue.pause();
+				await queue.obliterate({ force: true });
 			}
-			await queue.pause();
-			await queue.obliterate({ force: true });
 		} finally {
 			await queue.close().catch(() => {});
 		}
@@ -220,16 +247,56 @@ export async function clearNameKeys(redis, host, { to = null } = {}) {
 	return { removed };
 }
 
-/** Whether anything in Valkey already goes by `name`: a machine that beats, work on its queue, or a hold. */
+/**
+ * Whether anything already goes by `name`: a machine that beats, one that is taking the name, work on its queue, a hold, or a worker
+ * that reads one of its queues. The last is Valkey's own word on who is connected: no key says it, so none that is removed hides it.
+ */
 export async function nameTaken(redis, name, { open }) {
-	if (Number(await redis.exists(hostKey(name), hostRetryKey(name), diskHeldKey(name))) > 0) return true;
-	const queue = open(hostQueueName(name));
-	try {
-		const { waiting, active } = await jobsOn(queue);
-		return waiting.length + active.length > 0;
-	} finally {
-		await queue.close().catch(() => {});
+	if (Number(await redis.exists(hostKey(name), nameClaimKey(name), hostRetryKey(name), diskHeldKey(name))) > 0) return true;
+	for (const { family, of } of NAME_QUEUES) {
+		const queue = open(of(name));
+		try {
+			if ((await queue.getWorkers()).length > 0) return true;
+			if (family !== QUEUE) continue;
+			const { waiting, active } = await jobsOn(queue);
+			if (waiting.length + active.length > 0) return true;
+		} finally {
+			await queue.close().catch(() => {});
+		}
 	}
+	return false;
+}
+
+/** Who takes the name: a rename holds it from its apply until it is done, by a word only its journal has. */
+export const nameClaimKey = (name) => `host:name:${name}`;
+export const NAME_CLAIM_MS = 24 * 3_600_000;
+const CLAIM_NAME = `-- machine-name-claim
+local cur = redis.call('GET', KEYS[1])
+if cur and cur ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+return 1`;
+/** Take the name, or hold it on: false where another rename has it. */
+export const claimName = async (redis, name, token) => Number(await redis.eval(CLAIM_NAME, 1, nameClaimKey(name), token, String(NAME_CLAIM_MS))) === 1;
+export const freeName = (redis, name, token) => redis.eval("-- machine-name-free\nif redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end\nreturn 0", 1, nameClaimKey(name), token);
+
+/**
+ * At a start under a new name, before this worker is seen anywhere: whether another live one has it. A worker connected to its queue,
+ * or a row that beats on, is another's: this machine has one worker, and this is it. The one before it may still be going, so each is
+ * given the time of a beat and more.
+ */
+export async function nameInUse(redis, name, { open, waitMs = 20_000, everyMs = 1_000, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+	const queue = open(hostQueueName(name));
+	const beat = () => redis.hget(hostKey(name), "beatAt");
+	try {
+		const first = await beat();
+		for (let waited = 0; ; waited += everyMs) {
+			const [last, there] = [await beat(), (await queue.getWorkers()).length > 0];
+			if (last !== null && last !== first) return true;
+			if (!there && last === null) return false;
+			if (waited >= waitMs) return there;
+			await wait(everyMs);
+		}
+	} finally { await queue.close().catch(() => {}); }
 }
 
 const shown = (names) => names.filter((n) => typeof n === "string" && /^[A-Za-z0-9._:@/-]{1,128}$/.test(n)).slice(0, MACHINE_LIMITS.boundNames);
@@ -278,7 +345,7 @@ export async function boundInValkey(redis, host, { open, gone = false, questions
 			row("preparing", [...preparing.waiting, ...preparing.active].map((j) => j.id)),
 			row("recovery", [...new Set([...pending, ...pointed])]),
 			row("approval", await redis.zrange(approvalDueKey(host), 0, -1)),
-			row("question", asked.filter((q) => q.host === host).map((q) => q.id)),
+			row("question", asked.filter((q) => q.host === host || q.queue === hostQueueName(host)).map((q) => q.id)),
 			row("folder-task", folder.filter(({ task }) => !task.closed && (task.host === host || task.change?.host === host)).map(({ item }) => item)),
 		].filter((r) => r.count > 0);
 	} finally {
