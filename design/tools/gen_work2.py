@@ -36,11 +36,11 @@ def subtabs(names, cur, label):
 # ---------------------------------------------------------------- WorkProjects
 PROJS = [
     dict(p="api", repos="acme/api, acme/api-docs", goal=("flag", "Billing launch, 15 Jan", "7 days of slack"), lanes=[1, 1, 1, 2, 0],
-         merged="23", cpm="$1.40", spend=paid_week("api", 40), health=("attention", "CI red 6h, its target is 4h"), council="council in shadow, 9 of 10", mark="ask", road="its roadmap is kept, 1 blocked"),
+         merged="23", cpm="$1.40", spend=paid_week("api", 40), health=("attention", "CI red 6h, its target is 4h"), council="council in shadow, 9 of 10", mark="ask", road="its roadmap is kept, 1 blocked", now="api#131 and api#158"),
     dict(p="web", repos="acme/web", goal=("flag", "Billing launch, 15 Jan", "on its path: Date format for exports"), lanes=[1, 1, 1, 1, 1],
-         merged="31", cpm="$1.12", spend=paid_week("web", 35), health=("ok", "3 health targets met"), council="", mark="decide", road="its roadmap is kept, drive in shadow, 1 blocked"),
+         merged="31", cpm="$1.12", spend=paid_week("web", 35), health=("ok", "3 health targets met"), council="", mark="decide", road="its roadmap is kept, drive in shadow, 1 blocked", now="web#520 and web#415"),
     dict(p="billing", repos="acme/billing, acme/billing-ui, a folder", goal=("flag", "Billing launch, 15 Jan", "7 days of slack"), lanes=[0, 1, 1, 0, 0],
-         merged="9", cpm="$2.05", spend=paid_week("billing", 25), health=("ok", "2 health targets met"), council="", mark="fix", road="its roadmap is advised, none blocked"),
+         merged="9", cpm="$2.05", spend=paid_week("billing", 25), health=("ok", "2 health targets met"), council="", mark="fix", road="its roadmap is advised, none blocked", now="nothing"),
     dict(p="docs", repos="acme/docs", goal=None, lanes=[0, 0, 2, 0, 0], merged="6", cpm="$0.48", spend=paid_week("docs", 5), health=None, council="", mark="ask", road="no roadmap"),
     dict(p="ops", repos="2 folders on mini1, no pull requests", goal=None, lanes=[1, 0, 0, 0, 0], merged="none", cpm="none", spend=paid_week("ops", 5), health=None, council="", mark=None, road="no roadmap"),
 ]
@@ -55,6 +55,7 @@ def project_card(d):
     health = (f'<p class="pc__h tone-{d["health"][0]}"><span class="dot"></span>{d["health"][1]}</p>' if d["health"] else
               '<p class="pc__h pc__h--none">No health targets</p>')
     council = f'<span class="pc__c">{sm("fleet")}{d["council"]}</span>' if d["council"] else ""
+    now = f'<span class="pc__c">{sm("layers")}<a class="link" href="#">Now</a> {d["now"]}</span>' if d.get("now") else ""
     sp, cap, pct = d["spend"]
     return f"""<article class="pc">
   <div class="pc__top">{mark(d["mark"])}{ptag(d["p"])}<span class="pc__r">{d["repos"]}</span></div>
@@ -62,7 +63,7 @@ def project_card(d):
   {bar}
   <dl class="pc__n"><div><dt>Merged, 30 days</dt><dd>{d["merged"]}</dd></div><div><dt>Per merged change</dt><dd>{d["cpm"]}</dd></div></dl>
   {meterrow("This week", f"of {cap}", pct, sp, cap)}
-  <div class="pc__f">{health}{council}<span class="pc__c">{sm("flag")}{d["road"]}</span></div>
+  <div class="pc__f">{health}{council}<span class="pc__c">{sm("flag")}{d["road"]}</span>{now}</div>
 </article>"""
 
 
@@ -103,8 +104,8 @@ def project_page():
     lt = {"line": "idle", "work": "running", "you": "parked", "review": "attention", "merge": "ok", "done": "ok"}
     cols = "".join(f'<div class="mini tone-{lt[k]}"><b>{n} <span>{len(ts)}</span></b>' + "".join(f"<span>{t}</span>" for t in ts) + "</div>" for k, n, ts in lanes)
     board_ = wcard("Board", f'<div class="minis">{cols}</div>', sub="5 in flight", id_="p-wp-board", end='<a class="link" href="#">Open the board</a>')
-    delivered = wcard("Delivered, last 30 days", stats([("Merged", "23", "of 27 pull requests"), ("First pass", "78%", "merged as pi first pushed it"),
-                                                         ("To merge", "5h", "median"), ("Per merged change", "$1.40", "all its runs"), ("Reverted", "0", "")]) +
+    delivered = wcard("Delivered, last 30 days", "<div>" + stats([("Merged", "23", "of 27 pull requests"), ("First pass", "78%", "merged as pi first pushed it"),
+                                                         ("To merge", "5h", "median"), ("Per merged change", "$1.40", "all its runs"), ("Reverted", "0", "")]) + "</div>" +
                       f'<p class="wf-sys__l">Of 27 pull requests, 3 are still open and 1 was closed unmerged. The cost of 2 merged ones is not known.</p><div class="stts stts--2">{state_tile(None, "What last week was for", "One sentence on what each finished task was for, and what it cost. Not built yet: #1572.")}</div>',
                       id_="p-wp-delivered")
     health = wcard("Health", f"""<ul class="htl">
@@ -112,7 +113,7 @@ def project_page():
   <li class="tone-ok"><span class="dot"></span><span><b>No open security issues</b><small>target: 0 · checked 12m ago</small></span></li>
   <li class="tone-ok"><span class="dot"></span><span><b>Oldest open bug: 9 days</b><small>target: at most 14 · checked 12m ago</small></span></li>
 </ul><p class="wf-sys__l">Measured without a model, every 30 minutes.</p>
-  {fold("What a repair would have started", "", sub="10 recorded, 4 of 5 as a person did")}
+  {fold("What a repair would have started", "", sub="4 of 5 the same")}
   <p class="wf-sys__l">Repairs are recorded and none is started: Fix api issues would have started api#171 at 09:12.</p>""", id_="p-wp-health", end=btn("Targets", "ghost", "config"))
     knowledge = wcard("What api knows", f"""<p class="wf-say"><b>14 standing answers</b> that jobs and the council read. 2 are held back until you look at them again: their source file changed.</p>
   <div class="kn"><span class="kn__h">{pi_avatar("sm")}<b>pi proposes a note</b><small>from gh-a90d, 2h ago</small></span>
@@ -756,7 +757,7 @@ README2 = {
 - **Delivered, last 30 days** (#1308): merged, first pass, time to merge, cost per merged change, reverted, and what of it is not known.
 - **Views** (#1328): the board and each view the project adopted, who made it, and Open with it. A proposed view is looked at before it is adopted or dismissed.
 - **Recent runs**: the last ones, a council's and a roadmap's update among them; the Runs tab has all of them with the page's own filters.
-- **What waits for you**: each question, approval and look of this project, the oldest first, with its task.
+- **What waits for you**: each question, approval, look and failed check of this project, the most urgent first, with its task; one its council looks at first is counted apart.
 - **Health** (#1316): each target, its last value against its bound, since when it is off or why it is not known, and the issue kept for it; what a repair would have started, which nothing starts.
 - **What api knows** (#1317): how many standing answers, how many are held back until a person looks at them again, and the notes pi proposes with their sources: Adopt, Edit, then adopt, or Dismiss.
 - **Council** (#1242): its mode, toward its bar, what it may decide, decision notes.
@@ -764,7 +765,7 @@ README2 = {
 - **A viewer** reads references, lanes, counts and closed words: no title, no goal's name, no note, no form.
 - Each part says for itself when it could not be read. A part with nothing in it is one line and the one button that starts it.
 
-**Panels.** `p-wp-goal`, `p-wp-board`, `p-wp-chains`, `p-wp-delivered`, `p-wp-views`, `p-wp-you`, `p-wp-health`, `p-wp-knowledge`, `p-wp-council`, `p-wp-runs`, `p-wp-spend`, `p-wp-settings`.
+**Panels.** `p-wp-goal`, `p-wp-board`, `p-wp-chains`, `p-wp-delivered`, `p-wp-views`, `p-wp-you`, `p-wp-health`, `p-wp-knowledge`, `p-wp-council`, `p-wp-runs`, `p-wp-spend`, `p-wp-settings`. On a view's own tab `p-wp-view` and `p-wp-files` stand alone: that view, and what its file in the repository and pi propose.
 
 **The server provides.** The roadmap's goal and path (#1254), work records (#1309), outcomes (#1308), health targets (#1316), standing answers and proposals (#1317), the council (#1242), project views (#1328), the skills of its places (#1355), the budget's split (#1318).
 

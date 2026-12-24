@@ -10,7 +10,7 @@ One project's Overview: the goal and its path, the board in short, what was deli
 - **Delivered, last 30 days** (#1308): merged, first pass, time to merge, cost per merged change, reverted, and what of it is not known.
 - **Views** (#1328): the board and each view the project adopted, who made it, and Open with it. A proposed view is looked at before it is adopted or dismissed.
 - **Recent runs**: the last ones, a council's and a roadmap's update among them; the Runs tab has all of them with the page's own filters.
-- **What waits for you**: each question, approval and look of this project, the oldest first, with its task.
+- **What waits for you**: each question, approval, look and failed check of this project, the most urgent first, with its task; one its council looks at first is counted apart.
 - **Health** (#1316): each target, its last value against its bound, since when it is off or why it is not known, and the issue kept for it; what a repair would have started, which nothing starts.
 - **What api knows** (#1317): how many standing answers, how many are held back until a person looks at them again, and the notes pi proposes with their sources: Adopt, Edit, then adopt, or Dismiss.
 - **Council** (#1242): its mode, toward its bar, what it may decide, decision notes.
@@ -18,7 +18,7 @@ One project's Overview: the goal and its path, the board in short, what was deli
 - **A viewer** reads references, lanes, counts and closed words: no title, no goal's name, no note, no form.
 - Each part says for itself when it could not be read. A part with nothing in it is one line and the one button that starts it.
 
-**Panels.** `p-wp-goal`, `p-wp-board`, `p-wp-chains`, `p-wp-delivered`, `p-wp-views`, `p-wp-you`, `p-wp-health`, `p-wp-knowledge`, `p-wp-council`, `p-wp-runs`, `p-wp-spend`, `p-wp-settings`.
+**Panels.** `p-wp-goal`, `p-wp-board`, `p-wp-chains`, `p-wp-delivered`, `p-wp-views`, `p-wp-you`, `p-wp-health`, `p-wp-knowledge`, `p-wp-council`, `p-wp-runs`, `p-wp-spend`, `p-wp-settings`. On a view's own tab `p-wp-view` and `p-wp-files` stand alone: that view, and what its file in the repository and pi propose.
 
 **The server provides.** The roadmap's goal and path (#1254), work records (#1309), outcomes (#1308), health targets (#1316), standing answers and proposals (#1317), the council (#1242), project views (#1328), the skills of its places (#1355), the budget's split (#1318).
 
