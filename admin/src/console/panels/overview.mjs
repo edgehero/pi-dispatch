@@ -64,7 +64,7 @@ import { FORGE_LABELS, docsHref, outcomeKey, queueErrorsOf, recordReason, shortR
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
-import { retryAsideText, triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, durText, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentQuestionHref, residentWordsOf, shownPath, timeHtml, workersOnline, everyHostHolds, hostOperation, upgradeLeverCtx, exactTimeHtml, clockHtml } from "./common.mjs";
+import { retryAsideText, triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, durText, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentQuestionHref, residentWordsOf, shownPath, timeHtml, workersOnline, everyHostHolds, hostOperation, upgradeLeverCtx, exactTimeHtml, clockHtml, waitingOf, subscriptionsReadFor } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { workflowStoppedItem } from "./dispatchers.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
@@ -207,7 +207,7 @@ export const SPEND_SUM_TEXT = "Bars: each UTC hour's settled spend, from the run
  * one text, so no two of them say a floor in different words, and a floor with another cause (a list that was not
  * read, a set of queues that may be short) says that cause.
  */
-export { WAITING_CUT_TEXT };
+export { WAITING_CUT_TEXT, subscriptionsReadFor, waitingOf };
 
 /** Caps' sentence when the settings overlay was read whole and sets no cap: it names its source, the overlay. */
 export const CAPS_EMPTY_TEXT = "The settings overlay sets no cap.";
@@ -244,6 +244,9 @@ export const UNREAD = Object.freeze({
   residents: "The residents could not be read whole, so a resident that needs a person may not be counted.",
   // Issue #1357: the roadmaps' proposals and requests, which Needs you lists and counts.
   roadmaps: "The roadmaps could not be read, so one that waits for a person may not be counted.",
+  // Issue #1585: the two reads of `NEEDS_READS` that had no sentence here, so Needs you said "not known" and not of what.
+  subscriptions: "The subscriptions' state could not be read, so a sign-in to renew may not be counted.",
+  workflows: "The workflows could not be read, so one that stopped for a person may not be counted.",
   day: "The run history could not be read, so the day's failures are not counted.",
   waiting: "The waiting jobs could not be read.",
   active: "The running jobs could not be read, so what runs is not known.",
@@ -411,24 +414,6 @@ export function needsUnreadText(need) {
   const named = unreadNouns(need);
   const said = [...(named.length === 0 ? [] : [`Not read: ${andList(named)}, so more may wait for you.`]), ...(need.unread.includes("requests") ? [OLDER_MACHINE_TEXT] : [])];
   return said.length === 0 ? null : said.join(" ");
-}
-
-/**
- * Whether the subscriptions' state was read for every job waiting on a subscription (issue #1340), which Needs you
- * needs before it says nothing is to fix: a status that failed (`unavailable`) holds none, and one read in part
- * (`partial`: a host's status missing, or a connection seen only from another host) holds a wait's connection only where
- * its owner's row is there. A snapshot with no status field at all (a caller that holds none) is not a failed read.
- */
-export function subscriptionsReadFor(s, waiting) {
-  if (typeof s?.subscriptionsRead === "boolean") return s.subscriptionsRead;
-  const state = s?.subscriptionAuth?.state;
-  // Only a wait that names its connection can be judged by any read (`waitNeedsPerson`): one for the subscription's host
-  // (`subscription-owner`) or from an older worker names none, so no status could change what is said of it.
-  const rows = waiting === null ? [] : waiting.rows.filter((r) => typeof r?.why === "string" && r.why.startsWith("subscription-") && typeof r.connection === "string");
-  if (rows.length === 0 || (state !== "unavailable" && state !== "partial")) return true;
-  if (state === "unavailable") return false;
-  const connections = Array.isArray(s.subscriptionAuth.connections) ? s.subscriptionAuth.connections : [];
-  return rows.every((r) => connections.some((c) => c?.id === r.connection && c.state !== "other-host"));
 }
 
 /**
@@ -1178,12 +1163,6 @@ export const WAITING_MAIN_BUCKETS = Object.freeze(["slot", "run", "check", "retr
 const bucketIcon = (bucket) => (bucket === PAUSED_UNKNOWN_BUCKET ? PAUSED_UNKNOWN_ICON : TIMELINE_WAIT_WORDS[Object.hasOwn(TIMELINE_WAIT_WORDS, bucket) ? bucket : "none"].glyph);
 /** The glyph of the rows whose queue's paused flag was not read (`PAUSED_UNKNOWN_BUCKET`): no worker bucket has it. */
 const PAUSED_UNKNOWN_ICON = "attention";
-
-/** The waiting read, `{ rows, byBucket, ... }`, or null when it was not made or failed. */
-export function waitingOf(s) {
-  const w = s?.waiting;
-  return w && typeof w === "object" && !w.unreachable && Array.isArray(w.rows) ? w : null;
-}
 
 /**
  * Each reason's count of the jobs in line (`WAIT_BUCKETS`: the worker's buckets, and the one for a row whose queue's

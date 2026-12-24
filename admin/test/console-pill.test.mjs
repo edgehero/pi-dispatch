@@ -6,7 +6,10 @@ import { fileURLToPath } from "node:url";
 import { makeLiveHub } from "../src/console/live.mjs";
 import { loadPageData, PAGES, pagePanels, parsePageQuery } from "../src/console/pages.mjs";
 import { WAITING_CUT_TEXT, dataUnread, waitingFloor } from "../src/console/panels/common.mjs";
+import { NEEDS_READS, UNREAD } from "../src/console/panels/overview.mjs";
 import { WAITING_PER_LIST_MAX } from "../src/read-model.mjs";
+import { DELAYED_SCORE_SHIFT, deferKey } from "@edgehero/pi-dispatch/defer-reasons";
+import { subscriptionStatusKey } from "@edgehero/pi-dispatch/subscription-status";
 import { consoleOn, drawn, erroringKey, failing, failingKey, failingQueue, FAR, healthy, HOST, mirroring, NOT_THE_PILLS, NOW, pillOf, READS, REFUSED, rolesOf, RUN, saysUnread, saysWhatIsMissing, STATES, unanswered, UNREAD_WORDS, wordsOf } from "./helpers/real-console.mjs";
 
 /**
@@ -140,6 +143,44 @@ test("Tasks is Not live where its Needs you lane names a read that failed, and s
   // New task stands over the same board, with no filter of its own; and the stream judges its one load for every role by the same mark.
   assert.equal((await drawn("task-new", "project=web", down(), "operator")).pill, true);
   assert.equal(dataUnread(await loadPageData("tasks", {}, down(), { live: true }), "tasks", "viewer"), true);
+});
+
+test("every read Needs you stands on has a sentence for when it fails (#1585)", () => {
+  assert.deepEqual(NEEDS_READS.map(([key]) => key).filter((key) => typeof UNREAD[key] !== "string"), [], "or the page says not known, and not of what");
+});
+
+/** A job in line that waits on a subscription, as Valkey holds it: its place in the delayed set, its hash and the worker's record of why. */
+const waitsOnSubscription = (fields) => ({
+  "bull:pi-jobs:delayed": { zset: [["gh-sub", (NOW + 600_000) * DELAYED_SCORE_SHIFT]] },
+  "bull:pi-jobs:gh-sub": { name: "implement", timestamp: String(NOW - 60_000) },
+  [deferKey("gh-sub")]: { why: "subscription-limit", at: String(NOW - 30_000), until: String(NOW + 600_000), project: "web", ...fields },
+});
+
+test("Home and Needs you are Not live where a job waits on a subscription whose state could not be read, and stay Live with no such job (#1585)", async () => {
+  const says = "The subscriptions' state could not be read, so ";
+  const status = /^dispatch:subscription-status:/;
+  const on = (keys, client = (c) => c) => () => consoleOn({ redis: client(healthy({ ...HOST, ...keys })), records: [RUN] });
+  const down = (c) => failingKey(c, status);
+  const signedIn = { [subscriptionStatusKey("build3")]: JSON.stringify({ state: "ready", partial: false, connections: [{ id: "work", ownerHost: "build3", provider: "openai-codex", state: "connected", active: true }] }) };
+  for (const page of ["overview", "parked"]) {
+    for (const role of rolesOf(page)) {
+      for (const [what, deps, unread] of [
+        ["a job waits on it and its state gave no answer", on(waitsOnSubscription({ connection: "work" }), down), true],
+        ["a job waits on it and its state was read", on({ ...waitsOnSubscription({ connection: "work" }), ...signedIn }), false],
+        ["its state gave no answer and no job waits", on({}, down), false],
+        ["the wait names no connection, so no state could change what is said of it", on(waitsOnSubscription({}), down), false],
+      ]) {
+        const got = await drawn(page, "", deps(), role);
+        const at = `${what}: /${page} for ${role}`;
+        assert.equal(got.words.includes(says), unread, `${at}: ${got.words.match(/.{0,200}subscription.{0,200}/g)}`);
+        assert.deepEqual([got.pill, got.marked], [unread, unread], at);
+      }
+    }
+    // The stream judges the one load it makes, for every role.
+    const live = (deps) => loadPageData(page, {}, deps(), { live: true });
+    assert.equal(dataUnread(await live(on(waitsOnSubscription({ connection: "work" }), down)), page, "viewer"), true, page);
+    assert.equal(dataUnread(await live(on({}, down)), page, "viewer"), false, page);
+  }
 });
 
 /** Every live page, as the real loader draws it here: `[page, query]`. */

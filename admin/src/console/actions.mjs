@@ -154,6 +154,7 @@ import { STARTER_ACTIONS, STARTER_APPLY_FIELDS, STARTER_ROLLBACK_FIELDS, STARTER
 // The names only. `trigger-environment-plans.mjs` must stay out of this module's imports, which every tool reaches: the planner
 // arrives through `ctx.a`, which a tool's context does not carry (`trigger-environment-boundary.test.mjs`).
 import { TRIGGER_ENVIRONMENT_EDIT_FIELDS, triggerEntryDigest, triggerRowName } from "../trigger-edit-core.mjs";
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { planAutomationDelete, renumberedLine } from "../automation-delete.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS } from "./page-deadline.mjs";
 
@@ -795,6 +796,10 @@ export const DELETE_LINE_READ_MS = 2500;
 /** What a delete's preview says when the jobs in line could not all be read: it cancels what it lists, so it lists them all or none. */
 export const DELETE_LINE_UNREAD = "not every job in line could be read, so the tasks this delete would cancel are not all known; nothing was changed. Try again";
 
+/** The same of a starter's Undo (issue #1543), which removes several automations at once. */
+export const UNDO_LINE_UNREAD = "not every job in line could be read, so the tasks this Undo would cancel are not all known; nothing was changed. Try again";
+export const UNDO_LINE_MOVED = "what waits in line for its automations changed since the preview, so it would cancel what you did not read; nothing was changed. Preview the Undo again";
+
 /** What its Confirm says when what waits in line is not what its preview listed. */
 export const DELETE_LINE_MOVED = "what waits in line for it changed since the preview, so it would cancel what you did not read; nothing was changed. Preview the delete again";
 
@@ -807,16 +812,20 @@ const lineJobName = (row) => { const target = typeof row.target === "string" && 
 /** A planner's refusal inside a preview that changes nothing yet: without its own "nothing was changed". */
 const keptWhy = (text) => String(text).replace(/;?\s*nothing was changed\.?$/i, "");
 
+/** The snapshot a delete reads its line from: with the jobs in line, which a snapshot leaves out unless asked, read now. */
+const lineSnapshotOf = (ctx) => snapshotOf(ctx, { waiting: true, freshWaiting: true });
+
 /**
  * What waits in line for the automation at `at`, read as the worker would judge it: the snapshot's line through the skew read
  * (`readTriggerSkew` by the entry, `byEntry`: a job of it wherever its row number now points, and one its row's number matched
  * that another entry queued named apart, by the worker's `isForgeTriggerOf` and `isCronTriggerOf`).
  * `{ local }` for a command on a forge event, whose generations its worker retires; `{ refusal }` where the line was not read
- * whole; else `{ rows, mine, others }`, each row with what the queue says of it.
+ * whole; else `{ rows, mine, others }`, each row with what the queue says of it. `read` is the snapshot of
+ * `lineSnapshotOf` that several of them share, else it takes its own.
  */
-async function deleteLineOf(ctx, at, entry) {
+async function deleteLineOf(ctx, at, entry, read = null) {
   if (entry?.run?.kind === "local" && entry?.on?.type !== "cron") return { local: true, rows: [], mine: [], others: [], alike: [], orphans: [] };
-  const s = await snapshotOf(ctx);
+  const s = read ?? await lineSnapshotOf(ctx);
   if (!s.snapshot) return s;
   const waiting = s.snapshot.waiting;
   if (!waiting || waiting.unreachable) return { refusal: DELETE_LINE_UNREAD, status: 503 };
@@ -826,6 +835,116 @@ async function deleteLineOf(ctx, at, entry) {
   const byId = new Map((waiting.rows ?? []).map((r) => [r?.jobId, r]));
   const rows = skew.queued.filter((r) => typeof r?.jobId === "string").map((r) => ({ ...byId.get(r.jobId), ...r }));
   return { snapshot: s.snapshot, rows, mine: rows.filter((r) => r.own !== false), others: rows.filter((r) => r.own === false && r.alike !== true && r.orphan !== true), alike: rows.filter((r) => r.alike === true), orphans: rows.filter((r) => r.orphan === true) };
+}
+
+/**
+ * What becomes of an automation's own jobs in line (`mine`) when it goes: each as the queued cancel finds it now, cancelled at the
+ * Confirm where it may be, else `kept` with why not; `ends` what a cancel ends with it. `{ refusal }` where a plan got no answer:
+ * the preview cannot say what the Confirm would do with that job.
+ */
+async function lineCancelsOf(ctx, mine) {
+  const cancels = [];
+  const kept = [];
+  const ends = [];
+  for (const row of mine) {
+    let res = null;
+    try { res = await ctx.a.rm.planCancelQueued({ url: ctx.a.paths.valkeyUrl, jobId: row.jobId, queue: typeof row.queue === "string" ? row.queue : null }); } catch { res = null; }
+    if (res?.plan && typeof res.plan.queue === "string") {
+      cancels.push({ jobId: row.jobId, queue: res.plan.queue, name: lineJobName(row), expect: { queue: res.plan.queue, attemptsMade: res.plan.attemptsMade, stalledCounter: res.plan.stalledCounter } });
+      ends.push(...cancelEndsLines(res.plan, ctx));
+    } else if (typeof res?.refusal === "string" && res?.unreachable === undefined) kept.push(`${lineJobName(row)} is not cancelled: ${keptWhy(res.refusal)}`);
+    else return { refusal: DELETE_LINE_UNREAD, status: 503 };
+  }
+  return { cancels, kept, ends };
+}
+
+/** The jobs beside an automation's own that its delete does not cancel, each named with why: `[jobId, line, no automation's]`. */
+const lineKeptOf = (line) => [
+  ...line.others.map((r) => [r.jobId, `${lineJobName(r)} was queued by an entry this row no longer holds, as it stood before an edit or before a row above it was deleted: it is not cancelled`]),
+  // Issue #1359 row 4: a job this automation and another alike both match may be either's: never cancelled for it.
+  ...line.alike.map((r) => [r.jobId, `${lineJobName(r)} matches this automation and another one alike, so it may be the other's: it is not cancelled, and may still run`]),
+  // A job no entry in the file matches (its entry deleted, or edited since it was queued): every delete names it, as nobody's.
+  ...line.orphans.map((r) => [r.jobId, `${lineJobName(r)} matches no automation in the file; it is not cancelled and may still run`, true]),
+];
+
+/** One more run that waits for a person, as a delete's preview says it. */
+const askingLine = (r) => `${typeof r.target === "string" ? `${shortItem(r.target)} (${r.jobId})` : r.jobId} waits for a person: its question or approval ends with the automation, and an answer starts no run`;
+
+/** The jobs a preview listed, as its Confirm compares them. */
+const listedOf = (rows) => [...new Set(rows.map((r) => r.jobId))].sort();
+
+/**
+ * Cancel what a preview listed, after the file was written, each through the queued cancel's own confirm (`cancelQueuedJob`, held to
+ * what the preview found): what its banner and its audit row say, or `{}` for none. One that could not be cancelled may still run.
+ */
+async function cancelListed(ctx, cancels) {
+  const missed = [];
+  let done = 0;
+  for (const c of cancels) {
+    let out;
+    try { out = await ctx.a.rm.cancelQueuedJob({ url: ctx.a.paths.valkeyUrl, jobId: c.jobId, expect: c.expect }); } catch { out = { unreachable: true }; }
+    if (out?.ok) done += 1;
+    else missed.push(`${c.name} ${typeof out?.invalid === "string" ? `was not cancelled (${keptWhy(out.invalid)})` : "may not have been cancelled: Valkey did not answer"} and may still run`);
+  }
+  if (cancels.length === 0) return {};
+  const counted = `cancelled ${done} of ${plural(cancels.length, "task")} in line`;
+  return { auditNote: counted, ...(missed.length > 0 ? { note: `${counted}: ${missed.join("; ")}` } : { says: `${counted.charAt(0).toUpperCase()}${counted.slice(1)}.` }) };
+}
+
+/**
+ * Issue #1543: what waits in line for the automations a starter's Undo removes (`indexes`, their rows in the file), by the rules of
+ * one automation's Delete: `{ line, lines }`, what the Confirm needs and what the preview says, or `{ refusal }`. A job is named
+ * once, however many of the rows its read finds it at, and never as kept where another of them cancels it. One that two
+ * automations alike match (`alike`) is theirs together where the Undo removes every one of them: nothing it may belong to stays.
+ */
+async function undoLineOf(ctx, entries, indexes) {
+  const removed = [...indexes].sort((a, b) => a - b);
+  const unread = { refusal: UNDO_LINE_UNREAD, status: 503 };
+  const read = removed.some((at) => !(entries[at]?.run?.kind === "local" && entries[at]?.on?.type !== "cron")) ? await lineSnapshotOf(ctx) : null;
+  if (read !== null && !read.snapshot) return read;
+  const found = [];
+  const seen = new Set();
+  for (const at of removed) {
+    const line = await deleteLineOf(ctx, at, entries[at], read);
+    if (line.refusal) return unread;
+    const wholly = (r) => Array.isArray(r.owners) && r.owners.length > 0 && r.owners.every((i) => removed.includes(i));
+    const mine = [...line.mine, ...line.alike.filter(wholly)].filter((r) => !seen.has(r.jobId));
+    for (const r of mine) seen.add(r.jobId);
+    const plan = await lineCancelsOf(ctx, mine);
+    if (plan.refusal) return unread;
+    found.push({ at, name: automationName(entries[at], at, () => `trigger row ${at + 1}`), forge: entries[at]?.on?.type !== "cron" && line.local !== true, line, ...plan });
+  }
+  const cancels = found.flatMap((f) => f.cancels);
+  const rest = found.filter((f) => f.cancels.length === 0 && f.line.local !== true).length;
+  const lines = [];
+  for (const f of found) {
+    if (f.line.local) lines.push(`${f.name}: a generation of its command in line is retired by its worker before another container starts`);
+    if (f.cancels.length > 0) lines.push(`${f.name}: cancels ${f.cancels.length === 1 ? "the task" : `the ${f.cancels.length} tasks`} in line, ${f.cancels.map((c) => c.name).join(", ")}${f.forge ? `. ${f.cancels.length === 1 ? "Its issue stays open" : "Each issue stays open"}, with what started it` : ""}`);
+    for (const line of f.kept) lines.push(`${f.name}: ${line}`);
+    for (const [jobId, line, nobodys] of lineKeptOf(f.line)) {
+      if (seen.has(jobId)) continue;
+      seen.add(jobId);
+      lines.push(nobodys ? line : `${f.name}: ${line}`);
+    }
+  }
+  if (rest > 0) lines.push(cancels.length === 0 ? "No task of its automations is in line that it cancels" : `No task of its ${rest === 1 ? "other automation" : `other ${rest} automations`} is in line that it cancels`);
+  lines.push(...new Set(found.flatMap((f) => f.ends)), "Tasks that started finish");
+  lines.push(...new Set(found.flatMap((f) => askingRunsOf(ctx, f.line.snapshot ?? null, f.at).map(askingLine))));
+  if (entries.some((_, i) => i > removed[0] && !removed.includes(i))) lines.push("The rows below move up, so their addresses change. Questions and approvals that their runs wait for end too: they name the row their automation stood at");
+  return { lines, line: { cancels, listed: listedOf(found.flatMap((f) => f.line.rows)), removed: found.filter((f) => f.line.local !== true).map((f) => ({ at: f.at, entry: entries[f.at] })) } };
+}
+
+/** Whether what waits in line for them is still what the Undo's preview listed: null, or why its Confirm refuses. */
+async function undoLineMoved(ctx, line) {
+  if (line.removed.length === 0) return null;
+  const read = await lineSnapshotOf(ctx);
+  const rows = [];
+  for (const { at, entry } of line.removed) {
+    const again = read.snapshot ? await deleteLineOf(ctx, at, entry, read) : read;
+    if (again.refusal) return UNDO_LINE_UNREAD.replace(/ Try again$/, " Preview the Undo again");
+    rows.push(...again.rows);
+  }
+  return JSON.stringify(listedOf(rows)) === JSON.stringify(line.listed) ? null : UNDO_LINE_MOVED;
 }
 
 /** The runs of the automation that wait for a person now: a question or an approval its deletion ends (`triggerDetailOf`). */
@@ -862,20 +981,9 @@ function automationDeleteAction() {
       const p = got.plan;
       const line = await deleteLineOf(ctx, at, p.entry);
       if (line.refusal) return line;
-      // Each job as the queued cancel finds it now: cancelled at the Confirm where it may be, else said with why not.
-      const cancels = [];
-      const kept = [];
-      const ends = [];
-      for (const row of line.mine) {
-        let res = null;
-        try { res = await ctx.a.rm.planCancelQueued({ url: ctx.a.paths.valkeyUrl, jobId: row.jobId, queue: typeof row.queue === "string" ? row.queue : null }); } catch { res = null; }
-        if (res?.plan && typeof res.plan.queue === "string") {
-          cancels.push({ jobId: row.jobId, queue: res.plan.queue, name: lineJobName(row), expect: { queue: res.plan.queue, attemptsMade: res.plan.attemptsMade, stalledCounter: res.plan.stalledCounter } });
-          ends.push(...cancelEndsLines(res.plan, ctx));
-        } else if (typeof res?.refusal === "string" && res?.unreachable === undefined) kept.push(`${lineJobName(row)} is not cancelled: ${keptWhy(res.refusal)}`);
-        // A plan nobody answered is no reason to keep the job: the preview cannot say what the Confirm would do with it.
-        else return { refusal: DELETE_LINE_UNREAD, status: 503 };
-      }
+      const plan = await lineCancelsOf(ctx, line.mine);
+      if (plan.refusal) return plan;
+      const { cancels, kept, ends } = plan;
       const forge = p.type !== "cron" && !line.local;
       const asking = askingRunsOf(ctx, line.snapshot ?? null, at);
       const later = p.count > p.index + 1;
@@ -883,19 +991,15 @@ function automationDeleteAction() {
         cancels.length > 0 ? `Cancels ${cancels.length === 1 ? "the task" : `the ${cancels.length} tasks`} in line: ${cancels.map((c) => c.name).join(", ")}.${forge ? ` ${cancels.length === 1 ? "Its issue stays open" : "Each issue stays open"}, with what started it` : ""}` : line.local ? "A generation of its command in line is retired by its worker before another container starts" : "No task of it is in line, so nothing is cancelled",
         ...[...new Set(ends)],
         ...kept,
-        ...line.others.map((r) => `${lineJobName(r)} was queued by an entry this row no longer holds, as it stood before an edit or before a row above it was deleted: it is not cancelled`),
-        // Issue #1359 row 4: a job this automation and another alike both match may be either's: never cancelled for it.
-        ...line.alike.map((r) => `${lineJobName(r)} matches this automation and another one alike, so it may be the other's: it is not cancelled, and may still run`),
-        // A job no entry in the file matches (its entry deleted, or edited since it was queued): every delete names it.
-        ...line.orphans.map((r) => `${lineJobName(r)} matches no automation in the file; it is not cancelled and may still run`),
+        ...lineKeptOf(line).map(([, said]) => said),
         "Tasks that started finish",
-        ...asking.map((r) => `${typeof r.target === "string" ? `${shortItem(r.target)} (${r.jobId})` : r.jobId} waits for a person: its question or approval ends with the automation, and an answer starts no run`),
+        ...asking.map(askingLine),
         renumberedLine(p.index, p.count),
         later ? "Questions and approvals that the later rows' runs wait for end too: they name the row their automation stood at" : null,
         p.grant ? "Its merge grant goes with it" : null,
         "Audited as trigger-delete, with your name",
       ].filter((l) => l !== null);
-      const res = await fileChange(ctx, { target: ctx.a.paths.triggersPath, expect: p.expect, summary: [p.title, ...lines], run: (fs, exp) => writeTriggersOf(p, ctx, { fs, expect: exp }), payload: { cancels, listed: line.rows.map((r) => r.jobId).sort(), local: line.local === true, index: at, entry: p.entry }, plan: p });
+      const res = await fileChange(ctx, { target: ctx.a.paths.triggersPath, expect: p.expect, summary: [p.title, ...lines], run: (fs, exp) => writeTriggersOf(p, ctx, { fs, expect: exp }), payload: { cancels, listed: listedOf(line.rows), local: line.local === true, index: at, entry: p.entry }, plan: p });
       if (res.refusal || res.unchanged) return res;
       // The lines it deletes, whole, in place of the file's diff: the preview's way back, with a Copy where the browser can copy.
       // Each line a text of its own with a newline between, written in the markup itself: a newline inside a value is a control
@@ -908,23 +1012,11 @@ function automationDeleteAction() {
       if (entry.payload.local !== true) {
         const again = await deleteLineOf(ctx, entry.payload.index, entry.payload.entry);
         if (again.refusal) return { invalid: `${DELETE_LINE_UNREAD.replace(/; nothing was changed\. Try again$/, "")}; nothing was changed. Preview the delete again` };
-        const now = again.rows.map((r) => r.jobId).sort();
-        if (JSON.stringify(now) !== JSON.stringify(entry.payload.listed ?? [])) return { invalid: DELETE_LINE_MOVED };
+        if (JSON.stringify(listedOf(again.rows)) !== JSON.stringify(entry.payload.listed ?? [])) return { invalid: DELETE_LINE_MOVED };
       }
       const res = await applyFile({ ...entry, action: "automation-delete" }, ctx);
       if (!res.ok) return res;
-      const cancels = entry.payload.cancels ?? [];
-      const missed = [];
-      let done = 0;
-      for (const c of cancels) {
-        let out;
-        try { out = await ctx.a.rm.cancelQueuedJob({ url: ctx.a.paths.valkeyUrl, jobId: c.jobId, expect: c.expect }); } catch { out = { unreachable: true }; }
-        if (out?.ok) done += 1;
-        else missed.push(`${c.name} ${typeof out?.invalid === "string" ? `was not cancelled (${keptWhy(out.invalid)})` : "may not have been cancelled: Valkey did not answer"} and may still run`);
-      }
-      if (cancels.length === 0) return { ok: true };
-      const counted = `cancelled ${done} of ${plural(cancels.length, "task")} in line`;
-      return { ok: true, auditNote: counted, ...(missed.length > 0 ? { note: `${counted}: ${missed.join("; ")}` } : { says: `${counted.charAt(0).toUpperCase()}${counted.slice(1)}.` }) };
+      return { ok: true, ...(await cancelListed(ctx, entry.payload.cancels ?? [])) };
     },
   };
 }
@@ -3763,7 +3855,7 @@ const WRITE_RULES = {
   },
   "starter-undo": {
     fields: STARTER_UNDO_FIELDS, danger: true,
-    undo: out => (out.plan.inverseBody ? `Apply ${out.plan.names[0]} again with the same answers` : UNDO_SENTENCES.starterUndo),
+    undo: out => `${out.plan.inverseBody ? `Apply ${out.plan.names[0]} again with the same answers` : UNDO_SENTENCES.starterUndo.replace(/\.$/, "")}${out.payload?.line?.cancels?.length > 0 ? "; the tasks it cancelled stay cancelled" : out.plan.inverseBody ? "" : "."}`,
     inverse: out => (out.plan.inverseBody ? { action: "starter-apply", body: out.plan.inverseBody } : null),
     confirmLabel: () => "Undo the starter",
     done: out => `Undid ${out.plan.names.join(", ")}`,
@@ -4118,12 +4210,20 @@ const starterActions = STARTER_ACTIONS.map((name) => ({
   // Issue #1324: an apply and an upgrade can spend from their first start (a schedule, a desk), so their confirm is a paid
   // act's, as the WorkAutomations card draws both; an undo and a roll back add nothing that runs. An upgrade that only records
   // a version 1 ledger changes no file and no entry, so it is free (`mayBeFree`, the preview's `free`).
-  name, kind: name, paid: name === "starter-apply" || name === "starter-upgrade", ...(name === "starter-upgrade" ? { mayBeFree: true } : {}), bulk: false, needs: ["starters"],
+  name, kind: name, paid: name === "starter-apply" || name === "starter-upgrade", ...(name === "starter-upgrade" ? { mayBeFree: true } : {}), bulk: false,
+  // Issue #1543: an Undo cancels what waits in line for the automations it removes, as one automation's Delete does.
+  ...(name === "starter-undo" ? { movesTask: true, forgetsQuestions: true, needs: ["starters", "rm", "paths", "fleet"] } : { needs: ["starters"] }),
   async preview(body, ctx) {
     const fields = STARTER_FIELDS_OF[name];
     const params = Object.fromEntries(fields.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));
     const out = await ctx.a.starters.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null });
     if (!out.plan) return out;
+    if (name === "starter-undo" && out.payload.removeTriggers.length > 0) {
+      const got = await undoLineOf(ctx, JSON.parse(out.beforeText).triggers, out.payload.removeTriggers);
+      if (!got.line) return got;
+      out.summary = [...out.summary, ...got.lines];
+      out.payload = { ...out.payload, line: got.line };
+    }
     const { diffs, widenings, files, ...rest } = out;
     // A fragment, never a string the bar would escape: before #1324 these diffs were joined into a string and shown as markup.
     const wider = Array.isArray(widenings) && widenings.length > 0 ? html`<h4 class="wf-h4">${STARTER_WIDER_TITLE}</h4><ul class="confirm__list">${widenings.map((w) => html`<li>${w}</li>`)}</ul>` : null;
@@ -4131,8 +4231,17 @@ const starterActions = STARTER_ACTIONS.map((name) => ({
     const folds = (Array.isArray(files) ? files : []).map((f) => html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${f.path}</b><span>${(f.bytes / 1000).toFixed(1)} KB, new</span></summary><div class="wf-fold__b">${textHtml(f.text)}</div></details>`);
     return { ...rest, diff: raw([...(wider ? [wider] : []), ...diffs.map((d) => diffHtmlOf(d.before, d.after, { file: d.file })), ...folds]) };
   },
-  apply(entry, ctx) {
-    return ctx.a.starters.apply(entry, { surface: "console", role: ctx.session?.role });
+  async apply(entry, ctx) {
+    const line = entry?.payload?.line ?? null;
+    const moved = line === null ? null : await undoLineMoved(ctx, line);
+    if (moved !== null) return { invalid: moved };
+    const res = await ctx.a.starters.apply(entry, { surface: "console", role: ctx.session?.role });
+    // A partial Undo removed the automations before it stopped, and a second Undo finds none to cancel for: so now.
+    if (line === null || (res?.ok !== true && res?.partial !== true)) return res;
+    const said = await cancelListed(ctx, line.cancels);
+    if (res.ok === true) return { ...res, ...said };
+    const counted = said.note ?? said.auditNote ?? null;
+    return counted === null ? res : { ...res, invalid: `${res.invalid} It ${counted}.` };
   },
 }));
 

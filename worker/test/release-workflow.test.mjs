@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { DIRS } from "../../.github/scripts/test-count-check.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #813: release.yml's suite ran with no Valkey and none of the REQUIRE flags, so every integration test skipped
@@ -36,7 +37,24 @@ test("release.yml's suite runs with the contract job's Valkey, VALKEY_TEST_URL a
 	assert.deepEqual(release.services?.valkey, contract.services.valkey, "the release job runs the contract job's Valkey service");
 	assert.ok(release.services.valkey.ports.includes(`${new URL(releaseSuite.env.VALKEY_TEST_URL).port}:6379`), "VALKEY_TEST_URL names the port the service publishes");
 	assert.equal(release["timeout-minutes"], 60, "the release runs one suite and retains its one-hour bound");
-	assert.equal(contract["timeout-minutes"], 120, "repeated suites and browser checks have headroom beyond the 89 minutes measured (issue #1453); individual file and step deadlines still hold");
+	assert.equal(contract["timeout-minutes"], 45, "the suite took 15 to 21 minutes when this was set, and runs once here (issue #1589)");
+});
+
+test("the contract job's suite is npm test with the count reporter beside it, and its counts are checked (issues #266 and #1589)", () => {
+	const { scripts } = JSON.parse(readFileSync(join(REPO, "package.json"), "utf8"));
+	const globs = scripts.test.replace(/^node --test /, "");
+	assert.equal(scripts["test:counted"], `node --test --test-reporter=tap --test-reporter-destination=stdout --test-reporter=./.github/scripts/test-count-reporter.mjs --test-reporter-destination="$TEST_COUNTS" ${globs}`, "the same files as npm test, its output as CI always had it");
+	assert.deepEqual(globs.match(/"([^"]+)"/g).map((g) => g.slice(1, -1)), DIRS.map((dir) => `${dir}/*.test.mjs`), "the check looks for the files the globs name");
+	const job = workflow("pi-upgrade-check.yml").jobs["contract-tests"];
+	const suite = stepOf(job, "Contract tests");
+	const count = stepOf(job, "Every declared test is actually reported");
+	assert.match(suite.run, /^npm run test:counted$/m);
+	assert.doesNotMatch(suite.run, /npm test/, "once, not twice");
+	assert.equal(count.run, 'node .github/scripts/test-count-check.mjs "$TEST_COUNTS"');
+	assert.equal(count.env.TEST_COUNTS, suite.env.TEST_COUNTS, "the file the suite wrote");
+	assert.match(suite.run, /^rm -f .*"\$TEST_COUNTS"$/m, "never one an earlier run left");
+	assert.equal(count.if, undefined, "a red suite is red already");
+	assert.ok(job.steps.indexOf(count) > job.steps.indexOf(suite));
 });
 
 test("the suite's run 399 days ahead is in the image job, with the contract job's Valkey, suite env and clock preload (issue #1193)", () => {
@@ -44,7 +62,7 @@ test("the suite's run 399 days ahead is in the image job, with the contract job'
 	const contract = jobs["contract-tests"];
 	const image = jobs.image;
 	assert.ok(contract && image, "both jobs are where this test reads them");
-	assert.ok(!(contract.steps ?? []).some((step) => typeof step?.name === "string" && step.name.startsWith("The suite survives a clock 399 days")), "the contract job no longer runs it: that job's 90 minutes hold the count check and the browsers");
+	assert.ok(!(contract.steps ?? []).some((step) => typeof step?.name === "string" && step.name.startsWith("The suite survives a clock 399 days")), "the contract job no longer runs it: it runs beside the image build instead");
 	const shifted = stepOf(image, "The suite survives a clock 399 days from now");
 	assert.deepEqual(suiteEnv(shifted), suiteEnv(stepOf(contract, "Contract tests")), "the moved step sets what the contract job's suite does");
 	assert.equal(shifted.env.TZ, "UTC", "the clock runs in UTC, as before the move");

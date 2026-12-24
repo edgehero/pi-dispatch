@@ -12,6 +12,7 @@ import { actionAgentPolicy } from "../src/action-policy.mjs";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import * as nodeFs from "node:fs";
 import { request } from "node:http";
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -4235,7 +4236,7 @@ test("issue #1175: a confirmed answer or withdrawal drops the question reads and
   const again = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
   assert.equal((await c.confirm("question-answer", again.ticket)).status, 409);
   assert.deepEqual(seen, [], "a refused write drops nothing");
-  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over", "automation-delete"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
+  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over", "automation-delete", "starter-undo"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
 });
 
 // Issue #1357 (REQ-ANSWER-WITHDRAW): the words a person reads before and after an answer, and the way back.
@@ -4380,7 +4381,7 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
     assert.equal(await both(name, body), 200, name);
     assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete", "project-add", "project-edit", "project-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, ends what it waits for, or says whose project it is");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete", "starter-undo", "project-add", "project-edit", "project-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, ends what it waits for, or says whose project it is");
 });
 
 test("issue #1470: a To do's report says the limit of the run it starts, what pi misses and what the item will read; a tick and a hold say who sees them, and a person alone does any of them", async () => {
@@ -11237,6 +11238,11 @@ test("a delete of a pair through the ticket, audit and CAS pipeline: unpair in o
   assert.equal((await c.act("resident-delete", { name: "triage", unpair: true }, await c.cookieFor(AGENT_TOKEN))).status, 403);
 });
 
+/** A fleet with nothing in line, which a starter's Undo asks (issue #1543). */
+/** A snapshot holds the jobs in line only for a caller that asks, as the reader's does, and a delete must ask for them read now. */
+const lineFor = (opts, waiting) => (opts?.waiting === true && opts.freshWaiting === true ? { waiting } : {});
+const QUIET_LINE = { snapshot: async (opts) => lineFor(opts, { rows: [], truncated: false }), triggerSkew: async () => ({ rows: [], queued: [], incomplete: false }) };
+
 test("a starter through the ticket, audit and CAS pipeline: every file in the preview, one Confirm, Undo by its inverse and back, and a person's alone (issue #1193)", async (t) => {
   const { dir, paths } = deployment();
   t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
@@ -11245,7 +11251,7 @@ test("a starter through the ticket, audit and CAS pipeline: every file in the pr
   mkdirSync(join(work, ".git"));
   const image = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
   const starters = createStarterActions({ paths, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", imageRepoDigests: [image] }] }), workerName: "mini1" });
-  const c = await start({ paths, a: { starters } });
+  const c = await start({ paths, a: { starters, fleet: QUIET_LINE } });
   const body = { starters: [{ name: "founder-weekly" }], folder: work };
   assert.equal((await c.act("starter-apply", body, await c.cookieFor(AGENT_TOKEN))).status, 403, "a person's in the console alone");
   const p = await c.act("starter-apply", body);
@@ -12444,7 +12450,7 @@ test("issue #1441: a card of the fleet chat that adds an always-on automation, o
   const work = tempDir("console-chat-asks-");
   mkdirSync(join(work, ".git"));
   const on = { paths, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", imageRepoDigests: [image] }] }), workerName: "mini1" };
-  const c = await chatConsole(paths, { residentEntries: createResidentEntryActions(on), starters: createStarterActions(on) });
+  const c = await chatConsole(paths, { residentEntries: createResidentEntryActions(on), starters: createStarterActions(on), fleet: QUIET_LINE });
   const { PAGE_ASK_NOT_THIS, PAGE_ASK_CHAT_NOT_YOURS } = await import("../src/console/page-ask.mjs");
   for (const [name, body] of [
     ["starter-apply", { starters: [{ name: "founder-weekly" }], folder: work }],
@@ -13267,6 +13273,194 @@ test("issue #1358: no one but a signed-in operator makes, applies or drops one: 
   assert.deepEqual(await tasks.rows(), []);
 });
 
+// ---- a starter's Undo and what waits in line (issue #1543) ---------------------------------------------------------------
+
+/** Dev team, applied: six rules (the first by a label, two by a schedule) and a desk, over `deleteWorld`'s line by row number. */
+async function undoWorld({ line = {}, more = [], fs, ...over } = {}) {
+  const w = deleteWorld({ entries: more, line, ...over });
+  // An apply makes its desk's folder beside the deployment's own (`<deployment>.residents`), which no helper removes.
+  after(() => rmSync(`${dirname(w.paths.triggersPath)}.residents`, { recursive: true, force: true }));
+  const work = tempDir("console-starter-undo-");
+  mkdirSync(join(work, ".git"));
+  writeFileSync(w.paths.triggersPath, `${JSON.stringify({ version: 17, modelRoles: { default: { strong: { model: "anthropic/claude-sonnet-5-5" }, cheap: { model: "anthropic/claude-haiku-5-5" } } }, triggers: more }, null, 2)}\n`);
+  const starters = createStarterActions({ paths: w.paths, ...(fs ? { fs } : {}), now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", imageRepoDigests: [`ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`] }] }), workerName: "mini1" });
+  const PERSON = { surface: "console", role: "operator" };
+  const out = await starters.preview("starter-apply", { starters: [{ name: "dev-team" }], forge: "github", repo: "acme/web", folder: work }, PERSON);
+  assert.equal((await starters.apply(out, PERSON)).ok, true, out.refusal);
+  const triggers = () => JSON.parse(readFileSync(w.paths.triggersPath, "utf8")).triggers;
+  return { ...w, a: { ...w.a, starters }, triggers, names: triggers().map((t, i) => automationName(t, i, () => `trigger row ${i + 1}`)), body: { names: ["dev-team"] } };
+}
+
+test("a starter's Undo names the tasks in line of each automation it removes, cancels them after the file is written, and says how many; from the fleet chat's card too (#1543)", async () => {
+  const cancelled = [];
+  const line = {
+    0: [{ jobId: "gh-d4f0", own: true, item: "github:acme/web#433" }, { jobId: "gh-e1a2", own: true, item: "github:acme/web#440" }, { jobId: "gh-9999", own: false, item: "github:acme/web#9" }],
+    // The second rule's own, which the row above it matched by its number alone: cancelled once, and never said to be kept.
+    1: [{ jobId: "gh-9999", own: true, item: "github:acme/web#9" }, { jobId: "gh-0ld", own: false, item: "github:acme/web#7" }],
+  };
+  const w = await undoWorld({ line, cancelled });
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const conv = "c4f21a9e0d3b7c6e5a10";
+  const c = await start({ paths: w.paths, a: w.a, chat: { conversation: async (person, id) => (person === "alice" && id === conv ? { id } : null) } });
+  const p = await c.act("starter-undo", w.body);
+  assert.equal(p.status, 200, p.text);
+  const { summary } = p.json();
+  const said = summary.slice(summary.indexOf("A desk's own folder and its pages stay, as a deleted resident's do.") + 1);
+  assert.deepEqual(said, [
+    `${w.names[0]}: cancels the task in line, web#433 (gh-d4f0). Its issue stays open, with what started it`,
+    `${w.names[0]}: web#440 (gh-e1a2) is not cancelled: gh-e1a2 has started`,
+    `${w.names[1]}: cancels the task in line, web#9 (gh-9999). Its issue stays open, with what started it`,
+    `${w.names[1]}: web#7 (gh-0ld) was queued by an entry this row no longer holds, as it stood before an edit or before a row above it was deleted: it is not cancelled`,
+    "No task of its other 4 automations is in line that it cancels",
+    "Tasks that started finish",
+  ]);
+  assert.match(p.json().undo ?? p.text, /the tasks it cancelled stay cancelled/);
+  const card = await c.post("/api/act/starter-undo/preview", w.body, { cookie: c.op, [ASKED_BY_HEADER]: `chat=${conv}` });
+  assert.equal(card.status, 200, card.text);
+  assert.deepEqual(card.json().summary.filter((l) => said.includes(l)), said, "the card's preview says the same");
+  assert.deepEqual(cancelled, [], "a preview cancels nothing");
+  const done = await c.confirm("starter-undo", card.json().ticket);
+  assert.equal(done.status, 200, done.text);
+  assert.deepEqual(w.triggers(), []);
+  assert.deepEqual(cancelled.map((args) => [args.jobId, args.expect]), ["gh-d4f0", "gh-9999"].map((id) => [id, { queue: "pi-jobs", attemptsMade: 0, stalledCounter: 0 }]));
+  assert.deepEqual([done.json().change.summary, done.json().change.says], ["Undid dev-team", "Cancelled 2 of 2 tasks in line."]);
+  assert.ok(c.audit.rows.some((r) => r.kind === "starter-undo" && r.outcome === "ok" && r.reason === "cancelled 2 of 2 tasks in line"), "the count is the audit row's");
+});
+
+test("a starter's Undo is refused with nothing changed where the line cannot be read, or changed since its preview; a cancel that fails is said, and one that stops half way still cancels (#1543)", async () => {
+  const cancelled = [];
+  let fail = false;
+  const mine = { 0: [{ jobId: "gh-d4f0", own: true, item: "github:acme/web#433" }] };
+  const w = await undoWorld({ line: { ...mine }, cancelled, removed: () => (fail ? { invalid: "gh-d4f0 started since the preview; nothing was changed" } : { ok: true }) });
+  const c = await start({ paths: w.paths, a: w.a });
+  const before = readFileSync(w.paths.triggersPath, "utf8");
+  const kept = (what) => assert.deepEqual([readFileSync(w.paths.triggersPath, "utf8") === before, existsSync(join(dirname(w.paths.triggersPath), "starters", "dev-team")), cancelled.length], [true, true, 0], what);
+  const preview = async () => { const p = await c.act("starter-undo", w.body); assert.equal(p.status, 200, p.text); return p.json().ticket; };
+  // A job that came into line, of any of its automations; one that left it; and a line nobody can read any more.
+  for (const [what, after, says] of [
+    ["one more", { ...mine, 5: [{ jobId: "gh-new", own: true, item: "github:acme/web#8" }] }, /what waits in line for its automations changed since the preview/],
+    ["one less", {}, /what waits in line for its automations changed since the preview/],
+    ["unread", null, /not every job in line could be read[^]*Preview the Undo again/],
+  ]) {
+    const ticket = await preview();
+    const { triggerSkew } = w.a.fleet;
+    if (after === null) w.a.fleet.triggerSkew = async () => null;
+    else w.world.line = after;
+    const r = await c.confirm("starter-undo", ticket);
+    assert.equal(r.status, 409, `${what}: ${r.text}`);
+    assert.match(r.json().error, says, what);
+    kept(what);
+    w.a.fleet.triggerSkew = triggerSkew;
+    w.world.line = { ...mine };
+  }
+  // The preview itself: a line, or what the Confirm would do with one job of it, that gave no answer.
+  const { triggerSkew, snapshot } = w.a.fleet;
+  const { planCancelQueued } = w.a.rm;
+  for (const [what, set] of [["the skew", () => { w.a.fleet.triggerSkew = async () => ({ queued: [], incomplete: true }); }], ["the jobs in line", () => { w.a.fleet.snapshot = async () => ({ waiting: { unreachable: true } }); }], ["the plan of a cancel", () => { w.a.rm.planCancelQueued = async () => ({ refusal: "Valkey did not answer", unreachable: true }); }]]) {
+    set();
+    const r = await c.act("starter-undo", w.body);
+    assert.deepEqual([r.status, r.json().error?.includes("the tasks this Undo would cancel are not all known; nothing was changed")], [503, true], `${what}: ${r.text}`);
+    kept(what);
+    Object.assign(w.a.fleet, { triggerSkew, snapshot });
+    w.a.rm.planCancelQueued = planCancelQueued;
+  }
+  // The rules are written, and then its folder cannot be removed: a second Undo finds no rule to cancel for, so this one does,
+  // says so, and leaves the ledger the second one reads.
+  let stuck = true;
+  const y = await undoWorld({ line: { ...mine }, cancelled, fs: { ...nodeFs, rmSync: (path, opts) => { if (stuck && String(path).endsWith("skills")) throw Object.assign(new Error("denied"), { code: "EACCES" }); return nodeFs.rmSync(path, opts); } } });
+  const cy = await start({ paths: y.paths, a: y.a });
+  let ticket = (await cy.act("starter-undo", y.body)).json().ticket;
+  const partial = await cy.confirm("starter-undo", ticket);
+  assert.equal(partial.status, 409, partial.text);
+  assert.equal(partial.json().error, "The triggers were removed, but starters/dev-team/ (EACCES) could not be changed; Undo again finishes it. It cancelled 1 of 1 task in line.");
+  assert.deepEqual([y.triggers(), cancelled.map((args) => args.jobId)], [[], ["gh-d4f0"]]);
+  const folder = join(dirname(y.paths.triggersPath), "starters", "dev-team");
+  assert.equal(JSON.parse(readFileSync(join(folder, "applied.json"), "utf8")).state, "partial");
+  stuck = false;
+  ticket = (await cy.act("starter-undo", y.body)).json().ticket;
+  assert.equal((await cy.confirm("starter-undo", ticket)).status, 200);
+  assert.equal(existsSync(folder), false, "the second one finishes it");
+  // A cancel the queue refuses at the Confirm: said, with what may still run.
+  const x = await undoWorld({ line: { ...mine }, removed: () => ({ invalid: "gh-d4f0 started since the preview; nothing was changed" }) });
+  const cx = await start({ paths: x.paths, a: x.a });
+  ticket = (await cx.act("starter-undo", x.body)).json().ticket;
+  const done = await cx.confirm("starter-undo", ticket);
+  assert.equal(done.json().change?.summary, "Undid dev-team, but cancelled 0 of 1 task in line: web#433 (gh-d4f0) was not cancelled (gh-d4f0 started since the preview) and may still run", done.text);
+});
+
+test("a starter's Undo cancels a job that two automations alike match where it removes both, keeps one a row that stays may own, and gives a job of nobody's no name (#1543)", async () => {
+  const cancelled = [];
+  const both = { jobId: "gh-both", own: false, alike: true, owners: [1, 3], item: "github:acme/web#5" };
+  const maybe = { jobId: "gh-may", own: false, alike: true, owners: [0, 1], item: "github:acme/web#6" };
+  const nobodys = { jobId: "gh-lost", own: false, orphan: true, item: "github:acme/web#7" };
+  const w = await undoWorld({ more: [LABEL_A], line: { 1: [both, maybe, nobodys], 2: [nobodys], 3: [both, nobodys] }, cancelled });
+  const c = await start({ paths: w.paths, a: w.a });
+  const p = (await c.act("starter-undo", w.body)).json();
+  const said = p.summary.filter((l) => /web#/.test(l));
+  assert.deepEqual(said, [
+    `${w.names[1]}: cancels the task in line, web#5 (gh-both). Its issue stays open, with what started it`,
+    `${w.names[1]}: web#6 (gh-may) matches this automation and another one alike, so it may be the other's: it is not cancelled, and may still run`,
+    "web#7 (gh-lost) matches no automation in the file; it is not cancelled and may still run",
+  ]);
+  const done = await c.confirm("starter-undo", p.ticket);
+  assert.equal(done.status, 200, done.text);
+  assert.deepEqual([w.triggers().length, cancelled.map((args) => args.jobId)], [1, ["gh-both"]]);
+  // The rows of every automation a job matches come from the skew read itself.
+  const twin = identityWorld([labelRule("b"), labelRule("x"), labelRule("b")], { "gh-b3": labelJob("b", 2, 4) });
+  const { waiting } = await twin.a.fleet.snapshot({ waiting: true, freshWaiting: true });
+  assert.deepEqual((await twin.a.fleet.triggerSkew(0, waiting, { byEntry: true })).queued.map((r) => [r.jobId, r.own, r.alike, r.owners]), [["gh-b3", false, true, [0, 2]]]);
+});
+
+test("Delete and a starter's Undo read the line through the real fleet reader, and see at the Confirm a job that came a moment after the preview (#1543, #1359)", async () => {
+  const { healthy, HOST, NOW } = await import("./helpers/real-console.mjs");
+  const { quietQueue } = await import("./helpers/fleet-reader-fakes.mjs");
+  const world = async () => {
+    const w = await undoWorld({ more: [labelRule("a")] });
+    const zset = [];
+    const jobs = new Map();
+    const keys = { ...HOST, "bull:pi-jobs:delayed": { zset } };
+    const redis = healthy(keys);
+    const queued = (id, data) => { jobs.set(id, { id, data, timestamp: NOW - 60_000 }); keys[`bull:pi-jobs:${id}`] = { name: "fix", timestamp: String(NOW - 60_000), data: JSON.stringify(data) }; zset.push([id, (NOW + 600_000) * 4096]); };
+    const queue = quietQueue();
+    const fleet = RM.createFleetReader(w.paths, { redisFn: () => redis, makeQueueFn: (conn, opts) => { const q = queue(conn, opts); return { ...q, getJob: async (id) => (q.name === "pi-jobs" ? jobs.get(id) ?? null : null) }; }, parseConnectionFn: () => ({}), nowFn: () => NOW, readOnly: true });
+    return { ...w, a: { ...w.a, fleet }, join: queued };
+  };
+  for (const [action, body, of] of [["automation-delete", (w) => ({ index: 0, pageDigest: triggerEntryDigest(w.triggers()[0]) }), (n) => labelJob("a", 0, n)], ["starter-undo", (w) => w.body, (n, w) => { const at = w.triggers().findIndex((t) => t.starter && t.on.type === "label"); const t = w.triggers()[at]; return { ...labelJob("a", at, n), flow: t.run.flow, trigger: { ...labelJob("a", at, n).trigger, matched: { index: at, type: "label", label: t.on.any[0] } } }; }]]) {
+    const w = await world();
+    const c = await start({ paths: w.paths, a: w.a });
+    const before = readFileSync(w.paths.triggersPath, "utf8");
+    const none = await c.act(action, body(w));
+    assert.equal(none.status, 200, `${action} over an empty line: ${none.text}`);
+    w.join("gh-one", of(1, w));
+    const late = await c.confirm(action, none.json().ticket);
+    assert.deepEqual([late.status, /what waits in line for (it|its automations) changed since the preview/.test(late.json().error)], [409, true], `${action}: ${late.text}`);
+    assert.equal(readFileSync(w.paths.triggersPath, "utf8"), before);
+    const one = await c.act(action, body(w));
+    assert.equal(one.status, 200, one.text);
+    assert.ok(one.json().summary.some((l) => /cancels the task in line[:,] .*gh-one/i.test(l)), one.json().summary.join(" | "));
+    assert.equal((await c.confirm(action, one.json().ticket)).status, 200);
+  }
+});
+
+test("a starter's Undo with no task in line says so, and says what moves where a row stays below; one that removes no automation asks nothing of the line (#1543)", async () => {
+  const w = await undoWorld({ more: [LABEL_A] });
+  const doc = JSON.parse(readFileSync(w.paths.triggersPath, "utf8"));
+  // A person's own row under the starter's: its address changes with the Undo.
+  doc.triggers = [...doc.triggers.slice(1), doc.triggers[0]];
+  writeFileSync(w.paths.triggersPath, `${JSON.stringify(doc, null, 2)}\n`);
+  const c = await start({ paths: w.paths, a: w.a });
+  const { summary } = (await c.act("starter-undo", w.body)).json();
+  assert.deepEqual(summary.slice(-3), ["No task of its automations is in line that it cancels", "Tasks that started finish", "The rows below move up, so their addresses change. Questions and approvals that their runs wait for end too: they name the row their automation stood at"]);
+  // Every rule of it changed since: what is left to undo is the desk, and a line that cannot be read stops nothing.
+  doc.triggers = doc.triggers.map((t) => (t.starter ? { ...t, run: { ...t.run, maxCostUsd: "1.23" } } : t));
+  writeFileSync(w.paths.triggersPath, `${JSON.stringify(doc, null, 2)}\n`);
+  w.a.fleet.snapshot = async () => { throw new Error("the line was read"); };
+  const rest = await c.act("starter-undo", w.body);
+  assert.equal(rest.status, 200, rest.text);
+  assert.ok(!rest.json().summary.some((l) => /in line|Tasks that started/.test(l)), "nothing is said of tasks");
+  assert.equal((await c.confirm("starter-undo", rest.json().ticket)).status, 200);
+});
+
 // ---- an automation's Delete (issue #1359 row 4, the WorkAutomationHistory card's p-wah-delete) ----------------------------
 
 const LABEL_A = Object.freeze({ name: "Fix frontend issues", on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", secrets: { TOKEN: "op://vault/secret-ref-canary" } } });
@@ -13283,8 +13477,8 @@ function deleteWorld({ entries = [LABEL_A, LABEL_B], line = { 0: [{ jobId: "gh-d
   const world = { line };
   const rows = () => Object.values(world.line).flat().map((r) => ({ jobId: r.jobId, queue: "pi-jobs", item: r.item }));
   const fleet = {
-    snapshot: async () => ({ waiting: { rows: rows(), truncated: false } }),
-    triggerSkew: async (index) => ({ rows: [], queued: (world.line[index] ?? []).map(({ jobId, own }) => ({ jobId, queue: "pi-jobs", own })), incomplete: skewIncomplete }),
+    snapshot: async (opts) => lineFor(opts, { rows: rows(), truncated: false }),
+    triggerSkew: async (index) => ({ rows: [], queued: (world.line[index] ?? []).map(({ item: _item, ...found }) => ({ queue: "pi-jobs", ...found })), incomplete: skewIncomplete }),
   };
   const rm = {
     ...RM,
@@ -13434,7 +13628,7 @@ function identityWorld(entries, jobs) {
   const line = new Map(Object.entries(jobs));
   const cancelled = [];
   const fleet = {
-    snapshot: async () => ({ waiting: { rows: [...line.keys()].map((jobId) => ({ jobId, queue: "pi-jobs" })), truncated: false } }),
+    snapshot: async (opts) => lineFor(opts, { rows: [...line.keys()].map((jobId) => ({ jobId, queue: "pi-jobs" })), truncated: false }),
     triggerSkew: (index, waiting, { timeoutMs = 2500, byEntry = false } = {}) => RM.readTriggerSkew({ index, waiting, triggersPath: paths.triggersPath, lookupJob: async (_q, id) => (line.has(id) ? { data: line.get(id) } : null), allowedModels: null, timeoutMs, byEntry }),
   };
   const rm = {

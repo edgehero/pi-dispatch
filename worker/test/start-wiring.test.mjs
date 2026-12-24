@@ -4628,7 +4628,7 @@ test("a real err.reason token rides the hook's argv end to end, through a REAL s
 	// waitForMarker, which this shape is copied from). A nominal count undercharges every iteration by the
 	// existsSync plus the event-loop hop, so the bound it enforces is neither the number in the source nor
 	// knowable, and the term it undercharges is exactly the one that grows under the full parallel suite --
-	// which `contract-tests` runs three times per job. The old `i < 100` at 20ms read as 2s, was less, and
+	// which `contract-tests` runs. The old `i < 100` at 20ms read as 2s, was less, and
 	// missed: the assertion below then failed wearing "the hook really spawned", which reads as a defect in
 	// the failure hook and is not one.
 	//

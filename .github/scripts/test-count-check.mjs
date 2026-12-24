@@ -1,6 +1,9 @@
 /**
  * Assert that `node --test` reports every test a file actually declares (issue #266).
  *
+ *   npm run test:counted                                       the suite, with its counts written to $TEST_COUNTS
+ *   node .github/scripts/test-count-check.mjs "$TEST_COUNTS"   this check, over them
+ *
  * THE FAILURE THIS EXISTS FOR IS SILENT. `node --test` runs each file in a CHILD PROCESS that serialises
  * its own results over `process.stdout`. Anything that writes to that stream out of band -- most sharply, a
  * test helper that replaces `process.stdout.write` and holds the replacement across an `await` -- destroys
@@ -8,135 +11,175 @@
  * output is a clean contiguous `1..N` with `fail 0`, `skipped 0`, `cancelled 0` and exit code 0. Three
  * tests in `worker/test/start-wiring.test.mjs` were invisible this way, and the suite reported success.
  *
- * WHY THIS COMPARES TWO RUNNERS RATHER THAN COUNTING SOURCE. The obvious guard is to grep `^test(` and
+ * WHY THIS COMPARES TWO COUNTS RATHER THAN COUNTING SOURCE. The obvious guard is to grep `^test(` and
  * compare, and it is wrong twice over: `image/runner/test/sources-parse.test.mjs` and
  * `worker/test/env-file.test.mjs` generate their cases in `for` loops (24 and 37 real tests from 1 and 9
  * literal declarations), so a grep guard needs an allowlist, and an allowlist is a thing that erodes.
- * Running the file WITHOUT `--test` uses the in-process runner, which has no child stdout channel and
- * therefore cannot lose frames. Comparing the two counts is exact for every file, loops included, and it
- * catches any future cause of lost frames rather than only the one already found.
+ * The two counts are what the file's own process says it RAN and what ARRIVED of it, both read from the suite's one run
+ * by `test-count-reporter.mjs`: exact for every file, loops included, and true for any future cause of lost frames.
+ *
+ * ONE RUN, NOT THREE (issue #1589). Until then this ran every file twice more, once under `--test` and once without, and
+ * took up to 62 of the job's 120 minutes. The child's own total is the number the run without `--test` printed, from the
+ * same counter. A Node that counted it in the parent instead would make the two always agree and this check blind, so a
+ * CONTROL runs first: a small file that loses results on purpose must be found short, and one that loses none
+ * must not.
+ *
+ * NOTHING MISSING PASSES. A file with no count (its total was lost too, or it declares no test), a run with no end line, no
+ * count file at all, or an end line that does not agree with the lines above it each fail, by name.
  *
  * A mismatch is a REPORTING failure, not a test failure: the tests themselves ran. What is lost is which
  * ones, which is precisely what makes a red build unreadable.
  */
 
-import { spawn } from "node:child_process";
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-const DIRS = ["image/runner/test", "worker/test", "receiver/test", "admin/test", "gateway/test"];
+const REPO = fileURLToPath(new URL("../../", import.meta.url));
+export const REPORTER = fileURLToPath(new URL("./test-count-reporter.mjs", import.meta.url));
+export const DIRS = Object.freeze(["image/runner/test", "worker/test", "receiver/test", "admin/test", "gateway/test"]);
 
-/**
- * `worker/test/wiring.test.mjs` leaves a handle alive for ~30s, so at a 30s cap its FILE wrapper trips and
- * reports a spurious `cancelled 1`. That is a property of the file, not of this check, and 60s clears it.
- *
- * The cap applies to a whole FILE in the child run, and the width sweeps in `admin/test` are the heaviest files
- * the suite has (`width-leaders` alone is about 18s on a laptop). This check runs them two at a time and eight
- * files at once, alphabetically, so the three sweeps share a batch, and on a CI runner `width-leaders` outran
- * 90s three runs in a row, reporting `tests 1, cancelled 1`, which this check then misread as lost frames.
- * 300s leaves them room; a file that still outruns it is named as a timeout below, never as lost results.
- */
-const TIMEOUT_MS = 300_000;
-
-/**
- * How many files run at once. The suite is ~55s wall clock; this runs it twice, so keep it parallel. Sixteen since issue
- * #657 made each file's two runs sequential: the same sixteen processes at a time as eight files with both runs at once.
- */
-const CONCURRENCY = 16;
-
-/**
- * A run that outlives its file cap by this much is killed (issue #657). `--test-timeout` cancels a TEST, but a process
- * that finished its tests and stays alive on an open handle (a BullMQ worker that never closed) is never stopped by it,
- * and this check then waited for it until the job's own cap: five hours on PR #656.
- */
-const KILL_AFTER_MS = TIMEOUT_MS + 60_000;
-
-function run(args) {
-	return new Promise((resolve) => {
-		const child = spawn(process.execPath, args, { env: process.env, stdio: ["ignore", "pipe", "pipe"] });
-		let out = "";
-		let killed = false;
-		const timer = setTimeout(() => {
-			killed = true;
-			child.kill("SIGKILL");
-		}, KILL_AFTER_MS);
-		child.stdout.on("data", (c) => (out += c));
-		child.stderr.on("data", () => {});
-		child.on("close", () => {
-			clearTimeout(timer);
-			resolve({ out, killed });
-		});
-	});
+/** Every test file the suite's globs name, repo-relative. A workspace that is not present is not a failure. */
+export function testFiles(root = REPO) {
+	return DIRS.flatMap((dir) => {
+		let names = [];
+		try {
+			names = readdirSync(join(root, dir));
+		} catch {
+			return [];
+		}
+		return names.filter((name) => name.endsWith(".test.mjs")).map((name) => `${dir}/${name}`);
+	}).sort();
 }
 
-/** The `# tests N` / `# skipped N` line the TAP reporter prints, or null when the run produced neither. */
-function counts(tap) {
-	const n = (key) => {
-		const m = tap.match(new RegExp(`^# ${key} (\\d+)$`, "m"));
-		return m ? Number(m[1]) : null;
-	};
-	return { tests: n("tests"), skipped: n("skipped"), cancelled: n("cancelled") };
+/** The reporter's lines: `{ counts, end, bad }`, the counts by repo-relative path, `bad` a sentence for a file that is not one. */
+export function readCounts(text, root = REPO) {
+	const counts = new Map();
+	let end = null;
+	for (const [i, line] of text.split("\n").entries()) {
+		if (line === "") continue;
+		let row;
+		try {
+			row = JSON.parse(line);
+		} catch {
+			return { counts, end, bad: `line ${i + 1} of the counts is not whole` };
+		}
+		if (end !== null) return { counts, end, bad: `line ${i + 1} of the counts comes after the end of the run` };
+		if (row?.end === true) end = row;
+		else if (typeof row?.file === "string" && Number.isSafeInteger(row.ran) && Number.isSafeInteger(row.arrived)) {
+			const file = relative(root, row.file).split("\\").join("/");
+			if (counts.has(file)) return { counts, end, bad: `${file} is counted twice` };
+			counts.set(file, { ran: row.ran, arrived: row.arrived });
+		} else return { counts, end, bad: `line ${i + 1} of the counts is not one` };
+	}
+	return { counts, end, bad: null };
 }
 
-const files = DIRS.flatMap((d) => {
-	let names = [];
+/** What is wrong with a run's counts, one sentence each; none when every declared test of every file was reported. */
+export function countProblems({ counts, end, bad }, files) {
+	if (bad !== null) return [`${bad}, so no count of this run can be trusted`];
+	if (end === null) return ["the counts have no end line: the run stopped before it was over, or its counts were cut"];
+	const problems = [];
+	let arrived = 0;
+	for (const [file, count] of counts) {
+		arrived += count.arrived;
+		if (count.ran !== count.arrived) problems.push(`${file}: it ran ${count.ran} tests and ${count.arrived} results arrived${count.ran > count.arrived ? ` -- ${count.ran - count.arrived} lost` : ", so some are another file's whose own count is missing"}`);
+		else if (count.ran === 0) problems.push(`${file}: it reported no test`);
+	}
+	for (const file of files) if (!counts.has(file)) problems.push(`${file}: no test count reported (it declares no test, or the end of its output was lost)`);
+	const known = new Set(files);
+	for (const file of counts.keys()) if (!known.has(file)) problems.push(`${file}: counted, and not one of the suite's files; the suite's globs and this check's list differ`);
+	if (end.files !== counts.size) problems.push(`the run ended after ${end.files} files and ${counts.size} are counted`);
+	if (problems.length === 0 && end.tests !== arrived) problems.push(`the run says ${end.tests} tests in all and its files add up to ${arrived}`);
+	return problems;
+}
+
+/**
+ * The control's files: what each declares, and whether results of it must be lost. Never HOW MANY: a frame already on its way
+ * when the write is stolen still arrives, so the number moves with the machine's load. Three tests end inside the stolen
+ * window and the last one long after it, so that some are always lost and the file's own total never is.
+ */
+export const CONTROL = Object.freeze({
+	"holds.test.mjs": { ran: 4, loses: false, source: `import test from "node:test";\nfor (let i = 0; i < 4; i++) test("holds " + i, () => {});\n` },
+	"steals.test.mjs": {
+		ran: 5,
+		loses: true,
+		source: `import test from "node:test";
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+test("steals stdout and gives it back later", () => {
+	const write = process.stdout.write;
+	process.stdout.write = () => true;
+	setTimeout(() => { process.stdout.write = write; }, 400);
+});
+for (let i = 0; i < 3; i++) test("ends while it is stolen " + i, () => wait(20));
+test("ends long after", () => wait(900));
+`,
+	},
+});
+
+/** Run the control and say what it did not find: `[]` when this check still sees a lost result. */
+export function controlProblems({ node = process.execPath } = {}) {
+	const dir = realpathSync(mkdtempSync(join(tmpdir(), "pd-test-count-"))); // the name the runner gives a file: macOS has two for its temp directory
 	try {
-		names = readdirSync(d);
-	} catch {
-		return []; // a workspace that is not present is not a failure
-	}
-	return names.filter((f) => f.endsWith(".test.mjs")).map((f) => join(d, f));
-}).sort();
-
-const mismatches = [];
-let checked = 0;
-
-for (let i = 0; i < files.length; i += CONCURRENCY) {
-	const batch = files.slice(i, i + CONCURRENCY);
-	const results = await Promise.all(
-		batch.map(async (file) => {
-			// ONE AFTER THE OTHER, never together (issue #657). The two runs of one file share the job's one Valkey and every
-			// fixed database number the file uses, so run together they flush and drain each other's queues: on CI,
-			// `admin/test/console-actions.test.mjs` raced its own twin on database 13, lost a job to the twin's worker and
-			// sometimes never exited. Other files still run in parallel, so the wall clock barely moves.
-			const childRun = await run(["--test", "--test-reporter=tap", `--test-timeout=${TIMEOUT_MS}`, file]);
-			const inProcRun = await run(["--test-reporter=tap", `--test-timeout=${TIMEOUT_MS}`, file]);
-			return { file, child: counts(childRun.out), inProc: counts(inProcRun.out), killed: childRun.killed || inProcRun.killed };
-		}),
-	);
-	for (const { file, child, inProc, killed } of results) {
-		checked++;
-		if (killed) {
-			mismatches.push(`${file}: a run was still alive ${KILL_AFTER_MS / 1000}s after it started and was killed; a test left a handle open (a client, a worker, a timer) so the process never exited`);
-			continue;
+		for (const [name, { source }] of Object.entries(CONTROL)) writeFileSync(join(dir, name), source);
+		const { NODE_OPTIONS, NODE_TEST_CONTEXT, ...env } = process.env;
+		const out = join(dir, "counts.jsonl");
+		const names = Object.keys(CONTROL);
+		const run = spawnSync(node, ["--test", `--test-reporter=${pathToFileURL(REPORTER).href}`, `--test-reporter-destination=${out}`, ...names], { cwd: dir, env, encoding: "utf8", timeout: 60_000 });
+		let text = "";
+		try {
+			text = readFileSync(out, "utf8");
+		} catch {
+			return [`the control's run wrote no counts (exit ${run.status ?? run.signal}): ${(run.stderr ?? "").trim().slice(-400)}`];
 		}
-		// A file that reported nothing either way is a harness problem of its own, and it is louder to say
-		// so here than to let a null compare equal to a null.
-		if (child.tests === null || inProc.tests === null) {
-			mismatches.push(`${file}: no test count reported (child=${child.tests}, in-process=${inProc.tests})`);
-			continue;
+		const { counts } = readCounts(text, dir);
+		const problems = [];
+		for (const [name, want] of Object.entries(CONTROL)) {
+			const got = counts.get(name);
+			if (got === undefined) problems.push(`${name} was not counted`);
+			else if (got.ran !== want.ran || got.arrived < got.ran !== want.loses) problems.push(`${name} runs ${want.ran} tests and loses ${want.loses ? "some" : "none"} of their results, and was counted as ${got.ran} run and ${got.arrived} arrived`);
 		}
-		// A child whose FILE outran the cap reports one cancelled test and nothing else: that is a timeout, whose
-		// fix is a faster file or a larger cap, not the out-of-band stdout writer this check exists to find.
-		if (child.tests === 1 && child.cancelled === 1 && inProc.tests !== 1) {
-			mismatches.push(`${file}: the \`node --test\` run was cancelled at the ${TIMEOUT_MS / 1000}s file cap, so its count is not a count (the in-process runner ran ${inProc.tests})`);
-			continue;
-		}
-		if (child.tests !== inProc.tests) {
-			mismatches.push(`${file}: \`node --test\` reported ${child.tests}, the in-process runner ran ${inProc.tests} -- ${inProc.tests - child.tests} lost`);
-		}
+		return problems;
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
 	}
 }
 
-if (mismatches.length > 0) {
-	process.stderr.write(`test-count-check: ${mismatches.length} file(s) lost test results\n\n`);
-	for (const m of mismatches) process.stderr.write(`  ${m}\n`);
-	process.stderr.write(
-		"\nThe tests RAN; their result frames never reached the parent. The usual cause is something writing\n" +
-			"to the child's stdout out of band -- most often a test helper that reassigns `process.stdout.write`\n" +
-			"across an `await`. Inject a writer seam into the code under test instead (issue #266).\n",
-	);
-	process.exit(1);
+export function main(argv = process.argv.slice(2), { log = (line) => process.stdout.write(`${line}\n`), fail = (line) => process.stderr.write(`${line}\n`), control = controlProblems, files = testFiles() } = {}) {
+	const path = argv[0];
+	if (argv.length !== 1 || path === "") {
+		fail("test-count-check: name the file the suite's counts were written to: TEST_COUNTS=<file> npm run test:counted, then this with <file>");
+		return 2;
+	}
+	const blind = control();
+	if (blind.length > 0) {
+		fail(`::error::test-count-check: the control lost results on purpose and this check did not see it, so it proves nothing on this Node (${process.version})`);
+		for (const line of blind) fail(`  ${line}`);
+		return 1;
+	}
+	let text;
+	try {
+		text = readFileSync(resolve(path), "utf8");
+	} catch (error) {
+		fail(`::error::test-count-check: the suite's counts could not be read (${error?.code ?? "error"}): ${path}`);
+		return 1;
+	}
+	const read = readCounts(text);
+	const problems = countProblems(read, files);
+	if (problems.length > 0) {
+		fail(`::error::test-count-check: ${problems.length} problem(s) with what the suite reported\n`);
+		for (const line of problems) fail(`  ${line}`);
+		fail(
+			"\nThe tests RAN; their result frames never reached the parent. The usual cause is something writing\n" +
+				"to the child's stdout out of band -- most often a test helper that reassigns `process.stdout.write`\n" +
+				"across an `await`. Inject a writer seam into the code under test instead (issue #266).",
+		);
+		return 1;
+	}
+	log(`test-count-check: ${read.counts.size} files, every declared test reported (${read.end.tests} tests); the control's lost results were found`);
+	return 0;
 }
 
-process.stdout.write(`test-count-check: ${checked} files, every declared test reported\n`);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main();

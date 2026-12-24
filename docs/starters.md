@@ -174,7 +174,16 @@ When several are true, the first stands in the row and the next under it.
 **Undo** on the Starters page removes what the ledger says the starter added and is still as it added it: its triggers,
 its desks, its day cap, its project and its folder. An entry you changed since is kept and named, and so is its folder
 while a kept trigger still names its flows (a worker refuses to start on a missing `skillsDir`). A desk's own folder and
-its pages stay, as a deleted resident's do. The Undo of a built-in starter can be undone: it applies the starter again
+its pages stay, as a deleted resident's do.
+
+What waits in line for those triggers is cancelled with them. The preview names each task it cancels and each it keeps, with why:
+one that started finishes, and one that may be another automation's stays. If the line changed since the preview, the Confirm
+refuses and nothing is changed; look at a new preview. The banner says how many of how many were cancelled.
+If the line cannot be read whole (Valkey does not answer, or more than 200 jobs wait), Undo is refused and nothing is changed.
+If a file or the starter's folder cannot be changed once the triggers are gone, the tasks are still cancelled, the ledger says
+`partial`, and Undo again finishes it.
+
+The Undo of a built-in starter can be undone: it applies the starter again
 with the same answers.
 
 ## Your own starter

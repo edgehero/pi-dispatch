@@ -4017,8 +4017,9 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
       // job this row matched itself: a reply to an approval this entry parked is its own through the request. Marked only
       // where it is not (`own: false`), never with the job's data.
       const matched = job.data?.trigger?.matched;
+      const alike = Array.isArray(ours?.alike);
       const own = byEntry ? ours === "own" : matched === undefined ? cronId === null || isCronTriggerOf(entries[index], job.data) : matched?.index !== index || isForgeTriggerOf(entries, entries[index], job.data);
-      queued.push({ ...Object.fromEntries(["jobId", "queue", "state", "bucket", "why", "dueAt", "queuedAt", "project", "host", "holder"].filter((k) => Object.hasOwn(row, k)).map((k) => [k, row[k]])), ...(own ? {} : { own: false }), ...(ours === "alike" ? { alike: true } : {}), ...(ours === "orphan" ? { orphan: true } : {}) });
+      queued.push({ ...Object.fromEntries(["jobId", "queue", "state", "bucket", "why", "dueAt", "queuedAt", "project", "host", "holder"].filter((k) => Object.hasOwn(row, k)).map((k) => [k, row[k]])), ...(own ? {} : { own: false }), ...(alike ? { owners: ours.alike, alike: true } : {}), ...(ours === "orphan" ? { orphan: true } : {}) });
       // A job no entry matches is named, never judged: no change to this entry's row could refuse it.
       if (ours === "orphan") return;
       // The worker's gates in its order: a job two of them refuse is named once, by the earlier. One a gate settles (an
@@ -4039,8 +4040,8 @@ export async function readTriggerSkew({ index, waiting, triggersPath, lookupJob,
 }
 
 /**
- * Whether a job in line is the entry at `index`'s, by what queued it (a delete's read, issue #1359 row 4): `"own"`; `"alike"`
- * for one this entry and another in the file both match, which may be either's (two entries alike, or one moved by hand);
+ * Whether a job in line is the entry at `index`'s, by what queued it (a delete's read, issue #1359 row 4): `"own"`; `{ alike }`
+ * for one this entry and another in the file both match, the rows of all that do, which may be either's (two entries alike, or one moved by hand);
  * `"other"` for one this row's number matched that another entry queued (one that stood here before a row above it was
  * deleted, or this entry before an edit); `"orphan"` for a forge job no entry in the file matches (its entry deleted, or
  * edited since it was queued), which every delete names, since nothing else will; false for another entry's; null where a
@@ -4062,7 +4063,7 @@ async function entrysJob(data, { entries, index, cronId, approvalStore }) {
     const owners = entries.flatMap((e, i) => (owns(e, d) ? [i] : []));
     if (owners.length === 0) return "orphan";
     if (!owners.includes(index)) return m.index === index ? "other" : false;
-    return owners.length === 1 ? "own" : "alike";
+    return owners.length === 1 ? "own" : { alike: owners };
   };
   if (data?.trigger?.matched === undefined) return cronId !== null && cronJobId(data) === cronId ? (isCronTriggerOf(entry, data) ? "own" : "other") : false;
   const direct = claims(data);

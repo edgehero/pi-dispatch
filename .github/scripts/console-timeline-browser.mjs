@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
+import { clickOn, loadPage } from "./browser-input.mjs";
 import { findChrome, chromeLaunchArgs } from "./console-width-check.mjs";
 import { startTimelineBrowserFixture, TIMELINE_BROWSER_TOKENS, TIMELINE_AT } from "../../admin/test/helpers/timeline-browser.mjs";
 
@@ -23,9 +24,9 @@ export async function checkTimelineBrowser({ chrome, shots=null, count=10000, pr
       if(r.exceptionDetails)throw new Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;
     };
     const until=async expression=>{for(let i=0;i<150;i++){if(await evaluate(expression))return;await new Promise(resolve=>setTimeout(resolve,100));}throw new Error("Timed out: "+expression+"; state="+await evaluate("JSON.stringify({state:history.state,range:document.querySelector('[data-rt-range]')?.textContent,density:document.querySelector('[data-rt-density]')?.textContent})"));};
-    const go=async path=>{const loaded=browser.event(m=>m.sessionId===tab.sessionId&&m.method==="Page.loadEventFired","timeline page load");loaded.catch(()=>{});await tab.send("Page.navigate",{url:fixture.origin+path});await loaded;await until("document.readyState==='complete'&&location.pathname==="+JSON.stringify(path.split("?")[0]));};
+    const go=async path=>{await loadPage({browser,tab,server:fixture.server,url:fixture.origin+path,what:"timeline"});await until("document.readyState==='complete'&&location.pathname==="+JSON.stringify(path.split("?")[0]));};
     const point=async selector=>evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()`);
-    const click=async selector=>{const xy=await point(selector);for(const type of ["mousePressed","mouseReleased"])await tab.send("Input.dispatchMouseEvent",{type,...xy,button:"left",clickCount:1});};
+    const click=selector=>clickOn({tab,evaluate,selector});
     const press=async(key,code,n)=>{await tab.send("Input.dispatchKeyEvent",{type:"keyDown",key,code,windowsVirtualKeyCode:n});await tab.send("Input.dispatchKeyEvent",{type:"keyUp",key,code,windowsVirtualKeyCode:n});};
     const ready=async()=>{await until("!!document.querySelector('.vis-timeline')&&getComputedStyle(document.querySelector('.vis-timeline')).visibility==='visible'&&document.querySelector('[data-rt-status]').textContent.includes('Range read')");await evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(resolve,100))))");};
     const range=()=>evaluate("document.querySelector('[data-rt-range]').textContent");
@@ -148,8 +149,11 @@ export async function checkTimelineBrowser({ chrome, shots=null, count=10000, pr
     stage="abandoned cursor resumes without losing records";
     await go("/timeline?project=billing");await ready();
     await evaluate("const select=document.querySelector('[data-rt-span]');select.value='604800000';select.dispatchEvent(new Event('change',{bubbles:true}));");await ready();
-    fixture.delay(200);const beforeRetry=fixture.calls.length;await click("[data-rt-action=retry]");
-    for(let i=0;i<100&&fixture.calls.length<beforeRetry+2;i++)await new Promise(resolve=>setTimeout(resolve,25));
+    fixture.delay(200);const beforeRetry=fixture.calls.length;
+    // Read again from the start, by Retry's own handler: the button is hidden where nothing failed, so no mouse can press it.
+    await evaluate("document.querySelector('[data-rt-action=retry]').click()");
+    for(let i=0;i<200&&fixture.calls.length<beforeRetry+2;i++)await new Promise(resolve=>setTimeout(resolve,25));
+    assert.ok(fixture.calls.length>=beforeRetry+2,"a read of more than one page is under way, or there is none to abandon");
     await click("[data-rt-action=older]");await click("[data-rt-action=newer]");fixture.delay(0);await ready();
     await click("[data-group=billing]");
     const restored=await evaluate("history.state.runTimeline"),expected=fixture.rows.filter(r=>r.project==='billing'&&r.startedAt<restored.end&&r.endedAt>=restored.start).length;

@@ -16,7 +16,8 @@
     "gateway"
   ],
   "scripts": {
-    "test": "node --test \"image/runner/test/*.test.mjs\" \"worker/test/*.test.mjs\" \"receiver/test/*.test.mjs\" \"admin/test/*.test.mjs\" \"gateway/test/*.test.mjs\""
+    "test": "node --test \"image/runner/test/*.test.mjs\" \"worker/test/*.test.mjs\" \"receiver/test/*.test.mjs\" \"admin/test/*.test.mjs\" \"gateway/test/*.test.mjs\"",
+    "test:counted": "node --test --test-reporter=tap --test-reporter-destination=stdout --test-reporter=./.github/scripts/test-count-reporter.mjs --test-reporter-destination=\"$TEST_COUNTS\" \"image/runner/test/*.test.mjs\" \"worker/test/*.test.mjs\" \"receiver/test/*.test.mjs\" \"admin/test/*.test.mjs\" \"gateway/test/*.test.mjs\""
   },
   "overrides": {
     "vis-timeline": {

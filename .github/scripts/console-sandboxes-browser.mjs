@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
+import { clickOn, loadPage } from "./browser-input.mjs";
 import { EDGE_SLACK, chromeLaunchArgs, findChrome, measureSource, widthVerdict } from "./console-width-check.mjs";
 // A card's phone corners are the page's phone layout, served up to PAGE_PHONE_MAX beside the sidebar (#1356); the native
 // opener is the device's, hidden at a phone's 760 px.
@@ -40,19 +41,13 @@ export async function checkSandboxBrowser({ chrome, shots = null, sandbox = proc
       throw new Error(expression + " failed: " + await evaluate("JSON.stringify({url:location.href,slot:document.querySelector(\"#confirm-slot\")?.innerText,focus:document.activeElement?.outerHTML.slice(0,300)})"));
     };
     const navigate = async (path) => {
-      const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "sandbox page load");
-      const response = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Network.responseReceived" && m.params.type === "Document" && m.params.response.url.startsWith(fixture.origin + "/") && new URL(m.params.response.url).pathname === path.split("?")[0], "sandbox document response");
-      loaded.catch(() => {}); response.catch(() => {});
-      await tab.send("Page.navigate", { url: fixture.origin + path }); await loaded;
-      const headers = Object.fromEntries(Object.entries((await response).params.response.headers).map(([name, value]) => [name.toLowerCase(), value]));
+      const got = await loadPage({ browser, tab, server: fixture.server, url: fixture.origin + path, what: "sandbox", responseOf: (response) => response.url.startsWith(fixture.origin + "/") && new URL(response.url).pathname === path.split("?")[0] });
+      const headers = Object.fromEntries(Object.entries(got.headers).map(([name, value]) => [name.toLowerCase(), value]));
       assert.equal(headers["content-security-policy"], SECURITY_HEADERS["content-security-policy"], "the actual document response carries the production CSP");
       await until(`location.origin === ${JSON.stringify(fixture.origin)} && location.pathname === ${JSON.stringify(path.split("?")[0])} && document.readyState === 'complete'`);
       if (stage !== "no JavaScript") await evaluate("document.fonts.ready.then(()=>true)");
     };
-    const click = async (selector) => {
-      const rect = await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('missing click target');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2;const hit=document.elementFromPoint(x,y);if(!hit?.closest(${JSON.stringify(selector)}))throw Error('click target obscured by '+hit?.tagName);return {x,y};})()`);
-      for (const type of ["mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, ...rect, button: "left", clickCount: 1 });
-    };
+    const click = (selector) => clickOn({ tab, evaluate, selector });
     const type = async (selector, text) => { await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.focus();e.select();})()`); await tab.send("Input.insertText", { text }); };
     const login = async (role) => {
       await navigate("/login"); await until("document.querySelector('#login-form') && !document.querySelector('#login-form').hidden");

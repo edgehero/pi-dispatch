@@ -470,7 +470,8 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       if (ledger.limit && inUse) kept.push(siblings.length === 0 && !residentsUse ? `the project ${projectId} and its day cap, since it opted out of follow-ups and without it they would be on again` : `the project ${projectId} and its day cap, which ${siblings.length > 0 ? siblings.join(", ") : "a desk"} still run${siblings.length === 1 ? "s" : ""} under`);
       // Issue #1324: by its amount, not its spelling: the writer spells every row's amount again when another starter adds one.
       else if (ledger.limit && rawLimits.some((l) => l?.scope === ledger.limit.scope && limitRowAsWritten(l, ledger.limit.digest))) dropLimits.push(ledger.limit.scope);
-      else if (ledger.limit) kept.push(`the scoped limit ${ledger.limit.scope} (changed since ${name} added it)`);
+      // A cap no longer in the file is not kept: a person took it out, or an Undo that stopped half way did.
+      else if (ledger.limit && rawLimits.some((l) => l?.scope === ledger.limit.scope)) kept.push(`the scoped limit ${ledger.limit.scope} (changed since ${name} added it)`);
       if (ledger.project) {
         const p = projects.find((x) => x.id === ledger.project.id);
         const limitStays = limits.some((l) => l.scope === `project:${ledger.project.id}` && !dropLimits.includes(l.scope));
@@ -529,7 +530,10 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
   };
   const removeFolder = (name) => {
     if (!STARTER_NAME_RE.test(name)) return;
-    fs.rmSync(join(startersDir(), name), { recursive: true, force: true });
+    const folder = join(startersDir(), name);
+    // The ledger goes last: a removal that stops half way leaves the record its next Undo reads.
+    if (fs.existsSync(folder)) for (const file of fs.readdirSync(folder)) if (file !== LEDGER) fs.rmSync(join(folder, file), { recursive: true, force: true });
+    fs.rmSync(folder, { recursive: true, force: true });
   };
 
   async function applyStarters(entry) {
@@ -673,20 +677,28 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       ...versions,
     });
     if (res?.invalid || res?.ok === false) return { invalid: `triggers.json: ${res?.invalid ?? "it was not written"}` };
+    // The triggers are gone from here on, so nothing below may throw: "nothing was changed" would be untrue, and the tasks in
+    // line of what was removed would not be cancelled (issue #1543). A filesystem that refuses is a rest the next Undo finishes.
     const left = [];
+    const attempt = (run) => { try { return run() ?? {}; } catch (error) { return { invalid: error?.code ?? "error" }; } };
     if (p.dropLimits.length > 0) {
-      const r = writeScopedLimits({ scopedLimitsPath: paths.scopedLimitsPath, projectsPath: paths.projectsFile, mutate: (list) => list.filter((l) => !p.dropLimits.includes(l.scope)), fs });
+      const r = attempt(() => writeScopedLimits({ scopedLimitsPath: paths.scopedLimitsPath, projectsPath: paths.projectsFile, mutate: (list) => list.filter((l) => !p.dropLimits.includes(l.scope)), fs }));
       if (r.invalid) left.push(`scoped-limits.json (${r.invalid})`);
     }
     if (p.dropProjects.length > 0 && left.length === 0) {
-      const r = writeProjects({ projectsPath: paths.projectsFile, scopedLimitsPath: paths.scopedLimitsPath, triggersPath: paths.triggersPath, mutate: (list) => list.filter((x) => !p.dropProjects.includes(x.id)), fs });
+      const r = attempt(() => writeProjects({ projectsPath: paths.projectsFile, scopedLimitsPath: paths.scopedLimitsPath, triggersPath: paths.triggersPath, mutate: (list) => list.filter((x) => !p.dropProjects.includes(x.id)), fs }));
       if (r.invalid) left.push(`projects.json (${r.invalid})`);
     }
+    const keepFolders = left.length > 0;
     for (const name of p.names) {
-      if (left.length > 0) {
-        const ledger = readLedger(name);
-        if (ledger) writeLedger(name, { ...ledger, state: "partial" });
-      } else if (p.dropFolders.includes(name)) removeFolder(name);
+      if (!keepFolders && !p.dropFolders.includes(name)) continue;
+      const ledger = readLedger(name);
+      const r = keepFolders ? null : attempt(() => removeFolder(name));
+      if (r !== null && !r.invalid) continue;
+      if (r !== null) left.push(`starters/${name}/ (${r.invalid})`);
+      // Written from the copy read before: from Node 23 a removal that fails on the folder itself has emptied it first, ledger
+      // included. One that cannot be marked keeps its applied record, which the next Undo reads as well.
+      attempt(() => { if (ledger) writeLedger(name, { ...ledger, state: "partial" }); });
     }
     return left.length > 0 ? { invalid: `The triggers were removed, but ${left.join(" and ")} could not be changed; Undo again finishes it.`, partial: true } : { ok: true, undone: p.names };
   }
