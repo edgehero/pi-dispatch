@@ -31,11 +31,11 @@ export const RUN_CSS = `${QCARD_CSS}
 .card .fact dt { min-width: 0; overflow-wrap: anywhere; }
 .card .mono { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .card .plain { list-style: none; padding: 0; }
-.card .scroll { max-width: 100%; overflow-x: auto; }
-.card .grid { font-size: 12px; }
-.card table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.card th, .card td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; overflow-wrap: break-word; }
-.card th { white-space: nowrap; }
+/* The table of a run's tool calls, in the cards of the one layout too (#1360). */
+:is(.card, .wf-card) .scroll { max-width: 100%; overflow-x: auto; }
+:is(.card, .wf-card) table.grid { width: 100%; border-collapse: collapse; font-size: 12px; }
+:is(.card, .wf-card) .grid :is(th, td) { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; overflow-wrap: break-word; }
+:is(.card, .wf-card) .grid th { white-space: nowrap; }
 .card form.act { display: block; margin-top: 10px; }
 .card textarea { width: 100%; min-height: 90px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 10px; }
 .card button { max-width: 100%; }
@@ -102,5 +102,5 @@ export const RUN_CSS = `${QCARD_CSS}
 /* Issue #1360: a machine's name may be 64 letters, and a button that names it wraps inside its card, as any long word does. */
 .wf-card p { overflow-wrap: anywhere; }
 .wf-card .btn { max-width: 100%; height: auto; min-height: 30px; padding-block: 5px; white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 640px) { .wf-head h1 { font-size: 20px; } .wf-head h1.run-t { font-size: 28px; } .card th, .card td { padding: 5px; } }
+@media (max-width: 640px) { .wf-head h1 { font-size: 20px; } .wf-head h1.run-t { font-size: 28px; } :is(.card, .wf-card) .grid :is(th, td) { padding: 5px; } }
 `;
