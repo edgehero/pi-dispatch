@@ -96,7 +96,7 @@ def wps_cell(name, small):
 
 def size_chart():
     """Peak memory of each run against the size given and the suggestion, as project-size.mjs lays it out."""
-    y = lambda gib: round(153 - gib / 8 * 138, 1)
+    y = lambda gib: round(153 - gib / 8 * 133, 1)
     grid = "".join(f'<line class="wps-grid" x1="68" x2="546" y1="{y(v)}" y2="{y(v)}"/><text class="wps-axis" x="60" y="{y(v)}" text-anchor="end" dominant-baseline="middle">{v}</text>' for v in (0, 2, 4, 6, 8))
     peaks = [(96, 1.2), (128, 1.9), (150, 1.1), (171, 2.1), (208, 1.6), (240, 1.3), (263, 2.0), (301, 1.8), (322, 1.0), (351, 1.7), (384, 2.1), (412, 1.4), (437, 1.9), (470, 1.5), (498, 1.2), (527, 2.0)]
     dots = "".join(f'<circle class="wps-peak" cx="{x}" cy="{y(v)}" r="4"/>' for x, v in peaks) + f'<circle class="wps-peak wps-peak--oom" cx="188" cy="{y(8)}" r="5"/>'
