@@ -241,11 +241,11 @@ test("the re-run action: the form only where rerunRefusalOf (the planner's first
   assert.ok((await summaryOf(COMPLETED, { rerunCheck: { ok: true } })).includes(form));
   const cmd = "gh-c1 ran the command /triage, and a /command run is not re-run from the console; it runs from its reviewed trigger";
   const refused = await summaryOf(COMPLETED, { rerunCheck: { refusal: cmd } });
-  assert.ok(!refused.includes(form) && refused.includes(`Not offered for a re-run: ${cmd}.`));
+  assert.ok(!refused.includes(form) && refused.includes(`<b>Not offered for a re-run</b><p>${cmd}.</p>`));
   // No check (or an unreadable one): the record alone, which can only infer the data gone past its kind's retention.
   const old = { ...COMPLETED, endedAt: iso(NOW - RERUN_DATA_KEPT_MS.forge - RERUN_KEPT_SLACK_MS - 1000) };
   for (const check of [null, { unreachable: true }]) {
-    assert.ok((await summaryOf(old, { rerunCheck: check })).includes("the queue no longer holds gh-c1&#39;s data (a forge job&#39;s data is kept 31 days)"), JSON.stringify(check));
+    assert.ok((await summaryOf(old, { rerunCheck: check })).includes("The queue no longer holds gh-c1&#39;s data (a forge job&#39;s data is kept 31 days)"), JSON.stringify(check));
     assert.ok((await summaryOf(COMPLETED, { rerunCheck: check })).includes(form), "within the window: the form");
   }
   // A read-only console or a viewer: neither the form nor the sentence.
@@ -446,11 +446,21 @@ function readerOn({ jobs = {}, paths = {}, env = {}, getJob, redis: store = null
   return createFleetReader({ valkeyUrl: "redis://unused", logsDir: tempDir("pd-710-logs-"), ...paths }, { makeQueueFn: () => queue, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => NOW, dollarEnvFn: () => env, sandboxRetentionFn: sandboxRetentionOf });
 }
 
-test("the fleet reader's rerunCheck is rerunRefusalOf over the retained data; the data never leaves it", async () => {
-  const reader = readerOn({ jobs: { "gh-1": { kind: "github", command: "triage", target: { body: "PII-BODY" } }, "gh-2": { kind: "github", flow: "fix" } } });
+/** A triggers file that starts flow `fix` on "@pi", and the data of a job it started: what a re-run is judged over (issue #1360). */
+const FIX_JOB = Object.freeze({ kind: "github", repo: "acme/web", target: { type: "issue", number: 415 }, flow: "fix", trigger: { matched: { index: 0, type: "comment", phrase: "@pi" } } });
+function fixTriggers() {
+  const triggersPath = join(tempDir("pd-1360-triggers-"), "triggers.json");
+  writeFileSync(triggersPath, JSON.stringify({ triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } }] }));
+  return triggersPath;
+}
+
+test("the fleet reader's rerunCheck is the planner's judgement over the retained data and the triggers file; the data never leaves it", async () => {
+  const reader = readerOn({ paths: { triggersPath: fixTriggers() }, jobs: { "gh-1": { kind: "github", command: "triage", target: { body: "PII-BODY" } }, "gh-2": { ...FIX_JOB, target: { ...FIX_JOB.target, body: "PII-BODY" } } } });
   const got = await reader.rerunCheck("gh-1", { jobId: "gh-1", kind: "github" });
   assert.deepEqual(got, { refusal: "gh-1 ran the command /triage, and a /command run is not re-run from the console; it runs from its reviewed trigger" });
-  assert.deepEqual(await reader.rerunCheck("gh-2", { jobId: "gh-2", kind: "github" }), { ok: true });
+  const two = await reader.rerunCheck("gh-2", { jobId: "gh-2", kind: "github" });
+  assert.deepEqual([two.ok, two.kind], [true, "forge"], JSON.stringify(two));
+  assert.doesNotMatch(JSON.stringify(two), /PII-BODY/);
   assert.match((await reader.rerunCheck("gh-3", { jobId: "gh-3", kind: "github" })).refusal, /no longer holds gh-3's data/);
   assert.deepEqual(await reader.rerunCheck("gh <x>", null), { refusal: "a run id is letters, digits and . _ : -, at most 200 characters" });
   const broken = readerOn({ getJob: async () => { throw new Error("ECONNREFUSED"); } });
@@ -499,10 +509,10 @@ function fleetRedis({ members = [], metas = [], scanThrows = false, smembersThro
 }
 
 /** A fleet reader whose queues are named, each holding `jobs[name]` (id -> data), over `redis`, the real discovery. */
-function namedQueueReader(redis, jobs) {
+function namedQueueReader(redis, jobs, paths = {}) {
   const asked = [];
   const queueOf = (name) => ({ name, getJob: async (id) => (asked.push(name), Object.hasOwn(jobs[name] ?? {}, id) ? { id, data: jobs[name][id] } : null), close: async () => {} });
-  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir: tempDir("pd-710-logs-") }, { makeQueueFn: (_c, opts) => queueOf(opts?.name ?? "pi-jobs"), parseConnectionFn: () => ({}), redisFn: () => redis, nowFn: () => NOW, readOnly: true });
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir: tempDir("pd-710-logs-"), ...paths }, { makeQueueFn: (_c, opts) => queueOf(opts?.name ?? "pi-jobs"), parseConnectionFn: () => ({}), redisFn: () => redis, nowFn: () => NOW, readOnly: true });
   return { reader, asked };
 }
 
@@ -533,8 +543,8 @@ test("a short link's queue scan reads the by-id lookup's queues: a host out of t
 
 test("the retained-job read asks the planner's queues: a host out of the registry still has its queue asked (review round 1)", async () => {
   const redis = fleetRedis({ members: [], metas: ["bull:pi-jobs@mini2:meta"] });
-  const { reader, asked } = namedQueueReader(redis, { "pi-jobs@mini2": { "gh-1": { kind: "github", flow: "fix" } } });
-  assert.deepEqual(await reader.rerunCheck("gh-1", { jobId: "gh-1", kind: "github", endedAt: iso(NOW - DAY) }), { ok: true }, "found on a host the registry no longer lists: no false refusal");
+  const { reader, asked } = namedQueueReader(redis, { "pi-jobs@mini2": { "gh-1": FIX_JOB } }, { triggersPath: fixTriggers() });
+  assert.equal((await reader.rerunCheck("gh-1", { jobId: "gh-1", kind: "github", endedAt: iso(NOW - DAY) })).ok, true, "found on a host the registry no longer lists: no false refusal");
   // The very set the planner opens (`openFleet` is `readFleetQueues`, which is `fleetQueuesOn`).
   const planner = await readFleetQueues({ url: "redis://unused", redisFn: () => redis });
   assert.deepEqual(planner.names, ["pi-jobs", "pi-jobs@mini2"]);

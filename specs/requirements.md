@@ -2946,6 +2946,17 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-24 (#1360), what a person can do to a run, from its card.** On a run's page, at work or ended, the four
+  panels `p-chat`, `p-inbox`, `p-question` and `p-actions` shall draw the WorkRunActions card's six parts: Message pi
+  (`p-wra-chat`), Inbox (`p-wra-inbox`), Its question (`p-wra-question`), Run again (`p-wra-rerun`), Fork (`p-wra-fork`) and When
+  these are not offered (`p-wra-states`). Each is an action the console had, with its one preview, ticket and budget check. A
+  part shall offer an action exactly where that action's planner takes it, and say the planner's reason where it does not
+  (`REQ-OPERATOR-CONSOLE-ACTIONS`). A run's question shall name each question of a set with whether it stands in the answer, an
+  answer that waits in line with who sent it and its Withdraw, and the way to the task where it is answered. A part whose read
+  failed says so and hides nothing that would work. The Inbox lists neither a message's text nor its sender's name, nor when pi
+  read it, which nothing records, and Reserves does not say what today's limits have left. Acceptance:
+  `admin/test/console-run-actions.integration.test.mjs`, the goldens `run-actions-*` and the WorkRunActions card's ledger.
+
 - **AMENDED 2026-12-24 (#1360), an ended run's page from its card.** At a run's one address, a run that has ended and of whose
   job nothing goes on shall be drawn as the WorkRun card draws it: Outcome (`p-wr-outcome`), The review and This work, What pi did
   (`p-wr-did`) with the failed tool calls, the terminal's chat command and the transcript folded, for an operator What the agent could read (`p-wr-could`) with its
@@ -6787,7 +6798,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
     exist), so a host out of the registry still has its queue asked; when that list is degraded (the registry or the
     keyspace scan unread) a job no queue holds reads as unreadable, and the page judges from the record alone. Tests:
     `admin/test/job-actions.test.mjs` ("planRerun and rerunRefusalOf agree on every cheap refusal, both ways"),
-    `admin/test/console-run-outcome.test.mjs`. AMENDED 2026-10-26 (#737 PR 4a): the fleet reader asks its by-id lookup
+    `admin/test/console-run-outcome.test.mjs`. **AMENDED 2026-12-24 (#1360): offered exactly where it works.** `rerunCheck` asks the
+    planners' whole judgements and no longer the cheap refusals alone: `judgeRerun` (the record, the job's data, the triggers file
+    as it reads now and, for a run in a folder, git, whose answer a live page reuses for 30 seconds) and `judgeFork`, and the
+    page's message form and Withdraw buttons ask `steerNotTaken`, `steerWithdrawable` and `questionWithdrawRefusalOf`, which their
+    planners ask too. `rerunRefusalOf` alone still judges where that check could not be read. A run that ended before its
+    container started shall be refused a fork, `fork-never-started`. What only a preview can know stays the preview's: a choice
+    made in the form, a duplicate, a change since. Test: `admin/test/console-run-actions.integration.test.mjs`, which compares the
+    page with the preview over HTTP for every state. AMENDED 2026-10-26 (#737 PR 4a): the fleet reader asks its by-id lookup
     (`lookUp`: the registry's queues read now, never cut, then the queues its kept discovery names that the registry
     does not, in name order, as many as fit beside them in `WAITING_QUEUES_MAX`, the planners' set but for the
     discovery's age, read once for every check of a page load rather than a keyspace scan per check); on a request (a
@@ -16119,3 +16137,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1360, an ended run's page and its raw log, after their review) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, its #1360 bullet: no fact the record does not hold, and what a viewer's banner names. **`REQ-CONSOLE-SECURITY` AMENDED**, its raw log bullet: the values a deployment hands its jobs are blanked out too, what was blanked out is said, and a console with no `.env` beside it says that it does not know the keys. Who may read a line is UNCHANGED, checked. |
 | 2026-12-24 (#1360, an ended run's page, after its recheck) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, its #1360 bullet: what started a run names the person, drive, follow-up, answer or recovery before the automation, a viewer's banner says that the tokens and how the cost is made up are held back and never the cost, and the MCP servers of the record are named. `REQ-CONSOLE-SECURITY` is UNCHANGED, checked. |
 | 2026-12-24 (#1360, the close-out of System, Runs and their pages) | **`REQ-ZERO-TOUCH-RATE` AMENDED**, its #1360 paragraph: each project's causes in words, as the old card had them. **`REQ-CONSOLE-SECURITY` CORRECTED**, clause (n): the page a 404 offers is Home. The eleven old cards of Runs, a kept page, Sandboxes, Zero touch and an ended run left `design/legacy`; the Work cards' ledgers hold what was on them. **UNCHANGED, checked**: every address, query and anchor of 5.8.1 for these pages, over a running console in both roles. |
+| 2026-12-24 (#1360, what a person can do to a run) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet: the six parts of the WorkRunActions card in the four panels a run's page had, and what is not stated because nothing records it. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the re-run bullet: a re-run, a fork, a message and a Withdraw are offered exactly where their planners take them, by one judgement; `fork-never-started` is new. **UNCHANGED, checked**: `REQ-STEER-RUNNING-JOB` (a message's text is never listed, one form while the run takes messages), `REQ-TERMINAL-CHAT` (which chat a run can have), `REQ-CONSOLE-SECURITY` (clause (l): a viewer has no form and no command), `CONST-BUDGET-BEFORE-TOKENS`. |

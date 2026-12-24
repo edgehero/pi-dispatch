@@ -396,10 +396,10 @@ export async function todoCheckOf(fleet, question, { now = Date.now, lookup = {}
 }
 
 /**
- * Whether run `id` (with `record`) can be offered a re-run (issue #710): `fleet.rerunCheck`, the planner's own cheap
- * refusals over the record and the job's retained data (`rerunRefusalOf`), reused by the run page's live loop for
+ * Whether run `id` (with `record`) can be run again and forked now (issues #710 and #1360): `fleet.rerunCheck`, the planners'
+ * own judgements (`judgeRerun`, `judgeFork`), reused by the run page's live loop for
  * `PARK_CHECK_CACHE_MS` per run id while `record` is the same one, as `parkedAnswerCheckOf` is (an unreadable answer
- * and a refusal for the short floor), and asked with the load's `lookup` as it is. `{ refusal }`, `{ ok: true }`, `{ unreachable: true }`, or null
+ * and a refusal for the short floor), and asked with the load's `lookup` as it is. `{ refusal }`, `{ ok: true, ... }`, `{ unreachable: true }`, or null
  * without the reader.
  */
 export async function rerunCheckOf(fleet, id, record, { now = Date.now, lookup = {} } = {}) {

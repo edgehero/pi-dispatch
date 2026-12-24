@@ -3460,9 +3460,9 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A task's page, the run page, beside the board | Tell pi, Send it again | What a person says of [a To do](questions.md#a-to-do) ([above](#a-to-do-on-its-task)): done, or that it cannot be done, through `todo-report`. It costs money, since it starts the asking flow's new run, and its preview says that run's model and limit first. Its banner offers Withdraw. |
 | The same places | Ordered, Remind me, Not yet, another day, Another day, Take it back, Show it now | `todo-hold` keeps a To do out of Needs you until a day, and `todo-release` takes that back. Free, each after a Confirm, and nothing starts. |
 | A task's page, the run page, beside the board, Home | A To do's steps | `todo-tick`: ticks a step, or takes a tick back. Free, and it applies at once. No tool reaches any of these four. The fleet chat may draft a report or a day on its card (above), never a tick. |
-| Run | Re-run | Runs the same thing again ([below](#re-running-a-run)). Costs money. Its banner's Undo cancels the new run before it starts. |
+| Run | Run again | Runs the same thing again ([below](#re-running-a-run)). Costs money. Its banner's Undo cancels the new run before it starts. |
 | After a re-run | Cancel a queued job | Takes the job the re-run queued out of its queue before it starts ([below](#cancelling-a-queued-job)). |
-| Run | Steer, Follow-up, Withdraw | Sends a message to a running, steer-armed job, or takes one back ([below](#steering-a-running-job)). Spends from the run's own reservation. |
+| Run | Steer, Follow up, Withdraw | Sends a message to a running, steer-armed job, or takes one back ([below](#steering-a-running-job)). Spends from the run's own reservation. |
 | Run | Sandbox | Opens the operator’s terminal through its checked local handler, or copies the host command ([below](#opening-a-sandbox)). |
 | A resident's page | Message it, Preview, Withdraw | Sends a message to a resident whose entry takes messages from people, or takes a person's message back while it is queued or delivered (`resident-message`, `resident-message-withdraw`; [residents](residents.md#messages-in-the-console)). It goes to the resident's read-only inbox through its worker, as data, and a paused or stopped resident gets it at its next start. A model side's answer spends from its own day hold, with no new reserve; any other side's spends nothing. The audit log keeps its sha256, never its words. A person's action, which no tool reaches. |
 | Residents, a resident's page | Add, Change, Delete | A resident's entry in the triggers file (#1193), each previewed as the `residents` block will be, with an Undo. The console fills what the form leaves out: the image by the digest its host's worker published, that worker, venue `local`, a folder beside the deployment folder and the models' provider hosts as `egress`. The fleet chat may propose one as a card, never a field that widens what the resident reaches or runs and never its own entry ([residents](residents.md#the-entry)). |
@@ -3639,11 +3639,13 @@ there. To stop a run that started, use its Cancel ([Actions](#actions)).
 
 ### Forking a retained completed issue run
 
-A run's Actions panel offers **Fork this run** where the operator can read an eligible retained source. Select a
-listed before/at entry position and optionally a provider, model, thinking level and message, then preview the paid
-job and confirm it. The fork starts on its source host with a separate branch, pull request, session and budget
-accounting. The original attempt stays intact. Unsupported sources show their named refusal instead of an action
-that cannot work.
+A run's page has a **Fork** card where the operator can read an eligible retained source and the console would take a
+fork of the run now. Select a listed before/at entry position and optionally a provider, model, thinking level and
+message, then **Preview the fork** and confirm it. The fork starts on its source host with a separate branch, pull
+request, session and budget accounting. The original attempt stays intact. Where a fork is not offered, the card
+**When these are not offered** says why in a sentence: no saved session, one that expired (saved sources are kept 7
+days), files that are gone, a venue or a target that cannot be forked, an automation that changed, or a run that ended
+before its container started, which left nothing to go on from. The preview refuses the same runs for the same reasons.
 
 Before the first user message explicitly starts from the original base. Other positions need a retained quiet
 transcript/workspace pair; not every transcript entry has one. The source archive is immutable and bounded, and
@@ -3666,7 +3668,9 @@ explains a failed archive or skipped workspace point. The terminal's [`--fork-as
 
 ### Re-running a run
 
-Re-run on a run's page queues the same work again:
+**Run again** on a run's page queues the same work again. Its card says what it starts, with which model, what it holds
+in each dollar window until it settles, and what Undo does. It does not say what today's limits have left: the worker
+judges that when it takes the job.
 
 - **A local run** (from `/dispatch run` or `pi-dispatch run`) runs its folder, flow and task again on this host,
   refused when the folder has uncommitted changes, as `/dispatch run` refuses. Its queue data is kept a day after it
@@ -3695,9 +3699,9 @@ A run whose data has expired, a `/command` run, an answer to a parked run (answe
 run recorded by a newer pi-dispatch, and a job queued by one (its data carries a version this console cannot read, so
 the copy would drop what it does not know) are refused by name; re-run either of the last two from a console of that
 release. A scheduled run is not refused for its data, since it is rebuilt from its trigger alone. The run's page
-offers the re-run only where these checks pass: for a run that cannot be re-run
-for one of them, or for a kind the console cannot re-run, the page says "Not offered for a re-run:" and the reason, in
-the same words the preview would give. The page asks the queue for the run's data at most every 15 seconds (every 5
+offers the re-run only where the preview would take it. It asks the same check, over the run's record, its queue data,
+the triggers file as it reads now and, for a run in a folder, git; where that refuses, the page says "Not offered for a
+re-run" and the reason, in the same words the preview would give. An open page asks git again after 30 seconds. The page asks the queue for the run's data at most every 15 seconds (every 5
 while the check refuses or could not be read, so a fix is seen within seconds); when it
 cannot, it judges from the record alone, and then only says the data is gone once the run ended more than 8 days ago (a local run:
 a week and a day) or 31 days and a day ago (a forge run, or a recovery of either kind). It looks in the same queues the
@@ -3705,8 +3709,7 @@ preview does, including the queue of a host that has stopped and left the host r
 queues again before it calls the data gone (when the page opens; its live updates keep what it found then); when the
 registry or the list of queues cannot be read, it does not
 conclude the data is gone, and judges from the record alone. A run whose record could not be read is refused with
-which read failed: nothing is queued, try again. The rest (the triggers file, the folder, the trigger now) is
-checked when you press it, as before. The same issue and flow run or queued within the last 10 minutes take a forge re-run as a
+which read failed: nothing is queued, try again. The preview and the confirm each check all of it again. The same issue and flow run or queued within the last 10 minutes take a forge re-run as a
 duplicate, and a local or scheduled re-run within the same minute likewise; the console says so and nothing is
 queued.
 
@@ -3821,10 +3824,11 @@ names Models' Cooling down card.
 
 ### Steering a running job
 
-The page of a running job whose trigger has `steer` has an **Inbox** panel: the messages sent to the run (id, steer
-or follow-up, where it came from, state, when, size), never their text, for both roles. Meters show messages against 16 and bytes against 65,536, with withdrawn messages still counted. Late means the run ended before the agent received the message; ended inboxes are kept for an hour. An operator also gets a
-**Steer** and a **Follow-up** form while the job is running and its run takes messages, and a **Withdraw** button on
-each message that is still queued or written. The preview shows your message as the run will get it and says that it
+The page of a running job whose trigger has `steer` has an **Inbox** card: the messages sent to the run (steer or
+follow up, where it came from, size, when, the start of its id, state), never their text, for both roles. Meters show messages against 16 and bytes against 65,536, with withdrawn messages still counted. Late means the run ended before the agent received the message; ended inboxes are kept for an hour. An operator also gets one
+message form, **Steer** or **Follow up**, while the job is running and its run takes messages, and a **Withdraw** button on
+each message that is still queued or written. Where a run takes none, the form's place says why: it is not steer-armed,
+it has not started its loop, it has finished, its venue cannot deliver, or its inbox is full. The preview shows your message as the run will get it and says that it
 spends from the run's existing reservation; Confirm sends it, signed with your token's name. The console refuses,
 before sending, what `pi-dispatch steer` refuses (the job is not running, the run takes no messages, the text is empty
 or above 8 KiB), and a confirm after the run finished is refused with nothing sent. A withdraw is guaranteed for a
@@ -3835,13 +3839,14 @@ ended, or whose venue or image cannot deliver says so instead). All of it is in 
 
 ### The Chat panel
 
-A run's page has a **Chat** panel, that says what the run is (running, queued, parked,
+A run's page has a **Chat** card, called **Message pi** while the run is running, that says what the run is (running, queued, parked,
 answered by a later run, being answered, finished or unknown) and offers the chat it can have now, by the same rule
 `pi-dispatch chat` uses ([`chat.md`](chat.md)):
 
 - **A running run** (or one going on as a [recovery](durable-runs.md) job, which the panel links): a link to its live
-  transcript, and the **Steer** and **Follow-up** forms while the run takes messages. The forms then move here from
-  the Inbox panel, so the page never holds two of either; the Inbox panel keeps the list and the Withdraw buttons.
+  transcript, and the message form (**Steer** or **Follow up**, then **Preview the message**) while the run takes
+  messages. The form then moves here from the Inbox card, so the page never holds two; the Inbox card keeps the list
+  and the Withdraw buttons.
   A run that is not steer-armed, or whose inbox is closed, says so instead, and when the run's inbox could not be
   read at all the panel warns that it cannot tell (rather than saying "not steer-armed").
 - **A parked run**: a **Needs you** card in the Chat panel's place, with the whole request in the order its
@@ -3854,6 +3859,9 @@ answered by a later run, being answered, finished or unknown) and offers the cha
 - **A finished run**: the command `pi-dispatch chat <job id>`, folded ("Or on the host") for you to copy and run on the
   host that keeps the session store, which opens the run's stored conversation in your own pi as a fork. When the run's trigger kept no session,
   or the run was a pull request (whose session the record cannot name), the panel says why instead. If a later run continued that target's session, the panel links it and warns that its turns are in the session too.
+- **A run whose question was answered**: **Its question** says how often it was asked, its state, and for a set of
+  questions each one with whether it stands in the answer. While the run that takes the answer waits in line, it says
+  who answered and offers **Withdraw**, as the task's page does. **Open its task** leads to where it is answered.
 - **Queued, unknown, answered or being answered**: one sentence saying why there is nothing to chat with. A park
   being answered links the run taking the answer, and a run whose [recovery](durable-runs.md) job is queued links
   that job.

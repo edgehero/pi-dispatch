@@ -20186,8 +20186,19 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     an ask's preview opens above the page, where a frame most of a screen tall would hide it below; Updated only where the
     manifest holds a time for the file. REJECTED: an index of kept files in Valkey, which would outlive the files and hold their
     names where every client reads them; telling a viewer how many files the list leaves out; an Outcomes tab before #1308.
+  - **What a person can do to a run (AMENDED 2026-12-24, #1360).** `panels/run-actions.mjs` holds the WorkRunActions card's parts
+    and no other module draws one. ONE JUDGEMENT SAYS OFFERED AND REFUSED: `judgeRerun`, `judgeFork`, `steerNotTaken`,
+    `steerWithdrawable` and `questionWithdrawRefusalOf` are the planners' own steps, exported, and the page's reads ask them; a list
+    of reasons kept beside the page would drift from the planner's. The preview and the confirm judge all of it again, since a page
+    is old the moment it is drawn. `readForkPoints` also asks for the first point's files, kept 30 seconds, since a list of points
+    does not tell that the files under them are gone. One later point whose own files are damaged is still only refused by its
+    preview: asking for all 64 would cost git processes per page. Departures from the card: no message text, sender's name or
+    delivery time in the Inbox (a text is never listed, the name is in the message and the audit log, and no time of delivery is kept); Reserves says what is held and not
+    what today has left, which the worker judges at pickup; the fork's provider has a field of its own, as its action does.
+    REJECTED: comparing the reserve with today's window on the page, a second budget check that could disagree with the worker's.
   - **An ended run's page from its card (AMENDED 2026-12-24, #1360).** `panels/run-ended.mjs` holds what an ended run draws,
-    `panels/run-parts.mjs` what both pages of a run share, `panels/run.mjs` the page of a run at work, one that waits and one refused.
+    `panels/run-parts.mjs` what both pages of a run share, `panels/run.mjs` the page of a run at work, one that waits and one refused,
+    `panels/run-actions.mjs` what a person can do to one.
     ONE PANEL SET SERVES BOTH, as since #747: the panels of the page that is not drawn are there and empty, so a live update that
     brings the record swaps the page with no reload. ONE RULE SAYS ENDED (`runEnded`), asked by every panel, the head and the
     transcript's fold: the record alone does not do, since an infra retry keeps the id and a recovery goes on under its own. A
@@ -22036,7 +22047,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   launch/render-images.mjs (rendered `docs/images/insights-view.png` from the console page until #846, and since #752, with
   `--console`, any golden at 1440 and 375 in both themes through `launch/console-render.mjs`). Since #647:
   admin/src/console/run-api.mjs (`getRun`, `runDocument`, `chatFactsOf`, `safeRunOf`, `parseRunQuery`), panels.mjs
-  (`runChat`, `steerForms` and `chatDrawsSteer`, since #737 in panels/run.mjs, and `parkedAnswerForm`, in
+  (`runChat`, `messageForm` (`steerForms` until #1360) and `chatDrawsSteer`, since #1360 in panels/run-actions.mjs, and `parkedAnswerForm`, in
   panels/common.mjs), pages.mjs (the `chat` read), server.mjs (the
   `/api/run` route, `format`), transcript.mjs (`transcriptEntryJson`), live.mjs (per-format entries, the parked
   `jobId`), admin/src/read-model.mjs (`forgeTargetOf`, `readJobStatus`, the fleet reader's `jobStatus`).
@@ -28348,3 +28359,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1360, an ended run's page and its raw log, after their review) | **`DES-LIVE-TRANSCRIPT-STREAM` AMENDED**, its redactor: two rules took time with the square of a line's length, and are linear now; the live transcript, the raw log and the job image's copy gain alike. What is redacted is otherwise UNCHANGED, checked: the userinfo rule takes a scheme of any look too. **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet "An ended run's page from its card": the page says what the record holds and no more, what started a run, what a viewer's banner names, and what of a raw log is blanked out and said. |
 | 2026-12-24 (#1360, an ended run's page, after its recheck) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet "An ended run's page from its card": what started a run is asked of the latest cause first and of the automation's row last. `DES-LIVE-TRANSCRIPT-STREAM` is UNCHANGED, checked. |
 | 2026-12-24 (#1360, the close-out of System, Runs and their pages) | `DES-OPERATOR-CONSOLE` is UNCHANGED, checked: eleven old cards left `design/legacy` with their generators, and the stylesheet lost the rules of the folded filter bar and of the hold line's key, which nothing drew. |
+| 2026-12-24 (#1360, what a person can do to a run) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: where the parts are drawn, why the page asks the planners' own judgements, what it still leaves to the preview, the departures from the card, and what was rejected. Two citations follow functions that moved to `panels/run-actions.mjs`. |

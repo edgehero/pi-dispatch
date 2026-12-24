@@ -78,6 +78,7 @@ import { jobDataNewer } from "@edgehero/pi-dispatch/job-data-version";
 import { FORGE_JOB_RETENTION_DAYS, FORGE_JOB_RETENTION_MS, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S } from "@edgehero/pi-dispatch/retention";
 import { basename } from "node:path";
 import { FILE_WORDS, fileCaseOfError, fileErrnoOf } from "./file-case.mjs";
+import { neverInContainer } from "./loaded-words.mjs";
 
 /** The most jobs one bulk action names, and so the most one preview lists (issue #642). */
 export const BULK_MAX = 100;
@@ -1973,6 +1974,104 @@ function notParkedRefusal(jobId, record) {
 }
 
 /**
+ * WHETHER A FINISHED RUN CAN BE RUN AGAIN NOW, and as what (issue #1360): the one judgement `planRerun` makes before it plans
+ * and the run page asks before it offers the form (`fleet.rerunCheck`), so the page never offers a re-run the action refuses,
+ * nor hides one it would plan. `record` is the run's own (its `jobId` the id asked for), `data` its retained job's data or
+ * null, `dated` the moment it is held until or null. Reads the triggers file and, for a run in a folder, git; writes nothing.
+ *
+ * `{ refusal }`, or what would run: `{ kind: "local" | "cron" | "forge", job, match }` with `schedule` (cron), `runFields`
+ * (local and forge), `forge` and `deliveryId` (forge), and `deferredStart` for a dated cron one. `match` finds a job like it, and
+ * `neverStarted` is true of a run no container of which started, which a fork refuses (`judgeFork`).
+ */
+export async function judgeRerun(asked = {}) {
+  const got = await judgedRerun(asked);
+  // Issue #1360: what never was in a container left no point a fork could go on from, whatever an earlier attempt kept.
+  return !got.refusal && neverInContainer(asked.record) ? { ...got, neverStarted: true } : got;
+}
+async function judgedRerun({ record, data, triggersPath = null, env = {}, dated = null, localRepoProblemFn = localRepoProblem, gitDirtyFn = gitDirty, loadSchedulesFn = loadSchedules, random = randomBytes, fs = nodeFs, now = Date.now } = {}) {
+  const jobId = record?.jobId;
+  // Issue #710: the cheap refusals first, which need neither git nor the triggers file.
+  const cheap = rerunRefusalOf(record, now(), data);
+  if (cheap !== null) return { refusal: cheap };
+  const kind = typeof data?.kind === "string" ? data.kind : record.kind;
+
+  const triggerId = kind === "local" ? cronTriggerId(jobId) : null;
+  if (triggerId !== null) {
+    if (typeof triggersPath !== "string" || triggersPath === "") return { refusal: "the triggers file is not known here (PI_TRIGGERS_FILE), so a cron run cannot be rebuilt from its trigger" };
+    let schedule;
+    try {
+      schedule = loadSchedulesFn({ triggersFile: triggersPath, maxCostUsd: env.PI_MAX_COST_USD === "" ? null : (env.PI_MAX_COST_USD ?? null) }, { fleet: Boolean(env.PI_WORKER_NAME) }).find((s) => s.schedulerId === triggerId);
+    } catch (e) {
+      return { refusal: `${e?.message ?? e}. Nothing was queued` };
+    }
+    if (!schedule) {
+      const loaded = loadTriggerEntries(triggersPath, fs);
+      const at = (loaded.entries ?? []).findIndex((t) => isOff(t) && t.written.on.type === "cron" && t.written.on.id === triggerId);
+      if (at >= 0) return { refusal: automationOffText(loaded.entries[at].written, at) };
+    }
+    if (!schedule) return { refusal: `no cron trigger with id "${triggerId}" in ${triggersPath} any more, so there is nothing to re-run` };
+    if (schedule.unserved) return { refusal: `cron trigger "${triggerId}" runs on another host: its folder is not on this machine. Re-run it from that host's console` };
+    if (schedule.data?.command !== undefined) return { refusal: `cron trigger "${triggerId}" runs the command /${schedule.data.command}, and a /command run is not re-run from the console; it runs from its reviewed trigger` };
+    const folder = await folderRefusal(schedule.data.folder, { localRepoProblemFn, gitDirtyFn, cron: true });
+    if (folder) return { refusal: `cron trigger "${triggerId}": ${folder}` };
+    // A dated cron re-run reads its trigger again at its date, as a dated Fire now does.
+    return { kind: "cron", schedule, job: schedule.data, match: ALREADY_MATCH.manual(triggerId), ...(dated ? { deferredStart: dated } : {}) };
+  }
+
+  // A folder run carries its task in its own data, so there is nothing to read again at a date: "Run after" is a forge
+  // or cron re-run's, refused here rather than ignored.
+  if (kind === "local" && dated) return { refusal: `${jobId} is a folder run, and Run after holds only a forge or cron re-run, which read the item or the trigger again at the date` };
+  if (kind === "local") {
+    if (typeof data.flow !== "string" || data.flow.trim() === "") return { refusal: `${jobId} named no flow, and a run needs one` };
+    if (typeof data.folder !== "string" || data.folder === "") return { refusal: `${jobId}'s data names no folder` };
+    const folder = await folderRefusal(data.folder, { localRepoProblemFn, gitDirtyFn });
+    if (folder) return { refusal: folder };
+    const job = { folder: data.folder, flow: data.flow, task: data.task, ...randomRerunFields(data) };
+    // Issue #1456: a folder run has no trigger to read again, so its preview says what it runs with: what it keeps of the run
+    // itself, and the deployment's where that had none.
+    return { kind: "local", job, runFields: runFieldsSummary(job), match: ALREADY_MATCH.local(job) };
+  }
+
+  if (isForgeKind(kind)) {
+    // WHERE comes from the retained job, WHAT RUNS from the triggers file now. The retained run fields are what the
+    // trigger said up to `FORGE_JOB_RETENTION_DAYS` ago: replaying them would run a cap, a model list, a secret profile
+    // or an image the operator has since narrowed or removed, under a trigger that may be gone. So the trigger at the
+    // retained index must still be the one that matched, and the run fields are copied from it as the receiver would
+    // copy them.
+    if (typeof triggersPath !== "string" || triggersPath === "") return { refusal: "the triggers file is not known here (PI_TRIGGERS_FILE), so a forge run cannot be rebuilt from its trigger" };
+    const loaded = loadTriggerEntries(triggersPath, fs);
+    if (loaded.refusal) return { refusal: loaded.refusal };
+    const current = currentTriggerFor(entriesAsWritten(loaded.entries), kind, data);
+    if (current.refusal) return { refusal: current.refusal };
+    // Issue #1359: a re-run is a new start, so one of an automation that is off is refused as Fire now is. Judged after the
+    // line above, so it is said of this run's own automation and never of whatever stands at its row.
+    if (isOff(loaded.entries[data.trigger.matched.index])) return { refusal: automationOffText(current.entry, data.trigger.matched.index) };
+    // A replica re-runs as itself (its id and semantic slot keep their `:r<n>`), and only while the trigger still races
+    // that many: a replica the trigger no longer makes is a run the file no longer asks for.
+    if (data.replica !== undefined && !(Number.isInteger(current.run.replicas) && current.run.replicas >= data.replica)) return { refusal: `${TRIGGER_CHANGED} (it no longer runs replica ${String(data.replica)})` };
+    const deliveryId = consoleDeliveryId(random);
+    // Never the retained `console` provenance or any other retained field: a re-run is not an answer (and the trail
+    // would name an answer nobody gave again), and every run field is the current trigger's.
+    const job = {
+      repo: data.repo,
+      ...(data.projectId !== undefined ? { projectId: data.projectId } : {}),
+      ...(data.azure !== undefined ? { azure: data.azure } : {}),
+      target: data.target,
+      // Issue #1358: a task with a skill of its own runs again as its automation does now; the choices were that one run's.
+      ...runFieldsOf(current.entry, laneFlowOf(data), data.repo),
+      ...(data.replica !== undefined ? { replica: data.replica } : {}),
+      // Issue #1126: held until then, and the worker reads the item again at that moment; no label is checked.
+      ...(dated ? { deferredStart: dated } : {}),
+      trigger: { ...(data.trigger ?? {}), deliveryId },
+    };
+    return { kind: "forge", forge: kind, deliveryId, job, runFields: runFieldsSummary(job), match: ALREADY_MATCH.forge({ kind, repo: job.repo, target: job.target, flow: job.flow }) };
+  }
+  // Unreachable: `rerunRefusalOf` refused every kind that is neither local nor a forge's. Kept so a kind added to one
+  // and not the other still refuses rather than returning nothing.
+  return { refusal: `${jobId} is a ${String(kind)} run, which the console cannot re-run` };
+}
+
+/**
  * Plan a RE-RUN of a finished run (issue #642). Free: reads the run record, the retained BullMQ job and the triggers
  * file, writes nothing. `{ plan }` or `{ refusal }`.
  *
@@ -2056,91 +2155,14 @@ export async function planRerun({
     // Not found among queues that could not all be asked is not "its data expired".
     if (!found && (fleet.blind || fleet.incomplete)) return { refusal: `the deployment's queues could not all be read, so ${jobId}'s job was not looked for in every queue; nothing was queued, try again`, unread: true };
     const data = found?.job?.data ?? null;
-    const kind = typeof data?.kind === "string" ? data.kind : record.kind;
-    const reserveOf = (jobData) => estimateReserve(jobData, { overlay, env, modelEndpoints, builtinModel, notional });
-    // Issue #710: the cheap refusals first, through the very function the run page asks before it offers the form, so
-    // the page never offers a re-run this refuses on the record and the data alone, and never hides one this would plan.
+    // Issue #1360: everything a re-run is refused for is `judgeRerun`'s, which the run page asks too before it offers one.
     // The record under the id asked for, so each sentence names it as before.
-    const cheap = rerunRefusalOf({ ...record, jobId }, now(), data);
-    if (cheap !== null) return { refusal: cheap };
-
-    const triggerId = kind === "local" ? cronTriggerId(jobId) : null;
-    if (triggerId !== null) {
-      if (typeof triggersPath !== "string" || triggersPath === "") return { refusal: "the triggers file is not known here (PI_TRIGGERS_FILE), so a cron run cannot be rebuilt from its trigger" };
-      let schedule;
-      try {
-        schedule = loadSchedulesFn({ triggersFile: triggersPath, maxCostUsd: env.PI_MAX_COST_USD === "" ? null : (env.PI_MAX_COST_USD ?? null) }, { fleet: Boolean(env.PI_WORKER_NAME) }).find((s) => s.schedulerId === triggerId);
-      } catch (e) {
-        return { refusal: `${e?.message ?? e}. Nothing was queued` };
-      }
-      if (!schedule) {
-        const loaded = loadTriggerEntries(triggersPath, fs);
-        const at = (loaded.entries ?? []).findIndex((t) => isOff(t) && t.written.on.type === "cron" && t.written.on.id === triggerId);
-        if (at >= 0) return { refusal: automationOffText(loaded.entries[at].written, at) };
-      }
-      if (!schedule) return { refusal: `no cron trigger with id "${triggerId}" in ${triggersPath} any more, so there is nothing to re-run` };
-      if (schedule.unserved) return { refusal: `cron trigger "${triggerId}" runs on another host: its folder is not on this machine. Re-run it from that host's console` };
-      if (schedule.data?.command !== undefined) return { refusal: `cron trigger "${triggerId}" runs the command /${schedule.data.command}, and a /command run is not re-run from the console; it runs from its reviewed trigger` };
-      const folder = await folderRefusal(schedule.data.folder, { localRepoProblemFn, gitDirtyFn, cron: true });
-      if (folder) return { refusal: `cron trigger "${triggerId}": ${folder}` };
-      const queue = localQueueName(env);
-      // A dated cron re-run reads its trigger again at its date, as a dated Fire now does.
-      return { plan: { kind: "cron", jobId, ...(touchSource ? { touchSource } : {}), queue, schedule, job: schedule.data, reserve: reserveOf(schedule.data), ...(dated ? { deferredStart: dated } : {}) }, already: await look(fleet.queueOf(queue), ALREADY_MATCH.manual(triggerId)) };
-    }
-
-    // A folder run carries its task in its own data, so there is nothing to read again at a date: "Run after" is a forge
-    // or cron re-run's, refused here rather than ignored.
-    if (kind === "local" && dated) return { refusal: `${jobId} is a folder run, and Run after holds only a forge or cron re-run, which read the item or the trigger again at the date` };
-    if (kind === "local") {
-      if (typeof data.flow !== "string" || data.flow.trim() === "") return { refusal: `${jobId} named no flow, and a run needs one` };
-      if (typeof data.folder !== "string" || data.folder === "") return { refusal: `${jobId}'s data names no folder` };
-      const folder = await folderRefusal(data.folder, { localRepoProblemFn, gitDirtyFn });
-      if (folder) return { refusal: folder };
-      const job = { folder: data.folder, flow: data.flow, task: data.task, ...randomRerunFields(data) };
-      const queue = localQueueName(env);
-      // Issue #1456: a folder run has no trigger to read again, so its preview says what it runs with: what it keeps of the run
-      // itself, and the deployment's where that had none.
-      return { plan: { kind: "local", jobId, ...(touchSource ? { touchSource } : {}), queue, job, runFields: runFieldsSummary(job), reserve: reserveOf(job) }, already: await look(fleet.queueOf(queue), ALREADY_MATCH.local(job)) };
-    }
-
-    if (isForgeKind(kind)) {
-      // WHERE comes from the retained job, WHAT RUNS from the triggers file now. The retained run fields are what the
-      // trigger said up to `FORGE_JOB_RETENTION_DAYS` ago: replaying them would run a cap, a model list, a secret profile
-      // or an image the operator has since narrowed or removed, under a trigger that may be gone. So the trigger at the
-      // retained index must still be the one that matched, and the run fields are copied from it as the receiver would
-      // copy them.
-      if (typeof triggersPath !== "string" || triggersPath === "") return { refusal: "the triggers file is not known here (PI_TRIGGERS_FILE), so a forge run cannot be rebuilt from its trigger" };
-      const loaded = loadTriggerEntries(triggersPath, fs);
-      if (loaded.refusal) return { refusal: loaded.refusal };
-      const current = currentTriggerFor(entriesAsWritten(loaded.entries), kind, data);
-      if (current.refusal) return { refusal: current.refusal };
-      // Issue #1359: a re-run is a new start, so one of an automation that is off is refused as Fire now is. Judged after the
-      // line above, so it is said of this run's own automation and never of whatever stands at its row.
-      if (isOff(loaded.entries[data.trigger.matched.index])) return { refusal: automationOffText(current.entry, data.trigger.matched.index) };
-      // A replica re-runs as itself (its id and semantic slot keep their `:r<n>`), and only while the trigger still races
-      // that many: a replica the trigger no longer makes is a run the file no longer asks for.
-      if (data.replica !== undefined && !(Number.isInteger(current.run.replicas) && current.run.replicas >= data.replica)) return { refusal: `${TRIGGER_CHANGED} (it no longer runs replica ${String(data.replica)})` };
-      const deliveryId = consoleDeliveryId(random);
-      // Never the retained `console` provenance or any other retained field: a re-run is not an answer (and the trail
-      // would name an answer nobody gave again), and every run field is the current trigger's.
-      const job = {
-        repo: data.repo,
-        ...(data.projectId !== undefined ? { projectId: data.projectId } : {}),
-        ...(data.azure !== undefined ? { azure: data.azure } : {}),
-        target: data.target,
-        // Issue #1358: a task with a skill of its own runs again as its automation does now; the choices were that one run's.
-        ...runFieldsOf(current.entry, laneFlowOf(data), data.repo),
-        ...(data.replica !== undefined ? { replica: data.replica } : {}),
-        // Issue #1126: held until then, and the worker reads the item again at that moment; no label is checked.
-        ...(dated ? { deferredStart: dated } : {}),
-        trigger: { ...(data.trigger ?? {}), deliveryId },
-      };
-      const forgePlan = { kind: "forge", forge: kind, jobId, ...(touchSource ? { touchSource } : {}), deliveryId, queue: forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), reserve: reserveOf(job) };
-      return { plan: forgePlan, already: await look(fleet.queueOf(forgePlan.queue), ALREADY_MATCH.forge({ kind, repo: job.repo, target: job.target, flow: job.flow })) };
-    }
-    // Unreachable: `rerunRefusalOf` refused every kind that is neither local nor a forge's. Kept so a kind added to one
-    // and not the other still refuses rather than returning nothing.
-    return { refusal: `${jobId} is a ${String(kind)} run, which the console cannot re-run` };
+    const judged = await judgeRerun({ record: { ...record, jobId }, data, triggersPath, env, dated, localRepoProblemFn, gitDirtyFn, loadSchedulesFn, random, fs, now });
+    if (judged.refusal) return { refusal: judged.refusal };
+    const { kind, job, match, ...rest } = judged;
+    const queue = kind === "forge" ? forgeQueueName(judged.forge, job, fleet.hosts) : localQueueName(env);
+    const reserve = estimateReserve(job, { overlay, env, modelEndpoints, builtinModel, notional });
+    return { plan: { kind, jobId, ...(touchSource ? { touchSource } : {}), queue, job, ...rest, reserve }, already: await look(fleet.queueOf(queue), match) };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the run or its job (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued`, unread: true }));
@@ -3003,6 +3025,24 @@ export async function questionRunLost(record, { redis, logsDir, fs = nodeFs, now
 }
 
 /**
+ * Why a question cannot be withdrawn, or null where it can: `planQuestionWithdraw`'s judgement, which the run page asks too
+ * before it draws Withdraw (issue #1360). `record` is its record or the page's copy of it, `generation` the ask the page
+ * showed, `lost` whether a claimed one's run never went on (`questionRunLost`), or null where that was not read.
+ *
+ * Open, or answered and not yet claimed (issue #917): withdrawing an answered question stops its continuation, as a cancel of
+ * that run does (issue #1436). A claimed one ran, and stays, unless its run's job is gone and left no record (issue #1357: a
+ * cancel removed it and Valkey did not answer the rest): its flow never went on with the answer.
+ */
+export function questionWithdrawRefusalOf(record, generation, lost = false) {
+  if (record.mode === "page") return "a resident's question goes when the resident takes it off its page, or when its entry stops asking or goes; pausing the resident leaves it open, so answer it instead. Nothing was changed";
+  if (lost === null) return QUESTION_UNREAD;
+  if (record.state === "claimed" && !lost) return "this question's answer already started its new run; nothing was changed";
+  if (record.state !== "open" && record.state !== "answered" && !lost) return `this question is no longer open (${record.state}); nothing was changed`;
+  if (!askStands(record, generation)) return "this question was asked again since the page was drawn; reload it before withdrawing";
+  return null;
+}
+
+/**
  * Plan an operator's withdraw of a question (issue #917, the `question-withdraw` action, person-only and audited): the
  * record must be open and of the `generation` the page showed. `{ plan: { kind, id, generation, forge, target, askedRunId, cue } }` or
  * `{ refusal }`, the plan with `lost` (its run's id) for a claimed one whose run never went on (`questionRunLost`). A
@@ -3015,15 +3055,9 @@ export async function planQuestionWithdraw({ url, id, generation, logsDir, fs = 
     const got = await within(makeQuestionStore({ redis, now }).read(id), timeoutMs, () => ({ error: "timeout" }));
     if (!got.ok || got.newer) return { refusal: QUESTION_UNREAD };
     if (!got.record) return { refusal: "this question's record is gone; there is nothing to withdraw" };
-    if (got.record.mode === "page") return { refusal: "a resident's question goes when the resident takes it off its page, or when its entry stops asking or goes; pausing the resident leaves it open, so answer it instead. Nothing was changed" };
-    // Open, or answered and not yet claimed (issue #917): withdrawing an answered question stops its continuation, as a
-    // cancel of that run does (issue #1436). A claimed one ran, and stays, unless its run's job is gone and left no record
-    // (issue #1357: a cancel removed it and Valkey did not answer the rest): its flow never went on with the answer.
     const lost = got.record.state === "claimed" && got.record.generation === generation ? await questionRunLost(got.record, { redis, logsDir, fs, now, timeoutMs }) : false;
-    if (lost === null) return { refusal: QUESTION_UNREAD };
-    if (got.record.state === "claimed" && !lost) return { refusal: "this question's answer already started its new run; nothing was changed" };
-    if (got.record.state !== "open" && got.record.state !== "answered" && !lost) return { refusal: `this question is no longer open (${got.record.state}); nothing was changed` };
-    if (!askStands(got.record, generation)) return { refusal: "this question was asked again since the page was drawn; reload it before withdrawing" };
+    const no = questionWithdrawRefusalOf(got.record, generation, lost);
+    if (no !== null) return { refusal: no };
     return { plan: { kind: "question-withdraw", id, generation, forge: got.record.kind, target: targetFor(got.record.kind, got.record), askedRunId: got.record.askedRunId, cue: got.record.cue, ...(got.record.state === "answered" ? { answered: true } : {}), ...(lost ? { lost: got.record.answer.continuation } : {}) } };
   } finally {
     try {
@@ -3516,6 +3550,22 @@ async function findSteerJob({ url, jobId, redisFn, queueFn, parseConnectionFn, t
 }
 
 /**
+ * WHY A RUN TAKES NO MESSAGE NOW, or null where it takes one (issue #1360): `planSteer`'s judgement, which the run page asks
+ * too before it draws the form. `state` is the queue's word for the job, `continues` whether its run goes on as another
+ * active job, `armed` whether the job that would take the message sets `run.steer`, `open` whether the run's inbox is open.
+ * One of the page's own reasons (`MESSAGE_WHY`, run-actions.mjs); the planner says it as a refusal.
+ */
+export function steerNotTaken({ state, continues = false, armed, open }) {
+  if (state !== "active" && !continues) return "not-running";
+  if (armed !== true) return "not-armed";
+  return open === true ? null : open === false ? "not-open" : "unread";
+}
+
+/** Whether a run's inbox holds all it may, so no message fits (the push's own rule, `full`): withdrawn ones count too. */
+export const steerInboxFull = (entries) => Array.isArray(entries) && (entries.length >= steerInbox.STEER_MAX_MESSAGES || entries.reduce((n, e) => n + (e?.bytes ?? 0), 0) >= steerInbox.STEER_TOTAL_MAX_BYTES);
+export const STEER_FULL_TEXT = `the run's inbox is full (at most ${steerInbox.STEER_MAX_MESSAGES} messages and ${steerInbox.STEER_TOTAL_MAX_BYTES} bytes per run, withdrawn ones included)`;
+
+/**
  * Plan a MESSAGE into a running job (issue #646, REQ-STEER-RUNNING-JOB), typed into the console or the panel. Free;
  * `{ plan }` or `{ refusal }`, with `status: 503` where Valkey did not answer a read (issue #965). The CLI's
  * `pi-dispatch steer` (worker/src/steer-cli.mjs) on the same footing, with the same order of refusals, each one sentence
@@ -3574,17 +3624,19 @@ export async function planSteer({
     let found = await findSteerJob({ url, jobId, redisFn, queueFn, parseConnectionFn, timeoutMs, fleetHolder: holder });
     if (found.refusal) return found;
     const state = await found.job.getState().catch(() => "unknown");
-    if (state !== "active") {
-      const next = await activeJobOfRun((id) => found.fleet.find(id), found.runId, jobId);
-      if (!next) return { refusal: `Nothing was sent: it is ${state}; only a running job takes messages; job ${jobId}` };
-      found = { job: next.job, queue: next.queue, runId: runIdOf(next.job), fleet: found.fleet };
-    }
+    const next = state === "active" ? null : await activeJobOfRun((id) => found.fleet.find(id), found.runId, jobId);
+    if (next) found = { job: next.job, queue: next.queue, runId: runIdOf(next.job), fleet: found.fleet };
     const target = String(found.job.id);
-    if (found.job.data?.steer !== true) return { refusal: `Nothing was sent: it is not steer-armed (its trigger does not set run.steer), so it takes no messages; job ${target}` };
+    // Issue #1360: the page's own question (`steerNotTaken`), asked before the inbox is read and again with what it says.
+    const facts = { state, continues: next !== null, armed: found.job.data?.steer };
+    const before = steerNotTaken({ ...facts, open: true });
+    if (before === "not-running") return { refusal: `Nothing was sent: it is ${state}; only a running job takes messages; job ${jobId}` };
+    if (before === "not-armed") return { refusal: `Nothing was sent: it is not steer-armed (its trigger does not set run.steer), so it takes no messages; job ${target}` };
     redis = steerClient(redisFn, url);
     const open = await steerInbox.isOpen({ redis, runId: found.runId });
-    if (open !== true) {
-      if (open === false) return { refusal: "Nothing was sent: the run is not accepting messages; it is not steer-armed, not running, or its venue cannot deliver" };
+    const why = steerNotTaken({ ...facts, open });
+    if (why !== null) {
+      if (why === "not-open") return { refusal: "Nothing was sent: the run is not accepting messages; it is not steer-armed, not running, or its venue cannot deliver" };
       // A read refused before it was sent (`refused`, a run id the inbox does not take) says its own reason, as the
       // withdraw plan does, and stays 400; a read Valkey failed is Valkey's refusal (issue #965), 503.
       if (open?.error === "refused") return { refusal: `Nothing was sent: ${String(open.reason)}` };
@@ -3629,7 +3681,7 @@ export async function enqueueSteer(plan, { url, redisFn = makeRedisClient, now =
     if (pushed === "ok") return { ok: true, jobId: plan.jobId, id: plan.id, mode: plan.mode, state: "queued" };
     if (pushed === "gone") return { refusal: "Nothing was sent: the run stopped accepting messages before this one arrived (it ended, or its worker stopped refreshing it)" };
     if (pushed === "closed") return { refusal: "Nothing was sent: the run has finished and its inbox is closed" };
-    if (pushed === "full") return { refusal: `Nothing was sent: the run's inbox is full (at most ${steerInbox.STEER_MAX_MESSAGES} messages and ${steerInbox.STEER_TOTAL_MAX_BYTES} bytes per run, withdrawn ones included)` };
+    if (pushed === "full") return { refusal: `Nothing was sent: ${STEER_FULL_TEXT}` };
     if (pushed === "dup") return { refusal: `Nothing new was sent: the message is already in the run's inbox; message ${plan.id}` };
     return { refusal: `Nothing was sent: the inbox answered ${String(pushed)}` };
   } catch (err) {
@@ -3669,6 +3721,9 @@ function unwithdrawable(prior, id, jobId) {
   if (prior === null) return `no message ${id} in the inbox of ${jobId}`;
   return null;
 }
+
+/** Whether a message in state `prior` can be taken back: what the planner plans, and so where the page draws Withdraw (issue #1360). */
+export const steerWithdrawable = (prior) => prior !== "withdrawn" && typeof prior === "string" && unwithdrawable(prior, "", "") === null;
 
 /**
  * Plan taking a message BACK (issue #646). Free; `{ plan }`, `{ unchanged }` (already withdrawn) or `{ refusal }` (with

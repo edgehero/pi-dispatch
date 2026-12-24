@@ -66,8 +66,6 @@ export const RUN_CSS = `${QCARD_CSS}${WORKSPACE_CSS}
 .run-phase { margin: 0 0 8px; font-size: 13px; font-weight: 650; color: var(--ink-muted); }
 .run-note { display: flex; align-items: center; gap: 8px; margin-top: var(--space-4); padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; color: var(--ink-muted); }
 .run-inbox { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; }
-#p-inbox .rows { margin-top: var(--space-3); }
-#p-inbox .rowpill { border-radius: var(--radius-md); }
 .tx__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 12px; }
 .tx { max-height: 70vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .tx__e { min-width: 0; }

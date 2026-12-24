@@ -68,7 +68,7 @@ test("unavailable fork controls explain the run record's bounded archival refusa
   const { runActionsPanel } = await import("../src/console/panels/run.mjs");
   const record = { jobId: "source", kind: "github", target: "owner/repo#7", outcome: "completed", forkSource: { saved: false, reason: "capacity" } };
   const view = { role: "operator", now: 0, data: { run: { record }, forkPoints: { refusal: "fork-source-missing" } } };
-  assert.match(String(runActionsPanel(view)), /Fork unavailable: capacity/);
+  assert.match(String(runActionsPanel(view)), /<b>No session to fork<\/b><p>Its session was not saved for a fork: the store for saved sessions was full\.<\/p>/);
   record.forkSource.reason = "/private/raw-error";
   assert.doesNotMatch(String(runActionsPanel(view)), /private|raw-error/);
 });

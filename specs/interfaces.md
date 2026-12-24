@@ -21111,6 +21111,9 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `entry`, `position`, optional `provider`, `model`, `thinking`, `message`; the browser form may send `point` as
   `<entry>:<position>` instead of the separate entry/position fields. The ordinary single-use confirmation ticket,
   audit-before-write, CSRF and write-role guards apply. Confirmation and pickup revalidate current policy and source.
+  AMENDED 2026-12-24 (#1360): the list read also asks for the first offered point's saved files, so it answers
+  `fork-source-base-missing` where they are gone, as the preview does; and a run that ended before its container started
+  is refused as `fork-never-started`, by the preview and on the run's page.
 - **Run record**: Optional `fork` contains only `id`, `fromJob`, `fromEntry`, `position` and effective `model` (or
   null), rebuilt through the closed lineage validator. `fromEntry` in a run record is restricted to pi's generated
   eight-character lowercase-hex ids; an arbitrary custom entry id causes the optional lineage record to be omitted.
@@ -23926,3 +23929,4 @@ is said before a run draws it.
 | 2026-12-24 (#1360, a run's raw log, after its review) | **`INT-CONSOLE-RUN-LOG` AMENDED**: which values are looked for (what `PI_FORWARD_ENV` names, names in PWD, a value of several lines by its lines), the 8 character floor, a key with a missing line takes only a key's lines with it, `X-Run-Log: altered` and `X-Run-Log-Said`, what is said where no `.env` is there, and the bound on its time. Who may read it, the refusals and the page's data are UNCHANGED, checked. |
 | 2026-12-24 (#1360, a run's raw log, after its recheck) | **`INT-CONSOLE-RUN-LOG` AMENDED**: the end of a private key without its beginning goes in every read, only the lines right before its END, and the password in a forge host's URL is looked for on its own. What is answered, to whom and how fast is UNCHANGED, checked. |
 | 2026-12-24 (#1360, pins are on Home) | **`INT-ARTIFACT-PINS-KEY` CORRECTED**, words only: the page that draws the pins is Home since #1356, and a pin's preview, its answers and the tools' descriptions now say so. The key, its fields and the hold are UNCHANGED, checked. |
+| 2026-12-24 (#1360, what a person can do to a run) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**, its Console bullet: `fork-never-started`, and the list of points refuses a source whose saved files are gone. **UNCHANGED, checked**: the queue input, the source artifacts and the run record; `INT-STEER-INBOX-CONTRACT`. No version of the job data or a run record moves. |

@@ -729,6 +729,8 @@ const PAGE_UNREAD = Object.freeze({
     if (operator && d.councilsUnreachable === true) return true;
     // Issue #1360: an ended run's task's title, and whether this machine holds its raw log: both an operator's.
     if (operator && (unreached(d.workTitles) || d.rawLog?.state === "unread")) return true;
+    // Issue #1360: what Run again and Fork stand on.
+    if (operator && runActionsUnread(d)) return true;
     const record = d.run?.record !== null && typeof d.run?.record === "object" ? d.run.record : null;
     // A run refused before it started (run.mjs `refusedBeforeStart`): nothing ran, so its page draws no transcript,
     // progress, chat or loaded parts, and two cards more, the host with its doctor result and its queue from a
@@ -917,6 +919,23 @@ export function dataUnread(data, page = data?.page, role = null) {
   const hostName = page === "host" ? (typeof data.hostName === "string" && data.hostName !== "" ? data.hostName : typeof data.host?.name === "string" ? data.host.name : null) : null;
   const activeUnread = s.activeUnreachable === true && (hostName === null || hostActiveGap(s, hostName) !== null);
   return (parts.includes("registry") && registryUnreadOn(page, data, s)) || (parts.includes("active") && activeUnread) || (parts.includes("parked") && Boolean(s.parkedUnreachable));
+}
+
+/** Issue #1360: whether nothing starts from this run's page: a council looked at a request once, and a recovery goes on from this one. */
+export function noNextRun(data) {
+  const r = data?.run?.record;
+  return r?.purpose === "council" || (r?.reason === "recovery-enqueued" && [data?.chat?.activeJobId, data?.chat?.queuedJobId].some((id) => typeof id === "string" && id !== r.jobId));
+}
+
+/**
+ * Issue #1360: whether what Run again and Fork stand on was not read on this load, which an operator's page says beside them: the
+ * re-run check (`rerunCheck`; not of a task pi-dispatch keeps itself, which runs again on its own page), or the saved session.
+ */
+export function runActionsUnread(data) {
+  const r = data?.run?.record;
+  if (r === null || typeof r !== "object" || noNextRun(data)) return false;
+  const own = r.kind === "local" && localShort(r.target) !== null;
+  return (!own && (data.rerunCheck?.unreachable === true || data.rerunCheck?.unread === true)) || ["fork-source-unavailable", "fork-source-unreadable"].includes(data.forkPoints?.refusal);
 }
 
 // ---- action forms (issue #642) ---------------------------------------------------------------------------------------
