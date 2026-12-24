@@ -598,5 +598,5 @@ test("a job whose sandbox waits for an answer is no running one: Running, the qu
 test("Jobs: the tables of many columns stand closer on a laptop, so Retry and Remove are not cut off", async () => {
   const page = String(await drawAsks("jobs"));
   for (const label of ["Queues", "Jobs that wait for another reason", "Failed jobs"]) assert.match(page, new RegExp(`aria-label="${label}"[^>]*><table class="wt wt--close[ "]`), label);
-  assert.match(PULSE_CSS, /@media \(max-width: 1360px\) \{\s*\.wt--close th, \.wt--close td \{ padding-inline: 4px; \}/);
+  assert.match(PULSE_CSS, /^\.wt--close th, \.wt--close td \{ padding-inline: 4px; \}$/m);
 });

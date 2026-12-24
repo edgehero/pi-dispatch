@@ -132,7 +132,7 @@ export const jobsActive = card(JOBS_WORDS.active, (s, v) => {
   },
 });
 
-/** The page's tables of many columns, which stand closer where the page is a laptop's, so no button of the last is cut off. */
+/** The page's tables of many columns, whose columns stand closer, so no button of the last is cut off on a laptop. */
 const CLOSE = Object.freeze({ cls: "wt--close" });
 
 // ---- Queues ----------------------------------------------------------------------------------------------------------------
