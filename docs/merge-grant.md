@@ -129,7 +129,8 @@ After each completed run of the trigger, the worker checks, in this order:
 4. **The pull request is the run's own.** It is open and not a draft, has the run's branch as its head, was opened by
    this worker's forge identity, and targets the default branch. Its head is pinned at what the run pushed, read from
    the forge the moment the run's record is written: if anything pushes to the branch after that, the run is left as
-   `head-moved`. Where that read fails, the head is pinned at the gate's first look instead, which shadow mode accepts
+   `head-moved`. A pull request that does not name that push yet, as GitHub's may not for a moment, is looked at again five
+   minutes later. Where that read fails, the head is pinned at the gate's first look instead, which shadow mode accepts
    and merge mode never merges on (`unknown`).
 5. **Every change is inside the paths,** off the floor, and within the file and line limits, and there is at least one.
    The worker reads the changes with its own git, from GitHub, never from the job.

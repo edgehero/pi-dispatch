@@ -269,6 +269,14 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		else { facts.pullRequest = "job"; head = pr.head; }
 		// The head is pinned at the first look, queued as the run ended: a later push (another run on the branch, a person)
 		// is never judged as this run's work, and leaves it `head-moved`.
+		// Issue #1571: GitHub's pull request names the commit before for a moment after a push, and this look comes right after one. Where the branch
+		// itself still stands at the pinned head, the pull request is behind it: looked at again, and judged by neither until then.
+		if (head !== null && subject.pin === "push" && subject.head !== head && at + MERGE_GATE_RECHECK_MS <= (subject.endedAt ?? at) + grant.checksWaitMinutes * 60_000
+			&& (await f.read.branchTipOf({ request, repo: subject.repo, branch })) === subject.head) {
+			await recordDecision(subject, { v: 1, runId: subject.runId, at, digest, mode: grant.mode, head: subject.head, pullRequest: pr.number, outcome: "waiting", reason: null, facts });
+			await enqueue(`check-${step + 1}`, subject, { delayMs: MERGE_GATE_RECHECK_MS });
+			return { outcome: "waiting", step };
+		}
 		if (head !== null && typeof subject.head === "string" && subject.head !== head) { facts.pullRequest = "moved"; reasons.push("head-moved"); head = null; }
 		// Issue #1228: where the head was pinned. Merge mode merges only a head pinned at the run's own push.
 		facts.pin = subject.pin === "push" ? "push" : "first-look";

@@ -9093,7 +9093,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   an option of their own (AMENDED 2026-12-13, #1358: that run is never judged, a later one on its issue is left
   `task-options`, and neither has a review bought for it); one open,
   non-draft pull request with the run's branch as its head, opened by this worker's identity, on the default branch,
-  its head pinned at the first look (a later push is `head-moved`); at least one change, every change inside the paths,
+  its head pinned at the first look (a later push is `head-moved`; AMENDED 2026-12-24, #1571: a pull request that is behind the branch, which itself
+  still stands at the run's own push, is looked at again within the grant's wait); at least one change, every change inside the paths,
   off the floor, not binary and within the limits, read by the worker's own git from the forge; the head's checks
   passed within the grant's wait, each name by its worst state, and where no ruleset names the required checks the same
   passed set on two looks; where the grant names `review`, a second agent's verdict of approve for that head; the

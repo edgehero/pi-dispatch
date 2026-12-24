@@ -300,6 +300,18 @@ test("a commit that somebody pushed over is not said to stand: pi hears it once 
 	const item = { kind: "github", repo: w.repo, target: { type: "issue", number: 7 } };
 	await w.changes.look(item);
 	assert.deepEqual(await entries(w), [["applied", commit, undefined]]);
+	// The pull request names a commit that is not on the branch any more, or not yet: only the branch is asked.
+	w.named = w.site.head;
+	await w.changes.look(item);
+	assert.deepEqual(await entries(w), [["applied", commit, undefined]], "it is behind, and nothing was pushed over");
+	w.named = commit;
+	w.site.git(w.site.bare, ["update-ref", "refs/heads/pi/issue-7", w.site.head]);
+	await w.changes.look(item);
+	assert.deepEqual(await entries(w), [["applied", commit, "dropped"]], "it still names what a push took away");
+	w.named = undefined;
+	w.site.git(w.site.bare, ["update-ref", "refs/heads/pi/issue-7", commit]);
+	await w.changes.look(item);
+	assert.deepEqual(await entries(w), [["applied", commit, undefined]]);
 	// More than a first look reads on top of it: still there.
 	w.site.git(w.site.work, ["fetch", "-q", w.site.bare, w.site.branch]);
 	w.site.git(w.site.work, ["reset", "-q", "--hard", "FETCH_HEAD"]);

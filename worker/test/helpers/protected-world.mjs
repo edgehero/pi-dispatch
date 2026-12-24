@@ -27,7 +27,7 @@ export async function protectedWorld(redis, { site: siteOptions = {}, gateTimeou
 	const read = {
 		findJobPullRequest: async ({ branch }) => (pr.state !== "open" ? null : pr.ambiguous ? { ambiguous: true } : { number: pr.number, head: world.named ?? site.tip(), base: "main", authorId: pr.authorId, draft: false, branch }),
 		lookPullRequestOf: async ({ number }) => ({ number, state: pr.state, head: world.named ?? site.tip(), branch: pr.branch ?? site.branch, authorId: pr.authorId, headRepo: pr.headRepo }),
-		pullRequestStateOf: async () => (world.away ? null : { merged: pr.state === "merged", closed: pr.state !== "open", head: site.tip() }),
+		pullRequestStateOf: async () => (world.away ? null : { merged: pr.state === "merged", closed: pr.state !== "open", head: world.named ?? site.tip() }),
 		checksStateOf: async ({ sha }) => { world.checkedSha = sha; return world.checks; },
 	};
 	const approvals = makeApprovalStore({ redis, now });

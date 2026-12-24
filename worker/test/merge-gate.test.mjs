@@ -538,6 +538,15 @@ test("the head is pinned at the first look: a later push leaves the run, and a d
 	const moved = harness({ reads: { findJobPullRequest: async () => ({ number: 5, head: OTHER, base: "main", authorId: 42, draft: false }), readChangeSet: async () => { throw new Error("a moved head is never read"); } } });
 	assert.deepEqual(await moved.gate.check(pinned, 1), { outcome: "left", reason: "head-moved" });
 	assert.equal(moved.recorded[0].decision.facts.pullRequest, "moved");
+	// Issue #1571: pinned at the run's own push, whose pull request does not name it yet: the branch says so, and nothing is judged until it does.
+	const push = { ...subject, head: SHA, pin: "push" };
+	const late = (tip) => harness({ reads: { branchTipOf: async () => tip, findJobPullRequest: async () => ({ number: 5, head: OTHER, base: "main", authorId: 42, draft: false }), readChangeSet: async () => { throw new Error("the commit before is never read"); } } });
+	const behind = late(SHA);
+	assert.deepEqual(await behind.gate.check(push, 0), { outcome: "waiting", step: 0 });
+	assert.deepEqual([behind.queued.length, behind.queued[0].step, behind.queued[0].subject.head, behind.queued[0].subject.judged], [1, "check-1", SHA, undefined]);
+	assert.deepEqual(await late(OTHER).gate.check(push, 0), { outcome: "left", reason: "head-moved" }, "somebody pushed after it");
+	assert.deepEqual(await late(null).gate.check(push, 0), { outcome: "left", reason: "head-moved" }, "a branch nobody can read is no reason to wait");
+	assert.deepEqual(await late(SHA).gate.check({ ...push, endedAt: 1 }, 9), { outcome: "left", reason: "head-moved" }, "nor for ever");
 	let reads = 0;
 	const reuse = harness({ reads: { readChangeSet: async () => { reads += 1; return { changes: [], lines: 0, binary: 0 }; } } });
 	assert.deepEqual(await reuse.gate.check(pinned, 1), { outcome: "would-merge", reason: null });

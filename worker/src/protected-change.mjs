@@ -191,10 +191,13 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 		return { step: change.step };
 	}
 
-	/** What stands on the branch now, by the jobs' own read token: `{ tip, has(commit) }`. `gone` is the head to read where the branch is no more. */
-	const lookOn = (forge, repo, branch, token, gone = null, depth = undefined) => scratch({ remoteUrl: forge.remoteUrl(repo), token }, async (git) => {
+	/**
+	 * What stands on the branch now, by the jobs' own read token: `{ tip, has(commit) }`. `gone` is the head to read where the branch is no more. `only` are the
+	 * commits it is asked about: nothing is fetched where the tip is all of them.
+	 */
+	const lookOn = (forge, repo, branch, token, gone = null, { depth = undefined, only = null } = {}) => scratch({ remoteUrl: forge.remoteUrl(repo), token }, async (git) => {
 		const tip = (await branchTip(git, branch)) ?? gone;
-		const there = tip === null ? new Set() : await commitsUnder(git, tip, depth);
+		const there = tip === null ? new Set() : only?.every((commit) => commit === tip) ? new Set([tip]) : await commitsUnder(git, tip, depth);
 		return { tip, has: (commit) => commit !== undefined && there.has(commit) };
 	});
 	/** The same with the pull request `pr`'s own state: `{ tip, has, over, merged }`. A merged branch is often deleted, and its head still says what went in. */
@@ -206,17 +209,18 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 	}
 	/**
 	 * Which of the applied `entries` of one pull request its branch does not hold any more, since somebody pushed over them. Null of a pull request that is
-	 * over. A head that is the commit itself needs no git; one that seems gone is looked for deeper before anybody hears it.
+	 * over. The branch itself is asked, never the pull request's head, which may name a commit that a push has just taken away. One that seems gone is looked
+	 * for deeper before anybody hears it.
 	 */
 	async function droppedOf(forge, { repo, branch, pr }, entries) {
 		const reads = await forge.reads(repo);
 		const state = await forge.read.pullRequestStateOf({ request: reads.request, repo, number: pr });
 		if (state === null) throw new Error("the pull request could not be read");
 		if (state.merged === true || state.closed === true) return null;
-		let left = entries.filter((c) => c.commit !== state.head);
+		let left = entries;
 		for (const depth of [undefined, GONE_LOOK_DEPTH]) {
 			if (left.length === 0) break;
-			const seen = await lookOn(forge, repo, branch, reads.token, null, depth);
+			const seen = await lookOn(forge, repo, branch, reads.token, null, { depth, only: left.map((c) => c.commit) });
 			left = seen.tip === null ? [] : left.filter((c) => !seen.has(c.commit));
 		}
 		return left;
