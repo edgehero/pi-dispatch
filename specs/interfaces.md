@@ -21229,8 +21229,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
                 `window`, `endpoint`, `subscription-quota`, `subscription-reserve`, `subscription-auth`,
                 `subscription-owner`, `other-class`, `unavailable`), `freeAt` an epoch ms or `-` where nothing says
                 when; the whole field is dropped when any entry fails its rule, and a reader gets `[{ ref, blocker, freeAt }]`
-    memMiB      optional, on `size-never-fits`: the job's memory in MiB, 1 to 16777216
-    cpuCenti    optional, on `size-never-fits`: the job's CPUs in hundredths, 1 to 102400
+    memMiB      optional, on `size-never-fits` and `host-budget`: the job's memory in MiB, 1 to 16777216
+    cpuCenti    optional, on `size-never-fits` and `host-budget`: the job's CPUs in hundredths, 1 to 102400
     fit         optional, on `size-never-fits`: the dimension that does not fit, `memory` or `cpu` (`DEFER_FIT_DIMS`)
     fitBy       optional, on `size-never-fits`: what it does not fit, `host` (the host's job budget) or `share` (its
                 project's `hostShare` of it) (`DEFER_FIT_BY`)
@@ -21266,6 +21266,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   pool's walk and a fallback list's each candidate in their order, a fixed model or a role's candidate the one model,
   so a page can say "gpt-a until 11:40, claude-b cooling down until 09:12" rather than the first blocker's word.
 
+- **The size a job waits for room for (AMENDED 2026-12-24, #1610).** A `host-budget` record names the job's resolved size too: its
+  trigger may set one, which only the worker that picked the job up has read.
 - **A size that fits no slot, and what is newer (AMENDED 2026-12-09, #1338, #1339).** Nine more blocker fields, each
   bounded and judged by the leaf's rule on the way in and out, and absent from an older worker's record, which then reads
   as it did ("Its size fits no slot on {host}", "Queued or configured by a newer pi-dispatch"). `size-never-fits` names
@@ -24500,4 +24502,4 @@ is said before a run draws it.
 | 2026-12-24 (#1360, what a person can do to a run) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**, its Console bullet: `fork-never-started`, and the list of points refuses a source whose saved files are gone. **UNCHANGED, checked**: the queue input, the source artifacts and the run record; `INT-STEER-INBOX-CONTRACT`. No version of the job data or a run record moves. |
 | 2026-12-24 (#1360, what a person can do to a run, after its review) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**, its Console bullet: the queue's window id of a fork holds `forkAskOf`'s digest and not `fork.id`, a second one is a 409 that names the job, and the preview draws the message. Job data, the triggers file, the projects file and the question record keep their versions. |
 | 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | The #771 extension on the Sandboxes page counts its panels as they are now, six; each still requires the operator role before a read. `INT-QUESTION-WAIT-CONTRACT` UNCHANGED, checked: its record and keys are as they were. |
-| 2026-12-24 (#1610, a trigger's own job size) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.memory` and `run.cpus`, version 24, with their near misses and the watch refusal. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: where the size is resolved from. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `size.source` gains `trigger`, and what the sizing reader keeps. **UNCHANGED, checked**: job data and its version, `INT-SCOPED-LIMITS-FILE-CONTRACT`, the sandbox manifest. |
+| 2026-12-24 (#1610, a trigger's own job size) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.memory` and `run.cpus`, version 24, with their near misses and the watch refusal. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: where the size is resolved from. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `size.source` gains `trigger`, and what the sizing reader keeps. **`INT-DEFER-REASON-KEY` AMENDED**: a `host-budget` record names the job's size. **UNCHANGED, checked**: job data and its version, `INT-SCOPED-LIMITS-FILE-CONTRACT`, the sandbox manifest. |

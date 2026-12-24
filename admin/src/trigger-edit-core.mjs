@@ -181,7 +181,7 @@ export function sizeChangeWords(key, before, after) {
   return {
     line: `${label}: ${said(before)} to ${said(after)}.`,
     ...(more
-      ? { widening: `This takes more takes: each of its jobs holds ${after}${key === "cpus" ? " CPUs" : ""} of its machine while it runs, where it held ${before}, so fewer jobs may run beside it.` }
+      ? { widening: `This takes more room: each of its jobs holds ${after}${key === "cpus" ? " CPUs" : ""} of its machine while it runs, where it held ${before}, so fewer jobs may run beside it.` }
       : after === undefined
         ? { takes: `Each job then holds its project's ${what} while it runs, or the deployment's where its project sets none.` }
         : before === undefined

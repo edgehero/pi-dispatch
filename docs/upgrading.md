@@ -461,7 +461,7 @@ over its project's. Nothing changes until you write one.
 
 - **Upgrade every worker and every console together, and the receiver, before you write the first.** An earlier one refuses the whole
   file. An earlier console also reads a run at a trigger's size as a run whose size it does not know, and leaves it out of its
-  suggestions.
+  suggestions. Doctor may suggest a size with `dispatch_trigger_edit`, which takes one from this release on.
 - **Look at `PI_CONCURRENCY` once you make jobs smaller.** It becomes the limit when more small jobs fit: two jobs of 10 GiB and two
   of 6 GiB run together only with 4 places. Raise it in `.env` and restart the worker.
 - **Too small a size ends a run `oom-killed`**, which is not tried again, and what it spent is spent. Start from the peaks doctor shows
@@ -1707,6 +1707,7 @@ Release numbers come from the git tags.
 | Job data | UNCHANGED, checked. No job carries a size: the worker reads it from its own triggers file at pickup. |
 | Run records | `size.source` gains the word `trigger`. An earlier release reads such a record with its size unknown. |
 | `scoped-limits.json`, `projects.json`, Valkey keys | UNCHANGED, checked. |
+| Why a job waits (`host-budget`) | Its record gains the size it waits for room for, `memMiB` and `cpuCenti`, which the console shows. An earlier console does not read them there. |
 | Mixed versions | An earlier worker does not start on a file with either field, and a running one keeps its last good copy: its jobs run at their project's size. A job's size is then the size of whichever worker takes it. |
 | Rolling back | Take both fields out of the triggers file first. Jobs in line then run at their project's size. |
 

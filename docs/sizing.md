@@ -478,6 +478,8 @@ Doctor also reads a project's runs per flow, for the flows its triggers run:
   runs the flow, or the one trigger also ran it for another project, the line says in words what to set. One size then serves both, so
   read the other project's line too before you lower it.
 
+The project's page, the insights page and the panel say the same per flow.
+
 A project whose triggers run one flow, with no size on any trigger, reads exactly as it did.
 
 The rules in full, with their rounding steps, are in [choosing a size from the

@@ -103,7 +103,7 @@ A trigger's page has three editors, and no key has two:
   `excludeTools`, `excludeExtensions` and `excludeExtensionTools`, with one preview that says each change in words and one Confirm. Only a person can use this form, and no `dispatch_*` tool
   reaches it. Of those fields, `dispatch_trigger_edit` can still set the first three, and no `dispatch_*` tool can set the other ten
   ([what a trigger's jobs get](console.md#what-a-triggers-jobs-get)).
-- **Edit** changes the venue (`backend`), `maxTurns`, `progress`, `statusComment`, `steer` and `recover`. Cron cannot enable
+- **Edit** changes the venue (`backend`), `maxTurns`, `memory`, `cpus`, `progress`, `statusComment`, `steer` and `recover`. Cron cannot enable
   statusComment or recover.
 - **Set by a person here** (under What it runs, issue #1293) changes every other key of `run` but `kind` and `egress`: the job image
   (`image`) and the skills folder (`skillsDir`) each in a box of its own, and `secrets`, `secretFiles`, `secretsProfile`,
@@ -118,7 +118,7 @@ A trigger's page has three editors, and no key has two:
   card. A secret reference is written there and never shown back, so changing `secrets` or `secretFiles` has no Undo.
   `run.kind` stays as it is: a trigger of another kind is a new trigger, so add that one and delete this one.
 
-`dispatch_trigger_edit` takes flow, venue, provider, model, `maxTurns` and those four flags, behind a confirm, except that a headless
+`dispatch_trigger_edit` takes flow, venue, provider, model, `maxTurns`, `memory`, `cpus` and those four flags, behind a confirm, except that a headless
 call with the process's write grant can turn an existing flag off unattended. Omitted fields
 keep their existing values; unrelated hand-written bounds are preserved. Everything else in a trigger, such as `image`, `secrets`
 and `skillsDir`, a person changes under Set by a person here, or in the file; no tool reaches those.
@@ -755,7 +755,8 @@ version ([upgrading](upgrading.md)).
 Most of these change what code runs or what it costs, so each is a deliberate edit to the file that neither the panel nor any
 `dispatch_*` tool can set. `packages`, `excludeTools`, `excludeExtensions`, `excludeExtensionTools` and `mcp` can also be changed by a person on the
 [trigger's page](console.md#what-a-triggers-jobs-get), which no tool reaches. `progress`, `statusComment`, `steer` and `recover` change
-how a run is followed or picked up, and that page's Edit form and `dispatch_trigger_edit` take them too.
+how a run is followed or picked up, and that page's Edit form and `dispatch_trigger_edit` take them too. So do `memory` and `cpus`,
+how much room each job gets.
 
 - `"command"` replaces `flow`. You can use exactly one of the two on any trigger type. The job runs a
   registered pi extension command headlessly, with no interactive session. The whole prompt is `/command
@@ -1449,6 +1450,8 @@ much less than the others, give that flow's trigger its own:
 - **Too small a size ends a run** `oom-killed`, and it is not tried again. What the run spent is spent.
 - **More small jobs need more places.** `PI_CONCURRENCY` stops a machine that still has memory free: two jobs of 10 GiB and two
   of 6 GiB fit a budget of 32 GiB only when it is 4 or more.
+- **Set it on the automation's page** too: Edit, Limits, Room on its machine. An empty box takes the project's. `dispatch_trigger_add` and
+  `dispatch_trigger_edit` set it as well, behind the operator's confirm, which says a larger size as more room taken.
 - It needs `"version": 24`. Upgrade the worker, the receiver and the console on every machine before you write the first one: an
   earlier release refuses the whole file.
 
@@ -1704,7 +1707,7 @@ in](#check-a-file-before-you-swap-it-in)).
 `dispatch_trigger_add` takes only the fields its trigger type uses. A field the type does not take is refused before
 the operator is asked to confirm, by its name and with the list the type does take, for example: "dispatch_trigger_add
 does not take repository for a pull_request trigger; it takes kind, action, reviewState, labels, any, number, once,
-flow, forge, backend, model, provider, maxTurns, progress, statusComment, recover, steer. Nothing was changed". A
+flow, forge, backend, model, provider, maxTurns, memory, cpus, progress, statusComment, recover, steer. Nothing was changed". A
 field whose name is not a plain word is called "a field it was sent", and the value is never repeated. Before this
 release such a field was dropped without a word (`repository` on a pull request or issue trigger, for one), and the
 operator approved an entry without it. The console's trigger form refuses the same way, in the same words, naming
