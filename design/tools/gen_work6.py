@@ -188,6 +188,7 @@ def runactions_page():
         state_tile(None, "Session expired", "A run can be forked for 7 days after it saved its session.", ""),
         state_tile(None, "Fork not on this venue", "A run on openshell cannot be forked.", ""),
         state_tile(None, "Not offered for a re-run", "Its automation runs another flow now: start it again from the forge.", ""),
+        state_tile(None, "Run again and Fork", "gh-5e7a goes on as gh-5e7a.r1, which is at work, so nothing new starts from it now.", ""),
         state_tile(None, "Read-only or a viewer", "The console takes no changes, or the run is shown without chat.", "")), id_="p-wra-states")
     inner = (head("Clear error for expired keys", f'{mark(None)} Attempt gh-5e7a on mini2 · round 1 of 3 · working 3m · turn 4 of 30', end=btn("Cancel", "ghost", "cancel")) +
              f'<div class="wf-cols"><div class="wf-stack"><h3 class="wf-h3">While it runs</h3>{msg}{inbox}{question}</div><div class="wf-stack"><h3 class="wf-h3">After it ends</h3>{rerun}{fork}</div></div>' + states)
@@ -312,7 +313,7 @@ README6 = {
                           "Runs and jobs in a window (`timeline-client.mjs`), their states, waits and dependencies.",
                           "It keeps the Overview's run timeline whole, opened from Home.", P6),
     "WorkRunActions": rd("A run's actions: Steer and Follow up, its inbox, its question with Withdraw, Run again and Fork, and when each is not offered.",
-                         "- **Message pi**: Steer or Follow up, both from the run's reservation, with a preview.\n- **Inbox**: each message with its state, sender and size; the limits as meters; Withdraw.\n- **Its question**: asked how often, answered by whom, and each question of a set with whether it stands in the answer (#1566); Open its task leads to where it is answered; Withdraw until its run starts, which takes the answer back so the request waits for you again.\n- **Run again**: Run after, the reserve against today, Undo.\n- **Fork**: from a saved point, model, thinking, message; a separate branch.\n- **Not offered**: each reason.",
+                         "- **Message pi**: Steer or Follow up, both from the run's reservation, with a preview.\n- **Inbox**: each message with its state, sender and size; the limits as meters; Withdraw.\n- **Its question**: asked how often, answered by whom, and each question of a set with whether it stands in the answer (#1566); Open its task leads to where it is answered; Withdraw until its run starts, which takes the answer back so the request waits for you again.\n- **Run again**: Run after, the reserve against today, Undo.\n- **Fork**: from a saved point, model, thinking, message; a separate branch.\n- **Not offered**: each reason, in the words of the check that refuses it; a run that still goes on has one for Run again and Fork together.",
                          ["p-wra-chat", "p-wra-inbox", "p-wra-question", "p-wra-rerun", "p-wra-fork", "p-wra-states"],
                          "The run's session and inbox, its question record, the planner's re-run check, saved fork points.",
                          "It keeps RunChatStates and ForkRun whole on a run's page. A thing is offered exactly where its action would take it, and its reason stands in its place where it would not.",

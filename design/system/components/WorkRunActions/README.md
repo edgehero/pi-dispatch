@@ -8,7 +8,7 @@ A run's actions: Steer and Follow up, its inbox, its question with Withdraw, Run
 - **Its question**: asked how often, answered by whom, and each question of a set with whether it stands in the answer (#1566); Open its task leads to where it is answered; Withdraw until its run starts, which takes the answer back so the request waits for you again.
 - **Run again**: Run after, the reserve against today, Undo.
 - **Fork**: from a saved point, model, thinking, message; a separate branch.
-- **Not offered**: each reason.
+- **Not offered**: each reason, in the words of the check that refuses it; a run that still goes on has one for Run again and Fork together.
 
 **Panels.** `p-wra-chat`, `p-wra-inbox`, `p-wra-question`, `p-wra-rerun`, `p-wra-fork`, `p-wra-states`.
 
