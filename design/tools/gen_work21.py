@@ -128,7 +128,8 @@ def hostsettings_page():
     save = lambda t="Preview the change": acts(btn(t, "", "eye"))
     # One field is one request, so each has its own preview.
     one = lambda f: f"<div>{f}{save()}</div>"
-    ident = wcard("Identity", props([("Name", "build3 " + btn("Rename", "ghost", "edit"))]) +
+    ident = wcard("Identity", props([("Name", "build3")]) +
+                  fold("Rename it", field("New name", "", "Letters, digits, dots, dashes and underscores. Its queue, its records and the automations that name it move with it.") + save("Preview the new name")) +
                   '<div class="wf-cols--even wf-cols">' + one(field("Description", "Linux build box in the office", "One line, up to 80 characters. Empty takes it away. Only people read it.")) +
                   one(field("Labels", "big-disk, node", "Up to 8, with commas. Empty takes them away. An automation asks for them.")) + "</div>" +
                   props([("Its own label", '<span class="lbl">arch:amd64</span> its container engine says it'), ("Time zone", "Europe/Amsterdam, as the others")]), id_="p-whs-ident")
@@ -146,7 +147,8 @@ def hostsettings_page():
         ask("Run records", "30 days", '<span class="formrow"><span class="wf-box wf-box--sm">30</span>' + btn("Preview", "", "eye") + "</span>")]) +
         '<h3 class="wf-h3">Its folders</h3>' + props([("Logs", code("/srv/pi/logs")), ("Jobs", code("/srv/pi/jobs")), ("Sandboxes", code("/srv/pi/sandbox")), ("Settings", code("/srv/pi/settings.json"))]) +
         note("Known for the console&#39;s own machine alone: no machine publishes a path. Each folder is one machine&#39;s own. A shared sandbox folder destroys workspaces."), id_="p-whs-folders")
-    term = wcard("Open its sandboxes from here", props([("Now", code("ops@build3") + " over SSH")]) + '<div class="wf-cols--even wf-cols">' + field("SSH target", "ops@build3") + field("Its deployment folder", "/srv/pi") + "</div>" + save() +
+    term = wcard("Open its sandboxes from here", props([("Now", code("ops@build3") + " over SSH")]) + '<div class="wf-cols--even wf-cols">' + field("SSH target", "ops@build3") + field("Its deployment folder", "/srv/pi") + "</div>" +
+                 fold("Where its programs are", '<div class="wf-cols--even wf-cols">' + field("Node", "/usr/bin/node", "The whole path of node there.") + field("pi-dispatch", "/srv/pi/node_modules/@edgehero/pi-dispatch/src/cli.mjs", "The whole path of its cli.mjs there.") + field("Its shell", "POSIX") + "</div>") + save() +
                  note("This console opens a terminal there with your own SSH key. pi-dispatch keeps the target, never a key."), id_="p-whs-terminal")
     line = lambda tone, tag, title, text: f'<li><span class="wq-pill tone-{tone}">{tag}</span><span><b>{title}</b><small>{text}</small></span></li>'
     alone = wcard("What it does by itself", '<ul class="wq-lines">' + line("ok", f"Above {LOW} GB", "The daily sweep", "Sandboxes and files past their time go.") +
@@ -159,7 +161,9 @@ def hostsettings_page():
         ["Worker", "running 5.6.1", btn("Restart", "", "rerun")], ["Receiver", "running", btn("Restart", "ghost", "rerun")],
         ["Doctor", "2m ago", btn("Run doctor", "ghost", "doctor")], ["Leftover containers", "1, from a job that ended", btn("Remove", "ghost", "cancel")],
         ["Metrics file", "not there yet", ""]]) +
-        acts(btn("Read the worker&#39;s log", "ghost", "runs")) + fold("The worker&#39;s log", '<pre class="as-pre">14:02:11 egress proxy: no answer on 127.0.0.1:3128\n14:02:12 billing#260 refused: egress-proxy-down</pre>' + note("The last 200 lines, read 1m ago. This console forgets them after 10 minutes."), open_=True, sub="read 1m ago"), id_="p-whs-services")
+        acts(btn("Read the worker&#39;s log", "ghost", "runs")) + fold("The worker&#39;s log", '<pre class="as-pre">14:02:11 egress proxy: no answer on 127.0.0.1:3128\n14:02:12 billing#260 refused: egress-proxy-down</pre>' + note("Its last 100 lines, asked by ops. This console forgets them after 10 minutes."), open_=True, sub="read 1m ago") +
+        fold("Restart another way", '<div class="wf-cols--even wf-cols">' + field("When", "Once its jobs finish") + field("Wait at most, in minutes", "30", "1 to 240. Past it the worker restarts anyway. Not used where it restarts now.") + "</div>" + save("Preview the restart")) +
+        fold("Another release of pi-dispatch", field("Release", "5.9.0", "One exact version, such as 5.9.0.") + save("Preview the upgrade"), sub="5.9.0 is newer"), id_="p-whs-services")
     proxy = wcard("Network proxy", props([("State", "does not answer, says doctor 2m ago"), ("Rules", "the shipped ones and yours")]) +
                   acts(btn("Start", "primary", "play"), btn("Reload the rules", "", "rerun"), btn("Take the new rules", "ghost", "rerun")) +
                   note("Take the new rules restarts it, which cuts the tunnels of running jobs. Your own lines stay.") +
