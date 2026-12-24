@@ -34,6 +34,7 @@ import {
   beatFresh, canAct, count, exactTimeHtml, hostsUnread, killSwitchUnreadForms, moneyHtml, overlayRefused, pausedStateUnknown,
   queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, shownPath, snapshotMissingText, upgradeLeverCtx, usdText,
   WAITING_CUT_TEXT, waitBucketOf, waitingFloor, waitingPausedUnread, workersOnline, cancellable } from "./common.mjs";
+import { hrefOf } from "../addresses.mjs";
 import { homePlansLine, wfCard } from "./home.mjs";
 import {
   BEAT_NOT_READ_WORDS, CAPS_EMPTY_TEXT, COUNT_WINDOWS_UTC_TEXT, FREE_SLOT_TEXT, HOSTS_DOCTOR_UNREAD_TEXT, HOSTS_EMPTY, HOST_NO_EXPIRY_TEXT,
@@ -253,12 +254,22 @@ function doctorLine(s, name) {
   return say(`Doctor: ${count(Number.isSafeInteger(c.ok) ? c.ok : 0)} passing${stale}`, "ok", "done");
 }
 
-/** A host's own queue: not started and running. */
-function hostQueueLine(q) {
+/** How many of a host's jobs wait in a paused sandbox for a person's answer (issue #1567), by a list of them that is known. */
+const waitsOn = (h, sl) => (sl.unknown === null && Array.isArray(h.jobs) ? h.jobs.filter((j) => j?.w === true).length : 0);
+
+/** That such jobs hold no slot, under the slots that do not count them, with the way to them for an operator, whose page that is. */
+function waitsLine(view, n) {
+  if (n === 0) return null;
+  const words = `${plural(n, "sandbox", "sandboxes")} ${n === 1 ? "waits" : "wait"} for an answer and ${n === 1 ? "holds" : "hold"} no slot`;
+  return say(view.role === "operator" ? html`<a class="link" href="${hrefOf("sandboxes")}#p-wsb-paused">${words}</a>` : words);
+}
+
+/** A host's own queue: not started and running. Its queue counts a job that waits for an answer as running, so that is said where there is one. */
+function hostQueueLine(q, waits = 0) {
   if (q === null) return null;
   const c = q.counts ?? {};
   const n = (k) => (Number.isSafeInteger(c[k]) && c[k] > 0 ? c[k] : 0);
-  return say(html`Its own queue, <span class="code">${queueLabel(q.queue)}</span>: ${q.paused ? "paused, " : ""}${count(n("waiting") + n("prioritized") + n("delayed") + n("paused"))} waiting, ${count(n("active"))} running`);
+  return say(html`Its own queue, <span class="code">${queueLabel(q.queue)}</span>: ${q.paused ? "paused, " : ""}${count(n("waiting") + n("prioritized") + n("delayed") + n("paused"))} waiting, ${count(n("active"))} running${waits > 0 && n("active") > 0 ? ", the ones that wait for an answer included" : ""}`);
 }
 
 /** A host's pause: its own queue's pause or resume, drawn only for a queue the snapshot counts. */
@@ -311,6 +322,7 @@ export const systemMachines = systemPanel(SYSTEM_WORDS.machines, (s, view) => {
     const said = slotsSay(sl);
     const notes = [
       say(said.text, said.tone),
+      waitsLine(view, waitsOn(h, sl)),
       own === null ? null : say(html`<span class="code">${queueLabel(own.queue)}</span> not read (Valkey answered ${own.error})`, "attention"),
       h.jobsUnreadable === true ? say(JOBS_UNREAD_TEXT, "attention") : null,
       skew === null ? null : say(skew, "attention"),
@@ -318,10 +330,10 @@ export const systemMachines = systemPanel(SYSTEM_WORDS.machines, (s, view) => {
     ];
     return html`<li class="wf-mach"><span class="wf-mach__n">${beat}<b>${h.name}</b><small>${venuesText(h)}</small></span>${slotDots(h.name, sl)}${notes}</li>`;
   });
-  const health = hosts.map(({ h, lastSeen }) => {
+  const health = hosts.map(({ h, lastSeen, sl }) => {
     const age = beatAgeOf(h);
     const hq = hostQueueOf(s, h.name);
-    return html`<li class="wf-mach"><span class="wf-mach__n"><b>${h.name}</b><small>${lastSeen ? LAST_SEEN_WORDS : age === null ? "beat unknown" : `beat ${ageText(age)} ago`}</small></span>${act ? hostPause(hq, h.name) : null}${doctorLine(s, h.name)}${hostQueueLine(hq)}</li>`;
+    return html`<li class="wf-mach"><span class="wf-mach__n"><b>${h.name}</b><small>${lastSeen ? LAST_SEEN_WORDS : age === null ? "beat unknown" : `beat ${ageText(age)} ago`}</small></span>${act ? hostPause(hq, h.name) : null}${doctorLine(s, h.name)}${hostQueueLine(hq, waitsOn(h, sl))}</li>`;
   });
   const unread = activeUnread(s) ? activeUnreadText(s, Array.isArray(s.active) ? s.active.length : 0) : null;
   const notes = [

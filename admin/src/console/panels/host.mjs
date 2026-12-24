@@ -235,11 +235,13 @@ export const hostJobs = card("Jobs on the host", (h, v) => {
   const floor = waitingFloor(s.waiting, ofHost);
   const pausedUnread = waitingPausedUnread(s.waiting, ofHost);
   const activeText = hostActiveText(v.data?.snapshot ?? null, label(v));
+  // Issue #1567: its queue counts such a job as running all the while; its host says that it waits.
+  const waits = new Set(jobsOf(h).filter((j) => j.w === true).map((j) => j.id));
   const rows = active.map((j) => [
     html`${j.project ? ui.ptag(j.project) : "No project recorded"} ${runLink(j.jobId)}`,
     sizeText(j.size),
     j.startedAt ? ageText(v.now - j.startedAt) : "unknown",
-    ui.badge("running", "Running"),
+    waits.has(j.jobId) ? html`${ui.badge("parked", "Waits for an answer")}<span class="reason">In its paused sandbox, with no slot.</span>` : ui.badge("running", "Running"),
     canAct(v)
       ? ui.actForm({
           action: "cancel-active",
@@ -454,7 +456,9 @@ const seedText = (value) =>
 export const hostBudget = card("Slots and budget", (h, v) => {
   if (!h) return goneOf(v);
   const orphans = jobsOf(h).filter((j) => j.o).length;
-  const running = jobsOf(h).length - orphans;
+  // Issue #1567: a job whose sandbox waits for an answer gave its slot back, and keeps its memory in the budget (`slotsOf`).
+  const waits = jobsOf(h).filter((j) => j.w === true).length;
+  const running = jobsOf(h).length - orphans - waits;
   const slots = num(h.concurrency);
   const projects = [
     ...new Set(
@@ -498,7 +502,7 @@ export const hostBudget = card("Slots and budget", (h, v) => {
           free: Math.max(0, slots - running - orphans),
         })
       : html`<p> Free slots are not known: ${slotsUnknownWhy} </p>`
-  } <p> ${occupied} PI_CONCURRENCY ${slots ?? "unknown"}. </p></div> ${budgetMeter(
+  } <p> ${occupied}${waits > 0 ? ` ${waits} more ${waits === 1 ? "waits" : "wait"} for an answer in a paused sandbox and ${waits === 1 ? "holds" : "hold"} none.` : null} PI_CONCURRENCY ${slots ?? "unknown"}. </p></div> ${budgetMeter(
     h,
     "budgetMemMiB",
     "usedMemMiB",
