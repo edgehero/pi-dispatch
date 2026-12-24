@@ -4548,7 +4548,7 @@ test("issue #1165: question-answer takes decision choice with a key, previews th
   assert.deepEqual(calls.at(-1), ["enqueue-answer", qid, "/choose fix"]);
   // The planner's own refusals, said before anything is queued.
   const record = { version: 2, id: qid, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "review", key: "triage", cue: "decision", options: "choice", choices: [{ key: "fix", label: "Fix it now" }, { key: "skip", label: "Leave it" }], generation: 3, askCount: 1, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], continueJobJson: "{}" };
-  const plan = (over) => real({ url: "redis://unused", id: qid, generation: 3, by: "ops", redisFn: () => ({ on() {}, disconnect() {}, async get() { return JSON.stringify(record); } }), now: () => T0, ...over });
+  const plan = (over) => real({ url: "redis://unused", id: qid, generation: 3, by: "ops", redisFn: () => ({ on() {}, disconnect() {}, async get(key) { return String(key).startsWith("run:approval:") ? null : JSON.stringify(record); }, async eval() { throw new Error("no write"); } }), now: () => T0, ...over });
   assert.equal((await plan({ decision: "choice", choice: "fix" })).plan.job.trigger.comment.body, "/choose fix");
   assert.match((await plan({ decision: "choice", choice: "later" })).refusal, /does not offer that choice/);
   assert.match((await plan({ decision: "approve" })).refusal, /takes one of its choices/);

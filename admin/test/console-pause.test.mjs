@@ -170,7 +170,7 @@ test("the preview's plan says that the sandbox still waits only where it does, f
   const QID = "c".repeat(64);
   const record = { version: 1, id: QID, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "free-text", generation: 2, askCount: 2, askedRunId: "gh-ask", askedAt: TASKS_NOW, expiresAt: TASKS_NOW + 1, runs: ["gh-ask"], text: "PRIVATE", request: null, continueJobJson: "{}" };
   const waits = async (pause) => {
-    const redisFn = () => ({ on() {}, disconnect() {}, async get(key) { if (!String(key).includes(":pause:")) return JSON.stringify(record); if (pause === "down") throw new Error("down"); return pause === null ? null : JSON.stringify({ v: 1, at: TASKS_NOW, ...pause }); } });
+    const redisFn = () => ({ on() {}, disconnect() {}, async eval() { throw new Error("no write"); }, async get(key) { if (String(key).startsWith("run:approval:")) return null; if (!String(key).includes(":pause:")) return JSON.stringify(record); if (pause === "down") throw new Error("down"); return pause === null ? null : JSON.stringify({ v: 1, at: TASKS_NOW, ...pause }); } });
     const got = await planQuestionAnswer({ url: "redis://unused", id: QID, generation: 2, by: "ops", text: "Yes", redisFn, random: () => Buffer.alloc(8, 1), now: () => TASKS_NOW });
     assert.equal(got.refusal, undefined, got.refusal);
     return got.plan.waits;
