@@ -108,22 +108,22 @@ def size_chart():
 def projectsettings_page():
     issue = lambda n, title, text: state_tile(None, title, f"{text} Comes with #{n}.")
     opens = lambda label, body, open_=False: f'<details class="wl-open"{" open" if open_ else ""}><summary class="btn btn--sm">{label}</summary>{body}</details>'
-    members = wcard("Members", wt([("Repository or folder", False), ("This week", True), ("Last run", False)], [
+    members = wcard("Members", wt([("Member", False), ("This week", True), ("Last run", False)], [
         [wps_cell("acme/api", "a repository on GitHub"), "18", '<a class="link" href="#">gh-e9a0</a> 15:30'], [wps_cell("acme/api-docs", "a repository on GitHub"), "6", '<a class="link" href="#">gh-7cdf</a> 13:49']], "wt--wrap") +
         note("A run records the project it started with, and keeps it. Members are locked while the secret bundle names api: change the bundle first."),
         id_="p-wps-members", cls="wps", sub="2", end=opens("Edit", ""))
     call = 'dispatch_limit_edit {"index":1,"memory":"4g","cpus":2}'
     size = wcard("Job size", props([("Given", "8 GiB and 4 CPUs a job, from the project row"), ("Suggested", "4 GiB and 2 CPUs")]) +
         size_chart() +
-        '<p class="wf-say"><span><b>Memory: 4 GiB would do.</b> p95 peak 2.1 GiB over 23 runs; none reached the limit.</span></p><p class="wf-say"><span><b>CPUs: 2 would do.</b> The median run used 0.9 cores.</span></p>' +
+        '<p class="wf-say"><span><b>Memory: suggest 4.0 GiB.</b> p95 peak 2.1 GiB over 23 runs; none reached the limit.</span></p><p class="wf-say"><span><b>CPUs: suggest 2 CPUs.</b> p95 0.9 cores used, over 23 runs.</span></p>' +
         note("Measured inside the jobs, so it advises. Applies to scoped-limits row 2, project:api.") + acts(btn("Preview this size", "", "eye")) +
         fold("The same change as a call", f'<div class="cmd"><code>{E(call)}</code><button class="btn btn--sm" type="button">Copy</button></div>' + note("For the admin tools. It asks for the same Confirm."), sub="dispatch_limit_edit"),
         id_="p-wps-size", cls="wps", sub="peak memory a run, last 30 days")
     alloc = wcard("Share of the budget", props([("Weight", "3 of 7"), ("Floor", "$10.00 a week"), ("Share", "$40.00 of the $120.00 weekly envelope"),
-                                               ("Plan", "by the budget split, applied Mon 06:04 UTC, until Mon 06:04 UTC"), ("Refused by the plan", "0 this week")]), id_="p-wps-alloc", cls="wps", end='<a class="link" href="#">Budget split</a>')
+                                               ("Refused by the split", "0 in this week, among retained runs"), ("Split", "by the budget split, applied Mon 06:04 UTC, until Mon 06:04 UTC")]), id_="p-wps-alloc", cls="wps", end='<a class="link" href="#">Budget split</a>')
     limits = wcard("Limits", props([("Jobs a day", "no cap"), ("At once", "3"), ("Dollars a day", "$6.00"), ("Size", "8 GiB and 4 CPUs")]) + note("From scoped-limits row 2, project:api.") + acts(opens("Change", ""), opens("Add a limit", "")), id_="p-wps-limits", cls="wps", end='<a class="link" href="#">Every limit</a>')
     bundle = wcard("Secrets", props([("Bundle", "<span>" + code("api-test") + " through " + code("onepassword") + "</span>"), ("Newest run got", "<span>" + code("API_TEST_KEY") + ", " + code("DB_URL") + "</span>"),
-                                     ("Opted out", "Triage new api issues"), ("Fork reviews", "no")]) + acts(opens("Change or unbind", "")), id_="p-wps-bundle", cls="wps", sub="names only", end='<a class="link" href="#">Secrets</a>')
+                                     ("Opted out", "Triage new api issues"), ("Fork reviews", "no")]) + acts(opens("Change or unbind", "")), id_="p-wps-bundle", cls="wps", sub="names only", end='<a class="link" href="#">Every secret</a>')
     targets = [
         [wps_cell("CI red on the default branch", "acme/api · main-green"), "at most 4 hours", wps_cell("6 hours", 'off since 09:30 · filed as <a class="link" href="#">api#171</a>')],
         [wps_cell("Open with the label security", "acme/api · no-security"), "at most 0", wps_cell("0", "met, measured 15:30")],
@@ -248,7 +248,8 @@ def projectsettings_page():
     defaults = wcard("Defaults this project opts out of", f'<ul class="setl">{rows_}</ul>' +
                      note("On for every project unless it opts out here. Turning it off applies at once; turning it back on needs Confirm. Kept in projects.json, so losing Valkey never turns it back on.") +
                      '<div class="stts wps-later">' + issue(1311, "The model relay", "A job holds a token of its own, never the key.") + issue(1314, "Draft a fix", "A run drafts a sentence for an automation&#39;s instructions, and a person adds it.") +
-                     issue(1329, "Numbers for an own view", "A view the Assistant drew gets the project&#39;s numbers in its sealed frame.") + issue(1315, "Merging back to shadow", "The Assistant may switch it back; a person turns it on.") + "</div>",
+                     issue(1329, "Numbers for an own view", "A view the Assistant drew gets the project&#39;s numbers in its sealed frame.") + issue(1315, "Merging back to shadow", "The Assistant may switch it back; a person turns it on.") + "</div>" +
+                     note('<a class="link" href="#">Its goal, and how its roadmap is kept, are on its Roadmap.</a>'),
                      id_="p-wps-defaults")
     kept = "".join(f'<li><span>{q}<small>answered {t} on <a class="link" href="#">{on}</a></small></span><b>{a}</b>{btn("Let pi ask again", "ghost")}</li>' for q, a, t, on in [
         ("What does the export limit count?", "Per API key (per-key)", "14:39", "api#131"), ("What happens at the limit?", "Refuse and say when (refuse)", "14:39", "api#131"),
@@ -256,10 +257,10 @@ def projectsettings_page():
     settled = wcard("Settled for the whole project", say("Later runs and reviews of every task here work by these answers. pi can&#39;t ask one of them again, unless it says what changed since.") +
                     f'<ul class="wq-check">{kept}</ul>', id_="p-wps-settled", sub="3 answers")
     settled = settled.replace("</ul>", "</ul>" + note("What a new answer takes off is named before you confirm it: This replaces project api&#39;s answer, for the same question, or Project api&#39;s list is full, so its oldest goes."))
-    network = wcard("Network", props([("Allows", "<span>" + code("api.stripe.com") + ", " + code("sentry.io") + "</span>"), ("Blocks", "nothing"), ("Refused, last 7 days", "4 requests, from 2 hosts")]) +
+    network = wcard("Network", props([("Allows", "<span>" + code("api.stripe.com") + ", " + code("sentry.io") + "</span>"), ("Blocks", "nothing"), ("Refused, last 7 days", "4 requests, to 2 hosts")]) +
                     note("Beyond everyone&#39;s list, for every job of api. A block here wins over every allow.") + state_tile(None, "Change them in projects.json", "A page that changes a project&#39;s lists comes with #1416."), id_="p-wps-network", cls="wps")
-    delete = wcard("Delete api", say("<b>Refused:</b> scoped-limits row 2, the secret bundle api-test and an envelope floor name it. Remove those first.", "attention", "fix") +
-                   acts(btn("Delete", "danger", "")), id_="p-wps-delete")
+    delete = wcard("Delete api", say("Delete project api: refused while scoped limits row 2 (project:api) names it. Remove that row first.", "attention", "fix") + note("All that names it now: scoped limits row 2, the secret bundle api-test and an envelope floor.") +
+                   acts(btn("Delete api", "danger", "")), id_="p-wps-delete")
     kinds = wcard("What tasks were for", state_tile(None, "Not sorted yet", "Product, upkeep or the pipeline itself, by rules on labels and never by a model. Comes with #1572."), id_="p-wps-kinds")
 
     # What its buttons open, and its other states: for the card alone, each beside the panel it belongs to.
@@ -281,8 +282,9 @@ def projectsettings_page():
   {loads_card("p-wps-loads-incomplete", "24 runs in the last 7 days", "attention", "fix", "<b>Read from 9 of its 24 runs in the last 7 days, so runs may differ in ways this does not show.</b>", ["15 runs were not read: an older release wrote 15.", "The records of build3 were cut to fit, so they keep no whole list to compare."], [("pi", "pi 1.11.0 in pi-job:5.8.1", "the 9 recorded"), ("Extensions", "pi-lint, git-guard", ""), ("Missing", "nothing in the 9 recorded", "a run with no record cannot say")])}
   {loads_card("p-wps-loads-same", "8 runs in the last 7 days", "ok", "ready", "<b>Runs load the same on each host: build3 and mini2.</b>", [], [("pi", "pi 1.11.0 in pi-job:5.8.1", "every recorded run"), ("Extensions", "pi-lint", "")], foot="Compared by pi, image tag, packages and overlay.")}
   {loads_card("p-wps-loads-none", "2 runs in the last 7 days", "", "", "No recorded run says what it loaded.", [], [])}
+  {tile("fix", "Project unavailable", "projects.json could not be read, or does not load: this stands alone on the page, with the reason and what to do.")}
   {tile("fix", "A part that could not be read", "Each part reads for itself. One that failed says so in its own card, with the reason where one is known, and the others stay. Nothing it could not read is shown as 0, none, the same on every host or met.")}
-  {tile("fix", "A host that did not answer", "Its row was not read: Job size, Network and Health targets say so by its name. It is never called different or the same.")}
+  {tile("fix", "A host that did not answer", "Its row was not read: Job size and Network say so by its name. It is never called different or the same.")}
   {tile(None, "No health target", "None yet. Change targets is Add a target, and the form is under it.")}
   {tile(None, "A file nobody can read", "triggers.json could not be read, so its health targets are not known, and no form is drawn.")}
   {tile(None, "As a viewer", "The facts and the counts: no form, no Delete, no decision notes, no way to a host, no name of an allowed or blocked host, no skill a run used.")}

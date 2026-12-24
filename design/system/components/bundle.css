@@ -1230,6 +1230,11 @@ input.cst-n { width: 76px; }
 .wps-forms { display: grid; gap: 8px; min-width: 0; }  /* a form a target, each folded under its name */
 .wps-forms .ae-forms { grid-template-columns: minmax(0, 1fr); }  /* the target over its issue: beside each other a choice of three forges has no room */
 .wps-wide { grid-column: 1 / -1; }
+.wps .wf-sys__l { overflow-wrap: anywhere; }
+.wps-forms .wf-fold summary > span { flex: none; max-width: 45%; text-align: right; overflow-wrap: anywhere; }  /* a target's id has no space to break at */
+.wps form.act:has(> :is(.field, .ae-forms)) { display: grid; gap: 10px; justify-items: start; }  /* a form of boxes, and its button under them */
+.wps form.act > :is(.field, .ae-forms, .tk__acts) { justify-self: stretch; }
+.wps .tk__acts > .wl-open[open] { flex-basis: 100%; }  /* an open form has the card's width, its button the others' line */
 .wps-later { grid-template-columns: minmax(0, 1fr); }  /* the parts that wait for their own issue */
 .wps-chart { display: grid; gap: 6px; min-width: 0; margin: 0; }
 .wps-chart figcaption { color: var(--ink-muted); font-size: 11px; line-height: 14px; }
