@@ -61,7 +61,7 @@ def host_page():
         [mark(None), '<a class="link" href="#">billing#261</a> Usage metering for exports', code("gh-3c90"), badge("running", "Working"), "41m", btn("Cancel", "ghost", "cancel")],
         [mark("ask"), '<a class="link" href="#">api#160</a> Which date format', code("gh-2f6a"), badge("awaiting", "Waits for an answer"), "2h", ""],
         [mark("fix"), "a leftover container", code("gh-e9a0"), badge("refused", "Its stop did not take"), "9m", btn("Remove", "ghost", "cancel")],
-        [mark(None), '<a class="link" href="#">api#163</a> Retry exports on HTTP 429', code("gh-77b1"), badge("held", "In line"), "4m", btn("Cancel", "ghost", "cancel")]], "wt--slot") +
+        [mark(None), '<a class="link" href="#">api#163</a> Retry exports on HTTP 429', code("gh-77b1"), badge("held", "In line"), "4m", btn("Cancel", "ghost", "cancel")]], "wt--slot wt--at") +
         '<h3 class="wf-h3">Who takes its jobs</h3>' + wt([("Queue", False), ("Its worker", False), ("Last look", False), ("Last job", False), ("In it", False)], [
             [code("pi-jobs@build3"), badge("ok", "Responding"), "2s ago", "41m ago", "1 waits"], [code("pi-jobs"), badge("ok", "Responding"), "2s ago", "9m ago", "3 wait"]]) +
         note("Last heartbeat 12s ago; one is late past 1 minute. A heartbeat alone does not prove a queue is served: this table does."), id_="p-who-jobs", sub="1 runs, 1 waits for an answer")
@@ -137,7 +137,7 @@ def hostsettings_page():
         ask("Jobs at once", "3", '<span class="formrow"><span class="wf-box wf-box--sm">3</span>' + btn("Preview", "", "eye") + "</span>"),
         ask("Memory budget", "24 GiB, set by hand", '<span class="formrow"><span class="wf-box wf-box--sm">24g</span>' + btn("Preview", "", "eye") + "</span>"),
         ask("CPU budget", "auto: 12 cores", '<span class="formrow"><span class="wf-box wf-box--sm">auto</span>' + btn("Preview", "", "eye") + "</span>")]) +
-        note("auto, a value such as 24g or 12, or off. Jobs at once holds from the next job; the budgets hold once the worker restarts. Change what you want, then Restart once, under Services."), id_="p-whs-room")
+        note("auto, a value such as 24g or 12, or off. Jobs at once holds from the next job, the budgets once the worker restarts.") + note("Change what you want, then restart once, under Services."), id_="p-whs-room")
     venues = wcard("Venues", props([("Allowed", "podman, the default")]) +
                    '<div class="wf-cols--even wf-cols">' + one(field("Allowed venues", "podman", "With commas, the default first.")) + one(field("Asks of each venue", "egress=enforced", "A venue below it is refused before anything is spent.")) + "</div>" +
                    acts(btn("Check podman for real", "", "doctor")) + note("Check for real starts short-lived containers with no model and no key. It costs nothing."), id_="p-whs-venues")
