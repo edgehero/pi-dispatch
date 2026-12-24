@@ -57,7 +57,8 @@ function world({ env = `VALKEY_URL=redis://127.0.0.1:6400\nVALKEY_PASSWORD=${PAS
 		assert.equal(validSetupResult(got), true, JSON.stringify(got));
 		return got;
 	};
-	w.finish = (fs = nodeFs) => { left = Infinity; return finishValkeyListen({ dir, fs, uid: process.getuid(), platform, env: {}, home: dir, runValkey, readyMs: 20, pollMs: 1 }); };
+	w.mortal = mortal;
+	w.finish = (fs = nodeFs, kill = Infinity) => { left = kill; return finishValkeyListen({ dir, fs, uid: process.getuid(), platform, env: {}, home: dir, runValkey, readyMs: 20, pollMs: 1 }); };
 	w.deps = deps;
 	w.ask = ask;
 	w.change = async (value) => { const plan = await ask("plan", value); assert.equal(plan.state, "planned", plan.reason); return ask("apply", value, plan.plan.digest); };
@@ -135,6 +136,28 @@ test("cut short at any step, it is finished or put back from there: Valkey runs,
 		}
 		assert.ok(kills >= 7, `${kills} steps`);
 	}
+});
+
+test("a finish that is itself cut short, at any step: the next one goes on, and nobody has a file to remove", async () => {
+	let kills = 0;
+	const unnamed = [];
+	for (let n = 0; ; n += 1) {
+		const w = world();
+		const plan = await w.ask("plan", LAN);
+		w.killAt(8);
+		await runSetupHostQuietly(w, plan.plan.digest);
+		const first = await w.finish(w.mortal, n).catch(() => null);
+		if (["applied", "back"].includes(first?.state) && !existsSync(join(w.dir, ".pi-dispatch-setup.lock"))) break;
+		kills += 1;
+		const got = await w.finish();
+		// Between its lock and the journal that names it, two writes: `locked` once that process is gone (below), here it still runs.
+		if (got?.state === "busy") { unnamed.push(n); continue; }
+		// Null where only the lock's own removal was cut: the change was over.
+		assert.ok(got === null || ["applied", "back"].includes(got.state), `${n}: ${got?.state}`);
+		assert.deepEqual([existsSync(join(w.dir, VALKEY_LISTEN_JOURNAL)), w.valkey?.running], [false, true], String(n));
+	}
+	assert.ok(unnamed.length <= 2, unnamed.join(", "));
+	assert.ok(kills >= 6, `${kills} steps`);
 });
 
 test("what a finish leaves alone: a change that still runs, a Valkey a person started, and a file that is no journal", async () => {
