@@ -112,7 +112,9 @@ calling the forge, while updates to existing mappings still work.
 If the forge gave no clear answer to a create, the issue may exist or not. Each later finding first searches the forge for the
 marker every such issue carries, and takes the issue over when it is there. Only when that search was answered in full, found
 nothing, and an hour has passed since the attempt, is the issue created again. A search that failed or had more pages than it
-reads does not count as nothing found. So a refused create gives you a late issue, never two.
+reads does not count as nothing found. So a refused create gives you a late issue, and two only in rare cases. In a very busy repository
+it may give you none: the search reads 1,000 issues (500 on Forgejo), and where more than that changed since a day before the first
+attempt, it never reaches the end.
 
 ## Health targets
 
@@ -172,8 +174,9 @@ issue opens again. `"mode": "investigate"` works too, and starts a paid job as a
 
 A target is met, off or **unknown**. Unknown is never counted as met, and it keeps the issue open: `closeAfter` closes an issue
 only after the target was measured as met for that long, with no unknown and no missed measurement between. A forge that
-is down for a week closes nothing. Time in which the branch's checks were still running does not count: the count waits for the
-next green answer and goes on from there.
+is down for a week closes nothing. One measurement that finds the branch's checks still running, between two that met the target,
+changes nothing: that time counts. When two or more in a row find them running, the time around them does not count, and the count
+goes on from the next green answer.
 
 | Reason | What it means |
 |---|---|
@@ -181,7 +184,8 @@ next green answer and goes on from there.
 | `probe-timeout` | The script did not end within 30 seconds |
 | `probe-invalid` | The script failed, or did not print exactly one number |
 | `probe-unknown` | No worker that looked has a script of that name, or the file is not there |
-| `no-label` | The repository has no such label, so finding nothing under it says nothing. Check the spelling, or whether it was renamed |
+| `no-label` | The repository has no such label, so finding nothing under it says nothing. Check the spelling, or whether it was renamed. On Forgejo, an organization's label that no issue or pull request here ever had reads as this too, unless the token may read the organization: put it on one issue, open or closed |
+| `label-unread` | Nothing is open with that label, and the repository has too many labels, or too many issues, to find out whether the label exists |
 | `checks-pending` | The branch's checks are still running. An earlier green answer stands for up to 3 hours first |
 | `no-checks` | The branch's newest commit has no checks |
 | `count-cut` | There are more open items than one look reads (1000, on Forgejo 500), so the count can show a target is off but not that it is met |
@@ -218,7 +222,7 @@ printf '{"value": %s}\n' "$pct"
 - **When it cannot tell, let it fail.** A script that prints 0 when its own source is down says the target is met, and its issue
   closes.
 - Set it on every machine that should be able to measure it, then restart that worker. A machine without the script, or whose
-  file is missing, leaves that target to one that has it. Two machines can each have a different script for the same source.
+  file is missing, leaves that target to one that has it, for as long as that machine's worker runs, however busy it is. Two machines can each have a different script for the same source.
 
 `pi-dispatch doctor` lists each health source with its targets, its project, its rule and its probes, and whether each
 script is there.

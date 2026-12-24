@@ -13893,9 +13893,9 @@ instead of drifting.
 - **The repair record**: a label trigger may opt in with `run.healthRepair`. Once a minute the worker then writes down, where it changed,
   whether a roadmap's drive would start that trigger's job on each open issue of a target that is off, and why not where it would
   not, and compares a person's own start with it by drive's rule and drive's bar. It starts nothing, whatever the bar says.
-- **What counts as met**: only the time between two neighbouring measurements that both met the target. A look that finds the branch's
-  checks still running is neither, so the time around it does not count; it stops the count until the next green look and does not
-  undo it. An unknown, an off and a missing look do.
+- **What counts as met**: the time between two neighbouring measurements that both met the target. ONE look between them that finds the
+  branch's checks still running does not part them, and that time counts. Two or more of those in a row do: the time around them does
+  not count, and what was counted before stays. An unknown, an off and a missing look start the count again.
 - **Acceptance**: Given a target off at every look, then one issue is open and its updates keep the rule's cooldown. Given the forge
   or a probe that does not answer, for days, then the issue stays open and its quiet time starts again. Given an unknown, or a gap
   longer than one and a half intervals, between two met measurements, then nothing closes until `closeAfter` has passed since.
@@ -13903,7 +13903,9 @@ instead of drifting.
   file, then its state goes and its open issue stays open for a person. Given an issue a signed source opened, whose source is now a
   health source, then it closes by the same measurements as one opened here. Given a create the forge refused, then a later finding
   creates the issue, and given one that succeeded without an answer, then it is found and not repeated. Given two green looks three
-  hours apart with running checks between, then those hours do not count. Given a label the repository does not have, then the target
+  hours apart with running checks at every look between, then those hours do not count. Given a branch that is green and running in
+  turn, look after look, then all its time counts and its issue closes. Given a worker that is busy for longer than the others wait,
+  then its probes are still left to it. Given a label the repository does not have, then the target
   is unknown and not 0. Given a count longer than the pages read, then it may prove
   a `max` broken and never one met. Given five workers, then one measures a target each interval, and given two that each have one of
   a source's probes, then both targets are measured. Given a repository the project does
@@ -16054,4 +16056,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1589, the long check in two jobs) | **`REQ-UPSTREAM-CONTRACT-TESTS` AMENDED**, the bullet "When the long checks run": the required check is the suite's job and the browsers' side by side and a third over them, and the suite runs once, its own totals compared with what arrived. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one phrase: the job the width check is a step of. Nothing is checked less: every test, page, width and control stays. |
 | 2026-12-24 (#1585, #1535, #1543, three small fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line: Home and Needs you are Not live where a job waits on a subscription whose state was not read. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** ("One report at a time"): a confirm that cannot read the To do again looks in the line for the ask its preview showed. **`REQ-STARTERS` AMENDED**, NEW bullet "Undo and what waits in line", and its acceptance. An automation's Delete asks the fleet's reader for the line, as this bullet always said: it never had, so each Delete that had a line to read was refused. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE`. |
 | 2026-12-24 (#1316, health targets) | **`REQ-HEALTH-TARGETS` NEW**: what a target measures, that a target off is a watch finding, that an unknown one keeps its issue open, and the repair record that starts nothing. **`REQ-WATCH-TRIGGER` UNCHANGED, checked**: a sent finding is signed as it was, and a measured one meets the same admission. **`REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked**, its rule for the triggers file's forms: `health-set` is one more of them, a person's, previewed, confirmed and audited. **`REQ-ROADMAPS` UNCHANGED, checked**: drive's checks, `compareStart` and `shadowBar` are read, and none of its state is written. |
-| 2026-12-24 (#1316, health targets, after review) | **`REQ-HEALTH-TARGETS` AMENDED**: NEW bullet "What counts as met" (time in which checks run does not count and does not undo the count); acceptance for an issue a signed source opened, a refused and an unanswered create, a label that is not there, and probes on different machines; the repair record is judged once a minute. **`REQ-WATCH-TRIGGER` UNCHANGED, checked** |
+| 2026-12-24 (#1316, health targets, after review) | **`REQ-HEALTH-TARGETS` AMENDED**: NEW bullet "What counts as met" (one look at running checks between two that met the target counts, two or more in a row do not, and neither undoes the count); acceptance for an issue a signed source opened, a refused and an unanswered create, a label that is not there, probes on different machines and a busy one; the repair record is judged once a minute. **`REQ-WATCH-TRIGGER` UNCHANGED, checked** |
