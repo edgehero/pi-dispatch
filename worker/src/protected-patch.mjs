@@ -37,7 +37,8 @@ export class PatchRefusal extends Error {
 export function bytesGit(cwd, args, { env, timeout = PROTECTED_GIT_MS, input = null } = {}) {
 	return new Promise((resolve, reject) => {
 		const child = execFile("git", args, { cwd, encoding: "buffer", maxBuffer: 64 * 1024 * 1024, env, timeout }, (error, stdout, stderr) => {
-			if (error) reject(Object.assign(error, { stderr: String(stderr ?? "") }));
+			// `git push --porcelain` says why a ref was refused on stdout, and only that it failed on stderr.
+			if (error) reject(Object.assign(error, { stderr: String(stderr ?? ""), stdout: String(stdout ?? "") }));
 			else resolve(stdout);
 		});
 		// A git that ended before it read is its own error above, never this pipe's.

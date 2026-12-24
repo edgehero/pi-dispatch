@@ -96,8 +96,14 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 		return { ...change, digest: changeDigest(change) };
 	};
 
-	/** Judge `patch` at a head with the jobs' own read token. */
-	const judge = (f, { kind, repo, target, pr, patch, token }) => scratch({ remoteUrl: f.remoteUrl(repo), token }, async (git) => kept({ kind, repo, target, pr, patch, files: (await judgePatch(git, { head: pr.head, patch })).files }));
+	/**
+	 * Judge `patch` on the branch as it stands, with the jobs' own read token. The branch says itself what its tip is: GitHub's pull request still names the
+	 * commit before for a moment after a push, and a job proposes right after its own.
+	 */
+	const judge = (f, { kind, repo, target, pr: seen, patch, token }) => scratch({ remoteUrl: f.remoteUrl(repo), token }, async (git) => {
+		const pr = { ...seen, head: (await branchTip(git, seen.branch)) ?? seen.head };
+		return kept({ kind, repo, target, pr, patch, files: (await judgePatch(git, { head: pr.head, patch })).files });
+	});
 
 	const NO_PULL = Object.freeze({
 		none: "there is no open pull request of this task to put it on. Push your other work and open the pull request first.",

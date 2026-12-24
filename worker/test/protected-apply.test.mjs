@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { APPLY_AUTHOR, applyMessage, branchTip, holdsCommit, makeCommit, nameInMessage, pushCommit, pushRefusal, takeBackMessage, takeBackTree } from "../src/protected-apply.mjs";
 import { bytesGit, judgePatch, withScratchRepo } from "../src/protected-patch.mjs";
@@ -71,6 +73,17 @@ test("a push that failed before it was written is tried again, and one nobody ma
 	assert.equal((await apply(site, patch, { recorded: async () => false })).applied, undefined, "a record that was not kept stops the push");
 	assert.equal(site.tip(), site.head);
 	for (const [said, word] of [["! [rejected] (stale info)", "moved"], ["remote: error: GH013: Repository rule violations found", "identity"], ["remote: Permission to o/web.git denied to app[bot].", "identity"], ["fatal: early EOF", null]]) assert.equal(pushRefusal(said), word, said);
+}));
+
+test("why a forge refused the push is read where git itself writes it, which for a refused branch is stdout", withSite(async (site) => {
+	mkdirSync(join(site.bare, "hooks"), { recursive: true });
+	writeFileSync(join(site.bare, "hooks", "pre-receive"), "#!/bin/sh\nexit 1\n");
+	chmodSync(join(site.bare, "hooks", "pre-receive"), 0o755);
+	let said;
+	const seen = async (cwd, args, options) => bytesGit(cwd, args, options).catch((error) => { if (args.includes("push")) said = error; throw error; });
+	assert.equal((await apply(site, site.patchOf({ [TEST_YML]: NEXT }), { git: seen })).refused, "identity");
+	assert.match(said.stdout, /remote rejected/);
+	assert.equal(site.tip(), site.head);
 }));
 
 test("only a job's own branch is written to, and a wrong token writes nothing", withSite(async (site) => {
