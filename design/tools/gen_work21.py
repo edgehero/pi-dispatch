@@ -54,13 +54,13 @@ def host_page():
     now = wcard("Now", say("<b>Its network proxy has been down since 14:02.</b> Jobs that need the network are refused before they spend, and not retried: billing#260 was refused.", "attention", "fix") +
                 acts(btn("Start the proxy", "primary", "play"), '<a class="link" href="#p-who-doctor">What the doctor saw</a>') +
                 '<ul class="wf-next">' + check("fix", "Runs with older settings", "Its .env changed since its worker started: PI_MEMORY_BUDGET.") +
-                check(None, "1 slot held by a cancelled job", "Its stop did not take, so the slot stays taken until it is freed.") + "</ul>" +
+                check(None, "1 slot held by a job that ended", "Its container was not seen to stop, so the slot stays taken until it is freed.") + "</ul>" +
                 acts(btn("Restart", "", "rerun"), btn("Free the slot", "ghost", "cancel")) +
                 fold("Or on build3 itself", note(f'{code("npx pi-dispatch egress-proxy")} A restart cuts the tunnels of running jobs.')), id_="p-who-now")
     jobs = wcard("Jobs on build3", wt([("", False), ("Task", False), ("Attempt", False), ("State", False), ("For", True), ("", False)], [
         [mark(None), '<a class="link" href="#">billing#261</a> Usage metering for exports', code("gh-3c90"), badge("running", "Working"), "41m", btn("Cancel", "ghost", "cancel")],
         [mark("ask"), '<a class="link" href="#">api#160</a> Which date format', code("gh-2f6a"), badge("awaiting", "Waits for an answer"), "2h", ""],
-        [mark("fix"), "a leftover container", code("gh-e9a0"), badge("refused", "Its stop did not take"), "9m", btn("Remove", "ghost", "cancel")],
+        [mark("fix"), "a leftover container", code("gh-e9a0"), badge("refused", "Not seen to stop"), "9m", btn("Remove", "ghost", "cancel")],
         [mark(None), '<a class="link" href="#">api#163</a> Retry exports on HTTP 429', code("gh-77b1"), badge("held", "In line"), "4m", btn("Cancel", "ghost", "cancel")]], "wt--slot wt--at") +
         '<h3 class="wf-h3">Who takes its jobs</h3>' + wt([("Queue", False), ("Its worker", False), ("Last look", False), ("Last job", False), ("In it", False)], [
             [code("pi-jobs@build3"), badge("ok", "Responding"), "2s ago", "41m ago", "1 waits"], [code("pi-jobs"), badge("ok", "Responding"), "2s ago", "9m ago", "3 wait"]]) +
@@ -92,7 +92,8 @@ def host_page():
                    fold("OpenShell here", note("Not allowed on build3, so it runs no gateway. Where it is, this names its engine, its modes and whether the gateway is on the machine itself.")), id_="p-who-venues", end='<a class="link" href="#">Compare all venues</a>')
     kept = wcard("Kept sandboxes", wt([("Run", False), ("Task", False), ("Kept until", False), ("", False)], [
         [code("gh-1d02"), '<a class="link" href="#">billing#258</a>', "tomorrow 09:12", btn("Open", "", "terminal") + btn("Pin", "ghost", "flag")],
-        [code("gh-0b7e"), '<a class="link" href="#">api#151</a>', "pinned, 6 days left", btn("Open", "", "terminal")]]), id_="p-who-kept", sub="2, for 24 hours each", end='<a class="link" href="#">Every sandbox</a>')
+        [code("gh-0b7e"), '<a class="link" href="#">api#151</a>', "pinned, 6 days left", btn("Open", "", "terminal")]]) +
+                 note(f"Each keeps the run&#39;s clone, {code('prompt.md')} and {code('event.json')}, the text of the issue with them."), id_="p-who-kept", sub="2, for 24 hours each", end='<a class="link" href="#">Every sandbox</a>')
     labels = wcard("Labels and versions", props([("Labels", '<span class="lbl">arch:amd64</span> <span class="lbl">big-disk</span>'), ("pi-dispatch", "5.6.1 " + btn("Upgrade to 5.9.0", "", "rerun")),
                                                  ("pi", "1.8.0 in its jobs"), ("Job image", code("pi-job:5.6.1") + "<small>sha256:4b1e09c2, the same as mini1&#39;s</small>")]) +
                    fold("What it published", props([("Started", "Tue 09:14, process 4121"), ("Jobs at once", "3"), ("Time zone", "Europe/Amsterdam"), ("Clock", "in step with this console&#39;s"),
@@ -199,9 +200,9 @@ README21 = {
                    "- **Jobs on it**: what runs, waits for an answer or waits in line, each with Cancel where it may be cancelled, and a leftover container with Remove. Under them each queue's consumer with its last look and last job: a fresh heartbeat never covers for a consumer that stopped.\n"
                    "- **Room**: slots, and memory and CPU as promised to jobs, kept by a sandbox that waits, held by a leftover, and free. What the sandboxes that wait keep, and what closes them. How the budget is set is folded.\n"
                    "- **Last 7 days**: slots in use, the most at once and the wait for one, by six hours; time with no history is drawn as such, never as idle.\n"
-                   "- **Disk** (#1422): the split of WorkDisk, Free space now, and a hold with its reason and what ends it.\n"
+                   "- **Disk** (#1422): the split of WorkDisk, Free space now, and a hold with its reason and what ends it: where Docker has no image left that is a pull of the job image, or the way to Settings where the machine publishes no release.\n"
                    "- **Where jobs run here**: each venue, whether it is allowed, what the machine asks of it and when it was checked for real.\n"
-                   "- **Kept sandboxes**, with Open and Pin.\n"
+                   "- **Kept sandboxes**, with what each keeps, Open and Pin.\n"
                    "- **Labels and versions** (#1321), Upgrade where this console runs a newer release, and the machine's whole row folded.\n"
                    "- **Doctor**: what fails and warns, each with its fix and command, and the 33 parts it looked at.\n"
                    "- **Run doctor** and **Pause its own queue** stand in the head, each with its preview. The **Settings** tab is WorkHostSettings.",
