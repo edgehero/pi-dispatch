@@ -3588,6 +3588,12 @@ that run while it waits, or withdraw the question: the Question card of an answe
 (Needs you lists only open questions). Either ends the question: the new run never starts, nothing is queued for it
 again, and nobody is asked again. A question whose new run already started cannot be withdrawn.
 
+### An answer whose question changed
+
+An answer is judged again at Confirm. If the question was withdrawn, answered, replaced or asked again since the preview,
+nothing is queued, and the console says what a new preview would say. Two people who confirm an answer to one question at
+the same moment start one run: the first answer goes, and the other person is told which job has it.
+
 ### Answering a parked run
 
 On [its task's page](#a-tasks-page), on the task open beside the board and on the run's own page, an operator can answer a
@@ -3646,12 +3652,18 @@ there. To stop a run that started, use its Cancel ([Actions](#actions)).
 ### Forking a retained completed issue run
 
 A run's page has a **Fork** card where the operator can read an eligible retained source and the console would take a
-fork of the run now. Select a listed before/at entry position and optionally a provider, model, thinking level and
+fork of the run now, which is never while the run is still at work or in line. Select a listed before/at entry position and optionally a provider, model, thinking level and
 message, then **Preview the fork** and confirm it. The fork starts on its source host with a separate branch, pull
 request, session and budget accounting. The original attempt stays intact. Where a fork is not offered, the card
 **When these are not offered** says why in a sentence: no saved session, one that expired (saved sources are kept 7
 days), files that are gone, a venue or a target that cannot be forked, an automation that changed, or a run that ended
-before its container started, which left nothing to go on from. The preview refuses the same runs for the same reasons.
+before its container started. The preview refuses the same runs for the same reasons. Its preview shows the message as you
+typed it, and says when a run like it is queued or running.
+
+**The same fork is started once.** Two forks with the same run, point, message, provider, model and thinking level within
+10 minutes are one: the second Confirm is refused, names the job that is there and queues nothing. A fork that differs in
+any of them goes through. The queue keeps a digest of what was asked, never the message. If the automation no longer
+lists the run's own model, the form asks you to pick one it does list.
 
 Before the first user message explicitly starts from the original base. Other positions need a retained quiet
 transcript/workspace pair; not every transcript entry has one. The source archive is immutable and bounded, and
@@ -3675,7 +3687,7 @@ explains a failed archive or skipped workspace point. The terminal's [`--fork-as
 ### Re-running a run
 
 **Run again** on a run's page queues the same work again. Its card says what it starts, with which model, what it holds
-in each dollar window until it settles, and what Undo does. It does not say what today's limits have left: the worker
+in each dollar window until it settles, in the words its preview uses, and what Undo does. It does not say what today's limits have left: the worker
 judges that when it takes the job.
 
 - **A local run** (from `/dispatch run` or `pi-dispatch run`) runs its folder, flow and task again on this host,
@@ -3718,6 +3730,12 @@ conclude the data is gone, and judges from the record alone. A run whose record 
 which read failed: nothing is queued, try again. The preview and the confirm each check all of it again. The same issue and flow run or queued within the last 10 minutes take a forge re-run as a
 duplicate, and a local or scheduled re-run within the same minute likewise; the console says so and nothing is
 queued.
+
+**A run that still goes on starts nothing new.** While a run is at work or in line again under its own id, or goes on as a
+recovery that is, Run again and Fork give way to one sentence that names the job, and the preview and the Confirm refuse
+with the same sentence. A project's council is refused the same way. Where the queue could not be read, the run's own
+progress still counts: a later try that began and has not said that it ended holds both back. Where that says nothing
+either, nothing is refused, and the page and the preview say that it could not be read.
 
 After a re-run is queued, the banner's **Undo** offers to cancel the new run before it starts
 ([Cancelling a queued job](#cancelling-a-queued-job)).

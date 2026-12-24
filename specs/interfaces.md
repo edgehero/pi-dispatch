@@ -21113,7 +21113,11 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   audit-before-write, CSRF and write-role guards apply. Confirmation and pickup revalidate current policy and source.
   AMENDED 2026-12-24 (#1360): the list read also asks for the first offered point's saved files, so it answers
   `fork-source-base-missing` where they are gone, as the preview does; and a run that ended before its container started
-  is refused as `fork-never-started`, by the preview and on the run's page.
+  is refused as `fork-never-started`, by the preview and on the run's page. The queue's window id of a fork ends in
+  `:fork:<32 hex>` of `forkAskOf` (`@edgehero/pi-dispatch/fork-job`: the SHA-256 of the JSON list of `fromJob`, `fromEntry`,
+  `position`, `message` or "", `provider`, `model` and `thinkingLevel` or ""), no longer `fork.id`; `fork.id` still names the
+  branch and the session. Job data is unchanged. A second one inside the window is answered 409 with the job that holds it. The
+  preview draws the message to the operator who typed it, and a run like it that is queued or running.
 - **Run record**: Optional `fork` contains only `id`, `fromJob`, `fromEntry`, `position` and effective `model` (or
   null), rebuilt through the closed lineage validator. `fromEntry` in a run record is restricted to pi's generated
   eight-character lowercase-hex ids; an arbitrary custom entry id causes the optional lineage record to be omitted.
@@ -23930,3 +23934,4 @@ is said before a run draws it.
 | 2026-12-24 (#1360, a run's raw log, after its recheck) | **`INT-CONSOLE-RUN-LOG` AMENDED**: the end of a private key without its beginning goes in every read, only the lines right before its END, and the password in a forge host's URL is looked for on its own. What is answered, to whom and how fast is UNCHANGED, checked. |
 | 2026-12-24 (#1360, pins are on Home) | **`INT-ARTIFACT-PINS-KEY` CORRECTED**, words only: the page that draws the pins is Home since #1356, and a pin's preview, its answers and the tools' descriptions now say so. The key, its fields and the hold are UNCHANGED, checked. |
 | 2026-12-24 (#1360, what a person can do to a run) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**, its Console bullet: `fork-never-started`, and the list of points refuses a source whose saved files are gone. **UNCHANGED, checked**: the queue input, the source artifacts and the run record; `INT-STEER-INBOX-CONTRACT`. No version of the job data or a run record moves. |
+| 2026-12-24 (#1360, what a person can do to a run, after its review) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**, its Console bullet: the queue's window id of a fork holds `forkAskOf`'s digest and not `fork.id`, a second one is a 409 that names the job, and the preview draws the message. Job data, the triggers file, the projects file and the question record keep their versions. |

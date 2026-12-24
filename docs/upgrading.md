@@ -479,7 +479,17 @@ A run's page has **Message pi**, **Inbox**, **Its question**, **Run again** and 
 [steering a running job](console.md#steering-a-running-job), [re-running a run](console.md#re-running-a-run)). Every action, its
 preview and its Confirm are as they were. Two things differ. A run is offered Run again or Fork only where the preview would take
 it now, so a button that used to lead to a refusal is replaced by its reason. And **a run that ended before its container started
-can no longer be forked**: it left nothing to go on from. It needs the console alone, and nothing new is stored.
+can no longer be forked**. Three more things differ from the release before:
+
+- **Two identical forks start one job.** Within 10 minutes, a second fork with the same run, point, message, provider,
+  model and thinking level is refused with the job that is there. Before, each press started its own.
+- **A run that is still at work or in line cannot be run again or forked**, nor can one that goes on as a recovery. Before,
+  the preview took it and a second run started beside the first.
+- **An answer is judged again at Confirm.** One whose question was withdrawn, answered or replaced since the preview
+  queues nothing.
+
+It needs the console alone, and nothing new is stored. A console of an earlier release beside this one keeps its own
+rules: a fork it starts is not held against a fork from this one.
 
 ### The page of a run that still goes on
 
