@@ -100,7 +100,7 @@ export async function startAnswererBrowserFixture(dir, { url = process.env.VALKE
   const logs = [];
   server = createConsoleServer({ config, now, sessions, cookies, tickets: makeConfirmTickets({ now }), limiter: makeLoginLimiter({ now }), audit, readTokens: () => ({ file: tokens }), findToken, hub, pageDeps, actionDeps: { answerer, rm: RM, paths, fleet, env: {} }, log: line => logs.push(line) });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-  return { origin: `http://127.0.0.1:${server.address().port}`, paths, service, store, queue, redis, sourceRunId, model, tokens, logs, state, agentWrites: pageDeps.agentWrites,
+  return { server, origin: `http://127.0.0.1:${server.address().port}`, paths, service, store, queue, redis, sourceRunId, model, tokens, logs, state, agentWrites: pageDeps.agentWrites,
     document: () => JSON.parse(readFileSync(paths.triggersPath, "utf8")), saveDocument: saveDoc,
     async refresh(ms = 6000) { clock += ms; await hub.tick(); },
     async pauseTicks() { ticks = false; await hub.tick(); },

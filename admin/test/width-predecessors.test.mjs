@@ -4,8 +4,7 @@ import { columnsOf } from "../src/panel.mjs";
 import { loadVisibleWidth } from "./helpers/renderer.mjs";
 
 // The predecessor sweep of issue #417, alone in its file: it asks the renderer about every character
-// there is in four shapes, the longest single test in this workspace, and the test-count check caps each
-// file.
+// there is in four shapes, the longest single test in this workspace, and files run beside each other.
 
 test("whatever stands in front of a leader cluster, the table never measures it narrower (#417)", async () => {
   const visibleWidth = await loadVisibleWidth();

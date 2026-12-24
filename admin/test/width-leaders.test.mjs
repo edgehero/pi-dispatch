@@ -5,8 +5,7 @@ import { frame, makeStyler, PLAIN_THEME, visibleLen } from "../src/style.mjs";
 import { renderRuns } from "../src/render.mjs";
 import { loadRenderer, loadVisibleWidth } from "./helpers/renderer.mjs";
 
-// Issue #417's arms, split out of `width.test.mjs` so that no one file runs past the per-file cap the
-// test-count check allows; the renderer oracle is shared in `helpers/renderer.mjs`.
+// Issue #417's arms, split out of `width.test.mjs` so that they run beside its other tests; the renderer oracle is shared in `helpers/renderer.mjs`.
 
 // ISSUE #417: A CLUSTER THAT BEGINS WITH SOMETHING THAT DRAWS NOTHING.
 //

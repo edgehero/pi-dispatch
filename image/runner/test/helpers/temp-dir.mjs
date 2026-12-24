@@ -3,7 +3,7 @@
  *
  * WHY A HELPER RATHER THAN A HABIT. Before this, 30 test files made about 200 `mkdtempSync` calls and
  * most never removed them: one local `npm test` left about a thousand new entries in `$TMPDIR`, and
- * `contract-tests` runs the suite three times per job, so a CI run left several thousand. On a runner
+ * `contract-tests` ran the suite three times per job, so a CI run left several thousand. On a runner
  * the temp dir dies with the job; on a maintainer's machine it stays until something cleans it, and
  * several gated rounds in one day filled about 7 GB.
  *
@@ -13,7 +13,7 @@
  *
  * The `after()` hook is registered once at import, before any test is declared, which is exactly when
  * `node:test` wants a root hook. It runs in both runners -- the child-process one `node --test` uses
- * and the in-process one `.github/scripts/test-count-check.mjs` compares against -- so nothing here
+ * and an in-process one (`isolation: "none"`) -- so nothing here
  * depends on which is driving.
  *
  * `rmSync` is `force` as well as `recursive`: a test that already removed its own directory is not a

@@ -17706,8 +17706,8 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   - **The planner refuses a second report, and the worker still does.** The worker takes the first and answers any other with a comment on the
     item, which everybody reads. So the console looks before it plans and again at the confirm for both `todo-report` (`enqueueQuestionAnswer`)
     and `todo-hold` (`changeTodo`), reading the question record again first (`openTodo`, AMENDED 2026-12-19, #1490) so a same-ask generation bump
-    between preview and confirm still matches a report of that ask in line (falling back to the preview's question on a transient store read error
-    in `enqueueQuestionAnswer`). It is a look and no lock: RESIDUAL, two confirms in the same moment
+    between preview and confirm still matches a report of that ask in line (falling back to the preview's question on a transient store read error,
+    AMENDED 2026-12-24, #1535: in both, the hold's plan keeping `same` too, or a report of the earlier ask would pass). It is a look and no lock: RESIDUAL, two confirms in the same moment
     both add, and the worker's rule settles them as before. A queue that does not answer stops nobody, and the preview says so.
   - **A press on its way is the page's to keep.** A tick takes two requests, and a page that is left could not send the second. REJECTED: one request that
     previews and confirms, which would be a write without a ticket; and a list of unsent presses kept in the browser, which would be made later, on a To
@@ -20412,8 +20412,9 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     measure gone blind to one of those thirteen (the live words never set or one skipped, a clip never read, only the
     first item read, the theme button never hidden, a phone's height never compared, the count never varied, the
     page's width read once, the hard click made easy) passes every page in silence, and fails against the controls; the
-    other rules are held by the worker test alone. It is a step of the required `contract-tests` job (`pinned
-    assumptions still hold (offline, no API key)`), run against Chrome for Testing at the exact version
+    other rules are held by the worker test alone. It is a step of `console-browsers`, one of the two jobs under the required check
+    (`pinned assumptions still hold (offline, no API key)`; AMENDED 2026-12-24, #1589: beside the suite and no longer after it, which
+    took the two together to 116 of 120 minutes), run against Chrome for Testing at the exact version
     `.github/chrome-for-testing.json` pins: the pin checked whole before the download (`--check-pin`, which prints the
     url derived from the pinned version, so the url is never read off the file), the download https only with its
     redirects, and the zip checked against the pinned sha256 before it is unzipped; with the time zone, the locale and
@@ -28233,3 +28234,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`DES-TASK-ENDS` NEW**: one count, a question the record implies, one answer carried out by the look, the last review's list, why git and no patch id says that a change is the same, and what was rejected. **`DES-FOLLOW-UPS` AMENDED**: rounds of a task in place of tries of a pull request, and the last round in place of Try once more. **`DES-WORK-LANES` AMENDED**, a dated bullet. **UNCHANGED, checked**: `DES-FINISH-LINE`, `DES-DELEGATED-MERGE` (once per head by the same review: a carried verdict is stored under this head's key), `DES-SETTLED-ANSWERS`, `DES-WORK-RECORD-LOOK`. |
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`DES-OPERATOR-CONSOLE` AMENDED**, in the bullet "The one shell": the sidebar's numbers are one read under the rules of the pages they open, what a refusal's page draws, why the words are "not known"; one search that opens pages that exist, and what was rejected (a results page, a list while typing, a redirect that reads titles). **UNCHANGED, checked**: `DES-WORK-LANES`, `DES-WORK-RECORD-LOOK`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing is stored). |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`DES-MCP-HOST-SIGN-IN` NEW**: the worker as the broker, a grant bound to its entry, which addresses a sign-in may use, a lost renewal kept and tried again, the token asked for twice before a start, and what was rejected. **`DES-MCP-EGRESS-PREFLIGHT` AMENDED**: what the check says of a server with `signIn`. **`DES-MCP-OPERATOR-ONLY` AMENDED**, one phrase of what was rejected: pi's own OAuth keys. **UNCHANGED, checked**: `DES-HOST-OWNED-SUBSCRIPTION-AUTH` (its store's file rules are shared, its decisions are its own), `DES-MCP-TRANSPORTS-OWNED` (no `authProvider` still: a 401 is refused, never signed in to). |
+| 2026-12-24 (#1589, #1590, #1585, #1535, #1543) | **`DES-OPERATOR-CONSOLE` AMENDED**, two phrases: the job the width check runs in, and that a To do's hold falls back to its preview's question as its report does. The browser checks share one click, which presses again only where the press landed beside the control, and one page load, tried again only where the console never got the request, owes no answer and leaves Chrome a connection to ask with (`.github/scripts/browser-input.mjs`, proven against a real Chrome before they run). **UNCHANGED, checked**: an automation's Delete, whose rules a starter's Undo now follows. |
