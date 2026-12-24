@@ -422,14 +422,15 @@ What to do: wait for the window to roll over, or raise the project's row in `sco
 The job's size is larger than the worker host's whole job budget, so it could never start there. Nothing was spent.
 The record names both sizes; the issue comment names neither.
 
-What to do: lower the project's job size, or raise the host budget. `pi-dispatch doctor` shows both. See
+What to do: lower the job size, the project's or [the trigger's own](triggers.md#its-own-job-size), or raise the host budget.
+`pi-dispatch doctor` shows them. See
 [sizing.md](sizing.md).
 
 ### job-size-exceeds-share
 
 The job's size is larger than the part of the host's job budget its project may use. Nothing was spent.
 
-What to do: lower the project's job size, or raise its host share. See [sizing.md](sizing.md).
+What to do: lower the job size, the project's or [the trigger's own](triggers.md#its-own-job-size), or raise the project's host share. See [sizing.md](sizing.md).
 
 ## Triggers and waits
 

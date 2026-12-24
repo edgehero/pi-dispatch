@@ -317,7 +317,7 @@ How to choose sizes and read what doctor says about them, with a worked example,
 
 `PI_CONCURRENCY` counts jobs, and a count cannot tell a 20g job from a 2g one. So each worker also keeps a
 **budget** of memory and CPU for its jobs, and starts a job only when its size (its project's `memory` and `cpus`,
-see [job sizes](scoped-limits.md#job-sizes-version-3)) fits beside the sizes of the jobs already running on that
+see [job sizes](scoped-limits.md#job-sizes-version-3), or [its trigger's own](triggers.md#its-own-job-size)) fits beside the sizes of the jobs already running on that
 machine, in both memory and CPU. `PI_CONCURRENCY` still caps the number of jobs, counted in the same budget, so the
 room kept for a waiting job includes a job slot; whichever is reached first applies, and `pi-dispatch doctor` says
 which. A job that does not fit yet waits and starts once room frees.

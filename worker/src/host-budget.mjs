@@ -401,7 +401,8 @@ export function publishedBudget(row) {
  * integer). Pessimistic on purpose: a guess too small lets the next job overcommit the host, a guess too large only
  * delays one until the sweep sees the container gone. CAPPED (gate round 2 of phase 2): a project row larger
  * than the budget (a size that never fits) would otherwise count a survivor as more than the whole host, which no
- * container here could hold and which the ledger's sums then carried into doctor and the registry.
+ * container here could hold and which the ledger's sums then carried into doctor and the registry. A trigger's own size (issue
+ * #1610) is not counted: a container without the labels is from a worker that knew none.
  */
 export function pessimisticSize(limits, jobDefault, budget = {}) {
 	let memMiB = jobDefault.memMiB;

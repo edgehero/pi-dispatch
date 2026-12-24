@@ -3677,7 +3677,8 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     weakened to "every member except this one" -- which does not weaken a constraint so much as **retire
     the assertion that was enforcing it**.
   - **The job's size (issue #596, phase 1).** Every container is built from a size `{ memMiB, cpuCenti }`
-    (`worker/src/job-size.mjs`), resolved ONCE at pickup from the limits snapshot every gate reads: the job's
+    (`worker/src/job-size.mjs`), resolved ONCE at pickup, field by field: since #1610 the job's trigger's own `run.memory` and
+    `run.cpus`, from the worker's live triggers file (`REQ-TRIGGER-JOB-SIZE`), else, from the limits snapshot every gate reads, the job's
     project row's `memory` and `cpus` (`INT-SCOPED-LIMITS-FILE-CONTRACT`, version 3), field by field, else the
     deployment's `PI_JOB_MEMORY` and `PI_JOB_CPUS`, else `4g` and `2`. It reaches `runContainer` as an ARGUMENT,
     never through `job.data`, so nothing a job's payload carries can size it. `containerSpec` turns it into the
@@ -6846,6 +6847,7 @@ version. Its jobs carry `cron: true` (`JOB_DATA_FIELD_VERSIONS.cron`, 16, so `JO
 number, and with it the whole file. Stamped, a worker holds and a receiver keeps the file it had. A file with 1 to 3 keeps its version.
 `run.requires` (#1321) needs 24 too: an older loader drops the key, so an older receiver would place the trigger's jobs on any
 machine and an older worker would run one it does not have the label for. A file without it keeps its version.
+`run.memory` and `run.cpus` (#1610) need 24 too: an older worker drops the keys and would run the trigger's jobs at another size.
 
 **Version 23 (ADDED 2026-12-19).** `TRIGGER_RUN_FIELD_VERSIONS.repositoryLock` requires 23.
 Readers supporting only 22 or earlier must reject the document before matching. Version 22 is reserved
@@ -7440,6 +7442,17 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   names for the job's trigger (`makeFindRequires`), `makeFindLocks`' rule: an edit reaches queued jobs in the direction that
   asks more, never less, and a file it cannot read keeps the last list it read. NOT an `AUTHORED_NARROWING_FIELDS` row, for
   `run.locks`' reason. A carried list this build cannot read refuses the job, never "no requirement".
+- **`run.memory` and `run.cpus`** (ADDED 2026-12-24, issue #1610, `REQ-TRIGGER-JOB-SIZE`): the job size of this trigger's jobs, each on
+  its own, in the forms and bounds of a `project:<id>` row (`INT-SCOPED-LIMITS-FILE-CONTRACT`; `triggerSizeOf`,
+  `worker/src/trigger-size.mjs`, is the one reader). On every trigger that makes a container job; a watch rule refuses both by name.
+  Refused as well: a value a row would refuse, and a near miss under `run` or `on` (`triggerSizeNearMiss`: `mem`, `ram`,
+  `memoryLimit`, `cpu`, `cores`, `size`, `resources` and the rest after `mcpKeySkeleton`, and a key outside plain ASCII by
+  `isPrivateEndpointsNearMiss`'s position rule). `TRIGGER_RUN_FIELD_VERSIONS` has both at 24; job data has no field for either and no
+  version of it moves. NOT CARRIED, AND NOT NORMALIZED, `run.quotaReserve`'s way: the parsed trigger holds neither, so no filter,
+  template or job builder can copy one, and each reader takes it off the raw entry. `makeFindTriggerSize` finds the job's entry as
+  `makeFindLocks` does (`rawEntryOfJob`) and answers `{ memory?, cpus? }`, `{}`, or `{ skipped }` with `triggers-unreadable`,
+  `triggers-missing` or `trigger-changed`; it never throws, and an unreadable file answers from the last good read
+  (`trigger_size_last_good` in the log).
 - **`run.locks`** (ADDED 2026-12-10, issue #1394, `REQ-NAMED-LOCKS`): 1 to 4 (`LOCKS_MAX`) distinct lock names, each
   `LOCK_NAME_RE` (`[a-z0-9-]{1,32}`), on a forge, cron, cron-on-a-repository or local event trigger, never a watch rule
   (whose run keys are a closed list). Every job of every trigger that names the same lock runs one at a time, whichever
@@ -10574,7 +10587,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   **`size` (issue #596, phase 1) is additive, nullable, an explicit literal rebuilt by the worker, and TAIL position**
   after `resources`: the size the job was given, beside what it used. `memMiB` is its memory in MiB (also its swap
   bound: none beyond it), `cpuCenti` its CPU weight in hundredths of a CPU, and `source` where the size came from:
-  `project` when the job's project row set its memory or CPUs (a row setting one takes the other from the
+  `trigger` when the job's trigger set its memory or CPUs (ADDED 2026-12-24, #1610; a reader before it nulls the block), `project` when the job's project row set its memory or CPUs (a row setting one takes the other from the
   deployment), `env` when `PI_JOB_MEMORY` or `PI_JOB_CPUS` did and the row neither, `default` for the built-in `4g`
   and `2`. Resolved ONCE at the pickup gate from the limits snapshot every gate reads, and passed to the record
   beside `project`, never read off the job's data, so a size a payload carries is never recorded. Present on every
@@ -10592,7 +10605,8 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   (`worker/src/size-records.mjs`, shared by doctor and the admin) opens only files whose mtime is within the window
   plus a day, skips and counts a file over 256 KiB, drops a record without an object `resources` and a `size` (a
   refusal before any container started), and only THEN keeps the newest 50 records per project, so refusals never
-  crowd measured runs out of the window. It writes nothing to any record. Since issue #865 it also reads `capacity`
+  crowd measured runs out of the window. AMENDED 2026-12-24 (#1610): the newest 50 per project whose size no trigger set, and the
+  newest 50 per `flow` of it, for at most 64 flows (`SIZING_FLOWS_MAX`), the ones that ran last. It writes nothing to any record. Since issue #865 it also reads `capacity`
   (`cpus` and `cpuCenti`) and `backend` of an `oom-killed` run, for one word with no call: the fewest whole CPUs that
   run's tools counted (`seenCpusOf`), against its `size`. That is the ceiling (`cpuCeilingCenti` over those two, as the
   worker computes `--cpus`) rounded down, and for a ceiling under one CPU the runtime's whole count, `cpus` itself, so
@@ -24486,3 +24500,4 @@ is said before a run draws it.
 | 2026-12-24 (#1360, what a person can do to a run) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**, its Console bullet: `fork-never-started`, and the list of points refuses a source whose saved files are gone. **UNCHANGED, checked**: the queue input, the source artifacts and the run record; `INT-STEER-INBOX-CONTRACT`. No version of the job data or a run record moves. |
 | 2026-12-24 (#1360, what a person can do to a run, after its review) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**, its Console bullet: the queue's window id of a fork holds `forkAskOf`'s digest and not `fork.id`, a second one is a 409 that names the job, and the preview draws the message. Job data, the triggers file, the projects file and the question record keep their versions. |
 | 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | The #771 extension on the Sandboxes page counts its panels as they are now, six; each still requires the operator role before a read. `INT-QUESTION-WAIT-CONTRACT` UNCHANGED, checked: its record and keys are as they were. |
+| 2026-12-24 (#1610, a trigger's own job size) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.memory` and `run.cpus`, version 24, with their near misses and the watch refusal. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: where the size is resolved from. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `size.source` gains `trigger`, and what the sizing reader keeps. **UNCHANGED, checked**: job data and its version, `INT-SCOPED-LIMITS-FILE-CONTRACT`, the sandbox manifest. |

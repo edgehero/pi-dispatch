@@ -692,7 +692,8 @@ version 21. `"off": true` on an entry
 ([switching one off](#a-name-and-switching-one-off)) needs version 21 too, so a release that would pass over the key and go on
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
-`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) or `run.requires` ([which machine runs it](#which-machine-runs-it)) version 24, as do `run.egress`,
+`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) or `run.requires` ([which machine runs it](#which-machine-runs-it)) version 24, as do `run.memory` and `run.cpus`
+([its own job size](#its-own-job-size)), `run.egress`,
 a lock written as an object ([while a question waits](locks.md#while-a-question-waits)) and the gate `protected-change`
 ([changes to protected files](merge-grant.md#changes-to-protected-files)).
 A file without a field or value
@@ -834,6 +835,9 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
 
 - `"requires": ["gpu"]` runs the trigger's jobs only on a machine that holds every label it names, one to four
   ([which machine runs it](#which-machine-runs-it)).
+
+- `"memory": "10g"` and `"cpus": 4` give the trigger's jobs a size of their own instead of their project's. One may be
+  set without the other ([its own job size](#its-own-job-size)).
 
 - `"thinkingLevel": "xhigh"` sets how hard the trigger's jobs think: one of `off`, `minimal`, `low`, `medium`, `high`,
   `xhigh` and `max`. Without it a job runs at pi's default, `medium`. Each model a job runs on takes the nearest level
@@ -1183,6 +1187,10 @@ command's own judge, against the deployment's settings, and writes nothing.
   folders, which it logs and starts anyway. The check writes nothing and tells no service anything: a running one
   reloads the file itself once you move it in. `pi-dispatch triggers` with no `check` prints its usage and exits 1, so
   a script that forgot the word moves nothing.
+- A trigger with [its own job size](#its-own-job-size) gets a `size` line, and a `warning:` line where the size can never fit the
+  budget the deployment sets as a value (`PI_HOST_MEMORY_BUDGET`, `PI_HOST_CPU_BUDGET`) or a project's `hostShare` of it.
+  Neither changes the exit code. A budget left at `auto` depends on the machine, so doctor judges that one. For this it also reads
+  the projects, the scoped limits, `PI_JOB_MEMORY` and `PI_JOB_CPUS`.
 - After the notes come the rules that [can never take effect](#rules-that-never-take-effect), one line each. They refuse
   nothing and change no exit code: the file loads, and only you know whether the rule was meant. For these it also reads the
   pause windows, the scoped limits, the projects, the model endpoints and the settings this deployment names. Where your shell
@@ -1409,6 +1417,45 @@ sent to a second machine, which could run and pay for it twice. When a machine i
 - A roadmap drive's start waits, and the next item in Now goes ahead of it. Take the item out of Now and put it back, and it is
   placed anew.
 - A review that waits on it ends without a verdict after six hours. The next run of the task asks for another.
+
+## Its own job size
+
+A project's jobs all get one [size](sizing.md): its row's `memory` and `cpus`. Where one of its flows needs much more or
+much less than the others, give that flow's trigger its own:
+
+```json
+{ "version": 24, "triggers": [
+  { "on": { "type": "label", "any": ["pi:build"] },
+    "run": { "kind": "github", "flow": "build", "memory": "10g", "cpus": 4 } },
+  { "on": { "type": "comment", "phrase": "@pi review" },
+    "run": { "kind": "github", "flow": "review", "memory": "2g" } } ] }
+```
+
+- **The spelling is the scoped-limits file's**: `memory` is `"512m"` up to `"1024g"`, `cpus` a number from `0.25` with at
+  most two decimals ([job sizes](scoped-limits.md#job-sizes-version-3)).
+- **Each of the two is looked up by itself**: the trigger's, else its project's row, else `PI_JOB_MEMORY` or `PI_JOB_CPUS`,
+  else `4g` and `2`. The review above runs at `2g` with its project's CPUs.
+- **The worker reads it from its own triggers file when it picks a job up.** An edit reaches the jobs already in line, and a
+  retry. A running job keeps its size. No job carries a size, so nothing outside this file can set one. On a fleet where each
+  machine has its own file, each machine's file decides for the jobs it runs.
+- **Where that file cannot be read just then**, the worker uses the last copy that loaded. Where none ever loaded, or the
+  trigger was changed or removed after the job was queued, the job gets its project's size and the worker's log says
+  `trigger_size_skipped` with the reason.
+- **It is allowed on every trigger that starts a job in a container**: the forge triggers, a cron trigger and a local command.
+  A watch rule refuses it. A job a watch rule starts, a job [chained after a run](#multi-stage-workflows-and-third-party-pi-extensions)
+  and a fork get their project's size, as they take no named lock either.
+- **A project's `hostShare` still holds.** A size above it, or above the machine's whole budget, never starts: the job is refused
+  before anything is spent ([reasons](reasons.md#job-size-exceeds-share)), or waits for a bigger machine on the shared queue.
+- **Too small a size ends a run** `oom-killed`, and it is not tried again. What the run spent is spent.
+- **More small jobs need more places.** `PI_CONCURRENCY` stops a machine that still has memory free: two jobs of 10 GiB and two
+  of 6 GiB fit a budget of 32 GiB only when it is 4 or more.
+- It needs `"version": 24`. Upgrade the worker, the receiver and the console on every machine before you write the first one: an
+  earlier release refuses the whole file.
+
+**Check that it took.** `pi-dispatch triggers check` prints a `size` line per trigger that sets one, and warns where it can never
+fit a budget you set as a value. `pi-dispatch doctor` prints what each trigger's jobs get, per project, and warns where a size can
+never fit this machine, a live one, or a project's share. Each run's record says the size it had, with `trigger` as its source where the
+trigger set either of the two. Doctor also [suggests a size per flow](sizing.md#a-size-per-flow).
 
 ## Thinking level
 

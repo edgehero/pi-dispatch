@@ -8375,7 +8375,42 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `INT-SCOPED-LIMITS-FILE-CONTRACT`, `INT-CONTAINER-RUNTIME-CONTRACT`, `REQ-SCOPED-LIMITS`, `CONST-BUDGET-BEFORE-TOKENS`,
   `CONST-RETRY-INFRA-ONLY`
 
+## REQ-TRIGGER-JOB-SIZE
+
+- **ADDED 2026-12-24 (#1610).** Why: a job's size came from its project alone, so one heavy flow made every job of its project
+  reserve the heavy flow's memory. On a host with a budget of 33,027 MiB, four 10 GiB jobs of one project ran three at a time
+  although two of them were reviews that need 6 GiB.
+- **Statement**: A trigger may set `run.memory` and `run.cpus` (`INT-TRIGGERS-FILE-CONTRACT`), in the forms and bounds of a project's
+  row. Each of the two is resolved by itself: the trigger's, else the project's row, else `PI_JOB_MEMORY` or `PI_JOB_CPUS`, else
+  `4g` and `2`. The worker shall read it at pickup from its own LIVE triggers file, so an edit reaches the jobs already in line, a
+  retry and a deferred job, and never a running one.
+- **Never in job data**: no producer copies the fields and the worker reads neither off a job, so a payload cannot size its container.
+- **It never fails a job**: a file that cannot be read now gives the last copy that loaded; with none, or where the job's trigger was
+  changed or is gone, the job takes its project's size and the log says so (`trigger_size_skipped`, with the reason).
+- **Whose jobs**: every trigger that starts a container job, a prepared sandbox of that trigger included. A watch rule refuses both
+  fields by name. A job a watch rule starts, a chained child and a fork take their project's size, as they take no named lock.
+- **The bounds are the project's still**: the host's budget and the project's `hostShare` are judged on the resolved size, before
+  anything is reserved or spent (`REQ-HOST-BUDGET`, `CONST-BUDGET-BEFORE-TOKENS`).
+- **Said before a job fails**: doctor lists each trigger that sets a size with what its jobs get per project, and warns where it can
+  never fit this host's budget, any live host's, or the `hostShare` of a project it may run for. A project's `minJobs` is held against
+  the largest size its jobs can have on that host. `pi-dispatch triggers check` lists the sizes and warns against a budget set as a
+  value. A fleet worker with projects and no triggers file says it applies no trigger's size.
+- **Recorded**: a run's `size.source` is `trigger` where the trigger set either of the two.
+- **Acceptance**: with a budget of 33,027 MiB and 4 places, two 10 GiB and two 6 GiB jobs of one project run together, and four of
+  10 GiB run three at a time. A size edited while a job waits is the size it starts at. A job whose data carries `memory`, `cpus` or
+  `size` starts at the size it would have without them. A trigger's size above its project's `hostShare` is refused with nothing
+  reserved. Release 5.8.1 refuses a file with either field as newer. A file without them changes no job, no doctor line and no version.
+- **Traces to**: `INT-TRIGGERS-FILE-CONTRACT`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-CONTAINER-RUNTIME-CONTRACT`, `DES-HOST-BUDGET`,
+  `DES-SCOPED-LIMITS-AND-FOLDER-MUTEX`, `REQ-SIZE-SUGGESTIONS`
+
 ## REQ-SIZE-SUGGESTIONS
+
+- **AMENDED 2026-12-24 (#1610)**: a run whose size its trigger set does not count for its project's suggestion, except in a dimension
+  the trigger leaves to the project. Doctor also suggests per FLOW a trigger runs for the project: always for a flow whose trigger sets
+  a size, else only where the project's triggers run more than one flow and the flow's own runs suggest or hold back a change. The same
+  rules and caps apply. Its call is `dispatch_trigger_edit` with the trigger's index where exactly one trigger runs the flow and that
+  trigger ran it for no other project in the window; otherwise the line says in words what to set. A project whose triggers run one flow
+  and set no size shall read as before.
 
 - **AMENDED 2026-10-30 (#751)**: Project memory/CPU suggestions and measured peak series move from Capacity to the project detail page. Spend’s job sizes remain a histogram of per-run metered cost.
 
@@ -16781,3 +16816,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on and Sandboxes: a run whose sandbox waits says so and takes its answer, and `/runs/sandboxes` has a sixth panel with every such sandbox. **`REQ-QUESTION-PAUSE` UNCHANGED**, checked: the worker's record, its two actions and their previews are as they were, and a page only reads them. |
 | 2026-12-24 (#1361, after a review of the engines together) | **`REQ-MACHINE-LABELS` AMENDED**: of the machines that can run a job, the one that keeps the sign-in to an MCP server it names has it. **UNCHANGED, checked**: `REQ-HOST-FAULT-RUNS-AGAIN-ONCE`, which now also holds for a job that changes its queue. |
 | 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on: a run that waits for its machine is a state of its own with its Cancel, a run's page says what it needs of its host, and System says which machine starts no new job for its disk. A question closed with no answer is not called answered. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, one line: Run again and Fork are refused for a run that waits for its machine. |
+| 2026-12-24 (#1610, a trigger's own job size) | **NEW `REQ-TRIGGER-JOB-SIZE`**: `run.memory` and `run.cpus` on a trigger win over the project's, each by itself, read at pickup from the worker's live triggers file and never from job data. **`REQ-SIZE-SUGGESTIONS` AMENDED**: a suggestion per flow, and runs at a trigger's size do not count for the project's. `REQ-HOST-BUDGET` UNCHANGED, checked: admission judges the resolved size as it did. |

@@ -761,6 +761,11 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   `--cgroup-parent=piresident.slice`, a sibling of `pidispatch.slice`, each with its own hard `--cpus` and an equal
   `--memory` and `--memory-swap`; measured on Docker 27.5 (`cpu.max 50000 100000` for 0.5 CPUs), unmeasured on user
   Podman (`OQ-062`).
+- **AMENDED 2026-12-24 (#1610): sizes per trigger.** The ledger, the gate and the holds are UNCHANGED, checked: they take the resolved
+  size, which may now be the trigger's (`REQ-TRIGGER-JOB-SIZE`). Jobs of one project then differ in size, so what doctor says of a
+  project's minimum is judged on the largest size its jobs can have on that host: a trigger's own, where the trigger may run for the
+  project, is on, its jobs run on that host, and its size can start there at all. A container found at boot without a size label is
+  still counted at the largest size of any project: only a worker from before labels leaves one, and it knew no trigger size.
 - **Decision** (issue #596, phase 2): each worker keeps ONE ledger of the sizes its running jobs were started at, and
   starts a job only when that size fits beside them inside the host's budget, in memory AND CPU AND the job count
   (`PI_CONCURRENCY`, one per job), with its project
@@ -1111,6 +1116,20 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
 
 ## DES-SIZE-SUGGESTIONS
 
+- **AMENDED 2026-12-24 (#1610): a suggestion per flow.** `suggestSize` stays the one pure function and takes one more input, `flows`:
+  what the triggers that may run for the project run, and the size each sets (`projectFlows`, `worker/src/trigger-projects.mjs`). With
+  it the answer gains one suggestion per flow, by the same rules, bounds and caps.
+  - *Whose runs*: a run whose `source` is `trigger` is not evidence for the project's size, or a 10 GiB build would hold up the size of
+    every review. Per dimension: where every trigger of the flow leaves one of the two to the project, the run was at the project's size
+    there and still counts, or a lowering of the project's memory would starve a flow that only sets its CPUs.
+  - *Which flows get a line*: one with a size of its own always. Any other only where triggers run more than one flow for the project and
+    its own runs suggest or hold back a change, so a deployment with one flow per project and no trigger sizes reads as before.
+  - *The current size* is the largest of each dimension over the flow's triggers, since a lowering must hold for all of them.
+  - *The call* names a trigger by its index, so only one trigger running the flow can have one. It is also withheld where that trigger ran
+    the flow for another project in the window: one size serves both, and a lowering judged on one project's peaks could end the other's
+    runs `oom-killed`. `flowCallWords` says what to set instead.
+  - *Residuals*: a repository in no project has records with no project, so runs of the same trigger there are not seen. A run records its
+    flow and not its trigger, so two triggers of one flow at two sizes are judged together.
 - **Decision** (issue #596, phase 3): a project's size is SUGGESTED from what its recent runs used, by ONE pure
   function (`worker/src/size-suggest.mjs`, `suggestSize`), and only suggested: doctor, the panel's PROJECTS view, the
   `dispatch_limit_edit` preview and the insights page all call it and show its answer, and each names the exact
@@ -10992,7 +11011,12 @@ What became of a run's work is read from the forge in a few looks that a worker 
   at pickup beside the other gates, so the size, the caps and the leases come from one snapshot (`resolveJobSize`,
   called next to `projectOf` in the pickup gate, and handed to the container as an argument); a size is what one
   project's jobs need, so the project is its natural key; and a per-trigger size would be a per-trigger relaxation of
-  a safety bound, the shape this entry already rejects for limits (*Per-trigger `run.*` fields*, below). Repo and
+  a safety bound, the shape this entry already rejects for limits (*Per-trigger `run.*` fields*, below). SUPERSEDED IN PART
+  2026-12-24 (#1610, `REQ-TRIGGER-JOB-SIZE`): the third reason did not hold. A size is not the bound. The host's budget and the
+  project's `hostShare` are, both are judged on the resolved size, and neither can be set on a trigger. So a trigger may carry
+  `run.memory` and `run.cpus`, which win over the row's, and the row stays the size of every other job of the project. It is read from
+  the live triggers file and not carried in job data for the reason the row's is: whoever can write a payload must not size a
+  container. The price is that a job whose trigger was edited away takes the project's size, which the log says. Repo and
   folder sizes are deferred: a repo belongs to one project at most, and two rules for one job would need a precedence
   ladder. Sizes are integers (`memMiB`, `cpuCenti`) and written in one spelling each, so the record, the panel and
   the argv agree, and the argv's memory is the spelling `memoryBytes` reads (pinned over the whole range), which the
@@ -28916,3 +28940,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on a run that still goes on: how a run that waits is told from one at work, why its last word is held to the moment it paused, and why the list on Sandboxes joins the open questions with the hosts' rows. **`DES-QUESTION-PAUSE` UNCHANGED**, checked: nothing is written that was not, and `ofRun` hands its reader the id of the question it already held. |
 | 2026-12-24 (#1361, after a review of the engines together) | **`DES-HOST-REGISTRY` UNCHANGED, checked**: the row's MCP sign-ins get one more reader, the choice of a job's machine. |
 | 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on a run that still goes on: how a run that waits for its machine is told from one that failed, why the queue's row is read beside the record, why Run again and Fork are refused meanwhile, and that a question closed with no answer is no answer. `DES-HOST-FAULT-IS-NOT-THE-TASKS` is UNCHANGED, checked. |
+| 2026-12-24 (#1610, a trigger's own job size) | **`DES-SCOPED-LIMITS-AND-FOLDER-MUTEX` SUPERSEDED IN PART**: its reason against a size per trigger, since the budget and the `hostShare` are the bound and a size is not. **`DES-SIZE-SUGGESTIONS` AMENDED**: a suggestion per flow, whose runs count where, and when its call is withheld. **`DES-HOST-BUDGET` AMENDED**: a project's minimum is judged on the largest size its jobs can have. |
