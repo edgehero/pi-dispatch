@@ -19432,7 +19432,8 @@ signed in with an agent token gets the viewer's body, byte for byte (decided 202
 that could not be put together are a 503, never a body of zeros; Zero touch says it in `state`.
 Each has `version` (1, which only gains fields) and `asOf`. Spend's: `money` ("millionths of a US dollar", so every `...Micros` is
 whole), `range`, `project`, `coverage`, `paid`, `today`, `week`, `days`, `delivered`, `byAutomation`, `byRepository`, `byModel`,
-`byPlan`, `bySkill`, `byProject`, `skillDays`, `snapshot` and `lostCounters`. Beside a sum `atLeast` says it may be too low
+`byPlan`, `bySkill`, `byProject`, `skillDays`, `snapshot` and `lostCounters`. Numbers put
+together are kept 30 seconds, and dropped by every change confirmed in this console, so none is from before it. Beside a sum `atLeast` says it may be too low
 and `estimated` that a part of it is; null is a number nobody knows. A day of `days` that began before `delivered.followedFromMs`,
 where the outcomes begin (null where they reach over the whole range), has `merged` null and `mergedNotFollowed` true, or the ones
 seen and `mergedAtLeast` true. `delivered.costPerMergedMicros` is the mean over `priced` of the `merged`; `costUnknown` are the
@@ -23580,6 +23581,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1361, a page after its own Confirm) | **`INT-CONSOLE-STATE-API` AMENDED**: Spend's kept numbers are dropped by every change confirmed in this console, whatever became of it. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`INT-DEPLOYMENT-POINTER-CONTRACT` AMENDED**: the panel and the console take `PI_LOG_RETENTION_DAYS` from the deployment's `.env` too, by the worker's own rule. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`INT-HOST-REQUESTS` CORRECTED**: `counted-dollars` counts what every try left in the counters, off the NEW files `<PI_LOGS_DIR>/dollars/`, and has the short word `tries-unsaid`. `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked. |
 | 2026-12-24 (#1312, two JSON reads) | **`INT-CONSOLE-STATE-API` AMENDED**: `GET /api/spend` and `GET /api/zero-touch`, their pages' own numbers under a `version` that only gains fields, for a session alone, an agent token's reading the viewer's body. `REQ-CONSOLE-SECURITY` (c) UNCHANGED, checked: neither takes a bearer header. |

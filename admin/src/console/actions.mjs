@@ -5263,7 +5263,7 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
       { audit, actor, kind: action.kind, target: entry.target, asked: typeof entry.meta?.askedBy === "string" ? entry.meta.askedBy : null, beforeDigest: entry.beforeDigest ?? null, afterDigest: entry.afterDigest ?? null, reserve: reserveMicros(entry.reserve), count: Number.isSafeInteger(entry.count) && entry.count >= 1 ? entry.count : null, ticket: tag, failure: r => { const why = failureOf(r); return session.role === "agent" && why ? agentFailure(r) : why; }, note: (r) => auditNoteOf(r, session.role), refusal: () => ({ [AUDIT]: true }), log },
       () => {
         started = true;
-        return action.apply(entry, actx);
+        return appliedBy(deps, action, entry, actx);
       },
     );
   } catch (e) {
@@ -5356,7 +5356,7 @@ async function confirmBulk(ctx, action, entry, { actor, tag, actx, flight = { ab
   };
   let result;
   try {
-    result = await action.apply(entry, actx);
+    result = await appliedBy(deps, action, entry, actx);
   } catch (e) {
     for (const id of written) compensate(id, `the write threw (${codeOf(e)})`, true);
     deps.log(`console: the ${action.name} write threw (${codeOf(e)})`);
@@ -5394,6 +5394,19 @@ async function confirmBulk(ctx, action, entry, { actor, tag, actx, flight = { ab
   }
   const shown = actor.role === "agent" ? results.map(r => ({ jobId: r.jobId, ok: r.ok, ...(r.queue ? { queue: r.queue } : {}), ...(r.partial ? { partial: true } : {}), ...(!r.ok ? { reason: agentFailure(r) } : {}) })) : results;
   return ctx.json(200, { ok: true, action: action.name, kind: action.kind, count, done, results: shown, change, ...(trackingIncomplete ? { warning: "tracking-incomplete" } : {}), html: String(bulkResultsHtml({ kind: action.kind, results: shown, count, done, auditSeq })) });
+}
+
+/**
+ * The change itself. What the Spend pages were told before it is dropped whatever became of it (issue #1361): a counter, a plan, a
+ * split or a limit just written, or one that may have been, would else stand beside its own banner as it was for up to
+ * INSIGHTS_CACHE_MS. Every action, not a list of them that a new one could be forgotten in: it costs one assembly, at the next load.
+ */
+async function appliedBy(deps, action, entry, actx) {
+  try {
+    return await action.apply(entry, actx);
+  } finally {
+    deps.actionDeps?.forgetInsights?.();
+  }
 }
 
 /**

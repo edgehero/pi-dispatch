@@ -245,12 +245,13 @@ function floorOfFailed({ failed, failedMs }) {
  * path permission. An operator's reasons and full paths must never reach a viewer's request. Project ids are
  * user-selected, so the cache drops its oldest entry past 128 keys. What else `opts` carries (a page's `within`)
  * reaches `fn` and is no part of the key: an assembly a load started under its deadline is shared with the loads that
- * follow inside its window.
+ * follow inside its window. `clear()` drops every answer, one still on its way too (issue #1361): what was read before a
+ * write says the state before it, so the next load reads again.
  */
 export function cachedPerWindow(fn, { now = () => Date.now(), ttlMs = INSIGHTS_CACHE_MS, failed = null, failedMs } = {}) {
   const held = new Map();
   const floor = floorOfFailed({ failed, failedMs });
-  return (window, opts) => {
+  const read = (window, opts) => {
     const fullPaths = opts?.fullPaths === true;
     const key = JSON.stringify([String(window), opts?.view ?? "spend", opts?.project ?? null, opts?.role === "operator" ? "operator" : opts?.role === "agent" ? "agent" : "viewer", fullPaths]);
     const t = now();
@@ -267,6 +268,8 @@ export function cachedPerWindow(fn, { now = () => Date.now(), ttlMs = INSIGHTS_C
     });
     return promise;
   };
+  read.clear = () => held.clear();
+  return read;
 }
 
 /**
@@ -1303,6 +1306,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // kept on disk beside the tokens file so a restart forgets none (`seal-pins.mjs`, `INT-HOST-SEAL-KEY`).
     const sealPins = m.sealPins ? m.sealPins.makeSealPins({ path: m.sealPins.sealPinsPath(tokensReal), fs, uid, platform: io.platform ?? process.platform, ...(random ? { random } : {}), log }) : new Map();
     actionDeps = {
+      // Issue #1361: what the Spend pages, the split and the capacity read said before a change made here (`appliedBy`).
+      forgetInsights: () => pageDeps.insights.clear(),
       // `timeoutMs: null` (issue #843): the client's command bound decides alone, so a write that reached a Valkey which then
       // stopped answering fails with that client's error and its `valkeyMayStillRun`, not with a shorter timer's error that
       // read as "nothing was changed". `readDesired` is the confirm's own look, one command under one bound: the whole read

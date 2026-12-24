@@ -1832,8 +1832,12 @@ test("a refusal that can follow a write never says nothing was changed: the kill
       return { ok: true };
     },
   };
-  const c = await start({ paths, a: { fleet, rm, killSwitchPlanFn: () => ({ urls: ["redis://a/0", "redis://b/0"], disagreement: null }) } });
+  let dropped = 0;
+  const c = await start({ paths, a: { fleet, rm, killSwitchPlanFn: () => ({ urls: ["redis://a/0", "redis://b/0"], disagreement: null }), forgetInsights: () => { dropped += 1; } } });
+  // Each drops what Spend was told before it, one job by one or whole (issue #1361).
   const mayHave = (bar) => {
+    assert.ok(dropped > 0, "what may have changed is read again");
+    dropped = 0;
     assert.ok(!/nothing was changed/i.test(bar), `never "nothing was changed": ${bar}`);
     assert.ok(bar.includes(` ${PARTIAL_NOTE}</p>`) && bar.includes('<p class="banner__t">The change did not finish</p>') && bar.includes('data-reload>Look again</button>'), bar);
     assert.match(bar, /^<div class="banner banner--sm tone-attention" role="status">/);
@@ -1865,6 +1869,7 @@ test("a refusal that can follow a write never says nothing was changed: the kill
   const untouched = (await c.both("fleet-pause", {})).confirm.json().html;
   assert.ok(untouched.includes("The change did not go through") && untouched.includes(" Nothing was changed.</p>") && untouched.includes("data-reload>"), untouched);
   // A bulk apply that throws at its second job: the first was cancelled.
+  dropped = 0;
   const bulk = (await c.both("cancel-all-held", {})).confirm;
   assert.equal(bulk.status, 500);
   assert.deepEqual(cancelled, ["gh-h1"], "the job before the throw was acted on");
@@ -1872,7 +1877,7 @@ test("a refusal that can follow a write never says nothing was changed: the kill
   mayHave(bulk.json().html);
   // The same for a read-model funnel that throws part-way through a retry list.
   const jobs = ["gh-a", "gh-b"].map((jobId, i) => ({ jobId, queue: "pi-jobs", attemptsMade: 1, finishedOn: i + 1 }));
-  const r = await start({ paths, a: { rm: { ...RM, planFailedBulk: async () => ({ jobs, more: 0 }), retryFailedJobs: async () => { throw Object.assign(new Error("closed"), { code: "ECONNRESET" }); } }, readJobsData: async () => new Map() } });
+  const r = await start({ paths, a: { forgetInsights: () => { dropped += 1; }, rm: { ...RM, planFailedBulk: async () => ({ jobs, more: 0 }), retryFailedJobs: async () => { throw Object.assign(new Error("closed"), { code: "ECONNRESET" }); } }, readJobsData: async () => new Map() } });
   const retry = (await r.both("retry-all-failed", {})).confirm;
   assert.equal(retry.status, 500);
   mayHave(retry.json().html);
