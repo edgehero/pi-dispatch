@@ -209,6 +209,7 @@ export function makeSetupActions({ broker, enabled = false, reason = null, entry
       ] : [];
       // Issue #1567: what waits on this machine for an answer closes with its worker.
       const closes = action === "setup-worker-stop" || action === "setup-worker-restart" ? await readPausedClose() : [];
+      if (action === "setup-worker-stop" && closes.length > 0) closes.push("No run starts here while the worker is stopped.");
       const summary = [isSetupKeyAction(action) ? keySummary[0] : effects[0] ?? "Confirm host setup", `On ${got.plan.host}, as account ${got.plan.account}, through ${got.plan.manager}.`, ...effects.slice(1), ...(exposure?.lines ?? []), ...(action.endsWith("-stop") || action.endsWith("-restart") ? ["SIGTERM can interrupt in-flight work, including a job admitted after this preview. Stopping cannot undo money already spent."] : []), ...closes, ...keySummary.slice(1)];
       const ttlMs = stored.expiresAt - now();
       if (ttlMs <= 0) return problem("The private setup preview expired while planning. Enter its inputs again.");

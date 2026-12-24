@@ -748,5 +748,6 @@ test("a stop and a restart of the worker on Set up say which sandboxes that wait
     const p = await f.preview(name);
     assert.equal(p.status, 200, name);
     assert.equal(p.body.summary.includes("1 sandbox waits there for an answer."), says, name);
+    assert.equal(p.body.summary.includes("No run starts here while the worker is stopped."), name === "setup-worker-stop", name);
   }
 });

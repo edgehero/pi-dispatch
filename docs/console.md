@@ -1000,7 +1000,8 @@ with older settings than its `.env` says, its own queue is paused, a job that en
 unreadable or missing.
 
 - **A nearly full disk is no pause.** The card says how much room is left and at how much jobs start again. Running jobs
-  finish, and it starts jobs by itself when there is room.
+  finish, and jobs start again once a look at its disk finds room. Where Docker has no image left to measure it with, that
+  look needs one first: the card then offers to pull the job image.
 - **Takes shared jobs only** is a machine whose worker was started without a name of its own (`PI_WORKER_NAME`): no job is
   sent to it by name or by label. On the console's own machine, with the console's setup grant, **Set its name** gives it one.
 - **A machine whose row was not read** is drawn as it was last seen, its free slots are not known, and it is not taken for
