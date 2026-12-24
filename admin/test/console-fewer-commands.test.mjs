@@ -11,7 +11,7 @@ import { connectionsPackages } from "../src/console/panels/connections.mjs";
 import { REASON_FIXES } from "../src/console/panels/run.mjs";
 import { runSaid } from "./helpers/run-said.mjs";
 import { updatesHosts } from "../src/console/panels/updates.mjs";
-import { modelsProposals } from "../src/console/panels/models.mjs";
+import { modelsEditCanary } from "../src/console/panels/models-edit.mjs";
 import { firstRunState } from "../src/doctor-view.mjs";
 import { firstRun } from "./helpers/panel-goldens.mjs";
 
@@ -251,19 +251,19 @@ test("Update pi is a button on each host of Updates' pi on each host, its comman
   assert.match(viewer, /Updated from 1\.6\.0 to 1\.7\.0/, "what changed is a fact a viewer reads too");
 });
 
-test("Run canary is a form on each canary of Models, on a host a person picks, with the cap and the runs, its command folded; a viewer and a read-only console get neither", () => {
-  const canary = { id: "c1", role: "editor", candidate: "anthropic/claude-sonnet-4-5", flow: "edit", rows: [], candidateStats: {}, sourceStats: {}, partial: false, scopes: [] };
-  const view = (fields = {}) => ({ role: "operator", readOnly: false, now: NOW, data: { models: { state: "ok", roles: [], models: [], proposals: [], canaries: [canary], coverage: { days: 30, records: 4 } }, snapshot: { doctorSelf: "mini1", hostBudgets: [{ name: "mini1" }, { name: "build3" }] } }, ...fields });
-  const html = String(modelsProposals(view()));
-  assert.match(html, /<form class="act" data-action="host-canary" autocomplete="off"><input type="hidden" name="role" value="editor"><input type="hidden" name="model" value="anthropic\/claude-sonnet-4-5"><input type="hidden" name="flow" value="edit">/);
-  assert.match(html, /<select id="md-run-0-host" class="select" name="host"><option selected>mini1<\/option><option>build3<\/option><\/select>/);
-  assert.match(html, /name="capUsd"/);
-  assert.match(html, /name="count" value="1"/);
+test("Run canary is a form on Change models, on a machine a person picks, with the dollars and the runs, its command folded; a viewer and a read-only console get neither", () => {
+  const digest = "a".repeat(64);
+  const canary = { digest, role: "editor", candidate: "anthropic/claude-sonnet-4-5", flow: "edit", rows: [{ jobId: "gh-1", sourceJobId: "gh-0" }], candidateStats: {}, sourceStats: {}, partial: false, scopes: [] };
+  const view = (fields = {}) => ({ role: "operator", readOnly: false, now: NOW, query: { try: digest }, data: { models: { state: "ok", roles: [{ role: "editor", scope: "default", triggers: [{ flow: "edit" }] }], models: [], proposals: [], canaries: [canary], coverage: { days: 30, records: 4 } }, snapshot: { doctorSelf: "mini1", hostBudgets: [{ name: "mini1" }, { name: "build3" }] } }, ...fields });
+  const html = String(modelsEditCanary(view()));
+  const form = /<form class="[^"]*" data-action="host-canary"[^]*?<\/form>/.exec(html)?.[0] ?? "";
+  for (const [name, value] of [["host", "mini1"], ["role", "editor"], ["flow", "edit"]]) assert.match(form, new RegExp(`<select[^>]* name="${name}"[^>]*><option[^>]*selected[^>]*>${value}</option>`), name);
+  assert.match(form, /<option[^>]*>build3<\/option>/);
+  for (const [name, value] of [["model", "anthropic/claude-sonnet-4-5"], ["count", "1"], ["capUsd", ""]]) assert.ok([...form.matchAll(/<input[^>]*>/g)].some(([x]) => x.includes(`name="${name}"`) && (value === "" || x.includes(`value="${value}"`))), name);
   assert.match(html, FOLDED("<span>canary</span> <span>--role</span> <span>editor</span>"));
-  assert.doesNotMatch(html, /not a button yet/);
-  assert.doesNotMatch(String(modelsProposals(view({ readOnly: true }))), /data-action="host-canary"|<span>canary<\/span>/);
-  assert.doesNotMatch(String(modelsProposals(view({ role: "viewer" }))), /data-action="host-canary"|<span>canary<\/span>/);
-  const lonely = String(modelsProposals(view({ data: { ...view().data, snapshot: { hostBudgets: [] } } })));
-  assert.match(lonely, /No host is known here to run it on\./);
+  for (const who of [{ readOnly: true }, { role: "viewer" }]) assert.doesNotMatch(String(modelsEditCanary(view(who))), /data-action="host-canary"|<span>canary<\/span>/);
+  const lonely = String(modelsEditCanary(view({ data: { ...view().data, snapshot: { hostBudgets: [] } } })));
+  assert.doesNotMatch(lonely, /data-action="host-canary"/);
+  assert.match(lonely, /No machine/);
   assert.match(lonely, FOLDED("<span>canary</span>"));
 });

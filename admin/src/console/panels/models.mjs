@@ -15,7 +15,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { explainWait } from "../wait-words.mjs";
-import { canAct, changesOffered, durText, exactTimeHtml, noChangeText, plural, runLink, triggerNameAt, waitingFloor } from "./common.mjs";
+import { canAct, changesOffered, durText, exactTimeHtml, hostSettingForm, noChangeText, plural, runLink, triggerNameAt, waitingFloor } from "./common.mjs";
 import { said, tableOf, waitHtml, waitIcon } from "./fleet-parts.mjs";
 import { NOT_KNOWN, acts, card, facts, fold, note, say, stateTiles, usd, when, wholeTime } from "./spend-parts.mjs";
 
@@ -125,7 +125,7 @@ export function modelsPools(view) {
 
 export const COMPARE_STATES = Object.freeze({
   unavailable: ["fix", "What runs delivered could not be read", "Runs, turns and time stand. No share is drawn, and pi advises nothing."],
-  off: [null, "What runs deliver is not followed here", "PI_OUTCOMES=0 on the machines turns it off. Runs, turns and time stand, and pi advises nothing."],
+  off: [null, "What runs deliver is not followed here", "Each machine's own setting turns it off. Runs, turns and time stand, and pi advises nothing."],
   "not-started": [null, "What runs deliver is not followed yet", "A worker of this release starts that by itself. Runs, turns and time stand until then."],
 });
 const pct = (n, of) => `${Math.round((100 * n) / of)}%`;
@@ -167,7 +167,7 @@ export function modelsCompared(view) {
   const groups = list(c.groups).filter((g) => g.rows.some((r) => r.runs > 0));
   const ready = c.state === "ready";
   const part = c.historyFromMs ? html`Every machine's runs are here since ${wholeTime(c.historyFromMs)}.` : c.followedFromMs ? html`What runs delivered is followed since ${wholeTime(c.followedFromMs)}.` : c.historyShort || c.partial ? "Not every run could be read or followed." : null;
-  return draw(html`${groups.length === 0 ? say(`Nothing to compare in ${days} days: no pool drew a run, and no role was filled by two models for the same skill.`) : groups.map((g) => html`${groupTitle(view, g)}${groupTables(view, g, ready)}`)}${groups.length > 0 && ready ? note(MODELS_WORDS.counts) : null}${part === null ? null : html`<p class="wf-say tone-attention">${ui.mark("fix")} <span><b>In part.</b> ${part} What is missing is in no row.</span></p>`}`);
+  return draw(html`${groups.length === 0 ? say(`Nothing to compare in ${days} days: no pool drew a run, and no role was filled by two models for the same skill.`) : groups.map((g) => html`${groupTitle(view, g)}${groupTables(view, g, ready)}`)}${groups.length > 0 && ready ? note(MODELS_WORDS.counts) : null}${c.state === "off" && changesOffered(view) ? fold("Follow what runs deliver", hostSettingForm(view, { id: "wm-outcomes", key: "PI_OUTCOMES", values: [{ value: "1", label: "On" }, { value: "0", label: "Off" }], label: "What its runs deliver", cls: "wf-set" }), { sub: "each machine has its own" }) : null}${part === null ? null : html`<p class="wf-say tone-attention">${ui.mark("fix")} <span><b>In part.</b> ${part} What is missing is in no row.</span></p>`}`);
 }
 
 // ---- pi's advice ---------------------------------------------------------------------------------------------------------------
@@ -254,7 +254,7 @@ export function modelsCooldowns(view) {
   const waits = Array.isArray(read?.rows) ? read.rows.filter((r) => WAIT_REASONS.includes(r.why)) : list(m.waiting).map((r) => ({ ...r, why: r.why ?? r.reason, bare: true }));
   const floor = m.waitingMarks !== null && typeof m.waitingMarks === "object" ? waitingFloor({ rows: [], ...m.waitingMarks }) : null;
   const waiting = m.waitingUnread === true ? note(MODELS_WORDS.waitingUnread)
-    : waits.length === 0 ? note(floor === null ? "No job waits on a model." : `${MODELS_WORDS.waitingFloor} ${floor.text}`)
+    : waits.length === 0 ? floor === null ? note("No job waits on a model.") : html`${note(MODELS_WORDS.waitingFloor)}${note(floor.text)}`
       : html`<ul class="wf-next">${waits.slice(0, LISTED).map((r) => html`<li>${waitIcon(view, r)}<span><b>${runLink(r.jobId, { pulse: true })}</b><small>${r.bare === true ? bareWait(r) : waitHtml(view, r, { here: "models" })}</small></span></li>`)}</ul>${waits.length > LISTED ? note(`${waits.length - LISTED} more on Jobs.`) : null}${floor === null ? null : note(`At least ${waits.length}. ${floor.text}`)}`;
   const fell = list(m.recentFallbacks);
   return card("Cooling down", html`${m.cooldownsUnread === true ? say(MODELS_WORDS.cooldownsUnread) : cools.length === 0 ? say("No model cools down.") : html`<ul class="wl2s" data-slot-above>${rows}</ul>`}<h3 class="wf-h4">What waits on a model</h3>${waiting}${note("A job that names more than one model says each it tried.")}${fell.length === 0 ? null : fold("Runs that took another model", html`<ul class="wf-next">${fell.map((r) => html`<li>${ui.icon("runs", { size: "sm" })}<span><b>${runLink(r.jobId, { pulse: true })}</b><small>${modelChoiceSentence(r)}</small></span></li>`)}</ul>`, { sub: `${fell.length} of 30 days` })}`, { end: html`<a class="link" href="${hrefOf("jobs")}">Jobs</a>` });

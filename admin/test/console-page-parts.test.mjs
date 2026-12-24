@@ -353,7 +353,6 @@ const LONG_SUBS = [
   [/^(?:Turning the council off applies at once|On for every project unless it opts out here)/, "what applies at once and what asks first, beside the press"],
   [/^Past any cap, the request comes to you/, "what happens past the caps, under the boxes that set them: one form with no head of its own for a ?; #1363 redraws the page"],
   [/^Put the public URL of this deployment's pi-dispatch-receiver, /, "what a person has to type; #1365 redraws the page"],
-  [/^Replace <cap-usd> with the new experiment's total dollar cap /, "what a person has to type; #1361 redraws the page"],
   [/^Preparing, pinning, ending a shell and saving terminal targets require JavaScript /, "what does not work here and what does; #1360 redraws the page"],
   // Issue #1310: the WorkGoal card's own lines, each beside what it is about.
   [/^(?:Or write|Write) them yourself, beside this: that is free\. /, "the WorkGoal card's words beside the goal: writing its tasks is free, and what the Assistant does with them"],
@@ -364,6 +363,10 @@ const LONG_SUBS = [
   [/^A parked task stalls everything after it until it is answered: its arrows turn amber\. A central list's items are drawn again under the list/, "the WorkTimeline card's words under its legend: what an amber arrow and a list's band are"],
   // Issue #1310: the WorkRun card's own line under The review.
   [/^A second agent read the change, with no token and nothing it can write to\. /, "the WorkRun card's words under The review: what the reviewer could touch, who reads its words, and that none of it is on the pull request"],
+  // Issue #1361: the WorkModels card's own lines under its two tables.
+  [/^A run draws its model once, when it starts, by these shares among the models that can run then\. /, "the WorkModels card's words under the pools: when a model is drawn, and what a full plan never does"],
+  [/^A pull request counts for the model that opened it, with every run on it, in the cost too\. /, "the WorkModels card's words under the comparison: what each number counts, without which it misleads"],
+  [/^Not authorized for paid overage: its calls bill nothing, /, "what a plan's calls count against without a paid credit, in the fold of that plan: Connections says it in the same words"],
   // Issue #1360: the WorkRunActions card's parts.
   [/^The run is not accepting messages: /, "a refusal's sentence"],
   [/^One of openrouter\/a-model-with-a-long-name-/, "the names of the models a fork may take, as long as a deployment may give them"],

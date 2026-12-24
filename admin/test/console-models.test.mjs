@@ -118,6 +118,11 @@ test("where what runs delivered was not read, no share, no zero and no advice is
     assert.match(said(doc, "p-wm2-advice"), /What the models delivered is not known here, so pi advises nothing\./, name);
     assert.doesNotMatch(panel(doc, "p-wm2-advice"), /Adopt it|Open its weights/, name);
   }
+  // Off is each machine's own setting, so the page holds the control (issue #1293), for an operator who may change it.
+  const off = formsOf(panel(await MODELS_DRAW["models-outcomes-off.operator"](), "p-wm2-compare"), "host-env-set");
+  assert.equal(off.length, 1); assert.match(off[0], /name="key" value="PI_OUTCOMES"/); assert.match(off[0], /name="value"><option value="1">On<\/option>/);
+  assert.equal(formsOf(await MODELS_DRAW["models-outcomes-unread.operator"](), "host-env-set").length, 0);
+  for (const who of [{ role: "viewer" }, { readOnly: true }]) assert.equal(formsOf(await drawModels("models", { ...who, change: (m) => { m.comparison = { ...m.comparison, state: "off", advice: [] }; } }), "host-env-set").length, 0);
   const runs = await MODELS_DRAW["models-runs-unread.operator"]();
   assert.doesNotMatch(said(runs, "p-wm2-compare"), /\d+% completed/);
   assert.match(said(await MODELS_DRAW["models-in-part.operator"](), "p-wm2-compare"), /In part\. Every machine's runs are here since 2026-09-26 15:39 UTC\. What is missing is in no row\./);
