@@ -231,6 +231,23 @@ test("attack, a whole update in drive mode, and its retry: the item the flow put
 	assert.deepEqual(starts, []);
 });
 
+test("attack, an update kept on an old roadmap: with the switch on what stood in Now is not drive's, with it off it is as before", async () => {
+	for (const [alone, would, reason] of [[ALONE, null, "not-placed-by-a-person"], [THREE, A(1), "next-in-now"]]) {
+		const w = world();
+		await w.old(lanes([A(1)], [A(2), A(3)]));
+		const journal = [];
+		const dir = tempDir("roadmap-now-alone-");
+		mkdirSync(join(dir, "outbox"));
+		writeFileSync(join(dir, "outbox", "roadmap.json"), JSON.stringify({ version: 1, basis: roadmapId(lanes([A(1)], [A(2), A(3)])), lanes: { now: [A(1)], next: [A(3), A(2)], later: [] } }));
+		const collect = makeCollectRoadmap({
+			store: w.store, projects: () => [project(alone)], readItems: async () => ({ items: facts(1, 2, 3), repos: [{ member: "github:acme/web", state: "read" }] }), checkRoadmapFlag: () => "web", now: () => AT,
+			driveStore: { journal: async (p, row) => journal.push(row) }, driveTriggers: () => DRIVES, busyRefs: async () => new Set(),
+		});
+		assert.equal((await collect({ job: { id: "cron-1", trigger: { id: "roadmap" } }, prepared: { outboxDir: join(dir, "outbox") }, project: "web" })).outcome, "applied");
+		assert.deepEqual([journal.at(-1).would, journal.at(-1).reason], [would, reason]);
+	}
+});
+
 test("attack, the starter asked for it all the same (a retry of an earlier choice): not a person's, on a new and on an old roadmap", async () => {
 	for (const make of [async (w) => w.write(lanes([A(1)]), "roadmap-job"), async (w) => w.old(lanes([A(1)]))]) {
 		const w = world();

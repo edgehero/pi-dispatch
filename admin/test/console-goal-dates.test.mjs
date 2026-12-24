@@ -128,6 +128,20 @@ test("Projects > Timeline: a diamond under the last of the goal's projects, its 
   assert.doesNotMatch(none, /gt-ms|gt-b--crit|gt-k--ms|To the goal/);
 });
 
+test("two weeks of the timeline that do not reach the goal's day draw no diamond, and say so", async () => {
+  const input = both(GOAL(), GOAL());
+  const own = panel(await draw("project-roadmap", { ...input, query: "id=web&range=2w" }), "p-wrm-timeline");
+  assert.match(own, /<svg class="gt"/);
+  assert.doesNotMatch(own, /class="gt-ms"/);
+  assert.match(said(own), /The goal's day, 27 Oct, lies outside the weeks drawn\./);
+  const whole = panel(await draw("project-roadmap", { ...input, query: "id=web" }), "p-wrm-timeline");
+  assert.equal(whole.split('class="gt-ms"').length, 2, "the whole roadmap reaches it");
+  assert.doesNotMatch(said(whole), /lies outside the weeks drawn/);
+  const every = await timeline({ ...input, query: "range=2w" });
+  assert.doesNotMatch(every, /class="gt-ms"/);
+  assert.match(said(every), /1 goal has its day outside the weeks drawn/);
+});
+
 test("a viewer reads a goal's day, slack and path, and its name nowhere on either page; an agent's copy holds the day alone", async () => {
   const input = both(GOAL(), GOAL());
   const goal = await roadmap({ ...input, role: "viewer" });
