@@ -61,30 +61,32 @@ test("stale is two of the host's own intervals; an interval of 0 or unknown is n
 });
 
 // Issue #1361: a machine's checks, each with its fix, are on its own page; Fleet's card of it has the counts and its first problem.
-const onHost = (name, snap, role = "viewer") => render((v) => hostDoctor({ ...v, query: { name } }), snap, role).replace(/\s+/g, " ");
+const onHost = (name, snap, role = "operator") => render((v) => hostDoctor({ ...v, query: { name } }), snap, role).replace(/\s+/g, " ");
 const said = (markup) => cardText(cardDocument(markup).source);
 
 test("a machine's Doctor card: its age, counts and problems with fixes, failing first, a stale and a silent machine said", () => {
   const mini1 = onHost("mini1", snapshot());
   assert.match(mini1, /<h2>Doctor<\/h2>/);
-  assert.match(mini1, /Doctor ran <time datetime="[^"]+" title="[^"]+">3h ago<\/time> \(version 4\.3\.1\)/);
-  assert.match(said(mini1), /1 failing, 1 warning, 40 passing/);
-  assert.match(said(mini1), /run by the worker/);
+  assert.match(said(mini1), /1 failing, 1 warning, 40 passing, 3h ago/);
+  assert.match(said(mini1), /It was run by the worker, pi-dispatch 4\.3\.1\./);
   assert.match(mini1, /The openshell venue was judged/);
   assert.ok(mini1.indexOf("triggers.file") < mini1.indexOf("valkey.2"), "failing before warning");
-  assert.match(said(mini1), /Fix: fix <path> so it loads/, "the failing check keeps its actionable fix despite emphasis markup");
+  assert.match(said(mini1), /fix <path> so it loads/, "the failing check keeps its actionable fix despite emphasis markup");
   assert.doesNotMatch(mini1, /node\.1/, "an ok check is never listed");
   const build3 = onHost("build3", snapshot());
-  assert.match(build3, /version 4\.3\.0/);
+  assert.match(build3, /pi-dispatch 4\.3\.0/);
   assert.match(said(build3), /0 failing, 0 warnings?, 30 passing/);
   assert.match(said(build3), /run on the host by uid 0/);
   assert.match(build3, /uid 1001/, "the worker's own run it replaced");
-  assert.match(build3, /older than two of this host/i);
+  assert.match(build3, /This result is old\..*older than two of its runs/);
   assert.match(build3, /Every check passed\./);
   assert.match(onHost("odd", snapshot()), /Its published result cannot be read/);
-  assert.match(onHost("quiet", snapshot()), /No doctor result published by this host/, "a live host that never published is said, never read as healthy");
-  assert.ok(!mini1.includes("data-copy"), "a viewer reads fixes as sentences");
-  assert.ok(onHost("mini1", snapshot(), "operator").includes("data-copy"), "an operator can copy the doctor command");
+  assert.match(onHost("quiet", snapshot()), /Doctor has not run on quiet/, "a live host that never published is said, never read as healthy");
+  assert.ok(mini1.includes("data-copy"), "an operator can copy the doctor command");
+  const viewer = said(onHost("mini1", snapshot(), "viewer"));
+  assert.match(viewer, /1 failing, 1 warning, 40 passing/);
+  assert.match(viewer, /What it found is an operator's to read\./);
+  assert.doesNotMatch(viewer, /so it loads|valkey\.2|uid \d/, "a viewer reads that something fails, as on Fleet");
 });
 
 test("Fleet says each machine's counts, its first problem, one that never published, one it cannot read, and a result of a machine that has gone", () => {
@@ -117,7 +119,7 @@ test("the console shows the published cooldown's model, cause, reset and observa
   const label = "Model anthropic/primary is cooling down until 2026-10-21T10:00:00.000Z (quota-exhausted)";
   const row = { ...ROWS[0], checks: [{ id: "models.1", level: "warn", label, fix: "new jobs use only the reviewed fallback list" }], counts: { ok: 1, warn: 1, fail: 0 } };
   const out = onHost("mini1", snapshot({ hosts: [row], more: 0 }));
-  assert.match(out, /Doctor ran <time datetime="[^"]+" title="[^"]+">3h ago<\/time>/);
+  assert.match(out, /<time datetime="[^"]+" title="[^"]+">3h ago<\/time>/);
   assert.ok(out.includes(label));
   assert.match(out, /reviewed fallback list/);
 });
@@ -125,7 +127,7 @@ test("the console shows the published cooldown's model, cause, reset and observa
 test("a machine's Doctor card: an unreadable read, and a list past its cap, each say what they are", () => {
   for (const doctor of [{ unreachable: "timeout" }]) assert.match(onHost("mini1", snapshot(doctor)), /doctor results could not be read/);
   const many = { ...ROWS[0], checks: Array.from({ length: 12 }, (_, i) => ({ id: `env.${i + 1}`, level: "warn", label: `w${i}` })), more: 5 };
-  assert.match(onHost("mini1", snapshot({ hosts: [many], more: 0 })), /9 more not shown/, "4 past the eight shown, plus the 5 the record did not list");
+  assert.match(onHost("mini1", snapshot({ hosts: [many], more: 0 })), /5 more checks not published/, "every one of the 12 published is drawn, and the 5 the record did not list are said");
 });
 
 test("a file that does not load quotes the newest published check about it, naming the host; without one, the old pointer", () => {

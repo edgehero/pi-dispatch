@@ -24,7 +24,7 @@ import {
   BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, ageText, beatAgeOf, canAct, doctorAskedLine, hostDescriptionOf, hostOperation, hostsUnread, killSwitchUnreadForms, plural,
   registryReadInPart, restartNeededOf, rowLastSeen, upgradeAskedLine, upgradeButton, upgradeOfferOf, waitingFloor, waitingPausedUnread,
 } from "./common.mjs";
-import { act, acts, doctorOf, fleetUnreadText, hostHref, itemOf, jobAct, list, note, operatorOf, runLink, taskOf, venueHref, waitActs, waitHtml, waitIcon } from "./fleet-parts.mjs";
+import { act, acts, doctorOf, fleetUnreadText, heldByWords, hostHref, itemOf, jobAct, list, note, operatorOf, runLink, taskOf, venueHref, waitActs, waitHtml, waitIcon, wasCancelled } from "./fleet-parts.mjs";
 import { ptagHtml } from "./home.mjs";
 import { fleetTrouble, pauseState, twoValkeys } from "./jobs.mjs";
 import { hostResidentsLine } from "./residents.mjs";
@@ -82,7 +82,7 @@ export function machineProblems(view, h) {
   const queueAct = (action, label, kind, icon) => () => (queue === null ? null : act(view, action, label, [["queue", queue.queue]], { kind, icon }));
   const out = [];
   if (!last && stopped(h)) {
-    out.push({ kind: "stopped", word: "Its worker stopped taking jobs", say: h.consumerHealth.state === "failed" ? "It still beats, but takes nothing from its queue. Its worker needs a restart." : "It still beats, but jobs are overdue and it reports no progress on its queue.", act: () => (operator ? open(`Open ${h.name}`, "#p-hostops") : null) });
+    out.push({ kind: "stopped", word: "Its worker stopped taking jobs", say: h.consumerHealth.state === "failed" ? "It still beats, but takes nothing from its queue. Its worker needs a restart." : "It still beats, but jobs are overdue and it reports no progress on its queue.", act: () => (operator ? open(`Open ${h.name}`, "#p-who-now") : null) });
   }
   if (!last && !beating(h)) {
     const stale = doctor !== null && doctorStale(doctor) ? ` Its doctor result is ${ageText(doctor.ageMs)} old, so it may no longer describe it.` : "";
@@ -97,7 +97,7 @@ export function machineProblems(view, h) {
     // The first failing check names it, to an operator; its words are doctor's, so a long one stands in the sentence.
     const label = operator && failing.length > 0 && typeof failing[0].label === "string" ? failing[0].label.replace(/[.\s]+$/, "") : null;
     const fix = operator && typeof failing[0]?.fix === "string" ? failing[0].fix : null;
-    out.push({ kind: "doctor", word: label !== null && label.length <= 60 ? label : `Doctor: ${n} failing`, say: label !== null && label.length > 60 ? `${label}.${fix === null ? "" : ` ${fix.replace(/[.\s]+$/, "")}.`}` : fix ?? "Its doctor found something that fails.", act: () => (operator ? open("How to fix it", "#p-hostdoctor") : null) });
+    out.push({ kind: "doctor", word: label !== null && label.length <= 60 ? label : `Doctor: ${n} failing`, say: label !== null && label.length > 60 ? `${label}.${fix === null ? "" : ` ${fix.replace(/[.\s]+$/, "")}.`}` : fix ?? "Its doctor found something that fails.", act: () => (operator ? open("How to fix it", "#p-who-doctor") : null) });
   }
   const asked = upgradeAskedLine(view, h.name, h, "mc__w");
   const offer = asked === null ? upgradeOfferOf(view, h) : null;
@@ -107,10 +107,10 @@ export function machineProblems(view, h) {
     out.push({ kind: "upgrade", word: "Runs an older release", say: newer > 0 ? `${plural(newer, "job")} made by a newer release ${newer === 1 ? "waits" : "wait"} until it is upgraded.` : `It runs pi-dispatch ${offer.from}, older than this console's ${offer.to}.`, act: () => upgradeButton(view, h.name, offer.to, { cls: "mc__v", label: `Upgrade ${h.name}` }) });
   }
   const restart = restartNeededOf(h);
-  if (restart.length > 0) out.push({ kind: "restart", word: "Runs with older settings", say: operator ? `Its .env changed since its worker started: ${listed(restart)}.` : "Its settings changed since its worker started.", act: () => (operator ? open("Restart", "#p-hostops") : null) });
+  if (restart.length > 0) out.push({ kind: "restart", word: "Runs with older settings", say: operator ? `Its .env changed since its worker started: ${listed(restart)}.` : "Its settings changed since its worker started.", act: () => (operator ? open("Restart", "#p-who-now") : null) });
   if (queue !== null && queue.paused) out.push({ kind: "paused", word: "Its own queue is paused", say: "Work meant for it alone waits until you resume it. It still takes shared jobs, unless those are paused too.", act: queueAct("queue-resume", "Resume", "paid", "play") });
-  const orphans = last ? 0 : list(h.jobs).filter((j) => j.o).length;
-  if (orphans > 0) out.push({ kind: "orphan", word: `${plural(orphans, "slot")} held by a cancelled job`, say: "Its stop did not take, so the slot stays taken until it is freed.", act: () => (operator ? open("Free the slot", "#p-hostsandboxes") : null) });
+  const orphans = last ? [] : list(h.jobs).filter((j) => j.o);
+  if (orphans.length > 0) out.push({ kind: "orphan", word: `${plural(orphans.length, "slot")} ${heldByWords(orphans)}`, say: orphans.every(wasCancelled) ? "Its stop did not take, so the slot stays taken until it is freed." : "Its container was found on the machine with no job behind it, so the slot stays taken until it is freed.", act: () => (operator ? open("Free the slot", "#p-who-jobs") : null) });
   // Only this console's own machine, under its setup grant, can be given its name from here (`host-name`).
   if (!last && sharedOnly(h)) {
     out.push({ kind: "name", mild: true, word: FLEET_WORDS.shared, say: "It has no name of its own, so it goes by its computer's: no job is sent to it by name or by label.", act: () => (view.data?.setupGranted === true && s.doctorSelf === h.name ? act(view, "host-name", "Set its name", [["host", h.name]], { icon: "edit" }) : null) });

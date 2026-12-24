@@ -68,6 +68,8 @@ export {
 } from "./panels/config.mjs";
 export { auditLog } from "./panels/audit.mjs";
 
-export { hostState, hostJobs, hostSandboxes, hostBudget, hostCapacity, hostRow, hostOperations, hostDoctor } from "./panels/host.mjs";
+export { hostDisk, hostDoctor, hostHead, hostJobs, hostKept, hostLabels, hostNow, hostRoom, hostVenues, hostWeek } from "./panels/host.mjs";
+export { settingsConsole, settingsDisk, settingsIdentity, settingsImage, settingsImages, settingsKeeps, settingsProxy, settingsRequests, settingsRoom, settingsServices, settingsTerminal, settingsValkey, settingsVenues } from "./panels/host-settings.mjs";
+export { machineSub, noRow } from "./panels/machine-parts.mjs";
 export { venuesList, venuesCompare, venuesOne, venuesServes, venuesFloors, venuesGateway } from "./panels/venues.mjs";
 export { locksList, locksLine, locksHeld, locksHow, locksStates } from "./panels/locks.mjs";

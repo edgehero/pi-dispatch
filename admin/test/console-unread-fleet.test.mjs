@@ -221,7 +221,7 @@ test("over a registry read in part a row it did not read is not counted, dated o
   assert.equal(state.hosts.find((h) => h.name === "build3").lastBeatAgeMs, null);
   assert.notEqual(state.hosts.find((h) => h.name !== "build3").lastBeatAgeMs, null);
   const host = (await pagePanels("host", { query: { name: "build3" }, session: OP, data: { page: "host", now: NOW, env: {}, snapshot: snap({ queue: partQueue(), hostsReadAt: NOW - 1_000, hostBudgets: rows }) }, readOnly: false })).map((p) => wordsOf(p.html)).join(" ");
-  assert.ok(host.includes("Row not read this time") && host.includes("Last beat not read this time: the host registry was read in part.") && !/Stale|Heartbeat late/.test(host), host);
+  assert.ok(host.includes("It is drawn as it was last seen. Its beat, slots and jobs are not known.") && host.includes("The machine registry was read in part") && !/Last heartbeat \d|Late\.|its row, \d/.test(host), host);
   const record = { jobId: "gh-1062", kind: "github", target: "acme/api#1", outcome: "policy", reason: "backend-floor", host: "build3", backend: "podman", budgetReserved: false, tokens: null, exitCode: null, startedAt: new Date(NOW - 60_000).toISOString(), endedAt: new Date(NOW - 30_000).toISOString() };
   const run = wordsOf(runRefused({ data: { run: { record }, snapshot: snap({ queue: partQueue(), hostsReadAt: NOW - 1_000, hostBudgets: rows }) }, role: "operator", env: {}, query: { id: "gh-1062" }, now: NOW, readOnly: false }));
   assert.ok(run.includes("Its machine build3, not read this time: the host registry was read in part"), run);
@@ -232,9 +232,9 @@ test("over a registry read in part a row it did not read is not counted, dated o
 test("the host page's headline over a registry read in part says the host is not known, never that it has no row (#1062)", async () => {
   const page = async (snapshot) => wordsOf((await renderPage("host", { query: { name: "hostz" }, session: OP, data: { page: "host", now: NOW, env: {}, snapshot }, readOnly: false, theme: null, maxStreams: 4 })).html);
   const part = await page(snap({ queue: partQueue(), hostsReadAt: NOW - 1_000 }));
-  assert.ok(part.includes("Not known: the host registry was read in part, so nothing here says whether hostz is live."), part.slice(0, 800));
-  assert.ok(!part.includes("No live registry row for hostz"));
-  assert.ok((await page(snap())).includes("No live registry row for hostz."), "a whole read says so");
+  assert.ok(part.includes("It was not read: nothing here says whether hostz is live."), part.slice(0, 800));
+  assert.ok(!part.includes("No machine of that name") && !part.includes("It is gone"));
+  assert.ok((await page(snap())).includes("No machine of that name."), "a whole read says so");
 });
 
 // ---- /models ----------------------------------------------------------------------------------------------------------

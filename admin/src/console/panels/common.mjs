@@ -840,6 +840,8 @@ const PAGE_UNREAD = Object.freeze({
   host: (d, operator) => {
     // The terminal targets, which an operator's cards say could not be read (issue #1360).
     if (operator && d.sandboxHostsUnread === true) return true;
+    // Issue #1361: the machine's disk record, which its Disk card draws, and for one with no row whether it retired.
+    if (d.machine?.disk?.unread === true || ((d.host === null || d.host === undefined) && d.machine?.retired?.unread === true)) return true;
     // The host panel's own rule, which it draws for a host with no row alone: there the run records are all that can
     // say when the host was last seen.
     if ((d.host === null || d.host === undefined) && hostHistoryUnread(d.hostHistory)) return true;
@@ -1348,7 +1350,7 @@ export function hostAskOf(view, host, op) {
 export function doctorAskedLine(view, host, resultAt) {
   const ask = hostAskOf(view, host, "doctor");
   if (!ask || (Number.isSafeInteger(resultAt) && resultAt >= ask.at)) return null;
-  return html`<p class="fl-doc__p" role="status">${ui.icon("hourglass", { size: "sm" })} Doctor was asked to run at ${exactTimeHtml(ask.at)}; its result shows here when it publishes.</p>`;
+  return html`<p class="wf-sys__l" role="status">${ui.icon("hourglass", { size: "sm" })} Doctor was asked to run at ${exactTimeHtml(ask.at)}; its result shows here when it publishes.</p>`;
 }
 
 /**
@@ -1393,7 +1395,7 @@ export const restartNeededOf = (row) => (Array.isArray(row?.restartNeeded) ? row
 export function restartNeededMark(row) {
   const names = restartNeededOf(row);
   if (names.length === 0) return null;
-  return html`<span class="tinted tone-attention">${ui.icon("attention", { size: "sm" })}Runs with older settings: ${names.join(", ")}. <a class="link" href="${hrefOf("host", { name: row.name })}#p-hostops">Restart</a></span>`;
+  return html`<span class="tinted tone-attention">${ui.icon("attention", { size: "sm" })}Runs with older settings: ${names.join(", ")}. <a class="link" href="${hrefOf("host", { name: row.name })}#p-who-now">Restart</a></span>`;
 }
 
 // Issue #1293: "Run doctor from Set up" (issue #849), the link to /setup's doctor on this console's own host, gave way to a

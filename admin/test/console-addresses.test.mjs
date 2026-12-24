@@ -334,15 +334,17 @@ test("an old roadmap panel's anchor is swapped by the page's script for what too
 const OLD_FLEET_ANCHORS = Object.freeze({
   "/fleet": { "p-fleetbar": "/fleet/jobs#p-wj-pause", "p-queues": "/fleet/jobs#p-wj-queues", "p-active": "/fleet/jobs#p-wj-active", "p-held": "/fleet/jobs#p-wj-held", "p-failed": "/fleet/jobs#p-wj-failed", "p-delayed": "/fleet/jobs#p-wj-held", "p-schedules": "/fleet/jobs#p-wj-sched", "p-hosts": "/fleet#p-wf-machines", "p-doctor": "/fleet#p-wf-machines", "p-venues": "/fleet/venues#p-wvn-list" },
   "/fleet/venue?name=podman": { "p-venue": "/fleet/venues?name=podman#p-wvn-list", "p-venue-serves": "/fleet/venues?name=podman#p-wvn-serves", "p-venue-hosts": "/fleet/venues?name=podman#p-wvn-gateway", "p-venue-props": "/fleet/venues?name=podman#p-wvn-one", "p-venue-fix": "/fleet/venues?name=podman#p-wvn-one", "p-venue-compare": "/fleet/venues?name=podman#p-wvn-compare" },
+  // A machine's page, whose buttons stand in its Settings now: another address, with the machine's name kept.
+  "/fleet/host?name=build3": { "p-hoststate": "/fleet/host?name=build3#p-who-now", "p-hostjobs": "/fleet/host?name=build3#p-who-jobs", "p-hostsandboxes": "/fleet/host?name=build3#p-who-kept", "p-hostbudget": "/fleet/host?name=build3#p-who-room", "p-hostcap": "/fleet/host?name=build3#p-who-week", "p-hostrow": "/fleet/host?name=build3#p-who-labels", "p-hostdoctor": "/fleet/host?name=build3#p-who-doctor", "p-hostops": "/fleet/host/settings?name=build3#p-whs-services" },
 });
 
 test("every anchor of the old Fleet and venue pages opens what took its part, on its own page or another (#1361)", async () => {
   const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
   const { runConsoleScript } = await import("./helpers/script-dom.mjs");
-  const drawn = Object.fromEntries(["fleet", "jobs", "venues"].map((shot) => [`/${shot === "fleet" ? "fleet" : `fleet/${shot}`}`, readFileSync(new URL(`./fixtures/console/${shot}.operator.html`, import.meta.url), "utf8")]));
+  const drawn = Object.fromEntries([["fleet", "/fleet"], ["jobs", "/fleet/jobs"], ["venues", "/fleet/venues"], ["host", "/fleet/host"], ["host-settings", "/fleet/host/settings"]].map(([shot, at]) => [at, readFileSync(new URL(`./fixtures/console/${shot}.operator.html`, import.meta.url), "utf8")]));
   assert.deepEqual(OLD_PAGE_ANCHORS, Object.fromEntries(Object.entries(OLD_FLEET_ANCHORS).map(([from, anchors]) => {
     const at = new URL(landOf(from).at, "http://x").pathname;
-    return [at, Object.fromEntries(Object.entries(anchors).map(([id, to]) => { const url = new URL(to, "http://x"); return [id, url.pathname === at ? url.hash : to]; }))];
+    return [at, Object.fromEntries(Object.entries(anchors).map(([id, to]) => { const url = new URL(to, "http://x"); return [id, url.pathname === at ? url.hash : to.replace(/\?name=build3#/, "?#")]; }))];
   })));
   for (const [from, anchors] of Object.entries(OLD_FLEET_ANCHORS)) {
     const at = landOf(from).at;

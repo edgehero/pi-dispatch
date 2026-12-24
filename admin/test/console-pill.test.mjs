@@ -98,11 +98,11 @@ test("each read of these pages that fails is said by a panel and by the pill, in
     // The same file on a host's own page, whose editor and commands an operator alone is drawn.
     ["host", "name=build3", "operator", () => ({ redis: healthy(HOST), files: { hosts: "invalid" }, records: [RUN] }), [/The terminal targets could not be read/], (d) => [d.sandboxHostsUnread]],
     // A host with no row: its run records are all that can say when it was last seen, and the mirror did not answer.
-    ["host", "name=build9", "viewer", () => ({ redis: mirrorDown() }), [/p-hostrow: .*This host's run records could not be read/], (d) => [d.host === null, d.hostHistory.records.length === 0 && /unreachable/.test(d.hostHistory.mirror)]],
+    ["host", "name=build9", "viewer", () => ({ redis: mirrorDown() }), [/p-who-now: .*Its runs could not be read/], (d) => [d.host === null, d.hostHistory.records.length === 0 && /unreachable/.test(d.hostHistory.mirror)]],
     // The waiting jobs, which the reader asks for in one pipeline.
-    ["host", "name=build3", "viewer", () => ({ redis: { ...healthy(HOST), pipeline: () => unanswered }, records: [RUN] }), [/p-hostjobs: .*Waiting jobs could not be read/], (d) => [Boolean(d.snapshot.waiting.unreachable)]],
+    ["host", "name=build3", "viewer", () => ({ redis: { ...healthy(HOST), pipeline: () => unanswered }, records: [RUN] }), [/p-who-jobs: .*Waiting jobs could not be read/], (d) => [Boolean(d.snapshot.waiting.unreachable)]],
     // Its doctor results.
-    ["host", "name=build3", "viewer", () => ({ redis: failing(healthy(HOST), ["mget"]), records: [RUN] }), [/p-hostdoctor: .*the doctor results could not be read/], (d) => [Boolean(d.snapshot.doctor.unreachable)]],
+    ["host", "name=build3", "viewer", () => ({ redis: failing(healthy(HOST), ["mget"]), records: [RUN] }), [/p-who-doctor: .*the doctor results could not be read/], (d) => [Boolean(d.snapshot.doctor.unreachable)]],
   ];
   for (const [page, qs, role, make, sentences, marks] of cases) {
     const got = await drawn(page, qs, consoleOn(make()), role);
@@ -245,22 +245,17 @@ test("the words of a failed read and the sentences that are never the pill's are
   assert.deepEqual(UNREAD_WORDS.map((phrase) => phrase.source), ["could not be read", "could not read\\b", "cannot be read", "\\bnot read\\b", "\\bunreadable\\b", "read in part", "could not be opened", "did not answer", "\\bincomplete\\b",
     "\\bNot every [\\w' ]{1,40}? could be (?:read|found)\\b", "\\bNot read\\b", "\\bnot asked\\b", "answered this page's read with\\b", "failed while it read\\b"]);
   assert.deepEqual(NOT_THE_PILLS.map(([sentence]) => sentence.source), [
-    "The host's capacity history could not be read\\.",
+    "The machine's history could not be read\\.",
     "logs dir unreadable \\([A-Z_-]+\\)",
     "Its list of running jobs could not be read",
-    "The runtime's CPU reserve could not be read\\.",
     "The \\d+ files? this run kept could not be read (?:here|on [A-Za-z0-9._-]+)\\.",
     "\\(its data could not be read\\)",
     "The console could not read the deployment's data; this is the page as it was last seen\\.",
-    "The retained workspace list is unreadable or was not published by this worker\\.",
-    "(?:Memory|CPU): budget not known yet or unreadable\\.",
     "[A-Za-z0-9._-]+ ?: publication unreadable\\. What it keeps is not known\\.",
-    "Its doctor result cannot be read|Its published result cannot be read \\(a worker of another version may have written it\\)\\.",
-    "The host's running-job list is unreadable\\.",
-    "CPU reserve [^.]{0,60}?: unreadable",
+    "Its doctor result cannot be read|Doctor's result cannot be read|Its published result cannot be read \\(a worker of another version may have written it\\)\\.",
     "Published doctor observations are incomplete or stale\\.",
     "\\b(?!rows\\b)[\\w.@-]+ did not answer in time",
-    "Result unreadable|CPU budget unreadable|running jobs unreadable",
+    "running jobs unreadable",
     "The registered shell list is incomplete: at least \\d+ more(?: and \\d+ unreadable registrations?)?\\.",
     "\\bgrant(?:-folder)?-unreadable\\b",
     "\\b[Tt]his run's request could not be read\\b",
@@ -269,7 +264,7 @@ test("the words of a failed read and the sentences that are never the pill's are
     "The question groups could not be read on this load\\b",
     "Part of the history or of the groups could not be read, so each count is at least the number shown\\.",
   ]);
-  assert.equal(NOT_THE_PILLS.length, 23);
+  assert.equal(NOT_THE_PILLS.length, 18);
   for (const [sentence, why] of NOT_THE_PILLS) assert.ok(sentence.global && typeof why === "string" && why.length > 20, `${sentence.source}: every entry says why`);
   // Each phrase is seen where a page says it, and a sentence on the second list is not.
   assert.equal(saysUnread("Held jobs 2 cron schedules; held jobs unreadable"), true);

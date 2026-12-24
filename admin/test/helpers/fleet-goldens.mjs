@@ -4,6 +4,7 @@ import { DEFER_BUCKETS, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { parseHostBackends } from "@edgehero/pi-dispatch/backends";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
+import { DISK, FULL_DISK, IMAGES, LOG, NO_IMAGE_DISK, machineReads } from "./machine-fixture.mjs";
 import { noSnapshotFleet, RUNS_PAGE_IN_OUTAGE } from "./no-snapshot.mjs";
 
 const MIN = 60_000;
@@ -48,10 +49,10 @@ export const FLEET_CARD_SNAPSHOT = (over = {}) => snapshot({ waiting: waiting([w
 
 const capacity = () => ({ window: { fromMs: NOW - 7 * 24 * HOUR, toMs: NOW, bucketMs: HOUR }, truncated: false, coverage: ["History from the fleet run mirror"], hosts: [{ name: "build3", slots: 3, fromMs: NOW - 6 * 24 * HOUR, truncated: false, facts: { busy: "64%", idle: "36%", missing: "14%", avg: "1.4", peak: 3, slots: 3, full: "21%", wait: "p50 9s, p95 1m (12 runs)", memory: "memory 60% of the 24 GiB budget", cpu: "CPU 58% of the 12 core budget", cpuUsed: "42% of the host's 13 CPUs", projects: ["web 32h", "billing 14h"] }, caveats: ["1 orphaned container counted as busy"], notes: "Jobs only, not a machine utilization measurement", buckets: Array.from({ length: 168 }, (_, i) => ({ fromMs: NOW - (168 - i) * HOUR, coveredMs: i < 24 ? 0 : HOUR, busyMs: i < 24 ? 0 : 35 * MIN, fullMs: i % 9 ? 0 : 10 * MIN, peak: i < 24 ? 0 : 1 + i % 3, avgMilli: i < 24 ? 0 : 500 + i % 4 * 500 })) }] });
 
-async function draw(page, { role = "operator", name = page === "venues" ? null : "build3", q = null, locks = null, snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, over = {}, asks = [], consoleVersion = null, zones = null, elsewhere = null, setupGranted = false } = {}) {
+async function draw(page, { role = "operator", name = page === "venues" ? null : "build3", q = null, locks = null, snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, over = {}, asks = [], consoleVersion = null, zones = null, elsewhere = null, setupGranted = false, machine = {}, sandboxHosts = null } = {}) {
   const parsed = parsePageQuery(page, new URLSearchParams(q ?? (name === null || ["fleet", "jobs", "locks"].includes(page) ? "" : { name })));
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0, ...(locks === null ? {} : { locks: async () => locks }), ...over }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks, setupGranted: () => setupGranted, ...(consoleVersion ? { consoleVersion } : {}), ...(zones === null ? {} : { scheduleZones: async () => zones }), ...(elsewhere === null ? {} : { elsewhereAsks: async () => elsewhere }) }, { role, readOnly });
+  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0, ...(locks === null ? {} : { locks: async () => locks }), ...over }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks, setupGranted: () => setupGranted, ...(machine === null ? {} : { machine: machineReads(machine) }), ...(sandboxHosts === null ? {} : { sandboxes: { hosts: () => ({ config: { hosts: sandboxHosts } }) } }), ...(consoleVersion ? { consoleVersion } : {}), ...(zones === null ? {} : { scheduleZones: async () => zones }), ...(elsewhere === null ? {} : { elsewhereAsks: async () => elsewhere }) }, { role, readOnly });
   const result = await renderPage(page, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200, `${page}/${q ?? name}`);
   return String(result.html);
@@ -242,6 +243,28 @@ const states = {
   "venues.operator": () => draw("venues"),
   "venues.viewer": () => draw("venues", { role: "viewer" }),
   "venues-empty.operator": () => draw("venues", { snap: snapshot({ hostBudgets: [] }) }),
+  // Issue #1361: a machine's own page as the WorkHost card's tiles say, and its Settings, the WorkHostSettings card.
+  "host-disk-full.operator": () => draw("host", { machine: { disk: FULL_DISK() }, snap: snapshot({ hostBudgets: [host({ consumerHealth: { state: "healthy", rows: [], hold: { cause: "disk", text: "Docker's disk /var/lib/docker has 8 GB left and jobs start again at 13 GB", since: NOW - 20 * MIN } } })] }) }),
+  "host-disk-full.viewer": () => draw("host", { role: "viewer", machine: { disk: FULL_DISK() }, snap: snapshot({ hostBudgets: [host({ consumerHealth: { state: "healthy", rows: [], hold: { cause: "disk", text: "Docker's disk /var/lib/docker has 8 GB left and jobs start again at 13 GB", since: NOW - 20 * MIN } } })] }) }),
+  "host-disk-no-image.operator": () => draw("host", { machine: { disk: NO_IMAGE_DISK() }, snap: snapshot({ hostBudgets: [host({ consumerHealth: { state: "healthy", rows: [], hold: { cause: "disk", text: "Docker's disk could not be measured", since: NOW - 20 * MIN } } })] }) }),
+  "host-disk-unread.operator": () => draw("host", { machine: { down: true } }),
+  "host-disk-unpublished.operator": () => draw("host", { machine: { disk: null } }),
+  "host-disk-part.operator": () => draw("host", { machine: { disk: DISK({ usage: DISK().usage.map((r) => (r.id === "job-images" ? { ...r, bytes: null, removable: null } : r)) }) } }),
+  "host-asks.operator": () => drawAsks("host", { name: "mini1" }),
+  "host-asks.viewer": () => drawAsks("host", { name: "mini1", role: "viewer" }),
+  "host-read-only.operator": () => draw("host", { readOnly: true }),
+  "host-row-part.operator": () => draw("host", { snap: snapshot({ hostBudgets: [host({ notRead: true, staleMs: null, ttlAgeMs: null, consumerHealth: { state: "unknown", rows: [] } })], queue: { ...snapshot().queue, fleetDegraded: "registry", registryPartial: true, registryUnread: ["build3"], registryLastSeen: ["build3"] } }) }),
+  "host-retired.operator": () => draw("host", { machine: { retired: { v: 1, host: "build3", at: NOW - 48 * HOUR, by: "ops", from: "machine", done: true, steps: [{ step: "worker", state: "done" }, { step: "proxy", state: "failed" }] } }, snap: snapshot({ hostBudgets: [], doctor: { hosts: [], more: 0 } }) }),
+  "host-long.operator": () => draw("host", { name: LONG, snap: LONG_SNAPSHOT() }),
+  "host-settings.operator": () => draw("host-settings", { machine: { self: "build3", log: LOG(), images: IMAGES() }, snap: snapshot({ doctorSelf: "build3", hostDescriptions: { build3: "Linux build box in the office" } }), setupGranted: true, sandboxHosts: { build3: { target: "ops@build3", deployment: "/srv/pi", nodePath: "/usr/bin/node", cliPath: "/srv/pi/cli.mjs", shell: "posix" } } }),
+  "host-settings-other.operator": () => draw("host-settings", { name: "mini1" }),
+  "host-settings-read-only.operator": () => draw("host-settings", { readOnly: true, machine: { self: "build3", images: IMAGES() }, snap: snapshot({ doctorSelf: "build3" }) }),
+  "host-settings-no-requests.operator": () => draw("host-settings", { snap: snapshot({ hostBudgets: [host({ hostRequests: null, credProviders: undefined })] }) }),
+  "host-settings-unread.operator": () => draw("host-settings", { machine: { down: true, self: "build3", unread: ["PI_EGRESS", "PI_VALKEY_LISTEN"] }, snap: snapshot({ doctorSelf: "build3", subscriptionAuth: { state: "unavailable", partial: true, connections: [] } }) }),
+  "host-settings-console-only.operator": () => draw("host-settings", { name: "laptop", machine: { self: "laptop", disk: null, requests: { rows: [], more: false }, managed: false }, snap: snapshot({ doctorSelf: "laptop" }) }),
+  "host-settings-valkey-closed.operator": () => draw("host-settings", { machine: { self: "build3", finished: "closed" }, snap: snapshot({ doctorSelf: "build3" }) }),
+  "host-settings-older.operator": () => draw("host-settings", { consoleVersion: "5.7.0", machine: { metrics: true }, snap: snapshot({ hostBudgets: [host({ restartNeeded: ["PI_EGRESS", "PI_BACKENDS"], jobs: null, jobsUnreadable: true })], doctor: { hosts: [doctor({ checks: [{ id: "budget.1", level: "warn", label: "concurrency 3 is above this host's slot budget of 2", fix: "Lower it" }] })], more: 0 } }) }),
+  "host-settings-no-snapshot.operator": () => draw("host-settings", { fleet: noSnapshotFleet() }),
   "locks-one.operator": () => draw("locks", { q: { lock: "web-test-stack" }, locks: LOCKS() }),
   "locks-one.viewer": () => draw("locks", { role: "viewer", q: { lock: "web-test-stack" }, locks: LOCKS() }),
   "locks-none.operator": () => draw("locks", { locks: { locks: [], unread: false, unreachable: false } }),
@@ -251,3 +274,5 @@ const states = {
 };
 export const FLEET_PANEL_STATES = Object.freeze(Object.keys(states));
 export const FLEET_DRAW = Object.freeze(states);
+/** For the pages' own tests: the same drawing over a snapshot of their own. */
+export { draw as drawFleetPage, snapshot as fleetSnapshot, host as machineRow, doctor as doctorRow };

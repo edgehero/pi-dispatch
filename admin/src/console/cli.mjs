@@ -149,8 +149,9 @@ export async function loadModules() {
   const eventCheck = await import("./panels/event-check.mjs");
   // Issue #1361: the fleet upgrade this console drives, and a gone machine it retires itself.
   const fleetUpgrade = await import("../fleet-upgrade.mjs");
+  const machineRead = await import("./machine-read.mjs");
   const goneMachines = await import("../gone-machines.mjs");
-  return { fleetUpgrade, goneMachines, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  return { machineRead, fleetUpgrade, goneMachines, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /**
@@ -869,6 +870,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const restartRequested = new Promise((resolve) => { restartAsked = resolve; });
     // env-internal PI_SERVICE_MANAGED: the shipped console unit sets it to say a service manager runs this process and
     // starts it again after exit 75; never a deployment key, so a console a person started by hand refuses a restart.
+    const processStartedAt = Date.now() - Math.round(process.uptime() * 1000);
     const consoleRestart = { managed: () => { const env = io.env ?? process.env; return env.PI_SERVICE_MANAGED === "1"; }, schedule: () => { const t = setTimeout(() => restartAsked(true), CONSOLE_RESTART_DELAY_MS); t.unref?.(); return true; } };
     m.connection?.useValkeyContext?.(() => m.readModel.panelValkeyContext({ env: shellEnv, pointerDir: config.dir, owned: [], fs, uid }));
     // The Valkey copy of the audit log (`console:audit`, INT-CONSOLE-AUDIT-LOG) is a view for a console elsewhere, never
@@ -985,8 +987,10 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const setupEnabled = config.hostSetup && setupPlatform && !config.readOnly && typeof setupEntry?.entry === "string";
     const setupReason = !config.hostSetup ? "host-setup-disabled" : !setupPlatform ? "unsupported" : config.readOnly ? "read-only" : setupEntry?.refusal ?? null;
     if (setupEnabled) setupBroker = m.setupHostClient.makeSetupBroker({ cliPath: setupEntry.entry, deployment: config.dir, env: shellEnv });
-    // Issue #1361: a change of Valkey's listen address this console was cut short in may have left Valkey down. Not waited for.
-    void setupBroker?.finish?.().then((word) => { if (word !== null) log(`a change of Valkey's listen address was cut short; looked at again: ${word === "unguarded" ? "Valkey listens on 127.0.0.1 alone, since VALKEY_PASSWORD in .env is no good password. Run pi-dispatch up here, then choose the address again" : word}`); }, () => {});
+    // Issue #1361: a change of Valkey's listen address this console was cut short in may have left Valkey down. Not waited for. How it
+    // ended stands on the machine's Settings too, beside the address.
+    let valkeyFinished = null;
+    void setupBroker?.finish?.().then((word) => { valkeyFinished = word; if (word !== null) log(`a change of Valkey's listen address was cut short; looked at again: ${word === "unguarded" ? "Valkey listens on 127.0.0.1 alone, since VALKEY_PASSWORD in .env is no good password. Run pi-dispatch up here, then choose the address again" : word}`); }, () => {});
     let setupBackends = null;
     const setupProvider = () => setupProviderOf({ m, env: shellEnv, dir: config.dir, fs, platform: io.platform ?? process.platform, uid });
     if (config.hostSetup && typeof m.serviceEnv?.deploymentServiceEnv === "function") {
@@ -1101,9 +1105,12 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       setupGranted: () => setup?.granted?.() === true,
       // Issue #1293: the host requests this console saw applied in the last ten minutes, for a page's "asked" line.
       hostAsks: () => hostRequests?.recent?.() ?? [],
-      // Issue #1361, for the machine's page and Fleet: a machine's last requests, the worker's log a person read, and the fleet's upgrade.
-      hostRequestsOf: async (host) => (await hostRequests?.requests?.(host)) ?? { unreachable: true },
-      serviceLog: (host) => hostRequests?.serviceLog?.(host) ?? null,
+      // Issue #1361: what a machine's own page and its Settings read beside the snapshot.
+      machine: m.machineRead?.makeMachineReads({
+        redis, hostRequests, paths: { ...side.paths, jobsDir: side.env?.PI_JOBS_DIR || null }, dir: config.dir, version: ownVersion, startedAt: processStartedAt,
+        self: () => m.readModel.doctorSelfName?.(side.env) ?? null, readEnv: readHostEnv, managed: consoleRestart.managed, hostSetup: () => setup?.granted?.() === true, finished: () => valkeyFinished,
+      }) ?? null,
+      // For Fleet: the fleet's upgrade.
       fleetUpgrade: async () => { try { return fleetUpgrade ? await fleetUpgrade.read() : null; } catch { return { unreachable: true }; } },
       // Issue #1359 (row 11): the requests of work on other machines this console sent, each read again until it is answered.
       elsewhereAsks: async () => (await hostRequests?.elsewhere?.()) ?? [],

@@ -91,7 +91,6 @@ import { ANSWERER_CSS } from "./answerer-css.mjs";
  * rule may only add to a layout that already works without it.
  */
 import { SPEND_CSS } from "./spend-css.mjs";
-import { HOST_DETAIL_CSS } from "./host-venue-css.mjs";
 import { PINNED_CSS } from "./artifact-css.mjs";
 import { SETUP_WAY_CSS } from "./starters-css.mjs";
 import { BTN_KINDS } from "./kit.mjs";
@@ -792,10 +791,6 @@ main>.cards-4>section>.card{height:100%}
 `;
 
 /** Of Fleet's old rules, what a machine's page still draws: doctor's line. */
-const HOST_CSS = `${HOST_DETAIL_CSS}
-.fl-doc__p { font-size: 13px; }
-`;
-
 /**
  * Issue #1356: the Timeline page's own rule. The history styles (the design's `gen_overview.py` bytes) hide the card
  * head's end once the script's timeline runs, since it held a second set of the rows and zoom controls; on the Timeline
@@ -806,7 +801,7 @@ const TIMELINE_PAGE_CSS = `
 `;
 
 /** Each page's own rules, by page name, unscoped as written; `pageCss()` confines them. */
-export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, "answer-rules": ANSWERER_CSS, resident: PINNED_CSS, host: HOST_CSS });
+export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, "answer-rules": ANSWERER_CSS, resident: PINNED_CSS });
 
 /**
  * Every page's rules, each confined to `body[data-page="<page>"]`, in the table's order. `table` is `PAGE_CSS`; a test

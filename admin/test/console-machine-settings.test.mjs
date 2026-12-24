@@ -1,0 +1,181 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { NOW } from "../../launch/fixture-deployment.mjs";
+import { makeMachineReads } from "../src/console/machine-read.mjs";
+import { HOST_SETTING_ACTIONS } from "../src/console/host-settings.mjs";
+import { REQUEST_WORDS } from "../src/console/panels/host-settings.mjs";
+import { HOST_OPERATIONS } from "@edgehero/pi-dispatch/setup-contract";
+import { drawFleetPage, doctorRow, fleetSnapshot, machineRow } from "./helpers/fleet-goldens.mjs";
+import { DISK, IMAGES, NO_IMAGE_DISK, OWN_ENV, machineReads } from "./helpers/machine-fixture.mjs";
+import { parseDocument } from "./helpers/script-dom.mjs";
+
+// Issue #1361: a machine's Settings, the WorkHostSettings card, with its labels and description (issue #1321) and its disk (issue #1422).
+
+const HOUR = 3_600_000;
+const forms = (el) => [...el.querySelectorAll("form")].filter((f) => f.getAttribute("data-action")).map((f) => ({
+  action: f.getAttribute("data-action"),
+  fields: Object.fromEntries([...f.querySelectorAll("input"), ...f.querySelectorAll("select")].filter((i) => i.getAttribute("name") && i.getAttribute("type") !== "checkbox").map((i) => [i.getAttribute("name"), i.getAttribute("value") ?? ""])),
+  html: f.outerHTML ?? "",
+}));
+async function card(id, opts = {}) {
+  const el = parseDocument(await drawFleetPage("host-settings", { machine: { self: "build3" }, snap: fleetSnapshot({ doctorSelf: "build3" }), ...opts })).getElementById(id);
+  assert.ok(el, `${id} is on the page`);
+  return { el, html: el.innerHTML.replace(/\s+/g, " "), text: el.textContent.replace(/\s+/g, " ").trim(), forms: forms(el) };
+}
+const one = (over = {}, more = {}) => fleetSnapshot({ hostBudgets: [machineRow(over)], doctorSelf: "build3", ...more });
+const main = (markup) => parseDocument(markup).getElementById("main");
+
+test("every setting is one form of its own, sent for this machine; one of its .env never restarts by itself", async () => {
+  const markup = await drawFleetPage("host-settings", { machine: { self: "build3" }, snap: fleetSnapshot({ doctorSelf: "build3" }) });
+  const all = forms(main(markup));
+  const env = all.filter((f) => f.action === "host-env-set");
+  assert.deepEqual(env.map((f) => f.fields.key), ["PI_HOST_MEMORY_BUDGET", "PI_HOST_CPU_BUDGET", "PI_BACKENDS", "PI_BACKEND_FLOOR", "PI_SANDBOX_RETENTION_HOURS", "PI_SANDBOX_IDLE_MINUTES", "PI_LOG_RETENTION_DAYS", "PI_DISK_LOW_PERCENT", "PI_DISK_LOW_GB", "PI_DISK_CRITICAL_PERCENT", "PI_DISK_CRITICAL_GB", "PI_BUILD_CACHE_KEEP_HOURS", "PI_EGRESS", "PI_GLOBAL_ALLOW_EXTENSIONS"]);
+  assert.ok(env.every((f) => f.fields.restart === "later" && f.fields.host === "build3"));
+  assert.deepEqual(all.filter((f) => f.action === "host-setting-set").map((f) => f.fields.key), ["hostDescription", "hostLabels", "concurrency"]);
+  for (const f of all.filter((x) => !["valkey-listen", "console-restart"].includes(x.action))) assert.equal(f.fields.host, "build3", f.action);
+  // Each act of the brief has its place, once.
+  for (const action of ["host-rename", "host-venue-check", "sandbox-host-set", "host-image-list", "receiver-restart", "host-doctor", "host-leftover-remove", "host-log-read", "host-upgrade", "egress-start", "host-proxy-reload", "host-proxy-rules", "host-image-pull", "valkey-listen", "console-restart"]) assert.ok(all.some((f) => f.action === action), action);
+});
+
+test("labels and the description: what it has stands in the field, what a machine says of itself does not, and an emptied field takes it away (#1321)", async () => {
+  const got = await card("p-whs-ident", { snap: one({ caps: ["l:gpu", "l:arch:arm64", "s:github"] }, { hostDescriptions: { build3: 'The <b>loud</b> one' } }) });
+  const field = (id) => [...got.el.querySelectorAll("input")].find((i) => i.getAttribute("id") === id);
+  assert.deepEqual(["whs-description", "whs-labels"].map((id) => [field(id).getAttribute("value"), field(id).getAttribute("data-sends-empty") !== null]), [["The <b>loud</b> one", true], ["gpu", true]]);
+  assert.match(got.text, /Its own labelarch:arm64its container engine says it/);
+  assert.match(got.text, /Only people read it\./);
+  const older = await card("p-whs-ident", { snap: one({ capsSeen: false, caps: [] }) });
+  assert.match(older.text, /Its worker does not publish its labels, so what it has now is not known: what you send takes their place\./);
+  // The empty value is the unset of these, and of no other setting: every other asks its worker for nothing.
+  const asked = async (name, body) => { const sent = []; await HOST_SETTING_ACTIONS.find((a) => a.name === name).preview({ host: "build3", ...body }, { a: { hostRequests: { askHost: async (r) => { sent.push([r.op, r.phase, r.input]); return { state: "no-answer" }; } } }, session: { name: "ops", role: "operator" } }); return sent; };
+  for (const key of ["hostDescription", "hostLabels"]) assert.deepEqual(await asked("host-setting-set", { key, value: "  " }), [["overlay-unset", "plan", { key }]]);
+  assert.deepEqual(await asked("host-env-set", { key: "PI_BACKEND_FLOOR", value: "", restart: "later" }), [["env-unset", "plan", { key: "PI_BACKEND_FLOOR", restart: "later" }]]);
+  assert.deepEqual(await asked("host-setting-set", { key: "hostLabels", value: "gpu, fast" }), [["overlay-set", "plan", { key: "hostLabels", value: "gpu, fast" }]]);
+  for (const [name, body] of [["host-setting-set", { key: "concurrency", value: "" }], ["host-env-set", { key: "PI_HOST_MEMORY_BUDGET", value: "", restart: "later" }], ["host-env-set", { key: "PI_EGRESS", value: "", restart: "later" }]]) assert.deepEqual(await asked(name, body), [], body.key);
+});
+
+test("what a machine publishes stands in the field, and what it does not is not known, with an empty field and nothing chosen", async () => {
+  const room = await card("p-whs-room", { snap: one({ budgetFrom: { memMode: "value", cpuMode: "auto" }, budgetMemMiB: "24576" }) });
+  assert.match(room.html, /value="24g"/);
+  assert.match(room.html, /name="key" value="PI_HOST_CPU_BUDGET"[^]*?name="value" value="auto"/);
+  assert.match((await card("p-whs-room", { snap: one({ budgetFrom: { memMode: "value" }, budgetMemMiB: "1536" }) })).html, /value="1536m"/);
+  const own = await card("p-whs-proxy");
+  assert.match(own.text, /Jobs go through iton/);
+  assert.match(own.html, /<option value="1" selected="">on<\/option>/);
+  const other = { machine: { self: "mini1" }, snap: fleetSnapshot({ doctorSelf: "mini1" }) };
+  const proxy = await card("p-whs-proxy", other);
+  assert.match(proxy.text, /Jobs go through itnot known/);
+  assert.match(proxy.html, /<option value="" selected="">choose<\/option>/);
+  assert.match(proxy.text, /No machine publishes that value/);
+  const keeps = await card("p-whs-folders", other);
+  assert.match(keeps.text, /Idle shell closes afternot known/);
+  assert.match(keeps.text, /Not known here: no machine publishes a path\./);
+  assert.doesNotMatch(keeps.text, /\/srv\//);
+  // A line of the file that did not read is not known either; one that is not there has the shipped value.
+  assert.match((await card("p-whs-folders", { machine: { self: "build3", unread: ["PI_SANDBOX_IDLE_MINUTES"] } })).text, /Idle shell closes afternot known/);
+  assert.match((await card("p-whs-folders", { machine: { self: "build3", env: {} } })).text, /Idle shell closes after30 minutes, as shipped/);
+});
+
+test("the disk's marks in its own bytes, a mark that is off, and a release that publishes none (#1422)", async () => {
+  const marks = await card("p-wdk-alone");
+  assert.match(marks.text, /Below 30 GBIt cleans up at once/);
+  assert.match(marks.text, /Below 10 GBNo new job starts.*start again by themselves at 13 GB\./);
+  const off = await card("p-wdk-alone", { machine: { self: "build3", disk: DISK({ settings: { low: 0, critical: 0, lowGb: 30, criticalGb: 10, cacheHours: 72 } }) } });
+  assert.match(off.text, /AlwaysThe daily sweep/);
+  assert.match(off.text, /OffNo new job startsIt is off: the mark is set to 0\. A full disk then breaks running jobs\./);
+  assert.match((await card("p-wdk-alone", { machine: { self: "build3", disk: null } })).text, /Its worker does not publish it\./);
+  assert.match((await card("p-wdk-alone", { machine: { self: "build3", down: true } })).text, /could not be read/);
+  assert.match((await card("p-wdk-alone", { machine: { self: "build3", disk: NO_IMAGE_DISK() } })).text, /These bytes are those of the smallest that was measured\./);
+});
+
+test("the images to tick: asked for, one box an image with what was ticked, a long list that says so, and none (#1422)", async () => {
+  const asked = await card("p-whs-images");
+  assert.match(asked.text, /Show its images/);
+  assert.equal(asked.el.querySelectorAll("input").filter?.((i) => i.getAttribute("type") === "checkbox").length ?? 0, 0);
+  const got = await card("p-whs-images", { machine: { self: "build3", images: IMAGES() } });
+  const boxes = [...got.el.querySelectorAll("input")].filter((i) => i.getAttribute("type") === "checkbox");
+  assert.equal(boxes.length, IMAGES().images.length);
+  const adopt = got.forms.find((f) => f.action === "host-image-adopt");
+  assert.equal(adopt.fields.was, IMAGES().images.filter((i) => i.adopted).map((i) => i.id).join(","));
+  assert.match((await card("p-whs-images", { machine: { self: "build3", images: { ...IMAGES(), more: 7 } } })).text, /7 more images, not listed here\./);
+  const none = await card("p-whs-images", { machine: { self: "build3", images: { ...IMAGES(), images: [], more: 0 } } });
+  assert.match(none.text, /There is no image here to choose/);
+  assert.ok(!none.forms.some((f) => f.action === "host-image-adopt"));
+});
+
+test("the last requests: every operation has words, a preview that was answered is left out, and each end is said as it was", async () => {
+  assert.deepEqual(HOST_OPERATIONS.filter((op) => !Object.hasOwn(REQUEST_WORDS, op)), []);
+  const row = (over) => ({ id: "x", op: "worker-restart", phase: "apply", state: "done", result: "done", reason: null, by: "ops", at: NOW - 60_000, endedAt: NOW - 30_000, ...over });
+  const got = await card("p-whs-requests", { machine: { self: "build3", requests: { more: false, rows: [
+    row({}), row({ op: "upgrade", phase: "plan" }), row({ op: "doctor", phase: "plan", state: "no-answer", endedAt: null }), row({ op: "rename", state: "taken", endedAt: null }), row({ op: "disk-clean", state: "sent", endedAt: null }),
+    row({ op: "retire", state: "refused", reason: "plan-stale" }), row({ op: "image-pull", result: "unknown" }), row({ op: "a-later-release", result: "unchanged" }),
+  ] } } });
+  for (const words of [/Restart the worker ?done now, by ops/, /Run doctor, the preview ?no answer, sent .* Is the worker running\?/, /Rename it ?sent .*, its worker has it/, /Clean up its disk ?sent .*, not taken yet/, /Take it out of the fleet ?refused .*, asked by ops: /, /Pull the job image ?how it ended is not known/]) assert.match(got.text, words);
+  assert.doesNotMatch(got.text, /Upgrade/, "a preview that was answered changed nothing");
+  assert.doesNotMatch(got.text, /plan-stale/, "a reason is said in words");
+  assert.match(got.text, /a-later-release ?nothing to change/);
+  assert.match((await card("p-whs-requests", { machine: { self: "build3", requests: { rows: [], more: false } } })).text, /No change was asked of it lately\./);
+  assert.match((await card("p-whs-requests", { machine: { self: "build3", down: true } })).text, /Not known: the last requests could not be read\./);
+});
+
+test("Services: what each is, a restart that waits, a receiver none reports, the log as text, and a metrics file this release cannot write", async () => {
+  const got = await card("p-whs-services");
+  assert.match(got.text, /Workerrunning 4\.3\.1Restart/);
+  assert.match(got.text, /Metrics filenot there yet: this release has no metrics command/);
+  assert.ok(!got.forms.some((f) => f.action === "host-metrics-timer"));
+  const timer = (await card("p-whs-services", { machine: { self: "build3", metrics: true } })).forms.filter((f) => f.action === "host-metrics-timer");
+  assert.deepEqual(timer.map((f) => f.fields.on), ["1", "0"]);
+  assert.match((await card("p-whs-services", { machine: { self: "build3", receiver: null } })).text, /Receivernone reports from here/);
+  assert.match((await card("p-whs-services", { machine: { self: "build3", down: true } })).text, /Receivercould not be read/);
+  assert.match((await card("p-whs-services", { snap: one({ jobs: null, jobsUnreadable: true }) })).text, /Leftover containersnot known/);
+  const log = await card("p-whs-services", { machine: { self: "build3", log: { at: NOW - 60_000, by: "ops", shown: { lines: ["one <script>x</script>", "two"], more: 40, cut: 1 } } } });
+  assert.match(log.html, /one &lt;script&gt;x&lt;\/script&gt;/);
+  assert.match((await card("p-whs-services", { snap: one({ restartNeeded: ["PI_EGRESS", "PI_BACKENDS"] }) })).text, /It runs with older settings: PI_EGRESS, PI_BACKENDS\. A restart takes the new ones\./);
+});
+
+test("a machine whose budget has less room than its jobs may take: one press sets the number doctor said", async () => {
+  const snap = one({}, { doctor: { hosts: [doctorRow({ checks: [{ id: "budget.1", level: "warn", label: "concurrency 3 is above this host's slot budget of 2", fix: null }] })], more: 0 } });
+  const got = await card("p-whs-room", { snap });
+  assert.match(got.text, /It may start 3 jobs at once, and its budget has room for 2\./);
+  assert.ok(got.forms.some((f) => f.action === "host-setting-set" && f.fields.key === "concurrency" && f.fields.value === "2"));
+});
+
+test("Valkey's address: only on its own machine, by a console that may set it up, and a change that was cut short says that Valkey is closed", async () => {
+  const has = async (machine, opts = {}) => main(await drawFleetPage("host-settings", { machine: { self: "build3", ...machine }, snap: fleetSnapshot({ doctorSelf: "build3" }), ...opts })).textContent.includes("Valkey's address");
+  assert.equal(await has({}), true);
+  assert.equal(await has({ hostSetup: false }), false);
+  assert.equal(await has({ env: { ...OWN_ENV, VALKEY_URL: "redis://:secret@10.0.0.9:6379" } }), false, "Valkey is on another machine");
+  assert.equal(await has({ unread: ["VALKEY_URL"] }), false, "a line that did not read does not say where it is");
+  assert.equal(await has({ self: "mini1" }), false);
+  const closed = await card("p-whs-valkey", { machine: { self: "build3", finished: "closed" } });
+  assert.match(closed.text, /Valkey listens on 127\.0\.0\.1 alone\. The change did not finish, so it was closed again: Valkey did not come back on the address\./);
+  assert.match(closed.text, /Now127\.0\.0\.1 alone/);
+  assert.match((await card("p-whs-valkey", { machine: { self: "build3", finished: "unguarded" } })).text, /the password in \.env is no good password/);
+  assert.match((await card("p-whs-valkey")).text, /Now127\.0\.0\.1 and 10\.0\.0\.5/);
+  // The password never leaves the reader.
+  const reads = makeMachineReads({ self: () => "build3", readEnv: () => ({ env: { VALKEY_URL: "redis://:CANARY@127.0.0.1:6379" }, unread: [] }), hostSetup: () => true });
+  assert.doesNotMatch(JSON.stringify(await reads.settings("build3")), /CANARY/);
+});
+
+test("this console: its service, its folder, its grant, and a machine where no worker runs", async () => {
+  const got = await card("p-whs-console");
+  assert.match(got.text, /Runs here4\.3\.1, for 3d 0h, as a service/);
+  assert.match(got.text, /on: started with --host-setup/);
+  assert.match(got.text, /A worker hereyes, build3/);
+  assert.deepEqual(got.forms.map((f) => f.action), ["console-restart"]);
+  const term = await card("p-whs-console", { machine: { self: "build3", managed: false, hostSetup: false } });
+  assert.deepEqual(term.forms, []);
+  assert.match(term.text, /in a terminal.*off: it was started without --host-setup/);
+  const alone = await drawFleetPage("host-settings", { name: "laptop", machine: { self: "laptop", disk: null, requests: { rows: [], more: false } }, snap: fleetSnapshot({ doctorSelf: "laptop" }) });
+  assert.match(main(alone).textContent, /A worker here\s*no: this console runs where no worker does/);
+});
+
+test("a read-only console, an older worker and a page that could not read the deployment draw every value, no button, and one line that says why", async () => {
+  const machineForms = (markup) => forms(main(markup)).map((f) => f.action).filter((a) => a !== "sandbox-host-set");
+  const readOnly = await drawFleetPage("host-settings", { readOnly: true, machine: { self: "build3", images: IMAGES() }, snap: fleetSnapshot({ doctorSelf: "build3" }) });
+  assert.deepEqual(forms(main(readOnly)), []);
+  assert.match(main(readOnly).textContent, /This console is read-only, so it changes nothing here\./);
+  assert.match(main(readOnly).textContent, /Memory budget/);
+  const older = await drawFleetPage("host-settings", { snap: fleetSnapshot({ hostBudgets: [machineRow({ hostRequests: null })] }) });
+  assert.deepEqual(machineForms(older), []);
+  assert.match(main(older).textContent, /takes no requests from the console/);
+});

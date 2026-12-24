@@ -1,0 +1,95 @@
+/**
+ * What a machine's two pages share (issue #1361, the WorkHost and WorkHostSettings cards): which machine, why there is no row of it,
+ * a request to its worker as a button, the one line that says why no request can be sent, and a card's one fold of commands.
+ */
+import { VENUE_LABEL } from "../../words.mjs";
+import { hrefOf } from "../addresses.mjs";
+import { html } from "../html.mjs";
+import * as ui from "../kit.mjs";
+import {
+  HOSTS_UNREAD_TEXT, REGISTRY_PART_TEXT, canAct, deploymentUnread, hostAskBlocked, hostDescriptionOf, hostHistoryUnread, hostPartCase, hostsUnread, timeHtml, unreadHostText,
+} from "./common.mjs";
+import { act, doctorOf, fleetUnreadText, list, note, operatorOf, venueHref } from "./fleet-parts.mjs";
+
+export const nameOf = (view) => (typeof view?.query?.name === "string" ? view.query.name : "this machine");
+/** Its registry row, or null. */
+export const machineOf = (view) => view?.data?.host ?? list(view?.data?.snapshot?.hostBudgets).find((h) => h?.name === view?.query?.name) ?? null;
+/** What this console read of it beside the snapshot (`machine-read.mjs`), or `{}`. */
+export const readOf = (view) => view?.data?.machine ?? {};
+export const settingsHref = (name) => hrefOf("host-settings", { name });
+
+/** A value of several parts that reads as one line: a value's own box lays each part apart. */
+export const line = (...parts) => html`<span>${parts}</span>`;
+/** A fold of the one layout. */
+export const fold = (title, sub, body, { open = false } = {}) => html`<details class="wf-fold"${open ? html` open` : null} data-live-fold><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b>${sub === null ? null : html`<span>${sub}</span>`}</summary><div class="wf-fold__b">${body}</div></details>`;
+/** A row of a list that says one thing: its mark (or none), its words, and lines under them. */
+export const said = (mark, title, lines = []) => html`<li>${mark ?? ui.mark()}<span><b>${title}</b>${lines.filter((l) => l !== null && l !== undefined).map((l) => html`<small>${l}</small>`)}</span></li>`;
+/** One sentence of weight, with its mark. */
+export const says = (tone, mark, body) => html`<p class="wf-say${tone === null ? "" : ` tone-${tone}`}">${mark}${mark === null ? null : " "}<span>${body}</span></p>`;
+
+/**
+ * Why no request can be sent to this machine from here, in one line of its card, or null: this console is read-only, the deployment was
+ * not read, or its worker takes none. Null for a reader who is offered no change at all.
+ */
+export function askBlocked(view) {
+  if (!operatorOf(view)) return null;
+  if (view.readOnly) return "This console is read-only, so it changes nothing here.";
+  if (deploymentUnread(view)) return "The deployment could not be read, so this page asks no machine for anything. Reload to try again.";
+  const s = view.data?.snapshot;
+  // No worker beats there: only this console's own machine is set up without one, by its setup child, where it may do that.
+  if (machineOf(view) === null && !(view.data?.setupGranted === true && s?.doctorSelf === nameOf(view)) && noRow(view).kind !== "unread") return `No worker runs on ${nameOf(view)}, so nothing there can be asked.`;
+  return hostAskBlocked(view, nameOf(view));
+}
+/** A request to this machine's worker as a button, or null where none can be sent. */
+export const ask = (view, action, label, { hidden = [], ...options } = {}) => (canAct(view) && askBlocked(view) === null ? act(view, action, label, [["host", nameOf(view)], ...hidden], options) : null);
+export const blockedNote = (view) => { const why = askBlocked(view); return why === null ? null : note(why); };
+/** The commands of a card's buttons, for a person on the machine: an operator's alone. */
+export const byHand = (view, commands) => (operatorOf(view) && commands.length > 0 ? ui.fallback(commands, { host: `On ${nameOf(view)}, in its deployment folder.` }) : null);
+
+/** Its venues as links, the default one first. */
+export const venueLinks = (h) => { const names = list(h?.backends?.blessed); return names.length === 0 ? null : html`${names.map((name, i) => html`${i > 0 ? ", " : null}<a class="link" href="${venueHref(name)}">${name}</a>`)}`; };
+/** Under the name in the page's head: what a person wrote about it, where its jobs run, and its release. */
+export function machineSub(view) {
+  const h = machineOf(view);
+  if (h === null) return null;
+  const venues = list(h.backends?.blessed);
+  return [hostDescriptionOf(view, h.name), venues.length > 0 ? venues.join(", ") : `${VENUE_LABEL.toLowerCase()} not published`, typeof h.version === "string" && h.version !== "" ? `pi-dispatch ${h.version}` : null].filter((x) => x !== null).join(" · ");
+}
+
+/** When its newest run ended, off the runs read for the page, or null. */
+export function lastRunAt(view) {
+  const [record] = list(view.data?.hostHistory?.records);
+  const at = record ? Date.parse(record.endedAt ?? record.startedAt ?? "") : NaN;
+  return Number.isFinite(at) ? at : null;
+}
+/** How a retirement of it went, off its own record, or null for none. */
+export const retiredOf = (view) => { const r = readOf(view).retired; return r && r.unread !== true ? r : null; };
+
+/** What a step of a retirement (`RETIRE_STEPS`) was to do, where it failed. */
+const STEP_WORDS = Object.freeze({
+  pause: "pausing its queue", wait: "waiting for its jobs", jobs: "the jobs in its line", worker: "stopping its worker", proxy: "its network proxy", timer: "its metrics timer", queue: "its own queue", keys: "what it published",
+});
+/**
+ * Why this page has no row of the machine, `{ title, body, kind }`, each its own case (issues #844, #962, #1036, #1062): not read, read
+ * in part, retired, gone, or a name nothing knows. Only a read that showed no row says that it is gone.
+ */
+export function noRow(view) {
+  const s = view.data?.snapshot;
+  const name = nameOf(view);
+  const at = lastRunAt(view);
+  const seen = at === null ? null : html` Its last run here ended ${timeHtml(at, view.now)}.`;
+  if (!s) return { kind: "unread", title: "It was not read", body: fleetUnreadText(view) };
+  if (hostsUnread(s)) return { kind: "unread", title: "It was not read", body: `${HOSTS_UNREAD_TEXT} Nothing here says whether ${name} is live, late or gone.` };
+  const part = hostPartCase(s, name);
+  if (part === "unread") return { kind: "unread", title: "Its row was not read", body: unreadHostText(s, name) };
+  if (part === "unnamed") return { kind: "unread", title: "It was not read", body: `${REGISTRY_PART_TEXT} Nothing here says whether ${name} is live, late or gone.` };
+  const r = retiredOf(view);
+  if (r !== null && r.done) {
+    const left = r.steps.filter((step) => step.state === "failed").map((step) => STEP_WORDS[step.step] ?? step.step);
+    return { kind: "retired", title: "It retired", body: html`It left the fleet ${timeHtml(r.at, view.now)}${operatorOf(view) ? `, by ${r.by}` : ""}.${left.length > 0 ? ` Still to do by hand: ${left.join(", ")}.` : ""}${seen}` };
+  }
+  const known = at !== null || doctorOf(s, name) !== null || r !== null;
+  if (!known && s.doctorSelf === name) return { kind: "console", title: "No worker runs here", body: "This console does, and it reads the whole fleet from here." };
+  if (!known && !hostHistoryUnread(view.data?.hostHistory)) return { kind: "unknown", title: "No machine of that name", body: "No worker published it, and no run names it." };
+  return { kind: "gone", title: "It is gone", body: html`No row, so it stopped beating.${hostHistoryUnread(view.data?.hostHistory) ? " Its runs could not be read." : null}${seen}${r !== null && r.off === undefined ? " It was leaving the fleet and did not finish." : null}${readOf(view).retired?.unread === true ? " Whether it retired could not be read." : null}` };
+}

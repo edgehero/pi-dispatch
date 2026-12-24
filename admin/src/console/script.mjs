@@ -971,7 +971,7 @@ export const CONSOLE_SCRIPT = `"use strict";
     var to = here && own(here, id) ? here[id] : own(OLD_PANEL_ANCHORS, id) ? OLD_PANEL_ANCHORS[id] : null;
     // A list names the places it may be at, by the page's state: the first the page draws.
     if (Array.isArray(to)) to = to.filter(function (at) { return !emptyOrGone(at); })[0] || null;
-    if (to && to.charAt(0) === "/") { location.replace(to); return; }
+    if (to && to.charAt(0) === "/") { location.replace(to.replace("?#", (location.search || "?") + "#")); return; }
     if (to && to.charAt(0) === "#") to = to.slice(1);
     var target = to ? document.getElementById(to) : null;
     if (!target || (document.getElementById(id) && !target.firstChild)) return;

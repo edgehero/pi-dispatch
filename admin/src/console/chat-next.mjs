@@ -26,6 +26,7 @@ const ITS_PROJECT = Object.freeze(["How is this project doing?", "What waits on 
 const ITS_ROADMAP = Object.freeze(["What comes next on this roadmap?", "What is stuck, and on what?", "What changed this week?"]);
 const MONEY = Object.freeze(["What did today cost?", "Which automation costs the most?", "Will we stay under this month's limit?"]);
 const MACHINES = Object.freeze(["Is every machine well?", "What waits for a free slot?", "Is anything paused?"]);
+const ITS_MACHINE = Object.freeze(["What keeps this machine from work?", "What runs here now?", "What waits for room here?"]);
 const AUTOMATIONS = Object.freeze(["Which automations are off?", "What starts tonight?", "Which one fails most?"]);
 export const CHAT_TRY = Object.freeze({
   parked: Object.freeze(["What should I answer first?", "What does each of these block?", "What waits longest?"]),
@@ -62,7 +63,8 @@ export const CHAT_TRY = Object.freeze({
   models: Object.freeze(["Which model costs the most?", "Which models can be used here?", "What did today cost?"]),
   system: MACHINES,
   fleet: MACHINES,
-  host: MACHINES,
+  host: ITS_MACHINE,
+  "host-settings": ITS_MACHINE,
   jobs: Object.freeze(["What is running now?", "What waits, and for what?", "Why did a job fail?"]),
   venues: MACHINES,
 });

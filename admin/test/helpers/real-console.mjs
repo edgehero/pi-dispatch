@@ -136,22 +136,17 @@ export const UNREAD_WORDS = [/could not be read/, /could not read\b/, /cannot be
  * grows only where a person reads the addition.
  */
 export const NOT_THE_PILLS = [
-  [/The host's capacity history could not be read\./g, "read once when the page is drawn and never by the stream, as its card says"],
+  [/The machine's history could not be read\./g, "read once when the page is drawn and never by the stream, as its card says"],
   [/logs dir unreadable \([A-Z_-]+\)/g, "the capacity report's own note on this host's run files, read with that card once when the page is drawn"],
   [/Its list of running jobs could not be read/g, "what a host published about itself, which no read of the console's changes"],
-  [/The runtime's CPU reserve could not be read\./g, "what a host published about itself"],
   [/The \d+ files? this run kept could not be read (?:here|on [A-Za-z0-9._-]+)\./g, "a store of a run's kept files, this host's or (issue #942) the one of the host that kept them, which it could not read: no read of the console's own"],
   [/\(its data could not be read\)/g, "one job's data in an action's preview, which the preview read and says"],
   [/The console could not read the deployment's data; this is the page as it was last seen\./g, "the live stream's own banner, in every page and hidden until the stream says a read failed"],
-  [/The retained workspace list is unreadable or was not published by this worker\./g, "what a host published about itself"],
-  [/(?:Memory|CPU): budget not known yet or unreadable\./g, "what a host published about itself"],
   [/[A-Za-z0-9._-]+ ?: publication unreadable\. What it keeps is not known\./g, "what a host published about itself: its own sandbox inventory"],
-  [/Its doctor result cannot be read|Its published result cannot be read \(a worker of another version may have written it\)\./g, "what a host published about itself: a doctor result this console's reader refuses"],
-  [/The host's running-job list is unreadable\./g, "what a host published about itself: its list of running jobs"],
-  [/CPU reserve [^.]{0,60}?: unreadable/g, "what a host published about itself: its runtime's CPU reserve"],
+  [/Its doctor result cannot be read|Doctor's result cannot be read|Its published result cannot be read \(a worker of another version may have written it\)\./g, "what a host published about itself: a doctor result this console's reader refuses"],
   [/Published doctor observations are incomplete or stale\./g, "what the hosts published: a doctor run that does not cover a step, or is old"],
   [/\b(?!rows\b)[\w.@-]+ did not answer in time/g, "a run's own record: an MCP server of the job that did not answer the job; or (issue #942) the host that keeps a run's files, which did not answer its request for them"],
-  [/Result unreadable|CPU budget unreadable|running jobs unreadable/g, "the labels of the three sentences above, on a host's row"],
+  [/running jobs unreadable/g, "the label of the list of running jobs a host published, on its row"],
   [/The registered shell list is incomplete: at least \d+ more(?: and \d+ unreadable registrations?)?\./g, "a list that was read and is full, or holds a registration that does not parse: not a read that failed"],
   [/\bgrant(?:-folder)?-unreadable\b/g, "a resident's egress check's closed word (issue #1152), on its card, its page and its audit row: the proxy's grant helper did not confirm its grant, or its worker could not list its grant folder, not a read of the console's"],
   [/\b[Tt]his run's request could not be read\b/g, "a run's own fact (issue #1405): its worker could not read the request it handed over, so the files it kept are an operator's"],
@@ -166,7 +161,7 @@ export const saysUnread = (words) => { const left = NOT_THE_PILLS.reduce((rest, 
 export const unreadWordsIn = (words) => { const left = NOT_THE_PILLS.reduce((rest, [sentence]) => rest.replace(sentence, " "), words); return UNREAD_WORDS.map((phrase) => left.match(new RegExp(`[^.]{0,80}(?:${phrase.source})[^.]{0,60}`))?.[0]).find(Boolean) ?? null; };
 /**
  * Whether a page says anywhere what it lacks, in any of the words the panels have for it. Not in a sentence that is
- * never the pill's (`NOT_THE_PILLS`): a host's page always says its capacity history is read once, which is no word
+ * never the pill's (`NOT_THE_PILLS`): a machine's page says of its history alone that it is read once, which is no word
  * of what a read that failed left out, and it stood in for one on every host's page.
  */
 export const saysWhatIsMissing = (words) => { const left = NOT_THE_PILLS.reduce((rest, [sentence]) => rest.replace(sentence, " "), words); return /could not be read|was read in part|not read this time|could not be counted|cannot be told|not known|could be found|may be missing|more may be registered|Not read, so not in|(?:was|were) not asked|answered this page's read with|failed while it read/.test(left); };

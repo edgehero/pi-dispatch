@@ -15,6 +15,13 @@ import { NEXT_REFRESH_TEXT, RUN_ID_RE, canAct, runLink as recordLink, unreadText
 import { slotOf, waitingSentence } from "./overview.mjs";
 
 export const list = (x) => (Array.isArray(x) ? x : []);
+/**
+ * Whether a leftover is a job that was cancelled: one found before its worker started is named by its container, and a digest says
+ * nothing of where it came from, so neither is ever said to be cancelled.
+ */
+export const wasCancelled = (job) => !/^(?:container|sha256):/.test(String(job?.id));
+/** What holds the slots leftovers hold, in words. */
+export const heldByWords = (jobs) => (jobs.every(wasCancelled) ? "held by a cancelled job" : `held by ${jobs.length === 1 ? "a leftover container" : "leftover containers"}`);
 export const operatorOf = (view) => view?.role === "operator";
 export const runLink = (id) => recordLink(id, { pulse: true });
 export const hostHref = (name) => hrefOf("host", { name });
@@ -90,7 +97,7 @@ export const waitIcon = (view, row) => (waitNeedsPerson(row, ctxOf(view)) !== nu
 /** Whether a lever link says what the row's own button does (Start now's run page, Clear cooldown's Models panel). */
 const leverLinked = (r, l, ctx) => waitActionsOf(r, ctx).some((a) => (a.action === "start-now" && l.page === "run" && l.query?.id === r.jobId) || (a.action === "cooldown-clear" && l.page === "models" && l.anchor === "p-cooldowns"));
 /** Why a job waits, what holds it and what a person can do (issue #1298, wait-words.mjs), one wording on every page. */
-export const waitHtml = (view, r) => html`${waitingSentence(r)}${waitMoreHtml(r, { ctx: ctxOf(view), href: (name, query) => ui.pageHref(view.pages ?? WAIT_LINKS, name, query), operator: operatorOf(view), drop: (l) => l.page === "fleet" || l.page === "jobs" || (canAct(view) && leverLinked(r, l, upgradeLeverCtx(view))) })}`;
+export const waitHtml = (view, r) => html`${waitingSentence(r)}${waitMoreHtml(r, { ctx: ctxOf(view), href: (name, query) => ui.pageHref(view.pages ?? WAIT_LINKS, name, query), operator: operatorOf(view), drop: (l) => l.page === "fleet" || l.page === "jobs" || (l.page === "host" && l.query?.name === view.data?.hostName && !l.anchor) || (canAct(view) && leverLinked(r, l, upgradeLeverCtx(view))) })}`;
 /** Whether `cancel-queued` takes it: it never started or stalled, recovers no run, and is no schedule's next start. */
 export const cancellable = (r) => r.attemptsMade === 0 && r.stalled === 0 && r.recovery !== true && r.schedulerNext !== true;
 const LEVER_KIND = Object.freeze({ "start-now": [null, "play"], "cooldown-clear": ["ghost", "rerun"], "host-upgrade": [null, "rerun"] });

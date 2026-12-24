@@ -30,7 +30,7 @@ import {
   registryReadInPart, retryAsideText, schedulesCount, schedulesShort, timeHtml, unaskedQueuesText, waitBucketOf, waitingFloor, waitingPausedUnread, workersOnline,
 } from "./common.mjs";
 import { copyActs, copyTargetsOf, putBackActs } from "./elsewhere-parts.mjs";
-import { WHAT_IT_IS, act, acts, cellActs, fleetUnreadText, hostHref, jobAct, linkHost, list, note, operatorOf, ref, runLink, said, tableOf, taskName, taskOf, waitActs, waitHtml, waitSlot } from "./fleet-parts.mjs";
+import { WHAT_IT_IS, act, acts, cellActs, fleetUnreadText, heldByWords, hostHref, jobAct, linkHost, list, note, operatorOf, ref, runLink, said, tableOf, taskName, taskOf, waitActs, waitHtml, waitSlot, wasCancelled } from "./fleet-parts.mjs";
 import { NO_WORKER_TEXT, REGISTRY_UNREAD_TEXT, STALE_BEATS_TEXT, pageMarks, runMark, slotOf } from "./overview.mjs";
 import { answerWords, askMark, keepsHtml, pausedJob, questionHref } from "./paused-jobs.mjs";
 import { fleetResidentsNote } from "./residents.mjs";
@@ -115,8 +115,8 @@ export const jobsActive = card(JOBS_WORDS.active, (s, v) => {
   const orphans = orphanRows(s);
   const held = orphans.map((j) => [
     ref(runLink(j.id), j.id), ref(taskOf(v, { project: j.p }), j.p ?? ""), ref(linkHost(j.host.name), j.host.name), "ended",
-    html`<b class="tinted tone-attention">${ui.icon("attention", { size: "sm" })} cancelled${j.s ? html` ${clockHtml(j.s)}` : null}, ${JOBS_WORDS.slotHeld}</b>`,
-    ...(can ? [ui.btn({ kind: ["sm"], label: "Free the slot", icon: "rerun", href: `${hostHref(j.host.name)}#p-hostsandboxes` })] : []),
+    html`<b class="tinted tone-attention">${ui.icon("attention", { size: "sm" })} ${wasCancelled(j) ? "cancelled" : "found left over"}${j.s ? html` ${clockHtml(j.s)}` : null}, ${JOBS_WORDS.slotHeld}</b>`,
+    ...(can ? [ui.btn({ kind: ["sm"], label: "Free the slot", icon: "rerun", href: `${hostHref(j.host.name)}#p-who-jobs` })] : []),
   ]);
   const all = [...rows, ...held];
   // Where the cause is a machine's own queue that no read asked (issue #1036), the card says that.
@@ -127,8 +127,8 @@ export const jobsActive = card(JOBS_WORDS.active, (s, v) => {
   sub: (s, v) => {
     const { running, paused } = atWork(s, v);
     const n = running.length;
-    const orphans = orphanRows(s).length;
-    return `${activeUnread(s) ? (n > 0 ? `at least ${n}` : "not known") : n}${orphans > 0 ? `, ${paused.length > 0 ? "" : "and "}${plural(orphans, "slot")} held by a cancelled job` : ""}${paused.length > 0 ? `, and ${paused.length} paused` : ""}`;
+    const orphans = orphanRows(s);
+    return `${activeUnread(s) ? (n > 0 ? `at least ${n}` : "not known") : n}${orphans.length > 0 ? `, ${paused.length > 0 ? "" : "and "}${plural(orphans.length, "slot")} ${heldByWords(orphans)}` : ""}${paused.length > 0 ? `, and ${paused.length} paused` : ""}`;
   },
 });
 

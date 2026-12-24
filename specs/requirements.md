@@ -5102,19 +5102,27 @@ writes retain their existing interactive confirmation. This adds no unattended p
       operator-only disclosures. Retry and remove work singly and in bulk through existing previews.
     - **Locks** (`/fleet/locks`): viewer-readable, not live. Each lock the triggers file names, its state, holder and line
       (`REQ-NAMED-LOCKS`, "Where a person sees and sets them").
-    - **Host** (`/fleet/host?name=`): viewer-readable and live, with a name in `WORKER_NAME_RE`; a fresh, stale,
-      gone or unknown host is distinguished without treating missing reads as healthy, or as gone (AMENDED
-      2026-11-20, #844): where no host was read (no snapshot, or a registry never read) the headline and the state,
-      sandboxes, budget and registry cards say the hosts could not be read, the doctor card that its results could
-      not, and run records that could not be read are said so, whether the read failed or answered no run with a
-      fleet mirror it did not reach (any mirror word but `ok` and `off`); "Host has gone", "No retained run record
-      names this host" and "No doctor result published by this host" are said only of a read that showed it. Panels show running, orphaned
-      and waiting jobs, retained workspaces, slots and budgets (running, orphan and free), budget provenance, CPU
-      reserve, the registry and published doctor. An orphan's cleanup is a command for its own venue to run on that
-      host, never a remote console action; unsafe/digested ids get listing guidance. Retention off, expired and pinned
-      workspaces and venues without a sandbox shell are named. The seven-day capacity view uses one-hour buckets,
-      shows no-history separately and is read only on initial load, never on live ticks. Doctor section chips come
-      from `DOCTOR_SECTIONS`, with unknown ids still counted and all stale, manual, truncated and unreadable states.
+    - **Machine** (`/fleet/host?name=`, the WorkHost card, #1361): viewer-readable and live, with a name in `WORKER_NAME_RE`.
+      Its panels, in this order: Now, Jobs, Disk (#1422, the WorkDisk card), Where jobs run here, Kept sandboxes; beside them Room,
+      Last 7 days, Labels and versions, Doctor.
+      Now shall name what keeps the machine from work by Fleet's own rule and order (`machineProblems`), each with the one action
+      that ends it here. A page without a row shall say which it is: not read, gone, retired, a console with no worker, or a name no
+      worker published and no run names; "gone" and "no run names it" are said only of a read that showed it (#844). A row not read
+      this time is drawn as it was last seen and says so.
+      A machine that starts no job for its disk says at how much free space jobs start again; where no volume that holds it was
+      measured, because Docker has no image left, no clean-up is offered and the page names the step that ends it, pulling the job
+      image. A volume or a part that was not measured is "not measured" and its disk is not split. A leftover is called a cancelled job
+      only where its id says so: one found before its worker started, or published as a digest, is a leftover container.
+      Room shall count what paused sandboxes hold (#1567). The seven days use one-hour buckets, show no history separately, and are
+      read on the first load only, never on a live tick. Doctor is drawn in full, its parts from `DOCTOR_SECTIONS`, with every stale,
+      hand-run, truncated, unreadable and missing state.
+    - **Machine settings** (`/fleet/host/settings?name=`, the WorkHostSettings card, #1361): operator-only, not live. Every setting of
+      the machine beside its value of now, each with its own preview; the requests to its worker with how each ended; its services,
+      proxy, image and images; Valkey's address only in a console on Valkey's own machine started with `--host-setup`; and this
+      console, on its own machine alone. A setting its worker runs an older value of says that it holds once the worker restarts. What
+      no row publishes is "not known" for another machine, never empty and never this console's own value. A console on a computer with
+      no worker has its own part alone.
+      Neither page's disk, log, images, requests or own settings are read for an agent's token or the Assistant.
     - **Venues** (`/fleet/venues`, one in full with `?name=` in `BACKEND_NAMES`; `/fleet/venue?name=` answers with it):
       viewer-readable, not live. The machines that allow each venue and use it by default, who holds a job's credentials, the four
       compared in all fourteen promises and what each can do, and of the one in full who makes each promise true, its conditional
@@ -6375,7 +6383,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   Upgrade (its version named). Its Undo is `host-upgrade` back to the versions it replaced, with `undo`; that one has no
   Undo. The buttons are on today's pages, the commands folded below them (`umask 022`, the `npm install`, the three
   restarts): Upgrade on Fleet's row of each host whose registry row publishes an older release than this console's own
-  (`Upgrade build3 to 5.7.0`), with the line alone for a viewer; on the Host page's Host operations card, the release
+  (`Upgrade build3 to 5.7.0`), with the line alone for a viewer; on the machine's page and its Settings (#1361), the release
   filled in with this console's, else typed; and as the lever of a `newer-release` wait (issue #1339) on the overview's
   Waitlists, Fleet's Delayed and the queued job's run page, where the record's release, else the host's row, is older
   than this console's. An upgrade asked is said where it was asked until the host's row publishes the new version. A
@@ -6442,7 +6450,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   any (their code loads in every job); `fleet-resume-deployment` (no field), where this console's own environment and the
   deployment's `.env` name two Valkeys and Resume everything refuses, resumes every queue on the `.env`'s alone (the one
   its workers read) and nothing on the other, paid as a resume is, its preview naming both, its Undo the fleet's Pause
-  (which reaches both). The controls: Remove per leftover and Remove all on a host's page (Sandboxes left on the host),
+  (which reaches both). The controls: Remove per leftover and Remove all on a machine's page (under its jobs, #1361),
   Pin on a kept workspace past its window there, Import pi packages under Connections' Staged pi packages, and Resume
   the deployment's Valkey in Fleet's refusal. Each command these replace stays folded below its button
   (`kit.fallback`), and a read-only console says why in the button's place with the command folded; so does the run
@@ -6543,7 +6551,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   restart now interrupts, and, where the change widens what jobs may do (egress turned off, the overlay's extensions or
   a kept page's scripts turned on, a raised cap, a list that grows), that on its own line with a danger confirm. A
   `never` key, a secret, a `local` key on another host and a value the key's reader refuses are refused before any host
-  is asked, the value never echoed; a host whose file moved since the preview refuses `plan-stale`. Undo is the inverse
+  is asked, the value never echoed; a host whose file moved since the preview refuses `plan-stale`. A machine's description, its
+  labels and what it asks of a venue (`HOST_PERSON_KEYS`, `PI_BACKEND_FLOOR`) sent empty are taken away by the unset operation, and an
+  empty value is never written (AMENDED 2026-12-24, #1361). Undo is the inverse
   write with the value the plan saw, under the same restart. The controls are on today's pages: Connections' Deployment
   environment card for every key (with a host picker), Settings' host switches, Updates' daily look, and a host's
   Settings on this host; no page says to set a variable for any of them. Tests: `admin/test/console-actions.test.mjs`
@@ -6568,7 +6578,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   on this console's own host under the setup grant the setup child does it instead. The buttons are on today's pages,
   each with its command folded below by `kit.fallback`: Run doctor on every host's Doctor card on Fleet and the Host
   page, on a refused run's "Why it was refused", and on each first-run step and Set up page that named doctor; Restart
-  the worker and Start the egress proxy on the Host page's Host operations card; Start the proxy on a run refused for a
+  the worker and Start the egress proxy on the machine's Settings (#1361); Start the proxy on a run refused for a
   stopped proxy (`egress-proxy-missing`); Restart the receiver beside Connections' "Live receivers do not serve ... yet".
   A host whose worker runs older settings than its `.env` says (`restartNeeded`, `INT-HOST-REGISTRY-CONTRACT`) is marked
   on Fleet's host row, and its Host page says which keys, names only, above its Restart. A doctor run asked from this
@@ -16820,3 +16830,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1361, after a review of the engines together) | **`REQ-MACHINE-LABELS` AMENDED**: of the machines that can run a job, the one that keeps the sign-in to an MCP server it names has it. **UNCHANGED, checked**: `REQ-HOST-FAULT-RUNS-AGAIN-ONCE`, which now also holds for a job that changes its queue. |
 | 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on: a run that waits for its machine is a state of its own with its Cancel, a run's page says what it needs of its host, and System says which machine starts no new job for its disk. A question closed with no answer is not called answered. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, one line: Run again and Fork are refused for a run that waits for its machine. |
 | 2026-12-24 (#1361 with #1422 and #1567, a machine's disk, and what a stop closes) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `host-disk-clean`, `host-image-list` and `host-image-adopt`, a person's, and the line on sandboxes that wait in the preview of every action that stops a worker. **UNCHANGED, checked**: `REQ-QUESTION-PAUSE`, whose worker closes them as before. |
+| 2026-12-24 (#1361 with #1422, #1321 and #1567, a machine's page and its Settings) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): Machine replaces Host, and Machine settings is NEW. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a machine's description, its labels and what it asks of a venue sent empty are taken away, and three places name the page a button stands on now. **UNCHANGED, checked**: `REQ-MACHINE-LABELS` (who may write a label or a description), `REQ-QUESTION-PAUSE`, `REQ-CONSOLE-SECURITY` (a viewer has no form, no command, no path and no name of a held check). |

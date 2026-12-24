@@ -1,850 +1,424 @@
+/**
+ * A machine's own page, its Overview (issue #1361, the WorkHost card): what is wrong with it and the one thing to do, its jobs and who
+ * takes them, its disk (issue #1422), where its jobs run, its kept sandboxes, its room and its week (`host-room.mjs`), its labels and
+ * versions, and doctor in full. Its forms are on its Settings (`host-settings.mjs`).
+ *
+ * WHAT WAS NOT READ IS SAID AS THAT. A row the registry read did not reach is drawn as it was last seen, and its beat, slots and jobs
+ * are not judged (issue #1062); no row says which case that is (`noRow`); a field an older worker does not publish is "not published".
+ * Every change is a request the machine's own worker plans, behind the one preview (`INT-HOST-REQUESTS`); its commands stand in one
+ * fold a card. A VIEWER reads the same page without a button, an address, a path, a description or the words of doctor's checks.
+ */
+import { jobContainerName, sandboxNameOf } from "@edgehero/pi-dispatch/container-names";
 import { consumerHealthText } from "@edgehero/pi-dispatch/consumer-health";
-import { sandboxLinks } from "../sandbox-links.mjs";
-import { sandboxHostEditor } from "../sandbox-host-editor.mjs";
-/** Host pages report published facts; a leftover's removal is a person's request the host's own worker carries out (issue #1293 PR 6). */
-import {
-  jobContainerName,
-  sandboxNameOf,
-} from "@edgehero/pi-dispatch/container-names";
-import { projectBudgetRow } from "@edgehero/pi-dispatch/host-budget";
-import { hostQueueName } from "@edgehero/pi-dispatch/queue";
 import { DOCTOR_SECTIONS } from "@edgehero/pi-dispatch/doctor-results";
-import {
-  doctorHostsOf,
-  doctorStale,
-  doctorProblems,
-  doctorCountsText,
-  doctorByText,
-  DOCTOR_CHECKS_SHOWN,
-} from "../../doctor-view.mjs";
-import { VENUE_LABEL, queueErrorsLine } from "../../words.mjs";
+import { hostQueueName } from "@edgehero/pi-dispatch/queue";
+import { doctorByText, doctorCountsText, doctorProblems, doctorStale } from "../../doctor-view.mjs";
+import { venuesView } from "../../read-model.mjs";
+import { VENUE_LABEL, listed, queueErrorsLine } from "../../words.mjs";
+import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
-import { partsHtml as waitPartsHtml, waitWhy } from "../wait-words.mjs";
-import { hostResidentsFact } from "./residents.mjs";
 import * as ui from "../kit.mjs";
+import { sandboxNativeLink } from "../sandbox-links.mjs";
+import { props, wfCard } from "./automation-page.mjs";
 import {
-  ageText,
-  beatAgeOf,
-  canAct,
-  doctorAskedLine,
-  hostAskOf,
-  hostOperation,
-  hostSettingForm,
-  restartNeededOf,
-  upgradeAskedLine, upgradeFold, upgradeOfferOf,
-  hostHistoryUnread,
-  HOSTS_UNREAD_TEXT,
-  hostDescriptionOf,
-  hostsUnread,
-  REGISTRY_PART_TEXT,
-  PAUSED_UNKNOWN_TEXT, hostActiveGap, hostPartCase, hostQueueErrorsOf, hostQueueOf, registryPartText, unaskedQueuesText, unreadHostText, waitingFloor, waitingPausedUnread,
-  registryReadInPart,
-  runLink as recordLink,
-  clockHtml,
-  exactTimeHtml,
-  timeHtml,
+  ageText, beatAgeOf, canAct, clockHtml, doctorAskedLine, exactTimeHtml, hostActiveGap, hostAskOf, hostQueueErrorsOf, hostQueueOf, hostsUnread, plural,
+  registryPartText, registryReadInPart, rowLastSeen, timeHtml, unaskedQueuesText, unreadHostText, upgradeAskedLine, upgradeFold, upgradeOfferOf, waitingFloor, waitingPausedUnread,
 } from "./common.mjs";
+import { labelsOf, machineProblems, waitsFor } from "./fleet.mjs";
+import { WHAT_IT_IS, act, acts, cellActs, doctorOf, jobAct, list, note, operatorOf, ref, runLink, said as cellSaid, tableOf, taskOf, venueHref, waitActs, waitHtml, waitIcon, wasCancelled } from "./fleet-parts.mjs";
+import { askBlocked, ask, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, readOf, said, says, settingsHref, venueLinks } from "./machine-parts.mjs";
+import { HOST_NO_EXPIRY_TEXT, JOBS_UNREAD_TEXT, REGISTRY_UNREAD_TEXT, hostSkewText } from "./overview.mjs";
+import { answerWords, askMark, pausedJob, questionHref } from "./paused-jobs.mjs";
 
-const runLink = (id) => recordLink(id, { pulse: true });
+export { hostRoom, hostWeek, hostDisk, HOST_CAPACITY_WORDS } from "./host-room.mjs";
 
-import {
-  hostSkewText,
-  HOST_NO_EXPIRY_TEXT,
-  REGISTRY_UNREAD_TEXT,
-  JOBS_UNREAD_TEXT,
-} from "./overview.mjs";
+const jobsOf = (h) => list(h?.jobs);
+const slotTo = "p-who-now";
+export const sizeText = (size) => (size && Number.isFinite(size.memMiB) && Number.isFinite(size.cpuCenti) ? `${size.memMiB / 1024} GiB, ${plural(size.cpuCenti / 100, "core")}` : "size not published");
+/** The doctor section a published failure of the network proxy stands under (`doctor.mjs`), which this page has a button for. */
+const PROXY_CHECK_RE = /^egress\.proxy(?:-\d+)?$/;
 
-const hostOf = (v) =>
-  v.data?.host ??
-  v.data?.snapshot?.hostBudgets?.find((h) => h.name === v.query?.name) ??
-  null;
-const jobsOf = (h) => (Array.isArray(h?.jobs) ? h.jobs : []);
-const num = (n) =>
-  n !== null && n !== undefined && n !== "" && Number.isFinite(Number(n))
-    ? Number(n)
-    : null;
-const label = (v) => v.query?.name ?? "this host";
-/** A viewer's line where an operator gets a button: what the host does, never a command. */
-const viewerOpens = (v) => html`<p class="note"> An operator opens it from this page, on ${label(v)}. </p>`;
-/**
- * Issue #1293 (PR 6): a kept workspace past its window opens only once pinned: Pin as a button (`sandbox-pin`, its
- * preview the host's own), the command folded below it. A read-only console says why, the command folded the same way.
- */
-function pinFirst(v, host, id) {
-  const fold = ui.fallback([["pi-dispatch", "sandbox", id, "--pin"]], { host: `On ${host}, as the worker's account.` });
-  if (v.readOnly) return html`<p class="note">Past its window: it opens again once pinned, and this console is read-only, so it pins nothing.</p>${fold}`;
-  return html`<p class="note">Past its window: pin it to open it again.</p>${ui.actForm({ action: "sandbox-pin", hidden: [["host", host], ["id", id]], label: "Preview pin", icon: "clock", kind: ["sm"] })}${fold}`;
+// ---- the head -----------------------------------------------------------------------------------------------------------------
+
+/** Run doctor, and the pause of its own queue: what a person comes to a machine's page for first. */
+export function hostHead(view) {
+  const h = machineOf(view);
+  if (!canAct(view) || h === null) return html``;
+  const queue = list(view.data?.snapshot?.queueCounts).find((q) => q.queue === hostQueueName(h.name)) ?? null;
+  return acts([
+    ask(view, "host-doctor", "Run doctor", { icon: "doctor", slotTo }),
+    queue === null ? null : queue.paused ? act(view, "queue-resume", "Resume its own queue", [["queue", queue.queue]], { kind: "paid", icon: "play", slotTo }) : act(view, "queue-pause", "Pause its own queue", [["queue", queue.queue]], { kind: "danger", icon: "pause", slotTo }),
+  ]) ?? html``;
 }
-const card = (title, fn) => (v) =>
-  ui.card({
-    title,
-    sub:
-      {
-        "Jobs on the host":
-          "running, orphaned and waiting; sizes from published facts",
-        "Slots and budget": "what the host promised, from its registry row",
-        "Registry row": "what the worker publishes about itself",
-        "Last 7 days": "one-hour buckets; read on page load",
-      }[title] ?? null,
-    body: fn(hostOf(v), v),
-  });
-const digestOrphanObservation = (job) =>
-  html`Orphaned hold observed${job.s ? html` at ${clockHtml(job.s)}` : " at an unpublished time"}; its origin is not known from the published digest`;
-const gone = html`<p class="note"> This host has no live registry row. Its last run records, queued jobs and retained doctor result can still be shown. </p>`;
-// Issue #844: no row because nothing was read about the hosts is not a host that has gone, so no card says "gone",
-// "no record" or "no result" of it. Only a read that showed no row does.
-const unreadOf = (v) => hostsUnread(v.data?.snapshot);
-const notKnown = html`<p class="note">${HOSTS_UNREAD_TEXT}</p>`;
-// Issue #1062: over a registry read in part, a host with no row may be one whose row did not answer, not one gone.
-const partNotKnown = html`<p class="note">${REGISTRY_PART_TEXT} Whether this host is live is not known.</p>`;
-// Issue #1036: which of three cases a host with no row is over a registry read in part (`hostPartCase`).
-const partCaseOf = (v) => (unreadOf(v) ? null : hostPartCase(v.data?.snapshot, label(v)));
-const goneOf = (v) => (unreadOf(v) ? notKnown : partCaseOf(v) === "unread" ? html`<p class="note">${unreadHostText(v.data.snapshot, label(v))}</p>` : partCaseOf(v) === "unnamed" ? partNotKnown : gone);
 
-/** A published id can be a digest; that never becomes a guessed container name. */
-export function orphanCommand(job) {
-  const venue = job.v ?? job.venue;
-  const id = job.id;
-  const named =
-    typeof id === "string" &&
-    !id.startsWith("sha256:") &&
-    /^[A-Za-z0-9._:-]{1,128}$/.test(id);
-  if (venue === "openshell" || venue === "openshell-bind") {
-    if (!named)
-      return [
-        "openshell",
-        "sandbox",
-        "list",
-        "--selector",
-        "pi.dispatch.owner=pi-dispatch",
-      ];
-    const containerName = id.startsWith("container:")
-      ? id.slice(10)
-      : jobContainerName(id);
-    const sandboxName = sandboxNameOf(containerName);
-    return ["openshell", "sandbox", "delete", sandboxName];
-  }
-  if (venue === "local" || venue === "podman") {
-    const runtime = venue === "local" ? "docker" : "podman";
-    return named
-      ? [
-          runtime,
-          "rm",
-          "-f",
-          id.startsWith("container:") ? id.slice(10) : jobContainerName(id),
-        ]
-      : [runtime, "ps", "-a", "--filter", "name=pi-job-"];
-  }
-  return null;
+// ---- now ---------------------------------------------------------------------------------------------------------------------
+
+/** The disks a hold is for, off the machine's own record: whether any was measured, so that a clean-up can end it. */
+function holdMeasured(view) {
+  const disk = readOf(view).disk;
+  const held = list(disk?.volumes).filter((v) => list(disk?.hold?.volumes).includes(v.id));
+  return held.length === 0 || held.some((v) => v.read === true);
 }
+const HOLD_UNMEASURED = Object.freeze({
+  word: "Docker has no image left",
+  say: "So how full its disk is cannot be measured, and the hold stays. Pull the job image: the next look measures it again.",
+});
 
 /**
- * Issue #1293 (PR 6): the container an orphan's Remove names, `{ name, venue }`, as its host's runtime lists it (the
- * sandbox's own name on OpenShell), or null where the published id is a digest or names no venue: then only Remove all,
- * which the host lists itself, reaches it.
+ * What is wrong with this machine, the worst first (`machineProblems`, Fleet's own rule), each with the act that ends it here, and
+ * what only this page says: a row that does not expire, a clock that is off, a queue Valkey answered with an error. `act` null where
+ * nothing here ends it.
  */
-export function orphanContainer(job) {
-  const argv = orphanCommand(job);
-  const venue = job.v ?? job.venue;
-  if (!argv) return null;
-  const name = argv[0] === "openshell" ? (argv[2] === "delete" ? argv[3] : null) : argv[1] === "rm" ? argv[3] : null;
-  return typeof name === "string" && /^pi-job-[A-Za-z0-9._-]{1,121}$/.test(name) ? { name, venue } : null;
+export function nowItems(view, h) {
+  const s = view.data.snapshot;
+  const name = h.name;
+  const operator = operatorOf(view);
+  const restart = () => ask(view, "host-restart", "Restart", { icon: "rerun" });
+  const failing = operator ? list(doctorOf(s, name)?.checks).filter((c) => c.level === "fail") : [];
+  const OWN = {
+    stopped: restart, restart,
+    hold: () => (holdMeasured(view) ? ask(view, "host-disk-clean", "Free space now", { icon: "clock" }) : ask(view, "host-image-pull", "Pull the job image", { icon: "rerun" })),
+    doctor: () => (failing.some((c) => PROXY_CHECK_RE.test(String(c.id))) ? ask(view, "egress-start", "Start the proxy", { icon: "play" }) : null),
+    upgrade: (p) => { const offer = p.line ? null : upgradeOfferOf(view, h); return offer === null ? null : ask(view, "host-upgrade", `Upgrade to ${offer.to}`, { icon: "rerun", hidden: [["version", offer.to]] }); },
+    orphan: () => ask(view, "host-leftover-remove", "Free the slot", { hidden: [["all", "1"]], kind: "ghost", icon: "cancel" }),
+    "doctor-old": () => ask(view, "host-doctor", "Run doctor", { icon: "doctor" }),
+  };
+  const items = machineProblems(view, h).map((p) => {
+    const words = p.kind === "hold" && !holdMeasured(view) ? { word: HOLD_UNMEASURED.word, say: operator ? HOLD_UNMEASURED.say : p.say } : { word: p.word, say: p.say };
+    return { kind: p.kind, mild: p.mild === true, ...words, line: p.line ?? null, act: Object.hasOwn(OWN, p.kind) ? OWN[p.kind](p) : p.act() };
+  });
+  const skew = hostSkewText(h);
+  if (skew !== null) items.push({ kind: "clock", word: "Its clock is off", say: `${skew} A token with a short life can fail there.`, line: null, act: null });
+  if (h.noExpiry === true) items.push({ kind: "no-expiry", word: "Its row does not go away by itself", say: HOST_NO_EXPIRY_TEXT, line: null, act: null });
+  if (h.jobsUnreadable) items.push({ kind: "jobs-unread", mild: true, word: "Its running jobs are not known", say: JOBS_UNREAD_TEXT, line: null, act: null });
+  const errored = hostQueueErrorsOf(s, name);
+  if (errored.length > 0) items.push({ kind: "queue-unread", word: "A queue of it was not read", say: `${queueErrorsLine(errored)}.`, line: null, act: null });
+  return items;
 }
 
-export const hostState = (v) => {
-  const h = hostOf(v);
-  // A registry read in part leaves this host's row as unread only where it did not reach it (`notRead`, issue #1062).
-  const part = registryReadInPart(v.data?.snapshot);
-  const unread = Boolean(v.data?.snapshot?.queue?.fleetDegraded) && !(part && h && h.notRead !== true);
-  const skew = h ? hostSkewText(h) : null;
-  const age = h ? beatAgeOf(h) : null;
-  // A row the registry read in part did not reach has no beat of now (`beatAgeOf` null for it): not read, never late.
-  const notRead = h?.notRead === true;
-  const late = !notRead && (age === null || age > 60000);
-  // A queue this host's jobs can be in that Valkey answered with an error (issue #1064): its own, or the shared one.
-  // Said on the card of a host that has a row; a host with none has no queue this page can say is its own.
-  const errored = h ? hostQueueErrorsOf(v.data?.snapshot, h.name) : [];
-  if (
-    h &&
-    !late &&
-    !h.noExpiry &&
-    !h.jobsUnreadable &&
-    !unread &&
-    skew === null &&
-    errored.length === 0 &&
-    h.consumerHealth?.state === "healthy"
-  )
-    return html``;
-  const doctor = doctorHostsOf(v.data?.snapshot).find(
-    (row) => row.name === label(v),
-  );
-  // Issue #1062: over a registry read in part, a host with no row may be one whose row was not read. Issue #1036: the
-  // read names the hosts it did not read, so this card says which case holds: this host's row, with its key and what
-  // Valkey answered; a read that does not name them all; or neither, and then the host has gone (the card below).
-  if (!h && partCaseOf(v) === "unread")
-    return ui.card({
-      tint: "attention",
-      body: html`<div class="hd-state"><span class="tile tone-attention">${ui.icon("beat")}</span><div class="hd-state__t"><h2>Row not read</h2><p>${unreadHostText(v.data.snapshot, label(v))}</p></div></div>`,
-    });
-  if (!h && partCaseOf(v) === "unnamed")
-    return ui.card({
-      tint: "attention",
-      body: html`<div class="hd-state"><span class="tile tone-attention">${ui.icon("beat")}</span><div class="hd-state__t"><h2>Host not known</h2><p>${REGISTRY_PART_TEXT} Nothing here says whether ${label(v)} is live, late or gone.</p></div></div>`,
-    });
-  if (!h && unreadOf(v))
-    return ui.card({
-      tint: "attention",
-      body: html`<div class="hd-state"><span class="tile tone-attention">${ui.icon("beat")}</span><div class="hd-state__t"><h2>Host not known</h2><p>The hosts could not be read, so nothing here says whether ${label(v)} is live, late or gone. The next refresh tries again.</p></div></div>`,
-    });
-  return ui.card({
-    tint: "attention",
-    body: html`<div class="hd-state"><span class="tile tone-attention">${ui.icon("beat")}</span><div class="hd-state__t"><h2>${!h ? "Host has gone" : notRead ? "Row not read this time" : errored.length > 0 && !late && h.consumerHealth?.state === "healthy" ? "A queue of this host was not read" : late ? `Stale: no beat for ${age === null ? "an unknown time" : ageText(age)}` : ["failed", "stalled"].includes(h.consumerHealth?.state) ? "Queue consumer needs attention" : h.consumerHealth?.hold ? "This machine starts no new job" : "Host needs attention"}</h2><p>${consumerHealthText(h?.consumerHealth)}</p>${unread ? html`<p>${part ? unreadHostText(v.data.snapshot, label(v)) ?? registryPartText(v.data.snapshot) : REGISTRY_UNREAD_TEXT}</p>` : null}${errored.length > 0 ? html`<p>${queueErrorsLine(errored)}.</p>` : null}${h ? html`${late ? html`<p>Heartbeat late: ${age === null ? "age not known" : ageText(age)} (expected within 1m). The worker beats every 15s; routing stops after three missed beats. Jobs already in its own queue wait for it.${doctor && doctorStale(doctor) ? ` Doctor on ${h.name} is also ${ageText(doctor.ageMs)} old.` : ""}</p>` : null}${h.noExpiry ? html`<p>${HOST_NO_EXPIRY_TEXT}</p>` : null}${skew === null ? null : html`<p>${skew}</p>`}${h.jobsUnreadable ? html`<p>${JOBS_UNREAD_TEXT}</p>` : null}<p>${h.routes === false || h.routes === "false" ? "This host has no routing queue; it still takes shared jobs." : "This host takes its own routed jobs and shared jobs."}</p>` : gone}</div>${h && late && canAct(v) && h.routes !== false && h.routes !== "false" ? html`<div class="hd-state__a">${ui.actForm({ action: "queue-pause", hidden: [["queue", hostQueueName(h.name)]], label: `Pause ${hostQueueName(h.name)}`, kind: ["danger", "sm"] })}</div>` : null}</div>`,
-  });
-};
+/** A restart this console saw asked and the worker has not come back from: its start time is the one it had. */
+export function restartAsked(view, h) {
+  const asked = hostAskOf(view, h.name, "worker-restart");
+  if (asked === null || (Number.isSafeInteger(asked.startedAt) && Number(h.startedAt) !== asked.startedAt)) return null;
+  return note(html`${ui.icon("hourglass", { size: "sm" })} A restart was asked at ${exactTimeHtml(asked.at)}; its worker has not come back yet.`);
+}
 
-const sizeText = (size) =>
-  size && Number.isFinite(size.memMiB) && Number.isFinite(size.cpuCenti)
-    ? `${size.memMiB / 1024} GiB and ${size.cpuCenti / 100} cores`
-    : "size not published";
+/** The commands the card's buttons stand for, one each. */
+const HAND = Object.freeze({
+  stopped: [["pi-dispatch", "service", "restart"]], restart: [["pi-dispatch", "service", "restart"]], doctor: [["pi-dispatch", "up"]], "doctor-old": [["pi-dispatch", "doctor"]],
+  late: [["pi-dispatch", "service", "status"]], hold: [["pi-dispatch", "doctor"]],
+});
+
+export function hostNow(view) {
+  const h = machineOf(view);
+  if (h === null) { const why = noRow(view); return wfCard({ title: "Now", body: html`${says(why.kind === "unread" ? "attention" : null, why.kind === "unread" ? ui.mark("fix") : ui.mark(), html`<b>${why.title}.</b> ${why.body}`)}${acts([why.kind === "console" && operatorOf(view) ? html`<a class="link" href="${settingsHref(nameOf(view))}">Its settings</a>` : why.kind !== "unread" ? html`<a class="link" href="${hrefOf("fleet")}">Every machine</a>` : null])}` }); }
+  const s = view.data.snapshot;
+  const last = rowLastSeen(s, h);
+  const items = nowItems(view, h);
+  const [lead, ...rest] = items;
+  const asked = restartAsked(view, h);
+  const seen = last ? note(html`<b>It is drawn as it was last seen.</b> Its beat, slots and jobs are not known. ${unreadHostText(s, h.name) ?? (registryReadInPart(s) ? registryPartText(s) : REGISTRY_UNREAD_TEXT)}`) : null;
+  if (lead === undefined) {
+    if (last) return wfCard({ title: "Now", body: html`${seen}${asked}` });
+    return wfCard({ title: "Now", body: html`${says(null, ui.mark("ready"), html`<b>Nothing is wrong.</b> Its worker beats${h.consumerHealth?.state === "healthy" ? ", its queues are served" : ""} and doctor found nothing that fails.${h.consumerHealth?.state === "healthy" ? null : ` ${consumerHealthText(h.consumerHealth)}`}`)}${asked}` });
+  }
+  const doctorSaw = operatorOf(view) && items.some((p) => p.kind === "doctor") ? html`<a class="link" href="#p-who-doctor">What the doctor saw</a>` : null;
+  const seenActs = new Set([String(lead.act ?? "")]);
+  const more = rest.map((p) => p.act).filter((a) => { const key = String(a ?? ""); if (key === "" || seenActs.has(key)) return false; seenActs.add(key); return true; });
+  const hand = [...new Map(items.flatMap((p) => HAND[p.kind] ?? []).map((argv) => [argv.join(" "), argv])).values()];
+  return wfCard({
+    title: "Now",
+    body: html`${seen}${says(lead.mild ? null : "attention", lead.mild ? ui.mark() : ui.mark("fix"), html`<b>${lead.word}.</b>${lead.say === null ? null : ` ${lead.say}`}`)}${lead.line}${acts([lead.act, doctorSaw])}${rest.length > 0 ? html`<ul class="wf-next">${rest.map((p) => said(p.mild ? null : ui.mark("fix"), p.word, [p.say, p.line]))}</ul>` : null}${acts(more)}${asked}${items.some((p) => p.act !== null) ? null : blockedNote(view)}${hand.length > 0 ? byHand(view, hand) : null}`,
+  });
+}
+
+// ---- its jobs ----------------------------------------------------------------------------------------------------------------
+
 /** Jobs on the host: the line for an active list that could not be read whole (issue #962), beside what was read. */
-export const HOST_ACTIVE_UNREAD_TEXT = "The running jobs could not be read, so a job running on this host may be missing here.";
-
-/**
- * What the Jobs card says where the fleet's active list is not whole, or null where nothing of THIS host's is missing
- * (issue #1036, `hostActiveGap`, the pill's rule for this page too): whose queue was not asked, for a host this
- * console never read; how many jobs its row names that are not drawn; or, where the row cannot vouch for the card,
- * the sentence as it was. It said "a job running on this host may be missing here" on every host's page while any
- * queue anywhere was not read or not asked, also on a host all of whose jobs were listed.
- */
-function hostActiveText(s, name) {
+export const HOST_ACTIVE_UNREAD_TEXT = "The running jobs could not be read, so a job running on this machine may be missing here.";
+/** What the table lacks of the running jobs, or null where nothing of THIS machine's is missing (issue #1036, `hostActiveGap`). */
+function activeText(s, name) {
   const gap = hostActiveGap(s, name);
   if (gap === null) return null;
-  // A host this console never read: its own queue was asked by no read. Said as that, never as jobs that "could not
-  // be read".
   if (gap.kind === "unasked") return unaskedQueuesText(s);
   if (gap.kind === "unknown") return HOST_ACTIVE_UNREAD_TEXT;
   return `${name} says it runs ${gap.missing === 1 ? "1 job that is" : `${gap.missing} jobs that are`} not listed here: the running jobs could not be read whole.`;
 }
-export const hostJobs = card("Jobs on the host", (h, v) => {
-  const s = v.data?.snapshot ?? {};
-  const active = (s.active ?? []).filter((j) => j.host === label(v));
-  const waiting = (s.waiting?.rows ?? []).filter(
-    (j) => j.host === label(v) || j.queue === hostQueueName(label(v)),
-  );
-  // A job of this host waits in its own queue or in the shared one (a queue with no host in its name).
-  const ofHost = hostQueueOf(label(v));
-  const floor = waitingFloor(s.waiting, ofHost);
-  const pausedUnread = waitingPausedUnread(s.waiting, ofHost);
-  const activeText = hostActiveText(v.data?.snapshot ?? null, label(v));
-  // Issue #1567: its queue counts such a job as running all the while; its host says that it waits.
-  const waits = new Set(jobsOf(h).filter((j) => j.w === true).map((j) => j.id));
-  const rows = active.map((j) => [
-    html`${j.project ? ui.ptag(j.project) : "No project recorded"} ${runLink(j.jobId)}`,
-    sizeText(j.size),
-    j.startedAt ? ageText(v.now - j.startedAt) : "unknown",
-    waits.has(j.jobId) ? html`${ui.badge("parked", "Waits for an answer")}<span class="reason">In its paused sandbox, with no slot.</span>` : ui.badge("running", "Running"),
-    canAct(v)
-      ? ui.actForm({
-          action: "cancel-active",
-          hidden: [["jobId", j.jobId]],
-          label: "Cancel",
-          kind: ["danger", "sm"],
-        })
-      : null,
-  ]);
-  for (const j of jobsOf(h).filter((j) => j.o))
-    rows.push({
-      mark: "attention",
-      cells: [
-        html`${j.p ? ui.ptag(j.p) : "No project recorded"} ${runLink(j.id)}`,
-        sizeText({ memMiB: j.m, cpuCenti: j.c }),
-        j.at ? ageText(Math.max(0, v.now - j.at)) : "not recorded",
-        html`${ui.badge("attention", "Orphaned")}<span class="reason">${String(j.id).startsWith("sha256:") ? html`${digestOrphanObservation(j)}; it still holds ${sizeText({ memMiB: j.m, cpuCenti: j.c })}.` : String(j.id).startsWith("container:") ? html`Found left from before the worker started${j.s ? html` at ${clockHtml(j.s)}` : "; observation time was not published"}; it still holds ${sizeText({ memMiB: j.m, cpuCenti: j.c })}.` : html`Cancelled${j.s ? html` at ${clockHtml(j.s)}` : ""}; its container's stop did not take, so it still holds ${sizeText({ memMiB: j.m, cpuCenti: j.c })}.`}</span>`,
-        v.role === "operator"
-          ? ui.btn({
-              label: "Free the slot",
-              href: `${`/fleet/host?${new URLSearchParams({ name: label(v) })}`}#p-hostsandboxes`,
-              kind: ["danger", "sm"],
-            })
-          : null,
-      ],
-    });
-  for (const j of waiting)
-    rows.push([
-      html`${j.project ? ui.ptag(j.project) : "No project recorded"} ${runLink(j.jobId)}`,
-      sizeText(j.size ?? s.defaultSize),
-      Number.isFinite(j.queuedAt)
-        ? ageText(Math.max(0, v.now - j.queuedAt))
-        : "not recorded",
-      j.why === "host-budget"
-        ? html`${ui.badge("idle", "Waits for the budget")}<span class="reason">Host budget (${j.budgetWhy ?? "dimension not recorded"}); asks again about every 9 seconds and keeps its place.</span>`
-        // A row whose queue's paused flag was not read (issue #1036) recorded no reason; what is not known is the flag.
-        // Issue #1298: the worker's own sentence (wait-words.mjs), never its raw reason token.
-        : waitPartsHtml(waitWhy(j)),
-      canAct(v) &&
-      j.attemptsMade === 0 &&
-      j.stalled === 0 &&
-      !j.recovery &&
-      !j.schedulerNext
-        ? ui.actForm({
-            action: "cancel-queued",
-            hidden: [
-              ["jobId", j.jobId],
-              ["queue", j.queue],
-            ],
-            label: "Cancel",
-            kind: ["danger", "sm"],
-          })
-        : null,
-    ]);
-  return html`${ui.tbl({
-    label: "Jobs on the host",
-    stack: true,
-    heads: ["Project and job", "Size", "How long", "State", "Action"],
-    rows,
-    empty: v.data?.snapshot ? "No running, orphaned or waiting job was read for this host." : "Not known: the jobs on this host could not be read.",
-  })}${
-    activeText === null ? null : html`<p>${activeText}</p>`
-  }${
-    h?.jobsUnreadable
-      ? html`<p>The host's running-job list is unreadable.</p>`
-      : null
-  }${
-    h?.jobsMore
-      ? html`<p>${h.jobsMore} more running jobs were not listed.</p>`
-      : null
-  }${
-    !v.data?.snapshot
-      ? null
-      : !s.waiting || s.waiting.unreachable
-      ? html`<p>Waiting jobs could not be read.</p>`
-      // Why the rows are a floor, for the two queues this card reads (issue #1037: `truncated` alone was looked at,
-      // so a set of queues that may be short drew the rows as whole), and a paused flag of theirs that was not read.
-      : html`${floor === null ? null : html`<p>${floor.text}</p>`}${pausedUnread === null ? null : html`<p>${pausedUnread.text}</p>`}`
-  }`;
-});
 
-export const hostSandboxes = card("Sandboxes left on the host", (h, v) => {
-  if (!h) return goneOf(v);
-  const orphans = jobsOf(h).filter((j) => j.o);
-  const sandboxes = Array.isArray(h.sandboxes) ? h.sandboxes : [];
-  const sandboxesKnown = Array.isArray(h.sandboxes);
-  return html`${orphans.map((j) => {
-    const argv = orphanCommand(j);
-    const named = orphanContainer(j);
-    return html`<div class="card card--tint tone-attention"> <h3>Orphaned hold ${j.id}</h3> <p> ${String(j.id).startsWith("sha256:") ? digestOrphanObservation(j) : String(j.id).startsWith("container:") ? html`Found left from before the worker started${j.s ? html` at ${clockHtml(j.s)}` : "; observation time was not published"}` : html`Its stop did not take ${j.s ? html`at ${clockHtml(j.s)}` : "at an unpublished time"}`}; it still holds ${j.m ?? "unknown"} MiB and ${j.c === undefined || j.c === null ? "unknown" : Number(j.c) / 100} cores. </p> ${
-      !argv
-        ? html`<p> The venue was not published, so the console cannot name its container or runtime. Remove all below removes every leftover ${label(v)}'s runtime lists. </p>`
-        : named
-          ? v.role === "operator"
-            ? hostOperation(v, { action: "host-leftover-remove", host: label(v), label: `Remove ${named.name}`, icon: "cancel", kind: ["danger", "sm"], argv, hidden: [["name", named.name]], cls: "hd-p" })
-            : html`<p class="note"> An operator can remove it from this page; the host budget gives the room back within seconds once its runtime says the container is gone. </p>`
-          : html`<p> The published id is a digest, so this page cannot name its container. Remove all below removes every leftover ${label(v)}'s runtime lists. </p>${v.role === "operator" ? ui.fallback([argv], { host: `On ${label(v)}, as the worker's account: it lists the job containers there.` }) : null}`
-    } </div>`;
-  })}${
-    orphans.length
-      ? html`<p> The host budget gives the room back within 5 seconds once its runtime says the container is gone. </p>${v.role === "operator" ? hostOperation(v, { action: "host-leftover-remove", host: label(v), label: "Remove all leftovers", icon: "cancel", kind: ["danger", "sm"], hidden: [["all", "1"]], cls: "hd-p" }) : null}`
-      : html`<p>No orphan container was published.</p>`
-  }${ui.tbl({
-    label: "Retained workspaces",
-    stack: true,
-    heads: ["Run", VENUE_LABEL, "Kept until", "Pin", "Open on the host"],
-    rows: sandboxes.map((x) => {
-      const id = x.id ?? x.jobId;
-      const venue = x.v ?? x.venue;
-      const until = x.until;
-      const shell = venue === "local" || venue === "podman";
-      return [
-        runLink(id),
-        venue,
-        until ? exactTimeHtml(until) : "not published",
-        (x.pin ?? x.pinned) ? "Pinned" : "Not pinned",
-        !shell
-          ? "This venue has no sandbox shell: pi-dispatch sandbox cannot reopen its runs."
-          : typeof id === "string" && !id.startsWith("sha256:")
-            ? v.role === "operator" && !(until && until <= v.now) ? sandboxLinks({ id, host: h.name, config: v.data?.sandboxHosts, unread: v.data?.sandboxHostsUnread === true }) : v.role === "operator" ? pinFirst(v, h.name, id) : viewerOpens(v)
-            : "The published id is a digest; identify the run on this host.",
-      ];
-    }),
-    empty: sandboxesKnown
-      ? "No retained workspace was published."
-      : "The retained workspace list is unreadable or was not published by this worker.",
-  })}${
-    h.sandboxesMore > 0
-      ? html`<p>${h.sandboxesMore} more retained workspaces.</p>`
-      : null
-  } <p> ${
-    h.sandboxRetentionHours === 0
-      ? "Workspace retention is off on this host."
-      : `Retention window: ${h.sandboxRetentionHours ?? "not published"} hours (24 by default).`
-  } Each workspace holds the run's clone, prompt.md and event.json (issue text). Open shells are listed on the operator’s Sandboxes tab from the terminal’s live registration. </p> ${
-    v.role === "operator"
-      ? html`<a class="link" href="/runs/sandboxes">Open Sandboxes</a>${ui.fallback([["pi-dispatch", "sandbox", "--list"]], { host: h.name })}${sandboxHostEditor(v, h.name)}`
-      : null
-  }`;
-});
-
-/** Hatched room belongs to an orphan, so it is neither free nor another running job's promise. */
-const budgetMeter = (h, key, usedKey, title, divisor) => {
-  const total = num(h[key]);
-  const used = num(h[usedKey]);
-  const complete =
-    Array.isArray(h.jobs) && h.jobsMore === 0 && !h.jobsUnreadable;
-  const held = complete
-    ? jobsOf(h)
-        .filter((j) => j.o)
-        .reduce(
-          (n, j) => n + Number(j[key === "budgetMemMiB" ? "m" : "c"] ?? 0),
-          0,
-        )
-    : null;
-  if (total === null || total <= 0 || used === null)
-    return html`<p>${title}: ${h[key] === "off" ? "off (no budget)" : "budget not known yet or unreadable"}.</p>`;
-  const solid = Math.max(
-    0,
-    Math.min(100, ((used - (held ?? 0)) / total) * 100),
-  );
-  const hatch =
-    held === null
-      ? 0
-      : Math.max(0, Math.min(100 - solid, (held / total) * 100));
-  const n = (value) => ui.svgNum(value, 0, 100);
-  return html`<div class="hd-bud"><span class="hd-bud__l">${title}</span><svg class="hd-bud__bar" height="14" role="meter" aria-label="${title}: ${used / divisor} used of ${total / divisor}; ${held === null ? "orphan split not known" : `${held / divisor} held by orphans`}" aria-valuenow="${n(Math.min(100, (used / total) * 100))}" aria-valuemin="0" aria-valuemax="100"><rect class="hd-bed" width="100%" height="14" rx="7"/><rect class="hd-used" width="${n(solid)}%" height="14" rx="7"/>${held === null ? null : html`<rect class="hd-held" x="${n(solid)}%" width="${n(hatch)}%" height="14" fill="url(#hatch)"/><line class="hd-sep" x1="${n(solid)}%" x2="${n(solid)}%" y1="0" y2="14"/>`}</svg><span class="hd-bud__v"><b>${used / divisor}</b> of ${total / divisor} ${divisor === 1024 ? "GiB" : "cores"}</span></div><span class="sr">${held === null ? "The orphan budget split is not known because the job inventory is incomplete." : `${held / divisor} held by orphans; ${Math.max(0, total - used) / divisor} free.`}</span>`;
-};
-const budgetLegend = () =>
-  html`<div class="hd-key"><span><i class="hd-k hd-k--used"></i>promised to running jobs</span><span><i class="hd-k hd-k--held"></i>held by an orphaned container</span><span><i class="hd-k"></i>free</span></div>`;
-
-export function budgetOriginText(origin) {
-  if (!origin) return "Not published by this worker";
-  const figure = (n, scale) =>
-    n === null || n === undefined ? "unknown" : Number(n) / scale;
-  const dimension = (mode, total, reserve, scale, unit) =>
-    mode === "off"
-      ? `${unit} budget off`
-      : mode === "auto"
-        ? `${unit} auto: the machine's ${figure(total, scale)} less a ${figure(reserve, scale)} reserve`
-        : mode === "value"
-          ? `${unit} explicitly set`
-          : `${unit} origin not published`;
-  return `${dimension(origin.memMode, origin.memTotalMiB, origin.memReserveMiB, 1024, "GiB")}; ${dimension(origin.cpuMode, origin.cpuTotalCenti, origin.cpuReserveCenti, 100, "cores")}`;
+/** Whether a published id names a job: a digest never becomes a guessed container name. */
+const namedId = (id) => typeof id === "string" && !id.startsWith("sha256:") && /^[A-Za-z0-9._:-]{1,128}$/.test(id);
+/**
+ * Issue #1293 (PR 6): the container a leftover's Remove names, `{ name, venue }`, as its machine's runtime lists it (the sandbox's own
+ * name on OpenShell), or null where the published id is a digest or names no venue: then only Remove all, which the machine lists
+ * itself, reaches it.
+ */
+export function orphanContainer(job) {
+  const venue = job.v ?? job.venue;
+  if (!namedId(job.id) || !["openshell", "openshell-bind", "local", "podman"].includes(venue)) return null;
+  const container = job.id.startsWith("container:") ? job.id.slice(10) : jobContainerName(job.id);
+  const name = venue.startsWith("openshell") ? sandboxNameOf(container) : container;
+  return typeof name === "string" && /^pi-job-[A-Za-z0-9._-]{1,121}$/.test(name) ? { name, venue } : null;
+}
+/** A leftover's command on the machine: its removal by name, or, where no name is published, the list that names it. Never a guess. */
+export function orphanCommand(job) {
+  const venue = job.v ?? job.venue;
+  const named = orphanContainer(job);
+  if (["openshell", "openshell-bind"].includes(venue)) return named === null ? ["openshell", "sandbox", "list", "--selector", "pi.dispatch.owner=pi-dispatch"] : ["openshell", "sandbox", "delete", named.name];
+  if (!["local", "podman"].includes(venue)) return null;
+  const engine = venue === "podman" ? "podman" : "docker";
+  return named === null ? [engine, "ps", "-a", "--filter", "name=pi-job-"] : [engine, "rm", "-f", named.name];
+}
+/** What a leftover is and where it came from, by its published id. */
+function leftoverSays(job) {
+  const id = String(job.id);
+  const at = (words, none) => (job.s ? html`${words} ${clockHtml(job.s)}` : none);
+  const from = id.startsWith("sha256:") ? html`Seen${at(" at", " at a time it did not publish")}; where it came from is not known`
+    : id.startsWith("container:") ? html`Left from before its worker started${at("; seen at", "")}` : html`Cancelled${at(" at", "")}; its stop did not take`;
+  return html`${from}. It still holds ${sizeText({ memMiB: job.m, cpuCenti: job.c })}.`;
 }
 
-const CPU_RESERVE_TEXT = {
-  held: "Every job runs under pidispatch.slice, whose quota is the CPU budget.",
-  "no-parent":
-    "The runtime has no parent cgroup in which the worker can hold the CPU reserve.",
-  unmanaged: "This venue does not manage a shared CPU reserve for its jobs.",
-  "budget-unknown":
-    "The CPU budget is not known yet, so its reserve cannot be checked.",
-  unreadable: "The runtime's CPU reserve could not be read.",
-  unset: "No CPU quota is set on the parent slice, so the reserve is not held.",
-  differs:
-    "The parent slice's CPU quota differs from this worker's CPU budget.",
-};
-const cpuReserveText = (rows) =>
-  !Array.isArray(rows)
-    ? "Not published"
-    : rows.length === 0
-      ? "No CPU reserve was published for a venue."
-      : html`${rows.map((r) => html`<p><span class="code">${r.venue}</span>: <b>${r.status}</b>. ${CPU_RESERVE_TEXT[r.status] ?? "This console has no explanation for this reserve state."}${r.wantCenti !== null && r.wantCenti !== undefined ? ` Wanted ${r.wantCenti / 100} cores.` : ""}${r.quotaCenti !== null && r.quotaCenti !== undefined ? ` Observed quota ${r.quotaCenti / 100} cores.` : ""}</p>`)}`;
-const seedText = (value) =>
-  value === "listed"
-    ? "Listed: the worker counted the job containers left from before it started."
-    : typeof value === "string" && value.startsWith("unlisted:")
-      ? `Not listed on ${value.slice(9)}: this host admits no new job on those venues until their old containers can be counted.`
-      : "The old-container listing was not published.";
+/** The most jobs in line one machine's page draws; the rest are on Jobs. */
+export const MACHINE_LINE_MAX = 12;
+const forText = (view, at) => (Number.isFinite(at) ? ageText(Math.max(0, view.now - at)) : "not known");
 
-export const hostBudget = card("Slots and budget", (h, v) => {
-  if (!h) return goneOf(v);
-  const orphans = jobsOf(h).filter((j) => j.o).length;
-  // Issue #1567: a job whose sandbox waits for an answer gave its slot back, and keeps its memory in the budget (`slotsOf`).
-  const waits = jobsOf(h).filter((j) => j.w === true).length;
-  const running = jobsOf(h).length - orphans - waits;
-  const slots = num(h.concurrency);
-  const projects = [
-    ...new Set(
-      [
-        ...jobsOf(h).map((j) => j.p),
-        ...(v.data?.snapshot?.waiting?.rows ?? [])
-          .filter((j) => j.host === h.name)
-          .map((j) => j.project),
-      ].filter(Boolean),
-    ),
-  ];
-  const rules = projects.map((id) => ({
-    id,
-    ...projectBudgetRow(v.data?.snapshot?.scopedLimits?.limits ?? [], id),
+/** A queue's worker as a word, by the verdict of its own consumer. */
+const VERDICTS = Object.freeze({
+  idle: ["ok", "Responding"], busy: ["ok", "Responding"], paused: ["idle", "Paused"], starting: ["idle", "Starting"], stopping: ["idle", "Stopping"], reconnecting: ["attention", "Reconnecting"],
+  "rate-limited": ["attention", "Slowed down"], stalled: ["attention", "Jobs are overdue"], failed: ["failed", "Stopped"], unknown: ["idle", "Not known"],
+});
+const consumers = (h) => list(h.consumerHealth?.rows).filter((c) => c.role !== "sandbox");
+/** What a heartbeat says and what it does not, beside the table that does where there is one. */
+const proves = (h) => (consumers(h).length === 0 && h.notRead !== true && (h.consumerHealth?.state ?? "unknown") === "unknown" ? "" : `A heartbeat alone does not prove a queue is served${consumers(h).length > 0 ? ": this table does" : ""}.`);
+function takers(view, h) {
+  const s = view.data.snapshot;
+  const rows = consumers(h);
+  if (rows.length === 0) return note(h.notRead === true ? "Who takes its jobs is not known: its row was not read." : consumerHealthText(h.consumerHealth));
+  const table = tableOf(`Who takes the jobs of ${h.name}`, ["Queue", "Its worker", "Last look", "Last job", "In it"], rows.map((c) => {
+    const queue = c.role === "host" ? hostQueueName(h.name) : "pi-jobs";
+    const counts = list(s.queueCounts).find((q) => q.queue === queue)?.counts ?? null;
+    const waits = counts === null ? null : (Number(counts.waiting) || 0) + (Number(counts.paused) || 0) + (Number(counts.delayed) || 0) + (Number(counts.prioritized) || 0);
+    const [status, word] = VERDICTS[c.verdict] ?? VERDICTS.unknown;
+    return [ref(html`<span class="code">${queue}</span>`, queue), ui.badge(status, word), c.lastFetchAt === null || c.lastFetchAt === undefined ? "not seen" : timeHtml(c.lastFetchAt, view.now), c.lastTakenAt === null || c.lastTakenAt === undefined ? "none seen" : timeHtml(c.lastTakenAt, view.now), waits === null ? "not read" : waits === 0 ? "nothing" : `${waits} ${waits === 1 ? "waits" : "wait"}`];
   }));
-  const jobsKnown =
-    !h.jobsUnreadable &&
-    Array.isArray(h.jobs) &&
-    h.jobsMore === 0 &&
-    slots !== null &&
-    slots > 0 &&
-    beatAgeOf(h) !== null &&
-    beatAgeOf(h) <= 60000;
-  const readable = !h.jobsUnreadable && Array.isArray(h.jobs);
-  const complete = readable && h.jobsMore === 0;
-  // Why the slots are not drawn, by its cause (issue #988). One sentence said "this host is late or its running-job
-  // list was not read whole" of a healthy host whose slot count the page did not hold, which is all an agent's copy
-  // of a row lacks: neither was so.
-  const late = beatAgeOf(h) === null || beatAgeOf(h) > 60000;
-  const slotsUnknownWhy = !complete ? "its running-job list was not published whole." : late ? "this host is late." : "its slot count is not known here.";
-  const occupied = complete
-    ? `${jobsKnown ? "" : "Last published: "}${running + orphans} of ${slots ?? "unknown"} slots taken: ${running} running, ${orphans} held by orphaned containers.`
-    : readable && running + orphans > 0
-      ? `At least ${running + orphans} occupied ${running + orphans === 1 ? "slot is" : "slots are"} listed: ${running} running, ${orphans} held by orphaned containers. The whole occupied count is not known.`
-      : "The occupied slot count is not known: the host's job list was not published whole.";
-  return html`<div class="hd-slots hd-sls">${
-    jobsKnown
-      ? ui.slots({
-          run: running,
-          hold: orphans,
-          free: Math.max(0, slots - running - orphans),
-        })
-      : html`<p> Free slots are not known: ${slotsUnknownWhy} </p>`
-  } <p> ${occupied}${waits > 0 ? ` ${waits} more ${waits === 1 ? "waits" : "wait"} for an answer in a paused sandbox and ${waits === 1 ? "holds" : "hold"} none.` : null} PI_CONCURRENCY ${slots ?? "unknown"}. </p></div> ${budgetMeter(
-    h,
-    "budgetMemMiB",
-    "usedMemMiB",
-    "Memory",
-    1024,
-  )}${budgetMeter(
-    h,
-    "budgetCpuCenti",
-    "usedCpuCenti",
-    "CPU",
-    100,
-  )}${budgetLegend()}${ui.facts(
-    [
-      ["Budget origin", budgetOriginText(h.budgetFrom)],
-      [
-        "Waiting for it",
-        html`<b>${h.waiters ?? "not published"}</b> jobs. ${(v.data?.snapshot?.waiting?.rows ?? []).filter((job) => job.host === h.name && job.why === "host-budget").map((job) => html`<p>${runLink(job.jobId)}${job.project ? html` ${ui.ptag(job.project)}` : null}, ${sizeText(job.size ?? v.data?.snapshot?.defaultSize)}; ${job.budgetWhy ?? "dimension not recorded"}.</p>`)}`,
-      ],
-      [
-        "Room for oldest waiter",
-        `${h.heldMemMiB ?? "unknown"} MiB and ${h.heldCpuCenti === undefined || h.heldCpuCenti === null ? "unknown" : Number(h.heldCpuCenti) / 100} cores`,
-      ],
-      ["CPU reserve", cpuReserveText(h.cpuReserve)],
-      ["Old containers", seedText(h.budgetSeed)],
-      // Issue #1136: what the host's residents reserve, already off the budget above; only where its worker publishes it.
-      // Issue #1292: the fleet chat, where it runs on this host, marked as the fleet chat.
-      ...(hostResidentsFact(h, v) === null ? [] : [["Residents", hostResidentsFact(h, v)]]),
-    ],
-    { cols: 1 },
-  )} <p class="note"> A host admits no job on a venue whose old containers it could not list. Project hostShare and minJobs rules still apply. ${rules.map((r) => `${r.id}: hostShare ${r.hostShare === null ? "unlimited" : `${r.hostShare}%`}, minJobs ${r.minJobs}`).join("; ") || "No project rules apply to the jobs read on this host."} </p>`;
-});
+  return html`${table}${list(h.consumerHealth?.rows).some((c) => c.role === "sandbox" && ["failed", "stalled"].includes(c.verdict)) ? note("The one that prepares sandboxes has stopped, so a new sandbox is not made here.") : null}`;
+}
 
-/** The capacity card with no facts to draw: a read that showed no history for the host, or a read that failed. */
-export const HOST_CAPACITY_WORDS = Object.freeze({ none: "No capacity history here for this host.", unread: "The host's capacity history could not be read." });
-
-/** Capacity uses the same seven-day fold as Spend; only geometry is drawn here. */
-export const hostCapacity = card("Last 7 days", (_h, v) => {
-  const cap = v.data?.hostCapacity;
-  const host = cap?.hosts?.[0];
-  // A report that names no such host (issue #962) says the host has no history kept only where the registry and the
-  // fleet's mirror both answered (`sourcesRead`, the reader's own word). In an outage the report still arrives, built
-  // from this host's files alone, and names no other host either: that one could not be read.
-  const noHistory = cap !== null && typeof cap === "object" && !cap.unreachable && cap.sourcesRead === true && Array.isArray(cap.hosts) && cap.hosts.length === 0;
-  const facts = host?.facts;
-  const windowMs = Number(cap?.window?.toMs) - Number(cap?.window?.fromMs);
-  const buckets = Array.isArray(host?.buckets) ? host.buckets : [];
-  const validChart =
-    host &&
-    Number.isFinite(windowMs) &&
-    windowMs > 0 &&
-    Number(cap.window.bucketMs) > 0 &&
-    buckets.length > 0;
-  const percent = (ms) =>
-    `${Math.round(Math.max(0, Math.min(1, ms / windowMs)) * 100)}%`;
-  const covered = buckets.reduce(
-    (total, b) => total + Math.max(0, Number(b.coveredMs) || 0),
-    0,
-  );
-  const busy = buckets.reduce(
-    (total, b) => total + Math.max(0, Number(b.busyMs) || 0),
-    0,
-  );
-  const wait95 = /p95\s+([^,(]+)/.exec(facts?.wait ?? "")?.[1]?.trim();
-  const wait50 = /p50\s+([^,(]+)/.exec(facts?.wait ?? "")?.[1]?.trim();
-  const kpis = facts
-    ? html`<div class="hd-kpis">${[
-        [validChart ? percent(busy) : facts.busy, "busy in the full window"],
-        [
-          validChart ? percent(Math.max(0, covered - busy)) : facts.idle,
-          "idle in the full window",
-        ],
-        [
-          validChart
-            ? percent(Math.max(0, windowMs - covered))
-            : (facts.missing ?? "not known"),
-          "no history",
-        ],
-        [
-          facts.avg,
-          `of ${facts.slots ?? "unknown"} slots on average, peak ${facts.peak}; where history is known`,
-        ],
-        [facts.full ?? "not known", "of the covered time full"],
-        [
-          wait95 ?? "not recorded",
-          `wait for a slot, p95${wait50 ? ` (p50 ${wait50})` : ""}`,
-        ],
-      ].map(
-        ([value, title]) =>
-          html`<div><b>${value}</b><span>${title}</span></div>`,
-      )}</div>`
-    : html`<p>${host?.notShared ?? (host?.empty || noHistory ? HOST_CAPACITY_WORDS.none : HOST_CAPACITY_WORDS.unread)}</p>`;
-  let graph = null;
-  if (validChart) {
-    const max = Math.max(
-      1,
-      Number(host.slots) || 0,
-      ...buckets.map((b) => Number(b.peak) || 0),
-    );
-    const x = (at) =>
-      32 +
-      Math.max(0, Math.min(600, ((at - cap.window.fromMs) / windowMs) * 600));
-    const y = (count) => 122 - Math.max(0, Math.min(98, (count / max) * 98));
-    const n = (value) => ui.svgNum(value, 0, 640);
-    const dates = Array.from(
-      { length: 7 },
-      (_, day) => cap.window.fromMs + ((day + 0.5) * windowMs) / 7,
-    );
-    graph = html`<svg class="hd-chart" viewBox="0 0 640 158" role="img" aria-label="${label(v)} over the last seven days: jobs at once on average, peak ticks, slot ceiling and no-history time"><defs><pattern id="host-cap-nodata" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hd-nd-bg" width="6" height="6"/><rect class="hd-nd-ln" width="2" height="6"/></pattern></defs><rect x="32" y="24" width="600" height="98" fill="url(#host-cap-nodata)"/>${[0, max / 2, max].map((level) => html`<line class="hd-axis" x1="32" x2="632" y1="${n(y(level))}" y2="${n(y(level))}"/><text class="hd-tick" x="26" y="${n(y(level) + 4)}" text-anchor="end">${Number(level.toFixed(1))}</text>`)}${buckets.map(
-      (b) => {
-        const duration = Math.max(
-          0,
-          Math.min(cap.window.bucketMs, cap.window.toMs - b.fromMs),
-        );
-        const known = Math.max(0, Math.min(duration, Number(b.coveredMs) || 0));
-        const knownStart = b.fromMs + duration - known;
-        const left = x(knownStart);
-        const width = Math.max(0, x(b.fromMs + duration) - left);
-        if (known === 0)
-          return html`<g><title>${timeText(b.fromMs)}: no history, neither busy nor idle</title></g>`;
-        const average = Math.max(0, (Number(b.avgMilli) || 0) / 1000);
-        return html`<g><title>${timeText(b.fromMs)}: average ${average}, peak ${b.peak ?? "unknown"}; coverage begins ${timeText(knownStart)}</title><rect x="${n(left)}" y="24" width="${n(width)}" height="98" fill="var(--surface)"/><rect class="hd-bar" x="${n(left + 0.25)}" y="${n(y(average))}" width="${n(Math.max(0, width - 0.5))}" height="${n(122 - y(average))}" rx="1"/>${Number(b.peak) > 0 ? html`<line class="hd-peak" x1="${n(left)}" x2="${n(left + width)}" y1="${n(y(Number(b.peak)))}" y2="${n(y(Number(b.peak)))}"/>` : null}</g>`;
-      },
-    )}${host.slots !== null && host.slots !== undefined ? html`<line class="hd-slotline" x1="32" x2="632" y1="${n(y(Number(host.slots)))}" y2="${n(y(Number(host.slots)))}"/><text class="hd-tick" x="632" y="${n(Math.max(12, y(Number(host.slots)) - 6))}" text-anchor="end">${host.slots} slots</text>` : null}<line class="hd-axis" x1="32" x2="632" y1="122" y2="122"/>${dates.map((at) => html`<text class="hd-tick" x="${n(x(at))}" y="143" text-anchor="middle">${new Date(at).toISOString().slice(5, 10)}</text>`)}</svg><div class="hd-key"><span><i class="hd-k hd-k--bar"></i>jobs at once, on average</span><span><i class="hd-k hd-k--peak"></i>the most at once</span><span><i class="hd-k hd-k--slot"></i>slots</span><span><i class="hd-k hd-k--nd"></i>no history: neither busy nor idle</span></div>`;
+export function hostJobs(view) {
+  const name = nameOf(view);
+  const title = `Jobs on ${name}`;
+  const s = view.data?.snapshot;
+  if (!s) return wfCard({ title, body: note("Not known: the jobs on this machine could not be read.") });
+  const h = machineOf(view);
+  const active = list(s.active).filter((j) => j.host === name);
+  const waiting = h === null ? list(s.waiting?.rows).filter((j) => j.host === name || j.queue === hostQueueName(name)) : waitsFor(s, h);
+  const leftovers = jobsOf(h).filter((j) => j.o);
+  let runs = 0, asks = 0;
+  const rows = active.map((j) => {
+    const waits = pausedJob(view, j.jobId);
+    if (waits === null) runs += 1; else asks += 1;
+    const href = waits === null ? null : questionHref(view, waits);
+    return [
+      waits === null ? ui.mark() : askMark(view), taskOf(view, j), ref(runLink(j.jobId), j.jobId),
+      waits === null ? html`${ui.badge("running", "Working")}<span class="reason">${sizeText(j.size)}</span>` : html`${ui.badge("parked", `Waits for ${answerWords(view)}`)}<span class="reason">${waits.asleep ? "It sleeps on disk and holds no slot and no memory." : `It holds no slot${waits.memMiB === null ? "" : `, and ${waits.memMiB / 1024} GiB of memory`}.`}</span>`,
+      forText(view, waits?.pause?.since ?? j.startedAt),
+      cellActs([href === null ? null : ui.btn({ kind: ["sm"], label: "Open the question", href }), jobAct(view, "cancel-active", "Cancel", j, { kind: "ghost", icon: "cancel" })]),
+    ];
+  });
+  for (const j of leftovers) {
+    const named = orphanContainer(j);
+    rows.push([
+      ui.mark("fix"), html`a leftover container${j.p ? ` of ${j.p}` : null}`, namedId(j.id) && !String(j.id).startsWith("container:") ? ref(runLink(j.id), j.id) : html`<span class="muted">${String(j.id).startsWith("sha256:") ? "its id is not published" : "from before"}</span>`,
+      html`${ui.badge("refused", wasCancelled(j) ? "Its stop did not take" : "Left over")}<span class="reason">${leftoverSays(j)}</span>`, forText(view, Number(j.at)),
+      cellActs([named === null ? null : ask(view, "host-leftover-remove", "Remove", { hidden: [["name", named.name]], kind: "ghost", icon: "cancel" })]),
+    ]);
   }
-  return html`${kpis}${graph}${
-    facts
-      ? ui.facts(
-          [
-            [
-              "Promised",
-              `${facts.memory ?? "memory not recorded"}; ${facts.cpu ?? "CPU not recorded"}`,
-            ],
-            ["CPU used", facts.cpuUsed ?? "not recorded"],
-            ["By run time", facts.projects?.join(", ") || "none recorded"],
-          ],
-          { cols: 1 },
-        )
-      : null
-  }<ul class="mini-list hd-cav"><li class="tone-attention">${ui.icon("attention", { size: "sm" })}<span>Jobs only: a machine busy with other work reads as idle. This seven-day report is read on page load, never on a live tick.</span></li>${cap?.truncated || host?.truncated ? html`<li>${ui.icon("info", { size: "sm" })}<span>Capacity history was truncated; earlier time is no history.</span></li>` : null}${(cap?.coverage ?? []).map((line) => html`<li>${ui.icon("info", { size: "sm" })}<span>${line}</span></li>`)}${(host?.caveats ?? []).map((line) => html`<li>${ui.icon("info", { size: "sm" })}<span>${line}</span></li>`)}</ul>${host?.notes ? html`<p class="note">${host.notes}</p>` : null}${v.role === "operator" ? ui.fallback([["pi-dispatch", "capacity", "--host", label(v), "--since", "7d"]], { host: `The same report from a host's terminal, where --since takes a window other than these seven days.` }) : null}`;
-});
-const timeText = (ms) =>
-  Number.isFinite(ms) && ms >= 0 && ms <= 253402300799999
-    ? new Date(ms).toISOString().slice(0, 16)
-    : "unknown";
-
-/** Issue #1321: the row's labels, and its profiles alone: a venue it runs has its own row here. */
-const labelsOf = (h) => (Array.isArray(h.caps) ? h.caps : []).filter((cap) => cap.startsWith("l:")).map((cap) => cap.slice(2));
-const profilesOf = (h) => (Array.isArray(h.caps) ? h.caps : []).filter((cap) => cap.startsWith("s:") || cap.startsWith("w:"));
-export const hostRow = card("Registry row", (h, v) =>
-  h
-    ? html`${ui.facts(
-        [
-          // Issue #1321: what a person wrote about this machine and the labels it holds, each only where there is one.
-          ...(hostDescriptionOf(v, h.name) === null ? [] : [["Description", hostDescriptionOf(v, h.name)]]),
-          ...(labelsOf(h).length === 0 ? [] : [["Labels", html`${labelsOf(h).map((label) => html`<span class="code">${label}</span> `)}<span class="note">An automation that asks for a label runs only on a host that holds it.</span>`]]),
-          [
-            "Worker",
-            html`<b>${h.version ?? "not published"}</b>${h.startedAt ? html`, started ${timeHtml(Number(h.startedAt))}` : null}<span class="note">pid ${h.pid ?? "not published"}</span>`,
-          ],
-          [
-            "Job image",
-            html`<span class="code hd-image">${h.image ?? "not published"}</span>`,
-          ],
-          [
-            "Image digest",
-            html`<span class="code" title="${h.imageDigest ?? "not published"}">${typeof h.imageDigest === "string" && h.imageDigest.length > 32 ? `${h.imageDigest.slice(0, 19)}…${h.imageDigest.slice(-8)}` : (h.imageDigest ?? "not published")}</span>. ${!h.imageDigest || (v.data?.snapshot?.hostBudgets ?? []).some((peer) => !peer.imageDigest) ? "Image digest comparison is not known until every live host publishes one." : (v.data?.snapshot?.hostBudgets ?? []).every((peer) => peer.imageDigest === h.imageDigest) ? "Every live host has the same image digest." : "Live hosts have different image digests."}`,
-          ],
-          ["Queue consumers", html`<p>${consumerHealthText(h.consumerHealth)}</p>${(h.consumerHealth?.rows ?? []).map((c) => html`<p>${c.role}: ${c.verdict}. Last fetch: ${c.lastFetchAt === null ? "not observed" : timeHtml(c.lastFetchAt)}. Last job taken: ${c.lastTakenAt === null ? "none observed" : timeHtml(c.lastTakenAt)}.</p>`)}`],
-          ["pi version", h.piVersion],
-          [
-            "Time zone",
-            html`${h.tz ?? h.timezone ?? "not published"}${
-              h.tz || h.timezone
-                ? (v.data?.snapshot?.hostBudgets ?? []).every(
-                    (peer) =>
-                      (peer.tz ?? peer.timezone) === (h.tz ?? h.timezone),
-                  )
-                  ? ". Every live host has the same time zone."
-                  : ". Live hosts have different time zones."
-                : ""
-            }`,
-          ],
-          [
-            "Queues",
-            h.routes === false || h.routes === "false"
-              ? "pi-jobs (shared queue only)"
-              : `pi-jobs, ${hostQueueName(h.name)}`,
-          ],
-          [
-            "Venues and floor",
-            h.backends
-              ? `${h.backends.blessed.join(", ")} (default ${h.backends.default}); floor: ${
-                  Object.entries(h.backends.floor ?? {})
-                    .map(([key, word]) => `${key}=${word}`)
-                    .join(", ") || "none"
-                }`
-              : "not published",
-          ],
-          [
-            "Profiles",
-            html`${profilesOf(h).length ? profilesOf(h).map((cap) => html`<span>${cap.startsWith("s:") ? "secret" : cap.startsWith("w:") ? "wait" : "profile"} <span class="code">${cap.slice(2)}</span></span>`) : "No profiles published"}<span class="note">Jobs that need these profiles are routed to this host.</span>`,
-          ],
-          [
-            "Matches the fleet",
-            html`<div class="hd-fp">${["fpCron", "fpUsd", "fpProjects", "fpEnvelope"].every((key) => h[key] && (v.data?.snapshot?.hostBudgets ?? []).every((peer) => peer[key] === h[key])) ? ui.chip("all four match", { status: "ok", icon: "done" }) : ui.chip("compare fingerprints", { status: "attention", icon: "attention" })}<span class="muted">triggers, dollar caps, projects, envelope</span></div><details><summary>Fingerprints</summary>${[
-              ["triggers", "fpCron"],
-              ["dollar caps", "fpUsd"],
-              ["projects", "fpProjects"],
-              ["envelope", "fpEnvelope"],
-            ].map(
-              ([title, key]) =>
-                html`<p>${title}: <span class="code">${h[key] ?? "not published"}</span>${h[key] ? ((v.data?.snapshot?.hostBudgets ?? []).some((peer) => !peer[key]) ? " (comparison not known until every live host publishes it)" : (v.data?.snapshot?.hostBudgets ?? []).every((peer) => peer[key] === h[key]) ? " (matches every live host)" : " (differs across live hosts)") : ""}</p>`,
-            )}</details>`,
-          ],
-        ],
-        { cols: 1 },
-      )} <p> ${h.notRead === true ? "Last beat not read this time: the host registry was read in part." : `Last beat ${ageText(beatAgeOf(h))} ago.`} Every 15s. The row expires after 90s without one. </p> ${
-        h.noExpiry
-          ? html`<p class="warn"> This row has no expiry and may outlive its host. </p>`
-          : null
-      }`
-    : html`${goneOf(v)}${
-        v.data?.hostHistory?.records?.length
-          ? html`<p> Last seen ${(() => {
-              const record = v.data.hostHistory.records[0];
-              const at = Date.parse(record.endedAt ?? record.startedAt ?? "");
-              return Number.isFinite(at)
-                ? timeHtml(at)
-                : "at an unrecorded time";
-            })()} in ${v.data.hostHistory.records.length} retained run records. </p>`
-          : hostHistoryUnread(v.data?.hostHistory)
-            ? html`<p>This host's run records could not be read.</p>`
-            : html`<p>No retained run record names this host.</p>`
-      }`,
-);
-
-export const hostDoctor = (v) => {
-  const s = v.data?.snapshot ?? {};
-  const d = doctorHostsOf(s).find((row) => row.name === label(v));
-  const checks = Array.isArray(d?.checks) ? d.checks : [];
-  const sections =
-    d && !d.unreadable
-      ? html`<p class="sect-h">Sections <span class="faint">· ${DOCTOR_SECTIONS.filter((section) => checks.some((c) => c.id?.startsWith(`${section}.`))).length} ran</span></p><ul class="hd-secs">${DOCTOR_SECTIONS.map(
-          (section) => {
-            const found = checks.filter((c) => c.id?.startsWith(`${section}.`));
-            const fails = found.filter((c) => c.level === "fail").length;
-            const warns = found.filter((c) => c.level === "warn").length;
-            const state = fails
-              ? "failing"
-              : warns
-                ? "warning"
-                : found.length
-                  ? "passing"
-                  : "not run on this host";
-            return html`<li class="hd-sec${fails ? " tone-failed" : warns ? " tone-attention" : found.length ? "" : " hd-sec--off"}" aria-label="${section}: ${state}">${ui.icon(fails ? "failed" : warns ? "attention" : found.length ? "done" : "minus", { size: "sm" })}${section}${fails || warns ? html`<b>${[fails ? `${fails} failing` : null, warns ? `${warns} warning` : null].filter(Boolean).join(", ")}</b>` : null}</li>`;
-          },
-        )}</ul><p class="hd-seckey"><span>${ui.icon("done", { size: "sm" })}every check passed</span><span>${ui.icon("failed", { size: "sm" })}a check fails or warns</span><span>${ui.icon("minus", { size: "sm" })}not run on this host</span></p>`
-      : null;
-  const problems = d ? doctorProblems(d) : [];
-  const hidden =
-    Math.max(0, problems.length - DOCTOR_CHECKS_SHOWN) + Number(d?.more ?? 0);
-  // A doctor read that failed, or no snapshot, is not a host that published no result.
-  const doctorUnread = !v.data?.snapshot || Boolean(s.doctor?.unreachable);
-  const state = !d && doctorUnread
-    ? html`<p>Not known: the doctor results could not be read. The next refresh tries again.</p>`
-    : !d
-    ? html`<p>No doctor result published by this host. Run doctor on this host to publish its result.</p>`
-    : d.unreadable
-      ? html`<p>Its published result cannot be read (a worker of another version may have written it).</p>`
-      : html`<p class="hd-docline tinted ${d.counts?.fail ? "tone-failed" : d.counts?.warn ? "tone-attention" : "tone-ok"}">${ui.icon(d.counts?.fail ? "failed" : d.counts?.warn ? "attention" : "done", { size: "sm" })}<span>Doctor ran ${timeHtml(d.at, v.now)}${d.version ? ` (version ${d.version})` : ""}, ${doctorByText(d)}: ${doctorCountsText(d)}.${d.openshell ? " The openshell venue was judged." : ""}</span></p>${doctorStale(d) ? ui.banner({ status: "attention", icon: "clock", sm: true, title: `Stale: older than two of this host's doctor runs (every ${d.every}h)`, body: `So it may no longer describe the host. Run doctor on ${label(v)} to publish a fresh result.` }) : null}${d.workerRun && !d.by?.worker ? html`<p>It replaced the worker's own run${d.workerRun.uid !== undefined ? ` (uid ${d.workerRun.uid})` : ""}, so it shows another account's view of the host.</p>` : null}`;
-  const problemsHtml =
-    d && !d.unreadable
-      ? html`<p class="sect-h">Failing first, then warnings</p>${problems.length ? html`<ul class="fl-chks">${problems.slice(0, DOCTOR_CHECKS_SHOWN).map((c) => html`<li class="fl-chk"><span class="badge tone-${c.level === "fail" ? "failed" : "attention"}">${ui.icon(c.level === "fail" ? "failed" : "attention", { size: "sm" })}${c.level === "fail" ? "Failing" : "Warning"}</span><span class="code">${c.id}</span><span class="fl-chk__said">${c.label}</span><span class="fl-chk__fix"><b>Fix:</b> ${c.fix}</span></li>`)}</ul>` : html`<p>Every check passed.</p>`}${hidden ? html`<p>${hidden} more not shown here; doctor on this host prints them all.</p>` : null}`
-      : null;
-  return ui.card({
-    title: "Doctor",
-    sub: "visible to viewers; paths and secrets redacted at the source",
-    body: html`${state}${sections}${problemsHtml}${v.role === "operator" ? html`${doctorAskedLine(v, v.query?.name, d && !d.unreadable ? d.at : null)}${hostOperation(v, { action: "host-doctor", host: v.query?.name, label: "Run doctor", icon: "rerun", argv: ["pi-dispatch", "doctor"], cls: "hd-p" })}` : html`<p>Run doctor on this host to inspect its checks.</p>`}`,
+  for (const r of waiting.slice(0, MACHINE_LINE_MAX)) {
+    rows.push([waitIcon(view, r), taskOf(view, r), ref(runLink(r.jobId), r.jobId), html`${ui.badge("idle", "In line")}<span class="reason">${waitHtml(view, r)}.</span>`, forText(view, r.queuedAt), cellActs(waitActs(view, r))]);
+  }
+  const gap = activeText(s, name);
+  const mine = hostQueueOf(name);
+  const floor = waitingFloor(s.waiting, mine);
+  const pausedUnread = waitingPausedUnread(s.waiting, mine);
+  const readWaits = Boolean(s.waiting) && !s.waiting.unreachable;
+  const parts = [
+    gap === null && runs === 0 ? "nothing runs" : runs > 0 ? `${gap === null ? "" : "at least "}${plural(runs, "run", "run")}${runs === 1 ? "s" : ""}` : "what runs is not known",
+    asks > 0 ? `${asks} ${asks === 1 ? "waits" : "wait"} for an answer` : null,
+    !readWaits ? "the line was not read" : waiting.length > 0 ? `${floor === null ? "" : "at least "}${waiting.length} in line` : null,
+  ].filter((x) => x !== null);
+  const unnamed = leftovers.filter((j) => orphanContainer(j) === null).length;
+  return wfCard({
+    title, sub: rows.length === 0 && gap === null && readWaits && floor === null ? null : parts.join(", "),
+    body: html`${rows.length > 0 ? tableOf(title, [{ name: WHAT_IT_IS }, "Task", "Attempt", "State", { words: "For", num: true }, { name: "What you can do" }], rows, { cls: "wt--close" }) : note(gap !== null || !readWaits ? "None was read." : "No job runs here, and none waits for this machine.")}${gap === null ? null : note(gap)}${h?.jobsUnreadable ? note(JOBS_UNREAD_TEXT) : null}${Number(h?.jobsMore) > 0 ? note(`${plural(Number(h.jobsMore), "more running job")} it did not list.`) : null}${waiting.length > MACHINE_LINE_MAX ? note(html`${waiting.length - MACHINE_LINE_MAX} more in line on <a class="link" href="${hrefOf("jobs")}#p-wj-held">Jobs</a>.`) : null}${readWaits ? null : note("Waiting jobs could not be read.")}${floor === null ? null : note(floor.text)}${pausedUnread === null ? null : note(pausedUnread.text)}${leftovers.length > 0 ? html`${unnamed > 0 ? note(`${unnamed === 1 ? "One of them did" : `${unnamed} of them did`} not publish which container it is; Remove all leftovers takes every one its container engine lists.`) : null}${acts([leftovers.length > 1 || unnamed > 0 ? ask(view, "host-leftover-remove", "Remove all leftovers", { hidden: [["all", "1"]], kind: "danger", icon: "cancel" }) : null])}${note("Its room comes back within seconds once the container is gone.")}${blockedNote(view)}${byHand(view, [...new Map(leftovers.map(orphanCommand).filter((argv) => argv !== null).map((argv) => [argv.join(" "), argv])).values()])}` : null}${h === null ? null : html`<h3 class="wf-h3">Who takes its jobs</h3>${takers(view, h)}${note(h.notRead === true || beatAgeOf(h) === null ? `Its last heartbeat was not read this time. ${proves(h)}` : `Last heartbeat ${ageText(beatAgeOf(h))} ago; one is late past 1 minute. ${proves(h)}`)}`}`,
   });
-};
+}
 
-/**
- * Issue #1293 (`INT-HOST-REQUESTS`): what a person can ask this host's worker to do from here, each a preview and a
- * Confirm the host itself plans: restart the worker (once its jobs finish, by a deadline, or now), and start its egress
- * proxy. The settings line first, where the worker runs older settings than its `.env` says (`restartNeeded`: names
- * only, never a value), with the restart it needs right below. A restart this console saw asked and the worker has not
- * come back from (its start time unchanged) is said too.
- */
-export const RESTART_DEADLINE_DEFAULT_MIN = 30;
-export const hostOperations = (v) => {
-  const h = hostOf(v);
-  const name = v.query?.name;
-  if (!h || typeof name !== "string") return null;
-  const names = restartNeededOf(h);
-  const older = names.length > 0 ? html`<p class="hd-p tinted tone-attention">${ui.icon("attention", { size: "sm" })}<span>Runs with older settings: ${names.join(", ")}. The worker reads them when it starts, so a restart applies the file's values.</span></p>` : null;
-  const asked = hostAskOf(v, name, "worker-restart");
-  const back = asked && Number.isSafeInteger(asked.startedAt) && Number(h.startedAt) !== asked.startedAt;
-  const restarting = asked && !back ? html`<p class="hd-p" role="status">${ui.icon("hourglass", { size: "sm" })} A restart was asked at ${exactTimeHtml(asked.at)}; the worker has not come back yet.</p>` : null;
-  if (v.role !== "operator") return older ? ui.card({ title: "Host operations", sub: "what a person can ask this host's worker to do", body: older }) : null;
-  const fields = html`${ui.field({ label: "When", id: "host-restart-mode", control: ui.select({ id: "host-restart-mode", name: "mode", options: [{ value: "drained", label: "Once its jobs finish" }, { value: "now", label: "Now, interrupting its jobs" }], value: "drained" }) })}${ui.field({ label: "Wait at most (minutes)", id: "host-restart-deadline", hint: "1 to 240. Past it the worker restarts anyway. Ignored for Now.", control: ui.input({ id: "host-restart-deadline", name: "deadlineMin", type: "number", value: String(RESTART_DEADLINE_DEFAULT_MIN), describedBy: "host-restart-deadline-hint" }) })}`;
-  const restart = hostOperation(v, { action: "host-restart", host: name, label: "Preview the restart", icon: "rerun", argv: ["pi-dispatch", "service", "restart"], fields, cls: "hd-p" });
-  const proxy = hostOperation(v, { action: "egress-start", host: name, label: "Start the egress proxy", icon: "running", argv: ["pi-dispatch", "up"], cls: "hd-p" });
-  // PR 8: Upgrade, to this console's release where the host runs an older one, or to the release typed in.
-  const offer = upgradeOfferOf(v, h);
-  const runs = typeof h.version === "string" && h.version !== "" ? `Its worker runs pi-dispatch ${h.version}${offer ? `, older than this console's ${offer.to}` : ""}.` : "Its worker publishes no version.";
-  const upgradeFields = ui.field({ label: "Release", id: "host-upgrade-version", hint: "One exact release, such as 5.7.0. Going back is only the Undo of an upgrade.", control: ui.input({ id: "host-upgrade-version", name: "version", value: offer?.to ?? "", describedBy: "host-upgrade-version-hint" }) });
-  const upgrade = hostOperation(v, { action: "host-upgrade", host: name, label: "Preview the upgrade", icon: "rerun", fields: upgradeFields, commands: upgradeFold(offer?.to ?? "<version>"), cls: "hd-p" });
-  return ui.card({
-    title: "Host operations",
-    sub: "what a person can ask this host's worker to do",
-    body: html`${older}${restarting}<p class="sect-h">Restart the worker</p><p class="hd-p muted">It stops taking jobs here alone; other hosts go on. Its service manager starts it again.</p>${restart}<p class="sect-h">Egress proxy</p><p class="hd-p muted">Where the proxy is stopped, the worker starts it after checking it is this deployment's.</p>${proxy}${hostSettingsSection(v, h, name)}<p class="sect-h">Upgrade</p><p class="hd-p muted">${runs} It installs a release's packages in its deployment folder, then restarts its receiver and itself once its jobs finish.</p>${upgradeAskedLine(v, name, h, "hd-p")}${upgrade}`,
+// ---- where its jobs run ------------------------------------------------------------------------------------------------------
+
+/** When doctor last checked a venue there for real, off its published `live.*` checks, and how it went: only what they say. */
+function liveCheck(doctor) {
+  if (doctor === null || doctor.unreadable) return null;
+  const rows = list(doctor.checks).filter((c) => String(c.id).startsWith("live."));
+  if (rows.length === 0) return null;
+  return { at: doctor.at, failed: rows.some((c) => c.level === "fail") };
+}
+export function hostVenues(view) {
+  const h = machineOf(view);
+  if (h === null) return html``;
+  const end = html`<a class="link" href="${hrefOf("venues")}">Compare all venues</a>`;
+  const title = "Where jobs run here";
+  if (!h.backends || !Array.isArray(h.backends.blessed)) return wfCard({ title, end, body: note(`Not known: ${h.name}'s worker does not publish its venues.`) });
+  const seen = venuesView([h]);
+  const live = liveCheck(doctorOf(view.data?.snapshot, h.name));
+  const only = h.backends.blessed.length === 1;
+  const asks = (venue) => {
+    const rows = venue.properties.flatMap((p) => p.flooredOn.map((f) => ({ property: p.property, ...f })));
+    if (rows.length === 0) return h.backends.blessed.includes(venue.name) ? "nothing" : "";
+    return html`${rows.map((f, i) => html`${i > 0 ? ", " : null}<span class="code">${f.property}=${f.want}</span> ${f.meets ? "meets it" : "falls below it"}`)}`;
+  };
+  const rows = seen.venues.map((venue) => [
+    html`<a class="link" href="${venueHref(venue.name)}">${venue.name}</a>`,
+    h.backends.blessed.includes(venue.name) ? (h.backends.default === venue.name ? "allowed, the default" : "allowed") : "not allowed",
+    asks(venue),
+    !h.backends.blessed.includes(venue.name) ? "" : live === null ? "not checked" : only ? html`${timeHtml(live.at, view.now)}, ${live.failed ? "failed" : "passed"}` : html`${timeHtml(live.at, view.now)}: which one is not said`,
+  ]);
+  for (const other of seen.others) rows.push([html`<span class="code">${other.name}</span>`, "allowed", "this console does not know it", ""]);
+  const os = seen.venues.filter((v) => v.openshell !== null && v.blessedOn.length > 0).map((v) => ({ name: v.name, ...v.openshell[0] }));
+  const gateway = (o) => (o.unpublished ? "not published" : { local: "on this machine", remote: "on another machine", unknown: "not known since its worker started" }[o.gateway] ?? "not published");
+  return wfCard({
+    title, end,
+    body: html`${tableOf(title, [VENUE_LABEL, ref(`On ${h.name}`, h.name), "What it asks of it", "Checked for real"], rows)}${note("A venue's promise is proved by pi-dispatch, or asserted by something else that it cannot check. Each promise in full stands under Fleet > Venues.")}${fold("OpenShell here", null, os.length === 0 ? note(`Not allowed on ${h.name}, so it runs no gateway.`) : props(os.flatMap((o) => [[`${o.name}: engine`, o.engine ?? "not published"], [`${o.name}: its gateway`, gateway(o)], [`${o.name}: modes`, list(o.modes).join(", ") || "not published"]])))}`,
   });
-};
+}
 
-/**
- * Issue #1293 (PR 4, `INT-ENV-REGISTRY`): this host's own switches, each a person's preview and Confirm through its
- * worker: the egress policy (turning it off is its own widening line and a danger confirm), the overlay's extensions
- * (turning them on likewise), how long a finished run's workspace is kept and a sandbox shell's idle minutes beside it,
- * and how many jobs run at once (settings.json, read at the next job's start), with doctor's fix as a button where its
- * published checks say the concurrency is above the host's slot budget.
- */
-const ON_OFF = Object.freeze([{ value: "1", label: "On" }, { value: "0", label: "Off" }]);
-/** Doctor's check that the concurrency is above the slot budget, as `{ budget }`, or null. */
-export function concurrencyAboveBudget(v, name) {
-  const d = doctorHostsOf(v.data?.snapshot).find((row) => row.name === name);
-  for (const c of Array.isArray(d?.checks) ? d.checks : []) {
+// ---- its kept sandboxes ------------------------------------------------------------------------------------------------------
+
+const SHELL_VENUES = Object.freeze(["local", "podman"]);
+export function hostKept(view) {
+  const h = machineOf(view);
+  if (h === null) return html``;
+  const title = "Kept sandboxes";
+  const end = operatorOf(view) ? html`<a class="link" href="${hrefOf("sandboxes")}">Every sandbox</a>` : null;
+  const hours = h.sandboxRetentionHours;
+  const unread = operatorOf(view) && view.data?.sandboxHostsUnread === true ? note("The terminal targets could not be read, so where Open goes is not known.") : null;
+  const count = Array.isArray(h.sandboxes) ? h.sandboxes.length + (Number(h.sandboxesMore) || 0) : null;
+  const sub = hours === 0 ? (count > 0 ? `${count}, and no new one is kept here` : "none are kept here") : hours === null || hours === undefined ? "for how long is not published" : `${count === null ? "" : `${count}, `}for ${plural(Number(hours), "hour")} each`;
+  if (!Array.isArray(h.sandboxes)) return wfCard({ title, sub, end, body: html`${note("Not known: its worker did not publish a list of kept sandboxes.")}${unread}` });
+  const more = Number(h.sandboxesMore) > 0 ? note(`${plural(Number(h.sandboxesMore), "more kept sandbox", "more kept sandboxes")}, not listed here.`) : null;
+  if (h.sandboxes.length === 0) return wfCard({ title, sub, end, body: html`${note(hours === 0 ? "This machine keeps no sandbox of a run that ended." : "None is kept now.")}${more}${unread}` });
+  const runs = list(view.data?.hostHistory?.records);
+  let anyShell = false;
+  const pins = [];
+  const rows = h.sandboxes.map((x) => {
+    const id = x.id ?? x.jobId;
+    const digest = typeof id !== "string" || id.startsWith("sha256:");
+    const pinned = (x.pin ?? x.pinned) === true;
+    const over = Number.isFinite(x.until) && x.until <= view.now;
+    const shell = SHELL_VENUES.includes(x.v ?? x.venue);
+    const record = digest ? null : runs.find((r) => r?.jobId === id) ?? null;
+    if (shell && !digest && (!over || pinned)) anyShell = true;
+    if (shell && !digest && over && !pinned) pins.push(["pi-dispatch", "sandbox", id, "--pin"]);
+    const until = Number.isFinite(x.until) ? clockHtml(x.until, view.now) : "not published";
+    return [
+      digest ? html`<span class="muted">its id is not published</span>` : ref(runLink(id), id), record === null ? html`<span class="muted">not known here</span>` : taskOf(view, record),
+      html`${pinned ? html`pinned, until ${until}` : over ? html`its time was over ${until}` : until}${shell ? null : html`<span class="reason">${x.v ?? x.venue ?? "its venue"} has no shell to open.</span>`}`,
+      operatorOf(view) && shell && !digest ? cellActs([over && !pinned ? null : sandboxNativeLink({ id, host: h.name, label: "Open", icon: "terminal" }), pinned ? null : ask(view, "sandbox-pin", over ? "Pin it to open it again" : "Pin", { hidden: [["id", id]], kind: "ghost", icon: "flag" })]) : "",
+    ];
+  });
+  const target = view.data?.sandboxHosts?.hosts?.[h.name] ?? null;
+  const unset = unread !== null ? unread : anyShell && operatorOf(view) && target === null ? note(html`This console was not told how to reach ${h.name} for Open. <a class="link" href="${settingsHref(h.name)}#p-whs-terminal">Set it</a>`) : null;
+  return wfCard({
+    title, sub, end,
+    body: html`${tableOf(title, ["Run", "Task", "Kept until", { name: "What you can do" }], rows)}${more}${unset}${byHand(view, [["pi-dispatch", "sandbox", "--list"], ...pins.slice(0, 1)])}`,
+  });
+}
+
+// ---- its labels and versions -------------------------------------------------------------------------------------------------
+
+const shortDigest = (digest) => (digest.startsWith("sha256:") ? digest.slice(0, 15) : digest.slice(0, 12));
+/** One published value beside every other machine's: the same, not the same, or not known while one of them publishes none. */
+function beside(view, h, key) {
+  const peers = list(view.data?.snapshot?.hostBudgets).filter((p) => p && p.name !== h.name);
+  if (!h[key]) return null;
+  if (peers.length === 0) return "the only machine";
+  if (peers.some((p) => !p[key])) return "whether the others have the same is not known: not every one publishes it";
+  const apart = peers.filter((p) => p[key] !== h[key]).map((p) => p.name);
+  return apart.length === 0 ? (peers.length === 1 ? `the same as ${peers[0].name}'s` : "as the others") : `not the same as ${listed(apart.slice(0, 3))}${apart.length > 3 ? ` and ${apart.length - 3} more` : ""}`;
+}
+const PRINTS = Object.freeze([["Triggers file", "fpCron"], ["Dollar caps", "fpUsd"], ["Projects", "fpProjects"], ["Envelope", "fpEnvelope"]]);
+const profiles = (h, prefix) => list(h.caps).filter((cap) => typeof cap === "string" && cap.startsWith(prefix)).map((cap) => cap.slice(2));
+
+export function hostLabels(view) {
+  const h = machineOf(view);
+  if (h === null) return html``;
+  const operator = operatorOf(view);
+  const labels = labelsOf(h);
+  const offer = upgradeOfferOf(view, h);
+  const asked = upgradeAskedLine(view, h.name, h, "wf-sys__l");
+  const code = (x) => html`<span class="code">${x}</span>`;
+  const digest = typeof h.imageDigest === "string" && h.imageDigest !== "" ? h.imageDigest : null;
+  const profileText = (names, what) => (names.length === 0 ? "none" : line(names.map((n, i) => html`${i > 0 ? ", " : null}${code(n)}`), `: ${what}`));
+  const skew = hostSkewText(h);
+  const last = beatAgeOf(h);
+  return wfCard({
+    title: "Labels and versions", end: operator ? html`<a class="link" href="${settingsHref(h.name)}">Change</a>` : null,
+    body: html`${props([
+      ["Labels", labels.length > 0 ? html`${labels.map((l, i) => html`${i > 0 ? " " : null}<span class="lbl">${l}</span>`)}` : h.capsSeen === false ? "not published" : "none"],
+      ["pi-dispatch", html`${h.version ?? "not published"}${offer === null || asked !== null ? null : html` ${ask(view, "host-upgrade", `Upgrade to ${offer.to}`, { icon: "rerun", hidden: [["version", offer.to]] })}`}`],
+      ["pi", typeof h.piVersion === "string" && h.piVersion !== "" ? `${h.piVersion} in its jobs` : "not published"],
+      ["Job image", html`${operator && h.image ? code(h.image) : null}${digest === null ? html`${operator && h.image ? html`<small>its digest is not published</small>` : "not published"}` : html`<small title="${digest}">${shortDigest(digest)}, ${beside(view, h, "imageDigest")}</small>`}`],
+    ])}${asked}${fold("What it published", last === null ? "its row, as last seen" : `its row, ${ageText(last)} ago`, html`${props([
+      ["Started", line(h.startedAt ? timeHtml(Number(h.startedAt), view.now) : "not published", operator && h.pid ? `, process ${h.pid}` : null)],
+      ["Jobs at once", h.concurrency ?? "not published"],
+      ["Time zone", html`${h.tz ?? "not published"}${h.tz ? `, ${beside(view, h, "tz")}` : null}`],
+      ["Clock", skew ?? (Number.isSafeInteger(h.skewMs) ? "in step with this console's" : "not known")],
+      ["Queues", h.routes === false || h.routes === "false" ? line(code("pi-jobs"), " alone: it takes shared jobs only") : html`${code(hostQueueName(h.name))} ${code("pi-jobs")}`],
+      ["Secret profiles", h.capsSeen === false ? "not published" : profileText(profiles(h, "s:"), "a job that asks for one comes here")],
+      ["Wait profiles", h.capsSeen === false ? "not published" : profileText(profiles(h, "w:"), "a job that waits on one comes here")],
+      ...PRINTS.map(([words, key]) => [words, h[key] ? line(code(String(h[key]).slice(0, 8)), `, ${beside(view, h, key)}`) : "not published"]),
+      ["Last heartbeat", last === null ? "not read this time" : `${ageText(last)} ago; its row goes after 90s without one`],
+    ])}${h.noExpiry === true ? note(HOST_NO_EXPIRY_TEXT) : null}`)}${offer === null || asked !== null ? null : byHand(view, upgradeFold(offer.to))}`,
+  });
+}
+
+// ---- doctor ------------------------------------------------------------------------------------------------------------------
+
+/** One chip a section of doctor: how it ended there, or that it looked at nothing. */
+function sections(checks, whole) {
+  return html`<div class="hd-secs">${DOCTOR_SECTIONS.map((section) => {
+    const found = checks.filter((c) => String(c.id).startsWith(`${section}.`));
+    const fails = found.filter((c) => c.level === "fail").length;
+    const warns = found.filter((c) => c.level === "warn").length;
+    const state = fails > 0 ? "failing" : warns > 0 ? "warning" : found.length > 0 ? "passing" : whole ? "nothing to check here" : "nothing published";
+    return html`<span class="hd-sec${fails > 0 ? " tone-failed" : warns > 0 ? " tone-attention" : found.length > 0 ? "" : " hd-sec--off"}">${ui.icon(fails > 0 ? "failed" : warns > 0 ? "attention" : found.length > 0 ? "done" : "minus", { size: "sm" })}${section}<span class="sr">: ${state}</span></span>`;
+  })}</div>`;
+}
+export function hostDoctor(view) {
+  const s = view.data?.snapshot ?? null;
+  const name = nameOf(view);
+  const operator = operatorOf(view);
+  const title = "Doctor";
+  const d = s === null ? null : doctorOf(s, name);
+  const run = html`${operator ? doctorAskedLine(view, name, d && !d.unreadable ? d.at : null) : null}${acts([ask(view, "host-doctor", "Run doctor", { icon: "doctor" })])}${blockedNote(view)}${byHand(view, [["pi-dispatch", "doctor"]])}`;
+  if (d === null) {
+    const unread = s === null || Boolean(s.doctor?.unreachable);
+    return wfCard({ title, body: html`${note(unread ? "Not known: the doctor results could not be read. The next refresh tries again." : hostsUnread(s) ? "Not known: which machines there are could not be read, so neither were their doctor results." : `Doctor has not run on ${name}, so this page cannot say how it is set up.`)}${run}` });
+  }
+  if (d.unreadable) return wfCard({ title, body: html`${note("Its published result cannot be read (a worker of another version may have written it).")}${run}` });
+  const checks = list(d.checks);
+  const problems = doctorProblems(d);
+  const hidden = Number(d.more ?? 0);
+  const rows = problems.map((c) => said(c.level === "fail" ? ui.mark("fix") : null, c.label, [c.fix ?? null, html`<span class="code">${c.id}</span>`]));
+  return wfCard({
+    title, sub: html`${doctorCountsText(d)}, ${timeHtml(d.at, view.now)}`,
+    body: html`${doctorStale(d) ? says("attention", ui.mark("fix"), html`<b>This result is old.</b> It is older than two of its runs (every ${d.every}h), so it may no longer describe the machine.`) : null}${!operator ? (problems.length > 0 ? note("What it found is an operator's to read.") : null) : rows.length > 0 ? html`<ul class="wf-next">${rows}</ul>` : hidden > 0 ? null : note("Every check passed.")}${hidden > 0 ? note(`${plural(hidden, "more check")} not published; Run doctor on the machine itself names them all.`) : null}${run}${fold("What it looked at", `${DOCTOR_SECTIONS.length} parts`, html`${sections(checks, hidden === 0)}${note(`${DOCTOR_SECTIONS.length} parts. A part with a line ${hidden === 0 ? "has nothing to check here" : "has nothing to check here, or its checks were not published"}.${d.openshell ? " The openshell venue was judged." : ""}`)}${note(html`It was ${doctorByText(d)}${d.version ? `, pi-dispatch ${d.version}` : null}.${d.workerRun && !d.by?.worker ? ` It took the place of its worker's own run${operator && d.workerRun.uid !== undefined ? ` (uid ${d.workerRun.uid})` : ""}, so it shows what another account sees there.` : null}`)}`)}`,
+  });
+}
+
+/** Doctor's check that the concurrency is above the slot budget, as `{ concurrency, budget }`, or null. */
+export function concurrencyAboveBudget(view, name) {
+  for (const c of list(doctorOf(view.data?.snapshot, name)?.checks)) {
     const m = /\bconcurrency \(?(\d{1,4})\)? is above this host's slot budget(?: of)? \(?(\d{1,4})\)?/i.exec(String(c?.label ?? ""));
     if (m && Number(m[2]) >= 1) return { concurrency: Number(m[1]), budget: Number(m[2]) };
   }
   return null;
-}
-function hostSettingsSection(v, h, name) {
-  const above = concurrencyAboveBudget(v, name);
-  // The overlay takes 1 to 10 (`concurrency`'s rule), so the fix asks for at most that.
-  const fix = above && above.budget < above.concurrency ? html`<p class="hd-p tinted tone-attention">${ui.icon("attention", { size: "sm" })}<span>Doctor says ${above.concurrency} jobs at once is above this host's slot budget of ${above.budget}.</span></p><div class="hd-p">${ui.actForm({ action: "host-setting-set", hidden: [["host", name], ["key", "concurrency"], ["value", String(Math.min(10, above.budget))]], label: `Lower it to ${Math.min(10, above.budget)}`, icon: "edit" })}</div>` : null;
-  const forms = [
-    ["Egress policy", "Every job reaches out only through this host's allowlist proxy. Turning it off lets jobs reach any address, so its preview says so on its own line.", hostSettingForm(v, { id: "ho-egress", key: "PI_EGRESS", host: name, values: ON_OFF, label: "Egress policy" })],
-    ["Overlay extensions", "Whether the overlay's staged extensions load in this host's jobs. Turning them on runs their code inside every job, said on its own line.", hostSettingForm(v, { id: "ho-ext", key: "PI_GLOBAL_ALLOW_EXTENSIONS", host: name, values: ON_OFF, label: "Overlay extensions" })],
-    ["Workspace retention", `How many hours a finished run's workspace is kept to open again: ${h.sandboxRetentionHours === 0 ? "off here" : `${h.sandboxRetentionHours ?? "not published"} now`}; 0 keeps none.`, hostSettingForm(v, { id: "ho-retain", key: "PI_SANDBOX_RETENTION_HOURS", host: name, number: {}, label: "Hours kept" })],
-    ["Sandbox idle minutes", "Minutes before an idle sandbox shell closes itself (30 by default; 0 never). The browser terminal's gateway reads it when it starts.", hostSettingForm(v, { id: "ho-idle", key: "PI_SANDBOX_IDLE_MINUTES", host: name, number: {}, label: "Idle minutes" })],
-    ["Jobs at once", `How many jobs this host runs at once (${h.concurrency ?? "not published"} now), from its settings file: the worker applies it at the next job's start, with no restart.`, hostSettingForm(v, { id: "ho-conc", action: "host-setting-set", key: "concurrency", host: name, number: {}, label: "Jobs at once" })],
-  ];
-  return html`<p class="sect-h">Settings on this host</p>${fix}${forms.map(([title, words, form]) => html`<p class="hd-p"><b>${title}</b> <span class="muted">${words}</span></p>${form}`)}`;
 }

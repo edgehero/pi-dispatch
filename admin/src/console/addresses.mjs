@@ -47,6 +47,7 @@ export const PAGE_PATHS = Object.freeze({
   models: "/spend/models",
   fleet: "/fleet",
   host: "/fleet/host",
+  "host-settings": "/fleet/host/settings",
   // Issue #1361: Fleet's other views, each a page of its own (the WorkJobs, WorkLocks and WorkVenues cards).
   jobs: "/fleet/jobs",
   locks: "/fleet/locks",
@@ -404,6 +405,17 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
     "p-hosts": "#p-wf-machines",
     "p-doctor": "#p-wf-machines",
     "p-venues": `${PAGE_PATHS.venues}#p-wvn-list`,
+  }),
+  // Its Settings keep the machine's name: `?#` carries this page's own query there.
+  [PAGE_PATHS.host]: Object.freeze({
+    "p-hoststate": "#p-who-now",
+    "p-hostjobs": "#p-who-jobs",
+    "p-hostsandboxes": "#p-who-kept",
+    "p-hostbudget": "#p-who-room",
+    "p-hostcap": "#p-who-week",
+    "p-hostrow": "#p-who-labels",
+    "p-hostdoctor": "#p-who-doctor",
+    "p-hostops": `${PAGE_PATHS["host-settings"]}?#p-whs-services`,
   }),
   [PAGE_PATHS.venues]: Object.freeze({
     "p-venue": "#p-wvn-list",

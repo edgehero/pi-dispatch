@@ -18049,6 +18049,16 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   place, which Jobs, Machines and Locks read. Whether a changed wait still holds is `waitsForSomething` in
   `worker/src/deferred-start.mjs`, over `afterHolds` of `wait-for.mjs`, which the worker's gate asks too. REJECTED: a rule of the
   console's own, which took a time that had passed for a wait and so let a change start a paid job.
+- **AMENDED 2026-12-24 (#1361 with #1422 and #1321), a machine's page and its Settings.** `/fleet/host` and `/fleet/host/settings` are
+  drawn by `panels/host.mjs`, `host-room.mjs`, `host-settings.mjs` and what they share (`machine-parts.mjs`); `host-venue-css.mjs` and the
+  terminal target's own editor are gone. What the snapshot does not hold is read by `machine-read.mjs`, once at the page's load: the
+  disk record, the retirement note, and for the Settings the requests, the log and the images this console keeps for ten minutes, and
+  the console's own machine alone (its folders, Valkey's address, its service). `pages.mjs` makes that read for a viewer (the disk and
+  the retirement) and an operator, never for an agent's token or the Assistant. `machine-view.mjs` splits the disk, pure: volumes of
+  one size with as good as the same free space are one disk, and a part that was not measured leaves its disk unsplit. The page's own
+  problems are Fleet's `machineProblems`, with the action that ends each here. `OLD_PAGE_ANCHORS` may name another page and keeps the
+  query, so an old link to Host operations opens the Settings of the same machine. REJECTED: a field for another machine's folders,
+  which no machine publishes; and one Preview for the whole form, since each setting has a plan, a danger and an Undo of its own.
 - **AMENDED 2026-12-06 (#1259), eight sections.** `admin/src/console/sections.mjs` is a leaf holding `SECTIONS`
   (`{ id, label, icon, page, tabs }` in the bar's order; a tab `[page, label, role?]`, `operator` on a tab whose page is
   an operator's) and `PROJECT_TABS`. Each `PAGES` entry names its `section` (the fleet chat none), and the shell lights
@@ -28931,3 +28941,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on a run that still goes on: how a run that waits is told from one at work, why its last word is held to the moment it paused, and why the list on Sandboxes joins the open questions with the hosts' rows. **`DES-QUESTION-PAUSE` UNCHANGED**, checked: nothing is written that was not, and `ofRun` hands its reader the id of the question it already held. |
 | 2026-12-24 (#1361, after a review of the engines together) | **`DES-HOST-REGISTRY` UNCHANGED, checked**: the row's MCP sign-ins get one more reader, the choice of a job's machine. |
 | 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on a run that still goes on: how a run that waits for its machine is told from one that failed, why the queue's row is read beside the record, why Run again and Fork are refused meanwhile, and that a question closed with no answer is no answer. `DES-HOST-FAULT-IS-NOT-THE-TASKS` is UNCHANGED, checked. |
+| 2026-12-24 (#1361 with #1422 and #1321, a machine's page and its Settings) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: which module draws and which reads a machine's two pages, how its disk is split, whose problems it names, and an old anchor that leads to another page. **`DES-DISK-CLEANS-ONLY-ITS-OWN` UNCHANGED, checked**: the pages read its record and ask its requests. |

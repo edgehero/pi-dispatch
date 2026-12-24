@@ -105,6 +105,8 @@ export const SHOTS = Object.freeze([
   ["insights-breakdown", "insights-breakdown", "range=7d"],
   ["fleet", "fleet", ""],
   ["host", "host", "name=build3"],
+  // Issue #1361: a machine's Settings, an operator's alone.
+  ["host-settings", "host-settings", "name=build3"],
   // Issue #1361: Fleet's Jobs and Venues tabs.
   ["jobs", "jobs", ""],
   ["venues", "venues", "name=podman"],
@@ -741,6 +743,9 @@ async function renderInChild() {
     };
     // Issue #1271: nor does it run a worker that lists its store, so the list is what three hosts would have answered.
     const KEPT_SHOT = { ...deps, fleet: { ...deps.fleet, keptFiles: async () => KEPT_WHOLE } };
+    // Issue #1361: nor does it run a worker that measures its disk or carries a request out, so a machine's pages read canned ones.
+    const { machineReads } = await import(new URL("./machine-fixture.mjs", import.meta.url));
+    const MACHINE_SHOT = { ...deps, machine: machineReads() };
     // Issue #1191: the fixture deployment runs no fleet chat, so its page's shot reads a canned chat service for the
     // operator (the viewer's page is refused before any read).
     const CHAT_SHOT = { ...deps, fleetChat: chatService() };
@@ -766,7 +771,7 @@ async function renderInChild() {
     for (const [shot, name, qs] of SHOTS) {
       const parsed = P.parsePageQuery(name, new URLSearchParams(qs));
       if (parsed.refusal) throw new Error(`${shot}: ${parsed.refusal}`);
-      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "kept-pages" ? KEPT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : undefined);
+      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "kept-pages" ? KEPT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "host" || name === "host-settings" ? MACHINE_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : undefined);
       if (name === "connections") {
         // Assert outside the page's tolerant read boundary: a reader failure must not
         // become a newly accepted unavailable-state golden in this healthy fixture.
@@ -979,7 +984,7 @@ export function assertPanelsMatch(key, page) {
   for (const { id, html } of page.panels) {
     // A card's ids may hold a digit (WorkAutomation's `p-wa1-`, issue #1359), as the card names them.
     assert.match(id, /^(?:p|cf)-[a-z0-9-]+$/, `${key}: panel id ${id}`);
-    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wf-head", "p-wj-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
+    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wf-head", "p-wj-head", "p-who-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
     assert.ok(page.html.includes(`<${tag} id="${id}" data-panel>${html}</${tag}>`), `${key}: panel ${id} is the page's ${tag}, byte for byte`);
   }
 }

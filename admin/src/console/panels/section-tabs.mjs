@@ -49,6 +49,14 @@ export function automationPageTabs(view) {
   return ui.tabs(AUTOMATION_TABS.map(([page, label, icon]) => ({ href: hrefOf(page, { index, ...because }), label: page === "trigger-edit" ? edit : label, icon, current: view.page === page })), { label: "Automation views" });
 }
 
+/** Issue #1361: one machine's two tabs, each at the machine the page's query names. Its Settings are an operator's. */
+export function machineTabs(view) {
+  const name = view?.query?.name;
+  if (typeof name !== "string" || name === "") return null;
+  const tabs = [["host", "Overview", "home"], ...(view.role === "operator" ? [["host-settings", "Settings", "config"]] : [])];
+  return ui.tabs(tabs.map(([page, label, icon]) => ({ href: hrefOf(page, { name }), label, icon, current: view.page === page })), { label: "Machine views" });
+}
+
 /** The panels that draw a row. */
 export const runsTabs = (view) => sectionTabs(view, "runs");
 export const automationTabs = (view) => sectionTabs(view, "automation");

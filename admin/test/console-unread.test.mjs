@@ -145,26 +145,21 @@ test("nothing read about the hosts: no snapshot, or a registry that was never re
 });
 
 test("/fleet/host says gone, no record and no result only of a read that showed it", async () => {
-  const gone = ["Host has gone", "This host has no live registry row", "No retained run record names this host", "No doctor result published by this host", "No live registry row for"];
-  for (const state of ["host-no-snapshot.operator", "host-registry-never-read.viewer"]) {
+  const gone = ["It is gone", "No machine of that name", "no run names it", "Doctor has not run"];
+  for (const state of ["host-no-snapshot.operator", "host-registry-never-read.viewer", "host-outage.viewer"]) {
     const words = wordsOf(await FLEET_DRAW[state]());
-    assert.match(words, /Host not known/, state);
-    assert.match(words, /Not known: the hosts could not be read, so nothing here says whether build3 is live\./, `${state}: the headline`);
-    assert.match(words, /Not known: the doctor results could not be read\./, state);
-    for (const said of gone.filter((s) => state === "host-no-snapshot.operator" || s !== "No retained run record names this host")) assert.ok(!words.includes(said), `${state}: ${said}`);
+    assert.match(words, /It was not read: nothing here says whether build3 is live\./, `${state}: the headline`);
+    for (const said of gone) assert.ok(!words.includes(said), `${state}: ${said}`);
   }
-  assert.match(wordsOf(await FLEET_DRAW["host-no-snapshot.operator"]()), /This host's run records could not be read\./);
-  // The real reader does not throw in an outage: it answers no run and a mirror it did not reach. That is unread too.
-  const outage = wordsOf(await FLEET_DRAW["host-outage.viewer"]());
-  assert.match(outage, /This host's run records could not be read\./);
-  for (const said of gone) assert.ok(!outage.includes(said), `host-outage: ${said}`);
+  // Its runs are read apart from its row: a mirror that gave none says nothing of whether a run names it.
   const row = async (hostHistory) => wordsOf((await renderPage("host", { query: { name: "build3" }, session: { name: "ops", role: "viewer" }, data: { now: NOW, snapshot: { queue: {}, hostBudgets: [], doctor: { hosts: [], more: 0 } }, hostHistory }, theme: null })).html);
-  assert.match(await row({ records: [], mirror: "unreachable" }), /This host's run records could not be read\./);
-  for (const mirror of ["ok", "off"]) assert.match(await row({ records: [], mirror }), /No retained run record names this host\./, mirror);
-  assert.match(await row({ records: [{ jobId: "gh-1", endedAt: new Date(NOW).toISOString() }], mirror: "unreachable" }), /Last seen/);
-  // The controls: a read that showed no row still says so, in every one of those sentences.
-  const read = wordsOf(await FLEET_DRAW["host-unknown.viewer"]());
-  for (const said of ["Host has gone", "This host has no live registry row", "No retained run record names this host", "No doctor result published by this host", "No live registry row for unknown"]) assert.ok(read.includes(said), `host-unknown: ${said}`);
+  const unread = await row({ records: [], mirror: "unreachable" });
+  assert.match(unread, /Its runs could not be read/);
+  assert.doesNotMatch(unread, /no run names it/);
+  for (const mirror of ["ok", "off"]) assert.match(await row({ records: [], mirror }), /No worker published it, and no run names it\./, mirror);
+  assert.match(await row({ records: [{ jobId: "gh-1", endedAt: new Date(NOW).toISOString() }], mirror: "unreachable" }), /Its last run here ended/);
+  // The control: a read that showed no row still says so.
+  assert.match(wordsOf(await FLEET_DRAW["host-unknown.viewer"]()), /No machine of that name\. No worker published it, and no run names it\./);
 });
 
 test("/fleet/venues with no snapshot, and with a registry never read, says not known where it names hosts", async () => {
