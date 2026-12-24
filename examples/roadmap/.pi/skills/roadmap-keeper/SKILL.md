@@ -22,8 +22,8 @@ You change nothing on the forge, except the one pinned roadmap issue when you ar
      `blocks`, `parent`, `children`, `closes`);
    - `waitsFor`: the items the roadmap says wait for a person, each with the day it began (`since`). When the snapshot
      has no `waitsFor` at all, the worker is older and refuses an update that has one: leave it out of yours;
-   - `decisions`: what the goal waits for the person to decide. `open` holds the id of each one that still waits, and
-     since when. `decided` holds what the person decided, newest first: the question, the answer and the day. A decided
+   - `decisions`: what the goal waits for the person to decide. `open` holds the id and the question of each one that
+     still waits, and since when. `decided` holds what the person decided, newest first: the question, the answer and the day. A decided
      one is settled: plan by it, and do not ask it again. When the snapshot has no `decisions` at all, or it is null,
      leave `decisions` out of your update: an older worker refuses the key, and null says the list could not be read.
 2. Read each item's title and description from the forge with `ROADMAP_READ_TOKEN`, for example on GitHub
@@ -86,7 +86,9 @@ You change nothing on the forge, except the one pinned roadmap issue when you ar
      `question` (200 characters), `why` it is asked (280), 2 to 4 `choices` (`label` 80, `effect` 140), `suggested` the
      label of the one you would pick, or leave it out, and `unblocks` the open items that wait for it. Use your own words.
      - The list is the whole list, each update. One you leave out is asked no more. `[]` asks nothing.
-     - Keep an `id` for the same question for good, and never give it to another.
+     - Keep an `id` for the same question for good, and never give it to another, also not once it was decided.
+     - Keep the exact words of a question and of its choices while you ask the same thing. In other words, or with
+       other choices, it is a new question, and the person is asked again.
      - Leave a decided one out. Ask it again only when a fact changed, with that fact in one line as `changed`.
 5. Only when `ROADMAP_MIRROR_TOKEN` is set: keep a copy of the roadmap in one pinned issue. Use the issue the snapshot's
    `mirror` names; when it is null, open one titled "Roadmap" and pin it. Write the lanes as your update has them, each

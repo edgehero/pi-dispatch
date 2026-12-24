@@ -112,11 +112,16 @@ An update may name the decisions its project's goal waits for (issue #1573). The
 - **The list is the whole list.** One an update leaves out is asked no more, and **What changed** on the Roadmap tab says so. An update without `decisions` leaves the list as it was. An empty list clears it.
 - **They are kept in every mode**, advise too: a decision moves nothing on the roadmap.
 - **The one that holds up the most stands first**, counted in items that are still open. Then comes the one asked longest ago.
-- **What a person decided is not asked again**, under another `id` or in other capitals either, unless the update says in `changed`, one line of at most 280 characters, which fact changed since. The page then shows what was decided before.
+- **Keep the exact words of a question.** What a person decided is decided for its question and its choices, whatever the `id`. Capitals and white space may differ and nothing else. In other words or with other choices it is a new question: it is open, and the page shows what was decided before beside it.
+- **In the same words it is not asked again**, unless the update says in `changed`, one line of at most 280 characters, which fact changed since.
+- **The whole update stays under 64 KiB.** 20 decisions with every field full do not fit in it in every script.
 
 **To answer**, pick a choice or write your own words on Home or on the Roadmap tab, and confirm the preview. The answer is kept with your name and the time. Every later run of the project gets it
-as [settled](questions.md#an-answer-for-the-whole-project), and so does the next update. It starts no run and costs nothing. **Undo** takes it back. Only a signed-in operator can answer: no council, answer rule, job,
+as [settled](questions.md#an-answer-for-the-whole-project), and so does the next update. It starts no run and costs nothing. **Undo** takes it back, but not another answer of the project that yours replaced: the preview says when there was one. Only a signed-in operator can answer: no council, answer rule, job,
 tool or fleet chat can. A viewer reads how many are open and since when, and none of the words.
+
+**How long runs get an answer.** The project's list of settled answers holds 25 answers and 48 KB, and it is gone 35 days after the last run that read it. The Roadmap tab says at a decision when runs no longer get its answer. The next update still gets it.
+Runs also do not get an answer while the roadmap asks that question with other choices or other marks: they could take the old answer for one to the new question.
 
 pi-dispatch does not write the answer into your repository's own document. `/job/roadmap.json` holds `decisions`: what is open, and what was decided with its day and no name. A flow reads that and may update the
 document. Its presence says the worker takes the key: a worker of an earlier release refuses an update that holds `decisions` whole, as `plan-invalid` (`plan`, `unknown-key`). The example flow writes them only when the snapshot has the key.

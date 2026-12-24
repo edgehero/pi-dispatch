@@ -1562,7 +1562,7 @@ Everything that needs a person is now one of three kinds: Decide, Do, or Approve
 | Valkey keys | NEW `roadmap:<project>:decisions` ([backup](backup.md)), no expiry. It starts empty. A person's answer also joins the project's settled answers, with the source `goal`. |
 | Job input | `/job/roadmap.json` gains `decisions`, what is open and what was decided, with days and no name. |
 | Roadmap updates | An update may hold `decisions`. No version moves. A worker of an earlier release refuses an update that holds them whole, so your flow should write them only where the snapshot has the key, as the example flow does. Copy the example again if you want them: a flow that writes none changes nothing. |
-| Audit log | Two new actions, `decision-answer` and `decision-undo`, which name the project. |
+| Audit log | Two new actions, `decision-answer` and `decision-undo`, which name the project. The roadmap audit file has `decided` and `undecided`, and `apply-failed` after one that was not kept. |
 | `/api/state` | NEW `needsYou`, the count with its three kinds, and `goalDecisions`, how many decisions each project's goal waits for. Nothing else moved. |
 | What needs you | A task whose review misses only a test the pipeline can run is no longer counted. One line says how many there are. |
 | Mixed versions | Upgrade every worker first, then the console. An earlier console shows no decision. |

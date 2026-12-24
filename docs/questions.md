@@ -296,7 +296,7 @@ there either. In the list such an answer has `"for": "project"`:
 - **What a task was told itself goes first.** Where a task has an answer of its own to the same question, its runs get that one.
 - **It never takes another answer's place without telling you.** In a project's list a question is known by its first line, since two tasks may call two questions by
   one key. Where the project has another answer to the same question, in capitals or not, or its list is full, the preview names the answer that goes.
-- **What you decide of a [goal's decision](roadmaps.md#what-a-goal-waits-for)** is kept in the same list. **Let pi ask again** takes it from what the runs are told, and the Roadmap tab keeps it. Undo there takes back both.
+- **What you decide of a [goal's decision](roadmaps.md#what-a-goal-waits-for)** is kept in the same list. **Let pi ask again** takes it from what the runs are told, and the Roadmap tab keeps it and says that runs no longer get it. Undo there takes back both.
 - **To take one off**, press **Let pi ask again** in the [project's Settings](console.md#what-is-settled-for-a-project). The task it was
   given on keeps it. Taking the answer back before its run started takes it off the project too.
 - **It is kept under the project's id**, on the same terms as a task's: 25 answers, 48 KB, 35 days after the last run that read it. A
