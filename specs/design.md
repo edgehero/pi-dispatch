@@ -25650,6 +25650,20 @@ read the row as invalid).
   queue it waits there and says so.
 - **A pinned "none"** holds a run to a key. REJECTED: leaving it out, which reads as "the default" and moved a run from a key to a plan
   somebody signed in to between two attempts.
+- **The next login** (`login-next.mjs`) is decided once, before the job's place, role or model, so every step after it is about one
+  login. REJECTED: asking for each model as the walk reaches it, which gave a pool's draw a binding on one login and its check another.
+  So a job whose own login still has room for one of the models it could start on stays on it. It is written down at the decision and
+  not at the container, the one exception to the rule above: a pool's draw is held to the login it was made on, and another
+  machine must find the decision made. The price is that a job which then waits for something else stays on that login, also when
+  the first has room again.
+  Only the machine that keeps the job's own login decides, from its own store; of another machine's login it knows what that one
+  publishes (`publishedCheck`, the pickup's own rules over the published status, its reserve with them). A usage older than a start
+  allows is read here first; one that only another machine can read is taken as room, since that machine reads it before it starts the
+  job, and a job that finds it full there waits there. A job of more than one provider is not sent away, since its other login or key
+  is this machine's, nor is one on a machine's own queue, which no other machine reads. A login that is not on the list keeps its work:
+  the list says which logins stand in for each other, and work chosen for one outside it was chosen for that one. A limit first
+  read at the job's start (`SubscriptionWait`) brings the job back a second later instead of at the limit's end.
+  A resident takes no next login: its segment is one sitting, and what it is on is on its own entry.
 - **Members**: moving a repository in or out of a project that chose logins changes who pays, so it is a person's change
   (`loginMoves`), as it is for egress lists.
 - **The event preview** reads the same choice: `readModelWorlds` is given the automation's and the project's logins, so "Before a run
@@ -29149,5 +29163,6 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1617, a job's age in the host budget) | **`DES-HOST-BUDGET` AMENDED**: a waiter is ranked by when its job was due, off the job, and no more by its first refusal in this process. `REQ-HOST-BUDGET` UNCHANGED, checked: which job is the oldest was never defined there. |
 | 2026-12-24 (#1383, #1603, what a limit has left, and comments on code) | **`DES-OPERATOR-CONSOLE` AMENDED**: the bullet on what a person can do to a run says what a limit has left, with the worker's own rules, which reverses the rejection it held; the sender and the read time are no departure from the card any more. **`DES-RESIDENT-FORGE-READ-ON-THE-HOST` AMENDED**: a pull request's comments on code and its reviews' words on GitHub and Forgejo. |
 | 2026-12-24 (#1605, every step follows the job's own login) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW first bullet "Every step follows the job's own login": the one function that answers which login a job uses, where it is decided, what ends it, and what was rejected. **`DES-MODEL-FAILOVER`, `DES-MODEL-ROLES` UNCHANGED, checked**: a candidate is the job spread, so it carries the logins. |
+| 2026-12-24 (#1605, going on with the next login) | **`DES-WORK-LOGINS` AMENDED**, NEW bullet "The next login": where it is decided, what it knows of another machine, why it is written down at the decision, and the rejected walk. |
 | 2026-12-24 (#1605, a cooldown of one payer) | **`DES-MODEL-FAILOVER` AMENDED**: a cooldown is of the payer the provider refused, why a login's is a field of one hash a model, and what the Models page calls cooling down. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the bullet that a cooldown was not yet by login is replaced, and a retest by hand takes any login the host keeps. |
 | 2026-12-24 (#1605, which work runs on which login) | **NEW `DES-WORK-LOGINS`**. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the source of a job's logins is wired, and the exception for a random pool is gone. **`DES-MODEL-FAILOVER` UNCHANGED, checked**: a pool's saved draw stays the model's store. |
