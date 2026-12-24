@@ -44,7 +44,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkOutcomes: "Planned by #1308: outcomes and #1327's delivered work; its ledger arrives when it is built.",
   WorkSpendViews: "Planned by #1361, part of #1352: Spend's views, kept whole; its ledger arrives when it is built.",
   WorkJobs: "Planned by #1361, part of #1352: Fleet's jobs, queues and schedules, kept whole; its ledger arrives when it is built.",
-  WorkRunActions: "Planned by #1360, part of #1352: a run's steer, inbox, re-run and fork; its ledger arrives when it is built.",
   WorkSettingsEdit: "Planned by #1362, part of #1352: every setting as a control; its ledger arrives when it is built.",
   WorkModelsEdit: "Planned by #1361, part of #1352: model roles and pools as editors; its ledger arrives when it is built.",
   WorkSetup: "Planned by #1365, part of #1352: setup as a live checklist with buttons; its ledger arrives when it is built.",

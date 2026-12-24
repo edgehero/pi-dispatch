@@ -5127,7 +5127,7 @@ test("the controls: drawn for an operator, never for a viewer or on a read-only 
 });
 
 test("the run's Actions say a cron run is fired again from its trigger for a scheduler's run only, never a hand-fired one", () => {
-  const context = (jobId) => ({ data: { run: { record: { jobId, startedAt: null } } }, role: "operator", readOnly: false, env: {}, now: 0, query: {} });
+  const context = (jobId) => ({ data: { run: { record: { jobId, kind: "local", startedAt: null } } }, role: "operator", readOnly: false, env: {}, now: 0, query: {} });
   const says = (jobId) => /A cron run is fired again with Fire now on its trigger's page/.test(String(runActionsPanel(context(jobId))));
   assert.equal(says("repeat:nightly:1760500000000"), true);
   for (const jobId of ["manual:nightly:1760500000000", "manual:nightly:1760500000001", "gh-1"]) assert.equal(says(jobId), false, jobId);

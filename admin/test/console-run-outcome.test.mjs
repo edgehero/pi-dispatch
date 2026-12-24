@@ -241,11 +241,11 @@ test("the re-run action: the form only where rerunRefusalOf (the planner's first
   assert.ok((await summaryOf(COMPLETED, { rerunCheck: { ok: true } })).includes(form));
   const cmd = "gh-c1 ran the command /triage, and a /command run is not re-run from the console; it runs from its reviewed trigger";
   const refused = await summaryOf(COMPLETED, { rerunCheck: { refusal: cmd } });
-  assert.ok(!refused.includes(form) && refused.includes(`Not offered for a re-run: ${cmd}.`));
+  assert.ok(!refused.includes(form) && refused.includes(`<b>Not offered for a re-run</b><p>${cmd}.</p>`));
   // No check (or an unreadable one): the record alone, which can only infer the data gone past its kind's retention.
   const old = { ...COMPLETED, endedAt: iso(NOW - RERUN_DATA_KEPT_MS.forge - RERUN_KEPT_SLACK_MS - 1000) };
   for (const check of [null, { unreachable: true }]) {
-    assert.ok((await summaryOf(old, { rerunCheck: check })).includes("the queue no longer holds gh-c1&#39;s data (a forge job&#39;s data is kept 31 days)"), JSON.stringify(check));
+    assert.ok((await summaryOf(old, { rerunCheck: check })).includes("The queue no longer holds gh-c1&#39;s data (a forge job&#39;s data is kept 31 days)"), JSON.stringify(check));
     assert.ok((await summaryOf(COMPLETED, { rerunCheck: check })).includes(form), "within the window: the form");
   }
   // A read-only console or a viewer: neither the form nor the sentence.

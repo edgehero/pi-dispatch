@@ -9,7 +9,6 @@ import { outcomeBanner, outcomeNote } from "../../loaded-words.mjs";
  * deterministic renderer per region, every value through `html`, the role and run-text rule, the action controls and
  * the PATHS rule) are stated once, in `../panels.mjs`'s header.
  */
-import { forkArchiveFact } from "@edgehero/pi-dispatch/fork-job";
 import { UNATTRIBUTED_BACKEND, declarationOf } from "@edgehero/pi-dispatch/backends";
 import { progressAbsentText, sandboxShellRefusal, isProgressSnapshot, progressStaleFor, recordRecovery, RUN_RECORD_UNREAD, runPlaces, runPlacesText, transcriptAbsentText, forgeLinkOf } from "../../read-model.mjs";
 import { RECOVERY_CAP, RECOVERY_TTL_MS, RECOVERY_MAX_WAIT_MS } from "@edgehero/pi-dispatch/recovery-queue";
@@ -35,7 +34,7 @@ import { followUpAsksEnd } from "../../follow-up-words.mjs";
 import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitActionsOf, waitContextOf, waitLinksOf } from "../wait-words.mjs";
 import { titled, facts, factsOne, recordOf, fixActions, queuedChildrenHtml, reasonHtml, command, runningWithoutRecord, refusedBeforeStart, TRANSCRIPT_UNREAD_TEXT, startedNowHtml, stepDuration, callWords, recordSteps, possibleCalls, recordProgressBody, phaseBody, COUNCIL_VOTES, councilHrefOf, councilLink, runEnded, workPull } from "./run-parts.mjs";
 import { endedProgress, endedTranscriptLine, failedCallsKept, runEndedHeadline, recordSummary, recoveryRows, sandboxPairs } from "./run-ended.mjs";
-import { forkRefusalWords, ownTaskOf, ownTaskLink, rerunLine } from "./run-actions.mjs";
+import { forkOffer, ownTaskOf, ownTaskLink, rerunLine } from "./run-actions.mjs";
 export { refusedBeforeStart, runEnded, TRANSCRIPT_UNREAD_TEXT, startedNowHtml, REASON_FIXES, queuedText } from "./run-parts.mjs";
 export { roleChoiceText, capChargeMicros, notionalRows, floorCountText, settlementText, runCostPanel, runResources, runSession, roadmapUpdateText, childSearchText, runChain, skillsUsedRow, runSecrets, mainCredentialText, runModels, ARTIFACT_STATES, artifactHref, runArtifacts, runNoLimit, runLoaded, runCould, runDid, runEndedActs, runEndedCrumbs, runEndedOutcome, runEndedProps, runEndedTitle } from "./run-ended.mjs";
 export { INBOX_NOT_OPEN, runInbox, CHAT_ANSWERED_WORDS, chatAnsweredNow, runChat, QUESTION_STATE_WORDS, QUESTION_ANSWERED_STOP, QUESTION_LOST_STOP, TODO_REPORTED_STOP, TODO_LOST_STOP, runQuestion, runActionsPanel } from "./run-actions.mjs";
@@ -350,9 +349,8 @@ export function runWorkspace(view) {
   const below = !state.shell ? null
     : shared ? html`<p class="sx-open__s">${opener}${view.readOnly ? null : " A native terminal joins that shell and its prompt."}${driver.watchers?.length ? ` Watching now: ${driver.watchers.map((w) => w.name).join(", ")}.` : null}</p>`
     : sandboxDriverLine(view, state.shell);
-  const points = view.data?.forkPoints;
-  const canFork = points?.ok && points.entries?.some((entry) => entry.positions?.length);
-  const found = r && !view.readOnly && !["nothing", "running"].includes(state.kind) ? html`<p class="ws-found"><b>Found something?</b><a class="link" href="${hrefOf("automation")}">Add it to a trigger’s instructions</a>${canFork ? html`<a class="link" href="#run-fork">Fork it with a message</a>` : html`<span>Fork unavailable: ${(r.forkSource?.saved === false ? forkRefusalWords(forkArchiveFact(r.forkSource).reason) : forkRefusalWords(points?.refusal)) ?? "no exact retained point is available"}.</span>`}</p>` : null;
+  const fork = r === null ? null : forkOffer(r, view);
+  const found = r && !view.readOnly && !["nothing", "running"].includes(state.kind) ? html`<p class="ws-found"><b>Found something?</b><a class="link" href="${hrefOf("automation")}">Add it to a trigger’s instructions</a>${fork.ok ? html`<a class="link" href="#run-fork">Fork it with a message</a>` : html`<span>Fork unavailable: ${fork.text}</span>`}</p>` : null;
   // A gone workspace has no "kept until", and "not verified" would contradict the row beneath it.
   const sub = !state.host ? null : state.kind === "prepare" ? html`on ${state.host}` : state.until && Number.isFinite(state.until) ? html`kept on ${state.host} until ${exactTimeHtml(state.until)}` : html`on ${state.host}, retention not verified`;
   return ui.card({ title: "Workspace", sub, body: html`<div class="ws-row"><p class="ws-row__t"><span class="dot ${state.kind === "open" ? "tone-running" : "tone-idle"}"></span><span>${line}</span></p><div class="ws-row__a">${actions}</div></div>${below}${shellsNote(view.data)}${more}${found}` });

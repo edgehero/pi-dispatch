@@ -17,8 +17,8 @@ export { FORK_THINKING_LEVELS };
 const BASE_KEPT_MS = 30_000;
 const baseKept = new Map();
 /**
- * What stands between a run's saved session and any fork of it, by the first point a person could pick: the files it started from,
- * which every point needs and the list alone does not tell. A refusal's code, or null.
+ * Whether the files a run started from are gone, which every point of it needs and the list alone does not tell: asked by the first
+ * point a person could pick. The refusal's code, or null: what is wrong with one point alone is its own preview's to say.
  */
 async function forkBaseRefusal(store, { jobId, source, dir, now }) {
   const entry = source.entries.find((e) => e.positions?.length);
@@ -27,7 +27,7 @@ async function forkBaseRefusal(store, { jobId, source, dir, now }) {
   const hit = dir === null ? undefined : baseKept.get(key);
   if (hit && now() - hit.at < BASE_KEPT_MS && now() >= hit.at) return hit.refusal;
   const got = await store.readPoint({ runId: jobId, entryId: entry.id, position: entry.positions[0], sourceDigest: source.sourceDigest });
-  const refusal = got.ok ? null : got.refused ?? "fork-source-unavailable";
+  const refusal = got.refused === "fork-source-base-missing" ? got.refused : null;
   if (dir !== null && (got.ok || got.refused)) {
     if (baseKept.size >= 64) baseKept.delete(baseKept.keys().next().value);
     baseKept.set(key, { at: now(), refusal });

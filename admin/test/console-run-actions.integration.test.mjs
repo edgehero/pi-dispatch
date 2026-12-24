@@ -1,0 +1,388 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
+import { createForkStore } from "@edgehero/pi-dispatch/fork-store";
+import { makeQueue } from "@edgehero/pi-dispatch/queue";
+import { makeQuestionStore, QUESTION_RECORD_PREFIX } from "@edgehero/pi-dispatch/question-record";
+import { makeRecordWriter } from "@edgehero/pi-dispatch/run-history";
+import { closeInbox, listInboxPublic, markState, pushSteer, registerLive, STEER_MAX_MESSAGES } from "@edgehero/pi-dispatch/steer-inbox";
+import { deploymentOn, servedConsole } from "./helpers/console-serve.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+/**
+ * Issue #1360, what a person can do to a run, over the real console and real HTTP: for each state a run can be in, its page
+ * offers a form exactly where the action's own preview takes the run, and a form pressed twice, late or by somebody who may not
+ * starts nothing it should not.
+ *
+ * The Valkey is VALKEY_TEST_URL's database 4, which no other file takes: BullMQ's queue names are fixed, so a database of its
+ * own is the isolation. No worker runs, so nothing that is queued here ever starts.
+ */
+const BASE = process.env.VALKEY_TEST_URL;
+const STORE = BASE ? String(Object.assign(new URL(BASE), { pathname: "/4" })) : null;
+const live = { skip: BASE ? false : "needs VALKEY_TEST_URL", timeout: 240_000 };
+const MIN = 60_000, DAY = 24 * 60 * MIN;
+const iso = (ms) => new Date(ms).toISOString();
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+let v = null;
+before(async () => {
+  if (STORE === null) return;
+  const redis = makeRedisClient(STORE);
+  await redis.flushdb();
+  const queue = makeQueue(parseConnection(STORE, { failFast: true }), { name: "pi-jobs" });
+  await queue.waitUntilReady();
+  v = { redis, queue, held: [] };
+});
+after(async () => {
+  if (v === null) return;
+  for (const stop of v.held) await stop();
+  await v.queue.close();
+  await v.redis.flushdb();
+  v.redis.disconnect();
+});
+
+/** A job `id` with `data`, taken by a bare Worker: done, or (`hold`) at work until the test ends. */
+async function job(id, data, { hold = false } = {}) {
+  const { Worker } = await import("bullmq");
+  await v.queue.add(data.kind ?? "x", data, { jobId: id, attempts: 1 });
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  const worker = new Worker("pi-jobs", () => (hold ? held : "done"), { connection: parseConnection(STORE) });
+  const want = hold ? "active" : "completed";
+  for (let i = 0; (await (await v.queue.getJob(id)).getState()) !== want; i += 1) { assert.ok(i < 400, `${id} is not ${want}`); await sleep(25); }
+  const stop = async () => { release(); await worker.close(); };
+  if (hold) v.held.push(stop);
+  else await worker.close();
+  return stop;
+}
+
+const run = (over = {}) => ({ kind: "github", flow: "fix", maxCostUsd: "1.5", ...over });
+const on = (label) => ({ type: "label", any: [label] });
+/** The automations, each run of the matrix by its row. */
+const TRIGGERS = [
+  { on: on("pi"), run: run() },
+  { on: on("pi:off"), run: run(), off: true },
+  { on: on("pi:race"), run: run({ replicas: 2 }) },
+  { on: on("pi:ask"), run: run({ awaitInput: true, resume: true }) },
+  { on: on("pi:steer"), run: run({ steer: true }) },
+];
+const LABELS = ["pi", "pi:off", "pi:race", "pi:ask", "pi:steer"];
+const data = (index = 0, over = {}) => ({ kind: "github", repo: "acme/web", target: { type: "issue", number: 516, title: "Sort exports" }, flow: "fix", trigger: { deliveryId: "d-1", sender: { login: "octo", id: 5 }, matched: { index, type: "label", label: LABELS[index] } }, ...over });
+
+/** A deployment with `write` for a run's record and `source` for its saved session, both as a worker leaves them. */
+function world({ env = [], triggers = TRIGGERS } = {}) {
+  const sessions = tempDir("run-actions-sessions-");
+  const dep = deploymentOn(STORE, { env: [`PI_SESSIONS_DIR=${sessions}`, ...env], triggers, prefix: "run-actions-" });
+  const record = makeRecordWriter({ logsDir: dep.logsDir });
+  const write = (jobId, over = {}) => record({ jobId, kind: "github", target: "acme/web#516", host: "mini1", backend: "local", flow: "fix", provider: "anthropic", model: "claude-sonnet-5-5", outcome: "completed", reason: null, exitCode: 0, attempt: 1, turns: 4, triggerIndex: 0, triggerType: "label", startedAt: iso(Date.now() - 10 * MIN), endedAt: iso(Date.now() - MIN), ...over });
+  const source = async (runId, { at = Date.now() - MIN, venue = "local", base = true } = {}) => {
+    const path = join(tempDir("run-actions-transcript-"), "s.jsonl");
+    const entries = [{ type: "session", version: 3, id: "session", timestamp: iso(at), cwd: "/workspace" }, { type: "message", id: "u1", parentId: null, message: { role: "user", content: "task" } }, { type: "message", id: "a1", parentId: "u1", message: { role: "assistant", content: [{ type: "text", text: "TRANSCRIPT-WORDS" }] } }];
+    writeFileSync(path, `${entries.map((e) => JSON.stringify(e)).join("\n")}\n`);
+    const store = createForkStore({ dir: join(sessions, ".fork-sources"), now: () => at, hostName: "mini1" });
+    const primed = base ? await store.primeBase({ runId, workspace: START, baseSha: START_SHA }) : { ok: true };
+    assert.equal(primed.ok, true, JSON.stringify(primed));
+    const got = store.publish({ runId, sessionKey: "1".repeat(32), baseSha: START_SHA, venue, piVersion: "1.2.0", transcriptPath: path });
+    assert.equal(got.ok, true, JSON.stringify(got));
+  };
+  return { ...dep, write, source };
+}
+
+function folder({ dirty = false } = {}) {
+  const dir = tempDir("run-actions-folder-");
+  const git = (...args) => execFileSync("git", ["-C", dir, "-c", "user.email=t@t", "-c", "user.name=t", ...args]);
+  git("init", "-q");
+  writeFileSync(join(dir, "README"), "x\n");
+  git("add", "README");
+  git("commit", "-q", "-m", "init");
+  if (dirty) writeFileSync(join(dir, "README"), "changed\n");
+  return dir;
+}
+
+/** The files every saved run started from. */
+const START = BASE ? folder() : null;
+const START_SHA = BASE ? execFileSync("git", ["-C", START, "rev-parse", "HEAD"], { encoding: "utf8" }).trim() : null;
+
+const has = (page, action) => page.includes(`data-action="${action}"`);
+const FORK = { point: "u1:before" };
+
+test("a finished run's page offers Run again and Fork exactly where their previews take it, in every state a run can be left in", live, async () => {
+  const dep = world();
+  const local = (folderPath) => ({ kind: "local", folder: folderPath, flow: "tidy", task: "sort the exports" });
+  const gone = join(tempDir("run-actions-gone-"), "nothing");
+  // What the queue kept, what the record says, whether its session was saved; then what each action is expected to say.
+  const states = {
+    "r-ok": { data: data(), source: {}, rerun: true, fork: true },
+    "r-no-session": { data: data(), rerun: true, fork: false, says: "No saved session of this run is on this host." },
+    "r-no-files": { data: data(), source: { base: false }, rerun: true, fork: false, says: "the files it started from no longer are" },
+    "r-expired": { data: data(), source: { at: Date.now() - 8 * DAY }, rerun: true, fork: false, says: "Session expired" },
+    "r-openshell": { data: data(), source: { venue: "openshell" }, record: { backend: "openshell" }, rerun: true, fork: false, says: "A run on openshell cannot be forked." },
+    "r-pull-request": { data: data(0, { target: { type: "pull_request", number: 516 } }), source: {}, rerun: true, fork: false, says: "Only a run on an issue can be forked" },
+    "r-changed": { data: data(0, { flow: "other" }), source: {}, rerun: false, fork: false, says: "runs &quot;fix&quot; now" },
+    "r-trigger-gone": { data: data(0, { trigger: { matched: { index: 40, type: "label", label: "pi" } } }), source: {}, rerun: false, fork: false, says: "no trigger row 41 any more" },
+    "r-off": { data: data(1), source: {}, rerun: false, fork: false, says: "off" },
+    "r-race": { data: data(2), source: {}, rerun: true, fork: false, says: "races several attempts at once" },
+    "r-waits": { data: data(3), source: {}, rerun: true, fork: false, says: "may wait for an answer while it runs" },
+    "r-command": { data: data(0, { command: "triage" }), source: {}, rerun: false, fork: false, says: "a /command run is not re-run from the console" },
+    "r-reply": { data: data(0, { parkedReply: true }), source: {}, rerun: false, fork: false, says: "answered a parked run" },
+    "r-data-gone": { data: null, source: {}, rerun: false, fork: false, says: "no longer holds r-data-gone" },
+    "r-newer-data": { data: data(0, { dataVersion: 999 }), source: {}, rerun: false, fork: false, says: "newer pi-dispatch" },
+    "r-council": { data: data(0, { purpose: "council" }), record: { purpose: "council" }, source: {}, rerun: false, fork: false },
+    "r-failed": { data: data(), record: { outcome: "failed", reason: "container-exit", exitCode: 1 }, source: {}, rerun: true, fork: true },
+    "r-never-started": { data: data(), record: { outcome: "failed", reason: "container-never-started", exitCode: 125 }, source: {}, rerun: true, fork: false, says: "ended before its container started" },
+    "r-refused": { data: data(), record: { outcome: "policy", reason: "over-budget", exitCode: null }, rerun: true, fork: false, says: "ended before its container started" },
+    "l-clean": { data: local(folder()), record: { kind: "local", target: "exports", triggerIndex: null, triggerType: null }, rerun: true, fork: false },
+    "l-dirty": { data: local(folder({ dirty: true })), record: { kind: "local", target: "exports", triggerIndex: null, triggerType: null }, rerun: false, fork: false, says: "Uncommitted changes in the folder" },
+    "l-gone": { data: local(gone), record: { kind: "local", target: "exports", triggerIndex: null, triggerType: null }, rerun: false, fork: false },
+  };
+  for (const [id, s] of Object.entries(states)) {
+    if (s.data !== null) await job(id, s.data);
+    dep.write(id, s.record);
+    if (s.source) await dep.source(id, s.source);
+  }
+  const c = await servedConsole(dep);
+  try {
+    const judge = async ([id, s]) => {
+      const page = await c.page(id);
+      const rerun = await c.preview("rerun", { jobId: id });
+      const fork = await c.preview("run-fork", { jobId: id, ...FORK });
+      const said = `${id}: rerun ${rerun.status} ${rerun.status === 200 ? "" : rerun.text.slice(0, 300)}; fork ${fork.status} ${fork.status === 200 ? "" : fork.text.slice(0, 300)}`;
+      assert.deepEqual([rerun.status === 200, fork.status === 200], [s.rerun, s.fork], said);
+      assert.deepEqual([has(page, "rerun"), has(page, "run-fork")], [s.rerun, s.fork], `the page, ${said}`);
+      assert.equal(page.includes('href="#run-fork"') && !s.fork, false, `${id}: no way to a form that is not there`);
+      if (s.says) assert.ok(page.includes(s.says), `${id}: its page says why: ${s.says}`);
+      assert.ok(!page.includes("TRANSCRIPT-WORDS"), `${id}: a fork's points carry no word of the session`);
+      // A finished run takes no message, on its page and from the action.
+      assert.equal(has(page, "steer"), false, id);
+      assert.notEqual((await c.preview("steer", { jobId: id, mode: "steer", text: "hello" })).status, 200, id);
+      // Nobody but an operator is offered either, and the actions are not theirs.
+      for (const role of ["viewer", "agent"]) {
+        const theirs = await c.page(id, role);
+        assert.deepEqual([has(theirs, "rerun"), has(theirs, "run-fork"), theirs.includes("p-wra-")], [false, false, false], `${id} for ${role}`);
+      }
+    };
+    const all = Object.entries(states);
+    for (let i = 0; i < all.length; i += 4) await Promise.all(all.slice(i, i + 4).map(judge));
+  } finally {
+    await c.stop();
+  }
+});
+
+/** The body of each form of `action` on a page. */
+const formsOf = (page, action) => [...page.matchAll(new RegExp(`<form[^>]*data-action="${action}"[^>]*>(.*?)</form>`, "gs"))].map((m) => m[1]);
+let messages = 0;
+const messageId = () => (messages += 1).toString(16).padStart(32, "0");
+const push = async (runId, id = messageId(), text = "WORDS-OF-ONE-MESSAGE") => {
+  const got = await pushSteer({ redis: v.redis, runId, entry: { v: 1, id, mode: "steer", source: "console", author: { kind: "operator", by: "alice" }, text, at: Date.now() } });
+  assert.equal(got.error, undefined, JSON.stringify(got));
+  return id;
+};
+
+test("a run's page takes a message, and lets one be withdrawn, exactly where the actions do", live, async () => {
+  const dep = world();
+  const steering = (over = {}) => data(4, { steer: true, ...over });
+  await job("s-open", steering(), { hold: true });
+  await registerLive({ redis: v.redis, runId: "s-open", host: "mini1" });
+  await job("s-not-open", steering(), { hold: true });
+  await job("s-not-armed", data(), { hold: true });
+  await job("s-full", steering(), { hold: true });
+  await registerLive({ redis: v.redis, runId: "s-full", host: "mini1" });
+  for (let i = 0; i < STEER_MAX_MESSAGES; i += 1) await push("s-full");
+  // A run that went on as another job after its worker was lost: a message to the first reaches the second.
+  await job("s-first", steering());
+  dep.write("s-first", { outcome: "failed", reason: "recovery-enqueued", exitCode: null });
+  await job("recover-s-first-1", steering({ recoveryOf: "s-first" }), { hold: true });
+  await registerLive({ redis: v.redis, runId: "s-first", host: "mini1" });
+  await job("s-done", steering());
+  dep.write("s-done");
+  await v.queue.add("github", steering(), { jobId: "s-queued", delay: DAY });
+  const kept = {};
+  for (const state of ["queued", "written", "delivered", "late", "withdrawn"]) {
+    kept[state] = await push("s-open");
+    if (state !== "queued") await markState({ redis: v.redis, runId: "s-open", id: kept[state], from: ["queued"], to: state });
+  }
+  const c = await servedConsole(dep);
+  try {
+    const takes = { "s-open": true, "recover-s-first-1": true, "s-not-open": "It takes no message now", "s-not-armed": "Not steer-armed", "s-done": null, "s-queued": null };
+    for (const [id, expected] of Object.entries(takes)) {
+      const page = await c.page(id);
+      const got = await c.preview("steer", { jobId: id, mode: "followUp", text: "hello" });
+      assert.equal(got.status === 200, expected === true, `${id}: ${got.text.slice(0, 300)}`);
+      assert.equal(formsOf(page, "steer").length, expected === true ? 1 : 0, `${id}: one form, or none`);
+      if (typeof expected === "string") assert.ok(page.includes(expected), `${id}: its page says why`);
+      for (const role of ["viewer", "agent"]) assert.equal(formsOf(await c.page(id, role), "steer").length, 0, `${id} for ${role}`);
+    }
+    // The room of an inbox is judged as the message is sent, so the page says it before anybody writes one.
+    const full = await c.page("s-full");
+    assert.ok(full.includes("Its inbox is full") && formsOf(full, "steer").length === 0);
+    const { ticket } = (await c.preview("steer", { jobId: "s-full", mode: "steer", text: "one more" })).json;
+    assert.match((await c.confirm("steer", { ticket })).text, /inbox is full/);
+
+    const page = await c.page("s-open");
+    for (const [state, id] of Object.entries(kept)) {
+      const offered = formsOf(page, "steer-withdraw").some((form) => form.includes(id));
+      const got = await c.preview("steer-withdraw", { jobId: "s-open", id });
+      const took = got.status === 200 && typeof got.json.ticket === "string";
+      assert.deepEqual([offered, took], [["queued", "written"].includes(state), ["queued", "written"].includes(state)], `${state}: ${got.text.slice(0, 200)}`);
+    }
+    for (const role of ["operator", "viewer", "agent"]) assert.ok(!(await c.page("s-open", role)).includes("WORDS-OF-ONE-MESSAGE"), `${role}: no message's words on the page`);
+  } finally {
+    await c.stop();
+  }
+});
+
+test("the question a run asked is withdrawn from its page exactly where the action takes it, and an answer in line is taken back there", live, async () => {
+  const dep = world({ triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true, awaitInput: true } }] });
+  const store = makeQuestionStore({ redis: v.redis });
+  const at = Date.now() - 5 * MIN;
+  const asks = async (runId, number, mode = "resume") => {
+    const target = { type: "issue", number };
+    await job(runId, { kind: "github", repo: "acme/web", target: { ...target, title: "Sort exports" }, flow: "fix", resume: true, awaitInput: true, trigger: { event: "issue_comment", action: "created", deliveryId: "d", sender: { login: "octo", id: 5 }, comment: { body: "@pi" }, matched: { index: 0, type: "comment", phrase: "@pi" } } });
+    const got = await store.publish({ kind: "github", repo: "acme/web", target, flow: "fix", key: "limit", cue: "decision", options: "free-text", mode, ...(mode === "fresh" ? { continueJob: { kind: "github", repo: "acme/web", target, flow: "fix", awaitInput: true, trigger: { matched: { index: 0, type: "comment", phrase: "@pi" } } } } : {}), runId, at, text: "Per key or per account?", triggerIndex: 0, configDigest: "d".repeat(64), host: "mini1", sessionKey: createHash("sha256").update(runId).digest("hex").slice(0, 32), queue: "pi-jobs" });
+    assert.equal(got.ok, true, JSON.stringify(got));
+    dep.write(runId, { target: `acme/web#${number}`, reason: "awaiting-input", question: { id: got.record.id, generation: got.record.generation, role: "ask", mode, cue: "decision" } });
+    return got.record;
+  };
+  const by = { at: at + MIN, actor: { kind: "operator", id: "a".repeat(64) }, decisionId: "answer-1" };
+  const states = {
+    open: [{}, true],
+    answered: [{ state: "answered", answer: by }, true],
+    claimed: [{ state: "claimed", answer: { ...by, claimedAt: Date.now() - MIN, continuation: "q-claimed-next" } }, false],
+    lost: [{ state: "claimed", answer: { ...by, claimedAt: Date.now() - MIN, continuation: "q-nowhere" } }, true, "fresh"],
+    withdrawn: [{ state: "withdrawn", closed: { at: at + MIN, cause: "operator" } }, false],
+    superseded: [{ state: "superseded", closed: { at: at + MIN, cause: "flow" } }, false],
+    expired: [{ state: "expired", closed: { at: at + MIN, cause: "expiry" } }, false],
+  };
+  const records = {};
+  let number = 900;
+  for (const [name, [over, , mode]] of Object.entries(states)) {
+    records[name] = await asks(`q-${name}`, (number += 1), mode);
+    const key = `${QUESTION_RECORD_PREFIX}${records[name].id}`;
+    await v.redis.set(key, JSON.stringify({ ...JSON.parse(await v.redis.get(key)), ...over }));
+  }
+  await job("q-claimed-next", data());
+  dep.write("q-claimed-next", { target: "acme/web#903" });
+  const inLine = await asks("q-in-line", 950);
+  const c = await servedConsole(dep);
+  try {
+    for (const [name, [, takes]] of Object.entries(states)) {
+      const { id, generation } = records[name];
+      const page = await c.page(`q-${name}`);
+      const got = await c.preview("question-withdraw", { questionId: id, generation });
+      const said = `${name}: ${got.status} ${got.text.slice(0, 200)}`;
+      assert.equal(got.status === 200, takes, said);
+      assert.equal(formsOf(page, "question-withdraw").some((form) => form.includes(id)), takes, `the page, ${said}`);
+      assert.ok(page.includes('id="p-wra-question"') && page.includes("Open its task"), `${name}: its card, and the way to its task`);
+      for (const role of ["viewer", "agent"]) {
+        const theirs = await c.page(`q-${name}`, role);
+        assert.deepEqual([formsOf(theirs, "question-withdraw").length, theirs.includes("Per key or per account?")], [0, false], `${name} for ${role}`);
+      }
+    }
+    // Answered from here: its job waits in line, no worker took it, and the asking run's page takes it back.
+    const answered = await c.preview("parked-answer", { jobId: "q-in-line", text: "Per account" });
+    assert.equal(answered.status, 200, answered.text);
+    const sent = await c.confirm("parked-answer", { ticket: answered.json.ticket });
+    assert.equal(sent.status, 200, sent.text);
+    const page = await c.page("q-in-line");
+    const [form] = formsOf(page, "answer-withdraw");
+    assert.ok(form, "Withdraw stands on the asking run's own page");
+    const jobId = /name="jobId" value="([^"]+)"/.exec(form)[1], queue = /name="queue" value="([^"]+)"/.exec(form)?.[1];
+    assert.ok(!(await c.page("q-in-line", "viewer")).includes("the-operator"), "who sent it is an operator's to read");
+    const back = await c.preview("answer-withdraw", { jobId, queue });
+    assert.equal(back.status, 200, back.text);
+    assert.equal((await c.confirm("answer-withdraw", { ticket: back.json.ticket })).status, 200);
+    assert.equal(formsOf(await c.page("q-in-line"), "answer-withdraw").length, 0);
+    assert.equal(JSON.parse(await v.redis.get(`${QUESTION_RECORD_PREFIX}${inLine.id}`)).state, "open", "the question asks again");
+  } finally {
+    await c.stop();
+  }
+});
+
+const queued = async () => new Map((await v.queue.getJobs(["waiting", "delayed", "prioritized", "paused"])).map((j) => [String(j.id), j.data]));
+/** What a confirm added to the queue, by job id. */
+async function added(act) {
+  const was = await queued();
+  const got = await act();
+  return { got, jobs: [...await queued()].filter(([id]) => !was.has(id)) };
+}
+
+test("a form pressed twice at once, late, over a cap or by somebody else starts nothing it should not", live, async () => {
+  const dep = world({ env: ["PI_DAILY_COST_USD=1"] });
+  let number = 700;
+  const ended = async (id, over = {}) => { await job(id, data(0, { target: { type: "issue", number: (number += 1), title: "Sort exports" }, ...over })); dep.write(id, { target: `acme/web#${number}` }); await dep.source(id); };
+  const c = await servedConsole(dep);
+  const ticketOf = async (name, body) => { const got = await c.preview(name, body); assert.equal(got.status, 200, `${name}: ${got.text.slice(0, 300)}`); return got.json.ticket; };
+  const statuses = (answers) => answers.map((a) => a.status).sort();
+  try {
+    // One ticket confirmed twice at the same moment, then two previews of one run confirmed at the same moment.
+    for (const [name, body] of [["rerun", {}], ["run-fork", FORK]]) {
+      await ended(`t-same-${name}`);
+      const ticket = await ticketOf(name, { jobId: `t-same-${name}`, ...body });
+      const one = await added(() => Promise.all([c.confirm(name, { ticket }), c.confirm(name, { ticket })]));
+      assert.deepEqual([statuses(one.got), one.jobs.length], [[200, 409], 1], `${name}: a ticket is used once`);
+      await ended(`t-two-${name}`);
+      const tickets = [await ticketOf(name, { jobId: `t-two-${name}`, ...body }), await ticketOf(name, { jobId: `t-two-${name}`, ...body })];
+      const two = await added(() => Promise.all(tickets.map((t) => c.confirm(name, { ticket: t }))));
+      // A re-run is held to the queue's window for one target and flow. Each fork is one of its own, on a branch of its own.
+      assert.deepEqual([statuses(two.got), two.jobs.length], name === "rerun" ? [[200, 409], 1] : [[200, 200], 2], `${name}: two previews`);
+      if (name === "run-fork") assert.equal(new Set(two.jobs.map(([, d]) => d.fork.id)).size, 2);
+    }
+    // The automation changed, was switched off or went away between the preview and the Confirm.
+    for (const [what, entries] of [["changed", [{ on: on("pi"), run: run({ flow: "other" }) }]], ["narrower", [{ on: on("pi"), run: run({ maxCostUsd: "0.1" }) }]], ["off", [{ on: on("pi"), run: run(), off: true }]], ["gone", []]]) {
+      for (const [name, body] of [["rerun", {}], ["run-fork", FORK]]) {
+        dep.writeTriggers(TRIGGERS);
+        const id = `t-${what}-${name}`;
+        await ended(id);
+        const ticket = await ticketOf(name, { jobId: id, ...body });
+        dep.writeTriggers(entries);
+        const late = await added(() => c.confirm(name, { ticket }));
+        assert.deepEqual([late.got.status, late.jobs.length], [409, 0], `${name}: its automation is ${what}: ${late.got.text.slice(0, 200)}`);
+      }
+    }
+    dep.writeTriggers(TRIGGERS);
+    // The run itself is put back in line (a Retry of a failed one) between the preview and the Confirm.
+    for (const [name, body] of [["rerun", {}], ["run-fork", FORK]]) {
+      const id = `t-requeued-${name}`;
+      await ended(id);
+      const ticket = await ticketOf(name, { jobId: id, ...body });
+      await (await v.queue.getJob(id)).retry("completed");
+      const late = await added(() => c.confirm(name, { ticket }));
+      // Each is a start of its own, which its preview priced: that its source is in line again refuses neither.
+      assert.deepEqual([late.got.status, late.jobs.length], [200, 1], `${name}: ${late.got.text.slice(0, 200)}`);
+    }
+    // A cap for today below what one run holds.
+    await ended("t-cap");
+    const cap = await c.preview("rerun", { jobId: "t-cap" });
+    // Its preview names what it holds, and the worker judges the window as it starts: nothing here is a second budget check.
+    assert.deepEqual([cap.status, cap.json.paid, cap.json.reserve.dollarsMicros], [200, true, 1_500_000]);
+    assert.match(cap.json.html, /holds 1 job slot and \$1\.50? \(the per-job cap\) in each dollar window that applies/);
+    // A message whose run ended, and one whose run went on as another job, before its Confirm.
+    await job("t-steer", data(4, { steer: true }), { hold: true });
+    await registerLive({ redis: v.redis, runId: "t-steer", host: "mini1" });
+    const [first, second] = [await ticketOf("steer", { jobId: "t-steer", mode: "steer", text: "one" }), await ticketOf("steer", { jobId: "t-steer", mode: "steer", text: "two" })];
+    const both = await Promise.all([first, first, second].map((ticket) => c.confirm("steer", { ticket })));
+    assert.deepEqual([statuses(both), (await listInboxPublic({ redis: v.redis, runId: "t-steer" })).entries.length], [[200, 200, 409], 2]);
+    const last = await ticketOf("steer", { jobId: "t-steer", mode: "steer", text: "three" });
+    await closeInbox({ redis: v.redis, runId: "t-steer" });
+    const closed = await c.confirm("steer", { ticket: last });
+    assert.deepEqual([closed.status, closed.json.error], [409, "Nothing was sent: the run has finished and its inbox is closed"]);
+    assert.equal((await c.preview("steer", { jobId: "t-steer", mode: "steer", text: "four" })).status, 400);
+    // Everybody who is not an operator, on every one of them, and another person's ticket.
+    await ended("t-who");
+    const bodies = { rerun: { jobId: "t-who" }, "run-fork": { jobId: "t-who", ...FORK }, steer: { jobId: "s-open", mode: "steer", text: "hello" }, "steer-withdraw": { jobId: "s-open", id: messageId() }, "parked-answer": { jobId: "q-open", text: "yes" }, "answer-withdraw": { jobId: "q-open" }, "question-withdraw": { questionId: "a".repeat(64), generation: 1 } };
+    for (const [name, body] of Object.entries(bodies)) {
+      for (const [who, over] of [["nobody", { cookie: null }], ["viewer", { cookie: c.cookies.viewer }], ["agent", { cookie: c.cookies.agent }], ["agent's bearer", { cookie: null, headers: { authorization: `Bearer ${c.tokens.agent}` } }]]) {
+        // With the operator's own fresh ticket in hand, where there is one to have.
+        const ticket = name === "rerun" || name === "run-fork" ? await ticketOf(name, body) : "none";
+        const got = await added(() => Promise.all([c.preview(name, body, over), c.confirm(name, { ticket }, over)]));
+        assert.ok(got.got.every((g) => g.status !== 200) && got.jobs.length === 0, `${name} by ${who}: ${statuses(got.got)}`);
+      }
+    }
+  } finally {
+    await c.stop();
+  }
+});

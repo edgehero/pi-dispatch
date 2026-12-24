@@ -2666,6 +2666,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (data.chat?.mode === "reply" && typeof deps.fleet?.parkedAnswerCheck === "function") {
       data.chatAnswer = await askedOr(() => parkedAnswerCheckOf(deps.fleet, q.id, data.run?.record ?? null, { now: () => now, lookup }), { unreachable: true });
     }
+    // Issue #1360: an answer in line, for the question's card on the run's own page: who sent it and what takes it back.
+    const operatorRead = who?.role === "operator" || (who?.live === true && who?.role === undefined);
+    if (operatorRead && data.chat?.state === "answered" && RUN_ID_RE.test(data.chat.answeringJobId ?? "")) data.requestAnswers = { [q.id]: await answerBack(data.chat.answeringJobId) };
   };
   const actionsRead = async () => {
     // Issue #710: whether the run's two actions can work, so the page offers only those (REQ-OPERATOR-CONSOLE-ACTIONS):

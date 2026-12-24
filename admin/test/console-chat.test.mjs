@@ -57,24 +57,24 @@ test("Chat panel: nothing without a job-state reader, a warning when the queue i
 test("Chat panel, live: the steer and follow-up forms MOVE here from the Inbox panel (never on the page twice), the transcript is linked, the terminal command shown", () => {
   const data = { chat: chat("active", "live", { activeJobId: "gh-1" }), inbox: OPEN_BOX, transcript: { exists: true } };
   const op = String(runChat(view("operator", data)));
-  assert.match(op, /This run is running\./);
-  assert.match(op, /<a href="#transcript">below<\/a>/);
-  assert.equal(count(op, /data-action="steer"/g), 2, "a steer form and a follow-up form");
-  assert.match(op, /name="mode" value="followUp"/);
-  assert.doesNotMatch(op, /data-copy/, "terminal copy command is its own p-terminal panel");
+  assert.match(op, /<h2>Message pi<\/h2>/);
+  assert.match(op, /<a class="link" href="#transcript">below<\/a>/);
+  assert.equal(count(op, /data-action="steer"/g), 1, "one form, whose kind a person picks");
+  assert.match(op, /value="followUp" data-key="mode"/);
+  assert.match(op, /<details class="fallback">[^]*<span>pi-dispatch<\/span> <span>chat<\/span> <span>gh-1<\/span>/, "the terminal's command, folded");
   const inbox = String(runInbox(view("operator", data)));
   assert.match(inbox, /<h2>Inbox<\/h2>/, "the inbox still lists");
   assert.equal(count(inbox, /data-action="steer"/g), 0, "and draws no message form while the Chat panel does");
   // Without the chat facts (an older reader), the Inbox panel keeps its forms: the page never loses the action.
-  assert.equal(count(runInbox(view("operator", { inbox: OPEN_BOX })), /data-action="steer"/g), 2);
+  assert.equal(count(runInbox(view("operator", { inbox: OPEN_BOX })), /data-action="steer"/g), 1);
   // A run that goes on as its recovery: the panel names that job; the forms still post this page's id (the planner sends
   // through the active job, as the Inbox panel's always have).
   const cont = String(runChat(view("operator", { ...data, chat: chat("active", "live", { activeJobId: "gh-1.r1" }), inbox: { ...OPEN_BOX, state: "failed", continuesAs: "gh-1.r1" } })));
   assert.match(cont, /goes on as <a class="mono" href="\/run\?id=gh-1.r1">gh-1.r1<\/a>/);
   assert.match(cont, /name="jobId" value="gh-1"/);
   // Not steer-armed, or not open now: no form, a sentence; a viewer and a read-only console: no form at all.
-  assert.match(String(runChat(view("operator", { ...data, inbox: { found: true, steer: false } }))), /not steer-armed/);
-  assert.match(String(runChat(view("operator", { ...data, inbox: { ...OPEN_BOX, open: false } }))), /takes no message right now/);
+  assert.match(String(runChat(view("operator", { ...data, inbox: { found: true, steer: false } }))), /<b>Not steer-armed<\/b>/);
+  assert.match(String(runChat(view("operator", { ...data, inbox: { ...OPEN_BOX, open: false } }))), /<b>It takes no message now<\/b>/);
   const ro = String(runChat(view("operator", data, { readOnly: true })));
   assert.ok(!ro.includes("data-action") && ro.includes("read-only"));
   assert.equal(count(runInbox(view("operator", data, { readOnly: true })), /data-action="steer"/g), 0);
@@ -113,7 +113,7 @@ test("Chat panel, live: an inbox that could not be read says so, never \"not ste
   for (const inbox of [{ unreachable: true }, null, { invalid: true }]) {
     const out = String(runChat(view("operator", { ...data, inbox })));
     assert.match(out, /inbox could not be read/, JSON.stringify(inbox));
-    assert.ok(!out.includes("not steer-armed"), `${JSON.stringify(inbox)}: no guess`);
+    assert.ok(!/not steer-armed/i.test(out), `${JSON.stringify(inbox)}: no guess`);
     assert.ok(!out.includes("data-action"), "no form on an unread inbox");
   }
 });
@@ -410,8 +410,8 @@ test("end to end: token sign-in, /api/run, the JSON transcript with a Last-Event
   assert.equal((await c.post("/api/act/steer/preview", { jobId: "gh-live", text: "x" }, vcookie)).status, 403);
   // The run page draws the Chat panel for both, with the forms for the operator alone.
   const opPage = await c.send({ path: "/run?id=gh-live", headers: { cookie } });
-  assert.match(opPage.text, /<section id="p-chat" data-panel><div class="card"><div class="card__head"><h2>Chat<\/h2>/);
-  assert.equal(count(opPage.text, /data-action="steer"/g), 2, "one steer form per mode on the whole page");
+  assert.match(opPage.text, /<section id="p-chat" data-panel><div class="wf-card" id="p-wra-chat"><div class="wf-card__h"><h2>Message pi<\/h2>/);
+  assert.equal(count(opPage.text, /data-action="steer"/g), 1, "one message form on the whole page");
   const vPage = await c.send({ path: "/run?id=gh-live", headers: { cookie: vcookie } });
   assert.match(vPage.text, /a viewer sees the run's status only/);
   assert.ok(!vPage.text.includes('data-action="steer"'));

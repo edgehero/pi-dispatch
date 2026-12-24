@@ -74,6 +74,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkAutomations: 1359,
   // Issue #1360: an ended run's page, the WorkRun card, which took the RunEnded and RunSandboxed cards.
   WorkRun: 1360,
+  // Issue #1360: what a person can do to a run, on its page.
+  WorkRunActions: 1360,
   // Issue #1309 part 3: the follow-up settings of an automation and a project's opt-out, and a project's board, each a built
   // panel of its card until #1359 and #1363 redraw the pages; and issue #1242: a project's council and an automation's switch for it, on the same two.
   WorkProjectSettings: 1309, WorkProject: 1309,

@@ -10,28 +10,51 @@ import { forkArchiveFact } from "@edgehero/pi-dispatch/fork-job";
 import { workItemOfRun } from "../../work-view.mjs";
 import { QUESTION_EXPIRY_DAYS } from "./parked.mjs";
 import { hrefTo } from "./overview.mjs";
-import { requestFull, requestOfRun } from "./request.mjs";
-import { rerunRefusalOf } from "../../job-actions.mjs";
+import { answeredHtml, requestFull, requestOfRun } from "./request.mjs";
+import { STEER_FULL_TEXT, questionWithdrawRefusalOf, rerunRefusalOf, steerInboxFull, steerNotTaken, steerWithdrawable } from "../../job-actions.mjs";
+import { neverInContainer } from "../../loaded-words.mjs";
+import { capitalised } from "../../words.mjs";
+import { artifactSizeText as sizeText } from "@edgehero/pi-dispatch/artifacts-record";
+import { setWord } from "../question-set-part.mjs";
+import { FORK_SOURCE_LIMITS } from "@edgehero/pi-dispatch/fork-store";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { cronRunOf, isSchedulerJobId } from "@edgehero/pi-dispatch/bullmq-internals";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
-import { lineUnread, cell, clockHtml, timeHtml, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area } from "./common.mjs";
-import { titled, recordOf, command, refusedBeforeStart, TRANSCRIPT_UNREAD_TEXT } from "./run-parts.mjs";
+import { lineUnread, cell, clockHtml, timeHtml, count, RUN_ID_RE, moneyHtml, runLink, targetLink, canAct, noNextRun, runActionsUnread } from "./common.mjs";
+import { recordOf, refusedBeforeStart, TRANSCRIPT_UNREAD_TEXT } from "./run-parts.mjs";
 import { terminalChat } from "./run-ended.mjs";
+
 /**
- * What a person does to a run, on its page (issue #1360): message pi and its inbox, the question it asked, Run again and Fork,
- * and why each is not offered, split out of `run.mjs` with no change to what any of them draws. The rules every panel keeps are
- * stated once, in `../panels.mjs`'s header.
+ * What a person does to a run, on its page (issue #1360, the WorkRunActions card): message pi and its inbox, the question it
+ * asked, Run again and Fork, and why each is not offered. Each is an action the console had, with its own preview and Confirm;
+ * nothing here is a second way to one. The rules every panel keeps are stated once, in `../panels.mjs`'s header.
+ *
+ * WHAT IS OFFERED IS WHAT THE ACTION TAKES. Each part asks the judgement its planner makes (`steerNotTaken`,
+ * `steerWithdrawable`, `questionWithdrawRefusalOf`, and `judgeRerun` with `judgeFork` through the fleet's check), so a button
+ * never leads to a refusal that was known, and nothing that would work is kept from view. A read that failed hides nothing:
+ * the part says so, and the planner judges again at the preview.
  */
+
+/** One of the card's parts: a card of its own, by the name the card gives it, inside the panel that holds it. */
+const part = (id, title, body, { sub = null, end = null } = {}) => html`<div class="wf-card" id="${id}"><div class="wf-card__h"><h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}${end === null ? null : html`<span class="wf-card__end">${end}</span>`}</div>${body}</div>`;
+const props = (rows) => html`<dl class="wf-props">${rows.map(([name, value]) => html`<div><dt>${name}</dt><dd>${value}</dd></div>`)}</dl>`;
+/** A form of the card, spaced as every form with its button under it. */
+const formHtml = (form) => html`<div class="wf-set">${form}</div>`;
+const tile = (title, text) => html`<article class="stt">${ui.mark()}<div><b>${title}</b><p>${text}</p></div></article>`;
+const note = (text) => html`<p class="wf-sys__l">${text}</p>`;
+/** A read that failed, as every card says one. */
+const unread = (text) => html`<p class="wf-say">${ui.mark("fix")} <span>${text}</span></p>`;
+/** The planner's sentence as the page says it: without that nothing was queued, which nothing was asked to be. */
+const refusalText = (said) => { const text = said.replace(/[.;]\s*nothing was (?:queued|sent|changed)(?:, try again)?\.?$/iu, "").trim(); return `${/^[a-z]+(?:'s)? /.test(text) ? capitalised(text) : text}${/[.!?]$/.test(text) ? "" : "."}`; };
 
 // ---- run inbox (issue #646) ------------------------------------------------------------------------------------------
 
 /** Why an active, steer-armed job's run takes no message: the open key cannot tell these apart, so all are named. */
 export const INBOX_NOT_OPEN = "The run is not accepting messages: it has not started its loop yet, it has finished, or its venue cannot deliver (bind mounts, an exit key and an image with the steer capability).";
 
-const MODE_WORD = Object.freeze({ steer: "steer", followUp: "follow-up" });
+const MODE_WORD = Object.freeze({ steer: "Steer", followUp: "Follow up" });
 /** A message id as the inbox mints it (INT-STEER-INBOX-CONTRACT): only such an id gets a withdraw button. */
 const MESSAGE_ID_RE = /^[0-9a-f]{32}$/;
 
@@ -52,44 +75,47 @@ const MESSAGE_ID_RE = /^[0-9a-f]{32}$/;
 export function runInbox(view) {
   const box = view.data?.inbox ?? null;
   if (box === null || typeof box !== "object" || box.invalid || box.found === false || (box.found === true && box.steer !== true)) return html``;
-  const title = "Inbox";
-  if (box.unreachable) return titled(title, html`<p class="warn">The run's inbox could not be read (is Valkey reachable?).</p>`);
+  if (box.unreachable) return part("p-wra-inbox", "Inbox", unread("The run's inbox could not be read (is Valkey reachable?). The next refresh tries again."));
   const jobId = view.query?.id;
   // Review F4: a job that is not active whose run goes on as a recovery job (`continuesAs`, same run, same inbox): the
   // forms stay, since the planner sends through the active job, and the panel names that job with a link.
-  const next = typeof box.continuesAs === "string" && RUN_ID_RE.test(box.continuesAs) ? box.continuesAs : null;
-  const running = box.state === "active" || next !== null;
-  const takes = running && box.open === true;
-  const status = takes
-    ? "The run takes messages. A steer reaches the agent after its current tool calls, before its next model call; a follow-up once the agent would otherwise stop. Either one spends from the run's existing reservation."
-    : running
-      ? box.open === null
-        ? "Whether the run takes messages could not be read."
-        : INBOX_NOT_OPEN
-      : `The job is ${cell(box.state)}, not running, so it takes no message; its inbox is kept for an hour after its run.`;
+  const next = continuesAs(box);
+  const why = messageNotTaken(view);
+  const status = why === null ? null : why === "unread" ? "Whether the run takes messages could not be read." : why === "not-open" ? INBOX_NOT_OPEN : why === "full" ? `It takes no more messages: ${STEER_FULL_TEXT}.` : `The job is ${cell(box.state)}, not running, so it takes no message; its inbox is kept for an hour after its run.`;
   const act = canAct(view) && typeof jobId === "string" && RUN_ID_RE.test(jobId);
-  const withdraw = (e) => {
-    if (!act) return null;
-    if ((e.state !== "queued" && e.state !== "written") || typeof e.id !== "string" || !MESSAGE_ID_RE.test(e.id)) return null;
-    return actForm("steer-withdraw", { hidden: [["jobId", jobId], ["id", e.id]], label: "Withdraw" });
-  };
+  const withdraw = (e) => (act && steerWithdrawable(e.state) && typeof e.id === "string" && MESSAGE_ID_RE.test(e.id) ? ui.actForm({ action: "steer-withdraw", hidden: [["jobId", jobId], ["id", e.id]], label: "Withdraw", kind: ["sm", "ghost"] }) : null);
   const entries = Array.isArray(box.entries) ? box.entries : null;
-  const list =
-    entries === null
-      ? html`<p class="warn">The messages could not be read this time; the next refresh tries again.</p>`
-      : entries.length === 0
-        ? html`<p class="note">No message has been sent to this run.</p>`
-        : html`<ul class="rows">${entries.map((e) => ui.rowPill({
-            icon: e.state === "delivered" ? "done" : "clock",
-            items: [html`<span class="run-inbox"><strong>${cell(MODE_WORD[e.mode])}</strong> <span class="muted">${cell(e.source)}, ${e.bytes === 1 ? "1 byte" : `${count(e.bytes)} bytes`}</span><br><span class="run-at">${Number.isSafeInteger(e.at) ? timeHtml(e.at) : "-"}</span> <span class="code">${cell(e.id)}</span></span>`],
-            end: ui.chip(e.state, { icon: e.state === "delivered" ? "done" : e.state === "withdrawn" ? "cancel" : "clock" }),
-            action: withdraw(e),
-          }))}</ul>`;
-  // Issue #647: when the Chat panel draws the message forms (a live run an operator can steer), they are drawn THERE and
-  // not here, so the page holds one steer form per mode, never two copies of the same action.
-  const forms = act && takes && !chatDrawsSteer(view) ? steerForms(jobId) : null;
-  const cont = next !== null ? html`<p class="note">This job is ${cell(box.state)}; its run continues as ${runLink(next)}, and a message sent here goes to that job.</p>` : null;
-  return titled(title, html`${cont}<p class="note">${status}</p>${entries ? ui.meter({ value: entries.length, max: STEER_MAX_MESSAGES, label: "Messages" }) : null}${entries ? ui.meter({ value: entries.reduce((n, e) => n + (e.bytes ?? 0), 0), max: STEER_TOTAL_MAX_BYTES, label: "Bytes" }) : null}${entries?.some((e) => e.state === "late") ? html`<p>Late: the run ended before the message arrived, so the agent never saw it.</p>` : null}${list}${forms}<p class="note">A message's text is never listed: the run reads it, and the audit log keeps its sha256.</p>`);
+  // Who sent it and its size stand under its kind: this card is as narrow as the page's side column.
+  const row = (e) => html`<tr><td><b>${Object.hasOwn(MODE_WORD, e.mode) ? MODE_WORD[e.mode] : cell(e.mode)}</b><br><small>${cell(e.source)}, ${sizeText(e.bytes)}, ${Number.isSafeInteger(e.at) ? html`sent ${timeHtml(e.at)}` : "sent at a time not kept"}<br>${typeof e.id === "string" ? html`<span class="code" title="${e.id}">${e.id.slice(0, 8)}</span>` : null}</small></td><td>${cell(e.state)}</td><td class="num">${withdraw(e)}</td></tr>`;
+  const list = entries === null
+    ? unread("The messages could not be read this time; the next refresh tries again.")
+    : entries.length === 0
+      ? note("No message has been sent to this run.")
+      : html`<div class="wt-wrap"><table class="wt"><thead><tr><th>Message</th><th>State</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${entries.map(row)}</tbody></table></div>`;
+  const used = entries === null ? 0 : entries.reduce((n, e) => n + (e.bytes ?? 0), 0);
+  const meters = entries === null ? null : html`${meterRow("Messages", `of ${STEER_MAX_MESSAGES}`, entries.length, STEER_MAX_MESSAGES, count(entries.length), count(STEER_MAX_MESSAGES))}${meterRow("Size", `of ${sizeText(STEER_TOTAL_MAX_BYTES)}`, used, STEER_TOTAL_MAX_BYTES, sizeText(used), sizeText(STEER_TOTAL_MAX_BYTES))}`;
+  // Issue #647: where the Chat panel draws the message form (a live run an operator can steer) it is drawn THERE and not
+  // here, so the page holds one, never two copies of the same action.
+  const form = act && why === null && !chatDrawsSteer(view) ? messageForm(jobId) : null;
+  const cont = next !== null ? note(html`This job is ${cell(box.state)}; its run continues as ${runLink(next)}, and a message sent here goes to that job.`) : null;
+  return part("p-wra-inbox", "Inbox", html`${cont}${status === null ? null : note(status)}${list}${meters}${entries?.some((e) => e.state === "late") ? note("Late: the run ended before the message arrived, so the agent never saw it.") : null}${form}${note(`${act ? "Withdraw is sure while a message is queued, and best effort once written: pi may already have read it. " : ""}A message over ${sizeText(STEER_MESSAGE_MAX)} is refused with its size. Its text is never listed: the run reads it, and the audit log keeps its sha256.`)}`);
+}
+
+/** The run's active recovery job, which takes its messages, or null. */
+const continuesAs = (box) => (typeof box?.continuesAs === "string" && RUN_ID_RE.test(box.continuesAs) ? box.continuesAs : null);
+/** The most bytes one message holds: the field's own bound, and the inbox's (`boundSteerText`). */
+const STEER_MESSAGE_MAX = 8192;
+const meterRow = (label, small, value, max, shown, cap) => html`<div class="meterrow"><span class="meterrow__l">${label}<small>${small}</small></span>${ui.meter({ value, max, label: `${label}: ${shown} of ${cap}` })}<span class="meterrow__v">${shown} <span>/ ${cap}</span></span></div>`;
+
+/**
+ * Why this run takes no message now, or null where it takes one: `planSteer`'s own judgement over what the inbox's read
+ * says (`steerNotTaken`), then the inbox's own room, which the push judges. A key of `MESSAGE_WHY`, or `full`.
+ */
+function messageNotTaken(view) {
+  const box = view.data?.inbox ?? null;
+  if (box === null || typeof box !== "object" || box.unreachable || box.invalid) return "unread";
+  if (box.found !== true) return "not-running";
+  return steerNotTaken({ state: box.state ?? (view.data?.chat?.mode === "live" ? "active" : null), continues: continuesAs(box) !== null, armed: box.steer, open: box.open }) ?? (steerInboxFull(box.entries) ? "full" : null);
 }
 
 // ---- run chat (issue #647) -------------------------------------------------------------------------------------------
@@ -156,11 +182,13 @@ export function runChat(view) {
   // Issue #710: nothing to chat with in a run refused before it started; and a job with no record that is itself queued,
   // or that nothing knows, is the outcome banner's to say, once. Every other state keeps its sentence.
   const record = view.data?.run?.record ?? null;
-  if (refusedBeforeStart(record)) return html``;
+  // Issue #1360: nor in one that ended before its container started.
+  if (refusedBeforeStart(record) || neverInContainer(record)) return html``;
+  const titled = (title, body) => part("p-wra-chat", title, body);
 
   const title = "Chat";
   if (record?.purpose === "answer-draft") return titled(title, html`<p>This draft helper takes no replies. Review and send the answer from the parked source run ${runLink(record.answerDraft?.sourceRunId)}.</p>`);
-  if (chat.unreachable) return titled(title, html`<p class="warn">The queue could not be read (is Valkey reachable?), so whether this run can chat is unknown. The next refresh tries again.</p>`);
+  if (chat.unreachable) return titled(title, unread("The queue could not be read (is Valkey reachable?), so whether this run can chat is unknown. The next refresh tries again."));
   const jobId = typeof view.query?.id === "string" && RUN_ID_RE.test(view.query.id) ? view.query.id : null;
   const answering = chat.state === "answered" && typeof chat.answeringJobId === "string";
   const status = html`<p>This run is ${answering ? "being answered" : chat.state === "parked" && record?.question?.cue === QUESTION_TODO_CUE ? CHAT_TODO_WORD : Object.hasOwn(CHAT_STATE_WORD, chat.state) ? CHAT_STATE_WORD[chat.state] : "unknown"}.</p>${chatAnsweredLine(view, view.data?.chatAnswered?.run, "run")}`;
@@ -173,23 +201,13 @@ export function runChat(view) {
   if (view.role !== "operator") return titled(title, html`${status}<p class="note">Chat is for operators; a viewer sees the run's status only.</p>`);
   if (chat.mode !== "live" && chat.mode !== "reply" && chat.mode !== "fork") return titled(title, html`${status}<p class="note">${typeof chat.says === "string" ? chat.says : "This run has no chat."}</p>${chatHeldBy(chat)}`);
   if (jobId === null) return titled(title, html`${status}<p class="note">Chat is for operators; a viewer sees the run's status only.</p>`);
-  const terminal = (id) => command(id, record?.host);
-  const readOnly = view.readOnly ? html`<p class="note">This console is read-only, so it sends nothing.</p>` : null;
+  const readOnly = view.readOnly ? tile(...READ_ONLY) : null;
   if (chat.mode === "live") {
     const active = typeof chat.activeJobId === "string" && RUN_ID_RE.test(chat.activeJobId) ? chat.activeJobId : jobId;
-    const via = active !== jobId ? html`<p class="note">The run goes on as ${runLink(active)}; its transcript is on that job's page, and a message sent here reaches it.</p>` : html`<p class="note">Its live transcript is <a href="#transcript">below</a>.</p>`;
-    const box = view.data?.inbox ?? null;
-    // An inbox that could not be read says so: "not steer-armed" about a run whose inbox was never read would be a guess.
-    const boxRead = box !== null && typeof box === "object" && !box.unreachable && !box.invalid;
-    const armed = boxRead && box.found === true && box.steer === true;
-    const send = chatDrawsSteer(view)
-      ? steerForms(jobId)
-      : canAct(view)
-        ? !boxRead
-          ? html`<p class="warn">The run's inbox could not be read (is Valkey reachable?), so whether it takes a message is unknown. The next refresh tries again.</p>`
-          : html`<p class="note">${!armed ? "This run is not steer-armed (its trigger sets no run.steer), so it takes no message; watch it instead." : "The run takes no message right now; the Inbox panel says why."}</p>`
-        : null;
-    return titled(title, html`${status}${via}${send}${readOnly}`);
+    const via = active !== jobId ? note(html`The run goes on as ${runLink(active)}; its transcript is on that job's page, and a message sent here reaches it.`) : note(html`Its live transcript is <a class="link" href="#transcript">below</a>.`);
+    const why = messageNotTaken(view);
+    const send = !canAct(view) ? null : why === null ? html`${messageForm(jobId)}${ui.fallback([["pi-dispatch", "chat", active]], { host: "Reply from your own pi: it signs in to this console." })}` : why === "unread" ? unread("The run's inbox could not be read (is Valkey reachable?), so whether it takes a message is unknown. The next refresh tries again.") : tile(...MESSAGE_WHY[why]);
+    return titled("Message pi", html`${chatAnsweredLine(view, view.data?.chatAnswered?.run, "run")}${send}${readOnly}${via}`);
   }
   if (chat.mode === "reply") {
     const request = requestOfRun(view.data);
@@ -223,7 +241,7 @@ function runRequestHtml(view, p) {
   const line = view.data?.waiting ?? null;
   const behind = item === null || view.role !== "operator" || view.data?.waiting === undefined ? undefined : lineUnread(line) ? null : line.rows.filter((row) => row?.item === item && typeof row.jobId === "string").map((row) => row.jobId);
   const body = requestFull(p, { ...view, data }, { id: "run-answer", stays: true, at: (over) => (item === null ? `/run?${new URLSearchParams({ id: p.jobId })}` : hrefTo(view, "task", { item, ...over })), facts: { refHref: task, who: asked === "" ? null : `, ${asked}`, spentMicros: run?.settledMicros ?? null, ...(behind === undefined ? {} : { behind }) } });
-  return html`<div class="wf-card"><div class="wf-card__h"><h2>${recordAnswered(p) ? (isTodo(p.question) ? "Its report" : "Its answer") : todoHeld(p.question, view.now) === null ? "Needs you" : "In line"}</h2>${p.question?.cueWords ? html`<span class="wf-card__sub">${p.question.cueWords}: ${isTodo(p.question) ? (recordAnswered(p) ? "reported; its run is in line" : todoOpenWords(p.question, view.now)) : recordAnswered(p) ? "answered; its run is in line" : QUESTION_STATE_WORDS.open}</span>` : null}${task === null ? null : html`<span class="wf-card__end"><a class="btn btn--sm btn--ghost" href="${task}">Open its task${ui.icon("chev-r", { size: "sm" })}</a></span>`}</div>${where}${body}</div>`;
+  return html`<div class="wf-card" id="p-wra-question"><div class="wf-card__h"><h2>${recordAnswered(p) ? (isTodo(p.question) ? "Its report" : "Its answer") : todoHeld(p.question, view.now) === null ? "Needs you" : "In line"}</h2>${p.question?.cueWords ? html`<span class="wf-card__sub">${p.question.cueWords}: ${isTodo(p.question) ? (recordAnswered(p) ? "reported; its run is in line" : todoOpenWords(p.question, view.now)) : recordAnswered(p) ? "answered; its run is in line" : QUESTION_STATE_WORDS.open}</span>` : null}${task === null ? null : html`<span class="wf-card__end"><a class="btn btn--sm btn--ghost" href="${task}">Open its task${ui.icon("chev-r", { size: "sm" })}</a></span>`}</div>${where}${body}</div>`;
 }
 
 /** What a question's record says it is now (issue #917), in fixed words: never model text, never a run's outcome. */
@@ -287,13 +305,17 @@ export function runQuestion(view) {
   // a saved conversation's stands in the Chat's place.
   if (request?.question?.mode === "fresh" || isTodo(request?.question)) return runRequestHtml(view, request);
   if (request !== null && view.data?.chat?.mode === "reply" && request.question) return html``;
+  // Issue #1360: an answer that waits in line, with who sent it and the Withdraw its planner takes (`answeredHtml`, as its task).
+  const line = answerInLine(view);
+  const inLine = line === null ? null : answeredHtml(line, view);
   const asked = record?.question;
   const got = view.data?.question ?? null;
   const q = got?.question ?? null;
   if (!asked || typeof asked !== "object" || !/^[a-f0-9]{64}$/.test(asked.id ?? "")) {
     // An agent's copy of a record names no question, and its copy of a To do says where that stands and no more (`agentTodo`).
     const stood = isTodo(q) ? (q.state === "open" ? todoOpenWords(q, view.now) : Object.hasOwn(TODO_STATE_WORDS, q.state) ? TODO_STATE_WORDS[q.state](q.answer?.outcome) : QUESTION_STATE_WORDS[q.state]) : undefined;
-    return stood === undefined ? html`` : titled("Question", html`<p><b>${q.cueWords}</b>: ${stood}.</p>${[todoStandsText(q, view.now), returnedHtml(q, view.now)].filter((s) => s !== null).map((s) => html`<p class="card__sub">${s}</p>`)}`);
+    if (stood === undefined) return inLine === null ? html`` : part("p-wra-question", line.reason === "awaiting-approval" ? "Its approval" : "Its question", inLine, { end: taskButton(view, workItemOfRun(record)) });
+    return part("p-wra-question", "Its question", html`<p><b>${q.cueWords}</b>: ${stood}.</p>${[todoStandsText(q, view.now), returnedHtml(q, view.now)].filter((s) => s !== null).map(note)}`);
   }
   // The state THIS run reads (`questionStateForRun`): asked again by a later run, its ask is no longer the one waiting.
   const read = got?.unreachable ? "unreachable" : got?.newer ? "newer" : q === null ? "unknown" : questionStateForRun(q, asked);
@@ -304,107 +326,206 @@ export function runQuestion(view) {
   const cue = q?.cueWords ?? null;
   const cause = q?.closed?.agent === true ? QUESTION_AGENT_CANCEL : q?.closed?.cause && Object.hasOwn(QUESTION_CAUSE_WORDS, q.closed.cause) ? QUESTION_CAUSE_WORDS[q.closed.cause] : "";
   const next = typeof q?.answer?.continuation === "string" && RUN_ID_RE.test(q.answer.continuation) ? q.answer.continuation : null;
-  const stateLine = html`<p><b>${cue ?? "A question"}</b>: ${words}${cause ? html` ${cause}` : null}${state === "claimed" && next !== null ? html`, as ${runLink(next)}` : null}.</p>`;
-  const asks = Number.isSafeInteger(q?.askCount) ? html`<p class="card__sub">Asked ${q.askCount === 1 ? "once" : `${count(q.askCount)} times`}${todo ? ": its report starts a new run of the flow that asked" : q.mode === "fresh" ? ", without a saved conversation: an answer starts a new run of its flow" : ", in a saved conversation the reply resumes"}.</p>` : null;
-  const role = Object.hasOwn(QUESTION_ROLE_WORDS, asked.role) ? html`<p class="card__sub">${QUESTION_ROLE_WORDS[asked.role]}</p>` : null;
+  // A set (issue #1566) is asked and answered as one: each of its questions, and whether it stands in the answer that was sent.
+  const set = view.role === "operator" && Array.isArray(q?.set) && q.set.length > 0 ? q.set : null;
+  const asks = Number.isSafeInteger(q?.askCount) ? html`${set === null ? null : html`${setWord(set)}, `}${q.askCount === 1 ? "once" : `${count(q.askCount)} times`}${todo ? ": its report starts a new run of the flow that asked" : q.mode === "fresh" ? ", without a saved conversation: an answer starts a new run of its flow" : ", in a saved conversation the reply resumes"}` : null;
   const item = typeof q?.target === "string" ? targetLink({ kind: q.kind, target: q.target }, view.env) : null;
-  const where = item ? html`<p class="card__sub">On ${item}.</p>` : null;
-  const text = view.role === "operator" && typeof q?.text === "string" && q.text !== "" ? html`<p class="card__sub">${todo ? "What pi asked for, as it was handed over" : "The question as the skill handed it over"} (an operator's view only):</p><blockquote class="qcard__body"><p>${q.text}</p></blockquote>` : null;
+  const facts = [["Asked", asks], ["State", html`<span>${inLine !== null && state === "open" ? "answered; its run is in line" : words}${cause ? html` ${cause}` : null}${state === "claimed" && next !== null ? html`, as ${runLink(next)}` : null}</span>`], ["This run", Object.hasOwn(QUESTION_ROLE_WORDS, asked.role) ? QUESTION_ROLE_WORDS[asked.role] : null], ["On", item]].filter(([, value]) => value !== null);
+  // Its words, an operator's only: a set's stand in its questions.
+  const text = view.role === "operator" && set === null && typeof q?.text === "string" && q.text !== "" ? html`<blockquote class="ny__q"><p>${q.text}</p></blockquote>` : null;
+  const setState = ["answered", "claimed", "lost"].includes(state) || inLine !== null ? "in the answer" : state === "open" ? "not answered yet" : "not answered";
+  const questions = set === null ? null : html`<div class="wt-wrap"><table class="wt"><thead><tr><th>Question</th><th>State</th></tr></thead><tbody>${set.map((one) => html`<tr><td><b>${one.name}</b><br>${one.question}</td><td>${setState}</td></tr>`)}</tbody></table></div>`;
   // Issue #1165: a choice question's choices, each key with its label (model text, escaped), and the one taken: an
   // operator's view only, as the question's copy is. A viewer reads the cue's words above and nothing of the choices.
-  const choices = view.role === "operator" && Array.isArray(q?.choices) && q.choices.length > 0 ? html`<p class="card__sub">The choices it offered (an operator's view only):</p><ul class="plain">${q.choices.map((c) => html`<li><span class="mono">${c.key}</span> ${c.label}${q.answer?.choice === c.key ? html`, <b>chosen</b>` : null}</li>`)}</ul>` : null;
+  const choices = view.role === "operator" && Array.isArray(q?.choices) && q.choices.length > 0 ? html`<p class="wf-hint">The choices it offered</p><ul class="ny__list">${q.choices.map((c) => html`<li><span class="code">${c.key}</span> ${c.label}${q.answer?.choice === c.key ? html`, <b>chosen</b>` : null}</li>`)}</ul>` : null;
   // Issue #1470: what was asked and what a person reported of it, an operator's: the reference and the note are in no other place.
   const told = view.role === "operator" && todo && q?.todoWords ? todoReportedHtml(q.todoWords, view.now) : null;
   // Answered and not yet claimed: Withdraw stops the new run its answer queued, as a cancel of that run does (issue #1436).
-  // One whose new run's job is gone (issue #1357) is withdrawn too: nothing else ends it.
-  const stop = (state === "answered" || state === "lost") && canAct(view) && typeof q?.id === "string" && Number.isSafeInteger(q?.generation) ? html`<p class="card__sub">${state === "lost" ? (todo ? TODO_LOST_STOP : QUESTION_LOST_STOP) : todo ? TODO_REPORTED_STOP : QUESTION_ANSWERED_STOP}</p>${ui.questionWithdrawForm({ questionId: q.id, generation: q.generation, ...(todo ? { label: "Withdraw the To do" } : {}) })}` : null;
+  // One whose new run's job is gone (issue #1357) is withdrawn too: nothing else ends it. Where the planner takes it, alone.
+  const stop = inLine === null && state !== "open" && canAct(view) && q !== null && typeof q.id === "string" && Number.isSafeInteger(q.generation) && questionWithdrawRefusalOf(q, asked.generation ?? q.generation, q.lost === true) === null ? html`${note(state === "lost" ? (todo ? TODO_LOST_STOP : QUESTION_LOST_STOP) : todo ? TODO_REPORTED_STOP : QUESTION_ANSWERED_STOP)}${formHtml(ui.questionWithdrawForm({ questionId: q.id, generation: q.generation, ...(todo ? { label: "Withdraw the To do" } : {}) }))}` : null;
   const returned = state === "open" ? returnedHtml(q, view.now) : null;
-  return titled("Question", html`${stateLine}${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${returned === null ? null : html`<p class="card__sub">${returned}</p>`}${asks}${role}${where}${text}${choices}${told}${stop}`);
+  const body = html`${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${inLine}${returned === null ? null : note(returned)}${text}${props(facts)}${questions}${choices}${told}${stop}`;
+  return part("p-wra-question", todo ? "Its To do" : "Its question", body, { sub: cue, end: taskButton(view, workItemOfRun(typeof q?.target === "string" ? q : record)) });
 }
+
+/** The way to the task a question stands on, where it is answered; nothing where its item is none. */
+function taskButton(view, item) {
+  const href = item === null ? null : hrefTo(view, "task", { item });
+  return typeof href === "string" ? html`<a class="btn btn--sm btn--ghost" href="${href}">Open its task${ui.icon("chev-r", { size: "sm" })}</a>` : null;
+}
+
+/** The request of this run whose answer waits in line, as its task draws one, or null. */
+function answerInLine(view) {
+  const chat = view.data?.chat ?? null;
+  if (chat?.state !== "answered" || typeof chat.answeringJobId !== "string" || !RUN_ID_RE.test(chat.answeringJobId)) return null;
+  const p = requestOfRun({ ...view.data, chat: { ...chat, mode: "reply" } });
+  return p === null ? null : { ...p, answering: chat.answeringJobId };
+}
+
+/** Why the message form is not there, its title and its sentence, by the planner's own reason (`steerNotTaken`) and the inbox's room. */
+export const MESSAGE_WHY = Object.freeze({
+  "not-armed": Object.freeze(["Not steer-armed", "Its automation takes no messages: watch it instead."]),
+  "not-running": Object.freeze(["It takes no message", "Only a running job reads one."]),
+  "not-open": Object.freeze(["It takes no message now", "It has not started its loop yet, it has finished, or its venue cannot deliver one."]),
+  full: Object.freeze(["Its inbox is full", `It takes no more messages: ${STEER_FULL_TEXT}.`]),
+});
+export const READ_ONLY = Object.freeze(["Read-only", "This console is read-only, so it sends nothing."]);
 
 /**
- * The two message forms of a steer-armed run that takes messages (issue #646): a steer and a follow-up, both the `steer`
- * action with a `mode`. Drawn by the Inbox panel, or by the Chat panel when it shows a live run (issue #647), never by
- * both (`chatDrawsSteer`).
+ * The message form of a run that takes one (issue #646): a steer or a follow-up, one `steer` action whose `mode` a person picks.
+ * Drawn by the Inbox panel, or by the Chat panel when it shows a live run (issue #647), never by both (`chatDrawsSteer`).
  */
-function steerForms(jobId) {
-  const text = (label) => area("text", label, { rows: 3, required: true, max: 8192 });
-  return html`<h3>Send a message</h3>${actForm("steer", { hidden: [["jobId", jobId], ["mode", "steer"]], fields: text("Steer: read after the agent's current tool calls"), label: "Preview the steer" })}${actForm("steer", { hidden: [["jobId", jobId], ["mode", "followUp"]], fields: text("Follow-up: read once the agent would otherwise stop"), label: "Preview the follow-up" })}`;
+function messageForm(jobId) {
+  const kind = (value, label, on) => html`<label><input type="radio" name="steer-kind" value="${value}" data-key="mode"${on ? html` checked` : null}>${label}</label>`;
+  return formHtml(html`<form class="act" data-action="steer" autocomplete="off">${ui.hiddenFields([["jobId", jobId]])}<div class="seg" role="radiogroup" aria-label="Kind">${kind("steer", "Steer", true)}${kind("followUp", "Follow up", false)}</div>
+    <p class="wf-hint">Steer is read after pi's current tool calls. Follow up is read once pi would otherwise stop. Both spend from this run's reservation.</p>
+    ${ui.field({ label: "Your message", id: "steer-text", control: ui.textarea({ id: "steer-text", name: "text", rows: 3, required: true, maxlength: STEER_MESSAGE_MAX }) })}
+    <div class="tk__acts">${ui.btn({ type: "submit", kind: "primary", icon: "steer", label: "Preview the message" })}</div></form>`);
 }
 
-/**
- * Whether the run's inbox takes a message now and this view may send one: the Inbox panel's own rule (an operator on a
- * writable console, a steer-armed job that is active or continues as an active recovery, and an open inbox).
- */
-function inboxTakes(view) {
-  const box = view.data?.inbox ?? null;
-  if (box === null || typeof box !== "object" || box.found !== true || box.steer !== true || box.unreachable) return false;
-  const next = typeof box.continuesAs === "string" && RUN_ID_RE.test(box.continuesAs) ? box.continuesAs : null;
-  return (box.state === "active" || next !== null) && box.open === true;
-}
-
-/** Whether the Chat panel draws the message forms (so the Inbox panel does not): a live run an operator can steer now. */
+/** Whether the Chat panel draws the message form (so the Inbox panel does not): a live run an operator can steer now. */
 function chatDrawsSteer(view) {
   const jobId = view.query?.id;
-  return view.data?.chat?.mode === "live" && canAct(view) && typeof jobId === "string" && RUN_ID_RE.test(jobId) && inboxTakes(view);
+  return view.data?.chat?.mode === "live" && canAct(view) && typeof jobId === "string" && RUN_ID_RE.test(jobId) && messageNotTaken(view) === null;
 }
 
-/** Codes the fork reader returns, in words a person can act on. Anything else it says is already a sentence. */
-const FORK_REFUSAL_WORDS = Object.freeze({
-  "fork-source-store-unset": "this host keeps no saved sessions (PI_SESSIONS_DIR is not set)",
-  "fork-source-unavailable": "no saved session is available for this run",
-});
-export const forkRefusalWords = (refusal) => FORK_REFUSAL_WORDS[refusal] ?? refusal;
+// ---- after it ends (issues #642 and #648) ----------------------------------------------------------------------------
 
 /** The task pi-dispatch keeps itself that a run was for (issue #1358), or null: its words and what it changed are on that task's page, and so is its next run. */
 export const ownTaskOf = (r) => (r?.kind === "local" && localShort(r.target) !== null ? r.target : null);
 export const ownTaskLink = (view, item, kind = ["sm", "primary"]) => ui.btn({ href: hrefTo(view, "task", { item }) ?? `/tasks/${encodeURIComponent(item)}`, label: "Open its task", kind, icon: "chev-r" });
 
 /**
- * The re-run line: the form, or, where the planner would refuse on the record and the job's retained data alone, its
- * sentence instead. The refusal is `rerunRefusalOf`'s, the function `planRerun` asks first, so the page cannot offer
- * what the planner refuses on those, nor hide what it would plan: from the fleet's check (`data.rerunCheck`, which read
- * the retained data, cached 15 s), else from the record alone. The click still runs the whole planner (the triggers
- * file, git, a replica). Drawn only where actions can be taken (`canAct`).
+ * Why this run cannot be run again, the planner's own sentence, or null: the fleet's check (`data.rerunCheck`, `judgeRerun`),
+ * and where that was not read what the record alone says (`rerunRefusalOf`), the planner's first question.
  */
-export function rerunLine(r, view, { dated = false } = {}) {
-  // A council looks at a request once (issue #1240), so nothing is offered, the greyed button and its sentence included.
-  if (!canAct(view) || r.purpose === "council") return null;
-  if (ownTaskOf(r) !== null) return dated ? html`${ownTaskLink(view, ownTaskOf(r))}<p class="card__sub">It is run again there, with what you say to pi, from the folder or from what it changed.</p>` : ownTaskLink(view, ownTaskOf(r));
+function rerunRefusal(r, view) {
   const check = view.data?.rerunCheck ?? null;
-  const refusal = typeof check?.refusal === "string" ? check.refusal : check?.ok === true ? null : rerunRefusalOf(r, view.now);
-  if (refusal !== null) return html`${ui.btn({ label: "Preview a re-run", kind: ["sm", "paid"], disabled: true })}<p class="card__sub">Not offered for a re-run: ${refusal}.</p>`;
-  // Issue #1126: "Run after" on a forge or cron run's re-run, which reads the item or the trigger again at its date. Left
-  // empty, it re-runs now.
-  // Drawn in the Actions card only (`dated`), so the page holds one such field and one id.
-  // A forge run reads its item again at the date; a cron run (`repeat:` from the scheduler, `manual:` by hand, as
-  // planRerun tells them) reads its trigger.
-  const cron = cronRunOf(r.jobId) !== null;
-  const after = dated && (isForgeKind(r.kind) || cron) ? ui.field({ label: "Run after (optional)", id: "rerun-after", hint: `Holds the re-run until then (a bare date is 00:00 UTC), and reads ${cron ? "the trigger" : "the item"} again at that moment. Empty re-runs now.`, control: ui.input({ id: "rerun-after", name: "after", placeholder: "2026-12-01 or 2026-12-01T08:00Z", autocomplete: "off", spellcheck: false, describedBy: "rerun-after-hint" }) }) : null;
-  return ui.actForm({ action: "rerun", hidden: [["jobId", r.jobId]], label: "Preview a re-run", kind: ["sm", "paid"], icon: "rerun", fields: after });
+  return typeof check?.refusal === "string" ? check.refusal : check?.ok === true ? null : rerunRefusalOf(r, view.now);
 }
 
+/** The re-run as a line beside a run's outcome: the button, or the planner's sentence in its place. */
+export function rerunLine(r, view) {
+  // A council looks at a request once (issue #1240), so nothing is offered, the greyed button and its sentence included.
+  if (!canAct(view) || r.purpose === "council") return null;
+  if (ownTaskOf(r) !== null) return ownTaskLink(view, ownTaskOf(r));
+  const refusal = rerunRefusal(r, view);
+  if (refusal !== null) return html`${ui.btn({ label: "Run again", kind: ["sm"], disabled: true })}<p class="card__sub">Not offered for a re-run: ${refusalText(refusal)}</p>`;
+  return ui.actForm({ action: "rerun", hidden: [["jobId", r.jobId]], label: "Run again", kind: ["sm", "paid"], icon: "rerun" });
+}
+
+/** What one start holds, as its preview says it (`reserveText`). What the windows have left is no preview's to say: the worker judges it at pickup. */
+function reservesText(check) {
+  const micros = check?.limitMicros;
+  return Number.isSafeInteger(micros) ? html`up to ${moneyHtml(micros)} in each dollar window that applies, until it settles` : micros === null ? "no dollars: no cap for one run is set" : "the preview says what it holds";
+}
+const refOf = (r) => (typeof r.model === "string" && r.model !== "" ? `${typeof r.provider === "string" ? `${r.provider}/` : ""}${r.model}` : null);
+
+/** Run again (the card's `p-wra-rerun`): what it starts, when, with which model and what it may hold, then the one button. */
+function rerunCard(r, view) {
+  const own = ownTaskOf(r);
+  if (own !== null) return part("p-wra-rerun", "Run again", html`${note("It is run again on its task, with what you say to pi, from the folder or from what it changed.")}<div class="tk__acts">${ownTaskLink(view, own)}</div>`);
+  const check = view.data?.rerunCheck?.ok === true ? view.data.rerunCheck : null;
+  // Issue #1126: "Run after" on a forge or cron run's re-run, which reads the item or the trigger again at its date. Left
+  // empty, it re-runs now. A forge run reads its item again at the date; a cron run (`repeat:` from the scheduler, `manual:`
+  // by hand, as the planner tells them) its trigger.
+  const cron = cronRunOf(r.jobId) !== null;
+  const forge = isForgeKind(r.kind);
+  const starts = cron ? "its trigger once, as the triggers file reads now" : forge ? html`a new run on ${targetLink(r, view.env)}, with its automation as it reads now` : "the same skill and task again, in its folder";
+  const ran = refOf(r);
+  const model = check === null ? null : html`<span>${check.pool !== null && check.pool !== undefined ? `drawn again from its pool of ${check.pool} when it starts` : typeof check.model === "string" ? html`<span class="code">${check.model}</span>` : "the deployment's default"}${ran === null ? null : html`; this run used <span class="code">${ran}</span>`}</span>`;
+  const after = !forge && !cron ? null : [html`<label for="rerun-after">Run after</label>`, html`${ui.input({ id: "rerun-after", name: "after", placeholder: "now", autocomplete: "off", spellcheck: false, describedBy: "rerun-after-hint" })}<span class="wf-hint" id="rerun-after-hint">A day, or 2026-12-01T08:00Z (a bare date is 00:00 UTC). It reads ${cron ? "the trigger" : "the item"} again at that moment; empty runs it now.</span>`];
+  const rows = [["Starts", html`<span>${starts}</span>`], after, model === null ? null : ["Model", model], ["Reserves", html`<span>${reservesText(check)}</span>`], ["Undo", "cancels the new run before it starts"]].filter((row) => row !== null);
+  return part("p-wra-rerun", "Run again", html`${formHtml(ui.actForm({ action: "rerun", hidden: [["jobId", r.jobId]], label: "Run again", kind: "primary", icon: "rerun", fields: props(rows) }))}${isSchedulerJobId(r.jobId) ? note(html`A cron run is fired again with Fire now on its trigger's page, as the trigger reads now.`) : null}`);
+}
+
+/** Why a fork is not offered, by the code its reader or its planner answers: a title and a sentence. */
+export const FORK_WHY = Object.freeze({
+  "fork-never-started": Object.freeze(["Nothing to fork", "This run ended before its container started, so it left no point to go on from."]),
+  "fork-source-store-unset": Object.freeze(["No session to fork", "This host keeps no saved sessions (PI_SESSIONS_DIR is not set)."]),
+  "fork-source-missing": Object.freeze(["No session to fork", "No saved session of this run is on this host."]),
+  "fork-source-base-missing": Object.freeze(["No session to fork", "Its session is saved, and the files it started from no longer are."]),
+  "fork-source-unavailable": Object.freeze(["Fork not known now", "Its saved session could not be read. The next refresh tries again."]),
+  "fork-source-unreadable": Object.freeze(["Fork not known now", "Its saved session could not be read on this host."]),
+  "fork-source-corrupt": Object.freeze(["No session to fork", "Its saved session is damaged, or was saved by another release."]),
+  "fork-source-expired": Object.freeze(["Session expired", `A run can be forked for ${FORK_SOURCE_LIMITS.ttlMs / 86_400_000} days after it saved its session.`]),
+  "openshell-fork-unsupported": Object.freeze(["Fork not on this venue", "A run on openshell cannot be forked."]),
+  "fork-no-point": Object.freeze(["No point to fork from", "Its session is saved, and the files at no point of it are."]),
+  "fork-unsafe-extensions": Object.freeze(["No session to fork", "The repository holds pi extensions of its own, so its files are not kept for a fork."]),
+  "fork-target-unsupported": Object.freeze(["Fork not offered", "Only a run on an issue can be forked, since a fork opens a pull request of its own for it."]),
+  "fork-replicas-unsupported": Object.freeze(["Fork not offered", "Its automation races several attempts at once, and a fork goes on from one alone."]),
+  "fork-await-input-unsupported": Object.freeze(["Fork not offered", "Its automation may wait for an answer while it runs, which a fork cannot."]),
+  "fork-trigger-changed": Object.freeze(["Fork not offered", "Its automation changed since this run started."]),
+  "fork-trigger-unavailable": Object.freeze(["Fork not offered", "Its automation is not in the triggers file as it reads now."]),
+});
+
+/** Why a run's session was not saved for a fork, by its record's closed reason (`forkArchiveFact`): the end of one sentence. */
+export const FORK_NOT_SAVED = Object.freeze({
+  capacity: "the store for saved sessions was full",
+  "store-full": "the store for saved sessions was full",
+  "store-unreadable": "the store for saved sessions could not be read",
+  busy: "another run was saving its session then",
+  "unsafe-extensions": "the repository holds pi extensions of its own",
+  "base-too-large": "the files it started from are larger than the store keeps",
+  timeout: "saving it took too long",
+  invalid: "what it left could not be checked",
+  immutable: "another session was saved for this run before",
+  "not-completed": "the run did not complete",
+  "transcript-unavailable": "its transcript could not be read",
+  "checkpoint-unavailable": "its files could not be saved",
+  unavailable: "the worker recorded no reason",
+});
+
+/**
+ * Whether run `r` can be forked, as its planner judges it: `{ ok: true, points, check }`, or `{ ok: false, title, text }`. The saved
+ * session (`data.forkPoints`, `readForkPoints`) and what a re-run and a fork of it are refused for (`data.rerunCheck`,
+ * `judgeRerun` and `judgeFork`). Every link to the form asks here.
+ */
+export function forkOffer(r, view) {
+  const no = (code) => { const [title, text] = Object.hasOwn(FORK_WHY, code) ? FORK_WHY[code] : ["Fork not offered", `Its saved session cannot be forked (${code}).`]; return { ok: false, title, text }; };
+  if (neverInContainer(r)) return no("fork-never-started");
+  const points = view.data?.forkPoints ?? null;
+  if (points?.ok !== true) return r.forkSource?.saved === false ? { ok: false, title: "No session to fork", text: `Its session was not saved for a fork: ${FORK_NOT_SAVED[forkArchiveFact(r.forkSource).reason]}.` } : no(typeof points?.refusal === "string" ? points.refusal : "fork-source-missing");
+  const entries = points.entries.filter((e) => e.positions?.length);
+  if (entries.length === 0) return no("fork-no-point");
+  const refusal = rerunRefusal(r, view);
+  if (refusal !== null) return { ok: false, title: "Fork not offered", text: `A fork starts as a re-run does. ${refusalText(refusal)}` };
+  const check = view.data?.rerunCheck?.ok === true ? view.data.rerunCheck : null;
+  return typeof check?.fork?.refusal === "string" ? no(check.fork.refusal) : { ok: true, points: entries.flatMap((e) => e.positions.map((position) => ({ id: e.id, position, role: e.role ?? e.type }))), check };
+}
+
+/** Fork (the card's `p-wra-fork`): only exact retained points are selectable, and their ids carry no transcript text into the page. */
+function forkCard(r, offer) {
+  const { points, check } = offer;
+  const label = (id, words) => html`<label for="${id}">${words}</label>`;
+  const model = check?.fork?.model ?? null, models = Array.isArray(check?.fork?.models) ? check.fork.models : null;
+  const [provider, name] = model === null ? [null, null] : [model.slice(0, model.indexOf("/")), model.slice(model.indexOf("/") + 1)];
+  const rows = [
+    [label("fork-point", "From"), ui.select({ id: "fork-point", name: "point", options: points.map((p) => ({ value: `${p.id}:${p.position}`, label: `${p.position} ${p.id} (${p.role})` })) })],
+    [label("fork-provider", "Provider"), ui.input({ id: "fork-provider", name: "provider", placeholder: provider, autocomplete: "off", spellcheck: false })],
+    [label("fork-model", "Model"), html`${ui.input({ id: "fork-model", name: "model", placeholder: name, autocomplete: "off", spellcheck: false })}${models === null ? null : html`<span class="wf-hint">One of ${models.join(", ")}.</span>`}`],
+    [label("fork-thinking", "Thinking"), ui.select({ id: "fork-thinking", name: "thinking", options: [{ value: "", label: "as its session has it" }, ...FORK_THINKING_LEVELS] })],
+    [label("fork-message", "Message"), ui.textarea({ id: "fork-message", name: "message", rows: 2, maxlength: 16_384, placeholder: "What pi does differently from there" })],
+    ["Kept apart", html`<span>a new branch and pull request; the original run stays as it is</span>`],
+    ["Reserves", html`<span>${reservesText(check)}</span>`],
+  ];
+  const [first] = points;
+  return part("p-wra-fork", "Fork", html`${formHtml(html`<form class="act" id="run-fork" data-action="run-fork" autocomplete="off">${ui.hiddenFields([["jobId", r.jobId]])}${props(rows)}<div class="tk__acts">${ui.btn({ type: "submit", label: "Preview the fork", kind: "primary", icon: "rerun" })}</div></form>`)}${ui.fallback([["pi-dispatch", "chat", r.jobId, "--fork-as-job", "--entry", first.id, ...(first.position === "at" ? ["--position", "at"] : [])]], { host: "It asks this console for the same preview." })}`);
+}
+
+/**
+ * Run again and Fork, where their planners take this run, then why each is not offered (the card's `p-wra-states`): the reasons
+ * that are true of this run, in the words of the check that refuses it.
+ */
 export function runActionsPanel(view) {
   const r = recordOf(view);
   if (!r || view.role !== "operator" || !RUN_ID_RE.test(r.jobId ?? "")) return html``;
-  const continuing = r.reason === "recovery-enqueued" && [view.data?.chat?.activeJobId, view.data?.chat?.queuedJobId].some((id) => typeof id === "string" && id !== r.jobId);
-  if (continuing || r.purpose === "council") return html``;
-  return titled("Actions", html`${rerunLine(r, view, { dated: true })}${forkLine(r, view)}${isSchedulerJobId(r.jobId) ? html`<p>A cron run is fired again with Fire now on its trigger's page, as the trigger reads now.</p>` : null}`);
-}
-
-/** Only exact retained points are selectable; ids carry no transcript text into the page. */
-function forkLine(r, view) {
-  if (!canAct(view)) return null;
-  const points = view.data?.forkPoints;
-  if (!points?.ok) return html`<p>Fork unavailable: ${(r.forkSource?.saved === false ? forkRefusalWords(forkArchiveFact(r.forkSource).reason) : forkRefusalWords(points?.refusal)) ?? forkRefusalWords("fork-source-unavailable")}.</p>`;
-  const entries = points.entries.filter((e) => e.positions?.length);
-  if (!entries.length) return html`<p>Fork unavailable: no exact workspace point is retained.</p>`;
-  return html`<form class="act" id="run-fork" data-action="run-fork" autocomplete="off"><input type="hidden" name="jobId" value="${r.jobId}">
-    <p><b>Fork this run.</b> Continue from a retained point on a separate branch and pull request.</p>
-    ${ui.field({ label: "Fork point", id: "fork-point", control: ui.select({ id: "fork-point", name: "point", options: entries.flatMap((e) => e.positions.map((position) => ({ value: `${e.id}:${position}`, label: `${position} ${e.id} (${e.role ?? e.type})` }))) }) })}
-    ${ui.field({ label: "Provider (optional)", id: "fork-provider", control: ui.input({ id: "fork-provider", name: "provider" }) })}
-    ${ui.field({ label: "Model (optional)", id: "fork-model", control: ui.input({ id: "fork-model", name: "model" }) })}
-    ${ui.field({ label: "Thinking level (optional)", id: "fork-thinking", control: ui.select({ id: "fork-thinking", name: "thinking", options: ["", ...FORK_THINKING_LEVELS] }) })}
-    ${ui.field({ label: "Message (optional)", id: "fork-message", control: ui.input({ id: "fork-message", name: "message" }) })}
-    ${ui.btn({ type: "submit", label: "Preview a fork", kind: ["sm", "paid"], icon: "rerun" })}</form>`;
+  if (noNextRun(view.data)) return html``;
+  const unsure = runActionsUnread(view.data) ? unread("Whether this run can go again or be forked could not be read; the preview checks again.") : null;
+  const states = (tiles) => (tiles.length === 0 && unsure === null ? null : part("p-wra-states", "When these are not offered", html`${unsure}${tiles.length === 0 ? null : html`<div class="stts">${tiles.map(([title, text]) => tile(title, text))}</div>`}`));
+  if (view.readOnly) return html`<div class="wf-stack">${states([READ_ONLY])}</div>`;
+  const rerun = ownTaskOf(r) !== null ? null : rerunRefusal(r, view);
+  const fork = forkOffer(r, view);
+  const ended = view.data?.chat?.state === "finished" ? [["No message", `It has ended, so nothing reads one.${fork.ok ? " A fork takes one with it." : ""}`]] : [];
+  return html`<div class="wf-stack">${rerun === null ? rerunCard(r, view) : null}${fork.ok ? forkCard(r, fork) : null}${states([...ended, ...(rerun === null ? [] : [["Not offered for a re-run", refusalText(rerun)]]), ...(fork.ok ? [] : [[fork.title, fork.text]])])}</div>`;
 }

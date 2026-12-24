@@ -8307,7 +8307,8 @@ export function createFleetReader(
         // A live tick reuses what git said of a folder: a folder that is dirty stays so for minutes, and git is a process.
         const folderDeps = Object.fromEntries(Object.entries(rerunFolderDeps).map(([name, ask]) => [name, (folder) => folderSaid(name, folder, () => ask(folder), lookup.live === true)]));
         const judged = await judgeRerun({ record: { ...(record ?? {}), jobId }, data: job?.data ?? null, triggersPath, env, fs, now: nowFn, ...folderDeps });
-        if (judged.refusal) return { refusal: judged.refusal };
+        // A folder or a file it could not read is a refusal all the same, and the page says that its answer is not whole.
+        if (judged.refusal) return { refusal: judged.refusal, ...(/\b(?:could not|cannot) be read\b/.test(judged.refusal) ? { unread: true } : {}) };
         const settings = typeof paths.settingsFile === "string" && paths.settingsFile !== "" ? readSettingsView({ settingsFile: paths.settingsFile, fs }) : null;
         const fork = await judgeFork(judged, { triggersPath, fs, overlay: settings?.overlay ?? {}, env });
         const { model, modelSelection } = judged.runFields ?? {};
