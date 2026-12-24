@@ -25664,6 +25664,15 @@ read the row as invalid).
   the list says which logins stand in for each other, and work chosen for one outside it was chosen for that one. A limit first
   read at the job's start (`SubscriptionWait`) brings the job back a second later instead of at the limit's end.
   A resident takes no next login: its segment is one sitting, and what it is on is on its own entry.
+- **Changing the logins** (`login-file.mjs` the file, `host-logins.mjs` the plan and the apply, `login-uses.mjs` what names one,
+  `login-wiring.mjs` the same for the worker and the command line). The document is edited as it is written and judged by the
+  worker's parser, so a row's other fields and their order stay, and `quotaWindows` left out is not written in. REJECTED: writing the
+  parsed policy back, which fills the defaults in. The file goes back to version 1 with the last field that needs 2, so an older
+  release reads it again. A Google client is taken from a login the machine has: REJECTED, sending one from the console, a secret on
+  the queue for a case a person can write by hand once. A removal asks for a signed out login, since the row is what finds the
+  credential: without it the grant would stay on disk and at the provider. A run that sleeps on an answer is on no queue and is not
+  found: it ends by name when it goes on and never moves to another payer. The command line cannot see which run a waiting job goes on
+  with, so it says the jobs were not read there and leaves the removal to the console.
 - **Members**: moving a repository in or out of a project that chose logins changes who pays, so it is a person's change
   (`loginMoves`), as it is for egress lists.
 - **The event preview** reads the same choice: `readModelWorlds` is given the automation's and the project's logins, so "Before a run
@@ -29163,6 +29172,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1617, a job's age in the host budget) | **`DES-HOST-BUDGET` AMENDED**: a waiter is ranked by when its job was due, off the job, and no more by its first refusal in this process. `REQ-HOST-BUDGET` UNCHANGED, checked: which job is the oldest was never defined there. |
 | 2026-12-24 (#1383, #1603, what a limit has left, and comments on code) | **`DES-OPERATOR-CONSOLE` AMENDED**: the bullet on what a person can do to a run says what a limit has left, with the worker's own rules, which reverses the rejection it held; the sender and the read time are no departure from the card any more. **`DES-RESIDENT-FORGE-READ-ON-THE-HOST` AMENDED**: a pull request's comments on code and its reviews' words on GitHub and Forgejo. |
 | 2026-12-24 (#1605, every step follows the job's own login) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW first bullet "Every step follows the job's own login": the one function that answers which login a job uses, where it is decided, what ends it, and what was rejected. **`DES-MODEL-FAILOVER`, `DES-MODEL-ROLES` UNCHANGED, checked**: a candidate is the job spread, so it carries the logins. |
+| 2026-12-24 (#1605, a person changes the logins) | **`DES-WORK-LOGINS` AMENDED**, NEW bullet "Changing the logins". `DES-BROWSER-MANAGED-DEPLOYMENT` UNCHANGED, checked: the operations follow its plan, digest and apply. |
 | 2026-12-24 (#1605, going on with the next login) | **`DES-WORK-LOGINS` AMENDED**, NEW bullet "The next login": where it is decided, what it knows of another machine, why it is written down at the decision, and the rejected walk. |
 | 2026-12-24 (#1605, a cooldown of one payer) | **`DES-MODEL-FAILOVER` AMENDED**: a cooldown is of the payer the provider refused, why a login's is a field of one hash a model, and what the Models page calls cooling down. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the bullet that a cooldown was not yet by login is replaced, and a retest by hand takes any login the host keeps. |
 | 2026-12-24 (#1605, which work runs on which login) | **NEW `DES-WORK-LOGINS`**. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the source of a job's logins is wired, and the exception for a random pool is gone. **`DES-MODEL-FAILOVER` UNCHANGED, checked**: a pool's saved draw stays the model's store. |

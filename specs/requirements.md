@@ -6125,6 +6125,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
     No upgrade begins while a machine is renamed or retired, and neither of those while an upgrade is open.
   - `host-proxy-rules` shall be refused where a shipped line was taken out, changed or moved, or where the shipped rules are not known, with each line named and
     the step by hand; its preview shows every new and every gone `acl` and `http_access` line in full.
+- **AMENDED 2026-12-24 (#1605): the logins.** Six actions, a person's alone (no agent token, tool, fleet chat card or kept page):
+  `host-auth-add` (`host`, `connection`, `provider`, `name`, `plan`, `client`, `terms`), `host-auth-edit` (`host`, `connection`,
+  `name`, `plan`), `host-auth-default` and `host-auth-remove` (`host`, `connection`), `host-auth-next` (`host`, `provider`, `logins`,
+  `terms`), each asked of that machine's worker, and `login-choose` (`level` `project` or `automation`, `project`, `index`,
+  `pageDigest`, `provider`, `login`, empty for no choice), one write of projects.json or triggers.json. The default, a list, a removal
+  and a choice are danger confirms and say who pays. The audit has the machine and the login's id, never a name or a plan. They have no
+  page yet.
 - **AMENDED 2026-12-23 (#1416): the egress lists.** Three actions, a person's alone (no agent token, tool, fleet chat card or kept
   page): `egress-allow` and `egress-block` (fields `level`, `project`, `index`, `pageDigest`, `names`, `host`) and
   `egress-remove` (the same and `list`). `level` is `everyone`, `project` or `automation`; an automation has no block list. A
@@ -14931,6 +14938,13 @@ says so in its own words.
   and never for a later attempt, a recovery or a run that goes on after an answer. Where none has room the job waits for the one that comes free
   first, and names it. The next login may be another machine's: the job then goes there, and no machine sends it back. The record says
   `next` beside the id. No tool, chat or agent sets the list.
+- **A person changes the logins.** Add one, what people call it and its plan, which one is a provider's default, the list of next
+  logins, and take one away: asked from the console or by `pi-dispatch auth` on that machine, and written by the machine that keeps
+  it into its own file, after a preview that says who pays. Adding a login makes it nobody's default. A Claude login takes the
+  reviewed package its machine has, and is refused where there is none or more than one. One that is a default, on a list, chosen by a
+  project, an automation or a resident, or that a job in line or at work is on, is not taken away, and what uses it is named; what
+  could not be read is not "not used" and refuses too. Nor is one that is still signed in. Which login a project and an automation
+  run on is changed the same way (`login-choose`). No agent token, tool, chat card or kept page does any of these.
 - **A job runs where its login is.** A login lives on its host and is never copied. Machines say which logins they keep, by id, and a
   job is placed on one that does. A machine that takes one it cannot serve hands it back without an attempt and names the machine it
   waits for. Where every machine was read and none keeps the login for ten minutes, the job is refused as `auth-connection-missing`.
@@ -14938,7 +14952,8 @@ says so in its own words.
 - **Acceptance**: `worker/test/login-choice-pickup.test.mjs` (each row above over the worker's own processor and files, an edit
   between enqueue, pickup and two attempts, ten hand-backs at no attempt), `worker/test/login-choice.test.mjs` (the field in its three
   places), `worker/test/login-next.test.mjs` (the next login: every case that moves and every one that does not, two machines with one list),
-  `receiver/test/login-routing.test.mjs` (placing), `admin/test/login-choice.test.mjs` (every door but a person's).
+  `worker/test/host-logins.test.mjs` (every change of a machine's logins, every refusal, a file that changed under it, the command line),
+  `admin/test/console-actions.test.mjs` (the console's side, and an agent refused), `receiver/test/login-routing.test.mjs` (placing), `admin/test/login-choice.test.mjs` (every door but a person's).
 
 ## REQ-DISPATCHERS
 
@@ -16970,6 +16985,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1619, a fork of a run that drew its model) | **`REQ-MANAGED-RUN-FORK` AMENDED**: such a fork runs on the drawn model or a pick of the pool, and carries no pool. |
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two bullets: one audit log of every machine with who kept each row, and on a run's page the sender and read time of a message, what it has spent so far and how long a step took last time; CORRECTED where it said that neither is recorded. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: every paid preview says what the tightest dollar limit has left now. **`REQ-STEER-RUNNING-JOB` AMENDED**: the sender and the read time are kept. **`REQ-RESIDENT-FORGE-READ` AMENDED**: a pull request's comments on code on every forge measured. |
 | 2026-12-24 (#1605, every step follows the job's own login) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A job stays on its own login". |
+| 2026-12-24 (#1605, a person changes the logins) | **`REQ-WORK-LOGINS` AMENDED**, NEW bullet "A person changes the logins". **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "the logins": six person-only actions. UNCHANGED, checked: `REQ-SUBSCRIPTION-AUTHENTICATION` (the credentials stay on their host), `REQ-ADMIN-VIA-PI-EXTENSION` (no tool gains one). |
 | 2026-12-24 (#1605, going on with the next login) | **`REQ-WORK-LOGINS` AMENDED**, NEW bullet "The next login". **`REQ-MODEL-POLICY` AMENDED** in one clause: never switching accounts has that one exception. UNCHANGED, checked: `REQ-SUBSCRIPTION-AUTHENTICATION` (no account rotation inside a request or an attempt), `REQ-RUN-RECOVERY`, `REQ-RESIDENT-SERVICES`. |
 | 2026-12-24 (#1605, a cooldown of one payer) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: Clear cooldown names each payer whose cooldown it ends, a login by its id or an API key, and ends all of a model's or none. |
 | 2026-12-24 (#1605, which work runs on which login) | **NEW `REQ-WORK-LOGINS`**. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**: a later attempt keeps its login, and the exception for a random pool is gone. **`REQ-MACHINE-LABELS` UNCHANGED, checked**: a login is a need of its own class. |

@@ -19095,6 +19095,25 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `login-gone`, `login-not-asking` and `worker-stopping`, the effects `start-login`, `send-login-answer`, `stop-login`, `sign-out`,
     `read-usage` and `grant-trial`, and the limits `loginBoundMs`, `loginKeepMs`, `loginAsksMax`, `loginAnswerMax`,
     `loginFramesMax`, `authCallMs` and `usageWindowsMax`.
+- **AMENDED 2026-12-24 (#1605), a person's changes to the logins of a host** (`HOST_LOGIN_OPERATIONS`, `login-contract.mjs`; done by
+  `host-logins.mjs`, and by `pi-dispatch auth add|edit|default|next|remove` on that host with the same plan and apply):
+  - **The inputs**: `auth-add` `{ connection, provider, name?, plan?, client?, terms? }`, the last two a Google login's alone (`client`
+    is `"pi"` or the id of a login of this host whose client it takes); `auth-edit` `{ connection, name?, plan? }`, at least one, null
+    taking it away; `auth-default` and `auth-remove` `{ connection }`; `auth-next` `{ provider, logins, terms? }`, the whole list in
+    order, an empty one taking it away. `terms` is exactly `true`. No path, digest, client or credential is an input.
+  - **The plans**: `auth-add` `{ connection, provider, adapter, from, after, defaultNow, alsoOn }`, `from` `built-in`, `login` or
+    `staged` (whose package or client it takes), `alsoOn` the other machines that keep that id or null where they were not read;
+    `auth-edit` `{ connection, provider, before, after }`; `auth-default` `{ connection, provider, defaultNow, state }`; `auth-next`
+    `{ provider, before, after, away }`, `away` the ids another machine keeps; `auth-remove` `{ connection, provider, uses, usesMore,
+    unread }`, at most 12 uses `{ kind, name }`. Each says `rewrites` where version 1 becomes 2. The digest binds every byte of the
+    file and which file it is, the input and the document it becomes.
+  - **The write**: under the deployment's setup lock, planned again, a new file beside the old one with its mode, on disk before one
+    rename, the old one read again right before it. Only this account's own closed file, never through a link.
+  - **Refused**: `login-exists`, `login-name-taken`, `login-file-full`, `login-file-invalid`, `login-file-unsafe`,
+    `login-package-missing`, `login-package-unclear`, `login-client-missing`, `login-terms-missing`, `login-in-use`,
+    `login-use-unread`, `login-signed-in`, and `auth-unconfigured`, `auth-connection-unknown`, `auth-other-host`, `invalid-value`,
+    `setup-busy` and `plan-stale` as they are. The one effect is `write-logins`. A worker from before them answers `unsupported`.
+  - **What a person typed** (`name`, `plan`) is in the request, its answer and the file, for operators; in no log line and no audit row.
 - **AMENDED 2026-12-10 (#1293, PR 6a), `leftover-remove` and `import-pi` as built, and `resume` not a host request**:
   - **`leftover-remove` `{ name }` or `{ all: true }`** (exactly one key; `name` a job container's name, `pi-job-` then
     the runtimes' own charset, at most 128, `leftoverName`): its plan is `{ scope, leftovers, more, held, unread }`,
@@ -24728,6 +24747,7 @@ is said before a run draws it.
 | 2026-12-24 (#1619, a fork of a run that drew its model) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**: a job with `fork` carries no `modelSelection`. |
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **NEW `INT-RESIDENT-AUDIT-COPY`, `INT-RUN-MESSAGES-KEY`, `INT-RUN-SPENT-KEY`, `INT-STEP-TIMES-KEY`**, each read by nobody older. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the signed `spent` line, for a page alone. **`INT-STEER-INBOX-CONTRACT` AMENDED**: `a:<id>` and `r:<id>` in the state hash, and `on` beside a comment on code in a resident's item file. **`INT-RUN-STEPS-KEY` AMENDED**: `lastTook`, and the record's `skillSteps.took`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: one list, `whose`, `machine`, `message`, and `GET /api/audit/export`. **UNCHANGED, checked**: job data and its version, the audit chain's rows, the exit codes, and what a run settles from. |
 | 2026-12-24 (#1605, every step follows the job's own login) | **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**, NEW paragraph "several logins of a provider": version 2 with a login's optional `name` and `plan`, both outside its signature, a named login judged for itself, one login a provider for a whole attempt, and on the status key `logins` a host, `sameAccount` and who reads the two texts. A file without the new fields stays version 1, with the same signature and status. **`INT-SUBSCRIPTION-CREDENTIAL-STORE` AMENDED**: a snapshot is rechecked by its login's row and no longer by the default. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `auth-connection-missing`, additive, no version moves. **`INT-SUBSCRIPTION-QUOTA-KEY` UNCHANGED, checked**: its record was one a connection already. Job data UNCHANGED, checked: no login is in it, and one that is there is not read. |
+| 2026-12-24 (#1605, a person changes the logins) | **`INT-HOST-REQUESTS` AMENDED**: the operations `auth-add`, `auth-edit`, `auth-default`, `auth-next` and `auth-remove`, their inputs, plans, refusals and effect. `INT-AUTH-CONNECTIONS-FILE-CONTRACT` UNCHANGED, checked: they write what it already takes, at the lowest version that holds it. |
 | 2026-12-24 (#1605, going on with the next login) | **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: version 2's `next` and its refusal `auth-policy-next-terms`, which `INT-RUN-HISTORY-FILE-CONTRACT`'s reasons gain. **`INT-JOB-LOGINS-KEY` AMENDED**: when a pin that says `next` is written. |
 | 2026-12-24 (#1605, a cooldown of one payer) | **`INT-MODEL-COOLDOWN-KEY` AMENDED**: NEW `dispatch:model-cooldown:logins:<hash>`, a login's cooldown as a field by its id, what an earlier release reads and writes, and that Clear compares every payer's value. **The host requests' reasons AMENDED**: `auth-connection-inactive` is an earlier release's answer alone. |
 | 2026-12-24 (#1605, which work runs on which login) | **NEW `INT-JOB-LOGINS-KEY`**. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `logins`, version 5, unreleased. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.logins`, version 24, unreleased. **`INT-RESIDENTS-BLOCK` AMENDED**: `logins`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the class `a:` in `caps`. **`INT-DEFER-REASON-KEY` AMENDED**: the reason `login-choice` and the field `owner`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `logins` and three reasons, additive. Job data keeps version 28 (`loginsAsked`). |
