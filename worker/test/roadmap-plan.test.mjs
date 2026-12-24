@@ -69,6 +69,52 @@ test("keep mode: a reorder, Next and Later moves within the limit and new items 
   assert.equal(two.changes.filter((c) => c.outcome === "clamped").length, 2);
 });
 
+// Issue #1363: a person's switches, off by default. What each may do is held by the same bounds as the moves pi makes by itself today.
+const SIX = ["reorder", "next-later", "add-later", "into-now", "out-of-now", "drop"];
+const judge = (current, lanes, settings, { pins = {}, refs = items } = {}) => {
+  const parsed = parseRoadmapPlan(plan({ basis: roadmapId(current), lanes }), { project: "web", items: refs, current, pins });
+  assert.equal(parsed.ok, true, JSON.stringify(parsed));
+  return applyRoadmapPlan({ plan: parsed.plan, current, items: refs, pins, settings: { mode: "keep", movesPerUpdate: 10, nowLimit: 2, ...settings } });
+};
+const outcomes = (got) => Object.fromEntries(got.changes.filter((c) => c.ref).map((c) => [c.ref, `${c.kind} ${c.outcome}`]));
+
+test("a person's switches: into and out of Now, and a drop, apply alone only with their own word, and a drop out of Now needs both", () => {
+  const current = { ...emptyRoadmap("web"), lanes: { now: [R(1), R(2)], next: [R(3)], later: [R(4), R(5), R(6)], notPlanned: [] } };
+  const lanes = { now: [R(3)], next: [R(1)], later: [R(5), R(6)], notPlanned: [{ ref: R(2), why: "done elsewhere" }, { ref: R(4), why: "no one asked" }] };
+  const said = (alone) => outcomes(judge(current, lanes, { alone }));
+  assert.deepEqual(said(SIX), { [R(1)]: "out-of-now applied", [R(2)]: "out-of-now applied", [R(3)]: "into-now applied", [R(4)]: "drop applied" });
+  assert.deepEqual(said(["into-now", "out-of-now"]), { [R(1)]: "out-of-now applied", [R(2)]: "out-of-now request", [R(3)]: "into-now applied", [R(4)]: "drop request" }, "out of Now and dropped is a drop too");
+  assert.deepEqual(said(["drop"]), { [R(1)]: "out-of-now request", [R(2)]: "out-of-now request", [R(3)]: "into-now request", [R(4)]: "drop applied" });
+  assert.deepEqual(said(undefined), { [R(1)]: "out-of-now request", [R(2)]: "out-of-now request", [R(3)]: "into-now request", [R(4)]: "drop request" }, "off by default");
+  const all = judge(current, lanes, { alone: SIX });
+  assert.deepEqual(all.roadmap.lanes, { now: [R(3)], next: [R(1)], later: [R(5), R(6)], notPlanned: [{ ref: R(4), why: "no one asked" }, { ref: R(2), why: "done elsewhere" }].sort((a, b) => a.ref.localeCompare(b.ref)) }, "each drop with its reason");
+  assert.deepEqual(all.requests, []);
+  assert.equal(parseRoadmapPlan(plan({ basis: roadmapId(current), lanes: { ...lanes, notPlanned: [{ ref: R(2) }] } }), { project: "web", items, current }).ok, false, "a drop with no reason refuses the update, whatever it may do alone");
+});
+
+test("a person's switches keep the bounds: a pin, the moves of one update, the Now limit, and no goals ever", () => {
+  const current = { ...emptyRoadmap("web"), lanes: { now: [R(1)], next: [R(2), R(3), R(4)], later: [R(5), R(6)], notPlanned: [] } };
+  // Now has room for one: the plan's first goes in, the next is a request that says why, and none passes the limit.
+  const full = judge(current, { now: [R(1), R(4), R(2)], next: [R(3)], later: [R(5), R(6)] }, { alone: SIX });
+  assert.deepEqual(full.roadmap.lanes.now, [R(1), R(4)]);
+  assert.deepEqual(full.requests.map((r) => [r.ref, r.kind, r.because]), [[R(2), "into-now", "now-full"]]);
+  // A swap fits a full Now: what leaves is judged before what enters.
+  const swap = judge({ ...current, lanes: { ...current.lanes, now: [R(1), R(5)], later: [R(6)] } }, { now: [R(5), R(2)], next: [R(1), R(3), R(4)], later: [R(6)] }, { alone: SIX });
+  assert.deepEqual(swap.roadmap.lanes.now, [R(5), R(2)]);
+  // What a pin holds in Now takes its place there.
+  const pinned = judge(current, { now: [R(2), R(3)], next: [R(1), R(4)], later: [R(5), R(6)] }, { alone: SIX }, { pins: { [R(1)]: "now" } });
+  assert.deepEqual([outcomes(pinned)[R(1)], outcomes(pinned)[R(2)], outcomes(pinned)[R(3)]], ["out-of-now pinned", "into-now applied", "into-now request"]);
+  // One count for every lane change: the second is clamped where it was, and asks nobody.
+  const few = judge(current, { now: [R(2)], next: [R(1), R(3), R(4), R(5)], later: [R(6)] }, { alone: SIX, movesPerUpdate: 2 });
+  assert.deepEqual(outcomes(few), { [R(1)]: "out-of-now applied", [R(2)]: "into-now applied", [R(5)]: "next-later clamped" });
+  assert.equal(few.clamped, true);
+  assert.deepEqual(judge(current, { now: [R(2)], next: [R(1), R(3), R(4)], later: [R(5), R(6)] }, { alone: SIX, movesPerUpdate: 0 }).roadmap.lanes.now, [R(1)], "none at all where an update may make none");
+  // Advise mode applies nothing, and goals are a person's in every mode.
+  assert.ok(judge(current, { now: [R(2)], next: [R(1)], later: [] }, { mode: "advise", alone: SIX }).changes.every((c) => c.outcome === "proposed"));
+  const goals = parseRoadmapPlan(plan({ basis: roadmapId(current), lanes: { now: [R(1)] }, goalsProposal: "new goals" }), { project: "web", items, current }).plan;
+  assert.deepEqual(applyRoadmapPlan({ plan: goals, current, items, settings: { mode: "keep", alone: SIX } }).requests, [{ kind: "goals", text: "new goals" }]);
+});
+
 test("advise mode applies nothing alone; a person's apply applies every change but a pinned item's; a closed item leaves every lane", () => {
   const current = { ...emptyRoadmap("web"), lanes: { now: [R(1)], next: [R(2)], later: [R(3)], notPlanned: [] } };
   const judged = parse(plan({ basis: roadmapId(current), lanes: { now: [R(3)], next: [R(1)], later: [R(2)] } })).plan;

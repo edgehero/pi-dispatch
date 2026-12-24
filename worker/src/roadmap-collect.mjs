@@ -12,7 +12,7 @@
  *
  * WHAT IT KEEPS: in advise mode the whole plan as the project's proposal, which a person applies; in keep and drive mode
  * what applies alone (`applyRoadmapPlan`), written over the roadmap it read (a lost compare is `plan-stale`), and what
- * needs a person (into or out of Now, a drop, the goals) as the proposal's requests. Every outcome is the project's
+ * needs a person (the goals, and each kind of change `alone` does not name) as the proposal's requests. Every outcome is the project's
  * `last`. Never throws: a fault inside is `plan-collect-error`, logged with no text.
  */
 import * as nodeFs from "node:fs";
@@ -63,6 +63,8 @@ export function roadmapFactsOf(read, at, { previous = null, roadmap = null } = {
 		draft: i.draft === true,
 		updatedAt: Number.isFinite(i.updatedAt) ? i.updatedAt : null,
 		blockedBy: links(i.blockedBy),
+		// Issue #1363: links not read whole are kept as such, so a goal's slack is not known rather than counted without one.
+		...(i.linksUnread === true && { linksUnread: true }),
 		blocks: links(i.blocks),
 		parent: typeof i.parent === "string" ? i.parent : null,
 		children: links(i.children),
@@ -175,7 +177,7 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 				// Issue #1310: what each item of a goal's plan needs, which only the plan knows where its issue's text says it.
 				const needs = await Promise.resolve(planNeeds(p)).catch(() => null);
 				const skip = new Map();
-				const candidate = () => (busy === null || needs === null ? { would: null, reason: "queue-unread" } : driveCandidate({ roadmap, facts: read, busy, nowLimit: settings.nowLimit, servedMembers: servedMembersOf(drives, entry.members), persons: personsNow(record, pins ?? {}), needs, skip }));
+				const candidate = () => (busy === null || needs === null ? { would: null, reason: "queue-unread" } : driveCandidate({ roadmap, facts: read, busy, nowLimit: settings.nowLimit, servedMembers: servedMembersOf(drives, entry.members), persons: personsNow(record, pins ?? {}, settings.alone ?? null), needs, skip }));
 				let said = candidate();
 				// Drive's real starts (roadmap-drive-start.mjs): a claim whose item left Now goes, then the item drive would
 				// start is started when every check holds again. Off, stopped or refused, the journal row says so. Issue #1310:
@@ -229,7 +231,7 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 			const ladder = roadmapRefusal({ plan: parsed.plan, current, lastAt: Date.parse(keptAt ?? ""), now: at });
 			if (ladder !== null) return await done("refused", ladder.reason);
 			const mode = settings.mode === "advise" ? "advise" : "keep";
-			const applied = applyRoadmapPlan({ plan: parsed.plan, current, items, pins, settings: { mode, alone: settings.alone, movesPerUpdate: settings.movesPerUpdate } });
+			const applied = applyRoadmapPlan({ plan: parsed.plan, current, items, pins, settings: { mode, alone: settings.alone, movesPerUpdate: settings.movesPerUpdate, nowLimit: settings.nowLimit } });
 			const counts = { applied: applied.changes.filter((c) => c.outcome === "applied").length, clamped: applied.clamped, requests: applied.requests.length };
 			if (mode === "advise") {
 				const kept = await store.setProposal(project, { basis: current ? roadmapId(current) : null, roadmap: parsed.plan.roadmap, goalsProposal: parsed.plan.goalsProposal, changes: applied.changes, at: new Date(at).toISOString(), jobId });

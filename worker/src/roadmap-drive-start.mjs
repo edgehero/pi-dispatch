@@ -200,7 +200,9 @@ export function makeDriveStarter({ redis, store, projects = () => [], driveTrigg
 				if (!open) return says("not-open", { ref: would });
 				const [current, pins] = await Promise.all([store.current(project), store.pins(project)]);
 				if (!current || current.corrupt || !Array.isArray(current.roadmap?.lanes?.now) || !current.roadmap.lanes.now.includes(would)) return says("not-in-now", { ref: would });
-				if (!personsNow(current, pins ?? {}).has(would)) return says("not-a-persons", { ref: would });
+				// What the flow may do alone is read again too: a switch turned on since the pickup counts at once.
+				const alone = (projects() ?? []).find((p) => p?.id === project)?.roadmap?.alone ?? null;
+				if (!personsNow(current, pins ?? {}, alone).has(would)) return says("not-a-persons", { ref: would });
 				// Issue #1310: what blocks it, read again now: its "blocked by" links as the read and the forge have them now, and
 				// what a goal's plan says it needs; each blocker read alone unless the read holds it open.
 				const blockers = await blockersNow({ would, fact, facts, needs: await planNeeds(project) });

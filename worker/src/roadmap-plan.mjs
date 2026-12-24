@@ -17,11 +17,13 @@
  * a plan within `ROADMAP_MIN_GAP_MS` of the last is too soon. Nothing a flow writes reaches a refusal's words: a refusal
  * names the field and the rule.
  *
- * WHAT APPLIES ALONE (`applyRoadmapPlan`, keep and drive modes): reordering a lane; moving an item between Next and Later
- * (and back from Not planned), at most `movesPerUpdate` of them an update, the rest clamped where they were; adding a new
- * item to Later. Moving an item into or out of Now, dropping one into Not planned, and changing the goals become
- * requests a person (or a council whose mandate holds `roadmap`) settles. An item a person pinned keeps its lane and its
- * place whatever the plan says. In advise mode nothing applies alone: the whole plan is a proposal a person applies.
+ * WHAT APPLIES ALONE (`applyRoadmapPlan`, keep and drive modes) is what the project's `alone` names. By default: reordering
+ * a lane; moving an item between Next and Later (and back from Not planned); adding a new item to Later. By a person's
+ * switch only (issue #1363): moving an item into or out of Now, and dropping one into Not planned. Every kind `alone` does
+ * not name becomes a request a person (or a council whose mandate holds `roadmap`) settles, and the goals always do. An item
+ * a person pinned keeps its lane and its place whatever the plan says. At most `movesPerUpdate` items leave their lane alone
+ * in one update, whichever lanes, the rest clamped where they were; and none goes into Now past the project's Now limit,
+ * which is a request too. In advise mode nothing applies alone: the whole plan is a proposal a person applies.
  */
 import { createHash } from "node:crypto";
 import { canonicalJson } from "./priorities.mjs";
@@ -36,7 +38,7 @@ export const ROADMAP_DEPENDS_MAX = 8;
 export const ROADMAP_FORECAST_DAYS_MAX = 90;
 /** The least time between two applied updates of one project's roadmap. */
 export const ROADMAP_MIN_GAP_MS = 10 * 60 * 1000;
-/** What a keep-mode update may change alone, by default (`settings.alone`). */
+/** What a keep-mode update may change alone, by default (`settings.alone`); what a person may add is projects.mjs's `ROADMAP_SETTING_ALONE`. */
 export const ROADMAP_ALONE = Object.freeze(["reorder", "next-later", "add-later"]);
 export const ROADMAP_MODES = Object.freeze(["off", "advise", "keep", "drive"]);
 
@@ -274,9 +276,10 @@ export function roadmapRefusal({ plan, current, lastAt = null, now }) {
  * stored roadmap (or null), `items` the open items (an item closed since leaves every lane; one the plan does not place
  * stays where it was, a new one going to the end of Later where adding to Later applies alone and on no lane where it
  * does not), `pins` `{ ref: lane }`, `settings` `{ mode, alone,
- * movesPerUpdate }`. Each change is `{ ref, from, to, kind, outcome }`: kind `reorder`, `next-later`, `add-later`,
+ * movesPerUpdate, nowLimit }`. Each change is `{ ref, from, to, kind, outcome }`: kind `reorder`, `next-later`, `add-later`,
  * `into-now`, `out-of-now` or `drop`; outcome `applied`, `clamped` (past the moves allowed), `pinned`, `request` or, in
- * advise mode, `proposed`. A goals proposal is one more request. `settings.mode` `person` is a person applying a
+ * advise mode, `proposed`. An item dropped out of Now is `out-of-now`, and applies alone only where `drop` does too. A move into
+ * Now that would pass the Now limit is a request with `because: "now-full"`. A goals proposal is one more request. `settings.mode` `person` is a person applying a
  * proposal: every change applies but a pinned item's, and none is clamped.
  */
 export function applyRoadmapPlan({ plan, current, items, pins = {}, settings = {} }) {
@@ -287,6 +290,7 @@ export function applyRoadmapPlan({ plan, current, items, pins = {}, settings = {
 	const proposed = positionsOf(plan.roadmap);
 	const alone = new Set(Array.isArray(settings.alone) ? settings.alone : ROADMAP_ALONE);
 	const movesMax = Number.isSafeInteger(settings.movesPerUpdate) ? settings.movesPerUpdate : 3;
+	const nowMax = Number.isSafeInteger(settings.nowLimit) ? settings.nowLimit : 2;
 	const advise = settings.mode === "advise";
 	// A person applying a proposal (`roadmap-apply`) decides every change; only an item they pinned stays.
 	const person = settings.mode === "person";
@@ -305,9 +309,20 @@ export function applyRoadmapPlan({ plan, current, items, pins = {}, settings = {
 		if (to === "notPlanned") return "drop";
 		return "next-later";
 	};
-	for (const ref of open) {
-		const was = before.get(ref)?.lane ?? null;
-		const want = proposed.get(ref)?.lane ?? null;
+	const wantOf = (ref) => proposed.get(ref)?.lane ?? null;
+	const wasOf = (ref) => before.get(ref)?.lane ?? null;
+	const appliesAlone = (kind, to) => alone.has(kind) && (to !== "notPlanned" || alone.has("drop"));
+	// How many Now holds as this update goes: its open items, and each one pinned to it. What leaves Now is judged first and
+	// what enters it next, in the plan's own order, so a swap fits a full Now and the plan's first goes in first.
+	let inNow = [...open].filter((ref) => (Object.hasOwn(pins, ref) ? pins[ref] : wasOf(ref)) === "now").length;
+	const turnOf = (ref) => {
+		if (!alone.has("into-now") || wantOf(ref) === null || wantOf(ref) === wasOf(ref)) return 2;
+		return wasOf(ref) === "now" ? 0 : wantOf(ref) === "now" ? 1 : 2;
+	};
+	const judged = [...open].map((ref, n) => ({ ref, n, turn: turnOf(ref) })).sort((a, b) => a.turn - b.turn || (a.turn === 1 ? proposed.get(a.ref).index - proposed.get(b.ref).index : a.n - b.n));
+	for (const { ref } of judged) {
+		const was = wasOf(ref);
+		const want = wantOf(ref);
 		if (want === null || want === was) {
 			// A pinned item stays in its pin's lane, also when it comes back after a read that missed it.
 			finalLane.set(ref, Object.hasOwn(pins, ref) ? pins[ref] : (was ?? newLane));
@@ -324,19 +339,24 @@ export function applyRoadmapPlan({ plan, current, items, pins = {}, settings = {
 		} else if (person) {
 			changes.push({ ...change, outcome: "applied" });
 			finalLane.set(ref, want);
-		} else if (["into-now", "out-of-now", "drop"].includes(kind) || !alone.has(kind)) {
+		} else if (!appliesAlone(kind, want) || (kind === "into-now" && inNow >= nowMax)) {
+			const because = appliesAlone(kind, want) ? { because: "now-full" } : null;
 			changes.push({ ...change, outcome: "request" });
 			// The flow's one line for it (a drop's own reason), so the person settling it reads why it was asked.
 			const why = want === "notPlanned" ? plan.roadmap.lanes.notPlanned.find((e) => e.ref === ref)?.why : plan.roadmap.why?.[ref];
 			// `from` is where the item is once this update is kept, so a person's Apply finds it there.
-			requests.push({ kind, ref, from: was ?? newLane, to: want, ...(typeof why === "string" && { why }) });
+			requests.push({ kind, ref, from: was ?? newLane, to: want, ...(typeof why === "string" && { why }), ...because });
 			finalLane.set(ref, was ?? newLane);
-		} else if (kind === "next-later" && moves >= movesMax) {
+		} else if (kind !== "add-later" && moves >= movesMax) {
 			changes.push({ ...change, outcome: "clamped" });
 			clamped = true;
 			finalLane.set(ref, was ?? newLane);
 		} else {
-			if (kind === "next-later") moves += 1;
+			// Every item that leaves its lane counts, into Now, out of it and dropped as between Next and Later; a new one joining
+			// Later moves nothing.
+			if (kind !== "add-later") moves += 1;
+			if (kind === "into-now") inNow += 1;
+			if (kind === "out-of-now") inNow -= 1;
 			changes.push({ ...change, outcome: "applied" });
 			finalLane.set(ref, want);
 		}

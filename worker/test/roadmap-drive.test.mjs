@@ -3,10 +3,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { DRIVE_BAR, compareStart, driveCandidate, driveTriggersOf, jobIssueRefOf, makeDriveStore, servedMembersOf, shadowBar } from "../src/roadmap-drive.mjs";
+import { DRIVE_BAR, compareStart, driveCandidate as candidateOf, driveTriggersOf, jobIssueRefOf, makeDriveStore, servedMembersOf, shadowBar } from "../src/roadmap-drive.mjs";
 import { makeCollectRoadmap } from "../src/roadmap-collect.mjs";
 import { emptyRoadmap, roadmapId } from "../src/roadmap-plan.mjs";
 import { parseTriggers } from "../src/triggers.mjs";
+
+// Every item of Now counts here as someone's say-so put it there; what drive makes of one that is not is roadmap-edit.test.mjs's.
+const driveCandidate = (asked) => candidateOf({ persons: new Set(asked.roadmap.lanes.now), ...asked });
 
 // Issue #1254, drive's shadow: what drive would start, compared with what people start; nothing starts here.
 

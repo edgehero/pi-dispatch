@@ -1,0 +1,115 @@
+/**
+ * The path to a goal and its slack (issue #1363, `INT-ROADMAP-CONTRACT` "The path to a goal"), worked out from what the roadmap
+ * store holds and nothing else: no network, no store, no clock of its own.
+ *
+ * WHAT A GOAL NEEDS. No item names a goal, so a goal needs what its projects are working on: every open item on Now and Next of
+ * the projects that share it, and every open item one of those waits for by the forge's "blocked by", followed all the way up,
+ * wherever it stands. Later and Not planned are not of it unless something on Now or Next waits for them. The order is the one
+ * the links give; where they say nothing, the projects' and their lanes' own.
+ *
+ * SLACK is the days between the last forecast on the path and the goal's date, by a FORECAST the roadmap holds and never by the
+ * days a timeline draws an item without one (`ROADMAP_ESTIMATE_DAYS`). One item without a usable forecast, or one whose links or
+ * blockers the last read could not judge, and the slack is not known: `missing` names each, so a page says what it waits for
+ * rather than a number that leaves it out. A forecast that has ended while its item is still open is no forecast any more.
+ *
+ * DAYS ARE CALENDAR DAYS, counted by their numbers since 1970 (`dayNumberOf`), so no clock change makes one longer. A forecast
+ * of N days from a day ends where day N+1 begins, as the timelines draw it, and the goal is reached where its day begins: work
+ * to the 7th and a goal on the 15th leave 7 days, and work that ends where the goal's day begins leaves none.
+ */
+import { dayNumberOf } from "./project-goal.mjs";
+import { blockersOf } from "./roadmap-drive.mjs";
+import { ROADMAP_FORECAST_DAYS_MAX } from "./roadmap-plan.mjs";
+
+/**
+ * Why an item on the path keeps the slack unknown: no forecast; one that ended with the item still open; the item itself not in
+ * a repository read whole; its links not read whole; and a blocker no read of the goal's projects can judge (`on` names them).
+ */
+export const GOAL_PATH_MISSING = Object.freeze(["no-forecast", "forecast-passed", "item-unread", "links-unread", "blocker-unread"]);
+/** Why a project of the goal keeps it unknown: its roadmap did not read, or it keeps none. */
+export const GOAL_PROJECT_MISSING = Object.freeze(["unread", "none"]);
+export const GOAL_PATH_STATES = Object.freeze(["reached", "slack", "late", "past", "unknown", "dates"]);
+
+const listOf = (v) => (Array.isArray(v) ? v : []);
+const memberOf = (ref) => /^([a-z]+:.+)[#!][1-9][0-9]{0,9}$/.exec(ref)?.[1] ?? null;
+
+/** The day after a forecast's last, by its number, or null for one that is none (the plan's own bounds). */
+export function forecastEnd(forecast) {
+	const start = dayNumberOf(forecast?.start);
+	return start === null || !Number.isSafeInteger(forecast.days) || forecast.days < 1 || forecast.days > ROADMAP_FORECAST_DAYS_MAX ? null : start + forecast.days;
+}
+
+/**
+ * The path to one goal. `dates` every day its projects say (`sharedGoals`), `today` the day's number, and `projects` its projects
+ * in order, `{ id, roadmap, facts, unread? }`: the roadmap in force and the last read's facts as the store holds them, or null.
+ *
+ * Answers `{ state, days, date, path, missing, projects }`:
+ *   - `state`: `reached` (nothing open is left), `slack` (`days` 0 or more), `late` (the last forecast ends `days` after the date),
+ *     `past` (the date went by `days` ago with something still open), `unknown`, or `dates` (its projects say more than one);
+ *   - `path`: `[{ ref, project, end }]` in order, `end` the day after its forecast's last by its number, or null;
+ *   - `missing`: `[{ ref, why, on? }]` (`GOAL_PATH_MISSING`), and `projects`: `[{ id, why }]` (`GOAL_PROJECT_MISSING`).
+ * A date gone by with an item still open is late whatever is missing: that much is known.
+ */
+export function goalPath({ dates, today, projects }) {
+	const held = [];
+	const without = [];
+	for (const p of listOf(projects)) {
+		if (p.unread === true) without.push({ id: p.id, why: "unread" });
+		else if (p.roadmap === null || typeof p.roadmap !== "object") without.push({ id: p.id, why: "none" });
+		else held.push(p);
+	}
+	// One read over all of the goal's projects: an item one of them sees open, or its repository whole, is known for them all.
+	const facts = { items: [], done: [], repos: [] };
+	for (const p of held) for (const key of Object.keys(facts)) facts[key].push(...listOf(p.facts?.[key]));
+	const factOf = new Map();
+	for (const item of facts.items) if (typeof item?.ref === "string" && !factOf.has(item.ref)) factOf.set(item.ref, item);
+	const done = new Set(facts.done.map((d) => d?.ref));
+	const whole = new Set(facts.repos.filter((r) => r?.state === "read" && r.cut !== true).map((r) => r.member));
+	const closed = (ref) => !factOf.has(ref) && (done.has(ref) || whole.has(memberOf(ref)));
+
+	const needed = new Map();
+	const missing = [];
+	const add = (ref, project) => {
+		if (typeof ref !== "string" || needed.has(ref) || closed(ref)) return;
+		const row = { ref, project, after: [] };
+		needed.set(ref, row);
+		const fact = factOf.get(ref);
+		if (fact === undefined) {
+			missing.push({ ref, why: "item-unread" });
+			return;
+		}
+		const b = blockersOf(ref, { facts });
+		if (fact.linksUnread === true || b.many) missing.push({ ref, why: "links-unread" });
+		if (b.unknown.length > 0) missing.push({ ref, why: "blocker-unread", on: b.unknown });
+		row.after = b.open;
+		for (const on of b.open) add(on, held.find((p) => listOf(p.facts?.items).some((i) => i?.ref === on))?.id ?? project);
+	};
+	for (const lane of ["now", "next"]) for (const p of held) for (const ref of listOf(p.roadmap.lanes?.[lane])) add(ref, p.id);
+
+	// The order its links give: the first item left whose blockers are all behind it. A ring of links has none, so its first goes.
+	const path = [];
+	const placed = new Set();
+	const left = [...needed.values()];
+	while (left.length > 0) {
+		const at = Math.max(0, left.findIndex((row) => row.after.every((on) => placed.has(on))));
+		const [row] = left.splice(at, 1);
+		placed.add(row.ref);
+		// Held by two of its projects, the later of their forecasts: the slack never comes from the kinder one.
+		const ends = held.map((p) => forecastEnd(p.roadmap.forecast?.[row.ref])).filter((end) => end !== null);
+		const end = ends.length === 0 ? null : Math.max(...ends);
+		if (end === null) missing.push({ ref: row.ref, why: "no-forecast" });
+		else if (end <= today) missing.push({ ref: row.ref, why: "forecast-passed" });
+		path.push({ ref: row.ref, project: row.project, end });
+	}
+	const order = new Map(path.map((row, i) => [row.ref, i]));
+	missing.sort((a, b) => order.get(a.ref) - order.get(b.ref));
+
+	const days = [...new Set(listOf(dates).map(dayNumberOf))].filter((d) => d !== null);
+	const says = (state, count = null) => ({ state, days: count, date: days.length === 1 ? days[0] : null, path, missing, projects: without });
+	if (days.length !== 1) return says(days.length === 0 ? "unknown" : "dates");
+	const [date] = days;
+	if (today > date && path.length > 0) return says("past", today - date);
+	if (missing.length > 0 || without.length > 0) return says("unknown");
+	if (path.length === 0) return says("reached");
+	const slack = date - Math.max(...path.map((row) => row.end));
+	return slack < 0 ? says("late", -slack) : says("slack", slack);
+}

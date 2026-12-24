@@ -205,6 +205,8 @@
     "./pause-windows": "./src/pause-windows.mjs",
     "./scoped-limits": "./src/scoped-limits.mjs",
     "./projects": "./src/projects.mjs",
+    "./project-goal": "./src/project-goal.mjs",
+    "./goal-path": "./src/goal-path.mjs",
     "./priorities": "./src/priorities.mjs",
     "./envelope": "./src/envelope.mjs",
     "./allocation": "./src/allocation.mjs",

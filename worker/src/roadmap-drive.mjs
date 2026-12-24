@@ -143,7 +143,7 @@ export function openBlockers(ref, { facts, needs = new Map() }) {
  * What drive would start: `{ would, reason }`. `roadmap` the roadmap in force, `facts` the last read's (`member`,
  * `kind`, `closes` per item), `busy` the references with a queued or running job, `nowLimit` the project's,
  * `servedMembers` the members a drive trigger serves, `persons` the items of Now someone's say-so put or pinned there
- * (roadmap-store.mjs `personsNow`; null counts every item, as a roadmap kept before edits was), `needs` what `blockersOf`
+ * (roadmap-store.mjs `personsNow`; anything but that Set counts none, so a caller that does not say starts nothing), `needs` what `blockersOf`
  * reads (issue #1310): an item with an open blocker waits and is passed over, and where every one waits, `waits` names the first;
  * one whose blockers the read could not judge is drive's with `check`, which the starter reads one by one before its claim.
  * `skip` the items the starter just found blocked, passed over as waiting.
@@ -162,7 +162,7 @@ export function driveCandidate({ roadmap, facts, busy = new Set(), nowLimit = nu
 	for (const ref of now) {
 		const fact = factOf.get(ref);
 		if (!fact || fact.kind !== "issue" || worked(ref) || !servedItem(fact, servedMembers)) continue;
-		if (persons instanceof Set && !persons.has(ref)) {
+		if (!(persons instanceof Set) || !persons.has(ref)) {
 			notAPersons = true;
 			continue;
 		}

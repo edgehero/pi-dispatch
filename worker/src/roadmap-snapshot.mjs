@@ -24,10 +24,10 @@ const iso = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
 
 /**
  * The snapshot's body for one project: `{ body }`, or `{ outcome: "policy", reason }`. `settings` the project's roadmap
- * settings, `current` the stored `{ id, roadmap }` (or null), `pins` `{ ref: lane }`, `last` the last outcome (or null),
+ * settings, `goal` its goal (`{ name, date }`, projects.json's own, or null), `current` the stored `{ id, roadmap }` (or null), `pins` `{ ref: lane }`, `last` the last outcome (or null),
  * `read` `readRoadmapItems`' answer.
  */
-export function buildRoadmapSnapshot({ project, settings, current, pins = {}, last = null, read }) {
+export function buildRoadmapSnapshot({ project, settings, goal = null, current, pins = {}, last = null, read }) {
 	const roadmap = current?.roadmap ?? null;
 	const at = roadmap ? positionsOf(roadmap) : new Map();
 	const body = {
@@ -36,6 +36,8 @@ export function buildRoadmapSnapshot({ project, settings, current, pins = {}, la
 		roadmap: roadmap ? roadmapId(roadmap) : null,
 		mode: settings.mode,
 		goals: typeof settings.goals === "string" ? settings.goals : null,
+		// Issue #1363: what the project works towards and by when, beside the words its flow steers by. Read as data, never applied.
+		goal: goal && typeof goal.name === "string" && typeof goal.date === "string" ? { name: goal.name, date: goal.date } : null,
 		// Issue #1242's decision notes join here once a project's council keeps them.
 		decisionNotes: [],
 		limits: { now: settings.nowLimit, movesPerUpdate: settings.movesPerUpdate },
@@ -102,6 +104,6 @@ export function makeRoadmapSnapshot({ projects = () => [], store, readItems, now
 		// The Roadmap page's facts, from the read this job's snapshot is built from (issue #1254, the Roadmap tab).
 		const mirrorRef = last && !last.corrupt && typeof last.mirror?.ref === "string" ? last.mirror.ref : null;
 		await keepRoadmapFacts(store, project, mirrorRef === null ? read : { ...read, items: (read?.items ?? []).filter((i) => i.ref !== mirrorRef), ...(Array.isArray(read?.done) && { done: read.done.filter((i) => i.ref !== mirrorRef) }) }, now(), log, { roadmap: current && !current.corrupt ? current.roadmap ?? null : null });
-		return buildRoadmapSnapshot({ project, settings: entry.roadmap, current: current?.corrupt ? null : current, pins, last: last?.corrupt ? null : last, read });
+		return buildRoadmapSnapshot({ project, settings: entry.roadmap, goal: entry.goal ?? null, current: current?.corrupt ? null : current, pins, last: last?.corrupt ? null : last, read });
 	};
 }
