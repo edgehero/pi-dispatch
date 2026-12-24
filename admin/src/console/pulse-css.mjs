@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "45b2cd741d69d19f5e44a51c750bfbc21ee89f83da616b496d5ff2fd2ce581d8";
+export const PULSE_CSS_SHA256 = "c000a6f35d2df65f45e688e1b90bd4661630213fa751ff35e3486ae44cb0e9fb";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1991,6 +1991,8 @@ input.cst-n { width: 76px; }
 .wr { min-width: 0; }  /* a row of projects scrolls inside itself and widens nothing */
 #p-wrs-list .wf-card__end { min-width: 0; max-width: 100%; }
 #p-wrs-list .wf-card__end .seg { min-width: 0; overflow-x: auto; scrollbar-width: none; }  /* four choices on a phone scroll in their pill */
+#p-wo-by .wf-card__end { min-width: 0; max-width: 100%; }
+#p-wo-by .wf-card__end .seg { flex-wrap: wrap; }  /* six splits: a phone shows them all */
 .wr-find { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .wr-find > .search { flex: 1 1 260px; }
 .wr-find > .search:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }  /* the field in it draws no ring of its own */

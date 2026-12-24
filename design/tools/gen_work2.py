@@ -247,7 +247,7 @@ def runs_page():
                   sub="newest first", id_="p-wrs-list", end=seg("All"))
     later = lambda t, x: f'<article class="stt">{mark(None)}<div><b>{t}</b><p>{x}</p></div></article>'
     delivered = wcard("Delivered, last 7 days", props([("Merged", "24 of 27 decided, 4 open"), ("First pass", "79%, 19 of 24 merged"), ("Paid, each merged", "$1.31, in part"), ("Reverted", "1")]) +
-                      note("Of the 31 pull requests that runs of these days worked on. 4 runs were not followed, so each count is at least (&ge;) what it says."), id_="p-wrs-delivered", end='<a class="link" href="#">Outcomes</a>')
+                      note("Of the 31 pull requests that runs of these days worked on."), id_="p-wrs-delivered", end='<a class="link" href="#">Outcomes</a>')
     ask = lambda n, small, runs: f'<li><div class="wzt-q__h"><span><b>{n}</b><small>{small}</small></span></div><p>{" ".join(f"<a class={chr(34)}link code{chr(34)} href={chr(34)}#{chr(34)}>{r}</a>" for r in runs)}</p></li>'
     asks = wcard("Questions runs keep asking", '<ol class="wzt-qs">' + ask("Export tests command", "api · 4 runs, 6 questions", ["gh-2f6a", "gh-e911", "gh-77aa"]) + ask("Which package manager", "web · 2 runs, 2 questions", ["gh-1b9d", "gh-0c4e"]) + "</ol>" +
                  later("Waits for #1314", "pi drafts the sentence that answers a group, and tries it on kept runs before you add it.") +

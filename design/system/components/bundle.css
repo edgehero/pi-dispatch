@@ -1975,6 +1975,8 @@ input.cst-n { width: 76px; }
 .wr { min-width: 0; }  /* a row of projects scrolls inside itself and widens nothing */
 #p-wrs-list .wf-card__end { min-width: 0; max-width: 100%; }
 #p-wrs-list .wf-card__end .seg { min-width: 0; overflow-x: auto; scrollbar-width: none; }  /* four choices on a phone scroll in their pill */
+#p-wo-by .wf-card__end { min-width: 0; max-width: 100%; }
+#p-wo-by .wf-card__end .seg { flex-wrap: wrap; }  /* six splits: a phone shows them all */
 .wr-find { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .wr-find > .search { flex: 1 1 260px; }
 .wr-find > .search:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }  /* the field in it draws no ring of its own */
