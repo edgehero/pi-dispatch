@@ -34,6 +34,18 @@ test("a headless agent lowers an explicit cap through the real shared writer, wi
   assert.deepEqual(f.rows.map((r) => [r.action, r.actor.role]), [["write", "agent"], ["write-applied", "agent"]]);
 });
 
+// Issue #1364: no surface handed the merge stop's action its service, so the one brake on every merge that a tool may pull threw.
+test("issue #1364: dispatch_merge_stop stops merging, through a service handed in or one of its own, and is never a person's word", async () => {
+  const f = fixture();
+  let stop = null;
+  const mergeGate = { stopOf: async () => ({ row: stop }), setStop: async (by) => { stop = { by }; return { ok: true }; } };
+  const done = await executeToolAction("dispatch_merge_stop", {}, { hasUI: false }, { ...f.options, mergeGate });
+  assert.deepEqual([done.applied, done.action, stop], [true, "merge-gate-stop", { by: f.options.actor.name }]);
+  assert.deepEqual(await executeToolAction("dispatch_merge_stop", {}, { hasUI: false }, { ...f.options, mergeGate }), { applied: false, unchanged: true });
+  // With none handed in it reads the deployment's Valkey, and says so where that does not answer.
+  await assert.rejects(executeToolAction("dispatch_merge_stop", {}, { hasUI: false }, { ...f.options, paths: { ...f.paths, valkeyUrl: "redis://127.0.0.1:1" } }), /did not answer the read of the merge stop/);
+});
+
 test("unattended changes cannot raise, unset, infer an inherited cap or mix flag-off with flow change", async () => {
   for (const params of [{ key: "dailyCap", value: "11" }, { key: "dailyCap" }, { key: "maxTurns", value: "5" }, { key: "provider", value: "anthropic" }]) {
     const f = fixture();

@@ -20,6 +20,7 @@ import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { makeResidentsService } from "./residents-view.mjs";
 import { makePinsService } from "./pins-view.mjs";
 import { makeRoadmapService } from "./roadmap-view.mjs";
+import { makeMergeGateService } from "./merge-gate-view.mjs";
 
 export const TOOL_ACTIONS = Object.freeze({
   dispatch_set: "setting-set", dispatch_trigger_add: "trigger-add", dispatch_trigger_edit: "trigger-edit", dispatch_trigger_delete: "trigger-delete", dispatch_trigger_fire: "trigger-fire",
@@ -231,7 +232,7 @@ export function switchPartialRefusal(paused, short, sent, errored = false, cause
 }
 
 /** The grant is captured at extension registration, never reconstructed from deployment configuration. */
-export async function executeToolAction(name, params, rawCtx, { paths, env, grantsEnv, granted = false, now = Date.now, fleet: injectedFleet, actionLookup = actionNamed, policy = authorizeTransition, audit: injectedAudit, actor: injectedActor, fs: files = fs, readModel = rm, writePlans = plans, deploymentDir = null, sizingNoteFn = null, ownQueueNamesFn = () => [], lifecycleFeed: injectedFeed, residents: injectedResidents, pins: injectedPins, roadmap: injectedRoadmap, asked = null, forPerson = null } = {}) {
+export async function executeToolAction(name, params, rawCtx, { paths, env, grantsEnv, granted = false, now = Date.now, fleet: injectedFleet, actionLookup = actionNamed, policy = authorizeTransition, audit: injectedAudit, actor: injectedActor, fs: files = fs, readModel = rm, writePlans = plans, deploymentDir = null, sizingNoteFn = null, ownQueueNamesFn = () => [], lifecycleFeed: injectedFeed, residents: injectedResidents, pins: injectedPins, roadmap: injectedRoadmap, mergeGate: injectedMergeGate, asked = null, forPerson = null } = {}) {
   // Issue #1191: the fleet chat's own writes carry what asked (`asked`, its conversation) and for whom (`for`, the person).
   const who = { ...(asked ? { asked } : {}), ...(forPerson ? { forPerson } : {}) };
   const rowWho = { ...(asked ? { asked } : {}), ...(forPerson ? { for: forPerson } : {}) };
@@ -273,6 +274,7 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
   let residents = null;
   let pins = null;
   let roadmapRedis = null;
+  let mergeRedis = null;
   try {
     // This refusal is derived solely from the request and a source-built tool name, before reading any
     // stored configuration. A file planner's later prose has no such provenance and stays local to UI.
@@ -301,7 +303,15 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
       roadmapRedis.on("error", () => {});
       roadmap = makeRoadmapService({ redis: roadmapRedis, logsDir: paths.logsDir, fs: files, now });
     }
-    const ctx = { surface: "tool", interventionOrigin: interactive ? "human" : "agent", a: { interventionOrigin: interactive ? "human" : "agent", ...(roadmap ? { roadmap } : {}), rm: allocationModel, plans: toolPlans, paths, env, grantsEnv, fleet, readJobsData, builtinModel, envelopeProblem, host: env.PI_WORKER_NAME || hostname(), killSwitchPlanFn: ({ paused }) => readModel.killSwitchPlan({ paused, env }), lifecycleFeed, residents, pins }, deps: { writePauseWindows: readModel.writePauseWindows }, fs: files, config: { pauseWindowsPath: paths.pauseWindowsPath, dir: deploymentDir }, now, session, ...(forPerson ? { forPerson } : {}), log: () => {} };
+    // Issue #1364: the merge stop's read and write, on the same terms. Nothing handed them in before, so `dispatch_merge_stop`, the one
+    // brake on every merge a tool may pull, failed on every surface with an internal error.
+    let mergeGate = injectedMergeGate ?? null;
+    if (mergeGate === null && action.needs?.includes("mergeGate")) {
+      mergeRedis = makeRedisClient(paths.valkeyUrl, { disconnectTimeoutMs: 0, commandTimeoutMs: 2_000 });
+      mergeRedis.on("error", () => {});
+      mergeGate = makeMergeGateService({ redis: mergeRedis });
+    }
+    const ctx = { surface: "tool", interventionOrigin: interactive ? "human" : "agent", a: { interventionOrigin: interactive ? "human" : "agent", ...(roadmap ? { roadmap } : {}), ...(mergeGate ? { mergeGate } : {}), rm: allocationModel, plans: toolPlans, paths, env, grantsEnv, fleet, readJobsData, builtinModel, envelopeProblem, host: env.PI_WORKER_NAME || hostname(), killSwitchPlanFn: ({ paused }) => readModel.killSwitchPlan({ paused, env }), lifecycleFeed, residents, pins }, deps: { writePauseWindows: readModel.writePauseWindows }, fs: files, config: { pauseWindowsPath: paths.pauseWindowsPath, dir: deploymentDir }, now, session, ...(forPerson ? { forPerson } : {}), log: () => {} };
     // Tool-proof fields remain refused even when a person would confirm a tool call. The console's add
     // planner uses its own caller label, so validate the model's request through the tool planner first.
     if (name === "dispatch_trigger_add" || name === "dispatch_trigger_edit") {
@@ -374,5 +384,6 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
     if (!injectedResidents) residents?.dispose?.();
     if (!injectedPins) pins?.dispose?.();
     roadmapRedis?.disconnect?.();
+    mergeRedis?.disconnect?.();
   }
 }
