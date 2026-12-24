@@ -113,6 +113,7 @@ test("no row: each case says which it is, and nothing is asked of a machine no w
   assert.match((await now({ doctorSelf: "build3" })).text, /No worker runs here\. This console does/);
   const retired = { v: 1, host: "build3", at: NOW - 48 * HOUR, by: "ops", from: "machine", done: true, steps: [{ step: "worker", state: "done" }, { step: "proxy", state: "failed" }] };
   assert.match((await now({}, { machine: { retired } })).text, /It retired\. It left the fleet .*, by ops\. Its worker could not take down its network proxy, so that is left on the machine\./);
+  assert.doesNotMatch((await now({}, { machine: { retired: { ...retired, done: false } } })).text, /It retired/, "a retirement under way is none yet");
   assert.doesNotMatch((await now({}, { machine: { retired }, role: "viewer" })).text, /by ops/);
   const unread = await now({ queue: { ...fleetSnapshot().queue, fleetDegraded: "registry" }, hostsReadAt: null, doctor: { unreachable: "registry" } });
   assert.match(unread.text, /It was not read\./);
@@ -149,6 +150,12 @@ test("Jobs: a list that could not be read whole says what is missing, and is nev
   const jobs = async (more) => card(await drawFleetPage("host", { snap: one(calm, more) }), "p-who-jobs").text;
   assert.match(await jobs({ active: [], waiting: { rows: [], byBucket: {}, byQueue: [], scheduled: [] } }), /No job runs here, and none waits for this machine\./);
   assert.match(await jobs({ active: [], activeUnreachable: true, waiting: { unreachable: true } }), /None was read\..*Waiting jobs could not be read\./);
+});
+
+test("a job in line for this machine offers what would start it, and no link to the page it stands on", async () => {
+  const jobs = card(await drawFleetPage("host", {}), "p-who-jobs");
+  assert.match(jobs.text, /build3's budget has no room for it yet\. Short of memory\. What you can do: Change the limit\./);
+  assert.match(doc(await drawFleetPage("jobs", {})).getElementById("main").textContent, /Open build3/, "Fleet's Jobs still leads here");
 });
 
 test("a leftover is named only where its machine published the name: never a guess from a digest", () => {
