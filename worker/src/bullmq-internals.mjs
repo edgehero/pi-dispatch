@@ -138,6 +138,26 @@ export function gateConsumer(worker) {
 	};
 }
 
+/**
+ * Have every job this worker takes finish by `ruleOf(<its stored rule>)` (issue #1594). job.js `moveToCompleted` and
+ * `moveToFailed` hand `this.opts.removeOnComplete` / `removeOnFail` to moveToFinished-14.lua, which applies it to the WHOLE
+ * completed or failed set (removeJobsByMaxAge.lua, removeJobsByMaxCount.lua), and the Worker option of that name is read
+ * only for a job with no rule of its own (scripts.js `getKeepJobs`). `createJob` makes every Job a worker finishes, a
+ * stalled one it fails without running it too (worker.js `nextJobFromJobData`), and that Job's options are also what a
+ * scheduler's next run is stored with. The job's own hash is not written.
+ */
+export function ruleFinishedJobs(worker, ruleOf) {
+	const create = worker.createJob;
+	worker.createJob = function (...args) {
+		const job = create.apply(this, args);
+		for (const key of Object.values(KEEP_RULE)) if (job.opts?.[key] !== undefined) job.opts[key] = ruleOf(job.opts[key]);
+		return job;
+	};
+}
+
+/** The option that holds a job's keep rule for each finished set (base-job-options.d.ts, `KeepJobs`). */
+const KEEP_RULE = Object.freeze({ completed: "removeOnComplete", failed: "removeOnFail" });
+
 /** Another job of the queue `job` was taken from, by its id, or undefined for one that is gone and for a job no library made. Every Job holds its queue. */
 export const jobBeside = async (job, id) => job?.constructor?.fromId?.(job.queue, id);
 
@@ -230,13 +250,13 @@ export const jobLockKeyOf = (q, jobId) => queueKeyOf(q, `${jobId}:lock`);
 /**
  * The fields of a job's own hash this project reads, as job.js `fromJSON` reads them: its kind (`name`), its data, its
  * enqueue instant, its dedup id (`deid`), its scheduler (`rjk`), its attempts (`atm`, and the older `attemptsMade`,
- * which `fromJSON` reads first), its stall count (`stc`), its completed result (`returnvalue`), and when it finished
+ * which `fromJSON` reads first), its stall count (`stc`), its completed result (`returnvalue`), its options (`opts`, JSON), and when it finished
  * (`finishedOn`, issue #1470): moveToFinished-14.lua writes it for a job that completed or failed for good, never for one that is
  * tried again, and reprocessJob-8.lua and moveJobsToWait-8.lua take it off a finished job that is put back in line.
  * `defa` is the failure a stall check left on a job it put back in line (moveStalledJobsToWait-9.lua): the next pickup fails it with
  * that and runs nothing, so a job moved to another queue takes it along or it would be paid for again (issue #1361).
  */
-export const JOB_FIELD = Object.freeze({ name: "name", data: "data", timestamp: "timestamp", dedupId: "deid", schedulerKey: "rjk", attempts: "atm", attemptsOld: "attemptsMade", stalls: "stc", result: "returnvalue", finished: "finishedOn", deferredFailure: "defa" });
+export const JOB_FIELD = Object.freeze({ name: "name", data: "data", timestamp: "timestamp", dedupId: "deid", schedulerKey: "rjk", attempts: "atm", attemptsOld: "attemptsMade", stalls: "stc", result: "returnvalue", options: "opts", finished: "finishedOn", deferredFailure: "defa" });
 /**
  * The failed reason BullMQ gives a job its stall check failed (`maxStalledCount: 0`): the literal in the pinned
  * bullmq's `moveStalledJobsToWait`, stored as the job's deferred failure and thrown as an UnrecoverableError at the
@@ -244,6 +264,40 @@ export const JOB_FIELD = Object.freeze({ name: "name", data: "data", timestamp: 
  * test, so a bullmq bump that rewords it fails that test rather than silently turning the lost-lock check off.
  */
 export const STALLED_FAILED_REASON = "job stalled more than allowable limit";
+
+// Issue #1594: remove the finished jobs whose own time is over, one page of a finished set from the oldest. Judged and
+// removed in one script, so a job put back in line, or removed by another worker, between the two cannot be hit: only a
+// member of THIS set with a finish time is looked at (a job that waits, is delayed or runs has none, `JOB_FIELD.finished`),
+// and the own time is the stored rule's `own`, or its `age` where an older release queued it. One that is not shorter
+// than ARGV[5], the time every forge job has, is not this script's. The keys are removeJobKeys.lua's.
+const REMOVE_OWN_AGED = `
+local page = redis.call("ZRANGE", KEYS[1], ARGV[1], ARGV[1] + ARGV[2] - 1, "WITHSCORES")
+local removed = 0
+for i = 1, #page, 2 do
+  local key = KEYS[2] .. page[i]
+  local job = redis.call("HMGET", key, "${JOB_FIELD.options}", "${JOB_FIELD.finished}")
+  if job[1] and job[2] then
+    local ok, opts = pcall(cjson.decode, job[1])
+    local rule = ok and type(opts) == "table" and opts[ARGV[4]]
+    local own = type(rule) == "table" and (tonumber(rule.own) or tonumber(rule.age))
+    if own and own > 0 and own < tonumber(ARGV[5]) and tonumber(page[i + 1]) <= tonumber(ARGV[3]) - own * 1000 then
+      redis.call("ZREM", KEYS[1], page[i])
+      redis.call("DEL", key, key .. ":logs", key .. ":dependencies", key .. ":processed", key .. ":failed", key .. ":unsuccessful")
+      removed = removed + 1
+    end
+  end
+end
+return {#page / 2, removed}
+`;
+
+/**
+ * One page of queue `name`'s `type` set (`completed` or `failed`), `count` jobs from the `from`th oldest: removes each
+ * whose own time, below `belowS` seconds, is over at `now`. Returns `{ seen, removed }`.
+ */
+export async function removeOwnAged(redis, name, type, { from, count, now, belowS }) {
+	const [seen, removed] = await redis.eval(REMOVE_OWN_AGED, 2, queueKey(name, type), queueKey(name, ""), from, count, now, KEEP_RULE[type], belowS);
+	return { seen, removed };
+}
 
 /** The stored semantic key (scripts.js removeDeduplicationKey, removeDeduplicationKey-1.lua). */
 export const semanticWindowKeyOf = (queue, id) => queueKeyOf(queue, `de:${id}`);

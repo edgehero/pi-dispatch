@@ -666,6 +666,28 @@ test("createWorker NAMES the BullMQ Worker when given one, and omits the option 
 	}
 });
 
+test("issue #1594: no job a worker takes, from the shared queue or its own, finishes with a rule that removes another's", { skip }, async () => {
+	const beforeTerm = new Set(process.listeners("SIGTERM"));
+	const beforeInt = new Set(process.listeners("SIGINT"));
+	let worker;
+	try {
+		worker = mod.createWorker({ connection: parseConnection("redis://127.0.0.1:1"), concurrency: 1, getSettings: () => ({}), redis: {}, deps: {}, stopContainer: async () => {}, name: "mini3", hostQueue: "pi-jobs@mini3" });
+		for (const w of [worker, worker.hostWorker]) {
+			w.on("error", () => {});
+			const job = w.createJob({ name: "local", data: "{}", opts: JSON.stringify({ attempts: 2, removeOnComplete: { age: 86_400 }, removeOnFail: { age: 604_800, count: 5000 } }), attemptsMade: 0 }, "local-1");
+			assert.equal(job.id, "local-1");
+			assert.deepEqual([job.opts.attempts, job.opts.removeOnComplete, job.opts.removeOnFail], [2, { age: 2_678_400, own: 86_400 }, { age: 2_678_400, own: 604_800 }], w.name);
+			const bare = w.createJob({ name: "local", data: "{}", opts: "{}" }, "local-2").opts;
+			assert.deepEqual([bare.removeOnComplete, bare.removeOnFail], [undefined, undefined], "a job with no rule gets none");
+		}
+	} finally {
+		for (const l of process.listeners("SIGTERM")) if (!beforeTerm.has(l)) process.removeListener("SIGTERM", l);
+		for (const l of process.listeners("SIGINT")) if (!beforeInt.has(l)) process.removeListener("SIGINT", l);
+		await Promise.resolve(worker?.close()).catch(() => {});
+		await Promise.resolve(worker?.hostWorker?.close()).catch(() => {});
+	}
+});
+
 // The full BullMQ job object the processor hands to recordRun -- id/attemptsMade/name/data are the
 // fields buildRecord (start.mjs) reads, so recordRun must receive `job`, not `job.data`.
 const fakeJob = () => ({ id: "j1", attemptsMade: 0, name: "github", data: { kind: "github", repo: "o/r", flow: "fix", target: { type: "issue", number: 1 } } });

@@ -424,6 +424,15 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   (`8.64e+7`, a BigInt) and a product split across lines. AMENDED 2026-12-24 (#1361): the id is known per queue, so when a
   machine is retired, the ids that finished on its own queue shall be known where such a delivery would go then, for what is left of that time
   (`carryIds`, `worker/src/machine-queue.mjs`).
+  **No job that finishes shall shorten how long another one is kept** (AMENDED 2026-12-24, #1594). BullMQ applies the
+  finishing job's own `removeOnComplete` / `removeOnFail` to the WHOLE completed or failed set, so the rule every
+  other job carries is part of this window: a local job's `age` of a day, or a `count`, on a queue that holds
+  deliveries forgets them. Every job added to `pi-jobs` or a host's `pi-jobs@<host>` therefore carries the forge `age`
+  and no `count`, and the worker finishes every job by that rule whatever it was queued with (a job, a schedule or a
+  stalled job from before, or an older release's). A job kept for less has its own time beside it (`own`, in seconds:
+  a local or scheduled job 24 hours after it completes and 7 days after it fails, a watch's 7 days either way), and
+  the worker removes that one job by its id once the time is over (`DES-QUEUE-BULLMQ-OVER-CUSTOM`). Removal never
+  touches a delivery's job, a job that waits, is delayed or runs, or a schedule's next run, and starts nothing.
 - **Why**: a delivery can arrive again: on GitHub when someone redelivers it by hand (within 3 days, never on its own;
   see the correction below), on GitLab when someone resends it (Recent events, 2 days, or the API; never on its own
   either), and on Azure DevOps when it resends a transient failure such as a 503 (up to 8 times over about 3 minutes,
@@ -15769,6 +15778,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1594) | **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: no job that finishes shortens how long another is kept. Until now a finished local, scheduled or watch job removed every delivery's job older than its own day or week, and a job with a count all but the newest 5,000 (a watch's, 10,000), so a delivery sent again after that ran and was paid again. The 31 days, a local job's day and week, the semantic window, the ids and `REQ-QUEUE-BURST-NO-DROP` are UNCHANGED, checked. |
 | 2026-12-22 (#1563, pi 1.11.0) | `REQ-UPSTREAM-CONTRACT-TESTS` records the review. **`REQ-MODEL-POLICY` AMENDED**, NEW bullet "Typed overlay entries": an image or decision entry is never a job's main model and may be on its list; an entry on another type's api refuses its provider. `REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED in two sentences: the Google AI Ultra plan's models, five since `gemini-helium`. `REQ-RESIDENT-SERVICES` names `nace-ai/drex-max-v2` in its example, pi 1.11.0 having removed `nace-ai/drex-max`. UNCHANGED, checked: `REQ-TRIGGER-SECRETS` (`POWERSHELL_TELEMETRY_OPTOUT` steers nothing, pinned with its reason) and every refusal class. |
 | 2026-12-19 (#1397, Google AI Ultra card) | `REQ-OPERATOR-CONSOLE-SCREENS` (g6) and `REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED: Connections shows the configured client kind, terms, notice and estimated weekly end, never a secret or a new gate. `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-TOKEN-ACCOUNTING-AND-CAPS` and `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked. |
 | 2026-12-16 (#1422, first part) | `REQ-DEPLOYMENT-BOOTSTRAP` AMENDED: doctor observes four host store filesystems, reports available and total capacity, warns below 15% and on unreadable capacity, and names ancestor readings. `REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked: no disk split or screen is added. Remaining automation in #1422 is not implemented by this part. |

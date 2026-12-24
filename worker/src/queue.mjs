@@ -27,7 +27,7 @@ import { makeQuestionStore } from "./question-record.mjs";
 import { questionTakes, readReply } from "./question-runtime.mjs";
 import { isTodo, normalizeTodoReport } from "./question-todo.mjs";
 import { JOB_DATA_FIELD_VERSIONS, JOB_DATA_VERSION_FIELD, withJobDataVersion } from "./job-data-version.mjs";
-import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S } from "./retention.mjs";
+import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S, WATCH_JOB_KEPT_S, finishedJobKept } from "./retention.mjs";
 import { isTaskDraftId, taskDraftJobId } from "./task-draft-ref.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
 import { outcomeStepJobId } from "./outcome-record.mjs";
@@ -60,7 +60,7 @@ function stampJobData(data, dataVersion, dataVersions = {}) {
 /** Deterministic source/run binding survives a lost enqueue acknowledgement. No question or draft is queued. */
 export async function enqueueAnswerDraftJob(queue, { runId, ruleId, draftRunId }) {
 	if (!/^[A-Za-z0-9._:-]{1,200}$/.test(runId ?? "") || !/^[a-z][a-z0-9_-]{0,63}$/.test(ruleId ?? "") || !/^answer-draft-[a-f0-9]{40}$/.test(draftRunId ?? "")) throw new Error("invalid answer draft reference");
-	await queue.add("answer-draft", { kind: "answer-draft", purpose: "answer-draft", answerDraft: { runId, ruleId } }, { jobId: draftRunId, attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("answer-draft", { kind: "answer-draft", purpose: "answer-draft", answerDraft: { runId, ruleId } }, { jobId: draftRunId, attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return draftRunId;
 }
 
@@ -68,7 +68,7 @@ export async function enqueueAnswerDraftJob(queue, { runId, ruleId, draftRunId }
 export async function enqueueWatchJob(queue, fields, { now = Date.now, phase = "dispatch" } = {}) {
 	if (!/^[a-f0-9]{64}$/.test(fields.id) || !/^[A-Za-z0-9_-]{1,128}$/.test(fields.ruleId) || !["dispatch", "action"].includes(phase)) throw new Error("invalid watch queue reference");
 	const id = `watch-${phase}-${fields.id}`;
-	await queue.add("watch", { kind: "watch", watch: { findingId: fields.id, ruleId: fields.ruleId, phase } }, { jobId: id, delay: Math.max(0, (fields.dueAt ?? now()) - now()), attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: { age: 7 * 86400, count: 10000 }, removeOnFail: { age: 7 * 86400, count: 10000 } });
+	await queue.add("watch", { kind: "watch", watch: { findingId: fields.id, ruleId: fields.ruleId, phase } }, { jobId: id, delay: Math.max(0, (fields.dueAt ?? now()) - now()), attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: finishedJobKept(WATCH_JOB_KEPT_S), removeOnFail: finishedJobKept(WATCH_JOB_KEPT_S) });
 	return id;
 }
 
@@ -76,7 +76,7 @@ export async function enqueueWatchJob(queue, fields, { now = Date.now, phase = "
 export async function enqueueQuestionGroupJob(queue, { runId, digest, configDigest }, { nonce = randomUUID } = {}) {
 	if (!/^[A-Za-z0-9._:-]{1,200}$/.test(runId ?? "") || !/^[a-f0-9]{64}$/.test(digest ?? "") || !/^[a-f0-9]{64}$/.test(configDigest ?? "")) throw new Error("invalid question grouping reference");
 	const jobId = `question-group-${nonce()}`;
-	await queue.add("question-grouping", { kind: "question-grouping", questionGrouping: { runId, digest, configDigest } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("question-grouping", { kind: "question-grouping", questionGrouping: { runId, digest, configDigest } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -88,7 +88,7 @@ export async function enqueueQuestionGroupJob(queue, { runId, digest, configDige
  */
 export async function enqueueModelPoolCheckJob(queue, { index, candidate, rowDigest, capMicros }, { jobId } = {}) {
 	if (!Number.isSafeInteger(index) || index < 0 || index > 9999 || typeof candidate !== "string" || !/^[A-Za-z0-9._:@/-]{3,200}$/.test(candidate) || !candidate.includes("/") || !/^[a-f0-9]{64}$/.test(rowDigest ?? "") || !Number.isSafeInteger(capMicros) || capMicros <= 0 || capMicros > 100_000_000 || !/^model-pool-check-[a-f0-9]{16,64}-[0-9]{1,2}$/.test(jobId ?? "")) throw new Error("invalid model pool check reference");
-	await queue.add("model-pool-check", { kind: "model-pool-check", modelPoolCheck: { index, candidate, rowDigest, capMicros } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("model-pool-check", { kind: "model-pool-check", modelPoolCheck: { index, candidate, rowDigest, capMicros } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -100,7 +100,7 @@ export async function enqueueModelPoolCheckJob(queue, { index, candidate, rowDig
 export async function enqueueDispatcherDecisionJob(queue, { dispatcherId, eventId }) {
 	if (!/^[a-z][a-z0-9-]{0,47}$/.test(dispatcherId ?? "") || !/^[a-f0-9]{64}$/.test(eventId ?? "")) throw new Error("invalid dispatcher decision reference");
 	const jobId = dispatcherDecisionJobId(eventId);
-	await queue.add("dispatcher-decision", { kind: "dispatcher-decision", dispatcherDecision: { dispatcherId, eventId } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("dispatcher-decision", { kind: "dispatcher-decision", dispatcherDecision: { dispatcherId, eventId } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -111,7 +111,7 @@ export async function enqueueDispatcherDecisionJob(queue, { dispatcherId, eventI
 export async function enqueueWorkflowStepJob(queue, { dispatcherId, wfId, step, attempt = 0 }) {
 	if (!/^[a-z][a-z0-9-]{0,47}$/.test(dispatcherId ?? "") || !/^[a-f0-9]{32}$/.test(wfId ?? "") || !Number.isSafeInteger(step) || step < 1 || !Number.isSafeInteger(attempt) || attempt < 0) throw new Error("invalid workflow step reference");
 	const jobId = `dispatcher-step-${wfId}-${step}-${attempt}`;
-	await queue.add("dispatcher-step", { kind: "dispatcher-step", workflowStep: { dispatcherId, wfId, step, attempt } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("dispatcher-step", { kind: "dispatcher-step", workflowStep: { dispatcherId, wfId, step, attempt } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -125,7 +125,7 @@ export const dispatcherDecisionJobId = (eventId) => `dispatcher-decision-${event
  */
 export async function enqueueMergeGateJob(queue, step, subject, { delayMs = 0, jobId }) {
 	if (!/^(?:check-\d{1,3}|check-review|check-deadline|agreement-[01])$/.test(step) || subject === null || typeof subject !== "object") throw new Error("invalid merge gate step");
-	await queue.add("merge-gate", stampJobData({ kind: "merge-gate", mergeGate: { step, subject } }), { jobId, delay: Math.max(0, delayMs), attempts: 2, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("merge-gate", stampJobData({ kind: "merge-gate", mergeGate: { step, subject } }), { jobId, delay: Math.max(0, delayMs), attempts: 2, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -181,7 +181,7 @@ export async function enqueueProtectedChangeJob(queue, step, { nonce, ...referen
 	if (!id.test(requestId ?? "") || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(by ?? "") || !/^[a-f0-9]{16,64}$/.test(nonce ?? "")) throw new Error("invalid protected change reference");
 	if (step === "apply" ? !/^[a-f0-9]{64}$/.test(digest ?? "") : step !== "take-back" || !/^[a-f0-9]{40}$/.test(commit ?? "") || typeof kind !== "string" || typeof repo !== "string" || typeof branch !== "string") throw new Error("invalid protected change step");
 	const jobId = `protected-${step}-${nonce}`;
-	await queue.add("protected-change", stampJobData({ kind: "protected-change", protectedChange: { step, requestId, by, ...(step === "apply" ? { digest } : { commit, kind, repo, branch }) } }), { jobId, attempts: 6, backoff: { type: "exponential", delay: 10_000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("protected-change", stampJobData({ kind: "protected-change", protectedChange: { step, requestId, by, ...(step === "apply" ? { digest } : { commit, kind, repo, branch }) } }), { jobId, attempts: 6, backoff: { type: "exponential", delay: 10_000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -192,7 +192,7 @@ export async function enqueueProtectedChangeJob(queue, step, { nonce, ...referen
  */
 export async function enqueueCouncilJob(queue, { id }, jobId) {
 	if (!/^[a-f0-9]{64}$/.test(id ?? "") || jobId !== `council-${id.slice(0, 40)}`) throw new Error("invalid council reference");
-	await queue.add("council", stampJobData({ kind: "council", council: { id } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("council", stampJobData({ kind: "council", council: { id } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -202,7 +202,7 @@ export async function enqueueCouncilJob(queue, { id }, jobId) {
  * One attempt: a review that fails stores no verdict, and the gate leaves the pull request for a person.
  */
 export async function enqueueMergeReviewJob(queue, reference, { jobId }) {
-	await queue.add("merge-review", stampJobData({ kind: "merge-review", mergeReview: reference }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("merge-review", stampJobData({ kind: "merge-review", mergeReview: reference }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -213,7 +213,7 @@ export async function enqueueMergeReviewJob(queue, reference, { jobId }) {
 export async function enqueueTaskDraftJob(queue, { id }) {
 	if (!isTaskDraftId(id)) throw new Error("invalid task draft reference");
 	const jobId = taskDraftJobId(id);
-	await queue.add("task-draft", stampJobData({ kind: "task-draft", taskDraft: { id } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("task-draft", stampJobData({ kind: "task-draft", taskDraft: { id } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -223,7 +223,7 @@ export async function enqueueTaskDraftJob(queue, { id }) {
  */
 export async function enqueueFolderTaskJob(queue, fields, jobId) {
 	if (folderTaskOfJob(fields) === null || typeof jobId !== "string") throw Object.assign(new Error("invalid folder task job"), { code: "invalid" });
-	await queue.add("local", stampJobData(withModelSelectionGeneration(fields)), { jobId, attempts: 2, backoff: { type: "exponential", delay: 60_000 }, removeOnComplete: { age: LOCAL_JOB_KEPT_COMPLETED_S }, removeOnFail: { age: LOCAL_JOB_KEPT_FAILED_S } });
+	await queue.add("local", stampJobData(withModelSelectionGeneration(fields)), { jobId, attempts: 2, backoff: { type: "exponential", delay: 60_000 }, removeOnComplete: finishedJobKept(LOCAL_JOB_KEPT_COMPLETED_S), removeOnFail: finishedJobKept(LOCAL_JOB_KEPT_FAILED_S) });
 	return jobId;
 }
 
@@ -497,8 +497,8 @@ export async function closeWithin(queue, ms) {
  * Enqueue a local-folder job. Returns the jobId. The data shape is what the processor's runJob
  * consumes (kind/folder/flow/task/provider/model/maxTurns).
  *
- * removeOnComplete keeps the dedup window ~= the retention. Unlike webhooks, local jobs are not
- * redelivered, so a modest window is enough.
+ * Its own time (`finishedJobKept`) is its dedup window. Unlike webhooks, local jobs are not redelivered, so a modest one
+ * is enough.
  */
 export async function enqueueLocalJob(queue, fields, { dataVersions } = {}) {
 	return (await addLocalJob(queue, fields, { dataVersions })).id;
@@ -691,8 +691,8 @@ async function addLocalJob(queue, { folder, flow, task, command, provider, model
 		jobId: id,
 		attempts: 2,
 		backoff: { type: "exponential", delay: 60_000 },
-		removeOnComplete: { age: LOCAL_JOB_KEPT_COMPLETED_S },
-		removeOnFail: { age: LOCAL_JOB_KEPT_FAILED_S },
+		removeOnComplete: finishedJobKept(LOCAL_JOB_KEPT_COMPLETED_S),
+		removeOnFail: finishedJobKept(LOCAL_JOB_KEPT_FAILED_S),
 	});
 	return { id };
 }

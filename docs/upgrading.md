@@ -1578,6 +1578,22 @@ Release numbers come from the git tags.
 | Mixed versions | While any live worker is of an earlier release, a venue does not choose the machine, and no machine is said to be unable to run one. Labels are judged all the same: such a worker holds none. Follow-ups, drive starts and reviews go on the shared queue until then. An earlier receiver places a job by neither. **A machine that was off during the upgrade and returns with its old worker** does not see what the others already put on a machine's own queue: it looks on the shared queue alone, finds nothing, and can start that follow-up, drive start or review again, paid twice. Upgrade it before its worker starts. If it did start, stop it, upgrade it, and cancel the second run where a task has two. |
 | Rolling back | Take `run.requires` out of the triggers file first, and let the jobs that carry labels finish or cancel them: an earlier release does not load such a file and holds such a job. Let the follow-ups, drive starts and reviews waiting on a machine's own queue finish too: an earlier worker looks for them on the shared queue alone, does not find them and may start them again. |
 
+#### A delivery stays known for its 31 days (#1594)
+
+A webhook that is delivered again is refused for 31 days. A finished local, scheduled or watch job used to cut that to a day or a week for
+every delivery on its queue, and a delivery sent again after that ran, and was paid, a second time. Nothing to set, and nothing to do but
+upgrade **every worker**: a delivery that was already forgotten cannot be brought back.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Queued jobs and schedules | No move. The rule by which the queue lets a finished job go is now `{ age: 2678400, own: <seconds> }` on a local, scheduled or watch job, and holds no count on any. A job or schedule stored before the upgrade is read as if it said so. |
+| Finished jobs | A local or scheduled job still goes a day after it completed and a week after it failed, a watch's after a week. The worker now removes them itself, by id, up to 1,000 looked at a minute in each list, so on a queue with very many finished jobs one can stay some minutes longer. |
+| Failed jobs | The failed list grows: a local job that failed also removed forge failures older than a week, and they now stay 31 days. So `failed` in `pi-dispatch status` and the console goes up, and Retry all can list, and on a yes run and pay for, failures up to 31 days old. Its preview says how many. |
+| Valkey memory | Local jobs take what they took. Merge gate steps, dispatcher decisions, reviews, drafts and councils were cut to the queue's newest 5,000 finished jobs and are now kept 31 days: about 1 KB each, so 1,000 a day come to about 31 MB. Deliveries that used to be forgotten early stay too, with their issue text. |
+| Worker log | New line `finished_jobs_sweep_failed`, once while Valkey does not answer. |
+| Mixed versions | An older worker still forgets deliveries when it finishes a local job that was queued before the upgrade, or by a process of an earlier release. A job queued by this release is harmless there, but one on an older machine's own queue stays up to 31 days, since that worker does not read `own` and no other worker looks at that queue. |
+| Rolling back | Nothing to undo. Finished local jobs then stay up to 31 days, since an earlier release does not read `own`, and new ones forget deliveries again. |
+
 #### Sign in to an MCP server (#1264)
 
 | Stored state | What changes and how to move it |

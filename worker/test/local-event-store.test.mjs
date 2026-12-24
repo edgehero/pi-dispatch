@@ -5,7 +5,7 @@ import { removeQueuedJob } from "../src/cancel-state.mjs";
 import { localEventJobId, LOCAL_EVENT_MAX_AGE_MS } from "../src/local-event.mjs";
 import { LocalEventWait, makeLocalEventRuntime } from "../src/local-event-runtime.mjs";
 import { LOCAL_EVENT_INDEX_KEY, localEventStateKey, makeLocalEventStore, readLocalEventStatus } from "../src/local-event-store.mjs";
-import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S } from "../src/retention.mjs";
+import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S, finishedJobKept } from "../src/retention.mjs";
 import { parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
 
 // Exercise the atomic receipt and signal transitions in the real Lua engine. The queue fake models only public
@@ -215,8 +215,8 @@ test("a lost queue-add acknowledgement reconciles to the same job without losing
 	assert.equal(h.queue.calls.length, 1);
 	assert.equal(h.queue.calls[0].opts.jobId, localEventJobId(meta.generation));
 	assert.equal(h.queue.calls[0].opts.delay, 10_000);
-	assert.deepEqual(h.queue.calls[0].opts.removeOnComplete, { age: LOCAL_JOB_KEPT_COMPLETED_S });
-	assert.deepEqual(h.queue.calls[0].opts.removeOnFail, { age: LOCAL_JOB_KEPT_FAILED_S });
+	assert.deepEqual(h.queue.calls[0].opts.removeOnComplete, finishedJobKept(LOCAL_JOB_KEPT_COMPLETED_S));
+	assert.deepEqual(h.queue.calls[0].opts.removeOnFail, finishedJobKept(LOCAL_JOB_KEPT_FAILED_S));
 });
 
 test("parallel reconciliation publishes only the deterministic generation and survives a pre-add outage", live, async (t) => {
