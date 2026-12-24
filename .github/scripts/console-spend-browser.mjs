@@ -46,7 +46,7 @@ export async function checkSpendBrowser({ browser, docs, origin, openPage, clock
 				if(${JSON.stringify(pageName)}==='insights'){
 					paint('#p-wsp-days .sp-bar','fill','--running');paint('#p-wsp-days .sp-cap','stroke','--failed');paint('#p-caps .tone-ok .pbar__fill','fill','--ok');
 					const days=document.querySelectorAll('#p-wsp-days .sp-bar');if(days.length<2)errors.push('fewer than two days are drawn');
-					if(${width}===1440){const top=(id)=>document.getElementById(id).getBoundingClientRect();if(Math.abs(top('p-wsp-days').top-top('p-caps').top)>2)errors.push('the caps do not stand beside the days');if(top('p-caps').left<=top('p-wsp-days').right)errors.push('the caps and the days overlap');}
+					if(${width}===1440){const top=(id)=>document.getElementById(id).getBoundingClientRect();const [days,plans,projects]=['p-wsp-days','p-wsp-plans','p-wsp-projects'].map(top);if(Math.abs(days.top-plans.top)>2)errors.push('the plans do not stand beside the days');if(plans.left<=days.right)errors.push('the plans and the days overlap');const under=projects.top-Math.max(days.bottom,plans.bottom);if(under<0||under>40)errors.push('By project does not stand right under the first chart');{const e=document.querySelector('#p-wsp-top .wf-stat');if(!e||getComputedStyle(e).backgroundColor!==rgb('--surface'))errors.push('the numbers at the top are not on a white box');}}
 				}else if(${JSON.stringify(pageName)}==='insights-budget-split'){
 					paint('#p-wsv-split .al-bar__spent','fill','--running');paint('#p-wsv-split .al-bar__floor','stroke','--attention');
 					for(const cls of ['alloc','spent','floor'])if(!document.querySelector('#p-wsv-split .al-k--'+cls))errors.push('allocation key missing '+cls);
