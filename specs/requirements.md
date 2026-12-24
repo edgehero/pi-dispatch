@@ -256,7 +256,11 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   what they would have found is found, and fixed, on the release pull request. `.github/scripts/long-checks.mjs`
   decides, from the pull request's own change, in a `scope` job each long job needs; a long job is skipped only on
   that job's explicit `false`, so a scope job that fails or cannot read the change runs them. Every required context
-  still reports on every pull request (no path filter). Nothing unchecked publishes: `release.yml` installs and runs
+  still reports on every pull request (no path filter). AMENDED 2026-12-24 (#1589): `pinned assumptions still hold` is the
+  suite's job (`contract-tests`) and the browsers' (`console-browsers`) side by side, and a third that carries the name and
+  passes only where both ended `success`: a half that failed, was cancelled or was skipped fails it, and it runs whatever
+  became of them. The suite runs once there: what each test file's own process says it ran is compared with what of it
+  arrived, both from that run, and a missing, cut or doubled count fails. Nothing unchecked publishes: `release.yml` installs and runs
   the whole suite whenever a package is to be published or released (and skips both when none is), and the two
   images build only for a release, `latest` moving only together with the version tag.
   - **Acceptance**: an ordinary pull request reports every required context with the long jobs skipped; a pull request
@@ -3516,7 +3520,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     (`REQ-CONSOLE-SECURITY`, `REQ-RUN-PROGRESS`). On a read-only console nobody has a control.
   - **What was not read is said**: lanes read in part say a lane may hold more, above the board; lanes not read say so,
     never an empty board; both hold the pill at Not live, and so does a read the Needs you lane says failed, on the board that draws that
-    line and on no other view (#1583). No task in flight and no task under a filter are said apart.
+    line and on no other view (#1583); and on Home and Needs you so does a job that waits on a subscription whose state was not
+    read, which both name (#1585). No task in flight and no task under a filter are said apart.
   - Home's lanes shall open the board at that lane, and pi is working on links to it. New task (#1358) is in the page's
     head and at the foot of In line, an operator's. A change in two repositories as one card (#1319) is not drawn until built. Tests: `admin/test/console-tasks.test.mjs`,
     `admin/test/follow-up-words.test.mjs`, `admin/test/console-pages.test.mjs`, the `tasks-*` panel goldens, `admin/test/console-page-deadline.test.mjs`, the
@@ -5684,8 +5689,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     fail four (a jump with the last live word and one with its badge emptied, a page that scrolls sideways only while the
     badge is emptied, and a person menu its own script shuts when opened with its summary cut): then the check fails the
     first with exactly those nine sentences and the second with exactly those four sentences, or the run fails, so a
-    measure that stopped seeing one of those thirteen cannot pass; the other rules are held by the worker test. It runs as a step of the required
-    `contract-tests` job, against Chrome for Testing at the exact version and sha256 `.github/chrome-for-testing.json`
+    measure that stopped seeing one of those thirteen cannot pass; the other rules are held by the worker test. It runs as a step of
+    `console-browsers`, one of the two jobs the required check stands on, against Chrome for Testing at the exact version and sha256 `.github/chrome-for-testing.json`
     pins (the pin checked before the download, which takes https only, and the zip's sha256 before it is unzipped), with
     the time zone, the locale and the clock fixed; without a Chrome it skips locally and fails under `--require`, which
     CI passes. Tests: `.github/scripts/console-width-check.mjs --require` (in `.github/workflows/pi-upgrade-check.yml`),
@@ -5982,7 +5987,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   waiting updates moves the steps under the next press. One that was not made puts its box back and says why under the steps, and never in the
   slot, where the preview of a report may stand. One that somebody else made meanwhile is answered with the steps as they stand (`unchanged`, no ticket).
   **One report at a time**: while one of what pi asks now is in line, `todo-report` and `todo-hold` are refused with who sent it and its job, by its question's id in
-  the queue, at the preview and again at the confirm (AMENDED 2026-12-19, #1490: reading the question record again at the confirm for both `todo-report` and `todo-hold`, so a re-ask of the same thing between preview and confirm still matches a report in line, and a record that closed, was reported or moved to a different ask is refused there), so no second person, tab or card has one refused in public on the item. A queue that
+  the queue, at the preview and again at the confirm (AMENDED 2026-12-19, #1490: reading the question record again at the confirm for both `todo-report` and `todo-hold`, so a re-ask of the same thing between preview and confirm still matches a report in line, and a record that closed, was reported or moved to a different ask is refused there; AMENDED 2026-12-24, #1535: where that record cannot be read both look for a report of the ask the preview showed), so no second person, tab or card has one refused in public on the item. A queue that
   could not be read stops nobody: the preview says so, and the worker's own rule holds. A preview of a withdraw says what was reported, and where
   the To do was held that it goes on waiting for its day.
   A report, a hold and a release land on the page without `do` in its address, since that choice is over.
@@ -14633,6 +14638,13 @@ says so in its own words.
   label already taken, a name taken, a folder that is not a git repository, or an image without a registry digest for a
   desk; the Confirm re-checks each file it read and takes back the earlier writes when a later one is refused
   (`INT-STARTER-LEDGER`); Undo removes only what is still as the starter added it.
+- **Undo and what waits in line (2026-12-24, #1543)**: the Undo's preview shall name, for each automation it removes, the tasks in
+  line it cancels, those it does not with why, and the runs that wait for a person, by the rules of one automation's Delete; its
+  Confirm shall read the line again, refuse with nothing changed where it is not what the preview listed or could not be read,
+  cancel after the file is written and say how many of how many. A task that two automations alike match is cancelled where the
+  Undo removes every one it matches. An Undo stopped by a file it could not change once the triggers are gone shall still cancel,
+  say so and leave the ledger the next Undo reads. The card of the fleet chat opens the same preview. A command on a
+  forge event is retired by its worker, and an Undo that removes no automation reads no line.
 - **Never** lift a limit (AMENDED 2026-12-15, #1456): a starter's `run.maxTurns` is a whole number and its `run.maxCostUsd` an amount,
   and `"none"` in either refuses the starter by the field's name; a person writes that word on the automation itself.
 - **Never**: merge, close, send or publish anything (every flow says so and runs as any flow does, in a job container);
@@ -14641,8 +14653,8 @@ says so in its own words.
 - **Acceptance**: each of the nine validates and resolves, for a repository with a clone, a folder alone and another
   forge, into a file the loader takes at version 17 (`worker/test/starters.test.mjs`); an apply, an undo that keeps a
   changed entry and its folder, the refusals above, a shared project, a stale Confirm taken back, and both outside
-  sources (`admin/test/starter-apply.test.mjs`); the console's ticket, audit and CAS path with Undo and Undo's Undo
-  (`admin/test/console-actions.test.mjs`).
+  sources (`admin/test/starter-apply.test.mjs`); the console's ticket, audit and CAS path with Undo and Undo's Undo, and the line
+  an Undo cancels, changed and unread since its preview (`admin/test/console-actions.test.mjs`).
 - **Upgrade and roll back (LANDED 2026-12-20, #1324; the owner's answers of 9 Dec)**: an applied starter moves to this
   release's copy of a built-in one, or to a commit (never a branch or a tag) or a folder a person types for an outside one,
   with the answers given at apply, in one Confirm: a file or an entry still as the ledger says it was written is replaced, or
@@ -15999,3 +16011,5 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: what the sidebar says of each project and of the machines, and what it says where a read failed; the top line's search for tasks, projects and runs, and Tasks' own, by number for a viewer; the one shell's bullet points to it. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (l) (a title is an operator's: the redirect reads none and a viewer's page asks for none), `REQ-WORK-ITEMS` (the lanes and their counts are as they were), `REQ-OPERATOR-CONSOLE-ACTIONS` (nothing is written). |
 | 2026-12-23 (#1583, the pill on Tasks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line in the Tasks page's bullet: a read its Needs you lane says failed holds the pill at Not live, on the board that draws that line alone. The rule that the pill agrees with the page (#988) was written already and Tasks did not keep it: its test did not draw Tasks, and does now. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the same rule and the same table by page. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`REQ-MCP-HOST-SIGN-IN` NEW**: a person signs in once, one host keeps and renews it, a job gets one server's access token, and what each cause that stops a job is called. **`REQ-MCP-OPERATOR-SERVERS` AMENDED**, its statement: pi's own OAuth keys stay refused and `signIn` is the way. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet for `host-mcp-login` and `host-mcp-logout`; `host-mcp-logout` joins its list of danger confirms. **UNCHANGED, checked**: `REQ-SUBSCRIPTION-AUTHENTICATION` (its store, its connections and its refusal to replay a refresh token), `REQ-TRIGGER-SECRETS` (a binding may not take the token's variable, by the reserved names it already asks). |
+| 2026-12-24 (#1589, the long check in two jobs) | **`REQ-UPSTREAM-CONTRACT-TESTS` AMENDED**, the bullet "When the long checks run": the required check is the suite's job and the browsers' side by side and a third over them, and the suite runs once, its own totals compared with what arrived. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one phrase: the job the width check is a step of. Nothing is checked less: every test, page, width and control stays. |
+| 2026-12-24 (#1585, #1535, #1543, three small fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line: Home and Needs you are Not live where a job waits on a subscription whose state was not read. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** ("One report at a time"): a confirm that cannot read the To do again looks in the line for the ask its preview showed. **`REQ-STARTERS` AMENDED**, NEW bullet "Undo and what waits in line", and its acceptance. An automation's Delete asks the fleet's reader for the line, as this bullet always said: it never had, so each Delete that had a line to read was refused. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE`. |
