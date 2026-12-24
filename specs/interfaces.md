@@ -18378,7 +18378,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   back, notes, passed }`, `stores` the versions its own files had at the start (`upgrade`'s plan) or null, `step` one of `image`, `worker`, `late-image`, `late-restart`, `units`, `console`, `doctor`, `notes` closed
   words (`image-custom`, `image-unproven`, `console-by-hand`, `receiver-by-hand`, `doctor-silent`). `reason` is a host request's closed reason, or the
   upgrade's own: `asked`, `put-back`, `pause-failed`, `resume-failed`, `resumed-meanwhile`, `units-by-hand`, `console-by-hand`,
-  `doctor-failed`, `doctor-silent`, `timed-out`, `not-started`, `nothing-to-put-back`, and on one that is `done`, `old-image`: a machine's jobs still run the image they had. A record this release does not read drives
+  `doctor-failed`, `doctor-silent`, `timed-out`, `install-broken` (npm left the packages half there), `not-started`, `nothing-to-put-back`, and on one that is `done`, `old-image`: a machine's jobs still run the image they had. A record this release does not read drives
   nothing and is written over by nobody.
 - **Written only over the revision that was read** (`id` and `rev`, one script); a new one only where none is `running` or `stopped`.
   **`fleet:upgrade:lease`** (60 seconds) names the console that drives.

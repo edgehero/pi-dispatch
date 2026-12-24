@@ -6,7 +6,7 @@ import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { failuresOf, FLEET_UPGRADE_FILE, FLEET_UPGRADE_KEY, FLEET_UPGRADE_LIMITS, backProblem, confirmedDigest, confirmedHere, driveFleetUpgrade, goOn, machinesFor, makeFleetUpgradeService, newFleetUpgrade, oldImages, parseFleetUpgrade, putBack, removeIntent, skewedRuns, stepFleetUpgrade, writeIntent } from "../src/fleet-upgrade.mjs";
-import { overWords, waitingWords } from "../src/console/fleet-upgrade-actions.mjs";
+import { overWords, stoppedWords, waitingWords } from "../src/console/fleet-upgrade-actions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const TO = "5.9.0";
@@ -342,4 +342,25 @@ test("a record another console wrote meanwhile: this one asks nothing", async ()
   const w = worldOf(["m1"]);
   const record = { ...begin(["m1"]), phase: "machines" };
   assert.deepEqual([await stepFleetUpgrade(record, w, async () => null), w.asked], [{ lost: true }, []]);
+});
+
+test("an npm that left a machine half installed is said as that, and go on takes what a person mended", async () => {
+  const w = worldOf(["m1"]);
+  const { ask } = w;
+  let broken = false;
+  w.ask = async (name, op, phase, input) => {
+    if (op !== "upgrade") return ask(name, op, phase, input);
+    if (broken) return { state: "refused", reason: "not-npm-install" };
+    if (phase === "apply") { broken = true; return { state: "applied" }; }
+    return ask(name, op, phase, input);
+  };
+  const r = await run(begin(["m1"]), w);
+  assert.deepEqual([r.state, r.reason, r.machines[0].step], ["stopped", "install-broken", "worker"]);
+  assert.match(stoppedWords(r), /packages are half there\. .* do not restart it yet\. On m1, in its deployment folder, run npm install, then npx pi-dispatch service restart, and go on here\.$/);
+  w.m.m1.version = TO;
+  assert.equal((await run(goOn(r), w)).state, "done");
+  // One that never was an npm install keeps its own words.
+  const link = worldOf(["m1"]);
+  link.refuse.upgrade = "not-npm-install";
+  assert.equal((await run(begin(["m1"]), link)).reason, "not-npm-install");
 });

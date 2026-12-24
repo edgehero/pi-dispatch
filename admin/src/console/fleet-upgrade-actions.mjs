@@ -36,6 +36,7 @@ export function stoppedWords(record) {
     "doctor-failed": `Doctor on ${host} fails on something it did not fail on before: ${(m?.found ?? []).join("; ")}. Its page says what settles it; go on takes it as it is.`,
     "doctor-silent": `No doctor result came back from ${host}. Go on leaves it at that.`,
     "timed-out": `${host} did not finish ${STEP_WORDS[m?.step] ?? "its step"} in time. Look at its page.`,
+    "install-broken": `npm did not finish on ${host}, so its packages are half there. Its worker still runs what it started with: do not restart it yet. On ${host}, in its deployment folder, run npm install, then npx pi-dispatch service restart, and go on here.`,
     "not-started": `${host} took the request for ${STEP_WORDS[m?.step] ?? "its step"} and shows nothing of it. Go on asks it again.`,
     "nothing-to-put-back": `${host} has no upgrade to put back to ${m?.from}.`,
   };
@@ -173,6 +174,7 @@ const stop = change("fleet-upgrade-stop", (r, _host, _ctx, got) => (r.state !== 
   summary: ["Stop the fleet upgrade", ...[waitingWords(got)].filter(Boolean), "No further step is asked. What a machine was asked already goes on there: an install is not cut off half way.", "Every queue stays paused until you go on or end it."],
 }));
 const go = change("fleet-upgrade-go-on", async (r, _host, ctx, got) => {
+  if (["done", "ended"].includes(r.state)) return { refusal: "It is over, so there is nothing to go on with. Start an upgrade again for the machines that are left. Nothing was changed." };
   if (r.state !== "stopped" && !got.stranded) return { refusal: "It does not stand still, so there is nothing to go on with. Nothing was changed." };
   const pauses = r.state === "stopped" && pausesAgain(r);
   const queues = pauses ? await ctx.a.fleetUpgrade.counts() : [];
