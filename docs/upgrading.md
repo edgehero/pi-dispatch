@@ -639,6 +639,8 @@ You change nothing for these, and they work once every worker runs this release.
   ([queue consumer health](multi-host.md#queue-consumer-health)). Until now every running job was stopped. During that hour it takes no
   new job, so on one machine jobs can wait longer in line. If you have an alert on `consumer_failed` in the log: the restart may now come up to
   an hour after it.
+- **A job whose start failed keeps its place in line** (#1617). It stood behind every job that had asked for room in the meantime, for
+  hours on a busy machine. A job's age is now when it was due, so the first start after the upgrade may take the oldest jobs first.
 - **An answer that waited in line starts no run once its question was withdrawn**, expired, or was asked again for something else (#1601).
 - **Run again and a fork run**, also when an earlier job of the same item finished [waiting](wait-for.md) less than 15 minutes ago (#1602).
 - **A very long error message no longer holds up the worker** while passwords are taken out of it (#1600).

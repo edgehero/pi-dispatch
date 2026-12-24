@@ -766,6 +766,13 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   project's minimum is judged on the largest size its jobs can have on that host: a trigger's own, where the trigger may run for the
   project, is on, its jobs run on that host, and its size can start there at all. A container found at boot without a size label is
   still counted at the largest size of any project: only a worker from before labels leaves one, and it knew no trigger size.
+- **AMENDED 2026-12-24 (#1617): a waiter is as old as its job.** Its age was its first refusal by this worker process, and the
+  map of waiters forgets a job whose attempt failed and everything at a restart, so a job queued hours earlier stood behind younger
+  ones. Now `gate` and `wake` take `dueAt` (`dueInLineMs`, run-history.mjs), read off the job alone: `timestamp` plus the delay it was
+  added with, a cron job's slot, and not before a date it was asked for (`run.waitFor`'s `after`, a request's own date, or the moment
+  Start now took that date's place). A check, a pause window or a full scope is no such date, so a job they held keeps its place. A
+  retry keeps it and a recovery has its run's, as in the line for a named lock. The waiter itself is still dropped when its attempt
+  fails: a job that waits for its next try keeps no room free.
 - **Decision** (issue #596, phase 2): each worker keeps ONE ledger of the sizes its running jobs were started at, and
   starts a job only when that size fits beside them inside the host's budget, in memory AND CPU AND the job count
   (`PI_CONCURRENCY`, one per job), with its project
@@ -801,7 +808,8 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
     two pickups on one host cannot take the same room.
   - **Holds, so nothing starves**: a deferred job goes to the back of the delayed set, so a 20g job behind a stream of
     2g jobs would never find 20g free. Tier 1: the oldest waiter of each project running fewer than its `minJobs`
-    here; tier 2: the single oldest waiter of all. A waiter keeps its `firstAt` across deferrals. A hold is SUSPENDED
+    here; tier 2: the single oldest waiter of all. A waiter's age is when its job was due (AMENDED
+    2026-12-24, #1617, below), across deferrals. A hold is SUSPENDED
     while another gate defers its job (scope, project `concurrent`, endpoint, pause, wait), so room is kept only for a
     job whose ONLY obstacle is the budget. A hold whose job has not come back for 15 s is verified with the job's own
     `getState`: dropped when completed, failed, gone, or active and not in this host's processors; kept while waiting
@@ -29045,3 +29053,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`DES-CONSUMER-LIVENESS` AMENDED**: the connect that was broken off no longer ends a client, the sandbox-control consumer is replaced, a fatal end waits up to one hour for running jobs unless their locks are lost, and the log names the connection. **UNCHANGED, checked**: `DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` (what the mark stores and its 15 minutes stand; who it speaks to changed, and a job that cleared is ended by no other's hold, `REQ-WAIT-FOR`), `DES-AWAIT-INPUT-ENDS-THE-JOB` (the `parked` mark still decides whether there is a conversation to go on with) and `DES-QUESTION-RECORD-IS-THE-TRUTH` (the pickup reads the record and writes nothing). |
 | 2026-12-24 (#1611, the file mask) | **`DES-FOLDER-TASK` AMENDED**, NEW bullet "The file mask is read once": where, why, and who is handed it. |
 | 2026-12-24 (#1610, a trigger's own job size) | **`DES-SCOPED-LIMITS-AND-FOLDER-MUTEX` SUPERSEDED IN PART**: its reason against a size per trigger, since the budget and the `hostShare` are the bound and a size is not. **`DES-SIZE-SUGGESTIONS` AMENDED**: a suggestion per flow, whose runs count where, and when its call is withheld. **`DES-HOST-BUDGET` AMENDED**: a project's minimum is judged on the largest size its jobs can have. |
+| 2026-12-24 (#1617, a job's age in the host budget) | **`DES-HOST-BUDGET` AMENDED**: a waiter is ranked by when its job was due, off the job, and no more by its first refusal in this process. `REQ-HOST-BUDGET` UNCHANGED, checked: which job is the oldest was never defined there. |

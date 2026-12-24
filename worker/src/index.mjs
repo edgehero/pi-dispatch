@@ -32,7 +32,7 @@ import { CANCELLED_BEFORE_START_COMMENT, LOCK_COMMENTS, SIZE_REFUSAL_COMMENTS, S
 import { attemptComment, refusalNetText } from "./refusal-net.mjs";
 import { NETNS_KEEPER_YOUNG_HOLD_MAX_MS, netnsKeeperCrashLoopSentence, netnsKeeperLoopAgainSentence } from "./netns-keeper.mjs";
 import { PODMAN_RESTART_HOLD_EXPIRED, PODMAN_RESTART_HOLD_MAX_MS, PODMAN_RESTART_HOLD_RECHECK_MS } from "./runtime-observations.mjs";
-import { earlierFrom, recordOfThisJob, recordReadable, targetFor } from "./run-history.mjs";
+import { dueInLineMs, earlierFrom, recordOfThisJob, recordReadable, targetFor } from "./run-history.mjs";
 import { isPerMachineHost } from "./backends.mjs";
 import { hash16 } from "./fleet-lease.mjs";
 import { LOCK_WAIT_MAX_DEFAULT_MS, lockQueueKey, makeLockKeeper } from "./named-locks.mjs";
@@ -2192,7 +2192,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			} catch {
 				budgetName = null;
 			}
-			const verdict = hostBudget.gate({ ...(localWorkspace ? { workspaceKey: localWorkspace.key } : {}), id: job.id, ticket: budgetState.ticket, project, size, venue: job.data?.backend ?? null, name: typeof budgetName === "string" ? budgetName : null, getState: typeof job.getState === "function" ? () => job.getState() : null, limits });
+			const verdict = hostBudget.gate({ ...(localWorkspace ? { workspaceKey: localWorkspace.key } : {}), id: job.id, ticket: budgetState.ticket, dueAt: dueInLineMs(job), project, size, venue: job.data?.backend ?? null, name: typeof budgetName === "string" ? budgetName : null, getState: typeof job.getState === "function" ? () => job.getState() : null, limits });
 			if (!verdict.admitted) {
 				await releaseAllHolds();
 				budgetState.budgetDeferred = true;
@@ -2607,7 +2607,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 							return hostBudget.sleep(job.id, { ticket: budgetState.ticket });
 						},
 						// Asked in the same step as the room itself, so that a worker that is about to restart counts no job that began after it looked.
-						wake: () => wakesHeld() ? { admitted: false, hold: "restart" } : hostBudget.wake({ id: job.id, ticket: budgetState.ticket, firstAt: Date.parse(startedAt), project, size, venue: job.data?.backend ?? null, name, getState: () => job.getState?.() }),
+						wake: () => wakesHeld() ? { admitted: false, hold: "restart" } : hostBudget.wake({ id: job.id, ticket: budgetState.ticket, dueAt: dueInLineMs(job) ?? Date.parse(startedAt), project, size, venue: job.data?.backend ?? null, name, getState: () => job.getState?.() }),
 					},
 					slot: () => leaveSlot(job.id),
 					waiting: (lock) => redis.zcard(lockQueueKey(lock)),
