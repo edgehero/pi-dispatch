@@ -746,8 +746,8 @@ test("the overview's spacing: notes 6 px apart, a banner a row gap above what fo
 test("the overview's long names: a host's, a queue's and a doctor note's break, a timeline row's name is cut, and a phone's timeline opens at now", () => {
   const O = rulesOf(PAGE_CSS.overview);
   // Every name in running text breaks anywhere, in the code face too: a host row's name and notes, a waitlist row's
-  // sentence (a host, a stray machine queue, the job holding a slot, a wait check's profiles), a card's sentence
-  // (Scheduled's trigger ids) and a first run's step (the machine its worker step names). bundle.css breaks none of them
+  // sentence (a host, a stray host queue, the job holding a slot, a wait check's profiles), a card's sentence
+  // (Scheduled's trigger ids) and a first run's step (the host its worker step names). bundle.css breaks none of them
   // and keeps a code span on one line, so a 64-character host name pushed a phone's page sideways (the worker step's to
   // 584 px), and a stray queue's sentence a 375 px page to 568 px.
   assert.equal(bundleRule(".code")["white-space"], "nowrap");
@@ -937,7 +937,7 @@ test("the runs page's rules: the filter bar's pills, a chip row that scrolls ins
   assert.deepEqual(R.media[NARROW], { ".tbl .hide-phone": { display: "none" } });
   assert.match(PULSE_CSS, /\n {2}\.tbl--stack \.hide-phone \{ display: none; \}/);
   // The RunsPhone card's stacked row, by the kit's cell flags: the id, then when it ended at the right; the outcome; the
-  // target and its tag across the row; the machine and the cost at the right.
+  // target and its tag across the row; the host and the cost at the right.
   const order = Object.fromEntries(Object.entries(R.media[PHONE]).filter(([, d]) => d.order !== undefined).map(([sel, d]) => [sel, Number(d.order)]));
   assert.deepEqual(order, { ".tbl--stack td": 5, ".tbl--stack td.id": 1, ".tbl--stack td.when": 2, ".tbl--stack td.wide": 3, ".tbl--stack td.tgt": 4, ".tbl--stack td.num": 6 });
   assert.equal(R.media[PHONE][".tbl--stack td.tgt"]["grid-column"], "1/-1");
@@ -948,7 +948,7 @@ test("the runs page's rules: the filter bar's pills, a chip row that scrolls ins
   assert.match(PULSE_CSS, /\n\.tbl \.id \{ white-space: nowrap; \}/);
   assert.deepEqual(R.media[PHONE][".tbl--stack td"], { order: "5", "min-width": "0", "overflow-wrap": "anywhere" });
   assert.deepEqual(R.media[PHONE][".tbl--stack .id .code"], { display: "inline-block", "max-width": "100%", "white-space": "normal", "overflow-wrap": "anywhere", "vertical-align": "top" }, "on its line's top, by the row's first line");
-  // The RunsPhone card labels the machine and the cost alone: the kit writes no data-l for a column whose label is "",
+  // The RunsPhone card labels the host and the cost alone: the kit writes no data-l for a column whose label is "",
   // so no rule here switches a label off.
   assert.ok(!RUNS_CSS.includes("data-l"), "no rule keyed to a phone label");
   // A filter pill that is a link draws no underline: bundle.css draws the pill for a button.

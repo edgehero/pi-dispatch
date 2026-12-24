@@ -9798,7 +9798,7 @@ test("host-upgrade over its routes: every package and version, the pi pin, what 
   assert.equal((await c.act("host-upgrade", { host: "mini1", version: "5.7.0", packages: ["evil@1"] })).status, 400, "a field the action does not take");
 });
 
-test("host-upgrade refuses: going back outside Undo, an Undo that is not a going back, a stale plan, the machine's own refusals, a loose install said the #1354 way, and nothing applied (#1293)", async () => {
+test("host-upgrade refuses: going back outside Undo, an Undo that is not a going back, a stale plan, the host's own refusals, a loose install said the #1354 way, and nothing applied (#1293)", async () => {
   const { paths } = deployment();
   const hostRequests = upgradeFake();
   const c = await start({ paths, a: { hostRequests, upgradeFacts } });
@@ -15053,7 +15053,7 @@ test("a fleet pause or resume over a list that may be short says why in its bann
   try {
     for (const [what, reads, note, registryLine, word, lasting] of CASES) {
       how = reads;
-      const resumeNote = note.replace("Pause everything again", "Resume everything again").replace("pause the fleet again", "resume the fleet again").replace("then pause again", "then resume again").replace("were not paused", "were not resumed");
+      const resumeNote = note.replace("Pause the fleet again", "Resume the fleet again").replace("pause the fleet again", "resume the fleet again").replace("then pause again", "then resume again").replace("were not paused", "were not resumed");
       // The page the switch is pressed on reads the fleet first (issue #1072): what the reader knows of its Valkey is
       // that read's, never the case before this one's.
       await fleet.snapshot();
