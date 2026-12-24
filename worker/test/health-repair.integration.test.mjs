@@ -37,7 +37,7 @@ test("each check of drive's says no in its own word, a check that could not be m
 		assert.equal(row.would, reason === "would-start" ? REF : null, `${reason} would start nothing`);
 	}
 	const rows = await w.repairStore.journalRows("web");
-	assert.equal(rows.length, steps.length + 1, "two looks an hour, one row a change");
+	assert.equal(rows.length, steps.length + 1, "one row a change, however often it looks");
 	assert.ok(rows.every((r) => HEALTH_REPAIR_REASONS.includes(r.reason)));
 });
 
@@ -45,6 +45,8 @@ test("an issue whose target is not off is judged by nobody, and neither is a pro
 	const w = await opened(t);
 	const before = (await w.repairStore.journalRows("web")).length;
 	w.answer = () => new Error("down");
+	await w.pass(30);
+	assert.equal((await w.state()).state, "unknown");
 	w.busy = new Set([REF]);
 	await w.pass(60);
 	assert.equal((await w.repairStore.journalRows("web")).length, before, "an unknown target is no reason to repair");
@@ -98,4 +100,54 @@ test("the reader: every target with its state, issue and rules, unknown beside m
 	assert.equal((await read({ project: "api" })).projects.api.repair, null);
 	assert.deepEqual((await read({ project: null })).sources.map((s) => s.source), ["web-health", "other"]);
 	assert.deepEqual((await readHealth({ redis: w.redis, doc: { triggers: [], watchSources: {} }, now: () => w.clock })), { sources: [], projects: {} });
+});
+
+/** Looks once a minute until the target's issue is there. */
+const untilOpened = async (w) => { for (let i = 0; i < 90 && w.forge.size === 0; i += 1) await w.pass(1, { step: 1 }); assert.equal(w.forge.size, 1); };
+
+test("the verdict comes a minute after the issue, not an interval later, so an early start and a second one are compared", { skip }, async (t) => {
+	const w = await healthWorld(t, { triggers: [ruleOf(), repairOf()], db: 10 });
+	w.answer = off;
+	await untilOpened(w);
+	await w.pass(2, { step: 1 });
+	assert.equal((await last(w))?.reason, "would-start");
+	w.clock += 3 * MIN;
+	await w.repair.noteStart(start(w, {}, "early"), "web");
+	assert.deepEqual((await w.repairStore.comparedRows("web")).map((r) => [r.jobId, r.same]), [["early", true]]);
+	// A run works on it, ends, and a person labels the issue again ten minutes later, inside one interval.
+	w.busy = new Set([REF]);
+	await w.pass(6, { step: 1 });
+	assert.equal((await last(w)).reason, "being-worked");
+	w.busy = new Set();
+	await w.pass(10, { step: 1 });
+	await w.repair.noteStart(start(w, {}, "again"), "web");
+	assert.deepEqual((await w.repairStore.comparedRows("web")).map((r) => [r.jobId, r.same]), [["again", true], ["early", true]]);
+});
+
+test("looking every minute asks the forge once in five, one worker a minute, and at once when a run on the issue ended", { skip }, async (t) => {
+	const w = await healthWorld(t, { triggers: [ruleOf(), repairOf()], db: 10 });
+	const others = [w.measurer(), w.measurer()];
+	w.answer = off;
+	await untilOpened(w);
+	const from = (w.itemReads ?? []).length;
+	w.busyReads = 0;
+	for (let i = 0; i < 60; i += 1) { await w.pass(1, { step: 1 }); await Promise.all(others.map((m) => m.tick())); }
+	const asked = w.itemReads.length - from;
+	assert.ok(asked >= 11 && asked <= 13, `${asked} reads of the forge in an hour`);
+	assert.equal(w.busyReads, 60, "and one look a minute, however many workers there are");
+	assert.equal((await w.repairStore.journalRows("web")).length, 1, "and one row, since nothing changed");
+	w.busy = new Set([REF]);
+	await w.pass(20, { step: 1 });
+	const working = w.itemReads.length;
+	assert.ok(working - from - asked <= 1, "an issue being worked needs no word of the forge");
+	w.busy = new Set();
+	await w.pass(1, { step: 1 });
+	assert.equal((await last(w)).reason, "would-start");
+	// A short run, inside the five minutes: the pull request it left is seen at the next look all the same.
+	w.busy = new Set([REF]);
+	await w.pass(2, { step: 1 });
+	w.busy = new Set();
+	w.items.items = [{ kind: "pr", closes: [REF] }];
+	await w.pass(1, { step: 1 });
+	assert.equal((await last(w)).reason, "open-pull-request");
 });

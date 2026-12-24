@@ -39,7 +39,7 @@ import { makeHealthMeasurer } from "./health-measurer.mjs";
 import { makeProbeRunner } from "./health-probe.mjs";
 import { makeHealthRepair, makeHealthRepairStore } from "./health-repair.mjs";
 import { makeHealthStore } from "./health-state.mjs";
-import { dayKey } from "./budget.mjs";
+import { makeProjectDayCap } from "./health-day-cap.mjs";
 import { makeWatchIssueAdapter } from "./watch-issue-adapter.mjs";
 import { checkFailoverCandidate, failoverEgressRequired, providerFailureOf } from "./model-failover.mjs";
 import { entriesAsWritten, parseTriggers, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "./triggers.mjs";
@@ -200,7 +200,7 @@ import { makeBundleResolver } from "./secret-bundles.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseUntilMs } from "./pause-windows.mjs";
 import { PAUSE_RELEASE_AGAIN_MS, releasePausedJobs } from "./pause-release.mjs";
-import { checkProjectRows, danglingProjectRows, dollarCapsFor, dollarRowsWithoutCap, makeInFlight, loadScopedLimits, modelDollarRows, projectDollarCapsFor, projectRowFor, SCOPED_LIMITS_VERSION, scopeClaimRows, scopeKeyPrefix } from "./scoped-limits.mjs";
+import { checkProjectRows, danglingProjectRows, dollarCapsFor, dollarRowsWithoutCap, makeInFlight, loadScopedLimits, modelDollarRows, projectDollarCapsFor, SCOPED_LIMITS_VERSION, scopeClaimRows } from "./scoped-limits.mjs";
 import { escapeControls, followUpsOptedOut, loadProjects, projectOf, projectsFingerprint } from "./projects.mjs";
 import { envelopeDigest, envelopeInsideJobPaths, loadEnvelopeChecked } from "./envelope.mjs";
 import { NO_ENVELOPE_FINGERPRINT, makeAllocationAudit, makeAllocationLogReaper, makeAllocationState } from "./allocation.mjs";
@@ -3051,12 +3051,13 @@ export async function startWorker(
 	};
 	// Issue #1316: the health targets, measured by one worker an interval, and the record of what a repair would start. The
 	// forge is read with the merge gate's read-only request; the record is handed what is being worked and never a queue.
-	const projectDayCapReached = async (project) => {
-		const row = projectRowFor(scopedLimits.current, project);
-		if (!Number.isSafeInteger(row?.day)) return false;
-		return Number(await redis.get(dayKey(new Date(now()), scopeKeyPrefix(row.scope))) ?? 0) >= row.day;
-	};
-	healthRepair = makeHealthRepair({ redis, store: makeHealthRepairStore(redis), healthStates: (source) => healthStore.read(source), triggersPath: onceTriggersFile, readItems: readRoadmapItemsNow, busyRefs, dayCapReached: projectDayCapReached, runIdOf, now, log });
+	const projectDayCapReached = makeProjectDayCap({ redis, limits: () => scopedLimits.current, maxCostUsd: () => {
+		const settings = resolveSettings(config, readOverlay(config.settingsFile));
+		return settings.invalid ? config.maxCostUsd : settings.maxCostUsd;
+	}, now });
+	// The open items alone: what was done lately says nothing of whether an issue is being repaired.
+	const readOpenItemsNow = (members) => readRoadmapItems({ members, readerFor: readersOverOneRequest({ requestFor: forgeRoadmapRequest, readers: ROADMAP_READERS, serves: (kind) => kind === "github" || Boolean(config[kind]) }).readerFor });
+	healthRepair = makeHealthRepair({ redis, store: makeHealthRepairStore(redis), healthStates: (source) => healthStore.read(source), triggersPath: onceTriggersFile, readItems: readOpenItemsNow, busyRefs, dayCapReached: projectDayCapReached, runIdOf, now, log });
 	const healthMeasurer = makeHealthMeasurer({
 		redis, store: healthStore, watchStore, triggersPath: onceTriggersFile, projects: () => projects.current ?? [],
 		enqueue: (fields) => enqueueWatchJob(runtimeQueue, fields, { now }),

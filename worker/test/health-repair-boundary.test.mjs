@@ -35,6 +35,9 @@ test("start.mjs hands the record reads alone: no queue, no enqueue, no starter",
 	assert.ok(built !== null);
 	assert.deepEqual([...built[1].matchAll(/(?:^\{|,)\s*(\w+)\s*(?=[:,}])/g)].map((m) => m[1]).filter((k) => !["source"].includes(k)).sort(), ["busyRefs", "dayCapReached", "healthStates", "log", "now", "readItems", "redis", "runIdOf", "store", "triggersPath"]);
 	assert.doesNotMatch(built[1], /[qQ]ueue|enqueue|[sS]tarter/);
+	// The day cap it asks is the project row's own as it stands now, with the deployment's per-job cap as a pickup reads it.
+	assert.match(built[1], /dayCapReached: projectDayCapReached\b/);
+	assert.match(codeOf("start.mjs"), /const projectDayCapReached = makeProjectDayCap\(\{ redis, limits: \(\) => scopedLimits\.current, maxCostUsd: \(\) => \{\s*const settings = resolveSettings\(config, readOverlay\(config\.settingsFile\)\);/);
 });
 
 test("nothing starts a run on run.healthRepair: only the loader, the record and its reader name it", () => {
