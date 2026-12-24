@@ -45,7 +45,7 @@ export function githubGateAdapter({ reads, read = githubReads, mergeAccess = asy
 			let requirements = await read.branchRequirementsOf({ request, repo, branch });
 			// The classic rule needs Administration read, which only the merge identity holds (merge mode alone).
 			if (access !== null && access !== undefined) requirements = strictestRequirements(requirements, await read.classicProtectionOf({ request: access.request, repo, branch }));
-			return { word: branchWord(requirements), requiredChecks: requirements?.checks ?? null };
+			return { word: branchWord(requirements), requiredChecks: requirements?.checks ?? null, ...(requirements?.lastPush === true ? { lastPush: true } : {}) };
 		},
 	});
 }

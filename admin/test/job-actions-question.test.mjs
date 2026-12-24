@@ -17,7 +17,8 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 const T0 = Date.UTC(2026, 10, 29, 12, 0, 0);
 const QID = "c".repeat(64);
 const record = (over = {}) => ({ version: 1, id: QID, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "approve-decline", generation: 2, askCount: 2, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], text: "PRIVATE question", continueJobJson: JSON.stringify({ kind: "github", provider: "openai", model: "gpt-test", maxCostUsd: "1.50" }), ...over });
-const reading = (raw) => () => ({ on() {}, disconnect() {}, async get() { return raw; } });
+/** The record, on a task no approval holds (issue #1571). */
+const reading = (raw) => () => ({ on() {}, disconnect() {}, async get(key) { return String(key).startsWith("run:approval:") ? null : raw; }, async eval() { throw new Error("no write"); } });
 const plan = (raw, over = {}) => planQuestionAnswer({ url: "redis://unused", id: QID, generation: 2, by: "ops", redisFn: reading(raw), random: () => Buffer.alloc(8, 1), now: () => T0, ...over });
 
 test("an approve-decline question plans the answer job from its record: the decision as the comment, the record named, the shared queue, no text of the question", async () => {
@@ -31,6 +32,18 @@ test("an approve-decline question plans the answer job from its record: the deci
   assert.match(p.job.trigger.deliveryId, /^console-[a-f0-9]{16}$/);
   assert.equal(JSON.stringify(p).includes("PRIVATE"), false, "the question's text is never in a plan");
   assert.equal((await plan(JSON.stringify(record()), { decision: "approve" })).plan.job.trigger.comment.body, "/approve");
+});
+
+test("issue #1568: beside the plan, never in it, stands what the answer settles, for a project to keep: a choice, words or a set's answers, nothing for a question back, and null for a decision", async () => {
+  const over = { target: { type: "issue", number: 1360 }, key: "limit", text: "Per key or per account?" };
+  const of = async (more, answer) => { const got = await plan(JSON.stringify(record({ ...over, ...more })), answer); assert.equal(JSON.stringify(got.plan).includes("settles"), false); return got.settles; };
+  const words = await of({ options: "free-text" }, { text: "Per key" });
+  assert.deepEqual(words, { kind: "github", repo: "acme/web", item: "github:acme/web#1360", entries: [{ id: `${QID.slice(0, 16)}-2`, flow: "review", key: "limit", question: "Per key or per account?", answer: "Per key", at: T0, by: "operator" }] });
+  const choices = { version: 2, options: "choice", choices: [{ key: "per-key", label: "Per API key" }, { key: "both", label: "Both" }] };
+  assert.equal((await of(choices, { decision: "choice", choice: "per-key" })).entries[0].answer, "Per API key (per-key)");
+  assert.equal((await of(choices, { text: "Neither of them" })).entries[0].answer, "Neither of them");
+  assert.deepEqual((await of({ options: "free-text" }, { text: "What is a key here?" })).entries, []);
+  assert.equal(await of({}, { decision: "approve" }), null);
 });
 
 test("every refusal is said before anything is queued: a stale generation, a closed question, the wrong kind of answer, an unreadable store", async () => {

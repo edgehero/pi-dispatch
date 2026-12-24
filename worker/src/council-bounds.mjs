@@ -16,9 +16,10 @@ export const COUNCIL_EARLIER_ROW_BYTES = Math.floor((COUNCIL_EARLIER_BYTES - 2) 
 /**
  * The longest question a class is asked of, in characters, and the longest its choices may be together, labels and effects. The
  * question alone is what keeps a class from being diluted by all that stands around it, so it must not be long enough to
- * dilute itself.
+ * dilute itself: 400 characters of padding inside a question of 600 turned a security request into a convention (issue #1241), where
+ * the classifier weighs words. It is one bound for every mode, so that a shadow record measures the very council that would decide.
  */
-export const COUNCIL_QUESTION_MAX = 600;
+export const COUNCIL_QUESTION_MAX = 300;
 /** Each other source's own share. */
 export const COUNCIL_SHARE = Object.freeze({ item: 6 * 1024, "AGENTS.md": 4 * 1024, standing: 3 * 1024, "README.md": 2 * 1024 });
 /** The most the decision model is handed in one call: the whole request and the whole issue, or nothing. */
@@ -35,4 +36,13 @@ export function distinctDecisions(decisions) {
 		const asked = JSON.stringify([d.kind ?? null, d.gate ?? null, String(d.ask ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()]);
 		return !seen.has(asked) && seen.add(asked);
 	});
+}
+
+/**
+ * How many different requests those decisions with a choice were made on, which is what the bar of a council counts: a set's questions (issue #1566)
+ * were answered in one go, about one piece of work, so they are one (`set`, the council of that set).
+ */
+export function requestsDecided(decisions) {
+	const chose = distinctDecisions(decisions).filter((d) => d.choice !== null);
+	return chose.filter((d) => !d.set).length + new Set(chose.filter((d) => d.set).map((d) => d.set)).size;
 }

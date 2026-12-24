@@ -108,6 +108,55 @@ test("One at a time with: taking a lock away is said as a widening, an empty box
   assert.match(forms.preview("trigger-run-set", { ...body, value: ["Bad Name"] }, who).refusal ?? "", /run\.locks\[0\] must be a lock name/);
 });
 
+test("issue #1567: a lock given back while a question waits is a box beside the names: the names alone keep it, the box sets it, Undo puts back what stood", () => {
+  const dir = tempDir("pd-1567-locks-");
+  const triggersPath = join(dir, "triggers.json");
+  const entry = { on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", awaitInput: true, locks: ["stack", { name: "turns", whilePaused: "give-back" }] } };
+  writeFileSync(triggersPath, JSON.stringify({ version: 24, triggers: [entry] }));
+  const forms = createFileFormActions({ paths: { triggersPath, auditLogPath: join(dir, "audit.jsonl") }, now: () => NOW });
+  const who = { surface: "console", role: "operator" };
+  const body = { index: 0, pageDigest: triggerEntryDigest(entry), key: "locks" };
+  const set = (over) => forms.preview("trigger-run-set", { ...body, ...over }, who);
+  const locks = (preview) => JSON.parse(preview.afterText).triggers[0].run.locks;
+  const widens = (preview) => preview.summary.filter((line) => line.startsWith("This widens"));
+  assert.deepEqual(locks(set({ value: ["turns", "stack", "third"] })), [{ name: "turns", whilePaused: "give-back" }, "stack", "third"], "a form of names alone keeps what the file says of each");
+  const both = set({ value: ["stack", "turns"], giveBack: ["stack", "turns"] });
+  assert.deepEqual(locks(both), [{ name: "stack", whilePaused: "give-back" }, { name: "turns", whilePaused: "give-back" }]);
+  assert.deepEqual(widens(both), ["This widens what its jobs may do. Overlap: while a job of it waits for an answer, another job may take stack. Only for a lock that makes jobs take turns, never for a stack or a device a job may leave half changed."]);
+  const none = set({ value: ["stack", "turns"], giveBack: [] });
+  assert.deepEqual([locks(none), widens(none)], [["stack", "turns"], []], "emptied, each is kept, which narrows");
+  assert.match(set({ value: ["stack"], giveBack: ["turns"] }).refusal, /not one of its locks/);
+  assert.match(set({ key: "awaitInput", value: true, giveBack: [] }).refusal, /beside run\.locks/);
+  // Undo writes what stood, whichever way the change went.
+  for (const preview of [both, none, set({ value: ["third"] })]) {
+    const undo = preview.plan.inverse.body;
+    const later = JSON.parse(preview.afterText);
+    writeFileSync(triggersPath, preview.afterText);
+    const back = forms.preview("trigger-run-set", undo, who);
+    assert.deepEqual(locks(back), entry.run.locks, JSON.stringify(later.triggers[0].run.locks));
+    writeFileSync(triggersPath, JSON.stringify({ version: 24, triggers: [entry] }));
+  }
+});
+
+test("issue #1567: how long a sandbox waits is a person's, 1 to 24 hours beside a run that asks, and says what stays in the container", () => {
+  const dir = tempDir("pd-1567-hours-");
+  const triggersPath = join(dir, "triggers.json");
+  const forms = createFileFormActions({ paths: { triggersPath, auditLogPath: join(dir, "audit.jsonl") }, now: () => NOW });
+  const who = { surface: "console", role: "operator" };
+  const set = (run, value) => {
+    const entry = { on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", ...run } };
+    writeFileSync(triggersPath, JSON.stringify({ triggers: [entry] }));
+    return forms.preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(entry), key: "pauseHours", ...(value === undefined ? {} : { value }) }, who);
+  };
+  const widens = (preview) => preview.summary.filter((line) => line.startsWith("This widens"));
+  assert.match(widens(set({ awaitInput: true }, 4))[0], /with its forge token and its keys in it, up to 4 hours, where it was gone at once\. Nothing runs in it meanwhile\./);
+  assert.match(widens(set({ awaitInput: true, pauseHours: 4 }, 24))[0], /up to 24 hours, where it was up to 4\./);
+  assert.deepEqual([widens(set({ awaitInput: true, pauseHours: 4 }, 1)), widens(set({ awaitInput: true, pauseHours: 4 }))], [[], []]);
+  assert.match(set({}, 4).refusal, /needs run\.awaitInput: true/);
+  assert.match(set({ awaitInput: true }, 25).refusal, /from 1 to 24/);
+  for (const role of ["viewer", "agent"]) assert.ok(forms.preview("trigger-run-set", { index: 0, pageDigest: "a".repeat(64), key: "pauseHours", value: 4 }, { surface: "console", role }).refusal, role);
+});
+
 const url = process.env.VALKEY_TEST_URL;
 test("the read: the file's locks, each claim, its time left and its line with when each first met it", { skip: url ? false : "VALKEY_TEST_URL not set" }, async () => {
   const { makeRedisClient } = await import("@edgehero/pi-dispatch/connection");

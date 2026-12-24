@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { InfraRetry, NewerReleaseHold, runJob } from "../src/processor.mjs";
 import { makeApprovalRuntime } from "../src/approval-runtime.mjs";
 import { approvalConfigDigest } from "../src/approval-policy.mjs";
-import { approvalDueKey, approvalTargetKey, makeApprovalStore } from "../src/approval-state.mjs";
-import { APPROVAL_PARK_NEWER_COMMENT } from "../src/comment-tables.mjs";
+import { approvalChangeJobId, approvalDueKey, approvalTargetKey, makeApprovalStore } from "../src/approval-state.mjs";
+import { APPROVAL_COMMENTS, APPROVAL_PARK_NEWER_COMMENT, PROTECTED_CHANGE_COMMENT } from "../src/comment-tables.mjs";
+import { imageCapabilityNeeds } from "../src/image-preflight.mjs";
+import { approvalFileText } from "../src/request-contract.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 const AT = Date.parse("2026-10-28T12:00:00Z");
 const USD = 1_000_000;
@@ -294,6 +299,86 @@ test("accepted human text is staged in the event input without changing the reta
 	assert.ok(f.calls.some(([name, text]) => name === "comment" && text.includes("/approve")), "the existing console trail still says what was decided");
 });
 
+test("issue #1241: a run that goes on by a council's decision is known for one before anything is spent, meets every gate with a reserve of its own, and its record names the council", async () => {
+	const council = "e".repeat(64);
+	const told = [];
+	const f = setup({ councilRuntime: { decided: async () => false, started: async (args) => { told.push([...f.calls.map(([name]) => name)]); told.push(args); } } });
+	const text = "The council of project api settled this request, and no person did: approve.";
+	const actor = { kind: "council", id: council };
+	f.runtime.before = async (input) => { f.calls.push(["approval-before", input]); return { ok: true, request: { ...request, decision: { ...request.decision, actor, text } }, decision: { ...decision, text }, audit: { ...audit, actorKind: "council", actorId: council } }; };
+	const out = await runJob(jobOf({ maxCostMicros: 3_000_000 }), f.deps);
+	assert.equal(out.outcome, "completed");
+	assert.deepEqual(told, [["approval-before"], { council, runId: "gh-reply-649" }]);
+	const order = f.calls.map(([name]) => name);
+	assert.ok(order.includes("count") && order.indexOf("count") < order.indexOf("container"), "its own reserve, before its container");
+	assert.equal(f.captured().approvalDecision.text, text, "and the agent reads whose word it is not");
+	assert.deepEqual([out.approval.actorKind, out.approval.actorId], ["council", council]);
+	// One that reads its decision as a person's tells no council anything.
+	told.length = 0;
+	const person = setup({ councilRuntime: { decided: async () => false, started: async (args) => told.push(args) } });
+	await runJob(jobOf(), person.deps);
+	assert.deepEqual(told, []);
+});
+
+test("issue #1241: no run goes on by a council's word without a dollar cap: refused by the worker that takes it, before the mint and every reserve, and the question is a person's again", async () => {
+	const council = "e".repeat(64);
+	const question = (uncapped) => {
+		const f = setup({ councilRuntime: { decided: async () => false, started: async () => {}, uncapped: async (args) => { f.calls.push(["uncapped", args]); return uncapped(); } } });
+		f.deps.approvalRuntime = null;
+		const answer = { actor: { kind: "council", id: council }, text: "x", continuation: "gh-reply-649" };
+		f.deps.questionRuntime = { started: async () => ({ ok: true, at: 1 }), notStarted: async () => {}, afterRun: async () => ({ question: null, opened: null, superseded: [], withdrawn: [], failed: null }), before: async () => ({ continuation: { record: { id: "f".repeat(64), generation: 1, mode: "fresh", cue: "decision", answer }, question: {}, commentBody: "x", jobId: "gh-reply-649" } }) };
+		return f;
+	};
+	const job = (over = {}) => { const { approvalRequestId: _a, gates: _g, ...rest } = jobOf(over); return { ...rest, resume: undefined, questionContinuation: { id: "f".repeat(64), generation: 1 } }; };
+	for (const [maxCostMicros, open, words] of [[null, true, /so the question is open again and waits for a person/], [undefined, true, /open again/], [null, false, /ask for it on the item/]]) {
+		const f = question(async () => open);
+		const out = await runJob(job({ maxCostMicros }), f.deps);
+		assert.deepEqual([out.outcome, out.reason, out.budgetReserved, out.question.id], ["policy", "council-uncapped", false, "f".repeat(64)]);
+		assert.deepEqual(f.calls.map(([name]) => name), ["uncapped", "comment"], "nothing else was asked: no mint, no reserve, no container");
+		assert.deepEqual(f.calls[0][1], { council, runId: "gh-reply-649" });
+		assert.match(f.calls[1][1], words);
+	}
+	// A store that did not answer starts nothing and is tried again.
+	const down = question(async () => { throw new Error("down"); });
+	await assert.rejects(runJob(job({ maxCostMicros: null }), down.deps), (e) => e.reason === "container-never-started" && e.budgetReserved === false);
+	assert.deepEqual(down.calls.map(([name]) => name), ["uncapped"]);
+	// The store gave it back and its answer was lost: the retry finds its question open, and says so too.
+	const back = question(async () => assert.fail("given back already"));
+	back.deps.questionRuntime.before = async () => ({ refused: "council-uncapped", record: { id: "f".repeat(64), generation: 1, mode: "fresh", cue: "decision", state: "open" } });
+	const retried = await runJob(job({ maxCostMicros: null }), back.deps);
+	assert.deepEqual([retried.outcome, retried.reason, back.calls.map(([name]) => name)], ["policy", "council-uncapped", ["comment"]]);
+	assert.match(back.calls[0][1], /so the question is open again and waits for a person/);
+	// With a cap it goes on, a cap of nothing included; and a person's own answer needs none.
+	for (const maxCostMicros of [2_000_000, 0]) { const f = question(async () => assert.fail("a run with a cap")); assert.equal((await runJob(job({ maxCostMicros }), f.deps)).outcome, "completed", String(maxCostMicros)); }
+	const person = question(async () => assert.fail("a person's own"));
+	const before = person.deps.questionRuntime.before;
+	person.deps.questionRuntime.before = async () => { const got = await before(); got.continuation.record.answer.actor = { kind: "operator", id: council }; return got; };
+	assert.equal((await runJob(job({ maxCostMicros: null }), person.deps)).outcome, "completed");
+	// A run that is recovered keeps what it was started by, and there is no question left to give back.
+	const again = question(async () => assert.fail("nothing to give back"));
+	again.deps.questionRuntime = null;
+	const { questionContinuation: _q, ...recovery } = job({ maxCostMicros: null });
+	const out = await runJob({ ...recovery, byCouncil: true, recoveryOf: "gh-reply-649" }, again.deps);
+	assert.deepEqual([out.outcome, out.reason, again.calls.map(([name]) => name)], ["policy", "council-uncapped", ["comment"]]);
+});
+
+test("issue #1241: a bare answer on an item whose request a council settled ends there: said on the issue, recorded, no run, and nothing spent", async () => {
+	for (const [word, reason] of [["overruled", "council-overruled"], ["same", "council-decided"]]) {
+		const asked = [];
+		const f = setup({ councilRuntime: { personSays: async ({ job }) => (asked.push(job.kind), { word, text: `Said: ${word}.` }), decided: async () => false } });
+		const out = await runJob(jobOf({ approvalRequestId: undefined }), f.deps);
+		assert.deepEqual([out.outcome, out.reason, out.budgetReserved, asked], ["policy", reason, false, ["github"]]);
+		assert.deepEqual(f.calls, [["comment", `Said: ${word}.`]], "the comment alone: no approval read, no mint, no reserve, no container");
+	}
+	// Where a council settled and something did not answer: tried again, with nothing said and nothing started.
+	const down = setup({ councilRuntime: { personSays: async () => ({ error: true }), decided: async () => false } });
+	await assert.rejects(runJob(jobOf({ approvalRequestId: undefined }), down.deps), (e) => e.reason === "container-never-started" && e.budgetReserved === false);
+	assert.deepEqual(down.calls, []);
+	// Any other comment is the ordinary way's.
+	const f = setup({ councilRuntime: { personSays: async () => null, decided: async () => false } });
+	assert.equal((await runJob(jobOf(), f.deps)).outcome, "completed");
+});
+
 test("issue #1240: an approval a run parks on goes to the project's council after the park, and its decision is told before anything is spent", async () => {
 	const seen = [];
 	const councilRuntime = { afterPark: async (args) => (seen.push(["park", args]), { council: "d".repeat(64) }), decided: async (args) => (seen.push(["decided", args]), true) };
@@ -313,4 +398,83 @@ test("issue #1240: an approval a run parks on goes to the project's council afte
 	failed.runtime.afterPark = async () => ({ error: "ECONNRESET" });
 	await runJob(jobOf(), failed.deps);
 	assert.deepEqual(seen.map(([name]) => name), ["decided"]);
+});
+
+/** A run that hands over a patch for a protected file (issue #1571), as its runner writes it: a file and the digest of its bytes. */
+function proposing(made, overrides = {}) {
+	const jobDir = tempDir("pi-protected-park-");
+	mkdirSync(join(jobDir, "session"));
+	const text = approvalFileText({ action: "protected-change", toolCallId: "call-2", summary: "why", patch: "THE PATCH" });
+	writeFileSync(join(jobDir, "session", "approval.json"), text);
+	const seen = { proposed: [], published: [], carried: [] };
+	const f = setup({
+		prepareWorkspace: async () => ({ workspaceDir: "/workspace", jobDir, questionRedact: (value) => value, session: { key: request.sessionKey, resume: true, hostDir: join(jobDir, "session") } }),
+		imagePreflight: async () => ({ ok: true, piVersion: "1.2.0", capabilities: ["exitAuth", "approvalGates", "protectedChange"] }),
+		runContainer: async () => ({ code: 0, aborted: false, exitAuth: "verified", exitReason: "awaiting-approval", approval: { action: "protected-change", toolCallId: "call-2" }, approvalDigest: createHash("sha256").update(text).digest("hex") }),
+		protectedChanges: { propose: async (ask) => (seen.proposed.push(ask), typeof made === "function" ? made() : made), carry: async (r) => seen.carried.push(r) },
+		councilRuntime: { decided: async () => true, afterPark: async () => { throw new Error("a council is never asked"); } },
+		...overrides,
+	});
+	f.runtime.afterPark = async (args) => (seen.published.push(args), { ok: true, request: { requestId: "c".repeat(64) }, audit: { requestId: "c".repeat(64), action: "protected-change" } });
+	return { ...f, seen, comments: () => f.calls.filter(([name]) => name === "comment").map(([, text_]) => text_) };
+}
+const proposes = (over = {}) => jobOf({ gates: ["deploy:staging", "protected-change"], ...over });
+
+test("issue #1571: a proposed change is judged before it is asked; its item hears that it waits, and no council is asked", async () => {
+	const change = { v: 1, step: "ask" };
+	const f = proposing({ change });
+	const out = await runJob(proposes(), f.deps);
+	assert.equal(out.reason, "awaiting-approval");
+	assert.deepEqual(f.seen.proposed.map(({ redact: _, ...ask }) => ask), [{ kind: "github", repo: "org/repo", target: { type: "issue", number: 649 }, patch: "THE PATCH" }]);
+	assert.equal(typeof f.seen.proposed[0].redact, "function");
+	assert.deepEqual(f.seen.published[0].proposed, { change });
+	assert.deepEqual([f.comments().at(-1), f.seen.carried.length], [PROTECTED_CHANGE_COMMENT, 0]);
+	assert.ok(f.calls.some(([name, on]) => name === "label" && on === true));
+	assert.equal(JSON.stringify(f.comments()).includes("THE PATCH"), false, "the lines are an operator's, never the item's");
+});
+
+test("issue #1571: a patch that goes back to its run asks nobody: no comment, no label, and the run goes on at once", async () => {
+	const f = proposing({ change: { v: 1, step: "sent-back" }, sentBack: "why it does not hold" });
+	const out = await runJob(proposes(), f.deps);
+	assert.equal(out.reason, "awaiting-approval");
+	assert.equal(f.seen.published[0].proposed.sentBack, "why it does not hold");
+	assert.deepEqual([f.seen.carried, f.comments(), f.calls.some(([name, on]) => name === "label" && on === true)], [[{ requestId: "c".repeat(64) }], [], false]);
+});
+
+test("issue #1571: one that could not be judged arms nothing and never runs the paid container again", async () => {
+	for (const [made, reason, over] of [[{ given: "x" }, "protected-change-refused"], [() => { throw new Error("private"); }, "approval-state-unavailable"], [{ change: {} }, "protected-change-refused", { protectedChanges: undefined }]]) {
+		const f = proposing(made, over);
+		const out = await runJob(proposes(), f.deps);
+		assert.deepEqual([out.outcome, out.reason, f.seen.published.length, f.comments()], ["policy", reason, 0, [APPROVAL_COMMENTS[reason]]]);
+	}
+	const fork = proposing({ change: {} });
+	await runJob(proposes({ fork: { repo: "me/repo" } }), fork.deps).catch(() => {});
+	assert.equal(fork.seen.proposed.length, 0);
+});
+
+test("issue #1571: how a run goes on after a change is read off its request, never off the queue", async () => {
+	const own = { ...request, kind: "github", change: "{}" };
+	const carried = (kind, over = {}) => ({ ...own, decision: { decision: "approved", decisionId: approvalChangeJobId(own), actor: { kind, id: "protected-change" }, ...over } });
+	for (const [held, said, want] of [[carried("operator"), undefined, "approved"], [carried("system", { decision: "declined" }), "approved", "sent-back"], [request, "approved", undefined]]) {
+		const f = setup();
+		f.runtime.before = async () => ({ ok: true, request: held, decision, audit });
+		await runJob(jobOf({ byChange: said }), f.deps);
+		assert.equal(f.captured().byChange, want);
+	}
+});
+
+test("issue #1571: a run that may propose a change needs an image that hands one over", async () => {
+	const caps = (capabilities) => imageCapabilityNeeds(proposes(), {}).flatMap(({ tokens }) => tokens).filter((token) => !capabilities.includes(token));
+	assert.deepEqual(caps(["approvalGates", "exitAuth"]).includes("protectedChange"), true);
+	assert.equal(imageCapabilityNeeds(jobOf(), {}).flatMap(({ tokens }) => tokens).includes("protectedChange"), false);
+});
+
+test("issue #1571: a run that asks for an approval while another run's waits on the item is told that one stands, and never that the store failed", async () => {
+	for (const made of [{ change: { v: 1 } }, { change: { v: 1 }, sentBack: "why it does not hold" }]) {
+		const f = proposing(made);
+		f.runtime.afterPark = async () => ({ refused: "target-pending" });
+		const out = await runJob(jobOf({ gates: ["protected-change"] }), f.deps);
+		assert.deepEqual([out.outcome, out.reason, f.comments(), f.seen.carried], ["policy", "approval-target-pending", [APPROVAL_COMMENTS["approval-target-pending"]], []]);
+	}
+	assert.match(APPROVAL_COMMENTS["approval-target-pending"], /Another run on this item already waits for an approval/);
 });

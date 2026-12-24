@@ -212,7 +212,7 @@ function placeOf(facts, { on, run, event }) {
     return each.length === 0 ? { queues: [QUEUE], hosts: rows, own: false } : { queues: each, hosts: rows, own: true };
   }
   const needs = jobNeeds(event === null ? run : { ...run, deferredStart: event.deferredStart });
-  const sent = hostsPlacedOn({ hosts: placementRows(rows), needs });
+  const sent = hostsPlacedOn({ hosts: placementRows(rows), needs, mcp: run.mcp });
   return sent.length === 0 ? { queues: [QUEUE], hosts: rows, own: false } : { queues: sent.map(hostQueueName), hosts: rows.filter((h) => sent.includes(h.name)), own: true };
 }
 
@@ -486,7 +486,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
   // ── Who must agree ──
   {
     const gates = run.gates ?? [];
-    add("gates", ["approval"], "Gates", gates.length === 0 ? "none before a run" : `none before a run; ${gates.includes("budget-raise") ? `a raise of one run's limit asks a person${run.gateBudgetRaiseUsd !== undefined ? `, up to $${run.gateBudgetRaiseUsd}` : ""}` : `${listed(gates)} ${gates.length === 1 ? "asks" : "ask"} a person`}`, "clear", here);
+    add("gates", ["approval"], "Gates", gates.length === 0 ? "none before a run" : `none before a run; ${gates.includes("budget-raise") ? `a raise of one run's limit asks a person${run.gateBudgetRaiseUsd !== undefined ? `, up to $${run.gateBudgetRaiseUsd}` : ""}` : `${listed(gates)} ${gates.length === 1 ? "asks" : "ask"} a person`}${gates.includes("protected-change") ? "; a change to a protected file goes on the branch once a person approved its lines" : ""}`, "clear", here);
     add("questions", ["question"], "Questions", run.awaitInput === true ? "it may stop to ask, and a person answers" : "it does not stop to ask", "clear", here);
   }
 
@@ -857,7 +857,7 @@ function roomOn(host, ask, { hostShare: share, minJobs }) {
   const budget = publishedBudget(host);
   const number = (value) => (typeof value === "string" && /^\d{1,15}$/.test(value) ? Number(value) : Number.isSafeInteger(value) ? value : null);
   if (neverFits(ask, budget, share) !== null) return { state: "never" };
-  const count = number(host.concurrency), running = number(host.budgetRunning) ?? (Array.isArray(host.jobs) ? host.jobs.length : null);
+  const count = number(host.concurrency), running = number(host.budgetRunning) ?? (Array.isArray(host.jobs) ? host.jobs.filter((job) => job?.w !== true).length : null);
   if (count === null || running === null) return { state: "unknown" };
   const slots = `its ${count} ${count === 1 ? "slot is" : "slots are"} taken`;
   // A machine with no budget bounds its jobs by the slot count alone.

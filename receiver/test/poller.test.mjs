@@ -294,18 +294,18 @@ async function runPoller({ env = { POLL_REPOS: "o/r" }, cycles = 1, routes = [],
  * backlog, cycle 2 delivers one of each fresh shape (labeled issue, labeled PR, issue comment, PR
  * comment, PR opened), cycle 3 delivers the PR push (synchronize).
  */
-function scenarioRoutes() {
+function scenarioRoutes(as = (body) => body) {
 	return [
-		{ path: "/repos/o/r/issues/events", replies: [ghResponse(200, [EV100]), ghResponse(200, [EV202, EV201, EV100])] },
-		{ path: "/repos/o/r/issues/comments", replies: [ghResponse(200, [C301, C302])] },
-		{ path: "/repos/o/r/pulls?state=open", replies: [ghResponse(200, []), ghResponse(200, [PR9A]), ghResponse(200, [PR9B])] },
+		{ path: "/repos/o/r/issues/events", replies: [ghResponse(200, as([EV100])), ghResponse(200, as([EV202, EV201, EV100]))] },
+		{ path: "/repos/o/r/issues/comments", replies: [ghResponse(200, as([C301, C302]))] },
+		{ path: "/repos/o/r/pulls?state=open", replies: [ghResponse(200, as([])), ghResponse(200, as([PR9A])), ghResponse(200, as([PR9B]))] },
 		// The reviews sweep runs on every cycle that reaches an open PR. Routed even though it yields
 		// nothing here: unrouted would THROW, and pollRepo's per-repo isolation would swallow it into a
 		// `poll_repo_failed` line while every assertion below stayed green. See the guard in each test.
-		{ path: "/repos/o/r/pulls/9/reviews", replies: [ghResponse(200, [])] },
-		{ path: "/repos/o/r/pulls/8", replies: [ghResponse(200, PR8)] },
-		{ path: "/repos/o/r/issues/7", replies: [ghResponse(200, ISSUE7)] },
-		{ path: "/repos/o/r/issues/8", replies: [ghResponse(200, ISSUE8)] },
+		{ path: "/repos/o/r/pulls/9/reviews", replies: [ghResponse(200, as([]))] },
+		{ path: "/repos/o/r/pulls/8", replies: [ghResponse(200, as(PR8))] },
+		{ path: "/repos/o/r/issues/7", replies: [ghResponse(200, as(ISSUE7))] },
+		{ path: "/repos/o/r/issues/8", replies: [ghResponse(200, as(ISSUE8))] },
 	];
 }
 
@@ -368,6 +368,19 @@ test("SUBSET PARITY: every polled REST shape enqueues field-for-field what its w
 	assert.equal(byDelivery.get("poll-c301").flow, "triage");
 	assert.equal(byDelivery.get("poll-c302").flow, "fix");
 	assert.equal(byDelivery.get("poll-c302").target.type, "pull_request");
+});
+
+test("what GitHub says of an account is on the job both ways in: a bot's event is marked, with its name left out, and anybody else's is as it was (#1241)", async () => {
+	const cfg = loadPollerConfig({ POLL_REPOS: "o/r" }, FS);
+	for (const type of ["Bot", "User", "Organization"]) {
+		const typed = (value) => JSON.parse(JSON.stringify(value), (key, v) => (["actor", "user"].includes(key) && v ? { ...v, type, login: "robo" } : v));
+		const { queued, out } = await runPoller({ cycles: 3, routes: scenarioRoutes(typed) });
+		assertNoRepoFailure(out);
+		const marks = [...new Set(queued.map((job) => JSON.stringify({ ...job.trigger.sender, id: 0 })))];
+		assert.deepEqual([queued.length, marks], [6, [type === "Bot" ? '{"id":0,"bot":true}' : '{"id":0}']], type);
+		const { job } = filter("issues", parseSubset({ action: "labeled", sender: { id: 5, login: "robo", type }, issue: ISSUE7, label: { name: "pi:fix" }, repository: REPOSITORY }), cfg, SELF, "wh-bot");
+		assert.deepEqual(job.trigger.sender, type === "Bot" ? { id: 5, bot: true } : { id: 5 }, type);
+	}
 });
 
 test("dedup ids: poll-e<eventId> / poll-c<commentId> / poll-pr<number>-<sha7>, sha-keyed so a new push mints a new id", async () => {

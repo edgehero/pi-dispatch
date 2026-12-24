@@ -222,7 +222,7 @@ test("with any read behind Needs you failed, neither the headline nor the card s
   // What was read is counted, and what was not may add to it: build3's failing doctor is read, the failed jobs are not.
   const part = { ...snapshot(), ...LOST.failed };
   assert.equal(String(overviewHeadline(viewOf(part))), "Needs you: 1 question and 1 to fix. The failed jobs could not be read, so more may need you. 4 jobs running.");
-  const partCard = draw(homeYou, part);
+  const partCard = draw(homeYou, part) + draw(homeYou, part, { query: { kind: "do" } });
   assert.ok(partCard.includes('<span class="ny__kind">Question</span>') && partCard.includes('<span class="ny__kind">Doctor failing</span>'), "what was read is drawn");
   assert.match(partCard, /failed jobs could not be read/, "and what may add to it is said");
   const none = draw(homeYou, { ...calm, ...LOST.parked, ...LOST.failed, ...LOST.doctor });
@@ -299,7 +299,9 @@ test("a machine that cannot read everyone's blocked hosts is one to fix, from it
 // ---- Needs you -------------------------------------------------------------------------------------------------------
 
 test("Needs you: questions, failed jobs and failing doctors, each with its project and one action; the day's failures as the foot", () => {
-  const op = draw(homeYou, snapshot());
+  // Issue #1573: a question is one to decide, a failed job and a doctor are to do: the two tabs together.
+  const both = (over = {}) => draw(homeYou, snapshot(), over) + draw(homeYou, snapshot(), { ...over, query: { kind: "do" } });
+  const op = both();
   assert.match(op, /<h2>Needs you<\/h2>/);
   // The question (issue #1356, the Needs you item): its project from its record, its item, which leads to its task (#1357), its kind, Answer there.
   assert.match(op, /<span class="wf-ptag">api<\/span><a class="ny__ref" title="acme\/api#12" href="\/tasks\/github%3Aacme%2Fapi%2312">api#12<\/a><span class="ny__kind">Question<\/span>/);
@@ -317,19 +319,19 @@ test("Needs you: questions, failed jobs and failing doctors, each with its proje
   assert.ok(!op.includes("big__n"));
   // A viewer: the same counts and ids, no write, no Answer, and a question's item without a control (the card's viewer
   // row), its reference leading to its task as an operator's does.
-  const viewer = draw(homeYou, snapshot(), { role: "viewer" });
+  const viewer = both({ role: "viewer" });
   assert.ok(!viewer.includes("data-action") && !viewer.includes(">Answer<"));
   assert.ok(!viewer.includes('href="/run?id=gh-2f6a"'), "no Open on a request's item");
   assert.match(viewer, /<a class="ny__ref" title="acme\/api#12" href="\/tasks\/github%3Aacme%2Fapi%2312">api#12<\/a>/);
   assert.match(viewer, /href="\/run\?id=gh-5d10"><svg[^>]*><use href="#i-chev-r"><\/use><\/svg>Open the run<\/a>/);
   // A read-only console: an operator reads, and writes nothing; a question says where its choices are made, as the
   // card's read-only row does, since its run page's Chat panel takes no answer on a console that takes no change.
-  const ro = draw(homeYou, snapshot(), { readOnly: true });
+  const ro = both({ readOnly: true });
   assert.ok(!ro.includes("data-action") && !ro.includes(">Answer<"));
   assert.match(ro, /<p class="ny__s">This console is read-only: the choices are made on one that takes changes\.<\/p>/);
   // A host page, once PAGES has one, is where the doctor row goes.
   const pages = { ...OVERVIEW_LINKS, host: { path: "/fleet/host" } };
-  assert.match(draw(homeYou, snapshot(), { pages }), /href="\/fleet\/host\?name=build3"><svg[^>]*><use href="#i-chev-r"><\/use><\/svg>Open the machine</);
+  assert.match(both({ pages }), /href="\/fleet\/host\?name=build3"><svg[^>]*><use href="#i-chev-r"><\/use><\/svg>Open the machine</);
 });
 
 test("Needs you: at most five items and the rest counted; one being answered is said, not counted; a floor says at least", () => {
@@ -338,7 +340,10 @@ test("Needs you: at most five items and the rest counted; one being answered is 
   const out = draw(homeYou, snapshot({ parked, failures24hFloor: true }));
   assert.equal((out.match(/<li class="ny"/g) ?? []).length, NEEDS_ROWS_MAX);
   assert.equal(NEEDS_ROWS_MAX, 5, "Home shows the 5 most urgent (the WorkNeedsYou card)");
-  assert.match(out, /<span class="wf-card__sub">5 of 7 requests, the most urgent first<\/span><span class="wf-card__end"><a class="link" href="\/parked">All on Tasks<\/a><\/span>/, "the card's 5 of 8, the two not shown questions");
+  assert.match(out, /<span class="wf-card__sub">7 requests, the most urgent first<\/span><span class="wf-card__end"><a class="link" href="\/parked">All on Tasks<\/a><\/span>/, "the one number, and every one to decide is shown");
+  assert.match(out, /aria-current="page">Decide <b>5<\/b><\/a><a href="\/\?kind=do">Do <b>2<\/b><\/a><a href="\/\?kind=change">Approve a change <b>0<\/b>/, "each of the three with its count (issue #1573)");
+  const six = draw(homeYou, snapshot({ parked: [...parked.slice(0, 5), { ...parked[5], answering: false }] }));
+  assert.match(six, />8 requests, 5 of 6 to decide shown</);
   assert.match(out, /1 more question is being answered now\./);
   assert.match(out, />at least 2 failed</);
 });
@@ -354,8 +359,8 @@ test("Needs you: the failed jobs past the list's bound count to fix and in the r
   const snap = snapshot({ ...CALM, failed: { rows: [{ jobId: "gh-f1", queue: "pi-jobs" }], more: 5 } });
   assert.equal(String(overviewHeadline(viewOf(snap))), "Needs you: 6 to fix. 4 jobs running.");
   const out = draw(homeYou, snap);
-  assert.match(out, /1 of 6 requests, the most urgent first/);
-  assert.match(out, /What is to fix past these is in <a class="link" href="\/parked">Needs you<\/a>\./, "Home sends nobody past the list that holds them all");
+  assert.match(out, /6 requests, 1 of 6 to do shown/);
+  assert.match(out, /What is to fix past these is in <a class="link" href="\/parked\?kind=do">Needs you<\/a>\./, "Home sends nobody past the list that holds them all");
   assert.ok(!out.includes('href="/fleet">Fleet</a>'), out);
   // Needs you lists every item there is, and says where the failed jobs past the ones it reads are.
   const view = viewOf(snap);
@@ -388,12 +393,12 @@ test("Needs you: a failed job whose work a later run has since done is not to fi
 });
 
 test("Needs you: a job's row carries its project where a run record names it, and a row without one is said once", () => {
-  const out = draw(homeYou, snapshot());
+  const out = draw(homeYou, snapshot(), { query: { kind: "do" } });
   assert.match(out, /<span class="wf-ptag">api<\/span><span class="ny__ref" title="gh-5d10">gh-5d10<\/span>/, "a failed job's project from its record");
   assert.ok(!out.includes(NEEDS_UNKNOWN_PROJECT_TEXT), "every row has its tag");
   const failed = { rows: [{ jobId: "gh-zz99", queue: "pi-jobs" }, { jobId: "gh-5d10", queue: "pi-jobs" }], more: 0 };
   for (const role of ["operator", "viewer"]) {
-    const untagged = draw(homeYou, snapshot({ failed }), { role });
+    const untagged = draw(homeYou, snapshot({ failed }), { role, query: { kind: "do" } });
     assert.match(untagged, /<li class="ny" data-slot-here><div class="ny__top"><span class="mk mk--fix"[^>]*>[^]*?<\/span><span class="ny__ref" title="gh-zz99">gh-zz99<\/span>/, "no tag where no record names its project");
     assert.equal(untagged.split(NEEDS_UNKNOWN_PROJECT_TEXT).length, 2, `${role}: said once`);
   }
@@ -1025,7 +1030,7 @@ test("a scheduler's run is named by its trigger and its run time wherever a row 
   const triggers = { triggers: [{ type: "cron", id: "hourly-sync", index: 3 }] };
   assert.ok(draw(overviewWaitlists, snapshot({ triggers, waiting: waitingOf([row({ jobId: id, bucket: "due", schedulerNext: true, dueAt: at(15, 0) })]) })).includes(shown));
   // In Needs you the reference is the item's one cut element, so its time is words, never an element inside it.
-  assert.ok(draw(homeYou, snapshot({ failed: { rows: [{ jobId: id, queue: "pi-jobs" }], more: 0 } })).includes(`<span class="ny__ref" title="${id}">hourly-sync, 2026-10-08 15:00 UTC run</span>`), "a failed scheduler run in Needs you too");
+  assert.ok(draw(homeYou, snapshot({ failed: { rows: [{ jobId: id, queue: "pi-jobs" }], more: 0 } }), { query: { kind: "do" } }).includes(`<span class="ny__ref" title="${id}">hourly-sync, 2026-10-08 15:00 UTC run</span>`), "a failed scheduler run in Needs you too");
   const far = draw(overviewWaitlists, snapshot({ waiting: waitingOf([row({ jobId: "repeat:x:9999999999999999", bucket: "none" })]) }));
   assert.ok(far.includes('<span class="code">repeat:x:9999999999999999</span>'), "with no date to show, the raw id");
 });

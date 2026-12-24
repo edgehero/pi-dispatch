@@ -274,9 +274,14 @@ export function hostsForNeeds({ hosts, needs, freshMs = ROUTE_FRESH_MS } = {}) {
  * Otherwise the job goes to a capable host, chosen by hashing its jobId: deterministic, so a redelivery of
  * the same job lands the same way and dedup still works, and spread, so a delivery fanned out into replicas
  * does not pile every replica onto one machine.
+ *
+ * AMONG THE CAPABLE, THE ONE THAT HOLDS THE SIGN-IN (issue #1264). A job on a machine's own queue is handed to no other, so where
+ * it names an MCP server (`mcp`) another machine is signed in to, that queue could only refuse it. Where one of them holds the
+ * sign-in it goes there. It is a preference and no need: with nothing else to route by, the shared queue hands such a job on, as
+ * before. A row says nothing of a subscription's owner or a project's secret bundle, so those are the operator's (docs/multi-host.md).
  */
-export function routeForgeJob({ hosts, needs, jobId, now = () => Date.now(), freshMs = ROUTE_FRESH_MS } = {}) {
-	const routable = hostsPlacedOn({ hosts, needs, freshMs });
+export function routeForgeJob({ hosts, needs, jobId, mcp, now = () => Date.now(), freshMs = ROUTE_FRESH_MS } = {}) {
+	const routable = hostsPlacedOn({ hosts, needs, mcp, freshMs });
 	return routable.length === 0 ? null : routable[hashIndex(String(jobId ?? ""), routable.length)];
 }
 
@@ -291,7 +296,7 @@ export function capableHosts({ hosts, needs, freshMs = ROUTE_FRESH_MS }) {
  * The hosts a job with `needs` may be placed on, sorted, or an empty list where the rule above abstains and it goes on the
  * shared queue. Which of them takes one job comes with that job's id; the console says all of them, before there is one.
  */
-export function hostsPlacedOn({ hosts, needs, freshMs = ROUTE_FRESH_MS } = {}) {
+export function hostsPlacedOn({ hosts, needs, mcp, freshMs = ROUTE_FRESH_MS } = {}) {
 	if (!Array.isArray(needs) || needs.length === 0) return []; // (1)
 	if (!Array.isArray(hosts) || hosts.length === 0) return []; // (4) unreadable registry, or nobody home
 
@@ -303,7 +308,16 @@ export function hostsPlacedOn({ hosts, needs, freshMs = ROUTE_FRESH_MS } = {}) {
 	// Only a host that DECLARED a name drains a queue of its own; an undeclared one reads the shared queue
 	// only, so routing to it would be routing into a queue nothing drains. With none of them left, (4).
 	const routable = capable.filter((h) => h?.routes === true || h?.routes === "true").map((h) => h?.name).filter((n) => typeof n === "string" && n !== "");
-	return routable.sort();
+	const owner = signInOwner(hosts, mcp);
+	return routable.includes(owner) ? [owner] : routable.sort();
+}
+
+/** The one machine that keeps the sign-ins to the servers of `mcp`, as the live rows say it, or null for none or for more than one. */
+function signInOwner(hosts, mcp) {
+	if (!Array.isArray(mcp) || mcp.length === 0) return null;
+	const rows = hosts.flatMap((h) => (Array.isArray(h?.mcpSignIns) ? h.mcpSignIns : [])).filter((r) => r?.state !== "left-over" && mcp.includes(r?.server));
+	const owners = new Set(rows.map((r) => r.ownerHost));
+	return owners.size === 1 ? [...owners][0] : null;
 }
 
 /**

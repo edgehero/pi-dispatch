@@ -262,6 +262,38 @@ ordinary comment job it is.
 What to do: nothing to fix. The run page of the question says which run the first answer started. See
 [questions.md](questions.md).
 
+### council-overruled
+
+Somebody answered `/approve`, `/decline` or `/choose <key>` on an item whose request the project's
+[council](council.md#let-it-decide) had settled, and chose otherwise. It counts against the council. The run the council let go
+on is stopped, or taken out of line if it had not started. Where no worker confirmed the stop, the reply says so, and the run is told
+again every minute until it has ended. No run starts for the answer itself.
+
+What to do: nothing to fix. If the work is still wanted another way, ask for it on the item, or run its automation again.
+
+### council-decided
+
+The same, with the choice the council had made. Nothing starts again.
+
+What to do: nothing to fix. The council's comment on the item names the run.
+
+### council-word-late
+
+The same kind of answer, where by the time a worker read it something else had been asked on the item, or what the council settled was
+no longer kept. An answer is for what stood there when it was written, so it answers nothing and starts no run. Several of them start
+none either.
+
+What to do: look at the item. Where something waits for you there now, answer that.
+
+### council-uncapped
+
+The project's [council](council.md#let-it-decide) had let this run go on, and the worker that took it has no dollar cap for it:
+neither the trigger's `run.maxCostUsd` nor that host's own `PI_MAX_COST_USD`. Nothing started and nothing was spent. The question is
+open again and waits for a person.
+
+What to do: answer the question on the item or in Needs you. Then set `run.maxCostUsd` on the trigger, or `PI_MAX_COST_USD` on every
+host.
+
 ### question-superseded
 
 An answer, or the new run an answer started, belongs to a question that was asked again, replaced by a newer one,
@@ -905,10 +937,11 @@ What to do: rebuild or replace the image with one declaring `mergeReview`. See [
 
 ### job-image-council-unsupported
 
-The image does not declare councils (issue #1240), so its runner cannot ask a council's members for their votes. Nothing was
+The image does not declare councils (issue #1240), or not all of what this one needs, so its runner cannot ask a council's members for their votes. A
+[set of questions](council.md#a-set-of-questions) needs `councilSets` too (issue #1566). Nothing was
 spent, and the request waits for a person, as every request does.
 
-What to do: rebuild or replace the image with one declaring `council` and `exitAuth`. See [councils](council.md).
+What to do: rebuild or replace the image with one declaring `council`, `councilLooks`, `councilSets` and `exitAuth`. See [councils](council.md).
 
 ### job-image-task-draft-unsupported
 
@@ -2142,6 +2175,24 @@ Refused: the approved session could not be resumed. No approval can be transferr
 
 Check the current approval, its saved session, and the trigger declaration; reload before replying again.
 
+### approval-target-pending
+
+Another run on this item already waits for an approval, so the one this run asked for was not saved, and nothing it asked for was done. Decide the first one, then ask pi again.
+
+Decide the approval that waits on the task's page, then start the task again: pi asks once more.
+
+### approval-change-console
+
+Refused: a change to a protected file is approved in the console, under its lines. Reply to ask for something else, or /decline. Not run.
+
+Open the task in the console: Approve and apply stands under the lines.
+
+### protected-change-refused
+
+The run proposed a change to a protected file that could not be put to a person, several times in a row, so nothing was changed. Look at the run, and make the change yourself or ask again.
+
+Read the run's transcript for the patch and why it was refused, then make the change yourself or start the task again.
+
 ### job-image-approval-gates-unsupported
 
 Refused: the job image does not declare approval gates. Rebuild the job image with approval support. Not run.
@@ -2624,10 +2675,10 @@ What to do: Check that each member's model in the project's `council` is a chat 
 
 ### council-over-cap
 
-One member's vote, beside reading what the request is about, could cost more than the whole council may, so no member was asked
-and nothing was spent. The council's record says `cap-reached`, and the request waits for a person.
+What every member is asked first, the reading of what the request is about and one member's vote could together cost more than the whole
+council may, so no member was asked and nothing was spent. The council's record says `cap-reached`, and the request waits for a person.
 
-What to do: Raise `maxCostUsd` in the project's `council`: the job's log says what one vote needs (`council_over_cap`,
+What to do: Raise `maxCostUsd` in the project's `council`: the job's log says what it needs to start (`council_over_cap`,
 `needsMicros`, in millionths of a dollar). Or put the member on a cheaper model, or on one at Anthropic's, Google's or OpenAI's
 own API: a member that thinks is counted there at the cap its vote is given, and at any other provider at all its model can
 write. See [councils](council.md#what-it-costs).

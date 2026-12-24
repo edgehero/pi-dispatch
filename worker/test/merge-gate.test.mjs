@@ -213,7 +213,7 @@ const LOADED = Object.freeze({ runner: "reported", at: "ready", flow: { tier: "r
 const record = (over = {}) => ({ jobId: "repeat:docs:1764900000000", outcome: "completed", endedAt: "2026-12-05T03:10:00.000Z", loaded: LOADED, ...over });
 const cronJob = { id: "repeat:docs:1764900000000", data: { kind: "github", repo: "acme/web", cron: true, flow: "tidy-docs", task: "Fix broken links in docs/.", trigger: { id: "docs", pattern: "0 3 * * *" } } };
 
-function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.parse("2026-12-05T03:12:00Z"), review = null, decision = null, access = null, merged = { merged: true, mergeCommit: "c".repeat(40) }, keepsMerged = false, onDecision = undefined } = {}) {
+function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.parse("2026-12-05T03:12:00Z"), review = null, decision = null, access = null, merged = { merged: true, mergeCommit: "c".repeat(40) }, keepsMerged = false, onDecision = undefined, seenChanges = undefined, ownCommit = undefined } = {}) {
 	const dir = tempDir("pi-merge-gate-");
 	const triggersPath = join(dir, "triggers.json");
 	writeFileSync(triggersPath, fileOf(entries));
@@ -250,6 +250,8 @@ function harness({ entries = [CRON], reads = {}, stopped = false, now = Date.par
 		enqueue: async (step, subject, opts) => queued.push({ step, subject, ...opts }),
 		enqueueReview: async (reference) => reviews.push(reference),
 		...(onDecision !== undefined && { onDecision }),
+		...(seenChanges !== undefined && { seenChanges }),
+		...(ownCommit !== undefined && { ownCommit }),
 		mergeAccess: async (repo) => (accessed.push(repo), access),
 		merge: async (args) => (merges.push({ ...args, stoppedNow: await args.stopped() }), merged),
 	});
@@ -305,6 +307,40 @@ test("a granted cron run is queued for its gate; an ungranted, local or failed r
 	const asked = [];
 	await harness({ reads: { branchTipOf: async (args) => (asked.push(args.branch), SHA) } }).gate.afterRun({ job: cronJob, record: record() });
 	assert.deepEqual(asked, ["pi/issue-cron-docs"], "the branch the run pushed to");
+});
+
+test("a protected file is off the floor only as the very blobs and mode a person approved, and an approval nobody can read lets nothing through (issue #1571)", async () => {
+	const [was, now_] = ["a".repeat(40), "b".repeat(40)];
+	const yml = { status: "M", srcMode: "100644", dstMode: "100644", srcBlob: was, dstBlob: now_, path: ".github/workflows/test.yml" };
+	const doc = { status: "M", srcMode: "100644", dstMode: "100644", srcBlob: was, dstBlob: now_, path: "docs/a.md" };
+	const asked = [];
+	const looks = async (changes, seen) => {
+		const h = harness({ reads: { readChangeSet: async () => ({ changes, lines: 4 }) }, seenChanges: async (at) => (asked.push(at), seen()) });
+		const { reason } = await h.gate.check(gateSubjectOf(cronJob, record()));
+		return [reason, h.recorded.at(-1).decision.facts.files];
+	};
+	const exactly = () => (path, before, after) => path === yml.path && before.blob === was && after.blob === now_ && after.mode === "100644";
+	assert.deepEqual(await looks([yml, doc], exactly), [null, { state: "read", files: 2, lines: 4, approved: 1 }], "off the grant's paths too: a person looked at it");
+	assert.deepEqual(asked[0], { kind: "github", repo: "acme/web", branch: "pi/issue-cron-docs", pr: 5 });
+	for (const other of [{ dstBlob: "e".repeat(40) }, { dstMode: "100755" }, { srcBlob: "e".repeat(40) }, { path: ".github/workflows/other.yml" }, { dstBlob: undefined }]) assert.equal((await looks([{ ...yml, ...other }, doc], exactly))[0], "floor", JSON.stringify(other));
+	assert.equal((await looks([{ ...yml, status: "R", from: ".github/workflows/x.yml" }, doc], () => () => true))[0], "rename");
+	assert.equal((await looks([{ ...doc, path: "package.json" }], () => () => true))[0], "floor", "a manifest is no protected file: nothing a person approved here lifts it");
+	assert.equal((await looks([{ ...doc, path: "src/a.js" }], () => () => true))[0], "file-off-paths");
+	for (const seen of [() => null, () => { throw new Error("Valkey is down"); }]) assert.equal((await looks([yml, doc], seen))[0], "floor");
+});
+
+test("a branch that wants its last push approved by another leaves the worker's own commit to a person, and no other (issue #1571)", async () => {
+	const subject = { ...gateSubjectOf(cronJob, record()), pin: "push", head: SHA };
+	const branch = async (lastPush, own, access = { request: async () => {} }) => {
+		const asked = [];
+		const h = harness({ entries: [MERGING], access, ownCommit: async (at) => (asked.push(at), own), reads: { branchRequirementsOf: async () => ({ approvals: 1, dismissStale: true, lastPush, codeOwners: false, checks: ["test"] }) } });
+		const out = await h.gate.check(subject);
+		return { out, word: h.recorded.at(-1).decision.facts.branch, asked };
+	};
+	const held = await branch(true, true);
+	assert.deepEqual([held.word, held.out.reason, held.asked], ["last-push", "branch-not-ready", [{ kind: "github", repo: "acme/web", branch: "pi/issue-cron-docs", head: SHA }]]);
+	assert.equal((await branch(true, false)).word, "ready", "a commit pi pushed is not the merge identity's");
+	assert.equal((await branch(false, true)).word, "ready");
 });
 
 test("every condition holding: would merge, recorded with its facts, and the agreement reads queued", async () => {
@@ -502,6 +538,15 @@ test("the head is pinned at the first look: a later push leaves the run, and a d
 	const moved = harness({ reads: { findJobPullRequest: async () => ({ number: 5, head: OTHER, base: "main", authorId: 42, draft: false }), readChangeSet: async () => { throw new Error("a moved head is never read"); } } });
 	assert.deepEqual(await moved.gate.check(pinned, 1), { outcome: "left", reason: "head-moved" });
 	assert.equal(moved.recorded[0].decision.facts.pullRequest, "moved");
+	// Issue #1571: pinned at the run's own push, whose pull request does not name it yet: the branch says so, and nothing is judged until it does.
+	const push = { ...subject, head: SHA, pin: "push" };
+	const late = (tip) => harness({ reads: { branchTipOf: async () => tip, findJobPullRequest: async () => ({ number: 5, head: OTHER, base: "main", authorId: 42, draft: false }), readChangeSet: async () => { throw new Error("the commit before is never read"); } } });
+	const behind = late(SHA);
+	assert.deepEqual(await behind.gate.check(push, 0), { outcome: "waiting", step: 0 });
+	assert.deepEqual([behind.queued.length, behind.queued[0].step, behind.queued[0].subject.head, behind.queued[0].subject.judged], [1, "check-1", SHA, undefined]);
+	assert.deepEqual(await late(OTHER).gate.check(push, 0), { outcome: "left", reason: "head-moved" }, "somebody pushed after it");
+	assert.deepEqual(await late(null).gate.check(push, 0), { outcome: "left", reason: "head-moved" }, "a branch nobody can read is no reason to wait");
+	assert.deepEqual(await late(SHA).gate.check({ ...push, endedAt: 1 }, 9), { outcome: "left", reason: "head-moved" }, "nor for ever");
 	let reads = 0;
 	const reuse = harness({ reads: { readChangeSet: async () => { reads += 1; return { changes: [], lines: 0, binary: 0 }; } } });
 	assert.deepEqual(await reuse.gate.check(pinned, 1), { outcome: "would-merge", reason: null });

@@ -294,7 +294,8 @@ Two consequences worth internalising before you design anything:
     either order and through other factors, or 2678400 in seconds or milliseconds (2_678_400, 2.6784e6, 2.6784e9),
     with `_` between any digit groups and a capital `E` taken as well. The scan reads one line at a time and misses
     every other spelling (`8.64e+7`, a BigInt) and a product split across lines. Put a new retention-shaped value
-    there, never in the file that uses it.
+    there, never in the file that uses it. The same file refuses a `removeOnComplete` or `removeOnFail` that is neither
+    the forge age nor `finishedJobKept(...)`: BullMQ applies a finishing job's rule to every finished job of its queue (#1594).
   - BullMQ's internals, `worker/test/bullmq-internals.test.mjs`: a single-owner scan of `worker/src`, `receiver/src`,
     `admin/src`, `image/runner` and `gateway/src` (comments stripped, a line at a time) refuses a second spelling of a
     BullMQ key, job field, the delayed score, the `repeat:`/`manual:` run id grammar, the three-part custom id rule or
@@ -331,8 +332,9 @@ Two consequences worth internalising before you design anything:
     operator reads for each (`console-needs-you.test.mjs`) and against `INT-REQUEST-FIELDS-CONTRACT`, and the file name the
     contract takes, `REQUEST_IMAGE_FILE_RE`, against the store's own `ARTIFACT_NAME_RE` (`request-images.test.mjs`).
   - A project's council (#1240). The two sides of its job, which cannot import each other when they run: the vote for a person,
-    the certainties, the three texts of a class, the room for earlier decisions and the classes, in the runner's `council.mjs`
-    against the worker's `council-count.mjs`, `council-context.mjs` and `answerer.mjs` (`image/runner/test/council.test.mjs`), and
+    the certainties, the three texts of a class, the acts a request may ask for and how many things it may lean on, the room for earlier decisions and the classes, in the runner's `council.mjs`
+    against the worker's `council-count.mjs`, `council-context.mjs` and `answerer.mjs` (`image/runner/test/council.test.mjs`), the words by which
+    a text points at something that is not in it, `council-pointers.mjs`, one file in both byte for byte (`worker/test/council-request.test.mjs`, #1241), and
     the input the image's proof carries against what the worker writes (`council-runtime.test.mjs`). The hosts a council's own cost
     bound trusts, `THINKING_IN_THE_CAP`, against pi's catalog and the request pi builds, with every other job's bound held
     over the same catalog (`image/runner/test/council-guard.test.mjs`). The reasons against `COUNCIL_REASONS`, and the closed words in `docs/council.md`,
@@ -340,10 +342,15 @@ Two consequences worth internalising before you design anything:
     `council-runtime.test.mjs`). What its settings' preview says a council may cost (#1242), the worker's `council-cost.mjs`, against the runner's
     own bound over pi's whole catalog (`image/runner/test/council-cost.test.mjs`) and against the models pi composes over an overlay
     (`worker/test/council-cost.test.mjs`); what narrows a council against the count itself (`worker/test/council-change.test.mjs`); and the
-    kinds of request the page draws against the words a mandate takes (`admin/test/council-plans.test.mjs`).
+    kinds of request the page draws against the words a mandate takes (`admin/test/council-plans.test.mjs`). Why a council that decides left a
+    request to its person, `COUNCIL_KEPT`, against every thing a settle asks again, moved one at a time (`worker/test/council-decide.integration.test.mjs`, #1241).
   - The comments pi-dispatch writes on an item by itself, `isOwnComment` (`own-comments.mjs`), against every place in
     `worker/src` that posts one, read out of the source (`worker/test/own-comments.test.mjs`): a new writer, a new wording or a
     third way to a forge fails there until its words are known, or it is named as one that holds a person's.
+  - What a job never changes on its own (#1571), `protected-paths.mjs`: one file in the worker and the runner byte for byte, its trust roots
+    against `trust-paths.mjs` and its CI files against the merge grant's floor (`worker/test/protected-patch.test.mjs`), its gate and its patch bound
+    against the request contract's (`image/runner/test/protected-change.test.mjs`), and every word of what a change can reach, `REACH_WORDS`, against the
+    console's sentence for it (`admin/test/console-protected-change.test.mjs`).
   And the To do's fields and bounds in `docs/questions.md` against `REQUEST_TODO_*`, and its commands in `docs/chat.md` and on
   the terminal's screen against `parseTodoInput` (`worker/test/questions-doc.test.mjs`), and the rollback step of
   `docs/upgrading.md` against `questionKeys()` and the continuation's job id (there too); and `recoveredKeys`

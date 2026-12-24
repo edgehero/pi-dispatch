@@ -225,7 +225,8 @@ export function makeHostOperations({
 		// counted nor bound, so a preview could say nothing is interrupted while it was). Its id is published as the
 		// registry row publishes one (`publishedJobId`: itself where safe to show, else its digest), and the digest binds
 		// the ids themselves; an entry with no id at all is still counted, by its pickup.
-		const { rows, jobs } = runningJobRows(runningJobs(), at);
+		// One that waits in a paused sandbox (issue #1567) is interrupted by a restart now, and is not waited for by a drained one.
+		const { rows, jobs } = runningJobRows((runningJobs() ?? []).filter((j) => input.mode === "now" || j?.paused !== true), at);
 		const plan = { mode: input.mode, deadlineMin: input.mode === "drained" ? input.deadlineMin : null, managed: managed === true, manager, jobs, jobsMore: rows.length - jobs.length, underWay: restart?.underWay?.() === true, exitCode: EXIT_WORKER_RESTART };
 		// A restart now interrupts what runs, so its digest binds which jobs those are; a drained one waits for whatever runs.
 		// Both bind this process's boot identity, so only the process the person previewed is restarted.

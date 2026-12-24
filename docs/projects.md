@@ -43,8 +43,10 @@ and the worker logs `projects_reload_invalid`.
   the line; the console writes the version itself, with the switch in the project's [Settings](console.md#one-project). A near miss of the
   name (`followups`) refuses the file.
 - `council`: optional, a panel of AI models that looks at what the project's runs ask before a person does
-  ([councils](council.md)). A project without one has none. The file then needs `"version": 4`. Change it on the project's
-  Settings in the console ([how](council.md#change-it-in-the-console)); an edit of the project's name or members keeps it as it is.
+  ([councils](council.md)). A project without one has none. The file then needs `"version": 4`, and `5` once
+  its `mode` is `decide`. Change it on the project's
+  Settings in the console ([how](council.md#change-it-in-the-console)); an edit of the project's name or members keeps its settings as they are.
+  Other `members` make it [another council](council.md#let-it-decide), though: its record starts again, and one that decided is back in `shadow`.
 - `egress`: optional, `{ "allow": [...], "block": [...] }`, the hosts this project's jobs may reach beside everyone's and the ones they
   may not, at most 32 of each ([allow and block a host](egress.md#allow-and-block-a-host)). A block wins over every allow. The
   file then needs `"version": 5`. Only a person changes it. An edit of the project's name keeps it. A change of its members
@@ -208,6 +210,8 @@ Which projects keep each host busy shows in the capacity report: its projects by
   bill one project's work to another. A resolved folder in no project is fine.
 - Paths and repo names match case-sensitively. On macOS, `/SRV/x` does not match a member `/srv/x`, even though the
   file system treats them as one folder.
+- What a person keeps [for the whole project](questions.md#an-answer-for-the-whole-project) goes by the project's id: a new display name
+  changes nothing, and a project with a new id starts without it.
 - A forge member names a forge kind, not an instance. Two hosts that point one forge kind at two different servers
   still put `github:acme/web` in one project.
 

@@ -45,6 +45,7 @@ export const PROJECTS_VERSION = 5;
  * mandate and the person's notes with it, and an older worker would run none, so every request would reach a person with no word why.
  * `egress` (issue #1416), at 5: an older admin would drop a project's lists on its next write, and an older worker would run its jobs
  * without them, so a host the project blocks would open again with no word.
+ * 5 is a word inside that block, `mode: "decide"` (issue #1241, `COUNCIL_MODE_VERSIONS`), which an older build refuses and the whole file with it.
  */
 export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, egress: 5 });
 

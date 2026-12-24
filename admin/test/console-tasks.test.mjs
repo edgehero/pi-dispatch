@@ -619,7 +619,7 @@ test("an open task that needs a person carries what it needs: the question whole
   assert.match(asks, /<p class="wf-now tone-parked">[^]*<b>pi asks you a question<\/b> · 26m/);
   assert.match(asks, /<div class="ny ny--full" data-slot-here><blockquote class="ny__q"><p><span class="ny__body">\u201cPer API key, or per account\? The issue mentions both\.\u201d<\/span><\/p>/, "the ask, without the line its page has said already");
   assert.match(asks, /<dt>pi suggests<\/dt><dd><b>Per API key<\/b>, likely: billing meters per key <span class="ny__who">· the agent<\/span><\/dd>/, "and who wrote it (#1239)");
-  assert.equal((asks.match(/data-action="parked-answer"/g) ?? []).length, 2);
+  assert.equal((asks.match(/data-action="parked-answer"/g) ?? []).length, 3, "its two choices, and a box for the person's own words (#1566)");
   assert.match(asks, /btn--answer" type="submit">Per API key</);
   assert.ok(asks.indexOf("ny--full") < asks.indexOf("wf-props"), "before the facts: on a narrow window the panel stands over the lane");
   const approval = await sideOf({ query: openOf("github:acme/web#415") });

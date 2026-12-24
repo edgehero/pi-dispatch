@@ -245,10 +245,10 @@ export function makeGitLabHost({ apiUrl = "https://gitlab.com", fetchFn = fetch 
 		const labels = Array.isArray(item?.labels) ? item.labels.map((label) => (typeof label === "string" ? label : label?.name)).filter((name) => typeof name === "string") : [];
 		// Issue #917: the item's state for the question sweep. GitLab says `closed` or `merged` outright; `opened`, `locked`
 		// and anything else read as open, the direction that keeps a question shown.
-		const state = item?.state === "merged" ? "merged" : item?.state === "closed" ? "closed" : "open";
+		const state = typeof item?.state !== "string" ? null : item.state === "merged" ? "merged" : item.state === "closed" ? "closed" : "open";
 		// Issue #1309: when it closed. A merged merge request says so in `merged_at`, and its `closed_at` stays null.
 		const closedAt = state === "open" ? null : forgeTimeOf(state === "merged" ? (item?.merged_at ?? item?.closed_at) : item?.closed_at);
-		return { labels, title: typeof item?.title === "string" ? item.title : "", body: typeof item?.description === "string" ? item.description : "", state, closedAt };
+		return { labels, title: typeof item?.title === "string" ? item.title : "", body: typeof item?.description === "string" ? item.description : "", state, closedAt, ...(state === "closed" || state === "merged" ? { closedBy: item?.closed_by?.id ?? item?.merged_by?.id ?? null } : {}) };
 	}
 
 	/**

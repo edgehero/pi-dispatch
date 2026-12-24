@@ -369,7 +369,7 @@ test("a failed job that waits for its machine is cancelled as a queued one is, a
     assert.match(refused.refusal, /^the job is failed, not waiting to start/);
     const job = await v.queue.getJob(jobId);
     const row = JSON.stringify({ v: 1, host, queue: v.name, id: jobId, born: job.timestamp, attemptsMade: 1, at: Date.now(), began: 1, cause: "disk-full", container: "c", venue: "local" });
-    await v.redis.set(lostClaimKey(v.name, job), row, "PX", 60_000);
+    await v.redis.set(lostClaimKey(job), row, "PX", 60_000);
     await v.redis.hset(hostRetryKey(host), lostField(v.name, job), row);
     const shown = await cancel.preview({ jobId, queue: v.name }, ctx);
     assert.match(shown.summary.join(), new RegExp(`waits for its machine ${host}`));
@@ -380,7 +380,7 @@ test("a failed job that waits for its machine is cancelled as a queued one is, a
     assert.equal(done.ok, true, JSON.stringify(done));
     assert.equal(JSON.parse(await v.redis.hget(hostRetryKey(host), lostField(v.name, job))).cancelled, true);
     assert.match((await cancel.preview({ jobId, queue: v.name }, ctx)).refusal, /^the job is failed/);
-    await v.redis.del(hostRetryKey(host), lostClaimKey(v.name, job));
+    await v.redis.del(hostRetryKey(host), lostClaimKey(job));
   } finally {
     await v.redis.del(hostRetryKey(host)).catch(() => {});
     await v.done();

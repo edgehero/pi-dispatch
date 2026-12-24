@@ -45,20 +45,116 @@ the worker's own code at the pull request's exact head commit. No model decides 
 - **Manifests and lockfiles:** `package.json`, `package-lock.json`, `go.sum`, `Cargo.lock` and their kind, unless the
   grant says `allowManifests: true`. A lockfile can point at harmful code, and CI runs it before any merge.
 
+A protected file a person [approved line by line](#changes-to-protected-files) passes the floor, in exactly that state.
+
+## Changes to protected files
+
+> Works on GitHub. It is off until an automation names the gate `protected-change` and the merge App has the permission **Workflows**
+> ([what it needs](#what-the-merge-identity-needs)). On GitLab, Forgejo and Azure DevOps a triggers file that names the gate is refused, and a job there says
+> in words what a person should change, as before.
+
+Some work needs a line in a workflow file or in `AGENTS.md`. A job should not push one: it would change the checks
+its own work is judged by. On GitHub its token cannot push a workflow file at all, and for every other protected file it is told not to. With this gate it proposes the change instead, a person reads the lines in the console and
+approves them, and pi-dispatch puts exactly those lines on the branch.
+
+Turn it on for one automation, and give its comment trigger the same gates ([approval gates](approval-gates.md)). In the console: open the
+automation's **Edit** tab, the part "Image, skills folder, waiting, locks", the row **Another field**, choose `run.gates` and give `["protected-change"]`. An operator does this, with a preview and a Confirm.
+`run.resume` has to be on, and is set there the same way. Or write it in the triggers file, which then says `"version": 24`:
+
+```json
+{
+  "version": 24,
+  "triggers": [
+    { "on": { "type": "label", "any": ["pi:ship"] }, "run": { "kind": "github", "flow": "ship", "resume": true, "gates": ["protected-change"] } },
+    { "on": { "type": "comment", "phrase": "@pi" }, "run": { "kind": "github", "flow": "ship", "resume": true, "gates": ["protected-change"] } }
+  ]
+}
+```
+
+What it needs, and what happens without it:
+
+- **`"version": 24`** at the top. The console writes it by itself. A file that names the gate with a lower version, or none, does not load.
+- **`run.resume`** on each automation that names the gate: the run that proposes ends, and a later one goes on in the same conversation.
+- **The same gate on the comment automation** of that repository, if you have one. Without it a reply about the change is refused (`approval-policy-changed`).
+- **The permission Workflows on the merge App, accepted on its installation** ([below](#what-the-merge-identity-needs)). Without it the page gives you the patch to push by hand.
+
+What happens then:
+
+1. **pi proposes.** It pushes its other work, opens the pull request and hands over a patch: protected files only, at most 5
+   files and 400 lines, text only, no rename, link or binary file.
+2. **The worker reads what the patch does** on the branch as it stands, before anybody is asked. A patch that does not apply,
+   touches another file, holds a secret or holds a character nobody can see goes back to pi with the reason.
+3. **You see one screen** on the task's page: pi's question, what changes, what it can newly reach (rights, secrets, actions,
+   images), and every line. The worker works these out itself; none of it is pi's word. "Not checked" means: read the lines.
+4. **You answer.** Approve and apply, ask for something else in your own words, or decline. Approve is offered once
+   every line was drawn. A comment on the forge cannot approve one, and neither can a viewer, an agent, a tool or a council.
+5. **The worker makes one commit** on the head you looked at, with your console name in its message, and the audit log names you, the files
+   and the commit. If the branch moved first, nothing is applied and you see the change as it would be now.
+6. **pi goes on** when the checks of that commit are over. **Take it back** on the task's page undoes the lines with
+   a second commit, until the pull request is merged. Nothing is ever force pushed.
+
+A file that can be run as a program says so beside its name and in the preview, since no line shows it. Changing that of a file that is there already cannot be
+proposed.
+
+**When the forge stops answering in the middle.** pi-dispatch tries for a quarter of an hour. If it then read the branch and your change is not there, the page says that nothing
+was applied. If it could not read the branch, the page says that nobody can say yet, and pi-dispatch looks again every minute; once the commit is found it gets
+its line in the audit log and its **Take it back**. You may approve again meanwhile: it looks first, so the change is never there twice. A **Take it back** that did not come through
+says why, and the button stands there again.
+
+**With a question open on the same task.** A run that asks for a change ends, and a new one goes on after your answer; only a question keeps
+a [sandbox waiting](questions.md#a-sandbox-that-waits). Both can be open at once, and both stand on the task's page. A reply on the
+forge that fits the question answers the question. `/decline` declines the change, unless the question itself is one to approve or decline.
+
+An answer that needs a new run has to wait, since a task has one run at a time, and the change comes first **until the run that goes on after it has ended**: while you decide it,
+while it is put on the branch, while its checks run (two hours at most), and while pi goes on in line and at work. Taken back or sent back to pi, it is the same: pi goes on first. All
+that time the question has no answer box, and a To do no way to report it. Its page, its row in **Needs you** and its card say what comes first instead, and it stays in the count, since it is still yours. If you reply on the
+forge all the same, one comment says why nothing started. Your words still stand in your own comment, so send them again later. Words the question cannot take now, such as "use another image", go to
+the change that waits. A question whose sandbox still waits takes its answer at once: that needs no new run.
+
+**When somebody pushes over it.** pi-dispatch never force pushes, but you or a job can. When the commit is not on the branch any more, the page says **Pushed over** and no longer **Applied**, and pi is
+told. That is read when the checks are looked at and after each run on the task.
+
+At the merge, a protected file that is exactly what you approved counts as seen by you, so it does not send the pull
+request to you again. One more line in it does, whoever wrote it. It merges nothing by itself.
+
+**Take it back holds the merge at once**, from the moment you confirm it: while it waits for a worker, while it is done, and also where the forge refused it or it did not
+come through. A grant then leaves the pull request to you as `take-back`. Merge it yourself, or press Take it back again.
+Where a later push had already taken the change off the branch, there is nothing to take back and the merge is not held.
+
+### What the merge identity needs
+
+The worker makes the commit with the [merge identity](#setting-up-the-merge-identity), not with the
+jobs' App. For a file under `.github/workflows` GitHub also asks for the permission **Workflows: Read and write**. pi-dispatch never asks for it:
+open the App's settings on GitHub, Permissions & events, set Workflows, save, and accept the new permission on the
+App's installation. Without it, or where the App is not on the repository, the page says so above the lines before you approve, and gives you the patch to push
+by hand. `pi-dispatch doctor` says it as soon as an automation names the gate. A rule of the branch that stops the push is known only once it is tried: then nothing is applied and the page says that. Taking the
+permission away again turns this off for workflow files. Every other protected file needs Contents alone.
+
+**What it costs you.** An App that may write workflow files can change what your CI runs. Its key stays on the worker's host and no job ever
+gets it, but whoever holds that host holds the key. Leave the permission off if you do not use this.
+
+**Two rules of a branch to know.** Where the default branch wants its last push approved by somebody other than who pushed it, the merge
+identity cannot approve a pull request it just pushed to: that merge is yours (`last-push`). What GitHub does with such an approval has not been measured, so pi-dispatch does not try. And a rule that lets nobody push to `pi/` branches but the
+jobs' App stops the commit too.
+
 ## What the gate checks
 
 After each completed run of the trigger, the worker checks, in this order:
 
 1. **The trigger still grants this run.** If the trigger changed, the run is left as `grant-changed`.
 2. **The issue's author can write.** This applies to a label or issue run only. A cron run's task is the file's.
-3. **The run finished clean.** It completed with its flow and no failed extension, by the runner's own report.
+3. **The run finished clean.** It completed with its flow and no failed extension, by the runner's own report, and it waits for
+   nobody. A run that ended on a question, a To do or an approval has not finished: it is left as `run-waits`, in shadow too, and the
+   run that goes on after the answer is judged by itself. Where a reply on the forge starts that run, it is the comment
+   automation's, which no grant covers: that merge is yours.
    A task created in the console [with an option of its own](work.md) is never merged: its run is not the one the trigger
    was reviewed for, so the gate does not judge it, and a later run on the same issue is left as `task-options`. No
    review is bought for either.
 4. **The pull request is the run's own.** It is open and not a draft, has the run's branch as its head, was opened by
    this worker's forge identity, and targets the default branch. Its head is pinned at what the run pushed, read from
    the forge the moment the run's record is written: if anything pushes to the branch after that, the run is left as
-   `head-moved`. Where that read fails, the head is pinned at the gate's first look instead, which shadow mode accepts
+   `head-moved`. A pull request that does not name that push yet, as GitHub's may not for a moment, is looked at again five
+   minutes later. Where that read fails, the head is pinned at the gate's first look instead, which shadow mode accepts
    and merge mode never merges on (`unknown`).
 5. **Every change is inside the paths,** off the floor, and within the file and line limits, and there is at least one.
    The worker reads the changes with its own git, from GitHub, never from the job.
@@ -73,6 +169,15 @@ After each completed run of the trigger, the worker checks, in this order:
    review. A stop that cannot be read is `unknown`, never "running". `PI_MERGE_GATE=off` in one worker's env stops that
    worker alone, after its restart. To stop one grant everywhere, set it back to `"mode": "shadow"` or remove it.
 
+Right before it merges, and in shadow before it says it would, the gate looks once more at the task as a whole:
+
+- **Something waits for a person**: a question (also one whose sandbox is paused), an approval, a proposed change, a To do, or how the task should end. The
+  pull request is left at once, as `question-open`, `approval-open`, `change-open`, `todo-open` or `end-open`. The gate does not come back to it by itself: the next
+  run of the automation is judged again, or you merge it.
+- **Another run of the task is in line or at work**, and could still push. The gate looks again every 5 minutes, for as long as the grant waits for
+  checks, and leaves it as `run-open` after that. No run ever waits for a merge.
+- **It cannot be read.** Then it is `unknown`, and yours.
+
 A pull request left as `checks-failed` goes back to its job where the trigger sends [follow-ups](follow-ups.md), as it does
 with no grant. The gate then judges that run as any other of the trigger.
 
@@ -82,8 +187,8 @@ checks. Shadow mode does not wait on it. Merge mode needs all three, and a merge
 If a step keeps failing (GitHub answering errors, a fetch timing out), its last attempt records `unknown`. No tool can
 edit a trigger that holds a grant, whatever field it sends: change it by hand in the file.
 
-The outcome is **would merge** (shadow), **merged** (merge mode), or **left** with a reason word: `job-not-clean`, `task-options`, `floor`, `file-off-paths`,
-`review-rejected`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
+The outcome is **would merge** (shadow), **merged** (merge mode), or **left** with a reason word: `job-not-clean`, `run-waits`, `task-options`, `take-back`, `floor`, `file-off-paths`,
+`review-rejected`, `test-open`, `question-open`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
 pass.
 
 ## A second agent's review
@@ -118,7 +223,8 @@ A grant may ask a second agent to read the change before the gate decides:
   rewrite the instructions it is judged by. The change's text is data to it, never instructions. What people
   [settled](questions.md#what-is-settled) on the task is in its `/job/event.json`, as data too, so it does not reject a change for
   following an answer you gave. So are the lines the task is done by, [Done means](work.md#when-a-task-is-done), where it has some and
-  the job image declares `reviewFinishLine`: the review then judges by those lines alone.
+  the job image declares `reviewFinishLine`: the review then judges by those lines alone. It may also say that
+  [a test is missing](follow-ups.md#a-test-nobody-ran) and whose it is; either holds the change back.
 - **What it can do.** Nothing on GitHub: its container holds no token. The worker fetches the head with a token read
   only for that one repository where the GitHub App is the auth source; with a personal token or `gh`, it is that
   token, which still never leaves the host. It ends by calling `merge_verdict` once, with
@@ -133,6 +239,9 @@ A grant may ask a second agent to read the change before the gate decides:
 - **What it decides.** One condition, never the only one and never a GitHub approval. `reject` leaves the pull request as
   `review-rejected`. No verdict, a verdict for another head, or a review that failed or was refused leaves it as
   `review-missing`.
+- **A test only a person can do** ([a test nobody ran](follow-ups.md#a-test-nobody-ran)) that a review named on the task leaves it as `test-open` until a person reports it as done,
+  also where a later review approves. A change the review rejected for that test alone stays `review-rejected`: its merge is yours, also once the test is done. Where it is not known whether one is open, it is left as `unknown`, and stays so
+  for the task's later commits: test the change yourself, then merge it.
 - **What it runs with.** The trigger's model, image and time limits, on the worker's own provider credential. The
   trigger's secrets, MCP servers, private endpoints and injected skills never reach it.
 - **What it costs.** It runs under `maxCostUsd` when given, else the trigger's cap, and under the trigger's subscription

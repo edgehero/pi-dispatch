@@ -7,12 +7,14 @@
  * the moment a person presses Decide now is one or the other and never both.
  */
 import { councilCounts, countCouncil } from "./council-count.mjs";
+import { countCouncilSet } from "./council-set.mjs";
 
-/** The count of a record as it stands: its conditions, outcomes, lean and what it would have settled. */
+/** The count of a record as it stands: its conditions, outcomes, lean and what it would have settled; of a set (issue #1566) question by question. */
 export function councilCounted(record, { stop = null, race = null, votes = record.votes ?? [], classed = record.classed ?? null } = {}) {
+	if (Array.isArray(record.questions)) return countCouncilSet(record, { stop, race });
 	return countCouncil({
-		mode: record.mode, members: record.members.length, rounds: record.rounds, choices: record.request.choices, votes, classed, mandate: record.mandate, stop, race,
-		request: { kind: record.request.kind, gate: record.request.gate, raiseMicros: record.request.raiseMicros, declaredMicros: record.request.declaredMicros },
+		mode: record.mode, members: record.members.length, rounds: record.rounds, choices: record.request.choices, votes, looks: record.look === true ? record.looks ?? [] : null, classed, mandate: record.mandate, stop, race,
+		request: { kind: record.request.kind, gate: record.request.gate, raiseMicros: record.request.raiseMicros, declaredMicros: record.request.declaredMicros, never: record.request.never },
 		knows: record.knows,
 	});
 }

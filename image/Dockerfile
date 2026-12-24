@@ -527,6 +527,14 @@ LABEL dev.pi-dispatch.forges="github,gitlab,forgejo"
 # `reviewFindings` (issue #1310) tells the worker this runner's merge_verdict takes `findings` when /job/merge-review.json is
 # version 2: at most 10, a key and one line each, written beside the verdict. NOT a gate: an older image is handed version 1
 # and records the word alone, which the worker keeps as a verdict with no findings. verify-image.sh records one offline.
+# `councilLooks` (issue #1241) tells the worker this runner first asks each member of a council what a request is, where
+# /job/council.json says so with `look`, and hands those answers back beside the votes. A runner from before it refuses
+# the file as a whole, so the worker refuses a council on an image without it before spend
+# (job-image-council-unsupported). verify-image.sh's `council` proof runs one such council offline.
+# `councilSets` (issue #1566) tells the worker this runner asks a council's members about each question of a set, where
+# /job/council.json is version 2 with `questions`: one call a member a round, with a vote on every one of them. A runner from
+# before it refuses that file as a whole, so the worker refuses the council on an image without it before spend, under the
+# same reason, and a council of a single request runs there as before. verify-image.sh's `council` proof runs one offline.
 # `reviewFinishLine` (issue #1568) tells the worker this runner's merge_verdict judges by a task's finish line when
 # /job/merge-review.json is version 3: each finding names the line it holds the change back for, or breaks, security, safety
 # or outside, and a verdict that does not follow from its findings is refused. NOT a gate: an older image is handed version 2
@@ -535,7 +543,18 @@ LABEL dev.pi-dispatch.forges="github,gitlab,forgejo"
 # to: out of the environment before a tool can inherit it, on each request to that server alone, and the one the credential drop
 # replaces it with from the next request on. A gate (the `mcpSignIn` row, reason job-image-mcp-sign-in-unsupported), with
 # `credentialRefresh` and `idleWatch` beside it. verify-image.sh runs the baked runner's own transport offline.
-LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,taskDraft,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth,runThinkingLevel,progressSteps,council,reviewFindings,reviewFinishLine,mcpSignIn"
+# `reviewMissingTest` (issue #1573) tells the worker this runner's merge_verdict takes whose a missing test is, when
+# /job/merge-review.json is version 4: `test` on a finding, `pipeline` for one the checks can run and `person` for one only a
+# person can do. NOT a gate: an older image is handed version 2 or 3 and names no such test. verify-image.sh records one of each offline.
+# `protectedChange` (issue #1571) tells the worker this runner's request_approval takes `patch` with the action protected-change:
+# it reads the file once, refuses one that names any other file, and hands it over in the approval's signed file. An older
+# runner would ask for the approval in words alone, so the worker refuses a trigger with that gate on an image without it
+# before spend (the `approvalGates` row, reason job-image-approval-gates-unsupported). verify-image.sh hands one over offline.
+# `questionPause` (issue #1567) tells the worker this runner's await_human_input can wait for its answer inside the container,
+# PI_QUESTION_PAUSE, and that a run can go on from a transcript that slept in that call, PI_WAKE (image/runner/src/question-wait.mjs).
+# An older runner refuses neither and does neither: its question ends the run. NOT a gate: the worker offers no pause on an image
+# without it, and the page says why. verify-image.sh freezes one container while it waits, answers it and lets it go on.
+LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,taskDraft,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth,runThinkingLevel,progressSteps,council,reviewFindings,councilLooks,councilSets,reviewFinishLine,reviewMissingTest,protectedChange,questionPause,mcpSignIn"
 
 # The binaries in this image that may need the network, at their real paths (issue #683). A venue whose egress policy
 # names binaries rather than hosts alone (OpenShell decides every connection per executable) needs the paths before it

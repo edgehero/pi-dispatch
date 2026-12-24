@@ -6031,6 +6031,18 @@ test("doctor: a project row whose id is not in projects.json is a FAILURE naming
 	assert.equal(dangling(broken), undefined);
 });
 
+test("doctor: a council that its own cap never lets start is a warning with the amount, in shadow as well; one that starts is not (issue #1241)", async () => {
+	const dir = tempDir("pd-council-cap-");
+	const path = join(dir, "projects.json");
+	const council = { mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5" }, { role: "cost", model: "openai/gpt-5.2" }] };
+	writeFileSync(path, JSON.stringify({ version: 5, projects: [{ id: "billing", members: ["github:acme/billing"], council }, { id: "web", members: ["github:acme/web"], council: { ...council, maxCostUsd: "1.25" } }] }));
+	writeFileSync(join(dir, "triggers.json"), JSON.stringify({ triggers: [] }));
+	const checks = await collectChecks(imgEnv({ PI_TRIGGERS_FILE: join(dir, "triggers.json"), PI_PROJECTS_FILE: path }), collectSeams(green, { cwd: dir, nodeVersion: "22.19.0", probeValkey: async () => true }));
+	const got = checks.filter((x) => /'s council /.test(x.label));
+	assert.deepEqual([got.length, got[0]?.ok, got[0]?.warn], [1, false, true]);
+	assert.match(got[0].label, /^Project billing's council never starts: its cap is \$0\.30, and its models need \$0\.\d\d before the first vote\./);
+});
+
 test("doctor: a project whose id one of the console's own pages takes is a WARNING naming its Overview's address, with or without scoped limits (issue #1285)", async () => {
 	const dir = tempDir("pi-project-reserved-");
 	writeFileSync(join(dir, "triggers.json"), JSON.stringify({ triggers: [{ on: { type: "cron", id: "t1", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/shop-a", flow: "tidy", task: "t" } }] }));
@@ -14000,6 +14012,8 @@ test("BY SHAPE: every function of doctor.mjs that opens a Valkey client is the d
 		defaultReadNamedLocks: "readNamedLocks",
 		// Issue #1422: this host's disk record's read.
 		defaultReadDiskRecord: "readDiskRecord",
+		// Issue #1241: what the councils that may decide are doing.
+		defaultReadCouncils: "readCouncils",
 	};
 	// Each call of what makes a client or dials the Valkey's address, by the top-level function it is written in.
 	const opens = new Set();
@@ -15023,6 +15037,8 @@ test("doctor: the private include inside the running proxy against the render, a
 	const HELPER = "docker exec -i --user proxy pi-dispatch-egress-proxy /etc/pi-dispatch/private/endpoint-grant";
 	const run918 = async ({ inside = { code: 0, output: renderPrivateInclude([BENCH]) }, helper = { code: 0, output: "ERR\n" }, declared = true } = {}) => {
 		const cwd = folder918(INCLUDE_918_RULES);
+		// Issue #1416: the proxy below mounts it, and on Linux, where a mount's source is on this very host, it has to be there.
+		writeFileSync(join(cwd, "egress-blocklist.conf"), "");
 		if (declared) writeFileSync(join(cwd, "private-endpoints.json"), JSON.stringify({ version: 1, endpoints: [BENCH] }));
 		const answer = proxyAnswer("healthy", "running", { cwd, include: join(cwd, "model-endpoints.conf"), privateDir: join(cwd, "egress-private"), grants: join(cwd, "egress-grants", "local"), blocklist: join(cwd, "egress-blocklist.conf") });
 		const c = capture();

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -53,6 +54,12 @@ test("the machines its jobs meet: one they are never sent to is left out, one th
   assert.deepEqual(triggerSandboxHosts({ ...LABEL, requires: ["gpu"] }, loose).map((h) => [h.name, h.lacksLabels ?? null]), [["build1", ["gpu"]], ["build2", null]]);
   assert.deepEqual(triggerSandboxHosts({ ...LABEL, requires: ["tpu"] }, TWO).map((h) => h.lacksLabels), [["tpu"], ["tpu"]], "nobody holds it: each would refuse it");
   assert.deepEqual(triggerSandboxHosts(LABEL, TWO).map((h) => Object.hasOwn(h, "lacksLabels")), [false, false]);
+  // Of two that can, the one that keeps the sign-in to an MCP server its jobs name.
+  const signed = { hostBudgets: [...TWO.hostBudgets, row("build3", ["b:local", "l:gpu"])].map((h) => ({ ...h, mcpSignIns: [{ server: "files", ownerHost: "build3", state: "connected" }] })) };
+  const gpu = { ...LABEL, requires: ["gpu"] };
+  assert.deepEqual([gpu, { ...gpu, mcp: ["files"] }].map((t) => triggerSandboxHosts(t, signed).map((h) => h.name)), [["build2", "build3"], ["build3"]]);
+  // BY SHAPE, the two that need a file or a queue to be asked: a re-run, and what an event would meet.
+  for (const [file, call] of [["job-actions.mjs", /routeForgeJob\(\{ hosts, needs, mcp: data\?\.mcp,/], ["applies-view.mjs", /hostsPlacedOn\(\{ [^\n]*mcp: run\.mcp \}\)/]]) assert.match(readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8"), call, file);
   assert.deepEqual(labelsHeld(TWO), [{ label: "gpu", hosts: ["build2"] }, { label: "arch:amd64", hosts: ["build2"] }, { label: "arch:arm64", hosts: ["build1"] }], "a person's labels first");
 });
 

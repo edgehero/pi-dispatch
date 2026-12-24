@@ -17,12 +17,14 @@ import { availableParallelism } from "node:os";
 import { DelayedError, UnrecoverableError, Worker } from "bullmq";
 import { assertJudgedConnection, onValkeyError } from "./connection.mjs";
 import { makeConsumerSupervisor, makeConsumerFailureShutdown } from "./consumer-supervision.mjs";
+import { ruleFinishedJobs } from "./bullmq-internals.mjs";
+import { finishedJobRule } from "./retention.mjs";
 import { jobContainerName } from "./backend-local.mjs";
 import { scrubCredentials } from "./redact.mjs";
 import { cleanTouch } from "./touch-state.mjs";
 import { BACKEND_NOT_REGISTERED } from "./backend-registry.mjs";
 import { CANCEL_ACK_TTL_MS, cancelAckKey, cancelReqKey, agentCancelReqKey, agentCancelAckKey } from "./cancel-state.mjs";
-import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, NewerReleaseHold, TERMINAL_COMMENTS, runJob, checkDraftAnswerSource } from "./processor.mjs";
+import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, NewerReleaseHold, TERMINAL_COMMENTS, councilSaid, runJob, checkDraftAnswerSource } from "./processor.mjs";
 import { answersOnly } from "./question-runtime.mjs";
 import { CANCELLED_BEFORE_START_COMMENT, LOCK_COMMENTS, SIZE_REFUSAL_COMMENTS, lockWaitExpiredComment } from "./comment-tables.mjs";
 import { attemptComment, refusalNetText } from "./refusal-net.mjs";
@@ -31,7 +33,9 @@ import { PODMAN_RESTART_HOLD_EXPIRED, PODMAN_RESTART_HOLD_MAX_MS, PODMAN_RESTART
 import { earlierFrom, recordOfThisJob, recordReadable, targetFor } from "./run-history.mjs";
 import { isPerMachineHost } from "./backends.mjs";
 import { hash16 } from "./fleet-lease.mjs";
-import { LOCK_WAIT_MAX_DEFAULT_MS, makeLockKeeper } from "./named-locks.mjs";
+import { LOCK_WAIT_MAX_DEFAULT_MS, lockQueueKey, makeLockKeeper } from "./named-locks.mjs";
+import { makePausedHolds } from "./question-pause-holds.mjs";
+import { detachableJobs, jobBeside } from "./bullmq-internals.mjs";
 import { mainModelEndpoints } from "./model-endpoints.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { dollarWindowCaps, valkeyEndpointTag } from "./dollar-budget.mjs";
@@ -109,6 +113,13 @@ export const REJECTED_SEEN_MAX = 1000;
 export const SCOPE_BUSY_RECHECK_MS = 5_000;
 /** How often a follow-up held for another job of its item asks again (issue #1309 part 3): nobody is waiting for it. */
 export const FOLLOW_UP_HOLD_RECHECK_MS = 60_000;
+/** The processor's question step alone for a reply that answers a paused sandbox (issue #1567), null for every other job. */
+async function answerPaused(job, deps) {
+	const { queueJobId: id, queuedAt = null } = deps;
+	return (await deps.questionRuntime.answersPaused({ ...job, id }, { queuedAt })) ? runJob(job, { ...deps, answerOnly: true }) : null;
+}
+/** How long the run queued for an answer waits before it asks again whether the paused sandbox took it (issue #1567). */
+export const PAUSED_ANSWER_RECHECK_MS = 5_000;
 // Where that re-check settles while a scope stays busy (issue #1023). Fixed at 5s it was 360 wakes across a 30-minute
 // hold for every job waiting, each one a defer record's write, a move in Valkey and a log line: the issue's host
 // counted 17,455 of them in 90 minutes, from local runs behind one held folder. The delay now follows how long the
@@ -427,7 +438,7 @@ function waitDedupIdOf(job) {
 	return job.deduplicationId ? `${job.deduplicationId}#${Number.isInteger(index) ? index : "?"}` : null;
 }
 
-export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
+export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, leftSlotWaits = () => {}, wakesHeld = () => false, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
 	// The lost-lock gate's rejection lines, said ONCE per job id, stall count and attempt. The gate runs before every
 	// deferral (pause window, wait, scope or endpoint busy), and BullMQ never resets a job's stall count, so a stalled
 	// scheduled job whose record is refused meets the gate again on every deferred pickup: a 30-minute scope-busy hold
@@ -565,12 +576,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 	 * limits, since it holds none. Like the other references answered before the pickup (a council, a draft), a throw records
 	 * nothing: a report whose item another job holds waits as it does at the pickup (`item-busy`), a newer record waits for
 	 * this host's upgrade, a store or queue that does not answer is retried by the queue, and anything else is a bug that must
-	 * not retry forever. Its waits name its project, as the pickup's named it, from the same read as its record.
+	 * not retry forever. Its waits name its project, as the pickup's named it, from the same read as its record. `step` is `councilSaid` for a
+	 * person's word on what a council settled (issue #1241), which answers null for every job that is no such word.
 	 */
-	const answerOnly = async (job, token, said) => {
+	const answerOnly = async (job, token, said, step = runJob) => {
 		let result;
 		try {
-			result = await runJob(job.data, {
+			result = await step(job.data, {
 				...deps,
 				queueJobId: String(job.id),
 				...(Number.isSafeInteger(job.timestamp) ? { queuedAt: job.timestamp } : {}),
@@ -606,7 +618,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			}
 			throw new UnrecoverableError(error?.message ?? String(error));
 		}
-		return recordBeforePickup(job, result);
+		return result === null ? null : recordBeforePickup(job, result);
 	};
 	// Issue #1298: the pause gate's judgement with the window that decides it (`pauseHoldOf`, pause-windows.mjs). A wiring
 	// that hands only `pauseUntil` (a bare test, an older caller) still pauses, and its records name no window.
@@ -1401,6 +1413,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		let budgetHeld = false;
 		// This pickup's entry in the running jobs (issue #599, phase 2), null until it is admitted below.
 		let runningKey = null;
+		// Issue #1567: when this job's sandbox was frozen for an answer, null while it is not; and how its two clocks are armed.
+		let frozenAt = null;
+		let armTimer = () => {};
+		let armMaxTimer = () => {};
 		let stopDidNotTake = false;
 		// Issue #1104: the attempt's CLI child had to be killed (`clientKilled` on its result), so its container's state is
 		// not known and the budget hold becomes an orphan the sweep REMOVES once the runtime answers (`releaseAllHolds`).
@@ -1411,7 +1427,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		let name;
 		let venue;
 		// THE SCOPE HOLDS, in acquire order (issue #499 part B): the repo or folder slot, then the project slot. Each is
-		// `{ key, fleet }`: the in-process slot under `key` (the row scope) and its fleet claim, or null.
+		// `{ key, fleet }` (and `limit` and `leased` where a paused job may give it back and take it again, issue #1567): the in-process slot under `key` (the row scope) and its fleet claim, or null.
 		const scopeHolds = [];
 		let localWorkspace = null;
 		const releaseScopeHolds = () => {
@@ -1650,7 +1666,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1298: the record names the row (its scope hashed, never the scope: a local one is a path) and its ceiling.
 				await deferScope(scopeWhy, { event: "scope_busy_deferred", on: busyKey("slot", scope), record: { scope: hash16(scope), limit: ceiling } });
 			}
-			const repoHold = { key: scope, fleet: null };
+			const repoHold = { key: scope, limit: ceiling, leased: Boolean(scopeLease) && job.data?.kind !== "local" && Number.isFinite(ceiling), fleet: null };
 			scopeHolds.push(repoHold);
 
 			// THE FLEET-WIDE HALF of a scoped ceiling (issue #57). A `scoped-limits.json` row's day/week/month
@@ -1685,7 +1701,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (!inFlight.tryAcquire(projectRow.scope, projectRow.concurrent)) {
 				await deferScope("scope-project", { event: "scope_busy_deferred", extra: { ledger: "project" }, on: busyKey("slot", projectRow.scope), record: { scope: hash16(projectRow.scope), limit: projectRow.concurrent } });
 			}
-			const projectHold = { key: projectRow.scope, fleet: null };
+			const projectHold = { key: projectRow.scope, limit: projectRow.concurrent, leased: Boolean(scopeLease), fleet: null };
 			scopeHolds.push(projectHold);
 			if (scopeLease) {
 				projectHold.fleet = await scopeLease.acquire(job.id, { slots: projectRow.concurrent, keyArgs: [hash16(projectRow.scope)] });
@@ -1889,7 +1905,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 								let fleet = null;
 								try { if (endpointLease && !isPerMachineHost(endpoint.host)) fleet = await endpointLease.acquire(job.id, { slots: endpoint.slots, keyArgs: [hash16(endpoint.id)] }); }
 								catch (error) { held.push({ id: endpoint.id, fleet: null }); await releaseAllHolds({ candidateEndpoints: held }); throw error; }
-								held.push({ id: endpoint.id, fleet });
+								held.push({ id: endpoint.id, limit: endpoint.slots, leased: fleet !== null, fleet });
 								if (endpointLease && !isPerMachineHost(endpoint.host) && !fleet) {
 									await releaseAllHolds({ candidateEndpoints: held });
 									return false;
@@ -2038,7 +2054,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					noteWaitEpisode("endpoint", job, "endpoint_busy_deferred", { jobId: job.id, endpoint: endpoint.id, where, delayMs: ENDPOINT_BUSY_RECHECK_MS }, { delayMs: ENDPOINT_BUSY_RECHECK_MS, cause: endpoint.id });
 					await deferTo(job, token, nowMs + ENDPOINT_BUSY_RECHECK_MS, "endpoint", { project, endpoint: endpoint.id });
 				}
-				endpointHolds.push({ id: endpoint.id, fleet });
+				endpointHolds.push({ id: endpoint.id, limit: endpoint.slots, leased: fleet !== null, fleet });
 			}
 			// Every endpoint slot the job needs is its own: a wait for one is over (issue #1074).
 			endWaitEpisode("endpoint", job, "endpoint_busy_ended");
@@ -2105,7 +2121,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						noteWaitEpisode("private-endpoint", job, "private_endpoint_busy_deferred", { jobId: job.id, endpoint: endpoint.id, where, delayMs: ENDPOINT_BUSY_RECHECK_MS }, { delayMs: ENDPOINT_BUSY_RECHECK_MS, cause: endpoint.id });
 						await deferTo(job, token, nowMs + ENDPOINT_BUSY_RECHECK_MS, "private-endpoint", { project, endpoint: endpoint.id });
 					}
-					endpointHolds.push({ id: key, fleet });
+					endpointHolds.push({ id: key, limit: endpoint.slots, leased: fleet !== null, fleet });
 				}
 				endWaitEpisode("private-endpoint", job, "private_endpoint_busy_ended");
 			}
@@ -2318,17 +2334,19 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				name = null;
 			}
 			subscriptionDeadlineAt = now() + timeoutMs;
-			timer = setTimeout(() => {
-				// BullMQ has no per-job kill timer; this is ours. cancelJob raises the AbortSignal. Issue #888: the wall clock a job
-				// keeps until its activity watch takes over (`onActivityArmed` clears it), and for good when none does.
+			// BullMQ has no per-job kill timer; this is ours. cancelJob raises the AbortSignal. Issue #888: the wall clock a job
+			// keeps until its activity watch takes over (`onActivityArmed` clears it), and for good when none does.
+			armTimer = (ms) => (timer = setTimeout(() => {
 				Promise.resolve(cancelJob(job.id, "job-timeout-30m", job)).catch(() => {});
-			}, timeoutMs);
+			}, ms));
+			armTimer(timeoutMs);
 			// Issue #888: an operator's ceiling, from the pickup, whatever the watch does. Only when one is set.
 			if (jobLimitsNow?.maxMinutes) {
 				maxDeadlineAt = now() + jobLimitsNow.maxMinutes * minuteMs;
-				maxTimer = setTimeout(() => {
+				armMaxTimer = (ms) => (maxTimer = setTimeout(() => {
 					Promise.resolve(cancelJob(job.id, "max-minutes", job)).catch(() => {});
-				}, jobLimitsNow.maxMinutes * minuteMs);
+				}, ms));
+				armMaxTimer(jobLimitsNow.maxMinutes * minuteMs);
 			}
 			// Issue #888: the fleet claims this job holds are renewed while it runs (`CLAIM_REFRESH_MS` says why). Each refresh
 			// acts on its own key only while the value is still this job's (`fleet-lease.mjs`), and never throws.
@@ -2344,6 +2362,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// Abort (timeout OR shutdown) => stop the container. docker stop sends SIGTERM then SIGKILL
 			// after the grace period; the runner exits and runContainer returns/throws.
 			onAbort = () => {
+				// Issue #1567: a frozen container is never stopped: the SIGTERM would wait in it and run at a thaw. Whoever holds the wait
+				// (question-pause.mjs) hears this same signal and kills it.
+				if (frozenAt !== null) return;
 				// The JOB'S DATA goes with the name -- `job.data`, not `job`. A container name alone cannot say
 				// which runtime holds it once there is more than one venue, and this call is the only thing
 				// standing between a runaway job and the 30-minute bound (REQ-JOB-TIMEOUT-30M). Passing the
@@ -2424,10 +2445,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// so a reply posted between the agent's question and the park is held instead of being deduplicated against this
 		// run or dropped for the missing marker. Only with a wired settle (unwired, a held reply would never be answered)
 		// and a Valkey client that can hold one. Never throws.
-		if (holdsReplies(job.data) && typeof deps?.settleHeld === "function" && typeof redis?.multi === "function" && typeof redis?.eval === "function") {
+		const keepReplies = async () => {
+			if (!holdsReplies(job.data) || typeof deps?.settleHeld !== "function" || typeof redis?.multi !== "function" || typeof redis?.eval !== "function") return;
+			heldTakeRan = false;
 			awaitKeeper = makeAwaitKeeper({ redis, job, host: hostName || "worker", now, log: deps?.log ?? (() => {}) });
 			await awaitKeeper.start().catch(() => {});
-		}
+		};
+		await keepReplies();
 
 		try {
 			// The read itself happened once, above the endpoint gate; its throw lands HERE, where it always did.
@@ -2474,17 +2498,22 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// also brings the state in line (the neutral seed, expiry, a re-base) and says when this host's envelope is not
 			// the applied split's, which the processor refuses as `envelope-mismatch` before anything is spent. A Valkey
 			// fault throws here, inside the try, and is retried like any reserve fault: nothing has started.
-			const operatorDollars = { dollarCaps: dollarWindowCaps(settings), scopedDollars: dollarCapsFor(judged, limits), projectDollars: projectDollarCapsFor(limits, project) };
-			let dollarInputs = { ...operatorDollars };
+			// Issue #1567: asked again before a paused job goes on, so a cap that changed while it waited is never judged by its old value.
+			const readDollars = async (settings, limits, atMs) => {
+				const operatorDollars = { dollarCaps: dollarWindowCaps(settings), scopedDollars: dollarCapsFor(judged, limits), projectDollars: projectDollarCapsFor(limits, project) };
+				const governing = allocation?.current?.() ?? null;
+				if (governing?.envelope) {
+					const { state, mismatch } = await allocation.reconcile({ envelope: governing.envelope, digest: governing.digest, now: new Date(atMs) });
+					return mismatch ? { ...operatorDollars, envelopeMismatch: true } : governedDollars({ envelope: governing.envelope, state, member: project === null ? null : { id: project, member: memberScopeOf(judged) }, operator: operatorDollars });
+				}
+				// A host with no envelope in a fleet with an applied split: ungoverned, so refused like a differing envelope.
+				if (typeof allocation?.fleetGoverned === "function" && (await allocation.fleetGoverned())) return { ...operatorDollars, envelopeMismatch: "no-envelope" };
+				return operatorDollars;
+			};
+			let dollarInputs;
 			const governing = allocation?.current?.() ?? null;
 			try {
-				if (governing?.envelope) {
-					const { state, mismatch } = await allocation.reconcile({ envelope: governing.envelope, digest: governing.digest, now: new Date(nowMs) });
-					dollarInputs = mismatch ? { ...operatorDollars, envelopeMismatch: true } : governedDollars({ envelope: governing.envelope, state, member: project === null ? null : { id: project, member: memberScopeOf(judged) }, operator: operatorDollars });
-				} else if (typeof allocation?.fleetGoverned === "function" && (await allocation.fleetGoverned())) {
-					// A host with no envelope in a fleet with an applied split: ungoverned, so refused like a differing envelope.
-					dollarInputs = { ...operatorDollars, envelopeMismatch: "no-envelope" };
-				}
+				dollarInputs = await readDollars(settings, limits, nowMs);
 			} catch (error) {
 				// INFRASTRUCTURE, never a verdict (CONST-RETRY-INFRA-ONLY): Valkey did not answer, replied with an error, or the
 				// audit file could not be written. Nothing has been reserved or started, so the job is retried rather than
@@ -2493,6 +2522,119 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				throw new InfraRetry("the allocation state could not be read", { cause: error, reason: "container-never-started", provider: effectiveJob.provider ?? null, model: effectiveJob.model ?? null, budgetReserved: false });
 			}
 
+			// Issue #1567 (DES-QUESTION-PAUSE): what a question of this job may do with its sandbox, read once, here, from the live automation.
+			// Only where the host budget counts what runs: without it the slot a paused job gives back is the only bound there is, and it could never
+			// ask for it again. `why` is what the page then says.
+			const pauseRule = deps?.questionPauses && job.data?.awaitInput === true ? deps.questionPauses.find(job.data) : null;
+			const moneyKey = (inputs, now) => JSON.stringify([inputs, now.dailyTokenCap ?? null]);
+			const questionPause = pauseRule === null ? null : (() => {
+				const moneyAtStart = moneyKey(dollarInputs, settings);
+				const holds = makePausedHolds({
+					jobId: job.id, rules: pauseRule.locks, lockHolds, scopeHolds, endpointHolds, lockStore, lockScore, inFlight, scopeLease, endpointSlots, endpointLease,
+					// The repository's and the project's slot as a pickup would take them now, by the limits as they are now.
+					scopesNow() {
+						const live = scopedLimits();
+						const ceiling = scope ? concurrencyFor(job.data, live) : null;
+						const row = projectRowFor(live, project);
+						return [
+							...(scope ? [{ key: scope, limit: ceiling, leased: Boolean(scopeLease) && job.data?.kind !== "local" && Number.isFinite(ceiling) }] : []),
+							...(row && Number.isSafeInteger(row.concurrent) ? [{ key: row.scope, limit: row.concurrent, leased: Boolean(scopeLease) }] : []),
+						];
+					},
+					endpointLimit(id) {
+						const own = id.startsWith("private:");
+						try {
+							const slots = ((own ? privateEndpoints : modelEndpoints)?.() ?? []).find((e) => e?.id === (own ? id.slice("private:".length) : id))?.slots;
+							return Number.isInteger(slots) ? slots : null;
+						} catch {
+							return null;
+						}
+					},
+					gone: () => !stopDidNotTake,
+					room: {
+						pause: () => hostBudget.pause(job.id, { ticket: budgetState.ticket }),
+						sleep: () => {
+							runningJobs.update?.(runningKey, { memMiB: 0 });
+							return hostBudget.sleep(job.id, { ticket: budgetState.ticket });
+						},
+						// Asked in the same step as the room itself, so that a worker that is about to restart counts no job that began after it looked.
+						wake: () => wakesHeld() ? { admitted: false, hold: "restart" } : hostBudget.wake({ id: job.id, ticket: budgetState.ticket, firstAt: Date.parse(startedAt), project, size, venue: job.data?.backend ?? null, name, getState: () => job.getState?.() }),
+					},
+					slot: () => leaveSlot(job.id),
+					waiting: (lock) => redis.zcard(lockQueueKey(lock)),
+					onPause() {
+						runningJobs.update?.(runningKey, { paused: true, cpuCenti: 0 });
+						leftSlotWaits(job.id, true);
+					},
+					onRun() {
+						runningJobs.update?.(runningKey, { paused: false, memMiB: size.memMiB, cpuCenti: size.cpuCenti });
+						leftSlotWaits(job.id, false);
+					},
+					clocks: {
+						hold() {
+							frozenAt = now();
+							left = { timer: timer !== null, maxTimer: maxDeadlineAt };
+							clearTimeout(timer);
+							clearTimeout(maxTimer);
+						},
+						release() {
+							const waited = Math.max(0, now() - frozenAt);
+							const since = frozenAt;
+							frozenAt = null;
+							const timerLeft = subscriptionDeadlineAt - since;
+							subscriptionDeadlineAt += waited;
+							if (left.timer) armTimer(Math.max(0, timerLeft));
+							if (maxDeadlineAt !== null) {
+								const maxLeft = maxDeadlineAt - since;
+								maxDeadlineAt += waited;
+								armMaxTimer(Math.max(0, maxLeft));
+							}
+							// Asked to end in the moment it woke: the stop it was spared while frozen.
+							if (signal.aborted) onAbort();
+							// It works again, so a reply that comes in is held for its next question as at its start (issue #638).
+							void keepReplies();
+						},
+					},
+				});
+				let left = null;
+				const placedNow = async (over) => (deps.protectedChanges?.placed ? deps.protectedChanges.placed(effectiveJob, over) : []);
+				let placedThen = placedNow({ sure: true });
+				return {
+					why: hostBudget && leaveSlot !== null ? null : "host",
+					run: { holds, store: deps.questionPauses.store, board: deps.questionPauses.board, hours: pauseRule.hours, memMiB: size.memMiB, project, jobId: job.id, queue: job.queueName ?? QUEUE, runId: runIdOf(job), host: hostName || null, startedAt, signal, now, log: deps?.log ?? (() => {}) },
+					async mayStart() {
+						const at = now();
+						if (wakesHeld()) return { wait: true, hold: "restart" };
+						// `pi-dispatch pause` stops what would start and spend, and this would: its answer waits in line, and the page says for what.
+						// A canary has the machine to itself, as at a pickup.
+						if ((await Promise.resolve().then(() => deps.canaryBusy?.()).catch(() => true)) === true) return { wait: true };
+						const fleet = await Promise.resolve().then(() => deps.questionPauses.fleetPaused(job.queueName ?? QUEUE)).catch(() => null);
+						if (fleet !== false) return { wait: true, ...(fleet === true ? { hold: "fleet" } : {}) };
+						if (triggersNewer() === true || pauseWindowsNewer() === true || pauseHolds(pauseHoldNow(judged, at), at)) return { wait: true };
+						const fresh = await Promise.resolve().then(getSettings).catch(() => null);
+						if (fresh === null || fresh.invalid) return { wait: true };
+						const money = await readDollars(fresh, scopedLimits(), at).catch(() => null);
+						if (money === null) return { wait: true };
+						// What this run was let start under is not what a run starts under now: the answer's own run is judged by that, and this one is not.
+						return moneyKey(money, fresh) === moneyAtStart ? { ok: true } : { why: "settings" };
+					},
+					tip: (j) => deps.questionPauses.tip(j),
+					moved: (j, then) => deps.questionPauses.moved(j, then),
+					// Issue #1571: what came on its own branch from pi-dispatch itself since its clone was made or since it was last told.
+					async placed() {
+						const known = await placedThen;
+						const all = known === null ? null : await placedNow();
+						if (all === null) return null;
+						placedThen = Promise.resolve(all);
+						return all.filter((c) => !known.some((k) => k.commit === c.commit));
+					},
+					async keepFiles({ facts, prepared }) {
+						if (!deps.artifacts?.collect) return;
+						artifactsRan = deps.artifacts.collect(job.id, prepared, { secretValues: Array.isArray(prepared?.credentialSecretValues) ? prepared.credentialSecretValues : [], requested: requestedFiles({ result: facts, prepared }) });
+					},
+					noPause: (question, why) => deps.questionPauses.store.put(question.id, { generation: question.generation, state: "none", runId: runIdOf(job), since: now(), why }),
+				};
+			})();
 			const result = await runJob(effectiveJob, {
 				queueJobId: String(job.id),
 				// Cleanup precedes the queue decision. Reserve a separate sandbox name only for
@@ -2568,6 +2710,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				...(dollarInputs.otherDollars ? { otherDollars: dollarInputs.otherDollars } : {}),
 				...(dollarInputs.dollarCapSource ? { dollarCapSource: dollarInputs.dollarCapSource } : {}),
 				...(dollarInputs.envelopeMismatch ? { envelopeMismatch: dollarInputs.envelopeMismatch } : {}),
+				questionPause,
 				// Issue #505: this host's envelope delegation block, for the `portfolio-no-envelope` gate; absent without an
 				// envelope, where the processor's default (null, no envelope) is the truth.
 				...(governing?.envelope ? { envelopeDelegation: governing.envelope.delegation ?? null } : {}),
@@ -2602,7 +2745,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// (its queue time, or a later Start now), and whether an attempt of it was made already. Deps, never job fields.
 				...(deps?.checkItemClosed ? { checkItemClosed: (j, facts) => deps.checkItemClosed(j, { ...facts, askedAt, attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
 				// Issue #1309 part 3: the claim on the item's record is found by the queue's own id, never by anything the job says.
-				...(deps?.checkFollowUp ? { checkFollowUp: (j) => deps.checkFollowUp(j, { attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
+				...(deps?.checkFollowUp ? { checkFollowUp: (j, facts = {}) => deps.checkFollowUp(j, { ...facts, attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
 				// Issue #1422: whether this attempt goes on under the run slot of one the machine lost (host-outage.mjs).
 				...(deps?.hostRetrySlot ? { hostRetrySlot: () => deps.hostRetrySlot(job) } : {}),
 				...(deps?.noteRunSlot ? { noteRunSlot: (held) => void deps.noteRunSlot(job, held) } : {}),
@@ -2651,11 +2794,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// promised: the run is recorded as that cancel (the existing path, "partial work may exist") even when the
 				// container happened to exit on its own, because the operator was told the record would say operator-cancel.
 				runContainer: async (ctx) => {
-					if (randomSelection) {
+					// Issue #1567: the container a slept job goes on in is the same attempt: its model was armed and its folder staged at its start.
+					const goesOn = ctx.waking !== null && ctx.waking !== undefined;
+					if (randomSelection && !goesOn) {
 						const armed = await armModelSelection(redis, randomSelectionId, randomSelection, { attempt: attemptsBefore + 1, now });
 						if (!armed.ok) throw new InfraRetry("the selected model could not be armed", { reason: "container-never-started" });
 						randomSelection = armed.state;
-					} else if (chosenModel) {
+					} else if (chosenModel && !goesOn) {
 						try { await writeModelAttempt(redis, modelAttemptId, { ref: chosenModel, modelWhy: selectedEffective.modelWhy }); }
 						catch (cause) { throw new InfraRetry("the model attempt could not be recorded", { cause, reason: "container-never-started" }); }
 					}
@@ -2668,11 +2813,17 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					containerAsked = true;
 					// Issue #920: a forge job's /artifacts folder, made in its job directory before the container starts and
 					// mounted by run-container.mjs on a venue that binds. Nothing when the host keeps no artifacts.
-					deps.artifacts?.stage?.(ctx.job, ctx.prepared);
+					if (!goesOn) deps.artifacts?.stage?.(ctx.job, ctx.prepared);
 					return boundAfterAbort(deps.runContainer({ ...ctx, name, signal, jobId: runIdOf(job), onLive: (finish) => (finishLive = finish) }), signal, job, deps.log ?? (() => {}), abortGraceMs, () => {
 						stopDidNotTake = true;
 						return finishLive?.("unknown");
 					}).then(async (r) => {
+						// Issue #1567: put to sleep, so this container's end is not the job's: nothing of it is judged, kept or stopped yet.
+						if (r?.asleep === true) {
+							if (r.lingering === true || r.clientKilled === true) stopDidNotTake = true;
+							if (r.clientKilled === true) killedClient = true;
+							return r;
+						}
 						// A bind-mounted sandbox may outlive its command even without an abort. Only the runtime's
 						// positive-gone sweep can free its folder, regardless of the terminal code it reported.
 						if (r?.lingering === true) stopDidNotTake = true;
@@ -2775,7 +2926,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// dedup id the add stored and the compare-and-delete that frees only a key it still owns (queue.mjs). Bound
 				// unconditionally, AFTER the `...deps` spread like the injections around it: whether the key may outlive a park
 				// is not a choice a wiring gets to make by omission.
-				releaseParkedWindow: () => releaseSemanticWindow(job, deps?.log),
+				// Issue #1567: `answeredBy`, the reply this run went on with, holds a window of its own on the same item. Kept, it would swallow the next
+				// answer for ten minutes, though this run asks again and that reply started nothing.
+				releaseParkedWindow: async (answeredBy = null) => {
+					await releaseSemanticWindow(job, deps?.log);
+					if (answeredBy !== null) await releaseSemanticWindow(await jobBeside(job, answeredBy).catch(() => null), deps?.log);
+				},
 				// Issue #638: the held replies, taken at the park on the REAL job (its id is the run's, its `queueName` the queue
 				// the resumed job goes to), bound unconditionally like the release; it takes nothing unless wired.
 				takeHeldReplies: () => takeHeldReplies().catch(() => null),
@@ -3234,6 +3390,23 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			await deps.outcomes?.step(job.data.outcome ?? {}, { last: (Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0) + 1 >= attempts });
 			return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false };
 		}
+		// Issue #1571: a person's step on a proposed change to protected files, deterministic worker code with no container and no
+		// spend, so it is taken before every gate that judges a run. A throw is the queue's to retry; a step the last one leaves open is
+		// carried on by the asking host's own minute, off the store.
+		if (job.data?.kind === "protected-change") {
+			const { step, ...reference } = job.data.protectedChange ?? {};
+			let answer;
+			try {
+				answer = !deps.protectedChanges ? { refused: "unavailable" } : step === "apply" ? await deps.protectedChanges.apply(reference) : step === "take-back" ? await deps.protectedChanges.takeBack(reference) : { refused: "invalid" };
+			} catch (error) {
+				// An approval is carried on off the store; a take back is this job's alone, so its page hears when the last try is over.
+				const attempts = Number.isSafeInteger(job.opts?.attempts) ? job.opts.attempts : 1;
+				if (step === "take-back" && (Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0) + 1 >= attempts) await Promise.resolve(deps.protectedChanges.gaveUp?.(reference)).catch(() => {});
+				throw error;
+			}
+			deps?.log?.("protected_change_step", { jobId: job.id, step: String(step), now: answer.step ?? null, refused: answer.refused ?? null });
+			return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, protectedChange: answer.refused ?? answer.step ?? null };
+		}
 		// Issue #1501: a console answer or a person's report of a To do (`answersOnly`) starts no container. The processor's
 		// question step binds it or refuses it, and either way the job ends there, free. So it is answered here, before every
 		// gate of the pickup, since those judge a run: a pause window, the size, a wait, a slot, a lock, the model with its
@@ -3242,7 +3415,35 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// with no finite model list (`auth-route-unbounded`). Its question then stayed open and came straight back. The run the
 		// answer starts (the continuation) meets every gate at its own pickup. The heads above still hold an answer: a job, a
 		// triggers file or a settings file a newer pi-dispatch wrote waits for this host's upgrade, as every job does.
+		// Issue #1567 (DES-QUESTION-PAUSE): the run queued for an answer, while the sandbox that asked may still take it. Asked here, above every
+		// gate: it must not stand in a lock's line, whose wait limit would give the answer back, for a lock the woken run may itself hold.
+		if (job.data?.questionContinuation && deps?.questionPauses) {
+			const { id, generation } = job.data.questionContinuation;
+			let standing = await deps.questionPauses.store.standing(id, generation);
+			// The run that was going on with it is over and never said it read it: its question opens again here, before a gate could hold that up.
+			if (standing === "lost") {
+				const lost = await deps.questionRuntime?.store.read(id).catch(() => null);
+				const opened = lost?.record?.generation === generation ? await deps.questionRuntime.reopenLost(lost.record).catch(() => null) : null;
+				if (opened?.reopened === true) return recordBeforePickup(job, { outcome: "policy", reason: "question-superseded", itemTold: true, question: { id, generation, role: "continue", mode: "fresh", ...(lost.record.cue ? { cue: lost.record.cue } : {}) }, exitCode: null, turns: null, tokens: null, budgetReserved: false });
+				if (lost?.ok !== true || opened !== null) standing = "unread";
+			}
+			if (standing === "live" || standing === "unread") {
+				deps?.log?.("question_answer_held", { jobId: job.id, delayMs: PAUSED_ANSWER_RECHECK_MS });
+				await deferTo(job, token, now() + PAUSED_ANSWER_RECHECK_MS, "item-busy");
+			}
+			if (standing === "woken") {
+				const got = await deps.questionRuntime?.store.read(id).catch(() => null);
+				return recordBeforePickup(job, { outcome: "completed", reason: "question-answered", question: { id, generation, role: "continue", mode: "fresh", ...(got?.record?.cue ? { cue: got.record.cue } : {}) }, exitCode: null, turns: null, tokens: null, budgetReserved: false });
+			}
+		}
 		if (answersOnly(job.data)) return answerOnly(job, token, said);
+		// Issue #1241: and a person's bare word on what a council settled, for the same reason and one more: the gates hold it behind the very run it says no to (one
+		// job at a time on the repository, the comment trigger's own wait, a lock), and then it stops nothing. Who may say it was the receiver's to judge before
+		// it queued this. A comment that would start or go on with a run is none, and meets every gate below.
+		const heard = deps?.councilRuntime ? await answerOnly(job, token, said, councilSaid) : null;
+		// Issue #1567: and a reply that answers a sandbox that waits paused, which has room for it already.
+		const took = heard === null && deps?.questionPauses && deps.questionRuntime ? await answerOnly(job, token, said, answerPaused) : heard;
+		if (took !== null) return took;
 		const sourceRefusal = await checkDraftAnswerSource(job.data, deps);
 		if (sourceRefusal) {
 			return recordBeforePickup(job, sourceRefusal);
@@ -3487,7 +3688,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				await Promise.resolve(deps.comment(job.data, net.text)).catch(() => {});
 			}
 			// After the refusal's own words: the item read that the answer was received.
-			if (given?.ok && given.say !== null && deps?.comment) await Promise.resolve(deps.comment(job.data, given.say)).catch(() => {});
+			if (given?.ok && given.say !== null && result.itemTold !== true && deps?.comment) await Promise.resolve(deps.comment(job.data, given.say)).catch(() => {});
 			if (shouldReleaseSemanticWindow(result)) await releaseSemanticWindow(job, deps?.log, { cause: "policy" });
 			// Settlement failure must not retry a command that already finished. Reconciliation observes its terminal
 			// queue state and completes the same compare-by-generation transition after the connection recovers.
@@ -3496,6 +3697,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					await deps.localEventRuntime.store.finish(job.data.localEvent, { owner: String(token ?? job.id), discard: job.data.localEvent.once === true });
 				} catch { deps?.log?.("local_event_settle_failed", { jobId: job.id }); }
 			}
+			// Issue #1571: a run that worked may have pushed over a change a person approved on its item, which its task then says.
+			if (result !== null && typeof result === "object" && result.outcome !== "policy") await deps?.protectedChanges?.look?.(job.data);
 			return given?.error ? { ...result, startOnRecord: true } : result;
 		} catch (error) {
 			deferred = error instanceof DelayedError;
@@ -3630,7 +3833,10 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 	// wiring passes none and keeps today's behaviour. The tick re-reads the facts, verifies stale holds and sweeps
 	// orphans, off every job path, unref'd and cleared on stop like the registry's beat.
 	// The live `PI_CONCURRENCY` is the budget's third dimension, so with a budget the host slot above is not taken.
-	const hostBudget = hostBudgetOptions ? makeHostBudget({ scopedLimits, countLimit: () => liveConcurrency(), ...hostBudgetOptions }) : null;
+	// Issue #1567: a job it refuses for memory may have a paused sandbox put to sleep for it.
+	const hostBudget = hostBudgetOptions ? makeHostBudget({ scopedLimits, countLimit: () => liveConcurrency(), memoryWanted: (ask) => deps?.questionPauses?.board.wanted(ask), ...hostBudgetOptions }) : null;
+	// Issue #1567: the jobs that gave their slot back and still run (`detachableJobs`), one per Worker; `stop` waits for them.
+	const detachable = [];
 	let budgetTick = null;
 	if (hostBudget) {
 		budgetTick = setInterval(() => void hostBudget.tick(), hostBudgetOptions.tickMs ?? HOST_BUDGET_TICK_MS);
@@ -3648,6 +3854,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 
 	for (const queueName of names) {
 		let worker; // referenced by cancelJob/applyConcurrency before assignment; only called later, so the TDZ is fine
+		let slots;
 		const processor = makeProcessor({
 			// Issue #761: the endpoint tag of the Valkey this worker's clients dial (`valkeyEndpointTag`), from the judged
 			// connection's own options, the address `parseConnection` read off the pinned URL, so it is the tag doctor computes
@@ -3659,6 +3866,10 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			// Issue #1104: set by `stop` below before it aborts the jobs, so a killed client classified during a shutdown is
 			// recorded as the stop it was rather than refunded for a later attempt that this process's orphan cannot guard.
 			shuttingDown: () => shutdownRequested,
+			leaveSlot: (jobId) => slots.leave(jobId),
+			leftSlotWaits: (jobId, waits) => slots.waits(jobId, waits),
+			// Issue #1567: this process takes no job any more, since it restarts, stops or is retired, and an answer is no reason to begin one either.
+			wakesHeld: () => consumerSupervisor.wakesHeld(),
 			// Issue #287: the name the cancel poll writes into its ack, so the operator's terminal can say
 			// WHICH host took the cancel. `name` is already the registry/client identity; "" for a
 			// deployment that never declared one, and the ack's reader prints it as such.
@@ -3766,6 +3977,10 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 		// Issue #468: an error of this worker is one line, its message, never BullMQ's console.error of the whole object
 		// (which carried a failed AUTH's password in `command.args` before connection.mjs scrubbed it).
 		onValkeyError(worker, `worker ${queueName}`);
+		// Issue #1594: no job this worker finishes removes another, whatever rule it was queued with.
+		ruleFinishedJobs(worker, finishedJobRule);
+		slots = detachableJobs(worker, { onWaits: (jobId, waits) => consumerSupervisor.waits(queueName === QUEUE ? "shared" : "host", jobId, waits) });
+		detachable.push(slots);
 		workers.push(worker);
 		consumerSupervisor.attach(worker, queueName === QUEUE ? "shared" : "host");
 	}
@@ -3779,6 +3994,8 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 	// Issue #599, phase 2: the jobs this host runs now, for the registry beat's `jobs` thunk (start.mjs).
 	primary.runningJobs = runningJobs;
 	primary.consumerSupervisor = consumerSupervisor;
+	// Issue #1567: settles once no job that gave its slot back works any more: each has ended or waits paused. BullMQ's own wait knows none of them.
+	primary.leftJobsRest = () => Promise.all(detachable.map((slots) => slots.rest()));
 
 	let stopping;
 	const stop = () => stopping ??= (async () => {
@@ -3793,6 +4010,8 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 		if (lockKeeperTick) clearInterval(lockKeeperTick);
 		liveProcessors.shutdown();
 		for (const w of workers) await Promise.resolve(w.cancelAllJobs?.("shutdown")).catch(() => {});
+		// Issue #1567: `close` waits for the jobs that hold a slot, and a paused one gave its back: its sandbox is closed on that same signal.
+		await Promise.all(detachable.map((slots) => slots.idle()));
 		for (const w of workers) await w.close().catch(() => {});
 		// Close auxiliary resources (a cron scheduler, the live-edit file watchers) after the worker drains.
 		// Per-item catch so one failing or absent closer never strands the others or blocks exit -- matches

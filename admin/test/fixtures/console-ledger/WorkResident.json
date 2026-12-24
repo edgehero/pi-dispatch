@@ -1,7 +1,7 @@
 {
   "card": "WorkResident",
   "pr": 1359,
-  "words": "2bf392bf3f0c54b7a874739c5296d0d45a1a88774508ed7c3ee2a9fa4bb0dca3",
+  "words": "20903c4df0fe5df10b054b172f1672c6cc385dc5bca7aaa2d4034b376fd230b5",
   "elements": [
     {"el":"p-wrs2-status","kind":"panel","status":"new","source":"admin/src/console/panels/resident-page.mjs#residentStatusLine","golden":["resident.operator","panels/resident-page.operator","panels/resident-page.viewer"],"shows":["Running","beat 18s ago"],"reason":"its state, how long, its machine, its beat and the day's money in one line, as the card draws it; its restarts and its beat's window stand under What it gets, Where it runs (the README: under History and What it gets), and a sentence of what holds it, a spent day and a grant that does not hold follow on their own lines"},
     {"el":"p-wrs2-you","kind":"panel","status":"new","source":"admin/src/console/panels/resident-page.mjs#residentNeedsYou","golden":["panels/resident-page.operator","panels/resident-page-request.operator"],"shows":["Needs you","triage asks","Starts no run and spends nothing: the answer reaches its inbox."],"reason":"the very item Home, the board and a task draw (needItemHtml over needsItemsOf, #1462): a choice is a button that opens its preview, as on Home, where the card draws radios and one Send answer; a question in words has its form here, its home; drawn only while something waits or something was answered today"},

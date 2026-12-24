@@ -24,6 +24,7 @@ import { automationsOn, claimName, freeName, boundHere, boundInValkey, failedOn,
 import { makeImagePull, makeMetricsTimer, makeServiceLog, makeVenueCheck, metricsTimerNow } from "./machine-ops.mjs";
 import { makeProxyOperations } from "./machine-proxy.mjs";
 import { finishRename, finishRenameOnce, letGo, makeRename, ownName, renameAtStart } from "./machine-rename.mjs";
+import { RENAME_HOLD, RETIRE_HOLD } from "./consumer-supervision.mjs";
 import { drainForRetire, finishRetire, launchFinish, makeRetire, retireAtStart } from "./machine-retire.mjs";
 import { hostQueueName, makeQueue } from "./queue.mjs";
 import { SETUP_LOCK_FILE, acquireSetupLockNamingStale } from "./setup-lock.mjs";
@@ -32,9 +33,6 @@ import { DEFAULT_VALKEY_URL, deploymentValkeyContext } from "./valkey-endpoint.m
 
 const COMMAND_MS = 15_000;
 const NO_IMAGE_RE = /no such image|image not known/i;
-/** Why a worker takes no new job while its machine is retired (consumer-supervision.mjs `hold`). */
-export const RETIRE_HOLD = "machine-retire";
-const RENAME_HOLD = "machine-rename";
 const runner = (spawnFn, env) => (bin, args) => runWithInput((b, a, opts) => spawnFn(b, a, { ...opts, env }), bin, args, "", { timeoutMs: COMMAND_MS });
 const once = (events, rest) => makeDoctorSpawner({ intervalMs: 0, events: { overlapped: `${events}_overlapped`, spawnFailed: `${events}_failed`, finished: `${events}_finished` }, ...rest });
 

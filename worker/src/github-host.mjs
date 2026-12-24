@@ -274,8 +274,9 @@ export function makeGitHubHost({ log, octokitFor = (token) => new Octokit({ auth
 		const [owner, name] = splitRepo(repo);
 		const octokit = octokitFor(token);
 		const { data } = await octokit.request("GET /repos/{owner}/{repo}/issues/{issue_number}", { owner, repo: name, issue_number: target?.number });
-		const state = data?.state !== "closed" ? "open" : typeof data?.pull_request?.merged_at === "string" && data.pull_request.merged_at !== "" ? "merged" : "closed";
-		return { labels: labelNames(data?.labels), title: typeof data?.title === "string" ? data.title : "", body: typeof data?.body === "string" ? data.body : "", state, closedAt: state === "open" ? null : forgeTimeOf(data?.closed_at) };
+		// An answer that says no state says nothing: it is not open, and not closed (issue #1241).
+		const state = typeof data?.state !== "string" ? null : data.state !== "closed" ? "open" : typeof data?.pull_request?.merged_at === "string" && data.pull_request.merged_at !== "" ? "merged" : "closed";
+		return { labels: labelNames(data?.labels), title: typeof data?.title === "string" ? data.title : "", body: typeof data?.body === "string" ? data.body : "", state, closedAt: state === "open" ? null : forgeTimeOf(data?.closed_at), ...(state === "closed" || state === "merged" ? { closedBy: data?.closed_by?.id ?? null } : {}) };
 	}
 
 	/**

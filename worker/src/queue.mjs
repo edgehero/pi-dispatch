@@ -1,4 +1,6 @@
+import { answerStartsChecked } from "./approval-first.mjs";
 import { makeApprovalStore } from "./approval-state.mjs";
+import { councilHears, councilWordOf } from "./council-said.mjs";
 import { validateFork } from "./fork-job.mjs";
 import { followUpOfJob } from "./follow-up.mjs";
 import { NEW_TASK_STARTED_BY, laneFlowOf, newTaskOfJob } from "./new-task-job.mjs";
@@ -20,9 +22,12 @@ import { chainedJobId, localJobId, deliveryJobId, gitlabDeliveryJobId, forgeDeli
 import { semanticItemOf } from "./forges.mjs";
 import { PR_CLOSE_ACTIONS } from "./triggers.mjs";
 import { consoleAnswerBy, consoleDraftOf, consoleQuestionOf } from "./console-answer.mjs";
-import { normalizeTodoReport } from "./question-todo.mjs";
-import { JOB_DATA_VERSION_FIELD, withJobDataVersion } from "./job-data-version.mjs";
-import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S } from "./retention.mjs";
+import { makeQuestionPauseStore } from "./question-pause-store.mjs";
+import { makeQuestionStore } from "./question-record.mjs";
+import { questionTakes, readReply } from "./question-runtime.mjs";
+import { isTodo, normalizeTodoReport } from "./question-todo.mjs";
+import { JOB_DATA_FIELD_VERSIONS, JOB_DATA_VERSION_FIELD, withJobDataVersion } from "./job-data-version.mjs";
+import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S, WATCH_JOB_KEPT_S, finishedJobKept } from "./retention.mjs";
 import { isTaskDraftId, taskDraftJobId } from "./task-draft-ref.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
 import { outcomeStepJobId } from "./outcome-record.mjs";
@@ -55,7 +60,7 @@ function stampJobData(data, dataVersion, dataVersions = {}) {
 /** Deterministic source/run binding survives a lost enqueue acknowledgement. No question or draft is queued. */
 export async function enqueueAnswerDraftJob(queue, { runId, ruleId, draftRunId }) {
 	if (!/^[A-Za-z0-9._:-]{1,200}$/.test(runId ?? "") || !/^[a-z][a-z0-9_-]{0,63}$/.test(ruleId ?? "") || !/^answer-draft-[a-f0-9]{40}$/.test(draftRunId ?? "")) throw new Error("invalid answer draft reference");
-	await queue.add("answer-draft", { kind: "answer-draft", purpose: "answer-draft", answerDraft: { runId, ruleId } }, { jobId: draftRunId, attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("answer-draft", { kind: "answer-draft", purpose: "answer-draft", answerDraft: { runId, ruleId } }, { jobId: draftRunId, attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return draftRunId;
 }
 
@@ -63,7 +68,7 @@ export async function enqueueAnswerDraftJob(queue, { runId, ruleId, draftRunId }
 export async function enqueueWatchJob(queue, fields, { now = Date.now, phase = "dispatch" } = {}) {
 	if (!/^[a-f0-9]{64}$/.test(fields.id) || !/^[A-Za-z0-9_-]{1,128}$/.test(fields.ruleId) || !["dispatch", "action"].includes(phase)) throw new Error("invalid watch queue reference");
 	const id = `watch-${phase}-${fields.id}`;
-	await queue.add("watch", { kind: "watch", watch: { findingId: fields.id, ruleId: fields.ruleId, phase } }, { jobId: id, delay: Math.max(0, (fields.dueAt ?? now()) - now()), attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: { age: 7 * 86400, count: 10000 }, removeOnFail: { age: 7 * 86400, count: 10000 } });
+	await queue.add("watch", { kind: "watch", watch: { findingId: fields.id, ruleId: fields.ruleId, phase } }, { jobId: id, delay: Math.max(0, (fields.dueAt ?? now()) - now()), attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: finishedJobKept(WATCH_JOB_KEPT_S), removeOnFail: finishedJobKept(WATCH_JOB_KEPT_S) });
 	return id;
 }
 
@@ -71,7 +76,7 @@ export async function enqueueWatchJob(queue, fields, { now = Date.now, phase = "
 export async function enqueueQuestionGroupJob(queue, { runId, digest, configDigest }, { nonce = randomUUID } = {}) {
 	if (!/^[A-Za-z0-9._:-]{1,200}$/.test(runId ?? "") || !/^[a-f0-9]{64}$/.test(digest ?? "") || !/^[a-f0-9]{64}$/.test(configDigest ?? "")) throw new Error("invalid question grouping reference");
 	const jobId = `question-group-${nonce()}`;
-	await queue.add("question-grouping", { kind: "question-grouping", questionGrouping: { runId, digest, configDigest } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("question-grouping", { kind: "question-grouping", questionGrouping: { runId, digest, configDigest } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -83,7 +88,7 @@ export async function enqueueQuestionGroupJob(queue, { runId, digest, configDige
  */
 export async function enqueueModelPoolCheckJob(queue, { index, candidate, rowDigest, capMicros }, { jobId } = {}) {
 	if (!Number.isSafeInteger(index) || index < 0 || index > 9999 || typeof candidate !== "string" || !/^[A-Za-z0-9._:@/-]{3,200}$/.test(candidate) || !candidate.includes("/") || !/^[a-f0-9]{64}$/.test(rowDigest ?? "") || !Number.isSafeInteger(capMicros) || capMicros <= 0 || capMicros > 100_000_000 || !/^model-pool-check-[a-f0-9]{16,64}-[0-9]{1,2}$/.test(jobId ?? "")) throw new Error("invalid model pool check reference");
-	await queue.add("model-pool-check", { kind: "model-pool-check", modelPoolCheck: { index, candidate, rowDigest, capMicros } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("model-pool-check", { kind: "model-pool-check", modelPoolCheck: { index, candidate, rowDigest, capMicros } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -95,7 +100,7 @@ export async function enqueueModelPoolCheckJob(queue, { index, candidate, rowDig
 export async function enqueueDispatcherDecisionJob(queue, { dispatcherId, eventId }) {
 	if (!/^[a-z][a-z0-9-]{0,47}$/.test(dispatcherId ?? "") || !/^[a-f0-9]{64}$/.test(eventId ?? "")) throw new Error("invalid dispatcher decision reference");
 	const jobId = dispatcherDecisionJobId(eventId);
-	await queue.add("dispatcher-decision", { kind: "dispatcher-decision", dispatcherDecision: { dispatcherId, eventId } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("dispatcher-decision", { kind: "dispatcher-decision", dispatcherDecision: { dispatcherId, eventId } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -106,7 +111,7 @@ export async function enqueueDispatcherDecisionJob(queue, { dispatcherId, eventI
 export async function enqueueWorkflowStepJob(queue, { dispatcherId, wfId, step, attempt = 0 }) {
 	if (!/^[a-z][a-z0-9-]{0,47}$/.test(dispatcherId ?? "") || !/^[a-f0-9]{32}$/.test(wfId ?? "") || !Number.isSafeInteger(step) || step < 1 || !Number.isSafeInteger(attempt) || attempt < 0) throw new Error("invalid workflow step reference");
 	const jobId = `dispatcher-step-${wfId}-${step}-${attempt}`;
-	await queue.add("dispatcher-step", { kind: "dispatcher-step", workflowStep: { dispatcherId, wfId, step, attempt } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("dispatcher-step", { kind: "dispatcher-step", workflowStep: { dispatcherId, wfId, step, attempt } }, { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -120,7 +125,7 @@ export const dispatcherDecisionJobId = (eventId) => `dispatcher-decision-${event
  */
 export async function enqueueMergeGateJob(queue, step, subject, { delayMs = 0, jobId }) {
 	if (!/^(?:check-\d{1,3}|check-review|check-deadline|agreement-[01])$/.test(step) || subject === null || typeof subject !== "object") throw new Error("invalid merge gate step");
-	await queue.add("merge-gate", stampJobData({ kind: "merge-gate", mergeGate: { step, subject } }), { jobId, delay: Math.max(0, delayMs), attempts: 2, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("merge-gate", stampJobData({ kind: "merge-gate", mergeGate: { step, subject } }), { jobId, delay: Math.max(0, delayMs), attempts: 2, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -137,13 +142,57 @@ export async function enqueueOutcomeJob(queue, step, subject) {
 }
 
 /**
+ * Whether a reply on an item where an approval waits answers a question there instead (issue #1571): a run may wait in its sandbox for days with
+ * its question while another run of the task asks for an approval, and an answer to one must not decide the other. The console says which question it
+ * answers. On the forge a change to a protected file is decided in the console, so there a reply that an open question takes is that question's,
+ * and /decline is so only where a question asks for one.
+ *
+ * A question whose answer could not start its run while the change waits (approval-first.mjs) takes only what can be meant for nothing else, the word it asked
+ * for, and its person hears what comes first. Plain words are then the change's, whose own comment asks for them: taken by the question they
+ * reached neither.
+ * Any other approval keeps every reply, as it always did. Throws where the questions could not be read.
+ */
+async function answersAQuestion(data, request, redis) {
+	if (data.console !== undefined) return data.console.question !== undefined;
+	if (request.change === undefined) return false;
+	const open = await makeQuestionStore({ redis }).openOnItem(data);
+	if (open.error) throw new Error("question-state-unavailable");
+	const reply = readReply(data.trigger.comment.body, { phrase: data.trigger.matched?.phrase });
+	if (!open.ok) return false;
+	const plain = reply.decision === null && reply.choice === undefined;
+	for (const record of open.records) {
+		if (isTodo(record) || (reply.decision !== null && record.options !== "approve-decline") || !questionTakes(record, reply)) continue;
+		if (!plain || !answerStartsChecked(record)) return true;
+		const standing = await makeQuestionPauseStore({ redis }).standing(record.id, record.generation);
+		if (standing === "unread") throw new Error("question-state-unavailable");
+		if (standing === "live") return true;
+	}
+	return false;
+}
+
+/**
+ * One step of a person's on a proposed change to protected files (issue #1571, protected-change.mjs): `apply` with the digest of what they
+ * saw, or `take-back` with the commit. A reference and a name: the change itself is in the worker's store, and the worker reads it
+ * there. Each press is a job of its own (`nonce`), since the same person may approve again after the branch moved; the store takes one.
+ */
+export async function enqueueProtectedChangeJob(queue, step, { nonce, ...reference }) {
+	const { requestId, digest, commit, kind, repo, branch, by } = reference;
+	const id = /^[A-Za-z0-9._:-]{1,200}$/;
+	if (!id.test(requestId ?? "") || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(by ?? "") || !/^[a-f0-9]{16,64}$/.test(nonce ?? "")) throw new Error("invalid protected change reference");
+	if (step === "apply" ? !/^[a-f0-9]{64}$/.test(digest ?? "") : step !== "take-back" || !/^[a-f0-9]{40}$/.test(commit ?? "") || typeof kind !== "string" || typeof repo !== "string" || typeof branch !== "string") throw new Error("invalid protected change step");
+	const jobId = `protected-${step}-${nonce}`;
+	await queue.add("protected-change", stampJobData({ kind: "protected-change", protectedChange: { step, requestId, by, ...(step === "apply" ? { digest } : { commit, kind, repo, branch }) } }), { jobId, attempts: 6, backoff: { type: "exponential", delay: 10_000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
+	return jobId;
+}
+
+/**
  * A project's council (issue #1240, council-runtime.mjs): which council, and nothing else. The worker reads the record, the
  * request and the project's settings at pickup and resolves them into a local job of its own. Its id is the council's, so a
  * request is put to a council once, and it has one attempt: a vote that fails is advice nobody gets, never a second bill.
  */
 export async function enqueueCouncilJob(queue, { id }, jobId) {
 	if (!/^[a-f0-9]{64}$/.test(id ?? "") || jobId !== `council-${id.slice(0, 40)}`) throw new Error("invalid council reference");
-	await queue.add("council", stampJobData({ kind: "council", council: { id } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("council", stampJobData({ kind: "council", council: { id } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -153,7 +202,7 @@ export async function enqueueCouncilJob(queue, { id }, jobId) {
  * One attempt: a review that fails stores no verdict, and the gate leaves the pull request for a person.
  */
 export async function enqueueMergeReviewJob(queue, reference, { jobId }) {
-	await queue.add("merge-review", stampJobData({ kind: "merge-review", mergeReview: reference }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("merge-review", stampJobData({ kind: "merge-review", mergeReview: reference }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -164,7 +213,7 @@ export async function enqueueMergeReviewJob(queue, reference, { jobId }) {
 export async function enqueueTaskDraftJob(queue, { id }) {
 	if (!isTaskDraftId(id)) throw new Error("invalid task draft reference");
 	const jobId = taskDraftJobId(id);
-	await queue.add("task-draft", stampJobData({ kind: "task-draft", taskDraft: { id } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	await queue.add("task-draft", stampJobData({ kind: "task-draft", taskDraft: { id } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 
@@ -174,7 +223,7 @@ export async function enqueueTaskDraftJob(queue, { id }) {
  */
 export async function enqueueFolderTaskJob(queue, fields, jobId) {
 	if (folderTaskOfJob(fields) === null || typeof jobId !== "string") throw Object.assign(new Error("invalid folder task job"), { code: "invalid" });
-	await queue.add("local", stampJobData(withModelSelectionGeneration(fields)), { jobId, attempts: 2, backoff: { type: "exponential", delay: 60_000 }, removeOnComplete: { age: LOCAL_JOB_KEPT_COMPLETED_S }, removeOnFail: { age: LOCAL_JOB_KEPT_FAILED_S } });
+	await queue.add("local", stampJobData(withModelSelectionGeneration(fields)), { jobId, attempts: 2, backoff: { type: "exponential", delay: 60_000 }, removeOnComplete: finishedJobKept(LOCAL_JOB_KEPT_COMPLETED_S), removeOnFail: finishedJobKept(LOCAL_JOB_KEPT_FAILED_S) });
 	return jobId;
 }
 
@@ -448,8 +497,8 @@ export async function closeWithin(queue, ms) {
  * Enqueue a local-folder job. Returns the jobId. The data shape is what the processor's runJob
  * consumes (kind/folder/flow/task/provider/model/maxTurns).
  *
- * removeOnComplete keeps the dedup window ~= the retention. Unlike webhooks, local jobs are not
- * redelivered, so a modest window is enough.
+ * Its own time (`finishedJobKept`) is its dedup window. Unlike webhooks, local jobs are not redelivered, so a modest one
+ * is enough.
  */
 export async function enqueueLocalJob(queue, fields, { dataVersions } = {}) {
 	return (await addLocalJob(queue, fields, { dataVersions })).id;
@@ -642,8 +691,8 @@ async function addLocalJob(queue, { folder, flow, task, command, provider, model
 		jobId: id,
 		attempts: 2,
 		backoff: { type: "exponential", delay: 60_000 },
-		removeOnComplete: { age: LOCAL_JOB_KEPT_COMPLETED_S },
-		removeOnFail: { age: LOCAL_JOB_KEPT_FAILED_S },
+		removeOnComplete: finishedJobKept(LOCAL_JOB_KEPT_COMPLETED_S),
+		removeOnFail: finishedJobKept(LOCAL_JOB_KEPT_FAILED_S),
 	});
 	return { id };
 }
@@ -763,7 +812,8 @@ async function addForgeWithSemanticRepair(queue, kind, data, opts, onAdd = null,
  *     id and BullMQ's `EXISTS jobId` rejects it -- REQ-DEDUP-BY-DELIVERY-GUID.
  *   - `deduplication` keys on `repo#number:flow` for SEMANTIC_WINDOW_MS: distinct GUIDs from rapid
  *     re-labels or repeated PR pushes coalesce to one active job. It coexists with jobId; it does not
- *     replace it.
+ *     replace it. One delivery has no such window: a person's bare word on what a council settled on the item
+ *     (`councilHears`, issue #1241), which starts no run.
  */
 export async function enqueueGitHubJob(queue, fields, options) {
 	return await enqueueForgeJob(queue, "github", fields, options);
@@ -835,12 +885,21 @@ export async function enqueueForgeJob(queue, kind, fields, { dataVersions, notic
 		if (!found.ok) throw new Error("approval-state-unavailable");
 		if (data.approvalRequestId !== undefined) {
 			if (found.request?.requestId !== data.approvalRequestId) throw new TypeError("approval-request-stale");
-		} else if (found.request?.state === "pending") {
+		} else if (found.request?.state === "pending" && !(await answersAQuestion(data, found.request, await queue.client))) {
 			data.approvalRequestId = found.request.requestId;
 		}
 		if (data.approvalRequestId !== undefined && found.request?.hostQueue) routedName = found.request.hostQueue;
 		// Issue #761: the binding above adds a field to built data, so the stamp is asked again for what is stored.
 		data = stampJobData(data, undefined, dataVersions);
+	}
+	// Issue #1241: a person's bare word on what a council settled there is no request for a run, so it joins none: swallowed by the window of one that waits or has
+	// just ended, it left no job, and neither the council nor anybody else heard the no. The GUID layer still holds, so one delivery is one job. A worker from before
+	// councils settled anything would take it for a request and run it, so it says what it is (`councilWord`), and a release that does not know that
+	// leaves it. By its pickup it may answer nothing any more: it ends there all the same, since outside the window each of several such words would start a run.
+	if (councilWordOf(data) !== null && "client" in queue && (await councilHears(data, await queue.client))) {
+		if (onAdd) onAdd();
+		await queue.add(kind, stampJobData({ ...data, councilWord: true }, data[JOB_DATA_VERSION_FIELD], dataVersions), { jobId, ...forgeJobOpts() });
+		return { jobId, deduplicated: false };
 	}
 	// Only the host owning the retained session can consume this decision. Central routing also covers console
 	// answers and held replies, whose callers may have selected the shared queue before a request existed.
@@ -942,7 +1001,7 @@ export async function enqueueLateForgeJob(queue, kind, fields, { dataVersions } 
  * semantic dedup id. Throws on a bad delivery id or console name, and on input a newer release stored with a
  * `dataVersion` above this build's (issue #761; every caller that rebuilds stored input answers with a reply then).
  */
-function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, requires, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, todoReport, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, commentAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, newTask, followUp, dataVersion }, { dataVersions } = {}) {
+function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, requires, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, byCouncil, todoReport, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, commentAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, newTask, followUp, dataVersion }, { dataVersions } = {}) {
 	const jobId = forgeDeliveryJobId(kind, trigger?.deliveryId, replica);
 	// Issue #1254: a job drive's real starts queued, and the roadmap it started from. Both or neither, closed shapes,
 	// never beside a fan-out (the triggers file refuses replicas beside `run.roadmapDrive`). It may carry the drive
@@ -970,6 +1029,7 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 	// Issue #1470: what a person reported of a To do, rebuilt within its bounds, and only beside the answer it belongs to.
 	const reported = todoReport === undefined ? null : normalizeTodoReport(todoReport);
 	if (todoReport !== undefined && (reported === null || questionAnswer === undefined)) throw new TypeError("todo-report-invalid");
+	if (byCouncil !== undefined && (byCouncil !== true || questionContinuation === undefined)) throw new TypeError("by-council-invalid");
 	if (replyReceivedAt !== undefined && (!Number.isSafeInteger(replyReceivedAt) || replyReceivedAt < 0 || resume !== true || typeof trigger?.comment?.body !== "string")) throw new TypeError("reply-receipt-invalid");
 	if (commentAt !== undefined && (!Number.isSafeInteger(commentAt) || commentAt < 0)) throw new TypeError("comment-time-invalid");
 	// Issue #642: an answer typed into the operator console carries WHO typed it, `{ by: <token name> }`, and nothing
@@ -1069,6 +1129,7 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		// Issue #1470: a To do's report, at JOB level and NAMED here. The worker hands it to pi with the record's own words and
 		// never quotes it on the item, so it asks for version 26: an older worker would post it as the answer's words.
 		...(reported !== null && { todoReport: reported }),
+		...(byCouncil === true && { byCouncil: true }),
 		...(gates !== undefined && { gates }),
 		...(approvalRequestId !== undefined && { approvalRequestId }),
 		...(gateTimeout !== undefined && { gateTimeout }),

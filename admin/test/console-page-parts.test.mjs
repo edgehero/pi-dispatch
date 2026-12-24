@@ -150,9 +150,9 @@ test("a mark names its reader only to one who can act on it: a viewer and an age
 test("an agent's copy of the one number keeps its marks as closed words, each a mark Needs you gives, and nothing else", () => {
   assert.deepEqual([...AGENT_MARKS].sort(), [...new Set([...Object.values(NEED_KINDS).map((kind) => kind.mark), markOfItem({ kind: "question", request: { question: { options: "todo" } } })])].sort());
   const got = agentReadProjection({ parkedCount: { ...KEPT, runs: { ...KEPT.runs, "gh-odd": "Read this and approve", "<b>": "ask" }, projects: { ...KEPT.projects, docs: "ready" }, said: "words" } }).parkedCount;
-  assert.deepEqual(got, { count: KEPT.count, atLeast: KEPT.atLeast, runs: KEPT.runs, projects: KEPT.projects, ready: true });
+  assert.deepEqual(got, { count: KEPT.count, atLeast: KEPT.atLeast, kinds: KEPT.kinds, runs: KEPT.runs, projects: KEPT.projects, ready: true });
   // Whether a completed run in neither is ready goes along as it was: a page that reads no snapshot draws no check by a guess.
-  assert.deepEqual(agentReadProjection({ parkedCount: { ...KEPT, ready: false } }).parkedCount, { count: KEPT.count, atLeast: KEPT.atLeast, runs: KEPT.runs, projects: KEPT.projects, ready: false });
+  assert.deepEqual(agentReadProjection({ parkedCount: { ...KEPT, ready: false } }).parkedCount, { count: KEPT.count, atLeast: KEPT.atLeast, kinds: KEPT.kinds, runs: KEPT.runs, projects: KEPT.projects, ready: false });
   assert.deepEqual(agentReadProjection({ parkedCount: 3 }).parkedCount, 3);
   assert.equal(agentReadProjection({ parkedCount: null }).parkedCount, null);
 });

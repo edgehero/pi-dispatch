@@ -75,7 +75,7 @@ import { todoStepsInner } from "../../admin/src/console/todo-part.mjs";
 
 const golden = (state) => readFileSync(new URL(`../../admin/test/fixtures/console/panels/${state}.operator.html`, import.meta.url), "utf8");
 /** The address each golden is served at, whose `open` is the one its golden was drawn for. */
-const PAGES = Object.freeze({ "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval", "/tasks?open=github:acme/docs%2388": "tasks-words", "/parked": "needs-story", "/parked?raised": "needs-raised", "/tasks/new?project=web": "task-new", "/tasks/new?ask=0123456789abcdef": "task-new-pending", "/tasks/new?project=billing&automation=4": "task-new-choices", "/tasks/new?project=ops&folder=0": "task-new-folder", "/tasks/local%3Aops%2315": "task-folder-change", "/tasks/local%3Aops%2315?change=1": "task-folder-seen", "/tasks/local%3Aops%2315?kept": "task-folder-kept", "/": "../overview", "/?todo": "overview-todo", "/tasks/github%3Aacme%2Fdocs%2393?do=done": "task-todo-done", "/tasks/github%3Aacme%2Fdocs%2393?do=remind": "task-todo-remind", "/tasks/github%3Aacme%2Fdocs%2393?held": "task-todo-held", "/tasks/github%3Aacme%2Fdocs%2393?reported": "task-todo-reported" });
+const PAGES = Object.freeze({ "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval", "/tasks?open=github:acme/docs%2388": "tasks-words", "/parked": "needs-story", "/parked?raised": "needs-raised", "/parked?raised&kind=do": "needs-raised-do", "/parked?kind=do": "needs-story-do", "/?kind=do": "overview-decisions-do", "/tasks/new?project=web": "task-new", "/tasks/new?ask=0123456789abcdef": "task-new-pending", "/tasks/new?project=billing&automation=4": "task-new-choices", "/tasks/new?project=ops&folder=0": "task-new-folder", "/tasks/local%3Aops%2315": "task-folder-change", "/tasks/local%3Aops%2315?change=1": "task-folder-seen", "/tasks/local%3Aops%2315?kept": "task-folder-kept", "/": "../overview", "/?todo": "overview-todo", "/tasks/github%3Aacme%2Fdocs%2393?do=done": "task-todo-done", "/tasks/github%3Aacme%2Fdocs%2393?do=remind": "task-todo-remind", "/tasks/github%3Aacme%2Fdocs%2393?held": "task-todo-held", "/tasks/github%3Aacme%2Fdocs%2393?reported": "task-todo-reported" });
 /** A To do's own page, whose address has no choice in it, and the id its form, its steps and its preview name it by. */
 const TODO = "/tasks/github%3Aacme%2Fdocs%2393";
 const TODO_STEPS = [...golden("task-todo").matchAll(/data-type="int"><label><input type="checkbox"[^>]*><span>([^<]+)<\/span>/g)].map((m) => m[1]);
@@ -98,9 +98,9 @@ const taskPage = (url) => golden(url === TASK.question ? "task-question" : "task
  * whether the page confirms it itself (`atOnce`).
  */
 const LANDS = Object.freeze([
-	{ what: "Home", path: "/", page: "../overview", action: "retry-failed" },
+	{ what: "Home", path: "/?kind=do", page: "overview-decisions-do", action: "retry-failed" },
 	{ what: "the board", path: "/tasks?follow", page: "tasks-follow-ups", action: "follow-up-stop", atOnce: true },
-	{ what: "Needs you", path: "/parked?raised", page: "needs-raised", action: "follow-up-stop", atOnce: true },
+	{ what: "Needs you", path: "/parked?raised&kind=do", page: "needs-raised-do", action: "follow-up-stop", atOnce: true },
 	{ what: "a task", path: "/tasks/github%3Aacme%2Fweb%23704", page: "task-follow-stopped", action: "task-end" },
 	{ what: "an automation", path: "/automation/triggers/0", page: "trigger-follow-up", action: "trigger-follow-up", atOnce: true },
 	{ what: "Jobs", path: "/fleet/jobs", page: "jobs-running", action: "retry-failed" },
@@ -332,15 +332,18 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		}
 		// Every button of every row is in the list's card as the page opens, at the widths a computer has it, beside the two side
 		// cards or over them: the table scrolls in its own box, so a button past its edge is cut with nothing on the page to say
-		// so. Nothing is scrolled first, and both lists are measured: the story's, and the longest words the lanes raise.
+		// so. Nothing is scrolled first, and both lists are measured, each in its tabs (#1573): the story's, and the longest words the lanes raise.
 		for (const [width, height] of [[1440, 900], [1280, 800], [1181, 800]]) {
 			await size(width, height);
-			for (const path of ["/parked", "/parked?raised"]) {
+			let rows = 0;
+			for (const path of ["/parked", "/parked?kind=do", "/parked?raised", "/parked?raised&kind=do"]) {
 				await open(path);
 				const list = await evaluate("(() => { const wrap = document.querySelector('#p-wrq-needs .wt-wrap'); const box = wrap.getBoundingClientRect(); const acts = [...wrap.querySelectorAll('tbody .btn')].map((b) => { const r = b.getBoundingClientRect(); return { label: b.textContent, left: Math.round(r.left - box.left), right: Math.round(box.right - r.right) }; }); return { rows: wrap.querySelectorAll('tbody tr').length, scrolled: wrap.scrollLeft, acts }; })()");
-				assert.ok(list.rows >= 8 && list.acts.length >= list.rows && list.scrolled === 0, `${path} at ${width}: ${JSON.stringify(list)}`);
+				assert.ok(list.rows > 0 && list.acts.length >= list.rows && list.scrolled === 0, `${path} at ${width}: ${JSON.stringify(list)}`);
 				assert.deepEqual(list.acts.filter((b) => b.left < 0 || b.right < 0), [], `${path} at ${width}: a row's button is cut off by its own card`);
+				rows += list.rows;
 			}
+			assert.ok(rows >= 16, `both lists were there to measure at ${width}: ${rows} rows`);
 		}
 		await size(...SIZES.at(-1));
 		// A phone's reader, scrolled sideways to a row's buttons and down the list, keeps both across an update.

@@ -1,6 +1,10 @@
 import { gateConsumer, observeConsumer } from "./bullmq-internals.mjs";
 import { CONSUMER_HEALTH_VERSION, CONSUMER_ROLES } from "./consumer-health.mjs";
 
+/** Why a worker takes no new job while its machine is retired, or given another name (machine-wiring.mjs): each ends this process. */
+export const RETIRE_HOLD = "machine-retire";
+export const RENAME_HOLD = "machine-rename";
+
 /** All consumers share one fatal callback; a socket close that will reconnect is not a fatal event. */
 export function makeConsumerSupervisor({ onFatal = () => {}, now = Date.now, monotonic = () => performance.now() } = {}) {
 	const entries = new Map();
@@ -19,13 +23,14 @@ export function makeConsumerSupervisor({ onFatal = () => {}, now = Date.now, mon
 	return {
 		attach(worker, role) {
 			if (!CONSUMER_ROLES.includes(role) || entries.has(role)) throw new Error("invalid consumer role");
-			const entry = { role, worker, state: "starting", active: 0, closing: stopping, lastFetchAt: null, lastSuccessAt: null, lastTakenAt: null, fetchMono: null, successMono: null };
+			const entry = { role, worker, state: "starting", active: 0, waiting: new Set(), closing: stopping, lastFetchAt: null, lastSuccessAt: null, lastTakenAt: null, fetchMono: null, successMono: null };
 			const success = () => { entry.lastSuccessAt = now(); entry.successMono = monotonic(); };
 			const observer = observeConsumer(worker, {
 				fetch: () => { entry.lastFetchAt = now(); entry.fetchMono = monotonic(); },
 				success,
 				taken: () => { entry.active++; entry.lastTakenAt = now(); success(); },
-				finished: () => { entry.active--; },
+				// Issue #1567: a job that waits paused was taken off the count as it began to (`waits`), and its end takes off nothing.
+				finished: (jobId) => { if (!entry.waiting.delete(jobId)) entry.active--; },
 				connection: () => { if (observer.connection() === "ended") fail(entry, "connection-ended"); },
 			});
 			entry.observer = observer;
@@ -64,14 +69,29 @@ export function makeConsumerSupervisor({ onFatal = () => {}, now = Date.now, mon
 			return true;
 		},
 		holds: () => [...holds],
-		/** When this worker runs no job any more under `reason`'s hold: true, or false where the hold ended first. Ends nothing. */
+		/**
+		 * When this worker runs no job any more under `reason`'s hold: true, or false where the hold ended first. Ends nothing. One that
+		 * waits paused is not waited for (issue #1567); one that works again without a slot is, which the gate knows nothing of (`active`).
+		 */
 		async idle(reason, { everyMs = 250, wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms).unref?.(); }) } = {}) {
 			for (;;) {
 				if (!holds.has(reason)) return false;
-				if ([...entries.values()].every((entry) => entry.gate.busy() === 0)) return true;
+				if ([...entries.values()].every((entry) => entry.gate.busy() === 0 && (entry.role === "sandbox" || entry.active <= 0))) return true;
 				await wait(everyMs);
 			}
 		},
+		/** Issue #1567: whether the job `jobId` of `role` waits paused (`detachableJobs`), and so is no active one for a reader of this row, or works again. */
+		waits(role, jobId, waits) {
+			const entry = entries.get(role);
+			if (!entry || entry.waiting.has(jobId) === waits) return;
+			if (waits) entry.waiting.add(jobId);
+			else entry.waiting.delete(jobId);
+			entry.active += waits ? -1 : 1;
+		},
+		/** Whether this process takes no job any more. */
+		stopping: () => stopping,
+		/** Whether a job that waits paused may not go on here (issue #1567): this process ends, or a hold is on that ends it once nothing runs. */
+		wakesHeld: () => stopping || holds.has(RETIRE_HOLD) || holds.has(RENAME_HOLD),
 		stop() {
 			stopping = true;
 			for (const entry of entries.values()) {

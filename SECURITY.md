@@ -361,6 +361,29 @@ an admin's. What it does not defend:
   cannot be read merges nothing. `PI_MERGE_GATE=off` remains one worker's own switch, read at its boot.
 - **A second agent's review is one condition, never a barrier on its own:** it reads the same text the job did.
 
+## Councils (#1240, #1241)
+
+A project's council is a panel of models that votes on what a run asks before a person does (see [councils](docs/council.md)). It is off until
+a person writes one, and it only advises until a person lets it decide. What bounds it:
+
+- **The members hold nothing.** They run in a job container with no tools, no forge credential and a read-only workspace, on the request, its
+  issue and the project's own files. All of that goes to the providers of the models you named. What they answer is read as closed words and counted by code.
+- **Deciding takes a person twice:** `decide` in the projects file, and a confirm in their own console session, open only after nine of the newest ten
+  requests came out as that person chose. No file, tool, chat or agent's token turns it on.
+- **What it can settle is small:** a question by one of its named choices, and a raise of the run's own budget up to what its trigger declares, of a run a person
+  started, on an issue. Never security, access, secrets, releases, deletion or money otherwise, by a list in code that no setting changes. The run that goes on has the
+  rights it had, and passes every gate again.
+- **How often is fixed:** three times on one issue in 35 days, ten times in one project in any 24 hours, and never a run with no dollar cap, asked by the worker that takes the run as well.
+- **A person's no wins** before it, and counts against it after. Where nobody confirmed that the run stopped, the reply says so, and it is told again every minute. Below its bar, as another council, or on a Valkey that was put back, it is in shadow again by itself.
+
+What it does not defend:
+
+- **The request is an agent's text, written after it read text anybody could write.** Members can be misled together. The rules that send a request to a person (a pointer, another language, a
+  request that leans on its issue, one about what councils read) are lists of words and patterns, and no list is whole. A harmless-looking question whose answer matters can pass.
+- **What a council let go on is done when you read of it.** Your no stops the run where it still works. It takes nothing back: that is the branch, the pull request and the money spent by then.
+- **Whoever can write to Valkey or to the projects file can lie to it,** as to everything else here ([operator responsibilities](#operator-responsibilities)). A switch written by hand in Valkey with ten made-up
+  requests is a switch.
+
 ## Subscription authentication (#781)
 
 An explicit connection policy can bind a provider to a host-owned subscription login. Unbound providers keep

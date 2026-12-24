@@ -24,6 +24,7 @@ import { moveClaims } from "./machine-claims.mjs";
 import { MACHINE_LIMITS } from "./machine-contract.mjs";
 import { carryIds, endSchedules, moveOne, removeIdle } from "./machine-queue.mjs";
 import { QUEUE, hostQueueName } from "./queue.mjs";
+import { carryPausedRun } from "./question-pause-store.mjs";
 import { RECOVER_PENDING_KEY, pointedJobDirs } from "./recovery-queue.mjs";
 import { SANDBOX_INVENTORY_HOSTS, sandboxInventoryKey } from "./sandbox-inventory.mjs";
 import { hostSkillsKey } from "./skill-asks.mjs";
@@ -77,6 +78,8 @@ export const NAME_KEYS = Object.freeze([
 	place("sandbox:inventory:h", "removed", { of: sandboxInventoryKey, set: SANDBOX_INVENTORY_HOSTS }),
 	place("hook:h", "removed", { of: hookRunsKey, set: HOOK_HOSTS }),
 	place("host:retried", "expires"), place("host:ran", "expires"), place("host:retry-slot", "expires"),
+	// Issue #1567: `run:<queue>:<job>` and `<question>`, whose value names the machine. A sandbox waits only while its worker lives.
+	place("run:question:pause", "expires"),
 	place("host:login", "expires"), place("host:req:pending", "expires"), place("host:req:result", "expires"),
 	place("sandbox:prepare:pending", "expires"), place("sandbox:shell", "expires"), place("sandbox:notice", "expires"),
 	place("trigger-fire", "expires"),
@@ -122,7 +125,8 @@ export async function jobsOn(queue, { now = Date.now(), gone = false } = {}) {
  *
  * A RUN THAT WAS CUT SHORT IS ENDED, NEVER RUN AGAIN: one that is active with nobody's lock on it goes along with the mark a stall
  * check gives, so the next pickup fails it as every stalled job is, with its comment and its record, and starts nothing.
- * `{ moved, stayed, taken }`, each a list of ids; `stayed` has those of `taken` too.
+ * `{ moved, stayed, taken }`, each a list of ids; `stayed` has those of `taken` too. One that
+ * waited paused for an answer when it was cut short still ends on its question there (`carryPausedRun`).
  */
 export async function moveJobs(redis, from, placeOf, { dataOf = (job) => job.data } = {}) {
 	const { waiting, active } = await jobsOn(from);
@@ -132,7 +136,9 @@ export async function moveJobs(redis, from, placeOf, { dataOf = (job) => job.dat
 		const to = await placeOf(job, over);
 		if (to === null) { stayed.push(job.id); continue; }
 		const data = dataOf(job, over);
+		const back = active.includes(job) ? await carryPausedRun(redis, from.name, to.name, job.id) : null;
 		const got = await moveOne(redis, from, to, job.id, { data: data === job.data ? null : data, over: STALLED_FAILED_REASON, sameRun: isSchedulerJobId(job.id) });
+		if (got !== "moved") await back?.();
 		if (got === "taken") taken.push(job.id);
 		if (got === "taken" || got === "locked") stayed.push(job.id);
 		if (got === "moved") moved.push(job.id);

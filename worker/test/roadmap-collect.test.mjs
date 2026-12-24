@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { makeCollectRoadmap } from "../src/roadmap-collect.mjs";
+import { decisionsOf } from "../src/roadmap-decisions.mjs";
 import { emptyRoadmap, roadmapId } from "../src/roadmap-plan.mjs";
 import { ROADMAP_SNAPSHOT_OVERSIZE, buildRoadmapSnapshot, makeRoadmapSnapshot } from "../src/roadmap-snapshot.mjs";
 
@@ -23,6 +24,7 @@ function memoryStore() {
     proposal: async () => s.proposal,
     last: async () => s.last,
     pins: async () => s.pins,
+    decisions: async () => decisionsOf(null),
     write: async (p, { roadmap, expectedId }) => {
       if ((s.current?.id ?? null) !== expectedId) return { outcome: "stale" };
       s.current = { id: roadmapId(roadmap), roadmap };
@@ -238,6 +240,6 @@ test("the ten minute gap counts from the last update kept, and a refusal in betw
 
 test("a snapshot whose store does not answer retries the attempt rather than failing the job (#1254)", async () => {
   const { InfraRetry } = await import("../src/processor.mjs");
-  const down = { current: async () => { throw Object.assign(new Error("closed"), { code: "ECONNREFUSED" }); }, pins: async () => ({}), last: async () => null };
+  const down = { current: async () => { throw Object.assign(new Error("closed"), { code: "ECONNREFUSED" }); }, pins: async () => ({}), last: async () => null, decisions: async () => decisionsOf(null) };
   await assert.rejects(makeRoadmapSnapshot({ projects: projects("keep"), store: down, readItems: async () => ({ items }) })({}, "web"), (e) => e instanceof InfraRetry);
 });

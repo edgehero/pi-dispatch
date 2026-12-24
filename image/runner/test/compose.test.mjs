@@ -85,7 +85,7 @@ test("run-job.mjs staples `context` onto the success-path exit line -- worker pa
 	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
 	assert.match(
 		src,
-		/exitWriter\.writeExit\([^\n]*\bcontext\b/,
+		/exitWriter\.writeExit\([^\n]*\.\.\.contextField\(contextUsage\)/,
 		"run-job.mjs success exit line must carry the context reading -- worker parseExitContext depends on it",
 	);
 	// ...and it must come from pi's own accounting rather than a hand-rolled estimate. There is no
@@ -108,7 +108,7 @@ test("run-job.mjs staples `context` onto the success-path exit line -- worker pa
 	// "no measurement" host-side, so no behaviour test can tell the two apart -- but it would change every
 	// exit line that has nothing to report, which is the property the `usage` key was given for the same
 	// reason and which existing consumers are pinned against.
-	assert.match(src, /\.\.\.\(context \?/, "the context key must be omitted when absent, not emitted as null");
+	assert.match(src, /\nconst contextField = \(usage\) => \([^\n]* \? \{ context: \{ [^\n]* \} \} : \{\}\);\n/, "the context key must be omitted when absent, not emitted as null");
 });
 
 test("run-job.mjs staples `usage` onto the success-path exit line -- worker parseExitUsage depends on it", () => {
@@ -258,10 +258,12 @@ test("run-job installs the meter and the guards before any extension loads, and 
 	// A stop that came before the prompt had no session to abort, so the prompt is not sent.
 	// A recovering run (issue #645) answers the interrupted calls and sends the recovery prompt under the same guard. A
 	// steer-armed run (issue #646) starts reading its inbox just before either prompt, so a stopped run reads none.
+	// Issue #1567: a conversation that slept inside a question is answered and goes on under the same guard, and that it read the answer is said
+	// before the prompt, so before a token is spent on it.
 	// Issue #1136: a keyless resident's refused calls end nothing, so its command is sent whatever stopped the meter.
-	assert.match(src, /\n\t\tif \(meter\.state\.stopReason === null \|\| keylessRest\) \{\n\t\t\tif \(cfg\.recovering\) \{\n[^}]*?recovery = await recoverSession\(\{ session, sessionManager, runToolCall, log \}\);\n\t\t\t\tinbox\?\.start\(\);\n\t\t\t\tawait session\.prompt\(RECOVERY_PROMPT\);\n\t\t\t\} else \{\n\t\t\t\tinbox\?\.start\(\);\n\t\t\t\tawait session\.prompt\(prompt\);\n\t\t\t\}\n\t\t\}\n/, "a stop before the prompt must keep the prompt, and a recovery, from being sent");
-	assert.equal(src.split("inbox?.start()").length, 3, "the inbox starts only just before a prompt");
-	assert.equal(src.split("await session.prompt(").length, 3, "no prompt outside that guard");
+	assert.match(src, /\n\t\tif \(meter\.state\.stopReason === null \|\| keylessRest\) \{\n\t\t\tif \(cfg\.recovering\) \{\n[^}]*?recovery = await recoverSession\(\{ session, sessionManager, runToolCall, log \}\);\n\t\t\t\tinbox\?\.start\(\);\n\t\t\t\tawait session\.prompt\(RECOVERY_PROMPT\);\n\t\t\t\} else if \(cfg\.waking\) \{\n[^}]*?\t\t\t\tconst answer = readAnswerFile\(\);\n\t\t\t\tanswerSleptCall\(\{ [^}]* answer \}\);\n\t\t\t\texitWriter\.writeAnswered\(ANSWERED_EVENT, answer\.wait\);\n\t\t\t\tinbox\?\.start\(\);\n\t\t\t\tawait session\.prompt\(WAKE_PROMPT\);\n\t\t\t\} else \{\n\t\t\t\tinbox\?\.start\(\);\n\t\t\t\tawait session\.prompt\(prompt\);\n\t\t\t\}\n\t\t\}\n/, "a stop before the prompt must keep the prompt, and a recovery, from being sent");
+	assert.equal(src.split("inbox?.start()").length, 4, "the inbox starts only just before a prompt");
+	assert.equal(src.split("await session.prompt(").length, 4, "no prompt outside that guard");
 	// And nothing says the command dispatched when the prompt is not sent.
 	assert.match(src, /\n\t\tif \(meter\.state\.stopReason === null \|\| keylessRest\) log\("command_dispatch", \{ command: name \}\);\n/, "command_dispatch only when the command will run");
 	// Every exit line after the install carries the meter's tokens and usage, the outer catch's too: a load-time call

@@ -121,6 +121,7 @@ names is refused, as before, and a job with none of the new lists reaches exactl
 first. They are a person's: no agent token, tool, chat card or kept page can use one. A change of a project's or an
 automation's lists reaches its running jobs within 30 seconds, and nobody else's. Everyone's lists are asked of every live
 host, and the preview names each host that cannot take the change. pi-dispatch may propose a host, and never adds one.
+The console's page for this is not there yet: until it is, write the lists in the files.
 
 **A connection that is already open stays open until it ends.** The proxy decides when a connection opens, so a block stops
 the next one. To end what is open now, end the job.
@@ -159,7 +160,7 @@ hosts cannot be read. A job whose project or automation has a list does not star
 ### A proxy from before these lists
 
 It has no blocklist and no log, so nothing new holds there. `pi-dispatch up` offers its new rules and recreates it once (a
-Quadlet install: `pi-dispatch service install --force`). It asks first, because a recreate cuts what running jobs have open.
+Quadlet install: `pi-dispatch service install --force`, which does not ask). `up` asks first, because a recreate cuts what running jobs have open.
 Until then:
 
 - doctor and the console say that refusals are not recorded and that the lists do not hold on that host;

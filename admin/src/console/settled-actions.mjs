@@ -1,29 +1,44 @@
 /**
- * What a person does about an answer that stands on a task (issue #1568, `REQ-SETTLED-ANSWERS`, the WorkQuestions card's What is
- * settled): lets pi ask it again. One act of the console's one table, a person's alone (`action-policy.mjs`), which takes the one
- * answer off the task's list and writes nothing else.
+ * What a person does about an answer that stands on a task, or for a whole project (issue #1568, `REQ-SETTLED-ANSWERS`, the
+ * WorkQuestions card's What is settled and the WorkProjectSettings card's Settled for the whole project): lets pi ask it again. Acts of
+ * the console's one table, a person's alone (`action-policy.mjs`), each of which takes the one answer off its list and writes nothing else.
  *
- *   settled-drop   Let pi ask again: later runs and reviews no longer get the answer, and a run may ask the question again.
+ *   settled-drop           Let pi ask again: later runs and reviews no longer get the answer, and a run may ask the question again.
+ *   settled-project-drop   The same for one a person kept for every run of a project; the task it was given on keeps it.
  *
  * It starts nothing, changes no answer a run already has, and says nothing on the forge. The preview shows the question and its
- * answer to the operator who asked for it; the audit row names the task alone, since an answer is a person's words.
+ * answer to the operator who asked for it; the audit row names the task or the project alone, since an answer is a person's words.
  */
+import { isProjectId } from "@edgehero/pi-dispatch/projects";
+import { PROJECT_SETTLED_SOURCES } from "@edgehero/pi-dispatch/settled";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { shortRef } from "../words.mjs";
+import { projectOfItem } from "./project-keep.mjs";
 
-export const SETTLED_ACTION_NAMES = Object.freeze(["settled-drop"]);
+export const SETTLED_ACTION_NAMES = Object.freeze(["settled-drop", "settled-project-drop"]);
 /** An answer's id on its task, as the worker writes it: the question's id cut short, its generation and its place in a set. */
 const ID_RE = /^[0-9a-f]{16}-[1-9][0-9]{0,8}(?:-[1-5])?$/;
 const SHOWN_MAX = 280;
 
 const UNREAD = "What is settled on this task could not be read, so nothing was changed. Try again in a moment.";
 const GONE = "This answer is settled on the task no more: someone took it off, or a newer answer took its place. Read the task again.";
+const PROJECT_UNREAD = "What is settled for this project could not be read, so nothing was changed. Try again in a moment.";
+const PROJECT_GONE = "This answer is settled for the project no more: someone took it off, or a newer answer took its place. Read the list again.";
 const FAILED = Object.freeze({
-  newer: "A newer release of pi-dispatch wrote this task's settled answers, so this console cannot change them. Upgrade the console.",
-  contended: "Other writes to this task's settled answers kept winning, so nothing was changed. Try again.",
+  newer: "A newer release of pi-dispatch wrote these settled answers, so this console cannot change them. Upgrade the console.",
+  contended: "Other writes to these settled answers kept winning, so nothing was changed. Try again.",
 });
 const refuse = (refusal, status = 409) => ({ refusal, status });
 const cut = (words) => { const line = words.replace(/\s+/g, " ").trim(); return line.length > SHOWN_MAX ? `${line.slice(0, SHOWN_MAX - 1).trimEnd()}…` : line; };
+
+/** The project that keeps `entry` of `item` for all its runs too, or null: taken off the task alone, it would still stand here. */
+async function alsoWide(item, entry, ctx) {
+  const read = ctx.a.rm?.readProjects?.({ projectsPath: ctx.a.paths?.projectsFile ?? null, ...(ctx.fs ? { fs: ctx.fs } : {}) });
+  const project = projectOfItem(item, read?.projects);
+  if (project === null || typeof ctx.a.fleet.settledAnswers.project !== "function") return null;
+  const got = await ctx.a.fleet.settledAnswers.project(project);
+  return !got.unread && got.settled.some((e) => e.id === entry.id) ? project : null;
+}
 
 const drop = {
   name: "settled-drop", kind: "settled-drop", paid: false, bulk: false, needs: ["fleet"],
@@ -36,11 +51,12 @@ const drop = {
     const entry = got.settled.find((e) => e.id === id);
     if (entry === undefined) return refuse(GONE, 404);
     const ref = shortRef(item);
+    const wide = await alsoWide(item, entry, ctx);
     return {
       target: item,
       payload: { item, id },
       plan: { ref },
-      summary: [`Let pi ask again on ${ref}`, `Asked: ${cut(entry.question)}`, `Answered: ${cut(entry.answer)}`, "Later runs and reviews no longer get this answer, and one of them may ask the question again", "A run that works now keeps the answers it started with"],
+      summary: [`Let pi ask again on ${ref}`, `Asked: ${cut(entry.question)}`, `Answered: ${cut(entry.answer)}`, ...(wide === null ? ["Later runs and reviews no longer get this answer, and one of them may ask the question again"] : [`Project ${wide} keeps this answer too, so its runs still get it, on this task as well: take it off in the project's Settings to let pi ask again`]), "A run that works now keeps the answers it started with"],
     };
   },
   async apply(entry, ctx) {
@@ -50,7 +66,31 @@ const drop = {
   },
 };
 
-export const SETTLED_ACTIONS = [drop];
+const projectDrop = {
+  name: "settled-project-drop", kind: "settled-project-drop", paid: false, bulk: false, needs: ["fleet"],
+  async preview(body, ctx) {
+    const { project, id } = body ?? {};
+    if (!isProjectId(project)) return refuse("project must name a project", 400);
+    if (typeof id !== "string" || !Object.values(PROJECT_SETTLED_SOURCES).some((re) => re.test(id))) return refuse("id must name an answer that is settled for the project", 400);
+    const got = await ctx.a.fleet.settledAnswers.project(project);
+    if (got.unread) return { ...refuse(PROJECT_UNREAD, 503), state: "valkey" };
+    const entry = got.settled.find((e) => e.id === id);
+    if (entry === undefined) return refuse(PROJECT_GONE, 404);
+    return {
+      target: project,
+      payload: { project, id },
+      plan: { project },
+      summary: [`Let pi ask again in project ${project}`, `Asked: ${cut(entry.question)}`, `Answered: ${cut(entry.answer)}`, "Later runs and reviews of the project no longer get this answer, and one of them may ask the question again", ...(entry.item === undefined ? [] : [`${shortRef(entry.item)}, where it was given, keeps it`]), ...(entry.source === "goal" ? ["The project's Roadmap still says that it is decided: take the answer back there to be asked again"] : []), "A run that works now keeps the answers it started with"],
+    };
+  },
+  async apply(entry, ctx) {
+    const got = await ctx.a.fleet.settledAnswers.dropForProject(entry.payload?.project, [entry.payload?.id]);
+    if (got.error !== undefined) return FAILED[got.error] === undefined ? { unreachable: true } : { invalid: FAILED[got.error] };
+    return got.dropped.length === 0 ? { invalid: PROJECT_GONE } : { ok: true };
+  },
+};
+
+export const SETTLED_ACTIONS = [drop, projectDrop];
 
 export const SETTLED_WRITE_RULES = Object.freeze({
   "settled-drop": {
@@ -59,5 +99,12 @@ export const SETTLED_WRITE_RULES = Object.freeze({
     inverse: () => null,
     confirmLabel: () => "Let pi ask again",
     done: (out) => `pi may ask again on ${out.plan.ref}`,
+  },
+  "settled-project-drop": {
+    fields: ["project", "id"], danger: false,
+    undo: () => "Answer the question again, with the box for the whole project ticked.",
+    inverse: () => null,
+    confirmLabel: () => "Let pi ask again",
+    done: (out) => `pi may ask again in project ${out.plan.project}`,
   },
 });

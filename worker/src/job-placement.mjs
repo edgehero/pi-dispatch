@@ -26,7 +26,7 @@ export const placeJob = ({ readHosts, now = Date.now }) => async (jobId, fields)
 	const needs = jobNeeds(fields);
 	if (needs.length === 0) return QUEUE;
 	const hosts = await Promise.resolve().then(readHosts).catch(() => []);
-	const name = routeForgeJob({ hosts, needs, jobId, now });
+	const name = routeForgeJob({ hosts, needs, jobId, mcp: fields.mcp, now });
 	return name === null ? QUEUE : hostQueueName(name);
 };
 

@@ -64,6 +64,23 @@ export function restoreEnvProxyDispatcher({ env = process.env, loadUndici = load
 }
 
 /**
+ * Put a fresh dispatcher under every later request, after a wait that may have been a freeze (issue #1567). A provider drops a
+ * connection that is idle for minutes, and a frozen client neither sees that nor sends the keep-alive that would prevent it.
+ * Measured on Docker with this runner: the first request after the thaw went out on the dead connection and came back
+ * `read ECONNRESET`. pi tries again and the run goes on, but the call that failed counts as `costUnanswered`, and the worker
+ * settles a run with one of those at its whole cap. So the old connections are left behind instead of tried.
+ * The same dispatcher as the one there: with an egress proxy its env-proxy agent, else the plain one pi's undici starts with.
+ * The old one closes once whatever still uses it is done; nothing waits for that, and pi's retry stays the second line.
+ */
+export function freshDispatcher({ env = process.env, loadUndici = loadPiUndici } = {}) {
+	const undici = loadUndici();
+	const old = undici.getGlobalDispatcher();
+	// env-internal NODE_USE_ENV_PROXY: as in restoreEnvProxyDispatcher above.
+	if (!restoreEnvProxyDispatcher({ env, loadUndici: () => undici })) undici.setGlobalDispatcher(new undici.Agent());
+	void Promise.resolve(old?.close?.()).catch(() => {});
+}
+
+/**
  * The runner's own path to its first provider call, for a probe that must take it rather than a plain `fetch`: doctor's
  * egress canary. A plain `fetch` never loads pi, so it stayed green through issue #427 while every job failed.
  */

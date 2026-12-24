@@ -95,6 +95,37 @@ Now slot (a pull request waiting for your review has no question in Needs you to
   worker of an earlier release refuses an update that holds `waitsFor` whole, as `plan-invalid` (`plan`,
   `unknown-key`), and applies nothing of it. The example flow writes waits only when the snapshot has the key.
 
+### What a goal waits for
+
+An update may name the decisions its project's goal waits for (issue #1573). They stand first on Home, and a person decides them:
+
+```json
+"decisions": [{
+  "id": "price", "question": "Do we launch with a free plan?", "why": "The price page and the sign-up both wait for it.",
+  "choices": [{ "label": "Yes, a small one", "effect": "The sign-up needs no card." }, "No"],
+  "suggested": "No", "unblocks": ["github:acme/web#12", "github:acme/web#14"]
+}]
+```
+
+- **At most 20.** `id` is 1 to 24 letters, digits, dots, underscores or hyphens. `question` is one line of at most 200 characters and `why` one of at most 280. There are 2 to 4 `choices`, each a label of at most 80
+  characters, with an `effect` of at most 140 where it helps. `suggested` is one of the labels. `unblocks` names up to 20 of the project's open items. A decision that breaks a rule refuses the update as `plan-invalid`, with its field and the rule.
+- **The list is the whole list.** One an update leaves out is asked no more, and **What changed** on the Roadmap tab says so. An update without `decisions` leaves the list as it was. An empty list clears it.
+- **They are kept in every mode**, advise too: a decision moves nothing on the roadmap.
+- **The one that holds up the most stands first**, counted in items that are still open. Then comes the one asked longest ago.
+- **Keep the exact words of a question.** What a person decided is decided for its question and its choices, whatever the `id`. Capitals and white space may differ and nothing else. In other words or with other choices it is a new question: it is open, and the page shows what was decided before beside it.
+- **In the same words it is not asked again**, unless the update says in `changed`, one line of at most 280 characters, which fact changed since.
+- **The whole update stays under 64 KiB.** 20 decisions with every field full do not fit in it in every script.
+
+**To answer**, pick a choice or write your own words on Home or on the Roadmap tab, and confirm the preview. The answer is kept with your name and the time. Every later run of the project gets it
+as [settled](questions.md#an-answer-for-the-whole-project), and so does the next update. It starts no run and costs nothing. **Undo** takes it back, but not another answer of the project that yours replaced: the preview says when there was one. Only a signed-in operator can answer: no council, answer rule, job,
+tool or fleet chat can. A viewer reads how many are open and since when, and none of the words.
+
+**How long runs get an answer.** The project's list of settled answers holds 25 answers and 48 KB, and it is gone 35 days after the last run that read it. The Roadmap tab says at a decision when runs no longer get its answer. The next update still gets it.
+Runs also do not get an answer while the roadmap asks that question with other choices or other marks: they could take the old answer for one to the new question.
+
+pi-dispatch does not write the answer into your repository's own document. `/job/roadmap.json` holds `decisions`: what is open with its choices, so a flow can keep their exact words, and what was decided with its day and no name. A flow reads that and may update the
+document. Its presence says the worker takes the key: a worker of an earlier release refuses an update that holds `decisions` whole, as `plan-invalid` (`plan`, `unknown-key`). The example flow writes them only when the snapshot has the key.
+
 ## When it updates
 
 Beside its trigger's own schedule, a project's roadmap updates on its own:
@@ -232,8 +263,8 @@ Each item has a page of its own, at `/projects/<id>/roadmap/<item>`, its referen
   operator's), who put it in its lane and when (from the roadmap's log: a proposal applied whole is the person's who applied
   it; for an item in Now the log no longer names, who placed it), whether it is pinned, what holds it, when it starts, and a
   request on it that waits for you, with what the project's council made of it and the way to answer it on the tab. Where
-  the project's council has roadmap in its mandate, a tile says that the requests it settles itself come with #1241: until
-  then it advises, or records what it would choose, and a person settles each. **Pin here** (or **Unpin**) and **Move** (to the top,
+  the project's council has roadmap in its mandate, a tile says that it advises, or records what it would choose, and that a
+  person settles each request here, also where the [council decides](council.md#let-it-decide) others. **Pin here** (or **Unpin**) and **Move** (to the top,
   to the bottom, or to another lane) are the tab's own actions: on this page each opens its preview, and **Confirm**
   makes it, with its **Undo** in the line that says it. An item that closed in the last 14 days says how and when; one
   that is open on the forge and on no lane has **Add to Now**, **Add to Next** and **Add to Later**; one the last read
@@ -623,4 +654,5 @@ was closed in the last 14 days) are in Valkey under `roadmap:<project>`
 `PI_LOGS_DIR/roadmaps/YYYY-MM.jsonl`; a change that cannot be written there does not apply. Back up that folder with
 the rest of the logs ([backup.md](backup.md)). What you ask of the host that keeps the roadmap (an add it reads, an
 issue it makes) is in `roadmap:<project>:asks` until 30 minutes after its last change; an issue made is in the audit
-file (`make`, then `made` with its reference), never its words.
+file (`make`, then `made` with its reference), never its words. What a goal waits for, and what was decided, is in
+`roadmap:<project>:decisions`, which does not expire; the audit file names the decision and never its words.

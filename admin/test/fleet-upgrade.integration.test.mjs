@@ -7,7 +7,9 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
+import { QUEUE_KEY, queueKey } from "@edgehero/pi-dispatch/bullmq-internals";
 import { hostChangingKey } from "@edgehero/pi-dispatch/machine-names";
+import { pauseKey, pausedRunKey } from "@edgehero/pi-dispatch/question-pause";
 import { FLEET_UPGRADE_FILE, FLEET_UPGRADE_KEY, FLEET_UPGRADE_LEASE_KEY, FLEET_UPGRADE_RERUNS_KEY, confirmedHere, makeFleetUpgradeService, newFleetUpgrade } from "../src/fleet-upgrade.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -47,6 +49,24 @@ test("a second Start touches nothing of the first: the one that runs goes on", {
   assert.deepEqual([(await kept()).phase, (await kept()).waits.why, c.fleet.paused], ["wait", "jobs", 1], "it still drives");
   assert.equal((await c.service.read()).stranded, undefined);
   await c.service.close();
+});
+
+test("issue #1567: it does not wait for a job that waits in a paused sandbox, and does for one that went on", { skip }, async () => {
+  await redis.del(...KEYS);
+  const c = consoleOf(), id = "a".repeat(64), mine = [queueKey("pi-jobs", QUEUE_KEY.active), pausedRunKey("pi-jobs", "asks"), pauseKey(id)];
+  try {
+    await redis.del(...mine);
+    await redis.lpush(mine[0], "asks");
+    await redis.set(mine[1], JSON.stringify({ question: { id } }));
+    const stands = (state) => redis.set(mine[2], JSON.stringify({ v: 1, generation: 1, state }));
+    await stands("waking");
+    await c.service.start(upgrade());
+    for (let i = 0; i < 3; i++) await c.service.kick();
+    assert.deepEqual([(await kept()).phase, (await kept()).waits.why], ["wait", "jobs"], "it works again");
+    await stands("paused");
+    await c.service.kick();
+    assert.equal((await kept()).phase, "machines");
+  } finally { await c.service.close(); await redis.del(...mine); }
 });
 
 test("a Start that is refused or cut leaves nothing, and one whose console is gone is taken up from another", { skip }, async () => {

@@ -26,7 +26,7 @@ async function until(check, what, ms = 10_000) {
 }
 
 /** One machine: its own queue, a worker that runs `long` jobs until `end(id)`, and the wiring over both. */
-async function machine({ hold = false, triggersFile, valkeyUrl = url, over = {}, dir = tempDir("machine-wiring-"), host = `wired-t${process.pid}x${++n}` } = {}) {
+async function machine({ hold = false, triggersFile, valkeyUrl = url, config = {}, over = {}, dir = tempDir("machine-wiring-"), host = `wired-t${process.pid}x${++n}` } = {}) {
 	const { Worker } = await import("bullmq");
 	const q = makeQueue(parseConnection(url), { name: hostQueueName(host) });
 	const started = [], ends = new Map(), faults = [], restarts = [], launched = [], logs = [];
@@ -37,7 +37,7 @@ async function machine({ hold = false, triggersFile, valkeyUrl = url, over = {},
 	if (hold) supervisor.hold("machine-retire");
 	await w.waitUntilReady();
 	const wired = wireMachine({
-		config: { workerName: host, workerNameDeclared: true, backends: [], valkeyUrl, triggersFile: triggersFile === undefined ? `${dir}/triggers.json` : triggersFile }, env: { VALKEY_URL: url }, redis, connection: () => parseConnection(url), deployDir: dir, home: dir, cliPath: "/nowhere", own: "0.0.0", managed: true, platform: "darwin",
+		config: { workerName: host, workerNameDeclared: true, backends: [], valkeyUrl, triggersFile: triggersFile === undefined ? `${dir}/triggers.json` : triggersFile, ...config }, env: { VALKEY_URL: url }, redis, connection: () => parseConnection(url), deployDir: dir, home: dir, cliPath: "/nowhere", own: "0.0.0", managed: true, platform: "darwin",
 		restart: { schedule: (how) => { restarts.push(how); return true; } }, supervisor: () => supervisor, workers: () => [w], runningJobs: () => [], residents: () => [], connections: async () => [], mcpSignIns: () => [], questions: makeQuestionStore({ redis }), folderTasks: { rows: async () => [] },
 		launch: async () => { launched.push(1); return true; }, spawnFn: () => { throw new Error("nothing is spawned here"); }, log: (event, fields) => logs.push([event, fields]), ...over,
 	});
@@ -163,6 +163,17 @@ test("a worker that starts again while its machine is retired takes no job, and 
 		fs.rmSync(`${dir}/.pi-dispatch-machine.json`);
 		assert.equal(await before(), "go");
 	} finally { await m.close(); await q.close(); }
+});
+
+test("no image is pulled while this machine's jobs are held for a full disk: the guard's own word reaches the request", opts, async () => {
+	for (const held of [true, false]) {
+		const m = await machine({ over: { own: "9.9.9", disk: { guard: { held: () => held } } }, config: { backends: ["local"] } });
+		try {
+			// Past the hold it reads the machine's settings, which this one has none of.
+			const got = await m.wired.operations["image-pull"].plan({ release: "9.9.9" }).catch(() => ({ reason: "went-on" }));
+			assert.equal(got.reason === "disk-held", held, JSON.stringify(got));
+		} finally { await m.close(); }
+	}
 });
 
 test("a machine as `init` leaves it, with no PI_TRIGGERS_FILE and nothing bound, can be renamed and retired", opts, async () => {

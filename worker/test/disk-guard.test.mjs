@@ -37,6 +37,25 @@ function bench({ free = 50, dockerFree = 50, over = {}, images = [], cache = 0 }
 	return b;
 }
 
+test("issue #1567: a hold closes the sandboxes that wait paused, at each look while it lasts, and a machine with room closes none", async () => {
+	const closed = [];
+	const b = bench({ over: { closePaused: () => { closed.push(b.free); if (closed.length === 1) throw new Error("its own"); } } });
+	await b.guard.tick();
+	b.free = 14;
+	await b.guard.tick();
+	assert.deepEqual(closed, [], "cleaning is no reason to close one");
+	b.free = 3;
+	await b.guard.tick();
+	const first = closed.length;
+	assert.ok(first > 0);
+	await b.guard.tick();
+	assert.ok(closed.length > first, "one that began to wait during the hold");
+	b.free = b.dockerFree = 50;
+	const during = closed.length;
+	await b.guard.tick();
+	assert.deepEqual([closed.length, b.holds], [during, ["hold disk", "release disk"]]);
+});
+
 test("above the low mark nothing is cleaned and nothing is held", async () => {
 	const b = bench({ images: [1, 2] });
 	await b.guard.tick();

@@ -6,6 +6,7 @@ import { setDesired } from "../src/updates.mjs";
 import { DOCTOR_RETRY_AFTER_KILL_MS } from "../src/doctor-spawner.mjs";
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
 import { basename, join } from "node:path";
 import { test } from "node:test";
 import { makeBackendRegistry as realRegistry } from "../src/backend-registry.mjs";
@@ -171,7 +172,7 @@ const SEAL_KEY = await (async () => {
 	return { privateKey, publicRaw, sealKey: publicRaw.toString("base64url"), keyId: createHash("sha256").update(publicRaw).digest("hex").slice(0, 16) };
 })();
 
-async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, makeDiskKeeping, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeReceiptPoster: makeReceiptPosterOpt, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, makeCouncilRuntime, durable = {} } = {}) {
+async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, makeDiskKeeping, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeReceiptPoster: makeReceiptPosterOpt, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, startFinishedJobSweep, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, makeCouncilRuntime, consumerSupervisor, durable = {} } = {}) {
 	// Every real socket in this helper must use the injected test service, including callers that only override other settings.
 	env = { VALKEY_URL, ...env };
 	const secretsResolverCalls = [];
@@ -193,6 +194,7 @@ async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorS
 			...(workerHostBudget ? { hostBudget: workerHostBudget } : {}),
 			// Issue #599, phase 2: the running jobs the beat's `jobs` thunk reads.
 			...(workerRunningJobs ? { runningJobs: workerRunningJobs } : {}),
+			...(consumerSupervisor ? { consumerSupervisor } : {}),
 			on(evt, fn) {
 				registered[evt] = fn;
 			},
@@ -359,6 +361,7 @@ async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorS
 			// test's runner lists none and runs nothing, so no runtime CLI is spawned for a resident.
 			makeResidentRunner: makeResidentRunner ?? (({ venue, bin, options }) => ({ venue, bin, options, check() {}, run: () => assert.fail("a wiring test runs no resident"), stop: async () => ({ stopped: true }), listContainers: async () => [], listNetworks: async () => [] })),
 			...(startLocalEventReconciler ? { startLocalEventReconciler } : {}),
+			...(startFinishedJobSweep ? { startFinishedJobSweep } : {}),
 			makeSandboxReaper: sandboxReaper,
 			listSandboxes: () => [],
 			makeSandboxNetworkSweeper: sandboxSweeper,
@@ -3038,7 +3041,7 @@ test("the live-edit watchers are CLOSED with the worker that armed them", { skip
 		// 7 since issue #499's projects watch, registered by the same rule; 8 since issue #712's doctor runs; one more since
 		// issue #978's sandbox follow-up passes, which hold deletion work too; and one more since issue #942's artifacts
 		// channel, a subscription like the history reader's that must not outlive the worker.
-		assert.equal(captured.extraClosers.length, 22 + await sandboxControlClosers(captured), "runtimeQueue + registry + the egress refusals' reader (issue #1416) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
+		assert.equal(captured.extraClosers.length, 23 + await sandboxControlClosers(captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
 
 		// `runStart` has already drained every closer. An operator edit now reaches a worker that is gone.
 		const before = bootLines.length;
@@ -3492,7 +3495,7 @@ test("PI_SWEEP_INTERVAL_HOURS=0 does not CONSTRUCT the sweep, so nothing it coul
 	assert.equal(constructions.length, 0, "the factory is never called at all");
 	// No watch files in this env, so the list is just the runtime queue and the registry. The point is
 	// the DELTA against the twin test below: the sweep contributes exactly one closer, or none at 0.
-	assert.equal(captured.extraClosers.length, 18 + await sandboxControlClosers(captured), "runtimeQueue + registry + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136) + the disk keeping (issue #1422), and nothing from the sweep");
+	assert.equal(captured.extraClosers.length, 19 + await sandboxControlClosers(captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136) + the disk keeping (issue #1422), and nothing from the sweep");
 	assert.equal(logs.filter((l) => l.event === "retention_sweep").length, 0);
 	const started = logs.find((l) => l.event === "worker_started");
 	assert.equal(started.sweepIntervalHours, 0, "the boot line still SAYS the sweep is off, which is the one visible difference");
@@ -3519,7 +3522,7 @@ test("the default arms one daily sweep and registers it as a closer", { skip }, 
 	// Issue #1136: the lifecycle feed's day files right after the allocation files, where boot reaps them, then the
 	// residents' records, audit files and feed copies.
 	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "resident_records", "resident_audit", "resident_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "sandbox", "artifacts", "resident_pages", "disk", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1162: the residents' pages in that store right after it; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
-	assert.equal(captured.extraClosers.length, 19 + await sandboxControlClosers(captured), "runtimeQueue + registry + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422) (no watch files in this env)");
+	assert.equal(captured.extraClosers.length, 20 + await sandboxControlClosers(captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422) (no watch files in this env)");
 	assert.equal(logs.find((l) => l.event === "worker_started").sweepIntervalHours, 24);
 });
 
@@ -3703,7 +3706,7 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	const second = await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0", PI_HOST_REQUESTS: "0" }, makeDoctorSpawner: (args) => (off.push(args), { start() {}, close: async () => {} }) });
 	assert.equal(off.length, 0, "at 0, with host requests off, the factory is never called: no timer, no closer, no child");
 	assert.equal(second.captured.extraClosers.filter((c) => c.name === `pi-host-requests@${second.captured.name}`).length, 0, "PI_HOST_REQUESTS=0 starts no consumer");
-	assert.equal(second.captured.extraClosers.length, 18 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
+	assert.equal(second.captured.extraClosers.length, 19 + await sandboxControlClosers(second.captured), "runtimeQueue + registry + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
 	assert.equal(second.logs.find((l) => l.event === "worker_started").doctorIntervalHours, 0);
 	// Issue #1293: at 0 with host requests on, the spawner is built for a person's Run doctor alone: its interval is 0, so
 	// its start arms nothing, and the child is told --by-worker=0.
@@ -7754,6 +7757,49 @@ test("issue #645: a returned recovery-failed pages once and comments nothing mor
 	assert.equal(other.filter((l) => l.event === "on_failure").length, 1);
 });
 
+// Issue #1416: the last wire of everyone's lists. Each piece has its own test; without this one a boot that forgot to hand the
+// preflight the lists would start every job past a block nobody holds.
+test("issue #1416: a job is refused where the proxy does not hold a host everyone blocks, on Docker and on Podman", { skip }, async () => {
+	const dir = tempDir("pi-lists-boot-");
+	writeFileSync(join(dir, "egress-allowlist.conf"), "api.example.com\n");
+	const { makeEgressPreflight } = await import("../src/egress.mjs");
+	const spawnFn = (_bin, args) => {
+		const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+		setImmediate(() => { if (args[0] === "inspect") child.stdout.emit("data", "running\n"); child.emit("close", 0); });
+		return child;
+	};
+	let holds = false;
+	const lists = (o) => ({ ...makeEgressWiring({ ...o, dir, log: () => {}, held: async () => (holds ? { held: true } : { held: false, why: "blocklist" }) }), start: () => ({ close: async () => {} }) });
+	const { deps } = await runStart({
+		env: { PI_BACKENDS: "local,podman" }, makeAuth: async () => ({ source: "env", getToken: async () => "t" }), makeHost: () => fakeHost(),
+		makePodmanBackend: (o) => realPodmanBackend({ ...o, makeImagePreflight: () => async () => ({ ok: true }), spawnFn }),
+		durable: { makeEgressWiring: lists, makeEgressPreflight: (o) => makeEgressPreflight({ ...o, spawnFn }) },
+	});
+	for (const backend of ["local", "podman"]) {
+		const ask = () => deps.egressPreflight({ kind: "github", repo: "acme/web", backend });
+		writeFileSync(join(dir, "egress-blocklist.conf"), "");
+		assert.equal((await ask()).listsUnheld, undefined, `${backend}: nothing is blocked, so nothing has to hold`);
+		writeFileSync(join(dir, "egress-blocklist.conf"), "ads.example.com\n");
+		assert.equal((await ask()).listsUnheld, "blocklist", backend);
+		holds = true;
+		assert.equal((await ask()).listsUnheld, undefined, `${backend}: the proxy holds it`);
+		holds = false;
+	}
+});
+
+// Issue #1361: a retirement that was cut short goes on at the next start, and its worker must take no job meanwhile.
+test("issue #1361: a machine that is being retired starts and takes no job", { skip }, async () => {
+	const { RETIRE_HOLD } = await import("../src/consumer-supervision.mjs");
+	for (const [said, held] of [["hold", [RETIRE_HOLD]], ["go", []]]) {
+		const holds = [];
+		await runStart({
+			makeAuth: async () => ({ source: "env", getToken: async () => "t" }), makeHost: () => fakeHost(),
+			consumerSupervisor: { attach: () => {}, hold: (why) => void holds.push(why), snapshot: () => "" }, durable: { machineBeforeWorker: async () => said },
+		});
+		assert.deepEqual(holds, held, said);
+	}
+});
+
 // Issue #1422: what the listeners do with a job its machine lost. The decision is host-outage.test.mjs's; here it is told.
 test("issue #1422: a job that waits for its machine is not said to have ended; one given up on fails once, as any other", { skip }, async () => {
 	const logsDir = tempDir("pi-hostfault-");
@@ -7897,7 +7943,7 @@ test("issue #1422: nothing that a job's end does happens while it waits for its 
 				const { jobStateNow } = await import("../src/host-lost.mjs");
 				const queue = { name: "pi-jobs", client: Promise.resolve(redis) };
 				assert.equal(await jobStateNow(queue, job), "failed");
-				await redis.set(lostClaimKey("pi-jobs", job), row, "PX", 60_000);
+				await redis.set(lostClaimKey(job), row, "PX", 60_000);
 				await redis.hset(hostRetryKey("mini1"), lostField("pi-jobs", job), row);
 				assert.equal(await jobStateNow(queue, job), "waiting");
 			} finally {
@@ -7969,6 +8015,9 @@ async function newerFailedBoot({ env = {}, readMirroredRecord, pointer = NEWER_P
 				t.enqueued.length = 0;
 				const from = bootLines.length;
 				handlers.failed(job, await stalledError());
+				await settleDurable();
+				// Issue #1567: a job that may ask is looked up in Valkey first, for a sandbox that waited paused. A round trip on that client is behind that read.
+				await captured.redis.ping();
 				await settleDurable();
 				const lines = parseLines(bootLines.slice(from));
 				return { lines, after: existsSync(file) ? readFileSync(file, "utf8") : null };
@@ -9294,6 +9343,17 @@ test("issue #1136: a cancelled local event the reconciler removes ends in this w
 	]);
 });
 
+test("issue #1594: every worker sweeps the finished jobs of the queues it serves, and ends the sweep as it stops, whatever PI_SWEEP_INTERVAL_HOURS says", { skip }, async () => {
+	for (const [env, names] of [[{ PI_SWEEP_INTERVAL_HOURS: "0" }, ["pi-jobs"]], [{ PI_WORKER_NAME: "mini3" }, ["pi-jobs", "pi-jobs@mini3"]]]) {
+		const started = [];
+		const sweep = { close: async () => {} };
+		const out = await runStart({ env, startFinishedJobSweep: (opts) => (started.push(opts), sweep) });
+		assert.deepEqual(started.map((opts) => opts.names), [names]);
+		assert.equal(typeof started[0].redis?.eval, "function");
+		assert.ok(out.captured.extraClosers.includes(sweep));
+	}
+});
+
 test("issue #1136: the feed's reaper runs at boot on the run history's retention, and in the retention sweep beside the allocation files", { skip }, async () => {
 	const built = [];
 	const passes = [];
@@ -9418,7 +9478,7 @@ test("issue #1240: the council runtime reads the live projects, the standing ans
 	const dir = tempDir("pi-council-start-");
 	const [projects, triggers] = [join(dir, "projects.json"), join(dir, "triggers.json")];
 	const council = { mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5" }, { role: "cost", model: "openai/gpt-5.2" }] };
-	writeFileSync(projects, JSON.stringify({ version: 4, projects: [{ id: "web", members: ["github:acme/web"], council }] }));
+	writeFileSync(projects, JSON.stringify({ version: 5, projects: [{ id: "web", members: ["github:acme/web"], council }] }));
 	const standing = { id: "limits", title: "Limits", text: "Per key.", projects: ["web"], repo: "github:acme/web" };
 	writeFileSync(triggers, JSON.stringify({ version: 1, triggers: [], standingAnswers: [standing] }));
 	const asked = [];
@@ -9451,6 +9511,9 @@ test("issue #1240: the council runtime reads the live projects, the standing ans
 	assert.equal(options.remoteUrlFor({ kind: "forgejo", repo: "acme/web" }), "https://forge.example/acme/web.git");
 	assert.equal(typeof options.readItem, "function");
 	assert.equal(typeof options.resolveClassifier, "function");
+	// Issue #1568: how a task ends is read off its work record, and what a person says of a settled request joins what is settled there.
+	await assert.rejects(options.taskEnds({ kind: "github", repo: "acme/web", target: { type: "issue", number: 1 } }), /work record could not be read/, "a store that does not answer is not a no");
+	assert.equal(options.settledAnswers, captured.deps.settled, "the one its runs read");
 	assert.equal(state, "missing", "a job nobody queued");
 	assert.equal(typeof captured.deps.councilRuntime.resolve, "function", "handed to the pickup and the processor");
 	assert.equal(preparer.councilRuntime, captured.deps.councilRuntime, "and the same one to the preparer");
@@ -9458,6 +9521,106 @@ test("issue #1240: the council runtime reads the live projects, the standing ans
 	registered.failed({ id: "council-x", data, attemptsMade: 1, finishedOn: 5, opts: {} }, new Error("stalled"));
 	registered.failed({ id: "council-x", data, attemptsMade: 1, opts: {} }, new Error("stalled"));
 	assert.deepEqual(refused, [[data, null]], "the last failure alone");
+});
+
+test("issue #1241: a council that decides is handed the projects file as it is on disk, every live host or none, the item's other jobs, and one queue and one comment for the run that goes on", { skip }, async () => {
+	const { makeCouncilRuntime: real } = await import("../src/council-runtime.mjs");
+	const dir = tempDir("pi-council-decide-");
+	const projects = join(dir, "projects.json");
+	const council = (mode) => ({ version: 5, projects: [{ id: "web", members: ["github:acme/web"], council: { mode, members: [{ role: "risk", model: "anthropic/claude-opus-5-5" }, { role: "cost", model: "openai/gpt-5.2" }] } }] });
+	writeFileSync(projects, JSON.stringify(council("decide")));
+	const triggers = join(dir, "triggers.json");
+	const asks = (run) => writeFileSync(triggers, JSON.stringify({ triggers: run === null ? [] : [{ on: { type: "label", any: ["pi-triage"] }, run: { kind: "github", flow: "triage", awaitInput: true, resume: true, provider: "anthropic", model: "m", ...run } }] }));
+	asks(null);
+	const added = [];
+	const posted = [];
+	const overruled = [];
+	const runEnded = [];
+	let jobs = [];
+	let options = null;
+	const queue = { name: "pi-jobs", add: async (...args) => (added.push(args), { id: args[2]?.jobId }), getJobs: async ([state], from, to) => (state === "wait" ? jobs.slice(from, to + 1) : []), getJob: async () => undefined, waitUntilReady: async () => {}, close: async () => {}, disconnect: async () => {}, on: () => {}, off: () => {}, removeListener: () => {} };
+	const item = { kind: "github", repo: "acme/web", target: { type: "issue", number: 7 } };
+	await runStartWithRecords({
+		env: { PI_PROJECTS_FILE: projects, PI_TRIGGERS_FILE: triggers },
+		makeAuth: async () => ({ mintToken: async () => "gh-tok", selfId: 1, source: "gh" }),
+		makeHost: () => fakeHost({ postStatusComment: async (...args) => { posted.push(args); } }),
+		durable: { makeRuntimeQueue: () => queue },
+		makeCouncilRuntime: (given) => { options = given; const runtime = real(given); return { ...runtime, overruled: async (args) => (overruled.push(args), true), runEnded: async (args) => (runEnded.push(args), false) }; },
+		whileRunning: async ({ captured }) => {
+			const { settling } = options;
+			assert.equal(typeof options.switches.settleSwitch, "function");
+			// The file, not the copy the worker holds: a Confirm a moment ago binds this very settle, and a file half written settles nothing.
+			assert.equal(settling.projectsNow()[0].council.mode, "decide");
+			writeFileSync(projects, JSON.stringify(council("shadow")));
+			assert.equal(settling.projectsNow()[0].council.mode, "shadow");
+			writeFileSync(projects, "{");
+			assert.throws(() => settling.projectsNow());
+			// Every live host with what it reads, or null where one of them did not answer.
+			const { redis } = captured;
+			const row = (name) => ({ name, beatAt: String(Date.now()), jobDataVersion: "22" });
+			const was = { smembers: redis.smembers, hgetall: redis.hgetall, pttl: redis.pttl };
+			Object.assign(redis, { smembers: async () => ["h1", "h2"], hgetall: async (key) => row(key.slice("host:h:".length)), pttl: async () => 60_000 });
+			assert.deepEqual((await settling.hosts()).map((host) => [host.name, host.jobDataVersion]), [["h1", "22"], ["h2", "22"]]);
+			redis.hgetall = async (key) => { if (key.endsWith("h2")) throw new Error("gone"); return row("h1"); };
+			assert.equal(await settling.hosts(), null);
+			redis.smembers = async () => { throw new Error("gone"); };
+			assert.equal(await settling.hosts(), null);
+			// Any other job on the item, and a queue nobody could read whole.
+			redis.smembers = async () => [];
+			const source = { ...item, runId: "gh-asked" };
+			const on = (id, over = {}) => ({ id, data: { ...item, ...over } });
+			for (const [waiting, want] of [[[], false], [[on("gh-asked"), on("gh-else", { target: { type: "issue", number: 8 } }), { id: "council-1", data: { kind: "council", council: { id: "a".repeat(64) } } }], false], [[on("gh-answer", { console: { by: "ops" } })], true], [Array.from({ length: 501 }, (_, i) => on(`gh-${i}`, { repo: "acme/else" })), true]]) {
+				jobs = waiting;
+				assert.equal(await settling.answerWaits(source), want, String(waiting.length));
+			}
+			Object.assign(redis, was);
+			// The run that goes on, under its own id, with nothing in it that says who decided.
+			const request = { requestId: "e".repeat(64), ...item, state: "decided", decision: { decision: "approved", actor: { kind: "council", id: "c".repeat(64) } }, resumeJob: { ...item, flow: "fix", gates: ["budget-raise"], trigger: { deliveryId: "d-1", matched: { type: "label", index: 0 } } } };
+			await settling.enqueue("approval", request);
+			const [kind, data, opts] = added.at(-1);
+			assert.deepEqual([kind, data.approvalRequestId, data.flow, data.trigger.deliveryId, data.trigger.comment, opts.jobId], ["github", request.requestId, "fix", "council-eeeeeeeeeeee", { body: "/approve" }, "gh-council-eeeeeeeeeeee"]);
+			assert.ok(!JSON.stringify([data, opts]).includes("c".repeat(64)));
+			const asked = { id: "f".repeat(64), generation: 2, ...item, queue: "pi-jobs", continueJob: { ...item, flow: "triage", provider: "anthropic", model: "m", maxTurns: 5, trigger: { deliveryId: "d-2", event: "issues", action: "labeled", matched: { type: "label", index: 0 }, sender: { id: 7 } } } };
+			await settling.enqueue("question", asked);
+			assert.deepEqual([added.at(-1)[1].questionContinuation, added.at(-1)[2].jobId], [{ id: asked.id, generation: 2 }, "gh-question-ffffffffffff-2"]);
+			// Under its trigger as the file has it now, as a person's answer is; a file that cannot be read starts nothing, and the next look asks again.
+			const live = { ...asked, triggerIndex: 0, continueJob: { ...asked.continueJob, awaitInput: true, resume: true } };
+			asks({ maxTurns: 9 });
+			await settling.enqueue("question", live);
+			assert.equal(added.at(-1)[1].maxTurns, 9);
+			asks(null);
+			await settling.enqueue("question", live);
+			assert.equal(added.at(-1)[1].maxTurns, 5);
+			writeFileSync(triggers, "{");
+			const before = added.length;
+			await assert.rejects(async () => settling.enqueue("question", live), /the triggers file could not be read/);
+			assert.equal(added.length, before);
+			// What a reply on the item comes to: the run as it was queued, beside the comment trigger the file has now. A file nobody can read throws.
+			const way = (comment, over = {}) => {
+				writeFileSync(triggers, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: comment === null ? [] : [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", ...comment } }] }));
+				return ["question", "approval"].map((kind) => settling.replyWay(kind, kind === "question" ? { ...asked, continueJob: { ...asked.continueJob, ...over } } : { ...request, resumeJob: { ...request.resumeJob, ...over } }));
+			};
+			assert.deepEqual([way(null, { steer: true }), way({}, { steer: true }), way({ steer: true }), way({ steer: true }, { steer: true }), way({ kind: "gitlab", steer: true }, { steer: true })], [[null, null], ["reply", "reply"], ["reply", "reply"], ["steer", "steer"], [null, null]]);
+			writeFileSync(triggers, "{");
+			assert.throws(() => settling.replyWay("approval", request));
+			await settling.comment("approval", request, "The one sentence.");
+			await settling.comment("question", asked, "The other.");
+			assert.deepEqual(posted.map((args) => args.find((arg) => typeof arg === "string" && arg.startsWith("The "))), ["The one sentence.", "The other."]);
+			// A person who cancels a run a council settled, and no other, overrules it.
+			const at = new Date().toISOString();
+			const approval = { requestId: request.requestId, action: "budget-raise", decision: "approved", actorKind: "council", actorId: "c".repeat(64), decidedAt: 5 };
+			for (const [id, reason, over] of [["gh-1", "operator-cancel", { approval }], ["gh-2", "agent-cancel", { approval }], ["gh-3", "operator-cancel", { approval: { ...approval, actorKind: "operator" } }], ["gh-4", "max-minutes", { approval }], ["gh-5", "item-closed", { approval }], ["gh-6", "item-closed", {}]]) captured.recordRun({ job: { id, name: "github", data: item }, result: { outcome: "policy", reason, ...over }, startedAt: at, endedAt: at });
+			assert.deepEqual(overruled, [{ runId: "gh-1", ended: "cancelled" }, { runId: "gh-5", ended: "closed" }]);
+			// Any other end of such a run is looked at for whether its issue closed while it worked.
+			assert.deepEqual(runEnded, ["gh-2", "gh-4"].map((runId) => ({ runId, startedAt: Date.parse(at) })));
+			// The cap is the one the run would start under: its trigger's now where the file still has it, else the one the question was asked under.
+			const cap = (at, run) => { asks(run); return settling.capped({ ...live, continueJob: { ...live.continueJob, maxCostUsd: at } }); };
+			assert.deepEqual([cap("1.00", null), cap(undefined, null), cap(undefined, { maxCostUsd: "2.00" })], [true, false, true]);
+			assert.deepEqual([typeof settling.stop, typeof settling.seen.read, typeof settling.feed], ["function", "function", "function"]);
+		},
+	});
+	assert.deepEqual([overruled.length, posted.length, added.length], [2, 2, 4], "all of it ran");
+	assert.match(readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8"), /await councilOverruled\?\.\(\{ runId, ended: "steered" \}\);/, "and so does one whose words reached it while it ran");
 });
 
 test("issue #1136: a resident's folder is refused inside the stores a local job's folder is (the kept sandboxes), and inside a trigger's skills, through the worker's own wiring", { skip }, async () => {

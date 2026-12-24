@@ -63,14 +63,16 @@ import { automationNameProblem } from "./automation-name.mjs";
 import { artifactsDirPath, checkpointsDirPath, logsDirPath, residentsDirPath, settingsFilePath, workerName } from "./config.mjs";
 import { keptTokens, parseTokensFile, tokensFilePath } from "./console-tokens.mjs";
 import { DEPLOYMENT_WINDOWS, deploymentWindowsAt, valkeyEndpointTag } from "./dollar-budget.mjs";
+import { egressProxyName } from "./egress.mjs";
 import { BLOCKLIST_NAME, PRIVATE_DIR_NAME } from "./egress-proxy-state.mjs";
+import { markCouncilsRestored } from "./council-restored.mjs";
 import { readEnvAssignments } from "./env-file.mjs";
 import { HOST_SEAL_KEY_FILE } from "./host-seal.mjs";
 import { UPGRADE_RECORD_FILE } from "./host-upgrade.mjs";
 import { IMAGE_RECORD_FILE } from "./image-record.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
 import { openerDirectory } from "./opener-cli.mjs";
-import { quadletDir, valkeyEnvPath, valkeyTarget } from "./podman-stack.mjs";
+import { QUADLET_FILES, quadletDir, valkeyEnvPath, valkeyTarget } from "./podman-stack.mjs";
 import { mcpAuthStoreDir } from "./private-store-boundary.mjs";
 import { cliDeploymentEnv } from "./service-env.mjs";
 import { BACKUP_FORMAT, BACKUP_RUN_FILE, DRAIN_TIMEOUT_S, MANIFEST_NAME, parseRunRecord, runRecordText } from "./backup-record.mjs";
@@ -151,7 +153,7 @@ const triggersAt = fileOf("PI_TRIGGERS_FILE", "triggers.json");
  */
 export const BACKUP_STORES = Object.freeze([
 	{ id: "env", kind: "file", secret: true, at: ({ cwd }) => join(cwd, ".env") },
-	{ id: "run-history", kind: "dir", records: true, at: ({ env, home, cwd }) => resolve(cwd, logsDirPath(env, home)), skip: (rel) => rel === "sandbox-gateway-active" || rel.startsWith("sandbox-gateway-active/") || RECORD_TMP_RE.test(rel) },
+	{ id: "run-history", kind: "dir", records: true, at: ({ env, home, cwd }) => resolve(cwd, logsDirPath(env, home)), skip: (rel) => rel === "councils/seen.json" || rel === "sandbox-gateway-active" || rel.startsWith("sandbox-gateway-active/") || RECORD_TMP_RE.test(rel) },
 	{ id: "artifacts", kind: "dir", at: ({ env, home, cwd }) => resolve(cwd, artifactsDirPath(env, home)) },
 	{ id: "resident-counters", kind: "dir", at: ({ env, cwd }) => resolve(cwd, residentsDirPath(env)), only: (rel, isDir) => (isDir ? /^[^/]+(\/inbox(\/.*)?)?$/.test(rel) : /^[^/]+\/(inbox\.seq|messages\.seq|inbox\/.+)$/.test(rel)) },
 	{ id: "settings", kind: "file", at: ({ env, home, cwd }) => resolve(cwd, settingsFilePath(env, home)) },
@@ -219,6 +221,8 @@ export function resolveStores({ env, cwd, home, fs = nodeFs }) {
 }
 
 const storeDef = (id) => BACKUP_STORES.find((s) => s.id === id);
+/** The stores the egress proxy mounts as one file each, so that a running one does not see a file that came back. */
+const PROXY_STORES = new Set(["egress-allowlist", "egress-blocklist", "model-endpoints-rendered"]);
 const posixRel = (rel) => rel.split(sep).join("/");
 const sameOrInside = (child, parent) => {
 	const rel = relative(parent, child);
@@ -697,7 +701,8 @@ const within = (promise, ms, what) =>
 /**
  * The reads and writes the commands make in the deployment's Valkey, every one through a fail-fast client opened for
  * it and closed after, since Valkey itself is stopped and started in between:
- *   runningJobs()  this host's running jobs `[{ id, what }]` (its own queue's, and the shared queue's it processes);
+ *   runningJobs()  this host's running jobs `[{ id, what, waits? }]` (its own queue's, and the shared queue's it processes), `waits`
+ *                  where one only waits in a paused sandbox for an answer (issue #1567): stopping the worker closes that, and nothing waits for it;
  *   pause()        pauses this host's queues not already paused, `{ held, kept }`;
  *   resume(names)  resumes those;
  *   facts(nowMs)   `{ valkey, dollarWindows, held }` for a later `restore --check`;
@@ -736,17 +741,19 @@ export function defaultLive({ env, cwd }) {
 		async runningJobs() {
 			const { QUEUE } = await import("./queue.mjs");
 			const { targetFor } = await import("./run-history.mjs");
+			const { restingIn } = await import("./question-pause-store.mjs");
 			const me = workerName(env);
 			return withQueues(async (queues) => {
 				const jobs = [];
 				for (const { name, queue } of queues) {
+					const resting = await restingIn(queue, name);
 					for (const job of await queue.getJobs(["active"], 0, 999)) {
 						if (!job || (name === QUEUE && job.processedBy !== me)) continue;
 						let target = null;
 						try {
 							target = targetFor(job.data?.kind ?? job.name, job.data ?? {});
 						} catch {}
-						jobs.push({ id: String(job.id), what: [job.data?.kind ?? job.name, target, job.data?.flow ? `flow ${job.data.flow}` : null].filter(Boolean).join(", ") });
+						jobs.push({ id: String(job.id), what: [job.data?.kind ?? job.name, target, job.data?.flow ? `flow ${job.data.flow}` : null].filter(Boolean).join(", "), ...(resting.has(String(job.id)) ? { waits: true } : {}) });
 					}
 				}
 				return jobs;
@@ -1199,6 +1206,9 @@ async function runningJobsGate(ctx, live, values, verb) {
 		refuse(ctx, `which jobs run on this host could not be read (${error.message}), so nothing was stopped. Pass --yes to ${verb} anyway (a running job is interrupted)`, "jobs-unread");
 		return false;
 	}
+	const waits = jobs.filter((j) => j.waits === true).length;
+	jobs = jobs.filter((j) => j.waits !== true);
+	if (waits > 0) ctx.out(`note: ${waits} job(s) wait in a paused sandbox for an answer. Stopping the worker closes them; their questions stay open, and an answer starts a new run.\n`);
 	if (jobs.length === 0) return true;
 	ctx.out(`${jobs.length} job(s) run on this host now: ${listed(jobs.map((j) => `${j.id} (${j.what})`))}\n`);
 	if (values.drain) return true;
@@ -1228,6 +1238,7 @@ async function drainFirst(ctx, live, seconds) {
 	ctx.out(`paused ${paused.held.join(" and ") || "nothing (already paused)"}: no new job starts here; waiting for the running ones to finish\n`);
 	if (paused.held.length > 0) reportPaused(ctx, paused.held);
 	const deadline = ctx.now() + seconds * 1000;
+	let looked = false;
 	for (;;) {
 		if (ctx.stopping) {
 			if (await resumeHeld(ctx, live, paused.held)) (ctx.did ?? (ctx.did = newDid())).queuesResumed += paused.held.length;
@@ -1241,13 +1252,16 @@ async function drainFirst(ctx, live, seconds) {
 			jobs = null;
 			ctx.out(`  could not read the running jobs (${error.message}), asking again\n`);
 		}
-		if (jobs !== null && jobs.length === 0) return paused;
-		if (ctx.now() >= deadline) {
+		// One that waits paused is not waited for, but may have been about to go on as the queues were paused: looked at once more.
+		const running = jobs === null ? null : jobs.filter((j) => j.waits !== true).length;
+		if (running === 0 && (looked || jobs.length === 0)) return paused;
+		looked = running === 0;
+		if (running !== 0 && ctx.now() >= deadline) {
 			await resumeHeld(ctx, live, paused.held);
 			refuse(ctx, `the drain timed out after ${seconds} s with job(s) still running, so nothing was stopped`, "drain-timeout");
 			return null;
 		}
-		if (jobs !== null) ctx.out(`  ${jobs.length} running, waiting\n`);
+		if (running > 0) ctx.out(`  ${running} running, waiting\n`);
 		await ctx.sleep(2000);
 	}
 }
@@ -2121,6 +2135,13 @@ async function triggersTransform(target, ctx) {
 	return (backupText) => keepSwitchedOff(backupText, currentText);
 }
 
+/** The councils' mark in every logs folder this host may read it from: the one it had, and the one the `.env` that went back names. The error's code where one could not be written, else null. */
+function markRestored(ctx, env, fs) {
+	const envs = [env, deploymentOf(ctx).env ?? env];
+	const folders = new Set(envs.map((each) => resolveStores({ env: each, cwd: ctx.cwd, home: ctx.home, fs }).find((store) => store.id === "run-history").path));
+	try { for (const logsDir of folders) markCouncilsRestored({ logsDir, fs }); return null; } catch (error) { return error?.code ?? "error"; }
+}
+
 /** `pi-dispatch restore <folder> [--check]`. */
 export async function runRestore(argv = [], deps = {}) {
 	const ctx = contextOf(deps);
@@ -2201,6 +2222,7 @@ async function restoreCommand(argv, ctx, deps) {
 		const writers = writersOf();
 		const stopped = [];
 		let valkeyStopped = false;
+		let volumeBack = false;
 		let failed = null;
 		let why = null;
 		let wrote = false;
@@ -2234,6 +2256,7 @@ async function restoreCommand(argv, ctx, deps) {
 						let done;
 						try {
 							wrote = true;
+							volumeBack = true;
 							done = await valkey.restore(join(folder, VALKEY_ARCHIVE), { fd: opened.fd });
 						} finally {
 							try {
@@ -2310,6 +2333,16 @@ async function restoreCommand(argv, ctx, deps) {
 			failed = error?.reason === "tokens-unreadable" ? `${error.message}, so the tokens file and what follows it were not put back (${restored} file(s) were)` : `the restore failed partway (${error?.code ?? error?.message ?? error}); run it again before starting anything by hand`;
 			why = error?.reason ?? "restore-failed";
 		} finally {
+			// Issue #1241: what councils settled since the backup is gone from Valkey, and so is a switch a person turned off since. Said before a worker
+			// starts on it, whether or not the rest went back: the next one that looks closes every switch.
+			if (volumeBack) {
+				const unmarked = markRestored(ctx, dep.env, fs);
+				if (unmarked !== null) {
+					ctx.err(`the councils could not be told that Valkey went back (${unmarked}): set every project's council to shadow in projects.json, or write {"restored":true} to councils/seen.json in the logs folder\n`);
+					failed ??= "Valkey went back, and the councils that decide could not be told (above)";
+					why ??= "restore-failed";
+				}
+			}
 			const back = await startAgain(ctx, { valkey: valkeyStopped ? valkey : null, stopped, live, drained });
 			if (!back && !failed) {
 				failed = "the restore is complete, but not everything started again (above)";
@@ -2324,6 +2357,8 @@ async function restoreCommand(argv, ctx, deps) {
 			return refuse(ctx, what, reason, wrote ? "failed" : "refused");
 		}
 		ctx.out(`restored ${restored} file(s)${kept > 0 ? `, kept ${kept} run record(s) newer than the backup` : ""}${valkeyStopped ? ` and the ${valkey.volume} volume` : ""}; running doctor\n`);
+		// Issue #1416: each file came back by rename, and a running container's mount still holds the one it was started with.
+		if (manifest.entries.some((e) => PROXY_STORES.has(e.store))) ctx.out(`a running egress proxy keeps the lists from before the restore until it is started again, which cuts the connections of running jobs: \`docker restart ${egressProxyName(deploymentOf(ctx).env ?? dep.env)}\`, or on rootless Podman \`systemctl --user restart ${QUADLET_FILES.proxy.unit}\`\n`);
 		if (stopped.some((w) => w.id === "worker")) await waitWorkerBack(ctx, live, workerName(deploymentOf(ctx).env ?? dep.env));
 		const doctorCode = await ctx.runDoctor(deploymentOf(ctx).env ?? dep.env);
 		ctx.ending = doctorCode === 0 ? { state: "completed", reason: null } : { state: "completed", reason: "doctor-failed" };

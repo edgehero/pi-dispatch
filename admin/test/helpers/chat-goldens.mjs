@@ -174,7 +174,7 @@ export const CHAT_ANSWER_CARDS = Object.freeze(Object.fromEntries(Object.entries
 function councilConversation() {
   const council = (over) => ({ mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5" }, { role: "cost", model: "openai/gpt-5.2" }], mandate: { classes: ["convention", "scope"], gates: ["budget-raise"] }, notes: "Ask me about prices.", decisionModel: "openrouter/typesafe/jev-1.13", ...over });
   // Held in memory: the browser check of the chat draws these too, and a directory of a test's is only a test's.
-  const held = JSON.stringify({ version: 4, projects: ["api", "web"].map((id) => ({ id, members: [`github:acme/${id}`], council: council() })) });
+  const held = JSON.stringify({ version: 5, projects: ["api", "web"].map((id) => ({ id, members: [`github:acme/${id}`], council: council() })) });
   const fs = { readFileSync: (path) => { if (path === "/srv/pi/projects.json") return held; throw Object.assign(new Error("no such file"), { code: "ENOENT" }); } };
   const at = { paths: { projectsFile: "/srv/pi/projects.json", scopedLimitsPath: null, triggersPath: null, globalPiDir: null }, env: {}, fs };
   const proposed = (action, body) => ({ kind: "proposal", action, body, why: "this action needs the person's confirm", card: councilProposal(action, body, { ...at, live: { running: 0, counted: 9, agreed: 8 } }).card });
