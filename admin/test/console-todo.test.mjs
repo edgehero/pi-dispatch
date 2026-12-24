@@ -175,7 +175,7 @@ test("the run that asked: its page draws the To do once, says what was reported 
   for (const secret of SECRETS) assert.ok(!viewer.includes(secret), secret);
 });
 
-test("the fleet chat reads where one stands, held too, and may draft what became of it and no answer", async () => {
+test("the Assistant reads where one stands, held too, and may draft what became of it and no answer", async () => {
   const s = await tasksSnapshot({ parked: [rowOf(record({ hold: HOLD }))] });
   const deps = { pages: { loadPageData: async () => ({ now: TASKS_NOW, snapshot: s }) }, pageDeps: { fleet: taskFleet(s) }, readOnly: () => false };
   const who = { role: "operator", person: "alice" };

@@ -18,7 +18,7 @@ sys.path.insert(0, str(TOOLS))
 GENERATORS = [
     "gen_components", "gen_overview", "gen_runs", "gen_runs2", "gen_parked", "gen_fleet", "gen_fleet2",
     "gen_spend", "gen_spend2", "gen_pool_checks", "gen_config2", "gen_updates", "gen_devices", "gen_access",
-    "gen_merge_gate", "gen_sandboxes", "gen_gateway", "gen_gateway_workbench", "gen_workspace", "gen_loaded", "gen_zerotouch", "gen_residents", "gen_fleet_chat", "gen_starters", "gen_artifact_pages", "gen_roadmaps", "gen_structure", "gen_work", "gen_work2", "gen_work3", "gen_work4", "gen_work5", "gen_work6", "gen_work7", "gen_work8", "gen_work9", "gen_work10", "gen_work11", "gen_work12", "gen_work13", "gen_work14", "gen_work15", "gen_work16", "gen_work17", "gen_work18", "gen_guide",
+    "gen_merge_gate", "gen_sandboxes", "gen_gateway", "gen_gateway_workbench", "gen_workspace", "gen_loaded", "gen_zerotouch", "gen_residents", "gen_starters", "gen_artifact_pages", "gen_roadmaps", "gen_structure", "gen_work", "gen_work2", "gen_work3", "gen_work4", "gen_work5", "gen_work6", "gen_work7", "gen_work8", "gen_work9", "gen_work10", "gen_work11", "gen_work12", "gen_work13", "gen_work14", "gen_work15", "gen_work16", "gen_work17", "gen_work18", "gen_work19", "gen_guide",
     "gen_journeys",   # last: it screenshots panels of the cards above
 ]
 

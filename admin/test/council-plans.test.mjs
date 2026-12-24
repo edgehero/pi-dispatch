@@ -134,7 +134,7 @@ test("no setting, file or tool puts a floor item, or a word nobody knows, in the
   assert.deepEqual(COUNCIL_KINDS.filter((k) => k.gate).map((k) => k.word), [...COUNCIL_MANDATE_GATES]);
 });
 
-test("the fleet chat's own act narrows and does nothing else, whatever it is handed: over a thousand made-up changes", () => {
+test("the Assistant's own act narrows and does nothing else, whatever it is handed: over a thousand made-up changes", () => {
   let seed = 7;
   const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
   const pick = (list) => list[rnd(list.length)];
@@ -170,7 +170,7 @@ test("the fleet chat's own act narrows and does nothing else, whatever it is han
   assert.ok(narrowed > 200 && refused > 100 && quiet > 50 && narrowed - quiet > 50, `${narrowed} narrowed, ${quiet} of them alone, ${refused} refused`);
 });
 
-test("the judge of the fleet chat's act sees a change of anything else in the file", () => {
+test("the judge of the Assistant's act sees a change of anything else in the file", () => {
   const doc = (council, over = {}) => ({ version: 4, projects: PROJECTS(council).map((p) => ({ ...p, ...(over[p.id] ?? {}) })) });
   const narrower = { ...COUNCIL, mandate: { classes: ["convention"], gates: [] } };
   const mode = (before, after) => evaluateAgentAction("council-narrow", { before, after, plan: { quiet: true } }).mode;

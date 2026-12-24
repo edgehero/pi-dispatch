@@ -25,7 +25,7 @@ async function loaded(who) {
   return { calls, carries: JSON.stringify(data).includes("LOG-LINE-CANARY") };
 }
 
-test("an operator's page loads the requests it sent; a viewer's, an agent's, a read-only console's and the fleet chat's never do", async () => {
+test("an operator's page loads the requests it sent; a viewer's, an agent's, a read-only console's and the Assistant's never do", async () => {
   assert.deepEqual(await loaded({ role: "operator" }), { calls: 1, carries: true });
   assert.deepEqual(await loaded({ live: true }), { calls: 1, carries: true }, "the live hub's load an operator's stream shows");
   for (const who of [{ role: "viewer" }, { role: "agent" }, { role: "operator", chat: true }, { role: "operator", readOnly: true }, { live: true, role: "viewer" }]) {

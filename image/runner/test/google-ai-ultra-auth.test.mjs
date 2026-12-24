@@ -305,7 +305,7 @@ test("a real pi session on the job's runtime answers over one bearer, the token;
 	});
 });
 
-test("a second runtime in the runner (the fleet chat's) gets the oauth stand-in from subscriptionAuthStore, no token variable, and the bearer on its calls", { skip }, async () => {
+test("a second runtime in the runner (the Assistant's) gets the oauth stand-in from subscriptionAuthStore, no token variable, and the bearer on its calls", { skip }, async () => {
 	const store = subscriptionAuthStore([PROVIDER]);
 	assert.deepEqual(await store.read(PROVIDER), subscriptionOAuthStandIn(PROVIDER));
 	assert.deepEqual(await subscriptionAuthStore(["openai"]).read("openai"), { type: "api_key", key: SUBSCRIPTION_STORE_KEY });

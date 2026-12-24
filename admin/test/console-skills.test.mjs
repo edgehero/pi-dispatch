@@ -237,7 +237,7 @@ const load = async (page, qs, who, over) => {
   return { data: await loadPageData(page, parsePageQuery(page, new URLSearchParams(qs)).query, d.deps, who), asked: d.asked };
 };
 
-test("an operator's page asks the workers to read; a viewer's, an agent's, the fleet chat's and one without a project read only what is kept", async () => {
+test("an operator's page asks the workers to read; a viewer's, an agent's, the Assistant's and one without a project read only what is kept", async () => {
   // A live load names no role where an operator's tab may draw it (live.mjs), and the role where none may.
   for (const [who, ask] of [[{ role: "operator" }, true], [{ role: "operator", readOnly: true }, true], [{ live: true }, true], [{ live: true, role: "viewer" }, false], [{ role: "viewer" }, false], [{ role: "agent" }, false], [{ role: "operator", chat: true }, false], [{}, false]]) {
     const { data, asked } = await load("project-skills", "id=web", who);

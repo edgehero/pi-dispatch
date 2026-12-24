@@ -27,12 +27,12 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | DispatcherWorkflow | WorkWatchLearn | one that follows something in steps |
 | DispatchersScreen | WorkWatchLearn | every dispatcher, with none chosen |
 | ErrorPage | WorkSignIn | error pages |
-| FleetChat | WorkAssistant | the whole page |
-| FleetChatConfirm | WorkAssistant | a write's preview and Confirm |
-| FleetChatEngine | WorkAssistant | what it may do |
-| FleetChatOverlay | WorkAssistant | Ask pi, ⌘K |
+| FleetChat | WorkAssistantPage | the whole page |
+| FleetChatConfirm | WorkAssistantChanges | the marks, a card for each change, an answer |
+| FleetChatEngine | WorkAssistantPage | How it is built, Every change it can bring |
+| FleetChatOverlay | WorkAssistantPage | Ask pi, ⌘K |
 | FleetChatSidebar | WorkAssistant | the panel beside a page |
-| FleetChatStates | WorkAssistant | its states |
+| FleetChatStates | WorkAssistantPage | its states, What it never does, Who may use it |
 | FleetPartPaused | WorkJobs | part paused |
 | FleetPhone | none | the phone is not designed now (#1352) |
 | FleetScreen | WorkJobs | jobs, queues, schedules; machines on WorkFleet |

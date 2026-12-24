@@ -352,7 +352,7 @@ test("a project whose id one of the console's own pages takes keeps an Overview,
   assert.doesNotMatch(String(projectsList({ ...view, data: { snapshot: { projects: { projects: [{ id: "billing", members: [] }] }, parked: [] } } })), /console keeps for its own pages/, "no note without one");
 });
 
-test("every writer of such a project's address takes the alias: the kit's links, the Reload button and the fleet chat's page (#1285)", async () => {
+test("every writer of such a project's address takes the alias: the kit's links, the Reload button and the Assistant's page (#1285)", async () => {
   assert.equal(pageHref(PAGES, "project-home", { id: "timeline" }), "/projects/timeline/overview");
   assert.equal(pageHref(PAGES, "project-home", new URLSearchParams("id=timeline&x=1")), "/projects/timeline/overview?x=1");
   assert.equal(pageHref(PAGES, "project-home", { id: "billing" }), "/projects/billing");

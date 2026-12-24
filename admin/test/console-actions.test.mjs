@@ -36,7 +36,7 @@ import { requestSandboxEnd } from "@edgehero/pi-dispatch/sandbox-sessions";
 import { ENVELOPE_EXPECTED_LINES, PACKAGE_MOVED_SENTENCE, PACKAGE_NOT_TAKEN_SENTENCE, UPDATES_UNREAD_SENTENCE } from "../src/console/actions.mjs";
 import { switchPartialWords, actionNamed, agentFailure, AGENT_QUEUES_SHORT, AGENT_QUEUES_SHORT_LASTING, agentShortWord, AGENT_REFUSED, AGENT_UNCONFIRMED, PAUSE_SNAPSHOT_TIMEOUT_MS, START_USED } from "../src/console/actions.mjs";
 import { GOAL_FIELDS } from "../src/goal-view.mjs";
-import { ACTIONS, DELETE_LINE_MOVED, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK } from "../src/console/actions.mjs";
+import { ACTIONS, planForCard, DELETE_LINE_MOVED, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK } from "../src/console/actions.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { makeConfirmTickets } from "../src/console/confirm.mjs";
 import { CONFIRM_SLOT_ID, doneBannerHtml, PARTIAL_NOTE } from "../src/console/confirm-view.mjs";
@@ -358,7 +358,7 @@ const esc = (s) => String(html`${s}`);
 /** Check the policy disclosure separately, then retain the confirm bar's exact shape assertions. */
 function confirmHtml(preview) {
   assert.ok(["unattended", "confirm", "chat-card", "person"].includes(preview.agent?.mode));
-  const titles = { unattended: "Agent may act alone", confirm: "Person confirms for an agent", "chat-card": "Person only, or on the fleet chat's card", person: "Person only" };
+  const titles = { unattended: "Agent may act alone", confirm: "Person confirms for an agent", "chat-card": "Person only, or on the Assistant's card", person: "Person only" };
   const prefix = `<p class="agent-policy"><b>${titles[preview.agent.mode]}:</b> ${esc(preview.agent.reason)}</p>`;
   assert.ok(preview.html.startsWith(prefix), "the displayed policy and reason are exactly the evaluated transition");
   return preview.html.slice(prefix.length);
@@ -675,7 +675,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["starter-upgrade", { summary: ["Upgrade Light dev help to 5.8.0"], plan: { name: "dev-light", label: "Light dev help", to: "5.8.0", inverseBody: { name: "dev-light" } } }, twice("Roll back, one step"), { action: "starter-rollback", body: { name: "dev-light" } }, "Upgrade Light dev help", "Upgraded Light dev help; the worker loads its triggers on its next tick"],
     ["starter-upgrade", { summary: ["Record what Light dev help wrote"], plan: { name: "dev-light", label: "Light dev help", to: "5.7.9", inverseBody: null } }, twice("Nothing changes but the ledger, which now says what was written; there is nothing to roll back to."), null, "Record Light dev help", "Recorded Light dev help; the worker loads its triggers on its next tick"],
     ["starter-rollback", { plan: { name: "dev-light", label: "Light dev help", to: "5.7.9" } }, twice("Upgrade it again"), { action: "starter-upgrade", body: { name: "dev-light" } }, "Roll back Light dev help", "Rolled back Light dev help to 5.7.9; nothing older is kept"],
-    ["fleet-chat-declare", { plan: { name: "fleet-chat", inverseBody: { name: "fleet-chat" } } }, twice("Switch the fleet chat off again (delete its entry)"), { action: "resident-delete", body: { name: "fleet-chat" } }, "Switch on the fleet chat", "Switched on the fleet chat; its worker starts it on its next tick"],
+    ["fleet-chat-declare", { plan: { name: "fleet-chat", inverseBody: { name: "fleet-chat" } } }, twice("Switch the Assistant off again (delete its entry)"), { action: "resident-delete", body: { name: "fleet-chat" } }, "Switch on the Assistant", "Switched on the Assistant; its worker starts it on its next tick"],
     ["model-role-edit", { plan: { scope: "default", role: "editor", inverseBody: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, payload: { body: { scope: "default", role: "editor" } } }, twice("Restore the previous mapping for default/editor; another role edit is refused if this mapping has changed"), { action: "model-role-edit", body: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, "Save role mapping", "Changed model role default/editor; no run was started"],
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Put trigger row 3 back as it was", inverse: { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } } } }, twice("Put trigger row 3 back as it was"), { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } }, "Confirm: change trigger row 3", "Changed trigger row 3 in this host's triggers file; no run was started"],
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write", inverse: null } }, twice("Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write"), null, "Confirm: change trigger row 3", "Changed trigger row 3 in this host's triggers file; no run was started"],
@@ -3679,6 +3679,9 @@ test("retry-all-failed leaves out a job whose work a later run has done since, s
     const q = (await blind.act("retry-all-failed", {})).json();
     assert.deepEqual(q.targets.map((t) => t.jobId), ["gh-a", "gh-b"]);
     assert.equal(q.summary.at(-1), SUPERSEDED_UNREAD_SENTENCE);
+    // Issue #1364: the Assistant's card is worked out by the same preview, and says it too.
+    const planned = await planForCard({ actionDeps: { rm, paths, env: {}, readJobsData: async () => new Map(), ...(f ? { fleet: f } : {}) }, now: () => Date.now(), config: {}, log: () => {} }, "retry-all-failed", {}, { id: null, name: "ops", role: "operator" });
+    assert.equal(planned.out?.supersededUnread, true, planned.refusal);
   }
 });
 
@@ -4198,7 +4201,7 @@ test("issue #1357: End this request previews what it does, asks nothing of the q
   const ro = await start({ paths, a: { rm }, readOnly: true });
   assert.equal((await ro.act("approval-end", { requestId })).status, 403);
   assert.deepEqual(calls, [], "refused before anything is read");
-  assert.deepEqual([actionAgentPolicy("approval-end").mode, [...actionAgentPolicy("approval-end").tools]], ["person", []], "no tool, and no card of the fleet chat's");
+  assert.deepEqual([actionAgentPolicy("approval-end").mode, [...actionAgentPolicy("approval-end").tools]], ["person", []], "no tool, and no card of the Assistant's");
 });
 
 // Issue #1240: Decide now. The record first, by the worker's own function, so that one of a person and a finishing council wins;
@@ -4271,7 +4274,7 @@ test("issue #1240: Decide now previews what it stops and what stays, takes the r
   const ro = await start({ paths, a: { rm, fleet }, readOnly: true });
   assert.equal((await ro.act("council-take-over", { council })).status, 403);
   assert.deepEqual(calls, [], "refused before anything is read");
-  assert.deepEqual([actionAgentPolicy("council-take-over").mode, [...actionAgentPolicy("council-take-over").tools]], ["person", []], "no tool, and no card of the fleet chat's");
+  assert.deepEqual([actionAgentPolicy("council-take-over").mode, [...actionAgentPolicy("council-take-over").tools]], ["person", []], "no tool, and no card of the Assistant's");
 });
 
 test("issue #1175: a confirmed answer or withdrawal drops the question reads and the hub's kept loads, then redraws; one not known to have landed drops them too; a refused one does not", async () => {
@@ -5043,7 +5046,7 @@ test("resident-message-withdraw over its route: a queued message never reaches i
   assert.equal((await c.act("resident-message-withdraw", { name: w.name, id: delivered.id }, await c.cookieFor(AGENT_TOKEN))).status, 403);
 });
 
-test("a pause the fleet chat made on its own is called the fleet chat's in the resume preview, for whom it acted, and resumes like any (#1234)", live, async () => {
+test("a pause the Assistant made on its own is called the Assistant's in the resume preview, for whom it acted, and resumes like any (#1234)", live, async () => {
   const { makeResidentsService } = await import("../src/residents-view.mjs");
   const { readResidentPauses, setResidentPaused } = await import("@edgehero/pi-dispatch/resident-view");
   const w = residentWorld();
@@ -5054,15 +5057,15 @@ test("a pause the fleet chat made on its own is called the fleet chat's in the r
   assert.deepEqual((await real.pause({ name: w.name, by: "fleet-chat", for: "rob" })).row, { by: "fleet-chat", at: new Date(T0).toISOString(), kind: "person", for: "rob" });
   const p = await c.act("resident-resume", { name: w.name });
   assert.equal(p.status, 200, p.text);
-  assert.equal(p.json().summary[1], "It is stopped by a stored pause: the fleet chat's pause, for rob at 2026-10-15 12:00 UTC");
+  assert.equal(p.json().summary[1], "It is stopped by a stored pause: the Assistant's pause, for rob at 2026-10-15 12:00 UTC");
   assert.doesNotMatch(String(p.json().summary), /a person's pause/);
   const ok = await c.confirm("resident-resume", p.json().ticket);
   assert.equal(ok.status, 200, ok.text);
   assert.equal((await readResidentPauses(w.redis)).pauses[w.name], undefined, "the row with its for compares and clears as any");
   // A row an older console wrote (no for) still reads as the fleet chat's; a person's names the person.
   await setResidentPaused(w.redis, w.name, { by: "fleet-chat", kind: "person", now: () => T0 });
-  assert.equal((await c.act("resident-resume", { name: w.name })).json().summary[1], "It is stopped by a stored pause: the fleet chat's pause at 2026-10-15 12:00 UTC");
-  assert.match(String((await c.act("resident-pause", { name: w.name })).json().summary), /is already paused: the fleet chat's pause at 2026-10-15 12:00 UTC; nothing was changed/);
+  assert.equal((await c.act("resident-resume", { name: w.name })).json().summary[1], "It is stopped by a stored pause: the Assistant's pause at 2026-10-15 12:00 UTC");
+  assert.match(String((await c.act("resident-pause", { name: w.name })).json().summary), /is already paused: the Assistant's pause at 2026-10-15 12:00 UTC; nothing was changed/);
 });
 
 test("resident-resume while the kill switch holds it, read from the queues' flags: refused naming Fleet with or without a pause of its own, both queues paused at once; unread, refused (#1136)", live, async () => {
@@ -11598,7 +11601,7 @@ test("issue #1359: a resident's add and change are paid confirms named for it, f
   assert.deepEqual(["resident-add", "resident-edit", "resident-delete"].map((name) => [name, ACTIONS.find((a) => a.name === name).paid, ACTIONS.find((a) => a.name === name).mayBeFree === true]), [["resident-add", true, true], ["resident-edit", true, true], ["resident-delete", false, false]]);
 });
 
-test("a resident's entry and the fleet chat's switch through the ticket, audit and CAS pipeline: defaults filled, exact Undo, a refused clash, person-only for the switch (issue #1193)", async (t) => {
+test("a resident's entry and the Assistant's switch through the ticket, audit and CAS pipeline: defaults filled, exact Undo, a refused clash, person-only for the switch (issue #1193)", async (t) => {
   const { dir, paths } = deployment();
   t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
   const original = { version: 16, triggers: [], residents: {} };
@@ -11650,7 +11653,7 @@ test("a resident's entry and the fleet chat's switch through the ticket, audit a
   assert.deepEqual([chat.console, chat.command, chat.dayHoldUsd], [true, "/fleet-chat", "2"]);
   assert.equal(JSON.parse(read(paths.triggersPath)).version, 16);
   assert.match((await c.act("fleet-chat-declare", { models: ["anthropic/claude-sonnet-5-5"] })).text, /declared already/);
-  assert.equal((await c.act("fleet-chat-declare", { models: ["x/y"] }, await c.cookieFor(AGENT_TOKEN))).status, 403, "switching the fleet chat on is a person's");
+  assert.equal((await c.act("fleet-chat-declare", { models: ["x/y"] }, await c.cookieFor(AGENT_TOKEN))).status, 403, "switching the Assistant on is a person's");
 });
 
 test("a delete of a pair through the ticket, audit and CAS pipeline: unpair in one write with a second audit row naming the entries, and its Undo by names alone (issue #1359)", async (t) => {
@@ -11766,7 +11769,7 @@ test("a starter's upgrade and its roll back through the ticket, audit and CAS pi
   assert.deepEqual(back.confirm.json().change.inverse, { action: "starter-upgrade", body: { name: "founder-weekly" } });
 });
 
-test("a fleet chat proposal of a resident's entry sets no person-only field, at any depth or spelling, and gives only a desk's command (issue #1193)", () => {
+test("an Assistant proposal of a resident's entry sets no person-only field, at any depth or spelling, and gives only a desk's command (issue #1193)", () => {
   assert.equal(residentProposalRefusal({ name: "d", command: "/desk triage", models: ["a/b"], dayHoldUsd: "1" }), null);
   for (const body of [{ image: "x@sha256:" }, { reads: { egress: ["evil.example"] } }, { Secrets: {} }, { secrets_profile: "p" }, { folder: "/" }, { console: true }, { forge: {} }, { privateEndpoints: ["nas"] }]) assert.match(residentProposalRefusal(body) ?? "", /cannot set/, JSON.stringify(body));
   for (const command of ["/fleet-chat", "/desk ../etc", "/desk x; rm -rf /", "desk x"]) assert.match(residentProposalRefusal({ command }) ?? "", /desk's command/, command);
@@ -11775,9 +11778,9 @@ test("a fleet chat proposal of a resident's entry sets no person-only field, at 
   assert.equal(residentProposalRefusal({ command: "/desk triage every=10" }), null);
 });
 
-test("issue #1266: a fleet chat proposal never declares a message pair or an item read, at any spelling or depth, while a person's own form may", async (t) => {
+test("issue #1266: an Assistant proposal never declares a message pair or an item read, at any spelling or depth, while a person's own form may", async (t) => {
   for (const body of [{ messages: { people: true } }, { messages: { to: ["labeler"] } }, { Messages: {} }, { forgeRead: true }, { forge_read: false }, { pages: { messages: {} } }]) {
-    assert.match(residentProposalRefusal({ name: "d", command: "/desk triage", ...body }) ?? "", /the fleet chat cannot set .* on a resident: only a person can/, JSON.stringify(body));
+    assert.match(residentProposalRefusal({ name: "d", command: "/desk triage", ...body }) ?? "", /the Assistant cannot set .* on a resident: only a person can/, JSON.stringify(body));
   }
   assert.ok(RESIDENT_ENTRY_FIELDS.includes("messages") && RESIDENT_ENTRY_FIELDS.includes("forgeRead"), "a person's form carries them, and a delete's Undo keeps them");
   const { dir, paths } = deployment();
@@ -11788,11 +11791,11 @@ test("issue #1266: a fleet chat proposal never declares a message pair or an ite
   const body = { name: "sorter", purpose: "sorts", command: "/desk triage", starter: "dev-team", models: ["anthropic/claude-haiku-5-5"], dayHoldUsd: "0.30", pages: {}, messages: { people: true } };
   const asked = await actions.preview("resident-add", body, { surface: "console", role: "operator", asked: { chat: "c1" } });
   assert.equal(asked.status, 403);
-  assert.match(asked.refusal, /the fleet chat cannot set messages on a resident/);
+  assert.match(asked.refusal, /the Assistant cannot set messages on a resident/);
   const { messages: _messages, ...noMessages } = body;
   const read = await actions.preview("resident-add", { ...noMessages, forgeRead: true }, { surface: "console", role: "operator", asked: { chat: "c1" } });
   assert.equal(read.status, 403);
-  assert.match(read.refusal, /the fleet chat cannot set forgeRead on a resident/);
+  assert.match(read.refusal, /the Assistant cannot set forgeRead on a resident/);
   const { starter: _starter, ...noStarter } = body;
   const own = await actions.preview("resident-add", { ...noStarter, command: "/triage --since 1h" }, { surface: "console", role: "operator", asked: null });
   assert.equal(own.refusal, undefined, own.refusal);
@@ -13055,7 +13058,7 @@ test("issue #1242: the chat's Undo opens for the body the console kept for that 
   const ask = (name, body, by = `chat=${CHAT_CONV}&card=call_1`) => c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: by });
   const before = read(d.paths.projectsFile);
   for (const [what, got, status, said] of [
-    ["a wider body", await ask("council-undo", { project: "web", add: ["scope", "product"] }), 409, /not the Undo on the fleet chat's line/],
+    ["a wider body", await ask("council-undo", { project: "web", add: ["scope", "product"] }), 409, /not the Undo on the Assistant's line/],
     ["another project", await ask("council-undo", { project: "docs", add: ["scope"] }), 409, /not the Undo/],
     ["a call that changed nothing", await ask("council-undo", kept.body, `chat=${CHAT_CONV}&card=call_2`), 404, /made no such change/],
     ["no line", await ask("council-undo", kept.body, `chat=${CHAT_CONV}`), 403, /pressed on the line/],
@@ -13070,7 +13073,7 @@ test("issue #1242: the chat's Undo opens for the body the console kept for that 
   assert.equal(read(d.paths.projectsFile), before);
   const p = await ask("council-undo", kept.body);
   assert.equal(p.status, 200, p.text);
-  assert.match(p.json().html, /Undo of what <b>the fleet chat<\/b> did/);
+  assert.match(p.json().html, /Undo of what <b>the Assistant<\/b> did/);
   assert.match(p.json().html, /It may decide scope requests too: this widens its mandate/);
   const twin = await ask("council-undo", kept.body);
   assert.equal((await c.act("council-undo", kept.body)).status, 200, "a person at the console's own page needs no line for it");
@@ -13104,7 +13107,7 @@ test("issue #1242: what a person, or an agent, chooses for a roadmap's request i
   assert.equal(state.answered.at(-1), null);
 });
 
-test("issue #1242: the fleet chat's council cards open their previews in the person's conversation, and the write is the person's", async () => {
+test("issue #1242: the Assistant's council cards open their previews in the person's conversation, and the write is the person's", async () => {
   const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
   const d = councilDeployment();
   const conv = "c4f21a9e0d3b7c6e5a10";
@@ -13113,7 +13116,7 @@ test("issue #1242: the fleet chat's council cards open their previews in the per
   for (const [name, body] of [["council-mandate", { project: "web", add: ["product"] }], ["council-notes", { project: "web", notes: "Ask me about prices." }], ["council-narrow", { project: "web", remove: ["scope"] }]]) {
     const r = await ask(name, body);
     assert.equal(r.status, 200, `${name}: ${r.text}`);
-    assert.match(r.json().html, /Asked by <b>the fleet chat<\/b>/);
+    assert.match(r.json().html, /Asked by <b>the Assistant<\/b>/);
   }
   const mandate = await ask("council-mandate", { project: "web", add: ["product"] });
   assert.equal((await c.confirm("council-mandate", mandate.json().ticket)).status, 200);
@@ -13131,7 +13134,7 @@ async function chatConsole(paths, a = {}) {
   return Object.assign(c, { asks: (name, body, by = `chat=${CHAT_CONV}`) => c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: by }) });
 }
 
-test("issue #1441: a card of the fleet chat that adds an always-on automation, or applies a starter, opens its preview, and its Confirm writes", async (t) => {
+test("issue #1441: a card of the Assistant that adds an always-on automation, or applies a starter, opens its preview, and its Confirm writes", async (t) => {
   const image = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
   const { dir, paths } = deployment();
   t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
@@ -13153,7 +13156,7 @@ test("issue #1441: a card of the fleet chat that adds an always-on automation, o
     assert.deepEqual([other.status, other.json().error], [404, PAGE_ASK_CHAT_NOT_YOURS], `${name}: another person's conversation`);
     const p = await c.asks(name, body);
     assert.equal(p.status, 200, `${name}: ${p.text}`);
-    assert.match(p.json().html, /Asked by <b>the fleet chat<\/b>/);
+    assert.match(p.json().html, /Asked by <b>the Assistant<\/b>/);
     const done = await c.confirm(name, p.json().ticket);
     assert.equal(done.status, 200, `${name}: ${done.text}`);
     assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome, lastWrite(c).actor.name, lastWrite(c).asked], [name, "ok", "alice", `fleet-chat:${CHAT_CONV}`]);
@@ -13161,7 +13164,7 @@ test("issue #1441: a card of the fleet chat that adds an always-on automation, o
   assert.deepEqual(JSON.parse(read(paths.triggersPath)).residents ?? {}, {}, "added and taken away again");
 });
 
-test("issue #1441: no card of the fleet chat opens an action that is a person's alone, over the whole action table, whatever its body; each other action goes past that", async () => {
+test("issue #1441: no card of the Assistant opens an action that is a person's alone, over the whole action table, whatever its body; each other action goes past that", async () => {
   const { CHAT_PERSON_REFUSAL, PAGE_ASK_NOT_THIS } = await import("../src/console/page-ask.mjs");
   const c = await chatConsole(deployment().paths);
   const alone = ACTIONS.filter((action) => action.agent.mode === "person");
@@ -13221,7 +13224,7 @@ test("issue #1310: a goal's preview keeps nothing, its confirm keeps its plan fo
   assert.equal((await c.act("plan-close", { project: "api", plan: plan.id })).status, 400, "closed already");
 });
 
-test("issue #1359, the owner's decision 2: no card of the fleet chat opens a new automation's Confirm; its card fills New automation's form, which only a person saves", async () => {
+test("issue #1359, the owner's decision 2: no card of the Assistant opens a new automation's Confirm; its card fills New automation's form, which only a person saves", async () => {
   const { CHAT_FILL_REFUSAL } = await import("../src/console/page-ask.mjs");
   const c = await chatConsole(deployment().paths);
   const before = c.audit.rows.length;
@@ -13330,7 +13333,7 @@ test("issue #1358: only a signed-in person's own confirm: no viewer, no agent to
   assert.equal((await ro.act("task-create", body())).status, 403);
   assert.deepEqual(await asks(), []);
   const { actionAgentPolicy } = await import("../src/action-policy.mjs");
-  assert.deepEqual([actionAgentPolicy("task-create").mode, actionAgentPolicy("task-create").tools ?? []], ["person", []], "no tool and no fleet chat card makes one");
+  assert.deepEqual([actionAgentPolicy("task-create").mode, actionAgentPolicy("task-create").tools ?? []], ["person", []], "no tool and no Assistant card makes one");
 });
 
 test("issue #1358: an automation edited or removed between the page and the preview is refused, and no other is taken in its place", live, async (t) => {
@@ -13519,7 +13522,7 @@ test("issue #1358: only a signed-in person's own confirm buys a draft or stops o
     for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.notEqual((await c.confirm(name, mine.ticket, await c.cookieFor(token))).status, 200, "a person's ticket is theirs");
     assert.notEqual((await c.post(`/api/act/${name}/preview`, sent, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 200, "a kept page never asks for one");
     assert.equal((await ro.act(name, sent)).status, 403);
-    assert.deepEqual([actionAgentPolicy(name).mode, actionAgentPolicy(name).tools ?? []], ["person", []], "no tool and no fleet chat card");
+    assert.deepEqual([actionAgentPolicy(name).mode, actionAgentPolicy(name).tools ?? []], ["person", []], "no tool and no Assistant card");
   }
   assert.deepEqual([(await kept()).map((d) => d.state), queued.length], [["pending"], 1]);
 });
@@ -13980,7 +13983,7 @@ async function undoWorld({ line = {}, more = [], fs, ...over } = {}) {
   return { ...w, a: { ...w.a, starters }, triggers, names: triggers().map((t, i) => automationName(t, i, () => `trigger row ${i + 1}`)), body: { names: ["dev-team"] } };
 }
 
-test("a starter's Undo names the tasks in line of each automation it removes, cancels them after the file is written, and says how many; from the fleet chat's card too (#1543)", async () => {
+test("a starter's Undo names the tasks in line of each automation it removes, cancels them after the file is written, and says how many; from the Assistant's card too (#1543)", async () => {
   const cancelled = [];
   const line = {
     0: [{ jobId: "gh-d4f0", own: true, item: "github:acme/web#433" }, { jobId: "gh-e1a2", own: true, item: "github:acme/web#440" }, { jobId: "gh-9999", own: false, item: "github:acme/web#9" }],

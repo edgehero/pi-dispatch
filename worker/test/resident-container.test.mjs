@@ -389,13 +389,13 @@ test("the either/or rule in the env map: a forge token or file secrets never bes
 	for (const secretFileNames of [["GH_TOKEN"], ["PI_X"], ["HOME"], ["HTTPS_PROXY"], ["a", "A"], ["bad name"]]) assert.throws(() => env({ secretFileNames }), /secretFileNames/, JSON.stringify(secretFileNames));
 });
 
-test("the fleet chat's container: stdin-frames and PI_FLEET_CHAT in its env, its key as frame 1 with stdin kept open, frames out, records to the relay and the rest to the log (#1191)", async () => {
+test("the Assistant's container: stdin-frames and PI_FLEET_CHAT in its env, its key as frame 1 with stdin kept open, frames out, records to the relay and the rest to the log (#1191)", async () => {
 	const runnerChat = await import("../../image/runner/src/fleet-chat.mjs");
 	const steer = await import("../../image/runner/src/steer-frames.mjs");
 	const HEX = "3e".repeat(32);
 	const chatEnv = env({ command: "/fleet-chat", models: ["anthropic/claude-sonnet-5-5"], sessionModel: { provider: "anthropic", model: "claude-sonnet-5-5" }, keys: { ANTHROPIC_API_KEY: "sk-test" }, maxCostMicros: 3_000_000, fleetChat: true });
 	assert.deepEqual([chatEnv.PI_EXIT_AUTH, chatEnv.PI_FLEET_CHAT, chatEnv.PI_COMMAND], ["stdin-frames", "1", "fleet-chat"]);
-	assert.equal(env().PI_FLEET_CHAT, undefined, "only the fleet chat's");
+	assert.equal(env().PI_FLEET_CHAT, undefined, "only the Assistant's");
 	assert.equal(residentEnv({ name: "triage", command: "/desk board", heartbeat: { missedAfterSeconds: 60 }, segmentEndMs: SEGMENT_END, maxTurns: 30, questions: true }).PI_RESIDENT_QUESTIONS, "1", "a page that may ask (#1193)");
 	assert.equal(env().PI_RESIDENT_QUESTIONS, undefined);
 	// Issue #1462: and the newest page version its worker reads, 2, which may ask for a To do; none where its page asks nothing.
@@ -406,7 +406,7 @@ test("the fleet chat's container: stdin-frames and PI_FLEET_CHAT in its env, its
 	assert.equal(env().PI_RESIDENT_MESSAGES, undefined);
 	assert.throws(() => residentEnv({ name: "triage", command: "/desk board", heartbeat: { missedAfterSeconds: 60 }, segmentEndMs: SEGMENT_END, maxTurns: 30, messages: "yes" }), /messages says/);
 	assert.throws(() => env({ fleetChat: true }), /fleetChat is a model side running \/fleet-chat/);
-	assert.throws(() => env({ command: "/fleet-chat", fleetChat: true }), /fleetChat is a model side/, "no models, no fleet chat");
+	assert.throws(() => env({ command: "/fleet-chat", fleetChat: true }), /fleetChat is a model side/, "no models, no Assistant");
 	const dir = tempDir("resident-chat-");
 	const logPath = join(dir, "fleet-chat.s1.log");
 	let child;

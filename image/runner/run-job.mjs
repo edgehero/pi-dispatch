@@ -824,6 +824,8 @@ async function main() {
 				modelsPath,
 				beatPath: resident.heartbeat,
 				log,
+				// Issue #1364: the process meter's totals, so an answer can say what it cost. Only where the meter stands in every call's path.
+				meter: usageMeter.ok ? () => meter.snapshot() : null,
 				// Issue #1245: a resident on a ChatGPT or Claude subscription. The handler asks the guard for its copies once
 				// the runtime has sealed it, which it has before the command runs.
 				subscription: subscriptionRegistration ? { providers: subscriptionEntries.map((row) => row.provider), mirrorCreated: () => subscriptionRegistration.mirrorCreated() } : null,

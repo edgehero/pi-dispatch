@@ -673,7 +673,7 @@ const CHAT_TODO_WORD = "parked, waiting for a person to do something";
  * chat (`chat:answered:*`, which the console keeps when an answer card is confirmed), or null. An operator's page alone
  * reads it (`chatAnsweredRead`), as only an operator answers.
  */
-export const CHAT_ANSWERED_WORDS = "through the fleet chat";
+export const CHAT_ANSWERED_WORDS = "through the Assistant";
 /**
  * Whether `given` (`chat:answered:*`) is this run's answer now: a parked run's, where the run that takes or took its answer
  * (`chat.answeringJobId`, else `chat.newer.jobId`) is the job the confirm queued; a question's, where its record is answered
@@ -692,7 +692,7 @@ function chatAnsweredLine(view, given, which) {
   if (view?.role !== "operator") return null;
   if (given === null || typeof given !== "object" || typeof given.by !== "string" || !Number.isFinite(given.at)) return null;
   if (!chatAnsweredNow(given, which === "question" ? { question: view.data?.question?.question ?? null } : { chat: view.data?.chat ?? null })) return null;
-  return html`<p class="note">Answered by <b>${given.by}</b> ${CHAT_ANSWERED_WORDS}, ${clockHtml(given.at)}: the fleet chat drafted it, and ${given.by} confirmed it on its card.</p>`;
+  return html`<p class="note">Answered by <b>${given.by}</b> ${CHAT_ANSWERED_WORDS}, ${clockHtml(given.at)}: the Assistant drafted it, and ${given.by} confirmed it on its card.</p>`;
 }
 
 /** The Chat panel's line for a run that cannot chat because another job holds it: a link to that job, or null. */

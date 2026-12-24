@@ -21,6 +21,7 @@
  */
 import { CHAT_TEXT_MAX } from "../chat-service.mjs";
 import { scrubDeep } from "../chat-scrub.mjs";
+import { CHAT_SPENT_PART } from "./chat-parts.mjs";
 
 /** How often a person's open answer is looked at, and the longest it is waited for. */
 export const CHAT_POLL_MS = 150;
@@ -30,21 +31,21 @@ export const CHAT_OPEN_PER_PERSON = 2;
 
 /** The page's words for each way a turn ends without its answer. */
 export const CHAT_FAIL_WORDS = Object.freeze({
-  busy: "The fleet chat is answering other messages; send it again in a moment.",
-  "no-setup": "The fleet chat had not been given its tools yet; send it again.",
-  "bad-turn": "That message could not be read by the fleet chat.",
+  busy: "The Assistant is answering other messages; send it again in a moment.",
+  "no-setup": "The Assistant had not been given its tools yet; send it again.",
+  "bad-turn": "That message could not be read by the Assistant.",
   stopped: "Stopped.",
   model: "The model refused or could not be reached (its day hold or its list may stop it).",
-  error: "The fleet chat could not finish this answer.",
+  error: "The Assistant could not finish this answer.",
   // Issue #1252: OpenAI refused the model: a ChatGPT sign-in reaches only the models of its Codex catalog.
   // Issue #1292: no resident list draws the fleet chat, so its entry is found from its page, linked under Settings.
-  "model-not-offered": "The fleet chat's model is not one its ChatGPT sign-in offers. Change its entry to a model the sign-in offers (doctor lists them); its resident page is linked under Settings.",
-  stale: "The fleet chat took too long to pick this up; send it again.",
-  "console-unavailable": "The fleet chat could not reach the console for its tools.",
-  "console-not-local": "The fleet chat does not run on the console's host.",
-  "console-token": "The fleet chat's worker could not make its console token.",
-  "channel-closed": "The fleet chat's container went away; it starts again on its own.",
-  "no-answer": "The fleet chat stopped answering this message.",
+  "model-not-offered": "The Assistant's model is not one its ChatGPT sign-in offers. Change its entry to a model the sign-in offers (doctor lists them); its resident page is linked under Settings.",
+  stale: "The Assistant took too long to pick this up; send it again.",
+  "console-unavailable": "The Assistant could not reach the console for its tools.",
+  "console-not-local": "The Assistant does not run on the console's host.",
+  "console-token": "The Assistant's worker could not make its console token.",
+  "channel-closed": "The Assistant's container went away; it starts again on its own.",
+  "no-answer": "The Assistant stopped answering this message.",
 });
 
 const sendJson = (res, status, body) => {
@@ -52,7 +53,7 @@ const sendJson = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 /** A console with no Valkey client has no chat: every route says so. */
-export const CHAT_NO_VALKEY = "this console has no Valkey client, so the fleet chat cannot be reached";
+export const CHAT_NO_VALKEY = "this console has no Valkey client, so the Assistant cannot be reached";
 const noChat = (ctx) => (ctx.deps.chat ? false : (sendJson(ctx.res, 503, { ok: false, error: CHAT_NO_VALKEY }), true));
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -74,7 +75,7 @@ export const CHAT_PICKUP_MS = 30_000;
 export const CHAT_STATE_EVERY_MS = 10_000;
 export const CHAT_SIGNED_OUT = "You were signed out, so this answer stopped.";
 export const CHAT_TOO_LONG = "The answer took longer than ten minutes, so it was stopped.";
-export const CHAT_NOT_TAKEN = "The fleet chat did not take this message, so it was not sent; send it again.";
+export const CHAT_NOT_TAKEN = "The Assistant did not take this message, so it was not sent; send it again.";
 
 export async function postChat(ctx) {
   if (noChat(ctx)) return;
@@ -152,11 +153,17 @@ export async function postChat(ctx) {
   // Why the turn ended without an answer, kept in the conversation as the console's note, so a page opened on it later
   // never waits for an answer that will not come.
   let unanswered = null;
+  // Issue #1364: what a stopped or failed answer had spent by then, where the runner says it: the conversation's total counts it.
+  // One the console ended itself is counted with no amount: its money was spent, and nobody says how much.
+  let unansweredUsage = null;
+  let cutOff = false;
+  let answering = false;
   // Ends the turn for the fleet chat too (its stop, and no more tool calls), with the page's words.
   const stop = async (words) => {
     await deps.chat.stopTurn({ person, turn }).catch(() => {});
     write({ type: "error", errorText: words });
     unanswered = words;
+    cutOff = taken;
   };
   let ended = false;
   try {
@@ -169,16 +176,23 @@ export async function postChat(ctx) {
       for (const row of rows) {
         after = row.id;
         taken = true;
-        if (row.k === "chunk" && row.d && typeof row.d === "object") write(scrubDeep(row.d.type === "start" ? { ...row.d, messageId } : row.d));
+        if (row.k === "chunk" && row.d?.type !== "data-queued") answering = true;
+        if (row.k === "chunk" && row.d?.type === CHAT_SPENT_PART) continue;
+        else if (row.k === "chunk" && row.d && typeof row.d === "object") write(scrubDeep(row.d.type === "start" ? { ...row.d, messageId, messageMetadata: { at: Date.now() } } : row.d));
         else if (row.k === "done") {
           const message = row.d?.message;
-          await deps.chat.finish({ person, conv: id, message: message && typeof message === "object" ? { ...message, id: messageId } : null }).catch(() => {});
+          const spent = await deps.chat.finish({ person, conv: id, turn, usage: row.d?.usage ?? null, message: message && typeof message === "object" ? { ...message, id: messageId } : null }).catch(() => null);
+          // Issue #1364: the page that shows the answer now gets its cost as the kept one has it.
+          if (spent) write({ type: CHAT_SPENT_PART, data: spent });
           ended = true;
           break;
         } else if (row.k === "fail") {
           const words = CHAT_FAIL_WORDS[row.d?.reason] ?? CHAT_FAIL_WORDS.error;
           write({ type: "error", errorText: words });
           unanswered = words;
+          unansweredUsage = row.d?.usage ?? null;
+          // An answer that began and ended with no word of its cost: a model may have been paid, so the total is a floor from then on.
+          if (unansweredUsage === null && answering) cutOff = true;
           ended = true;
           break;
         }
@@ -197,14 +211,14 @@ export async function postChat(ctx) {
         stateAt = t;
         const now = await Promise.resolve(deps.chat.state()).catch(() => null);
         if (now && now.running === false) {
-          await stop(now.sentence ?? "The fleet chat stopped, so this answer stopped.");
+          await stop(now.sentence ?? "The Assistant stopped, so this answer stopped.");
           break;
         }
       }
       await wait(timing.pollMs);
     }
   } finally {
-    if (unanswered !== null) await deps.chat.finish({ person, conv: id, message: { id: `x${turn}`, role: "assistant", parts: [{ type: "data-console-note", data: { text: `No answer: ${unanswered}` } }] } }).catch(() => {});
+    if (unanswered !== null) await deps.chat.finish({ person, conv: id, ...(unansweredUsage || cutOff ? { turn, usage: unansweredUsage } : {}), message: { id: `x${turn}`, role: "assistant", parts: [{ type: "data-console-note", data: { text: `No answer: ${unanswered}` } }] } }).catch(() => {});
     await deps.chat.endTurn?.(turn).catch(() => {});
     release();
     if (!gone && !res.destroyed) res.end("data: [DONE]\n\n");
@@ -219,7 +233,7 @@ export async function postChatStop(ctx) {
 
 export async function postChatNote(ctx) {
   if (noChat(ctx)) return;
-  const out = await ctx.deps.chat.note({ person: ctx.session.name, conv: ctx.body?.conv, text: ctx.body?.text, key: ctx.body?.key ?? null });
+  const out = await ctx.deps.chat.note({ person: ctx.session.name, conv: ctx.body?.conv, text: ctx.body?.text, key: ctx.body?.key ?? null, left: ctx.body?.left === true });
   // Issue #1221: with the person's cards still waiting, so the rail's count follows a confirm with no reload.
   return out.refusal ? sendJson(ctx.res, out.status ?? 400, { error: out.refusal }) : sendJson(ctx.res, 200, { ok: true, waiting: Number.isSafeInteger(out.waiting) ? out.waiting : null });
 }
@@ -230,7 +244,7 @@ export async function postChatNote(ctx) {
  */
 export async function getChatState(ctx) {
   if (noChat(ctx)) return;
-  const state = await Promise.resolve().then(() => ctx.deps.chat.state()).catch(() => ({ running: false, state: "unknown", sentence: "the fleet chat's state could not be read, so whether it runs is not known" }));
+  const state = await Promise.resolve().then(() => ctx.deps.chat.state()).catch(() => ({ running: false, state: "unknown", sentence: "the Assistant's state could not be read, so whether it runs is not known" }));
   return sendJson(ctx.res, 200, { state, waiting: await chatWaitingOf(ctx.deps.chat, ctx.session.name) });
 }
 

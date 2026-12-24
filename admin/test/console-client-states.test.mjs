@@ -2400,6 +2400,8 @@ test("the script's closed lists are written in from their one source each, never
   // to a route the script builds itself from a closed list (`askOpenOf`), never one the page wrote.
   // Sign-out's only one is its 200's (issue #737): an unconfirmed sign-out stays on the page.
   assert.deepEqual(CONSOLE_SCRIPT.match(/location\.assign\(.*?\);/g), ['location.assign(query.length ? "/login?" + query.join("&") : "/login");', 'location.assign(ownPage(r.body && r.body.next));', 'location.assign(ownPage(a.body && a.body.next));', 'location.assign(r.body && r.body.device === "unerased" ? "/login?ended=device-kept" : "/login");', 'location.assign(to);', 'location.assign(shape.open);', 'location.assign(base + destination.search);',
+    // Issue #1364: Sidebar or Overlay on the Assistant's page goes back to the page it was opened from, this console's own alone.
+    'location.assign(from && from.origin === location.origin && from.pathname !== "/chat" && from.pathname !== "/login" ? from.pathname + from.search : "/");',
     // Issue #1358: New task's, each to its own page with a choice of the page's own lists or an ask's checked id, and the two
     // links the server drew (Close's, and the sidebar's that N follows).
     'location.assign("/tasks/new?" + to.toString());', 'location.assign("/tasks/new" + (of && of.value !== "" ? "?project=" + encodeURIComponent(of.value) : ""));', 'location.assign(close.getAttribute("href"));', 'location.assign(link.getAttribute("href"));',

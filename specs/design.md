@@ -26713,7 +26713,7 @@ read the row as invalid).
   into plain values from a closed subset (paragraphs, bullet and numbered lists, fenced code; bold, inline code, and a
   link whose address is a console path), each inline marker's next place looked up once so a text of unclosed markers
   is one pass, and an answer past 64 KiB is text. The page draws the tree with the console's escaping `html` tag
-  (`answerHtml`), the bundle with `createElement`, `createTextNode` and `textContent` (`chat-markdown-dom.mjs`), each
+  (`answerHtml`), the bundle with `createElement`, `createTextNode` and `textContent` (`chat-tree.mjs` since #1364), each
   node type mapped onto one of eight allowed tags and any other node drawn as its text; a link's address is checked
   again as it is drawn. The person's words, a thought, the console's notes and every tool's answer are never parsed.
   The scrub on the way to a page keeps a line feed (`scrubControlsPerLine`), which it once turned into a space, so a
@@ -26731,6 +26731,22 @@ read the row as invalid).
   puts it back (`tells`, `council-undo`), which only a person's press on that line opens, marked as the chat's and held to the body the console
   kept for that call. The notes that stand in the file are in nothing
   the model is handed: it drafts from what the person tells it.
+
+- **The Assistant** (ADDED 2026-12-24, #1364). One tree for two renderers: `chat-view.mjs` returns plain nodes, the page's HTML and
+  the browser's elements are each a small walk over them under one allowlist of tags and attributes, and a test draws every kept
+  conversation both ways and compares. Before, each shape was written twice and could drift. Why a card's rows come from the action's
+  planner when the tool is called: a card is what a person decides on, so its words must be the console's, and a change that cannot
+  be made should say so to the model, which can still ask, not to the person after they press. Why a pressed button reads the
+  kept message: a node in the page could be changed, a message is what the console kept. Why the nine new writes always ask,
+  against their policy: some are `unattended` for an operator's own agent, which the operator started for that; here one person's
+  sentence reaches a model that may have read a stranger's words a moment ago, and each of them starts a paid run, drops work or moves money or a setting.
+  Why the cost comes from the runner's meter by difference (`turnSpend`): one turn runs at a time, and the meter already prices every
+  call pi makes, a retry and a summary too, which the harness's own token count leaves out. Why no amount rather than $0 from
+  an older image: a zero would be a claim. Why the suggestions are fixed sentences: made by the model they would cost a call and
+  could carry a stranger's words into the person's own mouth. Why ⌘K does not move the kept choice: it is a look at the chat,
+  not a change of how the pages are laid out. Why a viewer reads the rules on `/chat` and nothing else there: they see its state and
+  spend on its own page, and its conversations are the operators' own. Rejected: renaming the role, the keys and the address (every
+  deployment's file and bookmark, for a word); a second page for the rules (they belong where the chat is judged).
 
 ## DES-STORE-VERSION-WHEN-NEEDED
 
@@ -28724,5 +28740,6 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1573, three kinds of what needs a person, and a goal's decisions) | **`DES-ROADMAPS` AMENDED**: why the decisions stand beside the roadmap and not in it, why an update without them leaves the list, why an answer stands for its words and never for an id, the order of the writes, why they are not in the one number, what was rejected, and why the three kinds are one table. **UNCHANGED, checked**: `DES-SETTLED-ANSWERS`, `DES-TASK-ENDS`. |
 | 2026-12-24 (#1264 beside #1567: a sign-in to an MCP server and a sandbox that waits) | **`DES-MCP-HOST-SIGN-IN` AMENDED**: why nothing is renewed for a frozen job and why the thaw reads each grant, due or not. `DES-QUESTION-PAUSE` UNCHANGED, checked: its order holds, and "a new token" there is each credential that ends. |
 | 2026-12-24 (#1571, #834: no merge while somebody is still asked) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "What else of the task is open". **`DES-PROTECTED-CHANGE` UNCHANGED, checked**. |
+| 2026-12-24 (#1364, the Assistant) | **`DES-FLEET-CHAT` AMENDED**, NEW bullet "The Assistant": one tree for two renderers, a card from the planner as the tool is called, why nine writes always ask, the cost by the meter's difference, ⌘K. |
 | 2026-12-24 (#1589, #1590, #1585, #1535, #1543) | **`DES-OPERATOR-CONSOLE` AMENDED**, two phrases: the job the width check runs in, and that a To do's hold falls back to its preview's question as its report does. The browser checks share one click, which presses again only where the press landed beside the control, and one page load, tried again only where the console never got the request, owes no answer and leaves Chrome a connection to ask with (`.github/scripts/browser-input.mjs`, proven against a real Chrome before they run). **UNCHANGED, checked**: an automation's Delete, whose rules a starter's Undo now follows. |
 | 2026-12-24 (#1361, after a review of the engines together) | **`DES-HOST-REGISTRY` UNCHANGED, checked**: the row's MCP sign-ins get one more reader, the choice of a job's machine. |

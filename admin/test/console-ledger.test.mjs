@@ -58,7 +58,6 @@ const IN_SCOPE_CARDS = Object.freeze({
   ArtifactButtonPreview: 1192,
   ArtifactStates: 1192,
   RunMergeGate: 834,
-  FleetChat: 1191, FleetChatConfirm: 1191, FleetChatStates: 1191, FleetChatEngine: 1191, FleetChatSidebar: 1191, FleetChatOverlay: 1191,
   // Issue #1259: the Projects section and Automation's All.
   ProjectsScreen: 1259, ProjectHome: 1259,
   // Issue #1363: the old roadmap cards (#1254's and the central lists', after #1332) went with their pages; the Work cards'
@@ -92,8 +91,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkAutomation: 1359,
   // Issue #1359: an automation's History tab, the WorkAutomationHistory card.
   WorkAutomationHistory: 1359,
-  // Issue #1242: the chat's changes of a council, the card's one built panel until #1364.
-  WorkAssistant: 1242,
+  // Issue #1364: the Assistant beside every page, its own page with its rules, and a card for every change; a council's (#1242) came first.
+  WorkAssistant: 1364, WorkAssistantPage: 1364, WorkAssistantChanges: 1364,
   // Issue #1355: a project's Skills page, with the trigger page's steps it names (`p-trigger-steps`).
   WorkSkills: 1355,
   // Issue #1264: the sign-in to an MCP server that takes only OAuth, on today's Connections page and an automation's Edit tab.
