@@ -5600,7 +5600,7 @@ days, against a goal of 5%, and what would lower it. Its panels, in order:
   most common cause. A project opens to its repositories and folders, and **Open as runs** lists the touched runs.
 - **Fixes and how they do**: each fix with its count before and after over equal spans, and **Preview removing the sentence**.
 - **What counts as a touch**: the six causes as one bar for every project, each with its count and a link to its fix, and by
-  project in a fold.
+  project in a fold, with each project's counts in words under its bar.
 
 A viewer reads the numbers, projects, causes and fixes, with no question groups, no person and no instruction text, and no
 Sandboxes tab. Until tracking has started, or when the report could not be read, only the first panel stands, and says so. A

@@ -392,6 +392,12 @@ test("causes: six, across the fleet and by project, each counted and linked to i
   assert.deepEqual(links, [["Questions", "#p-wzt-asks", "17"], ["Approvals", "/automation", "5"], ["Failed or refused, then re-run", "/runs?outcome=failed", "7"], ["Refused until config was fixed", "#p-wzt-fixed", "5"], ["Steered", "/automation", "3"], ["Cancelled", "/runs?outcome=cancelled", "1"]]);
   for (const [, href] of links.filter(([, h]) => h.startsWith("/runs"))) assert.ok(!parsePageQuery("runs", href.split("?")[1]).refusal, href);
   assert.equal((out.match(/class="wzt-cb"/g) ?? []).length, 6, "one bar for all, one for each of five projects");
+  // Each project's counts stand in words under its bar too: the bar names a count only where its part is wide enough.
+  const inWords = [...out.matchAll(/<b>([^<]+)<\/b><small>[^<]*<\/small><\/span><svg(?:(?!<\/li>)[^])*<\/svg><small>([^<]*)<\/small><\/li>/g)].map((m) => m.slice(1));
+  assert.deepEqual(inWords, [["web", "questions 5 · approvals 1 · re-run 2 · steered 1"], ["api", "questions 9 · approvals 2 · re-run 2"], ["billing", "questions 2 · approvals 2 · re-run 3 · config fixed 5 · steered 1"], ["ops", "cancelled 1"], ["shop", "questions 1 · steered 1"]]);
+  const quiet = zeroTouchFixture(NOW);
+  quiet.projects[4] = { ...quiet.projects[4], touched: 0, causes: [] };
+  assert.match(String(zeroTouchRules(viewOf(quiet))), /<b>shop<\/b>[^]*?<\/svg><small>no touches<\/small>/);
   assert.ok(out.includes(ZERO_TOUCH_WORDS.counting) && out.includes("Not a touch: a merge (always a person&#39;s)"));
   assert.ok(!String(zeroTouchRules(viewOf(zeroTouchFixture(NOW), { role: "viewer" }))).includes("#p-wzt-asks"), "a viewer is sent to no question groups");
 });
