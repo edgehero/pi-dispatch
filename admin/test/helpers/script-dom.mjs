@@ -1050,6 +1050,7 @@ export function runConsoleScript(script, markup, { url = "/", fetch = fakeFetch(
     },
     tick: (ms) => timers.tick(ms),
     /** Browser lifecycle events use the same registered callbacks as a real window. */
+    window,
     windowEvent(type, fields = {}) { for (const fn of windowListeners.get(type) ?? []) fn({ type, ...fields }); },
     /** A new fragment in the address bar of the same page (a link pasted in): no page loads, `hashchange` fires. */
     hash(fragment) {

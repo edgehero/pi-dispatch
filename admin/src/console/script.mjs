@@ -4452,11 +4452,12 @@ ${FIT_JS}
   }
   // Confirm is armed a second after the bar arrives, and then only once the pointer is not over the slot: the bar is drawn
   // above the frame and pushes the page down, so a pointer that was clicking in the page may now rest on Confirm. A
-  // pointer over it at the second arms it when it leaves; a keyboard reaches Confirm by Tab once armed.
+  // pointer over it at the second arms it when it leaves; a keyboard reaches Confirm by Tab once armed. A card of the Assistant's
+  // (issue #1364) waits the second only: a person pressed its button, and the bar opens where their pointer is.
   function askArm(mine) {
     if (mine !== slotGen || slotTicket === null) return;
     var over = false;
-    try { over = typeof slot.matches === "function" && slot.matches(":hover"); } catch (e) { over = false; }
+    try { over = !slotAsk.frame.hasAttribute("data-chat-ask") && typeof slot.matches === "function" && slot.matches(":hover"); } catch (e) { over = false; }
     if (!over) return slotDisable("[data-confirm]", false);
     var left = function () {
       slot.removeEventListener("pointerleave", left);
