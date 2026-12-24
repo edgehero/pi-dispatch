@@ -105,6 +105,7 @@ import { CHAT_FILL_ACTION, CHAT_UNDO_ACTION } from "./chat-parts.mjs";
 export { evaluateActionPolicy } from "../action-policy.mjs";
 import { checkAgentRerun, paidStartEnvironment } from "../agent-starts.mjs";
 import { ANSWERER_ACTIONS, ANSWERER_WRITE_RULES } from "./answerer-actions.mjs";
+import { KNOWLEDGE_ACTION_NAMES, KNOWLEDGE_ACTIONS, KNOWLEDGE_WRITE_RULES } from "./knowledge-actions.mjs";
 import { RESIDENT_ACTIONS, RESIDENT_WRITE_RULES } from "./resident-actions.mjs";
 import { PIN_ACTIONS, PIN_WRITE_RULES } from "./pin-actions.mjs";
 import { POOL_CHECK_ACTIONS, POOL_CHECK_WRITE_RULES } from "./pool-check-actions.mjs";
@@ -3743,6 +3744,7 @@ const WRITE_RULES = {
   ...GITHUB_APP_WRITE_RULES,
   ...PROJECT_BUNDLE_WRITE_RULES,
   ...ANSWERER_WRITE_RULES,
+  ...KNOWLEDGE_WRITE_RULES,
   ...RESIDENT_WRITE_RULES,
   ...PIN_WRITE_RULES,
   ...POOL_CHECK_WRITE_RULES,
@@ -4649,7 +4651,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...ELSEWHERE_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...ELSEWHERE_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -4680,7 +4682,8 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
 // Issue #1363: nor a project's goal: the date is what its own work is measured against. Nor its roadmap's settings, whose switches
 // let the flow fill Now and drop an item by itself: a page a job wrote never asks for more of its own say.
 // Issue #1242: nor a project's council: a page a job wrote never asks who judges that job's own requests, or for which of them.
-export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_GOAL_ACTION, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...FINISH_ACTION_NAMES]);
+// Issue #1317: nor anything a person does with what a project knows: a page a job wrote never puts its own words up for adoption.
+export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_GOAL_ACTION, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */

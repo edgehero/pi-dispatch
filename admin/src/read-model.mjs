@@ -4437,7 +4437,7 @@ function displayByKind(entry) {
     ...((typeof run.gateBudgetRaiseUsd === "number" || typeof run.gateBudgetRaiseUsd === "string") && { gateBudgetRaiseUsd: String(run.gateBudgetRaiseUsd) }),
     ...(Array.isArray(on.reviewState) && { reviewState: on.reviewState.filter((v) => typeof v === "string") }),
     ...(Array.isArray(run.waitFor) && { waitFor: run.waitFor.flatMap((v) => typeof v?.after === "string" ? [{ after: v.after }] : typeof v?.profile === "string" ? [{ profile: v.profile }] : []) }),
-    ...Object.fromEntries(["awaitInput", "github", "progress", "statusComment", "recover", "steer"].filter((k) => typeof run[k] === "boolean").map((k) => [k, run[k]])),
+    ...Object.fromEntries(["awaitInput", "github", "progress", "statusComment", "recover", "steer", "knowledge", "proposeNotes"].filter((k) => typeof run[k] === "boolean").map((k) => [k, run[k]])),
     ...(typeof run.provider === "string" && run.provider !== "" && { provider: run.provider }),
     ...(typeof run.model === "string" && run.model !== "" && { model: run.model }),
     ...(isTurnLimit(run.maxTurns) && { maxTurns: run.maxTurns }),

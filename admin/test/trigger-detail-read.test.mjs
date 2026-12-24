@@ -337,8 +337,9 @@ test("the trigger field inventory is the loader's normalized run contract, inclu
     for (const match of body.matchAll(/(?:^|[{,])\s*([A-Za-z_]\w*)\s*(?=:|[,}])/g)) keys.add(match[1]);
   };
   for (const body of normalized) {
-    addKeys(body);
-    for (const spread of body.matchAll(/\.\.\.([A-Za-z_]\w*)/g)) assert.ok(["ref", "validateApprovalConfig"].includes(spread[1]), `account for spread ${spread[1]} in the field inventory`);
+    // The names a validator is handed are no fields of the run.
+    addKeys(body.replace(/(\.\.\.validateKnowledgeFlags)\([^)]*\)/g, "$1"));
+    for (const spread of body.matchAll(/\.\.\.([A-Za-z_]\w*)/g)) assert.ok(["ref", "validateApprovalConfig", "validateKnowledgeFlags"].includes(spread[1]), `account for spread ${spread[1]} in the field inventory`);
   }
   const model = readFileSync(new URL("../../worker/src/model-ref.mjs", import.meta.url), "utf8");
   for (const match of model.matchAll(/\bout\.([A-Za-z_]\w*)\s*=/g)) keys.add(match[1]);
@@ -346,6 +347,10 @@ test("the trigger field inventory is the loader's normalized run contract, inclu
   const approvalReturn = approval.match(/^\s*return \{ gates:[^\n]+$/m);
   assert.ok(approvalReturn, "the approval normalizer must be found");
   addKeys(approvalReturn[0].slice(approvalReturn[0].indexOf("{") + 1));
+  // Issue #1317: the two switches of what a project knows, as their one validator names them.
+  const flags = source.slice(source.indexOf("function validateKnowledgeFlags(")).match(/for \(const key of \[([^\]]+)\]\)/);
+  assert.ok(flags, "the knowledge switches must be found");
+  for (const match of flags[1].matchAll(/"([A-Za-z]\w*)"/g)) keys.add(match[1]);
   const actual = [...CARD_FIELDS, ...EDIT_FIELDS, ...HAND_FIELDS];
   assert.equal(new Set(actual).size, actual.length, "every run field belongs to exactly one group");
   assert.deepEqual([...actual].sort(), [...keys].sort());

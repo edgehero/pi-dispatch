@@ -47,6 +47,7 @@ import { envProblemOf, makeRestartWatch, thrownProblem } from "./restart-notice.
 import { isLocalBrowserSession, openBrowser } from "@edgehero/pi-dispatch/open-browser";
 import { shellWord } from "./link.mjs";
 import { makeAnswererService } from "../answerer-data.mjs";
+import { makeKnowledgeService } from "../knowledge-data.mjs";
 import { readAgentWritesToday } from "../agent-write-count.mjs";
 import { readSandboxGateways } from "../sandbox-gateways.mjs";
 import { operatorLifecycleFeed } from "./lifecycle-api.mjs";
@@ -961,6 +962,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     if (gatewayEnrollment.refusal) io.err(`pi-dispatch-console: ${gatewayEnrollment.refusal}`);
     if (redis) gateway = makeGatewayBroker({ redis, sessions, readTokens, findToken: m.tokens.findToken, readRegistry: gatewayRegistry, audit, readOnly: () => config.readOnly, now, ...(random ? { random } : {}), readSessions: () => fleet.sandboxSessions(), readRun: (id) => fleet.runById(id) });
     const answerer = makeAnswererService({ paths: side.paths, env: side.env, fs, now });
+    // Issue #1317: what each project knows: `read` for a page, and the four acts of a person.
+    const knowledge = makeKnowledgeService({ paths: side.paths, env: side.env, fs, now });
     const pricing = pricingOf(m.pricing);
     // The page's snapshot passes through as it is: null (the page could not read it) is not read a second time, and a
     // caller with none (undefined) has the view read its own (issue #962). `within` is a page load's deadline (issue
@@ -1089,6 +1092,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         return { enabledHosts: Object.keys(read.config.hosts), sessions: shells?.sessions ?? [], partial: Boolean(shells?.unreachable || shells?.more || shells?.unreadable), unread: Boolean(shells?.unreachable), more: shells?.more ?? 0, unreadable: shells?.unreadable ?? 0 };
       },
       answerer,
+      knowledge,
       modelsView,
       // Issue #849: the grant alone, for the overview, fleet and host pages (`data.setupGranted`), without the provider and allowlist reads `setup` makes.
       setupGranted: () => setup?.granted?.() === true,
@@ -1309,6 +1313,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     zeroTouch,
     sandboxes,
     answerer,
+    knowledge,
     rm: m.readModel,
     plans: m.writePlans ?? null,
     paths: side.paths,

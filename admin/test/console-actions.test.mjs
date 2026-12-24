@@ -393,6 +393,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "cancel-active": "cancel-active",
     "run-enqueue": "run-enqueue",
     "standing-answer-add": "standing-answer-add", "answer-draft-drop": "answer-draft-drop",
+    // Issue #1317: what a person does with a project's knowledge.
+    "knowledge-adopt": "knowledge-adopt", "knowledge-dismiss": "knowledge-dismiss", "knowledge-reconfirm": "knowledge-reconfirm",
     "model-role-edit": "model-role-edit",
     "resident-add": "resident-add", "resident-edit": "resident-edit", "resident-delete": "resident-delete", "fleet-chat-declare": "fleet-chat-declare",
     "starter-apply": "starter-apply", "starter-undo": "starter-undo", "starter-upgrade": "starter-upgrade", "starter-rollback": "starter-rollback",
@@ -494,7 +496,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
 test("every action has frozen fields, a danger flag never beside paid, and its undo, inverse and confirm label", () => {
   const pause = ["scope", "from", "to", "tz", "days", "dateFrom", "dateTo"];
   const FIELDS = {
-    "run-enqueue": ["folder", "flow", "task"], "standing-answer-add": ["title", "text", "projects", "repo", "runId"], "answer-draft-drop": ["runId", "draftRunId", "digest"],
+    "run-enqueue": ["folder", "flow", "task"], "standing-answer-add": ["title", "text", "projects", "repo", "folder", "sources", "reviewAfterDays", "runId"], "knowledge-adopt": ["project", "id", "title", "text", "sources", "reviewAfterDays"], "knowledge-dismiss": ["project", "id"], "knowledge-reconfirm": ["id", "seen", "title", "text", "sources", "reviewAfterDays"], "answer-draft-drop": ["runId", "draftRunId", "digest"],
     "model-role-edit": [...MODEL_ROLE_EDIT_FIELDS],
     "resident-add": [...RESIDENT_ENTRY_FIELDS], "resident-edit": [...RESIDENT_ENTRY_FIELDS], "resident-delete": [...RESIDENT_ENTRY_FIELDS], "fleet-chat-declare": [...RESIDENT_ENTRY_FIELDS],
     "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS], "starter-upgrade": [...STARTER_UPGRADE_FIELDS], "starter-rollback": [...STARTER_ROLLBACK_FIELDS],
@@ -567,7 +569,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1264: a host's sign-in to an MCP server and its end.
   // Issue #1363: a project's goal, its name and date, a person's.
   // Issue #1316: a health target as a form, a person's.
-  assert.equal(ACTIONS.length, 196 + SETUP_ACTION_NAMES.length);
+  // Issue #1317: a note a run proposed adopted or dismissed, and an answer agreed to again.
+  assert.equal(ACTIONS.length, 199 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -727,6 +730,10 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["council-settings", { plan: { project: "api", before: null, after: COUNCIL_SAID, changes: [{ field: "mode" }], noStart: "No council starts yet" } }, twice("Turn api's council off again"), { action: "council-settings", body: { project: "api", mode: "off" } }, "Save the council", "api has a council"],
     ["run-enqueue", { reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Start run for up to $2.00", "Queued the local run"],
     ["standing-answer-add", {}, twice("Remove the standing answer by hand from triggers.json after reviewing any draft that cited it."), null, "Adopt standing answer", "Adopted the standing answer"],
+    ["knowledge-adopt", {}, twice("Remove the standing answer by hand from triggers.json after reviewing any draft that cited it."), null, "Adopt the note", "Adopted the note"],
+    ["knowledge-dismiss", {}, twice("Add the answer yourself; a later run may propose it again after 30 days."), null, "Dismiss the note", "Dismissed the note"],
+    ["knowledge-reconfirm", { plan: { title: "Agree to this answer again?" } }, twice("Change the answer again on this page."), null, "Agree again", "Agreed to the answer again"],
+    ["knowledge-reconfirm", { plan: { title: "Change this answer?" } }, twice("Change the answer again on this page."), null, "Change the answer", "Changed the answer"],
     ["answer-draft-drop", {}, twice("Write your own answer on the run page. Dropping a draft never changes the parked question."), null, "Drop draft", "Dropped the draft; the question still waits for you"],
     ["sandbox-prepare", { payload: { params: { host: "mini1" } } }, twice("The host sweeps the prepared clone when its retention window ends. No shell starts until you open it."), null, "Prepare sandbox", "Requested sandbox preparation on mini1"],
     // Issue #1293: a host's operations; a restart cannot be taken back, and doctor changes nothing to put back.
@@ -7416,13 +7423,19 @@ test("a run an agent starts by itself says so to its enqueue, and one a person c
 
 test("the local start and person-owned answer actions use the same HTTP ticket funnel", async () => {
   const { paths } = deployment();
-  let enqueues = 0, adopted = 0, dropped = 0;
+  let enqueues = 0, dropped = 0;
+  const known = [];
   const c = await start({ paths, a: {
     grantsEnv: { PI_DISPATCH_RUN_ROOTS: "/srv/repos", PI_DISPATCH_RUN_PER_HOUR: "3" },
     rm: { ...RM, checkDispatchRun: async () => ({}), enqueueDispatchRun: async () => { enqueues++; return { ok: true, jobId: "local-123" }; } },
     answerer: {
-      preview: async (name, params) => ({ plan: { target: params.runId ?? "standing", summary: [name === "standing-answer-add" ? "Adopt reviewed answer" : "Drop draft"], expect: { digest: "a".repeat(64) } } }),
-      apply: async name => { if (name === "standing-answer-add") adopted++; else dropped++; return { ok: true }; },
+      preview: async (name, params) => ({ plan: { target: params.runId ?? "standing", summary: ["Drop draft"], expect: { digest: "a".repeat(64) } } }),
+      apply: async () => { dropped++; return { ok: true }; },
+    },
+    // Issue #1317: the four acts of a person on what a project knows. Who acts is the session's own, never the body's.
+    knowledge: {
+      preview: async (name, params, { by }) => { known.push(["preview", name, by, Object.keys(params)]); return { plan: { target: "web", summary: ["Change what web knows"], beforeText: "a\n", afterText: "b\n", title: "Change", standingAnswers: [], note: { project: "web", id: "1" } } }; },
+      apply: async (name, entry) => { known.push(["apply", name, entry.payload.plan]); return { ok: true }; },
     },
   } });
   const agent = await c.cookieFor(AGENT_TOKEN);
@@ -7431,15 +7444,21 @@ test("the local start and person-owned answer actions use the same HTTP ticket f
   const queued = await c.confirm("run-enqueue", p.json().ticket, agent);
   assert.equal(queued.status, 200, queued.text); assert.equal(enqueues, 1);
   assert.deepEqual(queued.json().change.inverse, { action: "cancel-queued", body: { jobId: "local-123", queue: "pi-jobs" } });
-  for (const [name, body] of [["standing-answer-add", { title: "reviewed", text: ANSWER, projects: ["web"], repo: "github:acme/web" }], ["answer-draft-drop", { runId: "gh-source", draftRunId: "gh-draft", digest: "b".repeat(64) }]]) {
+  const viewer = await c.cookieFor(VIEW_TOKEN);
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  for (const [name, body] of [["standing-answer-add", { title: "reviewed", text: ANSWER, projects: ["web"], repo: "github:acme/web" }], ["knowledge-adopt", { project: "web", id: "1" }], ["knowledge-dismiss", { project: "web", id: "1" }], ["knowledge-reconfirm", { id: "a", seen: "b", title: "" }], ["answer-draft-drop", { runId: "gh-source", draftRunId: "gh-draft", digest: "b".repeat(64) }]]) {
     const preview = await c.act(name, body);
     assert.equal(preview.status, 200, preview.text);
     const sent = await c.confirm(name, preview.json().ticket);
     assert.equal(sent.status, 200, sent.text);
     assert.equal((await c.confirm(name, preview.json().ticket)).status, 409);
-    assert.equal((await c.act(name, body, agent)).status, 403);
+    for (const cookie of [agent, viewer]) assert.equal((await c.act(name, body, cookie)).status, 403, name);
+    if (name !== "answer-draft-drop") assert.equal((await c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, `${name}: nor a page a job wrote`);
   }
-  assert.deepEqual([adopted, dropped], [1, 1]);
+  assert.equal(dropped, 1);
+  const kept = { standingAnswers: [], note: { project: "web", id: "1" } };
+  const who = c.audit.rows.find((r) => r.kind === "knowledge-adopt").actor.name;
+  assert.deepEqual(known, ["standing-answer-add", "knowledge-adopt", "knowledge-dismiss", "knowledge-reconfirm"].flatMap((name, i) => [["preview", name, who, [["title", "text", "projects", "repo"], ["project", "id"], ["project", "id"], ["id", "seen", "title"]][i]], ["apply", name, kept]]), "each planned once, for the person signed in, and its ticket keeps the plan");
 });
 
 // Issue #1252: a role's model this host's ChatGPT sign-in does not offer is refused there; a candidate is passed over.

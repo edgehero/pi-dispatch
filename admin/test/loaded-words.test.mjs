@@ -227,7 +227,7 @@ test("a run stopped before ready never reads as everything, whatever brought it 
   const sessionAt = runner.indexOf('loaded.record("session", liveTools);');
   const readyAt = runner.indexOf('loaded.record("ready", liveTools);');
   const reasons = [...runner.slice(sessionAt, readyAt).matchAll(/configError\(\s*(?:`[^`]*`|"[^"]*"),\s*"([a-z-]+)",?\s*\)/g)].map((match) => match[1]);
-  assert.deepEqual([...new Set(reasons)].sort(), ["approval-shadowed", "await-input-shadowed", "mcp-shadowed", "model-roles-shadowed", "report-progress-shadowed"]);
+  assert.deepEqual([...new Set(reasons)].sort(), ["approval-shadowed", "await-input-shadowed", "mcp-shadowed", "model-roles-shadowed", "note-propose-shadowed", "report-progress-shadowed"]);
   for (const reason of reasons) {
     const record = await recordThroughPipeline({ stages: ["start", "loader", "session"], exit: { code: 2, reason, message: "another extension" } });
     assert.equal(record.loaded.at, "session", reason);
