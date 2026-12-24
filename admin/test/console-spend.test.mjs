@@ -14,7 +14,7 @@ import { SPEND_DRAW, drawSpend, spendFixture } from "./helpers/spend-goldens.mjs
 import { cardDocument, cardText } from "./helpers/card-structure.mjs";
 import { evidenceCells } from "../src/console/panels/spend-parts.mjs";
 import { metricsOf } from "../../worker/src/metrics.mjs";
-import { fleetBudget, fleetDelivered, fleetPayload, fleetRecords } from "./helpers/spend-fleet.mjs";
+import { fleetBudget, fleetDelivered, fleetPayload, fleetRecords, fleetSubscriptions } from "./helpers/spend-fleet.mjs";
 
 /** A panel's markup, and its words, out of a whole drawn page. */
 const markup = (page, id) => { const doc = cardDocument(page); assert.ok(doc.byId.get(id), id); return doc.within(doc.byId.get(id)); };
@@ -533,4 +533,15 @@ test("a project whose share is not known is not over it, and one over its share 
   assert.doesNotMatch(unknown, /projects? over its share|\bover\b(?! its share)/i);
   assert.match(unknown, /\$1\.00 of not known/);
   assert.match(await drawn(500_000), /1 project over its share/);
+});
+
+test("a plan's mark stands at the percent used from which new starts wait, which is what its reserve says", async () => {
+  // `quotaReserveBlock` holds a start from `reservePercent` used on, so a reserve of 70 is marked at 70, and 60 used is not at it.
+  const drawn = async (reservePercent, usedPercent) => {
+    const plans = fleetSubscriptions();
+    plans.connections = [{ ...plans.connections[0], reservePercent, quota: { ...plans.connections[0].quota, windows: [{ ...plans.connections[0].quota.windows[0], usedPercent }] } }];
+    const bar = /<svg class="pbar tone-([a-z]+)"[^]*?<\/svg>/.exec(markup(await drawSpend("insights", { plans }), "p-wsp-plans"));
+    return [bar[1], Number(/class="pbar__hold" x1="([\d.]+)%"/.exec(bar[0])?.[1] ?? NaN)];
+  };
+  assert.deepEqual([await drawn(70, 60), await drawn(70, 70), await drawn(null, 99)], [["ok", 70], ["attention", 70], ["ok", NaN]]);
 });
