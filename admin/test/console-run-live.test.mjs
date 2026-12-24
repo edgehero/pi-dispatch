@@ -225,7 +225,7 @@ test("the workspace speaks of steering only where a message can be sent, and say
   const line = await text(LIVE_WORLDS["recovery-queued"]());
   assert.match(line, /Opens when it ends\./);
   assert.doesNotMatch(line, /steer|running/i);
-  const purpose = { asks: "Look before you answer.", "asks-approval": "Look before you decide.", answered: "Look at what it left.", "being-answered": "Look at what it left.", "again-ended": "Look at what it left.", "queued-again": "Reproduce it." };
+  const purpose = { asks: "Look before you answer.", "asks-approval": "Look before you decide.", answered: "Look at what it left.", "being-answered": "Look at what it left.", "again-ended": "Look at what it left.", "queued-again": "Reproduce it.", "waits-machine": "Reproduce it." };
   for (const [id, title] of Object.entries(purpose)) assert.ok((await text(LIVE_WORLDS[id]())).includes(title), `${id}: ${await text(LIVE_WORLDS[id]())}`);
   const over = (record, data = {}) => runWorkspaceState({ role: "operator", now: NOW, query: { id: LIVE_ID }, data: { run: { record }, chat: { jobState: "completed", mode: "fork" }, ...data } }).title;
   assert.equal(over(stopped()), "Try it before you merge.");
@@ -237,7 +237,7 @@ test("the workspace speaks of steering only where a message can be sent, and say
 test("a run in line again links no fork: its form is not on that page", async () => {
   const points = { ok: true, entries: [{ id: "1a2b3c4d", positions: ["at"], type: "message", role: "user" }] };
   const drawn = async (id) => { const { query, data } = await liveData(LIVE_WORLDS[id]()); return String(runWorkspace({ role: "operator", now: data.now, env: {}, query, data: { ...data, forkPoints: points, rerunCheck: { ok: true } } })); };
-  assert.doesNotMatch(await drawn("queued-again"), /#run-fork|Fork unavailable/);
+  for (const id of ["queued-again", "waits-machine"]) assert.doesNotMatch(await drawn(id), /#run-fork|Fork unavailable/, id);
   assert.match(await drawn("asks"), /href="#run-fork"/, "the control");
 });
 
@@ -251,7 +251,7 @@ test("Recovery says that none was needed only of a run that completed on its fir
     assert.match(text, /No recovery is on record\./, JSON.stringify(over));
     assert.ok(!text.includes(none), JSON.stringify(over));
   }
-  for (const id of ["asks", "asks-approval", "answered", "queue-unread", "queued-again", "working-again", "again-ended"]) {
+  for (const id of ["asks", "asks-approval", "answered", "queue-unread", "queued-again", "waits-machine", "working-again", "again-ended"]) {
     const text = await said(LIVE_WORLDS[id]());
     assert.match(text, /No recovery is on record\./, id);
     assert.ok(!text.includes(none), id);

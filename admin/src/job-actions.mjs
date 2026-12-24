@@ -1993,11 +1993,29 @@ export function goesOnRefusal(record, live) {
   if (live?.later === true) return `a later try of ${id} began and has not said that it ended, ${rest}`;
   if (live?.own === "active") return `${id} is at work again, ${rest}`;
   if (QUEUED_STATES.includes(live?.own)) return `${id} is in line again, ${rest}`;
+  if (live?.own === WAITS_FOR_MACHINE) return `${id} waits for its machine and runs once more by itself, ${rest}, or once you cancel it`;
   if (record?.reason !== "recovery-enqueued") return null;
   const other = (job) => typeof job === "string" && job !== id;
   if (other(live?.active)) return `${id} goes on as ${live.active}, which is at work, ${rest}`;
   if (other(live?.queued)) return `${id} goes on as ${live.queued}, which is in line, ${rest}`;
   return null;
+}
+
+/**
+ * Issue #1422: what `goesOnRefusal` takes for the state of a job that failed because its machine lost it, and that runs once more by
+ * itself. BullMQ calls it failed, as it does one that has ended.
+ */
+export const WAITS_FOR_MACHINE = "waits-for-machine";
+/**
+ * `{ machineWait: "waits" | "cancelled" }` of a failed job that has such a row, by the row itself, else `{}`: also where that could not
+ * be read, since the run's record says it too. `found` is `{ job, queue }`, the queue's name.
+ */
+export async function machineWaitOf(found, state) {
+  if (state !== "failed" || !found?.job) return {};
+  const redis = await Promise.resolve(found.redis ?? found.job.queue?.client).catch(() => null);
+  if (typeof redis?.get !== "function" || typeof redis.hget !== "function") return {};
+  const wait = await lostWaitOf({ redis, queue: found.queue, job: found.job }).catch(() => null);
+  return wait === null ? {} : { machineWait: wait.row.cancelled ? "cancelled" : "waits" };
 }
 
 /** What a run's progress key says where the queue could not be read: a later try of it began and has not ended. */
@@ -2007,16 +2025,18 @@ export const LATER_TRY = Object.freeze({ own: null, active: null, queued: null, 
 export const goesOnUnreadLine = (jobId) => `Whether ${jobId} is at work or in line again could not be read. If it is, this starts a second run beside it.`;
 
 /**
- * `goesOnRefusal`'s facts: `job` the run's own BullMQ job or null, `getJob` any other's by its id (`{ job }` or null). Where a read of
+ * `goesOnRefusal`'s facts: `found` the run's own BullMQ job, its queue and a client, or null, `getJob` any other's by its id (`{ job }` or null). Where a read of
  * the queue failed, the run's progress key alone may still say that a later try is at work (`laterTryWorks`, the run page's own
  * rule); null where that says nothing either. A queue that answered is not overruled by the key: a worker that died leaves one that
  * never says it ended, for days.
  */
-async function goesOnFacts({ record, jobId, job, getJob, progressOf }) {
+async function goesOnFacts({ record, jobId, found, getJob, progressOf }) {
+  const job = found?.job ?? null;
   const base = typeof record?.recoveryOf === "string" && JOB_ID_RE.test(record.recoveryOf) ? record.recoveryOf : jobId;
   const byQueue = async () => {
     const own = job ? await job.getState() : null;
     if (own === "unknown") return null;
+    if ((await machineWaitOf(found, own)).machineWait === "waits") return { own: WAITS_FOR_MACHINE, active: null, queued: null };
     if (record?.reason !== "recovery-enqueued" || own === "active" || QUEUED_STATES.includes(own)) return { own, active: null, queued: null };
     const got = await liveJobsOfRun(getJob, base, jobId);
     if (got.unread === true) return null;
@@ -2238,7 +2258,7 @@ export async function planRerun({
     // Issue #1360: everything a re-run is refused for is `judgeRerun`'s, which the run page asks too before it offers one.
     // The record under the id asked for, so each sentence names it as before.
     // Whether the run still goes on is asked of the queue at the preview and again at Confirm, which re-plans.
-    const live = await goesOnFacts({ record, jobId, job: found?.job ?? null, getJob: (id) => fleet.find(id), progressOf: (id) => readProgress(redis, id, { timeoutMs }) });
+    const live = await goesOnFacts({ record, jobId, found: found ? { ...found, redis } : null, getJob: (id) => fleet.find(id), progressOf: (id) => readProgress(redis, id, { timeoutMs }) });
     const judged = await judgeRerun({ record: { ...record, jobId }, data, live, triggersPath, env, dated, localRepoProblemFn, gitDirtyFn, loadSchedulesFn, random, fs, now });
     if (judged.refusal) return { refusal: judged.refusal };
     const { kind, job, match, ...rest } = judged;

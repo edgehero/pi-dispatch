@@ -1428,7 +1428,7 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
  * size alone and are re-exported here, so every caller still reaches the queue through this one funnel. And the
  * worker's reserve rule, for the reserve a paid action shows before confirm.
  */
-import { nextRunOf, answerFirstOf, ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, judgeRerun, RERUN_BAD_ID, within } from "./job-actions.mjs";
+import { nextRunOf, answerFirstOf, ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, judgeRerun, machineWaitOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
 import { forkFormOf, judgeFork } from "./run-fork.mjs";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 import { fileCaseOfError } from "./file-case.mjs";
@@ -12426,7 +12426,8 @@ export async function readRunProgress({ redis, queues, jobId, record = null, tim
  * every job, steer-armed or not, unlike `readJobInbox`. `{ invalid: true }` for an id outside the run-id charset and
  * `{ unreachable: true }` for a read that failed or ran out of time. Of the Job's `.data` it reads `recoveryOf` alone
  * (`runIdOf`). `whole` is whether `queues` are every queue the job could be in (issue #737): when they may not be, a
- * job none of them holds is `found: null`, not known to be absent. Never throws.
+ * job none of them holds is `found: null`, not known to be absent. A job that failed because its machine lost it, and has a row of its
+ * own to run once more (issue #1422), says so in `machineWait`: "waits", or "cancelled" once a person cancelled that. Never throws.
  */
 export async function readJobStatus({ queues, jobId, whole = true, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
   if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId)) return { invalid: true };
@@ -12439,7 +12440,7 @@ export async function readJobStatus({ queues, jobId, whole = true, timeoutMs = F
       }
       return null;
     };
-    const job = (await getJob(jobId))?.job ?? null;
+    const got = await getJob(jobId), job = got?.job ?? null;
     const raw = job ? await job.getState().catch(() => "unknown") : null;
     const state = raw === null ? null : typeof raw === "string" && BULL_STATE_RE.test(raw) ? raw : "unknown";
     // A job the queue no longer holds may still be a run's base whose recovery runs (`.r1` keeps the run id), so the
@@ -12447,7 +12448,7 @@ export async function readJobStatus({ queues, jobId, whole = true, timeoutMs = F
     const runId = job ? runIdOf(job) : jobId;
     const live = state === "active" ? { active: null, queued: null } : await liveJobsOfRun(getJob, typeof runId === "string" ? runId : jobId, jobId);
     const idOf = (found) => (typeof found?.job?.id === "string" && RUN_ID_RE.test(found.job.id) ? found.job.id : null);
-    return { found: job !== null ? true : whole === false ? null : false, state, continuesAs: idOf(live.active), queuedAs: idOf(live.queued) };
+    return { found: job !== null ? true : whole === false ? null : false, state, continuesAs: idOf(live.active), queuedAs: idOf(live.queued), ...(await machineWaitOf(got, state)) };
   })();
   try {
     return await withTimeout(read, timeoutMs, { unreachable: true });

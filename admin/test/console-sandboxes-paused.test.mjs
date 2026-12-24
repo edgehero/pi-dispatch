@@ -73,9 +73,17 @@ test("a wait of an earlier ask is not listed as this one's, nor one whose word r
   assert.equal((await one({ pause: { state: "closed", live: false, why: "time" } })).rows.length, 0);
   // The same of one no list of questions holds: its question was asked again since.
   const host = [hostRow("mini1", [{ id: "gh-wait1", p: "web", m: 1024, c: 100, at: NOW - HOUR, w: true }])];
-  const gone = async (generation) => page(waitingDeployment({ parked: [], hosts: host, questions: { ["1".repeat(64)]: { question: { id: "1".repeat(64), state: "answered", generation, kind: "github", target: "acme/web#501" } } } }));
+  const gone = async (generation, state = "answered") => page(waitingDeployment({ parked: [], hosts: host, questions: { ["1".repeat(64)]: { question: { id: "1".repeat(64), state, generation, kind: "github", target: "acme/web#501" } } } }));
   assert.equal((await gone(1)).rows.length, 1);
   assert.equal((await gone(2)).rows.length, 0);
+  // One a person withdrew has no answer to go on with: its sandbox closes, and there is nothing left to do about it.
+  for (const state of ["withdrawn", "closed", "expired", "superseded"]) {
+    const over = await gone(1, state);
+    assert.match(over.rows[0], /Closing Its question is closed/, state);
+    assert.doesNotMatch(over.rows[0], /Answered|goes on with/, state);
+    assert.deepEqual(actions(over.panel), [], state);
+  }
+  assert.match((await gone(1)).rows[0], /Answered/);
   // Whether it was answered is its question's to say: one that could not be read is not called answered.
   const unasked = await page(waitingDeployment({ parked: [], hosts: host, questions: { ["1".repeat(64)]: { unreachable: true } } }));
   assert.match(unasked.rows[0], /its task is not known Paused pi keeps its place/);

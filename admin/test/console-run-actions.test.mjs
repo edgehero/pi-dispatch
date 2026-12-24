@@ -7,7 +7,7 @@ import { dataUnread, noNextRun } from "../src/console/panels/common.mjs";
 import { reserveText } from "../src/console/reserve-words.mjs";
 import { FORK_NOT_SAVED, FORK_WHY, MESSAGE_WHY, forkOffer, runActionsPanel, runChat, runInbox, runQuestion } from "../src/console/panels/run-actions.mjs";
 import { goesOnRefusal, steerNotTaken } from "../src/job-actions.mjs";
-import { LIVE_WORLDS, livePanels, liveProgress } from "./helpers/run-live-goldens.mjs";
+import { LIVE_WORLDS, liveData, livePanels, liveProgress } from "./helpers/run-live-goldens.mjs";
 
 // Issue #1360, the WorkRunActions card: what its panels draw of each answer their planners give. That the page and the planners
 // agree over real state is console-run-actions.integration.test.mjs's; here each answer is put in by hand, every one of them.
@@ -126,11 +126,30 @@ test("a run that still goes on, or is a council, offers neither, and one sentenc
   // Its recovery ended, or nobody knows of one: it can go again. A read that failed refuses nothing.
   for (const chat of [{ jobState: "failed" }, { jobState: "failed", activeJobId: goesOn.jobId }, { unreachable: true }, { jobState: "unknown" }]) assert.equal(noNextRun(view({ run: { record: goesOn }, chat }).data), null, JSON.stringify(chat));
   assert.equal(goesOnRefusal(RECORD, null), null);
-  for (const [id, words] of [["working-again", "is at work again"], ["queued-again", "is in line again"]]) {
+  for (const [id, words] of [["working-again", "is at work again"], ["queued-again", "is in line again"], ["waits-machine", "waits for its machine and runs once more by itself"]]) {
     const panels = await livePanels(LIVE_WORLDS[id](), "operator");
     assert.ok(panels["p-actions"].includes(words), id);
     assert.doesNotMatch(Object.values(panels).join(""), /data-action="(?:rerun|run-fork)"/, id);
   }
+});
+
+test("a run that waits for its machine offers its Cancel to an operator alone, and once a person cancelled it is over and can go again (#1422)", async () => {
+  const world = (chat) => ({ ...LIVE_WORLDS["waits-machine"](), state: { found: true, state: "failed", ...chat } });
+  const all = async (w, role, more) => Object.values(await livePanels(w, role, more)).join("");
+  // Its record says it as well, where the queue's own row could not be read.
+  for (const chat of [{ machineWait: "waits" }, {}]) {
+    const page = await livePanels(world(chat), "operator");
+    assert.match(page["p-wr-acts"], /data-action="cancel-queued"/, JSON.stringify(chat));
+    assert.ok(page["p-wrl-state"].includes("Waits for its machine") && page["p-wr-outcome"] === "", JSON.stringify(chat));
+  }
+  assert.doesNotMatch(await all(world({ machineWait: "waits" }), "viewer"), /data-action/);
+  assert.doesNotMatch(await all(world({ machineWait: "waits" }), "operator", { readOnly: true }), /data-action/);
+  // Its machine may be away for days, and writes the end only once it is back: the run is over by the person's own word.
+  const over = await livePanels(world({ machineWait: "cancelled" }), "operator");
+  assert.ok(over["p-wr-outcome"] !== "" && !Object.values(over).join("").includes("Waits for its machine"));
+  assert.doesNotMatch(Object.values(over).join(""), /data-action="cancel-queued"/);
+  const { data } = await liveData(world({ machineWait: "cancelled" }), "operator");
+  assert.equal(noNextRun(data), null);
 });
 
 test("a later try that works is a run that goes on also where the queue could not be read, and a run that waits for a person has not ended", () => {

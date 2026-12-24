@@ -317,6 +317,7 @@ def runlive_page():
         state_tile(None, "Being answered", "An answer was sent, and waits in line for a slot.", ""),
         state_tile(None, "Answered", "It goes on as gh-2f6b.", btn("Open gh-2f6b", "", "")),
         state_tile(None, "Recovering", "Its host was lost. It goes on from checkpoint 3 as recovery 1 of 2.", btn("Open the recovery", "", "")),
+        state_tile("fix", "Waits for its machine", "Its machine stopped answering while it ran, so this try did not fail by itself. The same run goes once more, by itself, when that machine is well again. Cancel stops that.", btn("Open mini1", "", "fleet")),
         state_tile(None, "The queue could not be read", "Whether it still runs is not known. The page tries again by itself.", ""),
         state_tile(None, "No reason was kept", "It failed, and its record holds no reason. The page says so.", btn("Open System", "", "fleet")),
         state_tile(None, "A paused run", "Its line leads, as below: how long pi keeps its place, and what holds it up. The request stands under it.", ""),
@@ -329,6 +330,7 @@ def runlive_page():
         wait("Gave its turn", "parked", "pi keeps its place for 23h 34m", "Another job has its turn, so that one goes first. pi wakes when it is its turn again.", both),
         wait("Holds a lock", "refused", "pi keeps its place for 12 minutes", "It holds staging-stack, and 2 jobs wait for it. After 15 minutes the sandbox closes and the lock is free. Your answer then starts a new run.", free),
         wait("Asleep", "idle", "pi keeps its place for 19h", "Another job needed the memory, so the sandbox sleeps on disk. pi wakes with the same files and conversation.", both),
+        wait("Closing", "idle", "Its question is closed", "Nobody answers it any more, so its sandbox closes in a moment."),
         wait("Answered", "idle", "pi goes on with your answer", "The answer was sent, and its worker has not taken it yet. pi wakes when it does."),
         wait("Working", "running", "pi goes on with your answer", "main got 3 commits while it waited. pi reads those first.")]) + "</ul>" +
         '<p class="wf-sys__l">Cancel ends this run and closes its sandbox. The question stays open, and an answer then starts a new run.</p>')

@@ -7,6 +7,7 @@
  * is read first, its question's row beside it, and then the open questions no row names. THE WORKER'S WORD DECIDES: a wait is listed
  * where `questionPause` says it lives, of the question's own generation. WHAT WAS NOT READ IS SAID, and so is what a bound left out.
  */
+import { askEnded } from "./pause-part.mjs";
 import { recoveredFrom } from "./panels/run-parts.mjs";
 
 /** How many waits a page of many asks the store for (issue #1567): the rest read as a run that ended, which is what most are. */
@@ -44,7 +45,7 @@ export async function readPausedSandboxes(fleet, ask) {
     if (p === undefined && typeof pause.id === "string") asked = (await ask(() => fleet.question(pause.id), null))?.question ?? null;
     if (Number.isSafeInteger(asked?.generation) && asked.generation !== pause.generation) return null;
     const own = jobOf(p?.jobId ?? job.id, pause.host);
-    return { row: { jobId: p?.jobId ?? job.id, kind: p?.kind ?? asked?.kind ?? null, target: p?.target ?? asked?.target ?? null, project: p?.project ?? job?.p ?? own?.p ?? null, host: pause.host ?? at?.host ?? null, pause: { ...pause, id: pause.id ?? p?.question.id }, several: (p?.request?.questions ?? 0) > 1, answered: p === undefined ? asked !== null && asked.state !== "open" : typeof p.answering === "string", memory: memoryOf(pause, own) } };
+    return { row: { jobId: p?.jobId ?? job.id, kind: p?.kind ?? asked?.kind ?? null, target: p?.target ?? asked?.target ?? null, project: p?.project ?? job?.p ?? own?.p ?? null, host: pause.host ?? at?.host ?? null, pause: { ...pause, id: pause.id ?? p?.question.id }, several: (p?.request?.questions ?? 0) > 1, answered: p === undefined ? asked !== null && asked.state !== "open" && !askEnded(asked.state) : typeof p.answering === "string", ended: askEnded(asked?.state), memory: memoryOf(pause, own) } };
   }));
   const rows = got.flatMap((g) => (g?.row ? [g.row] : [])).sort((a, b) => (a.pause.until ?? Infinity) - (b.pause.until ?? Infinity) || (a.jobId < b.jobId ? -1 : 1));
   return {

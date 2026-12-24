@@ -19,7 +19,8 @@ import { classifiedRows, refusedBeforeSpend } from "../../costs.mjs";
 import { beatAgeOf } from "../../doctor-view.mjs";
 import { fmtCost, usd2 } from "../../panel.mjs";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
-import { goesOnRefusal, LATER_TRY, rerunRefusalOf } from "../../job-actions.mjs";
+import { HOST_FAULT_CAUSES } from "@edgehero/pi-dispatch/host-lost";
+import { goesOnRefusal, LATER_TRY, rerunRefusalOf, WAITS_FOR_MACHINE } from "../../job-actions.mjs";
 import { resolveWorkerCount, forgeLinkOf, laterTryWorks, progressStaleFor } from "../../read-model.mjs";
 import { parseRunFilter } from "../../run-filter.mjs";
 import { outcomeNote } from "../../loaded-words.mjs";
@@ -965,11 +966,24 @@ export function dataUnread(data, page = data?.page, role = null) {
 }
 
 /**
+ * Issue #1422: whether the run of this page failed because its machine lost it and runs once more by itself. Its record says so
+ * (`hostWait`) until its machine's worker takes it up or ends it; the queue's own row says it too, and alone says that a person has
+ * cancelled that since, which a machine that is still away has not written down.
+ */
+export function waitsForMachine(data) {
+  const r = data?.run?.record, chat = data?.chat ?? null, job = chat?.jobState ?? null;
+  if (r === null || typeof r !== "object" || r === undefined || r.outcome !== "failed") return false;
+  if (job === "active" || QUEUED_STATES.includes(job) || chat?.machineWait === "cancelled") return false;
+  return chat?.machineWait === "waits" || HOST_FAULT_CAUSES.includes(r.hostWait);
+}
+
+/**
  * What the page's reads say of its run, as `goesOnRefusal` takes it: its own read of the queue (`chatFactsOf`) or, where that failed, a
  * progress key that says a later try is at work, as the planners judge it; null where neither says.
  */
 function liveOfRun(data) {
   const chat = data?.chat ?? null;
+  if (waitsForMachine(data)) return { own: WAITS_FOR_MACHINE, active: null, queued: null };
   if (chat !== null && typeof chat === "object" && chat.unreachable !== true && chat.jobState !== "unknown") return { own: chat.jobState ?? null, active: chat.activeJobId ?? null, queued: chat.queuedJobId ?? null };
   return laterTryWorks(data) ? LATER_TRY : null;
 }
@@ -1481,6 +1495,7 @@ function capMicrosOf(record) {
  */
 export const BEAT_FRESH_MS = MIN;
 
+export const NO_MACHINE_STARTS = "No machine starts a new job: their disks are nearly full";
 /** Whether every machine of a registry read whole holds its new jobs for its own disk (issue #1422): nothing is paused, and nothing starts. */
 export const everyHostHolds = (s) => s?.queue?.fleetDegraded ? false : Array.isArray(s?.hostBudgets) && s.hostBudgets.length > 0 && s.hostBudgets.every((h) => Boolean(h?.consumerHealth?.hold));
 

@@ -2365,6 +2365,8 @@ const DRAW = {
   // Issue #1360, Scheduled next: everything paused with four scopes beside it, a schedule nobody ran; and nothing planned at all.
   "system-pauses-on.operator": async () => systemLive(overviewSnapshot({ pauseWindows: PAUSES_ON, schedulers: [{ key: "hourly-sync", name: "local", pattern: "0 * * * *", next: NOW - 39 * MIN, overdueMs: 39 * MIN }, ...overviewSnapshot().schedulers] })),
   "system-none-scheduled.viewer": async () => systemLive(overviewSnapshot({ ...CALM, waiting: waitingOf([]), schedulers: [], pauseWindows: { windows: [] } }), { session: VIEWER }),
+  // Issue #1422: every machine holds its new jobs for its own disk, so nothing is paused and nothing starts.
+  "system-disk-held.operator": async () => systemLive(overviewSnapshot({ ...CALM, hostBudgets: overviewSnapshot().hostBudgets.map((h) => ({ ...h, consumerHealth: { state: "held", rows: [], hold: { cause: "disk", text: "Docker's own disk has 3% free" } } })) })),
   "system-unread.operator": async () => systemLive(overviewSnapshot(SYSTEM_UNREAD)),
   "system-unread.viewer": async () => systemLive(overviewSnapshot(SYSTEM_UNREAD), { session: VIEWER }),
   "system-all-clear.operator": async () => systemLive(overviewSnapshot(CALM)),

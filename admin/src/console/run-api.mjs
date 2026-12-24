@@ -490,7 +490,7 @@ export async function chatFactsOf(fleet, id, record, { searchNewer = "always", n
   const { mode, says } = chatModeOf(facts);
   // `found` is the lookup's own: true, false (no queue holds the job, every queue asked), or null (none of the queues
   // read holds it, and they were not all of them), so a run-not-found answer is drawn from a whole lookup alone.
-  return { found: status.found === true ? true : status.found === false ? false : null, jobState, activeJobId, queuedJobId, newer, answeringJobId, state: runStateOf(facts), mode, says };
+  return { found: status.found === true ? true : status.found === false ? false : null, jobState, ...(["waits", "cancelled"].includes(status.machineWait) ? { machineWait: status.machineWait } : {}), activeJobId, queuedJobId, newer, answeringJobId, state: runStateOf(facts), mode, says };
 }
 
 /** Issue #917: `{ question }` for a record that names a question, read from the question store; `{}` for every other run. */

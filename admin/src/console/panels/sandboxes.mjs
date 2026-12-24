@@ -324,7 +324,7 @@ function pausedItem(v, r, held) {
   const what = task === null ? html`<a class="link code" href="${runHref(r.jobId)}">${r.jobId}</a>` : html`<a class="link" href="${task}">${shortRef(item)}</a>`;
   // The state's own line, as the task's page has it. That it holds something shared is a state of its own; another lock is said here.
   const lock = r.pause.lock !== null && typeof r.pause.lock === "object" && r.pause.state !== "lock" ? `, holds ${r.pause.lock.name}` : null;
-  const line = pauseLineHtml(r.pause, { id: r.pause.id, now: v.now, several: r.several, you: false, acts: acts(v), answered: r.answered, held, alone: true });
+  const line = pauseLineHtml(r.pause, { id: r.pause.id, now: v.now, several: r.several, you: false, acts: acts(v), answered: r.answered, ended: r.ended === true, held, alone: true });
   return html`<div><p class="wf-say"><b>${what}</b> ${r.host === null ? "its host is not known" : html`on ${r.host}`}, ${keepsText(r.memory)}${lock}${task === null ? ", its task is not known" : html`, attempt <a class="link code" href="${runHref(r.jobId)}">${r.jobId}</a>`}</p>${line}</div>`;
 }
 

@@ -3072,7 +3072,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   request is not to be had; offer no message, and Cancel with what it leaves; and never say that it works, is live or is silent, nor count
   the wait as work. A wait of an earlier ask, of another run or of a job that ended is not this run's. Whether it waits not read is said
   and marked, never taken for at work. A viewer reads the state and its time, and no word of the question and no button. A run that
-  ended asking says under its request why the sandbox closed, or why it never waited in one. Acceptance: `admin/test/console-run-states.test.mjs`,
+  ended asking says under its request why the sandbox closed, or why it never waited in one. A question closed with no answer is said to
+  be closed, never answered. **A run that waits for its machine (AMENDED 2026-12-24, `REQ-HOST-FAULT-RUNS-AGAIN-ONCE`)** has not ended: the page
+  says so with what stopped it, offers its Cancel and neither Run again nor Fork, until it ran again, a person cancelled it or it gave up. What a
+  run asked of its host (`needs`), and which label the host that refused it did not hold, stand with its facts. Acceptance: `admin/test/console-run-states.test.mjs`,
   `console-run-paused.test.mjs` (each of those, by the page's own load),
   `console-run-live.test.mjs`, `console-run-ended.test.mjs` (the swap from every live state, for both roles),
   `console-pill.test.mjs`, `console-absent.test.mjs`, `console-addresses.test.mjs`, the goldens `run-live*` and the WorkRunLive card's ledger.
@@ -7003,7 +7006,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     planners ask too. `rerunRefusalOf` alone still judges where that check could not be read. A run that ended before its
     container started shall be refused a fork, `fork-never-started`. A RUN THAT STILL GOES ON shall be refused both, by the planners
     (`goesOnRefusal`), at the preview and again at Confirm, and the page draws that sentence in place of both forms: its job at
-    work or in line again under its own id, or its recovery (`recovery-enqueued`) at work or in line; a council by its own
+    work or in line again under its own id, one that waits for its machine and runs once more by itself (AMENDED 2026-12-24, until a person
+    cancelled that), or its recovery (`recovery-enqueued`) at work or in line; a council by its own
     sentence. Where the queue could not be read, a later try its progress key shows (`laterTryWorks`) counts as at work; where
     that says nothing either, nothing is refused and the page and the preview say that it could not be read. AN ANSWER shall be
     planned again at its Confirm: a question withdrawn, answered, replaced or asked again since the preview is refused in the
@@ -16744,3 +16748,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1360, what a person can do to a run, after its review) | **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: a managed fork's window key is a digest of what it asks for, so the same fork twice is one job. **`REQ-MANAGED-RUN-FORK` AMENDED** with it. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, its #1360 paragraph: a run that still goes on is refused by the planners and not only left out by the page, an answer is planned again at its Confirm, and two Confirms add one job. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, its bullet on what a person can do to a run: Reserves in the preview's words, and a run that waits for a person has not ended. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (the first answer counts, as before), `CONST-BUDGET-BEFORE-TOKENS` (the page's figure is `estimateReserve`'s, no second budget check). |
 | 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on and Sandboxes: a run whose sandbox waits says so and takes its answer, and `/runs/sandboxes` has a sixth panel with every such sandbox. **`REQ-QUESTION-PAUSE` UNCHANGED**, checked: the worker's record, its two actions and their previews are as they were, and a page only reads them. |
 | 2026-12-24 (#1361, after a review of the engines together) | **`REQ-MACHINE-LABELS` AMENDED**: of the machines that can run a job, the one that keeps the sign-in to an MCP server it names has it. **UNCHANGED, checked**: `REQ-HOST-FAULT-RUNS-AGAIN-ONCE`, which now also holds for a job that changes its queue. |
+| 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on: a run that waits for its machine is a state of its own with its Cancel, a run's page says what it needs of its host, and System says which machine starts no new job for its disk. A question closed with no answer is not called answered. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, one line: Run again and Fork are refused for a run that waits for its machine. |

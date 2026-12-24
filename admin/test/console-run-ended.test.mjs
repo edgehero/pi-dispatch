@@ -132,7 +132,7 @@ const panelsOf = (text) => text.split("\n\n").filter((e) => /^event: panel$/m.te
 const ID = "gh-4c2e";
 /** The states whose own id ends, each with the panel it leads with and those an earlier try's record fills already; a recovery's page ends as the lost attempt it is. */
 const ENDS = Object.freeze({
-  working: { lead: "p-wrl-progress" }, quiet: { lead: "p-wrl-state" }, queued: { lead: "p-wrl-state" }, "queued-again": { lead: "p-wrl-state", tried: true }, "working-again": { lead: "p-wrl-state", tried: true },
+  working: { lead: "p-wrl-progress" }, quiet: { lead: "p-wrl-state" }, queued: { lead: "p-wrl-state" }, "queued-again": { lead: "p-wrl-state", tried: true }, "waits-machine": { lead: "p-wrl-state", tried: true }, "working-again": { lead: "p-wrl-state", tried: true },
   unread: { lead: "p-wrl-state" }, unnamed: { lead: "p-wrl-state" }, "ended-unread": { lead: "p-wrl-state" }, "again-ended": { lead: "p-wrl-state", tried: true }, recovering: { lead: "p-wrl-state", tried: true, lost: true },
 });
 

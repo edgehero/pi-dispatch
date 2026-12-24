@@ -83,7 +83,7 @@ export function runInbox(view) {
   // forms stay, since the planner sends through the active job, and the panel names that job with a link.
   const next = continuesAs(box);
   const why = messageNotTaken(view);
-  const status = why === null ? null : why === "paused" ? MESSAGE_WHY.paused[1] : why === "unread" ? "Whether the run takes messages could not be read." : why === "not-open" ? INBOX_NOT_OPEN : why === "full" ? `It takes no more messages: ${STEER_FULL_TEXT}.` : `The job is ${cell(box.state)}, not running, so it takes no message; its inbox is kept for an hour after its run.`;
+  const status = why === null ? null : why === "paused" || why === "waking" ? MESSAGE_WHY[why][1] : why === "unread" ? "Whether the run takes messages could not be read." : why === "not-open" ? INBOX_NOT_OPEN : why === "full" ? `It takes no more messages: ${STEER_FULL_TEXT}.` : `The job is ${cell(box.state)}, not running, so it takes no message; its inbox is kept for an hour after its run.`;
   const act = canAct(view) && typeof jobId === "string" && RUN_ID_RE.test(jobId);
   const withdraw = (e) => (act && steerWithdrawable(e.state) && typeof e.id === "string" && MESSAGE_ID_RE.test(e.id) ? ui.actForm({ action: "steer-withdraw", hidden: [["jobId", jobId], ["id", e.id]], label: "Withdraw", kind: ["sm", "ghost"] }) : null);
   const entries = Array.isArray(box.entries) ? box.entries : null;
@@ -115,7 +115,8 @@ const meterRow = (label, small, value, max, shown, cap) => html`<div class="mete
  */
 export function messageNotTaken(view) {
   const box = view.data?.inbox ?? null;
-  if (runPauseOf(view.data) !== null) return "paused";
+  const waits = runPauseOf(view.data);
+  if (waits !== null) return waits.pause.state === "waking" ? "waking" : "paused";
   if (box === null || typeof box !== "object" || box.unreachable || box.invalid) return "unread";
   if (box.found !== true) return "not-running";
   return steerNotTaken({ state: box.state ?? (view.data?.chat?.mode === "live" ? "active" : null), continues: continuesAs(box) !== null, armed: box.steer, open: box.open }) ?? (steerInboxFull(box.entries) ? "full" : null);
@@ -391,6 +392,7 @@ export const MESSAGE_WHY = Object.freeze({
   "not-open": Object.freeze(["It takes no message now", "It has not started its loop yet, it has finished, or its venue cannot deliver one."]),
   // Issue #1567: nothing in a paused container runs, so a message would lie there until the question is answered.
   paused: Object.freeze(["It takes no message now", "Its sandbox waits, and nothing in it reads a message. The answer to its question wakes it."]),
+  waking: Object.freeze(["It takes no message now", "pi just took the answer. It takes messages again once it is back at work."]),
   full: Object.freeze(["Its inbox is full", `It takes no more messages: ${STEER_FULL_TEXT}.`]),
 });
 export const READ_ONLY = Object.freeze(["Read-only", "This console is read-only, so it sends nothing."]);

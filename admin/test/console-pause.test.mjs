@@ -142,6 +142,7 @@ test("no agent reads where a sandbox waits, a console that cannot say it draws t
     else assert.equal(data.questionPauses, undefined);
   }
   assert.equal(agentReadProjection({ questionPauses: { byQuestion: { [PAUSE_Q]: paused() }, byRun: {} } }).questionPauses, undefined);
+  assert.equal(agentReadProjection({ pausedSandboxes: { rows: [{ jobId: "gh-wait1" }], silent: [] } }).pausedSandboxes, undefined, "nor the list of them (issue #1360)");
   assert.equal((await taskData(item, { parked: [row], fleet: (s) => taskFleet(s) })).data.questionPauses, undefined);
 });
 

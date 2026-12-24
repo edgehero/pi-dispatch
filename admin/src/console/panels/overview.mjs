@@ -47,7 +47,6 @@ import { partsHtml as waitPartsHtml, waitContextOf, waitNeedsPerson, waitWhy } f
  * refusals) are Needs you's foot line, linking the runs; the fleet's paused state, the workers, each queue's counts, the
  * windows and "no worker online" are the System page's (`system.mjs`); the active jobs' table with its progress is Fleet's.
  */
-import { consumerHealthText } from "@edgehero/pi-dispatch/consumer-health";
 import { DEFER_PROJECT_RE, DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { HOST_SKEW_CLAIM_MS } from "@edgehero/pi-dispatch/host-registry";
 import { FIRST_RUN_COMMANDS, FIRST_RUN_STATES, doctorHostsOf, doctorProblems, firstRunCommandHint, firstRunState, stepSentenceText } from "../../doctor-view.mjs";

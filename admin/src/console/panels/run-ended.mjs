@@ -42,7 +42,7 @@ import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RUN_ID_RE, ageText, bannerCut, canAct, cell, clockHtml, count, capMicrosOf, costText, exactTimeHtml, msOf, outcomeText, plural, runCost, runLink, table, targetLink, timeHtml, usdText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { rerunRefusal } from "./run-actions.mjs";
-import { COUNCIL_VOTES, SANDBOX_KEPT_TEXT, TRANSCRIPT_UNREAD_TEXT, command, councilHrefOf, councilLink, letGoOnBy, facts, fixActions, hiddenRecord, kindLabel, nestedText, phaseBody, possibleCalls, queuedChildrenHtml, reasonHtml, recordOf, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, titled, withRun, workPull } from "./run-parts.mjs";
+import { COUNCIL_VOTES, SANDBOX_KEPT_TEXT, TRANSCRIPT_UNREAD_TEXT, command, councilHrefOf, councilLink, letGoOnBy, facts, fixActions, neededText, hiddenRecord, kindLabel, nestedText, phaseBody, possibleCalls, queuedChildrenHtml, reasonHtml, recordOf, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, titled, withRun, workPull } from "./run-parts.mjs";
 
 /**
  * What the run page draws of a run's record once the run has ended (issue #1360, the WorkRun card), split out of `run.mjs`:
@@ -1163,7 +1163,7 @@ export function runEndedProps(view) {
   const lineage = lineagePairs(r, view);
   const relatedSub = goesOn(r, view) ? "it goes on as another run" : !operator ? null : kids > 0 ? plural(kids, "child run") : view.data?.childrenIncomplete ? "child runs not known" : r.parentJobId ? "it has a parent" : r.parentJobId === undefined ? "its parent is not recorded" : "no parent, no child found";
   const hood = foldHtml("Under the hood", html`${props([
-    ["Machine", cell(r.host)], [VENUE_LABEL, cell(r.backend)], [kindLabel(r.kind), cell(r.kind)], ["Flow", cell(r.flow)], ["Outcome", outcomeText(r)], ["Reason", recordReason(r)], ["Exit code", cell(r.exitCode)],
+    ["Machine", cell(r.host)], ["Its host needs", neededText(r)], [VENUE_LABEL, cell(r.backend)], [kindLabel(r.kind), cell(r.kind)], ["Flow", cell(r.flow)], ["Outcome", outcomeText(r)], ["Reason", recordReason(r)], ["Exit code", cell(r.exitCode)],
     ["Model roles", roleChoiceText(r)], ["Agent refusals", modelRolesTelemetryOf(r.modelRoles)?.refusals.length || null], ["Model choice", modelChoiceSentence(r)],
     ["Provider failure", providerFailureSentence(r.providerFailure)], ["Provider reset", providerFailureOf(r.providerFailure)?.resetAt !== undefined ? exactTimeHtml(r.providerFailure.resetAt) : null],
     ...(operator ? saidAs(sessionPairs(r), { ...(r.session ? {} : { Session: orNotRecorded(r.session, "it had none") }), ...(r.plan ? {} : { Plan: orNotRecorded(r.plan, "none") }) }) : []), ["Council", councilLink(r)], ["MCP", triggerServersRow(view, r)],

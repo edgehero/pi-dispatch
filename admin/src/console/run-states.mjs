@@ -28,6 +28,8 @@ export const LIFE_STATES = Object.freeze({
   quiet: state("No sign of life", null, "fleet"),
   queued: state("In line", "It has not started yet. Its transcript attaches here once it runs, and its record is written when it ends."),
   "queued-again": state("In line again", "An earlier try of this run ended, and the same run waits for its next one. What stands beside is that earlier try's."),
+  // Issue #1422. The sentence is by what stopped it, `run-live.mjs`'s.
+  "waits-machine": state("Waits for its machine", null, "host"),
   "working-again": state("Working again", "An earlier try of this run ended, and this is the one after it. What stands beside is that earlier try's."),
   "again-ended": state("Its last try ended", "An earlier try's record is here, and this last one's is not yet. What stands beside is that earlier try's."),
   recovering: state("Recovering", "An infrastructure fault ended this attempt. The same run goes on from its last checkpoint under another id.", "continues"),
@@ -52,11 +54,12 @@ export const LIFE_STATES = Object.freeze({
   "paused-lock": state("Holds a lock", null, "answer"),
   "paused-asleep": state("Asleep", null, "answer"),
   "paused-sent": state("Answered", null),
+  "paused-ending": state("Closing", null),
   waking: state("Working", null),
 });
 
 /** The state of a run whose sandbox waits, by how its wait stands (`pauseStandsAs`). */
-export const PAUSE_STATE_OF = Object.freeze({ paused: "paused", turn: "paused-turn", line: "paused-line", lock: "paused-lock", asleep: "paused-asleep", sent: "paused-sent", waking: "waking" });
+export const PAUSE_STATE_OF = Object.freeze({ paused: "paused", turn: "paused-turn", line: "paused-line", lock: "paused-lock", asleep: "paused-asleep", sent: "paused-sent", ending: "paused-ending", waking: "waking" });
 
 /** Which state each of the chat's refusals is drawn as: a new sentence there needs its state here. */
 export const CHAT_STATE_OF = Object.freeze({ queued: "queued", recoveryQueued: "recovery-queued", answered: "answered", answering: "being-answered", parkedUnknown: "asks-unknown", parkedTooMany: "asks-too-many", endedNoRecord: "ended-unread", unknown: "absent" });

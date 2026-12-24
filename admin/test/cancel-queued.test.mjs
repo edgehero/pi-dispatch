@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cancelHeldJob, cancelQueuedJob, cancelQueuedRefusal, createFleetReader, planCancelQueued } from "../src/read-model.mjs";
-import { heldClearedAnswer } from "../src/job-actions.mjs";
+import { cancelHeldJob, cancelQueuedJob, cancelQueuedRefusal, createFleetReader, planCancelQueued, readJobStatus } from "../src/read-model.mjs";
+import { heldClearedAnswer, planRerun } from "../src/job-actions.mjs";
 import { removeQueuedJob } from "@edgehero/pi-dispatch/cancel-state";
 import { hostRetryKey, lostClaimKey, lostField } from "@edgehero/pi-dispatch/host-lost";
 import { makeQueue } from "@edgehero/pi-dispatch/queue";
@@ -371,6 +371,13 @@ test("a failed job that waits for its machine is cancelled as a queued one is, a
     const row = JSON.stringify({ v: 1, host, queue: v.name, id: jobId, born: job.timestamp, attemptsMade: 1, at: Date.now(), began: 1, cause: "disk-full", container: "c", venue: "local" });
     await v.redis.set(lostClaimKey(job), row, "PX", 60_000);
     await v.redis.hset(hostRetryKey(host), lostField(v.name, job), row);
+    // Its page and Run again hear the same: it runs once more by itself, so a second run is not started beside it (issue #1360).
+    const status = () => readJobStatus({ queues: [v.queue], jobId });
+    const again = () => planRerun({ url: URL_, jobId, triggersPath: "/nowhere.json", logsDir, env: {} });
+    const logsDir = tempDir("cq-lost-");
+    writeFileSync(join(logsDir, `${jobId}.json`), JSON.stringify({ jobId, kind: "github", target: "acme/web#6", outcome: "failed", reason: "container-detached", hostWait: "disk-full", endedAt: new Date().toISOString() }));
+    assert.deepEqual([(await status()).state, (await status()).machineWait], ["failed", "waits"]);
+    assert.match((await again()).refusal ?? "", /waits for its machine and runs once more by itself/);
     const shown = await cancel.preview({ jobId, queue: v.name }, ctx);
     assert.match(shown.summary.join(), new RegExp(`waits for its machine ${host}`));
     assert.match(shown.summary.join(), /would run once more by itself\. It does not/);
@@ -380,6 +387,9 @@ test("a failed job that waits for its machine is cancelled as a queued one is, a
     assert.equal(done.ok, true, JSON.stringify(done));
     assert.equal(JSON.parse(await v.redis.hget(hostRetryKey(host), lostField(v.name, job))).cancelled, true);
     assert.match((await cancel.preview({ jobId, queue: v.name }, ctx)).refusal, /^the job is failed/);
+    // Its machine may be away for days: from here it is over, whatever its record still says.
+    assert.equal((await status()).machineWait, "cancelled");
+    assert.doesNotMatch((await again()).refusal ?? "", /waits for its machine/);
     await v.redis.del(hostRetryKey(host), lostClaimKey(job));
   } finally {
     await v.redis.del(hostRetryKey(host)).catch(() => {});

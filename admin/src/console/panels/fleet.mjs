@@ -28,7 +28,7 @@ import {
   RUN_ID_RE, retryAsideText,
   beatAgeOf,
   progressText,
-  workersOnline, everyHostHolds, plural,
+  workersOnline, everyHostHolds, NO_MACHINE_STARTS, plural,
   hostsUnread, HOSTS_UNREAD, HOSTS_UNREAD_TEXT, hostsAsLastRead, NEXT_REFRESH_TEXT, unreadText, HOSTS_AS_LAST_READ, NO_HOST_AS_LAST_READ,
   killSwitchUnreadForms, pausedStateUnknown,
   NO_BEAT_READ, registryPartText, registryReadInPart, rowLastSeen,
@@ -212,7 +212,7 @@ export const fleetBar = (v) => {
         : notRead !== ""
           ? `No queue that was read is paused: ${notRead}`
           : everyHostHolds(s)
-            ? "No machine starts a new job: their disks are nearly full"
+            ? NO_MACHINE_STARTS
             : "The fleet is running";
   const resume = () => act(v, "fleet-resume", "Resume the fleet", [], { small: false });
   const pause = () => act(v, "fleet-pause", "Pause the fleet", [], { small: false });

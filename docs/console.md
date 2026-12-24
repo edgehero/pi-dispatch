@@ -2984,12 +2984,16 @@ updates by itself.
   its task. The request stands under it and is answered here, and pi goes on in the same sandbox. Where the request could not be
   read, **Open its task** leads to it. Message pi is not offered, since nothing in the sandbox can read one. **Cancel** ends
   the run and closes the sandbox. The question stays open, and its answer then starts a new run. **Progress** and the
-  transcript stand as they were when it paused, and the time it waits is not counted as work.
+  transcript stand as they were when it paused, and the time it waits is not counted as work. Once the question is withdrawn, or
+  closed some other way, the card says so and the sandbox closes.
 - **No sign of life.** Its progress did not change for 3 minutes. That is what the card says, and not that it failed: Fleet
   shows whether its machine still beats.
 - **Working again, or in line again.** An earlier try of the same run ended and the worker tries once more. The new try's
   progress and transcript lead, and the card says that what stands beside is the earlier try's. Between the end of the
   last try and its record, the card says that the record is not here yet.
+- **Waits for its machine.** Its machine stopped answering, or its disk was full, while it ran. The same run goes
+  [once more](sizing.md#when-docker-stops-while-a-job-runs), by itself, when that machine is well again. **Cancel** in the head stops
+  that. Run again and Fork are not offered until it has ended or was cancelled, since each would start a second run beside it.
 - **Recovering.** An infrastructure fault ended the attempt, such as a lost machine, and the run goes on from its last checkpoint under another id
   ([durable runs](durable-runs.md)). The card leads to that run, and **Recovery**, an operator's, shows both attempts on one line with
   their checkpoints, each attempt with its own cost and never a sum. A recovery in line says how long it waits for its machine.

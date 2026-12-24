@@ -230,6 +230,16 @@ test("Machines: its count says what it counts", () => {
   assert.equal(head(snapshot({ hostBudgets: [], queue: { ...q, workers: "unknown" } })), "none registered");
 });
 
+test("a machine whose disk is too full says that it starts no new job, and the state's sentence does where every one does, never Running (#1422)", () => {
+  const hold = { state: "held", rows: [], hold: { cause: "disk", text: "Docker's own disk has 3% free" } };
+  const held = (n) => { const snap = snapshot(); snap.hostBudgets = snap.hostBudgets.map((h, i) => (i < n ? { ...h, consumerHealth: hold } : h)); return snap; };
+  const all = snapshot().hostBudgets.length, says = "No machine starts a new job: their disks are nearly full";
+  assert.equal(draw(systemMachines, held(1)).split("Starts no new job: ").length - 1, 1);
+  assert.ok(!said(systemState, held(all - 1)).includes(says), "one machine left takes jobs");
+  assert.ok(said(systemState, held(all)).includes(says));
+  assert.ok(!said(systemState, held(all)).includes("Running"));
+});
+
 test("Machines: a clock that is out and a row that never leaves are said on the row; the beat, doctor and queue are folded", () => {
   const snap = snapshot();
   snap.hostBudgets[0] = { ...snap.hostBudgets[0], staleMs: 2 * M, skewMs: 108_000, ttlAgeMs: 12_000 };

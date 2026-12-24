@@ -1,7 +1,8 @@
 import { refusedBeforeSpend } from "../../costs.mjs";
 import { QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { CHAIN_MAX_PER_JOB_DEFAULT } from "@edgehero/pi-dispatch/config";
-import { recordedProgress } from "@edgehero/pi-dispatch/run-history";
+import { lacksOfRecord, needsOfRecord, recordedProgress } from "@edgehero/pi-dispatch/run-history";
+import { needWords } from "../trigger-sandbox.mjs";
 import { forgeBaseLinkOf, forgeLinkOf, isProgressSnapshot, laterTryWorks } from "../../read-model.mjs";
 import { fromNewerRelease } from "../../newer-release.mjs";
 import { fixButton } from "./loaded-parts.mjs";
@@ -9,12 +10,12 @@ import { recordedSkillSteps } from "@edgehero/pi-dispatch/skill-steps";
 import { STEP_NOTES_TEXT, STEP_STATE_WORDS, stepLine, stepStates, stepsFileText, stepsUnreadableText, stepsWhyText } from "../../skill-steps-words.mjs";
 import { COUNCIL_ID_RE } from "../../council-view.mjs";
 import { choiceHtml, councilHref, saidNoText, sayNoText } from "../council-part.mjs";
-import { NO_EXPLANATION, recordReason } from "../../words.mjs";
+import { NO_EXPLANATION, listed, recordReason } from "../../words.mjs";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { plural, SEC, MIN, RUN_ID_RE, ageText, bannerCut, canAct, count, hostOperation, msOf, runLink, table } from "./common.mjs";
+import { plural, SEC, MIN, RUN_ID_RE, ageText, bannerCut, canAct, count, hostOperation, msOf, runLink, table, waitsForMachine } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 
 /**
@@ -276,12 +277,21 @@ export const councilLink = (r) => (councilHrefOf(r) === null ? null : html`<a cl
 export const ASKING = Object.freeze(["awaiting-input", "awaiting-approval"]);
 
 /**
+ * Issue #1321: what its job asked of a host, as its record keeps it, and which label the host that refused it did not hold; or null
+ * (no row) for a run that asked nothing or an older record.
+ */
+export const neededText = (r) => {
+  const [needs, lacks] = [needsOfRecord(r), lacksOfRecord(r)];
+  return needs.length === 0 ? null : `${listed(needs.map(needWords))}${lacks.length === 0 ? "" : `; its host did not hold ${listed(lacks.map(needWords))}`}`;
+};
+
+/**
  * Whether the page is an ENDED run's (issue #1360, the WorkRun card): its record is there and nothing of its job goes on. One
  * rule for the whole page: the panels a run draws, its head and its transcript's fold each ask it, so no two of them can
  * disagree, and a live update that brings the record swaps them all.
  *
  * Not ended, and so the page a live run has: no record; a run refused before it started (it has nothing an attempt leaves);
- * one that stopped to ask a person; one whose job is running or in line again under the same id, by the queue's word or by a
+ * one that waits for its machine (issue #1422, `waitsForMachine`); one that stopped to ask a person; one whose job is running or in line again under the same id, by the queue's word or by a
  * progress key that began after the record ended (an infra retry keeps the id), also where that later try ended and its own record
  * is not here yet: the record here is not the run's end; one a recovery goes on from right now, by either. A
  * queue that could not be read says nothing either way, and the record then decides: it is only written at an end.
@@ -292,6 +302,7 @@ export function runEnded(view) {
   if (fromNewerRelease(r)) return true;
   if (refusedBeforeStart(r) || ASKING.includes(recordReason(r))) return false;
   const chat = view.data?.chat ?? null;
+  if (waitsForMachine(view.data)) return false;
   if (chat?.jobState === "active" || (typeof chat?.jobState === "string" && QUEUED_STATES.includes(chat.jobState))) return false;
   if (recordReason(r) === "recovery-enqueued" && [chat?.activeJobId, chat?.queuedJobId].some((id) => typeof id === "string" && id !== r.jobId)) return false;
   const own = view.data?.progress;

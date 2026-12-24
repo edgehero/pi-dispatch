@@ -18,17 +18,17 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
 import { runPathLink } from "../run-path.mjs";
-import { PAUSE_WORDS, pauseHtml, pauseLineHtml, pauseStandsAs, runPauseOf } from "../pause-part.mjs";
+import { PAUSE_WORDS, askEnded, pauseHtml, pauseLineHtml, pauseStandsAs, runPauseOf } from "../pause-part.mjs";
 import { BUCKET_STATES, LIFE_STATES, PAUSE_STATE_OF, WAIT_STATES, familyOf } from "../run-states.mjs";
 import { sandboxBrowserLink, sandboxCopy, sandboxDriverLine, sandboxNativeLink } from "../sandbox-links.mjs";
 import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitActionsOf, waitContextOf, waitLinksOf } from "../wait-words.mjs";
-import { HOSTS_UNREAD, RUN_ID_RE, SHELLS_SHOWN, ageText, bannerCut, canAct, cell, clockHtml, costText, count, exactTimeHtml, hostOperation, hostPartCase, hostsUnread, msOf, registryReadInPart, rowLastSeen, runCost, runLink, shellsShort, staleText, targetLink, timeHtml, upgradeLeverCtx, cancellable } from "./common.mjs";
+import { HOSTS_UNREAD, RUN_ID_RE, SHELLS_SHOWN, ageText, bannerCut, canAct, cell, clockHtml, costText, count, exactTimeHtml, hostOperation, hostPartCase, hostsUnread, msOf, registryReadInPart, rowLastSeen, runCost, runLink, shellsShort, staleText, targetLink, timeHtml, upgradeLeverCtx, waitsForMachine, cancellable } from "./common.mjs";
 import { wfCard } from "./home.mjs";
 import { hrefTo } from "./overview.mjs";
 import { pausedRequestOf, requestOfRun } from "./request.mjs";
 import { forkOffer, messageNotTaken, ownTaskLink, ownTaskOf, rerunRefusal } from "./run-actions.mjs";
 import { NOT_RECORDED, endedProgress, endedTranscriptLine, failedCallsKept, pullOver, recoveryRows, runCould, runEndedActs, runEndedHeadline, runEndedProps, starterText } from "./run-ended.mjs";
-import { ASKING, REASON_FIXES, TRANSCRIPT_UNREAD_TEXT, callWords, councilLink, kindLabel, letGoOnBy, letGoOnHtml, phaseBody, possibleCalls, reasonHtml, recordOf, recoveredFrom, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, stepDuration } from "./run-parts.mjs";
+import { ASKING, REASON_FIXES, TRANSCRIPT_UNREAD_TEXT, callWords, councilLink, kindLabel, letGoOnBy, letGoOnHtml, neededText, phaseBody, possibleCalls, reasonHtml, recordOf, recoveredFrom, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, stepDuration } from "./run-parts.mjs";
 import { windowFloor } from "./runs.mjs";
 import { titleOf } from "./tasks.mjs";
 
@@ -101,7 +101,7 @@ function answerRefusedHere(view) {
 }
 
 /** The states of a run that works, or goes on by itself: at work or in line again under its own id, or as a recovery. */
-const GOES_ON = Object.freeze(["working", "quiet", "working-again", "queued-again", "recovering", "recovery-queued"]);
+const GOES_ON = Object.freeze(["working", "quiet", "working-again", "queued-again", "waits-machine", "recovering", "recovery-queued"]);
 
 const quietOf = (g, now) => (isProgressSnapshot(g) ? progressStaleFor(g, now) : null);
 
@@ -109,8 +109,8 @@ const quietOf = (g, now) => (isProgressSnapshot(g) ? progressStaleFor(g, now) : 
  * pi-dispatch is paused is the worker's own word here (`hold`), once it looks at an answer: this page reads no queue's state for it. */
 function pauseFacts(view, pause) {
   const q = view.data?.question?.question ?? null, asks = q !== null && q.id === pause.id;
-  const answered = asks && (q.state !== "open" || typeof view.data?.questionAnswering?.jobId === "string");
-  return { id: pause.id ?? null, answered, several: asks && Array.isArray(q.set) && q.set.length > 1 };
+  const ended = asks && askEnded(q.state), answered = asks && !ended && (q.state !== "open" || typeof view.data?.questionAnswering?.jobId === "string");
+  return { id: pause.id ?? null, answered, ended, several: asks && Array.isArray(q.set) && q.set.length > 1 };
 }
 /** Whether a run of this state stands still in a sandbox that waits: nothing of it runs, so no clock of its work goes on. */
 const standsStill = (s) => s !== null && s.pause !== undefined;
@@ -153,6 +153,7 @@ export function runStateOf(view) {
   const again = laterProgress(view, r);
   if (job === "active" || (again !== null && !again.ended)) { const quiet = quietOf(again, view.now); return quiet === null ? { id: "working-again" } : { id: "quiet", quiet }; }
   if (inLine) return { id: "queued-again" };
+  if (waitsForMachine(view.data)) return { id: "waits-machine" };
   if (again !== null) return { id: "again-ended" };
   // It goes on as another job (`runEnded` says it has not ended) and no id this page can name says which.
   if (!ASKING.includes(recordReason(r))) return { id: "recovering", next: null, quiet: quietOf(recoveryKey(view, r), view.now) };
@@ -272,12 +273,14 @@ export function runState(view) {
     untold: () => runUntoldText(s.places),
     unnamed: () => `The queue holds this job in a state this console does not name yet (${s.job}); its run record is not readable here.`,
     quiet: () => quietText(view, s),
+    "waits-machine": () => `${r.hostWait === "disk-full" ? "The disk of its machine was full" : "Its machine stopped answering"} while it ran, so this try did not fail by itself. The same run goes once more, by itself, when that machine is well again.`,
     asks: () => reasonHtml(view, { token: recordReason(r), said: explainReason(recordReason(r)), word: null }),
     recovering: () => (silent ? html`${capitalised(staleText(s.quiet))}: the recovery this run goes on as${s.next === null ? "" : html`, ${runLink(s.next)}`}. Fleet shows whether ${view.data?.recoveryLive?.host || "its machine"} still beats.` : ui.withCode(row.say)),
   }[s.id === "asks-approval" ? "asks" : s.id]?.() ?? ui.withCode(row.say);
   const forge = (label) => { const href = r === null ? null : forgeLinkOf(r, view.env); return href === null ? null : ui.outLink({ href, label, btn: "sm" }); };
   const button = {
     runs: () => ui.btn({ href: hrefOf("runs"), label: "Open Runs", kind: ["sm"], icon: "runs" }),
+    host: () => { const href = typeof r?.host === "string" ? hrefTo(view, "host", { name: r.host }, "fleet") : null; return href === null ? null : ui.btn({ href, label: `Open ${r.host}`, kind: ["sm"], icon: "fleet" }); },
     fleet: () => ui.btn({ href: hrefOf("fleet"), label: "Open Fleet", kind: ["sm"], icon: "fleet" }),
     continues: () => (idLike(s.next) ? ui.btn({ href: hrefOf("run", { id: s.next }), label: `Open ${s.next}`, kind: ["sm"], icon: "chev-r" }) : null),
     forge: () => forge("Answer it on the forge"),
@@ -287,6 +290,7 @@ export function runState(view) {
   // Issue #1470: a To do is reported in the console alone, and its task's page takes it where this one does not draw it.
   const more = s.id === "working-again" && workingOn(view) !== null ? small(`This try works on ${workingOn(view)}.`)
     : s.id === "asks-approval" ? small(html`${s.later === null ? null : html`Another run on the same item came after it: ${runLink(s.later)}. `}Whether it was decided since is on its task, or on Needs you while it still waits.`)
+    : s.id === "waits-machine" ? small("It keeps the run it was counted for. After a day without its machine it ends as failed. What stands beside is the try that was stopped.")
     : s.id === "answered" && s.next === null ? small("Which run took the answer is not known here.")
     : s.id === "recovering" && s.next === null ? small("Which run goes on with it is not known here.")
     : s.id === "recovery-queued" ? small(`It waits ${RECOVERY_TTL_MS / 3_600_000} hours for that host, longer while the host is alive, and at most ${RECOVERY_MAX_WAIT_MS / 86_400_000} days.`) : null;
@@ -311,11 +315,11 @@ function pausedCard(view, s, council) {
   const facts = pauseFacts(view, s.pause), drawn = pausedRequestOf(view.data) !== null;
   const line = s.id === "waking" ? pauseLineHtml(s.pause, { now: view.now, you: operatorOf(view), several: facts.several, working: true }) : pauseHtml(s.pause, view, { ...facts, you: operatorOf(view) && (drawn || facts.answered), alone: true });
   const q = view.data?.question?.question ?? null;
-  const unread = !facts.answered && !drawn ? small(view.data?.question?.unreachable ? PAUSED_WORDS.requestUnread : PAUSED_WORDS.requestElsewhere) : null;
+  const unread = !facts.answered && !facts.ended && !drawn ? small(view.data?.question?.unreachable ? PAUSED_WORDS.requestUnread : PAUSED_WORDS.requestElsewhere) : null;
   const item = drawn || !operatorOf(view) || s.id === "waking" ? null : workItemOfRun(q !== null && typeof q.target === "string" ? q : view.data?.activeRun ?? {});
   const task = item === null ? null : hrefTo(view, "task", { item });
-  const cancel = canAct(view) && view.data?.chat?.jobState === "active" && s.id !== "waking" ? small(PAUSED_WORDS.cancel) : null;
-  return wfCard({ title: LIFE_STATES[s.id].title, sub: s.id === "waking" ? null : "its sandbox waits", body: html`${line}${council}${unread}${task === null ? null : acts(ui.btn({ href: task, label: "Open its task", kind: ["sm"], icon: "chev-r" }))}${cancel}` });
+  const cancel = canAct(view) && view.data?.chat?.jobState === "active" && !["waking", "paused-ending"].includes(s.id) ? small(PAUSED_WORDS.cancel) : null;
+  return wfCard({ title: LIFE_STATES[s.id].title, sub: ["waking", "paused-ending"].includes(s.id) ? null : "its sandbox waits", body: html`${line}${council}${unread}${task === null ? null : acts(ui.btn({ href: task, label: "Open its task", kind: ["sm"], icon: "chev-r" }))}${cancel}` });
 }
 
 /** What this page alone says of a run whose sandbox waits; the rest is `PAUSE_WORDS`'. */
@@ -376,8 +380,8 @@ function whereText(g) {
  */
 const BADGES = Object.freeze({
   working: ["running", "Working"], quiet: ["attention", "No sign of life"], "working-again": ["running", "Working again"], "again-ended": ["idle", "Ended"], recovering: ["running", "Recovering"], "recovery-queued": ["idle", "Recovery in line"],
-  paused: ["parked", "Paused"], "paused-turn": ["parked", "Gave its turn"], "paused-line": ["parked", "In line"], "paused-lock": ["refused", "Holds a lock"], "paused-asleep": ["idle", "Asleep"], "paused-sent": ["idle", "Answered"], waking: ["running", "Working"],
-  queued: ["idle", "In line"], "queued-again": ["idle", "In line again"], answered: ["idle", "Answered"], "asks-unknown": ["idle", "Asked a person"], "asks-too-many": ["idle", "Asked a person"], "queue-unread": ["idle", "Asked a person"], "asks-approval": ["attention", "Asked for approval"], "being-answered": ["idle", "Being answered"], refused: ["refused", "Refused"], cancelled: ["idle", "Cancelled"],
+  paused: ["parked", "Paused"], "paused-turn": ["parked", "Gave its turn"], "paused-line": ["parked", "In line"], "paused-lock": ["refused", "Holds a lock"], "paused-asleep": ["idle", "Asleep"], "paused-sent": ["idle", "Answered"], "paused-ending": ["idle", "Closing"], waking: ["running", "Working"],
+  queued: ["idle", "In line"], "queued-again": ["idle", "In line again"], "waits-machine": ["attention", "Waits for its machine"], answered: ["idle", "Answered"], "asks-unknown": ["idle", "Asked a person"], "asks-too-many": ["idle", "Asked a person"], "queue-unread": ["idle", "Asked a person"], "asks-approval": ["attention", "Asked for approval"], "being-answered": ["idle", "Being answered"], refused: ["refused", "Refused"], cancelled: ["idle", "Cancelled"],
 });
 
 /** The line under the title: the task's reference, the attempt's id, the state, and where it is. */
@@ -389,7 +393,7 @@ export function runHeadline(view) {
   const known = key !== null && Object.hasOwn(BADGES, key) ? ui.badge(...BADGES[key]) : r !== null ? (outcomeNote(r) !== null ? ui.badge("attention", outcomeNote(r)) : ui.outcomeBadge(r.outcome, recordReason(r))) : ui.badge("idle", "Not known");
   const wait = s.id === "queued" || s.id === "queued-again" ? waitOf(view) : null;
   const where = wait !== null ? wait.state.title
-    : standsStill(s) ? (s.id === "waking" ? "goes on with the answer" : pauseFacts(view, s.pause).answered ? "its answer was sent" : "waits for an answer")
+    : standsStill(s) ? (s.id === "waking" ? "goes on with the answer" : s.id === "paused-ending" ? "its question is closed" : pauseFacts(view, s.pause).answered ? "its answer was sent" : "waits for an answer")
     : idLike(s.next) ? html`goes on as <span class="code">${s.next}</span>`
     : s.id === "working" || s.id === "working-again" ? whereText(view.data?.progress) : null;
   return html`${item !== null && titleOf(view, item) !== null ? html`<span class="tk__ref">${shortRef(item)}</span> ` : null}${runLiveTitle(view) === null || runIdOf(view) === null ? null : html`<span>attempt <span class="code">${view.query.id}</span></span> `}${known}${where === null ? null : html` <span>${where}</span>`}`;
@@ -404,6 +408,7 @@ export function runActs(view) {
   // The queue's word is on the job this run goes on as where that is another: its own page stops that one.
   const active = view.data?.chat?.activeJobId;
   if (view.data?.chat?.jobState === "active" && (!idLike(active) || active === id)) return form("cancel-active", [["jobId", id]]);
+  if (waitsForMachine(view.data)) return form("cancel-queued", [["jobId", id]]);
   const row = waitingRow(view);
   return row !== null && cancellable(row) ? form("cancel-queued", [["jobId", id], ["queue", row.queue]]) : html``;
 }
@@ -482,7 +487,7 @@ export function runTranscriptState(view) {
   // The try that works now may be on another machine than the one its earlier try's record names.
   const host = workingOn(view) ?? "its worker";
   // Where the record here is an earlier try's, the stream's own end is what ended: the record's outcome is another's.
-  const own = (["working-again", "quiet", "queued-again", "again-ended"].includes(s.id) || standsStill(s)) && typeof meta?.outcome === "string";
+  const own = (["working-again", "quiet", "queued-again", "waits-machine", "again-ended"].includes(s.id) || standsStill(s)) && typeof meta?.outcome === "string";
   const [outcome, reason] = own ? [meta.outcome, null] : [r?.outcome ?? meta?.outcome, recordReason(r)];
   const line = meta?.exists ? (meta.ended ? `It has ended (${outcomeWord(outcome, reason).word ?? outcome ?? "unknown"}); kept 24 hours after the end.` : live ? `pi's own words and the tools it ran, streamed from ${host} as they happen.` : standsStill(s) ? PAUSED_WORDS.transcript : "What it streamed until it stopped. It has no end entry.")
     : meta?.unreachable ? TRANSCRIPT_UNREAD_TEXT : r ? transcriptAbsentText(r) : "Waiting for the run's live transcript. It attaches here when it starts.";
@@ -526,6 +531,7 @@ export function runLiveFacts(view) {
     ["Started by", starterHtml(view, r, facts)],
     ["Let go on by", letGoOnBy(view)],
     ["Machine", facts.host ? `${facts.host}${facts.backend ? `, ${facts.backend}` : ""}` : inLine ? "none yet" : r === null ? "not known yet" : "not known"],
+    ["Its host needs", neededText(r)],
     ["Model", model === "" ? (inLine ? "chosen when it starts" : "not known") : model],
     r === null ? ["Started", inLine ? (first ? "not yet" : "an earlier try did") : Number.isFinite(started) ? html`${timeHtml(started, now)}${waited === null ? "" : `, after ${waited} in line`}` : "not known"] : [s.id === "cancelled" ? "Cancelled" : "Refused", Number.isFinite(ended) ? timeHtml(ended, now) : "not known"],
     ["In line since", inLine && Number.isFinite(queued) ? timeHtml(queued, now) : null],
@@ -819,7 +825,7 @@ export function runWorkspaceState(view) {
   const id = r?.jobId ?? view.query?.id;
   const state = runStateOf(view)?.id ?? null;
   // The state's own word first: a queue that could not be read says nothing, and a progress key of the try at work does.
-  const active = state !== "queued-again" && GOES_ON.includes(state) || data.chat?.jobState === "active" || data.chat?.state === "active" || runningWithoutRecord(view) || r?.reason === "recovery-enqueued" && Boolean(data.chat?.activeJobId || data.chat?.queuedJobId);
+  const active = !["queued-again", "waits-machine"].includes(state) && GOES_ON.includes(state) || data.chat?.jobState === "active" || data.chat?.state === "active" || runningWithoutRecord(view) || r?.reason === "recovery-enqueued" && Boolean(data.chat?.activeJobId || data.chat?.queuedJobId);
   if (standsStill(runStateOf(view))) return { kind: "running", id, title: "Opens when it ends.", text: state === "waking" ? null : PAUSED_WORDS.shell };
   if (active) return { kind: "running", id, title: "Opens when it ends.", text: takesMessages(view) ? "To change it now, steer it. The running job's container is never a browser terminal." : null };
   if (!r) return { kind: "unknown", id, title: "Workspace unknown.", text: "This run's record is unavailable; no workspace or shell is inferred." };

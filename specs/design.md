@@ -20519,6 +20519,13 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     `hold` says it. THE LIST ON SANDBOXES (`paused-sandboxes.mjs`) JOINS TWO SOURCES, for neither is whole: the open questions, which lose one as
     soon as it is answered, and the hosts' rows (`w` of `jobs`), which know no question. A read is spent first on what a host names, so the
     bound cuts what waits least likely. REJECTED: an index of waiting sandboxes, a third place that could disagree with those two.
+    A question closed with no answer while its sandbox still waits is `ending`, on both: every state but `open` was taken for answered,
+    which told whoever withdrew one that pi goes on with their answer.
+    A RUN THAT WAITS FOR ITS MACHINE (AMENDED 2026-12-24, `REQ-HOST-FAULT-RUNS-AGAIN-ONCE`) has not ended either, though its job reads
+    failed: `waitsForMachine` goes by the record's `hostWait` and by the queue's own row, which the page's read of its job now carries
+    (`machineWait`). The row alone says that a person cancelled it, and a machine that is away does not write that down: then the run is
+    over, and can go again elsewhere. Run again and Fork are refused while it waits, by the planners too: BOTH started a second paid run beside the
+    one that comes by itself, after a line in the preview that a job like it was in line.
   - **What a person can do to a run (AMENDED 2026-12-24, #1360).** `panels/run-actions.mjs` holds the WorkRunActions card's parts
     and no other module draws one. ONE JUDGEMENT SAYS OFFERED AND REFUSED: `judgeRerun`, `judgeFork`, `steerNotTaken`,
     `steerWithdrawable` and `questionWithdrawRefusalOf` are the planners' own steps, exported, and the page's reads ask them; a list
@@ -28891,3 +28898,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1360, what a person can do to a run, after its review) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on what a person can do to a run: why the rule that a run goes on is the planners', when the progress key counts and when the queue is believed over it, why an answer is planned again at Confirm, and the residual of an answer to a saved conversation whose question is withdrawn while it waits. `DES-MANAGED-FORK-IS-A-NEW-LINEAGE` UNCHANGED, checked: a fork still has an id, a branch and a session of its own. |
 | 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on a run that still goes on: how a run that waits is told from one at work, why its last word is held to the moment it paused, and why the list on Sandboxes joins the open questions with the hosts' rows. **`DES-QUESTION-PAUSE` UNCHANGED**, checked: nothing is written that was not, and `ofRun` hands its reader the id of the question it already held. |
 | 2026-12-24 (#1361, after a review of the engines together) | **`DES-HOST-REGISTRY` UNCHANGED, checked**: the row's MCP sign-ins get one more reader, the choice of a job's machine. |
+| 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on a run that still goes on: how a run that waits for its machine is told from one that failed, why the queue's row is read beside the record, why Run again and Fork are refused meanwhile, and that a question closed with no answer is no answer. `DES-HOST-FAULT-IS-NOT-THE-TASKS` is UNCHANGED, checked. |

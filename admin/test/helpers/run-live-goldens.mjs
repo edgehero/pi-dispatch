@@ -134,6 +134,8 @@ export const LIVE_WORLDS = Object.freeze({
   queued: () => inLine(LOCK_ROW),
   "queued-again": () => inLine({ bucket: "retry", why: "retry", attempt: 1, attempts: 3, attemptsMade: 1 }, { record: stopped({ outcome: "failed", reason: "container-infra-exit" }) }),
   "working-again": () => atWork({ record: stopped({ outcome: "failed", reason: "container-infra-exit" }) }),
+  // Issue #1422: its machine lost it, so the queue calls it failed, and it runs once more when that machine is back.
+  "waits-machine": () => atWork({ state: { found: true, state: "failed", machineWait: "waits" }, record: stopped({ outcome: "failed", reason: "container-detached", hostWait: "runtime-not-answering" }), fleet: { progress: async () => null, transcriptMeta: async () => ({ exists: true, ended: true, outcome: "failed", length: 40, lastId: "1-0" }) } }),
   // The queue has let go of the job and its last record is on its way: the one here is the try before it.
   "again-ended": () => atWork({ state: { found: true, state: "completed" }, record: stopped({ outcome: "failed", reason: "container-infra-exit" }), fleet: { progress: async () => liveProgress({ running: [], ended: true, outcome: "completed" }), transcriptMeta: async () => ({ exists: true, ended: true, outcome: "completed", length: 40, lastId: "1-0" }), runLiveFacts: async () => null, inbox: async () => ({ found: true, steer: true, state: "completed", open: false, entries: [] }) } }),
   // Issue #1567: its sandbox waits for an answer, in each way one can, and goes on with it.
@@ -143,6 +145,8 @@ export const LIVE_WORLDS = Object.freeze({
   "paused-lock": () => pausedRun(pauseOf({ state: "lock", keep: false, since: NOW - 3 * MIN, until: NOW + 12 * MIN, lock: { name: "staging-stack", waiting: 2 } })),
   "paused-asleep": () => pausedRun(pauseOf({ state: "asleep" })),
   "paused-sent": () => pausedRun(pauseOf(), { answering: "gh-2f6b" }),
+  // Its question was withdrawn, or closed some other way, and its worker has not looked yet.
+  "paused-ending": () => pausedRun(pauseOf(), { question: pausedQuestion({ state: "withdrawn" }) }),
   waking: () => pausedRun(pauseOf({ state: "waking", moved: 3 }), { question: pausedQuestion({ state: "claimed" }) }),
   recovering: () => recovering(),
   "recovery-queued": () => recovering({ queued: true }),
@@ -177,6 +181,8 @@ export const RUN_LIVE_DRAW = Object.freeze({
   "run-live-lock.viewer": draw(LIVE_WORLDS.queued, "viewer"),
   "run-live-sign-in.operator": draw(() => inLine(SIGN_IN_ROW)),
   "run-live-queued-again.operator": draw(LIVE_WORLDS["queued-again"]),
+  "run-live-waits-machine.operator": draw(LIVE_WORLDS["waits-machine"]),
+  "run-live-waits-machine.viewer": draw(LIVE_WORLDS["waits-machine"], "viewer"),
   "run-live-working-again.operator": draw(LIVE_WORLDS["working-again"]),
   "run-live-again-ended.operator": draw(LIVE_WORLDS["again-ended"]),
   "run-live-paused.operator": draw(LIVE_WORLDS.paused),
@@ -187,6 +193,7 @@ export const RUN_LIVE_DRAW = Object.freeze({
   "run-live-paused-lock.operator": draw(LIVE_WORLDS["paused-lock"]),
   "run-live-paused-asleep.operator": draw(LIVE_WORLDS["paused-asleep"]),
   "run-live-paused-sent.operator": draw(LIVE_WORLDS["paused-sent"]),
+  "run-live-paused-ending.operator": draw(LIVE_WORLDS["paused-ending"]),
   "run-live-paused-waking.operator": draw(LIVE_WORLDS.waking),
   "run-live-paused-woken.operator": draw(() => pausedRun(pauseOf({ state: "woken", live: false, until: null, moved: 3 }), { question: pausedQuestion({ state: "claimed" }), fleet: { progress: async () => liveProgress({ startedAt: NOW - 42 * MIN }) } })),
   "run-live-paused-unread.operator": draw(() => pausedRun(pauseOf(), { fleet: { questionPause: { ofRun: async () => ({ unread: true }), read: async () => ({ unread: true }) } } })),

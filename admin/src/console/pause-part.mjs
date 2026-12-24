@@ -22,6 +22,7 @@ export const PAUSE_WORDS = Object.freeze({
   asleep: "Another job needed the memory, so the sandbox sleeps on disk. pi wakes with the same files and conversation.",
   keys: "A paused container runs nothing, so nothing can use the keys in it. They do stay there while it waits.",
   sent: "The answer was sent, and its worker has not taken it yet. pi wakes when it does.",
+  ending: "Nobody answers it any more, so its sandbox closes in a moment.",
   unread: "Whether its sandbox waits for an answer could not be read. The next refresh tries again.",
 });
 
@@ -77,11 +78,16 @@ export function runPauseOf(data) {
   return record?.reason === "recovery-enqueued" ? { pause, own: false } : null;
 }
 
+/** Whether a question of `state` was closed with no answer (withdrawn, closed, too old, or another took its place), which its worker sees within a second. */
+export const askEnded = (state) => typeof state === "string" && !["open", "answered", "claimed"].includes(state);
+
 /**
  * How a live wait stands, one word for the line, the page's title and its badge: the worker's own state, but `line` for one that holds
- * for no other job, `sent` for an answer its worker has not looked at, and `waking` once pi goes on. `answered` and `held` as `pauseLineHtml`'s.
+ * for no other job, `sent` for an answer its worker has not looked at, `ending` for a question closed with none, and `waking` once pi
+ * goes on. `answered`, `held` and `ended` as `pauseLineHtml`'s.
  */
-export function pauseStandsAs(pause, { answered = false, held = false } = {}) {
+export function pauseStandsAs(pause, { answered = false, held = false, ended = false } = {}) {
+  if (ended && pause.live === true && pause.state !== "waking") return "ending";
   if (pause.state === "paused" && answered) return held ? "line" : "sent";
   return pause.state === "turn" && (pause.hold === "fleet" || pause.hold === "restart") ? "line" : pause.state;
 }
@@ -96,9 +102,9 @@ const line = (tag, tone, title, text, act = null) => html`<ul class="wq-lines"><
  * one question was asked, `you` whether the reader may answer (else it speaks of whoever does), `acts` whether its buttons are drawn,
  * `working` that the run that waited is running, the one place where what became of an answered wait is said, `answered` that an
  * answer is in line for it already, and `held` that pi-dispatch is paused, so that no worker takes that answer before it is resumed.
- * `alone` where nothing else says that an answer was sent: the line then does.
+ * `alone` where nothing else says that an answer was sent: the line then does. `ended` that the question was closed with no answer (`askEnded`).
  */
-export function pauseLineHtml(pause, { id = null, now, several = false, you = true, acts = false, working = false, answered = false, held = false, alone = false } = {}) {
+export function pauseLineHtml(pause, { id = null, now, several = false, you = true, acts = false, working = false, answered = false, held = false, alone = false, ended = false } = {}) {
   if (pause === null || pause === undefined) return null;
   const s = several ? "s" : "";
   const answer = you ? "Your answer" : "An answer";
@@ -112,6 +118,7 @@ export function pauseLineHtml(pause, { id = null, now, several = false, you = tr
     const moved = Number.isSafeInteger(pause.moved) && pause.moved > 0 ? `The default branch got ${plural(pause.moved, "commit")} while it waited. pi reads ${pause.moved === 1 ? "that" : "those"} first.` : "In the same conversation, from where it stopped.";
     return line("Working", "running", `pi goes on with ${you ? "your answer" : "the answer"}${s}`, moved);
   }
+  if (pauseStandsAs(pause, { ended }) === "ending") return line("Closing", "idle", "Its question is closed", PAUSE_WORDS.ending);
   // Sent, and its worker has not looked yet: what it does next is said where the answer stands.
   if (pauseStandsAs(pause, { answered, held }) === "sent") return alone ? line("Answered", "idle", `pi goes on with ${you ? "your answer" : "the answer"}${s}`, PAUSE_WORDS.sent) : null;
   // It waits for no other job: nothing starts while the fleet is paused, and nothing goes on in a worker about to restart.

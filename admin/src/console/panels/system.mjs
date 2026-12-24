@@ -21,6 +21,7 @@
  * FOLDS. The page is live, and a panel is swapped whole. A fold here holds buttons and nothing a person types, so it is marked
  * `data-live-fold`: an open one does not hold its panel back (`script.mjs` `inUse`), and the swap keeps it open (`foldsIn`).
  */
+import { consumerHealthText } from "@edgehero/pi-dispatch/consumer-health";
 import { WAITING_DUE_GRACE_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { pauseRunEnd, windowStartAfter } from "@edgehero/pi-dispatch/pause-windows";
 import { doctorHostsOf, doctorProblems, doctorStale } from "../../doctor-view.mjs";
@@ -31,7 +32,7 @@ import * as ui from "../kit.mjs";
 import { explainWait, topReasons, waitActionsOf, waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import {
   HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, RUN_ID_RE, SCHEDULES_PART_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, ageText, beatAgeOf,
-  beatFresh, canAct, count, exactTimeHtml, hostsUnread, killSwitchUnreadForms, moneyHtml, overlayRefused, pausedStateUnknown,
+  beatFresh, canAct, count, exactTimeHtml, hostsUnread, killSwitchUnreadForms, moneyHtml, overlayRefused, pausedStateUnknown, everyHostHolds, NO_MACHINE_STARTS,
   queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, shownPath, snapshotMissingText, upgradeLeverCtx, usdText,
   WAITING_CUT_TEXT, waitBucketOf, waitingFloor, waitingPausedUnread, workersOnline, cancellable } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -129,6 +130,7 @@ function fleetState(s, pauses) {
   if (q.pausedPartial) return { word: `Part paused: ${pausedText(s)}`, ok: false };
   if (window !== null) return { word: html`${pausedNowWords(window)} ${pauseEndHtml(window)}`, ok: false, window: true };
   if (unknown) return { word: "No queue that was read is paused", ok: false };
+  if (everyHostHolds(s)) return { word: NO_MACHINE_STARTS, ok: false };
   return pauses.read ? { word: "Running", ok: true } : { word: "No queue is paused", ok: false };
 }
 
@@ -322,6 +324,8 @@ export const systemMachines = systemPanel(SYSTEM_WORDS.machines, (s, view) => {
     const said = slotsSay(sl);
     const notes = [
       say(said.text, said.tone),
+      // Issue #1422: nothing is paused, and it starts nothing: its disk is why its free slots stay free.
+      h.consumerHealth?.hold ? say(consumerHealthText(h.consumerHealth), "attention") : null,
       waitsLine(view, waitsOn(h, sl)),
       own === null ? null : say(html`<span class="code">${queueLabel(own.queue)}</span> not read (Valkey answered ${own.error})`, "attention"),
       h.jobsUnreadable === true ? say(JOBS_UNREAD_TEXT, "attention") : null,

@@ -14,7 +14,7 @@ import { LIVE_ID, LIVE_WORLDS, PAUSED_Q, atWork, endedAsking, liveData, livePane
  * Issue #1567 on the run page (#1360, the WorkRunLive card's `p-wrl-state`): a run whose sandbox waits for an answer has no record and
  * its job reads active, so nothing but its worker's word tells it from one at work. Each page here is loaded by the page's own reads.
  */
-const LIVE = ["paused", "paused-turn", "paused-line", "paused-lock", "paused-asleep", "paused-sent", "waking"];
+const LIVE = ["paused", "paused-turn", "paused-line", "paused-lock", "paused-asleep", "paused-sent", "paused-ending", "waking"];
 const WORDS = [/Keep the old date format/, /ISO 8601/, /Keep it, off by default/, /both scripts would break/];
 const text = (panels, id) => cardText(panels[id] ?? "").replace(/\s+/g, " ").trim();
 const all = (panels) => Object.values(panels).join("\n");
@@ -25,7 +25,7 @@ test("each way a sandbox waits is a state of its own, and its title, its line an
   // Every word the worker has for one that waits is drawn as a state.
   for (const state of PAUSE_LIVE_STATES) assert.ok(Object.hasOwn(PAUSE_STATE_OF, state), state);
   assert.deepEqual(Object.values(PAUSE_STATE_OF).sort(), [...LIVE].sort());
-  const says = { paused: PAUSE_WORDS.paused, "paused-turn": PAUSE_WORDS.turn, "paused-line": PAUSE_WORDS.fleet, "paused-lock": "It holds staging-stack, and 2 jobs wait for it.", "paused-asleep": PAUSE_WORDS.asleep, "paused-sent": PAUSE_WORDS.sent, waking: "The default branch got 3 commits while it waited." };
+  const says = { paused: PAUSE_WORDS.paused, "paused-turn": PAUSE_WORDS.turn, "paused-line": PAUSE_WORDS.fleet, "paused-lock": "It holds staging-stack, and 2 jobs wait for it.", "paused-asleep": PAUSE_WORDS.asleep, "paused-sent": PAUSE_WORDS.sent, "paused-ending": PAUSE_WORDS.ending, waking: "The default branch got 3 commits while it waited." };
   for (const role of ["operator", "viewer"]) for (const id of LIVE) {
     const panels = await livePanels(LIVE_WORLDS[id](), role), card = panels["p-wrl-state"], title = LIFE_STATES[id].title;
     assert.ok(text(panels, "p-wrl-state").includes(says[id]), `${role}, ${id}: ${text(panels, "p-wrl-state")}`);
@@ -52,6 +52,17 @@ test("a run whose sandbox waits is never said to be at work, live, silent or fin
   assert.match(progress, /Now ask_person open 2s when it paused/);
   assert.match(progress, /Last word 26m ago/);
   assert.doesNotMatch(progress, /, now\b/, "no step is the one it is on");
+});
+
+test("a question closed with no answer is never called answered, however its sandbox waits, and offers nothing to do about it", async () => {
+  for (const state of ["withdrawn", "closed", "expired", "superseded"]) for (const at of PAUSE_LIVE_STATES.filter((x) => x !== "waking")) for (const role of ["operator", "viewer"]) {
+    const panels = await livePanels(pausedRun(pauseOf({ state: at }), { question: pausedQuestion({ state }) }), role);
+    const said = [text(panels, "p-headline"), text(panels, "p-wrl-state")].join(" | ");
+    assert.match(said, /Closing.*Its question is closed/, `${state}, ${at}, ${role}: ${said}`);
+    assert.doesNotMatch(said, /Answered|goes on with|answer was sent|stays open|wakes/, `${state}, ${at}, ${role}: ${said}`);
+    assert.doesNotMatch(all(panels), /data-action="question-/, `${state}, ${at}, ${role}`);
+  }
+  for (const state of ["answered", "claimed"]) assert.match(text(await livePanels(pausedRun(pauseOf(), { question: pausedQuestion({ state }) })), "p-wrl-state"), /Answered/, state);
 });
 
 test("the request stands on the page, whole and answered there, with the page's one solid button", async () => {
