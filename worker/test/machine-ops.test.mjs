@@ -141,13 +141,45 @@ test("service-log: the end of the worker's log, a secret and a token taken out, 
 	assert.equal((await away.apply({ service: "worker" }, plan.digest)).reason, "logs-unreadable", "a link is not the worker's log");
 });
 
+const entry = (MESSAGE, over = {}) => JSON.stringify({ __REALTIME_TIMESTAMP: "1800000000000000", MESSAGE, ...over });
+/** The worker's journal as journald answers it, newest first. */
+const journalOf = (entries, over = {}) => makeServiceLog({ host: "worker-a", dir: "/x", platform: "linux", run: async (_s, bin, args) => { over.calls?.push([bin, ...args]); return { code: 0, stdout: `${[...entries].reverse().join("\n")}\n` }; }, redactor: publishRedactor, ...over });
+const shownOf = async (op) => { const got = await op.apply({ service: "worker" }, (await op.plan({ service: "worker" })).digest); ok("service-log", "apply", got); return got.plan.shown; };
+
 test("service-log: on Linux the user's journal of this one unit", async () => {
 	const calls = [];
-	const op = makeServiceLog({ host: "worker-a", dir: "/x", platform: "linux", run: async (_s, bin, args) => { calls.push([bin, ...args]); return { code: 0, stdout: "2026 one\n2026 two\n" }; }, redactor: publishRedactor });
-	const got = await op.apply({ service: "worker" }, (await op.plan({ service: "worker" })).digest);
-	assert.deepEqual(got.plan.shown.lines, ["2026 one", "2026 two"]);
+	assert.deepEqual((await shownOf(journalOf([entry("one"), entry([...Buffer.from("two")])], { calls }))).lines, ["2027-01-15T08:00:00.000Z one", "2027-01-15T08:00:00.000Z two"]);
 	assert.deepEqual(calls[0].slice(0, 4), ["journalctl", "--user", "-u", "pi-dispatch-worker.service"]);
 	assert.equal((await makeServiceLog({ host: "worker-a", dir: "/x", platform: "win32", redactor: publishRedactor }).plan({ service: "worker" })).reason, "unsupported");
+});
+
+test("service-log: a secret across journald's cut of a long line, and one across the page's own, is in neither part", async () => {
+	const secret = "Zq9".repeat(22);
+	const long = `${"x ".repeat(24_000)}`;
+	for (const at of [20, 58]) {
+		const { lines } = await shownOf(journalOf([entry("before"), entry(long + secret.slice(0, at), { _LINE_BREAK: "line-max" }), entry(`${secret.slice(at)} after`), entry("end")], { secrets: () => [secret] }));
+		assert.equal(lines.length, 3, "one line again");
+		assert.ok(!lines.join("").includes("Zq9Zq9"), lines[1].slice(-90));
+	}
+	const { lines } = await shownOf(journalOf([entry(`${"y ".repeat(940)}${secret}`)], { secrets: () => [secret] }));
+	assert.ok(!lines[0].includes("Zq9"), "cut after the rules, not before");
+	// More than was asked for: the oldest may be the end of a line whose start was not read.
+	const many = await shownOf(journalOf([entry(secret.slice(9)), ...Array.from({ length: 140 }, (_, i) => entry(`line ${i}`))].slice(0, 101), { secrets: () => [secret] }));
+	assert.ok(many.cut && !many.lines.join("").includes("Zq9"));
+});
+
+test("service-log: a key's body goes whole, on one line, across many, and where its first or last line was not read", async () => {
+	const body = Array.from({ length: 6 }, (_, i) => `MIIEow${String(i).repeat(58)}`);
+	const pem = ["-----BEGIN RSA PRIVATE KEY-----", ...body, "-----END RSA PRIVATE KEY-----"];
+	const cases = [pem.map((l) => entry(l)), [entry(`{"key":"${pem.join("\\n")}"}`)], pem.slice(2).map((l) => entry(l)), pem.slice(0, 4).map((l) => entry(l))];
+	for (const [i, lines] of cases.entries()) {
+		const got = (await shownOf(journalOf([entry("the start: here"), ...lines, entry("(the end)")]))).lines.join("\n");
+		assert.ok(!got.includes("MIIEow"), `${i}: ${got}`);
+		assert.match(got, /redacted: a key/);
+		assert.match(got, /\(the end\)$/, `${i}: what comes after stays`);
+	}
+	// One of this deployment's own, the middle of it alone.
+	assert.ok(!(await shownOf(journalOf(body.slice(2, 4).map((l) => entry(`frame ${l}`)), { secrets: () => [pem.join("\n")] }))).lines.join("").includes("MIIEow"));
 });
 
 test("venue-check: doctor's live check of one venue this machine runs jobs on, and how it ended", async () => {

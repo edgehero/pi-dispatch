@@ -139,6 +139,53 @@ function endOf(path, { fs, lines, bytes = 256 * 1024 }) {
 	}
 }
 
+/** What a journal of the user's service manager holds, `-o json` newest first, as whole lines: `[{ text, at }]`, oldest first. */
+function journalLines(stdout, asked) {
+	const entries = [];
+	const raw = String(stdout).split("\n").filter((l) => l !== "");
+	let short = raw.length < asked;
+	for (const line of raw) {
+		// Past the most that is kept the last one read is cut short, and so is the oldest line.
+		try { entries.push(JSON.parse(line)); } catch { short = false; break; }
+	}
+	const lines = [];
+	// journald cuts a long line into entries (its LineMax, 48 KiB) and says so on each but the last: joined, or a secret across a cut
+	// is in neither.
+	let goesOn = false;
+	for (const e of entries.reverse()) {
+		const text = Array.isArray(e.MESSAGE) ? Buffer.from(e.MESSAGE).toString("utf8") : String(e.MESSAGE ?? "");
+		if (goesOn) lines.at(-1).text += text; else lines.push({ text, at: Math.floor(Number(e.__REALTIME_TIMESTAMP) / 1000) });
+		goesOn = e._LINE_BREAK === "line-max";
+	}
+	// The oldest may be the end of a line whose start was not read.
+	return { lines: short ? lines : lines.slice(1), cut: !short };
+}
+
+/**
+ * The texts without any PEM block, the count of them unchanged: from its BEGIN to its END on one line or across many, or as far as
+ * what follows looks like its body where the END was not read, and back over what looks like its body where the BEGIN was not.
+ */
+function withoutPem(texts) {
+	const all = texts.join("\n");
+	const BODY = /[A-Za-z0-9+/=\s\\:,-]/;
+	const cuts = [];
+	const mark = /-----(BEGIN|END) [A-Z0-9 ]+-----/g;
+	let from = null;
+	for (let m = mark.exec(all); m !== null; m = mark.exec(all)) {
+		const floor = cuts.at(-1)?.[1] ?? 0;
+		if (m[1] === "BEGIN") { from ??= m.index; continue; }
+		if (from === null) for (from = m.index; from > floor && BODY.test(all[from - 1]); from -= 1);
+		cuts.push([from, mark.lastIndex]);
+		from = null;
+	}
+	if (from !== null) { let end = all.indexOf("-----", from + 11) + 5; while (end < all.length && BODY.test(all[end])) end += 1; cuts.push([from, end]); }
+	let out = "", at = 0;
+	for (const [start, end] of cuts) { out += `${all.slice(at, start)}[redacted: a key]${"\n".repeat(all.slice(start, end).split("\n").length - 1)}`; at = end; }
+	return (out + all.slice(at)).split("\n");
+}
+/** A value with more than one line is in no line whole, so each line of it that is long enough to be a secret is one too. */
+const lineSecrets = (values) => values.flatMap((v) => (/\n/.test(v) ? [v, ...v.split("\n").map((l) => l.trim()).filter((l) => l.length >= 16)] : [v]));
+
 /** `secrets()` this deployment's secret values, `redactor(values)` doctor's rule for them. */
 export function makeServiceLog({ host, dir, platform = process.platform, fs = nodeFs, run = runWithInput, spawnFn, secrets = () => [], redactor }) {
 	const source = platform === "linux" ? "journal" : platform === "darwin" ? "file" : null;
@@ -146,10 +193,10 @@ export function makeServiceLog({ host, dir, platform = process.platform, fs = no
 	async function read() {
 		const max = MACHINE_LIMITS.logLines;
 		if (source === "journal") {
-			const got = await run(spawnFn, "journalctl", ["--user", "-u", "pi-dispatch-worker.service", "-n", String(max), "--no-pager", "-o", "short-iso"], "", { timeoutMs: 10_000, maxStdout: 1024 * 1024 });
+			const got = await run(spawnFn, "journalctl", ["--user", "-u", "pi-dispatch-worker.service", "-n", String(max + 1), "-r", "--no-pager", "-o", "json", "--output-fields=MESSAGE,_LINE_BREAK"], "", { timeoutMs: 10_000, maxStdout: 4 * 1024 * 1024 });
 			if (got.code !== 0) return null;
-			const lines = String(got.stdout).split("\n").filter((l) => l !== "").slice(-max);
-			return { lines, size: null, cut: lines.length === max };
+			const { lines, cut } = journalLines(got.stdout, max + 1);
+			return { lines: lines.map((l) => l.text), at: lines.map((l) => l.at), size: null, cut };
 		}
 		// launchd keeps two files; what the worker says of a crash is in the second.
 		const out = endOf(join(dir, "logs", "worker.out.log"), { fs, lines: max - 30 });
@@ -166,12 +213,17 @@ export function makeServiceLog({ host, dir, platform = process.platform, fs = no
 			let got;
 			try { got = await read(); } catch { got = null; }
 			if (got === null) return refused("logs-unreadable");
-			const redact = redactor(secrets());
+			const redact = redactor(lineSecrets(secrets()));
+			const texts = withoutPem(got.lines.map((l) => l.replace(/\n/g, " ")));
+			const stamp = (i) => (Number.isFinite(got.at?.[i]) ? `${new Date(got.at[i]).toISOString()} ` : "");
 			const lines = [];
 			let bytes = 2;
 			let dropped = 0;
-			for (let i = got.lines.length - 1; i >= 0; i -= 1) {
-				const line = redactText(got.lines[i], { redact, max: 2_000 });
+			for (let i = texts.length - 1; i >= 0; i -= 1) {
+				// The lines a key was on.
+				if (texts[i] === "") continue;
+				// Cut for the page only after every rule has seen the whole of it.
+				const line = stamp(i) + redactText(texts[i], { redact, max: 1_900 });
 				const size = Buffer.byteLength(JSON.stringify(line), "utf8") + 1;
 				if (bytes + size > MACHINE_LIMITS.logAnswerBytes) { dropped = i + 1; break; }
 				lines.unshift(line);
