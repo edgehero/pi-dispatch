@@ -90,7 +90,7 @@ test("each plan is read back through its own closed facts: a path, a text or an 
 		retire: { jobs: "move", deadlineMin: 30, bound, proxies: ["docker"], timer: true, receiver: true, console: false, manager: "launchd", failed: 2 },
 		"image-pull": { release: "5.8.1", venues: ["docker"], present: false, setting: { kind: "official", value: "ghcr.io/edgehero/pi-job:5.8.0" }, repoint: true, running: false, last: { at, release: "5.8.0", state: "refused", reason: "pull-failed" } },
 		"proxy-reload": { proxies: ["docker"] },
-		"proxy-rules": { proxies: ["docker"], own: 1, added: 2, removed: 0, jobs: [{ id: "gh-1", ageSec: 9 }], jobsMore: 0 },
+		"proxy-rules": { proxies: ["docker"], own: 1, added: 2, removed: 0, fresh: ["acl refused http_status 403"], gone: [], yours: [], jobs: [{ id: "gh-1", ageSec: 9 }], jobsMore: 0 },
 		"service-log": { service: "worker", source: "journal", shown: null },
 		"venue-check": { venue: "local", running: false, boundSec: 300, last: null },
 		"metrics-timer": { before: { on: false, everyMin: null }, after: { on: true, everyMin: 5 }, manager: "systemd" },

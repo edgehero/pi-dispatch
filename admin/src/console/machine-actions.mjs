@@ -64,6 +64,7 @@ export function boundLines(bound) {
   });
 }
 
+const PROXY_BY_HAND = "By hand on that machine: pi-dispatch up says that the file differs, asks before it takes the new one, and keeps yours beside it; then put your own change into the new file.";
 const verbOf = Object.freeze({ rename: "renamed", retire: "retired" });
 
 /** What a refusal says, by its closed reason and operation; every other reason has the host operations' own words. */
@@ -79,10 +80,13 @@ export function machineReasonWords(reason, { host = "the machine", version = nul
     "name-taken": "That name is this machine's own already, or another machine still goes by it: one that runs, or one with work that waits for it. Choose another. Nothing was changed.",
     "name-shadowed": `${host}'s service gets its name from somewhere other than the .env in its deployment folder, so a new name there would change nothing. Take PI_WORKER_NAME out of the service's own settings first. Nothing was changed.`,
     "machine-changing": `${host} is being renamed or retired already, or is live again. Wait until its page says it is done. Nothing was changed.`,
+    "fleet-upgrading": "An upgrade of the fleet is open, and it counts on every machine it has. Let it finish, or end it on Fleet, and then ask this again. Nothing was changed.",
     "disk-held": `${host}'s disk is so full that it starts no jobs, so no image is pulled onto it. Clean its disk first. Nothing was changed.`,
     "pull-failed": `${host} could not pull the image. Its worker's log says why.`,
     "proxy-not-running": `No egress proxy of this deployment runs on ${host}. Start it first. Nothing was changed.`,
-    "proxy-lines-unplaced": `${host}'s egress-proxy.conf has a line of your own behind none that this release ships, so where it belongs in the new rules is not known. Move it below a line pi-dispatch shipped, then preview it again. Nothing was changed.`,
+    "proxy-lines-unplaced": `${host}'s egress-proxy.conf has a line of your own that has no sure place in the new rules: it stands above every line pi-dispatch shipped, or gives a name the new rules use for something else. ${PROXY_BY_HAND} Nothing was changed.`,
+    "proxy-rules-yours": `${host}'s egress-proxy.conf was changed by hand in what pi-dispatch shipped, so this release's rules are not put over it: that would undo your change. No longer as shipped: ${(plan?.yours ?? []).join("; ") || "a line of it"}. ${PROXY_BY_HAND} Nothing was changed.`,
+    "proxy-rules-unknown": `Which release ${host}'s egress-proxy.conf came from cannot be told, so what in it is your own is not known either. ${PROXY_BY_HAND} Nothing was changed.`,
     "venue-unknown": `${host} runs no such venue. Nothing was asked.`,
     "no-metrics-command": `${host}'s release has no metrics command yet, so there is nothing for a timer to run. Nothing was changed.`,
     "logs-unreadable": `${host}'s worker could not read its own log just now. Nothing was changed.`,
@@ -200,12 +204,14 @@ export function machineLines(name, host, plan, now = Date.now()) {
     return [
       `Take this release's proxy rules on ${host}`,
       `The rules its release ships replace egress-proxy.conf: ${plural(plan.added, "line")} new, ${plural(plan.removed, "line")} gone. ${plan.own === 0 ? "You have no lines of your own in it." : `Your own ${plural(plan.own, "line")} ${plan.own === 1 ? "is" : "are"} kept.`} The old file stays beside it, as egress-proxy.conf.bak- and the time.`,
+      plan.fresh.length === 0 ? "No acl or http_access line is new." : `New acl and http_access lines: ${plan.fresh.join("; ")}.`,
+      ...(plan.gone.length === 0 ? [] : [`Gone acl and http_access lines: ${plan.gone.join("; ")}.`]),
       `The proxy (${proxiesText(plan.proxies)}) starts again, which ends every open connection through it. ${running === 0 ? "No job runs there now." : `It cuts the ${plural(running, "job")} that ${running === 1 ? "runs" : "run"} there now: ${jobsText(plan.jobs, plan.jobsMore)}. A model call that is cut may fail its job.`}`,
       audited(name),
     ];
   }
   if (name === "host-log-read") return [`Read the end of the worker's log on ${host}`, `Its worker reads the last ${MACHINE_LIMITS.logLines} lines ${plan.source === "journal" ? "from the system's journal" : "of its log file"}, takes out what looks like a secret, and sends them here. This console shows them for ten minutes and keeps no copy.`, "A log may hold text of issues and names of repositories.", audited(name)];
-  if (name === "host-venue-check") return [`Check ${venueText(plan.venue)} on ${host} now`, `Its worker runs doctor's live check of that venue alone: it starts a small container there and stops after ${plan.boundSec} seconds at most. No model is called.`, ...(plan.running ? ["A check is going there now: confirming starts no second one."] : []), ...lastText(plan.last, now, `The last check, of ${venueText(plan.last?.venue)}, was`), audited(name)];
+  if (name === "host-venue-check") return [`Check ${venueText(plan.venue)} on ${host} now`, `Its worker runs doctor's live check of that venue alone${/^openshell/.test(plan.venue) ? ": it asks OpenShell and its gateway, starts no sandbox" : ": it starts a small container there"}, and stops after ${plan.boundSec} seconds at most. No model is called.`, ...(plan.running ? ["A check is going there now: confirming starts no second one."] : []), ...lastText(plan.last, now, `The last check, of ${venueText(plan.last?.venue)}, was`), audited(name)];
   return [`Turn the metrics timer ${plan.after.on ? "on" : "off"} on ${host}`, `It is ${timerText(plan.before)} and becomes ${timerText(plan.after)}. ${plan.after.on ? "The timer writes the numbers to a file in the deployment folder, for a collector to read. It sends nothing anywhere." : "The last file it wrote stays."}`, audited(name)];
 }
 
@@ -353,7 +359,7 @@ const listenAction = {
           ? ["Every other machine loses the queue at once, and its worker waits until it can reach Valkey again."]
           : ["Whoever can reach that address and has the password can read every job, start jobs that cost money, and change the fleet. The password and the jobs cross that network unencrypted. Use a network you trust, or a VPN.", "Keep that address fixed on this machine: if it goes away, Valkey does not start after a reboot."]),
         "Valkey starts again, so it is away for a few seconds. Its queue is kept, and running jobs go on. If it does not come back, the old address is put back.",
-        "If this is cut short, run pi-dispatch up in the deployment folder.",
+        "If this is cut short, this console finishes it at its next start, and so does pi-dispatch up in the deployment folder.",
         audited("valkey-listen"),
       ],
     };

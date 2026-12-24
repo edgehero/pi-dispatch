@@ -3,7 +3,7 @@ import { test } from "node:test";
 import * as fs from "node:fs";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { SHIPPED_DIRECTIVES, makeProxyOperations, rulesWithOwnLines } from "../src/machine-proxy.mjs";
+import { SHIPPED_RULES, makeProxyOperations, rulesWithOwnLines } from "../src/machine-proxy.mjs";
 import { validHostResult } from "../src/setup-contract.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -12,20 +12,54 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 const packaged = readFileSync(new URL("../../deploy/egress-proxy.conf", import.meta.url), "utf8");
 const directives = (text) => text.split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#"));
 
-test("every directive this release ships is on the list of shipped ones: one that is not would be kept as an operator's", () => {
-	for (const line of directives(packaged)) assert.ok(SHIPPED_DIRECTIVES.includes(line), `add to SHIPPED_DIRECTIVES: ${line}`);
+const shape = (since) => SHIPPED_RULES.find((r) => r.since === since);
+/** The file as release `since` shipped it, by its rules and the comment it is known by. */
+const from = (since) => [shape(since).says, ...shape(since).rules, ""].join("\n");
+const merged = (text) => rulesWithOwnLines(text, packaged);
+
+test("the rules this release ships are the last shape on the list, and every shape is told from the ones before it", () => {
+	assert.deepEqual(directives(packaged), [...SHIPPED_RULES.at(-1).rules], "a changed directive is a new shape: SHIPPED_RULES");
+	assert.ok(packaged.split("\n").includes(SHIPPED_RULES.at(-1).says));
+	assert.equal(new Set(SHIPPED_RULES.map((r) => r.says)).size, SHIPPED_RULES.length);
+	for (const r of SHIPPED_RULES) {
+		const got = merged(from(r.since));
+		assert.equal(got.text, packaged, `${r.since} as shipped becomes this release's`);
+		assert.equal(got.own, 0);
+	}
 });
 
 test("the shipped rules take the place of the old ones, and an operator's lines stay behind the rule they stood behind", () => {
 	const lines = packaged.split("\n");
 	const at = lines.findIndex((l) => l.trim() === "http_access deny blocked");
-	const mine = [...lines.slice(0, at + 1), "# our own office", "acl office src 10.1.0.0/16", "http_access deny office", ...lines.slice(at + 1)].join("\n");
-	assert.deepEqual(rulesWithOwnLines(mine, packaged), { text: mine, own: 2 });
-	assert.deepEqual(rulesWithOwnLines(packaged, packaged), { text: packaged, own: 0 });
-	// A rule an older release shipped goes, and one of today's comes.
-	const older = mine.replace("logfile_rotate 0", "").replace('acl allowed dstdomain -n "', 'acl allowed dstdomain "');
-	assert.deepEqual(rulesWithOwnLines(older, packaged), { text: mine, own: 2 });
-	assert.deepEqual(rulesWithOwnLines(`acl first src 10.0.0.0/8\n${packaged}`, packaged), { unplaced: true }, "no place is guessed");
+	const mine = [...lines.slice(0, at + 1), "# our own office", "acl office src 10.1.0.0/16", ...lines.slice(at + 1, at + 2), "http_access deny office", ...lines.slice(at + 2)].join("\n");
+	assert.deepEqual(merged(mine), { text: mine, own: 2, fresh: [], gone: [] });
+	const old = from("5.4.0").replace("http_access allow allowed\n", "http_access allow allowed\nacl night time 00:00-05:00\nhttp_access deny night\n");
+	const got = merged(old);
+	const now = directives(got.text);
+	assert.deepEqual(now.slice(now.indexOf("http_access allow allowed"), now.indexOf("http_access allow allowed") + 4), ["http_access allow allowed", "acl night time 00:00-05:00", "http_access deny night", "http_access deny !job_host"]);
+	assert.ok(got.fresh.includes("http_access allow CONNECT SSL_ports") && got.fresh.includes("http_access deny blocked"));
+	assert.deepEqual(merged(from("1.1.0")).gone, ['acl allowed dstdomain "/etc/pi-dispatch/allowlist.conf"']);
+	assert.deepEqual(merged(`acl first src 10.0.0.0/8\n${packaged}`), { unplaced: true }, "no place is guessed");
+	assert.deepEqual(merged(from("5.4.0").replace("http_access deny all", "acl blocked dstdomain .x.com\nhttp_access deny all")), { unplaced: true }, "a name the new rules give something else");
+});
+
+test("a shipped rule an operator took out, narrowed or moved is theirs: named, and never put back", () => {
+	const without = (text, line) => text.split("\n").filter((l) => l !== line).join("\n");
+	for (const { since, rules } of SHIPPED_RULES) for (const line of rules) assert.deepEqual(merged(without(from(since), line)), { yours: [line] }, `${since}: ${line}`);
+	assert.deepEqual(merged(from("5.9.0").replace("http_access allow CONNECT SSL_ports", "# http_access allow CONNECT SSL_ports").replace("http_access allow !CONNECT Safe_ports", "#http_access allow !CONNECT Safe_ports").replace("http_access allow CONNECT allowed", "http_access allow CONNECT allowed office")), { yours: ["http_access allow CONNECT allowed", "http_access allow CONNECT SSL_ports", "http_access allow !CONNECT Safe_ports"] });
+	const moved = without(from("5.4.0"), "http_access deny CONNECT !SSL_ports").replace("http_access allow allowed\n", "http_access allow allowed\nhttp_access deny CONNECT !SSL_ports\n");
+	assert.deepEqual(merged(moved), { yours: ["http_access deny CONNECT !SSL_ports"] });
+	assert.deepEqual(merged(directives(from("5.4.0")).join("\n")), { unknown: true }, "nothing says which release it came from");
+	assert.deepEqual(merged(from("5.4.0").replace("http_access allow allowed\n", "if 0\nhttp_access allow allowed\nendif\n")), { unknown: true }, "a part that never holds");
+	assert.deepEqual(merged(from("5.4.0").replace("http_access allow allowed\n", "http_access deny allowed \\\nhttp_access allow allowed\n")), { unknown: true }, "a line that is the end of another");
+});
+
+test("no access rule of an operator's comes before the two blocks, wherever it stood (issue #1416)", () => {
+	const got = directives(merged(from("5.4.0").replace("http_access deny allowed to_host_local", "acl office src 10.1.0.0/16\nhttp_access allow office\nhttp_access deny allowed to_host_local")).text);
+	assert.ok(got.indexOf("acl office src 10.1.0.0/16") < got.indexOf("http_access allow office"));
+	assert.equal(got.indexOf("http_access allow office"), got.indexOf("http_access deny !job_clear") + 1);
+	assert.ok(got.indexOf("http_access deny blocked") < got.indexOf("http_access allow office"));
+	for (const text of SHIPPED_RULES.map((r) => merged(from(r.since)).text)) assert.deepEqual(directives(text).filter((l) => l.startsWith("http_access")).slice(0, 2), ["http_access deny blocked", "http_access deny !job_clear"]);
 });
 
 function world({ text = packaged, code = () => 0, ps = "pi-dispatch-egress-proxy\n", jobs = [] } = {}) {
@@ -56,10 +90,12 @@ test("proxy-reload tells the running proxy once, after it says it can read its r
 });
 
 test("proxy-rules names the jobs it cuts, keeps the old file and starts the proxy again; a job more since is a stale plan", async () => {
-	const w = world({ text: packaged.replace("logfile_rotate 0", ""), jobs: ["gh-1"] });
+	const w = world({ text: from("5.4.0"), jobs: ["gh-1"] });
 	const plan = await w.ops["proxy-rules"].plan({});
 	ok("proxy-rules", "plan", plan);
-	assert.deepEqual([plan.plan.added, plan.plan.jobs.map((j) => j.id)], [1, ["gh-1"]]);
+	assert.deepEqual([plan.plan.added, plan.plan.jobs.map((j) => j.id)], [14, ["gh-1"]]);
+	assert.ok(plan.plan.fresh.includes("http_access allow CONNECT SSL_ports"), "each new rule in full");
+	assert.equal(plan.plan.fresh.length, 10);
 	w.list.rows.push({ id: "gh-2", raw: "gh-2" });
 	assert.equal((await w.ops["proxy-rules"].apply({}, plan.digest)).reason, "plan-stale");
 	w.list.rows.pop();
@@ -72,8 +108,20 @@ test("proxy-rules names the jobs it cuts, keeps the old file and starts the prox
 	assert.equal((await w.ops["proxy-rules"].plan({})).state, "unchanged");
 });
 
+test("proxy-rules: a file whose shipped rules were narrowed is left, and each such rule is named", async () => {
+	const mine = from("5.4.0").replace("http_access allow allowed\n", "");
+	const w = world({ text: mine });
+	const got = await w.ops["proxy-rules"].plan({});
+	ok("proxy-rules", "plan", got);
+	assert.deepEqual([got.state, got.reason, got.plan.yours], ["refused", "proxy-rules-yours", ["http_access allow allowed"]]);
+	assert.equal((await w.ops["proxy-rules"].apply({}, "0".repeat(64))).reason, "proxy-rules-yours");
+	assert.equal(readFileSync(w.path, "utf8"), mine);
+	assert.ok(!w.calls.some((c) => /restart/.test(c.line)));
+	assert.equal((await world({ text: "http_port 3128\n" }).ops["proxy-rules"].plan({})).reason, "proxy-rules-unknown");
+});
+
 test("proxy-rules: rules the running squid does not take are never written, and ones it dies on are put back", async () => {
-	const old = packaged.replace("logfile_rotate 0", "");
+	const old = from("5.4.0");
 	const refusedRules = world({ text: old, code: (line) => (/squid -k parse/.test(line) ? 1 : 0) });
 	assert.equal((await refusedRules.ops["proxy-rules"].plan({})).reason, "egress-rules-refused");
 	assert.equal(readFileSync(refusedRules.path, "utf8"), old);

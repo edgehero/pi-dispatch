@@ -6,10 +6,13 @@
  * file is mounted by itself, so a rename over it is seen only by a container that starts again, and that ends the tunnels of the
  * jobs that run. So their plan names those jobs, and its digest binds them.
  *
- * AN OPERATOR'S OWN LINES STAY. `SHIPPED_DIRECTIVES` is every directive any release shipped; a directive that is not in it is
- * the operator's. Each goes back behind the shipped directive it stood behind, with the comment lines right above it, since squid
- * reads its rules in order. One whose place is gone is not guessed at: nothing is written (`proxy-lines-unplaced`), and
- * `pi-dispatch up` shows both files. The old file stays beside the new one (`replaceProxyConfCopy`).
+ * AN OPERATOR'S OWN LINES STAY, AND SO DOES WHAT THEY TOOK AWAY. The file is held against the rules of the release it came from
+ * (`SHIPPED_RULES`), told by a comment only that release had. A directive beside those is the operator's: it goes back behind the
+ * shipped one it stood behind, with the comment lines right above it, since squid reads its rules in order; but never an access
+ * rule ahead of the two blocks, which win over every list (issue #1416). A shipped directive that is gone, changed or in another
+ * place is the operator's too, most often a narrower rule: nothing is written, and the refusal names each (`proxy-rules-yours`).
+ * Nor is it where the release cannot be told (`proxy-rules-unknown`), or an own line has no place in the new rules
+ * (`proxy-lines-unplaced`). `pi-dispatch up` shows both files. The old file stays beside the new one (`replaceProxyConfCopy`).
  *
  * THE SQUID THAT WILL READ THEM TAKES THEM FIRST: the new text is parsed inside the running proxy, with every file it includes,
  * before a byte is written. Rules that need a mount this proxy does not have fail there, and only `up` can add one.
@@ -29,73 +32,111 @@ const RESTART_MS = 60_000;
 const hash = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra });
 
-/** Every directive a release of pi-dispatch shipped in `deploy/egress-proxy.conf`. A release that changes one adds the new line. */
-export const SHIPPED_DIRECTIVES = Object.freeze([
-	"access_log stdio:/var/log/pi-egress/refused.log logformat=pirefused on-error=drop refused",
-	"acl allowed dstdomain -n \"/etc/pi-dispatch/allowlist.conf\"",
-	"acl allowed dstdomain \"/etc/pi-dispatch/allowlist.conf\"",
-	"acl blocked dstdomain -n \"/etc/pi-dispatch/blocklist.conf\"",
-	"acl CONNECT method CONNECT",
-	"acl job_clear external pi_job pass",
-	"acl job_host external pi_job jobhost",
-	"acl refused http_status 403",
-	"acl Safe_ports port 80",
-	"acl SSL_ports port 443",
-	"acl to_host_local dst 127.0.0.0/8 0.0.0.0/32 169.254.0.0/16 10.0.2.2/32 ::1 ::/128 fe80::/10",
-	"cache deny all",
-	"external_acl_type pi_job ttl=0 negative_ttl=0 cache=0 children-startup=0 children-max=8 queue-size=1024 %>la %DST /etc/pi-dispatch/private/endpoint-grant",
-	"http_access allow !CONNECT Safe_ports",
-	"http_access allow allowed",
-	"http_access allow CONNECT allowed",
-	"http_access allow CONNECT SSL_ports",
-	"http_access deny !job_clear",
-	"http_access deny !job_host",
-	"http_access deny !Safe_ports !CONNECT",
-	"http_access deny all",
-	"http_access deny allowed to_host_local",
-	"http_access deny blocked",
-	"http_access deny CONNECT !SSL_ports",
-	"http_access deny to_host_local",
-	"http_port 3128",
-	"include /etc/pi-dispatch/model-endpoints.conf",
-	"include /etc/pi-dispatch/private/private-endpoints.conf",
-	"logfile_rotate 0",
-	"logformat pirefused %tS %>la %rm %>rd %>rP %Ss/%03>Hs",
+/** The hosts of the operator's allowlist, as the first releases wrote it. */
+const OLD_ALLOWED = 'acl allowed dstdomain "/etc/pi-dispatch/allowlist.conf"';
+const ALLOWED = 'acl allowed dstdomain -n "/etc/pi-dispatch/allowlist.conf"';
+const LOCAL = "acl to_host_local dst 127.0.0.0/8 0.0.0.0/32 169.254.0.0/16 10.0.2.2/32 ::1 ::/128 fe80::/10";
+/**
+ * Every shape of `deploy/egress-proxy.conf` a release shipped, oldest first: `since`, a comment line (`says`) that no earlier shape
+ * had and every release of this one has, and its directives in their order. A release that changes a directive adds a shape.
+ */
+export const SHIPPED_RULES = Object.freeze([
+	{ since: "1.1.0", says: "# The operator's list. Bare hostnames, one per line; a leading dot matches subdomains (.github.com).", rules: [
+		"http_port 3128", OLD_ALLOWED, "acl SSL_ports port 443", "acl CONNECT method CONNECT",
+		"http_access deny CONNECT !SSL_ports", "http_access allow CONNECT allowed", "http_access allow allowed", "http_access deny all", "cache deny all",
+	] },
+	{ since: "2.0.0", says: "# these addresses would then reach them on a job's behalf. 0.0.0.0 and :: are loopback too on Linux.", rules: [
+		"http_port 3128", ALLOWED, "acl SSL_ports port 443", "acl CONNECT method CONNECT", LOCAL, "http_access deny allowed to_host_local",
+		"http_access deny CONNECT !SSL_ports", "http_access allow CONNECT allowed", "http_access allow allowed", "http_access deny all", "cache deny all",
+	] },
+	{ since: "3.0.0", says: "# from model-endpoints.json by `pi-dispatch egress render`, empty by default. It only adds a CONNECT", rules: [
+		"http_port 3128", ALLOWED, "acl SSL_ports port 443", "acl Safe_ports port 80", "acl CONNECT method CONNECT", LOCAL, "http_access deny allowed to_host_local",
+		"include /etc/pi-dispatch/model-endpoints.conf",
+		"http_access deny CONNECT !SSL_ports", "http_access allow CONNECT allowed", "http_access deny !Safe_ports !CONNECT", "http_access allow allowed", "http_access deny all", "cache deny all",
+	] },
+	{ since: "5.4.0", says: "# allows below nor a plain request reach it. BEFORE the model include and the port-443 deny for the reason above.", rules: [
+		"http_port 3128", ALLOWED, "acl SSL_ports port 443", "acl Safe_ports port 80", "acl CONNECT method CONNECT", LOCAL, "http_access deny allowed to_host_local",
+		"include /etc/pi-dispatch/private/private-endpoints.conf", "include /etc/pi-dispatch/model-endpoints.conf",
+		"http_access deny CONNECT !SSL_ports", "http_access allow CONNECT allowed", "http_access deny !Safe_ports !CONNECT", "http_access allow allowed", "http_access deny all", "cache deny all",
+	] },
+	{ since: "5.9.0", says: "# The blocklist (issue #1416), `egress-blocklist.conf` in your deployment folder: refused to every job, whatever list", rules: [
+		"http_port 3128", ALLOWED, "acl SSL_ports port 443", "acl Safe_ports port 80", "acl CONNECT method CONNECT", LOCAL,
+		"logformat pirefused %tS %>la %rm %>rd %>rP %Ss/%03>Hs", "acl refused http_status 403",
+		"access_log stdio:/var/log/pi-egress/refused.log logformat=pirefused on-error=drop refused", "logfile_rotate 0",
+		'acl blocked dstdomain -n "/etc/pi-dispatch/blocklist.conf"',
+		"external_acl_type pi_job ttl=0 negative_ttl=0 cache=0 children-startup=0 children-max=8 queue-size=1024 %>la %DST /etc/pi-dispatch/private/endpoint-grant",
+		"acl job_clear external pi_job pass", "acl job_host external pi_job jobhost",
+		"http_access deny blocked", "http_access deny !job_clear", "http_access deny allowed to_host_local",
+		"include /etc/pi-dispatch/private/private-endpoints.conf", "include /etc/pi-dispatch/model-endpoints.conf",
+		"http_access deny CONNECT !SSL_ports", "http_access allow CONNECT allowed", "http_access deny !Safe_ports !CONNECT", "http_access allow allowed",
+		"http_access deny !job_host", "http_access deny to_host_local", "http_access allow CONNECT SSL_ports", "http_access allow !CONNECT Safe_ports", "http_access deny all", "cache deny all",
+	] },
 ]);
 /** A shipped directive that a later release wrote another way: where the first stood, the second stands. */
-const REWRITTEN = Object.freeze({ 'acl allowed dstdomain "/etc/pi-dispatch/allowlist.conf"': 'acl allowed dstdomain -n "/etc/pi-dispatch/allowlist.conf"' });
+const REWRITTEN = Object.freeze({ [OLD_ALLOWED]: ALLOWED });
+/** The last of the two blocks that come before every allow: no access rule of an operator's goes ahead of it. */
+const BLOCKS_END = "http_access deny !job_clear";
+const isRule = (line) => /^(?:acl|http_access)\s/.test(line);
+const directivesOf = (text) => text.replace(/\r\n/g, "\n").split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#"));
+const aclName = (line) => /^acl\s+(\S+)/.exec(line)?.[1] ?? null;
+
+/** Which of `rules` are not in `lines` at their place: what is left of them once the longest run in order is taken out. */
+function outOfPlace(rules, lines) {
+	const best = Array.from({ length: rules.length + 1 }, () => new Array(lines.length + 1).fill(0));
+	for (let i = rules.length - 1; i >= 0; i -= 1) for (let j = lines.length - 1; j >= 0; j -= 1) best[i][j] = rules[i] === lines[j] ? best[i + 1][j + 1] + 1 : Math.max(best[i + 1][j], best[i][j + 1]);
+	const gone = [], at = new Set();
+	for (let i = 0, j = 0; i < rules.length;) {
+		if (j < lines.length && rules[i] === lines[j]) { at.add(j); i += 1; j += 1; } else if (j < lines.length && best[i][j + 1] >= best[i + 1][j]) j += 1; else { gone.push(rules[i]); i += 1; }
+	}
+	return { gone, at };
+}
 
 /**
- * The shipped rules with an operator's own lines in them: `{ text, own }`, `own` how many directives are theirs, or `{ unplaced }`.
+ * The shipped rules with an operator's own lines in them: `{ text, own, fresh, gone }`, `own` how many directives are theirs, `fresh` and
+ * `gone` the `acl` and `http_access` lines that come and go; or `{ yours }`, the shipped directives an operator took out, changed or
+ * moved; `{ unknown: true }`; `{ unplaced: true }`.
  */
-export function rulesWithOwnLines(current, packaged) {
-	const shipped = new Set(SHIPPED_DIRECTIVES);
+export function rulesWithOwnLines(current, packaged, shapes = SHIPPED_RULES) {
+	const raws = current.replace(/\r\n/g, "\n").split("\n");
+	const said = new Set(raws.map((l) => l.trim()));
+	const base = shapes.findLast((shape) => said.has(shape.says));
+	const lines = directivesOf(current);
+	// A line that goes on in the next, and a part that holds only sometimes, are not read here.
+	if (!base || lines.some((l) => l.endsWith("\\") || /^(?:if|else|endif)\b/.test(l))) return { unknown: true };
+	const { gone: yours, at: shipped } = outOfPlace(base.rules, lines);
+	if (yours.length > 0) return { yours };
+	const now = directivesOf(packaged);
+	// A name of the operator's that the new rules now give something else would be one rule of two meanings.
+	const names = new Set(now.filter((l) => !base.rules.includes(l) && !Object.values(REWRITTEN).includes(l)).map(aclName).filter(Boolean));
 	const out = packaged.split("\n");
-	// Where the next own line goes: right behind the last shipped directive before it.
+	const indexOf = (line) => out.findIndex((l) => l.trim() === line);
+	const put = new Map();
 	let anchor = null;
 	let comments = [];
-	let own = 0;
-	for (const raw of current.replace(/\r\n/g, "\n").split("\n")) {
+	let own = 0, n = -1;
+	for (const raw of raws) {
 		const line = raw.trim();
-		if (line === "" ) { comments = []; continue; }
+		if (line === "") { comments = []; continue; }
 		if (line.startsWith("#")) { comments.push(raw); continue; }
-		if (shipped.has(line)) { anchor = { line: REWRITTEN[line] ?? line, after: 0 }; comments = []; continue; }
-		const at = anchor === null ? -1 : out.findIndex((l) => l.trim() === anchor.line);
-		if (at < 0) return { unplaced: true };
-		const lines = [...comments, raw];
-		out.splice(at + 1 + anchor.after, 0, ...lines);
-		anchor.after += lines.length;
+		n += 1;
+		if (shipped.has(n)) { anchor = REWRITTEN[line] ?? line; comments = []; continue; }
+		let at = anchor === null ? -1 : indexOf(anchor);
+		if (at < 0 || names.has(aclName(line))) return { unplaced: true };
+		let behind = anchor;
+		if (/^(?:http_access|include)\s/.test(line) && indexOf(BLOCKS_END) > at) { behind = BLOCKS_END; at = indexOf(BLOCKS_END); }
+		const added = [...comments, raw];
+		out.splice(at + 1 + (put.get(behind) ?? 0), 0, ...added);
+		put.set(behind, (put.get(behind) ?? 0) + added.length);
 		comments = [];
 		own += 1;
 	}
-	return { text: out.join("\n"), own };
+	return { text: out.join("\n"), own, fresh: now.filter((l) => isRule(l) && !base.rules.includes(l)), gone: base.rules.filter((l) => isRule(l) && !now.includes(l)) };
 }
 
 /** How many directives `a` holds that `b` does not. */
 function missing(a, b) {
-	const of = (text) => text.split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#"));
-	const there = new Set(of(b));
-	return of(a).filter((l) => !there.has(l)).length;
+	const there = new Set(directivesOf(b));
+	return directivesOf(a).filter((l) => !there.has(l)).length;
 }
 
 /**
@@ -143,13 +184,16 @@ export function makeProxyOperations({ host, dir, home = homedir(), armed, proxy,
 				text = fs.readFileSync(path, "utf8");
 			} catch { return refused("egress-file-unwritable"); }
 			const next = rulesWithOwnLines(text, want);
+			if (next.unknown) return refused("proxy-rules-unknown");
 			if (next.unplaced) return refused("proxy-lines-unplaced");
-			files.push({ bin, path, text, next: next.text, own: next.own, added: missing(next.text, text), removed: missing(text, next.text) });
+			if (next.yours) return refused("proxy-rules-yours", { plan: { proxies: [bin], own: 0, added: 0, removed: 0, fresh: [], gone: [], yours: next.yours, jobs: [], jobsMore: 0 } });
+			files.push({ bin, path, text, next: next.text, own: next.own, fresh: next.fresh, gone: next.gone, added: missing(next.text, text), removed: missing(text, next.text) });
 		}
 		const changed = files.filter((f) => f.next !== f.text);
 		const most = (key) => Math.max(0, ...files.map((f) => f[key]));
+		const all = (key) => [...new Set(changed.flatMap((f) => f[key]))];
 		const cut = changed.length === 0 ? { rows: [], jobs: [], jobsMore: 0 } : jobs();
-		const plan = { proxies: changed.map((f) => f.bin), own: most("own"), added: most("added"), removed: most("removed"), jobs: cut.jobs, jobsMore: cut.jobsMore };
+		const plan = { proxies: changed.map((f) => f.bin), own: most("own"), added: most("added"), removed: most("removed"), fresh: all("fresh"), gone: all("gone"), yours: [], jobs: cut.jobs, jobsMore: cut.jobsMore };
 		if (changed.length === 0) return { state: "unchanged", reason: "ready", plan };
 		for (const f of changed) {
 			const why = await parses(f.bin, f.next);

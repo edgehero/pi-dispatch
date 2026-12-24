@@ -82,14 +82,17 @@ const timer = (v) => keys(v, ["on", "everyMin"]) && bool(v.on) && (v.everyMin ==
 const last = (v, more, ok) => v === null || (keys(v, ["at", "state", "reason", ...more]) && count(v.at) && RUN_STATES.includes(v.state) && (v.reason === null || word(v.reason)) && ok(v));
 const logShown = (v) => v === null || (keys(v, ["lines", "size", "cut", "dropped"]) && listOf(v.lines, (l) => typeof l === "string" && !l.includes("\n"), MACHINE_LIMITS.logLines) && Buffer.byteLength(JSON.stringify(v.lines), "utf8") <= MACHINE_LIMITS.logAnswerBytes && (v.size === null || count(v.size)) && bool(v.cut) && count(v.dropped, MACHINE_LIMITS.logLines));
 
-/** What a plan of these says it saw: counts, booleans, closed words and names alone, never a path, a value or an error's text. */
+/** A line of the proxy's rules as a release shipped it: never one an operator wrote. */
+const proxyRule = (v) => typeof v === "string" && /^(?:acl|http_access|http_port|include|cache|logformat|access_log|logfile_rotate|external_acl_type) [\x20-\x7e]{1,280}$/.test(v);
+
+/** What a plan of these says it saw: counts, booleans, closed words, names and shipped proxy rules alone, never a path of the machine, a value or an error's text. */
 export function machinePlanOk(op, p) {
 	const jobs = () => listOf(p.jobs, jobRow, 20) && count(p.jobsMore);
 	if (op === "rename") return keys(p, ["to", "bound", "automations", "receiver", "console", "manager"]) && machineName(p.to) && boundRows(p.bound) && count(p.automations) && ["restart", "none", "not-ours"].includes(p.receiver) && bool(p.console) && (p.manager === null || word(p.manager));
 	if (op === "retire") return keys(p, ["jobs", "deadlineMin", "bound", "proxies", "timer", "receiver", "console", "manager", "failed"]) && count(p.failed) && RETIRE_JOBS.includes(p.jobs) && count(p.deadlineMin, MACHINE_LIMITS.deadlineMaxMin) && boundRows(p.bound) && listOf(p.proxies, runtime, 2) && bool(p.timer) && bool(p.receiver) && bool(p.console) && (p.manager === null || word(p.manager));
 	if (op === "image-pull") return keys(p, ["release", "venues", "present", "setting", "repoint", "running", "last"]) && release(p.release) && listOf(p.venues, runtime, 2) && p.venues.length > 0 && bool(p.present) && keys(p.setting, ["kind", "value"]) && ["official", "default", "custom"].includes(p.setting.kind) && imageName(p.setting.value) && bool(p.repoint) && bool(p.running) && last(p.last, ["release"], (l) => release(l.release));
 	if (op === "proxy-reload") return keys(p, ["proxies"]) && listOf(p.proxies, runtime, 2);
-	if (op === "proxy-rules") return keys(p, ["proxies", "own", "added", "removed", "jobs", "jobsMore"]) && listOf(p.proxies, runtime, 2) && [p.own, p.added, p.removed].every((n) => count(n)) && jobs();
+	if (op === "proxy-rules") return keys(p, ["proxies", "own", "added", "removed", "fresh", "gone", "yours", "jobs", "jobsMore"]) && [p.fresh, p.gone, p.yours].every((v) => listOf(v, proxyRule, 64)) && listOf(p.proxies, runtime, 2) && [p.own, p.added, p.removed].every((n) => count(n)) && jobs();
 	if (op === "service-log") return keys(p, ["service", "source", "shown"]) && MACHINE_LOG_SERVICES.includes(p.service) && ["journal", "file"].includes(p.source) && logShown(p.shown);
 	if (op === "venue-check") return keys(p, ["venue", "running", "boundSec", "last"]) && venue(p.venue) && bool(p.running) && count(p.boundSec, 3600) && last(p.last, ["venue"], (l) => venue(l.venue));
 	if (op === "metrics-timer") return keys(p, ["before", "after", "manager"]) && timer(p.before) && timer(p.after) && word(p.manager);
