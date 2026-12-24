@@ -5,7 +5,7 @@ import { attributeRunsToTriggers } from "../../src/read-model.mjs";
 import { buildGraphModel } from "../../src/graph-model.mjs";
 import { paidOf } from "@edgehero/pi-dispatch/spend-money";
 import { paidByDay, paidTables } from "../../src/spend-data.mjs";
-import { fleetBudget, fleetMetrics, fleetPayload, fleetRecords, fleetSubscriptions } from "./spend-fleet.mjs";
+import { fleetBudget, fleetDelivered, fleetMetrics, fleetPayload, fleetRecords, fleetSubscriptions } from "./spend-fleet.mjs";
 import { assembleInsightsView, capacityViewOf, spendSummaryOf, spendChartsOf } from "../../src/insights-assembly.mjs";
 import { computeCapacity } from "@edgehero/pi-dispatch/capacity";
 import { deploymentWindowsAt, valkeyEndpointTag } from "@edgehero/pi-dispatch/dollar-budget";
@@ -132,6 +132,7 @@ const states = {
   // Issue #1361: a console that takes no changes; one project; ninety days whose first half no machine kept; and a deployment that ran nothing.
   "spend-read-only.operator": () => drawSpend("insights", { readOnly: true, payload: fleetPayload() }),
   "spend-project.viewer": () => drawSpend("insights", { role: "viewer", query: "range=7d&project=api", payload: fleetPayload("spend", { role: "viewer", project: "api" }) }),
+  "spend-not-followed-here.operator": () => { const records = fleetRecords(); const lost = { ...records.find((r) => r.jobId === "run-020"), jobId: "run-beside", target: "acme/web#9999" }; return drawSpend("insights", { payload: fleetPayload("spend", { records, delivered: { ...fleetDelivered([...records, lost]), followedHere: false } }) }); },
   "spend-ninety-days.viewer": () => drawSpend("insights", { role: "viewer", query: "range=90d", payload: fleetPayload("spend", { role: "viewer", range: "90d", wholeFromMs: NOW - 40 * DAY, records: fleetRecords({ n: 240, everyMs: 9 * HOUR }) }) }),
   "spend-nothing.operator": () => drawSpend("insights", { metrics: fleetMetrics({ on: false, state: "off", writtenMs: null }), plans: { state: "ready", partial: false, connections: [] }, payload: fleetPayload("spend", { records: [], delivered: { state: "not-started" }, budget: { tokens: {}, dollars: { windows: [] } }, over: { projects: () => ({ projects: [] }), allocation: async () => ({ unset: true }) } }) }),
   "spend-long-names.operator": () => drawSpend("insights", { payload: fleetPayload("spend", { records: longNames() }) }),

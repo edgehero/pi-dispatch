@@ -142,12 +142,16 @@ export function daysChart(days, { capMicros = null, held = true, label = "Paid b
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "17 Dec", a UTC day: the counters' own day. */
 export const dayName = (date) => `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
-export const dayWords = (d, { held = true } = {}) => [marked(d.paidMicros, d), ...(d.notPriced > 0 && d.paidMicros !== null ? [`${plural(d.notPriced, "run")} not priced`] : []), ...(held && d.today ? [d.heldMicros === null ? "held money not known" : `${usd(d.heldMicros)} held`] : []), ...(d.planListMicros > 0 ? [`${usd(d.planListMicros)} at list price on plans`] : []), ...(d.mergedNotFollowed ? ["merges not followed yet"] : d.merged === null ? [] : [`${mergedOf(d)} merged`])].join(", ");
+export const dayWords = (d, { held = true } = {}) => [marked(d.paidMicros, d), ...(d.notPriced > 0 && d.paidMicros !== null ? [`${plural(d.notPriced, "run")} not priced`] : []), ...(held && d.today ? [d.heldMicros === null ? "held money not known" : `${usd(d.heldMicros)} held`] : []), ...(d.planListMicros > 0 ? [`${usd(d.planListMicros)} at list price on plans`] : []), ...(d.mergedNotFollowed ? ["merges not known"] : d.merged === null ? [] : [`${mergedOf(d)} merged`])].join(", ");
 /** On a phone the numbers under the bars have no room for their word, so the key says it there (`.sp-nw`); null where none is drawn. */
 export const mergedKey = (days) => (days.length <= DENSE_DAYS && days.some((d) => d.merged !== null) ? [null, "Under each day: how many were merged"] : null);
 const mergedOf = (d) => `${d.mergedAtLeast ? "≥" : ""}${d.merged}`;
-/** Since when what runs delivered is followed, where that is inside the range; a day before it has no count of merges. */
-export const followedNote = (d) => (d?.state === "ready" && d.followedFromMs !== null ? note(`What runs delivered is followed since ${dayName(new Date(d.followedFromMs).toISOString().slice(0, 10))}, so what was merged before that is not known.`) : null);
+/** What the merge counts miss: a day before runs were followed has none, and a run nobody followed may have opened what was merged since. */
+export function followedNote(d) {
+  if (d?.state !== "ready") return null;
+  return html`${sinceNote(d)}${d.missedFromMs === null || d.missedFromMs === undefined ? null : note(`${d.followedHere === false ? "This console's own machine does not follow its runs. " : ""}What some runs since ${dayName(new Date(d.missedFromMs).toISOString().slice(0, 10))} delivered was not followed, so more may have been merged.`)}`;
+}
+const sinceNote = (d) => (d.followedFromMs !== null ? note(`What runs delivered is followed since ${dayName(new Date(d.followedFromMs).toISOString().slice(0, 10))}, so what was merged before that is not known.`) : null);
 /** A model's id as its two halves: `provider/model`. */
 export const modelParts = (id) => { const at = String(id ?? "").indexOf("/"); return at < 1 ? { model: id ?? "no model on record", provider: null } : { provider: id.slice(0, at), model: id.slice(at + 1) }; };
 

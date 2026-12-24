@@ -97,10 +97,12 @@ const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
  * costPerMergedMicros, costUnknown, inDoubt, notKnown, undated, byDay, partial, reasons }`. A pull request counts on the day it was merged.
  * One whose last look read nothing is `notKnown`, never merged and never not merged. The cost of one is the mean over the merged
  * ones with a known cost, null where there is none; `costUnknown` are the others, and `inDoubt` is true where a run nobody followed
- * may be missing from one that has a cost. `followedFromMs` is the instant the report reaches back to where the window begins before it, else null: of a day before it nobody can say that nothing was merged. `state` other than `ready` has no number.
+ * may be missing from one that has a cost. `followedFromMs` is the instant the report reaches back to where the window begins before it, else null: of a day before it nobody can say that nothing was merged. `missedFromMs` is when
+ * the first run nobody followed ended, else null: what it opened may have been merged on any day since. `followedHere` is false where this
+ * machine follows none of its runs. `state` other than `ready` has no number.
  */
 export function deliveredIn(report, { sinceMs, nowMs, project = null }) {
-  if (!report || report.state !== "ready") return { state: report?.state ?? "unavailable", merged: null, priced: null, billedMicros: null, costPerMergedMicros: null, costUnknown: null, inDoubt: null, notKnown: null, undated: null, byDay: null, followedFromMs: null, partial: true, reasons: report?.coverage?.reasons ?? [] };
+  if (!report || report.state !== "ready") return { state: report?.state ?? "unavailable", merged: null, priced: null, billedMicros: null, costPerMergedMicros: null, costUnknown: null, inDoubt: null, notKnown: null, undated: null, byDay: null, followedFromMs: null, missedFromMs: null, followedHere: report?.followedHere !== false, partial: true, reasons: report?.coverage?.reasons ?? [] };
   const own = project === null ? null : new Set(report.rows.filter((r) => r.project === project).map((r) => r.pull));
   const pulls = report.pulls.filter((p) => own === null || own.has(p.key));
   const all = pulls.filter((p) => p.delivery === "merged");
@@ -116,7 +118,7 @@ export function deliveredIn(report, { sinceMs, nowMs, project = null }) {
   if (sinceMs < report.coverage.fromMs) reasons.push("window-cut");
   return {
     state: "ready", merged: merged.length, priced: priced.length, billedMicros: priced.length > 0 ? billedMicros : null, costPerMergedMicros: priced.length > 0 ? Math.round(billedMicros / priced.length) : null,
-    costUnknown: merged.length - priced.length, inDoubt: priced.some((p) => p.costInDoubt === true), notKnown, undated, byDay, followedFromMs: sinceMs < report.coverage.fromMs ? report.coverage.fromMs : null, partial: reasons.length > 0 || notKnown > 0 || undated > 0, reasons,
+    costUnknown: merged.length - priced.length, inDoubt: priced.some((p) => p.costInDoubt === true), notKnown, undated, byDay, followedFromMs: sinceMs < report.coverage.fromMs ? report.coverage.fromMs : null, missedFromMs: report.coverage.unfollowedFromMs ?? null, followedHere: report.followedHere !== false, partial: reasons.length > 0 || notKnown > 0 || undated > 0, reasons,
   };
 }
 

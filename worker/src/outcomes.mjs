@@ -285,10 +285,11 @@ export function computeOutcomes({ outcomes = [], records = [], events = [], nowM
 	// window, or outside the split, counts too where a pull request shown was open or where it worked on one: what it did there is not in
 	// the numbers.
 	const mayBeOn = (repository, endedAt) => shown.some((p) => p.repo === repository && p.openedAt !== null && endedAt >= p.openedAt);
-	const unfollowed = missed.filter((r) => {
+	const notFollowed = missed.filter((r) => {
 		const repository = repositoryOf(r);
 		return mayBeOn(repository, ms(r.endedAt)) || (missedPulls.get(r.jobId) ?? []).some((key) => shownKeys.has(key)) || (ms(r.endedAt) >= fromMs && matches({ record: r, project: r.project ?? null, repository, trigger: outcomeTriggerOf(r), flow: r.flow ?? null, model: modelOf(r) }));
-	}).length;
+	});
+	const unfollowed = notFollowed.length;
 	if (unfollowed > 0) reasons.add("runs-not-followed");
 	// Another host's runs are in the mirror alone. Where it begins after the window, or after a pull request shown was opened,
 	// one of them may be missing, whatever this host's own files reach back to.
@@ -303,7 +304,7 @@ export function computeOutcomes({ outcomes = [], records = [], events = [], nowM
 	}));
 	return {
 		version: 1, windowDays,
-		coverage: { requestedFromMs, fromMs, toMs: nowMs, partial: all.length > 0, reasons: all, unfollowed },
+		coverage: { requestedFromMs, fromMs, toMs: nowMs, partial: all.length > 0, reasons: all, unfollowed, unfollowedFromMs: unfollowed === 0 ? null : Math.min(...notFollowed.map((r) => ms(r.endedAt))) },
 		totals: { ...totals, partial: all.length > 0, reasons: all },
 		groups,
 		pulls: shown,

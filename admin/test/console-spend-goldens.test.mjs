@@ -17,6 +17,7 @@ const expected = {
   "spend-populated.viewer": ["≥5 $1.30 each, 1 of 5 with no known cost", "Whether 1 more was merged is not known, so it is not counted."],
   "spend-read-only.operator": ["Paid today $11.04", "Caps"],
   "spend-project.viewer": ["This project has no daily limit of its own"],
+  "spend-not-followed-here.operator": ["This console's own machine does not follow its runs. What some runs since", "delivered was not followed, so more may have been merged."],
   "spend-ninety-days.viewer": ["Paid, 90 days ≥$194.46", "Every machine's runs are here since", "Before that some are missing, so every sum is at least this much (≥)."],
   "spend-nothing.operator": ["Paid, 7 days $0.00", "Merged, 7 days not known no worker follows its runs' work yet", "No cap is set, so nothing holds a job back.", "No plan is signed in", "is off on build3", "No project is set up"],
   "spend-long-names.operator": ["a-very-long-name-of-a-skill", "<script>alert(1)</script>"],

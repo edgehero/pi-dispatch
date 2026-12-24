@@ -379,15 +379,15 @@ test("what one merged change cost says how many had no known cost, and is no flo
   assert.deepEqual([evidenceCells({ outcomes30d: { ...block, complete: false } }).merged, evidenceCells({ outcomes30d: { ...block, complete: false } }).each], ["≥5", "$1.30, in part"]);
 });
 
-test("a day before the outcomes begin reads as not followed yet, in the chart and in the list, on Spend and on Breakdown", async () => {
+test("a day before the outcomes begin reads as not known, in the chart and in the list, on Spend and on Breakdown", async () => {
   const records = fleetRecords();
   const d = fleetDelivered(records);
   const delivered = { ...d, coverage: { ...d.coverage, fromMs: NOW - 3 * 86_400_000 } };
   for (const [page, name, id] of [["insights", "spend", "p-wsp-days"], ["insights-breakdown", "breakdown", "p-daily"]]) {
     const text = words(await drawSpend(page, { payload: await fleetPayload(name, { records, delivered }) }), id);
-    saysAll(text, ["2 Oct not known", "merges not followed yet", "2 merged"]);
+    saysAll(text, ["2 Oct not known", "merges not known", "2 merged"]);
     assert.ok(!/(1|2|3|4) Oct 0 merged/.test(text), text);
-    assert.ok(!words(await drawSpend(page, { payload: await fleetPayload(name, { records }) }), id).includes("not followed"));
+    assert.ok(!words(await drawSpend(page, { payload: await fleetPayload(name, { records }) }), id).includes("merges not known"));
   }
   saysAll(words(await drawSpend("insights", { payload: await fleetPayload("spend", { records, delivered }) }), "p-wsp-top"), ["What runs delivered is followed since 5 Oct"]);
   saysAll(words(await drawSpend("insights-breakdown", { payload: await fleetPayload("breakdown", { records, delivered }) }), "p-daily"), ["What runs delivered is followed since 5 Oct"]);

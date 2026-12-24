@@ -95,7 +95,7 @@ const HAND = {
 test("#1308 every number of the table reconciles with the hand count over 20 runs, 12 pull requests and two hosts", () => {
 	const got = report();
 	assert.deepEqual(got.totals, HAND);
-	assert.deepEqual(got.coverage, { requestedFromMs: NOW - 30 * DAY, fromMs: NOW - 30 * DAY, toMs: NOW, partial: false, reasons: [], unfollowed: 0 });
+	assert.deepEqual(got.coverage, { requestedFromMs: NOW - 30 * DAY, fromMs: NOW - 30 * DAY, toMs: NOW, partial: false, reasons: [], unfollowed: 0, unfollowedFromMs: null });
 	assert.equal(new Set(RECORDS.map((r) => r.host)).size, 2);
 	assert.deepEqual(outcomes30dOf(got.totals, got.coverage), { pullRequests: 12, merged: 8, closedUnmerged: 2, open: 2, firstPass: 5, reverted: 1, noChange: 3, mergedNoTouch: 6, costPerMergedMicros: 345_000, complete: true });
 });
@@ -196,7 +196,7 @@ test("#1308 a cost that may be too low is not known and says so: a retry under o
 	const lost = { ...recordOf(RUNS[13]), jobId: "lost", tokens: { cost: 5 }, dollars: undefined, flow: "answer", endedAt: new Date(NOW - 9 * DAY).toISOString() };
 	const week = (over, record = {}) => report({ windowDays: 7, records: [...RECORDS, { ...lost, ...record }], ...over });
 	const got = week({ outcomes: long });
-	assert.deepEqual([got.coverage.unfollowed, got.totals.reasons], [1, ["runs-not-followed", "costs-unknown"]]);
+	assert.deepEqual([got.coverage.unfollowed, got.coverage.unfollowedFromMs, got.totals.reasons], [1, NOW - 9 * DAY, ["runs-not-followed", "costs-unknown"]]);
 	assert.deepEqual([got.totals.costUnknown, got.pulls.find((p) => p.key === "forgejo:acme/api!4").billedMicros], [1, null], "it was on the item this pull request's own run was on");
 	assert.deepEqual(week({ outcomes: long, filters: { flow: "fix" } }).totals.reasons, ["runs-not-followed", "costs-unknown"], "whichever split shows the pull request");
 	assert.deepEqual(week({}).totals.reasons, ["runs-not-followed", "costs-unknown"], "also where it ended before that pull request was opened: it was on the same item");

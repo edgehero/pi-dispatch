@@ -81,6 +81,18 @@ test("a day before the outcomes begin has no number of merges, never 0, on both 
   assert.equal(ninety.days[0].merged, 0);
 });
 
+test("a day since a run nobody followed has no zero: what that run opened may have been merged on it", async () => {
+  const records = fleetRecords(), from = NOW - 5 * DAY, day = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const beside = { ...records.find((r) => r.jobId === "run-020"), jobId: "run-beside", target: "acme/web#9999", startedAt: new Date(from - 60_000).toISOString(), endedAt: new Date(from).toISOString() };
+  const n = spendApi(await fleetPayload("spend", { records, delivered: { ...fleetDelivered([...records, beside]), followedHere: false } }));
+  assert.deepEqual([n.delivered.missedFromMs, n.delivered.followedHere, n.delivered.partial], [from, false, true]);
+  const seen = (date) => fleetDelivered(records).pulls.filter((p) => p.mergedAt !== null && day(p.mergedAt) === date).length;
+  assert.ok(n.days.some((d) => d.merged === null), "a day with none seen since then");
+  for (const d of n.days) assert.deepEqual([d.merged, d.mergedAtLeast ?? false, d.mergedNotFollowed ?? false], d.date < day(from) ? [seen(d.date), false, false] : seen(d.date) > 0 ? [seen(d.date), true, false] : [null, false, true], d.date);
+  const plain = spendApi(await fleetPayload("spend", { records }));
+  assert.deepEqual([plain.delivered.missedFromMs, plain.delivered.followedHere], [null, true]);
+});
+
 test("what one merged change cost is at least so much only where runs are missing, not where another's cost is not known", async () => {
   const whole = spendApi(await fleetPayload("spend"));
   assert.deepEqual([whole.delivered.merged, whole.delivered.priced, whole.delivered.costUnknown, whole.delivered.costInPart], [5, 4, 1, false]);

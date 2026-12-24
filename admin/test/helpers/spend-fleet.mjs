@@ -54,7 +54,10 @@ export function fleetDelivered(records) {
   const at = (days) => NOW - days * DAY;
   const outcomes = [["run-008", 201, 0.3], ["run-013", 202, 1.2], ["run-020", 203, 1.6], ["run-026", 204, 2.4], ["run-031", 205, 3.1]].map(([id, pull, days]) => outcome(id, pull, at(days)));
   outcomes.push(outcome("run-036", 206, at(1), { delivery: "open", mergedAt: null, mergeSeenAt: null, looks: [{ step: "look-1", at: iso(at(1)), read: false }] }));
-  return { ...computeOutcomes({ outcomes, records, nowMs: NOW, windowDays: 90, coverage: { fromMs: at(90), touchFromMs: at(90) } }), state: "ready" };
+  // The made-up runs without an outcome above were followed and changed nothing; any other run a test adds was followed by nobody.
+  const ids = new Set(outcomes.map((o) => o.runId));
+  const judged = records.filter((r) => ids.has(r.jobId) || !/^run-\d{3}$/.test(r.jobId));
+  return { ...computeOutcomes({ outcomes, records: judged, nowMs: NOW, windowDays: 90, coverage: { fromMs: at(90), touchFromMs: at(90) } }), state: "ready" };
 }
 export const FLEET_SNAPSHOT = Object.freeze({ at: iso(NOW - 3 * DAY), triggerId: "portfolio-manager", jobId: "run-portfolio", projects: {
   _other: { roadmap: null, roadmapWhy: "not-a-project", itemCost: null, itemCostWhy: "not-a-project" },
