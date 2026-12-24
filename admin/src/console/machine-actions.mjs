@@ -64,6 +64,9 @@ export function boundLines(bound) {
   });
 }
 
+/** The rows that hold `op`: a retirement waits for the jobs that run, and moves those in line where it was asked to. */
+const holding = (op, plan) => (plan?.bound ?? []).filter(({ what }) => op !== "retire" || !(what === "running" || (what === "queued" && plan.jobs === "move")));
+
 const PROXY_BY_HAND = "By hand on that machine: pi-dispatch up says that the file differs, asks before it takes the new one, and keeps yours beside it; then put your own change into the new file.";
 const verbOf = Object.freeze({ rename: "renamed", retire: "retired" });
 
@@ -75,7 +78,7 @@ export function machineReasonWords(reason, { host = "the machine", version = nul
     "not-named": `${host} has no name of its own yet (PI_WORKER_NAME), so other machines cannot tell it apart. Give it one first, from a console on that machine itself. Nothing was changed.`,
     "holds-valkey": `${host} holds the Valkey every machine reads, so it is not ${verbOf[op] ?? "changed"} from here. Nothing was changed.`,
     "valkey-unknown": `Whether ${host} holds the fleet's Valkey could not be told just now, and a machine that does is never ${verbOf[op] ?? "changed"}. Nothing was changed; try again.`,
-    "machine-bound": `${host} still has work, so it is not ${verbOf[op] ?? "changed"}. ${plan?.bound?.length > 0 ? boundLines(plan.bound).join(" ") : "Look at its page."} Nothing was changed.`,
+    "machine-bound": `${host} still has work, so it is not ${verbOf[op] ?? "changed"}. ${holding(op, plan).length > 0 ? boundLines(holding(op, plan)).join(" ") : "Look at its page."} Nothing was changed.`,
     "bound-unread": `What still belongs to ${host} could not be read whole just now, so nothing was changed. Try again. If its PI_SANDBOX_DIR is set, that folder has to be there.`,
     "name-taken": "That name is this machine's own already, or another machine still goes by it: one that runs, or one with work that waits for it. Choose another. Nothing was changed.",
     "name-shadowed": `${host}'s service gets its name from somewhere other than the .env in its deployment folder, so a new name there would change nothing. Take PI_WORKER_NAME out of the service's own settings first. Nothing was changed.`,

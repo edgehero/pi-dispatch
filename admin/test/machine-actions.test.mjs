@@ -74,6 +74,11 @@ test("a machine that is still bound names each thing and what settles it, every 
   const w = world({ plan: () => ({ state: "refused", reason: "machine-bound", plan: { ...PLANS.rename, bound: bound.filter((b) => b.what === "resident") } }) });
   const out = await act("host-rename").preview(BODIES["host-rename"], w.ctx);
   assert.deepEqual([out.status, out.refusal], [409, "mini1 still has work, so it is not renamed. 7 always-on automations run on it: x and 6 more. To settle it: give it another machine in the triggers file. Nothing was changed."]);
+  // A retirement waits for what runs and moves what is in line, so neither is something to settle first.
+  const rows = bound.filter((b) => ["running", "queued", "sandbox"].includes(b.what));
+  for (const [jobs, said] of [["move", ["sandbox"]], ["none", ["queued", "sandbox"]]]) {
+    assert.equal(machineReasonWords("machine-bound", { host: "m", op: "retire", plan: { jobs, bound: rows } }), `m still has work, so it is not retired. ${boundLines(rows.filter((r) => said.includes(r.what))).join(" ")} Nothing was changed.`);
+  }
 });
 
 test("the Valkey machine, an older worker and a worker that got no Confirm are said in words", () => {
