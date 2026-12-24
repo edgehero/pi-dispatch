@@ -30,6 +30,11 @@
  * prints these rows. A value that must be carried but cannot satisfy the rule is HASHED before it gets
  * here (`scopeKeyPrefix`'s idiom), never abbreviated.
  *
+ * ONE EXCEPTION, and it is the only one (issue #1321): `description`, a line a person wrote about this machine, at most
+ * 80 characters with no control or format character (`hostDescriptionProblem`, host-labels.mjs), "" for none. A name
+ * alone does not say which box it is. It is read back through the same rule, escaped wherever it is drawn, and drawn
+ * only on a person's page: it never reaches a prompt, a job, a `dispatch_*` tool or an agent session.
+ *
  * `jobs` (issue #599, phase 2) is the one field that carries a list: JSON of the jobs this host runs now, ids and
  * integers only, built and read back by `live-jobs.mjs`, whose header argues each field against this rule. The reader
  * below parses it through that module's allowlist, so a row's `jobs` is an array (or null), never the raw string.
@@ -60,6 +65,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { parseHostDescription } from "./host-labels.mjs";
 import { parseJobsMore, parseLiveJobs } from "./live-jobs.mjs";
 import { parseMcpSignIns } from "./mcp-sign-in-view.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
@@ -89,6 +95,28 @@ export const putBackField = (kept) => (kept && /^[a-f0-9]{64}$/.test(kept.before
 export function parsePutBack(raw) {
 	const m = typeof raw === "string" ? /^([a-f0-9]{64}):([a-f0-9]{64})$/.exec(raw) : null;
 	return m === null || m[1] === m[2] ? null : { before: m[1], copy: m[2] };
+}
+
+/**
+ * Issue #1416: what a machine says of each egress proxy in its row's `egressLists`: the proof's words (`egress-held.mjs`: `held`, or why
+ * not), `unreadable` where the worker cannot read everyone's blocklist, whatever the proxy holds, and `unread` where the proxy did not answer.
+ */
+export const HELD_WORDS = Object.freeze(["held", "rules", "not-loaded", "helper", "blocklist", "stale", "unreadable", "unread"]);
+/** Where: a runtime's proxy, or `openshell`, which has none and writes the lists into each job's own policy. */
+export const HELD_RUNTIMES = Object.freeze(["docker", "podman", "openshell"]);
+
+/** The registry's `egressLists`: `docker=held,podman=rules`, `openshell=held` for a host that runs jobs there alone, `off` with no policy, "" before the first answer. Fixed words only. */
+export function heldField(states, { armed }) {
+	if (!armed) return "off";
+	return [...states].map(([bin, word]) => `${bin}=${word}`).join(",");
+}
+
+/** `heldField` read back: `[{ runtime, word }]`, `[]` for a host with no policy, or null for one that did not say (an older worker's). */
+export function parseHeldField(text) {
+	if (text === "off") return [];
+	if (typeof text !== "string" || text === "") return null;
+	const rows = text.split(",").map((part) => part.split("="));
+	return rows.length <= 2 && rows.every(([bin, word, more]) => HELD_RUNTIMES.includes(bin) && HELD_WORDS.includes(word) && more === undefined) ? rows.map(([runtime, word]) => ({ runtime, word })) : null;
 }
 
 /**
@@ -511,6 +539,9 @@ export async function readLiveHosts(redis, { now = () => Date.now(), timeoutMs =
 				// Issue #1155: through the allowlist, null where the row says nothing (a worker from before the fields included).
 				imageCaps: parseHostNames(row.imageCaps, "capability"),
 				credProviders: parseHostNames(row.credProviders, "provider"),
+				// Issue #1416: whether each runtime's egress proxy holds the lists and records what it refuses, `[]` for a host
+				// with no policy, null where it does not say (a worker from before the field, or one that has not asked yet).
+				egressLists: parseHeldField(row.egressLists),
 				// Issue #1193: what a resident's entry can pin this host's job image by, [] for none or a worker before it.
 				imageRepoDigests: parseRepoDigests(row.imageRepoDigests),
 				// Issue #1293: the host-request version its worker answers (null for none), and the names of the `.env` keys
@@ -523,6 +554,8 @@ export async function readLiveHosts(redis, { now = () => Date.now(), timeoutMs =
 				mcpSignIns: parseMcpSignIns(row.mcpSignIns),
 				// Issue #1359 (row 11): what a Put back of its triggers file would take, null for none.
 				putBack: parsePutBack(row.putBack),
+				// Issue #1321: a person's line about the machine, null for none, a worker before it, or text the rule refuses.
+				description: parseHostDescription(row.description),
 				// Derived rather than stored, so the panel can say "stale 2m" about a row that still lives.
 				// A row whose clock is AHEAD of ours reads as 0 rather than negative: the difference is the
 				// skew between two machines, which is its own signal and not this field's to report (`skewMs` is).

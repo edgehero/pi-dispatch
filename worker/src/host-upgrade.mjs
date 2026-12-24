@@ -46,7 +46,7 @@ import * as nodeFs from "node:fs";
 import { delimiter, dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { looseSetupPath, resolveSetupWorkerEntry, trustedSetupFile } from "./setup-host-entry.mjs";
-import { UPGRADE_LIMITS, UPGRADE_PACKAGES, UPGRADE_PI_PACKAGE, UPGRADE_VERSION_RE } from "./setup-contract.mjs";
+import { UPGRADE_LIMITS, UPGRADE_PACKAGES, UPGRADE_PI_PACKAGE, UPGRADE_STORES, UPGRADE_VERSION_RE } from "./setup-contract.mjs";
 import { compareVersions } from "./updates.mjs";
 
 /** The record of the last upgrade's versions, in the deployment folder: what Undo puts back. */
@@ -108,6 +108,13 @@ export function readUpgradeRecord({ deployDir, fs = nodeFs } = {}) {
 		if (!object(raw) || raw.v !== 1 || !list(raw.from) || !list(raw.to)) return null;
 		return { from: raw.from.map(({ name, version }) => ({ name, version })), to: raw.to.map(({ name, version }) => ({ name, version })) };
 	} catch { return null; }
+}
+
+/** The older release of the last upgrade here, whose job image may be pulled again (issue #1361), or null: an Undo's record names it as its `to`. */
+export function releaseBefore(at) {
+	const record = readUpgradeRecord(at);
+	const [a, b] = [record?.from, record?.to].map((list) => list?.find((p) => p.name === WORKER)?.version);
+	return a && b ? (compareRelease(a, b) > 0 ? b : a) : null;
 }
 
 /** Write the record before anything is installed: private, created whole and renamed into place. */
@@ -291,7 +298,32 @@ export async function consoleServiceHere({ service, platform = process.platform,
 	} catch { return false; }
 }
 
+/**
+ * Whether the registry has `release` of pi-dispatch (issue #1361, for a job image's pull): `{ version }`, `{ missing: true }` or
+ * `{ failed: true }`, by this node's own npm.
+ */
+export function makeReleaseLookup({ deployDir, env = {} }) {
+	const found = npmBesideNode();
+	if (!found) return async () => ({ failed: true });
+	const npm = makeNpmRunner({ cli: found.cli, env: npmEnvOf(env) });
+	return (release) => viewOf(npm, WORKER, release, { cwd: deployDir, registry: null });
+}
+
+/** The version each of this machine's own files has now (`UPGRADE_STORES`): 1 where it says none or is not there, null where it does not read. */
+export function storeVersions(paths, { fs = nodeFs } = {}) {
+	const of = (path) => {
+		if (typeof path !== "string" || path === "") return 1;
+		try {
+			const v = JSON.parse(fs.readFileSync(path, "utf8"))?.version;
+			return v === undefined ? 1 : Number.isSafeInteger(v) && v > 0 && v <= 999_999 ? v : null;
+		} catch (error) { return error?.code === "ENOENT" ? 1 : null; }
+	};
+	return Object.fromEntries(UPGRADE_STORES.map((store) => [store, of(paths[store])]));
+}
+
 export function makeHostUpgrade({
+	// `() => ({ triggers, settings, pauseWindows, projects })`: those versions, for a plan that asks.
+	stores = null,
 	host,
 	deployDir,
 	ownEntry,
@@ -364,9 +396,13 @@ export function makeHostUpgrade({
 		if (order <= 0 && !unfinished) {
 			const record = order < 0 ? readUpgradeRecord({ deployDir, fs }) : null;
 			const same = (a, b) => a.length === b.length && a.every((p) => b.some((q) => q.name === p.name && q.version === p.version));
-			if (!record || !same(record.to, install.packages) || record.from.find((p) => p.name === WORKER)?.version !== input.version || !same(record.from.map((p) => ({ ...p, version: "x" })), install.packages.map((p) => ({ ...p, version: "x" })))) return refused("not-newer");
+			const names = (list) => list.map((p) => ({ ...p, version: "x" }));
+			const goesBack = (now, then) => same(now, install.packages) && then.find((p) => p.name === WORKER)?.version === input.version && same(names(then), names(install.packages));
+			// An Undo that changed nothing (npm failed, or this worker ended first) left its own record here: from what is
+			// installed to the versions a person confirmed. Those may be asked again (issue #1361).
+			back = !record ? null : goesBack(record.to, record.from) ? record.from : goesBack(record.from, record.to) ? record.to : null;
+			if (back === null) return refused("not-newer");
 			undo = true;
-			back = record.from;
 		}
 		const names = install.packages.map((p) => p.name);
 		const ours = names.filter((n) => n !== UPGRADE_PI_PACKAGE);
@@ -411,6 +447,7 @@ export function makeHostUpgrade({
 			latest: isVersion(newest.version) && newest.name === WORKER ? newest.version : null,
 			last: last ? { ...last } : null,
 			loose: trust.loose,
+			...(input.stores === true && stores ? { stores: stores() } : {}),
 		};
 		if (trust.refused) return refused("unsafe-entry", { plan });
 		// What it would do, never what it saw only for the words (the jobs running, the newest release, the last outcome).
@@ -442,6 +479,9 @@ export function makeHostUpgrade({
 		// 2. Reify, from that lockfile. What is in the folder then decides the state, whatever npm's exit said: npm puts back
 		// what it moved on most failures, and not on a kill.
 		running.phase = "installing";
+		// npm's own copy of what `node_modules` holds. The resolve above wrote the NEW versions into it (npm 10, measured in the lab),
+		// so where every folder it lists is there, npm calls the tree up to date and installs nothing. Without it npm reads the folders.
+		try { fs.unlinkSync(join(deployDir, "node_modules", ".package-lock.json")); } catch { /* none there, or npm's to write again */ }
 		const ran = await npm(upgradeInstallArgs(got.packages, got.registry), { cwd: deployDir, timeoutMs: UPGRADE_LIMITS.installMs });
 		// node_modules alone: package.json already names the new versions. Where none moved, the two files are put back too,
 		// so the folder is as it was; where some did, it is said part way and left for an upgrade to the same release.
@@ -517,7 +557,7 @@ export function makeHostUpgrade({
  * the command's own stop and start), and the console unit read as doctor reads it. `shared` is what `makeHostOperations`
  * hands over: the restart, the receiver's planner, the running jobs, the manager and the boot identity.
  */
-export function wiredHostUpgrade(shared, { host, deployDir, env, service, serviceDeps, home, log, ownEntry = fileURLToPath(new URL("./cli.mjs", import.meta.url)) }) {
+export function wiredHostUpgrade(shared, { files = {}, host, deployDir, env, service, serviceDeps, home, log, ownEntry = fileURLToPath(new URL("./cli.mjs", import.meta.url)) }) {
 	const found = npmBesideNode();
 	return makeHostUpgrade({
 		...shared,
@@ -528,6 +568,7 @@ export function wiredHostUpgrade(shared, { host, deployDir, env, service, servic
 		npm: found ? makeNpmRunner({ cli: found.cli, env: npmEnvOf(env) }) : null,
 		restartReceiver: async () => (await service()).runService(["restart", "--receiver"], { ...serviceDeps, out: () => {}, err: () => {} }),
 		consoleInstalled: () => consoleServiceHere({ service, home, deployDir }),
+		stores: () => storeVersions(files),
 		log,
 	});
 }

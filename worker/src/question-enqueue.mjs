@@ -12,8 +12,10 @@
  *
  * THE WINDOW LASTS TEN MINUTES AND A RUN MAY LAST HOURS, so in resume mode the report waits for a run that works in that
  * conversation too: an active job of the item that resumes, on the queue it asked from or the shared one. A job that only waits
- * is not one, since it can wait for days (a date, a label), and neither is an answer's own, which starts no container.
+ * is not one, since it can wait for days (a date, a label), and neither is an answer's own, which starts no container. One that
+ * waits for its machine is: it ran, and goes on in that conversation (issue #1422).
  */
+import { lostJobsOf } from "./host-lost.mjs";
 import { enqueueForgeJob, enqueueLateForgeJob } from "./queue.mjs";
 import { isTodo } from "./question-todo.mjs";
 import { questionContinuationJobId } from "./question-runtime.mjs";
@@ -27,7 +29,7 @@ async function conversationBusy(queues, record) {
 	const item = workItemOf(record.kind, record.repo, record.target);
 	const own = questionContinuationJobId(record);
 	for (const queue of new Set(queues)) {
-		for (const job of await queue.getJobs(["active"], 0, ACTIVE_READ - 1)) {
+		for (const job of [...(await queue.getJobs(["active"], 0, ACTIVE_READ - 1)), ...(await lostJobsOf(queue))]) {
 			const data = job?.data;
 			if (data?.resume === true && data.questionAnswer === undefined && String(job.id) !== own && workItemOf(data.kind, data.repo, data.target) === item) return true;
 		}

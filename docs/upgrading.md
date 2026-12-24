@@ -72,7 +72,11 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
    dropped, and the worker, the receiver and the poller do not start on such a file. Then decide whether a review's findings
    may go back to their job: where an automation's follow-ups are on, each is a paid job
    ([what to do first](#580-the-automations-section-and-the-roadmap-pages-in-the-one-layout-a-goal-as-several-tasks-a-review-after-the-checks-and-starters-that-upgrade)).
-18. **Before the next release**, look for three names that are pi-dispatch's own from then on, and rename yours:
+18. **Before the next release**, look at each machine's free disk: with less than 5% or 10 GB free, whichever is less, its worker
+   starts no job. Run `pi-dispatch triggers check` with that release on your triggers file, which refuses a near miss of
+   `run.requires` and of `run.egress`. And plan to pause once, since each egress proxy is recreated
+   ([what to do first](#next-release-a-run-asks-all-its-questions-in-one-set)).
+19. **Before the next release**, look for three names that are pi-dispatch's own from then on, and rename yours:
    - a gate called `protected-change` in `run.gates`: on GitLab, Forgejo and Azure DevOps, and in a file below version 24, the worker and the receiver do not start on
      it, and on GitHub it turns the new gate on ([the notes](#a-change-to-a-protected-file-approved-in-the-console-1571));
    - a secret called `PI_QUESTION_PAUSE` or `PI_WAKE`, in `run.secrets`, a secret profile or a project's secrets: its jobs are refused
@@ -90,6 +94,14 @@ receiver's restart and its own drained restart. Its Undo installs the exact vers
 3), the console service on that host, every `/dispatch` (step 6) and doctor (step 7) stay yours, in this order, and
 the console upgrades no host whose worker is older than Upgrade: the commands below are the way there, and for a host
 the console cannot reach.
+
+**All machines in one go** (issue #1361): the console can do the order below for the whole fleet, one machine at a time, after one
+Confirm. It pauses every queue, waits for the running jobs (not for a sandbox that waits for an answer: its worker's restart closes it, and its question stays open), and gives each machine its job image, its packages, its
+restarts and a doctor run. The machine the console runs on goes last. It stops by itself when a step fails or doctor finds something new, and the
+queues stay paused until you go on or end it. Five things stay yours, and it names each: `service install --force` on Podman, a
+console on another machine, a receiver that is not this deployment's service, Windows, and an egress proxy that needs more than this
+release's rules: doctor then stops the upgrade there, and `pi-dispatch up` on that machine settles it before you go on. A machine can go back to the
+release it had until something new was written that release cannot read. **Back up first.** The console's page for this is not there yet: until it is, use the commands below.
 
 1. **Pause.** `pi-dispatch pause` stops every worker from taking a job. It is stored in the queue, so it holds for the
    whole fleet and across restarts. Deliveries still queue up and wait.
@@ -229,6 +241,11 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, receiver, poller or console, a trigger with `run.repositoryLock` | `triggers.json` needs version 23 for it, so an older worker holds every job while it reads the file and does not start on it, and an older receiver or poller keeps the triggers it had | Upgrade every host before a trigger chooses its lock by repository ([5.8.0](#one-lock-chosen-by-repository-1394)) |
 | An older worker or console, an automation's own review or a review's follow-up | Their jobs are queued at job data version 27, which an older worker holds (`newer-release`) until one of 5.8.0 takes it, spending nothing. An older console draws neither the verdicts nor the findings | Upgrade the workers and the consoles together ([5.8.0](#a-review-after-the-checks-1310)) |
 | An older worker, receiver, poller or console, an automation with 4 or 5 rounds a task | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had. A follow-up of more than three rounds, and a task's last round, are job data version 28, which an older worker holds (`newer-release`) | Upgrade every host before an automation allows more than three ([the next release](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568)) |
+| An older worker, receiver, poller or console, a project or an automation with hosts of its own (`egress`) | `projects.json` needs version 5 and `triggers.json` version 24 for it, so an older worker holds or refuses rather than run a job without its block: one that runs keeps its last good projects, one that restarts does not start, and it holds every job while it reads such a triggers file | Upgrade every host before a list is written |
+| A newer worker, the new proxy rules beside the old helper (files copied by hand) | The proxy refuses every request. The worker refuses every job before it spends (`egress-helper-outdated`); an older worker starts them, and they fail | `pi-dispatch up` on that host, or copy `deploy/egress-endpoint-grant` over `egress-private/endpoint-grant`, mode 0755 |
+| A newer worker, an egress proxy from before the lists | Refusals are not recorded there. A job with a list of its own, and every job once everyone's blocklist names a host, is refused before it spends (`egress-lists-unenforced`); every other job runs as before | `pi-dispatch up` on that host, which recreates the proxy once |
+| An older worker, a newer egress proxy | The proxy enforces everyone's allowlist and blocklist. The older worker writes no job's lists and reads no refusals | Upgrade the worker |
+| An older worker, a look at [what became of a run's work](outcomes.md) | Its job is queued at job data version 28, which an older worker holds (`newer-release`) until an upgraded one takes it, spending nothing. The runs an older worker ran are not followed | Finish the window; the numbers say which runs were not followed |
 | An older worker or receiver, a cron trigger on a repository | It needs triggers file version 17, so an older worker or receiver refuses to load such a file and keeps the triggers it had on a live edit. Its jobs are queued at job data version 16, which an older worker defers (`newer-release`) rather than running as a webhook job with no issue | Upgrade the workers and receivers before writing one ([triggers.md](triggers.md#a-cron-trigger-on-a-repository)) |
 | A quota reserve, a host that owns a Claude connection and runs an older worker | A worker from before the reserve reads no `PI_QUOTA_RESERVE_PERCENT` and starts every job on the connections it owns, however full a window is; only that host's jobs are held or not, since jobs on a connection run only on its owner. `run.quotaReserve` is read by the owner's worker from its own triggers file, so no receiver or poller needs it, and every older loader drops it and loads the file | Upgrade every host that owns a Claude connection, set the reserve there, and give it the triggers file ([subscription-auth.md](subscription-auth.md#quota-reserve)) |
 | A newer console, a run whose files an older worker kept | A worker from before issue #942 does not answer the console's request for a run's files, so the run page's Artifacts card says that host did not answer in time or runs an earlier version, and its files open only on a console that runs on that host. Nothing is stored differently, so nothing moves | Upgrade every worker, then reload the run page ([a run's artifacts](console.md#a-runs-artifacts)) |
@@ -420,6 +437,59 @@ with the upgrade: there is no setting. A run that asks one question asks it as i
   question and choice in its text and one answer box. An answer typed there is sent, and the agent reads it.
 - **A skill of yours that says "ask one question at a time"** should now say that the agent asks everything it needs in one
   call. The tool's own words say so too.
+
+**A trigger can choose its machine** ([which machine runs it](triggers.md#which-machine-runs-it), #1321), by labels you give your
+machines and by the venue it names. On more than one machine:
+
+- **Order: every worker before the receiver and the console.** A trigger that names a venue is sent to a machine that runs it
+  only once every live worker runs this release. Until then its jobs go where they went.
+- **After the upgrade**, a trigger with `run.backend` no longer runs or fails by which worker is free, and doctor on a machine
+  without that venue no longer fails for it while another one runs it. You change nothing.
+- **Follow-ups, roadmap drive starts and reviews go to the right machine too**, once every live worker runs this release. This
+  also closes an older gap: a follow-up or a drive start of a trigger with a [secret or wait profile](multi-host.md) went to
+  any machine, and one without the profile refused it.
+- **A machine that was off during the upgrade: upgrade it before its worker starts.** An older worker looks for work on the shared
+  queue only. It does not see a follow-up, drive start or review that waits on a machine's own queue, and can start it a second
+  time, which you pay for twice. If its worker starts by itself with the machine, upgrade right after you switch it on, and look for two runs of
+  one task.
+- **Write the first `run.requires` when everything that reads the triggers file runs this release.** An earlier receiver, worker
+  or console refuses the whole file: a receiver keeps the rules it had, and a worker holds its jobs. A near miss such as
+  `run.require` refuses the file from this release on, where it was ignored: run `pi-dispatch triggers check` first.
+
+**A machine keeps its own disk free** ([how](sizing.md#a-machine-keeps-its-own-disk-free), #1422). This is on after the upgrade.
+
+- **Check each machine's disk first.** Below 5% or 10 GB free, whichever is less, a worker starts no new job, and below 15% or 30 GB it
+  cleans up. Set `PI_DISK_CRITICAL_PERCENT=0` or `PI_DISK_LOW_PERCENT=0` in `.env` to switch either off.
+- **Pin a kept sandbox you still need.** On a disk under 15% or 30 GB free, sandboxes go before their window is over.
+- **Two deployments on one Docker**: upgrade both. One of an earlier release does not say which images it uses.
+- **Workers on the shared queue: upgrade them together.** A job a machine lost goes back in line once and keeps the run it was counted
+  for. An older worker that takes it from the shared queue does not know that, and counts it a second time against your limit on runs.
+- **Images pulled before this release have no mark**, so none of them goes by itself until a person ticks it. The console's page for that is not there yet.
+- **`PI_ON_FAILURE`** is also called when a machine stops taking jobs, at most once a day for a disk, with `host-disk-` and the disk (`host-disk-docker`) where a job's id stands. A script that looks up the job should expect that.
+- **Only the worker needs this release** to clean up. The console needs it to say which machine holds its jobs, and to cancel a job that waits for its machine.
+
+What it stores is [below](#next-release).
+
+### Hosts a job may reach, at three levels, and what was refused (#1416)
+
+A project and an automation can have hosts of their own, everyone's lists gain a blocklist, and the console can say what the
+egress proxy refused ([allow and block a host](egress.md#allow-and-block-a-host)). A job with none of the new lists reaches what
+it reached before.
+
+- **Every egress proxy is recreated once.** Run `pi-dispatch up` on each host and say yes to the new rules and the replacement;
+  on rootless Podman with Quadlet units, `pi-dispatch service install --force`, which does not ask. Pause the fleet
+  first: it cuts what running jobs have open. Run `pi-dispatch egress render` too where you declare model or private endpoints.
+- **If you run compose yourself, take four files and not two.** Before `docker compose up -d`: run `pi-dispatch init`, which writes
+  `egress-blocklist.conf` where it is missing (without it Docker makes a folder in its place, and nothing is blocked for
+  everyone); copy the new `deploy/docker-compose.yml`, `deploy/egress-proxy.conf` and, as `egress-private/endpoint-grant` with mode
+  0755, `deploy/egress-endpoint-grant` from the package. **The new rules beside the old helper refuse every request.** The worker then
+  refuses every job before it spends (`egress-helper-outdated`), and doctor names it.
+- **Until then nothing more is open there and nothing is recorded.** doctor says so. Do not write a list before every host has its
+  new proxy: a job that needs one is refused on a host that cannot hold it (`egress-lists-unenforced`), before it spends.
+- **A fix: a burst no longer refuses allowed hosts.** The proxy's helper took 64 questions at once, so of 200 connections opened
+  together 51 to 63 of 100 were refused with allowed hosts among them. It takes 1,024 now.
+- **The order is the usual one. Write the first `run.egress` or project list when everything that reads those files runs this release**:
+  an earlier receiver or poller keeps the rules it had, and an earlier worker or console refuses the file.
 
 **A sandbox can wait for the answer** (#1567). It is off until a person sets `run.pauseHours` on an automation
 ([a sandbox that waits](questions.md#a-sandbox-that-waits)). Before you do:
@@ -1541,6 +1611,64 @@ Release numbers come from the git tags.
 
 ### Next release
 
+#### Allow and block lists, and refused hosts (#1416)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `projects.json` | Version 5 for a file with a project's `egress`; a file without one keeps its version. An older worker or console refuses version 5. |
+| `triggers.json` | `run.egress` needs version 24, which is new in this release anyway; a file without it keeps its version. |
+| `egress-blocklist.conf` | New in the deployment folder, comments alone, made by `pi-dispatch init`, `up` and `service install`, and never overwritten. `pi-dispatch backup` takes it. |
+| `deploy/egress-proxy.conf` and the grant helper | New rules. `up` offers them with the proxy's replacement, and keeps your copy beside them. The includes `egress render` writes ask with the longer queue once they are rendered again. |
+| The egress proxy | A second list mounted and a tmpfs of 8 MiB at `/var/log/pi-egress`, so it is recreated once. Nothing of the log is on a disk. |
+| `egress-grants/` | A job's file may also name its own hosts. Files are made and removed with their jobs; nothing to move. |
+| `egress:refused:*` | New, one hash a day for seven days ([backup](backup.md)). |
+| `hosts:live` rows | New field `egressLists`. An older console ignores it; an older worker writes none, which reads as not known. |
+| Host requests | New operation `egress-lists`. An older worker answers that it does not take it, and the console says so. |
+| Audit log | Three new action names: `egress-allow`, `egress-block`, `egress-remove`. |
+| `/api/state` | New `refusedHosts`: whether the counts were read, whether the proxies record refusals now, and three numbers. No host. |
+| Job data | UNCHANGED, checked: version 28 carries nothing of the lists, which are read at pickup. |
+| Rolling back | Take `egress` out of both files first, and put their versions back. An older worker beside the new proxy runs: the proxy goes on enforcing everyone's two lists. |
+
+#### A machine keeps its own disk free (#1422)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW, all in `host:*`: `host:disk:<host>`, `host:disk-held:<host>`, `host:retry:<host>`, `host:retry-hosts`, `host:retried:*`, `host:retry-slot:*`, `host:ran:*`, `host:fault:<host>` ([backup](backup.md)). They expire by themselves. An earlier release does not read them. |
+| `.pi-dispatch-images.json` | NEW, in the deployment folder: the images this machine may remove. Deleting it is safe: nothing goes until it is written again. |
+| A Docker volume `pi-dispatch-images-*` | NEW, one a deployment, empty: its labels say which images the deployment uses. Delete only that of a deployment that is gone. Without it, another deployment on that Docker can remove an image this one names, until the worker writes it again (within an hour, or as its triggers change). |
+| Run records | A record gains `hostWait` while its job waits for its machine; an earlier release ignores it. |
+| Job data, triggers file | UNCHANGED, checked. A job that goes back in line is the same job with its next attempt. |
+| Mixed versions | A worker of an earlier release cleans nothing and holds nothing. It does not read `host:retry-slot:*`: a job given back that it takes from the shared queue is counted a second time against the limit on runs. A `disk-clean` or `image-adopt` request to one is refused as unknown. |
+| Rolling back | Nothing to undo. A job that waited for its machine stays failed: retry it by hand. |
+
+#### What a machine can be asked to do, and the fleet upgrade (#1361)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Host requests | Eight new operations: `rename`, `retire`, `image-pull`, `proxy-reload`, `proxy-rules`, `service-log`, `venue-check`, `metrics-timer`. An older worker answers that it does not know them, and the console says to upgrade it. |
+| Valkey keys | NEW: `fleet:upgrade`, `fleet:upgrade:lease` and `fleet:upgrade:reruns` (the fleet upgrade), `host:changing:<host>` and `host:name:<name>` (a rename or retirement, a day), and `host:retired:<host>`, 30 days ([backup](backup.md)). An earlier release does not read them. |
+| `.pi-dispatch-machine.json`, `.pi-dispatch-fleet-upgrade.json`, `.pi-dispatch-valkey-listen.json` | NEW, in the deployment folder, only while a rename or a retirement, a fleet upgrade, or a change of Valkey's listen address is going on. |
+| Audit log | Seventeen new action names: `host-rename`, `host-name`, `valkey-listen`, `host-retire`, `host-retire-gone`, `host-image-pull`, `host-proxy-reload`, `host-proxy-rules`, `host-log-read`, `host-venue-check`, `host-metrics-timer`, `fleet-upgrade-start`, `fleet-upgrade-stop`, `fleet-upgrade-go-on`, `fleet-upgrade-end`, `fleet-upgrade-back`, `fleet-upgrade-rerun`. |
+| Job data, triggers file, `.env` | UNCHANGED, checked. A rename writes `PI_WORKER_NAME` in that machine's `.env`. |
+| `PI_VALKEY_LISTEN` | NEW setting, unset: Valkey listens on 127.0.0.1 alone, as before. An earlier release's `up` and `service install` ignore it and leave that address out again. |
+| Mixed versions | A fleet upgrade takes workers from 5.6.2 on. One from before this release gets its job image after its own upgrade, while the queues are paused. |
+| Rolling back | Finish or end an open rename, retirement or fleet upgrade first. An older worker does not read the journal, and an older console does not go on with the upgrade: the queues would stay paused until `pi-dispatch resume`. |
+
+#### Machine labels, and a job placed by its venue (#1321)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | `run.requires` needs version 24, which a write of the console or the panel sets. A file without it keeps its version. |
+| Job data | A job of a trigger with `run.requires` carries the labels and is version 28: a worker of an earlier release holds it (`newer-release`) instead of running it anywhere. Every other job is byte for byte what it was. |
+| `settings.json` | Two new optional keys, `hostLabels` and `hostDescription`, each machine's own. No version moves: an earlier worker ignores them, and an earlier console or panel keeps them when it writes. |
+| `host:h:<name>` | `caps` gains `b:<venue>` and `l:<label>`, which an earlier reader skips, and `description` is new. The row is rewritten every 15 seconds. |
+| Run records | New optional `needs` on a run whose job asked something of its machine, its secret and wait profiles included, and `lacks`, the labels a machine that refused the job did not hold. An earlier release reads the record without them. |
+| `work:*`, `roadmap:<p>:drive:claims` | A follow-up's entry and a drive claim gain `queue` where the job is on a machine's own queue. Without one they are what they were. An entry given up because its machine was gone for an hour gains `gone`, and the item's state the machine's name, `machine`: an earlier release reads past both. |
+| `roadmap:<p>:drive` | A row gains `passed`, the items passed over for their machine, and the reason `waits-for-machine`, which an earlier console shows as not known. |
+| `merge-gate:placed:<job id>` | New, 35 days: the queue a review was put on. |
+| Mixed versions | While any live worker is of an earlier release, a venue does not choose the machine, and no machine is said to be unable to run one. Labels are judged all the same: such a worker holds none. Follow-ups, drive starts and reviews go on the shared queue until then. An earlier receiver places a job by neither. **A machine that was off during the upgrade and returns with its old worker** does not see what the others already put on a machine's own queue: it looks on the shared queue alone, finds nothing, and can start that follow-up, drive start or review again, paid twice. Upgrade it before its worker starts. If it did start, stop it, upgrade it, and cancel the second run where a task has two. |
+| Rolling back | Take `run.requires` out of the triggers file first, and let the jobs that carry labels finish or cancel them: an earlier release does not load such a file and holds such a job. Let the follow-ups, drive starts and reviews waiting on a machine's own queue finish too: an earlier worker looks for them on the shared queue alone, does not find them and may start them again. |
+
 #### A delivery stays known for its 31 days (#1594)
 
 A webhook that is delivered again is refused for 31 days. A finished local, scheduled or watch job used to cut that to a day or a week for
@@ -1749,6 +1877,22 @@ write, which it has for its jobs. These are the forges' documented calls, and no
 | Audit log | `task-end` in place of `follow-up-again`. An older row still reads. |
 | Mixed versions | An older console offers Try once more, which asks for one more follow-up as before; an upgraded worker sends it, and the task asks how it ends after that. |
 | Rolling back | Put `maxTries` back to 3 or less first, and by hand lower `version` too, or an older worker and receiver do not start on the file. Nothing else to undo: a task that a person ended may then be followed again. |
+
+#### What became of a run's work (#1308)
+
+A worker now follows each of its GitHub and Forgejo runs for up to two weeks, reading only: its pull request, its checks, whether it was merged and whether that held ([outcomes](outcomes.md)). It is on without a setting and makes at most 24 requests a run to the forge, with the jobs' own account. `PI_OUTCOMES=0`
+turns it off for one worker. Runs from before the upgrade have no outcome.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `outcome:*` ([backup](backup.md)): a record a run, their index and the looks to come, as long as the run history and 92 days at most. It starts empty. |
+| Job data | A look is a job of its own kind at version 28, which an older worker holds (`newer-release`) until an upgraded one takes it, spending nothing. |
+| Work records | No version moves. The pull request on a record gains when it was opened and merged, its merge commit and how many files it changed. Each followed pull request is read whole once after the upgrade, where it would have been answered from the forge's cache. |
+| Run records | UNCHANGED, checked. |
+| Settings | New `PI_OUTCOMES`, each worker's own. |
+| `/api/run` | Gains `outcome`. An earlier console never answers it. |
+| Mixed versions | A run that an older worker ran is not followed, and the numbers say so. An older worker that writes a work record leaves the four new fields out, and the next look reads them again. |
+| Rolling back | Nothing to undo. A look in line waits for an upgraded worker: with none left, remove the queue's jobs named `outcome`. The keys expire. |
 
 ### 5.8.1
 

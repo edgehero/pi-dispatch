@@ -113,6 +113,9 @@ const WIDENS = Object.freeze({
     return lines.length === 0 ? null : lines.join(" ");
   },
   pauseHours: (b, a) => (grew(b ?? 0, a) ? `Credentials: a job that asks keeps its container, with its forge token and its keys in it, up to ${a} ${a === 1 ? "hour" : "hours"}, where ${b === undefined ? "it was gone at once" : `it was up to ${b}`}. Nothing runs in it meanwhile.` : null),
+  // Issue #1321: a label no longer required lets its jobs, credentials and all, run on a machine without it. A job in line
+  // keeps the labels it was queued with.
+  requires: (b, a) => (added(a, b).length ? `Where it runs: new jobs may run on a machine without ${listed(added(a, b))}.` : null),
   secrets: (b, a) => (added(b, a).length ? `Credentials: its jobs get ${listed(added(b, a))}.` : null),
   secretFiles: (b, a) => (added(b, a).length ? `Credentials: its jobs get the files ${listed(added(b, a))}.` : null),
   secretsProfile: (b, a) => (!same(a, b) ? `Credentials: its secrets are read by the resolver ${a ?? "named default"}.` : null),
@@ -410,7 +413,8 @@ const PLANNERS = {
     const run = plain(entry.run) ? entry.run : {};
     const before = run[key];
     // Issue #1394: a lock box left empty, or a list with no name, takes the locks away (the loader refuses an empty list).
-    let after = body.value === null || (key === "locks" && Array.isArray(body.value) && body.value.length === 0) ? undefined : body.value;
+    // Issue #1321: and a labels box, the same way.
+    let after = body.value === null || (["locks", "requires"].includes(key) && Array.isArray(body.value) && body.value.length === 0) ? undefined : body.value;
     // Issue #1567: a box holds names; what the file says of each while a question waits stays, or is what the box beside it says.
     if (body.giveBack !== undefined && (key !== "locks" || !Array.isArray(body.giveBack) || body.giveBack.some((name) => typeof name !== "string"))) return refuse("giveBack must be a list of lock names, beside run.locks");
     if (key === "locks" && Array.isArray(after) && after.every((name) => typeof name === "string")) {

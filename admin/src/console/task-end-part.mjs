@@ -49,6 +49,7 @@ export function endTagText(f) {
   const used = Number.isSafeInteger(f?.try) ? f.try - 1 : null;
   if (f?.why === "follow-up-item-spend") return "At its limit";
   if (f?.full === true) return "At the most runs a task gets";
+  if (f?.why === "follow-up-repeat" && typeof f.machine === "string") return "Its machine is gone";
   if (f?.why === "follow-up-repeat") return used > 0 ? `Nothing new in round ${used}` : "Nothing new";
   return used > 0 ? (used === 1 ? "Its 1 round is used" : `All ${used} rounds used`) : "No round is left";
 }
@@ -56,7 +57,7 @@ export function endTagText(f) {
 /** The rounds, oldest first, what each went back for and what it cost, and what is left now. */
 function roundsHtml({ rounds, left, f }) {
   const rows = rounds.map((r, i) => html`<li><time>Round ${String(i + 1)}</time><span><b>${cap(followUpProblemText({ cause: r.cause, checks: r.n, findings: r.n }))}</b> went back to pi.${isCount(r.micros) ? html` ${moneyHtml(r.micros)}` : null}</span></li>`);
-  const same = f.why === "follow-up-repeat";
+  const same = f.why === "follow-up-repeat" && typeof f.machine !== "string";
   const now = html`<li class="wq-rounds__now"><time>Now</time><span><b>${same ? `The same ${left.replace(/^an? /, "")}` : cap(left)}.</b> ${same ? "pi stopped by itself." : "Nothing goes back by itself any more."}</span></li>`;
   return html`<ol class="wq-rounds">${rows}${now}</ol>`;
 }

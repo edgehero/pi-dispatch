@@ -116,9 +116,10 @@ export async function lookAt({ record, forge, at }) {
 	} else if (pr === null || pr.state !== "open") {
 		// An issue's pull request is the one on the branch the worker named for it; a newer one replaces a closed one.
 		found = await read.findWorkPullRequest({ request, repo, branch: issueBranch(number) });
+		if (found?.ambiguous) found = null;
 		if (found !== null && (pr === null || found.number !== pr.number)) {
 			if (pr !== null) facts.prs = [pr.number, ...facts.prs.filter((n) => n !== pr.number)].slice(0, 10);
-			pr = { number: found.number, state: found.state, draft: found.draft, head: found.head, baseHash: hashOf(found.base), ours: null, closedAt: null, movedAt: at };
+			pr = { number: found.number, state: found.state, draft: found.draft, head: found.head, baseHash: hashOf(found.base), ours: null, closedAt: null, movedAt: at, ...lifeOf(found) };
 			facts.etags = { item: facts.etags.item };
 		}
 	}
@@ -131,6 +132,8 @@ export async function lookAt({ record, forge, at }) {
 		// does not carry, so its ETag is dropped until it is known.
 		let judge = pr.ours === null || pr.ours === undefined;
 		if (judge && authorId === null) delete facts.etags.pr;
+		// Issue #1308: the same for a record written before this look kept when the pull request was opened and merged.
+		if (pr.openedAt === undefined) delete facts.etags.pr;
 		const got = await read.lookPullRequestOf({ request, repo, number: pr.number, etag: facts.etags.pr ?? null });
 		if (got === null) {
 			facts.unreadable = true;
@@ -142,7 +145,7 @@ export async function lookAt({ record, forge, at }) {
 				pr.movedAt = at;
 			}
 			if (got.base !== null && pr.baseHash !== null && hashOf(got.base) !== pr.baseHash) judge = true;
-			pr = { ...pr, state: got.state, draft: got.draft ?? pr.draft, head: got.head, baseHash: got.base !== null ? hashOf(got.base) : pr.baseHash, closedAt: got.closedAt ?? (got.state !== "open" ? pr.closedAt ?? at : null) };
+			pr = { ...pr, state: got.state, draft: got.draft ?? pr.draft, head: got.head, baseHash: got.base !== null ? hashOf(got.base) : pr.baseHash, closedAt: got.closedAt ?? (got.state !== "open" ? pr.closedAt ?? at : null), ...lifeOf(got) };
 			facts.mergeable = got.mergeable;
 			facts.etags.pr = got.etag ?? undefined;
 			if (record.type === "pull_request" && typeof got.title === "string") [title, openedBy] = [got.title, got.openedBy ?? null];
@@ -213,6 +216,12 @@ export async function lookAt({ record, forge, at }) {
 	const join = record.type !== "pull_request" && pr?.ours === true ? workItemOf(forge.kind, repo, { type: "pull_request", number: pr.number }) : null;
 	return { facts, join, rate: rate.remaining === null ? null : rate, title, openedBy };
 }
+
+/**
+ * What the outcome follower copies instead of reading it again (issue #1308): when the pull request was opened and merged, in
+ * milliseconds, the commit that merged it, and how many files it changes. Null where a forge's look reads none.
+ */
+const lifeOf = (got) => ({ openedAt: got.openedAt ?? null, mergedAt: got.mergedAt ?? null, mergeCommit: got.mergeCommit ?? null, changedFiles: got.changedFiles ?? null });
 
 /** A branch name kept only as a short hash: whether it moved, and whether it is the default branch. */
 function hashOf(branch) {

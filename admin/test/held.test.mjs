@@ -470,7 +470,7 @@ test("every cancel answer driven names its job once and last, after what happene
 				redisFn: () => {
 					made += 1;
 					if (o.clientThrows !== undefined && made === 2) throw o.clientThrows;
-					return { on() {}, async smembers() { return []; }, async scan() { return ["0", o.elsewhere ? ["bull:pi-jobs@h1:meta"] : []]; }, async zscore() { return o.zscore ?? null; }, hget: o.hget ?? (async () => (o.held ? "1700000000000" : null)), async hgetall() { return {}; }, disconnect() {} };
+					return { on() {}, async smembers() { return []; }, async scan() { return ["0", o.elsewhere ? ["bull:pi-jobs@h1:meta"] : []]; }, async zscore() { return o.zscore ?? null; }, hget: o.hget ?? (async () => (o.held ? "1700000000000" : null)), async hgetall() { return {}; }, get: o.get ?? (async () => null), eval: o.eval ?? (async () => 1), disconnect() {} };
 				},
 				queueFn: (_c, { name }) => ({
 					name,
@@ -489,7 +489,15 @@ test("every cancel answer driven names its job once and last, after what happene
 		};
 		// The seam answering one of the answers `removeQueuedJob` documents.
 		const answer = (res) => async () => res;
+		// Issue #1422: a failed job that waits for its machine, whose row is cancelled, gone, or already on its way back.
+		const lostRow = (more = {}) => JSON.stringify({ v: 1, host: "h1", queue: "pi-jobs", id, born: 0, attemptsMade: 1, at: 1, began: 1, cause: "disk-full", container: "c", venue: "local", ...more });
+		const lost = (row, o = {}) => ({ getState: async () => "failed", job: { attemptsMade: 1 }, expect: { queue: "pi-jobs", attemptsMade: 1, stalledCounter: 0, machine: "h1" }, get: async () => lostRow(), hget: async () => row, ...o });
 		const queuedCases = {
+			lostCancelled: lost(lostRow()),
+			lostGoing: lost(lostRow({ going: true })),
+			lostGone: lost(null),
+			lostTriedSince: lost(lostRow(), { job: { attemptsMade: 2 } }),
+			lostStarted: lost(lostRow(), { getState: async () => "active" }),
 			badId: { jobId: "a b" },
 			badExpect: { expect: null },
 			gone: { gone: true },
@@ -609,6 +617,8 @@ test("every cancel answer driven names its job once and last, after what happene
 	const said = Object.fromEntries(answers);
 	assert.deepEqual(said["cancelQueuedJob removedWithTrackingWarning"], { ok: true, jobId: id, queue: "pi-jobs", held: false, touchWarning: "touch-tracking-incomplete" }, "a successful removal retains its failed publication warning");
 	assert.deepEqual(said["cancelQueuedJob removedWithApproval"], { ok: true, jobId: id, queue: "pi-jobs", held: false, approval: "ended" });
+	assert.deepEqual(said["cancelQueuedJob lostCancelled"], { ok: true, jobId: id, queue: "pi-jobs", held: false });
+	for (const [name, why] of [["lostGoing", "started"], ["lostGone", "changed"], ["lostTriedSince", "changed"], ["lostStarted", "started"]]) assert.deepEqual(said[`cancelQueuedJob ${name}`], { invalid: cancelQueuedRefusal(why, { jobId: id }) }, name);
 	// Issue #1436: the question a job answers, on both doors in the same words.
 	assert.deepEqual(said["cancelQueuedJob removedWithQuestion"], { ok: true, jobId: id, queue: "pi-jobs", held: false, question: "ended" });
 	assert.deepEqual(said["cancelQueuedJob questionEndedJobStayed"], { ok: true, jobId: id, queue: "pi-jobs", held: false, question: "ended", left: true });

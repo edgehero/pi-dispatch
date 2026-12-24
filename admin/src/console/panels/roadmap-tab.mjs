@@ -708,6 +708,7 @@ export const DRIVE_WORDS = Object.freeze({
   "nothing-to-start": "nothing: every item in Now is being worked, is a pull request, or was not read",
   "not-placed-by-a-person": "nothing in Now that a person, an agent, a job or a resident put there: an item only the flow's update put there starts once it is pinned to Now",
   "waits-for-blockers": "nothing yet: the first item in Now it could start waits for what blocks it to close",
+  "waits-for-machine": "nothing yet: the first item in Now it could start waits for the machine it was placed on",
   "no-trigger": "nothing: no label trigger that is switched on opts in to this project's drive (run.roadmapDrive)",
   "queue-unread": "not known: the queues could not be read",
 });
@@ -725,6 +726,8 @@ const DRIVE_START_WORDS = Object.freeze({
   busy: "not started: it is being worked",
   "now-full": "not started: Now already holds as many items being worked as its limit",
   claimed: "not started: it was started once since it entered Now",
+  "machine-away": "not started: the machine it was placed on is not running. It goes once that one is back; to start it on another, take it out of Now and put it back",
+  "machine-paused": "not started: the queue of the machine it was placed on is paused, and it goes once that is resumed",
   unrecorded: "not started: the audit file could not be written",
   unread: "not started: the forge or Valkey could not be read",
   refused: "not started",
@@ -797,9 +800,13 @@ function driveHtml(m) {
   const last = journal[0] ?? null;
   const refs = (list) => list.filter((r) => typeof r === "string").slice(0, 8).map((r, i) => html`${i === 0 ? null : ", "}${r.startsWith("unknown:") ? "a task of its plan whose issue is not known" : r === DRIVE_LINKS_UNREAD ? "its own \"blocked by\" links, which could not be read whole" : refHtml(m, r)}`);
   const waits = last?.reason === "waits-for-blockers" && typeof last.waits?.ref === "string" && Array.isArray(last.waits.on) ? html`: ${refHtml(m, last.waits.ref)} waits for ${refs(last.waits.on)}` : null;
+  const machine = last?.reason === "waits-for-machine" && typeof last.waits?.ref === "string" ? html`: ${refHtml(m, last.waits.ref)}` : null;
   const check = typeof last?.would === "string" && Array.isArray(last.check) && last.check.length > 0 ? html`, once ${refs(last.check)} ${last.check.length === 1 ? "reads" : "read"} closed just before it starts` : null;
-  const would = last ? html`${typeof last.would === "string" ? html`${refHtml(m, last.would)}, ` : null}${DRIVE_WORDS[last.reason] ?? "not known"}${waits}${check}` : "nothing yet: no update has been kept in drive mode";
+  const would = last ? html`${typeof last.would === "string" ? html`${refHtml(m, last.would)}, ` : null}${DRIVE_WORDS[last.reason] ?? "not known"}${waits}${machine}${check}` : "nothing yet: no update has been kept in drive mode";
   const lastStart = last && typeof last.start === "string" ? html`${DRIVE_START_WORDS[last.start] ?? last.start}${typeof last.startedJob === "string" ? html`, run <a class="link code" href="${hrefOf("run", { id: last.startedJob })}">${last.startedJob}</a>` : null}` : null;
+  // Issue #1321: what the last update passed over because its own machine holds it up, which the start of the next one would hide.
+  const passed = (Array.isArray(last?.passed) ? last.passed : []).filter((p) => typeof p?.ref === "string" && Object.hasOwn(DRIVE_START_WORDS, p.start ?? "")).slice(0, 8);
+  const passedOver = passed.length === 0 ? null : html`${passed.map((p, i) => html`${i === 0 ? null : "; "}${refHtml(m, p.ref)}, ${DRIVE_START_WORDS[p.start]}`)}`;
   const state = stopped ? `stopped for every project${typeof stopped.by === "string" ? ` by ${stopped.by}` : ""}; a person resumes it` : real ? `on${typeof real.by === "string" ? `, switched on by ${real.by}` : ""}` : "off: drive only records what it would start";
   const same = bar.same;
   const progress = html`<div class="tk__prog"><svg class="${`pbar tone-${bar.met ? "ok" : "running"}`}" height="8" role="img" aria-label="${`${same} of ${DRIVE_BAR.compared} starts the same`}"><rect class="pbar__bed" width="100%" height="8" rx="4.0"/>${same === 0 ? null : html`<rect class="pbar__fill" width="${ui.svgNum((same / DRIVE_BAR.compared) * 100, 0, 100)}%" height="8" rx="4.0"/>`}</svg><small>${same} of ${DRIVE_BAR.compared}</small></div>`;
@@ -813,7 +820,7 @@ function driveHtml(m) {
   // Issue #1363: the bar, its two facts and the switches stand open; the record behind them is folded, so the side column
   // stays about as long as the lanes beside it.
   const record = html`${props([lastStart ? ["Last start", lastStart] : null, ["Shadow record", `${same} of the last ${compared.length} the same; ${toGo}`], ["Starts with", driveWith(m)]])}${rows}${note("Drive starts an item a person, an agent, a job or a resident put in Now, or one pinned there; one only the flow put there waits for a pin.")}`;
-  return html`<h3 class="wf-h4">Drive</h3>${progress}${props([["Real starts", state], ["Would start now", would]])}${note("Anyone of the project, an agent included, may switch real starts on at the bar, or off.")}${acts}${fold("Drive's record", `${same} of the last ${compared.length} the same`, record)}`;
+  return html`<h3 class="wf-h4">Drive</h3>${progress}${props([["Real starts", state], ["Would start now", would], passedOver ? ["Passed over", passedOver] : null])}${note("Anyone of the project, an agent included, may switch real starts on at the bar, or off.")}${acts}${fold("Drive's record", `${same} of the last ${compared.length} the same`, record)}`;
 }
 
 /** The newest update of the flow the log holds, for Last update: its run, where the log names one. */

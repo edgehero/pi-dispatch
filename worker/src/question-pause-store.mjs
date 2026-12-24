@@ -53,6 +53,15 @@ export const goesOf = (jobKey) => `goes:${jobKey}`;
 /** How long that word stands, past the question's own life. */
 export const WOKEN_TTL_MS = PAUSE_ENDED_TTL_MS;
 export const pausedRunKey = (queue, jobId) => `${PREFIX}run:${queue}:${jobId}`;
+/**
+ * A lost job goes to another queue (machine-names.mjs `moveJobs`): the word that it waited paused goes ahead of it, for as long as it stands, so that
+ * whoever takes it there ends it on its question. Answers the way back, for a job that did not go; the word it left behind ends by itself.
+ */
+export async function carryPausedRun(redis, from, to, jobId) {
+	const there = pausedRunKey(to, jobId);
+	const carried = Number(await redis.copy(pausedRunKey(from, jobId), there)) === 1;
+	return async () => void (carried && (await redis.del(there)));
+}
 /** Which question the run `runId` waits or waited on, for a page that knows the run alone: once answered, its question is in no list. */
 export const pauseOfRunKey = (runId) => `${PREFIX}of:${runId}`;
 const QUESTION_ID = /^[0-9a-f]{64}$/;

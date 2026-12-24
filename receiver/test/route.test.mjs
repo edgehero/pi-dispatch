@@ -51,6 +51,13 @@ test("a delivery bound to one host's profile is enqueued onto that host's queue"
 	await router.close();
 });
 
+test("a delivery that names an MCP server goes to the machine that is signed in to it, where that one can run it", async () => {
+	const mcpSignIns = [{ server: "files", ownerHost: "mini2", state: "connected" }];
+	const { router } = harness({ hosts: [...["mini1", "mini2"].map((name) => ({ name, caps: "s:prod", routes: "true", staleMs: 0, mcpSignIns })), { name: "mini3", caps: "", routes: "true", staleMs: 0 }] });
+	for (let i = 0; i < 12; i += 1) assert.equal((await router.queueFor("github", delivery({ secretsProfile: "prod", mcp: ["files"], trigger: { deliveryId: `d-${i}` } }))).name, "pi-jobs@mini2");
+	await router.close();
+});
+
 test("an unreachable registry falls back to the shared queue and does not retry per delivery", async () => {
 	// Failing open is the whole posture: a webhook handler is the wrong place to invent a new way to drop
 	// work. Caching the FAILURE matters as much -- an unreachable Valkey during a delivery burst must cost
@@ -85,6 +92,20 @@ test("one queue handle per host, reused across deliveries", async () => {
 	const { router, opened } = harness({ hosts: capable });
 	for (let i = 0; i < 4; i++) await router.queueFor("github", { trigger: { deliveryId: `d-${i}` }, secretsProfile: "prod" });
 	assert.deepEqual(opened, ["pi-jobs@mini1"], "opened once, not once per delivery");
+	await router.close();
+});
+
+// Issue #1321 (REQ-MACHINE-LABELS): run.backend and run.requires place a delivery as a profile does.
+test("a delivery that names a venue or labels goes to the one machine that has all of it, and one no machine has stays shared", async () => {
+	const hosts = [
+		{ name: "mini1", caps: "b:local,l:arch:arm64", routes: "true", staleMs: 0 },
+		{ name: "mini2", caps: "b:local,b:openshell,l:arch:amd64,l:gpu", routes: "true", staleMs: 0 },
+	];
+	const { router, shared } = harness({ hosts });
+	for (const need of [{ backend: "openshell" }, { requires: ["arch:amd64"] }, { backend: "local", requires: ["gpu"] }, { requires: ["gpu", "arch:amd64"] }]) {
+		for (let i = 0; i < 20; i++) assert.equal((await router.queueFor("github", { trigger: { deliveryId: `d-${i}` }, ...need })).name, "pi-jobs@mini2", JSON.stringify(need));
+	}
+	for (const need of [{ requires: ["tpu"] }, { backend: "openshell", requires: ["arch:arm64"] }, { backend: "local" }]) assert.equal(await router.queueFor("github", delivery(need)), shared, JSON.stringify(need));
 	await router.close();
 });
 

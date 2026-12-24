@@ -30,6 +30,7 @@ import { JOB_DATA_FIELD_VERSIONS, JOB_DATA_VERSION_FIELD, withJobDataVersion } f
 import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S, WATCH_JOB_KEPT_S, finishedJobKept } from "./retention.mjs";
 import { isTaskDraftId, taskDraftJobId } from "./task-draft-ref.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
+import { outcomeStepJobId } from "./outcome-record.mjs";
 
 // The close words in every forge's spelling, derived from the one table (never re-typed here): a
 // matched PR action in this set marks a close job for the semantic-key discriminant below.
@@ -125,6 +126,18 @@ export const dispatcherDecisionJobId = (eventId) => `dispatcher-decision-${event
 export async function enqueueMergeGateJob(queue, step, subject, { delayMs = 0, jobId }) {
 	if (!/^(?:check-\d{1,3}|check-review|check-deadline|agreement-[01])$/.test(step) || subject === null || typeof subject !== "object") throw new Error("invalid merge gate step");
 	await queue.add("merge-gate", stampJobData({ kind: "merge-gate", mergeGate: { step, subject } }), { jobId, delay: Math.max(0, delayMs), attempts: 2, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
+	return jobId;
+}
+
+/**
+ * One look at what became of a run's work (issue #1308, outcome-follow.mjs), put here when it is due. Its id is the run's and
+ * the step's (`outcomeStepJobId`, which refuses a step it does not know), so a look asked for twice is one job. It keeps no completed or failed job: there are up to
+ * eight for every run, and the queue's own history is what stops a redelivered webhook from being run again.
+ */
+export async function enqueueOutcomeJob(queue, step, subject) {
+	if (subject === null || typeof subject !== "object") throw new Error("invalid outcome step");
+	const jobId = outcomeStepJobId(subject.runId, step);
+	await queue.add("outcome", stampJobData({ kind: "outcome", outcome: { step, subject } }), { jobId, attempts: 2, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: true, removeOnFail: true });
 	return jobId;
 }
 
@@ -581,7 +594,7 @@ export function swallowedRunSentence(jobId, existing) {
 	return `an identical run was queued${hhmm} as ${jobId} (${existing?.state ?? "already queued or done"}); nothing new was queued.`;
 }
 
-async function addLocalJob(queue, { folder, flow, task, command, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, thinkingLevel, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, skillsDir, secrets, secretFiles, secretsProfile, recover, steer, chainDepth, parentJobId, agentStart, jobId, enqueueNonce, dataVersion, now = new Date() }, { dataVersions } = {}) {
+async function addLocalJob(queue, { folder, flow, task, command, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, thinkingLevel, requires, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, skillsDir, secrets, secretFiles, secretsProfile, recover, steer, chainDepth, parentJobId, agentStart, jobId, enqueueNonce, dataVersion, now = new Date() }, { dataVersions } = {}) {
 	const minute = now.toISOString().slice(0, 16); // YYYY-MM-DDTHH:MM -- the dedup window
 	// A caller-supplied jobId (the outbox collector's retry-idempotent chainedJobId) wins; otherwise the
 	// minute-windowed localJobId is the dedup key. A command job (issue #189) fills the flow slot with
@@ -617,6 +630,8 @@ async function addLocalJob(queue, { folder, flow, task, command, provider, model
 		// Issue #1409: the thinking level, passed through for the outbox child that inherits its parent's (outbox.mjs). It asks
 		// for version 20 (JOB_DATA_FIELD_VERSIONS), so an older worker defers the job rather than run it at pi's default.
 		...(thinkingLevel !== undefined && { thinkingLevel }),
+		// Issue #1321: the labels its machine must hold, for the outbox child that inherits its parent's.
+		...(requires !== undefined && { requires }),
 		// Issue #501: the per-job dollar cap, passed through for the outbox child that inherits its parent's.
 		...(maxCostUsd !== undefined && { maxCostUsd }),
 		// Issue #1008: the list-price allowance for subscription calls, as written and only when set, like the cap. It asks
@@ -990,7 +1005,7 @@ export async function enqueueLateForgeJob(queue, kind, fields, { dataVersions, o
  * semantic dedup id. Throws on a bad delivery id or console name, and on input a newer release stored with a
  * `dataVersion` above this build's (issue #761; every caller that rebuilds stored input answers with a reply then).
  */
-function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, byCouncil, todoReport, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, commentAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, newTask, followUp, dataVersion }, { dataVersions } = {}) {
+function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigger, provider, model, maxTurns, models, fallbackModels, auxiliaryModels, modelSelection, maxCostUsd, maxSubscriptionUsd, idleTimeoutMinutes, stallTimeoutMinutes, maxMinutes, packages, image, backend, excludeTools, excludeExtensions, excludeExtensionTools, mcp, privateEndpoints, locks, requires, skillsDir, instructions, mayMerge, mayMergePolicy, resume, awaitInput, questionAnswer, questionContinuation, byCouncil, todoReport, gates, approvalRequestId, gateTimeout, gateBudgetRaiseUsd, progress, statusComment, recover, steer, fork, forkPolicy, forkReserveMicros, thinkingLevel, parkedReply, replyReceivedAt, commentAt, console: consoleMeta, secrets, secretFiles, secretsProfile, waitFor, deferredStart, replica, replicas, startedBy, roadmapDrive, newTask, followUp, dataVersion }, { dataVersions } = {}) {
 	const jobId = forgeDeliveryJobId(kind, trigger?.deliveryId, replica);
 	// Issue #1254: a job drive's real starts queued, and the roadmap it started from. Both or neither, closed shapes,
 	// never beside a fan-out (the triggers file refuses replicas beside `run.roadmapDrive`). It may carry the drive
@@ -1184,6 +1199,9 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		// producer carries by the run key's own name. Which it is, is the fork's presence: a fork's is checked strictly
 		// against its one model, a trigger's is clamped per model. It asks for version 20, so an older worker defers it.
 		...(thinkingLevel !== undefined && { thinkingLevel }),
+		// Issue #1321: the labels a machine must hold to run it (`run.requires`). It asks for version 28, so an older worker
+		// defers the job rather than run it on a machine without them.
+		...(requires !== undefined && { requires }),
 		...(replica !== undefined && { replica }),
 		...(replicas !== undefined && { replicas }),
 	}), dataVersion, dataVersions);

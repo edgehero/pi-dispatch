@@ -166,6 +166,8 @@ export function caseInput(name) {
 						newTask: { project: "web", by: "ops", options: ["flow", "model"], flow: "frontend-fix" },
 						// Issue #1409: the thinking level the job asked for (a fork's chosen one here, a trigger's elsewhere).
 						thinkingLevel: "xhigh",
+						// Issue #1321: the labels a machine must hold to run it.
+						requires: ["gpu", "arch:arm64"],
 						steer: true,
 						canary: { sourceJobId: "gh-5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d", role: "fast", candidate: "anthropic/claude-haiku-4-5" },
 						purpose: "answer-draft",

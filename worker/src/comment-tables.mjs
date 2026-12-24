@@ -256,6 +256,15 @@ export const PRIVATE_ENDPOINT_COMMENTS = Object.freeze({
 	"private-endpoint-venue-unsupported": "Refused: this job's trigger grants it a private endpoint, and the venue it runs on cannot carry one yet. Run it on the local or podman venue. Not run.",
 });
 
+/**
+ * The public comment of a job whose egress lists the proxy on its host does not hold (issue #1416): a host its project or everyone
+ * blocks would be open there. Fixed text, no host: which hosts a deployment blocks is the operator's.
+ */
+export const EGRESS_LISTS_COMMENTS = Object.freeze({
+	"egress-lists-unenforced": "Refused: hosts are allowed or blocked for this job, and the egress proxy on this worker host does not hold those lists, so a blocked host would be open to it. Run `pi-dispatch up` (on rootless Podman, `pi-dispatch service install --force`) on the worker. If `egress-blocklist.conf` was edited by hand there, reload the proxy instead: `pi-dispatch doctor` gives the command. Then re-run the job. Not run.",
+	"egress-helper-outdated": "Refused: the egress proxy on this worker host runs this release's rules beside an older helper program, and refuses every request until the two match, so the job could not reach its model provider. Run `pi-dispatch up` (on rootless Podman, `pi-dispatch service install --force`) on the worker, which replaces the helper, then re-run the job. Not run.",
+});
+
 /** The public comments of the bundle refusals (issue #704). Fixed text: no bundle id, profile, variable or path. */
 export const BUNDLE_COMMENTS = Object.freeze({
 	"secret-bundle-trigger-changed": "Refused: this job's project has a secret bundle, and the trigger that queued this job is no longer in the triggers file as it was, so whether it opted out of the bundle is unknown. Re-run it from the current trigger. Not run.",
@@ -437,6 +446,15 @@ export const PODMAN_RESTART_HOLD_EXPIRED = "podman-service-restart-hold-expired"
 // lands verbatim in the service log through the adapter's stdout fallthrough. The worker log already
 // holds the truncated reason on the job_failed line beside it.
 export const FAILED_COMMENT = "Failed: an error stopped this job and it will not be retried further. Ask the operator to check the worker log.";
+// Issue #1422: the machine's failure, not the task's (host-outage.mjs). No label, no retry and no operator is asked for: it
+// goes again by itself, once, and a second failure is an ordinary one with its own comment.
+export const HOST_FAULT_COMMENT = "Interrupted by the machine it ran on, not by this task: Docker did not answer there, or its disk had no room. When the machine is well again it runs once more by itself, if the machine did cut it short. If that cannot be shown, a comment here says so.";
+/** How a job that waited for its machine ended without another run, by the word for why (host-outage.mjs `HOST_WAIT_ENDS`). */
+export const HOST_WAIT_COMMENTS = Object.freeze({
+	"host-wait-expired": "Failed: the machine this job ran on was not well again within a day, so the job did not run once more. Run the work again when you want it.",
+	"host-cut-unproven": "Failed: the machine this job ran on stopped answering while it worked, and nothing shows whether it finished first. It did not run once more, so that no work is done twice. Look at what it left, then run the work again if it is needed.",
+	"operator-cancel": "Cancelled while it waited for its machine. It does not run once more.",
+});
 // Issue #458 (PR #463 round 2): a job that never started because the podman venue's rootless network keeper did not
 // hold says so, since the generic line sends an operator to a log that only says the job failed. Fixed text keyed by
 // the fixed reason token, never the error's own words: a forge comment carries nothing a host read produced.

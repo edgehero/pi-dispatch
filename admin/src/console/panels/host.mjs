@@ -34,6 +34,7 @@ import {
   upgradeAskedLine, upgradeFold, upgradeOfferOf,
   hostHistoryUnread,
   HOSTS_UNREAD_TEXT,
+  hostDescriptionOf,
   hostsUnread,
   REGISTRY_PART_TEXT,
   PAUSED_UNKNOWN_TEXT, hostActiveGap, hostPartCase, hostQueueErrorsOf, hostQueueOf, registryPartText, unaskedQueuesText, unreadHostText, waitingFloor, waitingPausedUnread,
@@ -197,7 +198,7 @@ export const hostState = (v) => {
     });
   return ui.card({
     tint: "attention",
-    body: html`<div class="hd-state"><span class="tile tone-attention">${ui.icon("beat")}</span><div class="hd-state__t"><h2>${!h ? "Host has gone" : notRead ? "Row not read this time" : errored.length > 0 && !late && h.consumerHealth?.state === "healthy" ? "A queue of this host was not read" : late ? `Stale: no beat for ${age === null ? "an unknown time" : ageText(age)}` : ["failed", "stalled"].includes(h.consumerHealth?.state) ? "Queue consumer needs attention" : "Host needs attention"}</h2><p>${consumerHealthText(h?.consumerHealth)}</p>${unread ? html`<p>${part ? unreadHostText(v.data.snapshot, label(v)) ?? registryPartText(v.data.snapshot) : REGISTRY_UNREAD_TEXT}</p>` : null}${errored.length > 0 ? html`<p>${queueErrorsLine(errored)}.</p>` : null}${h ? html`${late ? html`<p>Heartbeat late: ${age === null ? "age not known" : ageText(age)} (expected within 1m). The worker beats every 15s; routing stops after three missed beats. Jobs already in its own queue wait for it.${doctor && doctorStale(doctor) ? ` Doctor on ${h.name} is also ${ageText(doctor.ageMs)} old.` : ""}</p>` : null}${h.noExpiry ? html`<p>${HOST_NO_EXPIRY_TEXT}</p>` : null}${skew === null ? null : html`<p>${skew}</p>`}${h.jobsUnreadable ? html`<p>${JOBS_UNREAD_TEXT}</p>` : null}<p>${h.routes === false || h.routes === "false" ? "This host has no routing queue; it still takes shared jobs." : "This host takes its own routed jobs and shared jobs."}</p>` : gone}</div>${h && late && canAct(v) && h.routes !== false && h.routes !== "false" ? html`<div class="hd-state__a">${ui.actForm({ action: "queue-pause", hidden: [["queue", hostQueueName(h.name)]], label: `Pause ${hostQueueName(h.name)}`, kind: ["danger", "sm"] })}</div>` : null}</div>`,
+    body: html`<div class="hd-state"><span class="tile tone-attention">${ui.icon("beat")}</span><div class="hd-state__t"><h2>${!h ? "Host has gone" : notRead ? "Row not read this time" : errored.length > 0 && !late && h.consumerHealth?.state === "healthy" ? "A queue of this host was not read" : late ? `Stale: no beat for ${age === null ? "an unknown time" : ageText(age)}` : ["failed", "stalled"].includes(h.consumerHealth?.state) ? "Queue consumer needs attention" : h.consumerHealth?.hold ? "This machine starts no new job" : "Host needs attention"}</h2><p>${consumerHealthText(h?.consumerHealth)}</p>${unread ? html`<p>${part ? unreadHostText(v.data.snapshot, label(v)) ?? registryPartText(v.data.snapshot) : REGISTRY_UNREAD_TEXT}</p>` : null}${errored.length > 0 ? html`<p>${queueErrorsLine(errored)}.</p>` : null}${h ? html`${late ? html`<p>Heartbeat late: ${age === null ? "age not known" : ageText(age)} (expected within 1m). The worker beats every 15s; routing stops after three missed beats. Jobs already in its own queue wait for it.${doctor && doctorStale(doctor) ? ` Doctor on ${h.name} is also ${ageText(doctor.ageMs)} old.` : ""}</p>` : null}${h.noExpiry ? html`<p>${HOST_NO_EXPIRY_TEXT}</p>` : null}${skew === null ? null : html`<p>${skew}</p>`}${h.jobsUnreadable ? html`<p>${JOBS_UNREAD_TEXT}</p>` : null}<p>${h.routes === false || h.routes === "false" ? "This host has no routing queue; it still takes shared jobs." : "This host takes its own routed jobs and shared jobs."}</p>` : gone}</div>${h && late && canAct(v) && h.routes !== false && h.routes !== "false" ? html`<div class="hd-state__a">${ui.actForm({ action: "queue-pause", hidden: [["queue", hostQueueName(h.name)]], label: `Pause ${hostQueueName(h.name)}`, kind: ["danger", "sm"] })}</div>` : null}</div>`,
   });
 };
 
@@ -648,10 +649,16 @@ const timeText = (ms) =>
     ? new Date(ms).toISOString().slice(0, 16)
     : "unknown";
 
+/** Issue #1321: the row's labels, and its profiles alone: a venue it runs has its own row here. */
+const labelsOf = (h) => (Array.isArray(h.caps) ? h.caps : []).filter((cap) => cap.startsWith("l:")).map((cap) => cap.slice(2));
+const profilesOf = (h) => (Array.isArray(h.caps) ? h.caps : []).filter((cap) => cap.startsWith("s:") || cap.startsWith("w:"));
 export const hostRow = card("Registry row", (h, v) =>
   h
     ? html`${ui.facts(
         [
+          // Issue #1321: what a person wrote about this machine and the labels it holds, each only where there is one.
+          ...(hostDescriptionOf(v, h.name) === null ? [] : [["Description", hostDescriptionOf(v, h.name)]]),
+          ...(labelsOf(h).length === 0 ? [] : [["Labels", html`${labelsOf(h).map((label) => html`<span class="code">${label}</span> `)}<span class="note">An automation that asks for a label runs only on a host that holds it.</span>`]]),
           [
             "Worker",
             html`<b>${h.version ?? "not published"}</b>${h.startedAt ? html`, started ${timeHtml(Number(h.startedAt))}` : null}<span class="note">pid ${h.pid ?? "not published"}</span>`,
@@ -697,7 +704,7 @@ export const hostRow = card("Registry row", (h, v) =>
           ],
           [
             "Profiles",
-            html`${Array.isArray(h.caps) && h.caps.length ? h.caps.map((cap) => html`<span>${cap.startsWith("s:") ? "secret" : cap.startsWith("w:") ? "wait" : "profile"} <span class="code">${cap.slice(2)}</span></span>`) : "No profiles published"}<span class="note">Jobs that need these profiles are routed to this host.</span>`,
+            html`${profilesOf(h).length ? profilesOf(h).map((cap) => html`<span>${cap.startsWith("s:") ? "secret" : cap.startsWith("w:") ? "wait" : "profile"} <span class="code">${cap.slice(2)}</span></span>`) : "No profiles published"}<span class="note">Jobs that need these profiles are routed to this host.</span>`,
           ],
           [
             "Matches the fleet",

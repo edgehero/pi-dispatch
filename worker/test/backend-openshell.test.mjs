@@ -1046,3 +1046,11 @@ test("final review round: a refused profile import leaves no profile file beside
 	assert.equal(fake.state.profileFilesSeen.length, 1);
 	assert.equal(existsSync(fake.state.profileFilesSeen[0]), false);
 });
+
+test("the policy's two lists are read for the job that starts, so one project's hosts are never another's (#1416)", { skip }, async () => {
+	const asked = [];
+	const read = (list, hosts) => (job) => { asked.push([list, job?.repo ?? null]); return hosts(job); };
+	const refused = await bundle(fakeOpenshell(), { readAllowlist: read("allow", (job) => (job?.repo === "acme/web" ? [".example.com"] : ["api.anthropic.com"])), readBlocklist: read("block", () => ["ads.example.com"]) }).observationPreflight({ kind: "github", repo: "acme/web" });
+	assert.equal(refused.venueRefused.reason, "openshell-egress-untranslatable");
+	assert.deepEqual(asked, [["allow", "acme/web"], ["block", "acme/web"]]);
+});

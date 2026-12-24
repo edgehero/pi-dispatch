@@ -508,8 +508,11 @@ test("the proxy denies a listed name resolving to this host's loopback or link-l
 	const conf = readFileSync(new URL("../../deploy/egress-proxy.conf", import.meta.url), "utf8");
 	const lines = conf.split("\n").map((line) => line.trim()).filter((line) => line !== "" && !line.startsWith("#"));
 	const access = lines.filter((line) => line.startsWith("http_access "));
-	assert.equal(access[0], "http_access deny allowed to_host_local", "the address deny is the FIRST rule, `allowed` before `to_host_local`");
-	assert.equal(access.filter((line) => /\bto_host_local\b/.test(line)).length, 1, "and the only rule naming it");
+	// Issue #1416: the two block rules come first. Neither resolves a name: `blocked` is read with `-n`, and `job_clear` asks the helper.
+	assert.deepEqual(access.slice(0, 3), ["http_access deny blocked", "http_access deny !job_clear", "http_access deny allowed to_host_local"], "the address deny is the first rule that resolves, `allowed` before `to_host_local`");
+	assert.deepEqual(access.filter((line) => /\bto_host_local\b/.test(line)), ["http_access deny allowed to_host_local", "http_access deny to_host_local"], "and named once more, for the job's own hosts");
+	// That second one resolves whatever reaches it, so nothing but a host the job's lists name may.
+	assert.equal(access[access.indexOf("http_access deny to_host_local") - 1], "http_access deny !job_host");
 	const firstAllow = access.findIndex((line) => line.startsWith("http_access allow "));
 	assert.ok(firstAllow > 0, "an allow follows it");
 	assert.equal(access.at(-1), "http_access deny all");
@@ -537,7 +540,7 @@ test("plain HTTP reaches a listed host on port 80 only: `deny !Safe_ports !CONNE
 	const safe = lines.filter((line) => /^acl Safe_ports\s/.test(line));
 	assert.deepEqual(safe, ["acl Safe_ports port 80"], "defined once, with exactly that port");
 	const naming = access.filter((line) => /\bSafe_ports\b/.test(line));
-	assert.deepEqual(naming, ["http_access deny !Safe_ports !CONNECT"], "one rule names it, and it never matches a CONNECT");
+	assert.deepEqual(naming, ["http_access deny !Safe_ports !CONNECT", "http_access allow !CONNECT Safe_ports"], "it narrows everyone's allow and is the shape of the job's own (#1416), and neither matches a CONNECT");
 	const at = access.indexOf(naming[0]);
 	assert.ok(at > access.findIndex((line) => /\bto_host_local\b/.test(line)), "after the address deny");
 	assert.equal(access[at + 1], "http_access allow allowed", "directly before the allow it narrows");

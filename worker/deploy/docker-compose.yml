@@ -136,6 +136,9 @@ services:
       # never clobbers an edited allowlist. Mounting a path that does not exist makes Docker create it as a
       # DIRECTORY and squid then fails confusingly, which is why init writes it first.
       - ../egress-allowlist.conf:/etc/pi-dispatch/allowlist.conf:ro,z
+      # The BLOCKLIST, yours too (issue #1416): a host in it is refused to every job, whatever list allows it. `init`
+      # scaffolds it with no entry. Without the file Docker mounts a folder in its place, and squid starts and blocks nothing.
+      - ../egress-blocklist.conf:/etc/pi-dispatch/blocklist.conf:ro,z
       # The declared model endpoints' rules (issue #503), rendered from model-endpoints.json by
       # `pi-dispatch egress render` and read by the rules' `include`. `init` scaffolds it empty. It must exist:
       # squid refuses to start when an included file is missing. After a render, reload with
@@ -147,6 +150,10 @@ services:
       # the worker writes it. `init` scaffolds both, and squid will not start without the include.
       - ../egress-private:/etc/pi-dispatch/private:ro,z
       - ../egress-grants/local:/etc/pi-dispatch/grants:ro,z
+    # What the proxy refused, one line each (issue #1416): in memory, capped, and in this container only. The worker
+    # reads it through `docker exec` and takes each job's secret values out of the names before it keeps anything.
+    tmpfs:
+      - /var/log/pi-egress:rw,size=8m,mode=1777
     # How the proxy reaches a model server on this host (issue #503). On Docker Engine (Linux) this name does
     # not exist without the line, and host-gateway is the bridge gateway (docker0, 172.17.0.1). Docker
     # Desktop already resolves the name, and host-gateway there is the same host address, so the line is kept

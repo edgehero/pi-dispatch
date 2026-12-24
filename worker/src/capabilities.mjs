@@ -13,6 +13,11 @@
  * build. Issues #225 and #230 retracted that without saying so: a clone is portable, a resolver on one
  * machine's disk is not.
  *
+ * Issue #1321 adds two more. `run.backend` names a VENUE, which only a host whose `PI_BACKENDS` lists it runs, and
+ * `run.requires` names machine LABELS, which a person gives a host (and `arch:`, which its container runtime says).
+ * Both are refused pre-spend on a host without them (`backend-unblessed`, `host-requirement-unmet`), returned and
+ * never retried, so both are placed here by the same rule.
+ *
  * WHY THIS IS DECIDED AT ENQUEUE. The obvious alternative is to let any host take the job and defer it if
  * it cannot serve it. That does not work here, and the reason is upstream rather than ours: BullMQ promotes
  * a delayed job on EACH WORKER'S OWN CLOCK (`scripts.js` passes the client clock as the cut-off), so the
@@ -30,6 +35,9 @@
 /** Class letters. Open enum: `g:` is reserved for forge credentials, the highest-value follow-on. */
 export const CAP_SECRET = "s";
 export const CAP_WAIT = "w";
+/** Issue #1321: a venue this host blesses (`PI_BACKENDS`), and a label it holds. */
+export const CAP_VENUE = "b";
+export const CAP_LABEL = "l";
 
 /**
  * The name charset, duplicated from `secret-profiles.mjs` and `wait-for.mjs` deliberately: this module
@@ -38,6 +46,24 @@ export const CAP_WAIT = "w";
  * `<class>:<name>` decomposes at the first one.
  */
 const PROFILE_NAME = /^[A-Za-z0-9._-]+$/;
+
+/** A label a person gives a machine (issue #1321): lower case, no comma and no colon, for the charset's reasons above. */
+export const MACHINE_LABEL = /^[a-z0-9][a-z0-9._-]{0,31}$/;
+/** The most labels a person gives one machine, and the most one trigger may require. */
+export const MACHINE_LABELS_MAX = 8;
+export const REQUIRES_MAX = 4;
+/**
+ * The labels a machine has by itself: its processor architecture, as its default venue's runtime says it
+ * (`host-labels.mjs`), never written by a person. The one kind of label with a colon in its name, which is why
+ * these two are named whole: `l:arch:arm64` splits at the FIRST colon, so its name is `arch:arm64`, which no charset
+ * here admits, and a reader that judged it by one would drop it without a word.
+ */
+export const ARCH_LABELS = Object.freeze(["arch:amd64", "arch:arm64"]);
+
+/** Whether `name` may be required of a machine: a label a person can give one, or one of the two it has by itself. */
+export function isRequirableLabel(name) {
+	return typeof name === "string" && (MACHINE_LABEL.test(name) || ARCH_LABELS.includes(name));
+}
 
 /**
  * How fresh a host's registry row must be before a job is ROUTED to it.
@@ -56,13 +82,19 @@ function token(cls, name) {
 	return typeof name === "string" && PROFILE_NAME.test(name) ? `${cls}:${name}` : null;
 }
 
+/** A label's token, or null: judged by the label rule, whose two `arch:` names carry a colon the charset refuses. */
+function labelToken(name) {
+	return isRequirableLabel(name) ? `${CAP_LABEL}:${name}` : null;
+}
+
 /**
- * What THIS host can serve, from its own config, as a sorted token list.
+ * What THIS host can serve, from its own config, as a sorted token list. `backends` is the venues it blesses and
+ * `labels` the labels it holds, its architecture's among them (issue #1321).
  *
  * Sorted so the published string is stable: an unstable one would make the row differ every beat and any
  * future fingerprint over it useless.
  */
-export function capabilityTokens({ secretProfiles, waitProfiles } = {}) {
+export function capabilityTokens({ secretProfiles, waitProfiles, backends, labels } = {}) {
 	const out = new Set();
 	for (const name of Object.keys(secretProfiles ?? {})) {
 		const t = token(CAP_SECRET, name);
@@ -70,6 +102,14 @@ export function capabilityTokens({ secretProfiles, waitProfiles } = {}) {
 	}
 	for (const name of Object.keys(waitProfiles ?? {})) {
 		const t = token(CAP_WAIT, name);
+		if (t) out.add(t);
+	}
+	for (const name of backends ?? []) {
+		const t = token(CAP_VENUE, name);
+		if (t) out.add(t);
+	}
+	for (const name of labels ?? []) {
+		const t = labelToken(name);
 		if (t) out.add(t);
 	}
 	return [...out].sort();
@@ -91,7 +131,8 @@ export function parseCaps(raw) {
 		if (at <= 0) continue;
 		const cls = part.slice(0, at);
 		const name = part.slice(at + 1);
-		if ((cls === CAP_SECRET || cls === CAP_WAIT) && PROFILE_NAME.test(name)) out.add(part);
+		if ((cls === CAP_SECRET || cls === CAP_WAIT || cls === CAP_VENUE) && PROFILE_NAME.test(name)) out.add(part);
+		else if (cls === CAP_LABEL && isRequirableLabel(name)) out.add(part);
 	}
 	return out;
 }
@@ -133,7 +174,9 @@ export function secretProfileNeeded(job) {
 }
 
 /**
- * What a JOB needs, from the same two fields the worker's own refusals read.
+ * What a JOB needs, from the same fields the worker's own refusals read: the secret profile, the wait profiles, and
+ * since issue #1321 the venue it NAMES and the labels it requires. A job that names no venue runs on whichever host's
+ * own default, so it needs none; the default's name is deliberately not a need.
  *
  * `waitProfileNames`-shaped inline rather than imported, because this module is loaded by the RECEIVER and
  * `wait-for.mjs` carries the whole wait engine. The extraction is three lines and the charset check below
@@ -149,7 +192,58 @@ export function jobNeeds(job) {
 			if (wait) needs.add(wait);
 		}
 	}
+	const venue = token(CAP_VENUE, job?.backend);
+	if (venue) needs.add(venue);
+	if (Array.isArray(job?.requires)) {
+		for (const name of job.requires) {
+			const label = labelToken(name);
+			if (label) needs.add(label);
+		}
+	}
 	return [...needs].sort();
+}
+
+/** Whether a row was written recently enough to be evidence of life (`ROUTE_FRESH_MS`). `staleMs` is derived by the
+ * reader; a row without one is a row we cannot date, and an undatable row is not evidence of life. */
+function isFresh(host, freshMs) {
+	const stale = Number(host?.staleMs);
+	return Number.isFinite(stale) && stale <= freshMs;
+}
+
+/** Whether a row's tokens say which venues its host blesses: every worker since #1321 blesses, and publishes, at least one. */
+const saysVenues = (caps) => [...caps].some((t) => t.startsWith(`${CAP_VENUE}:`));
+
+/** Whether every live host says which venues it runs, which each worker does since issue #1321: no live one is of a release before it. */
+export const liveHostsSayVenues = (hosts, { freshMs = ROUTE_FRESH_MS } = {}) => (Array.isArray(hosts) ? hosts : []).filter((h) => isFresh(h, freshMs)).every((h) => saysVenues(parseCaps(h?.caps)));
+
+/**
+ * One host against a job's needs (issue #1321): `{ serves, lacks, unknown }`. `serves` is true when it holds every
+ * need, false when it certainly lacks one (`lacks` names them), and null when the only needs it does not show are
+ * venues and its row says nothing about venues (`unknown` names them): a worker from before that release, which may
+ * well bless the venue. For the doctor's warning and the console, which must not say "no live host can run this"
+ * over a machine that never said. A LABEL such a row lacks is certain: that worker cannot read `run.requires` either.
+ */
+export function hostAgainstNeeds(host, needs) {
+	const caps = parseCaps(host?.caps);
+	const missing = (needs ?? []).filter((n) => !caps.has(n));
+	const unknown = saysVenues(caps) ? [] : missing.filter((n) => n.startsWith(`${CAP_VENUE}:`));
+	const lacks = missing.filter((n) => !unknown.includes(n));
+	return { serves: lacks.length > 0 ? false : unknown.length > 0 ? null : true, lacks, unknown };
+}
+
+/**
+ * The live hosts a job with `needs` can run on (issue #1321), over the rows `routeForgeJob` reads and its rule for
+ * live: `{ live, serving, unsure, lacking }`, host names in the rows' order. `nobody` is true only when there is a live
+ * host and every one certainly lacks something.
+ */
+export function hostsForNeeds({ hosts, needs, freshMs = ROUTE_FRESH_MS } = {}) {
+	const live = (Array.isArray(hosts) ? hosts : []).filter((h) => isFresh(h, freshMs));
+	const out = { live: live.map((h) => h.name), serving: [], unsure: [], lacking: [] };
+	for (const h of live) {
+		const { serves } = hostAgainstNeeds(h, needs);
+		(serves === true ? out.serving : serves === null ? out.unsure : out.lacking).push(h.name);
+	}
+	return { ...out, nobody: live.length > 0 && out.serving.length === 0 && out.unsure.length === 0 };
 }
 
 /**
@@ -168,37 +262,62 @@ export function jobNeeds(job) {
  *      names what to fix. Inventing a new terminal state here would be worse than the one that exists.
  *   4. No CAPABLE host has a queue of its own, or the registry could not be read. Nothing to route to.
  *
+ * A FLEET MID-UPGRADE (issue #1321). A worker from before that release blesses its venues and publishes no `b:`, so by
+ * the rule above every upgraded host would look like the only one that can serve a job naming a venue, and would be
+ * sent all of them, while the older host that serves it as well got none; and a job that names a venue BESIDE a
+ * secret or wait profile would lose the older host it was rightly routed to, since that host would no longer show
+ * every need. So while ANY live host says nothing about venues, the venue is left out of the decision and the job
+ * goes where it went before that release. The other classes need no such rule: a host that shows no `l:` has no
+ * label, whether it is older or not, and an older one defers a job that carries `run.requires` (its job data version).
+ * Workers are upgraded first, then the receiver and the console, for `secretProfileNeeded`'s reason too.
+ *
  * Otherwise the job goes to a capable host, chosen by hashing its jobId: deterministic, so a redelivery of
  * the same job lands the same way and dedup still works, and spread, so a delivery fanned out into replicas
  * does not pile every replica onto one machine.
+ *
+ * AMONG THE CAPABLE, THE ONE THAT HOLDS THE SIGN-IN (issue #1264). A job on a machine's own queue is handed to no other, so where
+ * it names an MCP server (`mcp`) another machine is signed in to, that queue could only refuse it. Where one of them holds the
+ * sign-in it goes there. It is a preference and no need: with nothing else to route by, the shared queue hands such a job on, as
+ * before. A row says nothing of a subscription's owner or a project's secret bundle, so those are the operator's (docs/multi-host.md).
  */
-export function routeForgeJob({ hosts, needs, jobId, now = () => Date.now(), freshMs = ROUTE_FRESH_MS } = {}) {
-	if (!Array.isArray(needs) || needs.length === 0) return null; // (1)
-	if (!Array.isArray(hosts) || hosts.length === 0) return null; // (4) unreadable registry, or nobody home
+export function routeForgeJob({ hosts, needs, jobId, mcp, now = () => Date.now(), freshMs = ROUTE_FRESH_MS } = {}) {
+	const routable = hostsPlacedOn({ hosts, needs, mcp, freshMs });
+	return routable.length === 0 ? null : routable[hashIndex(String(jobId ?? ""), routable.length)];
+}
 
-	const live = hosts.filter((h) => {
-		// `staleMs` is derived by the reader; a row without one is a row we cannot date, and an undatable
-		// row is not evidence of life.
-		const stale = Number(h?.staleMs);
-		return Number.isFinite(stale) && stale <= freshMs;
-	});
-	if (live.length === 0) return null;
+/** The live hosts that have every one of `needs`, how many are live, and how many needs could be judged (a fleet mid-upgrade, above). */
+export function capableHosts({ hosts, needs, freshMs = ROUTE_FRESH_MS }) {
+	const live = hosts.filter((h) => isFresh(h, freshMs)).map((h) => ({ host: h, caps: parseCaps(h?.caps) }));
+	const judged = live.every((h) => saysVenues(h.caps)) ? needs : needs.filter((n) => !n.startsWith(`${CAP_VENUE}:`));
+	return { live: live.length, judged: judged.length, capable: live.filter((h) => judged.every((n) => h.caps.has(n))).map((h) => h.host) };
+}
 
-	const serves = (h) => {
-		const caps = parseCaps(h?.caps);
-		return needs.every((n) => caps.has(n));
-	};
-	const capable = live.filter(serves);
-	if (capable.length === 0) return null; // (3)
-	if (capable.length === live.length) return null; // (2)
+/**
+ * The hosts a job with `needs` may be placed on, sorted, or an empty list where the rule above abstains and it goes on the
+ * shared queue. Which of them takes one job comes with that job's id; the console says all of them, before there is one.
+ */
+export function hostsPlacedOn({ hosts, needs, mcp, freshMs = ROUTE_FRESH_MS } = {}) {
+	if (!Array.isArray(needs) || needs.length === 0) return []; // (1)
+	if (!Array.isArray(hosts) || hosts.length === 0) return []; // (4) unreadable registry, or nobody home
+
+	const { live, judged, capable } = capableHosts({ hosts, needs, freshMs });
+	if (live === 0 || judged === 0) return []; // (1), for a job whose one need is a venue some live host says nothing about
+	if (capable.length === 0) return []; // (3)
+	if (capable.length === live) return []; // (2)
 
 	// Only a host that DECLARED a name drains a queue of its own; an undeclared one reads the shared queue
-	// only, so routing to it would be routing into a queue nothing drains.
+	// only, so routing to it would be routing into a queue nothing drains. With none of them left, (4).
 	const routable = capable.filter((h) => h?.routes === true || h?.routes === "true").map((h) => h?.name).filter((n) => typeof n === "string" && n !== "");
-	if (routable.length === 0) return null; // (4)
+	const owner = signInOwner(hosts, mcp);
+	return routable.includes(owner) ? [owner] : routable.sort();
+}
 
-	routable.sort();
-	return routable[hashIndex(String(jobId ?? ""), routable.length)];
+/** The one machine that keeps the sign-ins to the servers of `mcp`, as the live rows say it, or null for none or for more than one. */
+function signInOwner(hosts, mcp) {
+	if (!Array.isArray(mcp) || mcp.length === 0) return null;
+	const rows = hosts.flatMap((h) => (Array.isArray(h?.mcpSignIns) ? h.mcpSignIns : [])).filter((r) => r?.state !== "left-over" && mcp.includes(r?.server));
+	const owners = new Set(rows.map((r) => r.ownerHost));
+	return owners.size === 1 ? [...owners][0] : null;
 }
 
 /**

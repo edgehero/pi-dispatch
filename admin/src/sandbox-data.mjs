@@ -48,6 +48,17 @@ export function makeSandboxService({ paths, env = {}, deploymentDir, fleet, fs =
   // in the deployment folder, never the current directory.
   const hostFile = sandboxHostsPath(env, deploymentDir);
   const hosts = () => readSandboxHosts(hostFile, { fs });
+  /** What this console's file says of a machine's terminal goes with its name (issue #1361): `to` its new one, null where it left. */
+  const targetOf = (host) => { const { config } = hosts(); return config && Object.hasOwn(config.hosts, host) ? config.hosts[host] : null; };
+  function moveTarget(from, to) {
+    const mapping = targetOf(from);
+    if (mapping === null) return { ok: true };
+    for (const [host, value] of to === null ? [[from, null]] : [[to, mapping], [from, null]]) {
+      const out = writeSandboxHost(hostFile, host, value, { expect: hosts().expect, fs });
+      if (!out.written) return { invalid: refusalOf(out) };
+    }
+    return { ok: true };
+  }
   async function inventory() {
     const [kept, open] = await Promise.all([fleet.sandboxInventory(), fleet.sandboxSessions()]);
     // Marked `valkeyNotSent` (issue #987): the fleet's read of the kept workspaces got no usable answer from Valkey, and

@@ -56,6 +56,16 @@ test("sandbox words come from every venue's declarations and credential custody;
   assert.match(String(runWorkspace(view({ run: { record: record() }, sandboxCheck: { retained: false, why: "swept" } }))), /swept/);
 });
 
+test("a run whose machine lost it says that it waits, and only an operator is offered its cancel (#1422)", () => {
+  const v = view({ run: { record: record({ outcome: "failed", reason: "container-detached", hostWait: "runtime-not-answering" }) }, chat: { state: "finished", jobState: "failed" } });
+  assert.match(String(runHeadline(v)), /Waits for its machine/);
+  assert.match(String(runHeadline(v)), /data-action="cancel-queued"/);
+  for (const other of [{ ...v, role: "viewer" }, { ...v, readOnly: true }]) assert.doesNotMatch(String(runHeadline(other)), /data-action/);
+  for (const jobState of ["active", "waiting"]) assert.doesNotMatch(String(runHeadline(view({ ...v.data, chat: { jobState } }))), /Waits for its machine|cancel-queued/);
+  const ended = String(runHeadline(view({ run: { record: record({ outcome: "failed", reason: "container-detached" }) }, chat: { jobState: "failed" } })));
+  assert.doesNotMatch(ended, /Waits for its machine|cancel-queued/);
+});
+
 test("title cancel guard, trigger numbering and turn budget use the shared state and record facts", () => {
   const v = view({ activeRun: { target: "acme/web#42", host: "mini1", maxTurns: 40 }, chat: { state: "active", jobState: "active", mode: "live" }, run: { missing: true } });
   assert.match(String(runActs(v)), /data-action="cancel-active"/);

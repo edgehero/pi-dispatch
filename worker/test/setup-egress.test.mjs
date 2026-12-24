@@ -14,6 +14,7 @@ function fixture() {
 	fs.writeFileSync(join(dir, ".env"), "PI_BACKENDS=local\n", { mode: 0o600 });
 	fs.writeFileSync(join(dir, "deploy", "egress-proxy.conf"), readPackagedProxyConf());
 	fs.writeFileSync(join(dir, "egress-allowlist.conf"), "api.anthropic.com\n");
+	fs.writeFileSync(join(dir, "egress-blocklist.conf"), "# none\n");
 	fs.writeFileSync(join(dir, "model-endpoints.conf"), "# no endpoints\n");
 	// Issue #918: the private endpoints' folder (include and the package's helper, 0755) and both grant folders, as init writes them.
 	fs.mkdirSync(join(dir, "egress-private"), { mode: 0o755 });
@@ -26,6 +27,7 @@ function fixture() {
 	const shape = (status = "exited", changes = {}) => ({ status, health: "none", image: EGRESS_PROXY_IMAGE, entrypoint: ["entrypoint.sh"], cmd: ["-f", "/etc/squid/squid.conf", "-NYC"], mounts: [
 		{ Type: "bind", Source: join(dir, "deploy/egress-proxy.conf"), Destination: "/etc/squid/squid.conf" },
 		{ Type: "bind", Source: join(dir, "egress-allowlist.conf"), Destination: "/etc/pi-dispatch/allowlist.conf" },
+		{ Type: "bind", Source: join(dir, "egress-blocklist.conf"), Destination: "/etc/pi-dispatch/blocklist.conf" },
 		{ Type: "bind", Source: join(dir, "model-endpoints.conf"), Destination: "/etc/pi-dispatch/model-endpoints.conf" },
 		{ Type: "bind", Source: join(dir, "egress-private"), Destination: "/etc/pi-dispatch/private" },
 		{ Type: "bind", Source: join(dir, "egress-grants", "local"), Destination: "/etc/pi-dispatch/grants" },

@@ -67,7 +67,7 @@ test("issue #1309, GitHub measured: the gate's open-only find misses a merged pu
 	const merged = labRequest({ [PULLS]: "find merged, open only (the gate's)" });
 	assert.equal(await github.findJobPullRequest({ request: merged.request, repo, branch: "pi/issue-4" }), null, "why the look has a find of its own");
 	const all = labRequest({ [PULLS]: "find merged by head, state all" });
-	assert.deepEqual(await github.findWorkPullRequest({ request: all.request, repo, branch: "pi/issue-4" }), { number: 4, state: "merged", draft: false, head: call("find merged by head, state all").answer[0].head.sha, base: "main", authorId: 6673123 });
+	assert.deepEqual(await github.findWorkPullRequest({ request: all.request, repo, branch: "pi/issue-4" }), { number: 4, state: "merged", draft: false, head: call("find merged by head, state all").answer[0].head.sha, base: "main", authorId: 6673123, openedAt: null, mergedAt: Date.parse("2026-12-12T09:29:52Z"), mergeCommit: null, changedFiles: null }, "this lab kept no opening time and no merge commit, which are then not known");
 	assert.equal(all.asked[0].params.state, "all");
 	const closed = labRequest({ [PULLS]: "find closed by head, state all" });
 	assert.equal((await github.findWorkPullRequest({ request: closed.request, repo, branch: "pi/issue-3" })).state, "closed");
@@ -544,4 +544,26 @@ test("issue #1309: a spent hour is recorded and ends that forge's looks for the 
 	await failing.tick();
 	assert.deepEqual(calls.map((c) => [c[0], c[3]]), [["schedule", 2_000 + WORK_LOOK_UNREADABLE_MS], ["schedule", 2_000 + WORK_LOOK_UNREADABLE_MS]], "an hour, not the next lease");
 	void broken;
+});
+
+test("issue #1308: the look keeps when a pull request was opened and merged and its merge commit, and reads an older record's again in full", async () => {
+	const outcome = JSON.parse(readFileSync(new URL("./fixtures/outcome-lab/github.json", import.meta.url), "utf8")).calls;
+	const answer = outcome.find((c) => c.label === "merged-squash-at-once").answer;
+	const sent = [];
+	const request = async (route, params) => {
+		if (route === PULL) {
+			sent.push(params.headers?.["if-none-match"] ?? null);
+			return { headers: { etag: 'W/"new"' }, data: answer };
+		}
+		if (route === REPO) return { headers: {}, data: { default_branch: "main" } };
+		throw Object.assign(new Error(`no answer for ${route}`), { status: 599 });
+	};
+	const forge = { kind: "github", reads: async () => ({ request }), selfId: () => answer.user.id, read: github };
+	const item = `github:edgehero/roadmap-lab-web#${answer.number}`;
+	const pr = { number: answer.number, state: "open", draft: false, head: answer.head.sha, baseHash: null, ours: true, closedAt: null, movedAt: 1 };
+	const record = { ...emptyWorkRecord(item, 1), type: "pull_request", pr, etags: { pr: 'W/"old"' } };
+	const { facts } = await lookAt({ record, forge, at: 5 });
+	assert.deepEqual([facts.pr.openedAt, facts.pr.mergedAt, facts.pr.mergeCommit, facts.pr.changedFiles], [Date.parse(answer.created_at), Date.parse(answer.merged_at), answer.merge_commit_sha, answer.changed_files]);
+	await lookAt({ record: { ...record, pr: { ...pr, openedAt: 1, mergedAt: null, mergeCommit: null, changedFiles: null } }, forge, at: 6 });
+	assert.deepEqual(sent, [null, 'W/"old"'], "a record from before asks without its ETag, once; the next asks with it");
 });

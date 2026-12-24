@@ -226,7 +226,7 @@ export const PRIVATE_INCLUDE_HEADER = [
  *     rapidly" FATAL, which would stop the proxy and every job's tunnel with it, can only fire below the startup
  *     count, so it never can. A broken helper is refused per request instead (measured, DES-PRIVATE-ENDPOINT-GRANTS).
  */
-export const GRANT_ACL_TYPE = `external_acl_type pi_grant ttl=0 negative_ttl=0 cache=0 children-startup=0 children-max=8 queue-size=64 %>la ${GRANT_HELPER_TARGET}`;
+export const GRANT_ACL_TYPE = `external_acl_type pi_grant ttl=0 negative_ttl=0 cache=0 children-startup=0 children-max=8 queue-size=1024 %>la ${GRANT_HELPER_TARGET}`;
 
 /**
  * The residents' rules (issue #1136, `DES-RESIDENT-SUPERVISOR` "Egress", `CONST-EGRESS-POLICY-IN-THE-ARGV`): STATIC lines
@@ -249,7 +249,7 @@ export const GRANT_ACL_TYPE = `external_acl_type pi_grant ttl=0 negative_ttl=0 c
  * The helper's options are `GRANT_ACL_TYPE`'s, for its reasons: no answer is stored, so a grant written or removed holds
  * for the next request, and no helper starts before one is needed.
  */
-export const RESIDENT_ACL_TYPE = `external_acl_type pi_resident ttl=0 negative_ttl=0 cache=0 children-startup=0 children-max=8 queue-size=64 %>la %DST ${GRANT_HELPER_TARGET}`;
+export const RESIDENT_ACL_TYPE = `external_acl_type pi_resident ttl=0 negative_ttl=0 cache=0 children-startup=0 children-max=8 queue-size=1024 %>la %DST ${GRANT_HELPER_TARGET}`;
 export const RESIDENT_INCLUDE_LINES = Object.freeze([
 	"# Residents (issue #1136): from a resident's own network, a CONNECT to port 443 of a host its entry lists, and nothing else.",
 	RESIDENT_ACL_TYPE,
@@ -265,10 +265,12 @@ export const RESIDENT_INCLUDE_LINES = Object.freeze([
  * Whether an include's text carries the residents' rules (`RESIDENT_INCLUDE_LINES`), each line exactly and in order at
  * its end, as `renderPrivateInclude` writes them: what the supervisor asks of the running proxy's include before it
  * starts a resident (`egress-not-ready` otherwise), so an include rendered before them is never read as holding them.
+ * An include rendered before issue #1416 differs in the helper's queue alone (64, now 1024), which decides nothing about
+ * what a resident may reach, so it still counts and residents keep starting until the next `egress render`.
  */
 export function includeHasResidentRules(text) {
 	const tail = `\n${RESIDENT_INCLUDE_LINES.join("\n")}\n`;
-	return typeof text === "string" && text.endsWith(tail);
+	return typeof text === "string" && (text.endsWith(tail) || text.endsWith(tail.replace("queue-size=1024", "queue-size=64")));
 }
 
 /**

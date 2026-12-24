@@ -47,6 +47,7 @@ import { partsHtml as waitPartsHtml, waitContextOf, waitNeedsPerson, waitWhy } f
  * refusals) are Needs you's foot line, linking the runs; the fleet's paused state, the workers, each queue's counts, the
  * windows and "no worker online" are the System page's (`system.mjs`); the active jobs' table with its progress is Fleet's.
  */
+import { consumerHealthText } from "@edgehero/pi-dispatch/consumer-health";
 import { DEFER_PROJECT_RE, DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { HOST_SKEW_CLAIM_MS } from "@edgehero/pi-dispatch/host-registry";
 import { FIRST_RUN_COMMANDS, FIRST_RUN_STATES, doctorHostsOf, doctorProblems, firstRunCommandHint, firstRunState, stepSentenceText } from "../../doctor-view.mjs";
@@ -522,6 +523,9 @@ export function needsOf(s, { now = null, held = false } = {}) {
   // A host's failing doctor counts while the host is in the registry: a gone host's record outlives it by days.
   const live = new Set(hostsOf(s).map((h) => h.name));
   const failingHosts = doctorRead && registryRead ? doctorHostsOf(s).filter((r) => live.has(r.name) && !r.unreadable && Number.isSafeInteger(r.counts?.fail) && r.counts.fail > 0) : [];
+  // Issue #1416: a machine whose worker cannot read everyone's blocked hosts, said from its own beat, since its jobs run as if the list
+  // were empty; once its doctor says the same, that item says it.
+  const blocksUnread = registryRead ? hostsOf(s).filter((h) => Array.isArray(h.egressLists) && h.egressLists.some((l) => l.word === "unreadable") && !failingHosts.some((r) => r.name === h.name && doctorProblems(r).some((c) => typeof c.label === "string" && c.label.includes(BLOCKS_UNREAD_TEXT)))) : [];
   const residentsRead = residentsReadWhole(s);
   // A read that stopped at its bound is whole for what it read (its counts are floors); one that failed to read a list,
   // or whose set of queues may be short, may hide the very wait a person must clear.
@@ -539,7 +543,7 @@ export function needsOf(s, { now = null, held = false } = {}) {
   // gate left and how a task ends are ones to decide, the others are to fix. A read that asked for no lanes (`work` absent) says nothing of them.
   const raised = raisedCardsOf(s, { questions: asked, failedRows });
   const merges = raised.filter((card) => NEED_KINDS[raisedKindOf(card)].of === "decide").length;
-  const fix = failedJobs + failingHosts.length + residents.length + waits.length + raised.length - merges;
+  const fix = failedJobs + failingHosts.length + blocksUnread.length + residents.length + waits.length + raised.length - merges;
   // Issue #1357: the roadmaps that wait for a person (the snapshot's `roadmapsWaiting`, counts and a time), one need each.
   // A snapshot without the field has no project that keeps one.
   const roadmaps = !unread.includes("roadmaps") && Array.isArray(s?.roadmapsWaiting?.rows) ? s.roadmapsWaiting.rows.filter((r) => projectId(r?.project) !== null) : [];
@@ -553,8 +557,11 @@ export function needsOf(s, { now = null, held = false } = {}) {
   // Issue #917: open questions past the read's bound still need someone; they count, and the card says so.
   const questionsMore = parkedRead ? questionsNotShown(s) : 0;
   const clear = read && !noWorker && questions.length === 0 && questionsMore === 0 && fix === 0 && merges === 0 && roadmaps.length === 0 && workflows.length === 0 && day.read && !day.floor && day.failed === 0 && day.refused === 0;
-  return { questions, withCouncil, onHold, councilsUnread: s?.councilsUnreachable === true, questionsMore, answering, reported, failedRows, failedJobs, superseded, retriesAside, failingHosts, residents, roadmaps, workflows, raised, merges, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
+  return { questions, withCouncil, onHold, councilsUnread: s?.councilsUnreachable === true, questionsMore, answering, reported, failedRows, failedJobs, superseded, retriesAside, failingHosts, blocksUnread, residents, roadmaps, workflows, raised, merges, fix, unread, questionsKnown: parkedRead, fixKnown: failedRead && doctorRead && registryRead && residentsRead && waitingRead && subscriptionsRead, waits, read, day, noWorker, workerKnown: (workers.online !== null && !(workers.atLeast === true && workers.online === 0)) || workers.connected > 0, clear };
 }
+
+/** Doctor's own words for it (`egress-lists-doctor.mjs`), which this one reads to say it once. */
+export const BLOCKS_UNREAD_TEXT = "Everyone's blocked hosts cannot be read";
 
 /** Whether a queue's active list could not be read (the snapshot's `activeUnreachable`, issue #962). */
 export const activeUnread = (s) => s?.activeUnreachable === true;
@@ -1043,6 +1050,10 @@ export function needsItemsOf(need, view, projects) {
     const checkedAt = Number.isSafeInteger(h.at) && h.at >= 0 ? h.at : null;
     const hostAt = hrefTo(view, "host", { name: h.name }, "fleet");
     items.push({ kind: "doctor", say: lead === null ? "Its doctor fails" : `Its doctor fails: ${lead.replace(/\.$/, "")}`, rowHref: hostAt, ref: h.name, at: checkedAt, title: `${h.name}'s doctor fails`, lead, why: NEED_WHY.doctor, todo: typeof first?.fix === "string" && first.fix !== "" ? first.fix : "its doctor says what to fix", acts: ui.btn({ href: hostAt, kind: ["sm"], icon: "chev-r", label: "Open the machine" }) });
+  }
+  for (const h of need.blocksUnread ?? []) {
+    const hostAt = hrefTo(view, "host", { name: h.name }, "fleet");
+    items.push({ kind: "doctor", say: BLOCKS_UNREAD_TEXT, rowHref: hostAt, ref: h.name, at: null, title: `${BLOCKS_UNREAD_TEXT} on ${h.name}`, lead: "Its jobs run as if no host were blocked for everyone, but the ones whose project or automation has a list of its own, which are refused.", why: "a host everyone's block list names may be open there until the file can be read", todo: html`run <code>pi-dispatch doctor</code> there, which says why it cannot be read`, acts: ui.btn({ href: hostAt, kind: ["sm"], icon: "chev-r", label: "Open the machine" }) });
   }
   // Issue #1298: a wait only a person can clear, one item per subscription or trigger, linked to where it is changed.
   for (const w of need.waits) {

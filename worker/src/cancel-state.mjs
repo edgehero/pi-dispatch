@@ -1,5 +1,6 @@
 import { makeLocalEventStore } from "./local-event-store.mjs";
 import { makeTouchStore, touchScopeOf } from "./touch-state.mjs";
+import { hostKey } from "./host-registry.mjs";
 import { trackTouchAction } from "./touch-outbox.mjs";
 import { isProjectId } from "./project-id.mjs";
 
@@ -396,7 +397,7 @@ export async function removeQueuedJob({ redis, queue, job, jobId, state = null, 
 			await makeLocalEventStore({ redis, now }).cancel(job.data.localEvent);
 			localSignalChanged = "yes";
 		}
-		removal = interventionOrigin === "agent" ? (await job.remove(), { ok: true }) : await trackTouchAction({ store, outbox: touchOutbox, event: stopTouch(job, queue, jobId, now), act: async () => { await job.remove(); return { ok: true }; }, succeeded: () => !(job.attemptsMade > 0) && isWorkload(job) });
+		removal = interventionOrigin === "agent" ? (await removeFrom(redis, queue, job), { ok: true }) : await trackTouchAction({ store, outbox: touchOutbox, event: stopTouch(job, queue, jobId, now), act: async () => { await removeFrom(redis, queue, job); return { ok: true }; }, succeeded: () => !(job.attemptsMade > 0) && isWorkload(job) });
 	} catch (error) {
 		if (question.question === "ended") return { ok: true, held: false, jobId, state: current, attemptsMade: attemptsOf(job), question: "ended", left: error?.message ?? String(error) };
 		return { raced: true, state: await stateOf(job), error, ...(localSignalChanged && { localSignalChanged }) };
@@ -404,6 +405,20 @@ export async function removeQueuedJob({ redis, queue, job, jobId, state = null, 
 	lifecycleRemovalLines(feed, job);
 	const [approval, asked] = await Promise.all([endTakenApproval(redis, job, jobId, { now, timeoutMs, interventionOrigin }), endQuestion ? endCarriedQuestion(redis, job, jobId, { now, timeoutMs, interventionOrigin, removed: question }) : {}, dropDeferRecord(redis, jobId, timeoutMs), dropAttemptOf(redis, queue, jobId, timeoutMs, job), overruleRecovered(redis, job, { now, interventionOrigin })]);
 	return { ok: true, held: false, jobId, state: current, attemptsMade: attemptsOf(job), ...approval, ...asked, ...(removal.touchWarning ? { touchWarning: removal.touchWarning } : {}) };
+}
+
+/**
+ * BullMQ removes no run of a schedule that stands. On the queue of a machine that is gone nobody takes that schedule away, and the
+ * machine could never be retired while the run waits (issue #1361), so there the schedule ends with it.
+ */
+async function removeFrom(redis, queue, job) {
+	try { return await job.remove(); } catch (error) {
+		const host = /^pi-jobs@(.+)$/.exec(queue?.name ?? "")?.[1];
+		if (!host || !job.repeatJobKey || error?.valkeyMayStillRun === true || Number(await redis.exists(hostKey(host))) !== 0) throw error;
+		await queue.removeJobScheduler(job.repeatJobKey);
+		// Its next run went with the schedule; one in line did not.
+		return job.remove();
+	}
 }
 
 /** The attempts `job` made, for the caller's sentence (`ranBefore`): 0 where BullMQ's count is no positive whole number. */

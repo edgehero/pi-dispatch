@@ -42,6 +42,7 @@ import { grantEntryOf, stageEntryOf } from "./merge-gate.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY, REVIEW_TESTS_CAPABILITY, reviewFindingsOf, reviewJudgedOf, reviewIdentityOf, reviewMissOf, reviewRan, reviewTestedOf, stageReviewKey } from "./review-stage.mjs";
 import { settledForRun } from "./settled.mjs";
+import { QUEUE } from "./queue.mjs";
 import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 import { readWatchOutput } from "./watch-runtime.mjs";
 import { reviewedItemOf } from "./work-record.mjs";
@@ -53,12 +54,40 @@ const GIT_MS = 120_000;
 /** The most a verdict file is read: ten findings of 300 characters, each up to four bytes, and their keys, with room. */
 const MERGE_VERDICT_BYTES = 32 * 1024;
 // Issue #1409: and its thinking level, model routing that holds the review as it holds the trigger's own jobs.
-export const REVIEW_CARRIED = Object.freeze(["image", "backend", "models", "fallbackModels", "modelSelection", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "thinkingLevel"]);
+export const REVIEW_CARRIED = Object.freeze(["image", "backend", "models", "fallbackModels", "modelSelection", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "thinkingLevel", "requires"]);
 
 /** How many earlier reviews of an item are asked whether this head is still their change: each may cost a fetch. */
 const SAME_CHANGE_TRIES = 2;
 /** What a review judged by, as one word: what people settled and the lines it was handed. Two reviews with other lists are two. */
 export const reviewedBy = ({ settled, lines }) => createHash("sha256").update(JSON.stringify([settled, lines])).digest("hex");
+
+const carriedOf = (run) => Object.fromEntries(REVIEW_CARRIED.filter((key) => run?.[key] !== undefined).map((key) => [key, run[key]]));
+
+/**
+ * How a review is asked for (issue #1321): `ask(reference, run)` puts its job on the queue its trigger's venue and labels lead to, and
+ * `away(subject)` says whether the machine it was put on is gone.
+ *
+ * A review has no claim of its own but its job's id, and an id holds on one queue. So the queue is kept under that id before the
+ * job is added, first write wins, and every asker (a look tried again, another run that pushed the same head, another worker)
+ * adds where it says. Kept for the shared queue too, so a label set between two asks cannot move the second. `onShared(jobId)` is
+ * whether the shared queue holds the job already, put there by a release before this one, which kept nothing.
+ */
+export function makeReviewStart({ store, placement, onShared, enqueue }) {
+	return {
+		async ask(reference, run) {
+			const jobId = reviewJobIdOf(reference);
+			let queue = await store.placedOf(jobId);
+			if (queue === null) {
+				const own = (await placement.place(jobId, carriedOf(run))).queue;
+				queue = await store.place({ jobId, queue: own !== undefined && !(await onShared(jobId)) ? own : QUEUE });
+			}
+			return enqueue(queue, reference, { jobId });
+		},
+		async away(subject) {
+			return placement.away(await store.placedOf(reviewJobIdOf({ subject, head: subject.head })));
+		},
+	};
+}
 
 /** Whether queue data is a merge review, its reference or the local job it resolved to (a deferral may persist either). */
 export const isMergeReview = (data) => data?.kind === MERGE_REVIEW_KIND || (data?.kind === "local" && data?.purpose === MERGE_REVIEW_KIND && data?.mergeReview !== undefined);
@@ -162,6 +191,9 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		if (ref === null) return { result: policy("merge-review-invalid") };
 		// Already settled (its deadline passed while it waited for a slot, or a resolved job picked up again): nothing to buy.
 		if (await store.reviewOf(reviewStoreKeyOf(ref)) !== null) return { result: policy("merge-review-not-needed") };
+		// Issue #1321: this review was missed (its machine was gone past the deadline) and asked for again under the next miss's job, which
+		// is the one that may be paid for: a machine that comes back does not buy the head's review a second time.
+		if (headKeyOf(ref) !== null && (await store.placedOf(reviewJobIdOf({ ...ref, subject: { ...ref.subject, reviewMissed: reviewMissOf({ n: ref.subject.reviewMissed }) + 1 } }))) !== null) return { result: policy("merge-review-not-needed") };
 		const stage = ref.subject.stage === true;
 		// Issue #1310: the same review reviewed this head since this job was asked (the head's own job, kept in line, or another
 		// miss's): nothing to buy. Its run takes that verdict now, as its deadline would, and looks again.
@@ -212,7 +244,7 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 				provider: run.provider, model: run.model, maxTurns,
 				// The trigger's image, venue, model routing and time limits. Never its secrets, MCP servers, endpoints or
 				// injected skills: the review reads an untrusted change, on the worker's own provider credential.
-				...Object.fromEntries(REVIEW_CARRIED.filter((key) => run[key] !== undefined).map((key) => [key, run[key]])),
+				...carriedOf(run),
 				...(cap !== undefined ? { maxCostUsd: cap } : {}),
 				packages: false, github: false,
 				mergeReview: { subject: ref.subject, head: ref.head, base: ref.base, pullRequest: ref.pullRequest },

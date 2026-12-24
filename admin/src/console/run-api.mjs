@@ -43,6 +43,7 @@ import { recordReason } from "../words.mjs";
 import { loadedOf, outcomeNote } from "../loaded-words.mjs";
 import { coreRecordOf, fromNewerRelease, NEWER_RECORD_SENTENCE } from "../newer-release.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
+import { outcomeFactOf } from "../outcome-view.mjs";
 import { RUN_MODEL_RE, RUN_PROVIDER_RE } from "../run-filter.mjs";
 import { RUN_ID_RE } from "./panels.mjs";
 import { mirrorUnread } from "../mirror-words.mjs";
@@ -644,6 +645,8 @@ export async function getRun(ctx) {
     projected.transcript = projected.transcriptMeta;
     projected.progress = projected.runProgress;
     delete projected.transcriptMeta; delete projected.runProgress;
+    // Issue #1308: rebuilt from its closed contract already, as every role reads it; the rules above drop words they do not know.
+    if ("outcome" in got.doc) projected.outcome = got.doc.outcome;
     return ctx.json(200, projected);
   }
   // Issue #998: the declared variable's name is an operator's, as every secret name a run page shows; a viewer keeps the word.
@@ -762,6 +765,8 @@ export async function runDocument(fleet, id, env = {}) {
     // integers, never its text), only on a run whose record names one: `pi-dispatch chat` answers an open fresh
     // question through the console's `question-answer` with it. Read once, with the record's own bound.
     ...(await questionFactOf(fleet, record)),
+    // Issue #1308: what became of the run's work, as a worker followed it on the forge (`outcomeFactOf`).
+    ...(typeof fleet.outcome?.run === "function" ? { outcome: outcomeFactOf(await fleet.outcome.run(id).catch(() => null)) } : {}),
   };
   return { doc, record };
 }

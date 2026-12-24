@@ -23,6 +23,7 @@ import { spawn as nodeSpawn } from "node:child_process";
 import { chmodSync, closeSync, fsyncSync, lstatSync, openSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { isIPv4, isIPv6 } from "node:net";
 import { join } from "node:path";
+import { hasLists, NO_LISTS } from "./egress-names.mjs";
 import { GRANT_HELPER_TARGET, GRANTS_DIR_NAME } from "./egress-proxy-state.mjs";
 
 /** The default fs this module writes through; tests pass their own. */
@@ -114,9 +115,22 @@ export function clearStaleGrants({ dir, on, fs = GRANT_FS }) {
 	return removed;
 }
 
-/** A grant file's text: the network line, then one id per line, each line ending in a newline (the helper reads 16). */
-export function grantText(network, ids) {
-	return `network ${network}\n${ids.map((id) => `${id}\n`).join("")}`;
+/** The line that says a grant is a job's lists (issue #1416). Two words, so it can never be read as an endpoint's id. */
+export const JOB_LISTS_MARKER = "job lists";
+
+/**
+ * A job's grant file's text: the network line, one endpoint id per line, then, for a job with hosts of its own (issue #1416),
+ * the marker, a `host` line per host it may reach beside everyone's and a `block` line per host its project blocks. The ids come
+ * first, so the helper of a proxy from before #1416, which read 16 lines, still finds every one. A job with neither has no file.
+ */
+export function grantText(network, ids, lists = NO_LISTS) {
+	const own = hasLists(lists) ? [JOB_LISTS_MARKER, ...lists.allow.map((host) => `host ${host}`), ...lists.block.map((host) => `block ${host}`)] : [];
+	return `network ${network}\n${[...ids, ...own].map((line) => `${line}\n`).join("")}`;
+}
+
+/** The grant a job is to have, or null for one with no endpoint and no list, which has no file. */
+export function wantedGrant(network, ids, lists = NO_LISTS) {
+	return ids.length > 0 || hasLists(lists) ? grantText(network, ids, lists) : null;
 }
 
 /**
@@ -259,14 +273,23 @@ export function readBackInput(addresses, ids) {
 	return addresses.flatMap(({ address }) => ids.map((id) => `${address} ${id}\n`)).join("");
 }
 
-/** Whether the helper's answer is OK for every line asked. */
-export function readBackPassed(stdout, count) {
-	const lines = String(stdout ?? "").split("\n").filter((l, i, all) => !(i === all.length - 1 && l === ""));
-	return lines.length === count && lines.every((l) => l === "OK");
+/**
+ * The read back of a job's lists (issue #1416): `[question, answer]` per list entry at every address. An allowed host is the
+ * job's own (`OK`), a blocked one is not clear (`ERR`), and a leading-dot entry is asked by its domain.
+ */
+export function listQuestions(addresses, lists = NO_LISTS) {
+	const bare = (host) => host.replace(/^\./, "");
+	return addresses.flatMap(({ address }) => [...lists.allow.map((host) => [`${address} ${bare(host)} jobhost\n`, "OK"]), ...lists.block.map((host) => [`${address} ${bare(host)} pass\n`, "ERR"])]);
 }
 
-/** One bounded command with stdin, `{ code, stdout }`; `code` null when it could not run or ran out of time. */
-export function runWithInput(spawnFn = nodeSpawn, bin, args, input, { timeoutMs = 15_000 } = {}) {
+/** Whether the helper's answers are OK for the first `count` lines asked, and after them exactly `rest`. */
+export function readBackPassed(stdout, count, rest = []) {
+	const lines = String(stdout ?? "").split("\n").filter((l, i, all) => !(i === all.length - 1 && l === ""));
+	return lines.length === count + rest.length && lines.every((l, i) => l === (i < count ? "OK" : rest[i - count]));
+}
+
+/** One bounded command with stdin, `{ code, stdout }`; `code` null when it could not run or ran out of time. Past `maxStdout` no more is kept. */
+export function runWithInput(spawnFn = nodeSpawn, bin, args, input, { timeoutMs = 15_000, maxStdout = 64 * 1024 } = {}) {
 	return new Promise((resolve) => {
 		let child;
 		try {
@@ -293,7 +316,7 @@ export function runWithInput(spawnFn = nodeSpawn, bin, args, input, { timeoutMs 
 		}, timeoutMs);
 		timer.unref?.();
 		child.stdout?.on("data", (d) => {
-			if (stdout.length < 64 * 1024) stdout += d;
+			if (stdout.length < maxStdout) stdout += d;
 		});
 		child.on("error", () => finish(null));
 		child.on("close", (code) => finish(typeof code === "number" ? code : null));
@@ -316,10 +339,14 @@ export function runWithInput(spawnFn = nodeSpawn, bin, args, input, { timeoutMs 
  * `resident` (issue #1136), `{ name, hosts }`, makes it a resident's grant (`residentGrantText`): ALWAYS written, even with
  * no endpoint and no host, since the marker is what holds a resident's network to its own hosts, and read back through
  * the helper's resident questions as well as its endpoint ids.
+ *
+ * `lists` (issue #1416) are the job's own hosts (egress-lists.mjs), written into the same file and read back with it. A resident
+ * has none: its own hosts are its entry's.
  */
-export async function grantOnAttach({ spawnFn = nodeSpawn, bin, proxy, network, dir, ids, fs = GRANT_FS, run = runWithInput, resident = null }) {
+export async function grantOnAttach({ spawnFn = nodeSpawn, bin, proxy, network, dir, ids, fs = GRANT_FS, run = runWithInput, resident = null, lists = NO_LISTS }) {
+	const nothing = ids.length === 0 && resident === null && !hasLists(lists);
 	let pending = true;
-	if (ids.length === 0 && resident === null) {
+	if (nothing) {
 		try {
 			pending = fs.readdirSync(dir).length > 0;
 		} catch (err) {
@@ -336,19 +363,46 @@ export async function grantOnAttach({ spawnFn = nodeSpawn, bin, proxy, network, 
 	} catch {
 		return { ok: false, why: "stale-grant-unremovable" };
 	}
-	if (ids.length === 0 && resident === null) return { ok: true, addresses };
+	if (nothing) return { ok: true, addresses };
+	return writeAndReadBack({ spawnFn, bin, proxy, network, addresses, dir, ids, fs, run, resident, lists });
+}
+
+/** `grantOnAttach`'s last half, over addresses already read: the file written at each, then every line of it asked back. */
+async function writeAndReadBack({ spawnFn, bin, proxy, network, addresses, dir, ids, fs, run, resident = null, lists = NO_LISTS }) {
 	let text;
 	try {
-		text = resident === null ? grantText(network, ids) : residentGrantText(network, { name: resident.name, hosts: resident.hosts ?? [], ids });
+		text = resident === null ? grantText(network, ids, lists) : residentGrantText(network, { name: resident.name, hosts: resident.hosts ?? [], ids });
 		writeGrant({ dir, network, addresses, ids, fs, text });
 	} catch {
 		return { ok: false, why: "grant-unwritable" };
 	}
 	const input = resident === null ? readBackInput(addresses, ids) : residentReadBackInput(addresses, { hosts: resident.hosts ?? [], ids });
 	const asked = input.split("\n").length - 1;
-	const answer = await run(spawnFn, bin, readBackArgs(proxy), input);
-	if (answer.code !== 0 || !readBackPassed(answer.stdout, asked)) return { ok: false, why: "grant-unreadable" };
+	const own = resident === null ? listQuestions(addresses, lists) : [];
+	const answer = await run(spawnFn, bin, readBackArgs(proxy), `${input}${own.map(([question]) => question).join("")}`);
+	if (answer.code !== 0 || !readBackPassed(answer.stdout, asked, own.map(([, expected]) => expected))) return { ok: false, why: "grant-unreadable" };
 	return { ok: true, addresses };
+}
+
+/**
+ * Give a RUNNING job's network other lists (issue #1416), at the addresses its proxy holds there now: the new file is renamed over
+ * the old one, so a request finds one or the other and never neither, and is read back. A job left with no list and no endpoint
+ * loses its file. `{ ok }`, or `{ ok: false, why }` with `grantOnAttach`'s words; the old file may then still be there, and the
+ * caller asks again. An open connection is not cut: the proxy judged it when it opened.
+ */
+export async function changeGrant({ spawnFn = nodeSpawn, bin, proxy, network, dir, ids, lists, fs = GRANT_FS, run = runWithInput }) {
+	const inspect = await run(spawnFn, bin, ["inspect", PROXY_NETWORKS_FORMAT, proxy], "");
+	const addresses = inspect.code === 0 ? proxyAddressesOn(inspect.stdout, network) : [];
+	if (addresses.length === 0) return { ok: false, why: "proxy-address-unread" };
+	if (wantedGrant(network, ids, lists) === null) {
+		try {
+			removeGrantsOf({ dir, network, fs });
+		} catch {
+			return { ok: false, why: "stale-grant-unremovable" };
+		}
+		return { ok: true, addresses };
+	}
+	return writeAndReadBack({ spawnFn, bin, proxy, network, addresses, dir, ids, fs, run, lists });
 }
 
 /** The bound on one runtime step of a reattach (`reattachProxy`). */

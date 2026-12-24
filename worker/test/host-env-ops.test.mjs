@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { makeHostOperations } from "../src/host-operations.mjs";
 import { runSetupHost } from "../src/setup-host.mjs";
-import { loadConfig } from "../src/config.mjs";
+import { defaultWorkerName, loadConfig } from "../src/config.mjs";
+import { planEnvChange } from "../src/host-env-ops.mjs";
 import { HOST_CHILD_OPERATIONS, HOST_OPERATIONS, SETUP_ENV_OPERATIONS, SETUP_OPERATIONS, hostInputOf, validHostResult, validSetupResult } from "../src/setup-contract.mjs";
 import { hostSealOpener, loadHostSealKey, sealForHost } from "../src/host-seal.mjs";
 
@@ -180,6 +181,28 @@ test("overlay-set and overlay-unset write this host's settings.json through its 
 	assert.equal(fs.readFileSync(broken.settingsPath, "utf8"), "{ not json", "a file the reader refuses is never written over");
 });
 
+test("a person gives a machine its labels and its line through the same two operations, and an arch: label or a second line is refused (#1321)", async () => {
+	const h = harness({ settings: JSON.stringify({ version: 1, maxTurns: 20 }) });
+	const set = async (key, value) => {
+		const plan = await h.ops.plan("overlay-set", { key, value });
+		assert.equal(valid("overlay-set", "plan", plan), true, JSON.stringify(plan));
+		assert.equal((await h.ops.apply("overlay-set", { key, value }, plan.digest)).state, "applied");
+		return plan.plan;
+	};
+	assert.deepEqual(await set("hostLabels", "gpu, rack-2"), { key: "hostLabels", before: { set: false, value: null }, after: { set: true, value: "gpu, rack-2" } });
+	assert.deepEqual((await set("hostLabels", "gpu big")).before, { set: true, value: "gpu, rack-2" });
+	await set("hostDescription", "The Mac mini under the stairs, it hums");
+	const { version: _v, ...held } = JSON.parse(fs.readFileSync(h.settingsPath, "utf8"));
+	assert.deepEqual(held, { maxTurns: 20, hostLabels: ["gpu", "big"], hostDescription: "The Mac mini under the stairs, it hums" });
+	assert.deepEqual(h.scheduled, [], "no restart: the next beat says it");
+	// Eight labels of 32 characters, the longest there is, fit the request.
+	await set("hostLabels", Array.from({ length: 8 }, (_, i) => `${i}`.padEnd(32, "x")).join(", "));
+	for (const [key, value] of [["hostLabels", "arch:arm64"], ["hostLabels", "GPU"], ["hostLabels", "a b c d e f g h i"], ["hostLabels", "gpu gpu"], ["hostDescription", "a\nb"], ["hostDescription", "x".repeat(81)], ["hostDescription", "a\u202eb"], ["maxCostUsd", "1".repeat(129)]]) assert.deepEqual(await h.ops.plan("overlay-set", { key, value }), { state: "refused", reason: "invalid-value" }, `${key} ${value.slice(0, 12)}`);
+	const gone = await h.ops.plan("overlay-unset", { key: "hostDescription" });
+	assert.equal((await h.ops.apply("overlay-unset", { key: "hostDescription" }, gone.digest)).state, "applied");
+	assert.equal(Object.hasOwn(JSON.parse(fs.readFileSync(h.settingsPath, "utf8")), "hostDescription"), false);
+});
+
 test("overlay-unset says what applies after it where that lifts the turn limit, and no other plan carries more than its three fields (#1456)", async () => {
 	const under = { maxTurns: "none", dailyCap: 25, weeklyCap: null, concurrency: 3 };
 	const h = harness({ settings: JSON.stringify({ maxTurns: 20, dailyCap: 5, weeklyCap: 40, concurrency: 4 }), settingsUnder: () => under });
@@ -344,4 +367,20 @@ test("WEBHOOK_SECRET where this host holds its GitHub App: the App's webhook sec
 	const p = await bare.ops.plan("env-set", input);
 	assert.equal(p.plan.appHook, false);
 	assert.deepEqual(await bare.ops.apply("env-set", { ...input, sealed: bare.sealed(), appHook: true }, p.digest, META), { state: "refused", reason: "invalid-request" });
+});
+
+test("the setup child gives a machine with no name the one it goes by, and no other name, and no machine that has one (#1361)", async () => {
+	const deps = (d, env = {}) => ({ cwd: d.dir, home: d.dir, env, platform: "linux", uid: process.getuid(), account: "operator", hostname: () => "host1", resolveEntry: () => ({ entry: "/opt/worker/src/cli.mjs", version: "4.3.1" }) });
+	const request = (phase, value, rest = {}) => ({ version: 1, id: "a".repeat(32), phase, operation: "setup-env-set", input: { key: "PI_WORKER_NAME", value }, ...rest });
+	const own = defaultWorkerName();
+	const d = deployment("PI_MAX_TURNS=20\n");
+	assert.equal((await runSetupHost(request("plan", "another"), deps(d))).reason, "invalid-value");
+	assert.equal((await runSetupHost(request("plan", own), deps(d, { PI_WORKER_NAME: "shell" }))).reason, "key-never");
+	const plan = await runSetupHost(request("plan", own), deps(d));
+	assert.equal(plan.state, "planned", plan.reason);
+	assert.equal((await runSetupHost(request("apply", own, { expected: plan.plan.digest }), deps(d))).state, "applied");
+	assert.equal(fs.readFileSync(d.envPath, "utf8"), `PI_MAX_TURNS=20\nPI_WORKER_NAME=${own}\n`);
+	assert.equal((await runSetupHost(request("plan", own), deps(d))).reason, "key-never", "a name is changed by a rename alone");
+	assert.equal((await runSetupHost({ version: 1, id: "a".repeat(32), phase: "plan", operation: "setup-env-unset", input: { key: "PI_WORKER_NAME" } }, deps(d))).reason, "key-never");
+	assert.equal(planEnvChange({ op: "env-set", key: "PI_WORKER_NAME", value: own, dir: deployment("").dir, origin: "queue" }).refusal, "key-never");
 });

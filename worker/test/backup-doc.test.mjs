@@ -172,6 +172,11 @@ const FIXED_STORES = new Map([
 	[".pi-dispatch-backup-run.json", [["worker/src/backup-record.mjs", 'BACKUP_RUN_FILE = ".pi-dispatch-backup-run.json"']]],
 	[".pi-dispatch-backup-run.plist", [["worker/src/backup-record.mjs", 'BACKUP_RUN_PLIST = ".pi-dispatch-backup-run.plist"']]],
 	[".pi-dispatch-backup-run.log", [["worker/src/backup-record.mjs", 'BACKUP_RUN_LOG = ".pi-dispatch-backup-run.log"']]],
+	// Issue #1422: the images this machine may remove once nothing names them.
+	[".pi-dispatch-images.json", [["worker/src/image-record.mjs", 'IMAGE_RECORD_FILE = ".pi-dispatch-images.json"']]],
+	// Issue #1361: a rename or a retirement under way, and the fleet upgrade a console confirmed.
+	[".pi-dispatch-machine.json", [["worker/src/machine-journal.mjs", 'MACHINE_JOURNAL_FILE = ".pi-dispatch-machine.json"']]],
+	[".pi-dispatch-fleet-upgrade.json", [["admin/src/fleet-upgrade.mjs", 'FLEET_UPGRADE_FILE = ".pi-dispatch-fleet-upgrade.json"']]],
 	[".pi-dispatch-valkey-volume.json", [["worker/src/valkey-auth.mjs", 'VALKEY_VOLUME_RECORD = ".pi-dispatch-valkey-volume.json"'], ["worker/src/up.mjs", "join(cwd, VALKEY_VOLUME_RECORD)"], ["admin/src/setup-wizard.ts", "join(dir, VALKEY_VOLUME_RECORD)"]]],
 	["console-login-codes/", [["admin/src/console/login-codes.mjs", 'join(dirname(tokensPath), "console-login-codes")']]],
 	["console-devices/", [["worker/src/console-devices.mjs", 'CONSOLE_DEVICES_DIRNAME = "console-devices"']]],
@@ -219,6 +224,10 @@ const KEY_FAMILIES = new Map([
 	["roadmap-lists", [["worker/src/roadmap-store.mjs", 'ROADMAP_LISTS_KEY = "roadmap-lists"']]],
 	["roadmap-list:*", [["worker/src/roadmap-store.mjs", "config: `roadmap-list:${l}:config`"], ["worker/src/roadmap-store.mjs", "roadmap: `roadmap-list:${l}`"]]],
 	["roadmap-list-lock:*", [["worker/src/roadmap-store.mjs", "lock: `roadmap-list-lock:${l}`"]]],
+	// Issue #1416: what the egress proxies refused, a display of seven days.
+	["egress:refused:*", [["worker/src/egress-refusals.mjs", 'REFUSAL_KEY_PREFIX = "egress:refused:"']]],
+	// Issue #1361: the fleet's upgrade from the console, and which console drives it.
+	["fleet:*", [["worker/src/machine-names.mjs", 'FLEET_UPGRADE_KEY = "fleet:upgrade"'], ["admin/src/fleet-upgrade.mjs", 'FLEET_UPGRADE_LEASE_KEY = "fleet:upgrade:lease"']]],
 	["resident:budget-days:*", [["worker/src/resident-state.mjs", 'RESIDENT_BUDGET_DAYS_PREFIX = "resident:budget-days:"']]],
 	["resident:budget:*", [["worker/src/resident-state.mjs", 'RESIDENT_BUDGET_PREFIX = "resident:budget:"']]],
 	["resident:lease:*", [["worker/src/resident-lease.mjs", 'RESIDENT_LEASE_PREFIX = "resident:lease:"']]],
@@ -272,6 +281,8 @@ const KEY_FAMILIES = new Map([
 	// Issue #1240: each project's councils, their day's money and the choices its people made before.
 	["council:*", [["worker/src/council-record.mjs", 'COUNCIL_PREFIX = "council:"']]],
 	["merge-gate:*", [["worker/src/merge-gate-store.mjs", 'MERGE_GATE_PREFIX = "merge-gate"']]],
+	// Issue #1308: what became of each run's work, and the looks still to come.
+	["outcome:*", [["worker/src/outcome-store.mjs", 'OUTCOME_PREFIX = "outcome"']]],
 	// Issue #1309: each item's work record and a pull request's join to its issue.
 	["work:*", [["worker/src/work-record.mjs", 'WORK_PREFIX = "work:"']]],
 	// Issue #1355: what the workers read of a project's skills, and the asks for it.

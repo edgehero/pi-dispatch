@@ -1,6 +1,7 @@
 import { makeChainTotals } from "./chain-view.mjs";
-import { readConsumerStatus } from "@edgehero/pi-dispatch/consumer-status";
-import { consumerHealthOf } from "@edgehero/pi-dispatch/consumer-health";
+import { readConsumerStatus, CONSUMER_READ_TIMEOUT_MS } from "@edgehero/pi-dispatch/consumer-status";
+import { readDiskHolds } from "@edgehero/pi-dispatch/disk-doctor";
+import { consumerHealthOf, withDiskHold } from "@edgehero/pi-dispatch/consumer-health";
 import { copyModelSelection, modelSelectionProblem } from "@edgehero/pi-dispatch/model-ref";
 import { makeHistoryReader, readHostHistory, historyRow } from "@edgehero/pi-dispatch/history-reader";
 import { readSubscriptionStatus } from "@edgehero/pi-dispatch/subscription-status";
@@ -30,6 +31,7 @@ import { makeWatchStore } from "@edgehero/pi-dispatch/watch-store";
 import { dispatcherDayCap, makeDispatchersService } from "./dispatchers-view.mjs";
 // Issue #834: the merge gate's decisions (merge-gate-view.mjs).
 import { makeMergeGateService } from "./merge-gate-view.mjs";
+import { makeOutcomeService } from "./outcome-view.mjs";
 import { activeFollowUpOf } from "./follow-up-words.mjs";
 import { makeWorkService, readWorkLanes } from "./work-view.mjs";
 import { makeFollowUpTotals } from "./follow-up-view.mjs";
@@ -67,7 +69,7 @@ import { askStands, makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS,
 import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
-import { questionRecordOf, requestRecordOf, modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
+import { lacksOfRecord, needsOfRecord, questionRecordOf, requestRecordOf, modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
 import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
 import { pendingFactsOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { consoleAnswerBy } from "@edgehero/pi-dispatch/console-answer";
@@ -84,11 +86,12 @@ import { danglingProjectRows, dollarKeyPrefixFor, isModelScope, isProjectScope, 
 // The projects parser, for the same anti-drift reason: a `project:<id>` row is written only when the id is a project the
 // worker would load (issue #499 part B).
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
-import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedEgress, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
 import { readLocalEventStatus } from "@edgehero/pi-dispatch/local-event-store";
+import { makeRefusedRead, refusedCountsOf, refusedFor } from "./egress-view.mjs";
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { readPollerStatus } from "@edgehero/pi-dispatch/poller-status";
 import { readReceiverStatus } from "@edgehero/pi-dispatch/receiver-status";
@@ -119,7 +122,8 @@ import { parseConnection, makeRedisClient, onValkeyError, killSwitchValkeyUrls, 
 import { pointerState } from "./deployment-pointer.mjs";
 import { COUNCIL_LISTED, makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { makeCouncilSwitches } from "@edgehero/pi-dispatch/council-decide";
-import { HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey, parseHostNames, parseHostRequests, readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
+import { HELD_RUNTIMES, HELD_WORDS, HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey, parseHostNames, parseHostRequests, readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
+import { parseHostDescription } from "@edgehero/pi-dispatch/host-labels";
 import { readDoctorResults } from "@edgehero/pi-dispatch/doctor-results";
 import { CAPACITY_WINDOWS, computeCapacity } from "@edgehero/pi-dispatch/capacity";
 import { readCapacityRecords } from "@edgehero/pi-dispatch/capacity-records";
@@ -1877,8 +1881,9 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   // The stored shape: `name` only when there is one, the committed example's shape.
   // Issue #1254: a project's roadmap settings ride along, so no write here drops them (`storedRoadmap`).
   // Issue #1240: and its council, whose caps, mandate and notes no write here may drop (`storedCouncil`).
+  // Issue #1416: and its egress lists, whose loss would open a blocked host again (`storedEgress`).
   // Issue #1309 part 3: its opt-out of follow-ups too, stored only when it opts out: dropped, the paid jobs it stops start.
-  const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p?.followUps === false ? { followUps: false } : {}), ...(p?.council ? { council: storedCouncil(p.council) } : {}) }));
+  const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p?.followUps === false ? { followUps: false } : {}), ...(p?.council ? { council: storedCouncil(p.council) } : {}), ...(storedEgress(p?.egress) ? { egress: storedEgress(p.egress) } : {}) }));
   // The LOWEST version the rows need (issue #761, `projectsVersionFor`), never a literal: both are 1 today, and a literal
   // would either stamp every file with a version older builds refuse or fail to stamp the field that needs it.
   const text = `${JSON.stringify({ version: projectsVersionFor(rows), projects: rows }, null, 2)}\n`;
@@ -1890,7 +1895,7 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   }
   // Written in the STORED spelling the loader just produced (members resolved and qualified as `projectOf` matches
   // them, the name trimmed), so the file says what the worker will read rather than what was typed.
-  const stored = written.map((p) => ({ ...(p.name === null ? { id: p.id, members: p.members } : { id: p.id, name: p.name, members: p.members }), ...(p.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p.followUps === false ? { followUps: false } : {}), ...(p.council ? { council: storedCouncil(p.council) } : {}) }));
+  const stored = written.map((p) => ({ ...(p.name === null ? { id: p.id, members: p.members } : { id: p.id, name: p.name, members: p.members }), ...(p.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p.followUps === false ? { followUps: false } : {}), ...(p.council ? { council: storedCouncil(p.council) } : {}), ...(p.egress ? { egress: storedEgress(p.egress) } : {}) }));
   const finalText = `${JSON.stringify({ version: projectsVersionFor(stored), projects: stored }, null, 2)}\n`;
   const kept = new Set(written.map((p) => p.id));
   const removed = current.map((p) => p.id).filter((id) => !kept.has(id));
@@ -4490,6 +4495,8 @@ function displayByKind(entry) {
     // devices declared in private-endpoints.json, never a host or port. Shown for `mcp`'s reason: what a job can reach is
     // set only in this file. Spread only where the file names some, so every other trigger keeps exactly its keys.
     ...(Array.isArray(run.privateEndpoints) && run.privateEndpoints.length > 0 && run.privateEndpoints.every((id) => typeof id === "string") && { privateEndpoints: [...run.privateEndpoints] }),
+    // Issue #1416: how many hosts of its own the automation allows. A count for every role: the names are its lists' own page's.
+    ...(Array.isArray(run.egress?.allow) && run.egress.allow.length > 0 && { egress: { allow: run.egress.allow.length } }),
     // Expose the possible names, never the private repository map.
     ...repositoryLockDisplay(entry),
     // Issue #1394: the named locks its jobs hold one at a time, by name.
@@ -4497,6 +4504,8 @@ function displayByKind(entry) {
     // Issue #1567: how long its sandbox waits paused for an answer, and which of those locks it gives back meanwhile.
     ...(Number.isSafeInteger(run.pauseHours) && { pauseHours: run.pauseHours }),
     ...(locksGivenBack(run.locks).length > 0 && { locksGivenBack: locksGivenBack(run.locks) }),
+    // Issue #1321: the labels a machine must hold to run its jobs.
+    ...(Array.isArray(run.requires) && run.requires.length > 0 && run.requires.every((name) => typeof name === "string") && { requires: [...run.requires] }),
     // Issue #1409: the thinking level its jobs ask pi for, a closed word, only where the file sets one.
     ...(typeof run.thinkingLevel === "string" && FORK_THINKING_LEVELS.includes(run.thinkingLevel) && { thinkingLevel: run.thinkingLevel }),
   };
@@ -5515,6 +5524,11 @@ export const QUESTION_READ_AFTER_WRITE_MS = 1_000;
  * row is another host's text, and a reader handed in by a caller may not have parsed it. An entry the allowlist drops
  * joins `jobsMore`, and a value that is there and is not a list is `jobsUnreadable`, never an empty list.
  */
+/** Each machine's description by its name (issue #1321), re-checked by the worker's own rule; a machine without one is absent. */
+export function hostDescriptionsOf(hosts) {
+  return Object.fromEntries((Array.isArray(hosts) ? hosts : []).flatMap((h) => { const text = parseHostDescription(h?.description); return typeof h?.name === "string" && text !== null ? [[h.name, text]] : []; }));
+}
+
 function hostRowOf(h) {
   const live = parseLiveJobs(h?.jobs);
   const more = parseJobsMore(h?.jobsMore);
@@ -5533,6 +5547,9 @@ function hostRowOf(h) {
     // Issue #1293 (PR 5, INT-HOST-SEAL-KEY): the id of the host's seal key (the reader checked it is the key's own), null
     // for none, so a page can say a host takes no sealed secret before anything is asked.
     sealKeyId: typeof h?.sealKeyId === "string" && /^[a-f0-9]{16}$/.test(h.sealKeyId) ? h.sealKeyId : null,
+    // Issue #1416: whether its egress proxy holds the allow and block lists and records what it refuses, a word a runtime: `[]` with
+    // no policy, null where it does not say.
+    egressLists: Array.isArray(h?.egressLists) ? h.egressLists.filter((l) => HELD_RUNTIMES.includes(l?.runtime) && HELD_WORDS.includes(l?.word)).map(({ runtime, word }) => ({ runtime, word })) : null,
     // Issue #1264: its sign-ins to MCP servers, through the worker's own allowlist again; null for a worker that publishes
     // none, which cannot sign in to one yet.
     mcpSignIns: Array.isArray(h?.mcpSignIns) ? parseMcpSignIns(mcpSignInsField(h.mcpSignIns)) : null,
@@ -5587,6 +5604,9 @@ function hostRowOf(h) {
     capsSeen: typeof h?.caps === "string",
   };
 }
+
+/** Registry rows as the snapshot carries them (issue #1361), for a reader of the registry alone. */
+export const hostRowsOf = (hosts) => hosts.map(hostRowOf);
 
 /** The host a reader runs on, as the worker names itself (`workerName`), or null for a name the worker refuses. Exported for the console's run page (issue #849). */
 export function doctorSelfName(env) {
@@ -5930,8 +5950,9 @@ export function createFleetReader(
     const answered = !fleet?.unreachable && Array.isArray(fleet?.hosts);
     // The last await of this read: the health of the consumers the rows it read publish, one bounded round trip per
     // queue they name. From here to the return nothing is awaited.
-    const health = answered ? await readConsumerStatus(redis, fleet.hosts, { now: nowFn }) : null;
-    const fresh = answered ? fleet.hosts.map((h, i) => ({ ...h, consumerHealth: { state: health[i].state, rows: health[i].rows } })) : null;
+    // Issue #1422: and which of them hold their new jobs for their own disk, one read for all. Not read is no hold said.
+    const [health, holds] = answered ? await Promise.all([readConsumerStatus(redis, fleet.hosts, { now: nowFn }), readDiskHolds(redis, fleet.hosts, { timeoutMs: CONSUMER_READ_TIMEOUT_MS })]) : [null, null];
+    const fresh = answered ? fleet.hosts.map((h, i) => ({ ...h, consumerHealth: withDiskHold({ state: health[i].state, rows: health[i].rows }, holds?.find((row) => row.host === h.name)) })) : null;
     if (!answered) {
       fleetDegraded = fleet?.unreachable ?? "registry unreadable";
       fleetPartial = false;
@@ -6834,6 +6855,7 @@ export function createFleetReader(
   let lanesQuickUntil = 0;
   // Issue #1309: the one count, kept with what it stands on.
   let needsKept = null;
+  const refusedRead = makeRefusedRead({ redis, now: nowFn });
   // Issue #1449: and the last one that was known, `{ at, got }`, for a page that may not read (`keptCount`).
   let needsLast = null;
   // After any change made on this console: the count, and what the sidebar says of the projects and the machines beside it.
@@ -6919,11 +6941,24 @@ export function createFleetReader(
     watch,
     // Issue #1394: the named locks the triggers file names, who holds each and who waits (`readLocks`).
     locks: ({ timeoutMs = LOCKS_READ_MS } = {}) => readLocks(redis, { triggersPath: paths.triggersPath, fs, timeoutMs }),
+    // Issue #1416: what the egress proxies refused in seven days, as `role` may read it (`refusedFor`): hosts for an operator, numbers
+    // for everyone else. Never on a snapshot, which only counts them.
+    async refusedHosts(role) {
+      const projects = readProjects({ projectsPath: paths.projectsFile });
+      let entries = [];
+      try { entries = JSON.parse(fs.readFileSync(paths.triggersPath, "utf8"))?.triggers ?? []; } catch { /* no automation is named, so none is offered */ }
+      // Which machines record what their proxies refuse, off one registry read that writes nothing.
+      const live = await readLiveHostsFn(redis, { timeoutMs: FLEET_READ_TIMEOUT_MS, prune: false }).catch(() => null);
+      const machines = Array.isArray(live?.hosts) && !live.unreachable ? [...live.hosts, ...(live.incomplete ? [{}] : [])] : null;
+      return refusedFor(role, await refusedRead(), { machines, entries: Array.isArray(entries) ? entries : [], projects: Array.isArray(projects?.projects) ? projects.projects : [] });
+    },
     // Issue #1325: what no snapshot holds of the bounds a job meets (the canary's lease, its models' cooldowns, its locks, an
     // event's ten-minute window), in one round trip of reads (`readAppliesNow`). Null where Valkey did not answer.
     appliesNow: (needs, { timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) => readAppliesNow(redis, needs, { timeoutMs }),
     dispatchers: dispatchersService,
     mergeGate: makeMergeGateService({ redis }),
+    // Issue #1308: what became of a run's work, for `/api/run`.
+    outcome: makeOutcomeService({ redis }),
     // Issue #1309: an item's work record, for the run page's This work and the agent tools' dispatch_work.
     work: makeWorkService({ redis, folderTask: async (item) => { const got = await folderTaskService.read(item); if (got.unreadable) throw new Error("the task could not be read"); return got.task; } }),
     // Issue #1309 part 3: what a person asks of a task's follow-ups, the worker's own operations over its record, and that record
@@ -7192,6 +7227,7 @@ export function createFleetReader(
       const projectsView = readProjects({ projectsPath: paths.projectsFile });
       // Issue #1357: the roadmaps that wait for a person, started beside the other reads and awaited at the end.
       const roadmapsRead = roadmapsWaitingOf(projectsView);
+      const refusedAsked = opts?.refusedHosts === true ? refusedRead() : null;
       // Issue #1573: and the decisions each project's goal waits for.
       const decisionsRead = goalDecisionsOf(projectsView);
       // Issue #737: the waiting jobs, started now beside the queue reads and awaited at the end (cached, so at most one
@@ -7562,6 +7598,10 @@ export function createFleetReader(
         // or "" while unknown). Read by the PROJECTS view; nothing here judges them. Issue #599, phase 3: with what the
         // HOSTS view's live lines read off the same rows (`hostRowOf`), so that view adds no read to this tick.
         hostBudgets: registry.hosts.map(hostRowOf),
+        // Issue #1321: what a person wrote about each machine, by name, for a person's page alone. Under a key of its own and
+        // never on a row above, since a host's row also goes to `dispatch_*` tools and to an agent token's reads, which rebuild
+        // what they hand on field by field and hold no such field; this one they do not know at all.
+        hostDescriptions: hostDescriptionsOf(registry.hosts),
         // Issue #1309: the live hosts whose worker is of a release that keeps no list of open approvals: one it asked is missing
         // from what waits once its run has left the run history. Fleet says which release. A worker a patch behind keeps it.
         ...(countNeedsFn === null ? {} : { olderWorkers: registry.hosts.filter((h) => typeof h?.version === "string" && RELEASE_RE.test(h.version) && compareVersions(h.version, APPROVAL_OPEN_SINCE) < 0).map((h) => h.name).filter((n) => typeof n === "string") }),
@@ -7612,6 +7652,8 @@ export function createFleetReader(
         pauseWindows: readPauseWindows({ pauseWindowsPath: paths.pauseWindowsPath }),
         // The projects as the WORKER reads them (issue #499 part C): `{ unset }` when PI_PROJECTS_FILE is unset.
         projects: projectsView,
+        // Issue #1416: how many requests the egress proxies refused, in numbers alone, for the call that asked (`/api/state`).
+        ...(refusedAsked === null ? {} : { refusedHosts: refusedCountsOf(await refusedAsked, registry.degraded && !registry.partial ? null : [...registry.hosts, ...(registry.partial ? [{}] : [])].map(({ egressLists }) => ({ egressLists }))) }),
         // The project secret bundles (issue #704): null when the triggers file binds none. Names, profiles and the
         // newest run's received variable names; never a reference or a value, and never resolved here.
         secretBundles: secretBundlesView({ triggers: triggersView, settings, env: dollarEnvFn() ?? {}, projects: projectsView, runs: merged.runs, fs }),
@@ -11937,7 +11979,9 @@ export function modelRunRecord(record, { list = false } = {}) {
   // Issue #1355: a step's name is text the repository's file holds, for the people who follow the run. A model reads how
   // far a run got from `progress`, as numbers.
   const hasSteps = Object.hasOwn(record, "skillSteps");
-  if (!hasSecretFiles && !hasBundle && !hasLoaded && !hasOpenshell && !hasProfile && !freeReason && !hasFailover && !hasRoles && !hasCredential && !hasProviderMessage && !hasSteps) return record;
+  // Issue #1321: what its job asked of a host, rebuilt from the tokens the worker knows.
+  const hasNeeds = Object.hasOwn(record, "needs") || Object.hasOwn(record, "lacks");
+  if (!hasSecretFiles && !hasBundle && !hasLoaded && !hasOpenshell && !hasProfile && !freeReason && !hasFailover && !hasRoles && !hasCredential && !hasProviderMessage && !hasSteps && !hasNeeds) return record;
   const { secretFiles: _secretFiles, modelRole: _modelRole, modelRoles: _modelRoles, roleChoice: _roleChoice, bundle: raw, loaded: _loaded, openshell: _openshell, secretsProfile: _profile, modelWhy: _modelWhy, providerFailure: _providerFailure, mainCredential: _credential, providerMessage: _providerMessage, skillSteps: _skillSteps, ...rest } = record;
   const out = { ...rest };
   if (hasSecretFiles) {
@@ -11945,6 +11989,12 @@ export function modelRunRecord(record, { list = false } = {}) {
     if (files !== null) out.secretFiles = files.length;
   }
   if (freeReason) out.reason = null;
+  if (hasNeeds) {
+    for (const [key, tokens] of [["needs", needsOfRecord(record)], ["lacks", lacksOfRecord(record)]]) {
+      delete out[key];
+      if (tokens.length > 0) out[key] = tokens;
+    }
+  }
   const lacked = outcomeNote(record);
   if (lacked !== null) out.note = lacked;
   if (modelRolesTelemetryOf(record.modelRoles)) out.modelRoles = modelRolesTelemetryOf(record.modelRoles);

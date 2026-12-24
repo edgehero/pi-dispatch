@@ -43,7 +43,7 @@ const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger-edit", 
  * skills folder, the locks and any other field only a person sets, each a form of its own; its switch in the head. Issue #1310: on
  * a row that opens pull requests, its review on Its chain, a form of its own too; a schedule in a folder has no review to set.
  */
-const EDIT_FORMS = ["trigger-environment-edit", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"];
+const EDIT_FORMS = ["trigger-environment-edit", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"];
 const EDIT_FORMS_REVIEWED = [...EDIT_FORMS, "trigger-run-set"];
 /** Its History tab: Delete at its foot (the WorkAutomationHistory card), and its switch in the head. */
 const HISTORY_FORMS = ["automation-delete", "trigger-off"];

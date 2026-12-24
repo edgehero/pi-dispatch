@@ -807,7 +807,7 @@ export const BIND_GATE_REFUSED_MS = 60_000;
 export const BIND_SETTLE_MS = 60_000;
 const BIND_SETTLE_POLL_MS = 1_000;
 
-const OPENSHELL_BACKEND_OPTIONS = Object.freeze(["mode", "euid", "egid", "now", "jobsDir", "readDaemonFacts", "image", "gateway", "engine", "readAllowlist", "readEndpoints", "hostEnv", "openJobLog", "openLiveTranscript", "openInboxRelay", "containerActivity", "onOutput", "globalPiDir", "allowGlobalExtensions", "packagePaths", "forwardEnv", "authFromPi", "forgeHosts", "log", "spawnFn", "exec", "fs", "readLsm", "readPtraceScope", "platform", "delay", "reap", "makeRunContainer"]);
+const OPENSHELL_BACKEND_OPTIONS = Object.freeze(["mode", "euid", "egid", "now", "jobsDir", "readDaemonFacts", "image", "gateway", "engine", "readAllowlist", "readBlocklist", "readEndpoints", "hostEnv", "openJobLog", "openLiveTranscript", "openInboxRelay", "containerActivity", "onOutput", "globalPiDir", "allowGlobalExtensions", "packagePaths", "forwardEnv", "authFromPi", "forgeHosts", "log", "spawnFn", "exec", "fs", "readLsm", "readPtraceScope", "platform", "delay", "reap", "makeRunContainer"]);
 
 /**
  * Build the `openshell` bundle. `engine` is the gateway's compute driver, `docker` or `podman` (the only two in v1),
@@ -831,7 +831,9 @@ export function makeOpenshellBackend(opts = {}) {
 		// Issue #684: the deployment's egress-allowlist.conf entries and model-endpoints.json endpoints, read per job as
 		// the MCP preflight reads them (start.mjs), so the venue's policy is built from the sources the squid venues
 		// read. Each a function; an unreadable source throws there, which a job reads as infrastructure.
+		// Issue #1416: both are handed the job, whose own lists they hold beside everyone's.
 		readAllowlist = () => [],
+		readBlocklist = () => [],
 		readEndpoints = () => [],
 		hostEnv = process.env,
 		openJobLog,
@@ -890,7 +892,7 @@ export function makeOpenshellBackend(opts = {}) {
 	// Issue #684: the job's network policy, generated from the deployment's sources and the image's network binaries.
 	// `{ network_policies }`, or `{ refused, entry? }` when a source cannot be translated without guessing.
 	const networkFor = (job, endpoints, binaries) =>
-		networkPolicyFor({ allowlist: readAllowlist(), endpoints: endpoints ?? readEndpoints(), kind: job?.kind ?? null, repo: job?.repo ?? null, binaries, onSkipped: (what) => log("openshell_policy_skipped", what) });
+		networkPolicyFor({ allowlist: readAllowlist(job), blocklist: readBlocklist(job), endpoints: endpoints ?? readEndpoints(), kind: job?.kind ?? null, repo: job?.repo ?? null, binaries, onSkipped: (what) => log("openshell_policy_skipped", what) });
 
 	// Issue #686 part 3: the bind settings' verdict for this bundle's gateway, `{ until, setting | null, pinned }`, and the
 	// probe in flight, so jobs picked up together share one create.

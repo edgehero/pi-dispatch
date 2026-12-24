@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { automationName } from "./automation-name.mjs";
 import { TRIGGER_LOADER_ENV_KEYS, loadConfig, workerName } from "./config.mjs";
-import { EXIT_POLICY, installRejectionPrinter, installStdoutPipeGuard } from "./exit-code.mjs";
+import { EXIT_POLICY, EXIT_WORKER_RESTART, installRejectionPrinter, installStdoutPipeGuard } from "./exit-code.mjs";
 import { isEntryModule } from "./entry.mjs";
 import { CHANGES_NOT_KNOWN, gitDirty, localRepoProblem } from "./git-dirty.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
@@ -53,9 +53,10 @@ const KILL_SWITCH_QUEUE_MIN_MS = 100;
 const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
 
   pi-dispatch init         scaffold .env + triggers.json + pause-windows.json + pi-packages.json + subscriptions.json here
-  pi-dispatch doctor [--json] [--fix] [--live] [--openshell] [--secrets] [--no-publish] [--check-pools --cap-usd AMOUNT]
+  pi-dispatch doctor [--json] [--fix] [--live [--venue=NAME]] [--openshell] [--secrets] [--no-publish] [--check-pools --cap-usd AMOUNT]
                            preflight Docker, Valkey, the job image, and your provider key; --fix offers to run each fix (y/N per action);
                            --live reads the backend declarations back off short-lived real containers (shown in docker ps while they run);
+                           --venue=NAME holds --live to one venue this host runs jobs on (local, podman, openshell);
                            --openshell says whether this host is ready for the openshell venue (run anyway once PI_BACKENDS names it);
                            --secrets resolves each project secret bundle here and prints its variable names, never values;
                            every run publishes its checks to Valkey for the console and the panel (labels with paths
@@ -72,6 +73,8 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            (--webhook-url <URL> | --no-webhook) [--org <org>] [--name <appName>]
   pi-dispatch auth <status|login CONNECTION|logout CONNECTION|usage CONNECTION|trial CONNECTION>
                            manage host-owned subscription authentication, see docs/subscription-auth.md
+  pi-dispatch machine finish
+                           go on with a rename or a retirement of this machine that a person asked for and that was cut short
   pi-dispatch mcp <status|login SERVER|logout SERVER>
                            sign this host in to an MCP server that takes only OAuth, see docs/mcp.md
   pi-dispatch import-pi    stage your host pi setup (models/skills/persona) into a global overlay
@@ -207,8 +210,9 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		return runInit(process.cwd(), { env });
 	}
 	if (cmd === "setup-host") {
+		const { runSetupHostCli, runSetupHostFinish } = await import("./setup-host.mjs");
+		if (argv.length === 2 && argv[1] === "--finish") return runSetupHostFinish({ out: write, err: writeErr, cwd, env });
 		if (argv.length !== 1) return 2;
-		const { runSetupHostCli } = await import("./setup-host.mjs");
 		return runSetupHostCli({ env });
 	}
 
@@ -242,6 +246,13 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 			}
 			publishBy = { worker: true, every: hours };
 		}
+		// Issue #1361: `--venue=NAME` holds the live read-backs to one venue; a name that is none of this host's is refused.
+		const venueFlag = flags.find((f) => f.startsWith("--venue"));
+		const venue = venueFlag === undefined ? null : venueFlag.slice("--venue=".length);
+		if (venueFlag !== undefined && (!venueFlag.startsWith("--venue=") || !flags.includes("--live"))) {
+			writeErr("pi-dispatch doctor: --venue=NAME goes with --live and names one venue\n");
+			return 2;
+		}
 		// Issue #1108: `--check-pools --cap-usd <amount>`, the paid pool check, after doctor's own lines (whose free key read
 		// it leaves to speak for the candidates it covers). Its exit code is the worse of the two.
 		if (flags.includes("--check-pools")) {
@@ -251,11 +262,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 				writeErr(`pi-dispatch doctor: ${cap.problem}\n`);
 				return 2;
 			}
-			const doctorCode = await runDoctor(env, { json: flags.includes("--json"), fix: flags.includes("--fix"), live: flags.includes("--live"), openshell: flags.includes("--openshell"), secrets: flags.includes("--secrets"), publish: !flags.includes("--no-publish"), publishBy });
+			const doctorCode = await runDoctor(env, { json: flags.includes("--json"), fix: flags.includes("--fix"), live: flags.includes("--live"), venue, openshell: flags.includes("--openshell"), secrets: flags.includes("--secrets"), publish: !flags.includes("--no-publish"), publishBy });
 			const checkCode = await runCheckPools(flags, env, { write, writeErr });
 			return Math.max(doctorCode ?? 0, checkCode);
 		}
-		return runDoctor(env, { json: flags.includes("--json"), fix: flags.includes("--fix"), live: flags.includes("--live"), openshell: flags.includes("--openshell"), secrets: flags.includes("--secrets"), publish: !flags.includes("--no-publish"), publishBy });
+		return runDoctor(env, { json: flags.includes("--json"), fix: flags.includes("--fix"), live: flags.includes("--live"), venue, openshell: flags.includes("--openshell"), secrets: flags.includes("--secrets"), publish: !flags.includes("--no-publish"), publishBy });
 	}
 
 	if (cmd === "up") {
@@ -315,6 +326,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 	}
 
 	if (cmd === "worker") {
+		// Issue #1361: a rename that was cut short is finished or put back first; where that changed the name, the service manager
+		// starts this process again with it (exit 75, exit-code.mjs).
+		const { renameBeforeStart } = await import("./machine-wiring.mjs");
+		const renamed = await renameBeforeStart({ env, dir: cwd, log: (event, fields) => write(`${JSON.stringify({ event, ...fields })}\n`) });
+		if (renamed === "restart") return EXIT_WORKER_RESTART;
 		const { startWorker } = await import("./start.mjs");
 		await startWorker(env);
 		return 0; // the worker keeps the process alive until SIGTERM
@@ -323,6 +339,16 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 	if (cmd === "service") {
 		const { runService } = await import("./service.mjs");
 		return runService(argv.slice(1), { env });
+	}
+
+	if (cmd === "machine") {
+		// Issue #1361: what is left of a rename or a retirement this machine began, and nothing where none was begun.
+		if (argv[1] !== "finish" || argv.length !== 2) { writeErr("usage: pi-dispatch machine finish\n"); return 2; }
+		const deployment = cliDeploymentEnv(env, ["VALKEY_URL", "PI_BACKENDS", "PI_WORKER_NAME"], { cwd });
+		if (deployment.problem) { writeErr(`${deployment.problem}\n`); return 2; }
+		if (typeof deployment.env.VALKEY_URL !== "string") { writeErr("pi-dispatch machine finish: no VALKEY_URL here; run it in the deployment folder\n"); return 2; }
+		const { runMachineFinish } = await import("./machine-wiring.mjs");
+		return runMachineFinish({ env: deployment.env, shellEnv: env, dir: cwd, out: write, now: () => Number(now()), log: () => {} });
 	}
 
 	if (cmd === "backup" || cmd === "restore") {
@@ -992,6 +1018,7 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 	const deadline = statusDeadline(deadlineMs);
 	const within = deadline.within;
 	const { readConsumerStatus, CONSUMER_READ_TIMEOUT_MS } = status ? await import("./consumer-status.mjs") : {};
+	const { readDiskHolds, disksWords } = status ? await import("./disk-doctor.mjs") : {};
 	const { readPollerFacts } = status ? await import("./poller-facts.mjs") : {};
 	// Issue #1241: the projects whose council may decide, and the councils their own cap never lets start. A file that does not load is the worker's to say, and here it is
 	// a council nobody could read.
@@ -1045,6 +1072,8 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 	// does not answer cannot spend the queues' share of the deadline. The probe stays open until it ends (the `finally`);
 	// `pause` and `resume` are done with it here.
 	const consumersRead = status ? readConsumerStatus(probe, fleet?.hosts ?? [], { now: () => Number(now()), timeoutMs: within(CONSUMER_READ_TIMEOUT_MS) }) : null;
+	// Issue #1422: a machine whose disk is nearly full takes no new job, and no queue is paused for it, so it is said here.
+	const diskHoldsRead = status ? readDiskHolds(probe, fleet?.hosts ?? [], { timeoutMs: within(CONSUMER_READ_TIMEOUT_MS) }) : null;
 	const councilsRead = !status || deciding?.length === 0 ? null : deciding === null ? "unread" : answeredWithin([import("./council-status.mjs").then(({ readCouncilStatus }) => readCouncilStatus({ redis: probe, projects: deciding, now: () => Number(now()) }))], within(FLEET_READ_TIMEOUT_MS)).then(([got]) => (Array.isArray(got) ? got : "unread"), () => "unread");
 	if (!status) probe.disconnect?.();
 	const blind = fleet?.unreachable ?? null;
@@ -1102,11 +1131,12 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 			// answered by then is null here, never a zero or a running queue: "wait until status shows no active job" must not
 			// be satisfied by a count nobody read.
 			const { readStatusWaiting, STATUS_WAITING_TIMEOUT_MS } = await import("./status-waiting.mjs");
-			const [rawStates, rawPer, waiting, consumers] = await Promise.all([
+			const [rawStates, rawPer, waiting, consumers, diskHolds] = await Promise.all([
 				answeredWithin(queues.map((q) => q.isPaused()), within(deadlineMs)),
 				answeredWithin(queues.map((q) => q.getJobCounts("waiting", "active", "paused", "delayed", "failed")), within(deadlineMs)),
 				readStatusWaiting(queues, { now: () => Number(now()), timeoutMs: within(STATUS_WAITING_TIMEOUT_MS) }),
 				consumersRead,
+				diskHoldsRead,
 			]);
 			// A queue Valkey answered with an error (issue #1053: its meta key holds a string, say) is one queue not read, named
 			// with that error's code in `queueErrors`, and every other queue is read and summed as usual.
@@ -1137,8 +1167,9 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 			const listMayBeShort = blind !== null || registryShort !== null || Boolean(existing?.incomplete);
 			const errored = Object.keys(codes).length > 0 ? { queueErrors: codes } : {};
 			const councils = await councilsRead;
-			const out = { ...(label ? { valkey: urlShown(url) } : {}), pausedState, ...(pausedPartial ? { pausedPartial, pausedQueues: names.filter((_, i) => states[i] === true) } : {}), ...counts, ...(pausedSandboxes > 0 ? { pausedSandboxes } : {}), ...(unread.length > 0 ? { partial: true, unavailableQueues: unread, ...errored } : {}), ...(listMayBeShort ? { queuesMayBeShort: true } : {}), ...(blind ? { fleet: blind } : {}), ...(registryShort ? { fleetIncomplete: registryShort } : {}), ...hostErrorsShown(registryHostErrors(fleet)), waitingDetails: waiting, consumers, pollers, ...(councils === null ? {} : { councils }), ...(neverStart.length === 0 ? {} : { councilsThatNeverStart: neverStart }) };
+			const out = { ...(label ? { valkey: urlShown(url) } : {}), pausedState, ...(pausedPartial ? { pausedPartial, pausedQueues: names.filter((_, i) => states[i] === true) } : {}), ...counts, ...(pausedSandboxes > 0 ? { pausedSandboxes } : {}), ...(unread.length > 0 ? { partial: true, unavailableQueues: unread, ...errored } : {}), ...(listMayBeShort ? { queuesMayBeShort: true } : {}), ...(blind ? { fleet: blind } : {}), ...(registryShort ? { fleetIncomplete: registryShort } : {}), ...hostErrorsShown(registryHostErrors(fleet)), waitingDetails: waiting, consumers, ...(diskHolds?.length === 0 ? {} : { diskHolds }), pollers, ...(councils === null ? {} : { councils }), ...(neverStart.length === 0 ? {} : { councilsThatNeverStart: neverStart }) };
 			write(`${JSON.stringify(out)}\n`);
+			for (const hold of diskHolds ?? []) process.stderr.write(`warning: ${label}${hold.host} starts no new job: its disk is nearly full (${disksWords(hold.volumes)}), since ${hold.since}. It cleans up by itself and goes on when there is room (issue #1422).\n`);
 			if (listMayBeShort) process.stderr.write(`warning: ${label}${statusShortNote(false, shortCause)}\n`);
 			// The line is printed with what was read, and the exit code says status could not read what it exists to say, as
 			// it does for a Valkey that refuses the connection: a queue answered with an error is a queue it found and did

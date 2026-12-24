@@ -110,6 +110,18 @@ export function valkeyClientContext({ env = process.env, cwd = process.cwd(), pl
 }
 
 /**
+ * The context of a command that acts as the deployment itself (issue #1361, `pi-dispatch machine finish`), on a machine whose
+ * Valkey is another one's: the `.env`'s password goes with the `.env`'s own VALKEY_URL, as the service sends it. Not where this
+ * shell names another Valkey: that password never goes to a host the file does not name (`valkeyPasswordFor`).
+ */
+export function deploymentValkeyContext(at = {}) {
+	const context = valkeyClientContext(at);
+	const { file, environment } = context.url ?? {};
+	if (typeof file !== "string" || (typeof environment === "string" && environment !== file) || context.password?.environment || !context.password?.file) return context;
+	return { ...context, password: { ...context.password, environment: context.password.file } };
+}
+
+/**
  * A context from issue #471's resolution of the service keys (`resolveServiceEnv`'s `{ env, fromFile, disagreements }`,
  * doctor's): this shell's side is what the resolution did NOT take from the file, the file's side is what it did, or the
  * file's value where the two disagree. So a password the resolution took from the file is sent as the file's, to a

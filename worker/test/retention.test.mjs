@@ -162,6 +162,8 @@ test("issue #1594: no job is added to a queue with an age or a count of its own 
 		if (others.has(file)) continue;
 		for (const [, rule] of readFileSync(path, "utf8").matchAll(/\bremoveOn(?:Complete|Fail):\s*([^)}]*[)}])/g)) {
 			// Over lines too: a rule split across them is the same rule.
+			// `true` on both: that one job goes as it ends, and touches no other (`finishedJobRule`).
+			if (rule === "true, removeOnFail: true }") continue;
 			if (rule.replace(/\s+/g, " ") !== "{ age: FORGE_JOB_RETENTION_S }" && !/^finishedJobKept\([A-Z_]+_S\)$/.test(rule)) offences.push(`${file}: ${rule}`);
 		}
 	}

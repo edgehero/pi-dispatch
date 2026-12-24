@@ -105,7 +105,7 @@ A trigger's page has three editors, and no key has two:
   ([what a trigger's jobs get](console.md#what-a-triggers-jobs-get)).
 - **Edit** changes the venue (`backend`), `maxTurns`, `progress`, `statusComment`, `steer` and `recover`. Cron cannot enable
   statusComment or recover.
-- **Set by a person here** (under What it runs, issue #1293) changes every other key of `run` but `kind`: the job image
+- **Set by a person here** (under What it runs, issue #1293) changes every other key of `run` but `kind` and `egress`: the job image
   (`image`) and the skills folder (`skillsDir`) each in a box of its own, and `secrets`, `secretFiles`, `secretsProfile`,
   `secretBundle`, `resume`, `awaitInput`, `pauseHours`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
   `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `gates`, `gateTimeout`,
@@ -692,7 +692,7 @@ version 21. `"off": true` on an entry
 ([switching one off](#a-name-and-switching-one-off)) needs version 21 too, so a release that would pass over the key and go on
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
-`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) version 24, as does
+`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) or `run.requires` ([which machine runs it](#which-machine-runs-it)) version 24, as do `run.egress`,
 a lock written as an object ([while a question waits](locks.md#while-a-question-waits)) and the gate `protected-change`
 ([changes to protected files](merge-grant.md#changes-to-protected-files)).
 A file without a field or value
@@ -812,6 +812,11 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   re-run them. A cron run queued before the edit runs without it instead, because the worker builds a cron job from
   the file itself and has nothing to compare. The admin's tools cannot set it.
 
+- `"egress": { "allow": ["api.example.com"] }` lets this trigger's jobs reach these hosts beside everyone's and their project's,
+  1 to 32 names ([allow and block a host](egress.md#allow-and-block-a-host)). It makes the file `"version": 24`. A trigger cannot
+  block: a project does. A change reaches the jobs that are queued and, within 30 seconds, the ones that run. The admin's
+  tools cannot set it, and an agent reads only how many hosts it names.
+
 - `repositoryLock` selects one [named lock by repository](locks.md#choose-one-lock-by-repository)
   for a GitHub issue label trigger. A non-empty `byRepo` map names exact `github:owner/name` keys
   and `default` names the lock for all other valid repositories. It needs triggers file version 23.
@@ -826,6 +831,9 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   watch rule takes none. The jobs a trigger queues carry the names, and the worker also reads them from this file, so a
   lock you add reaches the jobs already queued, and a lock you remove still holds them: cancel one, or let it run. A
   job chained after a run takes no lock, and neither does a fork ([named locks](locks.md)).
+
+- `"requires": ["gpu"]` runs the trigger's jobs only on a machine that holds every label it names, one to four
+  ([which machine runs it](#which-machine-runs-it)).
 
 - `"thinkingLevel": "xhigh"` sets how hard the trigger's jobs think: one of `off`, `minimal`, `low`, `medium`, `high`,
   `xhigh` and `max`. Without it a job runs at pi's default, `medium`. Each model a job runs on takes the nearest level
@@ -1349,6 +1357,58 @@ space, more than 64 characters) now refuses the whole file, in the worker and in
 does a misspelled key such as `modelId`. A `null` value is still accepted on every trigger type and
 means the deployment default, as it did before. Run `pi-dispatch doctor` after upgrading to see any such
 line.
+
+## Which machine runs it
+
+On [more than one machine](multi-host.md), any of them may take a forge trigger's jobs. Two `run` fields narrow that:
+
+```json
+{ "on": { "type": "label", "any": ["pi:bench"] },
+  "run": { "kind": "github", "flow": "bench", "backend": "podman", "requires": ["gpu", "arch:amd64"] } }
+```
+
+- `"backend"` names a [venue](backends.md). Its jobs go to a machine that lists the venue in `PI_BACKENDS`.
+- `"requires"` names one to four labels. Its jobs go to a machine that holds **all** of them.
+
+A machine's labels are in its own settings, not in this file:
+
+- **You give it up to eight**, as `hostLabels` in that machine's `settings.json`: `"hostLabels": ["gpu", "fast-disk"]`. A label
+  is lower-case letters, digits, dot, dash and underscore, at most 32 characters. The worker reads it on its next beat, with
+  no restart. Only a person sets one; no tool and no agent can.
+- **Its architecture it gives itself**: `arch:arm64` or `arch:amd64`, from what the container runtime of its default venue
+  says. You cannot write that one. A machine whose runtime does not say holds neither.
+
+What happens to a job:
+
+- Where some live machines can run it and others cannot, it goes to one that can, on that machine's own queue. That needs a
+  declared `PI_WORKER_NAME` there.
+- Where one of those is the machine that signs in to an MCP server the job names ([sign in](mcp.md#sign-in-to-a-server)), it goes to that one.
+- A job on a machine's own queue goes to no other. pi-dispatch does not know which machine signs in to a subscription, which holds
+  a project's secrets, or which declares a [private endpoint](egress.md#private-endpoints), when it chooses. Where only some machines
+  do, give those a label and require it. Otherwise the job can wait for the subscription, or be refused for the secrets or the
+  endpoint, on a machine that has none.
+- Where every live machine can, it goes on the shared queue, as a trigger without these fields does.
+- Where none can, or a machine without the label takes it from the shared queue, it is refused before it spends anything:
+  `host-requirement-unmet` for a label, `backend-unblessed` for a venue ([reasons](reasons.md)). It is not tried again.
+  One machine must have all of it: a secret on one and the label on another is none, and doctor says so.
+- A schedule and a local command run on a machine of their own, so a label only checks that machine.
+
+`pi-dispatch doctor` warns of each trigger no live machine can run, and the automation's History tab says which machines can.
+Its run page says what a job asked for. A label you add to a trigger also holds for the jobs already in line. One you take
+off does not: they keep the labels they were queued with.
+
+The jobs a worker starts by itself follow the same rule: a [follow-up](follow-ups.md), a roadmap drive's start and a review. The
+machine is chosen once. If it is gone by the time the job should run, the job waits for it and its page says so. It is never
+sent to a second machine, which could run and pay for it twice. When a machine is gone for good:
+
+- A follow-up whose job waits in that machine's queue holds back the next one, for as long as it is there. Cancel that job on the
+  run's page. The task then asks how it should end, and a round you ask for there goes to a machine that runs.
+- A follow-up with no job there yet, because the worker that placed it stopped in between, is given up after an hour. The task then
+  asks the same by itself. If that machine comes back later, it does not run the old one beside yours.
+- The task's card names the machine, and `pi-dispatch doctor` says how many follow-ups wait for it.
+- A roadmap drive's start waits, and the next item in Now goes ahead of it. Take the item out of Now and put it back, and it is
+  placed anew.
+- A review that waits on it ends without a verdict after six hours. The next run of the task asks for another.
 
 ## Thinking level
 

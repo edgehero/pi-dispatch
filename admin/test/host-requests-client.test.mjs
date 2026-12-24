@@ -352,3 +352,12 @@ test("work on other machines: each apply remembered by its request, read again u
   await client.askHost({ host: "mini2", op: "resident-log", phase: "plan", input: { name: "triage" }, by: "alice" });
   assert.equal((await client.elsewhere()).some((e) => e.op === "resident-log"), false);
 });
+
+test("a machine's last requests are read from its own queue, and a failed read is never an empty list (#1361)", async () => {
+  const asked = [];
+  const client = (listRequests) => makeHostRequestsClient({ queueFor: (h) => { asked.push(h); return { name: h }; }, readRow: async () => null, listRequests });
+  assert.deepEqual(await client(async (queue) => ({ rows: [{ id: "a", host: queue.name }], more: false })).requests("mini2"), { rows: [{ id: "a", host: "mini2" }], more: false });
+  assert.deepEqual(await client(async () => { throw new Error("away"); }).requests("mini2"), { unreachable: true });
+  assert.deepEqual(await client(async () => { throw new Error("never asked"); }).requests("a b"), { rows: [], more: false });
+  assert.deepEqual(asked, ["mini2", "mini2"]);
+});

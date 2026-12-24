@@ -58,6 +58,67 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   operator diagnosis, not permission to restart or replay a paid job.
 - **Traces to:** `DES-CONSUMER-LIVENESS`, `DES-RETENTION-SWEEPS-ON-A-TIMER`, `INT-HOST-CONSUMERS`.
 
+## REQ-DISK-KEEPS-ITSELF-FREE
+
+- **Statement (#1422, NEW 2026-12-23)**: a machine shall keep its own disk free of what pi-dispatch left on it, and shall
+  start no job on a disk that is nearly full, without a person doing anything.
+- **What it measures**: the disk under each folder it writes to, Docker's own disk (which may be a virtual machine's) and, on
+  Podman, its store; and what of Docker's disk and its folders is build cache, kept sandboxes, job images, files of runs,
+  Valkey and other. Every read is bounded in time. What did not answer is `not read`, never empty or full.
+- **What it removes, in this order, until there is room**: kept sandboxes, the oldest first and before their window is
+  over; files of runs whose own time is over; images nothing names; build cache Docker did not use within
+  `PI_BUILD_CACHE_KEEP_HOURS` (72).
+- **What it never removes**: a sandbox a person pinned, one an open question holds, one younger than ten minutes; a file whose
+  time is not over; an image without pi-dispatch's own mark that no person ticked (decided by the owner, 2026-12-23); an
+  image an automation, switched off or on, a resident, a kept sandbox, a job in line, an open question, a task or
+  `PI_JOB_IMAGE` names; one a container uses, a stopped one too; and the newest version before the one in use of each family. Nothing is
+  forced. Where the images, the names or the containers could not all be read, no image goes: a file or folder that is missing,
+  does not read or is half read is not read, the triggers file too. A deployment that has none removes no image, and doctor says so. An image that
+  another deployment on the same Docker names or has on its list stays too.
+- **When** (decided by the owner, 2026-12-23): below `PI_DISK_LOW_PERCENT` (15) or `PI_DISK_LOW_GB` (30) free, whichever is less, worked
+  out for each disk in bytes, at once and at every `PI_SWEEP_INTERVAL_HOURS`, 0 included; the images also on the timed
+  sweep. A thing goes only for the full disk that holds it. After every cleaning it rests 15 minutes; a person's Clean up waits
+  for no rest, and a timed sweep that found nothing starts none. A percentage of `0` switches the mark off, `0` GB leaves the
+  percentage alone.
+- **The hold** (decided by the owner, 2026-12-23): below `PI_DISK_CRITICAL_PERCENT` (5) or `PI_DISK_CRITICAL_GB` (10) free, whichever is
+  less, worked out for each disk in bytes, this worker alone takes no new job from any queue it serves. What runs goes on,
+  cleaning goes on and no queue is paused. It takes jobs again by itself a quarter above that limit, at least 2 GB above it, and
+  never above the clean-up mark. Its limit is itself always under that mark, whatever the settings ask, and doctor says where it was
+  brought down. It outlives a restart. It ends only on a reading that shows room, or once that runtime never answered for a
+  day; a Docker with no image left to measure its disk with ends nothing, and doctor says what to do.
+  The owner gets at most one notice a day for one disk, which names it, for a disk that fills during a hold too. A person's pause and a shutdown are
+  apart from it, and neither ends the other. `status`, doctor, the console and its state say which disk, how much is free and
+  that nothing starts.
+- **No room at all** is 1% or 2 GB free, whichever is less, and never above the hold's limit, so no job starts while a lost job
+  waits for that disk. A checkpoint of a durable run leaves half the hold's limit free, so a run that may start can save.
+- **A person's Clean up**: a host request that shows what goes and why the rest stays, and removes no more than it showed.
+- **Traces to**: `DES-DISK-CLEANS-ONLY-ITS-OWN`, `INT-HOST-DISK`, `INT-HOST-REQUESTS`, `REQ-CONSUMER-LIVENESS`.
+
+## REQ-HOST-FAULT-RUNS-AGAIN-ONCE
+
+- **Statement (#1422, NEW 2026-12-23)**: a job that failed because its machine's Docker did not answer, or its disk had no
+  room, shall go back in line once, by itself, when that machine is well, and its item shall say that the machine
+  stopped it and not the task.
+- **A signal is no proof by itself**: a person's kill, a timeout, a cancel and a kill for memory end a container with 137 or 143 too.
+  It counts only where the runtime itself does not answer at that moment.
+- **Acceptance**: once, whatever happens after it; only a job that is run again after an infrastructure failure at all
+  (`CONST-RETRY-INFRA-ONLY`), after its own tries, or in place of the next one where nobody saw its container end; **only with proof that its container was cut short by the machine, or never
+  started**; only when that container is gone from the machine that ran it; under the run slot its lost attempt holds, never a
+  second one (`CONST-BUDGET-BEFORE-TOKENS`). An exit nobody saw, of a container that ended by itself, is no proof: the job then
+  ends in words and a person decides. The machine is the runtime of the job's own venue, and a fault from before the attempt began
+  never counts. A stall is taken only by the machine the job ran on. The claim, the slot and the wait belong to one job, not
+  to an id that can come back.
+- **The job has not ended while it waits**: its record says what it waits for (`hostWait`), and nothing that a job's end does is
+  done: no lifecycle `ended`, no final edit, no folder task or follow-up closed, no receipt. All of it is done once, when the job
+  is given up on. That is after a day, also while Docker stays down, and by any other worker where the job's own machine does not come back, exactly once
+  between them.
+- **Its item is being worked while it waits**: a dated start, drive, a follow-up, a repeating start and an approval treat such a job as one in
+  line, until a person cancels it.
+- **A person may cancel it** with `pi-dispatch cancel` or in the console; it then never runs once more.
+- **And**: a job this queue calls failed whose container still runs on this machine has that container stopped, unless this
+  worker itself saw the stall and waits for its processor.
+- **Traces to**: `DES-HOST-FAULT-IS-NOT-THE-TASKS`, `INT-HOST-DISK`, `CONST-RETRY-INFRA-ONLY`, `CONST-BUDGET-BEFORE-TOKENS`.
+
 ## REQ-QUEUE-BURST-NO-DROP
 
 - **Statement**: 50 deliveries arriving within 60 seconds shall produce 50 durably queued jobs. None
@@ -360,7 +421,9 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   864e2, 8.64e4, 86400000, 86_400_000, 86400e3, 864e5, 86.4e6 or 8.64e7, or a name with "day" in it), in either order
   and through other factors, or 2678400 in seconds or milliseconds (2_678_400, 2.6784e6, 2.6784e9), with `_` between
   any digit groups and a capital `E` taken as well. The scan reads one line at a time and misses every other spelling
-  (`8.64e+7`, a BigInt) and a product split across lines.
+  (`8.64e+7`, a BigInt) and a product split across lines. AMENDED 2026-12-24 (#1361): the id is known per queue, so when a
+  machine is retired, the ids that finished on its own queue shall be known where such a delivery would go then, for what is left of that time
+  (`carryIds`, `worker/src/machine-queue.mjs`).
   **No job that finishes shall shorten how long another one is kept** (AMENDED 2026-12-24, #1594). BullMQ applies the
   finishing job's own `removeOnComplete` / `removeOnFail` to the WHOLE completed or failed set, so the rule every
   other job carries is part of this window: a local job's `age` of a day, or a `count`, on a queue that holds
@@ -2123,6 +2186,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   the page says so where it is asked for. Acceptance: `admin/test/console-run-log.test.mjs` and, over the real program and
   real HTTP, `admin/test/console-run-log.integration.test.mjs`.
 
+- **AMENDED 2026-12-23 (#1416)**: a host the egress proxy refused is text a job chose. It is shown to an operator alone, after
+  the worker took the job's secrets out of it; `/api/state` and every other role carry `refusedHosts`, numbers and closed words rebuilt
+  field by field, and no snapshot holds a host. Which hosts a project or an automation allows or blocks reaches an agent as
+  two counts, and no tool call may carry an `egress` key or a near miss of it, at any depth.
 - **AMENDED 2026-12-20 (#1359 row 11), work on other machines.** Four host requests act on another machine for a person on
   this console: `trigger-fire-elsewhere`, `triggers-copy`, `triggers-put-back` and `resident-log-read`, each a person's alone
   (no agent token, tool, fleet chat card or kept page), and the machine judges each by its own gates, not the console's. A
@@ -6000,6 +6067,44 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-23 (#1361): a machine and the fleet's upgrade.** Seventeen actions, a person's alone (no agent token, tool, fleet
+  chat card or kept page; the machine's own worker refuses one without the person's Confirm):
+  - `host-rename` (`host`, `to`), `host-retire` (`host`, `jobs`, `deadlineMin`) and `host-proxy-rules` (`host`), destructive; `host-image-pull`
+    (`host`, `release`), `host-proxy-reload` (`host`), `host-log-read` (`host`), `host-venue-check` (`host`, `venue`) and `host-metrics-timer` (`host`, `on`,
+    `everyMin`), not. `host-retire-gone` (`host`, `jobs`), destructive, is done by the console itself, only for a machine with no live row.
+  - `host-name` (`host`): this console's own machine, which has no `PI_WORKER_NAME`, gets the name it goes by already, through the setup
+    child (`--host-setup`); refused for any other machine, and for one that has a name.
+  - `valkey-listen` (`address`, empty for 127.0.0.1 alone), destructive, with an Undo: only in a console on Valkey's own machine, through the
+    setup child, never a host request. One IPv4 address of that machine on a private network, only with a password; the preview says who
+    can then do what, and that nothing on the way is encrypted. Where Valkey does not come up on it, the old address shall be put back. Without a good
+    password Valkey shall listen on 127.0.0.1 alone, whoever starts it and whenever, and that shall be said with the reason.
+  - `fleet-upgrade-start` (`version`, `hosts`) and `fleet-upgrade-back` (`host`), destructive; `fleet-upgrade-stop`, `fleet-upgrade-go-on`, and
+    `fleet-upgrade-end`, which resumes the queues and so is paid.
+  - `fleet-upgrade-rerun` (no fields), paid and in bulk, once the upgrade is over: the runs refused as `trigger-skew` or `wait-skew` since it began, of jobs that were in line before it ended (told by
+    when each was queued, else by its refusal and ten minutes more), each with its reserve, each through `rerun`. One that ran again already is left out and named, a second confirm shall start nothing twice, and one that
+    fails leaves the others alone.
+  - A rename and a retirement shall be refused on the machine that holds Valkey and while a job, an always-on automation, a sign-in (a plan's or an
+    MCP server's) or kept work is bound to the machine, each named with what settles it. A preview shall name the running jobs it cuts or waits for, what it leaves, and
+    that it cannot be undone where that is so. A retirement shall be refused too for an automation in this console's own triggers file that names the machine,
+    whether the machine is live or gone.
+  - The upgrade's preview shall ask every machine whether it could, and refuse before anything is paused where one cannot. A stopped
+    upgrade shall say why, and leave the queues paused until a person goes on or ends it. A machine is put back only where no store was
+    written in a shape its old release does not read; else the refusal names the store. That is told by the machine's own files; where it cannot be told, it is
+    refused in those words.
+  - An upgrade that runs and does not move shall say why, and one that leaves a machine's jobs on an old image shall end naming it and the step a person takes.
+    No upgrade begins while a machine is renamed or retired, and neither of those while an upgrade is open.
+  - `host-proxy-rules` shall be refused where a shipped line was taken out, changed or moved, or where the shipped rules are not known, with each line named and
+    the step by hand; its preview shows every new and every gone `acl` and `http_access` line in full.
+- **AMENDED 2026-12-23 (#1416): the egress lists.** Three actions, a person's alone (no agent token, tool, fleet chat card or kept
+  page): `egress-allow` and `egress-block` (fields `level`, `project`, `index`, `pageDigest`, `names`, `host`) and
+  `egress-remove` (the same and `list`). `level` is `everyone`, `project` or `automation`; an automation has no block list. A
+  project's and an automation's lists are one write of projects.json or triggers.json, the automation's held to the entry the
+  page drew. Everyone's are asked of each live host that has a policy (`egress-lists`, `INT-HOST-REQUESTS`): the preview plans
+  on every one, names each that cannot take it and what stays open there, and the Confirm applies the plans that were made.
+  Each preview says that an open connection stays open until it ends; everyone's says that a few new connections may fail for
+  a moment; a project's and an automation's name each host whose proxy does not hold lists yet. A name that is refused is
+  never said back. The change of a member of a project that has lists (`project-edit`, `project-delete`) moves what its jobs
+  reach, so it says so and is a person's too, refused to a tool.
 - **AMENDED 2026-12-23 (#1567), a sandbox that waits.** Two person-only actions on a question whose run waits (`action-policy.mjs`: no agent token, tool, fleet chat card or kept page): `question-keep`, a day longer up to 7 in all, and
   `question-free`, closed at once. Each is free, previewed with what it does to the machine, audited with the question's id, and refused where the sandbox no longer waits. `trigger-run-set` writes `run.pauseHours` and `locks` with `giveBack`; New automation writes both.
 
@@ -7167,7 +7272,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `council-decide-on`, `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-delete`, `trigger-delete`, `automation-delete`, `pause-window-delete`, `limit-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-mcp-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`), and for `host-restart` where its preview
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-mcp-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`,
+    `host-rename`, `host-retire`, `host-retire-gone`, `host-proxy-rules`, `valkey-listen`, `fleet-upgrade-start`, `fleet-upgrade-back`), and for `host-restart` where its preview
     is a restart now (issue #1293), for `host-backup` where its preview interrupts running jobs (issue #1322), for `project-delete` unless it ends an opt-out of follow-ups (paid then, issue #1309), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
@@ -8114,6 +8220,47 @@ writes retain their existing interactive confirmation. This adds no unattended p
   the second is deferred `lock-busy`, naming the first, until the first's container is gone, and then starts. No two
   containers holding the lock overlap, including after the holder's worker is killed and restarted while it holds the
   lock, and including when the second job is taken by a host whose triggers file does not name the lock.
+
+## REQ-MACHINE-LABELS
+
+- **ADDED 2026-12-23 (#1321).** Why: a fleet with one machine that runs OpenShell, or one amd64 box among arm64 ones, could not
+  say which machine a trigger's jobs need. A worker that did not bless the venue took the job off the shared queue and
+  refused it for good, so the same trigger ran or failed by which worker was free.
+- **Statement**: A person may give a machine up to eight **labels** in its own settings, and a trigger may require up to four
+  (`run.requires`, `INT-TRIGGERS-FILE-CONTRACT`), all of which the machine must hold. Its architecture is a label nobody types,
+  `arch:arm64` or `arch:amd64`, as the container runtime of its default venue names it. A job shall be placed, at enqueue,
+  on a live machine that blesses its venue and holds its labels, by the one rule secret and wait profiles are placed by
+  (`OQ-032`, `INT-HOST-REGISTRY-CONTRACT`), wherever a job is made for a forge: the receiver, a console re-run, a new task, a
+  follow-up, a roadmap drive's start and a review. Of several such machines, the one that keeps the sign-in to an MCP server the
+  job names shall have it (`REQ-MCP-HOST-SIGN-IN`): on another's own queue it could only be refused. *Accepted*: a machine's row
+  does not say which subscription or project secrets it holds, so `docs/triggers.md` says to require a label for those.
+- **Placed once** (`CONST-BUDGET-BEFORE-TOKENS`): a job a worker starts by itself keeps the queue it was placed on with its claim,
+  written before the job is added. A later try, on any worker and whatever the fleet is by then, shall add it there and nowhere
+  else. Where that machine is gone, the start shall wait for it and say so (`machine-away`), and a review shall end without a
+  verdict at its deadline and say so; neither is ever a second paid start.
+- **None waits for good unsaid**: a follow-up whose job is in no queue is given up after an hour without its machine, and its task
+  asks a person; a job that is in that machine's queue is never given up. A claim given up is refused at any later pickup, so a
+  machine that comes back does not run it beside what the person chose. The task's card and page name the machine, and doctor says
+  how many follow-ups wait for one that is gone. Drive passes over an item whose machine is gone or whose machine's queue is paused,
+  names it, and tries the next of Now; the item leaving Now frees its claim.
+- **Unchanged without either field**: a job that names no venue and no label shall be placed exactly as before.
+- **Refused before it spends** (`CONST-BUDGET-BEFORE-TOKENS`): a worker that takes a job it lacks a label for refuses it
+  `host-requirement-unmet` before a token is minted or anything reserved. Returned, never retried
+  (`CONST-RETRY-INFRA-ONLY`): the same machine would refuse it again. One case is the machine's own trouble and not the job's:
+  its runtime did not say its architecture and that is all that is missing, which is an infrastructure retry. A venue no
+  machine runs keeps `backend-unblessed`.
+- **Said before a job fails**: doctor warns of a trigger no live host can run, for its venue or a label, or because its secret or wait profile is on another host than they are, and the automation's
+  page says which live machines can run its jobs or that no live host can. Neither says that none can while a machine was not
+  read, the page says what it did not read, and neither says it while a live worker of an earlier release has not said which venues it runs. A run's record keeps what its job asked (`needs`).
+- **A person's alone**: no tool a model calls sets a label, a description or `run.requires`. Taking a label off a trigger is said
+  as a widening: its jobs, with their credentials, may then run on more machines.
+- **A machine's description** is one line for a person, at most 80 characters, and reaches a person's page and nothing else. One in the settings file that breaks the rule is left out, and
+  refuses no job.
+- **Not in this**: GPU or size as a need of their own, a sandbox runtime such as gVisor, and placing a job on the machine that owns a
+  subscription.
+- **Acceptance**: with two workers, one of which blesses the venue or holds the label, 20 deliveries all run on that one; a
+  label nobody holds is refused with nothing reserved, and doctor warns; a deployment with neither field places every
+  recorded case as the release before.
 
 ## REQ-TRIGGER-THINKING-LEVEL
 
@@ -10390,6 +10537,43 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 ## REQ-EGRESS-ALLOWLIST
 
+- **AMENDED 2026-12-23 (#1416): what the proxy refused is recorded, and a person allows or blocks a host at three levels.**
+  The Statement is UNCHANGED, and so is what a job reaches where no new list is written.
+  - **Three levels, one union, and a block wins.** Everyone's hosts are `egress-allowlist.conf` and, NEW,
+    `egress-blocklist.conf` in each host's deployment folder; a project's are `egress: { allow, block }` in projects.json;
+    an automation's are `run.egress: { allow }` in triggers.json. A job reaches the union of the allows, less every
+    block. An automation cannot block. At most 32 allows and 32 blocks a project and 32 allows an automation, each a bare
+    host name or, with a leading dot, a domain and all under it: no address, port, path, scheme or `*`, and no name of this
+    machine (`egressNameProblem`). A list opens port 443, and 80 for plain HTTP, and nothing else.
+  - **A project's and an automation's lists are theirs alone.** They travel in the job's own grant file, which the proxy
+    reads for each request, so another automation's job never has them, and a change reaches a job that runs within 30
+    seconds. **A connection that is open stays open until it ends**: nothing cuts it, and every page and guide that offers a
+    block says so in one sentence.
+  - **A block holds or the job does not run.** Before anything is spent, a job that has a list, and every job once
+    everyone's list blocks a host, needs a proxy that is proved to hold the lists (`egress-held.mjs`: the rules, the refusal
+    log, the helper, the digest of the blocklist it sees, and that squid read that file after the file's own time). One that does not
+    refuses the job (`egress-lists-unenforced`); one that did not answer is retried as infrastructure. A worker beside a proxy from
+    before this release opens nothing it did not open, records nothing and says so. The proof is the file's time and no more: a
+    copy that keeps an old one is not noticed.
+  - **A blocklist that cannot be read stops no job that has no list of its own**, and is said by doctor as a failure and by the
+    console's Overview as one to fix. A job whose own project or automation has a list does not start there.
+  - **New rules beside a helper from before them** refuse every request, so every job is refused before it spends
+    (`egress-helper-outdated`). It is looked for only where the deployment folder's helper is an older one.
+  - **Refusals are recorded.** Each host's worker reads its proxies' refusal log every ten seconds while jobs run, ties a
+    line to a job, takes every secret of every job known at that address out of the host name BEFORE the name is stored or logged,
+    and counts it by host, project, automation and reason for seven days
+    (`INT-EGRESS-REFUSALS-KEY`). A reason is one of `blocked-everyone`, `blocked-project`, `unlisted`, `port` and
+    `proxy`; only `unlisted` has an Allow, since no list opens a port.
+  - **A host is stored only when the job is certain and its secrets were at hand.** Certain is: the request began at least one
+    second after the worker saw the proxy at that address for that job, and before that job's end, by clocks held against each
+    other at the read, and no other job fits. Everything else is counted as no job's and its host is neither stored nor logged.
+  - **Hosts are an operator's to read.** A viewer, `/api/state`, an agent's token and a tool get three numbers and whether the
+    proxies record at all, so that a 0 beside a proxy that records nothing is not read as nothing refused.
+  - **A person changes a list, always.** `egress-allow`, `egress-block` and `egress-remove` are person-only
+    (`REQ-OPERATOR-CONSOLE-ACTIONS`). pi-dispatch proposes a host that three runs of one automation were refused at, and
+    does nothing with it.
+  - **Not recorded, said**: on `openshell` and `openshell-bind`, whose policy is the venue's own and whose refusals this
+    release does not read; where `PI_EGRESS=0`; and beside a proxy from before this release.
 - **AMENDED 2026-11-30 (#1152): a resident whose grant does not hold is taken off through the detach gate, and said.**
   A resident's 30-second check (`DES-RESIDENT-SUPERVISOR`, "Egress") that cannot write its grant again shall remove it
   and take the proxy off the resident's network through the detach gate, as every detach in the worker is, so a rootless
@@ -11341,6 +11525,28 @@ Everything that follows a park is UNCHANGED, checked.
   bound and the terminal's commands (`worker/test/question-set.test.mjs`); a set parked, commented, answered and continued once in
   either mode, with no draft (`worker/test/processor-question.test.mjs`).
 
+## REQ-RUN-OUTCOMES
+
+What became of a run's work is followed on its forge and counted (issue #1308, 2026-12-23).
+
+- **Statement**: For every run on GitHub or Forgejo whose container started and whose outcome is final, however it ended, the worker shall keep a record of what became of its work (`INT-RUN-OUTCOME`): what the run did to its branch, its pull request, the checks at its head, whether that was
+  merged and as the run left it, and whether the merge held. It shall read the forge only, with the worker's own credential, and use no model, container or token budget.
+- **Which runs**: `completed`, `policy` and `failed` alike, a recovery as the run it ends. Not a run that ended before its container started, an attempt the queue retries or a recovery continues, nor pi-dispatch's own runs (`OUTCOME_UNFOLLOWED_PURPOSES`), whose cost still counts where they reviewed a pull request.
+- **Unknown is never success, and never zero.** A read that fails leaves its field empty or `unknown`, is written down as a look that read nothing, and a later look may fill it. `none` is said only of a tip that was read at both ends or a branch the forge says was not there at either. A cost that may be too low is not known: a run tried again under one id has none. A pull request open after 7 days stays `open`.
+- **Bounds**: at most 8 looks and 24 forge requests a run, the reads at its start and its end and every retry among them. A look past the record's own time is not asked for. No run waits for any of it.
+- **Nothing read twice**: the pull request, its checks and its merge are taken from the work record's look where that is of this run's pull request and head and recent enough (`DES-WORK-RECORD-LOOK`), and the merge gate's pinned tip, its merge and its review's verdict from the gate (`INT-MERGE-GATE-STATE`).
+- **`stable` is said only of what was measured.** A quiet week reads `stable` for a way of merging whose reverts were seen in a lab to name the merge commit, or on GitHub to be named by the merged pull request's timeline (`OUTCOME_AFTER_MEASURED`), and `unknown` for any other. A revert that is found counts in both, and wins over failed checks.
+- **The numbers** (`worker/src/outcomes.mjs`), over 7, 30 or 90 days and by project, repository, trigger, flow and model: pull requests opened, merged, closed unmerged and open; merge share; first-pass share; the median time to merge; billed cost per merged pull request, with its reviews and the attempts a recovery replaced, and the
+  subscription's share apart; merged with no touch; completed with no change; and what followed the merge. A pull request is judged by every run that names it. What the records do not reach, a cost or a touch that is not known and a run nobody followed are each a named reason that makes the numbers partial, and are left out of the
+  number they would falsify. A share with nothing decided under it is none.
+- **Settings**: `PI_OUTCOMES`, on by default, `0` off for one worker's own runs; any other word refuses to boot.
+- **Not here**: the Outcomes page, the run page's card and an automation's counts (round #1361's later parts), GitLab and Azure DevOps.
+- **Rationale**: an exit code says that the agent finished. Whether its work was merged, and stayed, is what decides which skill, model and trigger is worth its money, and nobody counted it.
+- **Acceptance**: Given 20 runs on 12 pull requests over two hosts, every number equals a count made by hand in the test. Given a run whose forge answers nothing, no field of its record reads as passed, merged or none. Given a merge and its revert as each forge wrote them in the lab, the record reads `reverted`. Given a pull request with every
+  look due and each read failing twice, no more than 8 looks and 24 requests are made. Given the follower on and off, the run's own record is the same to the byte (`worker/test/outcome-follow.test.mjs`, `worker/test/outcome-record.test.mjs`, `worker/test/outcome-store.integration.test.mjs`, `worker/test/outcomes.test.mjs`,
+  `worker/test/outcome-job.test.mjs`, `worker/test/start-wiring.test.mjs`, `admin/test/console-run-api.test.mjs`).
+- **Traces to**: `INT-RUN-OUTCOME`, `DES-OUTCOMES-FROM-FORGE-READS`, `REQ-WORK-ITEMS`, `REQ-DELEGATED-MERGE`, `REQ-ZERO-TOUCH-RATE`, `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-BUDGET-BEFORE-TOKENS`
+
 ## REQ-QUESTION-PAUSE
 
 The sandbox of a run that asked a person waits, paused, for the answer (issue #1567, 2026-12-23).
@@ -11352,7 +11558,7 @@ The sandbox of a run that asked a person waits, paused, for the answer (issue #1
 - **Locks.** One of `run.locks` is kept for at most 15 minutes, over all the waits of one run, after which the sandbox is closed and the lock is free, whatever a person pressed. One that only takes turns
   (`whilePaused: "give-back"`, every `run.repositoryLock`) is free at once and taken again before the run goes on. A run with both follows the first rule.
 - **Memory.** When a job is refused for memory, the machine's or its project's share (that project's sandboxes then), the sandbox that waited longest is put to sleep: its container is gone, its files and its conversation stay on that host, and the answer goes on in
-  a new container under what is left of every limit. One that keeps something shared is closed instead. Under 5% free on the disk of the job folders every one is closed.
+  a new container under what is left of every limit. One that keeps something shared is closed instead. While the machine starts no job for a full disk (`REQ-DISK-KEEPS-ITSELF-FREE`) every one is closed (AMENDED 2026-12-24, #1422).
 - **Before it goes on**, in this order: the trigger is there, on and the same; its locks; its slots and its room; what is left of its cap, reserved; a new forge token, and the current token of each MCP server its host is signed in to (#1264); the answer, taken once.
   What is taken by others is waited for, and so is a paused fleet, with the reason on the page. Limits are the ones that hold now. What refuses closes the sandbox. The run is told how long it waited, what the default branch got, and each commit pi-dispatch itself put on the run's own branch for a person (AMENDED 2026-12-24, `REQ-PROTECTED-CHANGE`).
 - **An answer is used once, and never lost**: by the run that waited, once it says that it read it, or by the run queued for it. Where a run was lost as it went on, its question opens again. Nothing that ends a wait gives the answer, a lock or a slot away before the container is gone. It is settled once, uses no round, and a wake is no second job in the day's count.
@@ -16495,6 +16701,18 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1360, Sandboxes, after its review) | **`REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**, its #1360 bullet: a port in use refuses before a network or a container, not before a pin, which was wrong; NEW what the preview also says (`0.0.0.0` inside the shell, an open shell that cannot be told) and "Not read is never "not set"" (the terminal targets, the browser terminals, a record of another host's attempt). **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the pill goes by the mark of those reads. |
 | 2026-12-24 (#1360, an ended run's page and its raw log) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet: an ended run's page from the WorkRun card, when a run counts as ended, the swap by a live update, and what waits for #1308 and #1311. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW top bullet: who may read a run's raw log on the console, what is taken out of it, what is not, and why a read-only console serves it and no audit row names it. `REQ-LIVE-TRANSCRIPT` and the admin extension's requirement name the new reader, words only; no tool gained anything. |
 | 2026-12-24 (#1360, the page of a run that still goes on) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet: the WorkRunLive card's page for every state of a run that has not ended, one table of states held against the worker's, the queue's and the catalog's lists, what is never said because nothing holds it, and what a viewer reads. The bullet on an ended run said that the other states keep the page they had: they do not since this one. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (l) (a viewer gets no text of pi's or a person's, live or loaded), `REQ-LIVE-TRANSCRIPT`, `REQ-OPERATOR-CONSOLE-ACTIONS` (every form, its checks and its preview are as they were), `REQ-DELEGATED-MERGE` (the gate's words), `REQ-SANDBOX-FROM-THE-CONSOLE`. |
+| 2026-12-23 (#1321, machine labels) | **`REQ-MACHINE-LABELS` NEW**: a machine's labels and description, `run.requires`, where a job is placed that it is placed once and what becomes of it when its machine is gone, the refusal before spend, and what doctor and the automation's page say. **UNCHANGED, checked**: `REQ-NAMED-LOCKS` (a lock is judged after placement, as it was). |
+| 2026-12-23 (#1308, what became of a run's work) | **`REQ-RUN-OUTCOMES` NEW**: which runs are followed, what is kept, its bounds, what `stable` may be said of, and the numbers with what makes each partial. **UNCHANGED, checked**: `REQ-WORK-ITEMS` (its look reads four more facts of the same answer), `REQ-DELEGATED-MERGE` (the gate decides and merges as it did; its tip, merge and verdict are copied), `REQ-ZERO-TOUCH-RATE` (its touches are read), `REQ-CONSOLE-SECURITY` (closed words, counts, times and commits). |
+| 2026-12-23 (#1308, the review of what became of a run's work) | **`REQ-RUN-OUTCOMES` AMENDED**: `stable` is said of GitHub's merge commits, whose reverts the merged pull request's timeline names, beside the SHA match, which stands; `none` needs a branch that was not there at the start either; a run tried again under one id has no known cost. |
+| 2026-12-23 (#1416, refused hosts and the allow and block lists) | **`REQ-EGRESS-ALLOWLIST` AMENDED**: three levels of lists, a block that wins, refusals recorded with secrets taken out, who reads them, and a job whose lists do not hold refused before it spends. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: three person-only actions, and a member change of a project with lists. **`REQ-CONSOLE-SECURITY` AMENDED**: hosts for operators, counts for everyone else. **UNCHANGED, checked**: `REQ-PRIVATE-ENDPOINTS` (its rules stand before the job's own hosts; a block of the host shuts a granted endpoint too, as a block shuts everything), `REQ-RESIDENT-SERVICES` (a resident has no project list and no automation list; everyone's block holds for it). |
+| 2026-12-23 (#1416, after its review) | **`REQ-EGRESS-ALLOWLIST` AMENDED**: a refused host is stored only where the job is certain by time and its secrets are at hand; the proof covers the helper and squid's last read of the blocklist; a blocklist that cannot be read stops no job without a list and is said loudly; `egress-helper-outdated`. **`REQ-CONSOLE-SECURITY` AMENDED**: `refusedHosts` carries closed words beside its numbers. |
+| 2026-12-23 (#1422, a machine keeps its own disk free) | **`REQ-DISK-KEEPS-ITSELF-FREE` NEW** and **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` NEW**: what a machine measures, removes and never removes, the hold on new jobs and its end, and the one run a job gets back that its machine lost. **UNCHANGED, checked**: `REQ-CONSUMER-LIVENESS` (a held consumer reads `paused`, never dead). |
+| 2026-12-23 (#1422, after two reviews; the owner's decision of 23 December) | **`REQ-DISK-KEEPS-ITSELF-FREE` AMENDED** by the owner's decision of 23 December: a machine cleans up below 15% or 30 GB free and holds new jobs below 5% or 10 GB, whichever is less, for each disk in bytes. This CHANGES the issue's own line 45 ("back above the low-water mark, jobs start again"): they start again a quarter above the hold's limit, at least 2 GB, never above the clean-up mark. Also NEW: one notice a day for a disk, 15 minutes of rest after a cleaning, only a full disk that holds the thing, missing is not empty, and another deployment's images. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: no second run without proof, the job has not ended while it waits, and a person may cancel it. |
+| 2026-12-23 (#1422, after the second look of both reviews) | **`REQ-DISK-KEEPS-ITSELF-FREE` AMENDED**: a missing triggers file is always not read; the hold's limit is always under the clean-up mark; a hold ends only on a reading that shows room or after a day without an answer; a second disk has its own notice. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: a signal counts only where the runtime does not answer at that moment, a waiting job counts as live for whatever would start its item again, and any worker ends one whose day is over. |
+| 2026-12-23 (#1361, what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet: sixteen actions, a person's alone. |
+| 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the same bullet: `fleet-upgrade-rerun`, what an upgrade says while it waits and at its end, what tells whether a machine can go back, and when the proxy's rules are left alone. |
+| 2026-12-24 (#1361, after the last look at what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the same bullet: a sign-in to an MCP server binds a machine too. **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**, one line: the same delivery after its machine was retired. |
+| 2026-12-24 (#1361, after a second attack on what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the same bullet: Valkey on a network address only with a good password, whoever starts it; a retirement is refused for this console's own triggers file too; which refused runs an upgrade may run again. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`REQ-MCP-HOST-SIGN-IN` NEW**: a person signs in once, one host keeps and renews it, a job gets one server's access token, and what each cause that stops a job is called. **`REQ-MCP-OPERATOR-SERVERS` AMENDED**, its statement: pi's own OAuth keys stay refused and `signIn` is the way. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet for `host-mcp-login` and `host-mcp-logout`; `host-mcp-logout` joins its list of danger confirms. **UNCHANGED, checked**: `REQ-SUBSCRIPTION-AUTHENTICATION` (its store, its connections and its refusal to replay a refresh token), `REQ-TRIGGER-SECRETS` (a binding may not take the token's variable, by the reserved names it already asks). |
 | 2026-12-23 (#1241 beside #1568) | **`REQ-PROJECT-COUNCIL` AMENDED**, two NEW bullets: a question that says what changed and how a task ends are a person's in every mode, and a council's settle is no person's answer, no round and no new count. NEW: a person's no is judged before the gates of the pickup, and the comment and pages say who may say it. **`REQ-SETTLED-ANSWERS` AMENDED**: when a person's word on a council's settle is kept. `REQ-TASK-ROUNDS` UNCHANGED, checked. |
 | 2026-12-23 (#1241, a no that the window swallowed) | **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: a person's bare word on what a council settled is queued with no semantic window. `REQ-PROJECT-COUNCIL` and `REQ-SETTLED-ANSWERS` UNCHANGED, checked: what the word means is what it was. |
@@ -16525,3 +16743,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1360, the close-out of a run's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` CORRECTED**: what a run loaded is a fold of About this attempt and its banner is `p-wr-outcome`, where the entry still named the old panels, and three places cited cards that are gone. **AMENDED**: the page of a run in line sends an old link to its chat, transcript or workspace to the line that says when each comes, and a refused run's to its banner. The fourteen old cards of a run's page left `design/legacy`; the ledgers of WorkRun, WorkRunLive, WorkRunActions and WorkSandboxes hold what was on them. |
 | 2026-12-24 (#1360, what a person can do to a run, after its review) | **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: a managed fork's window key is a digest of what it asks for, so the same fork twice is one job. **`REQ-MANAGED-RUN-FORK` AMENDED** with it. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, its #1360 paragraph: a run that still goes on is refused by the planners and not only left out by the page, an answer is planned again at its Confirm, and two Confirms add one job. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, its bullet on what a person can do to a run: Reserves in the preview's words, and a run that waits for a person has not ended. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (the first answer counts, as before), `CONST-BUDGET-BEFORE-TOKENS` (the page's figure is `estimateReserve`'s, no second budget check). |
 | 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on and Sandboxes: a run whose sandbox waits says so and takes its answer, and `/runs/sandboxes` has a sixth panel with every such sandbox. **`REQ-QUESTION-PAUSE` UNCHANGED**, checked: the worker's record, its two actions and their previews are as they were, and a page only reads them. |
+| 2026-12-24 (#1361, after a review of the engines together) | **`REQ-MACHINE-LABELS` AMENDED**: of the machines that can run a job, the one that keeps the sign-in to an MCP server it names has it. **UNCHANGED, checked**: `REQ-HOST-FAULT-RUNS-AGAIN-ONCE`, which now also holds for a job that changes its queue. |

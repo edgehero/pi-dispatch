@@ -387,9 +387,11 @@ test("disk low and store full skip before anything is read (#645)", async () => 
 	const { ck } = await primed(env, { statfs: async () => ({ bavail: 100, bsize: 4096, blocks: 1e9 }) });
 	assert.deepEqual(await ck.snapshot({ runId: "run-1", workspace: env.ws, baseSha: env.baseSha, seq: 1 }), { skipped: "disk-low" });
 	const fivePct = checkpointer(env.storeDir, { statfs: async () => ({ bavail: 1e6, bsize: 4096, blocks: 1e9 }) }).ck;
-	assert.deepEqual(await fivePct.snapshot({ runId: "run-1", workspace: env.ws, baseSha: env.baseSha, seq: 1 }), { skipped: "disk-low" }, "4 GB free of 4 TB is under 5%");
+	assert.deepEqual(await fivePct.snapshot({ runId: "run-1", workspace: env.ws, baseSha: env.baseSha, seq: 1 }), { skipped: "disk-low" }, "4 GB free of 4 TB is under half of 10 GB");
+	const large = checkpointer(env.storeDir, { statfs: async () => ({ bavail: 2e6, bsize: 4096, blocks: 1e9 }) }).ck;
+	assert.equal((await large.snapshot({ runId: "run-1", workspace: env.ws, baseSha: env.baseSha, seq: 1 })).ok, true, "8 GB free of 4 TB: a job may start above 10 GB, so one that runs may save (issue #1422)");
 	const full = checkpointer(env.storeDir, { limits: { maxStoreBytes: 1 } }).ck;
-	assert.deepEqual(await full.snapshot({ runId: "run-1", workspace: env.ws, baseSha: env.baseSha, seq: 1 }), { skipped: "store-full" });
+	assert.deepEqual(await full.snapshot({ runId: "run-1", workspace: env.ws, baseSha: env.baseSha, seq: 2 }), { skipped: "store-full" });
 });
 
 test("a base over maxBaseBytes is skipped at prime, and every later snapshot says so (#645)", async () => {
@@ -1354,9 +1356,13 @@ test("the transcript's bytes count in the disk-low and store-full checks (#645)"
 	const statfs = async () => ({ bavail: 3000, bsize: 1, blocks: 3000 });
 	const { ck } = await primed(env, { statfs, limits: { maxNewBytes: 1000 } });
 	const src = join(env.root, "t.jsonl");
-	realFs.writeFileSync(src, "x".repeat(2000));
-	assert.deepEqual(await ck.snapshot({ runId: "run-1", workspace: env.ws, baseSha: env.baseSha, seq: 1, transcript: { srcFile: src, offset: 2000 } }), { skipped: "disk-low" }, "2 x 1000 + 2000 > 3000 free");
+	realFs.writeFileSync(src, "x".repeat(2950));
+	assert.deepEqual(await ck.snapshot({ runId: "run-1", workspace: env.ws, baseSha: env.baseSha, seq: 1, transcript: { srcFile: src, offset: 2950 } }), { skipped: "disk-low" }, "2950 and 75 to leave free > 3000 free");
 	assert.equal((await ck.snapshot({ runId: "run-1", workspace: env.ws, baseSha: env.baseSha, seq: 1, transcript: { srcFile: src, offset: 500 } })).ok, true);
+
+	realFs.writeFileSync(join(env.ws, "new"), "n".repeat(900));
+	assert.deepEqual(await ck.snapshot({ runId: "run-1", workspace: env.ws, baseSha: env.baseSha, seq: 2, transcript: { srcFile: src, offset: 1500 } }), { skipped: "disk-low" }, "2 x 900 new bytes + 1500 > 3000 free");
+	realFs.rmSync(join(env.ws, "new"));
 
 	const used = (await ck.usage()).bytes;
 	const tight = checkpointer(env.storeDir, { limits: { maxStoreBytes: used + 1000 } }).ck;

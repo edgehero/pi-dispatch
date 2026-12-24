@@ -4728,6 +4728,43 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
 
 ## INT-EGRESS-POLICY-CONTRACT
 
+**AMENDED 2026-12-23 (#1416): the blocklist, a job's own hosts, and the refusal log.** The rules below stand, with this:
+
+- **The order**, each line's place measured to matter: everyone's blocks (`http_access deny blocked`); the job's own blocks
+  (`deny !job_clear`); an allowed name that resolves to this host; the private endpoints' and the model endpoints' includes;
+  the ports; everyone's allows; then, for a host on no list of everyone's, `deny !job_host`, `deny to_host_local` and the two
+  allows for the job's own hosts; deny all. `!job_host` stands before the first rule that resolves a name, so a name on no
+  list is never resolved: a DNS query is a way out too.
+- **The helper** answers three more questions (`deploy/egress-endpoint-grant`): `<address> <host> pass`, ERR where the grant
+  blocks the host and for every grant that cannot be read whole, OK with no grant file and, whatever the destination is
+  spelled like, for a grant with no `block` line; beside a `block` line an IPv6 address passes (squid writes `%5Bfd00::5%5D`) and a
+  spelling no line could match does not; `<address> <host> jobhost`, OK where a
+  grant marked `job lists` names the host; and `host`, a resident's. It forks nothing and matches with no regular expression.
+  Its type is `pi_job`, `ttl=0 negative_ttl=0 cache=0 children-startup=0 children-max=8 queue-size=1024`. **`queue-size` was
+  64 for `pi_grant` and is 1024 for both**: at 64 a burst of 200 requests was refused in part, allowed hosts too.
+- **A grant file may now also hold** the line `job lists`, then one `host <name>` line per allowed and one `block <name>` line
+  per blocked host. A file of more than 40,000 characters answers ERR to every question. The lists change under a running job
+  by the same rename and read back as an endpoint's grant.
+- **The blocklist** is `egress-blocklist.conf` in the deployment folder, mounted read-only at `/etc/pi-dispatch/blocklist.conf`.
+  Scaffolded holding comments alone. squid reads it, and the allowlist, at start and on `squid -k reconfigure`.
+- **The refusal log** is `/var/log/pi-egress/refused.log`, on a tmpfs of its own (8 MiB, never a disk), written with
+  `on-error=drop`: without that word a full log ENDS squid. One line per 403: when the request BEGAN (`%tS`), the proxy's address,
+  method, host, port and status, nothing else of the request, and nothing at all of an allowed one. It is read through one `exec`,
+  under a lock, from a place kept beside it (`refused.log.read`: `<id> <offset> <boot>`). A read answers its place, and the NEXT read
+  confirms it: only what a read confirmed is emptied, by punching it out, which lost no line (measured); a truncate did. A client
+  killed while the command ran lost 60 lines of 60 before, and none now.
+- **The proof a job's lists hold** (`egress-held.mjs`) is one `exec`: the rules, their log and this host's own addresses among them, line for
+  line; the log is there; the helper answers `127.0.0.1 <name> pass` with OK; the blocklist's digest; and squid read that file since it changed:
+  the file's time on the host is before the running squid's start, or before the second of the last `Reconfiguring Squid Cache` in its
+  log. A reload of pi-dispatch's own waits for the second after the file's.
+- **An IPv4 address inside an IPv6 one** needs no rule of its own: names that resolve to `::ffff:127.0.0.1` and `::ffff:10.0.2.2` were refused
+  by `to_host_local`, and one to `::ffff:192.0.2.7` was not (measured, squid 6.13).
+- **A proxy from before this release** has neither mount nor rule. `pi-dispatch up` (and `service install --force` on rootless
+  Podman) recreates it once, asked like every recreate; doctor says what does not hold until then.
+- **A list that covers itself ENDS squid.** In one file, a name before a wider one that covers it, or `example.com` beside
+  `.example.com` in either order, is `FATAL: Bungled` at the next read (squid 6.13, measured). Every writer here folds the
+  narrower name away, has squid parse the rules first and puts the file back where it refuses them. An edit by hand has no
+  such guard: docs/egress.md says to run `squid -k parse`.
 **worker → docker daemon, and operator → allowlist file.** What the shipped egress policy IS, as objects on
 a host, so the worker that builds it, the gate that checks it and the operator who edits it are describing
 one thing. A SIBLING of `INT-CONTAINER-RUNTIME-CONTRACT`, on the `INT-SANDBOX-CONTRACT` precedent: that
@@ -5088,7 +5125,7 @@ contract governs the argv of one container, this governs the estate that argv jo
     directly BEFORE the model endpoints' include, for its reason: it must be read before the port-443 deny and before
     the allowlist's allows. The included file is the header alone when nothing is declared. Otherwise it defines the
     external ACL type `pi_grant` once (`ttl=0 negative_ttl=0 cache=0 children-startup=0 children-max=8
-    queue-size=64 %>la`, running `/etc/pi-dispatch/private/endpoint-grant`) and, per endpoint in id order, a deny of
+    queue-size=1024 %>la`, 64 before #1416, running `/etc/pi-dispatch/private/endpoint-grant`) and, per endpoint in id order, a deny of
     the declared name when it resolves to this host's loopback, `allow CONNECT <host> <port> <grant>`, and
     `deny <host> <port>` with no method, so the pair is refused to every request that holds no grant, a plain one
     included, before any later allow is read. A grant is a file the worker writes, named after the proxy's own
@@ -5247,6 +5284,35 @@ contract governs the argv of one container, this governs the estate that argv jo
   `model-endpoints.conf` and a proxy without its mount, `up` replaces that proxy in the same step as the rules
   refresh, or writes neither; given endpoints declared under rules that predate #503, `up`, `doctor` and `egress
   render` each say the rules refresh is needed, and nothing replaces the proxy.
+
+## INT-EGRESS-REFUSALS-KEY
+
+**worker to Valkey, and Valkey to console.** What the egress proxies refused (issue #1416, `REQ-EGRESS-ALLOWLIST`), counted.
+
+- **Contract**: one hash per UTC day, `egress:refused:<YYYY-MM-DD>`, kept seven days from its last write.
+  - `r:<id>` is a row as JSON, `{ host, hidden?, reason, project, automation }`, `<id>` the first 16 hex of the SHA-256 of
+    its four facts. `host` has every label that held part of a secret written `[redacted]`, and `hidden` is true where one was.
+    `reason` is one of `blocked-everyone`, `blocked-project`, `unlisted`, `port`, `proxy`. `automation` is
+    `{ index, type, flow }`, or `{ id, flow }` for a schedule, or null: no title, author or text of an event.
+  - `n:<id>` is its count, `j:<id>` how many runs, `f:<id>` and `l:<id>` its first and last instant, `i:<id>` the last run.
+  - `rows` is how many rows the day holds, at most 500; `more` counts requests past them, and past the 100 different hosts
+    listed of one run; `untied` counts requests that were not certainly one job's, whose hosts are nowhere.
+- **Counting**: one run is counted once a minute for one host and reason, whatever it repeats. Every write is one atomic
+  command on one field, so two workers never overwrite each other.
+- **Whose a line is.** A line is a job's when the whole span its time can be, by this worker's clock, lies from one second after the
+  worker saw the proxy at the line's address for that job until that job's end, for exactly one job. The span is as wide as the read
+  took: the read brings the proxy's own time. Every line of a read is `untied` where the proxy's clock moved more than half a
+  second against its time since boot since the read before, on the first read of a log, and where this worker's clock moved so
+  against its monotonic one; the latter also starts every job's time again. Measured: an address was given to the next network 190 ms
+  after the one before had gone, and squid's last line of a killed job began before its network went. Left: a squid that stalls over a
+  second across a job's end can have its line counted for the next job at that address, both jobs' secrets taken out.
+- **Scrubbing** is before every one of these writes, with the secrets of EVERY job known at the address; where one's cannot be had
+  the line is `untied`
+  (`egress-refusal-scrub.mjs`): percent-encoding decoded, case ignored, dots ignored, the value plain, in hexadecimal, base64
+  and base32, each of these backwards too, any eight letters or digits of it in a row, and every label of 40 characters or a known token's shape.
+- **Readers**: the admin alone (`egress-view.mjs`), the hosts for an operator and the numbers for everyone. Nothing decides on
+  it: it is a display, and a lost key loses seven days of counts.
+- **Traces to**: `REQ-EGRESS-ALLOWLIST`, `REQ-CONSOLE-SECURITY`, `DES-EGRESS-LISTS-IN-THE-GRANT`.
 
 ## INT-SANDBOX-CONTRACT
 
@@ -6750,6 +6816,8 @@ version. Its jobs carry `cron: true` (`JOB_DATA_FIELD_VERSIONS.cron`, 16, so `JO
 
 **Version 24 (ADDED 2026-12-23, #1568).** `TRIGGER_RUN_VALUE_VERSIONS.followUp` answers 24 for `maxTries` above 3 and 1 for any other value: an older loader refuses the
 number, and with it the whole file. Stamped, a worker holds and a receiver keeps the file it had. A file with 1 to 3 keeps its version.
+`run.requires` (#1321) needs 24 too: an older loader drops the key, so an older receiver would place the trigger's jobs on any
+machine and an older worker would run one it does not have the label for. A file without it keeps its version.
 
 **Version 23 (ADDED 2026-12-19).** `TRIGGER_RUN_FIELD_VERSIONS.repositoryLock` requires 23.
 Readers supporting only 22 or earlier must reject the document before matching. Version 22 is reserved
@@ -7090,7 +7158,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   rule for a queued job's data (`worker/src/job-data-version.mjs`: `JOB_DATA_VERSION` 3 since #800, 4 since #888,
   5 since #908, 6 since #911, 7 since #922, 8 since #918, 9 since #919, 10 since #932, 11 since #949, 12 since #1008,
   13 since #996, 14 since #1126 and, AMENDED 2026-12-13, 21 since #1309, for `followUp`, a job the worker queued by itself
-  that an older one would run as a person's label job and never ask again (AMENDED 2026-12-23: 28 since #1568 for a `followUp` with `end` or with `of` above 3, which an older one would run as any follow-up or refuse), and 23 since #1358, for `newTask` and for the value
+  that an older one would run as a person's label job and never ask again (AMENDED 2026-12-23: 28 since #1568 for a `followUp` with `end` or with `of` above 3, which an older one would run as any follow-up or refuse; and since #1308 for the kind `outcome`, which an older one would take for a forge it has no credentials for), and 23 since #1358, for `newTask` and for the value
   `new-task` of `startedBy`, a task an older one would judge by the skill the person chose and not by its automation's, and 24 since its second part, for `taskDraft` and the
   kind `task-draft`, which an older one would run as a local job with none of a draft's bounds, 25 since its third, for `folderTask`, a task with no forge,
   which an older one would run in the person's own folder, and, AMENDED 2026-12-15, 26 since #1470, for `todoReport`, a person's report of a To do, which an older one would quote on the issue as an answer, and since #1456 for a limit at `"none"` (the value table below), one version for both; `JOB_DATA_FIELD_VERSIONS` names `packageCanary` at 2,
@@ -7332,6 +7400,18 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   and invalid names. Refuse `run.locks` or `run.replicas` alongside. Select on the event repository, use the
   default for a valid unlisted repository and refuse missing or invalid targets. Only the concrete name
   travels in `job.locks`. The live read resolves the same way, then unions with the carried list.
+- **`run.requires`** (ADDED 2026-12-23, issue #1321, `REQ-MACHINE-LABELS`): 1 to 4 (`REQUIRES_MAX`) distinct labels, each
+  `MACHINE_LABEL` (`[a-z0-9][a-z0-9._-]{0,31}`) or `arch:arm64` or `arch:amd64` (`ARCH_LABELS`), on every trigger that makes a
+  job, never a watch rule. A machine must hold them ALL to run a job. Refused: an empty list, a non-array, a repeated or
+  malformed label, any other `arch:` word, more than four, and a near miss under `run` or `on` (`isRequiresNearMiss`:
+  `require`, `requirements`, `hostLabels`, `machineLabels` and the rest after `mcpKeySkeleton`, and a key outside plain ASCII by
+  `isPrivateEndpointsNearMiss`'s position rule). `TRIGGER_RUN_FIELD_VERSIONS.requires` is 24 and
+  `JOB_DATA_FIELD_VERSIONS.requires` is 28. The receiver's filters, the console's job builder, the cron template, a roadmap
+  drive's start and a merge review carry it to the job as written, at JOB level; a recovery keeps it, and a chained child
+  gets its parent's, since it stays on its parent's machine. The worker judges the UNION of the list a job carries and the one its own live file
+  names for the job's trigger (`makeFindRequires`), `makeFindLocks`' rule: an edit reaches queued jobs in the direction that
+  asks more, never less, and a file it cannot read keeps the last list it read. NOT an `AUTHORED_NARROWING_FIELDS` row, for
+  `run.locks`' reason. A carried list this build cannot read refuses the job, never "no requirement".
 - **`run.locks`** (ADDED 2026-12-10, issue #1394, `REQ-NAMED-LOCKS`): 1 to 4 (`LOCKS_MAX`) distinct lock names, each
   `LOCK_NAME_RE` (`[a-z0-9-]{1,32}`), on a forge, cron, cron-on-a-repository or local event trigger, never a watch rule
   (whose run keys are a closed list). Every job of every trigger that names the same lock runs one at a time, whichever
@@ -8731,6 +8811,10 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `run.portfolio` that is not a boolean on a cron entry, any `run.portfolio` on a `label`, `comment`,
   `pull_request` or `issue` entry on any forge, or `run.portfolio: true` beside `run.command`, when the config
   loads, then every loader throws, naming the field.
+- **`run.egress` (AMENDED 2026-12-23, #1416)**: `{ allow }`, 1 to 32 host names the automation's jobs may reach beside everyone's and
+  their project's. Version 24, which is on main and not released, so no version moves. `block` is refused in words (an automation's
+  project blocks), and so are an empty list and a near miss. It is read again at pickup and while the job runs, so job data carries
+  nothing of it and its version is UNCHANGED at 28. An automation's page says how many hosts it names, for every role, and never which.
 
 ## INT-STARTER-FORMAT
 
@@ -9089,12 +9173,17 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     `facts.pin` says which; `facts.stop` is `set`, `clear` or `unknown`.
     AMENDED 2026-12-23 (#1571): `facts.files.approved`, how many protected files at the head are exactly what a person approved (`REQ-PROTECTED-CHANGE`), `facts.clean` may be `waits` (AMENDED 2026-12-24), with the subject's `waits`, and `facts.open` is one of `TASK_OPEN_REASONS` or `unknown`, absent where nothing else of the task is open; a subject that waited for another run holds `openSince`; and the branch's word `last-push`: the branch wants its last push approved by somebody else, and the merge identity made that push.
   - `merge-gate:review:<run id>`: the review's verdict, JSON, 35 days: `v` 1, `head`, `verdict` (`approve`, `reject` or
-    null), `reason` (null, `no-verdict`, `not-completed`, `refused`, `grant-changed`, `stopped` or `timed-out`), `at`, and, AMENDED 2026-12-23 (#1568), beside a verdict `base`, the merge base it was judged over,
+    null), `reason` (null, `no-verdict`, `not-completed`, `refused`, `grant-changed`, `stopped`, `timed-out` or, AMENDED 2026-12-23 (#1321), `machine-away`: the deadline passed and the machine it was placed on is gone), `at`, and, AMENDED 2026-12-23 (#1568), beside a verdict `base`, the merge base it was judged over,
     and `by`, the sha256 of the settled answers and the lines it was handed (`reviewedBy`).
     The first write for a run wins (`SET NX`), so a later settle never changes a verdict the gate may have read, and
     only the write that won queues `check-review`; only a completed run's verdict counts. A Valkey error reading it
     throws, so the step retries, never reads as no review. A decision's `facts.review` is `none` (no
     review in the grant), `requested` (asked, waiting), `approve`, `reject` or `missing`.
+  - `merge-gate:placed:<review job id>` (NEW 2026-12-23, #1321, `REQ-MACHINE-LABELS`): the name of the queue that review's job is
+    added to, `pi-jobs` or a host's own, 35 days. Written with `SET NX` before the job is added, for every review, and read by
+    every asker, so one id is on one queue whatever the fleet is. A host's own is chosen only where the shared queue does not
+    hold the id already. A review found missed whose next ask (the id of one miss more) has this key ends
+    `merge-review-not-needed` at its pickup.
 - **The review job**: `{ kind: "merge-review", mergeReview: { subject, head, base, pullRequest }, dataVersion: 17 }`,
   id `merge-review-<32 hex of sha256(run id)>-<first 12 of head>`, one attempt. Resolved at pickup into a local job
   (`purpose: "merge-review"`) carrying the same `mergeReview`. It ends `merge-review-invalid` when malformed (nothing
@@ -9138,6 +9227,28 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   instead of recording a grant's decision for a run no grant covers.
 - **Writes** are Lua scripts: record (the decision, the set, its trim and expiry) and agreement (added to a decision
   that still exists, keeping its expiry). The console reads both and writes neither.
+
+## INT-RUN-OUTCOME
+
+**Worker → its later looks, the outcomes reader and the console**, issue #1308 (`REQ-RUN-OUTCOMES`). **LANDED** 2026-12-23 in `worker/src/outcome-record.mjs` (the contract), `worker/src/outcome-store.mjs` (the keys) and `worker/src/outcome-follow.mjs` (the looks).
+
+- **Keys**, all under `outcome:`:
+  - `outcome:run:<run id>`, the record, JSON, gone when the run's history is: `PI_LOG_RETENTION_DAYS` from the run's end, at most 92 days, and 92 where the history is kept for good.
+  - `outcome:index`, a sorted set of run ids by the run's end, at most `OUTCOME_MAX_RUNS` (30,000), the oldest cut first with its record.
+  - `outcome:epoch`, a hash: `since` (when following began), `newest` (the latest run end) and `horizon` (the latest end the count cut).
+  - `outcome:before:<run id>`, `{ at, read, tip, requests }`, the branch as the run's container started, 7 days at most. Written once, so a retry and a recovery keep the first one's.
+  - `outcome:due`, a sorted set of `{ step, subject }` by when each look is due, one a run.
+- **The record**, `v` 1, rebuilt whole by every writer and reader (`cleanOutcome`): `runId`, `repo` (`<forge>:<path>`, lower case), `kind` (`github`, `forgejo`), `branch` (`issue`, `schedule`, `pull-request`: which branch was read, never its name), `endedAt`, `before` and `head` (40 or 64 hex, or null), `change` (`none`, `pushed`, `unknown`), `pullRequest`,
+  `openedAt`, `checks` and `afterChecks` (`{ state, passed, failed, pending, at }`, `state` one of `passed`, `failed`, `pending`, `none`, `unreadable`), `checksEditable` (true, false, or null where not every changed file was read), `review` (`approve`, `reject`, `missing`, `none`), `delivery` (`open`, `merged`, `closed`, `moved`, `none`, `unknown`),
+  `mergedAt`, `mergeSeenAt`, `mergeCommit`, `mergedBy` (`grant`, `other`), `firstPass`, `after` (`watching`, `stable`, `reverted`, `checks-failed`, `unknown`), `revertedAt`, `requests` (at most 24, but for a look that stalled and was taken again, which counts both) and `looks` (at most 8, `{ step, at, read }`). Null is "not read yet". No field takes a string a repository wrote: no branch, check, title or message.
+- **A look** is a job of the shared queue, `{ kind: "outcome", outcome: { step, subject } }`, job data version 28, id `outcome-<32 hex of sha256(run id)>-<step>`, two attempts, kept in neither of the queue's histories. `step` is one of `OUTCOME_STEPS`: `look-0`, `checks-0`, `checks-1`, `checks-2`, `delivery-1d`, `delivery-7d`, `after-1d`, `after-7d`. It takes no
+  slot, reserves nothing and has no run record. A worker's sweep each minute (`OUTCOME_SWEEP_MS`) queues what is due, none of it while the queue is paused; a look keeps its place in `outcome:due`, an hour on (`OUTCOME_AGAIN_MS`), until it was taken, so a job lost with its worker is asked for again.
+- **`after`**, from two reads beside the merge commit's checks. (1) A later commit of the default branch that says it reverts `mergeCommit`, by its full SHA. (2) Only for a GitHub merge commit no such commit names: one page of the merged pull request's timeline, `reverted` where it names a pull request of the same repository, merged into the default branch after
+  `mergedAt`, whose head branch is `revert-<pullRequest>-...`. `revertedAt` is that commit's or that merge's time; the branch and the other pull request's number are not kept. `stable` needs the ways of `OUTCOME_AFTER_MEASURED` (GitHub `one-parent` and `merge-commit`, Forgejo `merge-commit` and `fast-forward`) and every one of its reads answered.
+- **A late write.** A look whose step the record already has adds its `requests` and nothing else.
+- **Loss is named** (`OUTCOME_GAPS`): `outcomes-not-started`, `outcomes-index-lost`, `outcomes-missing`, `outcomes-trimmed`, `outcomes-newer`, `outcomes-unavailable`, and the instant from which the records cover. A record of a newer `v` is counted as such, never overwritten.
+- **The report** (`worker/src/outcomes.mjs`, `readOutcomes`): `{ version, state, windowDays, coverage, totals, groups, pulls, rows }`, `state` `ready`, `off`, `not-started` or `unavailable`; `OUTCOME_PARTIALS` names what else makes a number short, `costs-unknown` for a run tried again under one id among it, `run-history-partial` where the run mirror begins after the window or after a pull request shown was opened and another host than this one is named, and `runs-not-followed` for such a run since then on that pull request's repository; `outcomes30dOf` gives issue #1318's block. A row names its run, when it ended and its target, so it can be read by task and by week.
+- **The console** answers it as `/api/run`'s `outcome` (`INT-CONSOLE-STATE-API`).
 
 ## INT-PROTECTED-CHANGE-STATE
 
@@ -9239,7 +9350,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 - **The pull request look (AMENDED 2026-12-12, #1309)**: the record also holds `type` (`issue` or `pull_request`, its
   first run's), `project` (its first run's, `isProjectId`), `pr` `{ number, state: open|merged|closed, draft, head,
   baseHash, ours, closedAt, movedAt }` (`baseHash` the first 16 hex of the base branch's sha256, never its name;
-  `movedAt` when the pull request was found or its head last changed), `prs` (earlier numbers, at most 10), `checks` `{ state, unit, passed, failed, pending, names }`
+  `movedAt` when the pull request was found or its head last changed; AMENDED 2026-12-23, #1308: and `openedAt`, `mergedAt` (epoch ms), `mergeCommit` and `changedFiles`, each null where the forge did not say, absent on a record no look has written since), `prs` (earlier numbers, at most 10), `checks` `{ state, unit, passed, failed, pending, names }`
   (`unit` `check`, `pipeline` or `policy`; at most 20 names of at most 100 characters, operator-only), `review`
   (`approved`, `changes-requested`, `none`, `unknown`), `mergeable` (`clean`, `conflict`, `unknown`, null when not
   open), `itemState` (`open`, `closed`), `gate` `{ runId, outcome, reason, mode, at }` (the merge gate's latest decision,
@@ -9329,8 +9440,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     the match that finds its trigger in the live file (`isForgeTriggerOf`); null where the last label or issue run's trigger
     follows nothing. A queued follow-up is judged by the match in its own job data.
   - `pushed`: `{ head, runId, at }`, the tip of the item's branch as the last run on the item ended, null where it could not be read.
-  - `sent`: the follow-ups claimed, oldest first, at most 20, each `{ sig, cause, pr, head, try, n?, jobId, at, queued, passed?,
-    again?, end?, unrun? }`: `n` how many checks or findings it went back for and `end` how a person ended the task where it is its last round (AMENDED 2026-12-23, #1568), `queued` once the queue has the job, `passed` written as its container starts, which then starts only
+  - `sent`: the follow-ups claimed, oldest first, at most 20, each `{ sig, cause, pr, head, try, n?, jobId, queue?, at, queued, passed?,
+    again?, end?, unrun?, gone? }`: `queue` the host's own queue its job goes on, absent for the shared one (AMENDED 2026-12-23, #1321), `gone` where no queue had its job and that host was away for `FOLLOW_UP_MACHINE_GONE_MS` (an hour): it is given up as a repeat, uses its round, and its job is refused `follow-up-stale` at any pickup, `n` how many checks or findings it went back for and `end` how a person ended the task where it is its last round (AMENDED 2026-12-23, #1568), `queued` once the queue has the job, `passed` written as its container starts, which then starts only
     once it is written, `again` for one a person asked for, `unrun` for one refused at a pickup: unless it also
     `passed` it uses no round and is no repeat, and it counts to the 20. Only the last entry's job starts; an earlier one
     ends at its pickup. The job's id is `forgeDeliveryJobId` of `follow-up-<32 hex>`, over the item, its pull request and the
@@ -9340,7 +9451,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   - `stopped`: `{ why, pr, at }`, the last of the four stops, which outlives `state`.
   - `state`: what the last look decided, `{ word, why, cause, sig, try, of, at }` or null, `at` when it began to say so; `word`
     `held` (it waits: `FOLLOW_UP_HELD`, `checks-pending`, `in-flight`, `asked`, `busy`, `paused`, `unread`, `moved`,
-    `pull-request-changed`, `item-closed`, and, AMENDED 2026-12-15 (#1470), `on-hold`: its To do is not reported yet, held until a day or not), `would` and `would-stop` (shadow, `forge-not-measured` or the stop as the why), `stopped` (one of
+    `pull-request-changed`, `item-closed`, `machine-away` (AMENDED 2026-12-23, #1321: the machine it was placed on is gone, which `machine` beside it names, as it does on a `follow-up-repeat` that is a claim given up; the lane facts and the record as shown carry it), and, AMENDED 2026-12-15 (#1470), `on-hold`: its To do is not reported yet, held until a day or not), `would` and `would-stop` (shadow, `forge-not-measured` or the stop as the why), `stopped` (one of
     `FOLLOW_UP_STOPS`, `person`, or, AMENDED 2026-12-23 (#1568), `ended` once a person said how the task ends) or `unable` (`FOLLOW_UP_UNABLE`: `draft`, `push-unread`, `author-unread`,
     `author-not-writer`, `labels-changed`, `too-many-checks`).
   - `end` (NEW 2026-12-23, #1568, `REQ-TASK-ROUNDS`): `{ choice, at, pr, head }`, how a person said the task ends, `choice` one of `TASK_ENDS`, written once by the console with `again` beside it for a round. `jobId` once that round is claimed;
@@ -10237,7 +10348,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
     "flow":    "<flow name>" | null,
     "startedAt": "<ISO-8601>", "endedAt": "<ISO-8601>",
     "outcome":   "completed" | "policy" | "failed",
-    "reason":    "<fixed enum: worker-abort|local-event-config-invalid|local-event-invalid|local-event-superseded|local-event-trigger-changed|local-event-unavailable|local-event-wrong-worker|local-folder-changed|merge-policy-invalid|merge-policy-unavailable|merge-policy-changed|job-image-merge-policy-unsupported|job-image-merge-review-unsupported|job-image-task-draft-unsupported|task-draft-invalid|task-draft-not-needed|task-draft-repository-unread|folder-task-moved-on|folder-copy-too-large|folder-copy-unsettled|folder-work-changed|folder-change-misfit|private-endpoint-withdrawn|private-endpoint-unknown|private-endpoint-proxy-outdated|private-endpoint-venue-unsupported|operator-cancel|agent-cancel|idle|stalled|max-minutes|credential-expired|package-canary-invalid|package-canary-packages-off|package-canary-excluded|exclude-tool-not-loaded|job-image-load-exclusions-unsupported|package-canary-resume|package-canary-not-staged|package-canary-adapter|package-canary-version-missing|package-canary-refused|job-image-package-canary-unsupported|answer-draft-refused|answer-draft-config-changed|answer-draft-unavailable|job-image-answer-draft-unsupported|over-budget|dollar-cap|allocation-cap|envelope-mismatch|portfolio-no-envelope|portfolio-snapshot-oversize|roadmap-no-project|roadmap-off|roadmap-snapshot-oversize|local-folder-escaped|local-folder-holds-envelope|local-folder-holds-subscription-auth|local-folder-holds-mcp-sign-ins|local-folder-is-sandbox|resident-folder|local-folder-project-changed|unprotected-branch|branch-protection-unreadable|runner-policy|provider-auth-refused|provider-stop-refusal|cost-cap|model-not-allowed|subscription-allowance|cost-cap-unenforceable|model-policy-unenforceable|model-roles-invalid|model-roles-shadowed|model-role-unknown|model-role-provider-conflict|model-role-unheld|model-agents-invalid|job-image-model-roles-unsupported|job-image-subscription-roles-unsupported|container-never-started|container-detached|settings-overlay-invalid|job-image-missing|job-image-replicas-unsupported|job-image-forge-unsupported|job-image-commands-unsupported|job-image-exclude-tools-unsupported|job-image-model-policy-unsupported|job-image-model-failover-unsupported|job-image-cost-cap-unsupported|job-image-subscription-allowance-unsupported|model-unknown|model-failover-no-candidate|model-selection-no-candidate|model-selection-state-unavailable|model-selection-policy-changed|model-selection-continuation-unavailable|trigger-skew|thinking-level-unsupported|once-already-spent|automation-off|duplicate-request|scope-cap|project-cap|wait-skew|wait-unreadable|wait-profile-unknown|wait-superseded|wait-after-beyond-max|wait-refused|wait-unanswerable|wait-expired|lock-wait-expired|lock-invalid|deferred-start-invalid|deferred-start-beyond-max|deferred-start-duplicate|deferred-start-replaced|deferred-start-pending|deferred-start-label-removed|deferred-start-cancelled|deferred-start-item-gone|deferred-start-unreadable|deferred-start-joined|deferred-start-trigger-gone|daily-token-cap|soft-hold|sessions-dir-unset|job-image-secret-files-unsupported|secret-files-placement-unsafe|secret-file-name-invalid|secret-file-name-conflict|secret-file-endpoint-conflict|secret-files-unusable|secret-profile-unknown|secret-profile-ambiguous|secret-name-reserved|secret-unresolved|secret-resolver-unreachable|secret-bundle-profile-unknown|secret-bundle-profile-ambiguous|secret-bundle-resume|secret-bundle-trigger-changed|openshell-bundle-endpoint-not-allowed|openshell-bundle-endpoint-shared|openshell-bundle-endpoint-unknown|openshell-bundle-name-taken|openshell-bundle-unpassable|openshell-bundle-image-too-old|sha-gone|local-folder-not-a-repo|local-folder-no-commit|local-folder-unreadable-repo|repository-altered|pi-too-many-files|pi-file-too-large|pi-too-large|pi-path-collision|skills-dir-missing|skills-dir-empty|skills-dir-too-large|skills-dir-too-many-files|skills-dir-too-deep|skills-dir-unreadable|egress-proxy-missing|egress-proxy-stopped|netns-keeper-not-holding|provider-unconfigured|config-refused|backend-unblessed|backend-floor-unobserved|job-user-unmappable|job-image-any-uid-unsupported|podman-conf-widens-job|podman-service-restart-hold-expired|netns-keeper-crash-loop|oom-killed|job-size-exceeds-host|job-size-exceeds-share|job-image-mcp-unsupported|job-image-mcp-sign-in-unsupported|job-image-forge-mcp-unsupported|mcp-list-invalid|mcp-config-invalid|mcp-server-unknown|mcp-secret-unmapped|mcp-secret-reserved|mcp-excluded|mcp-egress-unreachable|mcp-package-runner|mcp-sign-in-needed|mcp-sign-in-ended|mcp-sign-in-changed|mcp-sign-in-unconfirmed|mcp-sign-in-other-host|mcp-sign-in-split|mcp-sign-in-venue|mcp-unavailable|mcp-config-mismatch|mcp-secret-missing|mcp-command-missing|mcp-shadowed|await-input-shadowed|await-input-without-session|job-image-await-input-unsupported|awaiting-input|not-parked|question-answered|question-already-answered|question-superseded|question-policy-changed|question-state-unavailable|job-image-questions-unsupported|report-progress-shadowed|steer-inbox-missing|steer-no-exit-key|job-image-progress-unsupported|job-image-recover-unsupported|job-image-steer-unsupported|job-image-run-thinking-level-unsupported|job-image-sandbox-layout-unsupported|job-image-observable-runner-unsupported|venue-local-folders-unsupported|openshell-gateway-not-local|openshell-global-policy|openshell-landlock-missing|openshell-recover-unsupported|openshell-credential-reads-value|openshell-gateway-untested|openshell-egress-untranslatable|openshell-bind-mounts-disabled|openshell-ptrace-scope-unprotected|openshell-ptrace-scope-too-strict|openshell-bind-sandbox-lingering|recover-store-unset|recovery-enqueued|recovery-host-lost|recovery-cap|recovery-checkpoint-absent|recovery-superseded|recovery-unsafe-extensions|recovery-failed|container-infra-exit|container-exit-unknown|worker-error|awaiting-approval|approval-config-invalid|approval-without-session|approval-shadowed|approval-decision-invalid|approval-author-missing|approval-expired|approval-expiry-invalid|approval-host-mismatch|approval-job-id-missing|approval-park-invalid|approval-pending|approval-policy-changed|approval-policy-unavailable|approval-request-conflict|approval-request-stale|approval-request-unbound|approval-target-pending|approval-change-console|protected-change-refused|approval-state-conflict|approval-state-unavailable|approval-store-unavailable|approval-finish-unavailable|approval-session-not-saved|approval-session-unavailable|job-image-approval-gates-unsupported|job-image-approval-auth-unsupported|...|question-group-unavailable|question-group-config-changed|question-group-source-expired|question-group-source-unavailable|question-group-source-oversize|question-group-candidates-expired|question-group-limit|question-group-stale|question-group-refused|question-group-unanswered|question-group-output-invalid|job-image-question-grouping-unsupported|model-pool-check-unavailable|model-pool-check-stale|model-pool-check-refused|council-unavailable|council-not-needed|council-taken-over|council-decided|council-overruled|council-word-late|council-uncapped|council-request-changed|council-trigger-changed|council-no-files|council-no-class|council-day-cap|council-late|council-refused|council-over-cap|job-image-council-unsupported|job-image-model-pool-check-unsupported|dispatcher-unavailable|dispatcher-config-changed|dispatcher-paused|dispatcher-day-limit|dispatcher-replay|dispatcher-reference-invalid|merge-review-invalid|merge-review-grant-changed|merge-review-not-needed|merge-review-same-change|dispatcher-backlog-full|workflow-replay|workflow-expired|workflow-steps-spent|workflow-spend-bound|workflow-wakes-bound|workflow-step-failed|workflow-wait-unproven|workflow-wait-invalid|workflow-cancelled|workflow-reference-invalid|workflow-job-lost|job-image-dispatcher-workflow-unsupported|watch-unavailable|watch-query-credential-missing|watch-cooldown|watch-cap|watch-unmatched|watch-ignored|decide-refused|decide-unanswered|watch-reference-invalid|watch-config-changed|watch-window-pending|watch-threshold|watch-evidence-expired|watch-issue-target-missing|watch-trace-unavailable|watch-output-unavailable|watch-project-mismatch|roadmap-drive-off|item-closed|task-already-started|task-not-started|follow-up-cap|follow-up-repeat|follow-up-item-spend|follow-up-head-taken|follow-up-off|follow-up-stale|watch-config-invalid|watch-issue-cap|watch-issue-uncertain|watch-issue-close-policy-changed|watch-issue-close-raced|watch-issue-close-uncertain|job-image-watch-unsupported|watch-board-invalid|watch-board-oversize|auth-policy-invalid|auth-policy-google-client|auth-policy-unpaid-terms|auth-adapter-unsupported|auth-adapter-unapproved|auth-owner-host|auth-adapter-unavailable|auth-adapter-conflicting|auth-capability-unsupported|auth-endpoint-unsupported|auth-model-not-offered|auth-reauth-required|auth-refresh-uncertain|auth-store-unavailable|auth-snapshot-too-short|auth-route-unbounded|auth-venue-unsupported|auth-adapter-disabled|auth-credit-cap-required|auth-binding-changed|auth-mixed-billing|subscription-extra-usage|auth-model-unverified|auth-usage-unavailable|job-image-subscription-auth-unsupported|subscription-quota|subscription-stale-binding|subscription-observation-required>" | null,
+    "reason":    "<fixed enum: worker-abort|local-event-config-invalid|local-event-invalid|local-event-superseded|local-event-trigger-changed|local-event-unavailable|local-event-wrong-worker|local-folder-changed|merge-policy-invalid|merge-policy-unavailable|merge-policy-changed|job-image-merge-policy-unsupported|job-image-merge-review-unsupported|job-image-task-draft-unsupported|task-draft-invalid|task-draft-not-needed|task-draft-repository-unread|folder-task-moved-on|folder-copy-too-large|folder-copy-unsettled|folder-work-changed|folder-change-misfit|private-endpoint-withdrawn|private-endpoint-unknown|private-endpoint-proxy-outdated|private-endpoint-venue-unsupported|egress-lists-unenforced|egress-helper-outdated|operator-cancel|agent-cancel|idle|stalled|max-minutes|credential-expired|package-canary-invalid|package-canary-packages-off|package-canary-excluded|exclude-tool-not-loaded|job-image-load-exclusions-unsupported|package-canary-resume|package-canary-not-staged|package-canary-adapter|package-canary-version-missing|package-canary-refused|job-image-package-canary-unsupported|answer-draft-refused|answer-draft-config-changed|answer-draft-unavailable|job-image-answer-draft-unsupported|over-budget|dollar-cap|allocation-cap|envelope-mismatch|portfolio-no-envelope|portfolio-snapshot-oversize|roadmap-no-project|roadmap-off|roadmap-snapshot-oversize|local-folder-escaped|local-folder-holds-envelope|local-folder-holds-subscription-auth|local-folder-holds-mcp-sign-ins|local-folder-is-sandbox|resident-folder|local-folder-project-changed|unprotected-branch|branch-protection-unreadable|runner-policy|provider-auth-refused|provider-stop-refusal|cost-cap|model-not-allowed|subscription-allowance|cost-cap-unenforceable|model-policy-unenforceable|model-roles-invalid|model-roles-shadowed|model-role-unknown|model-role-provider-conflict|model-role-unheld|model-agents-invalid|job-image-model-roles-unsupported|job-image-subscription-roles-unsupported|container-never-started|container-detached|settings-overlay-invalid|job-image-missing|job-image-replicas-unsupported|job-image-forge-unsupported|job-image-commands-unsupported|job-image-exclude-tools-unsupported|job-image-model-policy-unsupported|job-image-model-failover-unsupported|job-image-cost-cap-unsupported|job-image-subscription-allowance-unsupported|model-unknown|model-failover-no-candidate|model-selection-no-candidate|model-selection-state-unavailable|model-selection-policy-changed|model-selection-continuation-unavailable|trigger-skew|thinking-level-unsupported|once-already-spent|automation-off|duplicate-request|scope-cap|project-cap|wait-skew|wait-unreadable|wait-profile-unknown|wait-superseded|wait-after-beyond-max|wait-refused|wait-unanswerable|wait-expired|lock-wait-expired|lock-invalid|deferred-start-invalid|deferred-start-beyond-max|deferred-start-duplicate|deferred-start-replaced|deferred-start-pending|deferred-start-label-removed|deferred-start-cancelled|deferred-start-item-gone|deferred-start-unreadable|deferred-start-joined|deferred-start-trigger-gone|daily-token-cap|soft-hold|sessions-dir-unset|job-image-secret-files-unsupported|secret-files-placement-unsafe|secret-file-name-invalid|secret-file-name-conflict|secret-file-endpoint-conflict|secret-files-unusable|secret-profile-unknown|secret-profile-ambiguous|secret-name-reserved|secret-unresolved|secret-resolver-unreachable|secret-bundle-profile-unknown|secret-bundle-profile-ambiguous|secret-bundle-resume|secret-bundle-trigger-changed|openshell-bundle-endpoint-not-allowed|openshell-bundle-endpoint-shared|openshell-bundle-endpoint-unknown|openshell-bundle-name-taken|openshell-bundle-unpassable|openshell-bundle-image-too-old|sha-gone|local-folder-not-a-repo|local-folder-no-commit|local-folder-unreadable-repo|repository-altered|pi-too-many-files|pi-file-too-large|pi-too-large|pi-path-collision|skills-dir-missing|skills-dir-empty|skills-dir-too-large|skills-dir-too-many-files|skills-dir-too-deep|skills-dir-unreadable|egress-proxy-missing|egress-proxy-stopped|netns-keeper-not-holding|provider-unconfigured|config-refused|backend-unblessed|host-requirement-unmet|backend-floor-unobserved|job-user-unmappable|job-image-any-uid-unsupported|podman-conf-widens-job|podman-service-restart-hold-expired|netns-keeper-crash-loop|oom-killed|job-size-exceeds-host|job-size-exceeds-share|job-image-mcp-unsupported|job-image-mcp-sign-in-unsupported|job-image-forge-mcp-unsupported|mcp-list-invalid|mcp-config-invalid|mcp-server-unknown|mcp-secret-unmapped|mcp-secret-reserved|mcp-excluded|mcp-egress-unreachable|mcp-package-runner|mcp-sign-in-needed|mcp-sign-in-ended|mcp-sign-in-changed|mcp-sign-in-unconfirmed|mcp-sign-in-other-host|mcp-sign-in-split|mcp-sign-in-venue|mcp-unavailable|mcp-config-mismatch|mcp-secret-missing|mcp-command-missing|mcp-shadowed|await-input-shadowed|await-input-without-session|job-image-await-input-unsupported|awaiting-input|not-parked|question-answered|question-already-answered|question-superseded|question-policy-changed|question-state-unavailable|job-image-questions-unsupported|report-progress-shadowed|steer-inbox-missing|steer-no-exit-key|job-image-progress-unsupported|job-image-recover-unsupported|job-image-steer-unsupported|job-image-run-thinking-level-unsupported|job-image-sandbox-layout-unsupported|job-image-observable-runner-unsupported|venue-local-folders-unsupported|openshell-gateway-not-local|openshell-global-policy|openshell-landlock-missing|openshell-recover-unsupported|openshell-credential-reads-value|openshell-gateway-untested|openshell-egress-untranslatable|openshell-bind-mounts-disabled|openshell-ptrace-scope-unprotected|openshell-ptrace-scope-too-strict|openshell-bind-sandbox-lingering|recover-store-unset|recovery-enqueued|recovery-host-lost|recovery-cap|recovery-checkpoint-absent|recovery-superseded|recovery-unsafe-extensions|recovery-failed|container-infra-exit|container-exit-unknown|worker-error|awaiting-approval|approval-config-invalid|approval-without-session|approval-shadowed|approval-decision-invalid|approval-author-missing|approval-expired|approval-expiry-invalid|approval-host-mismatch|approval-job-id-missing|approval-park-invalid|approval-pending|approval-policy-changed|approval-policy-unavailable|approval-request-conflict|approval-request-stale|approval-request-unbound|approval-target-pending|approval-change-console|protected-change-refused|approval-state-conflict|approval-state-unavailable|approval-store-unavailable|approval-finish-unavailable|approval-session-not-saved|approval-session-unavailable|job-image-approval-gates-unsupported|job-image-approval-auth-unsupported|...|question-group-unavailable|question-group-config-changed|question-group-source-expired|question-group-source-unavailable|question-group-source-oversize|question-group-candidates-expired|question-group-limit|question-group-stale|question-group-refused|question-group-unanswered|question-group-output-invalid|job-image-question-grouping-unsupported|model-pool-check-unavailable|model-pool-check-stale|model-pool-check-refused|council-unavailable|council-not-needed|council-taken-over|council-decided|council-overruled|council-word-late|council-uncapped|council-request-changed|council-trigger-changed|council-no-files|council-no-class|council-day-cap|council-late|council-refused|council-over-cap|job-image-council-unsupported|job-image-model-pool-check-unsupported|dispatcher-unavailable|dispatcher-config-changed|dispatcher-paused|dispatcher-day-limit|dispatcher-replay|dispatcher-reference-invalid|merge-review-invalid|merge-review-grant-changed|merge-review-not-needed|merge-review-same-change|dispatcher-backlog-full|workflow-replay|workflow-expired|workflow-steps-spent|workflow-spend-bound|workflow-wakes-bound|workflow-step-failed|workflow-wait-unproven|workflow-wait-invalid|workflow-cancelled|workflow-reference-invalid|workflow-job-lost|job-image-dispatcher-workflow-unsupported|watch-unavailable|watch-query-credential-missing|watch-cooldown|watch-cap|watch-unmatched|watch-ignored|decide-refused|decide-unanswered|watch-reference-invalid|watch-config-changed|watch-window-pending|watch-threshold|watch-evidence-expired|watch-issue-target-missing|watch-trace-unavailable|watch-output-unavailable|watch-project-mismatch|roadmap-drive-off|item-closed|task-already-started|task-not-started|follow-up-cap|follow-up-repeat|follow-up-item-spend|follow-up-head-taken|follow-up-off|follow-up-stale|watch-config-invalid|watch-issue-cap|watch-issue-uncertain|watch-issue-close-policy-changed|watch-issue-close-raced|watch-issue-close-uncertain|job-image-watch-unsupported|watch-board-invalid|watch-board-oversize|auth-policy-invalid|auth-policy-google-client|auth-policy-unpaid-terms|auth-adapter-unsupported|auth-adapter-unapproved|auth-owner-host|auth-adapter-unavailable|auth-adapter-conflicting|auth-capability-unsupported|auth-endpoint-unsupported|auth-model-not-offered|auth-reauth-required|auth-refresh-uncertain|auth-store-unavailable|auth-snapshot-too-short|auth-route-unbounded|auth-venue-unsupported|auth-adapter-disabled|auth-credit-cap-required|auth-binding-changed|auth-mixed-billing|subscription-extra-usage|auth-model-unverified|auth-usage-unavailable|job-image-subscription-auth-unsupported|subscription-quota|subscription-stale-binding|subscription-observation-required>" | null,
     "exitCode":  <int> | null,
     "turns":     <int> | null,
     "tokens":    { "input": <int>, "output": <int>, "total": <int>, "cost": <number>,          // per-job usage totals; null when the container died before the exit line
@@ -10357,6 +10468,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
                      "reported": <bool>, "why"?: "progress-off" | "image" | "not-written",
                      "reached"?: [ <int> ], "last"?: <int>,
                      "unreadable"?: { "line"?: <int>, "fault": "<STEP_FAULTS>" } },
+    "needs"?:    ["b:podman", "l:gpu", ...],                                          // issue #1321: CONDITIONAL, what the job asked of a host; below
     "egressProxy"?: { "reattached": <int>, "lost"?: { "at": "<ISO-8601>", "why": "<EGRESS_LOST_REASONS>", "detach"?: "blocked" | "failed" },
                       "unread"?: { "at": "<ISO-8601>" } },                             // issue #1147: CONDITIONAL; below
     "v":         <int> }                                                              // issue #761: the record's version, 1, ALWAYS the last key
@@ -11290,6 +11402,12 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   `dispatch_runs` passes it through, counts, fixed words and instants. Adding it leaves `v` at 1 and
   `RECORD_CORE_FIELDS` does not name it. The shared cases' `next.maximal` carries it, so the `next` fixtures were
   regenerated (`--next-only`); the released shapes are untouched.
+  **`needs` (ADDED 2026-12-23, #1321) is what the job asked of a host**, the tokens it was placed by (`jobNeeds`): `s:`, `w:`,
+  `b:` and `l:`, sorted, at most 32. CONDITIONAL, after `skillSteps`: absent for a job that asked nothing, so such a record is byte
+  for byte what it was. It is what the job carried, not which host was chosen (`host` says that). A run refused
+  `host-requirement-unmet` keeps the labels its pickup judged as well, its live trigger's among them, and beside it **`lacks`**,
+  those the machine did not hold (`l:` tokens, that refusal alone), so a job queued before a label was set names it too.
+  `needsOfRecord` and `lacksOfRecord` read them back through the tokens this build knows. No version moved: an older reader leaves an unknown key.
   **`skillSteps` (issue #1355, `DES-SKILL-STEPS`) is the steps the run's skill declares**, for a page that draws them
   after the commit has moved on. `skill` and `source` say which file the job loaded, in the loader's own precedence,
   `commit` (`repository` alone) the commit it was read at and `package` (`package` alone) the staged package. `file`
@@ -12985,8 +13103,9 @@ reader (`readOutboxFile`: a regular file, never a link, at most its bound) on th
   restore accepts); `maxTranscriptBytes` 256 MiB, the transcript copy's `offset` (`transcript-too-large`; far above a
   real pi session, whose JSONL is tens of MiB, half the byte cap, and with two checkpoints kept it bounds one run's
   transcripts to 512 MiB); `maxStoreBytes` 20 GiB for the whole root, every run together, plus the transcript about
-  to be copied (`store-full`); free disk at least twice `maxNewBytes` plus that transcript AND at least 5% of the
-  volume, from `statfs` (`disk-low`, also when `statfs` fails);
+  to be copied (`store-full`); free disk at least that transcript, twice the new bytes once they
+  are counted, and `minFree` of the volume, half of what a new job needs (`checkpointFloor`: 2.5% or 5 GB, whichever is less,
+  issue #1422), from `statfs` (`disk-low`, also when `statfs` fails);
   `snapshotTimeoutMs` 60 s per prime, snapshot or restore; `gitTimeoutMs` 60 s per git spawn; `ttlMs` 7 days for the
   sweep; `lockStaleMs` 1 hour; `repackEvery` 20. Fixed: a link target of 1 to 4096 bytes, a path of at most 4096
   bytes and 64 segments, a segment of at most 255 bytes.
@@ -13318,6 +13437,8 @@ two Valkey keys that keep it to one per recovery number and bound its wait (issu
     "dailyTokenCap": <optional, int >= 1>,           // daily token cap (check-AFTER; refuses next job); unset -> daily token counter disabled
     "concurrency": <optional, int 1-10>,             // worker slot count
     "softHoldPct": <optional, int 1-99>,             // soft-hold band as a % of each active cap; unset -> band disabled
+    "hostLabels":  <optional [ "<label>" ]>,          // ADDED 2026-12-23 (#1321): 1 to 8 labels this machine holds, never `arch:`; operator-only like secretProfiles, and this host's own, never the fleet's
+    "hostDescription": "<optional, one line>",       // ADDED 2026-12-23 (#1321): at most 80 characters, no control character; operator-only; the one free text the host registry publishes
     "maxCostUsd":     <optional, dollar amount>,      // issue #501: per-job dollar cap, sent to the runner; unset -> no dollar cap
     "dailyCostUsd":   <optional, dollar amount>,      // issue #501: dollar windows (UTC day, Monday week, month); each needs maxCostUsd; unset -> window disabled
     "weeklyCostUsd":  <optional, dollar amount>,
@@ -13386,7 +13507,8 @@ two Valkey keys that keep it to one per recovery number and bound its wait (issu
   absent variable reads "not in the overlay; the worker's environment is not visible here", never "no cap". The fail-closed guarantee on the worker's job-start read is unchanged. **Read protocol** (worker): read at
   **each job start**; a missing file is an empty overlay and is normal; an unknown key is ignored and
   logged, leaving the file valid; an invalid known key (wrong type or out of bounds) or unparseable JSON
-  makes the **whole file** invalid. Two refusals since issue #501, both whole-file: a **duplicate key**
+  makes the **whole file** invalid, but for `hostDescription` (AMENDED 2026-12-23, #1321), which no job goes by: a bad one is left
+  out, logged by its rule and carried as an unknown key is, doctor warns, and a write of one is refused. Two refusals since issue #501, both whole-file: a **duplicate key**
   (`findDuplicateKey`, the triggers file's check; JSON keeps the last value, so a file reading `"1"` could
   run under `"999"`), and a **near miss of a dollar key**, named with the key it meant. The rule is an
   EXACT match after a fixed normalisation (fullwidth forms to ASCII, lowercase, a fixed look-alike table of
@@ -14088,6 +14210,10 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   one scope in two projects refuses to load, naming both ids; a bare member, a duplicate id, an empty `members` and
   a newer `version` refuse to load; with `PI_PROJECTS_FILE` unset every record carries `project: null` and nothing
   else changes; a live edit that does not load keeps the last good projects and logs `projects_reload_invalid`.
+- **Version 5 (AMENDED 2026-12-23, #1416)**: a project may hold `egress: { allow?, block? }`, each a list of 1 to 32 host names,
+  lowercased when read. A file that holds one needs `"version": 5`, and a writer stamps it only then. Any other key of the block, an
+  empty list or block, a name twice and a near miss of `egress` refuse the file, since a dropped block is a host that opens again.
+  A writer that does not change it carries it (`storedEgress`). A running worker keeps its last good projects over a bad edit.
 
 ## INT-ENVELOPE-FILE-CONTRACT
 
@@ -14512,7 +14638,7 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   a minute's tick after the mark, so switching the automation on starts no update for what passed meanwhile.
   **AMENDED 2026-12-07 (#1254, drive's shadow)**: `roadmap:<p>:drive`, the journal of what drive would start (the newest
   200 rows `{ at, jobId, roadmap, would, reason }`, `reason` one of `next-in-now`, `now-empty`, `now-full`,
-  `nothing-to-start`, `no-trigger`, `queue-unread`, and since 2026-12-20 (#1310) `waits-for-blockers` with `waits: { ref, on }`,
+  `nothing-to-start`, `no-trigger`, `queue-unread`, since 2026-12-23 (#1321) `waits-for-machine`, and since 2026-12-20 (#1310) `waits-for-blockers` with `waits: { ref, on }`,
   and `check` beside a `would` whose blockers the read could not judge, `INT-ROADMAP-DRIVE`), written after each update kept in
   drive mode; and
   `roadmap:<p>:drive:compared`, the newest 50 comparisons `{ at, jobId, started, would, same }`, one for each run a person
@@ -14877,8 +15003,8 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   it was open, `next-in-now` once it closed, read whole and in the done read. GitHub keeps the closed blocker in `blockedBy`,
   and the starter's read of it alone answers `{ closed: true }`. No job was started and no model called
   (`worker/test/fixtures/roadmap-lab/github-blocked-by.json`, `live`).
-- **The claim and the audit row**: `roadmap:<p>:drive:claims`, a hash of reference to `{ d, q }` (the delivery id, and
-  whether its job was queued), set (HSETNX) before the job is queued; `roadmap:<p>:drive:seq` numbers the claims. The
+- **The claim and the audit row**: `roadmap:<p>:drive:claims`, a hash of reference to `{ d, q, queue? }` (the delivery id,
+  whether its job was queued and, AMENDED 2026-12-23 (#1321), the host's own queue it goes on, absent for the shared one), set (HSETNX) before the job is queued; `roadmap:<p>:drive:seq` numbers the claims. The
   store's write releases a claim in its compare and set's script as the item leaves Now (the placed hash loses it), and
   the collector releases any left by a write of an earlier release. Then the audit row `drive-start` (`{ at, project,
   ref, deliveryId, roadmap, trigger }`); a row that cannot be written removes a new claim and starts nothing. A job that
@@ -14898,7 +15024,12 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   spend; otherwise the run is refused `roadmap-drive-off`. Then, as any job on an item, it ends `item-closed` when its
   issue closed since it was queued (2026-12-13, #1309, `DES-ITEM-CLOSED-AT-PICKUP`).
 - **The journal row**: `roadmap:<p>:drive` rows gain `start` (`started`, `off`, `stopped`, `paused`, `no-trigger`,
-  `not-open`, `not-in-now`, `not-a-persons`, `busy`, `now-full`, `claimed`, `unrecorded`, `unread`) and `startedJob`.
+  `not-open`, `not-in-now`, `not-a-persons`, `busy`, `now-full`, `claimed`, `machine-away`, `machine-paused`, `unrecorded`, `unread`) and `startedJob`.
+  AMENDED 2026-12-23 (#1321): an item the starter answers `machine-away` or `machine-paused` (its own host's queue alone is paused)
+  is passed over as a blocked one is, at most 8 a row, kept as `passed: [{ ref, start }]`; where none is left the row's reason is
+  `waits-for-machine` with `waits: { ref, on: [] }`. `paused` is the shared queue's pause and stops all of Now. What is being
+  worked is read on every queue of the deployment; where they cannot be listed (more than 64 host queues, a scan cut short) nothing
+  starts while a trigger of the file asks something of a host, and else the shared queue and this host's own are read, as before.
 ## INT-PRIORITIES-PLAN-CONTRACT
 
 **agent → worker (the operator's session tool, issue #504 part C; a portfolio job's `/outbox/priorities.json`, issue
@@ -15963,7 +16094,9 @@ abstains.
                     for each secret profile it would resolve (every PI_SECRET_PROFILES entry, plus each overlay
                     `secretProfiles` entry whose resolver realpath is an executable inside PI_SECRET_RESOLVER_ROOTS;
                     none at all while one name is declared in both), `w:<name>` for each wait profile. A thunk read
-                    each beat, overlay included (AMENDED 2026-10-19, #704)
+                    each beat, overlay included (AMENDED 2026-10-19, #704). AMENDED 2026-12-23 (#1321): `b:<venue>` for
+                    each venue it blesses (PI_BACKENDS), and `l:<label>` for each label it holds (below)
+    description     one line a person wrote about this machine, at most 80 characters, or "" (#1321, below)
     fpCron          this host's schedule-set fingerprint, or "" when cron is disabled (= ABSTAIN)
     cronCount       how many cron entries that fingerprint covers -- for the MESSAGE, never the rule
     fpUsd           a fingerprint of the dollar caps this host judges the shared dollar counters against
@@ -16127,8 +16260,25 @@ host rows (`hostRowOf`, which also carries `caps` parsed by `parseCaps` and sort
 panel and hosts tables, and the panel's VENUES view (`DES-OPERATOR-CONSOLE`). NO DECISION READS IT, so deleting
 `host:*` still changes nothing: it is what a host says about itself, displayed.
 
+**`b:` and `l:` in `caps` (ADDED 2026-12-23, #1321, `REQ-MACHINE-LABELS`).** Two classes the routing rule reads beside `s:` and
+`w:` (`capabilities.mjs`: `jobNeeds`, `routeForgeJob`, `hostsPlacedOn`). `b:<venue>` says a job that names `run.backend` may be
+placed here. `l:<label>` is a label from this host's own settings (`hostLabels`, `INT-CONFIG-OVERLAY-CONTRACT`), at most 8, or the
+one the worker adds itself: `l:arch:arm64` or `l:arch:amd64`, from what the default venue's container runtime says of its own
+architecture (`archLabelOf`), never typed and absent where the runtime did not say. It is the only token whose name holds a
+colon, so `parseCaps` accepts those two names and no other with one. A reader of an earlier release skips both classes: its `parseCaps` keeps
+only the classes it knows, so it places jobs as it did. **A mixed fleet**: a worker of an earlier release publishes no `b:` and may
+well run the venue, so while ANY live row holds none, the rule leaves the venue out of what it judges and such a job goes on
+the shared queue as before: an upgraded host is never favoured for saying more. A label has no such doubt, since a release without labels cannot hold one.
+
 **THE CONTENT RULE**: names, integers and digests. Never a path, never a URL with credentials, never a
-repository name, never operator free text. This is `targetFor`'s `local:<basename>` discipline applied to
+repository name, never operator free text. **One exception, and the only one (AMENDED 2026-12-23, #1321):
+`description`**, a line a person wrote about this machine (`hostDescription`, set through its own worker by a person): at
+most 80 characters, no control, format or line-break character, no backslash and no start like a path
+(`hostDescriptionProblem`), "" for none. A machine's name alone does not say which box it is. The reader checks the rule again
+(`parseHostDescription`, null for anything else), every page escapes it, and it goes to a person's page and no further: the
+console's snapshot holds it under `hostDescriptions`, never on a host row, and it is in no prompt, no job, no `dispatch_*`
+answer, no run record and no agent token's read. The fleet chat reads a page as its person's role shows it, but without this
+line, and the audit row of a change to it holds the host, the kind and two digests. This is `targetFor`'s `local:<basename>` discipline applied to
 a Valkey value, and it earns its strictness from the READER rather than the writer -- the panel is where
 an operator screenshots, and `doctor` prints these rows. A value that must be carried but cannot satisfy
 the rule is HASHED before it arrives (`scopeKeyPrefix`'s idiom), never abbreviated. A test asserts that no
@@ -16482,6 +16632,10 @@ not by the beat, and kept 7 days rather than 90 seconds, so a host that stopped 
 doctor run found. They obey the same falsification test: deleting every `doctor:*` key while the fleet runs changes
 no host's behaviour, because nothing reads them to decide anything. A registry row gains no field for them, and the
 admin reads them for the live hosts' names beside the index's, so a lost index entry costs nothing.
+- **`egressLists` (AMENDED 2026-12-23, #1416)**: what each egress proxy of the host holds, `docker=<word>,podman=<word>` with a word of
+  `held`, `rules`, `not-loaded`, `helper`, `blocklist`, `stale`, `unreadable` (the worker cannot read everyone's blocklist) and `unread`;
+  `openshell=held` or `openshell=unreadable` for a host that runs jobs there alone and has no proxy; `off` with no egress policy; "" before the first answer. Read back as
+  `[{ runtime, word }]`, `[]` for `off`, null for anything else, an older worker's row included.
 
 ## INT-CANCEL-CHANNEL-CONTRACT
 
@@ -18111,9 +18265,25 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 - **Acceptance**: `REQ-CONSOLE-SECURITY` (f), (g) and (h), `REQ-OPERATOR-CONSOLE-ACTIONS` (j) and (k).
 - **A council (AMENDED 2026-12-13, #1242)**: five action names, `council-settings`, `council-mandate`, `council-notes`, `council-narrow` and `council-undo`, each its
   own `kind`, `target` the projects file. AMENDED 2026-12-22 (#1241): and `council-decide-on` and `council-decide-off`, `target` the projects file, or `council:decide:<project>` where it says the mode already and the switch alone is written. No row holds the notes or what a member looks for. The trigger's switch is `trigger-run-set`.
+- **The egress lists (AMENDED 2026-12-23, #1416)**: three action names, `egress-allow`, `egress-block` and `egress-remove`, each its own
+  `kind`. `target` is the projects or triggers file, or `everyone's <list> list on <hosts>`. No row holds a host a proxy refused.
 
 ## INT-CONSOLE-SETUP-HOST
 
+- **AMENDED 2026-12-23 (#1361)**: `setup-env-set` and `setup-env-unset` take two `never` keys more, each by rules of its own. `PI_WORKER_NAME`: only
+  set, only where neither the `.env` nor the child's environment has one, and only to the name the machine goes by already. `PI_VALKEY_LISTEN`
+  (`worker/src/valkey-listen.mjs`): one IPv4 address of this machine on a private network, only over a Valkey that `up` (its label names this folder) or
+  the Quadlet unit runs, and only with a password. The plan binds the container's id or the unit's text. The apply writes `.env`, then starts Valkey
+  again on the same volume and image, and puts the old address back where it does not answer in 25 seconds. Before anything, it writes
+  **`.pi-dispatch-valkey-listen.json`** (0600): `{ v: 1, lock, carrier, port, from, to, image }`. The console's next start there, `pi-dispatch up` and
+  `pi-dispatch setup-host --finish` each finish what it names: a Valkey that runs stays as it is and the rest is written after it, else the new address, else
+  the old one. The file goes last. Behind a dead process's setup lock that neither the journal nor the lock's own mark tells, the finish answers `locked` and
+  names the file to remove. **No address without a good password** (AMENDED 2026-12-24, `listenProblem`): whoever starts Valkey or writes its unit gives it an
+  address only where that is on a private network and `VALKEY_PASSWORD` is one Valkey can be handed (16 to 512 of A-Z, a-z, 0-9, `-` and `_`). So with
+  `up`, `service install`, the apply, its undo and the finish, on Docker and on Podman, it else comes up on 127.0.0.1 alone and the reason is said; the
+  finish then answers `closed`, or `back` where that was the old state, and `setup-host --finish` prints `unguarded`. A Valkey that runs on an address already is held to the password in its own environment, and the Quadlet one to
+  the file its unit reads. The addresses in the journal pass the rule of the action. Reasons `valkey-by-hand`, `valkey-no-password`,
+  `valkey-not-back`; effect `restart-valkey`.
 - **Status**: **IMPLEMENTED** (issue #774), after prerequisite specs PR #783. This is a local setup
   protocol and private action-state contract, not an additional listener, shell API or public snapshot format.
 - **Authority**: the console process must be started with `serve --host-setup`, explicitly persisted only by
@@ -18317,8 +18487,118 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 - **Acceptance**: `REQ-BROWSER-FIRST-RUN-SETUP`; tests verify the real packaged child boundary,
   expected-input writer, session isolation, lifecycle limits, counterexamples and meaningful end-to-end effects.
 
+## INT-HOST-DISK
+
+- **Contract (#1422, NEW 2026-12-23)**, all of one machine and in the `host:*` family. Percentages, bytes and closed words;
+  never a path.
+- **`host:disk:<host>`** (JSON, 15 minutes, at most 16 KiB, `parseDiskRecord`): `{ v: 1, at, settings: { low, critical,
+  lowGb, criticalGb, cacheHours }, state, hold, volumes, usage, imagesUnread, images, last }`. `state`: `ok`, `low`, `cleaning`, `nothing-left`, `not-read`,
+  `off`. `hold`: null or `{ cause: "disk", scope: "host", reason: "disk-critical", since, volumes }`. `volumes`: `{ id, read, free,
+  total, unmeasured? }` (`unmeasured`: Docker answers and has no image to read its disk with) of `jobs`, `sandboxes`, `logs`, `artifacts`, `checkpoints`, `docker`, `podman`. `usage`: `{ id, bytes, removable }` of
+  `build-cache`, `sandboxes`, `job-images`, `run-files`, `valkey`, `docker-other`, null for one not read. `images`:
+  `{ remove: [{ name, why }], more, kept }`, at most 32 named, `kept` counted by reason; null with `imagesUnread`, the part that did not
+  read, where no image goes. A reader drops what it does not know.
+- **`host:disk-held:<host>`** (JSON, 2 days, `parseDiskHeld`): `{ since, volumes, noticed, silent? }`, the hold that outlives its worker (`since`
+  null where there is none) and, by disk, when its notice was sent and since when a runtime did not answer.
+- **`host:retry:<host>`** (hash, 35 days, at most 200): the jobs that wait for this machine, `<job>` to `{ v: 1, host, queue, id, born,
+  attemptsMade, at, began, cause, container, venue, slotKept, reason, proven, going?, cancelled? }`, `cause`
+  `runtime-not-answering` or `disk-full`, `<job>` here the queue, the id and the time it was made (`<queue>:<id>:<ms>`). In the three
+  keys below it is the id and the time alone (`<id>:<ms>`): a job keeps both when its machine is renamed or retired, and its one retry.
+  **`host:retry-hosts`** (set, 35 days) names the machines with such a list. **`host:retried:<job>`** (35 days) is the claim, written with it. **`host:retry-slot:<job>`** (35 days) the attempt
+  that carries the lost one's run slot. **`host:ran:<job>`** (2 days) `{ host, slot, at }`. **`host:fault:<host>`** (15
+  minutes) `{ at, part }`, `part` a venue or `disk`.
+- **The run record's `hostWait`** (`INT-RUN-HISTORY-FILE-CONTRACT`), one of the two causes, after `lacks`: CONDITIONAL, only on a
+  failed last attempt that waits for its machine, and gone from the record once the job ends. An earlier reader ignores it.
+- **On Docker itself**: one empty volume a deployment, `pi-dispatch-images-<by>-<random>`, with the labels `dev.pi-dispatch.deployment`
+  (who says it), `dev.pi-dispatch.image-list` (the folder whose list it is), `dev.pi-dispatch.images-named` and
+  `dev.pi-dispatch.images-recorded` (image ids without `sha256:`, comma separated). A label that does not read means no image goes.
+- **`.pi-dispatch-images.json`** in the deployment folder (0600, whole or not at all): `{ version: 1, images: { <image id>: { by, family,
+  release, at, tags } } }`, `by` `pulled` or `adopted`, at most 500. A file that is newer or does not read marks nothing.
+- **`pi-dispatch status`** gains `diskHolds`, `[{ host, reason, since, volumes, text }]`, absent where no machine holds, null where not
+  read, and one line on stderr for each. `text` names the disks and how much of each is free, in words for any viewer.
+- **The console's snapshot** (`/api/state`): a holding machine's `consumerHealth` has `hold: { cause, since, volumes, text }`, and the
+  state `held` where its consumers are well otherwise.
+- **`PI_ON_FAILURE`** is called at most once a day for a disk: `host-disk-<volume> failed disk-critical <host>`, `<volume>` one of the names above.
+- **Traces to**: `REQ-DISK-KEEPS-ITSELF-FREE`, `REQ-HOST-FAULT-RUNS-AGAIN-ONCE`.
+
+## INT-FLEET-UPGRADE
+
+- **Contract (#1361, NEW 2026-12-23)** (`admin/src/fleet-upgrade.mjs`): the upgrade of several machines in the order of
+  `docs/upgrading.md`, driven by one console.
+- **`fleet:upgrade`** (JSON, `parseFleetUpgrade`; no expiry while it is open, 30 days once it is over): `{ v: 1, id, to, by, at, rev, state, phase,
+  reason, tries, waits, pausedBefore, resumedAt, machines }`. `state`: `running`, `stopped`, `done`, `ended`. `phase`: `pause`,
+  `wait`, `machines`, `resume`. `pausedBefore`: the queues that stay paused at the end. `waits`: null, or `{ why, about, since }`, why one that
+  runs does not move: `jobs` (the queues that run one), `gone` (the machines that are not there any more and whose run still counts), `unread`.
+  `resumedAt`: when the queues ran again, null while it holds them. A machine: `{ name, from, own, podman, reads, stores, failing, state, step, asked,
+  back, notes, passed }`, `stores` the versions its own files had at the start (`upgrade`'s plan) or null, `step` one of `image`, `worker`, `late-image`, `late-restart`, `units`, `console`, `doctor`, `notes` closed
+  words (`image-custom`, `image-unproven`, `console-by-hand`, `receiver-by-hand`, `doctor-silent`). `reason` is a host request's closed reason, or the
+  upgrade's own: `asked`, `put-back`, `pause-failed`, `resume-failed`, `resumed-meanwhile`, `units-by-hand`, `console-by-hand`,
+  `doctor-failed`, `doctor-silent`, `timed-out`, `install-broken` (npm left the packages half there), `not-started`, `nothing-to-put-back`, and on one that is `done`, `old-image`: a machine's jobs still run the image they had. A record this release does not read drives
+  nothing and is written over by nobody.
+- **Written only over the revision that was read** (`id` and `rev`, one script); a new one only where none is `running` or `stopped`.
+  **`fleet:upgrade:lease`** (60 seconds) names the console that drives.
+- **Begun in this order**: the record, then a look for a machine that changes (`host:changing:<host>`), then the console's own file. What is refused or
+  fails after the first is taken back whole. A machine that changes marks itself first and looks for the record after, so of the two whichever comes second
+  does not begin.
+- **`fleet:upgrade:reruns`** (hash by job id, 30 days): `asked` before a refused run is run again, `done` after. An id that is there is never run again from
+  the upgrade; one whose request sent nothing is taken out.
+- **`.pi-dispatch-fleet-upgrade.json`** in that console's deployment folder (0600, whole or not at all): `{ v: 1, id, rev, digest }`, the digest over
+  the id, the release, who and when, `pausedBefore` and each machine's name and release. A console drives only the upgrade its own
+  file names, and removes the file once that upgrade stands still, so a record set running again in Valkey starts nothing. One that runs and
+  that no console goes on with is read as `stranded`; a person's Go on, on any console, writes the file.
+- **Traces to**: `DES-FLEET-UPGRADE-ONE-AT-A-TIME`, `INT-HOST-REQUESTS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `OQ-063`.
+
 ## INT-HOST-REQUESTS
 
+- **AMENDED 2026-12-23 (#1361), what a machine is asked to do about itself** (`worker/src/machine-contract.mjs` holds the shapes, one module
+  each operation). Eight operations, all by the queue alone, all a person's:
+  - `rename` `{ to }`; plan `{ to, bound, automations, receiver, console, manager }`. `bound` has three kinds more, `pinned` (a job in line only this machine may run),
+    `automation` (one that is on and names it) and `mcp-sign-in` (a server whose `signIn.host` in mcp.json is its name). Reasons `not-named`, `holds-valkey`, `valkey-unknown`,
+    `machine-bound` (the plan's `bound` says what), `bound-unread`, `name-taken`, `name-shadowed`, `machine-changing`, `fleet-upgrading`. Effects `start-rename`, `write-env`,
+    `restart-scheduled`. It is the one door to `PI_WORKER_NAME`, which stays `never` in the settings.
+  - `retire` `{ jobs: "none" | "move", deadlineMin }`; plan `{ jobs, deadlineMin, bound, failed, proxies, timer, receiver, console, manager }`. Reasons as above
+    and `no-detached-run`, `foreign-service`. Effects `start-retire`, `stop-worker`. A machine that is gone is asked nothing: a console
+    retires its name (`retireGone`), only while it has no live row.
+  - `image-pull` `{ release }`; plan `{ release, venues, present, setting: { kind, value }, repoint, running, last }`. The image is
+    `ghcr.io/edgehero/pi-job:<release>`, its name in the code. Where no name is set, `repoint` is true only where the image that `pi-job:latest`
+    is carries a repository digest of the official one. Reasons `not-published`, `not-newer`, `disk-held`, and as its end `pull-failed`.
+    Effects `start-image-pull`, `write-env`. `last` says how the last one ended.
+  - `proxy-reload` `{}` and `proxy-rules` `{}`; plans `{ proxies }` and `{ proxies, own, added, removed, fresh, gone, yours, jobs, jobsMore }`: `fresh` and `gone` each new and each gone `acl` or `http_access`
+    line in full, `yours` the shipped lines somebody took out, changed or moved, and the jobs those whose
+    connections it cuts. Reasons `proxy-not-running`, `proxy-rules-yours`, `proxy-rules-unknown`, `proxy-lines-unplaced`, `egress-off`, `gateway-egress`. Effects `reload-egress`, `replace-proxy-rules`,
+    `restart-proxy`.
+  - `service-log` `{ service: "worker" }`; plan `{ service, source, shown }`, `shown` null in a plan and in the apply `{ lines, size, cut, dropped }`, at
+    most 100 lines and 192 KiB. journald's parts of one line are joined, a PEM body is taken out whole and the secrets are, and only then is a line cut. Its answer is kept apart as `resident-log`'s is: two minutes, never in the events stream. Effect
+    `read-service-log`.
+  - `venue-check` `{ venue }`; plan `{ venue, running, boundSec, last }`: `pi-dispatch doctor --live --venue=<venue>`. Reason `venue-unknown`. Effect
+    `start-venue-check`.
+  - `metrics-timer` `{ on, everyMin? }` (1, 5, 15 or 60); plan `{ before, after, manager }`. It runs `pi-dispatch metrics --out
+    <deployment>/metrics/pi-dispatch.prom` by a unit of its own. Reasons `no-metrics-command`, `foreign-service`. Effects `write-timer`,
+    `remove-timer`.
+  - **A person's Confirm**: each apply carries `confirm: { at, name }`, when it was confirmed and the machine as the person saw it. A plan with one is
+    `invalid-request`; an apply without one, for another machine, older than 120 seconds or ahead of the host's clock by more than
+    30 is `not-confirmed`. It is no signature (`OQ-063`).
+  - **`.pi-dispatch-machine.json`** in the deployment folder (0600): a rename or a retirement that is under way. While it is there no other
+    operation but a look is taken. Its `lock` is the text of the setup lock its writer held, and whoever goes on removes exactly that lock where its
+    process is gone (`removeDeadSetupLock`). A rename's has `on: true` from before its first start under the new name goes on, and it only goes forward from there
+    (AMENDED 2026-12-24); `waits` beside it is what its worker waits for before it takes a job: `name-in-use`, `name-reserved`, `name-shadowed`, `setup-lock` or `env`.
+    The last 8 of the 32 hex of any setup lock may be a mark of who took it (`worker`, `setup`, `console`) over the other 24; its shape is as it was.
+    **`host:retired:<host>`** (30 days): `{ v: 1, host, at, by, from: "machine" | "console", steps, done, off? }`,
+    `off` why one that was called off is off: `deadline`, `machine-bound`, `bound-unread`, `job-interrupted`, `journal`.
+  - **`host:changing:<host>`** (24 hours, `rename` or `retire`): set before that machine looks for a fleet upgrade, gone with the change.
+    **`host:name:<name>`** (24 hours, a word only the rename's journal has): who takes the name, set only where nobody has, and held on at the start under it.
+  - `upgrade` takes `stores: true` in a plan: its plan then has `stores: { triggers, settings, pauseWindows, projects }`, the version of each of that machine's
+    own files, null where it does not read. An older worker answers `invalid-request`.
+  - **The requests of a machine** (`listHostRequests`): its last 50, each `{ id, op, phase, by, at, endedAt, state, result, reason }`, `state` one of `sent`,
+    `taken`, `done`, `refused`, `no-answer`. No input and no plan is read back.
+- **AMENDED 2026-12-23 (#1422), `disk-clean` and `image-adopt`** (`worker/src/host-disk.mjs`). `disk-clean` takes no input. Its plan:
+  `{ running, images: [{ id, tags, family, bytes, release }], more, sandboxes, kept: [{ reason, by, count }], unread, usage,
+  volumes, cacheHours }`, at most 64 images. The digest binds the images with their names and the sandboxes; the apply starts the
+  cleaning and does not wait for it (`start-disk-clean`), and it removes only what is in both that plan and a new one.
+  Refused or unchanged: `running`, `nothing-to-remove`, `plan-stale`. `image-adopt` takes `{ ids, adopted }`, at most 32 full image
+  ids; its plan lists them and what else may be ticked; `image-gone`, `image-pulled` (pi-dispatch's own mark is not a person's to take
+  away) and `images-unread` refuse; effect `write-image-list`. Both are a person's: the console offers them
+  with the machine's page, and no agent path names them.
 - **Status**: **IMPLEMENTED for `doctor`, `worker-restart`, `receiver-restart`, `egress-start`, `env-set` (a sealed secret's included), `env-unset`, `overlay-set`, `overlay-unset`, `leftover-remove`, `import-pi`, `auth-login`, `auth-logout`, `auth-usage`, `auth-trial`, `pi-update` and `canary`** (issue #1293, PR 3, 2026-12-10, PR 4, the settings, PR 5, the secrets, PR 6a, the host operations, PR 6b, the sign-in on any host, and PR 6c, pi on a host and the canary, the same day): the queue, the consumer, the operations, the console's client and its actions.
   Every other operation below stays ADOPTED and lands with the pull request `DES-BROWSER-MANAGED-DEPLOYMENT` names for it,
   but `resume`, which is no host request (AMENDED below). **`upgrade` IMPLEMENTED** (PR 8, the same day, its bullet below).
@@ -18577,7 +18857,9 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     --no-audit --no-fund --loglevel=error` and the planned list (`upgradeResolveArgs`), which writes `package.json` and
     the lockfile alone, and the lockfile must name each planned package at its version with the integrity the digest
     bound, else both files are put back byte for byte and the answer is `refused`/`foreign-package` with nothing
-    installed (likewise `refused` where the resolve fails, the files put back); then the reify, `npm install --save-exact
+    installed (likewise `refused` where the resolve fails, the files put back); then (AMENDED 2026-12-24, #1361) npm's hidden
+    lockfile `node_modules/.package-lock.json` is removed, since the resolve wrote the new versions into it and npm would call a
+    tree that matches it up to date; then the reify, `npm install --save-exact
     --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund --loglevel=error` and exactly the planned
     `name@version` list (the argument vector built from the plan, `upgradeInstallArgs`), which npm reifies from that
     lockfile, verifying each tarball against its integrity, run as `node npm-cli.js` by the node that runs the worker, with no
@@ -18882,6 +19164,11 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     takes a plan of exactly three fields and reads this one as no answer (504, "`<host>`'s worker did not answer in time. Nothing was
     changed by this preview"): right for a lifted limit it could not name, and wrong for any ordinary change. Its digest binds the file's text. The PR 1 text named `overlay-set` alone; the unset is
     its pair, as `setting-unset` is `setting-set`'s.
+    AMENDED 2026-12-23 (#1321): both take `hostLabels` and `hostDescription` too (`HOST_PERSON_KEYS`), which are not in
+    `KNOWN_KEYS`: a person's alone, so no tool can ask for one. `value` is the text as typed, at most 288 characters; the
+    host makes the list of labels from it (comma or space separated), judges it by the overlay's own rule and answers the
+    plan with both sides in words. An `arch:` label is refused there: the container runtime's alone. No version moves: a
+    worker from before the keys refuses the key as one it does not know, and nothing is written.
   - **The transport for a `local` key**: `hostTransport`'s `local` flag (`localKeyOp`, from the registry) sends an
     `env-set` or `env-unset` of a `local` key to the console's own setup child on its own host under the grant,
     whatever the row says, and refuses it `key-local` on every other host before anything is asked. The overlay
@@ -18936,7 +19223,17 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   back only where it holds `sealedShape` and names the row's key id (`process-failed` otherwise). The sealer is the
   GitHub App's setup child on the console's own host, which holds the key (`INT-CONSOLE-SETUP-HOST`, "The GitHub App").
 - **Traces to**: `DES-BROWSER-MANAGED-DEPLOYMENT`, `INT-CONSOLE-SETUP-HOST`, `INT-SANDBOX-CONTROL-CONTRACT`,
-  `INT-HOST-SEAL-KEY`, `INT-HOST-REGISTRY-CONTRACT`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY`, `OQ-063`.
+  `INT-HOST-SEAL-KEY`, `INT-HOST-REGISTRY-CONTRACT`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY`, `OQ-063`,
+  `DES-MACHINE-LEAVES-NOTHING-UNREAD`.
+- **`egress-lists` (AMENDED 2026-12-23, #1416)**, the last of the closed list: names added to or taken off everyone's lists on the host.
+  Input `{ list: "allow" | "block", change: "add" | "remove", names }`, 1 to 32 lowercase names. The plan is `{ list, change, names,
+  covered: [{ name, by }], folded, shut, proxies }`: the names that change something, those a wider name covers, the entries a wider
+  name takes the place of, the allowed names that everyone's blocklist keeps shut, and the runtimes whose proxy runs. The apply is bound
+  to the digest of the file and the proxies it was planned over (`plan-stale`), holds the deployment's setup lock, writes in place,
+  asks each proxy whether it sees the file and whether squid takes the rules, puts the file back where one does not, and then has each
+  proxy read its rules ONCE for all the names. Reasons of its own: `egress-lists-unheld` (a block, beside a proxy that would not hold
+  it), `egress-mount-stale`, `egress-rules-refused`, `egress-file-unwritable` and `egress-reload-failed` (the last two may be
+  `partial`). Effects `write-egress-list` and `reload-egress`. It has no setup-child operation: a stopped worker is not asked.
 
 ## INT-HOST-SEAL-KEY
 
@@ -19070,8 +19367,9 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     reads them (`consoleConfig`), so a change that would keep it from starting is refused before the child is asked.
   - `never`, each with its reason: `PI_CONSOLE_READ_ONLY` (a safety switch a browser must not lift); `VALKEY_URL` and
     `VALKEY_PASSWORD` (the way to the queue and its key, the trust boundary every request crosses); `PI_VALKEY_PORT` and
-    `PI_VALKEY_SHARED` (where the queue listens, and other accounts reading it, decided on the host); `PI_WORKER_NAME`
-    (the name every host request is addressed by); `PI_HOST_REQUESTS` (the host's own opt-out: a browser that could set
+    `PI_VALKEY_SHARED` (where the queue listens, and other accounts reading it, decided on the host); `PI_VALKEY_LISTEN` (AMENDED
+    2026-12-23, #1361: the address Valkey listens on besides 127.0.0.1, by `valkey-listen` alone); `PI_WORKER_NAME`
+    (the name every host request is addressed by; AMENDED 2026-12-23, #1361: by `rename` alone, or by `host-name` where there is none); `PI_HOST_REQUESTS` (the host's own opt-out: a browser that could set
     it could lift it); `PI_CONSOLE_LISTEN`, `PI_CONSOLE_BIND_PUBLIC`, `PI_CONSOLE_LAN`, `PI_CONSOLE_LAN_PORT` (where
     the console answers and to whom, decided on the host); `PI_CONSOLE_ALLOWED_HOSTS` (the guard against another site's
     page reaching the console); `PI_CONSOLE_TOKENS_FILE` (who may sign in).
@@ -19094,6 +19392,12 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY`, `REQ-DEPLOYMENT-BOOTSTRAP`.
 
 ## INT-CONSOLE-STATE-API
+
+**What the egress proxies refused (AMENDED 2026-12-23, #1416).** The state gains `refusedHosts`,
+`{ read, recorded, requests, hosts, suggested }`: `whole` or `unreadable` (then three nulls); whether the proxies record now, `all`, `some`,
+`none`, `off` or `unknown`, from the machines' `egressLists`; the requests counted in the last seven days (one run once a minute for one host), the different hosts listed,
+and how many are proposed. The same for every role and rebuilt field by field, so no host is ever in it. An agent's
+copy of a project and an automation carries `egress` as `{ allow, block }` and `{ allow }`, each a count.
 
 **A trigger's follow-ups, for an agent (AMENDED 2026-12-14, #1309).** An agent's copy of a trigger holds its `followUp` whole, rebuilt
 from closed words, a number and amounts (`agentReadProjection`): `mode`, `on` (its causes, which were dropped, so that it read that it
@@ -19610,6 +19914,7 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
     document and an agent's carry no `toolLog` key at all, and theirs is otherwise unchanged. `run.loaded` holds the names and
     versions of what the deployment staged and configured, the names of the tools those brought (held to a shape, `INT-RUN-HISTORY-FILE-CONTRACT`'s
     residual), closed words and counts.
+  - **`outcome` (NEW 2026-12-23, #1308)**, the same for an operator, a viewer and an agent (`admin/src/outcome-view.mjs`): null for a run nobody followed, `{ "unread": true }` where Valkey did not answer or the record does not read, `{ "newer": true }` for a newer release's, else the record of `INT-RUN-OUTCOME` without `v`, `runId`, `repo` and `kind`, which `run` says.
   - **Stability**: `version` is `RUN_API_VERSION` (1); keys are only ever added within it.
 - **The lanes (AMENDED 2026-12-12, #1309 part 2)**: `/api/state` gains `work`, `{ read, lanes }`, the same for every role
   (an agent's built by `workCountsOf` too, never the generic projection): `lanes` is `{ line, work, you, review, merge,
@@ -24115,7 +24420,20 @@ is said before a run draws it.
 | 2026-12-23 (#1271, a first attempt's record) | **`INT-ARTIFACTS-STORE-CONTRACT` AMENDED**, "Two hosts, one run": on the host of a run's first attempt its own record was the only one read, so a later attempt elsewhere whose request shows images put none of the first one's files in doubt. The later attempt's record counts now, and the text names the three places a record is asked for. No key, record, store or version. |
 | 2026-12-23 (#1360, a port from the console, after its review) | **`INT-SANDBOX-CONTRACT` CORRECTED**, "Adds exactly": `publish-port-in-use` comes after a `--pin`, which stays, and before a network or a container. The code is UNCHANGED, checked. |
 | 2026-12-24 (#1360, a run's raw log) | **`INT-CONSOLE-RUN-LOG` NEW**: the route's one parameter, what of the file is answered, what is taken out of it and in which order, the headers and the refusals. `INT-RUN-HISTORY-FILE-CONTRACT` is UNCHANGED, checked: the file and who writes it are as they were. |
+| 2026-12-23 (#1321, machine labels) | **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `b:` and `l:` in `caps`, what a mixed fleet does with a venue, NEW `description` and the content rule's one exception. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.requires`, under version 24, job data version 28 (both not yet released). **`INT-HOST-REQUESTS` AMENDED**: `overlay-set` and `overlay-unset` take `hostLabels` and `hostDescription`, a person's keys. **`INT-CONFIG-OVERLAY-CONTRACT` AMENDED**: the two keys, no settings version. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: NEW conditional `needs` and `lacks`, and the reason `host-requirement-unmet`. **`INT-MERGE-GATE-STATE` AMENDED**: NEW key `merge-gate:placed:<job id>` and the reason `machine-away`. **`INT-WORK-RECORD` AMENDED**: `queue` on an entry of `followUps.sent`, and `machine-away`. **The drive's claim** gains `queue`, its journal `machine-away`, `machine-paused`, `waits-for-machine` and `passed`; an entry of `followUps.sent` gains `gone` and the state `machine`. **UNCHANGED, checked**: `INT-CONTAINER-JOB-INPUTS` (a container is told neither the labels nor the description). |
+| 2026-12-23 (#1308, what became of a run's work) | **`INT-RUN-OUTCOME` NEW**: the keys under `outcome:`, the record, its look jobs and the report. **`INT-WORK-RECORD` AMENDED**: `pr` gains `openedAt`, `mergedAt`, `mergeCommit` and `changedFiles`. **`INT-CONSOLE-STATE-API` AMENDED**: `/api/run` gains `outcome`. Job data version 28, not released yet, also covers the kind `outcome`. **UNCHANGED, checked**: `INT-RUN-HISTORY-FILE-CONTRACT` (a run's record is the same to the byte), `INT-MERGE-GATE-STATE` (read, its shape as it was), `INT-TOUCH-INDEX`. |
+| 2026-12-23 (#1308, the review of what became of a run's work) | **`INT-RUN-OUTCOME` AMENDED**: how `after` is read, with GitHub's timeline beside the full SHA for a merge commit, which stays the first rule; a late look adds only its requests; what makes a cost or a history partial. The record's fields and version are UNCHANGED. |
+| 2026-12-23 (#1416, refused hosts and the allow and block lists) | **`INT-EGRESS-POLICY-CONTRACT` AMENDED**: the blocklist and its mount, the order of the rules, the helper's new questions, `queue-size` 1024, the refusal log, and what ends squid. **`INT-EGRESS-REFUSALS-KEY` NEW**: the seven days of counts. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: version 5, `egress`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.egress`, at version 24. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `egressLists`. **`INT-HOST-REQUESTS` AMENDED**: `egress-lists`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: three action names. **`INT-CONSOLE-STATE-API` AMENDED**: `refusedHosts`. The record's reason enum gains `egress-lists-unenforced`. **UNCHANGED, checked**: `INT-QUEUE-JOB-DATA-CONTRACT` (version 28, no field of this), `INT-CONTAINER-JOB-INPUTS`. |
+| 2026-12-23 (#1416, after its review) | **`INT-EGRESS-POLICY-CONTRACT` AMENDED**: `pass` with no `block` line, IPv6 destinations, a line's time is the request's start, a read confirmed by the next, what the proof reads, IPv4-mapped addresses. **`INT-EGRESS-REFUSALS-KEY` AMENDED**: whose a line is, with the stall that is left; a secret written backwards is taken out too. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: four words of `egressLists`, and `openshell`. **`INT-CONSOLE-STATE-API` AMENDED**: `refusedHosts.recorded`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `egress-helper-outdated`. |
+| 2026-12-23 (#1422, a machine keeps its own disk free) | **`INT-HOST-DISK` NEW**: the machine's disk record, the jobs that wait for their machine, the image record, `status`' `diskHolds` and the notice. **`INT-HOST-REQUESTS` AMENDED**: `disk-clean` and `image-adopt`. |
+| 2026-12-23 (#1422, after two reviews; the owner's decision of 23 December) | **`INT-HOST-DISK` AMENDED**: the two GB settings, `host:disk-held:<host>`, keys of one job and its proof, the cause named `runtime-not-answering`, the volume a deployment says its images on, the console's `hold`, and a notice that names its disk. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional `hostWait`. **`INT-WORKSPACE-CHECKPOINT-STORE` AMENDED**: what a checkpoint leaves free follows the hold's limit in bytes. |
+| 2026-12-23 (#1422, after the second look of both reviews) | **`INT-HOST-DISK` AMENDED**: `host:retry-hosts`, `unmeasured` of a volume, `imagesUnread` of the disk record and `silent` of the held row, all additive; an earlier record without them reads as before. |
+| 2026-12-23 (#1361, what a machine can be asked to do) | **`INT-HOST-REQUESTS` AMENDED**: `rename`, `retire`, `image-pull`, `proxy-reload`, `proxy-rules`, `service-log`, `venue-check` and `metrics-timer`, the Confirm an apply carries, the journal, `host:retired:<host>` and the list of a machine's requests. An older worker refuses each as a request it does not know. **`INT-FLEET-UPGRADE` NEW**: `fleet:upgrade`, its lease and the console's own file. **`INT-CONSOLE-SETUP-HOST` AMENDED**: the machine's first name and `PI_VALKEY_LISTEN`. **`INT-ENV-REGISTRY` AMENDED**: that key. **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (no new field), `INT-JOB-DATA-CONTRACT` (a job that moves to the shared queue keeps its data). |
+| 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`INT-HOST-REQUESTS` AMENDED**: npm's hidden lockfile goes before an upgrade's install, an Undo that changed nothing may be asked again to the versions its own record names, a name taken in Valkey, the mark of a machine that changes, two kinds of bound work, what proves an image official, the proxy rules' lines and two refusals, how the log is scrubbed, `upgrade`'s `stores`. **`INT-FLEET-UPGRADE` AMENDED**: the order a Start goes in, `waits`, `stranded`, `old-image`, each machine's own `stores` (the record's is gone), `fleet:upgrade:reruns`. **`INT-CONSOLE-SETUP-HOST` AMENDED**: the listen address's journal. No shape here was in a release. |
+| 2026-12-24 (#1361, after the last look at what a machine can be asked to do) | **`INT-HOST-REQUESTS` AMENDED**: `bound` of `rename` and `retire` has the kind `mcp-sign-in`. **UNCHANGED, checked**: `INT-JOB-DATA-CONTRACT` (the id of a finished delivery on another queue is a completed job with empty data, which no worker takes), `INT-MCP-SIGN-IN-STORE`. |
+| 2026-12-24 (#1361, after a second attack on what a machine can be asked to do) | **`INT-HOST-REQUESTS` AMENDED**: a rename's journal has `on` and `waits`, and a setup lock a mark. **`INT-CONSOLE-SETUP-HOST` AMENDED**: Valkey gets no address besides 127.0.0.1 without a good password, whoever starts it. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`INT-MCP-SIGN-IN-STORE` NEW**: where a host keeps its sign-ins, a file's keys, who writes and who reads. **`INT-OVERLAY-MCP-CONFIG` AMENDED**: `signIn` and the header it becomes. **`INT-CREDENTIAL-DROP` AMENDED**: `mcp`, only for a job that holds such a token. **`INT-HOST-REQUESTS` AMENDED**: `mcp-login` and `mcp-logout`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `mcpSignIns`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `mcpSignIn`. **`INT-DEFER-REASON-KEY` AMENDED**: `mcp-sign-in-host`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: nine reasons, the seven `mcp-sign-in-*`, `job-image-mcp-sign-in-unsupported` and `local-folder-holds-mcp-sign-ins`. No version of the triggers file, the job data or a run record moves. |
+| 2026-12-24 (#1361, after a review of the engines together) | **`host:retried`, `host:ran` and `host:retry-slot`** name a job by its id and the time it was made, without its queue. No release wrote them. |
 | 2026-12-23 (#1566, a council votes on a set) | **`INT-COUNCIL-JOB` AMENDED**: input and output version 2 for a set, the capability `councilSets`, the file's bound. **`INT-COUNCIL-RECORD` AMENDED**: a record of `v` 2 with a row a question. `INT-QUESTION-STATE-CONTRACT` UNCHANGED, checked: its `settle` takes a text for a question that holds a set, and no record of it moves. |
 | 2026-12-23 (#1566, own words on every question) | **`INT-QUESTION-STATE-CONTRACT` AMENDED**: a fresh `choice` record's answer may hold `text` and no `choice`, the pickup's order, the opening comment's words. No field and no version moves: the reader has always taken an answer without a choice. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a continuation with `options` `choice` and no `choice`. |
 | 2026-12-23 (#1573, a missing test as a closed word) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `merge-review.json` version 4 and `merge_verdict`'s `test`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `reviewMissingTest`, not a gate. **`INT-WORK-RECORD` AMENDED**: a verdict's `missing`, `yours` and `asked`, and the same words beside the record. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: `asker.review` and the public `review`. No version of a stored record moves. |

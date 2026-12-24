@@ -719,11 +719,12 @@ test("the audit log says a row's count by its kind: one of a bulk write's rows, 
     { kind: "failed-retry-all", count: 3 },
     { kind: "held-cancel-all", count: 2, reason: "it was refused" },
     { kind: "setting-set", count: 4 },
+    { kind: "fleet-upgrade-rerun", count: 2 },
   ];
   const log = auditLogDir(rows.length, (i) => ({ actor: OPS, action: "write", target: "t", outcome: "ok", ...rows[i - 1] }));
   const p = auditPanels(await readAuditView({ read: log.read, verify: log.verify, query: parseAuditQuery("").query }));
   const why = (seq) => new RegExp(`<tr id="seq-${seq}">.*?<span class="au-why">(.*?)</span></td></tr>`).exec(p.log)?.[1];
-  assert.deepEqual([1, 2, 3, 4, 5].map(why), ["2 jobs were waiting", "ops asked (1 job was waiting)", "one of 3 in a bulk write", "it was refused (one of 2)", "count 4"]);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(why), ["2 jobs were waiting", "ops asked (1 job was waiting)", "one of 3 in a bulk write", "it was refused (one of 2)", "count 4", "one of 2 in a bulk write"]);
 });
 
 test("readAuditView: a reaped chain's verified range starts at its first surviving row, not at row 1", async () => {

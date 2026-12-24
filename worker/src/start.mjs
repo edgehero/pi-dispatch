@@ -67,7 +67,12 @@ import { reconcileGated, reloadSchedules, removeSwitchedOff } from "./cron.mjs";
 import { makeGitHubAuth } from "./get-token.mjs";
 import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, checkDraftAnswerSource } from "./processor.mjs";
 import { consoleDraftOf } from "./console-answer.mjs";
-import { FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, RECOVERY_HOST_LOST_COMMENT } from "./comment-tables.mjs";
+import { FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, HOST_FAULT_COMMENT, HOST_WAIT_COMMENTS, RECOVERY_HOST_LOST_COMMENT } from "./comment-tables.mjs";
+import { DISK_HOLD_REASON } from "./disk-guard.mjs";
+import { checkpointFloor } from "./disk-marks.mjs";
+import { makeDiskKeeping } from "./disk-keeping.mjs";
+import { makeDiskOperations } from "./host-disk.mjs";
+import { jobIsLive, jobStateNow, lostJobsOf } from "./host-lost.mjs";
 import { CONTAINER_INFRA_EXIT } from "./record-reason.mjs";
 import { transientError } from "./transient.mjs";
 import { makeGitHubHost } from "./github-host.mjs";
@@ -83,11 +88,13 @@ import { checkSlotKey, endpointSlotKey, hash16, makeClaimSweeper, makeFleetLease
 import { lockClaimRows, makeLockStore } from "./named-locks.mjs";
 import { MAX_SLOTS, loadModelEndpoints, modelEndpointsPath, readOverlayModels } from "./model-endpoints.mjs";
 import { sweepSecretFiles } from "./secret-files.mjs";
+import { makeEgressWiring } from "./egress-wiring.mjs";
 import { grantsDirOf, runWithInput, sweepGrants } from "./endpoint-grants.mjs";
 import { endpointsOverlap, loadPrivateEndpoints, privateEndpointsPath, privateFolderInsideJobPathSentence, privateFoldersInsideJobPaths } from "./private-endpoints.mjs";
 import { builtinModel, checkModelsKnown } from "./model-catalog.mjs";
 import { decisionModelIn } from "./model-status.mjs";
 import { capabilityTokens, serializeCaps } from "./capabilities.mjs";
+import { heldLabels, makeHostArch } from "./host-labels.mjs";
 import { cronFingerprint } from "./fingerprint.mjs";
 import { heldProviders, hostNamesField, liveHostNamesOf, makeHostRegistry, putBackField, readLiveHosts } from "./host-registry.mjs";
 import { endpointStatusFields, ENDPOINT_STATUS_VERSION } from "./endpoint-status.mjs";
@@ -139,7 +146,9 @@ import { startSandboxPrepareWorker } from "./sandbox-prepare-requests.mjs";
 import { startHostRequestsWorker } from "./host-requests.mjs";
 import { HOST_SEAL_KEY_FILE, hostSealOpener, loadHostSealKey } from "./host-seal.mjs";
 import { makeGithubAppHook } from "./github-app-hook.mjs";
-import { egressOps, makeHostOperations, receiverOps } from "./host-operations.mjs";
+import { egressOps, makeHostOperations, receiverOps, runningJobRows } from "./host-operations.mjs";
+import { RETIRE_HOLD } from "./consumer-supervision.mjs";
+import { machineBeforeWorker, wireMachine } from "./machine-wiring.mjs";
 import { makeCronFire, makeResidentLog, makeTriggersCopy, makeTriggersRestore } from "./host-elsewhere.mjs";
 import { gitDirty, localRepoProblem } from "./git-dirty.mjs";
 import { readFlowGate } from "./flow-gate.mjs";
@@ -192,10 +201,9 @@ import { makeReviewTodo } from "./review-todo.mjs";
 import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeFindQuestionPause, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
-import { makePauseBoard, makePauseDiskWatch } from "./question-pause.mjs";
+import { makeFindQuestionPause, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
+import { makePauseBoard } from "./question-pause.mjs";
 import { makeQuestionPauseStore } from "./question-pause-store.mjs";
-import { readDiskSpace } from "./disk-space.mjs";
 import { makeDefaultBranchLook, makeEndLostPause } from "./question-pause-ends.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
@@ -216,7 +224,7 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueOutcomeJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-store.mjs";
@@ -242,10 +250,12 @@ import { makeItemClosedCheck } from "./item-closed.mjs";
 import { makeReviewedBefore, makeWorkGateNote, makeWorkRecorder, makeWorkReviewNote, makeWorkStore, makeWorkTitleNote, reviewedItemOf, workItemOf } from "./work-record.mjs";
 import { makePersonTests } from "./person-tests.mjs";
 import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs";
+import { makeOutcomeStore } from "./outcome-store.mjs";
+import { OUTCOME_SWEEP_MS, makeOutcomeFollower } from "./outcome-follow.mjs";
 import { taskEnding } from "./follow-up.mjs";
 import { makeFollowUps, makeItemAsked, makeItemBusy, makeItemOpen } from "./follow-up-start.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
-import { makeMergeReview, reviewJobIdOf } from "./merge-review.mjs";
+import { makeMergeReview, makeReviewStart } from "./merge-review.mjs";
 import { commentTriggerOf, councilReplyWay, makeCouncilSwitches } from "./council-decide.mjs";
 import { makeCouncilStore } from "./council-record.mjs";
 import { makeCouncilRuntime } from "./council-runtime.mjs";
@@ -261,7 +271,8 @@ import { isTaskDraft } from "./task-draft-ref.mjs";
 import { readRepositorySkills } from "./repository-skills.mjs";
 import { makeSkillAskTaker, readHostSkills } from "./skill-ask-taker.mjs";
 import { makeNewTasks } from "./new-task.mjs";
-import { makeLabelJob, makeNewTaskTaker, makeTaskStartCheck, taskQueueOf } from "./new-task-taker.mjs";
+import { makeLabelJob, makeNewTaskTaker, makeTaskStartCheck } from "./new-task-taker.mjs";
+import { makeDriveQueues, makeOwnPlacement, makeOwnQueuePaused, taskQueueOf } from "./job-placement.mjs";
 import { makeFolderTasks } from "./folder-tasks.mjs";
 import { makeFolderTaskRuntime } from "./folder-task-runtime.mjs";
 import { makeFolderTaskTaker } from "./folder-task-taker.mjs";
@@ -278,7 +289,7 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
 import { endpointShown, execDockerBounded, makeDockerEndpointResolver, makeJobContainerLister, makeLocalBackend, makeReaper, makeStopContainer, quotedShown } from "./backend-local.mjs";
 import { NETNS_KEEPER_MIN_AGE_MS, NETNS_KEEPER_YOUNG_MARGIN_MS, runtimeFromFacts } from "./netns-keeper.mjs";
 import { makeBackendRegistry, reapAll, resolveBackendName } from "./backend-registry.mjs";
-import { DEFAULT_BACKEND, DOCKER_ENDPOINT_LOCAL, OPENSHELL_BACKEND, OPENSHELL_BIND_BACKEND, PODMAN_ADDS_NO_MOUNTS, PODMAN_BACKEND, PODMAN_BOUNDS_DELEGATED, PODMAN_SERVICE_LOCAL, backendFor, hostBackendsField, isPerMachineHost, observationRefusalIsTransient, observationRefusals, unobservedFloor } from "./backends.mjs";
+import { DEFAULT_BACKEND, DOCKER_ENDPOINT_LOCAL, OPENSHELL_BACKEND, OPENSHELL_BACKENDS, OPENSHELL_BIND_BACKEND, PODMAN_ADDS_NO_MOUNTS, PODMAN_BACKEND, PODMAN_BOUNDS_DELEGATED, PODMAN_SERVICE_LOCAL, backendFor, hostBackendsField, isPerMachineHost, observationRefusalIsTransient, observationRefusals, unobservedFloor } from "./backends.mjs";
 import { makeOpenshellBackend, makeOpenshellReaper, openshellBootVersions } from "./backend-openshell.mjs";
 import { PODMAN_BOOT_REFUSING_CAUSES, PODMAN_INFO_TIMEOUT_MS, cachedPodmanInfo, decidePodmanJobUser, makePodmanBackend, makePodmanInfoReader, makePodmanReaper, observePodman, podmanConfRefusal, unavailableFor, podmanConfWidening, podmanJobUserRefusal, resolvePodmanImageUser } from "./backend-podman.mjs";
 import { makePodmanServiceReader, onceFs, makeRootfulMemory, observeHost, observeRootfulConf, readRootfulService, rootfulConfRefusal, rootfulConfRetries, rootfulUnreadList, runtimeObservationKey } from "./runtime-observations.mjs";
@@ -310,9 +321,9 @@ import { makeWorkspaceCheckpointer } from "./workspace-checkpoint.mjs";
 import { makeRunBudgetLedger } from "./run-budget-ledger.mjs";
 import { normalizeHost } from "./run-checkpoint.mjs";
 import { isRecoveryArmed, makeHostLostSweep, makeRecoveryEnqueuer, makeSalvager, pointedJobDirs, runIdOf, sweepOrphanJobDirs } from "./recovery-queue.mjs";
-import { finishModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
+import { finishModelAttempt, keepModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
-import { finishModelSelection, identityForModelSelection } from "./model-selection-state.mjs";
+import { finishModelSelection, identityForModelSelection, keepModelSelection } from "./model-selection-state.mjs";
 
 
 /** How long boot will wait for `docker image inspect` before shipping without a digest. */
@@ -1182,6 +1193,10 @@ export async function startWorker(
 		// sandbox reaper against a real retention root without spawning docker or podman.
 		listRunningSandboxes: listRunningSandboxesFn = listRunningSandboxes,
 		makeRetentionSweep: makeRetentionSweepFn = makeRetentionSweep,
+		// Issue #1422: the machine's own disk and the jobs it lost, a seam so a wiring test asks no daemon and removes nothing.
+		makeDiskKeeping: makeDiskKeepingFn = makeDiskKeeping,
+		// Issue #1416: this host's egress lists, a seam so a wiring test asks no daemon about a proxy.
+		makeEgressWiring: makeEgressWiringFn = makeEgressWiring,
 		// Issue #978: the sandbox sweep's follow-up passes, a seam so a wiring test drives their timer.
 		makeSweepFollowUps: makeSweepFollowUpsFn = makeSweepFollowUps,
 		// Issue #1309 part 3: the follow-ups' factory, a seam so a wiring test asks the opt-out and the author check it is
@@ -1314,6 +1329,8 @@ export async function startWorker(
 		// listeners below hand it, since the harness's client is closed by the time a test drives one.
 		finishModelAttempt: finishModelAttemptFn = finishModelAttempt,
 		finishModelSelection: finishModelSelectionFn = finishModelSelection,
+		wireMachine: wireMachineFn = wireMachine,
+		machineBeforeWorker: machineBeforeWorkerFn = machineBeforeWorker,
 	} = {},
 ) {
 	const config = loadConfigFn(env);
@@ -1667,6 +1684,18 @@ export async function startWorker(
 		};
 		return { memTotalMiB: least("memTotalMiB"), hostCpus: least("hostCpus"), ...user, reserveVenues };
 	};
+	// Issue #1321: what this host's processor is, for its `arch:` label, from the runtime its DEFAULT venue runs on (the
+	// venue of a job that names none). The boot's own read seeds it; later ones go through the same cached readers.
+	// OpenShell names no architecture, so its engine's is read, and none where its gateway is another machine: that engine
+	// is not the one its sandboxes run on. Where there is no such runtime to ask, no `arch:` label is held, and that is an
+	// answer (`hostArchNever`), never a read that has yet to give one.
+	const hostArchNever = () => ![DEFAULT_BACKEND, PODMAN_BACKEND].includes(config.defaultBackend) && (openshellGatewayWord === "remote" || !OPENSHELL_BACKENDS.includes(config.defaultBackend));
+	const readHostArch = async () => {
+		if (config.defaultBackend === DEFAULT_BACKEND) return budgetEndpoint ? ((await resolveJobUser(budgetEndpoint))?.daemon?.facts?.arch ?? null) : null;
+		if (config.defaultBackend === PODMAN_BACKEND) return (await podmanInfo?.())?.info?.arch ?? null;
+		if (hostArchNever()) return null;
+		return config.openshell?.engine === "podman" ? ((await readPodmanInfoFn())?.info?.arch ?? null) : ((await readDaemonFactsFn())?.facts?.arch ?? null);
+	};
 	// Issue #596, phase 2: the aggregate CPU reserve. One per worker; the helper container (Docker's cgroupfs driver) runs
 	// the job image this worker already pins, with `--pull=never`, never an image fetched for it. Issue #978: under one
 	// fixed name from the DECLARED worker name, so a restart finds what the last process left even where an undeclared
@@ -1685,6 +1714,7 @@ export async function startWorker(
 				{ answered: false, reason: "boot-read-timeout", transient: true },
 			)
 		: null;
+	const hostArch = makeHostArch({ read: readHostArch, now, asked: config.defaultBackend === DEFAULT_BACKEND || config.defaultBackend === PODMAN_BACKEND || hostArchNever(), seed: (config.defaultBackend === DEFAULT_BACKEND ? bootJobUser?.daemon?.facts?.arch : config.defaultBackend === PODMAN_BACKEND ? bootPodmanRead?.info?.arch : null) ?? null });
 	const bootPodmanDecision = bootPodmanRead ? decidePodmanJobUser({ platform: jobUserIdentity.platform, euid: jobUserIdentity.euid, egid: jobUserIdentity.egid, read: bootPodmanRead }) : null;
 	// The IDENTITY verdict first, before the observations, and unlike `local`'s order on purpose: a rootful or remote
 	// Podman also fails the observations (the mounts check reads a rootless user's files, the service one its remoteness),
@@ -2202,7 +2232,7 @@ export async function startWorker(
 	// big to walk in 20 s is skipped (`timeout`) and the run goes on, with its exit checkpoint as the fallback; 60 s of
 	// freeze per checkpoint would be long enough for a provider to drop the stream the agent is waiting on.
 	const forkStore = config.sessionsDir ? createForkStore({ dir: join(config.sessionsDir, ".fork-sources"), now, hostName: durableHost, hostQueue }) : null;
-	const workspaceCheckpointer = config.checkpointsDir ? makeWorkspaceCheckpointerFn({ storeDir: config.checkpointsDir, now, log, hostName: durableHost, limits: { snapshotTimeoutMs: 20_000 } }) : null;
+	const workspaceCheckpointer = config.checkpointsDir ? makeWorkspaceCheckpointerFn({ storeDir: config.checkpointsDir, now, log, hostName: durableHost, limits: { snapshotTimeoutMs: 20_000 }, minFree: (total) => checkpointFloor(total, { low: config.diskLowPercent, critical: config.diskCriticalPercent, lowGb: config.diskLowGb, criticalGb: config.diskCriticalGb }) }) : null;
 	const runCheckpointer =
 		workspaceCheckpointer && typeof runCheckpointModule?.makeRunCheckpointer === "function"
 			? runCheckpointModule.makeRunCheckpointer({ forkStore, checkpointer: workspaceCheckpointer, redis, hostName: durableHost, hostQueue, now, log })
@@ -2252,6 +2282,10 @@ export async function startWorker(
 		if (found.incomplete || found.names.length > 64) throw Object.assign(new Error("the host queues could not be listed"), { code: "queues-unread" });
 		return [runtimeQueue, ...found.names.map(queueNamed)];
 	};
+	// Issue #1321: where a job this worker starts by itself goes (job-placement.mjs), and whether a queue it may go on is paused: the
+	// shared queue's pause holds every such start, and a machine's own holds what is placed on it.
+	const ownPlacement = makeOwnPlacement({ readFleet: () => readLiveHosts(redis, { now, prune: false }), now });
+	const ownQueuePaused = makeOwnQueuePaused({ shared: runtimeQueue, queueNamed });
 	const enqueueRecovery = makeRecoveryEnqueuerFn({ redis, queues: recoveryQueues, hostQueueName, now, log });
 	// Issue #686 part 3, review round 1 (#714): on the openshell-bind venue a lost attempt's job dir is a sandbox's bind,
 	// and that sandbox may still be writing it, so the salvage first has the venue end it and confirm it gone. Resolved at
@@ -2293,6 +2327,8 @@ export async function startWorker(
 	// past the bound the oldest goes: a record whose move was lost (a lost lock) leaves one behind, which the stall rule
 	// below never reads.
 	const endedHere = new Set();
+	// Issue #1422: made beside the worker, below; the record writer above it reads it late.
+	let diskKeeping = null;
 	const endedKey = (job) => `${job?.id}\n${job?.timestamp}`;
 	const markEnded = (job) => {
 		endedHere.add(endedKey(job));
@@ -2505,6 +2541,8 @@ export async function startWorker(
 	// Issue #834: the merge gate and its review, made once the shared queue is (below); a run that ends before then queues no gate.
 	let mergeGate = null;
 	let mergeReview = null;
+	// Issue #1308: what became of a forge run's work, made with the forges' reads below.
+	let outcomes = null;
 	let taskDrafts = null;
 	let folderTasks = null;
 	// What holds a folder while a job or an Apply writes in it, over this host's workers (issue #1358).
@@ -2531,6 +2569,12 @@ export async function startWorker(
 		// below is built with, so the record resolves a job's venue exactly as dispatch does.
 		const record = buildRecord({ job, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: config.defaultBackend, project: projectId, size, capacity, earlier, maxTurns, limits, touchTracking: true, startedNow });
 		writeRecord(record);
+		// Issue #1422: Docker is asked as an infrastructure failure happens, since the queue's word of it may come much later.
+		if (!result && error && error.hostWait === undefined) void diskKeeping?.outage.note(job, error).catch(() => {});
+		afterRecord({ job, record, result, error, endedAt, projectId });
+	};
+	// What a record sets off beside itself: at once, and once more for a job that waited for its machine and does not run again.
+	const afterRecord = ({ job, record, result, error, endedAt, projectId }) => {
 		// Issue #1241: and so does a person who cancels one while it runs.
 		// One that closed the issue while the run waited, or while it worked, was done with it.
 		const end = councilEndOf(record, job?.data);
@@ -2545,7 +2589,7 @@ export async function startWorker(
 			const attempts = Number.isSafeInteger(job?.opts?.attempts) ? job.opts.attempts : 1;
 			// Issue #645: an attempt whose run continues as a recovery (`recovery-enqueued`) is retrying too, not failed: the
 			// recovery picks the same comment up (it is the run's) and ends it with its own outcome.
-			const retrying = (!result && error instanceof InfraRetry && record.attempt < attempts) || record.reason === "recovery-enqueued";
+			const retrying = (!result && error instanceof InfraRetry && (record.attempt < attempts || Boolean(error.hostWait))) || record.reason === "recovery-enqueued";
 			const outcome = retrying ? STATUS_RETRYING : record.outcome;
 			// Issue #1136: a record that ends the job writes its `ended` line, never one the queue retries or a recovery
 			// continues (that run's last record writes it). The dollar hold it reserved, its metered cost in micro-dollars
@@ -2589,7 +2633,10 @@ export async function startWorker(
 		// for an attempt the queue retries or a recovery continues). Not awaited; `afterRun` never rejects.
 		const attemptsAllowed = Number.isSafeInteger(job?.opts?.attempts) ? job.opts.attempts : 1;
 		const retried = (!result && error instanceof InfraRetry && record.attempt < attemptsAllowed) || record.reason === "recovery-enqueued";
-		if (!retried && record.outcome === "completed") void mergeGate?.afterRun({ job, record });
+		const gate = !retried && record.outcome === "completed" ? mergeGate?.afterRun({ job, record }) : null;
+		// Issue #1308: every run whose outcome is final, however it ended, has its work followed. After the record, which stays
+		// as it was written, and beside the gate, whose pinned tip it copies. Not awaited; `afterRun` never rejects.
+		if (isFinalOutcome({ job, result, error })) void outcomes?.afterRun({ job, record, gate });
 		// Strictly AFTER the durable record: "fired" means "produced a run record", and the crash
 		// direction this ordering buys is the chosen one -- an armed one-shot with a record, never a
 		// disarm before writeRecord RETURNED. Returned, not succeeded: the record writer swallows fs
@@ -2599,6 +2646,18 @@ export async function startWorker(
 		// one loss window is a drain's process.exit landing mid-lock-retry sleep, which loses only
 		// the disarm -- the same chosen direction, met at shutdown instead of a crash.
 		void disarmOnce({ job, endedAt, result, error });
+	};
+	// Issue #1422: a job whose last record says that it waits for its machine, and that does not run again: its record says how
+	// it ended, and all that its end does is done now. Nothing for a job whose record says no such thing.
+	const endWaited = async (job, why = null) => {
+		const keep = (record) => recordOfThisJob(record, { jobId: job.id, attempt: job.attemptsMade, since: job.timestamp });
+		const own = await previousRecord(job.id, { keep }).catch(() => null);
+		if (!own || !recordReadable(own) || own.hostWait === undefined) return;
+		const { hostWait, ...kept } = own;
+		const cancelled = why === "operator-cancel" ? { outcome: "policy", reason: why } : null;
+		const record = { ...kept, ...cancelled };
+		writeRecord(record);
+		afterRecord({ job, record, result: cancelled ?? undefined, error: cancelled ? undefined : Object.assign(new Error(hostWait), { reason: record.reason }), endedAt: record.endedAt, projectId: record.project ?? null });
 	};
 	// The record read back, for a job the queue lost the lock of after it finished (DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK,
 	// CONST-RETRY-INFRA-ONLY): this host's own file first, then the fleet's copy where a mirror is armed, because the
@@ -2864,6 +2923,7 @@ export async function startWorker(
 			}),
 		}),
 	};
+	const reviewStart = makeReviewStart({ store: mergeGateStore, placement: ownPlacement, onShared: async (jobId) => Boolean(await runtimeQueue.getJob(jobId)), enqueue: (queue, reference, opts) => enqueueMergeReviewJob(queueNamed(queue), reference, opts) });
 	// Issue #1571: a change to a protected file a person approved. The merge identity's token for the push alone, asked for one
 	// repository, with the right to write a workflow file only where the change holds one: an App without it answers no token. It is
 	// handed the reads and the jobs' identity by name, never an adapter that holds `merge`.
@@ -2908,7 +2968,9 @@ export async function startWorker(
 		store: mergeGateStore,
 		enqueue: (step, subject, { delayMs }) => enqueueMergeGateJob(runtimeQueue, step, subject, { delayMs, jobId: mergeGateJobId(subject.runId, step) }),
 		// Issue #1310: an automation's own review is queued under its head's key, so a head is reviewed once whichever run pushed it.
-		enqueueReview: (reference) => enqueueMergeReviewJob(runtimeQueue, reference, { jobId: reviewJobIdOf(reference) }),
+		// Issue #1321: on the queue its venue and labels lead to, kept before the add.
+		enqueueReview: reviewStart.ask,
+		reviewAway: reviewStart.away,
 		// Issue #1228: the boot switch of this worker, or the stop every worker reads; a read that fails throws, and each reader fails closed.
 		stopped: async () => config.mergeGate === false || (await mergeGateStore.stopOf()) !== null,
 		forges: gateForges,
@@ -2955,14 +3017,15 @@ export async function startWorker(
 		readItem: (item) => readItemNow(item),
 		asked: makeItemAsked(waitStores),
 		busy: makeItemBusy({ queues: everyJobQueue }),
-		queuePaused: async () => (await runtimeQueue.isPaused()) === true,
-		jobState: async (jobId) => {
-			const job = await runtimeQueue.getJob(jobId);
-			return job ? { state: await job.getState(), finishedOn: Number.isSafeInteger(job.finishedOn) ? job.finishedOn : null } : null;
+		queuePaused: ownQueuePaused,
+		placement: ownPlacement,
+		jobState: async (jobId, queue) => {
+			const job = await queueNamed(queue).getJob(jobId);
+			return job ? { state: await jobStateNow(queueNamed(queue), job), finishedOn: Number.isSafeInteger(job.finishedOn) ? job.finishedOn : null } : null;
 		},
-		// The shared queue, where every label job goes, and no semantic window: a follow-up neither swallows a person's later
-		// request nor is swallowed by an earlier one. Its id, made from its claim, is the guard against a second.
-		enqueue: (kind, fields) => enqueueLateForgeJob(runtimeQueue, kind, fields),
+		// The queue on its claim, and no semantic window: a follow-up neither swallows a person's later request nor is swallowed by
+		// an earlier one. Its id, made from its claim, is the guard against a second.
+		enqueue: (kind, fields, queue) => enqueueLateForgeJob(queueNamed(queue), kind, fields),
 		comment: (item, text) => comment(item, text),
 	});
 	// Issue #1568: how a person ended the task first, what is left of it on the forge, and then whether anything goes back.
@@ -2982,6 +3045,15 @@ export async function startWorker(
 	}, now, log });
 	const workLookTicker = setInterval(() => void workLook.tick().catch(() => {}), WORK_LOOK_LIMITS.tickMs);
 	workLookTicker.unref?.();
+	// Issue #1308: what became of a forge run's work. The same reads and the same forges as the look above, and nothing that
+	// merges; a step is one job of the shared queue, put there when it is due.
+	outcomes = makeOutcomeFollower({
+		store: makeOutcomeStore({ redis, now, retentionDays: config.logRetentionDays }), forges: workForges, gates: mergeGateStore, work: workStore,
+		enqueue: (step, subject) => enqueueOutcomeJob(runtimeQueue, step, subject), paused: () => runtimeQueue.isPaused(), enabled: config.outcomes, now, log,
+	});
+	const outcomeTicker = setInterval(() => void outcomes.sweep(), OUTCOME_SWEEP_MS);
+	outcomeTicker.unref?.();
+	void outcomes.sweep();
 	const dispatcherRuntime = makeDispatcherRuntime({ store: dispatcherStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseHold: (at) => pauseHoldOfEverything(pauseWindows.current, at), enqueue: (fields) => enqueueDispatcherDecisionJob(runtimeQueue, fields) });
 	void dispatcherRuntime.reconcile({ jobState: async (eventId) => { const job = await runtimeQueue.getJob(dispatcherDecisionJobId(eventId)); return job ? job.getState() : "missing"; } }).catch(() => log("dispatcher_reconcile_unavailable", {}));
 	// Issue #789: the workflow dispatchers. Their steps go on the shared queue as the decisions do; a minute's tick wakes
@@ -3120,11 +3192,13 @@ export async function startWorker(
 	const roadmapSnapshot = makeRoadmapSnapshot({ projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log });
 	const driveStore = makeDriveStore({ redis });
 	const driveTriggers = makeDriveTriggers({ triggersPath: onceTriggersFile });
-	// The issues being worked: a queued or running job for one on this host's queues, and an open question parked on
-	// one (its run ended and waits for a person). Drive never starts what is already being worked.
+	// The issues being worked: a queued or running job for one on any queue of the deployment (a label's job may be on a machine's
+	// own, issue #1321), and an open question parked on one (its run ended and waits for a person). Drive never starts what is
+	// already being worked.
+	const driveQueues = makeDriveQueues({ every: everyJobQueue, before: () => (cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue]), runs: () => entriesAsWritten(parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers).map((t) => t.run) });
 	const busyRefs = async () => {
-		const queues = cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue];
-		const lists = await Promise.all(queues.flatMap((q) => [q.getJobs(["active", "waiting", "prioritized", "paused"], 0, 999), q.getJobs(["delayed"], 0, 999)]));
+		const queues = await driveQueues();
+		const lists = await Promise.all(queues.flatMap((q) => [q.getJobs(["active", "waiting", "prioritized", "paused"], 0, 999), q.getJobs(["delayed"], 0, 999), lostJobsOf(q)]));
 		const busy = new Set(lists.flat().map((job) => jobIssueRefOf(job?.data)).filter(Boolean));
 		const open = await questionStore.openIds(200);
 		if (open?.error) throw Object.assign(new Error("the open questions could not be read"), { code: open.error });
@@ -3158,9 +3232,10 @@ export async function startWorker(
 		projectIdOf: gitlabProjectIdOf,
 		// No semantic window: a drive job neither swallows a person's later label job nor is swallowed by an earlier one;
 		// the claim's delivery id is the guard against a second.
-		enqueue: (kind, fields) => enqueueLateForgeJob(runtimeQueue, kind, fields),
+		enqueue: (kind, fields, queue) => enqueueLateForgeJob(queueNamed(queue), kind, fields),
 		busyRefs,
-		queuePaused: async () => (await runtimeQueue.isPaused()) === true,
+		queuePaused: ownQueuePaused,
+		placement: ownPlacement,
 		audit: makeRoadmapAudit({ logsDir: config.logsDir }),
 		note: (scope, number, text) => comment({ ...scope, target: { type: "issue", number } }, text),
 		now,
@@ -3224,7 +3299,7 @@ export async function startWorker(
 		const prefixes = cronRunPrefixes(schedule.schedulerId);
 		const ofTrigger = (job) => typeof job?.id === "string" && prefixes.some((prefix) => job.id.startsWith(prefix));
 		const [live, delayed] = await Promise.all([cronQueue.getJobs(["active", "waiting", "prioritized", "paused"], 0, 999), cronQueue.getJobs(["delayed"], 0, 999)]);
-		return (live ?? []).some(ofTrigger) || (delayed ?? []).some((job) => ofTrigger(job) && !job.id.startsWith(`${SCHEDULER_JOB_PREFIX}:`));
+		return [...(live ?? []), ...(await lostJobsOf(cronQueue))].some(ofTrigger) || (delayed ?? []).some((job) => ofTrigger(job) && !job.id.startsWith(`${SCHEDULER_JOB_PREFIX}:`));
 	};
 	roadmapCadence = makeRoadmapCadence({ redis, projects: () => projects.current, served: () => servedSchedules(schedules.current).served, resting: makeRestingRoadmaps(config), store: roadmapStore, readItems: readRoadmapItemsNow, enqueue: (schedule, jobId) => enqueueTriggerRunReporting(cronQueue, schedule, { now: new Date(now()), jobId }), pending: roadmapRunPending, takeAsks: (project) => roadmapAskTaker.take(project), takePlans: (project) => planTaker.take(project), now, log });
 	const roadmapTicker = setInterval(() => void roadmapCadence.tick().catch(() => {}), ROADMAP_TICK_MS);
@@ -3311,6 +3386,8 @@ export async function startWorker(
 	// Issue #354: built only while `local` is blessed, since it IS local's (`docker image inspect`). Without `local` the
 	// boot read below asks the default venue's own preflight instead, the one its jobs will be gated on.
 	const imagePreflight = localBlessed ? makeImagePreflightFn({ image: config.jobImage }) : null;
+	// Issue #1416: this host's egress lists, whether its proxies hold them, and what they refused (egress-wiring.mjs).
+	const egressLists = makeEgressWiringFn({ dir: process.cwd(), armed: config.egress, proxy: config.egressProxy, bins: [...(localBlessed ? ["docker"] : []), ...(podmanBlessed ? ["podman"] : [])], projects: () => projects.current, triggersPath: onceTriggersFile, redis, log, now });
 	// Issue #354: the podman bundle, built only while `podman` is blessed, from the SAME deployment inputs local's
 	// runContainer is handed below (one image, one overlay, one forward list, one egress posture: a venue must not quietly
 	// run a different job than the one configured), plus what only this venue reads: the cached `podman info` the boot
@@ -3325,6 +3402,8 @@ export async function startWorker(
 				egressProxy: config.egressProxy,
 				// Issue #918: this runtime's grant folder in the deployment folder (the worker's working directory).
 				grantsDir: grantsDirOf(process.cwd(), "podman"),
+				jobEgress: egressLists.jobEgress,
+				listsNeeded: egressLists.listsNeeded,
 				openJobLog,
 				...(openLiveTranscript ? { openLiveTranscript } : {}),
 				...(openInboxRelay ? { openInboxRelay } : {}),
@@ -3402,7 +3481,9 @@ export async function startWorker(
 		jobsDir: config.jobsDir,
 		engine: config.openshell.engine,
 		gateway: config.openshell.gateway,
-		readAllowlist: readEgressAllowlist,
+		// Issue #1416: with the job's own hosts, and the blocks this venue has to leave out of its policy.
+		readAllowlist: egressLists.allowlist,
+		readBlocklist: egressLists.blocklist,
 		readEndpoints: readOpenshellEndpoints,
 		hostEnv: env,
 		openJobLog,
@@ -3600,13 +3681,19 @@ export async function startWorker(
 		// never when it does not. A name declared in both sources makes this host refuse every secrets job, so it
 		// then advertises no secret profile at all. An overlay the job path refuses advertises the env profiles,
 		// the row it always published; every job on such a host refuses as settings-overlay-invalid anyway.
+		//
+		// Issue #1321: and the venues it blesses, the labels a person gave it (the overlay again, so a changed label moves
+		// work within a beat) and its architecture as its default venue's runtime says it, absent until that has answered.
 		caps: () => {
 			// `resolveSettings`, the job path's own rule (getSettings): an overlay that refuses every job as
 			// settings-overlay-invalid, by its own validation or by the merged dollar rule, contributes no profile.
-			const settings = resolveSettings(config, readOverlay(settingsFile));
+			const read = readOverlay(settingsFile);
+			const settings = resolveSettings(config, read);
 			const served = servableSecretProfiles({ envProfiles: config.secretProfiles, overlayProfiles: settings.invalid ? {} : (settings.secretProfiles ?? {}), roots: config.secretResolverRoots, realExecutablePath: realExecutable });
-			return serializeCaps(capabilityTokens({ secretProfiles: served.ambiguous ? {} : served.profiles, waitProfiles: config.waitProfiles }));
+			return serializeCaps(capabilityTokens({ secretProfiles: served.ambiguous ? {} : served.profiles, waitProfiles: config.waitProfiles, backends: config.backends, labels: heldLabels({ labels: read.overlay?.hostLabels, arch: hostArch.current() }) }));
 		},
+		// Issue #1321: the line a person wrote about this machine, "" for none: the one operator text the content rule admits.
+		description: () => readOverlay(settingsFile).overlay?.hostDescription ?? "",
 		// Issue #1155: the image's capability tokens and the credentialed providers, names only (`hostNamesField`), "" while
 		// unknown. Thunks, so a re-read image or a key added to the environment shows within a beat (a minute for the keys).
 		imageCaps: () => hostNamesField(defaultImageCaps, "capability"),
@@ -3707,6 +3794,8 @@ export async function startWorker(
 			if (typeof snap?.seeded !== "boolean") return "";
 			return snap.seeded ? "listed" : `unlisted:${(snap.unseeded ?? []).join(",")}`;
 		},
+		// Issue #1416: whether each runtime's proxy holds the egress lists and records what it refuses, in fixed words.
+		egressLists: () => egressLists.field(),
 		// Issue #712: the venues this host blesses (the first is its default), its floor and its OpenShell engine and
 		// gateway word, for the console's and the panel's Venues view (`hostBackendsField`: names and fixed words only).
 		// A value, not a thunk: every part is boot configuration or the boot's gateway read, none changes without a restart.
@@ -3859,7 +3948,7 @@ export async function startWorker(
 					// cannot disagree about which proxy is meant. Nothing is memoised here either -- an operator who
 					// starts the proxy mid-day must not stay refused, and one who stops it must not stay admitted.
 					// Unarmed it spawns nothing at all, so a deployment without a policy pays for none of this.
-					egressPreflight: makeEgressPreflightFn({ proxy: config.egressProxy, armed: config.egress }),
+					egressPreflight: makeEgressPreflightFn({ proxy: config.egressProxy, armed: config.egress, listsNeeded: egressLists.listsNeeded, held: egressLists.jobEgress.held, helperOld: egressLists.jobEgress.helperOld }),
 					runContainer: makeRunContainerFn({
 						image: config.jobImage,
 						hostEnv: env,
@@ -3867,6 +3956,7 @@ export async function startWorker(
 						egressProxy: config.egressProxy,
 						// Issue #918: the Docker proxy's grant folder in the deployment folder (the worker's working directory).
 						grantsDir: grantsDirOf(process.cwd(), "docker"),
+						jobEgress: egressLists.jobEgress,
 						openJobLog,
 						openLiveTranscript, // issues #643 and #644: null when PI_LIVE_TRANSCRIPTS=0 and PI_RUN_PROGRESS=0 (and no Valkey client, #646)
 						openInboxRelay, // issue #646: the steer inbox relay, null without a Valkey client
@@ -3955,7 +4045,7 @@ export async function startWorker(
 	// not when it receives it, and so does the test harness at teardown. A refactor that COPIES it there --
 	// a spread, a freeze, a snapshot inside `createWorker` -- un-registers the watchers in SILENCE and puts
 	// issue #295 back. Append only: two tests pin `[0]` as the runtime queue and `[1]` as the registry.
-	const extraClosers = [runtimeQueue, registry, ...(cronQueue === runtimeQueue ? [] : [cronQueue])];
+	const extraClosers = [runtimeQueue, registry, ...(cronQueue === runtimeQueue ? [] : [cronQueue]), egressLists.start()];
 	// Archive reads are independent of paid jobs; a failed subscription must not delay worker boot. Issue #1096: nor may it
 	// end them for good. It is tried again on a bounded backoff for as long as the worker runs (keep-serving.mjs), each try
 	// with a reader of its own, since a failed one closes its reader; one closer stops the retries or closes what held.
@@ -4012,7 +4102,7 @@ export async function startWorker(
 			const job = await queueNamed(queue).getJob(jobId);
 			if (!job) return null;
 			const result = job.returnvalue !== null && typeof job.returnvalue === "object" ? job.returnvalue : {};
-			return { state: await job.getState(), finishedAt: job.finishedOn ?? null, outcome: result.outcome, reason: result.reason };
+			return { state: await jobStateNow(queueNamed(queue), job), finishedAt: job.finishedOn ?? null, outcome: result.outcome, reason: result.reason };
 		},
 		settleApply: folderApply.settle, resumeApply: folderApply.resume,
 		drafts: makeTaskDrafts({ redis }), enqueueDraft: (queue, id) => enqueueTaskDraftJob(queueNamed(queue), { id }),
@@ -4239,14 +4329,9 @@ export async function startWorker(
 		log,
 	});
 	// Issue #1567: the sandboxes of this worker that wait paused for an answer: the word each leaves in Valkey for the page and for the run
-	// queued for its answer, who is asked for memory, and the disk they stand on.
+	// queued for its answer, and who is asked for memory. The disk's guard closes them (`closePaused`).
 	const pauseStore = makeQuestionPauseStore({ redis, now, log });
-	let pauseDisk = null;
-	const pauseBoard = makePauseBoard({ log, onWaiting: () => {
-		if (pauseDisk !== null) return;
-		pauseDisk = makePauseDiskWatch({ board: pauseBoard, read: () => readDiskSpace(config.jobsDir), log });
-		extraClosers.push(pauseDisk);
-	} });
+	const pauseBoard = makePauseBoard({ log });
 	const defaultBranch = makeDefaultBranchLook({ forges: gateForges });
 	const questionPauses = { find: makeFindQuestionPause({ triggersPath: onceTriggersFile, log }), store: pauseStore, board: pauseBoard, fleetPaused: (name) => queueNamed(name).isPaused(), tip: defaultBranch.tip, moved: defaultBranch.moved };
 	// Every minute once there is a question to sweep, approval's lazy rule: armed by this worker's first publish, or at boot
@@ -4333,6 +4418,7 @@ export async function startWorker(
 	// signed provider failure the processor carried onto the error (index.mjs `carryLiveSkip`), validated again here, else
 	// the generic sentence. A reason row always wins, so a cause-keyed row can never hide a fixed reason's own words.
 	const failedComment = (err) => {
+		if (typeof err?.reason === "string" && Object.hasOwn(HOST_WAIT_COMMENTS, err.reason)) return HOST_WAIT_COMMENTS[err.reason];
 		if (typeof err?.reason === "string" && Object.hasOwn(FAILED_COMMENT_BY_REASON, err.reason)) return FAILED_COMMENT_BY_REASON[err.reason];
 		const kind = err?.reason === CONTAINER_INFRA_EXIT ? providerFailureOf(err.providerFailure)?.kind : undefined;
 		return typeof kind === "string" && Object.hasOwn(FAILED_COMMENT_BY_PROVIDER_FAILURE, kind) ? FAILED_COMMENT_BY_PROVIDER_FAILURE[kind] : FAILED_COMMENT;
@@ -4809,6 +4895,35 @@ export async function startWorker(
 		log,
 	});
 	const liveProcessors = makeLiveProcessors();
+	// Issue #1422 (DES-DISK-CLEANS-ONLY-ITS-OWN, DES-HOST-FAULT-IS-NOT-THE-TASKS): this machine's disk and the jobs it lost.
+	// What it does with a job that ends is late bound: `failLost` is the failed listener's own path, below.
+	let failLost = () => {}, madeWorker = null;
+	diskKeeping = makeDiskKeepingFn({
+		config, redis, deployDir: process.cwd(), triggersPath: onceTriggersFile, now, log, dockerEnv: env, backends, containerGone: containerGoneFn ?? backends.containerGone,
+		podmanRoot: podmanInfo ? ((await podmanInfo().catch(() => null))?.info?.graphRoot ?? null) : null,
+		queues: cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue],
+		queueOf: queueNamed,
+		questions: questionStore,
+		folderTasks: folderTaskStore,
+		newTasks: makeNewTasks({ redis }),
+		activity: containerActivity,
+		reapSandboxes: (options) => reapSandboxes(options),
+		reapRunFiles: async (options) => { await reapArtifacts(options); await reapResidentPages(options); },
+		supervisor: () => madeWorker?.consumerSupervisor,
+		closePaused: () => {
+			if (pauseBoard.size === 0) return;
+			log("question_pause_disk_critical", { waiting: pauseBoard.size });
+			pauseBoard.closeAll("disk");
+		},
+		// The hook's words are tokens alone (on-failure.mjs), so the disk is named in the first.
+		notice: ({ volumes }) => { for (const id of volumes) onFailure?.({ jobId: `host-disk-${id}`, outcome: "failed", reason: DISK_HOLD_REASON }); },
+		tell: (job) => comment({ ...job.data, id: job.id }, HOST_FAULT_COMMENT),
+		giveUp: (job, _entry, why) => failLost(job, why),
+		afterRetry: (job) => (job.data?.modelSelection ? keepModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName })) : keepModelAttempt(redis, modelAttemptIdOf(job.queueName, job.id))),
+	});
+	await diskKeeping.guard.first();
+	// Issue #1361: a machine that is being retired takes no job from its first moment on.
+	const machineStart = config.hostRequests ? await machineBeforeWorkerFn({ config, deployDir: process.cwd(), connection: valkeyConn, log }) : "go";
 	const worker = createWorkerFn({
 		liveProcessors,
 		endpointSlots,
@@ -4986,6 +5101,8 @@ export async function startWorker(
 			// Issue #834: a merge gate step, answered before any slot (index.mjs), and a grant's review, resolved at pickup.
 			mergeGate,
 			mergeReview,
+			// Issue #1308: a look at what became of a run's work, answered before any slot too, and the mark of a run's start.
+			outcomes,
 			// Issue #1571: and a person's step on a proposed change.
 			protectedChanges,
 			// Issue #1240: a project's council, asked by a park, resolved at pickup, counted after its container.
@@ -4997,6 +5114,10 @@ export async function startWorker(
 			workflowRuntime,
 			// Issue #1136: the job lifecycle feed, and the venue a job that names none runs on, which its `started` line names.
 			lifecycleFeed,
+			// Issue #1422: the run slot of an attempt this machine lost, carried by the one that follows it.
+			hostRetrySlot: (job) => diskKeeping.outage.slotKept(job),
+			noteRunSlot: (job, held) => diskKeeping.outage.ran(job, held),
+			hostWait: (job, error, options) => diskKeeping.outage.judge(job, error, options),
 			defaultVenue: config.defaultBackend,
 			// Issue #1357: the title of the item a run starts on, for operators alone (work-record.mjs `makeWorkTitleNote`).
 			noteWorkTitle,
@@ -5043,7 +5164,7 @@ export async function startWorker(
 			checkFailoverCandidate: (job, { models, endpoints }) => {
 				const egress = failoverEgressRequired(job, { egress: config.egress, defaultBackend: config.backends[0] });
 				return checkFailoverCandidate(job, {
-					models, endpoints, egress, allowlist: egress ? readEgressAllowlist() : [],
+					models, endpoints, egress, allowlist: egress ? egressLists.allowlist(job) : [],
 					credential: async (candidate, { modelEndpoints }) => {
 						if (subscriptions) {
 							const checked = await subscriptions.auth.check(candidate.provider);
@@ -5146,8 +5267,7 @@ export async function startWorker(
 				// `removeOnComplete`/`removeOnFail` keep a finished job's hash for `FORGE_JOB_RETENTION_S`, so a
 				// holder that can never wake again would answer "still waiting" for a month. Only a state it can
 				// still be picked up from counts.
-				const state = await held.getState();
-				return state === "delayed" || state === "waiting" || state === "active" || state === "prioritized" || state === "waiting-children";
+				return jobIsLive(queueNamed(queueName), held);
 			},
 			// Issue #1155: each answer for the default venue's own image also refreshes the row's `imageCaps`.
 			imagePreflight: async (job, ...rest) => noteDefaultImage(job, await backends.imagePreflight(job, ...rest)),
@@ -5241,7 +5361,7 @@ export async function startWorker(
 				gitlabUrl: config.gitlab?.apiUrl ?? null,
 				// The credentials the job is set up to spend with (`reservedJobNames`, which the console's preview asks too).
 				reserved: (job) => reservedJobNames(job, { readModels: () => readOverlayModels(config.globalPiDir), defaultProvider: config.provider, allowedModels: config.allowedModels, everyProvider: piProviders(), candidatesOf: providerKeyCandidates }),
-				allowlist: readEgressAllowlist,
+				allowlist: egressLists.allowlist,
 				endpoints: () => modelEndpoints.current,
 			}),
 			// Issue #1264: the servers this host is signed in to. Read from the same mcp.json at each pickup, and each token from the host's own
@@ -5260,6 +5380,13 @@ export async function startWorker(
 			// panel's picker is bounded by the same list, and this is the half that binds: the overlay is
 			// not the reviewed artifact (DES-PER-TRIGGER-SECRET-PROFILE).
 			blessedBackends: config.backends,
+			// Issue #1321: the labels this machine holds, read when a job requires one (the overlay may have changed since the
+			// beat), its architecture asked for where nothing has said it yet and the job needs it.
+			machineLabels: async ({ arch }) => {
+				const own = arch ? await hostArch.resolve() : hostArch.current();
+				return { labels: heldLabels({ labels: readOverlay(settingsFile).overlay?.hostLabels, arch: own }), archUnknown: own === null && !hostArchNever() };
+			},
+			findRequires: makeFindRequires({ triggersPath: onceTriggersFile, log }),
 			runContainer: backends.runContainer,
 			// #227. Resolved through the registry like every other per-job backend fact, so the integers the
 			// processor treats as "never started" are the ones the venue that ran the job actually uses.
@@ -5406,6 +5533,10 @@ export async function startWorker(
 			hostName: durableHost,
 		},
 	});
+	// Before its first fetch: a machine whose disk is full takes no job at all.
+	madeWorker = worker;
+	diskKeeping.guard.attach();
+	if (machineStart === "hold") worker.consumerSupervisor?.hold?.(RETIRE_HOLD);
 
 	// FROM HERE TO THE RETURN, THE WORKER IS LIVE AND THE BOOT CAN STILL REFUSE (issue #299). The
 	// Worker starts consuming at construction, so everything below runs beside a paid drain --
@@ -5512,6 +5643,27 @@ export async function startWorker(
 				log,
 				now,
 			};
+			const hostRestart = makeWorkerRestart({ supervisor: worker.consumerSupervisor, workers: () => [worker, worker.hostWorker], atRest: () => worker.leftJobsRest?.(), stop: () => worker.stop(), log });
+			const hostReceiver = setupPlatform ? receiverOps({ serviceDeps, planService: async (argv, deps) => (await service()).planServiceSetup(argv, deps), runService: async (argv, deps) => (await service()).runService(argv, deps) }) : null;
+			const hostEnvFile = { dir: deployDir, fs: nodeFs, uid, platform: process.platform, processEnv: env, bootCheck: (next) => loadConfigFn(next) };
+			const unitHere = async (which) => (await service()).serviceUnitState({ which, env });
+			// Issue #1361 (DES-MACHINE-LEAVES-NOTHING-UNREAD): what this machine is asked to do about itself, put together in
+			// machine-wiring.mjs from what is held here.
+			const machine = wireMachineFn({
+				config, env, redis, connection: valkeyConn, deployDir, cliPath: cliEntry, own: WORKER_VERSION, uid, managed: env.PI_SERVICE_MANAGED === "1", restart: hostRestart, receiver: hostReceiver, envFile: hostEnvFile, disk: diskKeeping, now, log,
+				supervisor: () => worker.consumerSupervisor,
+				runningJobs: () => worker.runningJobs?.list?.() ?? [],
+				lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }),
+				consoleInstalled: async () => { const seen = await unitHere("console"); return seen.installed === true || seen.system !== false; },
+				workerInstalled: async () => { const seen = await unitHere("worker"); return seen.installed ? null : seen.system !== false ? "foreign-service" : "missing-service"; },
+				residents: () => { const entries = residentEntriesNow(); return entries === null ? null : Object.values(entries).filter((entry) => entry.worker === config.workerName).map((entry) => entry.name); },
+				connections: async () => (subscriptions ? (await subscriptions.auth.status()).filter((row) => row.ownerHost === config.workerName).map((row) => row.id) : []),
+				mcpSignIns: () => mcpAuth?.status() ?? [],
+				questions: questionStore,
+				folderTasks: folderTaskStore,
+				proxyJobs: () => runningJobRows(worker.runningJobs?.list?.() ?? [], Number(now())),
+			});
+			extraClosers.push({ close: () => machine.close() });
 			const operations = makeHostOperations({
 				host: config.workerName,
 				doctor: () => doctorRuns,
@@ -5522,19 +5674,19 @@ export async function startWorker(
 					const record = typeof raw === "string" ? parseDoctorRecord(raw) : null;
 					return record ? { at: record.at, byWorker: record.by?.worker === true } : null;
 				},
-				restart: makeWorkerRestart({ supervisor: worker.consumerSupervisor, workers: () => [worker, worker.hostWorker], atRest: () => worker.leftJobsRest?.(), stop: () => worker.stop(), log }),
+				restart: hostRestart,
 				runningJobs: () => worker.runningJobs?.list?.() ?? [],
 				// env-internal PI_SERVICE_MANAGED: the shipped units set it (systemd Environment=, launchd EnvironmentVariables,
 				// nssm AppEnvironmentExtra) to say a service manager runs this process and starts it again after exit 75; never a
 				// deployment key, so a worker a person started by hand refuses a restart nothing would follow.
 				managed: env.PI_SERVICE_MANAGED === "1",
-				receiver: setupPlatform ? receiverOps({ serviceDeps, planService: async (argv, deps) => (await service()).planServiceSetup(argv, deps), runService: async (argv, deps) => (await service()).runService(argv, deps) }) : null,
+				receiver: hostReceiver,
 				egress: setupPlatform ? egressOps({ ctx: { dir: deployDir, fs: nodeFs, uid, platform: process.platform, env, serviceDeps }, planEgress: async (ctx) => (await egressSetup()).planSetupEgress(ctx), applyEgress: async (plan, ctx) => (await egressSetup()).applySetupEgress(plan, ctx) }) : null,
-				// The PR 11 lab: a lock a process that is gone holds is said as such (`setup-lock-stale`), never removed here.
-				lock: () => acquireSetupLockNamingStale(deployDir),
+				// The PR 11 lab: a lock a process that is gone holds is said as such (`setup-lock-stale`); only a worker's own is freed (#1361).
+				lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }),
 				// Issue #1293 (PR 4, INT-ENV-REGISTRY): this host's `.env` and settings overlay, changed when a person asks. The
 				// boot check is this worker's own loadConfig, asked of the environment it would start with.
-				envFile: { dir: deployDir, fs: nodeFs, uid, platform: process.platform, processEnv: env, bootCheck: (next) => loadConfigFn(next) },
+				envFile: hostEnvFile,
 				settingsPath: () => resolvePath(deployDir, config.settingsFile),
 				settingsUnder: () => config,
 				// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): the seal opener, and this host's GitHub App for its webhook secret.
@@ -5562,7 +5714,7 @@ export async function startWorker(
 				importPi: { overlayDir: config.globalPiDir, boundMs: HOST_LIMITS.importBoundMs, spawner: importRuns, survey: () => surveyImportPi({ from: agentDirFrom(env), packagesFile: env.PI_PACKAGES_FILE || join(deployDir, "pi-packages.json") }) },
 				auth: authOps,
 				// PR 8: Upgrade, with the restart, the receiver's planner and the boot identity the operations hold.
-				upgrade: setupPlatform ? (shared) => wiredHostUpgrade(shared, { host: config.workerName, deployDir, env, service, serviceDeps, home: homedir(), log }) : null,
+				upgrade: setupPlatform ? (shared) => wiredHostUpgrade(shared, { files: { triggers: config.triggersFile, settings: config.settingsFile, pauseWindows: config.pauseWindowsFile, projects: config.projectsFile }, host: config.workerName, deployDir, env, service, serviceDeps, home: homedir(), log }) : null,
 				// Issue #1293 (PR 6c): this account's own pi, updated under the setup lock (`lock` above), and the model canary.
 				piUpdate: makePiUpdate({ host: config.workerName, env, spawner: piUpdateRuns, readLook: readOwnLook, tested: piAiVersion(), publish: (record) => publishPiUpdate(redis, record), afterUpdate: () => void lookRuns?.runOnce?.(), now, log }),
 				canary: makeCanaryRuns({ spawner: canaryRuns, cliPath: cliEntry, config, env, busy: () => canaryBusy(redis), deploymentCapUsd: () => getSettings().maxCostUsd, now, log }),
@@ -5580,6 +5732,12 @@ export async function startWorker(
 						}
 					},
 				}),
+				// Issue #1416: everyone's egress lists in this deployment folder, and its proxies told to read them.
+				everyoneLists: egressLists.everyoneOps({ host: config.workerName, lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }) }),
+				// Issue #1422: a person's Clean up of this machine, and the images they say may go.
+				disk: makeDiskOperations({ host: config.workerName, dir: deployDir, keeping: diskKeeping, cacheHours: config.buildCacheKeepHours, now }),
+				machine: machine.operations,
+				changing: machine.changing,
 				// Issue #1359 (row 11): work on other machines, asked from another machine's console. A Start now queues the
 				// schedule's own job on the queue this host schedules it on, as `run --trigger` does, under the minute's latch
 				// every Fire now takes; a copy of the triggers file is written over the one this host's cron reads, where this
@@ -5597,7 +5755,7 @@ export async function startWorker(
 						flowGate: readFlowGate,
 						repoProblem: (folder) => localRepoProblem(folder, { timeoutMs: 2_000 }),
 						dirty: (folder) => gitDirty(folder, { timeoutMs: 6_000 }),
-						already: async (id) => (await cronQueue.getJobs(["active", "waiting", "prioritized", "delayed", "paused"], 0, 199)).some((job) => { const run = typeof job?.id === "string" ? cronRunOf(job.id) : null; return run?.kind === MANUAL_JOB_PREFIX && run.id === id; }),
+						already: async (id) => [...(await cronQueue.getJobs(["active", "waiting", "prioritized", "delayed", "paused"], 0, 199)), ...(await lostJobsOf(cronQueue))].some((job) => { const run = typeof job?.id === "string" ? cronRunOf(job.id) : null; return run?.kind === MANUAL_JOB_PREFIX && run.id === id; }),
 						latch: async (queue, jobId) => (await redis.set(`trigger-fire:${queue}:${jobId}`, "1", "EX", 120, "NX")) === "OK",
 						enqueue: (schedule, instant) => enqueueTriggerRunReporting(cronQueue, schedule, { now: instant }),
 						queueName: hostQueue ?? QUEUE,
@@ -5628,6 +5786,7 @@ export async function startWorker(
 			// Issue #1293 (PR 6c): a stop waits, bounded, for an upgrade's install in flight and never signals its npm
 			// (`untilUpgradeDone` says why); the closers run together, so this costs a stop nothing where none installs.
 			extraClosers.push({ close: () => untilUpgradeDone(operations, CHILD_STOP_GRACE_MS) });
+			machine.start();
 			const hostRequests = startHostRequestsWorkerFn({ connection: valkeyConn(), host: config.workerName, operations, now, log });
 			settleCloseOf(hostRequests, { closeBoundMs: SANDBOX_CONTROL_CLOSE_BOUND_MS });
 			extraClosers.push(hostRequests);
@@ -5674,6 +5833,7 @@ export async function startWorker(
 		};
 		for (const w of allWorkers) w.on("completed", (job, result) => {
 			finishAttempt(w, job);
+			diskKeeping.outage.ended(job);
 			log("job_completed", { jobId: job?.id, outcome: result?.outcome, ...(result?.reason ? { reason: result.reason } : {}) });
 			// Issue #1136: a job that returned without a record of its own (an answer draft with no runtime) ends here, with
 			// its returned outcome; one whose record ended it already has its line.
@@ -5711,7 +5871,7 @@ export async function startWorker(
 		// nothing, and the draft's refusal writes the same state.
 		const approvalFinalizers = new Set();
 		let approvalFinalizerCloser = false;
-		const onFailed = (job, err, { settledElsewhere = false } = {}) => {
+		const onFailed = (job, err, { settledElsewhere = false, cancelled = false } = {}) => {
 			// Exactly one terminal line either way (REQ-LOCAL-JOB-VISIBILITY).
 			if (settledElsewhere) log("job_lost_lock_after_completion", { jobId: job?.id, outcome: "failed" });
 			else log("job_failed", { jobId: job?.id, attempt: job?.attemptsMade, reason: String(err?.message ?? err).slice(0, 120) });
@@ -5725,6 +5885,7 @@ export async function startWorker(
 			// never sees: the stall-kill (maxStalledCount 0 fails a crashed worker's job at next pickup)
 			// and the wait-gate rethrow that escapes above the processor's catch.
 			if (job?.finishedOn) {
+				diskKeeping.outage.ended(job);
 				if (job.data?.answerDraft) void answerDraftRuntime.refused(job.data, { reason: "failed" }).catch(() => log("answer_terminal_unavailable", {}));
 				// Issue #1240: a council's job that failed above the processor. One that waited ends free; one that had begun to vote is the
 				// sweep's, which keeps its hold spent.
@@ -5767,7 +5928,7 @@ export async function startWorker(
 					const ended = receiptOf(job, { error: err });
 					void comment({ ...job.data, id: job.id }, failedComment(err)).then(() => (ended !== null ? postReceipt(job, { ...job.data, id: job.id }, ended, "failed") : undefined));
 				}
-				onFailure?.({ jobId: job?.id, outcome: "failed", reason: typeof err?.reason === "string" ? err.reason : "infra" });
+				if (!cancelled) onFailure?.({ jobId: job?.id, outcome: "failed", reason: typeof err?.reason === "string" ? err.reason : "infra" });
 			}
 		};
 		// A job that FINISHED, then lost its lock (DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK). When Valkey is unreachable
@@ -5832,19 +5993,49 @@ export async function startWorker(
 			log("job_failed", { jobId: job.id, attempt: job.attemptsMade, reason: "recovery-enqueued" });
 			return true;
 		};
+		// Issue #1422: a job its machine lost, for the machine's own path: nothing says that it ended while it waits there.
+		const waitsForMachine = async (job, err, options) => {
+			const waits = await diskKeeping.outage.adopt(job, err, options);
+			if (waits) endedHere.delete(endedKey(job));
+			return waits;
+		};
+		failLost = async (job, why) => {
+			await endWaited(job, why);
+			const cancelled = why === "operator-cancel";
+			endUnrecorded(job, cancelled ? { outcome: "policy", reason: why } : { outcome: "failed", reason: null });
+			onFailed(job, Object.assign(new Error(why), { reason: why }), { cancelled });
+		};
+		const stallsSeen = new Set();
 		for (const w of allWorkers) w.on("failed", (job, err) => {
 			// `finishedOn` is the queue's word that no retry follows (`onFailed` reads it the same way), so the expiry is set
 			// here, before any path below returns: the terminal failure, the stall and the lost-lock checks alike.
 			const stall = job?.finishedOn && err?.message === STALLED_FAILED_REASON;
 			const active = stall && liveProcessors.settlement(job);
+			if (active) {
+				stallsSeen.add(endedKey(job));
+				void active.finally(() => stallsSeen.delete(endedKey(job)));
+			}
 			if (job?.finishedOn && !active) finishAttempt(w, job);
 			if (!stall) {
 				// Issue #1136: a job the queue failed for good with no record of its own (a throw before its pickup wrote any,
 				// such as an unreadable local event authority or sandbox boundary, or the wait gate's rethrow) ends here, a
 				// failure with no reason; one whose record ended it already has its line.
-				if (job?.finishedOn) endUnrecorded(job, { outcome: "failed", reason: null });
-				else recordQueueRetry(lifecycleFeed, job);
-				return onFailed(job, err);
+				if (!job?.finishedOn) {
+					recordQueueRetry(lifecycleFeed, job);
+					return onFailed(job, err);
+				}
+				const fail = () => {
+					endUnrecorded(job, { outcome: "failed", reason: null });
+					onFailed(job, err);
+				};
+				if (err?.hostWait === null || !diskKeeping.outage.candidate(job, err)) return fail();
+				// What the processor did not judge failed before a container was asked for.
+				return void waitsForMachine(job, err, { asked: false }).catch(() => false).then(async (waits) => {
+					if (waits) return;
+					// Its record says that it waits, and it could not be put in line.
+					if (err?.hostWait) await endWaited(job);
+					fail();
+				});
 			}
 			void (async () => {
 				if (active) {
@@ -5907,6 +6098,14 @@ export async function startWorker(
 					// since there is no record to name one. An attempt whose own `failed` record is read here (a failure recorded, then
 					// its queue move lost to a lost lock) had its line written by `recordRun` with that record. A recovery continues
 					// the run, and its own last record writes the line.
+					// Issue #1422: a stall its machine caused, or its infrastructure failure that lost its lock, which is what a
+					// Docker that takes Valkey down with it looks like.
+					const waited = ownFailure ? own.hostWait : undefined;
+					const lost = ownFailure ? { name: "InfraRetry", reason: own.reason, exitCode: own.exitCode, budgetReserved: own.budgetReserved, providerFailure: own.providerFailure } : err;
+					// A failure whose record says no such thing has ended: all that its end does is done.
+					const may = !ownFailure || waited !== undefined;
+					if (!recovered && may && (await waitsForMachine(job, lost, ownFailure ? { cause: waited } : { stalled: true }).catch(() => false))) return;
+					if (!recovered && waited !== undefined) await endWaited(job);
 					if (!recovered && !ownFailure) lifecycleFeed.write("ended", { jobId: job.id, outcome: "failed", reason: null, budgetReservedMicros: null, costMicros: null, settledMicros: null, ...lifecycleJobFields(job.data) });
 					if (recovered) return;
 					return onFailed(job, err);
@@ -5934,6 +6133,10 @@ export async function startWorker(
 		// called as `guard.onStalled(jobId)` here for the whole life of the feature, which is `undefined(jobId)`,
 		// so every stall threw a TypeError and the money backstop never counted one (issue #267).
 		for (const w of allWorkers) w.on("stalled", (jobId) => void onStalled(jobId));
+
+		// Issue #1422: the disk's looks and the lost jobs' turns, at every PI_SWEEP_INTERVAL_HOURS, 0 included (disk-guard.mjs).
+		diskKeeping.start({ live: () => liveProcessors.list?.() ?? [], seenHere: (job) => stallsSeen.has(endedKey(job)) });
+		extraClosers.push(diskKeeping);
 
 		// DES-CRON-VIA-BULLMQ-SCHEDULER: install the schedule set (and prune orphans) before announcing the
 		// worker is up, so schedules_installed always precedes worker_started. An empty set skips the reconcile
@@ -6115,6 +6318,8 @@ export async function startWorker(
 					{ name: "artifacts", reap: (options) => reapArtifacts(options) },
 					// Issue #1162: the residents' pages in the same store, on their own reaper.
 					{ name: "resident_pages", reap: (options) => reapResidentPages(options) },
+					// Issue #1422: the images whose time is over. After the sandbox store, whose runs name images.
+					{ name: "disk", reap: () => diskKeeping.guard.sweep() },
 					{ name: "session", reap: (options) => sessionStore.reapSessions(options) },
 					...(reapForkSources ? [{ name: "fork_source", reap: reapForkSources }] : []),
 					{ name: "recovery_host_lost", reap: reapHostLost },

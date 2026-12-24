@@ -66,7 +66,7 @@ const record = { jobId: "job-1", outcome: "completed", endedAt: new Date(NOW - 6
 for (const kind of ["github", "forgejo"]) {
 	test(`${kind}: the gate merges a task as its automation is, and never one with an option of the person's own`, async () => {
 		const plain = forge(kind);
-		assert.deepEqual(await plain.gate.afterRun({ job: await taskJob(kind), record }), { queued: true, pin: "push" });
+		assert.deepEqual(await plain.gate.afterRun({ job: await taskJob(kind), record }), { queued: true, pin: "push", head: "c".repeat(40) });
 		assert.deepEqual(await plain.gate.check(plain.queued[0].subject), { outcome: "merged", reason: null });
 		assert.deepEqual(plain.merges, [5], "so the same gate is what the next one is refused by");
 
@@ -113,7 +113,7 @@ test("a review already in line when the item turns out to be such a task is not 
 	const data = { kind: "merge-review", mergeReview: { subject, head: SHA, base: "b".repeat(40), pullRequest: 5 } };
 	for (const [answer, reason] of [[false, null], [true, "merge-review-not-needed"], [null, "merge-review-not-needed"]]) {
 		const reviews = [];
-		const runtime = makeMergeReview({ triggersPath, now: () => NOW, stopped: async () => false, ownOptions: async () => answer, store: { reviewOf: async () => null, setReview: async (r) => (reviews.push(r), true) }, enqueueStep: async () => {}, mint: async () => "t", materialize: async () => ({}) });
+		const runtime = makeMergeReview({ triggersPath, now: () => NOW, stopped: async () => false, ownOptions: async () => answer, store: { placedOf: async () => null, reviewOf: async () => null, setReview: async (r) => (reviews.push(r), true) }, enqueueStep: async () => {}, mint: async () => "t", materialize: async () => ({}) });
 		const got = await runtime.resolve(data);
 		assert.deepEqual([got.result?.reason ?? null, got.data !== undefined, reviews.length], [reason, reason === null, reason === null ? 0 : 1]);
 	}

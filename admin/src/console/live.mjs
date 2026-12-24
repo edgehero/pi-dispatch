@@ -112,6 +112,7 @@ import { STREAM_SHUTDOWN, streamEndOf } from "./session-ends.mjs";
 import { transcriptEntryHtml, transcriptEntryJson } from "./transcript.mjs";
 import { agentReadProjection, agentReasonToken } from "../agent-read.mjs";
 import { councilStateOf } from "../council-view.mjs";
+import { RECORDED_WORDS } from "../egress-view.mjs";
 import { agentResidents, residentNameRefusal, residentsForRole } from "../residents-view.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 
@@ -937,6 +938,7 @@ export function stateOf(snapshot, role, { now = Date.now(), needs = null } = {})
     projected.residents = agentResidents(snapshot?.residents ?? null);
     // Issue #1309 part 2: the lanes' counts, the shape every role reads.
     projected.work = workCountsOf(snapshot?.work);
+    projected.refusedHosts = refusedShown(snapshot?.refusedHosts);
     projected.needsYou = needsStateOf(needs);
     projected.goalDecisions = decisionsStateOf(snapshot?.goalDecisions);
     return projected;
@@ -1057,11 +1059,20 @@ export function stateOf(snapshot, role, { now = Date.now(), needs = null } = {})
     // `read` is whole, partial (a part not read, so a count may be short) or unreadable (`lanes` null). Counts only:
     // the references are a page's and dispatch_work's.
     work: workCountsOf(s.work),
+    // Issue #1416: how many requests the egress proxies refused in seven days, the same numbers for every role and never a host.
+    refusedHosts: refusedShown(s.refusedHosts),
     // Issue #1573: the one number of what needs a person and its three, the badge's and every page's (`needsCountOf`), or null where it
     // is not known; and beside it, never in it, how many decisions each project's goal waits for. The same for every role.
     needsYou: needsStateOf(needs),
     goalDecisions: decisionsStateOf(s.goalDecisions),
   };
+}
+
+/** The refused requests' numbers for `/api/state`: `{ read, recorded, requests, hosts, suggested }`, each number null where they were not read. */
+export function refusedShown(got) {
+  const whole = got?.read === "whole";
+  const n = (value) => (whole && Number.isSafeInteger(value) && value >= 0 ? value : null);
+  return { read: whole ? "whole" : "unreadable", recorded: RECORDED_WORDS.includes(got?.recorded) ? got.recorded : "unknown", requests: n(got?.requests), hosts: n(got?.hosts), suggested: n(got?.suggested) };
 }
 
 /** The number of what needs a person for `/api/state` (issue #1573): `{ count, atLeast, decide, do, change }`, or null. */

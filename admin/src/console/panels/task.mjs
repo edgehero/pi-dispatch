@@ -14,7 +14,7 @@
  */
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { councilHas } from "../../council-view.mjs";
-import { followUpAsksEnd, followUpEndLeft, followUpFactText, followUpItemText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
+import { followUpAsksEnd, followUpEndLeft, followUpFactText, followUpItemText, followUpMachineText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
 import { CHANGE_WORDS, changesDone, checksWait } from "../protected-change-part.mjs";
 import { isProtectedChange } from "../../protected-change-view.mjs";
 import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
@@ -218,6 +218,8 @@ function followUpTiles(view, card, record, needsFollow) {
   const chosen = f.end ? endChoiceText(f.end.choice) : null;
   if (isAsked(f)) return [tile({ title: chosen === null ? "One more follow-up asked for" : "Its last round is asked for", text: chosen === null ? "A person asked for one more. The next look at its pull request sends it, unless something else is pushed first or an hour passes." : `A person ended this task: ${chosen}. The next look at its pull request sends it. If something else is pushed first, or an hour passes, it asks again how it ends.`, acts: open ? stopAct(view) : null })];
   const why = followUpWhyText(f);
+  // Issue #1321: the steps say that it goes back to pi; here, what it waits for.
+  if (followUpMachineText(f) !== null) return [tile({ title: "Waits for its machine", text: `It was placed on ${f.machine}, which is not running, and goes ${followUpMachineText(f)}.` })];
   if (f.word === "stopped") {
     if (needsFollow) return [];
     if (chosen !== null && !followUpEndLeft(f)) return [tile({ title: "A person ended this task", text: why })];
