@@ -108,7 +108,7 @@ function queuesOf(jobs, { throws = false } = {}) {
       getJob: async (id) => {
         if (throws) throw new Error("ECONNREFUSED 10.0.0.1:6379");
         const j = jobs[id];
-        return j ? { id, data: j.data ?? {}, getState: async () => j.state } : null;
+        return j ? { id, data: j.data ?? {}, getState: async () => j.state, queue: { client: Promise.resolve({ get: async () => null, hget: async () => null }) } } : null;
       },
     },
   ];
@@ -117,7 +117,7 @@ function queuesOf(jobs, { throws = false } = {}) {
 test("readJobStatus: any job's state (steer-armed or not), its active recovery, and the refusals", async () => {
   const r1 = recoveryJobId("gh-9", 1);
   assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-1": { state: "active" } }), jobId: "gh-1" }), { found: true, state: "active", continuesAs: null, queuedAs: null });
-  assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-9": { state: "failed" }, [r1]: { state: "active", data: { recoveryOf: "gh-9" } } }), jobId: "gh-9" }), { found: true, state: "failed", continuesAs: r1, queuedAs: null });
+  assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-9": { state: "failed" }, [r1]: { state: "active", data: { recoveryOf: "gh-9" } } }), jobId: "gh-9" }), { found: true, state: "failed", continuesAs: r1, queuedAs: null, machineWait: "none" });
   assert.deepEqual(await readJobStatus({ queues: queuesOf({ [r1]: { state: "active", data: { recoveryOf: "gh-9" } } }), jobId: "gh-9" }), { found: false, state: null, continuesAs: r1, queuedAs: null }, "a base the queue dropped, whose recovery runs");
   assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-2": { state: "waiting" } }), jobId: "gh-2" }), { found: true, state: "waiting", continuesAs: null, queuedAs: null });
   assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-3": { state: "Not A State!" } }), jobId: "gh-3" }), { found: true, state: "unknown", continuesAs: null, queuedAs: null });
@@ -579,10 +579,10 @@ test("readJobStatus: a run whose #645 recovery is waiting, delayed or prioritize
   const r1 = recoveryJobId("gh-9", 1);
   const r2 = recoveryJobId("gh-9", 2);
   for (const state of ["waiting", "delayed", "prioritized"]) {
-    assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-9": { state: "failed" }, [r1]: { state, data: { recoveryOf: "gh-9" } } }), jobId: "gh-9" }), { found: true, state: "failed", continuesAs: null, queuedAs: r1 }, state);
+    assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-9": { state: "failed" }, [r1]: { state, data: { recoveryOf: "gh-9" } } }), jobId: "gh-9" }), { found: true, state: "failed", continuesAs: null, queuedAs: r1, machineWait: "none" }, state);
   }
-  assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-9": { state: "failed" }, [r1]: { state: "waiting" }, [r2]: { state: "active" } }), jobId: "gh-9" }), { found: true, state: "failed", continuesAs: r2, queuedAs: null });
-  assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-9": { state: "failed" }, [r1]: { state: "completed" } }), jobId: "gh-9" }), { found: true, state: "failed", continuesAs: null, queuedAs: null }, "a finished recovery is neither");
+  assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-9": { state: "failed" }, [r1]: { state: "waiting" }, [r2]: { state: "active" } }), jobId: "gh-9" }), { found: true, state: "failed", continuesAs: r2, queuedAs: null, machineWait: "none" });
+  assert.deepEqual(await readJobStatus({ queues: queuesOf({ "gh-9": { state: "failed" }, [r1]: { state: "completed" } }), jobId: "gh-9" }), { found: true, state: "failed", continuesAs: null, queuedAs: null, machineWait: "none" }, "a finished recovery is neither");
 });
 
 test("/api/run: a base whose recovery is queued is queued, never a fork; a run known only through a recovery, a transcript or progress is not 404 (review L5, a12)", { timeout: 20_000 }, async () => {

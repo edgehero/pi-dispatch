@@ -2843,11 +2843,11 @@ test("planRerun refuses a run that still goes on, by the queue or by its progres
   const ENDED = NOW_1360 - 5 * 60_000;
   const record = { jobId: "local-goes", kind: "local", outcome: "failed", reason: "exit-1", startedAt: new Date(ENDED - 60_000).toISOString(), endedAt: new Date(ENDED).toISOString() };
   const snapshot = (over) => JSON.stringify({ ...makeProgress({ jobId: "local-goes", now: () => ENDED + 60_000 }).snapshot(), ...over });
-  const plan = async ({ id: jobId = "local-goes", over = {}, states, progress = null }) => {
+  const plan = async ({ id: jobId = "local-goes", over = {}, states, progress = null, rowUnread = false }) => {
     const logsDir = tempDir("pd-1360-goes-on-");
     writeRecord(logsDir, { ...record, jobId, ...over });
     const read = [];
-    const redisFn = () => ({ on() {}, async get(key) { read.push(key); return key === "run:progress:local-goes" ? progress : null; }, smembers: async () => [], scan: async () => ["0", []], disconnect() {}, quit() {} });
+    const redisFn = () => ({ on() {}, async get(key) { read.push(key); if (rowUnread && key !== "run:progress:local-goes") throw new Error("no answer"); return key === "run:progress:local-goes" ? progress : null; }, hget: async () => null, smembers: async () => [], scan: async () => ["0", []], disconnect() {}, quit() {} });
     const queueFn = (_connection, { name }) => ({ name, getJob: async (id) => (Object.hasOwn(states, id) ? { id, data: { kind: "local", folder: "/srv/site", flow: "tidy", task: "t" }, getState: async () => states[id] } : null), getJobs: async () => [], close: async () => {} });
     const got = await planRerun({ url: "redis://unused", logsDir, jobId, redisFn, queueFn, parseConnectionFn: () => ({}), timeoutMs: 200, localRepoProblemFn: () => null, gitDirtyFn: async () => false, now: () => NOW_1360 });
     return { ...got, asked: read.includes("run:progress:local-goes") };
@@ -2859,6 +2859,9 @@ test("planRerun refuses a run that still goes on, by the queue or by its progres
     [{ states: { "local-goes": "delayed" } }, `local-goes is in line again, ${rest}`],
     [{ over: recovering, states: { "local-goes": "failed", "local-goes.r2": "active" } }, `local-goes goes on as local-goes.r2, which is at work, ${rest}`],
     [{ over: recovering, states: { "local-goes": "failed", "local-goes.r1": "waiting" } }, `local-goes goes on as local-goes.r1, which is in line, ${rest}`],
+    // Whether its machine lost it was not read: its recovery works all the same, and so does what its record says of the machine.
+    [{ over: recovering, states: { "local-goes": "failed", "local-goes.r2": "active" }, rowUnread: true }, `local-goes goes on as local-goes.r2, which is at work, ${rest}`],
+    [{ over: { hostWait: "disk-full" }, states: { "local-goes": "failed" }, rowUnread: true }, `local-goes waits for its machine and runs once more by itself, ${rest}, or once you cancel it`],
     // The first recovery failed too, and the second is under the first run's id, not under its own.
     [{ id: "local-goes.r1", over: { ...recovering, recoveryOf: "local-goes" }, states: { "local-goes": "failed", "local-goes.r1": "failed", "local-goes.r2": "waiting" } }, `local-goes.r1 goes on as local-goes.r2, which is in line, ${rest}`],
     [{ states: { "local-goes": "unknown" }, progress: snapshot() }, `a later try of local-goes began and has not said that it ended, ${rest}`],
@@ -2874,6 +2877,10 @@ test("planRerun refuses a run that still goes on, by the queue or by its progres
   for (const progress of [null, snapshot({ ended: true, outcome: "completed" }), snapshot({ startedAt: ENDED - 30_000 }), "not a snapshot"]) {
     const got = await plan({ states: { "local-goes": "unknown" }, progress });
     assert.deepEqual([got.refusal, got.plan?.kind, got.goesOnUnread], [undefined, "local", true], `${progress}`);
+  }
+  for (const over of [{}, recovering]) {
+    const got = await plan({ over, states: { "local-goes": "failed" }, rowUnread: true });
+    assert.deepEqual([got.refusal, got.plan?.kind, got.goesOnUnread], [undefined, "local", true], JSON.stringify(over));
   }
 });
 

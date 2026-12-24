@@ -523,7 +523,7 @@ test("close() awaits the live checkpoint in flight, its pointer included, and no
 	const h = makeHandle(w, { args: { sessionFile: t.file }, limits: { minIntervalMs: 0 } });
 	h.consume(assistant([]), 0, 1);
 	// The offset is read from the file while frozen (real I/O), so wait for the snapshot to be under way.
-	for (let i = 0; i < 1000 && w.order.length < 2; i++) await new Promise((r) => setImmediate(r));
+	for (let i = 0; i < 5000 && w.order.length < 2; i++) await new Promise((r) => setTimeout(r, 1));
 	assert.deepEqual(w.order.map((o) => o[0]), ["pause", "snapshot"], "frozen, the snapshot running");
 	let closed = null;
 	const closing = h.close().then((s) => (closed = s));

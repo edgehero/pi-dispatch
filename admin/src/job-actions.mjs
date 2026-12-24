@@ -2037,11 +2037,13 @@ async function goesOnFacts({ record, jobId, found, getJob, progressOf }) {
     if (own === "unknown") return null;
     const { machineWait } = await machineWaitOf(found, own);
     if (machineWait === "waits") return { own: WAITS_FOR_MACHINE, active: null, queued: null };
-    if (machineWait === "unread") return null;
-    if (record?.reason !== "recovery-enqueued" || own === "active" || QUEUED_STATES.includes(own)) return { own, active: null, queued: null };
+    // A row that was not read is no answer, and takes nothing from one there is: its recovery is at work or in line all the same.
+    const unread = machineWait === "unread";
+    if (record?.reason !== "recovery-enqueued" || own === "active" || QUEUED_STATES.includes(own)) return unread ? null : { own, active: null, queued: null };
     const got = await liveJobsOfRun(getJob, base, jobId);
-    if (got.unread === true) return null;
-    return { own, active: got.active?.job?.id ?? null, queued: got.queued?.job?.id ?? null };
+    const active = got.active?.job?.id ?? null, queued = got.queued?.job?.id ?? null;
+    if (got.unread === true || (unread && active === null && queued === null)) return null;
+    return { own, active, queued };
   };
   const live = await byQueue().catch(() => null);
   if (live !== null) return live;
