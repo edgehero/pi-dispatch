@@ -423,6 +423,13 @@ entry in `mcp.json` says `signIn`.
   does not know, so a job it takes that names the server is refused as `mcp-server-unknown`. An earlier image is refused as
   `job-image-mcp-sign-in-unsupported`.
 
+**A project's own views** ([project-views.md](project-views.md), #1328): agents, jobs and always-on automations can propose one, and a
+person adopts it. Nothing changes until somebody makes or proposes a view.
+
+- **Set `run.proposeViews` only once every worker, every receiver, every console and the job image run this release.** Such a file has
+  version 24: an earlier receiver keeps the rules it had, an earlier worker holds the jobs it takes, and an earlier console does not read
+  the file. An earlier image is refused as `job-image-view-propose-unsupported`.
+
 **Health targets** ([watch.md](watch.md#health-targets), #1316) measure a project from its triggers file: a red default branch, open
 items with a label, or a number from a script of yours. Nothing is measured until a source says `health`.
 
@@ -1462,6 +1469,20 @@ Release numbers come from the git tags.
 | Environment | NEW `PI_HEALTH_PROBES`, on a worker's own machine. |
 | Audit log | One new kind of `write` row, `health-set`. |
 | Rolling back | Take the health sources, the rules on them and `run.healthRepair` out of the triggers file first. Issues they opened stay open. |
+
+#### A project's own views (#1328)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey | NEW keys `project-views:*`, `project-views-lock:*`, `project-views-reading:*`, `project-views-projects` and `resident:views:*` ([backup](backup.md)). `project-views:<project>` holds what people adopted and is kept nowhere else, so back it up. |
+| `<PI_LOGS_DIR>/project-views/` | NEW folder: a row before each change to a project's views, with ids, who and when, and none of a view's words. |
+| Triggers file | NEW `run.proposeViews`. It makes the file version 24, which an earlier release refuses whole. A file without it stays byte for byte what it was. |
+| Job data | A job of such a trigger is stamped version 28, so an earlier worker holds it. Every other job is what it was. |
+| Job environment | New `PI_PROPOSE_VIEWS`, `1`, only for such a job. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`. |
+| Run records | NEW `viewProposal`, only where a job proposed a view: closed words and ids. |
+| An always-on automation's `/pages/views.json` | Read as its views where its entry names a project. A page an automation kept under that name is no longer kept as one: rename it. |
+| Audit log | Seven new kinds of `write` row, `project-view-*`. |
+| Rolling back | Take `run.proposeViews` out of the triggers file first. The views stay in Valkey, unread by an earlier release, and are there again after the next upgrade. |
 
 #### Projects, problems and one search in the console (#1449)
 

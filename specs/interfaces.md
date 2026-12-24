@@ -1981,6 +1981,9 @@ refactor apart.
   tool's schema in either mode: the call judges it, since a set's is written. A flag of its own for `PI_REQUEST_SUMMARY`'s reason,
   refused by the runner and by a resident, reserved and non-secret on the same terms. An older runner ignores it, so no image
   capability gates it. event.json is UNCHANGED, checked: `question.text` is the set as one text and the answer is the comment's body.
+- **AMENDED 2026-12-24 (#1328)**: `PI_PROPOSE_VIEWS`, only for a job of a trigger with `run.proposeViews` whose project is known: `1`, or `only` where the job
+  has no `/outbox` otherwise and is given one for `view.json` alone. The runner then offers `view_propose` (`INT-PROJECT-VIEW`). Reserved and non-secret on
+  the terms above, and gated by the capability `viewPropose`.
 
 - **AMENDED 2026-12-04 (#1108)**: `/job/model-pool-check.json`, `{ version: 1, model: { provider, id } }` and nothing else,
   at most 1 KiB, a regular file: a model pool check's one call (`INT-MODEL-POOL-CHECK-JOB`). Its own mode, refused beside
@@ -2901,6 +2904,8 @@ refactor apart.
 - **Its roadmap (AMENDED 2026-12-07, #1254)**: an entry with `project` and `pages` asks its project's roadmap changes in
   `/pages/roadmap.json` and reads where the roadmap stands, and what became of its ask, in `/inbox/roadmap.json`
   (`INT-ROADMAP-EDIT`). Both names are reserved.
+- **Its project's views (AMENDED 2026-12-24, #1328)**: the same entry proposes views in `/pages/views.json` and reads what became of each in
+  `/inbox/views.json` (`INT-PROJECT-VIEW`). The name is reserved for an entry with `project`.
 
 ## INT-RESIDENT-MESSAGES-KEY
 
@@ -3928,7 +3933,7 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     `merge_verdict` takes `findings`. On an image without it the worker writes version 1 and the verdict names none, which is never
     read as a rejection with findings, and nothing is refused. Its evidence records one verdict with a finding offline and refuses a
     key off its shape and an eleventh finding); `reviewFinishLine` (issue #1568), NOT a gate: the baked runner reads version 3 and its `merge_verdict` takes `holds`. On an image without it the worker
-    writes version 2 and the review judges as before. Its evidence refuses offline a line the list has not, a finding without `holds`, a rejection nothing holds and an approval something does, and records one rejection); `mcpSignIn` (issue #1264), a gate with `credentialRefresh` and `idleWatch`
+    writes version 2 and the review judges as before. Its evidence refuses offline a line the list has not, a finding without `holds`, a rejection nothing holds and an approval something does, and records one rejection); `viewPropose` (issue #1328), a gate of its own for a job that may propose a view, whose refusal is `job-image-view-propose-unsupported`; `mcpSignIn` (issue #1264), a gate with `credentialRefresh` and `idleWatch`
     beside it (`job-image-mcp-sign-in-unsupported`): the baked runner takes an MCP server's access token out of its environment, sends it to that server alone and uses the one
     the drop replaces it with. Its evidence runs the runner's own document check, transport and drop reader offline) and `recover` (`REQ-RUN-RECOVERY`, issue #645: the
     baked runner reads `PI_RECOVER` and `PI_RECOVERING`, runs an armed job's tools one at a time and carries the
@@ -6717,6 +6722,8 @@ label's on a forge, beside a command and beside replicas above one, as `run.road
 
 **Version 24 (ADDED 2026-12-23, #1568).** `TRIGGER_RUN_VALUE_VERSIONS.followUp` answers 24 for `maxTries` above 3 and 1 for any other value: an older loader refuses the
 number, and with it the whole file. Stamped, a worker holds and a receiver keeps the file it had. A file with 1 to 3 keeps its version.
+`TRIGGER_RUN_FIELD_VERSIONS.proposeViews` is 24 too (issue #1328): `run.proposeViews`, `true` or `false`, on any trigger type, whose jobs may propose
+one view of their project (`INT-PROJECT-VIEW`). It adds no authority and is judged beside `progress`. Job data carries it at version 28.
 
 **Version 23 (ADDED 2026-12-19).** `TRIGGER_RUN_FIELD_VERSIONS.repositoryLock` requires 23.
 Readers supporting only 22 or earlier must reject the document before matching. Version 22 is reserved
@@ -12134,6 +12141,9 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
 **Extension (#1254):** `INT-ROADMAP-CONTRACT` defines `roadmap.json`, a roadmap job's update, read with the plan file's
 reader (`readOutboxFile`: a regular file, never a link, at most its bound) on the completed branch only.
 
+**Extension (#1328):** `INT-PROJECT-VIEW` defines `view.json`, the one view a job proposes of its project, read with the same reader on the same branch. A
+forge job whose trigger sets `run.proposeViews` has an `/outbox` for it alone, and chains nothing through it.
+
 **Extension (#770):** `INT-QUESTION-GROUPS` defines the closed `question-group.json` result, containing only version, candidate slot and confidence.
 
 - **Roles (#717)**: a chained job keeps the authored `role:` model reference and resolves the current reviewed map at its own pickup. A recovery is different: it keeps its checkpoint physical main model and must still satisfy current reviewed role/model policy. Canary jobs enqueue no outbox children.
@@ -14810,6 +14820,63 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   issue closed since it was queued (2026-12-13, #1309, `DES-ITEM-CLOSED-AT-PICKUP`).
 - **The journal row**: `roadmap:<p>:drive` rows gain `start` (`started`, `off`, `stopped`, `paused`, `no-trigger`,
   `not-open`, `not-in-now`, `not-a-persons`, `busy`, `now-full`, `claimed`, `unrecorded`, `unread`) and `startedJob`.
+## INT-PROJECT-VIEW
+
+**A person, an agent, a job, an always-on automation or a repository to the console.** Issue #1328.
+
+- **A view** is one JSON object of at most 8 KiB, rebuilt from what was read of it by the ONE validator, `judgeProjectView`
+  (`worker/src/project-view.mjs`), which the console's action, the two tools, the job's collector, a resident's file and the
+  repository's reader all call. Its closed fields: `id` (`PROJECT_VIEW_ID_RE`, never `PROJECT_VIEW_RESERVED_IDS`), `title`, `layout`,
+  `source`, `filter`, `groupBy`, `columns`, `sort`, `rows`, `cols`, `limit` (1 to 200, 50 without one). A field its source does not declare, one its
+  layout does not use and a field twice are refused by name: the answer is `{ reason: "view-invalid" | "view-oversize", field, rule }`,
+  and an author's word is repeated in it as letters, digits and dashes alone, cut at 40.
+- **It names and never says how**: no query string, no expression, no template, no markup. Its only free text is `title` and a column's
+  `label`, one line of at most 80 characters with nothing in it that nobody sees, and both are an operator's to read (`CONST-ISSUE-TEXT-IS-DATA`).
+- **The sources** (`PROJECT_VIEW_SOURCES`, one row each; the console has one reader per row, and a test holds the two to each other):
+
+<!-- sources: rebuilt by worker/test/project-view-doc.test.mjs -->
+| Source | What it reads | Drawn as | Filter | Columns | Sort | Group by |
+|---|---|---|---|---|---|---|
+| `work` | Tasks | `board`, `table`, `timeline`, `matrix`, `counts` | `lane`, `repository`, `trigger`, `flow`, `review`, `checks`, `followUp`, `ask` | `item`, `title`, `lane`, `repository`, `checks`, `review`, `followUp`, `ask`, `flow`, `trigger`, `pull`, `runs`, `spent`, `since` | `since`, `spent`, `runs`, `item`, `lane`, `repository` | `lane`, `repository`, `flow`, `trigger`, `review`, `checks`, `followUp`, `ask` |
+| `runs` | Runs | `board`, `table`, `timeline`, `matrix`, `counts` | `repo`, `kind`, `flow`, `trigger`, `host`, `backend`, `outcome`, `reason`, `model`, `problems` | `run`, `item`, `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `spent`, `started`, `ended` | `ended`, `started`, `spent`, `outcome`, `flow`, `repository` | `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `day` |
+| `roadmap` | Roadmap | `board`, `table`, `timeline`, `matrix`, `counts` | `lane`, `pinned`, `blocked`, `repository` | `item`, `title`, `lane`, `repository`, `state`, `pinned`, `blocked`, `dependsOn`, `start`, `end` | `lane`, `start`, `end`, `item`, `repository` | `lane`, `repository`, `state`, `pinned`, `blocked` |
+| `spend` | Spend | `table`, `matrix`, `counts` | `repository`, `trigger`, `flow`, `model` | `group`, `runs`, `spent` | `spent`, `runs`, `group` | `day`, `repository`, `trigger`, `flow`, `model` |
+| `resident` | An always-on automation's page | `table`, `counts` | `resident` | none | none | none |
+<!-- /sources -->
+
+  `outcomes` (#1308) has no row until that page has a reader: one row and one reader add it.
+- **What a source reads** is what its own page reads, for the same role: the lanes' cards of the snapshot, the runs list filtered by
+  project (30 days, at most the newest 500, else its numbers are "at least"), the roadmap's state, the spend fold of this machine's records, and
+  the living page of an automation of this very project. A spec cannot reach a value the source's page keeps from its reader: a viewer and an
+  agent's token get no title, no question, no word of an automation, and no word a view's author wrote, and are told what was left out. A load
+  serves every view of a page with one read a source; runs and spend are kept 15 seconds a project.
+- **What was not read is said**, by source, and is never an empty list or a zero. A row whose grouping field is not known is left out and counted.
+- **The default** is `work-board`, `{ layout: "board", source: "work", groupBy: "lane" }`, built in: no key holds it and no action changes it.
+- **Keys** (`worker/src/project-view-store.mjs`): `project-views:<project>` `{ v, views, default, repository }`, at most 12 views, each `{ spec, by:
+  { kind, name? }, at, adoptedBy? }`; `project-views:<project>:proposals` `{ v, list }`, at most 20 of 30 days, a key of its own so nothing that proposes
+  writes what was adopted; `project-views:<project>:files`, the last read of the repository's files; `project-views-lock:<project>` (10 seconds);
+  `project-views-reading:<project>`; `project-views-projects`, by which a worker forgets a project's views 7 days after no projects file named it. A
+  value that does not decode, or of a newer version, is said and never written over.
+- **A change** takes the lock, writes its row to `<PI_LOGS_DIR>/project-views/YYYY-MM.jsonl` (ids, digests, who and when, no word of a view), then compares
+  and sets. It is bound to the digest its writer saw. A row that cannot be written changes nothing.
+- **Who**: a person makes, changes, deletes, adopts, dismisses and chooses the repository. An agent's token and the fleet chat propose
+  (`dispatch_view_propose`) and choose the default among views that stand (`dispatch_view_default`). The policy and the store each hold it, and a
+  page a job wrote asks for none of a person's acts (`PAGE_UNASKABLE`). Adopting over a view of the same name needs `replace`, the digest of the
+  one it takes the place of.
+- **A job** of a trigger with `run.proposeViews` gets `PI_PROPOSE_VIEWS` and the tool `view_propose`, which writes `/outbox/view.json`, one spec. The worker reads it
+  on the completed branch (a regular file, never a link, bounded), judges it again and proposes it; the record's `viewProposal` says what became of it.
+- **An always-on automation** with `project` and `pages` writes `/pages/views.json`, `{ "version": 1, "views": [spec] }`, at most 4 and 40 KiB, and reads the outcome in
+  `/inbox/views.json`. The same spec is asked once (`resident:views:<name>`).
+- **From a repository**: `.pi/views/<id>.json` of the default branch of the one member a person chose (`project-view-repository`), read by object id, no
+  checkout, at most 12 files. A link, a folder, another name, a file over 8 KiB or not UTF-8, and one the validator refuses is named with why. A merged
+  file counts as adopted. **Where its id is an adopted view's, that view stands and the file is named as covered**: whoever may only merge changes nothing a
+  person made. It never becomes the default by itself. A failed read keeps the last one and says when it was tried.
+- **Traces to**: `REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-RETRY-INFRA-ONLY`,
+  `INT-OUTBOX-CONTRACT`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-RESIDENT-RUNTIME-CONTRACT`, `INT-TRIGGERS-FILE-CONTRACT`.
+- **Verified by**: `worker/test/project-view.test.mjs`, `project-view-store.integration.test.mjs`, `project-view-files.test.mjs`,
+  `project-view-proposals.test.mjs`, `project-view-opt-in.test.mjs`, `project-view-doc.test.mjs`; `image/runner/test/view-propose.test.mjs`;
+  `admin/test/project-view-draw.test.mjs`, `project-view-page.test.mjs`, `console-actions.test.mjs`.
+
 ## INT-PRIORITIES-PLAN-CONTRACT
 
 **agent → worker (the operator's session tool, issue #504 part C; a portfolio job's `/outbox/priorities.json`, issue
@@ -17879,7 +17946,9 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     2026-12-14) `follow-up-stop` and `follow-up-resume`, `target` the item (and `follow-up-again` until 2026-12-23); (issue #1568, AMENDED 2026-12-23)
     `settled-drop`, an answer taken off a task, `finish-set`, the lines a task is done by, and `task-end`, how a task ends, `target` the item and none of the words; (issue #1358, AMENDED
     2026-12-13) `task-create`, a new task asked for, and `task-draft`, a draft of one, `target` the repository with its forge before it
-    and never the words, and `task-draft-stop`, `target` the draft's job id; and
+    and never the words, and `task-draft-stop`, `target` the draft's job id; (issue #1328, AMENDED 2026-12-24) `project-view-set`,
+    `project-view-delete`, `project-view-default`, `project-view-propose`, `project-view-adopt` and `project-view-dismiss`, `target`
+    `project-view:<project>:<view>`, and `project-view-repository`, none with a title or a label; and
     `steer` (issue #646), which the console and
     the panel (the TUI's `t` and `T`) both write. The list is descriptive: the writer enforces the charset, not the list, and
     the console's configuration actions write the kind of their action's own name, plus `pause-windows-set` for the
@@ -23874,3 +23943,4 @@ is said before a run draws it.
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`INT-MCP-SIGN-IN-STORE` NEW**: where a host keeps its sign-ins, a file's keys, who writes and who reads. **`INT-OVERLAY-MCP-CONFIG` AMENDED**: `signIn` and the header it becomes. **`INT-CREDENTIAL-DROP` AMENDED**: `mcp`, only for a job that holds such a token. **`INT-HOST-REQUESTS` AMENDED**: `mcp-login` and `mcp-logout`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `mcpSignIns`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `mcpSignIn`. **`INT-DEFER-REASON-KEY` AMENDED**: `mcp-sign-in-host`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: nine reasons, the seven `mcp-sign-in-*`, `job-image-mcp-sign-in-unsupported` and `local-folder-holds-mcp-sign-ins`. No version of the triggers file, the job data or a run record moves. |
 | 2026-12-24 (#1316, health targets) | **`INT-HEALTH-TARGETS` NEW**: the source, its targets, what a probe answers, the reasons of `unknown`, the `health:*` keys and who reads them. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, NEW paragraph "Health targets": `watchSources.<name>.health` and `run.healthRepair`, both version 24. **`INT-WATCH-EVENT-CONTRACT` UNCHANGED, checked**: a source that is sent keeps its signature, its route and its limits, and a health source has none of them. **`INT-WAIT-PROFILES-CONTRACT` UNCHANGED, checked**: a probe is run the same way and answers in words of its own. |
 | 2026-12-24 (#1316, health targets, after review) | **`INT-HEALTH-TARGETS` AMENDED**: the reasons `no-label` and `label-unread`, NEW key `health:able:*`, the claim is a target's and no longer a source's, `metMs` in the kept state, two short-lived repair keys, what `day-cap` judges, and NEW bullet "The issue's mapping" (`askedAt`, `firstAskedAt`, when `health` is written). Triggers file and job data versions **UNCHANGED** |
+| 2026-12-24 (#1328, a project's own views) | **`INT-PROJECT-VIEW` NEW**: the closed spec and its one validator, the sources, what each role sees of them, the default, the `project-views:*` keys, a change, who may make one, proposals, and the repository's files. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.proposeViews`, file version 24, job data 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_PROPOSE_VIEWS`. **`INT-OUTBOX-CONTRACT` AMENDED**: `view.json`. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: `/pages/views.json` and `/inbox/views.json`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `viewPropose`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `viewProposal` and `job-image-view-propose-unsupported`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the seven `project-view-*` actions. **UNCHANGED, checked**: `INT-ROADMAP-STATE`, `INT-WORK-RECORD`, `INT-PROJECTS-FILE-CONTRACT` (a view and the repository it is read from are in Valkey, not in the projects file). |

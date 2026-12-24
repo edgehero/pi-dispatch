@@ -380,7 +380,8 @@ container has stopped, under [the artifacts rules](artifacts.md#what-is-kept):
 - A name that starts with a dot is skipped, unsaid. Write a page under a temporary name such as `.overview.html.tmp`,
   then rename it into place, so the worker never reads half of it. A file that changed while it was being read keeps its
   earlier copy, and the next pass reads it again.
-- `page.json` is reserved for its [living page](#its-living-page) and never kept as a file.
+- `page.json` is reserved for its [living page](#its-living-page) and never kept as a file. So is `views.json` where its entry
+  names a project ([its project's views](#its-projects-views)).
 - At most the smaller of the entry's limits and this host's (`PI_ARTIFACTS_MAX_FILES`, `PI_ARTIFACTS_MAX_FILE_MB`),
   and `PI_ARTIFACTS_MAX_RUN_MB` in all. With `PI_ARTIFACTS_MAX_FILES=0` this host keeps no file of any resident.
 - Text is cleaned of every secret its container was handed (its provider keys, a writer's token and file secrets); a
@@ -444,6 +445,20 @@ projects' jobs and residents); or `unreadable` for one that failed after the res
 always.
 Drive's real starts switch on only in drive mode with the shadow record at its bar. What a resident puts in Now counts
 for drive. `roadmap.json` is never kept as a page.
+
+## Its project's views
+
+A resident whose entry names a project and keeps pages may propose [views of that project](project-views.md). It writes
+`views.json` in its `/pages` folder, by a rename as every page:
+
+```json
+{ "version": 1, "views": [{ "id": "waits", "layout": "table", "source": "work", "filter": { "lane": "you" } }] }
+```
+
+At most 4 views and 40 KiB. Each waits for a person, who adopts or dismisses it; a resident never makes a view itself. What
+became of each is in `views.json` in the read-only `/inbox`: `proposed`, `unchanged`, or `refused` with the field and the
+rule it broke. The same view is asked once: one that was dismissed comes back only when it is another view.
+`views.json` is never kept as a page.
 
 ## Its living page
 

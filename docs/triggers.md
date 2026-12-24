@@ -690,7 +690,7 @@ version 21. `"off": true` on an entry
 ([switching one off](#a-name-and-switching-one-off)) needs version 21 too, so a release that would pass over the key and go on
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
-`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) version 24.
+`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) and `run.proposeViews` version 24.
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.
@@ -915,6 +915,10 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   envelope, `delegation.enabled` false, or `portfolio-job` not in `delegation.writers`), the job is refused as
   `portfolio-no-envelope` before it costs anything. A chained child never inherits the flag. A working flow to
   copy is in [`docs/portfolio-manager.md`](portfolio-manager.md).
+
+`"proposeViews": true` gives that trigger's jobs the tool `view_propose`, with which the agent leaves one
+[view of its project](project-views.md) for a person to adopt or dismiss. It is set in the file, and any trigger type may have
+it. The job image must declare the `viewPropose` capability; a job on an older image is refused before it costs anything.
 
 Two more fields change what you see of a run, not what it can do, so the AI tools that add and edit a trigger
 (`dispatch_trigger_add`, `dispatch_trigger_edit`) can set them too, behind the operator's confirm:
