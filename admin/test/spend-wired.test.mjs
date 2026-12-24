@@ -9,7 +9,7 @@ import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { runCli } from "../src/console/cli.mjs";
 import { makeOutcomeStore } from "@edgehero/pi-dispatch/outcome-store";
 import { makeRunMirror } from "@edgehero/pi-dispatch/run-mirror";
-import { OPUS, POOL_A, POOL_B, POOL_WORK, PRICES, ROLE_WORK, SONNET, followed } from "./helpers/comparison-fixture.mjs";
+import { OPUS, POOL_A, POOL_B, POOL_WORK, PRICES, ROLE_WORK, SONNET, followed as runsOf } from "./helpers/comparison-fixture.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const VALKEY = process.env.VALKEY_TEST_URL;
@@ -131,7 +131,7 @@ test("Adopt, as Models draws it, writes the role beside an automation with a poo
   const real = { [POOL_B]: "openai/gpt-4o", [SONNET]: "anthropic/claude-sonnet-5-5" }, as = (ref) => real[ref] ?? ref;
   const work = (rows) => rows.map(([ref, end, count, next]) => [as(ref), end, count, ...(next ? [as(next)] : [])]), prices = Object.fromEntries(Object.entries(PRICES).map(([ref, usd]) => [as(ref), usd]));
   const pool = { strategy: "random", candidates: [POOL_A, as(POOL_B)] };
-  const worlds = [followed(work(POOL_WORK), { now: NOW, prices, over: { modelWhy: "random", modelSelection: pool } }), followed(work(ROLE_WORK), { now: NOW, prices, from: 2001, over: { triggerIndex: 0, flow: "fix", modelRole: "editor", modelWhy: "primary" } })];
+  const worlds = [runsOf(work(POOL_WORK), { now: NOW, prices, over: { modelWhy: "random", modelSelection: pool } }), runsOf(work(ROLE_WORK), { now: NOW, prices, from: 2001, over: { triggerIndex: 0, flow: "fix", modelRole: "editor", modelWhy: "primary" } })];
   const before = new Set(await direct.keys("*"));
   let stop = () => {}, running = null;
   t.after(async () => {
@@ -162,6 +162,13 @@ test("Adopt, as Models draws it, writes the role beside an automation with a poo
   const login = await call("/login", { body: { token: printed.join("\n").match(/pdc_[A-Za-z0-9_-]+/)?.[0] } });
   const cookie = [].concat(login.headers["set-cookie"]).map((c) => c.split(";")[0]).join("; ");
   const page = async (path) => { const got = await call(path, { cookie }); assert.equal(got.status, 200, got.text.slice(0, 300)); return got.text; };
+  // Whether outcomes are followed is the worker's line in the deployment's `.env`, which Models' own switch changes: the page after it says
+  // what the file says now, with no restart of the console, and offers the switch where it is off.
+  const followed = async () => { const text = await page("/spend/models?days=30"); return { off: text.includes("What runs deliver is not followed here"), form: text.includes('name="key" value="PI_OUTCOMES"'), shares: text.includes(">Paid, each merged<") }; };
+  for (const [line, want] of [["PI_OUTCOMES=0", { off: true, form: true, shares: false }], ["PI_OUTCOMES=1", { off: false, form: false, shares: true }]]) {
+    writeFileSync(join(dir, ".env"), `${line}\n`, { mode: 0o600 });
+    assert.deepEqual(await followed(), want, line);
+  }
   const roleNow = () => JSON.parse(readFileSync(file, "utf8")).modelRoles.default.editor;
 
   const models = await page("/spend/models?days=30");

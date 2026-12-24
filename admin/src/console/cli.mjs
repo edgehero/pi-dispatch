@@ -945,6 +945,12 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       if (read.unreadable || read.untrusted) throw new Error("the deployment's .env cannot be read");
       return { env: read.env, unread: [...read.unread.map((row) => row.key), ...read.hazardSkipped], hazardLine: read.shellRunsLine ?? (read.hazardSkipped.length > 0 ? read.hazard?.line ?? null : null) };
     };
+    // Whether outcomes are followed here is the worker's line in this `.env`, which Models' own form changes (issue #1361): read again
+    // for each page, so the one after a Confirm says what now holds. A value this shell exports stands, as at start.
+    const outcomesEnv = () => {
+      if (shellEnv.PI_OUTCOMES !== undefined) return side.env;
+      try { return { ...side.env, PI_OUTCOMES: readHostEnv(["PI_OUTCOMES"]).env.PI_OUTCOMES }; } catch { return side.env; }
+    };
     fleet = m.readModel.createFleetReader(side.paths, { dollarEnvFn: () => side.env, nowFn: now, countNeedsFn: m.pages.countNeeds, fs, readOnly: true, activeLimit: CONSOLE_ACTIVE_LIMIT, killSwitchPlanFn, ownQueueNamesFn, ...(m.sandboxData?.SANDBOX_READ_DEPS ?? {}), makeHostRequestsQueueFn: m.hostRequestsClient?.makeHostRequestsQueue ?? null, sandboxRetentionFn: m.sandboxVerdict?.sandboxRetentionOf ?? null, allowedModelsFn: () => m.readModel.workerAllowedModelsOf?.(readHostEnv) });
     // Issue #845: what this console read at start and keeps for its life (its settings and the read side's, `layered` and
     // `side` above) against what the same reads give now, the databases its two held clients were refused, and whether
@@ -979,7 +985,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // caller with none (undefined) has the view read its own (issue #962). `within` is a page load's deadline (issue
     // #988), which this view and the ones below pass to their own bounded reads; a caller with none (a tool, an
     // action) leaves each read the bound it has.
-    const modelsView = m.modelsView ? (snapshot, { within, files = null, comparisonDays = null } = {}) => m.modelsView.readModelsView({ paths: side.paths, env: side.env, deploymentDir: config.dir, now: now(), snapshot, files, fleet, fs, redis, within, comparisonDays }) : null;
+    const modelsView = m.modelsView ? (snapshot, { within, files = null, comparisonDays = null } = {}) => m.modelsView.readModelsView({ paths: side.paths, env: outcomesEnv(), deploymentDir: config.dir, now: now(), snapshot, files, fleet, fs, redis, within, comparisonDays }) : null;
     const modelRoles = m.modelRolePlans?.createModelRoleActions({
       paths: side.paths, env: side.env, fs, now,
       checkModelsKnown: m.modelCatalog?.checkModelsKnown,
@@ -1259,7 +1265,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         // Issue #1361: every machine's runs and what they delivered, not this one's files alone.
         reads: {
           records: ({ sinceMs, timeoutMs }) => m.readModel.readFleetRecords({ url: side.paths.valkeyUrl, env: side.env, sinceMs, now, fs, ...(timeoutMs ? { timeoutMs } : {}) }),
-          delivered: ({ timeoutMs }) => m.readModel.readDelivered({ url: side.paths.valkeyUrl, env: side.env, now, fs, ...(timeoutMs ? { timeoutMs } : {}) }),
+          delivered: ({ timeoutMs }) => m.readModel.readDelivered({ url: side.paths.valkeyUrl, env: outcomesEnv(), now, fs, ...(timeoutMs ? { timeoutMs } : {}) }),
         },
       }), { now, failed: (got) => got?.partsUnread === true, failedMs }),
       // Issue #1312: whether this machine writes the metrics file, off its own disk.
