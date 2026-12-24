@@ -28,7 +28,7 @@ import { itemMark } from "../needs-you.mjs";
 import { dayText, exactTimeHtml, moneyHtml, snapshotMissingText, timeHtml } from "./common.mjs";
 import { SPLIT_EVIDENCE_WHY_WORDS } from "./spend.mjs";
 import { DONE_WORDS, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, roadmapModel, writerText } from "./roadmap.mjs";
-import { WHY_WAITS, addForm, askWords, asksHtml, councilLine, holdWords, itemTags, laneBadge, makeHtml, roadmapItemHref, workOf } from "./roadmap-tab.mjs";
+import { addForm, askWords, asksHtml, councilLine, holdWords, itemTags, laneBadge, makeHtml, roadmapItemHref, whyWaits, workOf } from "./roadmap-tab.mjs";
 
 /** The page's own words, exported for the ledger and the tests. */
 export const ROADMAP_ITEM_WORDS = Object.freeze({
@@ -246,7 +246,7 @@ function requestLine(x) {
   const council = m.councils?.rows?.[n] ?? null;
   // The flow's reason is the item's own, under Why there; one a member of the council flagged has the flag's triangle (#1242).
   // In the reader's words, as the tab's Waiting for you: a viewer reads that it waits for a person, and answers nothing.
-  return say(m.operator ? "Waits for you:" : "Waits for a person:", html`${councilFlagged(council) ? html`${itemMark({ flagged: true })} ` : null}${askWords(m, r)}; ${WHY_WAITS[r.kind] ?? "the flow may not make it alone"}.${councilLine(m, council)}${council === null ? " " : " · "}<a class="link" href="${`${hrefOf("project-roadmap", { id: m.id })}#p-wrm-waiting`}">${m.operator ? "Answer it on the roadmap" : "See it on the roadmap"}</a>`);
+  return say(m.operator ? "Waits for you:" : "Waits for a person:", html`${councilFlagged(council) ? html`${itemMark({ flagged: true })} ` : null}${askWords(m, r)}; ${whyWaits(r, m.settings)}.${councilLine(m, council)}${council === null ? " " : " · "}<a class="link" href="${`${hrefOf("project-roadmap", { id: m.id })}#p-wrm-waiting`}">${m.operator ? "Answer it on the roadmap" : "See it on the roadmap"}</a>`);
 }
 
 /**
@@ -458,7 +458,7 @@ export function roadmapItemCost(view) {
  * person" for a viewer, as the tab's Waiting for you says it); nothing for one that applied.
  */
 const historyOutcomes = (who) => ({
-  request: `asked of ${who}: the flow may not make it alone`,
+  request: `asked of ${who}: it was not the flow's to make alone`,
   proposed: `proposed, for ${who} to apply whole`,
   pinned: "not made: it is pinned",
   clamped: "not made: the update had moved as many items as it may",

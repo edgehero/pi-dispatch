@@ -134,7 +134,7 @@ export function projectSkillsUsedRow(u, runs) {
 /** Words of the project that the file holds with a character nobody sees in them (issue #1242): which, and that no reader is given it. */
 const unseenHtml = (unseen) => {
   if (!Array.isArray(unseen) || unseen.length === 0) return null;
-  const which = unseen.map((row) => (row.field === "name" ? "name" : "roadmap's goals"));
+  const which = unseen.map((row) => (row.field === "name" ? "name" : row.field === "goal" ? "goal's name" : "roadmap's goals"));
   const marks = [...new Set(unseen.map((row) => row.character))];
   return html`<p class="proj-refusal">${ui.icon("attention", { size: "sm" })}<span>Its ${listed(which)} ${unseen.length > 1 || unseen[0].field === "goals" ? "hold" : "holds"} a character nobody sees (${listed(marks)}). It is left out wherever they are read; the next change of a project takes it out of the file.</span></p>`;
 };

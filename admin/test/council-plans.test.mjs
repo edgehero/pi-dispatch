@@ -426,3 +426,12 @@ test("the operator's own pi tool surface and an agent token get the narrowing's 
   assert.deepEqual(storedCouncil(d.council()).mandate, { classes: ["convention", "how-to"], gates: ["budget-raise"] });
   assert.equal(d.council().dayUsd, "3.00");
 });
+
+test("issue #1363: every way to change a council keeps the project's goal, and the file keeps the version it needs", () => {
+  const goal = { name: "Billing launch", date: "2027-01-15" };
+  const projects = PROJECTS(COUNCIL).map((p) => (p.id === "api" ? { ...p, goal } : p));
+  const d = deployment(COUNCIL, { version: 5, projects });
+  write(d, settings(d, { rounds: 1 }).plan);
+  write(d, planCouncilNarrow({ params: { project: "api", remove: ["scope"] }, paths: d.paths, env: {} }).plan);
+  assert.deepEqual([d.council().rounds, d.council().mandate.classes.includes("scope"), d.project().goal, JSON.parse(d.text()).version], [1, false, goal, 5]);
+});

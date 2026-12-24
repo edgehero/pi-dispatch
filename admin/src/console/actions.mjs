@@ -116,6 +116,8 @@ import { FOLLOW_UP_COST_MOVED } from "../follow-up-words.mjs";
 import { FOLLOW_UP_ASK_ACTIONS, FOLLOW_UP_ASK_ACTION_NAMES, FOLLOW_UP_ASK_WRITE_RULES } from "./follow-up-ask-actions.mjs";
 import { FINISH_ACTIONS, FINISH_ACTION_NAMES, FINISH_WRITE_RULES } from "./finish-actions.mjs";
 import { SETTLED_ACTIONS, SETTLED_ACTION_NAMES, SETTLED_WRITE_RULES } from "./settled-actions.mjs";
+import { ROADMAP_ALONE_NOW } from "@edgehero/pi-dispatch/projects";
+import { PROJECT_GOAL_ACTION, PROJECT_GOAL_WRITE_RULE, projectGoalAction } from "./project-goal-actions.mjs";
 import { PROJECT_FOLLOW_UPS_ACTION, PROJECT_FOLLOW_UPS_WRITE_RULE, optOutEndAction, optOutEndLabel, projectFollowUpsAction } from "./project-follow-ups.mjs";
 import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES } from "./roadmap-actions.mjs";
 import { LIST_ACTIONS, LIST_WRITE_RULES } from "./list-actions.mjs";
@@ -1271,8 +1273,8 @@ function atOnceWhenNarrows(action) {
   };
 }
 
-/** The roadmap settings form's checkboxes, one per change the flow may make alone. */
-const ROADMAP_ALONE_BOXES = Object.freeze({ "alone-reorder": "reorder", "alone-next-later": "next-later", "alone-add-later": "add-later" });
+/** The roadmap settings form's checkboxes and what each lets the flow do alone. Into Now and out of it are one (issue #1363). */
+const ROADMAP_ALONE_BOXES = Object.freeze({ "alone-reorder": ["reorder"], "alone-next-later": ["next-later"], "alone-add-later": ["add-later"], "alone-now": ROADMAP_ALONE_NOW, "alone-drop": ["drop"] });
 /**
  * Issue #1254: a `roadmap-settings` body as planRoadmapSettings' params. A form sends the alone checkboxes with
  * `aloneSet` (an unticked box sends nothing) and `clearGoals` to clear the goals (a blank control sends nothing); an
@@ -1298,7 +1300,7 @@ function roadmapSettingsOf(body) {
     params[key] = n;
   }
   if (Array.isArray(alone)) params.alone = alone;
-  else if (aloneSet === true || aloneSet === "1") params.alone = Object.entries(ROADMAP_ALONE_BOXES).filter(([box]) => boxes[box] === true).map(([, change]) => change);
+  else if (aloneSet === true || aloneSet === "1") params.alone = Object.entries(ROADMAP_ALONE_BOXES).filter(([box]) => boxes[box] === true).flatMap(([, changes]) => changes);
   return params;
 }
 
@@ -1567,6 +1569,8 @@ const configActions = [
   })),
   // Issue #1309: a project's opt-out of follow-ups, a person's switch in its Settings (project-follow-ups.mjs).
   projectFollowUpsAction({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
+  // Issue #1363: a project's goal, its name and date, a person's on the Roadmap tab's Goal panel (project-goal-actions.mjs).
+  projectGoalAction({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
   // Issue #1254: a project's roadmap settings, in projects.json beside its members (planRoadmapSettings). Issue #1363: a change
   // that only narrows what the flow may do says so (`atOnce`), and the Roadmap tab's form confirms it itself.
   atOnceWhenNarrows(fileAction({
@@ -3759,7 +3763,7 @@ const WRITE_RULES = {
   ...taskDraftWriteRules(paidLabel),
   ...folderTaskWriteRules(paidLabel),
   "roadmap-settings": {
-    fields: ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later"],
+    fields: ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later", "alone-now", "alone-drop"],
     danger: false,
     undo: (out) => (out.plan.before ? `Set ${out.plan.project}'s roadmap settings back to what they said` : `Turn ${out.plan.project}'s roadmap off again`),
     inverse: (out) => {
@@ -4036,6 +4040,7 @@ const WRITE_RULES = {
     done: (out) => `Edited project ${out.plan.before.id}`,
   },
   [PROJECT_FOLLOW_UPS_ACTION]: PROJECT_FOLLOW_UPS_WRITE_RULE,
+  [PROJECT_GOAL_ACTION]: PROJECT_GOAL_WRITE_RULE,
   // Destructive by its preview (`optOutEndAction`): where it ends an opt-out of follow-ups it is paid, and no act is both.
   "project-delete": { fields: ["id"], danger: false, undo: say(DELETED), inverse: none, confirmLabel: optOutEndLabel((out) => `Delete project ${out.plan?.deleted}`, "Delete it"), done: (out) => `Deleted project ${out.plan.deleted}` },
   "envelope-set": { fields: ["envelope"], danger: false, undo: say(twice(UNDO_SENTENCES.envelope, UNDO_SENTENCES.envelopeAfter)), inverse: none, confirmLabel: confirmWord, done: say("Changed the allocation envelope") },
@@ -4672,8 +4677,9 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
 // the Apply that writes in a person's own folder.
 // Issue #1568: nor an answer taken off a task, nor what the task is done by: a page a job wrote never asks to be allowed to ask again,
 // nor to be judged by less.
+// Issue #1363: nor a project's goal: the date is what its own work is measured against.
 // Issue #1242: nor a project's council: a page a job wrote never asks who judges that job's own requests, or for which of them.
-export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...FINISH_ACTION_NAMES]);
+export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_GOAL_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...FINISH_ACTION_NAMES]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */

@@ -94,6 +94,18 @@ const long = () => ({
   lists: { lists: [{ id: "launch", list: { id: "launch", name: "The billing launch, every export and the pages that explain them", projects: [LONG_ID, "api"] }, current: { id: "fedcba9876543210", roadmap: { version: 1, list: "launch", lanes: { now: [LONG(1589)], next: [API(140)], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} } } }] },
 });
 
+// Goals (issue #1363): the billing launch, one goal api and billing share, a week after the last forecast on its path; and web's own.
+const goals = () => {
+  const on = (project, goal, roadmap) => ({ project, goal, roadmap });
+  const rows = [on("api", { name: "Billing launch", date: "2026-11-02" }, api()), on("web", { name: "New checkout", date: "2026-10-23" }, web()), on("billing", { name: "Billing launch", date: "2026-11-02" }, billing()), on("docs", null, docs())];
+  const forecast = { [API(131)]: { start: "2026-10-08", days: 2 }, [API(140)]: { start: "2026-10-10", days: 4 }, [API(163)]: { start: "2026-10-13", days: 1 }, [BILL(270)]: { start: "2026-10-14", days: 12 } };
+  for (const { roadmap } of rows) for (const lane of ["now", "next"]) for (const r of roadmap.current.roadmap.lanes[lane]) if (forecast[r]) roadmap.current.roadmap.forecast[r] = forecast[r];
+  return {
+    projects: PROJECTS.map((p) => ({ ...p, ...(rows.find((r) => r.project === p.id).goal && { goal: rows.find((r) => r.project === p.id).goal }) })),
+    roadmaps: { rows: rows.map(({ project, roadmap }) => ({ project, read: roadmap })), more: 0 },
+  };
+};
+
 // Many: twelve projects of fifteen items each, more than the drawing takes in a band and in all.
 const many = () => {
   const ids = Array.from({ length: 12 }, (_, i) => `team-${String.fromCharCode(97 + i)}`);
@@ -120,6 +132,12 @@ export const TIMELINE_DRAW = Object.freeze({
   // Every project on one timeline: what each item is doing, what holds what across projects, the Launch list and what closed.
   "projects-timeline-working.operator": () => draw({}),
   "projects-timeline-working.viewer": () => draw({ role: "viewer" }),
+  // Issue #1363: two goals the projects name. The billing launch, api's and billing's, every item it needs forecast; and web's
+  // checkout, whose slack is not known while three of its items have no forecast.
+  "projects-timeline-goals.operator": () => draw(goals()),
+  "projects-timeline-goals.viewer": () => draw({ ...goals(), role: "viewer" }),
+  // One goal alone, as the card draws it: the path to it, and the item a person is waited on for on that path.
+  "projects-timeline-goal.operator": () => draw({ ...goals(), query: "project=billing" }),
   // One project alone, and only what is blocked or parked.
   "projects-timeline-project.operator": () => draw({ query: "project=api" }),
   "projects-timeline-stuck.operator": () => draw({ query: "only=stuck" }),

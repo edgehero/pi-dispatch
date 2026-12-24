@@ -152,6 +152,11 @@ test("the timeline is the server's: each row its short reference, whole in its t
   // The legend: every mark the timeline draws, in the card's words, each swatch a rule of bundle.css.
   const legend = /<p class="rm-legend gt-legend">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "";
   for (const [key, words] of GANTT_LEGEND) {
+    // Issue #1363: the two marks of a goal stand in the legend only where one is drawn.
+    if (key === "crit" || key === "ms") {
+      assert.ok(!legend.includes(words), `${key}: no goal is drawn here`);
+      continue;
+    }
     assert.ok(legend.includes(`<span><i class="gt-k gt-k--${key}"></i>${words}</span>`), key);
     assert.match(PULSE_CSS, new RegExp(`\\.gt-k--${key} \\{`), `${key}'s swatch is drawn`);
   }
@@ -185,6 +190,11 @@ test("every project's timeline draws each reference by the server's one rule, a 
   const legend = /<p class="rm-legend gt-legend">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "";
   assert.doesNotMatch(legend, /style=/);
   for (const [key, words] of GANTT_LEGEND) {
+    // Issue #1363: the two marks of a goal stand in the legend only where one is drawn.
+    if (key === "crit" || key === "ms") {
+      assert.ok(!legend.includes(words), `${key}: no goal is drawn here`);
+      continue;
+    }
     assert.ok(legend.includes(`<span><i class="gt-k gt-k--${key}"></i>${words}</span>`), key);
     assert.match(PULSE_CSS, new RegExp(`\\.gt-k--${key} \\{`), `${key}'s swatch is drawn`);
   }

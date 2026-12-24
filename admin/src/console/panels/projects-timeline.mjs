@@ -19,9 +19,10 @@
  * Blocked is what the forge says is blocked by an open item, in any project, and how long the person it waits on has waited, up
  * the chain of what it waits on (`waitedSince`): blocked by an item that is itself behind a parked one waits as long as that.
  *
- * WHAT THE CARD DRAWS AND THIS DOES NOT: a goal's date as a diamond, the bars on its path outlined, its slack and whether a
- * parked item is on it. No goal has a date in projects.json, and a forecast from what each kind of task took waits for #1308, so
- * the path's panel is a tile that names it and no number is made up.
+ * THE GOALS (`goal-part.mjs`): each goal the projects name in projects.json, one for every name they share, as a diamond at its day
+ * under the last of its projects, the bars on its path outlined, and beside it its slack: the days between the last forecast on
+ * its path and its day, or that it is not known and which item keeps it so. `p-wtl-path` says each goal's path in words, and
+ * Needs you whether a parked item is on one. An estimate the drawing makes is never counted.
  *
  * WHO SEES WHAT. As the Roadmap tab: an operator reads the titles pi-dispatch keeps and whom the flow says an item waits for in
  * its words, and a resident's question parks its item for an operator alone; a viewer reads references, bars, arrows and
@@ -33,8 +34,9 @@ import { hrefOf } from "../addresses.mjs";
 import { dayText, residentQuestionHref } from "./common.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS } from "../roadmap-status.mjs";
 import { DONE_WORDS, ROADMAP_LANE_LABELS, listTimelineRows, roadmapDoneRows, roadmapModel, roadmapTimelineRows } from "./roadmap.mjs";
-import { FLEET_BAND_ROWS, FLEET_ROWS_MAX, GANTT_RANGES, GANTT_WEEKS_MAX, fleetDoneNote, fleetGanttSvg, fleetNote, ganttLegend } from "./roadmap-gantt.mjs";
-import { ROADMAP_PARTS, ROADMAP_TAB_WORDS } from "./roadmap-tab.mjs";
+import { FLEET_BAND_ROWS, FLEET_ROWS_MAX, GANTT_RANGES, GANTT_TO_GOAL, GANTT_WEEKS_MAX, fleetDoneNote, fleetGanttSvg, fleetNote, ganttLegend } from "./roadmap-gantt.mjs";
+import { ROADMAP_PARTS } from "./roadmap-tab.mjs";
+import { datedGoals, goalLines, goalLink, goalOnGantt, goalDays, goalSaid } from "../goal-part.mjs";
 import { fromPlanTag } from "./goal.mjs";
 
 /** The page's own words, exported for the ledger and the tests. */
@@ -59,6 +61,8 @@ export const TIMELINE_WORDS = Object.freeze({
   asTable: "The same, as a table",
   listsTable: "The central lists, as a table",
   pathTitle: "The path to a goal",
+  pathsTitle: "The paths to the goals",
+  pathNone: "No project here has a goal with a day. One is set on a project's Roadmap, under Goal.",
   parkedTitle: "Needs you, and what each holds up",
   parkedNone: "Nothing on these roadmaps waits for a person.",
   decide: "Decide",
@@ -71,7 +75,7 @@ const DAY_MS = 86_400_000;
 const laneLabel = (lane) => ROADMAP_LANE_LABELS[lane] ?? (lane === null || lane === undefined ? "no lane" : String(lane));
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 // The card's parts as the roadmap's other pages draw them (row C's tab, an item's and an update's pages), one way for all.
-const { card, note, tile, fold, nextRow } = ROADMAP_PARTS;
+const { card, note, fold, nextRow } = ROADMAP_PARTS;
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 /** A list of references in words, the first three and how many more. */
 const refsWords = (refs) => (refs.length <= 3 ? refs.join(", ") : `${refs.slice(0, 3).join(", ")} and ${refs.length - 3} more`);
@@ -176,13 +180,15 @@ export function timelineModel(view) {
     return from;
   };
   const done = doneAll.sort((a, b) => b.end - a.end).slice(0, ROADMAP_DONE_MAX);
+  const reads = new Map((Array.isArray(got.rows) ? got.rows : []).map((r) => [r.project, r.read]));
+  const goals = datedGoals({ projects: view?.data?.snapshot?.projects?.projects, reads, now });
   const lists = listTimelineRows(view?.data?.centralLists ?? null, rows);
   const shownIds = projects.map((p) => p.project);
   const query = view?.query ?? {};
   const project = typeof query.project === "string" ? query.project : null;
   const only = query.only === "stuck";
   const range = GANTT_RANGES.includes(query.range) ? query.range : "all";
-  const model = { operator, act: operator && view?.readOnly !== true, now, got, projects, shownIds, unread, rows, done, doneAll, doneCut, doneUnread, lists, heldUp, waitedSince, short, project, only, range, titles, listsRead: view?.data?.centralLists ?? null };
+  const model = { operator, act: operator && view?.readOnly !== true, now, got, projects, shownIds, unread, rows, done, doneAll, doneCut, doneUnread, lists, goals, heldUp, waitedSince, short, project, only, range, titles, listsRead: view?.data?.centralLists ?? null };
   if (view) models.set(view, model);
   return model;
 }
@@ -211,15 +217,29 @@ const listNoteKind = (r) => (r.closed ? "fin" : r.status === "parked" ? "parked"
 /** Whether a row of a project or a list stands under the page's filters: its project, and what is blocked or parked alone. */
 const kept = (t, r) => inFilter(t, r.project) && (!t.only || stuck(r));
 
+/** The goals the page draws under its project filter: with one project chosen, the ones it is part of. */
+const goalsShown = (t) => t.goals.filter((g) => t.project === null || g.projects.includes(t.project));
+/** The most goals the path panel says in words; the rest are counted. */
+export const GOALS_SAID_MAX = 6;
+
 /** The bands the chart draws, under the page's filters: a project each, each central list, then Done (14 days). */
 function bandsOf(t) {
   const keep = (r) => kept(t, r);
   // A note names what holds a bar by the short name of the project that holds it (`t.short`), across projects too.
   const projectRow = (r) => ({ ...r, scope: "projects", note: fleetNote({ ...r.m, short: t.short }, r, r.item, fromPlanTag(r.m.read, r.ref) !== null) });
+  const goals = goalsShown(t).map((g) => ({ g, drawn: goalOnGantt(g, { now: t.now, operator: t.operator }) }));
+  const onPath = (r) => goals.some(({ drawn }) => drawn.path.has(r.ref));
+  const link = (r) => (a) => (!a.flow && goals.some(({ drawn }) => drawn.links.has(goalLink(a.ref, r.ref))) ? { ...a, crit: true } : a);
   const bands = [];
   for (const id of t.shownIds) {
-    const rows = t.rows.filter((r) => r.project === id && keep(r)).map(projectRow);
+    const rows = t.rows.filter((r) => r.project === id && keep(r)).map(projectRow).map((r) => ({ ...r, ...(onPath(r) && { crit: true }), after: r.after.map(link(r)) }));
     if (rows.length > 0) bands.push({ words: id, kind: "project", rows });
+  }
+  // Each goal under the last of its projects drawn; one with none drawn (no roadmap, or nothing on it) has a band of its own.
+  for (const { g, drawn } of goals) {
+    const band = bands.findLast((b) => g.projects.includes(b.words));
+    if (band) band.goals = [...(band.goals ?? []), drawn];
+    else if (!t.only) bands.push({ words: g.projects.at(-1), kind: "project", rows: [], goals: [drawn] });
   }
   for (const group of t.lists.groups) {
     const id = group.id.slice("list:".length);
@@ -241,7 +261,7 @@ function bandsOf(t) {
 export function timelineChart(view) {
   const t = timelineModel(view);
   if (t === null) return card({ title: W.chartTitle, body: note(W.unreadable) });
-  const seg = ui.seg(GANTT_RANGES.map((r) => ({ label: W.ranges[r], href: hereHref(t, { range: r === "all" ? null : r }), on: r === t.range })), { label: "Range" });
+  const seg = ui.seg(GANTT_RANGES.map((r) => ({ label: r === "all" && goalsShown(t).length > 0 ? GANTT_TO_GOAL : W.ranges[r], href: hereHref(t, { range: r === "all" ? null : r }), on: r === t.range })), { label: "Range" });
   const bands = bandsOf(t);
   const label = `Every project's roadmap, ${t.range === "2w" ? "two weeks around today" : "to the end of each"}, with what closed in ${ROADMAP_DONE_DAYS} days`;
   const drawn = fleetGanttSvg({ bands, now: t.now, range: t.range, label });
@@ -277,7 +297,7 @@ export function timelineChart(view) {
     waiting > 0 ? `${plural(waiting, "item")} ${waiting === 1 ? "waits" : "wait"} for a person: drawn from the day ${waiting === 1 ? "it" : "each"} began waiting to ${ROADMAP_ESTIMATE_DAYS} days after today, and what depends on ${waiting === 1 ? "it" : "them"} after that.` : null,
     W.foot,
   ].filter(Boolean);
-  return card({ title: W.chartTitle, end: seg, body: html`${toolsHtml(t)}${drawn.svg}${ganttLegend()}${notes.map(note)}${lines.map(note)}${fold(W.howDrawn, null, how.map(note))}${tables}` });
+  return card({ title: W.chartTitle, end: seg, body: html`${toolsHtml(t)}${drawn.svg}${ganttLegend({ goals: bands.some((b) => (b.goals ?? []).length > 0) })}${notes.map(note)}${lines.map(note)}${fold(W.howDrawn, null, how.map(note))}${tables}` });
 }
 
 const weeksOf = (d) => Math.round((d.to - d.from) / (7 * DAY_MS));
@@ -298,6 +318,7 @@ function leftWords(t, d) {
     const tail = cut !== null && lies !== null ? `${cut}, and ${lies}.` : cut !== null ? `${cut}; the table below says where ${d.clipped === 1 ? "it ends" : "each ends"}.` : `${lies}.`;
     out.push(`The timeline draws ${span}: ${tail}`);
   }
+  if (d.goalsOutside > 0) out.push(`${plural(d.goalsOutside, "goal")} ${d.goalsOutside === 1 ? "has its day" : "have their days"} outside the weeks drawn; ${d.goalsOutside === 1 ? "it is" : "they are"} under the path below.`);
   if (d.left > 0) out.push(`It draws at most ${FLEET_BAND_ROWS} items a band and ${FLEET_ROWS_MAX} in all: ${plural(d.left, "more item")} ${d.left === 1 ? "is" : "are"} in the table below.`);
   return out;
 }
@@ -339,10 +360,29 @@ function tablesHtml(t, rows, done, listed, unbarred) {
   return html`${table}${lists}`;
 }
 
-/** `p-wtl-path`: the path to a goal and its slack, a tile that names #1308: no goal has a date, nor a forecast from outcomes. */
+/**
+ * `p-wtl-path`: each goal's path and its slack, the earliest day first: how many days are left between the last forecast on the
+ * path and its day, how many it is late, or that this is not known and which item keeps it so. A viewer reads no goal's name.
+ */
 export function timelinePath(view) {
-  if (timelineModel(view) === null) return null;
-  return card({ title: W.pathTitle, body: tile(ROADMAP_TAB_WORDS.slackTile, ROADMAP_TAB_WORDS.slackText) });
+  const t = timelineModel(view);
+  if (t === null) return null;
+  const goals = goalsShown(t);
+  if (goals.length === 0) return card({ title: W.pathTitle, body: note(W.pathNone) });
+  const waits = new Set(t.rows.filter((r) => r.status === "parked").map((r) => r.ref));
+  const lines = (g) => goalLines(g, { now: t.now, short: t.short, waits, operator: t.operator, then: true, parts: ROADMAP_PARTS });
+  const named = (g) => (t.operator && g.name !== null ? g.name : `the goal on ${goalDays(g, t.now)}`);
+  if (goals.length === 1) return card({ title: `The path to ${named(goals[0])}`, body: lines(goals[0]) });
+  const said = goals.slice(0, GOALS_SAID_MAX);
+  const more = goals.length - said.length;
+  return card({ title: W.pathsTitle, sub: String(goals.length), body: html`${said.map((g) => html`<h3 class="wf-h4">${named(g).replace(/^the goal/, "The goal")}</h3>${lines(g)}`)}${more > 0 ? note(`and ${plural(more, "more goal")}, each on its project's Roadmap.`) : null}` });
+}
+
+/** The goals whose path an item is on, as Needs you says it: "the path to Billing launch"; a viewer reads no name. */
+function pathsOf(t, ref) {
+  const on = goalsShown(t).filter((g) => (g.got?.path ?? []).some((row) => row.ref === ref));
+  if (on.length === 0) return null;
+  return on.length === 1 ? `the path to ${goalSaid(on[0], t)}` : `the paths to ${on.length} goals`;
 }
 
 /** What a parked item waits for, in the reader's words: whose answer, approval or hand, a resident's question, the flow's wait. */
@@ -375,7 +415,9 @@ export function timelineParked(view) {
   const rows = parked.map(({ r, held }) => {
     const p = r.item?.status?.parked?.[0] ?? { by: "question" };
     const href = t.act ? decideHref(r, p) : null;
-    const small = held.length === 0 ? "holds up nothing" : `holds up ${refsWords(held.map(t.short))}`;
+    const path = pathsOf(t, r.ref);
+    const held3 = held.length === 0 ? null : refsWords(held.map(t.short));
+    const small = held3 === null && path === null ? "holds up nothing" : `holds up ${[held3, path].filter(Boolean).join(", and ")}`;
     const act = href === null ? null : html`<span class="tk__acts">${ui.btn({ href, label: W.decide, kind: ["sm"], icon: "parked" })}</span>`;
     return nextRow("parked", `${r.label}: ${waitsWords(t, r, p)}`, small, act);
   });

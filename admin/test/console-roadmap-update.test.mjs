@@ -119,7 +119,7 @@ test("the checks are the judge's ladder: a refusal fails the check its reason na
   assert.deepEqual(kept.map(([, t]) => t), ["A plan in the contract&#39;s shape", "Every item exists and is open", "Its basis is the roadmap in force", "Inside its limits", "Nothing moved into Now without a person", "Pinned items stay", "The pinned issue"]);
   assert.deepEqual(kept.map(([i]) => i), ["done", "done", "done", "done", "done", "done", "info"]);
   const judge = panel(await page(data()), "p-wru-judge");
-  assert.match(judge, /2 moves between Next and Later, of at most 2; 2 more stayed where they were; the run spent <span title="\$0\.31">\$0\.31<\/span> of the <span title="\$0\.40">\$0\.40<\/span> it held/);
+  assert.match(judge, /2 moves from lane to lane, of at most 2; 2 more stayed where they were; the run spent <span title="\$0\.31">\$0\.31<\/span> of the <span title="\$0\.40">\$0\.40<\/span> it held/);
   assert.match(judge, /1 pinned item kept its lane and place/);
   // The store keeps the flow's last report of its pinned issue, which an update that reports none carries over: never "this update's".
   assert.match(judge, /the flow's last report of it: it wrote <span class="code"[^>]*>web#100<\/span>, this update's or an earlier one's; pi-dispatch does not read it back/);

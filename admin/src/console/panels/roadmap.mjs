@@ -110,7 +110,7 @@ export function roadmapModel(view) {
       // item), named wherever it is, and its parts that are still open, as the read holds them.
       const parent = typeof fact?.parent === "string" ? fact.parent : null;
       const parts = (Array.isArray(fact?.children) ? fact.children : []).filter((c) => factOf.has(c));
-      return { ...e, kind: fact?.kind ?? null, draft: fact?.draft === true, pinned: Object.hasOwn(pins, e.ref) ? pins[e.ref] : null, closed: complete && fact === null, parent, parts, blockers, blocks, dependsOn: dependsOf(e.ref), status: statusOf(e.ref, lane), pull: pullOf.get(e.ref) ?? null, forecast: roadmap?.forecast?.[e.ref] ?? null, ...(lane === "now" && { placer: placerOf(stored, e.ref) }) };
+      return { ...e, kind: fact?.kind ?? null, draft: fact?.draft === true, pinned: Object.hasOwn(pins, e.ref) ? pins[e.ref] : null, closed: complete && fact === null, parent, parts, blockers, blocks, dependsOn: dependsOf(e.ref), status: statusOf(e.ref, lane), pull: pullOf.get(e.ref) ?? null, forecast: roadmap?.forecast?.[e.ref] ?? null, ...(lane === "now" && { placer: placerOf(stored, e.ref, settings?.alone) }) };
     });
   }
   // What depends on each item: the flow's `dependsOn` read backwards.
@@ -143,10 +143,15 @@ export function roadmapModel(view) {
 }
 
 /** Who put an item into Now, when it is not a person (issue #1254, edits by jobs and residents); a person's goes unsaid. */
-const PLACER_WORDS = Object.freeze({ agent: "put here by an agent", job: "put here by a job", resident: "put here by a resident", "roadmap-job": "put here by the flow", unknown: "put here by an unknown writer" });
-/** Who put `ref` into the stored roadmap's Now: a record kept before edits was a person's in all of its Now. */
-function placerOf(stored, ref) {
-  if (!stored?.placed || typeof stored.placed !== "object") return "person";
+const PLACER_WORDS = Object.freeze({ agent: "put here by an agent", job: "put here by a job", resident: "put here by a resident", "roadmap-job": "put here by the flow", unknown: "put here by an unknown writer", unrecorded: "put here before it was recorded by whom" });
+/**
+ * Who put `ref` into the stored roadmap's Now. What stood there before any of this was recorded was a person's, as only a person could
+ * fill Now then; once the flow may move items into Now alone (`alone`, issue #1363) that says nothing, and drive leaves it, as the
+ * store counts it (`personsNow`).
+ */
+function placerOf(stored, ref, alone) {
+  const none = Array.isArray(alone) && alone.includes("into-now") ? "unrecorded" : "person";
+  if (!stored?.placed || typeof stored.placed !== "object" || stored.placed[ref] === "unrecorded") return none;
   return typeof stored.placed[ref] === "string" && (stored.placed[ref] === "person" || Object.hasOwn(PLACER_WORDS, stored.placed[ref])) ? stored.placed[ref] : "unknown";
 }
 /** The chip of an item a job, a resident or the flow put into Now and no person pinned there: drive leaves it. */

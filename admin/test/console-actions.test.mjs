@@ -399,7 +399,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
     "trigger-run-set": "trigger-run-set", "trigger-arm": "trigger-arm", "watch-rule-set": "watch-rule-set", "watch-source-set": "watch-source-set", "answer-rule-set": "answer-rule-set", "envelope-rebase": "envelope-rebase", "watch-set": "watch-set", "dispatcher-set": "dispatcher-set",
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
-    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit",
+    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-goal": "project-edit",
     // What a person does about a task whose follow-ups stopped, each audited under its own name.
     "task-end": "task-end", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
     // Issue #1568: a person lets pi ask again what stands settled on a task.
@@ -530,11 +530,11 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-run-set": ["index", "pageDigest", "key", "value", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "settled-drop": ["item", "id"], "finish-set": ["item", "lines", "was"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "settled-drop": ["item", "id"], "finish-set": ["item", "lines", "was"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
-    "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
-    "roadmap-settings": ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later"],
+    "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places", "back"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
+    "roadmap-settings": ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later", "alone-now", "alone-drop"],
     // Issue #1242: the page's form is sent by place and by box; the fleet chat's narrowing has no field that could widen.
     "council-settings": ["project", "drawn", "whole", "mode", "members", "rounds", "maxCostUsd", "dayUsd", "maxMinutes", "classes", "gates", "notes", "decisionModel", "add", "remove", "put", "drop", "order", ...[1, 2, 3, 4, 5].flatMap((n) => [`role-${n}`, `model-${n}`, `looks-${n}`, `leave-${n}`]), ...COUNCIL_KINDS.map((kind) => `may-${kind.word}`)],
     "council-mandate": ["project", "add", "remove"], "council-notes": ["project", "notes"], "council-narrow": ["project", "remove", "mode", "dayUsd", "maxMinutes"], "council-undo": ["project", "add", "mode", "dayUsd", "maxMinutes"],
@@ -564,7 +564,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1568: an answer that stands on a task, taken off it so pi may ask again.
   // And what a task is done by, a person's to set.
   // Issue #1264: a host's sign-in to an MCP server and its end.
-  assert.equal(ACTIONS.length, 194 + SETUP_ACTION_NAMES.length);
+  // Issue #1363: a project's goal, its name and date, a person's.
+  assert.equal(ACTIONS.length, 195 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -668,6 +669,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["envelope-rebase", { plan: { from: `0123abcd${"0".repeat(56)}`, to: `89abcdef${"0".repeat(56)}`, own: true } }, twice("Set alloc:envelope:expected back to 0123abcd"), { action: "envelope-rebase", body: { to: `0123abcd${"0".repeat(56)}` } }, "Re-base", "alloc:envelope:expected names 89abcdef"],
     // Issue #1309: turned on, what each may cost is on the button; turned off, nothing is spent and nothing is said of a cost.
     ["trigger-follow-up", { plan: { row: "trigger row 2", title: "Turn follow-ups on for trigger row 2", undo: "Back to shadow", inverse: { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, done: "Follow-ups are on for trigger row 2", each: { micros: 2_000_000, from: "automation" }, followUp: { raises: true, before: { said: { mode: "shadow" } }, after: { said: { mode: "on" } } } } }, twice("Back to shadow"), { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, "Turn on for up to $2.00 each", "Follow-ups are on for trigger row 2"],
+    ["project-goal", { plan: { project: "web", before: null, after: { name: "Launch", date: "2027-01-15" } } }, twice("Clear web's goal again"), { action: "project-goal", body: { project: "web", clear: true } }, "Set the goal", "Set web's goal"],
+    ["project-goal", { plan: { project: "web", before: { name: "Launch", date: "2027-01-15" }, after: null } }, twice("Set web's goal back to what it was"), { action: "project-goal", body: { project: "web", name: "Launch", date: "2027-01-15" } }, "Clear the goal", "web has no goal now"],
     ["project-follow-ups", { plan: { project: "web", on: false } }, twice("Turn follow-ups on again for web"), { action: "project-follow-ups", body: { project: "web", on: true } }, "Turn follow-ups off", "Follow-ups are off for web"],
     ["task-end", { plan: { ref: "web#538", choice: "last", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following drops it while no look has sent it, and cancelling its run stops it after that."), null, "One last round for up to $2.00", "Its last round was asked for on web#538; the next look at its pull request sends it"],
     ["task-end", { plan: { ref: "web#538", choice: "close" } }, twice("Open both again on the forge. pi goes on with the issue once its label or a comment asks for a run."), null, "Close this task", "web#538 closes at the next look"],
@@ -680,9 +683,9 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     // Issue #1254: a person's changes to a roadmap.
     // Issue #1294: each item back in its lane and at its place; one that came from no lane off the lanes again; several
     // (from several lanes) back as places.
-    ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 2, to: "now", toAt: 1 }] } }, twice("Move github:acme/api#12 back to Next, where it was"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next", position: 2 } }, "Move", "Moved github:acme/api#12 to Now"],
-    ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: null, fromAt: null, to: "later", toAt: 3 }] } }, twice("Take github:acme/api#12 off the roadmap's lanes again"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: null } }, "Move", "Moved github:acme/api#12 to Later"],
-    ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 2, to: null, toAt: null }] } }, twice("Move github:acme/api#12 back to Next, where it was"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next", position: 2 } }, "Move", "Took github:acme/api#12 off the roadmap's lanes"],
+    ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 2, to: "now", toAt: 1 }] } }, twice("Move github:acme/api#12 back to Next, where it was"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next", position: 2, back: true } }, "Move", "Moved github:acme/api#12 to Now"],
+    ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: null, fromAt: null, to: "later", toAt: 3 }] } }, twice("Take github:acme/api#12 off the roadmap's lanes again"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: null, back: true } }, "Move", "Moved github:acme/api#12 to Later"],
+    ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 2, to: null, toAt: null }] } }, twice("Move github:acme/api#12 back to Next, where it was"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next", position: 2, back: true } }, "Move", "Took github:acme/api#12 off the roadmap's lanes"],
     ["roadmap-move", { payload: { project: "api", changes: [{ ref: "github:acme/api#12", from: "later", fromAt: 4, to: "next", toAt: 1 }, { ref: "github:acme/api#9", from: null, fromAt: null, to: "next", toAt: 2 }] } }, twice("Put the 2 items back where they were"), { action: "roadmap-move", body: { project: "api", places: [{ ref: "github:acme/api#12", lane: "later", position: 4 }, { ref: "github:acme/api#9", lane: null }] } }, "Move", "Moved 2 items to Next"],
     ["roadmap-move", { payload: { project: "api", back: true, changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 1, to: "later", toAt: 4 }, { ref: "github:acme/api#9", from: "next", fromAt: 2, to: null, toAt: null }] } }, twice("Put the 2 items back where they were"), { action: "roadmap-move", body: { project: "api", places: [{ ref: "github:acme/api#12", lane: "next", position: 1 }, { ref: "github:acme/api#9", lane: "next", position: 2 }] } }, "Move", "Put 2 items back where they were"],
     ["roadmap-pin", { payload: { project: "api", ref: "github:acme/api#12", lane: "now" } }, twice("Take the pin off github:acme/api#12"), { action: "roadmap-unpin", body: { project: "api", ref: "github:acme/api#12" } }, "Pin", "Pinned github:acme/api#12 to Now"],
@@ -700,11 +703,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["list-pin", { payload: { list: "launch", ref: "github:acme/api#12", lane: "now" } }, twice("Take the pin off github:acme/api#12"), { action: "list-unpin", body: { list: "launch", ref: "github:acme/api#12" } }, "Pin", "Pinned github:acme/api#12 to Now on list launch"],
     ["list-unpin", { payload: { list: "launch", ref: "github:acme/api#12", lane: "now" } }, twice("Pin github:acme/api#12 again"), { action: "list-pin", body: { list: "launch", ref: "github:acme/api#12" } }, "Take the pin off", "Took the pin off github:acme/api#12 on list launch"],
     ["roadmap-apply", { payload: { project: "api", request: null } }, twice("Move items back one by one from the Roadmap tab; the log lists what changed"), null, "Apply the proposal", "Applied the proposal to api's roadmap"],
-    ["roadmap-apply", { payload: { project: "api", request: 1, change: { ref: "github:acme/api#12", from: "next", to: "now" } } }, twice("Move github:acme/api#12 back to Next"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next" } }, "Apply the request", "Applied request 2"],
+    ["roadmap-apply", { payload: { project: "api", request: 1, change: { ref: "github:acme/api#12", from: "next", to: "now" } } }, twice("Move github:acme/api#12 back to Next"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "next", back: true } }, "Apply the request", "Applied request 2"],
     ["roadmap-dismiss", { payload: { project: "api", request: null } }, twice("Nothing to put back: the roadmap did not change, and the next update may ask again"), null, "Keep as is", "Dropped the proposal; the roadmap is as it was"],
     // Issue #1294: an add the last read holds undoes as its move does; an ask, and a make, offer Undo on their line once placed.
-    ["roadmap-add", { payload: { project: "api", mode: "now", changes: [{ ref: "github:acme/api#12", from: null, fromAt: null, to: "next", toAt: 1 }] } }, twice("Take github:acme/api#12 off the roadmap's lanes again"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: null } }, "Add", "Added github:acme/api#12 to Next"],
-    ["roadmap-add", { payload: { project: "api", mode: "now", changes: [{ ref: "github:acme/api#12", from: "later", fromAt: 2, to: "next", toAt: 1 }] } }, twice("Move github:acme/api#12 back to Later, where it was"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "later", position: 2 } }, "Add", "Moved github:acme/api#12 to Next"],
+    ["roadmap-add", { payload: { project: "api", mode: "now", changes: [{ ref: "github:acme/api#12", from: null, fromAt: null, to: "next", toAt: 1 }] } }, twice("Take github:acme/api#12 off the roadmap's lanes again"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: null, back: true } }, "Add", "Added github:acme/api#12 to Next"],
+    ["roadmap-add", { payload: { project: "api", mode: "now", changes: [{ ref: "github:acme/api#12", from: "later", fromAt: 2, to: "next", toAt: 1 }] } }, twice("Move github:acme/api#12 back to Later, where it was"), { action: "roadmap-move", body: { project: "api", ref: "github:acme/api#12", lane: "later", position: 2, back: true } }, "Add", "Moved github:acme/api#12 to Next"],
     ["roadmap-add", { payload: { project: "api", mode: "ask", ask: { kind: "add", ref: "github:acme/api#40", member: "github:acme/api", lane: "now" } } }, twice("once the host has placed it, its line under the board offers Undo, which takes it off the lanes again"), null, "Add", "Asked the host that keeps api's roadmap to read github:acme/api#40 and add it to Now"],
     ["roadmap-make", { payload: { project: "api", ask: { kind: "make", member: "gitlab:grp/ui", title: "T", body: null, lane: "next", position: null } } }, twice("once it is made and placed, its line under the board offers Undo, which takes it off the lanes; the issue stays open on the forge, since nothing is deleted on a forge"), null, "Make the issue", "Asked the host that keeps api's roadmap to make an issue on gitlab:grp/ui and put it in Next"],
     ["roadmap-view", { payload: { project: "api", view: "timeline", was: "lanes" } }, twice("Open api's roadmap as the Lanes by default again"), { action: "roadmap-view", body: { project: "api", view: "lanes" } }, "Make it the default", "api's roadmap opens as the Timeline"],
@@ -7125,7 +7128,8 @@ test("the configuration actions that write Valkey take no becauseRun: the split'
   assert.equal(asked, 0, "refused before the refusal's record is read");
   // Every other configuration action changes a file alone, and takes it.
   // Issue #1359: and an automation's Delete, which writes the file and then cancels what it has in line.
-  assert.equal(CONFIG_FIX_ACTIONS.length, 30);
+  // Issue #1363: and a project's goal.
+  assert.equal(CONFIG_FIX_ACTIONS.length, 31);
   for (const name of CONFIG_FIX_ACTIONS) assert.ok(ACTIONS.find((a) => a.name === name).fields.includes("becauseRun"), name);
   const linked = await c.act("setting-set", { key: "maxTurns", value: "35", becauseRun: "gh-refusal" });
   assert.equal(linked.status, 200, linked.text);
@@ -7848,6 +7852,76 @@ test("issue #1346: list-edit writes back every field of the stored declaration t
   assert.deepEqual(state.lists.launch.owner, { team: "ops" });
 });
 
+test("issue #1363: a person sets, changes and clears a project's goal through the real pipeline, with its Undo; no viewer, agent, page or read-only console does", async () => {
+  const { paths } = deployment();
+  const GOAL = { name: "Billing launch", date: "2027-01-15" };
+  const file = (projects, version = 5) => writeFileSync(paths.projectsFile, `${JSON.stringify({ version, projects }, null, 2)}\n`);
+  const held = (id = "web") => JSON.parse(read(paths.projectsFile)).projects.find((p) => p.id === id);
+  file([{ id: "web", members: ["github:acme/web"], roadmap: { mode: "keep" } }, { id: "docs", members: ["github:acme/docs"], goal: { name: "billing  LAUNCH", date: "2027-02-01" } }]);
+  const c = await start({ paths });
+  const readOnly = await start({ paths, readOnly: true });
+  const set = { project: "web", ...GOAL };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("project-goal", set, await c.cookieFor(token))).status, 403, "an operator alone");
+  assert.equal((await readOnly.act("project-goal", set)).status, 403);
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  assert.equal((await c.post("/api/act/project-goal/preview", set, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, "nor a page a job wrote");
+  // The preview says what it becomes and who shares it, where their dates differ, and writes nothing.
+  const bytes = read(paths.projectsFile);
+  const p = await c.act("project-goal", set);
+  assert.equal(p.status, 200, p.text);
+  assert.equal(read(paths.projectsFile), bytes);
+  assert.deepEqual([p.json().paid, p.json().danger, p.json().atOnce === true, p.json().confirmLabel], [false, false, false, "Set the goal"]);
+  assert.match(p.text, /no goal to Billing launch, 2027-01-15/);
+  assert.match(p.text, /Shared with docs, whose goal has the same name/);
+  assert.match(p.text, /docs says 2027-02-01: until the dates are the same, every page that draws the goal says both and picks none/);
+  const done = await c.both("project-goal", set);
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.deepEqual([held().goal, held().roadmap.mode, lastWrite(c).kind, lastWrite(c).outcome], [GOAL, "keep", "project-edit", "ok"]);
+  assert.deepEqual(done.confirm.json().change.inverse, { action: "project-goal", body: { project: "web", clear: true } });
+  assert.equal(done.confirm.json().change.summary, "Set web's goal", "what a line under the page says names no goal");
+  const changed = await c.both("project-goal", { ...set, date: "2027-02-01" });
+  assert.deepEqual(changed.confirm.json().change.inverse, { action: "project-goal", body: { project: "web", ...GOAL } });
+  assert.doesNotMatch(changed.confirm.text, /picks none/, "the same day: nothing to say");
+  assert.match((await c.act("project-goal", { ...set, date: "2027-02-01" })).text, /says this already/);
+  // Every other writer keeps it: the project's own fields, its roadmap, its follow-ups.
+  for (const [name, body] of [["project-edit", { id: "web", name: "Web" }], ["roadmap-settings", { project: "web", nowLimit: 3 }], ["project-follow-ups", { project: "web", on: false }], ["project-add", { id: "ops", members: ["github:acme/ops"] }], ["project-delete", { id: "ops" }]]) {
+    const got = await c.both(name, body);
+    assert.equal(got.confirm.status, 200, `${name}: ${got.confirm.text}`);
+    assert.deepEqual([held().goal, held("docs").goal.date], [{ ...GOAL, date: "2027-02-01" }, "2027-02-01"], name);
+  }
+  assert.equal(JSON.parse(read(paths.projectsFile)).version, 5);
+  const cleared = await c.both("project-goal", { project: "web", clear: true });
+  assert.deepEqual([cleared.preview.confirmLabel, Object.hasOwn(held(), "goal"), held().followUps, held().roadmap.nowLimit], ["Clear the goal", false, false, 3]);
+  assert.equal((await c.both("project-goal", cleared.confirm.json().change.inverse.body)).confirm.status, 200);
+  assert.deepEqual(held().goal, { ...GOAL, date: "2027-02-01" }, "its Undo");
+  // What is no goal is refused, and no refusal repeats the name.
+  for (const body of [{ name: "Secret plan" }, { date: "2027-01-15" }, { name: " ", date: "2027-01-15" }, { name: "Secret plan", date: "2027-02-30" }, { name: "Secret plan", date: "15 Jan" }, { name: "Secret plan\u202e", date: "2027-01-15" }, { name: `Secret plan ${"x".repeat(120)}`, date: "2027-01-15" }, { ...GOAL, clear: true }, { name: ["Secret plan"], date: "2027-01-15" }]) {
+    const res = await c.act("project-goal", { project: "web", ...body });
+    assert.ok(res.status >= 400 && res.status < 500, `${JSON.stringify(body)}: ${res.status}`);
+    assert.doesNotMatch(res.text, /Secret plan/);
+  }
+});
+
+test("issue #1363: the two switches of a roadmap's settings, off until a person confirms them, one box for into Now and out of it", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "keep" } }] }, null, 2)}\n`);
+  const c = await start({ paths });
+  const held = () => JSON.parse(read(paths.projectsFile));
+  const boxes = { project: "web", aloneSet: "1", "alone-reorder": true, "alone-next-later": true, "alone-add-later": true };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("roadmap-settings", { ...boxes, "alone-now": true }, await c.cookieFor(token))).status, 403);
+  const wide = await c.both("roadmap-settings", { ...boxes, "alone-now": true, "alone-drop": true });
+  assert.deepEqual([wide.preview.atOnce === true, wide.confirm.status], [false, 200], "widening waits for a Confirm");
+  assert.match(JSON.stringify(wide.preview.summary), /move into and out of Now, drop to Not planned/);
+  assert.match(JSON.stringify(wide.preview.summary), /drive starts nothing the flow put there/);
+  assert.deepEqual([held().version, held().projects[0].roadmap.alone], [5, ["reorder", "next-later", "add-later", "into-now", "out-of-now", "drop"]]);
+  const back = wide.confirm.json().change.inverse;
+  const less = await c.act("roadmap-settings", boxes);
+  assert.equal(less.json().atOnce, true, "narrowing applies as today");
+  assert.equal((await c.both(back.action, back.body)).confirm.status, 200);
+  assert.deepEqual([held().version, held().projects[0].roadmap.alone.includes("into-now")], [2, false], "back to what an older build reads");
+  assert.match((await c.act("roadmap-settings", { project: "web", alone: ["into-now"] })).text, /go together/);
+});
+
 test("issue #1254: a person, or an operator's agent, moves, pins, applies and keeps as is through the real pipeline, each judged against the roadmap as it is", async () => {
   const { paths } = deployment();
   const ref = (n) => `github:acme/web#${n}`;
@@ -7877,7 +7951,7 @@ test("issue #1254: a person, or an operator's agent, moves, pins, applies and ke
   assert.equal(lastWrite(c).kind, "roadmap-move");
   assert.deepEqual(state.current.roadmap.lanes.now, [ref(1), ref(2)]);
   // Issue #1294: its Undo puts it back in its lane at its place.
-  assert.deepEqual(moved.confirm.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(2), lane: "next", position: 1 } });
+  assert.deepEqual(moved.confirm.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(2), lane: "next", position: 1, back: true } });
   assert.equal(fake.by.at(-1), "alice", "the person as the session names them");
   // A roadmap that moved between the preview and the confirm is never written over.
   const before = await c.act("roadmap-move", { project: "web", ref: ref(1), lane: "later" });
@@ -7974,7 +8048,7 @@ test("issue #1294: a move to a place, several at once, overNow beside the senten
   const done = await c.confirm("roadmap-move", up.json().ticket);
   assert.equal(done.status, 200, done.text);
   assert.deepEqual(lanes().next, [ref(4), ref(2), ref(3)]);
-  assert.deepEqual(done.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(4), lane: "next", position: 3 } });
+  assert.deepEqual(done.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(4), lane: "next", position: 3, back: true } });
   // Its Undo, as the board sends it (a position as text, as a form's hidden field holds it), puts it back.
   assert.equal((await c.both("roadmap-move", { ...done.json().change.inverse.body, position: "3" })).confirm.status, 200);
   assert.deepEqual(lanes().next, [ref(2), ref(3), ref(4)]);
@@ -7997,7 +8071,7 @@ test("issue #1294: a move to a place, several at once, overNow beside the senten
   assert.equal(back.confirm.json().change.summary, "Put 2 items back where they were");
   // An item no lane held: its Undo takes it off the lanes again (lane null).
   const added = await c.both("roadmap-move", { project: "web", ref: ref(7), lane: "later", position: 1 });
-  assert.deepEqual(added.confirm.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(7), lane: null } });
+  assert.deepEqual(added.confirm.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(7), lane: null, back: true } });
   assert.equal((await c.both("roadmap-move", added.confirm.json().change.inverse.body)).confirm.status, 200);
   assert.deepEqual(lanes().later, [ref(5), ref(6)]);
   // Past the Now limit: overNow is true, and the sentence says so beside it.
@@ -8048,7 +8122,7 @@ test("issue #1294: an item added by its reference or address, at once where the 
   assert.deepEqual(state.current.roadmap.lanes.next, [ref(3), ref(2)]);
   assert.deepEqual(state.log[0], { outcome: "applied", kind: "person-move", ref: ref(3), from: null, to: "next", ask: "add", writer: { kind: "person", by: "alice" } });
   assert.equal(lastWrite(c).kind, "roadmap-add");
-  assert.deepEqual(placed.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(3), lane: null } });
+  assert.deepEqual(placed.json().change.inverse, { action: "roadmap-move", body: { project: "web", ref: ref(3), lane: null, back: true } });
   assert.equal(placed.json().change.summary, `Added ${ref(3)} to Next`);
   assert.deepEqual(state.asks, [], "nothing asked of a host");
   // #n could be several repositories' item: the person says which; a repository named takes it.

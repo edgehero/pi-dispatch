@@ -1,3 +1,6 @@
+import { dayNumberOf } from "@edgehero/pi-dispatch/project-goal";
+import { ROADMAP_SETTING_ALONE } from "@edgehero/pi-dispatch/projects";
+import { ROADMAP_PLACERS } from "@edgehero/pi-dispatch/roadmap-store";
 import { recordedModelSelection } from "@edgehero/pi-dispatch/model-selection-record";
 import { recordedMainCredential, recordedSecretFiles, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
 /** Model-facing reads are rebuilt before rendering or caching. New prose fields are withheld by default (#766). */
@@ -126,6 +129,8 @@ function agentRoadmapOf(r) {
   const waitsFor = Object.fromEntries(Object.entries(r.waitsFor ?? {}).filter(([k, v]) => ref(k) && typeof v?.who === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v?.since ?? "")).slice(0, 500).map(([k, v]) => [k, { who: ["owner", "person"].includes(v.who) ? v.who : "other", since: v.since }]));
   return { version: count(r.version), project: typeof r.project === "string" && ID.test(r.project) ? r.project : null, lanes: { now: refs(r.lanes?.now), next: refs(r.lanes?.next), later: refs(r.lanes?.later), notPlanned: (Array.isArray(r.lanes?.notPlanned) ? r.lanes.notPlanned : []).map((e) => ref(e?.ref)).filter(Boolean).map((x) => ({ ref: x })) }, why: {}, forecast, dependsOn, ...(Object.keys(waitsFor).length > 0 && { waitsFor }) };
 }
+/** Who put each item of Now there, as a closed word each (issue #1363): which of them drive may start. */
+const agentPlaced = (placed) => Object.fromEntries(Object.entries(placed).filter(([k, by]) => ref(k) && ROADMAP_PLACERS.includes(by)).slice(0, 500));
 const agentChange = (c) => ({ ref: ref(c?.ref), from: lane(c?.from), to: lane(c?.to), kind: word(ROADMAP_KINDS, c?.kind), outcome: word(ROADMAP_OUTCOMES, c?.outcome) });
 
 /**
@@ -136,9 +141,9 @@ const agentChange = (c) => ({ ref: ref(c?.ref), from: lane(c?.from), to: lane(c?
 export function agentRoadmap(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   if (value.unreadable) return { unreadable: AGENT_UNREAD_WORD };
-  const current = value.current?.corrupt ? { corrupt: true } : value.current ? { id: HEX16.test(value.current.id ?? "") ? value.current.id : null, at: time(value.current.at), roadmap: agentRoadmapOf(value.current.roadmap) } : null;
+  const current = value.current?.corrupt ? { corrupt: true } : value.current ? { id: HEX16.test(value.current.id ?? "") ? value.current.id : null, at: time(value.current.at), roadmap: agentRoadmapOf(value.current.roadmap), ...(value.current.placed && typeof value.current.placed === "object" && { placed: agentPlaced(value.current.placed) }) } : null;
   const p = value.proposal;
-  const proposal = p?.corrupt ? { corrupt: true } : p ? { basis: HEX16.test(p.basis ?? "") ? p.basis : null, at: time(p.at), roadmap: agentRoadmapOf(p.roadmap), ...(typeof p.goalsProposal === "string" && { goalsProposal: "" }), changes: (Array.isArray(p.changes) ? p.changes : []).slice(0, 200).map(agentChange), requests: (Array.isArray(p.requests) ? p.requests : []).slice(0, 200).map((r) => (r?.kind === "goals" ? { kind: "goals", text: "" } : { kind: word(ROADMAP_KINDS, r?.kind), ref: ref(r?.ref), from: lane(r?.from), to: lane(r?.to) })) } : null;
+  const proposal = p?.corrupt ? { corrupt: true } : p ? { basis: HEX16.test(p.basis ?? "") ? p.basis : null, at: time(p.at), roadmap: agentRoadmapOf(p.roadmap), ...(typeof p.goalsProposal === "string" && { goalsProposal: "" }), changes: (Array.isArray(p.changes) ? p.changes : []).slice(0, 200).map(agentChange), requests: (Array.isArray(p.requests) ? p.requests : []).slice(0, 200).map((r) => (r?.kind === "goals" ? { kind: "goals", text: "" } : { kind: word(ROADMAP_KINDS, r?.kind), ref: ref(r?.ref), from: lane(r?.from), to: lane(r?.to), ...(r?.because === "now-full" && { because: "now-full" }) })) } : null;
   const pins = Object.fromEntries(Object.entries(value.pins ?? {}).filter(([k, l]) => ref(k) && lane(l)).slice(0, 500));
   const l = value.last;
   const last = l?.corrupt ? { corrupt: true } : l ? { at: time(l.at), outcome: word(new Set(["applied", "proposed", "refused"]), l.outcome), reason: agentReasonToken(l.reason), keptAt: time(l.keptAt), ...(l.mirror ? { mirror: { ref: ref(l.mirror.ref), outcome: ROADMAP_MIRROR_OUTCOMES.includes(l.mirror.outcome) ? l.mirror.outcome : null } } : {}) } : null;
@@ -149,7 +154,7 @@ export function agentRoadmap(value) {
     done: (Array.isArray(f.done) ? f.done : []).slice(0, 50).filter((d) => ref(d?.ref)).map((d) => ({ ref: d.ref, member: typeof d.member === "string" && /^(github|gitlab|forgejo|azure):/.test(d.member) ? d.member : null, kind: d.kind === "pr" ? "pr" : "issue", reason: word(new Set(["completed", "merged", "not-planned", "closed"]), d.reason), closedAt: count(d.closedAt), createdAt: count(d.createdAt), entered: count(d.entered) })) } : null;
   const d = value.drive;
   const drive = d && typeof d === "object" ? {
-    journal: (Array.isArray(d.journal) ? d.journal : []).slice(0, 20).map((row) => ({ at: time(row?.at), would: ref(row?.would), reason: word(new Set(["next-in-now", "now-empty", "now-full", "nothing-to-start", "waits-for-blockers", "no-trigger", "queue-unread"]), row?.reason) })),
+    journal: (Array.isArray(d.journal) ? d.journal : []).slice(0, 20).map((row) => ({ at: time(row?.at), would: ref(row?.would), reason: word(new Set(["next-in-now", "now-empty", "now-full", "nothing-to-start", "not-placed-by-a-person", "waits-for-blockers", "no-trigger", "queue-unread"]), row?.reason) })),
     compared: (Array.isArray(d.compared) ? d.compared : []).slice(0, 20).map((row) => ({ at: time(row?.at), started: ref(row?.started), would: ref(row?.would), same: row?.same === true })),
   } : null;
   return { current, proposal, pins, last, log, facts, ...(drive && { drive }) };
@@ -204,7 +209,7 @@ export function agentListBoard(value) {
 /** Issue #1254: a project's roadmap settings as an agent reads them: the mode and the limits, never the goals. */
 export function agentRoadmapSettings(r) {
   if (r === null || typeof r !== "object" || Array.isArray(r)) return undefined;
-  return { mode: word(ROADMAP_MODES, r.mode), nowLimit: count(r.nowLimit), movesPerUpdate: count(r.movesPerUpdate), hour: count(r.hour), alone: Array.isArray(r.alone) ? r.alone.filter((k) => ["reorder", "next-later", "add-later"].includes(k)) : [] };
+  return { mode: word(ROADMAP_MODES, r.mode), nowLimit: count(r.nowLimit), movesPerUpdate: count(r.movesPerUpdate), hour: count(r.hour), alone: Array.isArray(r.alone) ? r.alone.filter((k) => ROADMAP_SETTING_ALONE.includes(k)) : [] };
 }
 
 /**
@@ -340,6 +345,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1310: an automation's own review (a trigger row's `review`), a skill's name and an amount, rebuilt; the same name on a
   // work record is the forge's review word, a string the rules below keep or drop.
   if (key === "review" && value !== null && typeof value === "object" && !Array.isArray(value) && "flow" in value) return typeof value.flow === "string" && /^[a-z0-9_-]{1,64}$/.test(value.flow) ? { flow: value.flow, ...(typeof value.maxCostUsd === "string" && /^[0-9]{1,6}(\.[0-9]{1,6})?$/.test(value.maxCostUsd) && { maxCostUsd: value.maxCostUsd }) } : undefined;
+  // Issue #1363: a project's goal: its day, never its name, which is a person's words. (A goal's plan on New task, which goes by this
+  // key too, holds no such pair.)
+  if (key === "goal" && value !== null && typeof value === "object" && !Array.isArray(value) && "name" in value && "date" in value) return dayNumberOf(value.date) === null ? undefined : { date: value.date };
   // Issue #1254: a Roadmap tab's read (`current`, `proposal`, `pins`, ...) and a project's roadmap settings (`mode`).
   if (key === "roadmap" && value !== null && typeof value === "object" && !Array.isArray(value)) return "mode" in value ? agentRoadmapSettings(value) : agentRoadmap(value);
   // Issue #1240: three things go by this name. A council's record, which a parked row carries (`outcomes`), as its outcome's

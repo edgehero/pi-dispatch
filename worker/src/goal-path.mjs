@@ -45,7 +45,8 @@ export function forecastEnd(forecast) {
  * Answers `{ state, days, date, path, missing, projects }`:
  *   - `state`: `reached` (nothing open is left), `slack` (`days` 0 or more), `late` (the last forecast ends `days` after the date),
  *     `past` (the date went by `days` ago with something still open), `unknown`, or `dates` (its projects say more than one);
- *   - `path`: `[{ ref, project, end }]` in order, `end` the day after its forecast's last by its number, or null;
+ *   - `path`: `[{ ref, project, end, after }]` in order, `end` the day after its forecast's last by its number, or null, and `after`
+ *     the items of the path it waits for;
  *   - `missing`: `[{ ref, why, on? }]` (`GOAL_PATH_MISSING`), and `projects`: `[{ id, why }]` (`GOAL_PROJECT_MISSING`).
  * A date gone by with an item still open is late whatever is missing: that much is known.
  */
@@ -98,7 +99,7 @@ export function goalPath({ dates, today, projects }) {
 		const end = ends.length === 0 ? null : Math.max(...ends);
 		if (end === null) missing.push({ ref: row.ref, why: "no-forecast" });
 		else if (end <= today) missing.push({ ref: row.ref, why: "forecast-passed" });
-		path.push({ ref: row.ref, project: row.project, end });
+		path.push({ ref: row.ref, project: row.project, end, after: row.after });
 	}
 	const order = new Map(path.map((row, i) => [row.ref, i]));
 	missing.sort((a, b) => order.get(a.ref) - order.get(b.ref));

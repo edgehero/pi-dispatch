@@ -29,13 +29,13 @@ const kept = (extra = {}) => ({ current: { id: ID, at: "2026-10-08T14:00:00.000Z
  */
 export const ROADMAP_TITLES = Object.freeze({ [R(12)]: "Export filters, in the API", [R(15)]: "Clear error for expired keys", [R(9)]: "Rate limit docs page", [R(21)]: "A read-only GraphQL API for every account that exports more than a thousand rows a day" });
 
-async function draw({ mode = "keep", roadmap, role = "operator", readOnly = false, query = "id=web", live = {}, residentItems = null, members = undefined, councils = null, titles = ROADMAP_TITLES, settings = {} }) {
+async function draw({ mode = "keep", roadmap, role = "operator", readOnly = false, query = "id=web", live = {}, residentItems = null, members = undefined, councils = null, titles = ROADMAP_TITLES, settings = {}, own = {}, sharers = null }) {
   const parsed = parsePageQuery("project-roadmap", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   // Which item a resident's question names is read for an operator's load alone (`residentItems`), as the loader does, and
   // so are the titles of the items (`roadmapTitles`).
   const items = role === "operator" ? { ...(residentItems !== null && { residentItems }), ...(titles !== null && { roadmapTitles: { titles } }) } : {};
-  const result = await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live, members, settings), roadmap, now: NOW, ...items, ...(councils === null ? {} : { roadmapCouncils: councils }) }, readOnly, theme: null, maxStreams: 4 });
+  const result = await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live, members, settings, own), roadmap, now: NOW, ...items, ...(sharers === null ? {} : { goalRoadmaps: sharers }), ...(councils === null ? {} : { roadmapCouncils: councils }) }, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200);
   return String(result.html);
 }
@@ -74,6 +74,13 @@ const working = () => {
   const family = { [R(12)]: { children: [R(15), R(50)] }, [R(15)]: { parent: R(12), blockedBy: [R(9)] }, [R(9)]: { parent: R(3), blocks: [R(15)] } };
   const facts = { ...FACTS, repos: [{ member: "github:acme/web", state: "read", done: "read" }, { member: LONG_MEMBER, state: "read", done: "read" }], items: [...FACTS.items.map((i) => ({ ...i, ...family[i.ref] })), ...extra], done: DONE };
   return kept({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap }, facts });
+};
+
+/** Issue #1363: a goal of its own with a day, and a roadmap whose Now and Next are all forecast, #15 behind #9 on the forge. */
+const GOAL = (date = "2026-10-26") => ({ name: "Billing launch", date });
+const dated = () => {
+  const roadmap = { ...ROADMAP, forecast: { [R(12)]: { start: "2026-10-08", days: 3 }, [R(9)]: { start: "2026-10-11", days: 2 }, [R(15)]: { start: "2026-10-13", days: 6 } } };
+  return kept({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap }, facts: { ...FACTS, items: FACTS.items.map((i) => (i.ref === R(15) ? { ...i, blockedBy: [R(9)] } : i.ref === R(9) ? { ...i, blocks: [R(15)] } : i)) } });
 };
 
 // Issue #1294: what was asked of the host that keeps the roadmap, as each stands at NOW: an add being read, a make taken
@@ -207,6 +214,13 @@ export const ROADMAP_DRAW = Object.freeze({
   // What each item is doing now and what waits on what, on the lanes, and the same as a Gantt with its arrows.
   "roadmap-working.operator": () => draw({ roadmap: working(), live: WORKING, residentItems: RESIDENT_ITEMS, members: MEMBERS }),
   "roadmap-working.viewer": () => draw({ roadmap: working(), live: WORKING, residentItems: RESIDENT_ITEMS, role: "viewer", members: MEMBERS }),
+  // Issue #1363: a goal with a day, every item it needs forecast: its slack, its path outlined to its diamond, and the form.
+  "roadmap-goal.operator": () => draw({ roadmap: dated(), live: WORKING, settings: { goals: "Stable exports for the billing launch." }, own: { goal: GOAL() } }),
+  "roadmap-goal.viewer": () => draw({ roadmap: dated(), live: WORKING, settings: { goals: "Stable exports for the billing launch." }, own: { goal: GOAL() }, role: "viewer" }),
+  // Late by the forecasts, and not known: two different sentences.
+  "roadmap-goal-late.operator": () => draw({ roadmap: dated(), live: WORKING, settings: { goals: "Stable exports for the billing launch." }, own: { goal: GOAL("2026-10-12") } }),
+  "roadmap-goal-unknown.operator": () => draw({ roadmap: working(), live: WORKING, settings: { goals: "Stable exports for the billing launch." }, own: { goal: GOAL() }, residentItems: RESIDENT_ITEMS, members: MEMBERS }),
+  "roadmap-goal-unknown.viewer": () => draw({ roadmap: working(), live: WORKING, settings: { goals: "Stable exports for the billing launch." }, own: { goal: GOAL() }, residentItems: RESIDENT_ITEMS, members: MEMBERS, role: "viewer" }),
   "roadmap-gantt.operator": () => draw({ roadmap: working(), live: WORKING, query: "id=web&view=timeline", residentItems: RESIDENT_ITEMS, members: MEMBERS }),
   "roadmap-gantt.viewer": () => draw({ roadmap: working(), live: WORKING, query: "id=web&view=timeline", role: "viewer", residentItems: RESIDENT_ITEMS, members: MEMBERS }),
   // A hundred and one items with a Now of one: the timeline cut at 16 weeks, and how it says so.

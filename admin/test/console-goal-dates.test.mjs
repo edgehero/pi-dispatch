@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { agentReadProjection } from "../src/agent-read.mjs";
+import { readConfigTool } from "../src/config-tools.mjs";
+import { datedGoals, goalSharers, missingWords, slackWords } from "../src/console/goal-part.mjs";
+import { stateOf } from "../src/console/live.mjs";
+import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
+import { ROADMAP_DRAW } from "./helpers/roadmap-goldens.mjs";
+import { TIMELINE_DRAW } from "./helpers/timeline-goldens.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+// Issue #1363: a project's goal drawn: its day, the path of items it still needs and the days of slack, on the project's Roadmap
+// (`p-wrm-goal`, the timeline's diamond) and on Projects > Timeline (`p-wtl-path`, the diamonds, Needs you). What each number is
+// from is the worker's (`goal-path.test.mjs`); here is what a person reads, and that nobody but an operator reads a goal's name.
+
+const NOW = Date.UTC(2026, 9, 8, 12);
+const A = (n) => `github:acme/api#${n}`;
+const W = (n) => `github:acme/web#${n}`;
+const NAME = "Billing launch";
+const fact = (ref, extra = {}) => ({ ref, member: ref.slice(0, ref.indexOf("#")), kind: "issue", draft: false, updatedAt: NOW, blockedBy: [], blocks: [], parent: null, children: [], closes: [], ...extra });
+const read = (project, { now = [], next = [], later = [], forecast = {}, items }) => ({
+  current: { id: "0123456789abcdef", at: "2026-10-08T10:00:00.000Z", roadmap: { version: 1, project, lanes: { now, next, later, notPlanned: [] }, why: {}, forecast, dependsOn: {} } },
+  proposal: null, pins: {}, last: null, log: [],
+  facts: { at: "2026-10-08T10:00:00.000Z", cut: false, repos: [{ member: `github:acme/${project}`, state: "read", done: "read" }], items, done: [] },
+});
+const days = (start, count) => ({ start, days: count });
+const project = (id, goal = null) => ({ id, members: [`github:acme/${id}`], roadmap: { mode: "keep", nowLimit: 2 }, ...(goal === null ? {} : { goal }) });
+// api#1 blocks web#5 on the forge; each is forecast, the last ending as 20 October begins.
+const API = (forecast = { [A(1)]: days("2026-10-08", 4) }) => read("api", { now: [A(1)], forecast, items: [fact(A(1), { blocks: [W(5)] })] });
+const WEB = (forecast = { [W(5)]: days("2026-10-12", 8) }) => read("web", { now: [W(5)], later: [W(9)], forecast, items: [fact(W(5), { blockedBy: [A(1)] }), fact(W(9))] });
+const GOAL = (date = "2026-10-27") => ({ name: NAME, date });
+
+async function draw(page, { projects, roadmaps, query, role = "operator", now = NOW, readOnly = false, parked = [] }) {
+  const parsed = parsePageQuery(page, new URLSearchParams(query));
+  assert.ok(parsed.query, parsed.refusal);
+  const own = roadmaps[0];
+  const data = { now, snapshot: { projects: { projects }, triggers: { triggers: [] }, parked }, ...(page === "projects-timeline" ? { roadmaps: { rows: roadmaps } } : { roadmap: own.read, goalRoadmaps: { rows: roadmaps.slice(1) } }) };
+  return String((await renderPage(page, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 })).html);
+}
+const both = (goalA, goalW, api = API(), web = WEB()) => ({ projects: [project("web", goalW), project("api", goalA)], roadmaps: [{ project: "web", read: web }, { project: "api", read: api }] });
+const panel = (html, id) => html.slice(html.indexOf(`<section id="${id}"`), html.indexOf("</section>", html.indexOf(`<section id="${id}"`)));
+const said = (html) => html.replace(/<title>[\s\S]*?<\/title>/g, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").trim();
+const roadmap = async (input) => panel(await draw("project-roadmap", { query: "id=web", ...input }), "p-wrm-goal");
+const timeline = async (input) => draw("projects-timeline", { query: "", ...input });
+
+test("the Goal panel says the goal and its day, the slack and the path across the projects that share it, in one line each", async () => {
+  const html = await roadmap(both(GOAL(), GOAL()));
+  assert.match(html, /<h2>Goal: Billing launch, 27 Oct<\/h2>/);
+  assert.match(said(html), /7 days of slack\. On its path: api#1, then web#5\./);
+  assert.match(said(html), /Shared with api/);
+  assert.match(html, /<b>The whole path<\/b><span>2 items<\/span>/);
+  assert.doesNotMatch(said(html), /web#9/, "what stands in Later and nothing waits for is not on it");
+  // A name differing in case and spaces is the same goal; another name is another goal, so api's items are web's no more.
+  assert.match(said(await roadmap(both({ ...GOAL(), name: "billing  LAUNCH" }, GOAL()))), /On its path: api#1, then web#5/);
+  assert.match(said(await roadmap(both({ ...GOAL(), name: "Another" }, GOAL()))), /The slack is not known/, "its blocker stands in a repository no roadmap of the goal reads");
+});
+
+test("late, past its day, no slack left and not known are four different sentences, and only the last names what is missing", async () => {
+  const of = async (date, over = {}) => said(await roadmap({ ...both(GOAL(date), GOAL(date), over.api, over.web), ...over.input }));
+  assert.match(await of("2026-10-20"), /No slack left\. On its path/);
+  assert.match(await of("2026-10-17"), /3 days late\. The last forecast on its path ends after 17 Oct\. On its path/);
+  assert.match(await of("2026-10-06"), /2 days late\. 6 Oct went by with 2 items still open\./);
+  const unknown = await of("2026-10-27", { web: WEB({}) });
+  assert.match(unknown, /The slack is not known\. On its path: api#1, then web#5\. web#5 has no forecast\./);
+  assert.doesNotMatch(unknown, /days? of slack|days? late/, "no number is made up, though the timeline draws web#5 with its estimate of three days");
+  // An unread link says which item's, and never counts as no link.
+  const web = WEB();
+  web.facts.items[0] = fact(W(5), { linksUnread: true });
+  assert.match(await of("2026-10-27", { web }), /The slack is not known\.[^]*What blocks web#5 was not read whole\./);
+  // Another project of the goal whose roadmap did not read is named; its items are never taken for none.
+  assert.match(said(await roadmap({ projects: both(GOAL(), GOAL()).projects, roadmaps: [{ project: "web", read: WEB() }, { project: "api", read: { unreadable: "timeout" } }] })), /The roadmap of api could not be read\./);
+});
+
+test("a goal of today still has its day, tomorrow it is late; a clock that changes on the way moves no day", async () => {
+  const today = both(GOAL("2026-10-08"), GOAL("2026-10-08"), API({ [A(1)]: days("2026-10-07", 1) }), WEB({ [W(5)]: days("2026-10-07", 1) }));
+  // The console's day is the UTC day, to its last millisecond.
+  for (const [now, words] of [[Date.UTC(2026, 9, 8), /The slack is not known\./], [Date.UTC(2026, 9, 8, 23, 59, 59, 999), /The slack is not known\./], [Date.UTC(2026, 9, 9), /1 day late\. 8 Oct went by/]]) assert.match(said(await roadmap({ ...today, now })), words, new Date(now).toISOString());
+  // Europe's clocks go back on 25 October 2026 and forward on 28 March 2027: whole days, whatever zone the machine is in.
+  const zone = process.env.TZ;
+  try {
+    for (const tz of ["Europe/Amsterdam", "America/New_York", "Pacific/Kiritimati"]) {
+      process.env.TZ = tz;
+      assert.match(said(await roadmap(both(GOAL("2026-10-27"), GOAL("2026-10-27")))), /7 days of slack/, tz);
+      assert.match(said(await roadmap({ ...both(GOAL("2027-03-29"), GOAL("2027-03-29"), API({ [A(1)]: days("2027-03-20", 4) }), WEB({ [W(5)]: days("2027-03-24", 3) })), now: Date.UTC(2027, 2, 19, 12) })), /2 days of slack/, tz);
+    }
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+});
+
+test("two days for one shared goal: both are said, on both pages, and none is picked", async () => {
+  const input = both(GOAL("2026-11-03"), GOAL("2026-10-27"));
+  const goal = said(await roadmap(input));
+  assert.match(goal, /Goal: Billing launch, 27 Oct and 3 Nov/);
+  assert.match(goal, /No one day\. Its two projects say 27 Oct and 3 Nov, so no slack is counted until they say the same\./);
+  const html = await timeline(input);
+  assert.equal(html.split('class="gt-ms"').length, 3, "a diamond at each day");
+  assert.match(html, />27 Oct and 3 Nov: no one day<\/text>/);
+  assert.equal(html.split("gt-dep--crit").length, 2, "one link of the path, api#1 to web#5, and no arrow that says which day it is");
+  assert.doesNotMatch(said(panel(html, "p-wtl-path")), /days? of slack|days? late/);
+});
+
+test("Projects > Timeline: a diamond under the last of the goal's projects, its path outlined, and Needs you says which parked item is on it", async () => {
+  const parked = [{ kind: "github", target: "acme/api#1", jobId: "gh-1", answered: false, question: { state: "open" }, parkedAt: NOW - 86_400_000 }];
+  const html = await timeline({ ...both(GOAL(), GOAL()), parked });
+  const svg = /<svg class="gt" id="wtl-gt"[\s\S]*?<\/svg>/.exec(html)[0];
+  assert.equal(svg.split('class="gt-ms"').length, 2, "one goal, one diamond, whichever of its projects is drawn");
+  assert.match(svg, /<text class="gt-ttl gt-ttl--ms"[^>]*>Billing launch<\/text>/);
+  assert.match(svg, />27 Oct: 7 days of slack<\/text>/);
+  assert.equal(svg.split("gt-dep--crit").length, 3, "the link between its two items, and the arrow from the last to its day");
+  const rowOf = (ref) => svg.slice(svg.indexOf(`<title>${ref}</title>`), svg.indexOf("</g>", svg.indexOf(`<title>${ref}</title>`)));
+  assert.match(rowOf(A(1)), /gt-b--crit/);
+  assert.match(rowOf(W(5)), /gt-b--crit/);
+  assert.doesNotMatch(rowOf(W(9)), /gt-b--crit/);
+  assert.match(html, /on the path to a goal date/);
+  assert.match(html, /aria-current="page">To the goal<\/a>/);
+  const path = panel(html, "p-wtl-path");
+  assert.match(path, /<h2>The path to Billing launch<\/h2>/);
+  assert.match(said(path), /7 days of slack\. api#1 \(needs you\), web#5, then Billing launch on 27 Oct\./);
+  assert.match(said(panel(html, "p-wtl-parked")), /holds up web#5, and the path to Billing launch/);
+  // Where no goal is on it, neither the flag nor the marks: an item off the path holds up what waits for it alone.
+  const none = await timeline({ ...both(null, null), parked });
+  assert.match(said(panel(none, "p-wtl-parked")), /holds up web#5 Decide/);
+  assert.match(said(panel(none, "p-wtl-path")), /No project here has a goal with a day\./);
+  assert.doesNotMatch(none, /gt-ms|gt-b--crit|gt-k--ms|To the goal/);
+});
+
+test("a viewer reads a goal's day, slack and path, and its name nowhere on either page; an agent's copy holds the day alone", async () => {
+  const input = both(GOAL(), GOAL());
+  const goal = await roadmap({ ...input, role: "viewer" });
+  assert.match(goal, /<h2>Goal, 27 Oct<\/h2>/);
+  assert.match(said(goal), /7 days of slack\. On its path: api#1, then web#5\./);
+  for (const html of [await draw("project-roadmap", { query: "id=web", ...input, role: "viewer" }), await timeline({ ...input, role: "viewer" }), await ROADMAP_DRAW["roadmap-goal.viewer"](), await ROADMAP_DRAW["roadmap-goal-unknown.viewer"](), await TIMELINE_DRAW["projects-timeline-goals.viewer"]()]) {
+    assert.doesNotMatch(html, /Billing launch|New checkout(?! tests)/i);
+    assert.doesNotMatch(html, /project-goal/, "nor any form of it");
+  }
+  assert.match(await timeline({ ...input, role: "viewer" }), /<h2>The path to the goal on 27 Oct<\/h2>/);
+  // An operator whose console takes no changes reads it and has no form.
+  const closed = await roadmap({ ...input, readOnly: true });
+  assert.match(closed, /Goal: Billing launch, 27 Oct/);
+  assert.doesNotMatch(closed, /data-action="project-goal"/);
+  assert.match(await roadmap(input), /data-action="project-goal"/);
+  // The fleet chat's and an agent token's copy: which projects share it is a comparison of names, so no path is drawn from it.
+  const copy = agentReadProjection({ projects: { projects: input.projects } });
+  assert.deepEqual(copy.projects.projects.map((p) => p.goal), [{ date: "2026-10-27" }, { date: "2026-10-27" }]);
+  const seen = said(await roadmap({ projects: copy.projects.projects.map((p, i) => ({ ...input.projects[i], goal: p.goal })), roadmaps: input.roadmaps }));
+  assert.match(seen, /Which projects share this goal is not known here, so its slack and its path are not worked out\./);
+  // The live state every open page reads holds no goal for anybody.
+  for (const role of ["operator", "viewer", "agent"]) assert.doesNotMatch(JSON.stringify(stateOf({ projects: { projects: input.projects } }, role, { now: NOW })), /Billing launch|2026-10-27/, role);
+});
+
+test("the terminal's project list, which a model reads, holds no goal's name", async () => {
+  const dir = tempDir("goal-dates-");
+  const projectsFile = join(dir, "projects.json");
+  writeFileSync(projectsFile, JSON.stringify({ version: 5, projects: [{ id: "web", members: ["github:acme/web"], goal: GOAL() }] }));
+  const fleet = () => ({ snapshot: async () => ({ projects: { projects: [project("web", GOAL())] } }), close: async () => {}, dispose: async () => {} });
+  const got = JSON.stringify(await readConfigTool("projects", { paths: { projectsFile, scopedLimitsPath: join(dir, "scoped-limits.json"), triggersPath: join(dir, "triggers.json") }, deploymentDir: dir, now: NOW, reads: { fleet } }));
+  assert.match(got, /"web"/);
+  assert.doesNotMatch(got, /Billing launch/);
+});
+
+test("a project's Roadmap reads the roadmaps of the projects that share its goal, and of no other", async () => {
+  const projects = [project("web", GOAL()), project("api", { ...GOAL(), name: "BILLING LAUNCH" }), project("docs", { ...GOAL(), name: "Other" }), { ...project("off", GOAL()), roadmap: { mode: "off" } }, project("none")];
+  assert.deepEqual(goalSharers(projects, "web"), ["api"]);
+  assert.deepEqual(goalSharers(projects, "none"), []);
+  const asked = [];
+  const deps = (rows) => ({ now: () => NOW, fleet: { snapshot: async () => ({ projects: { projects: rows }, triggers: { triggers: [] }, parked: [] }) }, roadmap: { read: async () => WEB(), readAll: async (ids) => (asked.push(ids), { rows: ids.map((id) => ({ project: id, read: API() })) }) } });
+  const load = (rows, page = "project-roadmap") => loadPageData(page, parsePageQuery(page, new URLSearchParams("id=web")).query, deps(rows), { role: "operator" });
+  assert.deepEqual((await load(projects)).goalRoadmaps.rows.map((r) => r.project), ["api"]);
+  assert.equal(Object.hasOwn(await load([project("web", GOAL()), project("api")]), "goalRoadmaps"), false, "a goal nobody shares reads nothing more");
+  assert.deepEqual(asked, [["api"]]);
+});
+
+test("a goal drawn from no read at all is not known, and its words name each reason once", () => {
+  const [g] = datedGoals({ projects: [project("web", GOAL()), project("api", GOAL())], reads: new Map(), now: NOW });
+  assert.equal(slackWords(g), "slack not known");
+  assert.deepEqual(missingWords(g, (ref) => ref), ["The roadmap of web and api could not be read."]);
+  const [off] = datedGoals({ projects: [{ ...project("web", GOAL()), roadmap: { mode: "off" } }], reads: new Map(), now: NOW });
+  assert.deepEqual(missingWords(off, (ref) => ref), ["web keeps no roadmap, so what the goal needs there is not known."]);
+  // Damaged rows of a snapshot draw nothing and stop nothing.
+  assert.deepEqual(datedGoals({ projects: [null, 4, { id: "x", goal: { name: NAME, date: "2026-02-30" } }, { id: "y", goal: 1 }], reads: new Map(), now: NOW }), []);
+});

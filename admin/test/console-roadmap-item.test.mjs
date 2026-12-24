@@ -209,7 +209,7 @@ test("its history: each change of it the log holds, newest first, by whom, and w
     { at: iso(NOW - 5000), outcome: "applied", kind: "apply-request", ref: R(4), from: "next", to: "now", writer: { kind: "person", by: "ops" } },
   ];
   assert.deepEqual(itemHistory(log, R(3)).map((l) => [l.title, l.extra, l.icon]), [
-    ["Next to Now", "asked of you: the flow may not make it alone", "parked"],
+    ["Next to Now", "asked of you: it was not the flow's to make alone", "parked"],
     ["Later to Next", null, "info"],
     ["Next to Later", "not made: it is pinned", "failed"],
     ["Next to Later", "not made: the update had moved as many items as it may", "failed"],
@@ -220,7 +220,7 @@ test("its history: each change of it the log holds, newest first, by whom, and w
   assert.match(history, /by agent bot/);
   // A viewer reads whom a request waits for as a person, as the tab says it.
   const theirs = text(panel((await page(R(3), data({ log }), { role: "viewer" })).html, "p-wri-history"));
-  assert.match(theirs, /asked of a person: the flow may not make it alone/);
+  assert.match(theirs, /asked of a person: it was not the flow(?:'|&#39;)s to make alone/);
   assert.doesNotMatch(theirs, /asked of you/);
   // A long history is cut at its rows, and says how many are older.
   const many = Array.from({ length: ROADMAP_ITEM_ROWS + 3 }, (_, i) => ({ ...log[1], at: iso(NOW - i * 1000) }));

@@ -64,7 +64,8 @@ export const ROADMAP_SNAPSHOT_WORDS = Object.freeze([
   ["project", "the project's id"],
   ["roadmap", "the id of the roadmap in force, which the plan names as its basis; null for none yet"],
   ["mode", "off, advise, keep or drive"],
-  ["goals", "the person's own goals, the snapshot's only text"],
+  ["goals", "the words a person wrote for the flow to steer by"],
+  ["goal", "the project's goal, its name and its day, or null"],
   ["decisionNotes", "the project's council's decision notes, once it keeps them (empty now)"],
   ["limits", "how many items Now holds, and how many moves one update may make"],
   ["alone", "what the flow may change alone"],
@@ -100,7 +101,7 @@ export const ROADMAP_CHANGE_WORDS = Object.freeze({
   applied: "it applied alone, within what the flow may change alone",
   clamped: "a move between Next and Later past the moves one update may make: the item stayed, and the next update may move it",
   pinned: "the item is pinned: it kept its lane and its place",
-  request: "the flow may not make it alone (into or out of Now, a drop, the goals, or what the project does not leave to it): it waits for you",
+  request: "the flow may not make it alone (the goals ever; into or out of Now and a drop until a person switches them on; or what the project does not leave to it), or Now is at its limit: it waits for you",
   proposed: "advise mode: the whole plan waits for you to apply it or keep the roadmap as it is",
 });
 
@@ -308,7 +309,7 @@ export function roadmapUpdateChanges(view) {
 /** What the flow may change alone, in the card's short words: "Next and Later; at most 3 moves". */
 function aloneWords(settings) {
   const alone = Array.isArray(settings?.alone) ? settings.alone : [];
-  const parts = [alone.includes("reorder") || alone.includes("next-later") ? "Next and Later" : null, alone.includes("add-later") ? "new items to Later" : null].filter(Boolean);
+  const parts = [alone.includes("reorder") || alone.includes("next-later") ? "Next and Later" : null, alone.includes("add-later") ? "new items to Later" : null, alone.includes("into-now") ? "into and out of Now" : null, alone.includes("drop") ? "to Not planned" : null].filter(Boolean);
   if (parts.length === 0) return "nothing: every change waits for you";
   return `${parts.join(", ")}; at most ${plural(settings?.movesPerUpdate ?? 3, "move")}`;
 }
@@ -368,11 +369,13 @@ function failedAt(reason, rule) {
   if (reason === "plan-too-soon") return "limits";
   return null;
 }
+/** The moves that are a person's until a roadmap's settings let the flow make them (issue #1363). */
+const PERSONS_KINDS = Object.freeze(["into-now", "out-of-now", "drop"]);
 const CHECK_ORDER = Object.freeze(["plan", "items", "basis", "limits", "now", "pins", "mirror"]);
 
 /**
  * `p-wru-judge`: the checks worker code made, never a model, in the judge's order (`roadmap-plan.mjs`): a plan in the contract's
- * shape, every item open, its basis the roadmap in force, inside its limits, nothing into Now without a person, pinned items
+ * shape, every item open, its basis the roadmap in force, inside its limits, nothing into Now without a person or a person's switch, pinned items
  * stay, and the pinned issue as the flow reports it. A refused update fails the check its reason names, and the ones after it
  * were not judged; and, folded, the plan's keys and bounds and the words an update and a change can record.
  */
@@ -388,9 +391,10 @@ export function roadmapUpdateJudge(view) {
   const stop = refused ? failedAt(reason, rule) : null;
   const stopAt = stop === null ? (refused ? -1 : CHECK_ORDER.length) : CHECK_ORDER.indexOf(stop);
   const moves = u.changes.filter((c) => c.ref !== null);
-  const applied = moves.filter((c) => c.kind === "next-later" && c.outcome === "applied").length;
+  const applied = moves.filter((c) => ["next-later", ...PERSONS_KINDS].includes(c.kind) && c.outcome === "applied").length;
+  const itself = moves.filter((c) => PERSONS_KINDS.includes(c.kind) && c.outcome === "applied").length;
   const clamped = counted(moves, ["clamped"]);
-  const asked = moves.filter((c) => c.outcome === "request" && ["into-now", "out-of-now", "drop"].includes(c.kind)).length;
+  const asked = moves.filter((c) => c.outcome === "request" && PERSONS_KINDS.includes(c.kind)).length;
   const pinned = counted(moves, ["pinned"]);
   const advise = u.proposal?.roadmap ? true : false;
   const max = m.settings?.movesPerUpdate ?? 3;
@@ -407,8 +411,8 @@ export function roadmapUpdateJudge(view) {
     plan: ["A plan in the contract's shape", stop === "plan" ? refusalText(u) : `/outbox/roadmap.json, at most ${ROADMAP_PLAN_MAX_BYTES / 1024} KiB, of the contract's keys alone`],
     items: ["Every item exists and is open", stop === "items" ? refusalText(u) : W.worker],
     basis: ["Its basis is the roadmap in force", stop === "basis" ? refusalText(u) : typeof u.row?.from === "string" && typeof u.row?.id === "string" ? html`it named <span class="code">${u.row.from}</span>, the roadmap in force; <span class="code">${u.row.id}</span> replaced it` : u.proposal?.roadmap && typeof u.proposal.basis === "string" ? html`it named <span class="code">${u.proposal.basis}</span>, the roadmap in force` : u.row !== null && u.row.from === null ? "it named none, and no roadmap was kept before it" : "it named the roadmap in force"],
-    limits: ["Inside its limits", stop === "limits" ? refusalText(u) : advise ? html`nothing applies alone in advise mode${money}` : html`${plural(applied, "move")} between Next and Later, of at most ${max}${clamped > 0 ? `; ${clamped} more stayed where ${clamped === 1 ? "it was" : "they were"}` : ""}${money}`],
-    now: ["Nothing moved into Now without a person", asked > 0 ? `${plural(asked, "move")} into or out of Now, or to Not planned, became ${asked === 1 ? "a request" : "requests"}` : null],
+    limits: ["Inside its limits", stop === "limits" ? refusalText(u) : advise ? html`nothing applies alone in advise mode${money}` : html`${plural(applied, "move")} from lane to lane, of at most ${max}${clamped > 0 ? `; ${clamped} more stayed where ${clamped === 1 ? "it was" : "they were"}` : ""}${money}`],
+    now: itself > 0 ? ["Now and Not planned, as the switches allow", `${plural(itself, "move")} into or out of Now, or to Not planned, made alone, since a person switched that on${asked > 0 ? `; ${asked} more became ${asked === 1 ? "a request" : "requests"}` : ""}`] : ["Nothing moved into Now without a person", asked > 0 ? `${plural(asked, "move")} into or out of Now, or to Not planned, became ${asked === 1 ? "a request" : "requests"}` : null],
     pins: ["Pinned items stay", pinned > 0 ? `${plural(pinned, "pinned item")} kept ${pinned === 1 ? "its" : "their"} lane and place` : "the plan moved no pinned item"],
     mirror: ["The pinned issue", html`${mirrorWords}; pi-dispatch does not read it back`],
   };

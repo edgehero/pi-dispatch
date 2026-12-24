@@ -1,4 +1,5 @@
 import * as nodeFs from "node:fs";
+import { goalSharers } from "./goal-part.mjs";
 import { basename } from "node:path";
 import { repoOfTarget } from "../costs.mjs";
 import { SETUP_PANELS, SETUP_DESCRIPTION } from "./panels/setup.mjs";
@@ -2216,6 +2217,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       // Issue #1363: an item's page reads every row the log keeps, for that item's history, and an update's page for its own row
       // and the update before it; the tab its newest ten.
       data.roadmap = await askedOr(() => (name === "project-roadmap-item" || name === "project-roadmap-update" ? deps.roadmap.read(q.id, { logRows: ROADMAP_ITEM_LOG_ROWS }) : deps.roadmap.read(q.id)), { unreadable: "timeout" });
+      // Issue #1363: the roadmaps of the other projects that share this one's goal, which its path and slack are worked out over.
+      const sharing = name === "project-roadmap" ? goalSharers(data.snapshot?.projects?.projects, q.id) : [];
+      if (sharing.length > 0) data.goalRoadmaps = await askedOr(() => deps.roadmap.readAll(sharing), { unreadable: "timeout" });
       // Issue #1242: what the project's council made of each request that waits here, in their order. A record holds no words of it.
       const ids = (Array.isArray(data.roadmap?.proposal?.requests) ? data.roadmap.proposal.requests : []).map(roadmapAskOf).map((ask) => (ask === null ? null : roadmapRequestId(q.id, ask)));
       if (ids.some((id) => id !== null) && typeof deps.fleet?.councils?.ofRoadmap === "function") {

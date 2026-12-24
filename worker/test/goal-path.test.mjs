@@ -24,7 +24,7 @@ const refsOf = (got) => got.path.map((row) => row.ref);
 test("the card's path: in the order the links give, across projects, with the days left to the goal's date", () => {
 	const got = at(card());
 	assert.deepEqual([got.state, got.days, got.date], ["slack", 7, day("2027-01-15")]);
-	assert.deepEqual(got.path, [{ ref: ref("api", 131), project: "api", end: day("2027-01-03") }, { ref: ref("api", 140), project: "api", end: day("2027-01-05") }, { ref: ref("billing", 270), project: "billing", end: day("2027-01-08") }]);
+	assert.deepEqual(got.path, [{ ref: ref("api", 131), project: "api", end: day("2027-01-03"), after: [] }, { ref: ref("api", 140), project: "api", end: day("2027-01-05"), after: [ref("api", 131)] }, { ref: ref("billing", 270), project: "billing", end: day("2027-01-08"), after: [ref("api", 140)] }]);
 	assert.deepEqual([got.missing, got.projects], [[], []]);
 	assert.deepEqual(refsOf(at(card().reverse())), refsOf(got), "the links order it, not the file");
 });

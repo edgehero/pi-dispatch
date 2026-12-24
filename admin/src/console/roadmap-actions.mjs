@@ -98,12 +98,17 @@ function positionOf(value, field = "position") {
  * was. One item is `ref`, several `refs` (up to `REFS_MAX`, in the order they are to stand); `lane` one of the four, or
  * null to take items off the lanes (the Undo of a move of an item no lane held); at most one of `position` (from 1),
  * `above` and `below` (an item of that lane), else the lane's end. `places` (`[{ ref, lane, position? }]`) stands alone.
+ *
+ * `back` (issue #1363) says a move of one item is an Undo, as `places` is: the item gets back who put it in Now before, and
+ * does not become the work of whoever pressed Undo. Without it an item the flow put in Now, taken out and put back, would
+ * count as a person's, and drive would start it.
  */
 export function moveAsked(body) {
   // Every field read once, first, so the refusals below judge the body as it was sent (and the recording test sees each).
-  const { ref, refs: many, lane: l0, position: p0, above: a0, below: b0, places } = body ?? {};
+  const { ref, refs: many, lane: l0, position: p0, above: a0, below: b0, places, back } = body ?? {};
+  if (back !== undefined && back !== true) throw new Refused("back is true, for an Undo, or left out");
   if (places !== undefined) {
-    if ([ref, many, l0, p0, a0, b0].some((v) => v !== undefined)) throw new Refused("places puts items back where they were, alone: send it without ref, refs, lane, position, above or below");
+    if ([ref, many, l0, p0, a0, b0, back].some((v) => v !== undefined)) throw new Refused("places puts items back where they were, alone: send it without ref, refs, lane, position, above, below or back");
     if (!Array.isArray(places) || places.length === 0 || places.length > REFS_MAX) throw new Refused(`places must list 1 to ${REFS_MAX} items, each { ref, lane, position }`);
     return {
       places: places.map((p) => {
@@ -126,7 +131,8 @@ export function moveAsked(body) {
   const above = absent(a0) ? null : aRef(a0, "above");
   const below = absent(b0) ? null : aRef(b0, "below");
   if ([position, above, below].filter((x) => x !== null).length > 1) throw new Refused("say where in the lane once: position, above or below");
-  return { refs, lane, position, above, below };
+  if (back === true && many !== undefined) throw new Refused("back puts one item back, named as ref; several go back as places");
+  return { refs, lane, position, above, below, ...(back === true && { back: true }) };
 }
 
 /** A place as a sentence says it: "at 2 of 5 in Next", "off the lanes". */
@@ -254,7 +260,7 @@ async function applyMove(p, ctx, extra = {}) {
   const several = changes.length > 1;
   // One item's row is as it always was; several keep each item's change beside the first's, as an update's row does.
   const row = { outcome: "applied", kind: "person-move", ref: first.ref, from: first.from, to: first.to, ...extra, ...(several && { applied: changes.length, changes: changes.map((c) => ({ ref: c.ref, from: c.from, to: c.to, kind: "person-move", outcome: "applied" })) }) };
-  const out = await ctx.a.roadmap.write(p.project, { roadmap: p.roadmap, expectedId: p.expectedId, by: byOf(ctx), role: roleOf(ctx), touched: changes.map((c) => c.ref), row });
+  const out = await ctx.a.roadmap.write(p.project, { roadmap: p.roadmap, expectedId: p.expectedId, by: byOf(ctx), role: roleOf(ctx), touched: changes.map((c) => c.ref), back: p.back === true, row });
   const said = writeOutcome(out, several ? `the move of ${changes.length} items` : extra.ask === "add" ? "the add" : "the move");
   if (!said.ok) return said;
   for (const m of Array.isArray(p.pinMoves) ? p.pinMoves : []) {
@@ -285,7 +291,7 @@ export const ROADMAP_ACTIONS = [
       const asked = moveAsked(body);
       // Putting items back (`places`) and taking one off the lanes (`lane: null`) are the board's Undo, a person's; an agent
       // token or a tool moves items into a lane (#1294).
-      if ((ctx.session?.role === "agent" || ctx.surface === "tool") && (asked.places || asked.lane === null)) throw new Refused("putting items back, or taking one off the lanes, is the Roadmap tab's Undo, a person's; an agent moves items into a lane (now, next, later or notPlanned). Nothing was moved");
+      if ((ctx.session?.role === "agent" || ctx.surface === "tool") && (asked.places || asked.back || asked.lane === null)) throw new Refused("putting items back, or taking one off the lanes, is the Roadmap tab's Undo, a person's; an agent moves items into a lane (now, next, later or notPlanned). Nothing was moved");
       const got = await readFor(ctx, project);
       if (!got.read) return got;
       const { read } = got;
@@ -297,7 +303,7 @@ export const ROADMAP_ACTIONS = [
       if (planned.refusal) return { refusal: planned.refusal };
       if (planned.unchanged) return { unchanged: planned.unchanged };
       const { changes } = planned;
-      const back = Boolean(asked.places);
+      const back = Boolean(asked.places) || asked.back === true;
       const one = changes.length === 1 ? changes[0] : null;
       // Where it goes is said once a place was asked or it stays in its lane; a move to a lane says the lane, as before.
       const placed = back || asked.position !== null || asked.above !== null || asked.below !== null;
@@ -765,13 +771,13 @@ function moveInverse(out) {
   const p = out.payload;
   const back = (c) => ({ lane: c.from, ...(c.from !== null && Number.isSafeInteger(c.fromAt) && { position: c.fromAt }) });
   const changes = Array.isArray(p.changes) ? p.changes : [];
-  if (changes.length === 1) return { action: "roadmap-move", body: { project: p.project, ref: changes[0].ref, ...back(changes[0]) } };
+  if (changes.length === 1) return { action: "roadmap-move", body: { project: p.project, ref: changes[0].ref, ...back(changes[0]), back: true } };
   return { action: "roadmap-move", body: { project: p.project, places: changes.map((c) => ({ ref: c.ref, ...back(c) })) } };
 }
 
 export const ROADMAP_WRITE_RULES = {
   "roadmap-move": {
-    fields: ["project", "ref", "refs", "lane", "position", "above", "below", "places"],
+    fields: ["project", "ref", "refs", "lane", "position", "above", "below", "places", "back"],
     danger: false,
     undo: (out) => moveUndo(out.payload),
     inverse: moveInverse,
@@ -816,7 +822,7 @@ export const ROADMAP_WRITE_RULES = {
     fields: ["project", "request"],
     danger: false,
     undo: (out) => (out.payload.request === null ? "Move items back one by one from the Roadmap tab; the log lists what changed" : `Move ${out.payload.change.ref} back to ${laneName(out.payload.change.from)}`),
-    inverse: (out) => (out.payload.request !== null && out.payload.change.from ? { action: "roadmap-move", body: { project: out.payload.project, ref: out.payload.change.ref, lane: out.payload.change.from } } : null),
+    inverse: (out) => (out.payload.request !== null && out.payload.change.from ? { action: "roadmap-move", body: { project: out.payload.project, ref: out.payload.change.ref, lane: out.payload.change.from, back: true } } : null),
     confirmLabel: (out) => (out.payload.request === null ? "Apply the proposal" : "Apply the request"),
     done: (out) => (out.payload.request === null ? `Applied the proposal to ${out.payload.project}'s roadmap` : `Applied request ${out.payload.request + 1}`),
   },
