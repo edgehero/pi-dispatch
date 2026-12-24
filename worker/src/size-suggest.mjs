@@ -1,6 +1,7 @@
 /**
  * A size suggestion for one project (issue #596, phase 3, DES-SIZE-SUGGESTIONS): what memory and CPUs its jobs
- * should be given, read from what its recent runs used. ONE pure function, `suggestSize`, which doctor, the panel's
+ * should be given, read from what its recent runs used, and for each flow a trigger runs there what that trigger should
+ * set (issue #1610). ONE pure function, `suggestSize`, which doctor, the panel's
  * PROJECTS view, the `dispatch_limit_edit` preview and the insights page all call, so the four can never disagree.
  *
  * A LEAF beside `job-size.mjs`, importing nothing else of this project's: the admin bundle inlines it, and the insights
@@ -29,6 +30,12 @@
  * was cut off says the old size was too small, which is no longer the question). The floors of a lowering read EVERY
  * run of the window, whatever its size: a lowering must never undo a raise an OOM caused, nor drop below what the
  * heaviest run used.
+ *
+ * WHOSE RUNS (issue #1610): a run whose size its trigger set (its record's source, `trigger`) says what the project's own
+ * size is no answer to, so it does not count in the project's suggestion. One exception, per dimension: where a trigger sets
+ * only the CPUs, its runs have the project's MEMORY, and they count there, or a lowering of the project's row would kill
+ * them (and the other way round for a trigger that sets only memory). A FLOW's suggestion reads that flow's runs, whatever
+ * set their size, by the same rules.
  *
  * MEMORY, in this order (the first that applies decides):
  *   1. an `oom-killed` run at the current size or larger: raise to 1.5x the larger of the current size and the
@@ -65,7 +72,7 @@
  * land on the side the rule says, on every host.
  */
 
-import { HOST_CPUS_MAX, JOB_CPUS_CEILING_CENTI, JOB_CPUS_FLOOR_CENTI, JOB_MEMORY_CEILING_MIB, JOB_MEMORY_FLOOR_MIB, cpuCeilingCenti, formatCpus, formatMemory, recordedJobSize, wholeCpusOf } from "./job-size.mjs";
+import { HOST_CPUS_MAX, JOB_CPUS_CEILING_CENTI, JOB_CPUS_FLOOR_CENTI, JOB_MEMORY_CEILING_MIB, JOB_MEMORY_FLOOR_MIB, cpuCeilingCenti, formatCpus, formatMemory, parseCpus, parseMemory, recordedJobSize, wholeCpusOf } from "./job-size.mjs";
 
 /** How far back a suggestion reads: 30 days. */
 export const SUGGEST_WINDOW_DAYS = 30;
@@ -187,7 +194,7 @@ function seenCpusOf(ceilingCenti, runtimeCpus) {
 }
 
 /**
- * One record as a suggestion reads it, or null when it is not evidence: `{ at, size, memPeak, oom, wallUsec, cpuUsec,
+ * One record as a suggestion reads it, or null when it is not evidence: `{ at, size, flow, memPeak, oom, wallUsec, cpuUsec,
  * throttledUsec, memFullUsec, seenCpus }`. `memPeak` (bytes, clamped to the record's own limit) is null when absent or not a
  * count; `wallUsec` is null unless the span is readable; `cpuUsec` is null unless it can be read with a wall time (CPU
  * time clamped to the CPU ceiling over the wall), and `throttledUsec` likewise on its own (clamped to the wall): cgroup v2
@@ -214,7 +221,7 @@ function evidenceOf(record, project, nowMs) {
 	// unclamped: it is only ever compared (exactly, in BigInt) with 1% of the wall, and a stall past the wall is above it
 	const memFullUsec = wallUsec !== null && isCount(r.memFullUsec) ? r.memFullUsec : null;
 	if (memPeak === null && cpu.cpuUsec === null) return null;
-	return { at, size, memPeak, oom: record.reason === "oom-killed", wallUsec, ...cpu, memFullUsec, seenCpus: seenOf(record) };
+	return { at, size, flow: typeof record.flow === "string" ? record.flow : null, memPeak, oom: record.reason === "oom-killed", wallUsec, ...cpu, memFullUsec, seenCpus: seenOf(record) };
 }
 
 /** a x b > c x d, exactly. */
@@ -315,24 +322,36 @@ function suggestCpus(runs, current) {
 	return out("fits", null, fact);
 }
 
-/** The runs a suggestion reads, judged: the project's evidence in the window, newest first, at most SUGGEST_WINDOW_RUNS. */
+/** The project's evidence in the window, judged, newest first and not yet cut: whoever asks takes its newest SUGGEST_WINDOW_RUNS. */
 function windowRuns(project, records, nowMs) {
 	return (Array.isArray(records) ? records : [])
 		.map((r) => evidenceOf(r, project, nowMs))
 		.filter((e) => e !== null)
-		.sort((a, b) => b.at - a.at)
-		.slice(0, SUGGEST_WINDOW_RUNS);
+		.sort((a, b) => b.at - a.at);
+}
+
+const listOf = (v) => (Array.isArray(v) ? v : []);
+
+/**
+ * Issue #1610: the runs that count for the project's own size in one dimension (`field`, `memory` or `cpus`), newest first:
+ * those the project, the deployment or the default sized, and those of a flow whose trigger leaves this field to them.
+ * Without `flows` nothing says which field a trigger set, so its runs count in neither.
+ */
+function ownRuns(all, flows, field) {
+	const inherit = new Set(listOf(flows).filter((f) => listOf(f?.triggers).some((t) => t?.[field] === undefined)).map((f) => f.flow));
+	return all.filter((e) => e.size.source !== "trigger" || (e.flow !== null && inherit.has(e.flow))).slice(0, SUGGEST_WINDOW_RUNS);
 }
 
 /**
  * The memory peaks a suggestion reads, for a chart of peak against size over time (the insights page): `[{ at, peakMiB,
  * sizeMiB, oom }]`, OLDEST first, the same runs `suggestSize` reads and judged the same way (a peak clamped to its run's
- * size, rounded up to whole MiB), so the chart shows exactly the evidence. Runs with no readable peak are left out. Pure.
+ * size, rounded up to whole MiB), so the chart shows exactly the evidence: hand it the `flows` that `suggestSize` was
+ * handed. Runs with no readable peak are left out. Pure.
  */
-export function peakSeries({ project, records = [], now }) {
+export function peakSeries({ project, records = [], flows = null, now }) {
 	const nowMs = now instanceof Date ? now.getTime() : now;
 	if (!Number.isFinite(nowMs)) throw new TypeError("peakSeries needs `now` (millis or a Date)");
-	return windowRuns(project, records, nowMs)
+	return ownRuns(windowRuns(project, records, nowMs), flows, "memory")
 		.filter((e) => e.memPeak !== null)
 		.reverse()
 		.map((e) => ({ at: e.at, peakMiB: Math.ceil(e.memPeak / MIB), sizeMiB: e.size.memMiB, oom: e.oom }));
@@ -451,25 +470,55 @@ export function refusalWords(refusal, suggestion, share = null, budget = null) {
  * `reason` one of `MEMORY_REASONS` / `CPU_REASONS`, `fact` one of `SIZE_FACTS` or null, `held` one of `MEMORY_HELD` or
  * null, `cap` the cap the dimension was judged against (null for none known), `capMissing` one of `MEMORY_CAP_MISSING` where a `hosts` raise is held `no-cap` (else null), `wanted` the raise before the cap (null for no raise), and `overBudget` true when a suggested LOWERING is still
  * above the cap (a size already larger than the host). NEVER throws on records.
+ *
+ * With `flows` (issue #1610, trigger-projects.mjs `projectFlows`), the flows that triggers run for this project, each
+ * `{ flow, triggers: [{ index, memory?, cpus?, projects }] }`, the answer also carries `flows`: one suggestion of the same
+ * shape per flow, with `flow`, `triggers` (their indexes), `sized` (whether one sets a size) and `shared` (the other projects the
+ * same trigger ran it for in the window). A flow's current size is what its trigger sets over the project's, the largest per
+ * dimension where several triggers run it. A flow is LEFT OUT when it has nothing of its own to say: no trigger sizes it, and it
+ * has no measured run, or every measured run of the project is its own and at the project's size, which is the project's
+ * suggestion already. So a deployment with one flow per project and no trigger sizes reads what it read before.
  */
-export function suggestSize({ project, records = [], current, cap = null, hosts = null, hostShare = null, now }) {
+export function suggestSize({ project, records = [], current, cap = null, hosts = null, hostShare = null, flows = null, now }) {
 	const nowMs = now instanceof Date ? now.getTime() : now;
 	if (!Number.isFinite(nowMs)) throw new TypeError("suggestSize needs `now` (millis or a Date)");
 	if (recordedJobSize({ ...current, source: "project" }) === null) throw new TypeError("suggestSize needs the current size ({ memMiB, cpuCenti })");
-	const runs = windowRuns(project, records, nowMs);
+	const all = windowRuns(project, records, nowMs);
+	const judge = (memRuns, cpuRuns, size) => judged(memRuns, cpuRuns, size, { cap, hosts, hostShare });
+	const own = { memory: ownRuns(all, flows, "memory"), cpus: ownRuns(all, flows, "cpus") };
+	const suggestion = { project, runs: Math.max(own.memory.length, own.cpus.length), ...judge(own.memory, own.cpus, current) };
+	if (!Array.isArray(flows)) return suggestion;
+	const perFlow = [];
+	for (const { flow, triggers } of flows) {
+		const sized = triggers.some((t) => t.memory !== undefined || t.cpus !== undefined);
+		const runs = all.filter((e) => e.flow === flow).slice(0, SUGGEST_WINDOW_RUNS);
+		if (!sized && (runs.length === 0 || all.every((e) => e.flow === flow && e.size.source !== "trigger"))) continue;
+		const size = {
+			memMiB: Math.max(...triggers.map((t) => (t.memory === undefined ? current.memMiB : parseMemory(t.memory)))),
+			cpuCenti: Math.max(...triggers.map((t) => (t.cpus === undefined ? current.cpuCenti : parseCpus(t.cpus)))),
+		};
+		const others = [...new Set(triggers.flatMap((t) => listOf(t.projects)))].filter((id) => id !== project).sort();
+		const shared = others.filter((id) => listOf(records).some((r) => r?.project === id && r.flow === flow && evidenceOf(r, id, nowMs) !== null));
+		perFlow.push({ project, flow, triggers: triggers.map((t) => t.index), sized, shared, runs: runs.length, ...judge(runs, runs, size) });
+	}
+	return { ...suggestion, flows: perFlow };
+}
+
+/** The verdict on one set of runs against one current size: `{ memory, cpu }`, each held to what a host offers. */
+function judged(memRuns, cpuRuns, current, { cap, hosts, hostShare }) {
 	// With `hosts`, each dimension's cap is judged per host against the size the OTHER dimension will have: the CPUs are
 	// decided first (they have no raise, so no cap bends them), then the memory against the hosts that hold those CPUs,
 	// then the CPUs' flag against the hosts that hold that memory.
 	const fleet = Array.isArray(hosts);
 	const capOf = (other) => (fleet ? fleetCapWhy(hosts, other, hostShare) : { memMiB: { cap: cap?.memMiB, missing: null }, cpuCenti: { cap: cap?.cpuCenti, missing: null } });
-	const cpu = suggestCpus(runs, current.cpuCenti);
+	const cpu = suggestCpus(cpuRuns, current.cpuCenti);
 	const memWhy = capOf({ memMiB: current.memMiB, cpuCenti: cpu.suggested ?? current.cpuCenti }).memMiB;
 	const memCap = capDim(memWhy.cap);
-	const memory = suggestMemory(runs, current.memMiB, memCap);
+	const memory = suggestMemory(memRuns, current.memMiB, memCap);
 	const cpuCap = capDim(capOf({ memMiB: memory.suggested ?? current.memMiB, cpuCenti: current.cpuCenti }).cpuCenti.cap);
 	const above = (dim, c) => dim.suggested !== null && c !== null && dim.suggested > c;
 	const capMissing = memory.held === "no-cap" ? memWhy.missing : null;
-	return { project, runs: runs.length, memory: { ...memory, cap: memCap, capMissing, overBudget: above(memory, memCap) }, cpu: { ...cpu, cap: cpuCap, capMissing: null, overBudget: above(cpu, cpuCap) } };
+	return { memory: { ...memory, cap: memCap, capMissing, overBudget: above(memory, memCap) }, cpu: { ...cpu, cap: cpuCap, capMissing: null, overBudget: above(cpu, cpuCap) } };
 }
 
 /**
@@ -477,15 +526,35 @@ export function suggestSize({ project, records = [], current, cap = null, hosts 
  * index of the project's `project:<id>` row in `limits` (the parsed scoped-limits rows, in file order) and only the
  * changed fields, or `dispatch_limit_add` with the row's scope when the project has none. Fields in the one spelling the
  * parser stores (`formatMemory`, `formatCpus` as a number).
+ *
+ * A FLOW's suggestion (issue #1610) is a trigger's to apply: `dispatch_trigger_edit` with that trigger's index, where exactly
+ * one trigger runs the flow and it ran it for no other project in the window. Null otherwise, and `flowCallWords` says why:
+ * one call cannot edit two triggers, and a size read from one project's runs is no evidence for another's.
  */
 export function suggestionCall(suggestion, limits = []) {
 	const fields = {};
 	if (suggestion?.memory?.suggested) fields.memory = formatMemory(suggestion.memory.suggested);
 	if (suggestion?.cpu?.suggested) fields.cpus = Number(formatCpus(suggestion.cpu.suggested));
 	if (Object.keys(fields).length === 0) return null;
+	if (suggestion.flow !== undefined) return suggestion.triggers.length === 1 && suggestion.shared.length === 0 ? `dispatch_trigger_edit ${JSON.stringify({ index: suggestion.triggers[0], ...fields })}` : null;
 	const scope = `project:${suggestion.project}`;
 	const index = (Array.isArray(limits) ? limits : []).findIndex((l) => l?.scope === scope);
 	return index >= 0 ? `dispatch_limit_edit ${JSON.stringify({ index, ...fields })}` : `dispatch_limit_add ${JSON.stringify({ scope, ...fields })}`;
+}
+
+/**
+ * Why a flow's suggestion carries no call although it suggests a size (issue #1610, `suggestionCall`), in words that say what a
+ * person sets instead, or "": `trigger #1 and trigger #3 run it, so set memory 6g on each`. Counted from 1, as
+ * doctor's other lines name a trigger (`automationLabel`).
+ */
+export function flowCallWords(suggestion) {
+	if (suggestion?.flow === undefined) return "";
+	const fields = [suggestion.memory?.suggested ? `memory ${formatMemory(suggestion.memory.suggested)}` : null, suggestion.cpu?.suggested ? `cpus ${formatCpus(suggestion.cpu.suggested)}` : null].filter(Boolean).join(" and ");
+	if (fields === "") return "";
+	const rows = suggestion.triggers.map((index) => `trigger #${index + 1}`);
+	const also = suggestion.shared.length > 0 ? `, which ran it for ${suggestion.shared.join(", ")} too: read what ${suggestion.shared.length === 1 ? "that project's" : "those projects'"} runs of it suggest first, since one size serves them all` : "";
+	if (rows.length > 1) return `${rows.slice(0, -1).join(", ")} and ${rows.at(-1)} run it, so set ${fields} on each${also === "" ? "" : `; they${also.replace(/^, which/, "")}`}`;
+	return also === "" ? "" : `set ${fields} on ${rows[0]}${also}`;
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -555,7 +624,7 @@ export function suggestionEvidence(suggestion) {
 	};
 	const wanted = Number.isSafeInteger(m.wanted) ? formatMemory(m.wanted) : "";
 	const heldWords = {
-		cap: `this project's runs need more than this host offers: they ask for ${wanted}, the largest here is ${formatMemory(m.suggested ?? 0)}`,
+		cap: `this ${suggestion?.flow === undefined ? "project" : "flow"}'s runs need more than this host offers: they ask for ${wanted}, the largest here is ${formatMemory(m.suggested ?? 0)}`,
 		// a size ABOVE the cap (set by hand, or a hostShare lowered since) is not "at" the largest: say which it is
 		largest: Number.isSafeInteger(m.cap) && m.current > m.cap ? `already above the largest size this host offers (${formatMemory(m.cap)})` : "already at the largest size this host offers",
 		"no-cap": `they ask for ${wanted}, but the largest size this host offers is not known here, so no call is offered`,

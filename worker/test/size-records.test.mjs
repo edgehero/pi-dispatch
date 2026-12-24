@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { SIZING_MTIME_DAYS, SIZING_RECORD_MAX_BYTES, readSizingRecords } from "../src/size-records.mjs";
+import { SIZING_FLOWS_MAX, SIZING_MTIME_DAYS, SIZING_RECORD_MAX_BYTES, readSizingRecords } from "../src/size-records.mjs";
 import { SUGGEST_WINDOW_RUNS } from "../src/size-suggest.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -112,4 +112,25 @@ test("a record from a newer pi-dispatch is skipped and counted on its core, befo
 	const got = readSizingRecords(dir, { nowMs: NOW });
 	assert.deepEqual([got.records.map((r) => r.jobId).sort(), got.newerSkipped, got.skipped], [["job-web-1", "job-web-2"], 2, 0]);
 	assert.equal(Object.hasOwn(readSizingRecords(join(dir, "nope"), { nowMs: NOW }), "newerSkipped"), false, "absent when there is none");
+});
+
+test("the newest 50 are kept for the project's own size and for each flow apart, so a busy sized trigger crowds out neither (#1610)", () => {
+	const dir = tempDir("pi-sizing-flows-");
+	const write = writer(dir);
+	const put = (n, from, flow, source) => { for (let i = 0; i < n; i++) write(`${flow}-${i}.json`, JSON.stringify({ ...rec({ i: from + i }), jobId: `${flow}-${i}`, flow, size: { memMiB: 1024, cpuCenti: 100, source } })); };
+	put(70, 0, "review", "trigger");
+	put(60, 100, "plan", "project");
+	put(5, 200, "build", "trigger");
+	const kept = readSizingRecords(dir, { nowMs: NOW }).records;
+	const count = (flow) => kept.filter((r) => r.flow === flow).length;
+	assert.deepEqual([count("review"), count("plan"), count("build")], [SUGGEST_WINDOW_RUNS, SUGGEST_WINDOW_RUNS, 5]);
+	assert.equal(kept.find((r) => r.flow === "review").jobId, "review-0", "newest first");
+	assert.equal(kept.some((r) => r.jobId === "review-50"), false);
+	// The project's own fifty may span flows, each past its own fifty or not: nothing is kept twice.
+	assert.equal(new Set(kept.map((r) => r.jobId)).size, kept.length);
+	assert.equal(SIZING_FLOWS_MAX, 64);
+	const many = tempDir("pi-sizing-many-flows-");
+	const writeMany = writer(many);
+	for (let i = 0; i < 70; i++) writeMany(`${i}.json`, JSON.stringify({ ...rec({ i }), flow: `f${i}`, size: { memMiB: 1024, cpuCenti: 100, source: "trigger" } }));
+	assert.equal(readSizingRecords(many, { nowMs: NOW }).records.length, SIZING_FLOWS_MAX, "the flows that ran last");
 });
