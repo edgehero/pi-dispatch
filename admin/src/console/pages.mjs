@@ -216,7 +216,7 @@ import { requestOfRun } from "./panels/request.mjs";
 import { runPauseOf } from "./pause-part.mjs";
 import { PAUSES_READ_MAX, readPausedSandboxes } from "./paused-sandboxes.mjs";
 import { recoveredFrom } from "./panels/run-parts.mjs";
-import { waitsOnRecord } from "./panels/run-actions.mjs";
+import { steeredCount, waitsOnRecord } from "./panels/run-actions.mjs";
 import { answerRules, standingAnswers } from "./panels/rules.mjs";
 import { folderChange } from "./panels/folder-task.mjs";
 import { parseLocalItem } from "@edgehero/pi-dispatch/local-item";
@@ -2699,13 +2699,30 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       try { data.activeRun = await asked(() => deps.fleet.runLiveFacts(q.id, lookup)); } catch { data.activeRun = null; }
     }
   };
+  // Issue #1603: who sent the messages a run got and when pi read each, and what a run at work has spent so far. An operator's
+  // alone, as a run's failed calls are: a person's name and money are no viewer's. Nor does a name reach the Assistant, whose
+  // reads load a page as its operator and hand it to a model.
+  const operatorsLoad = who?.role === "operator" || (who?.live === true && who?.role === undefined);
+  const namesLoad = operatorsLoad && who?.chat !== true;
+  const runMessagesRead = async () => {
+    if (name !== "run" || !namesLoad || steeredCount(data.run?.record) === 0 || typeof deps.fleet?.runMessages !== "function") return;
+    try { data.runMessages = await asked(() => deps.fleet.runMessages(q.id, data.run.record)) ?? { unreachable: true }; } catch { data.runMessages = { unreachable: true }; }
+  };
+  const spentRead = async () => {
+    if (name !== "run" || !operatorsLoad || data.run?.record || !data.activeRun || (data.chat?.jobState !== "active" && runPauseOf(data) === null) || typeof deps.fleet?.runSpent !== "function") return;
+    const since = Date.parse(data.activeRun.startedAt ?? "");
+    try {
+      const got = await asked(() => deps.fleet.runSpent(q.id, { sinceMs: Number.isFinite(since) ? since : 0 }));
+      data.runSpent = got === null || typeof got !== "object" || got.unreadable ? { unreachable: true } : got;
+    } catch { data.runSpent = { unreachable: true }; }
+  };
   const inboxRead = async () => {
     if (reads.includes("inbox") && typeof deps.fleet?.inbox === "function") {
       // Issue #646: a steer-armed job's inbox, WITHOUT TEXT (the reader's `readJobInbox`: ids, modes, sources, states,
       // times and byte counts), and whether its run takes messages now. Both roles get the list; `runInbox` draws the
       // message form and the withdraw buttons for an operator alone.
       try {
-        data.inbox = await asked(() => deps.fleet.inbox(q.id));
+        data.inbox = await asked(() => deps.fleet.inbox(q.id, { operator: namesLoad }));
       } catch {
         data.inbox = { unreachable: true };
       }
@@ -3441,7 +3458,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     await runRead();
     await together([
       endedRead,
-      childrenRead, runCouncilRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, mergeGateRead, async () => { await workRead(); await findingsRead(); }, approvalChoicesRead, chatAnsweredRead,
+      childrenRead, runCouncilRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, runMessagesRead, mergeGateRead, async () => { await workRead(); await findingsRead(); }, approvalChoicesRead, chatAnsweredRead,
       async () => {
         await together([runChatRead, relatedRead]);
         await possibleCallsRead();
@@ -3449,6 +3466,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         // after them they are answered from that lookup, where beside them both missed and each scanned the hosts'
         // queues for itself.
         await together([continuationRead, liveFactsRead, waitingAgainRead, runPauseRead]);
+        await spentRead();
         // Issue #1309: a run still going has no record yet; its item comes from the live job's own kind and target.
         await liveWorkRead();
       },

@@ -644,6 +644,7 @@ const AUDIT_CSS = `
 .wal-what+.au-why{margin-top:4px;font-size:13px;line-height:18px;color:var(--ink-muted);white-space:normal}
 .wal-by{display:inline-flex;gap:6px;align-items:center;color:var(--ink-muted);overflow-wrap:anywhere}
 .wal-by--chain{color:var(--ok-ink)}
+#p-inbox .wt .btn { white-space: nowrap; }  /* Withdraw stays one word on a phone, beside who sent the message */
 .wal-whose{margin-bottom:var(--space-3)}
 .wal-steps li{grid-template-columns:96px minmax(0,1fr)}
 .wal-note{margin:var(--space-3) 0}

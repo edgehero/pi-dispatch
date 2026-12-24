@@ -1,7 +1,7 @@
 {
   "card": "WorkRunLive",
   "pr": 1360,
-  "words": "df95e0aff94697012068cc936f4ad47dd88eb66cc0072e779365c99b7ef52ba9",
+  "words": "043953b10dbc9cad7afb107cf1a3860e9ea071a38aee38af4b49a5717b60fb36",
   "elements": [
     {"el":"p-wrl-progress","kind":"panel","status":"new","source":"admin/src/console/panels/run-live.mjs#runLiveProgress","golden":["panels/run-live.operator","panels/run-live.viewer","panels/run-steps.operator"],"shows":["<h2>Progress</h2>","Turn","Last word"]},
     {"el":"p-wrl-live","kind":"panel","status":"new","as":"p-transcript","source":"admin/src/console/panels/run-live.mjs#runTranscriptState","golden":["panels/run-live.operator","panels/run-live.viewer"],"shows":"<h2>Live</h2>","reason":"the card's one part is the page's line over the transcript (p-transcript) and the transcript's own box, which no live update touches; its kind filters and its Following note are the box's"},
@@ -94,6 +94,8 @@
     {"el":"Long names fold inside their card","kind":"readme","status":"new","panel":"p-wrl-facts","source":"admin/src/console/panels/run-live.mjs#runLiveFacts","golden":["panels/run-live-long-names.operator"],"shows":["a-host-with-a-name-of-sixty-four-characters-that-has-to-break-ok"]},
     {"el":"The request's preview: what it posts, what it holds, Withdraw until it starts again","kind":"readme","status":"illustrative","reason":"the preview is the task's own (WorkConfirm and WorkTask hold it), opened from this page's form"},
     {"el":"The server provides the run's place in its queue and why it waits, its progress, its host's row, the request and the kept workspace","kind":"provides","status":"new","source":"admin/src/console/pages.mjs#loadPageData","golden":["panels/run-live-lock.operator","panels/run-live.operator","panels/run-live-refused.operator"],"shows":"data-panel"},
+    {"el":"What it has spent so far, against its limit","kind":"readme","status":"new","panel":"p-wrl-facts","source":"admin/src/console/panels/run-live.mjs#runLiveFacts","golden":["panels/run-live.operator"],"shows":["$0.42 of at most $5.00 so far"],"reason":"said by the job's own meter, for reading alone (#1603)"},
+    {"el":"How long each step took last time","kind":"readme","status":"new","panel":"p-wrl-progress","source":"admin/src/console/panels/run-live.mjs#runLiveProgress","golden":["panels/run-live.operator","panels/run-live.viewer"],"shows":["about 4 min last time"]},
     {"el":"The December story's titles, steps, times and amounts","kind":"sample","status":"illustrative","reason":"sample data; the goldens hold the page's own"}
   ]
 }

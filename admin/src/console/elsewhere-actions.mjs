@@ -100,6 +100,7 @@ function fireElsewhereAction({ reserveInputsLive }) {
         target: `${p.schedulerId}@${host}`,
         payload: { host, op: "cron-fire", input, digest: got.digest, plan: { index: p.index, schedulerId: p.schedulerId, name: p.name ?? null, queue: got.plan.queue } },
         reserve: p.reserve,
+        holds: [{ data: p.data, reserve: p.reserve }],
         beforeDigest: got.digest,
         afterDigest: sha({ host, op: "cron-fire", input }),
         summary: fireElsewhereLines(p, got.plan),

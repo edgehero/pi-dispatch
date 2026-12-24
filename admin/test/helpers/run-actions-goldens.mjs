@@ -17,8 +17,11 @@ const ID = "gh-4c2e";
 const draw = async (query, data, { role = "operator", readOnly = false } = {}) => String((await renderPage("run", { session: SESSIONS[role], query, data, readOnly })).html);
 
 const held = (capMicros) => ({ slots: 1, dollarsMicros: capMicros, capMicros, zeroRated: false });
+/** What today has left (issue #1603): $15.04 of $25.00, and for the fork a model's own limit that the run does not fit now. */
+const LEFT = Object.freeze({ kind: "deployment", model: null, window: "day", capMicros: 25_000_000, usedMicros: 15_040_000, addMicros: 2_000_000, fits: true, later: true });
+const FORK_LEFT = Object.freeze({ kind: "model", model: "anthropic/claude-sonnet-5-5", window: "week", capMicros: 10_000_000, usedMicros: 8_600_000, addMicros: 2_000_000, fits: false });
 /** What the fleet's check answers of a run that can go again, and the points its saved session has. */
-export const CHECK = Object.freeze({ ok: true, kind: "forge", model: null, pool: 4, reserve: held(2_000_000), fork: { model: "anthropic/claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-6"], listed: true, reserve: held(2_000_000) } });
+export const CHECK = Object.freeze({ ok: true, kind: "forge", model: null, pool: 4, reserve: held(2_000_000), left: LEFT, fork: { model: "anthropic/claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-6"], listed: true, reserve: held(2_000_000), left: FORK_LEFT } });
 export const POINTS = Object.freeze({ ok: true, entries: [{ id: "a1b2c3d4", parentId: null, type: "message", role: "user", positions: ["before"] }, { id: "e5f6a7b8", parentId: "a1b2c3d4", type: "message", role: "assistant", positions: ["at"] }, { id: "c9d0e1f2", parentId: "e5f6a7b8", type: "message", role: "user", positions: ["before"] }, { id: "0a1b2c3d", parentId: "c9d0e1f2", type: "message", role: "toolResult", positions: [] }] });
 
 /** An ended run's page, `data` over what its load gave. */
@@ -28,8 +31,8 @@ export async function drawActions({ role = "operator", readOnly = false, id = ID
   return draw(got.query, { ...got.data, ...own, ...data }, { role, readOnly });
 }
 
-const message = (n, over) => ({ id: String(n).repeat(32).slice(0, 32), mode: "steer", source: "console", state: "queued", at: NOW - n * MIN, bytes: 62, ...over });
-export const MESSAGES = Object.freeze([message(1), message(2, { mode: "followUp", source: "panel", state: "written", bytes: 34 }), message(3, { state: "delivered", bytes: 40 }), message(4, { source: "forge", state: "withdrawn", bytes: 118 }), message(5, { mode: "followUp", source: "cli", state: "late", bytes: 2_048 })]);
+const message = (n, over) => ({ id: String(n).repeat(32).slice(0, 32), mode: "steer", source: "console", state: "queued", at: NOW - n * MIN, bytes: 62, author: { kind: "operator", by: "ops" }, readAt: null, ...over });
+export const MESSAGES = Object.freeze([message(1), message(2, { mode: "followUp", source: "panel", state: "written", bytes: 34 }), message(3, { state: "delivered", bytes: 40, readAt: NOW - 3 * MIN + 18_000 }), message(4, { source: "forge", author: { kind: "forge", id: 583231, association: "MEMBER" }, state: "withdrawn", bytes: 118 }), message(5, { mode: "followUp", source: "cli", author: null, state: "late", bytes: 2_048 })]);
 export const inboxOf = (entries, over = {}) => ({ found: true, steer: true, state: "active", open: true, entries, closed: false, ...over });
 /** A run at work: no record yet, its queue's word and its inbox. */
 const drawLive = ({ role = "operator", readOnly = false, inbox = inboxOf(MESSAGES), id = "gh-5e7a", data = {} } = {}) => draw({ id }, {

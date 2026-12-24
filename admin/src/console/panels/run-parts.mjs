@@ -7,7 +7,7 @@ import { forgeBaseLinkOf, forgeLinkOf, isProgressSnapshot, laterTryWorks } from 
 import { fromNewerRelease } from "../../newer-release.mjs";
 import { fixButton } from "./loaded-parts.mjs";
 import { recordedSkillSteps } from "@edgehero/pi-dispatch/skill-steps";
-import { STEP_NOTES_TEXT, STEP_STATE_WORDS, stepLine, stepStates, stepsFileText, stepsUnreadableText, stepsWhyText } from "../../skill-steps-words.mjs";
+import { STEP_NOTES_TEXT, STEP_STATE_WORDS, lastTookText, stepLine, stepStates, stepsFileText, stepsUnreadableText, stepsWhyText } from "../../skill-steps-words.mjs";
 import { COUNCIL_ID_RE } from "../../council-view.mjs";
 import { choiceHtml, councilHref, saidNoText, sayNoText } from "../council-part.mjs";
 import { NO_EXPLANATION, listed, recordReason } from "../../words.mjs";
@@ -194,19 +194,22 @@ const STEP_MARKS = Object.freeze({ done: ["wf-step wf-step--done", "done"], now:
  *
  * `notes` is `[{ step, note }]`, the agent's last note on each step, drawn under its name as the WorkRun card draws it:
  * the agent's words, so a caller passes them for an operator alone, and null for a viewer and where there are none to read.
+ *
+ * `lastTook` is how long each step took the last time (issue #1603), for every role, beside a step that is not done yet: a skill
+ * whose steps changed since has none.
  */
-function declaredSteps(s, { running = false, completed = false, phase = null, notes = null } = {}) {
+function declaredSteps(s, { running = false, completed = false, phase = null, notes = null, lastTook = null } = {}) {
   if (s === null || s === undefined) return null;
   if (s.unreadable) return html`<p class="wf-sys__l">${stepsUnreadableText(s)}</p>`;
   const why = stepsWhyText(s);
   // Only a run whose reports were read says which steps it reached; any other list is the names alone, none marked unreached.
   const states = Array.isArray(s.reached) ? stepStates(s, { running, completed }) : null;
   const noteOf = new Map((why === null ? notes ?? [] : []).map(({ step, note }) => [step, note]));
-  const row = (step, state, note) => {
+  const row = (step, state, note, last) => {
     const [cls, icon] = state === null ? ["wf-step", "minus"] : STEP_MARKS[state];
-    return html`<li class="${cls}"${state === "now" ? html` aria-current="step"` : null}>${ui.icon(icon, { size: "sm" })}<span>${step.name}${state === null ? null : html`<span class="sr">, ${STEP_STATE_WORDS[state]}</span>`}${step.uses === undefined ? null : html`<small class="wf-stepnote">calls <code class="wf-mono">${step.uses}</code></small>`}${note === undefined ? null : html`<small class="wf-stepnote">${note}</small>`}</span></li>`;
+    return html`<li class="${cls}"${state === "now" ? html` aria-current="step"` : null}>${ui.icon(icon, { size: "sm" })}<span>${step.name}${state === null ? null : html`<span class="sr">, ${STEP_STATE_WORDS[state]}</span>`}${step.uses === undefined ? null : html`<small class="wf-stepnote">calls <code class="wf-mono">${step.uses}</code></small>`}${last === null ? null : html`<small class="wf-stepnote">${last}</small>`}${note === undefined ? null : html`<small class="wf-stepnote">${note}</small>`}</span></li>`;
   };
-  const list = html`<ol class="wf-steps">${s.steps.map((step, i) => row(step, states?.[i] ?? null, noteOf.get(i)))}</ol>`;
+  const list = html`<ol class="wf-steps">${s.steps.map((step, i) => row(step, states?.[i] ?? null, noteOf.get(i), states?.[i] === "done" ? null : lastTookText(lastTook?.[i])))}</ol>`;
   return html`${why === null ? html`<p class="run-phase">${stepLine(s, { running, done: phase?.done ?? null, total: phase?.total ?? null })}</p>` : null}${list}<p class="wf-sys__l">The steps ${skillName(s.skill)} declares, read from ${stepsFileText(s)}.${why === null ? "" : ` ${why}`}${noteOf.size > 0 ? ` ${STEP_NOTES_TEXT.operator}` : ""}</p>`;
 }
 
@@ -247,7 +250,7 @@ const runNote = (g) => (g.note !== null ? html`<p class="run-note">${ui.icon("ru
 export function phaseBody(g, operator, { running = false } = {}) {
   const f = g.phase;
   const s = g.skillSteps ?? null;
-  if (s?.reported === true) return html`${declaredSteps(s, { running, phase: f, notes: operator ? g.stepNotes : null })}${operator ? null : html`<p class="card__sub">${STEP_NOTES_TEXT.viewer}</p>`}`;
+  if (s?.reported === true) return html`${declaredSteps(s, { running, phase: f, notes: operator ? g.stepNotes : null, lastTook: running ? g.stepsLastTook : null })}${operator ? null : html`<p class="card__sub">${STEP_NOTES_TEXT.viewer}</p>`}`;
   // A skill whose steps did not read, or an image that does not take them: the phases as ever, and what was declared under them.
   if (!f && g.phases.length === 0) return html`${ui.noProgress("The worker reports no phase progress.")}${declaredSteps(s)}`;
   const total = f ? Math.max(g.phases.length, f.index + 1) : g.phases.length;
