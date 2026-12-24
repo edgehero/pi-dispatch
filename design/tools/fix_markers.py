@@ -58,6 +58,8 @@ STATUS = {
     "WorkShell": (BUILT, "Built by #1356, part of #1352: the one shell every page is drawn in, its sidebar, top bar and head; its status marks and the ? of a card head by #1325; the projects, the health dot and the one search by #1449."),
     "WorkMap": (BUILT, "Built by #1356, part of #1352: every page's address, the old addresses that move to it, and Fewer words."),
     "WorkRunTimeline": (BUILT, "Built by #1356, part of #1352: the run timeline as a page of its own, from Home."),
+    "WorkProjects": (BUILT, "Built by #1363, part of #1352: every project as a card, what spans them and New project. One change in two repositories waits for #1319."),
+    "WorkProject": (BUILT, "Built by #1363, part of #1352: a project's Overview, live, its views as tabs, its goal and decisions, health, knowledge, council, what it delivered, its runs and its settings in short. What last week was for waits for #1572, a view pi draws itself for #1329, New view and the Knowledge tab for their own pages."),
     "WorkSkills": (BUILT, "Built by #1355, part of #1352: a project's Skills page. Its line for a task names that task's page (#1357)."),
     "WorkHome": (BUILT, "Built by #1356, part of #1352: Home at /. The composer takes a sentence to New task, where pi can draft it (#1358); pi suggests waits for #1314, #1268 and #1313, the merged bars for #1308, a plan's date for #1310. A To do by #1470, what a goal waits for and the three kinds of Needs you by #1573."),
     "WorkBoard": (BUILT, "Built by #1357, part of #1352: Tasks as a board and a list, with one task open beside it. A change in two repositories waits for #1319. What a second agent found by #1310, a To do by #1470, the search by #1449."),
