@@ -53,8 +53,8 @@ REPLACED_BY = {
     "ResidentPageStates": ("WorkResident", "its status line"), "ResidentPageFlow": ("WorkResident", "its page and inbox"), "StarterGallery": ("WorkAutomations", "Starters, Applied here, From a folder or GitHub"),
     "StarterApply": ("WorkAutomations", "a starter's own page"),
     # Fleet
-    "FleetScreen": ("WorkJobs", "jobs, queues, schedules; machines on WorkFleet"), "FleetPartPaused": ("WorkJobs", "part paused"), "FleetViewer": ("WorkFleet", "as a viewer"),
-    "HostDetail": ("WorkHost", "the whole page"), "VenueDetail": ("WorkHost", "where jobs run here"),
+    "FleetScreen": ("WorkJobs", "jobs, queues, schedules; machines on WorkFleet, venues on WorkVenues"), "FleetPartPaused": ("WorkJobs", "part paused"), "FleetViewer": ("WorkFleet", "as a viewer"),
+    "HostDetail": ("WorkHost", "the whole page"), "VenueDetail": ("WorkVenues", "the whole page"),
     # Spend
     "SpendScreen": ("WorkSpend", "the whole page"), "SpendBudgetSplit": ("WorkSpendViews", "Budget split"), "SpendCapacity": ("WorkSpendViews", "Capacity"),
     "SpendBreakdown": ("WorkSpendViews", "Breakdown"), "TopologyScreen": ("WorkFlowsMap", "the whole page"), "ModelsScreen": ("WorkModels", "the whole page"),

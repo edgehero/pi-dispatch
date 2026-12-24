@@ -299,32 +299,58 @@ FOLLOW_STOPS = [("After 3 rounds", "of one task: checks, conflicts and a review&
 
 # ---------------------------------------------------------------- WorkFleet
 def fleet_page():
-    machines = [("build3", "Linux build box, 12 cores, 24 GiB", "podman", [1, 2, 0], ["arch:amd64", "big-disk"], "5.6.1", ("attention", "Its network proxy is down")),
-                ("mini1", "Mac mini, the console&#39;s host", "local", [1, 1, 0, 0], ["arch:arm64", "node"], "5.6.1", ("ok", "Healthy")),
-                ("mini2", "Mac mini with OpenShell", "local, openshell", [1, 0], ["arch:arm64", "node"], "5.6.0", ("attention", "1 job waits for an upgrade"))]
+    # name, what it is, venues, its slots (free, busy, held), labels, version, doctor, what waits for it, (tone, word), the one thing wrong, its one action
+    machines = [("build3", "Linux build box, 12 cores, 24 GiB", "podman", [1, 2, 0], ["arch:amd64", "big-disk"], "5.6.1", "1 failing, 1 warning, 38 passing", "1 job waits for it",
+                 ("attention", "Its network proxy is down"), "Jobs that need the network are refused before they start.", btn("How to fix it", "", "doctor")),
+                ("mini1", "Mac mini, the console&#39;s host", "local", [1, 1, 0, 0], ["arch:arm64", "node"], "5.6.1", "1 warning, 41 passing", "1 job waits for it", ("ok", "Healthy"), "", ""),
+                ("mini2", "Mac mini with OpenShell", "local, openshell", [1, 0], ["arch:arm64", "node"], "5.6.0", "39 passing", "1 job waits for it",
+                 ("attention", "Runs an older release"), "A job made by 5.6.1 waits until it is upgraded.", btn("Upgrade mini2", "", "rerun"))]
+    room = {"build3": "Memory 16 of 24 GiB · CPU 8 of 12 cores", "mini1": "Memory 6 of 16 GiB · CPU 3 of 8 cores", "mini2": "2 always-on automations keep 2 GiB and 1 core, outside the slots"}
     cards = ""
-    for n, d, v, seq, labels, ver, (tone, word) in machines:
+    for n, d, v, seq, labels, ver, doc, waits_, (tone, word), wrong, act in machines:
         dots = "".join(f'<span class="wf-slot wf-slot--{["free", "busy", "held"][x]}"></span>' for x in seq)
         lab = "".join(f'<span class="lbl">{l}</span>' for l in labels)
-        act = btn("Upgrade mini2", "", "rerun") if n == "mini2" else (btn("How to fix it", "", "doctor") if n == "build3" else "")
         cards += f"""<article class="mc">
-  <div class="mc__h"><b>{n}</b><span class="wf-health tone-{tone}"><span class="dot"></span>{word}</span></div>
+  <div class="mc__h"><b><a class="link" href="#">{n}</a></b><span class="wf-health tone-{tone}"><span class="dot"></span>{word}</span></div>
   <p class="mc__d">{d} · {v}</p>
   <div class="mc__s"><span class="wf-slots">{dots}</span><span class="muted">{sum(1 for x in seq if x)} of {len(seq)} slots busy</span></div>
+  <p class="mc__v">{room[n]}</p>
   <div class="mc__l">{lab}<a class="link" href="#">Labels</a></div>
-  <p class="mc__v">pi-dispatch {ver}</p>
+  <p class="mc__v">pi-dispatch {ver} · doctor: {doc}</p>
+  <p class="mc__v">{waits_}</p>
+  {f'<p class="mc__w">{wrong}</p>' if wrong else ''}
   {f'<div class="tk__acts">{act}</div>' if act else ''}
 </article>"""
     grid = f'<div class="mcs" id="p-wf-machines" data-panel>{cards}</div>'
-    waits = [("clock", "Tidy the site folder", "ops", "Dated: starts at 03:00 UTC.", btn("Start now", "", "play")),
+    pick = lambda label, opts: f'<label class="mc-f"><span>{label}</span><select class="select">' + "".join(f"<option>{o}</option>" for o in opts) + "</select></label>"
+    filters = (f'<form class="wf-tools__f mc-fs" id="p-wf-filter" data-panel aria-label="Which machines">' +
+               pick("Label", ["Any", "arch:amd64", "arch:arm64", "big-disk", "node"]) + pick("Venue", ["Any", "local", "podman", "openshell"]) +
+               pick("State", ["Any", "Healthy", "Needs a fix", "Takes no new job", "Not beating"]) + pick("Version", ["Any", "5.6.0", "5.6.1"]) + btn("Show", "") + '<span class="muted">3 of 3 machines</span></form>')
+    waits = [("clock", "Tidy the site folder", "ops", "Dated: starts at 03:00 UTC.", btn("Start now", "", "play") + btn("Cancel", "ghost", "cancel")),
              ("chain", "New checkout tests", "web", "Starts after web#415, which needs you.", btn("Open web#415", "ghost", "chev-r")),
-             ("fit", "Rebuild the usage index", "billing", "Needs 6 cores and 12 GiB. build3&#39;s slots are 4 cores and 8 GiB, and no other host fits.", btn("Open build3", "ghost", "chev-r")),
-             ("rerun", "Paginate the audit export", "api", "Queued by pi-dispatch 5.6.1; mini2 runs 5.6.0.", btn("Upgrade mini2", "", "rerun")),
-             ("hourglass", "Retry exports on HTTP 429", "api", "Queued on mini1, chosen for the label node when it was queued. It waits for mini1 even while mini2 is free.", "")]
-    wl = "".join(f'<li class="wl2">{sm(i)}<span><span class="setr__t"><b>{t}</b>{ptag(p)}</span><small>{w}</small></span><span>{a}</span></li>' for i, t, p, w, a in waits)
-    line_ = wcard("In line, and what would start each", f'<ul class="wl2s">{wl}</ul>', sub="5", id_="p-wf-line")
+             ("fit", "Rebuild the usage index", "billing", "Needs 6 cores and 12 GiB. build3&#39;s slots are 4 cores and 8 GiB, and no other host fits.", btn("Open build3", "ghost", "chev-r") + btn("Cancel", "ghost", "cancel")),
+             ("rerun", "Paginate the audit export", "api", "Queued by pi-dispatch 5.6.1; mini2 runs 5.6.0.", btn("Upgrade mini2", "", "rerun") + btn("Cancel", "ghost", "cancel")),
+             ("hourglass", "Retry exports on HTTP 429", "api", "Queued on mini1, chosen for the label node when it was queued. It waits for mini1 even while mini2 is free.", btn("Cancel", "ghost", "cancel")),
+             ("attention", "Train the triage set", "api", "No machine can run it: it asks for the label gpu, and no machine has it.", btn("Cancel", "ghost", "cancel")),
+             ("hourglass", "Answer @pi in comments", "web", "claude-sonnet-5-5 cools down until 15:40 and gpt-6.2-sol is at its hourly cap until 16:00: it starts on the first that frees.", btn("Clear cooldown", "ghost", "rerun") + btn("Cancel", "ghost", "cancel"))]
+    wl = "".join(f'<li class="wl2">{sm(i)}<span><span class="setr__t"><b>{t}</b>{ptag(p)}</span><small>{w}</small></span><span class="tk__acts">{a}</span></li>' for i, t, p, w, a in waits)
+    line_ = wcard("In line, and what would start each", f'<ul class="wl2s">{wl}</ul>', sub="7", id_="p-wf-line", end='<a class="link" href="#">Every job</a>')
+    from gen_work import state_tile
+    t = [state_tile("fix", "Late", "build3 last beat 3m ago; a beat is due within a minute. Its doctor result is 3 days old, so it may no longer describe it.", btn("Pause pi-jobs@build3", "danger", "pause")),
+         state_tile("fix", "Takes no new job: its disk is nearly full", "Docker&#39;s disk has 9 GiB left and jobs start again at 15 GiB. Running jobs finish. 2 jobs wait for it. No person paused it.", btn("Open build3", "", "chev-r")),
+         state_tile("fix", "Its worker stopped taking jobs", "mini1 still beats, but its queue consumer stopped at 14:02. A beat alone does not prove it takes work.", btn("How to fix it", "", "doctor")),
+         state_tile(None, "Its own queue is paused", "By ops. It starts no job queued for it, and still takes shared jobs.", btn("Resume mini2", "", "play")),
+         state_tile(None, "Takes shared jobs only", "Its worker was started without its own queue, so no job is sent to it by name or by label.", ""),
+         state_tile("fix", "It has no name", "It goes by its hostname, so no job is sent to it by name, and a recovery can land on a machine without its files.", btn("Set its name", "", "edit")),
+         state_tile(None, "Row not read", "mini2&#39;s row did not answer at 15:41. It is drawn as last seen, and its slots are not known.", ""),
+         state_tile(None, "Read in part", "At least 2 machines beat: 1 row did not answer. The numbers are at least what is drawn.", ""),
+         state_tile("fix", "No machine is registered", "Jobs queue but nothing runs them. A worker registers when it starts.", '<a class="link" href="#">Set up</a>'),
+         state_tile(None, "The machines could not be read", "Valkey does not answer, so none is drawn and none is counted. The next refresh tries again.", ""),
+         state_tile(None, "None matches", "No machine has the label gpu and the venue podman. Clear the filter to see all 3.", btn("Clear", "ghost")),
+         state_tile(None, "As a viewer", "The machines, their slots and versions, and why each job waits. No button, address, disk path or name of a check; doctor&#39;s counts, and its checks for operators only.", "")]
+    states = wcard("A machine in every state, and this page", f'<div class="stts">{"".join(t)}</div>', id_="p-wf-states", sub="each is drawn in place, where it holds")
     inner = (head("Fleet", "The machines pi runs on, and what waits for one", end=btn("Add a machine", "", "plus") + btn("Upgrade", "ghost", "rerun") + btn("Pause everything", "danger", "pause", sm=False)) +
-             views(["Machines", "Jobs", "Locks", "Network", "Venues"], "Machines", "Fleet views") + grid + line_)
+             views(["Machines", "Jobs", "Locks", "Network", "Venues"], "Machines", "Fleet views") + filters + grid + line_ + states)
     return wshell("Fleet", ["System", "Fleet"], inner)
 
 
@@ -488,7 +514,7 @@ ISSUES = [
     (1358, "Build 3: New task, on any forge or none", "WorkNewTask"),
     (1359, "Build 4: Automations", "WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident, WorkResidentEdit, WorkWatchLearn, WorkFlowsMap"),
     (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystem, WorkRuns, WorkRun, WorkRunLive, WorkRunActions, WorkKeptPage, WorkSandboxes"),
-    (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleet, WorkJobs, WorkHost, WorkHostSettings, WorkHostAdd, WorkHostRetire, WorkUpgrade, WorkSpend, WorkSpendViews, WorkModels, WorkModelsEdit"),
+    (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleet, WorkJobs, WorkVenues, WorkHost, WorkHostSettings, WorkHostAdd, WorkHostRetire, WorkUpgrade, WorkSpend, WorkSpendViews, WorkModels, WorkModelsEdit"),
     (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkSettingsEdit, WorkConnectionsEdit, WorkSecurity, WorkSignIn"),
     (1363, "Build 8: Projects, roadmaps and lists", "WorkProjects, WorkProject, WorkProjectSettings, WorkRoadmap, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists"),
     (1364, "Build 9: the Assistant", "WorkAssistant"),
@@ -582,19 +608,6 @@ CSS2 = """
 .cr__p { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .cr__p span { padding: 4px 10px; border-radius: var(--radius-pill); background: var(--surface); font-size: 12.5px; }
 .cr__a { color: var(--ink-faint); font-style: normal; }
-.mcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.mc { display: grid; gap: 10px; align-content: start; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); }
-.mc__h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 17px; }
-.mc__d, .mc__v { color: var(--ink-muted); font-size: 12.5px; }
-.mc__s { display: flex; gap: 10px; align-items: center; font-size: 12.5px; }
-.mc__l { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
-.lbl { padding: 2px 8px; border-radius: 6px; background: var(--surface-2); font: 600 11.5px var(--font-mono); }
-.wl2s { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wl2 { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
-.wl2 > .ic { align-self: start; margin-top: 2px; color: var(--ink-muted); }
-.wl2 > span:nth-child(2) { display: grid; gap: 2px; font-size: 14px; }
-.wl2 > span:nth-child(2) .wf-ptag { justify-self: start; }
-.wl2 small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .sb { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; align-items: end; margin: 0; padding: 0; list-style: none; }
 .sb li { display: grid; justify-items: center; gap: 4px; }
 .sb__v { color: var(--ink-muted); font-size: 11.5px; font-weight: 650; }
@@ -606,14 +619,12 @@ CSS2 = """
 .st__nav a { padding: 8px 12px; border-radius: 10px; color: var(--ink-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
 .st__nav a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 750; }
 @media (max-width: 1180px) {
-  .wf-cols--even, .pcs, .mcs { grid-template-columns: minmax(0, 1fr); }
+  .wf-cols--even, .pcs { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .cr li { grid-template-columns: minmax(0, 1fr); }
   .st { grid-template-columns: minmax(0, 1fr); }
   .st__nav { display: flex; overflow-x: auto; }
-  .wl2 { grid-template-columns: 18px minmax(0, 1fr); }
-  .wl2 > span:last-child { grid-column: 2; }
 }
 """
 
@@ -705,20 +716,22 @@ README2 = {
 """,
 "WorkFleet": f"""System > Fleet: the machines with their health, slots, labels and version, and what waits in line with the one action that would start each.
 
-{P2}
+**Built (#1361, part of #1352).** Add a machine and Upgrade come with their own pages (WorkHostAdd, WorkUpgrade).
 
 **How a person uses it.**
-- **Machines**: health in words, slots, labels jobs can require (#1321), and the pi-dispatch version. Upgrade a host from here (#1293).
-- **In line**: each waiting task says why in words, with its lever: Start now for a dated job (#1336), the task it waits for, the size it needs against the host's slot (#1338), and the newer release that queued it (#1339).
-- **Pause everything** stops new work on every machine.
+- **Which machines**: four filters, by label, venue, state and version, kept in the address, so a filtered list can be sent to someone. They filter the machines, never what waits.
+- **Machines**: health in words, what it is and where it runs jobs, slots, memory and CPU, the labels an automation can ask for (#1321), its version, doctor's counts, and how many jobs wait for it.
+- **One problem, one action**: a machine names the one thing to put right first, in this order: no work taken, late, disk nearly full, a failed check, an older release, a paused queue, a slot held, no name, a stale result, a warning. The rest is on its page.
+- **In line**: each waiting task says why in words, with its lever: Start now for a dated job (#1336), the task it waits for, the size it needs against the machine's slot (#1338), the newer release that queued it (#1339), a job no machine can run, and each model a pool tried with when it frees. Cancel takes one out of the line.
+- **Pause everything** stops new work on every machine, with its preview.
 
-**Panels.** `p-wf-machines`, `p-wf-line`.
+**Panels.** `p-wf-filter`, `p-wf-machines`, `p-wf-line`, `p-wf-states`.
 
-**The server provides.** The host registry, slots, doctor results, labels and versions; each waiting job's reason and its fields (#1298, #1336, #1338, #1339).
+**The server provides.** The host registry, slots, doctor results, labels, descriptions and versions, each machine's disk hold (#1422); each waiting job's reason and its fields (#1298, #1336, #1338, #1339).
 
-**Why it works this way.** A waiting task's reason and its fix sit on one row.
+**Why it works this way.** A waiting task's reason and its fix sit on one row. A machine that holds new work because its disk is nearly full says so in those words, never that a person paused it. `p-wf-states` is the card's: the page draws each state in place, on the machine it holds for.
 
-{FIX}
+**Added for #1361.** Cancel on every waiting row; doctor's counts and the late machine with its queue's Pause; the filters and each state a machine can be in; a machine with no name; a wait on models; the viewer.
 """,
 "WorkSpend": f"""System > Spend: what pi cost and what it delivered for it, by day and by project.
 

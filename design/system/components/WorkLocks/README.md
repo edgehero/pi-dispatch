@@ -1,6 +1,6 @@
 System > Fleet > Locks: each named lock, the automations that name it, who holds it, who waits oldest first, how one is set, and every state around a lock.
 
-**Planned in the one layout; built on today's pages (#1394).** Fleet's Locks tab (`/fleet/locks`) draws `p-wlk-list`, `p-wlk-line`, `p-wlk-how` and `p-wlk-states`; Held now is a column of the list. A waiting run says its lock where every wait is said, and One at a time with is a box on a trigger's page. Named locks in the one layout of #1352: declared on a trigger as `run.locks`, enforced at pickup as one more hold in the scope gate, fleet-wide through the scope lease.
+**Built (#1394, in the one layout by #1361).** `/fleet/locks`. A waiting run says its lock where every wait is said, and One at a time with is a box on an automation's Edit tab. A lock held by a job whose sandbox is paused waits for #1567.
 
 **How a person uses it.**
 - **Locks**: name, the automations that name it, the holder, how many wait.
