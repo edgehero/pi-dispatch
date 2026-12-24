@@ -450,13 +450,23 @@ function confirmedAtOf(job) {
 	return Number.isSafeInteger(job.timestamp) ? job.timestamp : null;
 }
 
-export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, leftSlotWaits = () => {}, wakesHeld = () => false, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
+export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), findTriggerSize = () => ({}), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, leftSlotWaits = () => {}, wakesHeld = () => false, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
 	// The lost-lock gate's rejection lines, said ONCE per job id, stall count and attempt. The gate runs before every
 	// deferral (pause window, wait, scope or endpoint busy), and BullMQ never resets a job's stall count, so a stalled
 	// scheduled job whose record is refused meets the gate again on every deferred pickup: a 30-minute scope-busy hold
 	// is about 100 of them. The verdict cannot change between them (same record, same attempt), so one line says it.
 	// Bounded, oldest out first, so a long-lived worker holds at most REJECTED_SEEN_MAX keys.
 	const rejectedSeen = new Set();
+	// Issue #1610: the trigger sizes that could not be read, said ONCE per job (or, with no triggers file at all, once: that is
+	// every job's answer on such a host), for the gate's reason above: a job that waits is picked up again every few seconds.
+	const sizeSkipsSaid = new Set();
+	const firstSizeSkip = (reason, jobId) => {
+		const key = reason === "triggers-missing" ? reason : `${reason}:${jobId}`;
+		if (sizeSkipsSaid.has(key)) return false;
+		sizeSkipsSaid.add(key);
+		if (sizeSkipsSaid.size > REJECTED_SEEN_MAX) sizeSkipsSaid.delete(sizeSkipsSaid.values().next().value);
+		return true;
+	};
 	// WAITING (issue #1023 for a busy scope; issue #1074 for a busy model endpoint, a busy private endpoint and the host
 	// budget), two maps. They are the WORKER's (`makeWaitEpisodes`): `createWorker` builds them once and every processor
 	// of the worker reads and writes the same two, so a scope has one cadence whichever queue its waiters came from.
@@ -903,11 +913,15 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// never-fits check below can refuse a size before a job waits (issue #596, gate round 1 of phase 2).
 		const limits = scopedLimits();
 		// THE JOB'S SIZE (issue #596, `job-size.mjs`), resolved ONCE here from the same limits snapshot and pickup project
-		// every gate below reads: the project row's memory and CPUs, else the deployment's PI_JOB_MEMORY and PI_JOB_CPUS
+		// every gate below reads: what the job's trigger sets in this host's own live triggers file (`findTriggerSize`, issue
+		// #1610), else the project row's memory and CPUs, else the deployment's PI_JOB_MEMORY and PI_JOB_CPUS
 		// (`jobSizeEnv`, validated at boot), else 4g and 2. It reaches the container as an ARGUMENT (runJob's `jobSize`,
 		// then `runContainer`'s `size`), never through `job.data`, so nothing queued can choose its own size, and every
-		// record below carries it beside the project.
-		const size = resolveJobSize({ project, limits, env: jobSizeEnv });
+		// record below carries it beside the project. A wait, a retry and a job put back are each a new pickup, so an edit
+		// of the file reaches the jobs already in line; a sandbox paused at a question keeps the size it started at.
+		const triggerSize = await findTriggerSize(job.data);
+		if (triggerSize.skipped !== undefined && firstSizeSkip(triggerSize.skipped, job.id)) deps?.log?.("trigger_size_skipped", { jobId: job.id, reason: triggerSize.skipped });
+		const size = resolveJobSize({ project, limits, env: jobSizeEnv, trigger: triggerSize });
 
 		// THE NEVER-FITS CHECK (issue #596, phase 2, DES-HOST-BUDGET), right after the size and ABOVE the wait gate (gate
 		// round 1): a size that can never start here is known now, and a job must not hold for a day on a wait and
@@ -2187,7 +2201,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				noteWaitEpisode("host-budget", job, "host_budget_deferred", { jobId: job.id, project, why: verdict.why, rank: verdict.rank, memMiB: size.memMiB, cpuCenti: size.cpuCenti, delayMs: BUDGET_RECHECK_MS }, { delayMs: BUDGET_RECHECK_MS, cause: verdict.why });
 				if (verdict.why === "workspace-unseeded") await deferTo(job, token, nowMs + BUDGET_RECHECK_MS, "workspace-unseeded", { project });
 				if (verdict.why === "workspace-orphan") await deferTo(job, token, nowMs + BUDGET_RECHECK_MS, "workspace-orphan", { project });
-				await deferTo(job, token, nowMs + BUDGET_RECHECK_MS, "host-budget", { project, budgetWhy: verdict.why });
+				// Issue #1610: with the size it asks for, which only this pickup knows: a trigger may set its own, read from this host's file.
+				await deferTo(job, token, nowMs + BUDGET_RECHECK_MS, "host-budget", { project, budgetWhy: verdict.why, memMiB: size.memMiB, cpuCenti: size.cpuCenti });
 			}
 			budgetHeld = true;
 			endWaitEpisode("host-budget", job, "host_budget_ended");
@@ -3876,7 +3891,7 @@ export function makeLiveProcessors() {
 	};
 }
 
-export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, findLocks, lockStore = null, lockWaitMaxMs, lockKeeperTickMs = LOCK_KEEPER_TICK_MS, checkTimeoutMs, concurrency, getSettings, readModelRoles, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes(), liveProcessors = makeLiveProcessors() }) {
+export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, findLocks, findTriggerSize, lockStore = null, lockWaitMaxMs, lockKeeperTickMs = LOCK_KEEPER_TICK_MS, checkTimeoutMs, concurrency, getSettings, readModelRoles, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes(), liveProcessors = makeLiveProcessors() }) {
 	// One Worker per queue name (issue #57). A host-affine job -- one whose folder, secret resolver or wait
 	// check lives on THIS machine -- is enqueued to `pi-jobs@<name>` rather than filtered for at pickup,
 	// because BullMQ has no selective pop and the put-it-back alternative does not work: promotion out of
@@ -3998,6 +4013,8 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			scopeLease,
 			// Issue #1394: the named locks, read per pickup, taken through the one store and kept through the one keeper.
 			...(findLocks ? { findLocks } : {}),
+			// Issue #1610: the size a job's own trigger sets, read per pickup from this host's own live triggers file.
+			...(findTriggerSize ? { findTriggerSize } : {}),
 			lockStore,
 			lockKeeper,
 			...(lockWaitMaxMs ? { lockWaitMaxMs } : {}),

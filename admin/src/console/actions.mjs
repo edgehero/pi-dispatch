@@ -164,7 +164,7 @@ import { RESIDENT_ENTRY_ACTIONS, RESIDENT_ENTRY_FIELDS } from "../resident-plans
 import { STARTER_ACTIONS, STARTER_APPLY_FIELDS, STARTER_ROLLBACK_FIELDS, STARTER_UNDO_FIELDS, STARTER_UPGRADE_FIELDS } from "../starter-apply.mjs";
 // The names only. `trigger-environment-plans.mjs` must stay out of this module's imports, which every tool reaches: the planner
 // arrives through `ctx.a`, which a tool's context does not carry (`trigger-environment-boundary.test.mjs`).
-import { TRIGGER_ENVIRONMENT_EDIT_FIELDS, triggerEntryDigest, triggerRowName } from "../trigger-edit-core.mjs";
+import { SIZE_IN_LINE_WORDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, triggerEntryDigest, triggerRowName } from "../trigger-edit-core.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { planAutomationDelete, renumberedLine } from "../automation-delete.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS } from "./page-deadline.mjs";
@@ -1135,11 +1135,12 @@ function noLimitProposalLines(run, widens, ctx) {
   ];
 }
 
-/** A tool's edit with the lines above added to its summary, where it lifts a limit or widens one. */
+/** A tool's edit with the lines above added to its summary, where it lifts a limit, widens one or sets a job's size. */
 function withNoLimitLines(result, ctx) {
   const p = result?.plan;
   if (!p) return result;
-  const lines = noLimitProposalLines(p.runAfter ?? {}, p.widens, ctx);
+  // Issue #1610: and what a new job size takes of a machine.
+  const lines = [...noLimitProposalLines(p.runAfter ?? {}, p.widens, ctx), ...(p.sizeLines ?? [])];
   return lines.length === 0 ? result : { ...result, plan: { ...p, summary: [...(Array.isArray(p.summary) ? p.summary : []), ...lines] } };
 }
 
@@ -1418,7 +1419,7 @@ const configActions = [
       const starts = on.type === "cron" ? `${on.id} (${on.pattern})` : (on.phrase ?? [Array.isArray(on.action) ? on.action.join(", ") : null, on.any?.length ? `labels ${on.any.join(", ")}` : null, on.reviewState?.length ? `verdict ${on.reviewState.join(", ")}` : null, on.number ? `#${on.number}` : null, on.once ? "once" : null].filter(Boolean).join("; ")) || "its configured event";
       let reserve;
       try { reserve = ctx.a.rm.estimateReserve(run, reserveInputs(ctx)); } catch { reserve = { unknown: true }; }
-      return { plan: { ...p, summary: [`${on.type} ${starts} runs flow ${run.flow}${on.type === "cron" ? " locally" : ` on ${run.kind}`}.`, triggerWhoMayFire(p.entry), `Each future run is paid. ${reserveText(reserve) ?? "The per-run reserve could not be estimated here."}`, ...noLimitProposalLines(run, p.widens, ctx), ...runCatalogNotes(run, ctx)] } };
+      return { plan: { ...p, summary: [`${on.type} ${starts} runs flow ${run.flow}${on.type === "cron" ? " locally" : ` on ${run.kind}`}.`, triggerWhoMayFire(p.entry), `Each future run is paid. ${reserveText(reserve) ?? "The per-run reserve could not be estimated here."}`, ...noLimitProposalLines(run, p.widens, ctx), ...(p.sizeLines ?? []), ...runCatalogNotes(run, ctx)] } };
     },
     target: (ctx) => ctx.a.paths.triggersPath,
     write: writeTriggersOf,
@@ -1427,10 +1428,10 @@ const configActions = [
     name: "trigger-edit",
     kind: "trigger-edit",
     // Issue #1252: a provider and model this host binds to a ChatGPT sign-in that does not offer the model is said.
-    build: (body, ctx) => withCatalogNotes(withNoLimitLines(ctx.a.plans.planTriggerEdit({ params: { index: index(body), flow: str(body, "flow"), backend: str(body, "backend"), provider: str(body, "provider"), model: str(body, "model"), ...(body.maxTurns !== undefined && body.maxTurns !== "" ? { maxTurns: typeof body.maxTurns === "string" && /^\d+$/.test(body.maxTurns) ? Number(body.maxTurns) : body.maxTurns } : {}), ...Object.fromEntries(["progress", "statusComment", "recover", "steer"].filter((k) => body[k] !== undefined).map((k) => [k, body[k]])) }, paths: ctx.a.paths, env: ctx.a.env, surface: "console", fs: ctx.fs }), ctx), ctx),
+    build: (body, ctx) => withCatalogNotes(withNoLimitLines(ctx.a.plans.planTriggerEdit({ params: { index: index(body), flow: str(body, "flow"), backend: str(body, "backend"), provider: str(body, "provider"), model: str(body, "model"), ...(body.maxTurns !== undefined && body.maxTurns !== "" ? { maxTurns: typeof body.maxTurns === "string" && /^\d+$/.test(body.maxTurns) ? Number(body.maxTurns) : body.maxTurns } : {}), ...Object.fromEntries(["memory", "cpus"].filter((k) => body[k] !== undefined && body[k] !== "").map((k) => [k, body[k]])), ...Object.fromEntries(["progress", "statusComment", "recover", "steer"].filter((k) => body[k] !== undefined).map((k) => [k, body[k]])) }, paths: ctx.a.paths, env: ctx.a.env, surface: "console", fs: ctx.fs }), ctx), ctx),
     target: (ctx) => ctx.a.paths.triggersPath,
     write: writeTriggersOf,
-    bar: (p) => [html`${p.row} (${p.type}) ${changesHtml(p.changes)}`, ...(Array.isArray(p.summary) ? p.summary.slice(1) : []), "New deliveries use the edited fields. Jobs already in line retain their queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run."],
+    bar: (p) => [html`${p.row} (${p.type}) ${changesHtml(p.changes)}`, ...(Array.isArray(p.summary) ? p.summary.slice(1) : []), p.sizeLines?.length > 0 ? SIZE_IN_LINE_WORDS : null, `New deliveries use the edited fields. Jobs already in line retain their ${p.sizeLines?.length > 0 ? "other " : ""}queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run.`].filter((line) => line !== null),
   }),
   fileAction({
     name: "trigger-delete",
@@ -3717,7 +3718,7 @@ function triggerEditBack(out) {
   const p = out.plan ?? {};
   const n = triggerAt(out);
   const old = listBefore(out, "triggers")[p.index]?.run ?? {};
-  const set = ["flow", ...(p.backend !== undefined ? ["backend"] : []), ...["provider", "model", "maxTurns"].filter((k) => p.ref?.[k] !== undefined), ...Object.keys(p.flags ?? {})];
+  const set = ["flow", ...(p.backend !== undefined ? ["backend"] : []), ...["provider", "model", "maxTurns"].filter((k) => p.ref?.[k] !== undefined), ...Object.keys(p.size ?? {}), ...Object.keys(p.flags ?? {})];
   const missing = set.find((k) => old[k] === undefined || old[k] === null || old[k] === "" || !["string", "number", "boolean"].includes(typeof old[k]));
   if (missing !== undefined) return { undo: byHand(n, missing), inverse: null };
   return { undo: `Edit ${n} back to what it said`, inverse: { action: "trigger-edit", body: { index: p.index, ...Object.fromEntries(set.map((k) => [k, old[k]])) } } };
@@ -4084,7 +4085,7 @@ const WRITE_RULES = {
   // Issue #1359 row 4: an add's Undo is the automation's Delete, held to the entry it added (its digest): a row the file moved
   // since is refused, never another entry deleted in its place, and what waits in line for it is named and cancelled.
   "trigger-add": { fields: ["trigger"], danger: false, undo: (out) => `Delete ${atIndex("trigger", listBefore(out, "triggers").length)}`, inverse: (out) => ({ action: "automation-delete", body: { index: listBefore(out, "triggers").length, pageDigest: triggerEntryDigest(out.plan.entry) } }), confirmLabel: confirmWord, done: (out) => `Added ${atIndex("trigger", listBefore(out, "triggers").length)} (${out.plan?.entry?.on?.type ?? "a trigger"})` },
-  "trigger-edit": { fields: ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], danger: false, undo: (out) => triggerEditBack(out).undo, inverse: (out) => triggerEditBack(out).inverse, confirmLabel: confirmWord, done: (out) => `Changed ${triggerAt(out)}: ${(out.plan.changes ?? []).map(([k, a, b]) => `${k} from ${a} to ${b}`).join(", ")}` },
+  "trigger-edit": { fields: ["index", "flow", "backend", "provider", "model", "maxTurns", "memory", "cpus", "progress", "statusComment", "recover", "steer"], danger: false, undo: (out) => triggerEditBack(out).undo, inverse: (out) => triggerEditBack(out).inverse, confirmLabel: confirmWord, done: (out) => `Changed ${triggerAt(out)}: ${(out.plan.changes ?? []).map(([k, a, b]) => `${k} from ${a} to ${b}`).join(", ")}` },
   "trigger-delete": { fields: ["index"], danger: true, undo: triggerDeleteBack, inverse: none, confirmLabel: (out) => `Delete ${triggerAt(out)}`, done: (out) => `Deleted ${triggerAt(out)}` },
   // Issue #1359: an automation's Delete, from its History tab. No Undo: its preview holds its lines, to copy back.
   "automation-delete": { fields: ["index", "pageDigest"], danger: true, undo: automationDeleteBack, inverse: none, confirmLabel: (out) => `Delete ${out.plan?.name ?? "it"}`, done: (out) => `Deleted ${out.plan?.name ?? "it"}` },

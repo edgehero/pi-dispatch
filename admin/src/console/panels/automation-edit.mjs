@@ -34,6 +34,7 @@ import { PR_ACTIONS } from "@edgehero/pi-dispatch/triggers";
 import { AUTOMATION_NAME_MAX } from "@edgehero/pi-dispatch/automation-name";
 import { NO_LIMIT_WORDS, capText, isNoLimit, noLimitFacts, noLimitStopItems, turnLimitText } from "../../no-limit-words.mjs";
 import { RUN_OPTION_WORDS } from "../../trigger-edit-core.mjs";
+import { jobSizeShown } from "../../trigger-list.mjs";
 import { triggerWhoMayFire } from "../../trigger-policy.mjs";
 import { TRIGGER_RECIPES } from "../../trigger-recipes.mjs";
 import { VENUE_LABEL, docsHref, listed } from "../../words.mjs";
@@ -77,6 +78,11 @@ export const EDIT_WORDS = Object.freeze({
   changeHere: "Preview the change: each change stands here in words, each widening on its own line, then its lines in the file, before one Confirm.",
   noScript: "Changing an automation needs JavaScript: each change is counted and previewed here before it is written.",
   name: "A name is yours to leave out: without one the page reads its skill and its row.",
+  // Issue #1610: its jobs' own size, beside its limits: a run above it is ended, as at any other limit.
+  sizeTitle: "Room on its machine",
+  sizeMemory: "such as 512m or 6g. Empty takes its project's, or the deployment's",
+  sizeCpus: "from 0.25, at most two decimals. Empty takes its project's, or the deployment's",
+  sizeNote: "Each job holds this much of its machine while it runs. A change counts for jobs in line too. A job that needs more memory is ended, and what it spent is spent.",
   startsStay: "What starts it stays as it is here: another kind, another label or another schedule is a new automation. Add that one, then delete this one under History.",
   // Issue #1310: Its chain, with its own review switched here (run.review), a person's field.
   reviewedBy: "a skill of the default branch, never the change's own",
@@ -91,7 +97,7 @@ export const EDIT_WORDS = Object.freeze({
   watch: WATCH_LEARN_WORDS.sourceShared,
   command: "A command's jobs run the command in its folder on its machine: its fields are set by hand in the file.",
   agentTitle: "Who may",
-  agent: "An agent token may propose a skill, a venue, a model, turns and the four run options through dispatch_trigger_edit; a person confirms each. Anything else is refused as a person's.",
+  agent: "An agent token may propose a skill, a venue, a model, turns, a job's size and the four run options through dispatch_trigger_edit; a person confirms each. Anything else is refused as a person's.",
   agentFields: "Out of every dispatch_* tool's reach: its dollar and list-price limits, its models, pool and fallbacks, its servers, tools, packages and extensions.",
   sentenceTitle: "In a sentence",
   sentenceHelp: Object.freeze({ what: "In a sentence", body: "The Assistant reads the sentence and proposes an automation beside the page, as a card. Its card fills this form and saves nothing: you read it, change it and press Save here.", docs: "docs/fleet-chat.md#what-it-changes" }),
@@ -141,7 +147,7 @@ export const NEW_KINDS = Object.freeze([["forge", "On the forge"], ["schedule", 
  * test holds this to). The Assistant's proposal of a new automation opens this page with them (`?draft=`, the card's `fillHrefOf`);
  * a field only a person sets is never in one.
  */
-export const DRAFT_FIELDS = Object.freeze(["kind", "forge", "labels", "any", "phrase", "action", "reviewState", "number", "once", "repository", "id", "pattern", "folder", "task", "flow", "model", "provider", "maxTurns", "backend", "progress", "statusComment", "steer", "recover"]);
+export const DRAFT_FIELDS = Object.freeze(["kind", "forge", "labels", "any", "phrase", "action", "reviewState", "number", "once", "repository", "id", "pattern", "folder", "task", "flow", "model", "provider", "maxTurns", "memory", "cpus", "backend", "progress", "statusComment", "steer", "recover"]);
 /**
  * Issue #1359 row 6: what a draft of a watch or a learning automation may fill, the boxes of its form (`watch-learn-forms.mjs`) but
  * the digests, which only a page that drew the file's values carries. A draft never names a value the file holds.
@@ -220,7 +226,8 @@ function limitsLine(t, view) {
   const dollars = isNoLimit(t.maxCostUsd) ? "no dollar limit of its own" : t.maxCostUsd !== undefined && t.maxCostUsd !== null ? `${capText(t.maxCostUsd)} a run` : dep.cap === null ? "no dollar cap" : `the deployment's $${dep.cap} a run`;
   const plan = t.maxSubscriptionUsd !== undefined && t.maxSubscriptionUsd !== null ? `$${t.maxSubscriptionUsd} at list price on a plan` : "no list-price limit on a plan";
   const turns = isNoLimit(t.maxTurns) ? "no limit on turns" : Number.isSafeInteger(t.maxTurns) ? `${t.maxTurns} turns` : `the deployment's ${turnLimitText(dep.turns)} turns`;
-  return `${dollars}, ${plan}, ${turns}`;
+  // Issue #1610: the size of its own, only where it sets one: every other automation's jobs have their project's.
+  return `${dollars}, ${plan}, ${turns}${t.memory === undefined && t.cpus === undefined ? "" : `, ${jobSizeShown(t)} a job`}`;
 }
 
 /** What still stops a run, the card's list under Limits. */
@@ -237,7 +244,10 @@ function limitsBody(t, view) {
     ["Dollars a run, with an API key", html`<span class="ae-lim">${box({ name: "maxCostUsd", label: "Dollars a run", value: cap, word: "dollars a run changed", placeholder: dep.cap === null ? "the deployment's: none" : `the deployment's $${dep.cap}`, amount: true })}${noLimit({ name: "maxCostUsd", on: isNoLimit(t.maxCostUsd), onWord: "no dollar limit of its own", offWord: "a dollar limit" })}</span>${why(dep.cap === null ? "a pool that mixes plans and keys needs a limit, or No limit said out loud" : `it can only lower the deployment's $${dep.cap}; No limit lifts this automation's own, and that one still applies`)}${errSlot("maxCostUsd")}`],
     ["List price a run, on a plan", html`<span class="ae-lim">${box({ name: "maxSubscriptionUsd", label: "List price a run", value: t.maxSubscriptionUsd ?? "", word: "list price a run changed", placeholder: "none", amount: true })}${noLimit({ name: "maxSubscriptionUsd", on: t.maxSubscriptionUsd === undefined || t.maxSubscriptionUsd === null, onWord: "no list-price limit", offWord: "a list-price limit", sends: "null" })}</span>${why("no dollars are billed; it stops a run that would use a plan up")}${errSlot("maxSubscriptionUsd")}`],
     ["Turns a run", html`<span class="ae-lim">${box({ name: "maxTurns", label: "Turns a run", value: turns, word: "turns changed", placeholder: turnLimitText(dep.turns), short: true, int: true })}${noLimit({ name: "maxTurns", on: isNoLimit(t.maxTurns), onWord: "no limit on turns", offWord: "a limit on turns" })}</span>${why(`the deployment's own is ${turnLimitText(dep.turns)}`)}${errSlot("maxTurns")}`],
-  ])}${stopsList(view, t)}${t.type === "cron" ? note(NO_LIMIT_WORDS.schedule) : null}${note(NO_LIMIT_WORDS.keeps)}`;
+  ])}<h3 class="wf-h4">${EDIT_WORDS.sizeTitle}</h3>${props([
+    ["Memory a job", html`${box({ name: "memory", label: "Memory a job", value: t.memory ?? "", word: "memory a job changed", placeholder: "its project's", short: true })}${why(EDIT_WORDS.sizeMemory)}${errSlot("memory")}`],
+    ["CPUs a job", html`${box({ name: "cpus", label: "CPUs a job", value: t.cpus ?? "", word: "CPUs a job changed", placeholder: "its project's", short: true, amount: true })}${why(EDIT_WORDS.sizeCpus)}${errSlot("cpus")}`],
+  ])}${note(EDIT_WORDS.sizeNote)}${stopsList(view, t)}${t.type === "cron" ? note(NO_LIMIT_WORDS.schedule) : null}${note(NO_LIMIT_WORDS.keeps)}`;
 }
 
 /** The venues blessed here, each with the machines that run it where the registry says, the deployment's first. */
@@ -646,10 +656,13 @@ export function newParts(view) {
         ...(kind === "schedule" ? [] : [[EDIT_WORDS.giveBack, newBox({ name: "giveBack", label: EDIT_WORDS.giveBack, type: "list", placeholder: "none", hint: EDIT_WORDS.giveBackHint })]]),
       ])}` }),
       // A turn limit the draft sets is said, and opens the part, so it is read before it is saved.
-      part({ key: "limits", icon: "spend", title: "Limits", says: pre.maxTurns === undefined ? `the deployment's: ${dflt.maxCostUsd ? `$${dflt.maxCostUsd} a run` : "no dollar cap"}, ${turnLimitText(turns)} turns` : `${dflt.maxCostUsd ? `the deployment's $${dflt.maxCostUsd} a run` : "no dollar cap"}; ${isNoLimit(pre.maxTurns) ? "no turn limit" : `${pre.maxTurns} turns`}`, open: pre.maxTurns !== undefined, body: html`${props([
+      part({ key: "limits", icon: "spend", title: "Limits", says: pre.maxTurns === undefined ? `the deployment's: ${dflt.maxCostUsd ? `$${dflt.maxCostUsd} a run` : "no dollar cap"}, ${turnLimitText(turns)} turns` : `${dflt.maxCostUsd ? `the deployment's $${dflt.maxCostUsd} a run` : "no dollar cap"}; ${isNoLimit(pre.maxTurns) ? "no turn limit" : `${pre.maxTurns} turns`}`, open: pre.maxTurns !== undefined || pre.memory !== undefined || pre.cpus !== undefined, body: html`${props([
         ["Dollars a run, with an API key", html`<span class="ae-lim">${newBox({ name: "maxCostUsd", label: "Dollars a run", placeholder: dflt.maxCostUsd ? `the deployment's $${dflt.maxCostUsd}` : "none" })}<label class="wf-check"><input type="checkbox" name="maxCostUsdNone"> ${NO_LIMIT_WORDS.label}</label></span>`],
         ["List price a run, on a plan", html`<span class="ae-lim">${newBox({ name: "maxSubscriptionUsd", label: "List price a run", placeholder: "none" })}</span>`],
         ["Turns a run", html`<span class="ae-lim">${newBox({ name: "maxTurns", label: "Turns a run", type: "turns", placeholder: `the deployment's ${turnLimitText(turns)}`, value: isNoLimit(pre.maxTurns) ? "" : shown(pre.maxTurns) })}<label class="wf-check"><input type="checkbox" name="maxTurnsNone"${checked(isNoLimit(pre.maxTurns))}> ${NO_LIMIT_WORDS.label}</label></span>`],
+      ])}<h3 class="wf-h4">${EDIT_WORDS.sizeTitle}</h3>${props([
+        ["Memory a job", newBox({ name: "memory", label: "Memory a job", placeholder: "its project's", value: shown(pre.memory), hint: EDIT_WORDS.sizeMemory })],
+        ["CPUs a job", newBox({ name: "cpus", label: "CPUs a job", placeholder: "its project's", value: pre.cpus === undefined ? "" : String(pre.cpus), hint: EDIT_WORDS.sizeCpus })],
       ])}${stopsList(view)}${note(NO_LIMIT_WORDS.keeps)}` }),
       // Issue #1310: its own review, switched with its skill and what one may cost; Save's preview says it as the widening it is.
       part({ key: "chain", icon: "chain", title: "Its chain", id: "p-wae-chain", says: "no review. You merge", body: html`${chainStages({ flow: pre.flow, type: kind === "schedule" ? "cron" : "label" }, { review: html`<label class="wf-sw"><input type="checkbox" name="reviewOn" aria-label="Review"></label>`, reviewSmall: "after the checks, once a head: a second agent on its model, with no token", reviewOff: true, repairOff: true, ...(kind === "schedule" ? { repair: "not here: follow-ups go back only to a pull request on a label's runs" } : { mends: html`<label class="wf-sw"><input type="checkbox" name="roundsOn" aria-label="Repair"></label>`, repair: EDIT_WORDS.repairNew }) })}${reviewBoxes({ flow: "", cap: "", names: { flow: "reviewFlow", cap: "reviewMaxCostUsd" }, disabled: false })}${kind === "schedule" ? null : props([["Rounds a task", html`<input class="wf-box wf-box--sm" type="number" name="rounds" data-type="int" min="1" max="${String(FOLLOW_UP_TRIES_MAX)}" placeholder="${String(FOLLOW_UP_TRIES)}" aria-label="Rounds a task">${why(EDIT_WORDS.roundsNew)}${errSlot("rounds")}`]])}${note(kind === "schedule" ? "A schedule in a folder opens no pull request, so it has no review: save one on a repository from its lines below." : EDIT_WORDS.reviewAfter)}` }),

@@ -504,8 +504,8 @@ export const RECOVERY_HOST_LOST_COMMENT = "Failed: this run stopped, and the wor
  * queue waits for a host it fits on.
  */
 export const SIZE_REFUSAL_COMMENTS = Object.freeze({
-	"job-size-exceeds-host": "Refused: this job's size is larger than the worker host's job budget, so it could never start there. No container was started and nothing was spent. Ask the operator to lower this project's job size or raise the host budget. Not run.",
-	"job-size-exceeds-share": "Refused: this job's size is larger than the share of the worker host's job budget its project may use, so it could never start there. No container was started and nothing was spent. Ask the operator to lower this project's job size or raise its host share. Not run.",
+	"job-size-exceeds-host": "Refused: this job's size is larger than the worker host's job budget, so it could never start there. No container was started and nothing was spent. Ask the operator to lower the job size, the project's or its automation's own, or raise the host budget. Not run.",
+	"job-size-exceeds-share": "Refused: this job's size is larger than the share of the worker host's job budget its project may use, so it could never start there. No container was started and nothing was spent. Ask the operator to lower the job size, the project's or its automation's own, or raise the project's host share. Not run.",
 });
 
 /** The comment for a job the operator cancelled before it started, where it would have been held or retried (gate of PR #479). */

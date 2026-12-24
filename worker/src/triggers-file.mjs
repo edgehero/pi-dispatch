@@ -1,5 +1,6 @@
 import { localEventDigest, validLocalEvent } from "./local-event.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
+import { triggerSizeOf } from "./trigger-size.mjs";
 /**
  * The shared triggers-file WRITER (issue #231, DES-ONE-SHOT-DISARM-IN-THE-FILE, OQ-008).
  *
@@ -1319,7 +1320,7 @@ export const LOCK_EXEMPT_FIELDS = Object.freeze(["parentJobId", "chainDepth", "f
 
 /**
  * The live triggers file's RAW entries, read with the shared validator and cached by the file's mtime and size, for a
- * pickup read of a job's trigger (`makeFindLocks`, `makeFindThinkingLevel`, `makeFindRequires`). A file that cannot be read or does not
+ * pickup read of a job's trigger (`makeFindLocks`, `makeFindThinkingLevel`, `makeFindRequires`, `makeFindTriggerSize`). A file that cannot be read or does not
  * validate NOW is answered from the last version that did, logged once per failure reason as `event`; with none,
  * `{ unreadable: why }`. A MISSING file (ENOENT), or no path, is a good read of no entries. Never throws.
  */
@@ -1502,6 +1503,52 @@ export function makeFindRequires({ triggersPath, fs = nodeFs, log = () => {} } =
 		if (doc.unreadable !== undefined) return { requires: own, unreadable: doc.unreadable };
 		const live = rawEntryOfJob(doc.entries, job)?.run?.requires;
 		return { requires: isRequiresList(live) ? [...new Set([...own, ...live])].sort() : own };
+	};
+}
+
+/** Why a job ran at its project's size where its trigger could not be asked for one (issue #1610), `makeFindTriggerSize`'s `skipped`. */
+export const TRIGGER_SIZE_SKIPPED_REASONS = Object.freeze(["triggers-unreadable", "triggers-missing", "trigger-changed", "approval-unread"]);
+
+/**
+ * Issue #1610: `(job) => { memory?, cpus?, skipped? }`, the size a job's own trigger sets (`REQ-TRIGGER-JOB-SIZE`), read at
+ * every pickup from this host's own LIVE triggers file and from nowhere else. The job's data is never asked, not even as a
+ * fallback, so nothing queued can choose its own size, and an edit of the file is the size of the jobs already in line.
+ *
+ * The same identity every live read shares (`rawEntryOfJob`), on the RAW entries, from the last version of the file that
+ * validated when it cannot be read now (`trigger_size_last_good`). Without a size the job runs at its project's
+ * (`resolveJobSize`), for: a copy of a run (`LOCK_EXEMPT_FIELDS`: a chained child, a fork, a watch rule's job) and a job
+ * that is no trigger's run, which have no trigger to ask; a trigger that sets none; and three cases where a trigger could
+ * not be asked, each named in `skipped` for the worker's log:
+ *   - `triggers-unreadable`: the file exists and was never read well in this process;
+ *   - `triggers-missing`: no file, or no path, which on a fleet host is normal, and which is why that host applies no
+ *     trigger's size (doctor says so);
+ *   - `trigger-changed`: the file holds no entry this job came from any more.
+ * A decision on a parked approval goes on with the run that asked, while the job that brings it came in by a comment trigger. Its size
+ * is the asking run's trigger's, so `readApproval` (`(requestId) => Promise`, the approval store's `read`) says which that was, and the
+ * answer is then a promise. A request that cannot be read is `approval-unread`. An answer to a question asked in fresh mode needs none
+ * of this: its job carries the trigger that asked. NOT COVERED, and said in docs/triggers.md: a reply that resumes a parked session
+ * (`parkedReply`) says nowhere which run asked, and a run an approval started that asks again is recorded under the comment trigger it
+ * came in by. Both take that trigger's size.
+ * FAILS OPEN to the project's size, never to a wait: a size bounds a container, and the project's bounds it too. Never throws.
+ */
+export function makeFindTriggerSize({ triggersPath, fs = nodeFs, log = () => {}, readApproval = null } = {}) {
+	const read = makeLiveEntriesRead({ triggersPath, fs, log, event: "trigger_size_last_good" });
+	const sizeOf = (job) => {
+		if (LOCK_EXEMPT_FIELDS.some((key) => job?.[key] !== undefined) || triggerIdentityOf(job) === null) return {};
+		const doc = read();
+		if (doc.unreadable !== undefined) return { skipped: "triggers-unreadable" };
+		if (doc.missing === true) return { skipped: "triggers-missing" };
+		const entry = rawEntryOfJob(doc.entries, job);
+		return entry === null ? { skipped: "trigger-changed" } : (triggerSizeOf(entry.run) ?? {});
+	};
+	const sizeOfAsker = async (requestId) => {
+		let asked;
+		try { asked = await readApproval(requestId); } catch { asked = null; }
+		const job = asked?.ok === true ? asked.request?.resumeJob : null;
+		return job !== null && typeof job === "object" ? sizeOf(job) : { skipped: "approval-unread" };
+	};
+	return function findTriggerSize(job) {
+		return typeof job?.approvalRequestId === "string" && readApproval !== null ? sizeOfAsker(job.approvalRequestId) : sizeOf(job);
 	};
 }
 

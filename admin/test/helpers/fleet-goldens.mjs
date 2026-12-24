@@ -116,6 +116,8 @@ const states = {
 
   "host-capacity-missing.operator": () => draw("host", { cap: { window: { fromMs: NOW - 7 * 24 * HOUR, toMs: NOW, bucketMs: HOUR }, hosts: [], coverage: [], sourcesRead: true } }),
   "host-capacity-truncated.operator": () => draw("host", { cap: { ...capacity(), truncated: true } }),
+  // Issue #1610: what each waiting job is short of, in words, at the size its automation sets; and one whose automation is not known.
+  "host-waits-size.operator": () => draw("host", { snap: snapshot({ waiting: waiting([wait({ jobId: "gh-review", size: { memMiB: 6144, cpuCenti: 200 }, budgetWhy: "count" }), wait({ jobId: "gh-build", size: { memMiB: 10240, cpuCenti: 400 }, budgetWhy: "share" }), wait({ jobId: "gh-new", why: "host-slot", budgetWhy: null, size: { memMiB: 10240, cpuCenti: 400 }, sizeUnsure: true })]) }) }),
   "host-budget-off.operator": () => draw("host", { snap: snapshot({ hostBudgets: [host({ budgetMemMiB: "off", budgetCpuCenti: "off" })] }) }),
   "host-budget-unknown.operator": () => draw("host", { snap: snapshot({ hostBudgets: [host({ budgetMemMiB: "", budgetCpuCenti: "", budgetFrom: null, jobsUnreadable: true, jobs: null })] }) }),
   "host-budget-unseeded.operator": () => draw("host", { snap: snapshot({ hostBudgets: [host({ budgetSeed: "unlisted:podman" })] }) }),

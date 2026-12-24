@@ -151,7 +151,7 @@ test("what is near nothing stays the tool's to send: a sweep this wide refuses n
 });
 
 test("dispatch_trigger_edit keeps today's scope: its action's fields and its schema name no person-only field", async () => {
-  assert.deepEqual([...actionNamed("trigger-edit").fields].filter((key) => key !== "becauseRun").sort(), ["backend", "flow", "index", "maxTurns", "model", "progress", "provider", "recover", "statusComment", "steer"]);
+  assert.deepEqual([...actionNamed("trigger-edit").fields].filter((key) => key !== "becauseRun").sort(), ["backend", "cpus", "flow", "index", "maxTurns", "memory", "model", "progress", "provider", "recover", "statusComment", "steer"]);
   const piRequire = createRequire(import.meta.resolve("@earendil-works/pi-coding-agent"));
   const { createJiti } = piRequire("jiti");
   const indexMod = await createJiti(import.meta.url).import(fileURLToPath(new URL("../src/index.ts", import.meta.url)));
@@ -222,7 +222,7 @@ test("the action's field list is the one field list: every key, once, and the ta
   // Issue #1359: the Edit tab's one form takes its name, the venue, the turn limit and the four run options too, which
   // `dispatch_trigger_edit` sets as well, so one preview says every change a person made.
   assert.deepEqual([...TRIGGER_ENVIRONMENT_EDIT_FIELDS].sort(), ["index", "pageDigest", "keyOrder", "entryKeyOrder", "name", ...CARD_FIELDS, ...PAGE_RUN_FIELDS].sort());
-  assert.deepEqual([...PAGE_RUN_FIELDS].sort(), ["backend", "maxTurns", "progress", "recover", "statusComment", "steer"]);
+  assert.deepEqual([...PAGE_RUN_FIELDS].sort(), ["backend", "cpus", "maxTurns", "memory", "progress", "recover", "statusComment", "steer"]);
   assert.equal(new Set(TRIGGER_ENVIRONMENT_EDIT_FIELDS).size, TRIGGER_ENVIRONMENT_EDIT_FIELDS.length);
   assert.deepEqual([...actionNamed(ACTION).fields], [...TRIGGER_ENVIRONMENT_EDIT_FIELDS]);
   // The two the tool keeps, and the rest, which no tool may send. Held both ways so a new card field must choose a side here.
@@ -251,19 +251,20 @@ test("the specs' list of tool-proof fields and the two counts they say are the c
   const proof = /const TOOL_PROOF_FIELDS = new Set\(\[([^]*?)\]\)/.exec(readFileSync(new URL("../src/write-plans.mjs", import.meta.url), "utf8"))[1];
   const fields = [...proof.matchAll(/"run\.([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual([...named].sort(), [...fields].sort(), "the requirement names each tool-proof field");
-  const WORDS = { eight: 8, nine: 9, ten: 10 };
+  const WORDS = { eight: 8, nine: 9, ten: 10, eleven: 11 };
   const all = /A person changes all (\w+) on the trigger's page/.exec(bullet)[1];
   assert.equal(WORDS[all], fields.length, "and counts them");
   // What `dispatch_trigger_edit` may set, the row number aside: the action's fields as a tool can send them.
   const editable = actionNamed("trigger-edit").fields.filter((key) => !["index", "becauseRun"].includes(key));
   let counted = 0;
-  for (const text of [requirements, spec("design.md")]) {
+  // A revision row says what was true on its day, so only the living text is held to today's count.
+  for (const text of [requirements, spec("design.md")].map((all) => all.split("\n").filter((line) => !line.startsWith("|")).join("\n"))) {
     for (const [, word] of text.matchAll(/`dispatch_trigger_edit`(?:'s| keeps its| also accepts `maxTurns`; its) (\w+) (?:editable )?fields/g)) {
       counted += 1;
       assert.equal(WORDS[word], editable.length, word);
     }
   }
-  assert.ok(counted >= 3, `the specs say the count (${counted})`);
+  assert.ok(counted >= 2, `the specs say the count (${counted})`);
 });
 
 test("random policy writes hidden inside arbitrary nesting refuse while unrelated edits retain the pool", async () => {

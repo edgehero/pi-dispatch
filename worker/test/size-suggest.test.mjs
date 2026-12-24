@@ -27,6 +27,7 @@ import {
 	suggestSize,
 	suggestionCall,
 	suggestionEvidence,
+	flowCallWords,
 } from "../src/size-suggest.mjs";
 
 // The size suggestion (issue #596, phase 3, DES-SIZE-SUGGESTIONS): one pure function over run records, every rule
@@ -743,4 +744,82 @@ test("CPU: a run whose cgroup reports no throttled time is a CPU sample; the thr
 	assert.deepEqual([small.reason, small.evidence.samples, small.evidence.smaller], ["not-enough-runs", 0, 20], "runs at a smaller size are drawn, not counted");
 	assert.equal(notEnoughRunsText(small, formatMemory), "not enough runs at 4g (0; 20 at smaller sizes)");
 	assert.equal(notEnoughRunsText(mem(runs(3)), formatMemory), "not enough runs at 4g (3)");
+});
+
+// ── A trigger's own size (issue #1610) ────────────────────────────────────────────────────────────────────────────────
+
+const flowRuns = (n, flow, { memMiB = 4096, cpuCenti = 200, source = "project", from = 0, ...over } = {}) => Array.from({ length: n }, (_, i) => ({ ...rec({ i: from + i, size: { memMiB, cpuCenti, source }, ...over }), flow }));
+const flowsOf = (...rows) => rows.map(([flow, ...triggers]) => ({ flow, triggers: triggers.map((t, i) => ({ index: i, projects: ["web"], ...t })) }));
+
+test("runs whose size a trigger set do not count for the project, and the chart draws the runs that do (#1610)", () => {
+	const own = flowRuns(12, "plan", { peakMiB: 3500 });
+	const sized = flowRuns(12, "review", { memMiB: 6144, source: "trigger", peakMiB: 500, from: 12 });
+	const alone = suggestSize({ project: "web", records: own, current: CURRENT, cap: ROOMY, now: NOW });
+	assert.deepEqual(suggestSize({ project: "web", records: [...sized, ...own], current: CURRENT, cap: ROOMY, now: NOW }), alone);
+	assert.equal(peakSeries({ project: "web", records: [...sized, ...own], now: NOW }).length, 12);
+	// Fifty trigger-sized runs newer than the project's own crowd none of them out.
+	const busy = flowRuns(60, "review", { memMiB: 6144, source: "trigger" });
+	assert.equal(suggestSize({ project: "web", records: [...busy, ...flowRuns(12, "plan", { peakMiB: 3500, from: 60 })], current: CURRENT, cap: ROOMY, now: NOW }).memory.evidence.samples, 12);
+	const oom = flowRuns(1, "review", { memMiB: 6144, source: "trigger", peakMiB: 6144, reason: "oom-killed" });
+	assert.equal(suggestSize({ project: "web", records: [...oom, ...own], current: CURRENT, cap: ROOMY, now: NOW }).memory.reason, "fits", "nor does one that was killed raise the project");
+});
+
+test("a trigger that sets only the CPUs leaves its runs' memory to the project, so they hold up a lowering of it (#1610)", () => {
+	const own = flowRuns(12, "plan", { peakMiB: 500, cores: 0.5 });
+	const cpusOnly = flowRuns(12, "build", { cpuCenti: 800, source: "trigger", peakMiB: 3800, cores: 7, from: 12 });
+	const flows = flowsOf(["plan", {}], ["build", { cpus: 8 }]);
+	const records = [...own, ...cpusOnly];
+	const s = suggestSize({ project: "web", records, current: CURRENT, cap: ROOMY, flows, now: NOW });
+	assert.deepEqual([s.memory.reason, s.memory.evidence.samples], ["fits", 24], "the build's 3800m peaks count");
+	assert.deepEqual([s.cpu.reason, s.cpu.evidence.samples], ["underused", 12], "its CPU use does not");
+	assert.equal(peakSeries({ project: "web", records, flows, now: NOW }).length, 24, "the chart draws what the verdict read");
+	const memOnly = suggestSize({ project: "web", records, current: CURRENT, cap: ROOMY, flows: flowsOf(["plan", {}], ["build", { memory: "4g" }]), now: NOW });
+	assert.deepEqual([memOnly.memory.evidence.samples, memOnly.cpu.evidence.samples], [12, 24], "and the other way round");
+});
+
+test("a flow is judged on its own runs at its trigger's size, and left out where it has nothing of its own to say (#1610)", () => {
+	const plan = flowRuns(12, "plan", { peakMiB: 3500 });
+	const ask = (records, flows) => suggestSize({ project: "web", records, current: CURRENT, cap: ROOMY, flows, now: NOW });
+	assert.deepEqual(ask(plan, null), suggestSize({ project: "web", records: plan, current: CURRENT, cap: ROOMY, now: NOW }), "without flows the answer has none");
+	assert.deepEqual(ask(plan, flowsOf(["plan", {}], ["idle", {}])).flows, [], "one flow, no sizes: the project's answer is its answer");
+	const review = flowRuns(12, "review", { peakMiB: 900, from: 12 });
+	const two = ask([...plan, ...review], flowsOf(["plan", {}], ["review", {}]));
+	assert.deepEqual(two.flows.map((f) => [f.flow, f.sized, f.runs, f.memory.current, f.memory.suggested]), [["plan", false, 12, 4096, null], ["review", false, 12, 4096, 1280]], "two flows: each on its own peaks");
+	const sized = ask(plan, flowsOf(["review", { memory: "6g" }]));
+	assert.deepEqual(sized.flows.map((f) => [f.flow, f.sized, f.runs, f.memory.current, f.cpu.current, f.memory.reason]), [["review", true, 0, 6144, 200, "not-enough-runs"]], "a sized one is always there, the CPUs the project's");
+	// A size taken off again: the runs it had are no longer the project's answer, so the flow says its own.
+	assert.equal(ask(flowRuns(12, "review", { memMiB: 6144, source: "trigger" }), flowsOf(["review", {}])).flows.length, 1);
+	const largest = ask([], flowsOf(["review", { memory: "6g", cpus: 1 }, { cpus: 4 }]));
+	assert.deepEqual([largest.flows[0].memory.current, largest.flows[0].cpu.current, largest.flows[0].triggers], [6144, 400, [0, 1]], "several triggers: the largest of each");
+	// The same caps as the project's.
+	const oom = flowRuns(1, "review", { memMiB: 6144, source: "trigger", peakMiB: 6144, reason: "oom-killed" });
+	const capped = suggestSize({ project: "web", records: oom, current: CURRENT, hosts: [{ memMiB: 16384, cpuCenti: 800 }], hostShare: 50, flows: flowsOf(["review", { memory: "6g" }]), now: NOW }).flows[0];
+	assert.deepEqual([capped.memory.suggested, capped.memory.held], [8192, "cap"]);
+	assert.match(suggestionEvidence(capped).memoryHeld, /^this flow's runs need more than this host offers: they ask for 9g, the largest here is 8g$/);
+});
+
+test("a killed run of a trigger with a size never raises the project's, where another trigger of its flow has none (#1610)", () => {
+	const plan = flowRuns(12, "plan", { peakMiB: 3000 });
+	const killed = flowRuns(1, "review", { memMiB: 10240, source: "trigger", peakMiB: 10240, reason: "oom-killed" });
+	const ask = (...triggers) => suggestSize({ project: "web", records: [...plan, ...killed], current: CURRENT, cap: ROOMY, flows: flowsOf(["plan", {}], ["review", ...triggers]), now: NOW });
+	assert.deepEqual([ask({ memory: "10g" }, {}).memory.reason, ask({ memory: "10g" }, {}).memory.suggested], ["fits", null]);
+	assert.equal(ask({ memory: "10g" }, { cpus: 4 }).memory.suggested, null, "one that sets the other field does not make it the project's");
+	assert.equal(ask({ cpus: 4 }, {}).memory.reason, "oom-killed", "every trigger that sets a size leaves the memory to the project, so this one is its own");
+});
+
+test("a flow's call edits its one trigger; two triggers, or another project's runs of the same one, get words instead (#1610)", () => {
+	const review = (project = "web") => flowRuns(12, "review", { project, memMiB: 6144, cpuCenti: 400, source: "trigger", peakMiB: 1500, cores: 0.5 });
+	const flow = (triggers, records = review()) => suggestSize({ project: "web", records, current: CURRENT, cap: ROOMY, flows: [{ flow: "review", triggers }], now: NOW }).flows[0];
+	const one = flow([{ index: 3, memory: "6g", cpus: 4, projects: ["web", "api"] }]);
+	assert.deepEqual([suggestionCall(one, []), flowCallWords(one)], ['dispatch_trigger_edit {"index":3,"memory":"2g","cpus":0.75}', ""]);
+	const two = flow([{ index: 0, memory: "6g", cpus: 4, projects: ["web"] }, { index: 2, projects: ["web"] }]);
+	assert.deepEqual([suggestionCall(two), flowCallWords(two)], [null, "trigger #1 and trigger #3 run it, so set memory 2g and cpus 0.75 on each"]);
+	const shared = flow([{ index: 3, memory: "6g", cpus: 4, projects: ["web", "api", "ops"] }], [...review(), ...review("api"), ...review("elsewhere")]);
+	assert.deepEqual([shared.shared, suggestionCall(shared)], [["api"], null], "ops never ran it, and the trigger does not serve the other");
+	assert.match(flowCallWords(shared), /^set memory 2g and cpus 0\.75 on trigger #4, which ran it for api too: read what that project's runs/);
+	const both = flow([{ index: 0, memory: "6g", cpus: 4, projects: ["web", "api"] }, { index: 1, projects: ["web"] }], [...review(), ...review("api")]);
+	assert.match(flowCallWords(both), /run it, so set memory 2g and cpus 0\.75 on each; they ran it for api too: read what/);
+	const fits = flow([{ index: 0, memory: "2g", cpus: 0.5, projects: ["web"] }, { index: 1, projects: ["web"] }], []);
+	assert.deepEqual([suggestionCall(fits), flowCallWords(fits), flowCallWords(undefined)], [null, "", ""]);
+	assert.equal(flowCallWords(suggestSize({ project: "web", records: [], current: CURRENT, now: NOW })), "", "a project's own suggestion has none");
 });

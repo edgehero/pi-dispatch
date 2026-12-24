@@ -339,12 +339,14 @@ const timePairs = (r) => [
     ["Last activity seen", r.limits?.lastActivityAt ? timeHtml(msOf(r.limits.lastActivityAt)) : null],
 ];
 
+/** Where a run's size came from, the worker's `JOB_SIZE_SOURCES` in words (issue #1610). */
+const SIZE_SOURCE_WORDS = Object.freeze({ trigger: "set on its automation", project: "its project's", env: "the deployment's", default: "built in" });
 /** The memory and processors it had and used, as `{ meter, pairs }`. */
 function resourceParts(r) {
   const x = r.resources ?? null;
   const size = r.size ?? null;
   return { meter: x && size?.memMiB > 0 ? ui.meter({ value: x.memPeak, max: size.memMiB * 1024 * 1024, label: "Peak memory against size given" }) : null, pairs: [
-    ["Size given", size ? `${count(size.memMiB)} MiB, ${Number.isSafeInteger(size.cpuCenti) && size.cpuCenti >= 0 ? coresText(size.cpuCenti) : "- cores"} (${cell(size.source)})` : "-"],
+    ["Size given", size ? `${count(size.memMiB)} MiB, ${Number.isSafeInteger(size.cpuCenti) && size.cpuCenti >= 0 ? coresText(size.cpuCenti) : "- cores"} (${Object.hasOwn(SIZE_SOURCE_WORDS, size.source) ? SIZE_SOURCE_WORDS[size.source] : cell(size.source)})` : "-"],
     ["Peak memory", x ? mib(x.memPeak) : "not reported"],
     ["Out-of-memory kills", x ? cell(x.oomKills) : null],
     ["CPU time", x && Number.isFinite(x.cpuUsec) ? `${(x.cpuUsec / 1e6).toFixed(1)} s` : null],

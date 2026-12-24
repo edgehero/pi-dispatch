@@ -1902,7 +1902,7 @@ test("readable numbers: money in one fixed form with the exact amount on hover, 
   // The run page's Resources: the size in cores.
   const record = { jobId: "gh-1", kind: "github", target: "acme/web#1", outcome: "completed", size: { memMiB: 4096, cpuCenti: 250, source: "trigger" } };
   const run = (await pagePanels("run", ctxOf("operator", { run: { record, source: "local" } }, parsePageQuery("run", "id=gh-1").query))).map((p) => p.html).join("");
-  assert.match(run, /<dt>Size given<\/dt><dd><span>4,096 MiB, 2\.5 cores \(trigger\)<\/span><\/dd>/);
+  assert.match(run, /<dt>Size given<\/dt><dd><span>4,096 MiB, 2\.5 cores \(set on its automation\)<\/span><\/dd>/);
 });
 
 test("failed jobs: each id links to its run, with its record's reason and short sentence inline, and BullMQ's text stays the operator's (#710)", async () => {

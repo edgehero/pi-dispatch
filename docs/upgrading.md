@@ -74,7 +74,7 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
    ([what to do first](#580-the-automations-section-and-the-roadmap-pages-in-the-one-layout-a-goal-as-several-tasks-a-review-after-the-checks-and-starters-that-upgrade)).
 18. **Before the next release**, look at each machine's free disk: with less than 5% or 10 GB free, whichever is less, its worker
    starts no job. Run `pi-dispatch triggers check` with that release on your triggers file, which refuses a near miss of
-   `run.requires` and of `run.egress`. And plan to pause once, since each egress proxy is recreated
+   `run.requires`, `run.egress`, `run.memory` and `run.cpus`. And plan to pause once, since each egress proxy is recreated
    ([what to do first](#next-release-a-run-asks-all-its-questions-in-one-set)).
 19. **Before the next release**, look for three names that are pi-dispatch's own from then on, and rename yours:
    - a gate called `protected-change` in `run.gates`: on GitLab, Forgejo and Azure DevOps, and in a file below version 24, the worker and the receiver do not start on
@@ -455,6 +455,19 @@ machines and by the venue it names. On more than one machine:
 - **Write the first `run.requires` when everything that reads the triggers file runs this release.** An earlier receiver, worker
   or console refuses the whole file: a receiver keeps the rules it had, and a worker holds its jobs. A near miss such as
   `run.require` refuses the file from this release on, where it was ignored: run `pi-dispatch triggers check` first.
+
+**A trigger can have its own job size** ([its own job size](triggers.md#its-own-job-size), #1610): `run.memory` and `run.cpus`, which win
+over its project's. Nothing changes until you write one.
+
+- **Upgrade every worker and every console together, and the receiver, before you write the first.** An earlier one refuses the whole
+  file. An earlier console also reads a run at a trigger's size as a run whose size it does not know, and leaves it out of its
+  suggestions. Doctor may suggest a size with `dispatch_trigger_edit`, which takes one from this release on.
+- **Look at `PI_CONCURRENCY` once you make jobs smaller.** It becomes the limit when more small jobs fit: two jobs of 10 GiB and two
+  of 6 GiB run together only with 4 places. Raise it in `.env` and restart the worker.
+- **Too small a size ends a run `oom-killed`**, which is not tried again, and what it spent is spent. Start from the peaks doctor shows
+  for that flow.
+- **Doctor's lines**: a project whose triggers run several flows can get a line for one of them, where that flow's own runs suggest
+  another size. On a fleet, a worker with projects and no triggers file is told that it applies no trigger's size.
 
 **A machine keeps its own disk free** ([how](sizing.md#a-machine-keeps-its-own-disk-free), #1422). This is on after the upgrade.
 
@@ -1724,6 +1737,18 @@ A trigger with `run.recover` goes on from its checkpoint instead ([a limit while
 | `merge-gate:placed:<job id>` | New, 35 days: the queue a review was put on. |
 | Mixed versions | While any live worker is of an earlier release, a venue does not choose the machine, and no machine is said to be unable to run one. Labels are judged all the same: such a worker holds none. Follow-ups, drive starts and reviews go on the shared queue until then. An earlier receiver places a job by neither. **A machine that was off during the upgrade and returns with its old worker** does not see what the others already put on a machine's own queue: it looks on the shared queue alone, finds nothing, and can start that follow-up, drive start or review again, paid twice. Upgrade it before its worker starts. If it did start, stop it, upgrade it, and cancel the second run where a task has two. |
 | Rolling back | Take `run.requires` out of the triggers file first, and let the jobs that carry labels finish or cancel them: an earlier release does not load such a file and holds such a job. Let the follow-ups, drive starts and reviews waiting on a machine's own queue finish too: an earlier worker looks for them on the shared queue alone, does not find them and may start them again. |
+
+#### A trigger's own job size (#1610)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | `run.memory` and `run.cpus` need version 24. A file without them keeps its version. A near miss such as `run.mem` or `run.cpu` now refuses the file, where it was ignored. |
+| Job data | UNCHANGED, checked. No job carries a size: the worker reads it from its own triggers file at pickup. |
+| Run records | `size.source` gains the word `trigger`. An earlier release reads such a record with its size unknown. |
+| `scoped-limits.json`, `projects.json`, Valkey keys | UNCHANGED, checked. |
+| Why a job waits (`host-budget`) | Its record gains the size it waits for room for, `memMiB` and `cpuCenti`, which the console shows. An earlier console does not read them there. |
+| Mixed versions | An earlier worker does not start on a file with either field, and a running one keeps its last good copy: its jobs run at their project's size. A job's size is then the size of whichever worker takes it. |
+| Rolling back | Take both fields out of the triggers file first. Jobs in line then run at their project's size. |
 
 #### A delivery stays known for its 31 days (#1594)
 

@@ -6529,6 +6529,22 @@ test("job sizes: the worker hands createWorker the size settings at the TOP leve
 	assert.equal(records.at(-1).size, null, "a record from before the pickup gate carries none, and never the job data's");
 });
 
+test("job sizes: the pickup reads a trigger's own size from this host's live PI_TRIGGERS_FILE, handed over beside the size settings (#1610)", { skip }, async () => {
+	const triggersPath = join(tempDir("trigger-size-start-"), "triggers.json");
+	const write = (run, at) => (writeFileSync(triggersPath, JSON.stringify({ version: 24, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", ...run } }] })), utimesSync(triggersPath, at, at));
+	write({ memory: "6g" }, 1_700_000_000);
+	const { captured } = await runStart({ env: { PI_TRIGGERS_FILE: triggersPath, PI_SWEEP_INTERVAL_HOURS: "0" }, makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }), makeHost: () => fakeHost() });
+	const job = { kind: "github", flow: "fix", trigger: { matched: { index: 0, type: "label", label: "pi" } } };
+	assert.deepEqual(captured.findTriggerSize(job), { memory: "6g" });
+	write({ memory: "6g", cpus: 1 }, 1_700_000_001);
+	assert.deepEqual(captured.findTriggerSize(job), { memory: "6g", cpus: 1 }, "an edit, with no restart");
+	assert.deepEqual(await captured.findTriggerSize({ ...job, approvalRequestId: "r-1" }), { skipped: "approval-unread" }, "a decision's asker is read from the approval store, which has no such request here");
+	assert.equal(captured.deps.findTriggerSize, undefined);
+	// createWorker hands it to every processor it builds.
+	const src = readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");
+	assert.ok(src.slice(src.indexOf("export function createWorker(")).includes("...(findTriggerSize ? { findTriggerSize } : {}),"));
+});
+
 test("issue #596 (gate round 1): a size flag the daemon drops rides beside the user, a stale --cpus refusal re-reads the daemon, and the registry says which limits version this build reads", { skip }, async () => {
 	const endpoint = { local: true, context: "default", endpoint: "unix:///run/pd-test/docker.sock", reason: null, transient: false };
 	const job = { kind: "github", repo: "o/r", target: { type: "issue", number: 1 } };

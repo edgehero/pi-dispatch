@@ -19,7 +19,7 @@ import {
 } from "../../doctor-view.mjs";
 import { VENUE_LABEL, queueErrorsLine } from "../../words.mjs";
 import { html } from "../html.mjs";
-import { partsHtml as waitPartsHtml, waitWhy } from "../wait-words.mjs";
+import { budgetShortText, partsHtml as waitPartsHtml, waitWhy } from "../wait-words.mjs";
 import { hostResidentsFact } from "./residents.mjs";
 import * as ui from "../kit.mjs";
 import {
@@ -206,6 +206,8 @@ const sizeText = (size) =>
   size && Number.isFinite(size.memMiB) && Number.isFinite(size.cpuCenti)
     ? `${size.memMiB / 1024} GiB and ${size.cpuCenti / 100} cores`
     : "size not published";
+/** Issue #1610: a waiting job's size. Which trigger queued it is not always known here, and a trigger may set its own size. */
+const waitingSizeText = (job, snapshot) => `${sizeText(job.size ?? snapshot?.defaultSize)}${job.sizeUnsure === true ? ", or its automation's own" : ""}`;
 /** Jobs on the host: the line for an active list that could not be read whole (issue #962), beside what was read. */
 export const HOST_ACTIVE_UNREAD_TEXT = "The running jobs could not be read, so a job running on this host may be missing here.";
 
@@ -272,12 +274,12 @@ export const hostJobs = card("Jobs on the host", (h, v) => {
   for (const j of waiting)
     rows.push([
       html`${j.project ? ui.ptag(j.project) : "No project recorded"} ${runLink(j.jobId)}`,
-      sizeText(j.size ?? s.defaultSize),
+      waitingSizeText(j, s),
       Number.isFinite(j.queuedAt)
         ? ageText(Math.max(0, v.now - j.queuedAt))
         : "not recorded",
       j.why === "host-budget"
-        ? html`${ui.badge("idle", "Waits for the budget")}<span class="reason">Host budget (${j.budgetWhy ?? "dimension not recorded"}); asks again about every 9 seconds and keeps its place.</span>`
+        ? html`${ui.badge("idle", "Waits for the budget")}<span class="reason">${budgetShortText(j)}. Asks again about every 9 seconds and keeps its place.</span>`
         // A row whose queue's paused flag was not read (issue #1036) recorded no reason; what is not known is the flag.
         // Issue #1298: the worker's own sentence (wait-words.mjs), never its raw reason token.
         : waitPartsHtml(waitWhy(j)),
@@ -520,7 +522,7 @@ export const hostBudget = card("Slots and budget", (h, v) => {
       ["Budget origin", budgetOriginText(h.budgetFrom)],
       [
         "Waiting for it",
-        html`<b>${h.waiters ?? "not published"}</b> jobs. ${(v.data?.snapshot?.waiting?.rows ?? []).filter((job) => job.host === h.name && job.why === "host-budget").map((job) => html`<p>${runLink(job.jobId)}${job.project ? html` ${ui.ptag(job.project)}` : null}, ${sizeText(job.size ?? v.data?.snapshot?.defaultSize)}; ${job.budgetWhy ?? "dimension not recorded"}.</p>`)}`,
+        html`<b>${h.waiters ?? "not published"}</b> jobs. ${(v.data?.snapshot?.waiting?.rows ?? []).filter((job) => job.host === h.name && job.why === "host-budget").map((job) => html`<p>${runLink(job.jobId)}${job.project ? html` ${ui.ptag(job.project)}` : null}, ${waitingSizeText(job, v.data?.snapshot)}. ${budgetShortText(job)}.</p>`)}`,
       ],
       [
         "Room for oldest waiter",

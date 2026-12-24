@@ -73,7 +73,7 @@ export const HISTORY_WORDS = Object.freeze({
   fireOff: "It is switched off, so Fire now refuses it. Switch it on in the head first.",
   getsHelp: Object.freeze({ what: "What its jobs get", body: MACHINES_WORDS.help, docs: "docs/console.md#what-a-triggers-jobs-get" }),
   beforeTitle: "When a change would refuse a job in line",
-  beforeHelp: Object.freeze({ what: "Before you change it", body: "A job in line keeps what it was queued with and runs without your change, unless the automation gained something the job lacks, such as a model list, a limit or a server. Then the worker refuses it before it spends, and Run again starts it as the automation now is.", docs: "docs/reasons.md#trigger-skew" }),
+  beforeHelp: Object.freeze({ what: "Before you change it", body: "A job in line keeps what it was queued with and runs without your change, unless the automation gained something the job lacks, such as a model list, a limit or a server. Then the worker refuses it before it spends, and Run again starts it as the automation now is. A new job size is the exception: a job in line takes it as it starts.", docs: "docs/reasons.md#trigger-skew" }),
   deleteTitle: "Delete this automation",
   deleteLabel: "Delete",
   askAgain: "Ask each machine again",

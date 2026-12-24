@@ -33,7 +33,7 @@ import {
   killSwitchUnreadForms, pausedStateUnknown,
   NO_BEAT_READ, registryPartText, registryReadInPart, rowLastSeen,
   SCHEDULES_PART_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, hostQueuesUnasked, schedulesCount, schedulesShort, unaskedQueuesText, waitBucketOf, waitingFloor, waitingPausedUnread } from "./common.mjs";
-import { waitActionsOf, waitContextOf, waitLinksOf, waitMoreHtml, waitNeedsPerson } from "../wait-words.mjs";
+import { budgetShortText, waitActionsOf, waitContextOf, waitLinksOf, waitMoreHtml, waitNeedsPerson } from "../wait-words.mjs";
 import { PAGE_PATHS, hrefOf } from "../addresses.mjs";
 import { copyActs, copyTargetsOf, putBackActs } from "./elsewhere-parts.mjs";
 import {
@@ -477,7 +477,7 @@ export const fleetDelayed = wrap("Delayed", (s, v) => {
               // Issue #1298: what holds it and what a person can do, the overview's words (wait-words.mjs).
               html`${waitingSentence(r)}${waitMoreHtml(r, { ctx: waitContextOf(s, v.role === "operator" ? "operator" : "viewer"), href: (name, query) => ui.pageHref(v.pages ?? FLEET_WAIT_LINKS, name, query), operator: v.role === "operator", drop: (l) => l.page === "fleet" || (canAct(v) && leverLinked(r, l, upgradeLeverCtx(v))) })}${
                 r.why === "host-budget" && r.host
-                  ? html`<p> ${linkHost(r.host)}: host budget (${r.budgetWhy ?? "dimension not recorded"}). Asks again about every 9 seconds and keeps its place. </p>`
+                  ? html`<p> ${linkHost(r.host)}: ${budgetShortText(r)}. Asks again about every 9 seconds and keeps its place. </p>`
                   : null
               }`,
               ...(canAct(v)

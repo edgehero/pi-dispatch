@@ -562,6 +562,35 @@ test("issue #1409: each trigger's thinking level is listed by row, and a level t
 	}
 });
 
+test("issue #1610: each trigger's own job size is listed by row, and one that can never fit the budget this deployment sets, or a project's share of it, is a warning and no refusal", async () => {
+	const build = { name: "Build", on: { type: "label", any: ["pi:build"] }, run: { kind: "github", flow: "build", memory: "20480m" } };
+	const review = { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "review", cpus: "1.0" } };
+	const cwd = deployment({ "triggers.json": { version: 24, triggers: [LABEL, build, { ...review, off: true }] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}PI_PROJECTS_FILE=./projects.json\nPI_SCOPED_LIMITS_FILE=./limits.json\nPI_HOST_MEMORY_BUDGET=32g\n`, "projects.json": { version: 1, projects: [{ id: "shop", members: ["github:acme/web"] }] }, "limits.json": { version: 3, limits: [{ scope: "project:shop", cpus: 4, hostShare: 50 }] } });
+	const got = await check(cwd);
+	assert.equal(got.code, 0, got.err);
+	const lines = got.out.split("\n");
+	assert.deepEqual(lines.filter((l) => /^(size|warning)/.test(l)), [
+		'size row 2 (label, "Build"): memory 20g, with its project\'s CPUs',
+		"size row 3 (comment): 1 CPU, with its project's memory",
+		'warning: row 2 (label, "Build"): its job size (20g, 4 CPUs) is larger than the hostShare of this host\'s budget that shop (50%) may use, so every such job is refused before anything is spent (job-size-exceeds-share). To fix it: lower run.memory or run.cpus on that trigger, or raise the project\'s hostShare in scoped-limits.json',
+	]);
+	assert.ok(lines.includes("note: pi-dispatch doctor holds them against what this host really has and against the live hosts"));
+	const sizes = (triggers) => checkTriggersText(JSON.stringify({ version: 24, triggers }), "/t.json", { env: {} }).sizes;
+	assert.deepEqual(sizes([LABEL, build, review]), [{ index: 1, type: "label", name: "Build", memory: "20g" }, { index: 2, type: "comment", cpus: 1 }]);
+	assert.deepEqual(sizes([LABEL]), []);
+	const plain = await check(deployment({ "triggers.json": { triggers: [LABEL] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` }));
+	assert.doesNotMatch(plain.out, /^size |job gets the size/m, "a file that sets none says nothing of it");
+	// With an auto budget there is nothing to hold it against here, and a file that does not load is said, never guessed past.
+	const auto = await check(deployment({ "triggers.json": { version: 24, triggers: [build] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` }));
+	assert.doesNotMatch(auto.out, /^warning/m);
+	const gone = await check(deployment({ "triggers.json": { version: 24, triggers: [build] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}PI_PROJECTS_FILE=./absent.json\n` }));
+	assert.equal(gone.code, 0);
+	assert.match(gone.out, /^note: whether these sizes fit this host was not judged: a file it needs could not be read \(ENOENT\)$/m);
+	const bad = await check(deployment({ "triggers.json": { version: 24, triggers: [{ ...build, run: { ...build.run, memory: "6gb" } }] }, ".env": `PI_TRIGGERS_FILE=./triggers.json\n${POLL}` }));
+	assert.equal(bad.code, 1);
+	assert.match(bad.err, /run\.memory: a memory size is a whole number/);
+});
+
 test("issue #1359: an automation that is off is listed as that and counted in no kind, each by its row and its name, and what it names is still said", async () => {
 	const folder = tempDir("pd-1359-check-");
 	const triggers = [{ name: "Nightly tidy", ...cron(folder, { locks: ["web-test-stack"] }), off: true }, LABEL, { ...GITHUB_KINDS.comment, off: true }, { name: "Triage", ...LABEL, run: { ...LABEL.run, locks: ["web-test-stack"], thinkingLevel: "high" } }];

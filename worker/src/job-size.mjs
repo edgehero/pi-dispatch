@@ -87,8 +87,11 @@ export const SHM_CEILING_MIB = 1024;
 export const DEFAULT_JOB_MEMORY = "4g";
 export const DEFAULT_JOB_CPUS = "2";
 
-/** Where a resolved size came from: the job's project row, the deployment's `PI_JOB_*` settings, or the built-in default. */
-export const JOB_SIZE_SOURCES = Object.freeze(["project", "env", "default"]);
+/**
+ * Where a resolved size came from, the most specific first: the job's own trigger (issue #1610), its project's row, the
+ * deployment's `PI_JOB_*` settings, or the built-in default.
+ */
+export const JOB_SIZE_SOURCES = Object.freeze(["trigger", "project", "env", "default"]);
 
 /** pi 1.4.0's QuickJS heap limit per codemode worker, held against its artifact by codemode-workers.pinned.test.mjs. */
 export const CODEMODE_WORKER_HEAP_MIB = 256;
@@ -312,22 +315,27 @@ export function jobSizeDefaults(env = {}) {
 /**
  * The size a job runs at, `{ memMiB, cpuCenti, source }`, resolved ONCE at pickup from the same limits snapshot every
  * other gate reads (issue #596). `project` is the pickup project's id (or null), `limits` the parsed scoped-limits
- * rows, `env` the deployment's settings (`PI_JOB_MEMORY`, `PI_JOB_CPUS`).
+ * rows, `env` the deployment's settings (`PI_JOB_MEMORY`, `PI_JOB_CPUS`), and `trigger` what the job's own trigger sets
+ * (issue #1610), `{ memory?, cpus? }` or null. A trigger's size comes from the reader's OWN live triggers file
+ * (triggers-file.mjs `makeFindTriggerSize`), never from the job.
  *
- * Field by field: the project row's `memory` and `cpus` win, then the deployment's settings, then the built-in 4g and
- * 2. `source` names the most specific place that supplied ANY field: `project` when the row set memory or CPUs (a row
- * that sets only one takes the other from the deployment), `env` when a setting did and the row none, else `default`.
+ * Field by field: the trigger's `memory` and `cpus` win, then the project row's, then the deployment's settings, then the
+ * built-in 4g and 2. `source` names the most specific place that supplied ANY field: `trigger` when the trigger set memory
+ * or CPUs (one that sets only one takes the other from its project), `project` when the row did, `env` when a setting did
+ * and neither of those, else `default`.
  *
- * Pure. Never throws on a parsed limits list (its sizes were validated at load); throws on a refused `env` value, which
- * a booted worker cannot have.
+ * Pure. Never throws on a parsed limits list or a size the triggers loader took (each was validated at load); throws on a
+ * refused `env` value, which a booted worker cannot have.
  */
-export function resolveJobSize({ project = null, limits = [], env = {} } = {}) {
+export function resolveJobSize({ project = null, limits = [], env = {}, trigger = null } = {}) {
 	const defaults = jobSizeDefaults(env);
 	const row = typeof project === "string" && Array.isArray(limits) ? (limits.find((l) => l?.scope === `${PROJECT_ROW_PREFIX}${project}`) ?? null) : null;
 	const rowMem = typeof row?.memory === "string" ? parseMemory(row.memory) : null;
 	const rowCpu = row?.cpus !== null && row?.cpus !== undefined ? parseCpus(row.cpus) : null;
-	const source = rowMem !== null || rowCpu !== null ? "project" : defaults.memSet || defaults.cpuSet ? "env" : "default";
-	return { memMiB: rowMem ?? defaults.memMiB, cpuCenti: rowCpu ?? defaults.cpuCenti, source };
+	const triggerMem = trigger?.memory !== undefined ? parseMemory(trigger.memory) : null;
+	const triggerCpu = trigger?.cpus !== undefined ? parseCpus(trigger.cpus) : null;
+	const source = triggerMem !== null || triggerCpu !== null ? "trigger" : rowMem !== null || rowCpu !== null ? "project" : defaults.memSet || defaults.cpuSet ? "env" : "default";
+	return { memMiB: triggerMem ?? rowMem ?? defaults.memMiB, cpuCenti: triggerCpu ?? rowCpu ?? defaults.cpuCenti, source };
 }
 
 /**

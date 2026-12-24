@@ -187,6 +187,8 @@
     "./backend-registry": "./src/backend-registry.mjs",
     "./container-spec": "./src/container-spec.mjs",
     "./job-size": "./src/job-size.mjs",
+    "./trigger-size": "./src/trigger-size.mjs",
+    "./trigger-projects": "./src/trigger-projects.mjs",
     "./size-suggest": "./src/size-suggest.mjs",
     "./capacity": "./src/capacity.mjs",
     "./capacity-records": "./src/capacity-records.mjs",
