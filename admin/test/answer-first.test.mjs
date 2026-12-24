@@ -16,9 +16,9 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 /**
  * Issue #1571: a question beside an approval on one item, whose answer starts a run. The console says what comes first before anybody
  * types: both planners refuse, and the reader hands every page the same standing. Driven against the suite's Valkey, with the
- * worker's own store, ledger and git behind the change, in a database of its own: these questions are on the list every reader reads.
+ * worker's own store, ledger and git behind the change, in database 6, which no test empties: these questions are on the list every reader reads.
  */
-const url = process.env.VALKEY_TEST_URL ? (() => { const u = new URL(process.env.VALKEY_TEST_URL); u.pathname = "/9"; return u.toString(); })() : null;
+const url = process.env.VALKEY_TEST_URL ? (() => { const u = new URL(process.env.VALKEY_TEST_URL); u.pathname = "/6"; return u.toString(); })() : null;
 const skip = url ? false : "VALKEY_TEST_URL not set; the standing is read off the real records";
 const YML = ".github/workflows/test.yml";
 const RUN = { kind: "github", resume: true, awaitInput: true, gates: ["protected-change"] };

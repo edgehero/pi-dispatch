@@ -15,12 +15,12 @@ import { protectedWorld } from "./helpers/protected-world.mjs";
  * Issue #1571: a question whose run has ended beside an approval of the same item. Its answer starts a run, and the approval holds the item until the run
  * that goes on after it has ended, so the answer is refused before anybody types it, and a reply that came all the same hears why, once.
  */
-/** A database of its own: an open question on the list every worker reads makes the ones other tests start look for its answer. */
+/** Database 6, where no worker runs and which no test empties (9 is taken whole by panel-audit-wiring): an open question on the list every worker reads makes the ones other tests start look for its answer. */
 let valkey;
 test.before(async () => {
 	if (skip) return;
 	const url = new URL(process.env.VALKEY_TEST_URL);
-	url.pathname = "/9";
+	url.pathname = "/6";
 	valkey = await clientAt(url.toString());
 });
 test.after(async () => { await valkey?.quit(); });
