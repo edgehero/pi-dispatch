@@ -274,7 +274,7 @@ test("a gone machine that comes back while it is retired keeps its queue, and no
 	const m = await machine({ jobs: ["a"] });
 	await redis.del(hostKey(m.host));
 	const seen = [];
-	const back = async () => { seen.push(await redis.get(hostChangingKey(m.host))); await redis.hset(hostKey(m.host), "beatAt", "9"); await m.own.add("job", { n: 7 }, { jobId: `${m.host}-new` }); };
+	const back = async () => { seen.push(await redis.get(hostChangingKey(m.host))); await redis.hset(hostKey(m.host), "beatAt", "9"); await m.own.add("job", { kind: "github", id: "new" }, { jobId: `${m.host}-new` }); };
 	const got = await retireGone({ again: back, redis, host: m.host, jobs: "move", by: "alice", open, now: () => at });
 	assert.deepEqual([got.state, got.reason, seen], ["partial", "machine-changing", ["retire"]]);
 	assert.ok(await m.own.getJob(`${m.host}-new`), "its job is where it reads");

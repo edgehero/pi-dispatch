@@ -226,7 +226,7 @@ const KEY_FAMILIES = new Map([
 	// Issue #1416: what the egress proxies refused, a display of seven days.
 	["egress:refused:*", [["worker/src/egress-refusals.mjs", 'REFUSAL_KEY_PREFIX = "egress:refused:"']]],
 	// Issue #1361: the fleet's upgrade from the console, and which console drives it.
-	["fleet:*", [["admin/src/fleet-upgrade.mjs", 'FLEET_UPGRADE_KEY = "fleet:upgrade"'], ["admin/src/fleet-upgrade.mjs", 'FLEET_UPGRADE_LEASE_KEY = "fleet:upgrade:lease"']]],
+	["fleet:*", [["worker/src/machine-names.mjs", 'FLEET_UPGRADE_KEY = "fleet:upgrade"'], ["admin/src/fleet-upgrade.mjs", 'FLEET_UPGRADE_LEASE_KEY = "fleet:upgrade:lease"']]],
 	["resident:budget-days:*", [["worker/src/resident-state.mjs", 'RESIDENT_BUDGET_DAYS_PREFIX = "resident:budget-days:"']]],
 	["resident:budget:*", [["worker/src/resident-state.mjs", 'RESIDENT_BUDGET_PREFIX = "resident:budget:"']]],
 	["resident:lease:*", [["worker/src/resident-lease.mjs", 'RESIDENT_LEASE_PREFIX = "resident:lease:"']]],

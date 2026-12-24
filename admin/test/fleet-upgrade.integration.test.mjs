@@ -88,6 +88,7 @@ test("a refused run is claimed once, and one that sent nothing may be tried agai
   assert.deepEqual(await service.reruns(["a", "b"]), { a: "asked" });
   await service.settleRerun("a", true);
   assert.deepEqual([await service.reruns(["a"]), await service.claimRerun("a")], [{ a: "done" }, false]);
+  assert.deepEqual(await service.reruns(["a"]), { a: "done" }, "asked once more, it is still done");
   await service.claimRerun("b");
   await service.settleRerun("b", false);
   assert.equal(await service.claimRerun("b"), true);
