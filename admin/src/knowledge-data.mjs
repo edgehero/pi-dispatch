@@ -112,13 +112,17 @@ export function makeKnowledgeService({ paths, env = {}, fs = nodeFs, now = Date.
     const review = reviewDaysOf(params.reviewAfterDays);
     if (review.refusal) return review;
     const cited = params.sources === undefined && params.runId !== undefined ? await citedBy(drafts, params.runId, about) : { refs: [], was: () => null };
-    const named = sourceRefs(params.sources ?? cited.refs.slice(0, KNOWLEDGE_LIMITS.sources), { about, projects, owned: projectsNow() });
+    // What the draft cited is a help and no person's choice, so a file of it that cannot be recorded never stands in the answer's way.
+    const leave = params.sources === undefined;
+    let named = sourceRefs(params.sources ?? cited.refs.slice(0, KNOWLEDGE_LIMITS.sources), { about, projects, owned: projectsNow() });
+    const none = named.refusal && leave ? [`The answer rests on none of the files its draft cites. ${named.refusal}`] : [];
+    if (none.length > 0) named = { sources: [] };
     if (named.refusal) return named;
     const seen = await lookNow(looks, named.sources);
-    const got = sourcesNow(named.sources, { ...seen, now: now(), was: cited.was });
+    const got = sourcesNow(named.sources, { ...seen, now: now(), was: cited.was, leave });
     if (got.refusal) return got;
     const more = cited.refs.length - KNOWLEDGE_LIMITS.sources;
-    return planAnswerAdopt({ params: { title: params.title, text: params.text, projects, ...about }, sources: got.sources, lines: [...got.lines, ...(more > 0 ? [`The draft cites ${more} more ${more === 1 ? "file" : "files"}; an answer rests on at most ${KNOWLEDGE_LIMITS.sources}.`] : [])], adopted: adoptedNow(by, params.runId), days: review.days, paths, fs, now });
+    return planAnswerAdopt({ params: { title: params.title, text: params.text, projects, ...about }, sources: got.sources, lines: [...none, ...got.lines, ...(more > 0 && none.length === 0 ? [`The draft cites ${more} more ${more === 1 ? "file" : "files"}; an answer rests on at most ${KNOWLEDGE_LIMITS.sources}.`] : [])], adopted: adoptedNow(by, params.runId), days: review.days, paths, fs, now });
   }
 
   async function planAdopt({ looks, notes }, params, by) {

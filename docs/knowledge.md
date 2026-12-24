@@ -24,7 +24,7 @@ There are three ways, and a person takes the last step in each. Each has a previ
 - **Add one yourself** (`standing-answer-add`): a title, the text, the projects it is for, the repository or folder it is about, up to four files
   it rests on and, if you want, after how many days to ask you again (7 to 730).
 - **Keep an answer you sent from a draft.** [Answer rules](answer-rules.md) offer this after sending. The files the draft cited become the
-  files the answer rests on, as they were when the draft read them.
+  files the answer rests on, as they were when the draft read them. One that cannot be read, or is gone, is left off, and the preview says so.
 - **Adopt a note a run proposed** (`knowledge-adopt`), as it is or after you changed its words
   ([below](#notes-a-run-proposes)).
 

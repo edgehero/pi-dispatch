@@ -38,9 +38,10 @@ export function sourceRefs(value, { about, projects, owned }) {
 
 /**
  * Source references with the ids their files have now: `{ sources, lines }` or a refusal. `rows` are the kept looks of each, by `sourceKey`, `ask`
- * the ask that was answered or not. `was(ref)` is the id a note or a draft recorded, null for a file a person named. `gone` files are refused by name.
+ * the ask that was answered or not. `was(ref)` is the id a note or a draft recorded, null for a file a person named. A file that is gone, or that
+ * nobody could read, is refused by name; with `leave`, for the files a sent draft cited and no person named, it is left off and said.
  */
-export function sourcesNow(refs, { looks, ask, now, was = () => null }) {
+export function sourcesNow(refs, { looks, ask, now, was = () => null, leave = false }) {
   const sources = [];
   const lines = [];
   for (const { sha: _sha, ...ref } of refs) {
@@ -49,6 +50,10 @@ export function sourcesNow(refs, { looks, ask, now, was = () => null }) {
     const fresh = read.find((row) => row.ask === ask && ask !== null);
     const row = fresh ?? read[0] ?? null;
     const before = was(ref);
+    if (leave && ((row !== null && row.sha === null) || (row === null && before === null))) {
+      lines.push(`The draft cites ${ref.path}, which ${row === null ? `could not be read${whyWords(rows)}` : "is not there any more"}: the answer does not rest on it, so a change of it holds nothing back.`);
+      continue;
+    }
     if (row !== null && row.sha === null) return { refusal: `${ref.path} is not in ${memberOf(ref)} any more. Take it off the answer, or name the file that says it now.` };
     if (row === null || (!fresh && before !== null)) {
       if (before === null) return { refusal: `${ref.path} in ${memberOf(ref)} could not be read, so which file this is stays unknown${whyWords(rows)}. A worker that has access reads it; try again when one is running.` };

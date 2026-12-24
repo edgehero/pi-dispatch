@@ -211,8 +211,20 @@ test("an answer adopted from a sent draft rests on the files the draft cited, as
   assert.deepEqual((await s.press("standing-answer-add", body)).result, { ok: true });
   assert.deepEqual(s.file().standingAnswers[1].sources, [{ repo: "github:acme/web", path: "docs/run.md", sha: A }]);
   assert.deepEqual(s.file().standingAnswers[1].adopted, { at: iso(NOW), by: "robin", from: "gh-asked" });
-  // A draft of an older build recorded no file: its files are read now, or it is refused.
-  assert.match((await site({ meta, answers: false }).press("standing-answer-add", body)).preview.refusal, /could not be read/);
+  // A draft of an older build recorded no file: its files are read now, and one that cannot be is left off and said, for the page
+  // the draft is sent from names no file a person could take out.
+  const older = site({ meta, answers: false });
+  const left = await older.press("standing-answer-add", body);
+  assert.deepEqual(left.result, { ok: true });
+  assert.equal("sources" in older.file().standingAnswers[1], false);
+  assert.match(left.preview.summary.join("\n"), /The draft cites docs\/run\.md, which could not be read: the answer does not rest on it/);
+  const read = site({ meta, tip: { "docs/run.md": C } });
+  await read.press("standing-answer-add", body);
+  assert.deepEqual(read.file().standingAnswers[1].sources, [{ repo: "github:acme/web", path: "docs/run.md", sha: C }]);
+  const gone = await site({ meta, cited: { "docs/run.md": A }, tip: { "docs/run.md": null } }).press("standing-answer-add", body);
+  assert.match(gone.preview.summary.join("\n"), /docs\/run\.md, which is not there any more/);
+  const moved = await site({ meta, projects: [{ id: "web", name: "Web", members: ["github:acme/api"] }] }).press("standing-answer-add", body);
+  assert.match(moved.preview.summary.join("\n"), /rests on none of the files its draft cites\. docs\/run\.md is in github:acme\/web/);
 });
 
 test("an operator reads all of it, the held back ones first, and a viewer and an agent token read counts alone", async () => {
