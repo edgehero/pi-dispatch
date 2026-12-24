@@ -90,9 +90,10 @@ export const onBoard = async (record, { query = "", role = "operator", also = []
 /** Both lists on their second tab (issue #1573): a To do is something to do. */
 const DO_TAB = "kind=do";
 export const inList = async (record, { role = "operator", also = [], inLine = false, ...opts } = {}) => { const snapshot = await todoSnapshot(record, { also, inLine }); return drawNeeds({ snapshot, role, query: DO_TAB, fleet: { ...needsFleet(snapshot), ...todoFleet(snapshot, record, also) }, ...opts }); };
-/** Home over the same deployment. */
-export const onHome = async (record, { role = "operator", readOnly = false, inLine = false } = {}) => {
-  const snapshot = await todoSnapshot(record, { also: [FOR_SAM], inLine });
+/** Home over the same deployment, `first` what has to be over before `record` can be reported. */
+export const onHome = async (record, { role = "operator", readOnly = false, inLine = false, first } = {}) => {
+  const drawn = await todoSnapshot(record, { also: [FOR_SAM], inLine });
+  const snapshot = first === undefined ? drawn : { ...drawn, parked: drawn.parked.map((p) => (p.question?.id === record.id ? { ...p, first } : p)) };
   const { query } = parsePageQuery("overview", new URLSearchParams(DO_TAB));
   const data = await loadPageData("overview", query, { fleet: todoFleet(snapshot, record, [FOR_SAM]), now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" } }, { role, readOnly });
   const ctx = { query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, flash: null, maxStreams: 4 };

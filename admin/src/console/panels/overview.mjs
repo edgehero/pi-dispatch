@@ -981,7 +981,7 @@ export function needsItemsOf(need, view, projects) {
       if (!todo) answerHref = resident ? (hasId ? residentQuestionHref(p.resident, p.question.id) : hrefTo(view, "resident", { name: p.resident }, "fleet")) : taskAt;
       if (!todo) acts = answerHref === null ? null : first !== null ? ui.btn({ href: answerHref, kind: ["sm", "ghost"], icon: "chev-r", label: "Open its task" }) : ui.btn({ href: answerHref, kind: ["sm"], icon: "comment", label: "Answer" });
       if (check?.unreachable === true && !todo) after = NEED_CHECK_UNREAD;
-      if (first !== null) { after = answerFirstText(first); answerHref = null; }
+      if (first !== null) { after = answerFirstText(first, { report: todo }); answerHref = null; }
       if (resident && answerHref !== null) after = "Answer opens a preview on its page.";
       // Issue #1495: its choices, or Approve and Decline, as buttons each opening the preview its page opens, as a run's
       // request's are; words are written on its page, which Answer still opens.
@@ -1000,7 +1000,7 @@ export function needsItemsOf(need, view, projects) {
     // its kind beside it says already.
     // Issue #1462: an always-on automation's is reported on its own page, with the question named, as its words are answered there.
     const todoAt = resident ? (over) => hrefTo(view, "resident", { name: p.resident, question: p.question?.id, ...over }) : (over) => askHref(view, p, over);
-    const todoOf = !todo || !operator ? null : { question: p.question, words: todoWords, resident: resident ? p.resident : null, act: act && p.question.state === "open" && /^[a-f0-9]{64}$/.test(p.question.id ?? "") && Number.isSafeInteger(p.question.generation), href: (what) => todoPlace(todoAt, p.question.id, what) };
+    const todoOf = !todo || !operator ? null : { question: p.question, words: todoWords, resident: resident ? p.resident : null, act: act && first === null && p.question.state === "open" && /^[a-f0-9]{64}$/.test(p.question.id ?? "") && Number.isSafeInteger(p.question.generation), href: (what) => todoPlace(todoAt, p.question.id, what) };
     const todoTitle = todo && operator ? own(view.data?.workTitles?.titles ?? null, askItemOf(view, p)) : null;
     // Issue #1240: what the project's council made of it, in the request's own labels where this page may show them.
     const council = p.council ?? null;

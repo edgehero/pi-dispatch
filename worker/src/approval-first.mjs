@@ -85,6 +85,13 @@ export function replyFirstText(first, what, { typed = true } = {}) {
 /** Every comment `replyFirstText` can make, for whoever has to know pi-dispatch's own words again (own-comments.mjs). */
 export const approvalFirstComments = () => [true, false].flatMap((change) => Object.keys({ waits: 1, ...SAYS[change ? "change" : "approval"] }).flatMap((state) => ["reply", "start", "answer", "started", "report", "council"].flatMap((what) => [true, false].map((typed) => replyFirstText({ change, state }, what, { typed })))));
 
+/** Whether the change `request` put on its branch was taken back, by the ledger `changes`. Of the words alone: one that cannot be read leaves the ones for a change that stands. */
+export async function changeUndone(request, changes) {
+	const change = approvalCarried(request) && changes !== null ? changeOf(request) : null;
+	if (change?.commit === undefined) return false;
+	return Promise.resolve().then(() => changes.list(change)).then((all) => all.some((c) => c.requestId === request.requestId && c.commit === change.commit && c.state === "taken-back")).catch(() => false);
+}
+
 /**
  * `on(item)` answers `{ first }`, null in it where nothing on the item comes first, or `{ error }` where that could not be read. `before(record, next)`
  * is the same for an answer to an open question, whose run is `next`, and `asked(id)` for the question of that id in `questions`. `approvals` is the
@@ -97,10 +104,7 @@ export function makeApprovalFirst({ approvals, questions = null, changes = null,
 		if (approvalFirstOf(found.request) === null) return { first: null };
 		const taken = await approvals.taken(found.request);
 		if (!taken.ok) return { error: taken.error ?? taken.refused };
-		const change = approvalCarried(found.request) && changes !== null ? changeOf(found.request) : null;
-		// Of the words alone: a ledger that cannot be read leaves the ones for a change that stands.
-		const undone = change?.commit === undefined ? false : await Promise.resolve(changes.list(change)).then((all) => all.some((c) => c.requestId === found.request.requestId && c.commit === change.commit && c.state === "taken-back")).catch(() => false);
-		return { first: approvalFirstOf(found.request, { lost: taken.gone, undone }) };
+		return { first: approvalFirstOf(found.request, { lost: taken.gone, undone: await changeUndone(found.request, changes) }) };
 	};
 	const before = async (record, next = record?.continueJob) => {
 		if (!answerStartsChecked(record, next)) return { first: null };

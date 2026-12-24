@@ -135,7 +135,8 @@ import { itemClosedExempt } from "@edgehero/pi-dispatch/item-closed";
 import { stallKey } from "@edgehero/pi-dispatch/scheduler-stall-guard";
 import { askerEntryOf, isTriggersJob, makeParkedApprovalJudge, makePickupFileGates } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { APPROVAL_END_PREFIX } from "@edgehero/pi-dispatch/approval-runtime";
-import { answerStartsChecked, approvalFirstOf } from "@edgehero/pi-dispatch/approval-first";
+import { answerStartsChecked, approvalFirstOf, changeUndone } from "@edgehero/pi-dispatch/approval-first";
+import { makeProtectedChangeStore } from "@edgehero/pi-dispatch/protected-change-store";
 import { APPROVAL_DUE_KEY, APPROVAL_OPEN_SINCE, approvalCarried, approvalChoicesOf, approvalTargetKey, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { expectRefusal } from "@edgehero/pi-dispatch/file-expect";
 import { modelFrom, providerFrom, jobImageFrom, allowedModelsFrom, githubServedByServe, githubTriggerTransports, maxTurnsFrom } from "@edgehero/pi-dispatch/config";
@@ -10570,10 +10571,10 @@ export async function readOpenQuestions({ redis, ids = [], limit = OPEN_QUESTION
     // Issue #1461: the forge item each open resident's question names, apart from the records, whose public view names none:
     // the lanes alone read it (`residentAsksOf`), as a task's reference.
     const residentItems = new Map();
-    // Issue #1571: the open questions whose answer starts a run that an approval on their item holds back, with that item, for `firstOfQuestions`.
+    // Issue #1571: the open questions whose answer or report starts a run that an approval on their item holds back, with that item, for `firstOfQuestions`.
     const starts = new Map();
     for (const [id, record] of got.records) {
-      if (record?.newer !== true && record?.state === "open" && !isTodo(record) && answerStartsChecked(record)) starts.set(id, { item: approvalTargetKey(record), generation: record.generation, mode: record.mode });
+      if (record?.newer !== true && record?.state === "open" && answerStartsChecked(record)) starts.set(id, { item: approvalTargetKey(record), generation: record.generation, mode: record.mode });
       records.set(id, record === null ? null : record.newer ? { newer: true, id } : publicQuestion(record));
       const item = record?.newer !== true && record?.state === "open" ? residentQuestionWordsOf(record)?.item?.toLowerCase() : undefined;
       if (typeof item === "string" && WORK_FORGE_ITEM_RE.test(item)) residentItems.set(id, item);
@@ -10699,15 +10700,16 @@ export function questionViewOf(record, asked = null) {
 export async function readApprovalStandings({ redis, ids: asked, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
   try {
     const store = makeApprovalStore({ redis });
+    const changes = makeProtectedChangeStore({ redis });
     const listed = await withTimeout(store.open(), timeoutMs, null);
     if (listed?.ok !== true) return { unreachable: "the approval requests could not be read" };
     const ids = [...new Set([...asked, ...listed.requestIds])];
-    const one = async (id) => { const read = await store.read(id); return read.ok && read.request ? { ...read, taken: await store.taken(read.request) } : read; };
+    const one = async (id) => { const read = await store.read(id); return read.ok && read.request ? { ...read, taken: await store.taken(read.request), undone: await changeUndone(read.request, changes) } : read; };
     const got = await withTimeout(Promise.all(ids.map(one)), timeoutMs, null);
     if (got === null || got.some((read) => read?.error !== undefined || read?.taken?.error !== undefined)) return { unreachable: "the approval requests could not be read" };
     const at = (r) => [r.endedAt, r.decision?.at].find(Number.isSafeInteger) ?? null;
     // Issue #1571: which items an approval holds, and where it stands, for the questions whose answer it has to go before.
-    const holds = new Map(got.flatMap((read) => { const first = read?.ok && read.request ? approvalFirstOf(read.request, { lost: read.taken.gone === true }) : null; return first === null ? [] : [[approvalTargetKey(read.request), first]]; }));
+    const holds = new Map(got.flatMap((read) => { const first = read?.ok && read.request ? approvalFirstOf(read.request, { lost: read.taken.gone === true, undone: read.undone }) : null; return first === null ? [] : [[approvalTargetKey(read.request), first]]; }));
     return { holds, standings: new Map(got.flatMap((read, i) => (read?.ok && read.request ? [[ids[i], { state: read.request.state, at: at(read.request), person: read.request.state === "finished" && String(read.request.jobId ?? "").startsWith(APPROVAL_END_PREFIX), ...(approvalCarried(read.request) ? { carried: true } : {}), ...(Number.isSafeInteger(read.request.endedAt) ? { released: true } : {}), ...(read.taken.gone === true ? { lost: true } : {}) }]] : []))), open: got.flatMap((read, i) => (read?.ok && read.request && (read.request.state === "pending" || read.taken?.gone === true) ? [openApprovalOf(ids[i], read.request)] : [])), more: listed.more };
   } catch {
     return { unreachable: "the approval requests could not be read" };
@@ -10716,7 +10718,7 @@ export async function readApprovalStandings({ redis, ids: asked, timeoutMs = FLE
 
 /**
  * Issue #1571: what has to be over before each open question can be answered, `Map(id -> { change, state })`, from the two reads the parked rows
- * are made of: an approval on the same item that is not over, for a question whose answer starts a run it holds back. None for one
+ * are made of: an approval on the same item that is not over, for a question whose answer, or a To do whose report, starts a run it holds back. None for one
  * whose sandbox waits paused and takes the answer itself, or where that could not be read: its planner asks again.
  */
 export async function firstOfQuestions({ redis, questions, approvals, timeoutMs = FLEET_READ_TIMEOUT_MS }) {

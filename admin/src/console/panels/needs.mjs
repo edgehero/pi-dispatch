@@ -179,13 +179,13 @@ function saysOf(it, view) {
   const unjudged = canAct(view) && check?.unreachable === true ? NEED_CHECK_UNREAD : null;
   // Approve and Decline are the row's own; a choice the run named beside them is on its task.
   if (it.kind === "approval") return { says: it.title, notes: [isProtectedChange(it.request) ? word : null, words, flagged, it.beside ?? null, unread, stuck, unjudged, it.named > 0 && stuck === null ? NEEDS_WORDS_OF_PAGE.named : null] };
+  // Issue #1571: one that cannot be answered yet says what comes first, and nothing of an answer or of a draft.
+  const first = canAct(view) ? comesFirst(it.request, view) : null;
   // Issue #1470: a To do's own line says how far it is and by when, under what it asks; on the day it waited for it says that first.
   if (isTodo(it.request?.question)) {
     const todo = it.todoOf?.words ?? null;
-    return { says: words ?? "To do.", notes: [todoReturnedHtml(it.request.question, todo, view.now) ?? todoBackText(it.request.question, todo, view.now), it.stands ?? null, typeof todo?.for === "string" ? `For ${todo.for}` : null, unread, it.beside ?? null, state] };
+    return { says: words ?? "To do.", notes: [todoReturnedHtml(it.request.question, todo, view.now) ?? todoBackText(it.request.question, todo, view.now), it.stands ?? null, typeof todo?.for === "string" ? `For ${todo.for}` : null, unread, it.beside ?? null, state, first === null ? null : answerFirstText(first, { report: true })] };
   }
-  // Issue #1571: one that cannot be answered yet says what comes first, and nothing of an answer or of a draft.
-  const first = canAct(view) ? comesFirst(it.request, view) : null;
   return { says: words ?? `${it.title}.`, notes: [word, flagged, unread ?? none, it.beside ?? null, state, ...(first !== null ? [answerFirstText(first)] : [stuck, unjudged, draft?.text ?? null])] };
 }
 

@@ -17,6 +17,7 @@ import { needsCountOf, needsOf, sideOf } from "../src/console/panels/overview.mj
 import { drawNeeds, needsFleet } from "./helpers/needs-goldens.mjs";
 import { pauseReads, paused } from "./helpers/pause-goldens.mjs";
 import { TASKS_NOW, active, drawTasks, tasksSnapshot } from "./helpers/task-goldens.mjs";
+import { TODO_ID, onHome, todoFleet, todoRecord, todoSnapshot } from "./helpers/todo-acts-goldens.mjs";
 import { ASK, ASK_TEXT, drawTask, gh, taskFleet } from "./helpers/task-page-goldens.mjs";
 import { BESIDE, CHANGE, CHANGE_COMMIT, CHANGE_DIGEST, CHANGE_DRAW, CHANGE_JOB, CHANGE_PLAN, CHANGE_REQUEST, CHANGE_ROW, TAKE_BACK_PLAN, applied, changeData, drawBeside, drawChange, textsOf } from "./helpers/protected-change-goldens.mjs";
 
@@ -308,4 +309,16 @@ test("a commit that somebody pushed over is not said to be applied, and its take
   assert.ok(page.includes(`Pushed over on #${CHANGE.pr}`) && page.includes(TAKE_BACK_WORDS.dropped));
   assert.ok(!page.includes(`Applied to #${CHANGE.pr}`) && !page.includes("pi goes on in a new run once its checks are over"));
   assert.ok(text(await draw("task-change-done.operator")).includes(`Applied to #${CHANGE.pr}`));
+});
+
+test("a To do beside a change that waits says what comes first and offers no report, on Home and in Needs you alike", async () => {
+  const first = { change: true, state: "waits" };
+  const snapshot = await todoSnapshot(todoRecord());
+  const beside = { ...snapshot, parked: snapshot.parked.map((p) => (p.question?.id === TODO_ID ? { ...p, first } : p)) };
+  const said = answerFirstText(first, { report: true });
+  const reports = (page) => [...page.matchAll(/href="([^"]*)"/g)].map((m) => m[1]).filter((href) => /[?&;]do=/.test(href) && href.includes("93"));
+  const [plain, held] = await Promise.all([snapshot, beside].map((s) => drawNeeds({ snapshot: s, query: "kind=do", fleet: { ...needsFleet(s), ...todoFleet(s, todoRecord()) } })));
+  assert.deepEqual([reports(main(plain)).length > 0, text(main(plain)).includes(said)], [true, false]);
+  assert.deepEqual([reports(main(held)), text(main(held)).includes(said)], [[], true]);
+  assert.deepEqual([reports(main(await onHome(todoRecord()))).length > 0, reports(main(await onHome(todoRecord(), { first }))), text(main(await onHome(todoRecord(), { first }))).includes(said)], [true, [], true]);
 });

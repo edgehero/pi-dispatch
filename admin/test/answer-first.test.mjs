@@ -122,14 +122,24 @@ test("an answer whose item could not be looked at is refused as unread", async (
 test("the snapshot's rows carry what comes first for the question it holds and for no other, and the fleet's chat drafts none", { skip }, withWorld(async ({ p, ask, fleet, park }) => {
   const q = await ask();
   const plain = await ask({ key: "plain", continueJob: { kind: "github" } });
+  const todo = await ask({ key: "ups", cue: "action", options: "todo", text: "Buy two batteries?", todo: { steps: ["Buy them"] } });
   const requestId = await park();
   const first = approvalFirstOf(await p.request(requestId));
-  const rows = (await fleet.snapshot()).parked.filter((r) => r.target === `${p.repo}#7`);
+  const read = async () => (await fleet.snapshot()).parked.filter((r) => r.target === `${p.repo}#7`);
+  const rows = await read();
   const of = (id) => rows.find((r) => r.question?.id === id);
   assert.deepEqual([of(q.id)?.first, of(plain.id)?.first], [first, undefined], JSON.stringify(rows));
+  assert.deepEqual(of(todo.id)?.first, first, "a report starts a run as an answer does");
   const kinds = (list) => list.map((r) => needGroupOf({ kind: requestKindOf(r), request: r })).sort();
-  assert.deepEqual(kinds(rows), ["change", "decide", "decide"], "the change is of its own kind (issue #1573), and a question it holds is still a person's to decide");
+  assert.deepEqual(kinds(rows), ["change", "decide", "decide", "do"], "the change is of its own kind (issue #1573), and a question it holds is still a person's to decide");
   const d = { pages: { loadPageData: async () => ({ snapshot: { parked: rows } }) }, pageDeps: {}, readOnly: () => false };
   const got = await answerTargetForChat({ questionId: q.id }, d, { role: "operator", person: "alice" });
   assert.equal(got.refusal, `this question cannot be answered yet, so no answer was drafted. ${answerFirstText(first)}`);
+  const report = await answerTargetForChat({ questionId: todo.id }, d, { role: "operator", person: "alice" });
+  assert.equal(report.refusal, `this To do cannot be reported yet, so nothing was drafted. ${answerFirstText(first, { report: true })}`);
+  // Taken back: the list says it as the task's page does.
+  const { commit } = await p.approve(requestId);
+  await p.changes.takeBack({ ...p.at, requestId, commit, by: "ops" });
+  p.clock.at += 60_000;
+  assert.deepEqual((await read()).filter((r) => r.first !== undefined).map((r) => r.first.state), ["taken-back", "taken-back"]);
 }));
