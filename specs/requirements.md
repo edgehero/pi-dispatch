@@ -2074,6 +2074,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-CONSOLE-SECURITY
 
+- **AMENDED 2026-12-24 (#1363), a goal's name.** It is a person's words: an OPERATOR'S, escaped wherever drawn. A viewer reads "the
+  goal", its day, its slack, and the references, projects and forecast days of its path. An agent's copy of a page and its read of
+  a project hold the day alone, and no path; `/api/state`, a log line and a run record hold neither. Only `project-goal` sets it, a
+  person's alone, and no kept page may ask for it (`admin/test/console-goal-dates.test.mjs`, `admin/test/console-actions.test.mjs`).
 - **AMENDED 2026-12-20 (#1359 row 11), work on other machines.** Four host requests act on another machine for a person on
   this console: `trigger-fire-elsewhere`, `triggers-copy`, `triggers-put-back` and `resident-log-read`, each a person's alone
   (no agent token, tool, fleet chat card or kept page), and the machine judges each by its own gates, not the console's. A
@@ -2952,7 +2956,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   the weeks drawn, an item outside them, the rows past its bounds, and a range with nothing in it named, never an empty
   roadmap), and over it the project filter (`?project=`), Only what is
   blocked or parked (`?only=stuck`) and the range (`?range=2w`, else to the end), each a link; then, in a row of three, the
-  path to a goal (`p-wtl-path`, a tile until goals have dates and forecasts come from outcomes, #1308), what needs a person
+  path to a goal (`p-wtl-path`, AMENDED 2026-12-24, #1363: the slack and the path of each goal with a day), what needs a person
   and what each holds up (`p-wtl-parked`, followed down every arrow and across projects, the most first, with Decide for an
   operator on a console that takes changes, to the task's page or the resident's question) and what is blocked
   (`p-wtl-blocked`, by what, and how long the person up its chain has waited). The page reads, for an operator's load alone
@@ -3000,8 +3004,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 - **AMENDED 2026-12-21 (#1363 row C), a project's Roadmap tab from its card.** `/projects/<id>/roadmap` shall be drawn as the
   WorkRoadmap card draws it, in the one shell, its panels in the card's order: the goals (`p-wrm-goal`, an operator's to
-  read, with how many items closed in 14 days against what is open, a tile until forecasts from outcomes, #1308, give the
-  slack and the path, and above them every state the roadmap is in), Now, Next and Later (`p-wrm-lanes`, each item's lane
+  read, with how many items closed in 14 days against what is open, and since 2026-12-24 the project's goal with its day, its
+  slack, its path and the form that sets it, and above them every state the roadmap is in), Now, Next and Later (`p-wrm-lanes`, each item's lane
   badge its task's lane, its marks, the flow's reason and an item's title an operator's, pi-dispatch's facts every role's,
   Not planned folded, the board's drag, Move menu, Add box, Not on the roadmap and Make a new item as before), a plan
   (`p-wrm-plan`, #1310), what waits for you (`p-wrm-waiting`), what changed (`p-wrm-changed`, a line a change, Undo on the
@@ -5866,6 +5870,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-24 (#1363), a project's goal, and what a roadmap may do alone.** `project-goal` (fields `project`, `name`,
+  `date`, or `clear`) shall set, change or clear a project's goal in `projects.json` through the one funnel of that file, with its
+  preview, Confirm, Undo and audit row (`project-edit`); the preview names the projects that share the goal and says where their
+  days differ. It is a person's alone (`action-policy.mjs`: no agent's token, tool, fleet chat card or kept page), and every other
+  writer of the file keeps the goal. `roadmap-settings` shall take `into-now` with `out-of-now` as one switch and `drop` as
+  another; turning either on widens what the flow may do, so it waits for a person's Confirm, and turning it off applies at once,
+  as the bullet below says of every narrowing. An Undo of a move gives an item of Now back the placer it had
+  (`INT-ROADMAP-STATE`).
 - **AMENDED 2026-12-21 (#1363 row C), a roadmap's settings narrow at once.** `roadmap-settings`' preview shall say that it
   applies at once (`atOnce`) where its plan only narrows what the flow may do (`narrows`): a mode no higher (off, advise,
   keep, drive), a Now limit and a number of moves an update no higher, nothing more it may change alone, and its goals and
@@ -11481,8 +11493,8 @@ What a person answered on a task stays settled for its later runs and reviews (i
 - **A trigger may leave the council out (ADDED 2026-12-13, #1242)**: `run.council: false` (`INT-TRIGGERS-FILE-CONTRACT`), asked of the
   live file when a run of it parks and again before and after the vote. Its requests, and those of a run it started, go to a person.
 - **The roadmap's requests (ADDED 2026-12-13, #1242, the owner's decision of 2026-12-06).** `roadmap` is a word of the mandate.
-  Where it is named, what a kept roadmap update may not change alone (`REQ-ROADMAPS`: into or out of Now, a drop, the goals, a lane its
-  settings do not leave to it) goes to the council, the update's run as the run that asked (`worker/src/council-roadmap.mjs`): those that had a
+  Where it is named, what a kept roadmap update may not change alone (`REQ-ROADMAPS`: the goals, and into or out of Now, a drop or a lane where its
+  settings do not leave that to it) goes to the council, the update's run as the run that asked (`worker/src/council-roadmap.mjs`): those that had a
   council already are left out, then at most `COUNCIL_ROADMAP_MAX` (10) go, and the log says how many are left for the next update. Such a request is inside the mandate by its kind and not by its class; the floor by its words, the
   agreement, the context and the caps hold unchanged. So none starts without a decision model (`council-no-class` where this worker can ask none
   by the council's name for it), and one whose votes came in without a class ends `no-class`. It is named by what it would change, so the next
@@ -14955,6 +14967,20 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 ## REQ-ROADMAPS
 
+- **AMENDED 2026-12-24 (#1363, a goal with a day, and what the flow may do in Now)**. LANDED:
+  - A project's goal has a name and a day of its own, set by a person alone (`INT-PROJECTS-FILE-CONTRACT` `goal`); projects whose
+    goals have one name share it, and two days for one name are both said and never picked from.
+  - The Roadmap tab and Projects > Timeline shall draw each goal at its day with its slack and its path (`INT-ROADMAP-CONTRACT`
+    "The path to a goal"). The slack shall come from forecasts alone. A goal that is late says by how many days; one whose slack
+    is not known says so in other words, and names each item or project that keeps it unknown. An item without a forecast never
+    counts as the three days a timeline draws it with.
+  - A person may let an update move items into and out of Now, and drop items to Not planned, by two switches that are off by
+    default and that nothing but a person's Confirm turns on. The Now limit, the moves of an update, a pin, a drop's reason, the
+    freshness of an update and Undo each hold for these moves (`INT-ROADMAP-CONTRACT` says how), and what is not allowed or does
+    not fit is a request. The goals stay a person's in every mode.
+  - Drive shall never start an item only the flow put in Now, with the switch on or off (`INT-ROADMAP-DRIVE`).
+  - **Superseded where they differ**: "Decided" below (into or out of Now and a drop as always a person's), and the tab's
+    acceptance that draws them as never alone.
 - **Status**: **LANDED in part** (2026-12-06, issue #1254). LANDED: the open items and their links on every forge
   (`INT-ROADMAP-ITEMS`); a project's roadmap settings (`INT-PROJECTS-FILE-CONTRACT`); the roadmap job, a folder
   schedule with `run.roadmap` (`INT-TRIGGERS-FILE-CONTRACT`); its facts in and its update out (`INT-ROADMAP-CONTRACT`);
@@ -15113,8 +15139,8 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   and what lies outside the weeks drawn is said to be in its table. Each item's mark is in the card's words: its lane badge (In line, Working, Needs
   you, In review, Ready to merge, Done, else Blocked or Not started) and its marks beside it (from a plan, pinned, who put it
   there, blocked by, its open pull request); the tones of the bullet below hold on the timeline, a project's Overview and
-  the fleet's timeline. What the flow may change alone is a switch each for the three keys projects.json knows, and into or
-  out of Now, a drop and the goals are drawn as never alone. Every project's timeline is drawn the same way (the acceptance
+  the fleet's timeline. What the flow may change alone is a switch each for what projects.json knows (since 2026-12-24 into and
+  out of Now, one switch, and a drop too), and the goals are drawn as never alone. Every project's timeline is drawn the same way (the acceptance
   below, CORRECTED 2026-12-21, #1363 row F: it said that one kept the browser's chart).
 - **Acceptance (an item's own page, AMENDED 2026-12-21, #1363 row D)**: each item has a page under its project's Roadmap
   tab (`REQ-OPERATOR-CONSOLE-SCREENS`), which reads what the tab reads with the roadmap's log whole (its newest
@@ -15135,8 +15161,9 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   in the attention tone. An item with no forecast keeps its own project's estimate, so it may be drawn starting before another
   project's item it waits on ends. What an item a person is waited on for holds up is every item that waits on it, followed
   down every arrow; the one that holds up most comes first. An item is blocked for as long as the earliest wait for a person
-  up its chain. The path to a goal, its slack, a goal's diamond and whether an item is on a goal's path are not drawn: no goal
-  has a date in projects.json, and its slack needs forecasts from outcomes (#1308).
+  up its chain. **AMENDED 2026-12-24 (#1363)**: each goal with a day is a diamond under the last of its projects' bands, the
+  bars and the forge's links of its path outlined; `p-wtl-path` says each goal's slack and path, the earliest day first, and a
+  row of Needs you that is on a goal's path says so. The range to the end reaches the goal's day.
 - **Acceptance (the tab's look, AMENDED 2026-12-08, issues #1289 and #1291)**: each mark is drawn in the tone the
   RoadmapPage and RoadmapGantt cards give it, with its glyph and its words, so the colour is never the only sign, alike
   on the lanes, the Gantt, a project's Overview and the fleet's timeline: blocked in the attention tone with the chain
@@ -16013,3 +16040,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`REQ-MCP-HOST-SIGN-IN` NEW**: a person signs in once, one host keeps and renews it, a job gets one server's access token, and what each cause that stops a job is called. **`REQ-MCP-OPERATOR-SERVERS` AMENDED**, its statement: pi's own OAuth keys stay refused and `signIn` is the way. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet for `host-mcp-login` and `host-mcp-logout`; `host-mcp-logout` joins its list of danger confirms. **UNCHANGED, checked**: `REQ-SUBSCRIPTION-AUTHENTICATION` (its store, its connections and its refusal to replay a refresh token), `REQ-TRIGGER-SECRETS` (a binding may not take the token's variable, by the reserved names it already asks). |
 | 2026-12-24 (#1589, the long check in two jobs) | **`REQ-UPSTREAM-CONTRACT-TESTS` AMENDED**, the bullet "When the long checks run": the required check is the suite's job and the browsers' side by side and a third over them, and the suite runs once, its own totals compared with what arrived. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one phrase: the job the width check is a step of. Nothing is checked less: every test, page, width and control stays. |
 | 2026-12-24 (#1585, #1535, #1543, three small fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line: Home and Needs you are Not live where a job waits on a subscription whose state was not read. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** ("One report at a time"): a confirm that cannot read the To do again looks in the line for the ask its preview showed. **`REQ-STARTERS` AMENDED**, NEW bullet "Undo and what waits in line", and its acceptance. An automation's Delete asks the fleet's reader for the line, as this bullet always said: it never had, so each Delete that had a line to read was refused. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE`. |
+| 2026-12-24 (#1363, a goal and two switches) | **`REQ-ROADMAPS` AMENDED**, NEW bullet "a goal with a day, and what the flow may do in Now", and the two acceptances that said a goal is not drawn and that Now is never the flow's. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two phrases: `p-wrm-goal` and `p-wtl-path` draw a goal. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `project-goal`, and the two switches of `roadmap-settings`. **`REQ-CONSOLE-SECURITY` AMENDED**: who reads a goal's name. **`REQ-PROJECT-COUNCIL` AMENDED**, one phrase. **UNCHANGED, checked**: `REQ-FLEET-CHAT` (its tools set neither). |

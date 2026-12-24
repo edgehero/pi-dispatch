@@ -218,6 +218,7 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, a follow-up, a council, a run that New task started or a draft of a task | Their jobs are queued at job data version 21 to 24, which an older worker holds (`newer-release`) until one of 5.7.0 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.0](#570-tasks-and-a-page-per-task-follow-ups-that-start-paid-jobs-new-task-and-a-projects-council)) |
 | An older worker, a task on a folder | Its job is queued at job data version 25, which an older worker holds (`newer-release`) until one of 5.7.1 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.1](#571-a-task-on-a-folder-a-worker-that-stops-cleanly-and-needs-you-counting-what-waits)) |
 | An older worker or console, a project with `"followUps": false` or a `council` | The fields need projects file version 3 and 4, so an older worker or console refuses the file: a running worker keeps its last good copy, and one that restarts does not start | Upgrade every worker and console before a project says either, then give every host that keeps a copy of the file the same one |
+| An older worker or console, a project with a `goal`, or with `into-now`, `out-of-now` or `drop` in its roadmap's `alone` | The file needs projects file version 5, so an older worker or console refuses it: a running worker keeps its last good copy, and one that restarts does not start. An older worker never makes such a move alone | Upgrade every worker and console before a person sets a goal or turns either switch on, then give every host that keeps a copy of the file the same one ([the next release](#a-goal-with-a-day-and-two-more-things-a-roadmap-may-do-alone-1363)) |
 | An older worker, receiver, poller or console, a trigger with `run.repositoryLock` | `triggers.json` needs version 23 for it, so an older worker holds every job while it reads the file and does not start on it, and an older receiver or poller keeps the triggers it had | Upgrade every host before a trigger chooses its lock by repository ([5.8.0](#one-lock-chosen-by-repository-1394)) |
 | An older worker or console, an automation's own review or a review's follow-up | Their jobs are queued at job data version 27, which an older worker holds (`newer-release`) until one of 5.8.0 takes it, spending nothing. An older console draws neither the verdicts nor the findings | Upgrade the workers and the consoles together ([5.8.0](#a-review-after-the-checks-1310)) |
 | An older worker, receiver, poller or console, an automation with 4 or 5 rounds a task | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had. A follow-up of more than three rounds, and a task's last round, are job data version 28, which an older worker holds (`newer-release`) | Upgrade every host before an automation allows more than three ([the next release](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568)) |
@@ -414,6 +415,17 @@ with the upgrade: there is no setting. A run that asks one question asks it as i
   call. The tool's own words say so too.
 
 What it stores is [below](#next-release).
+
+**A project can have a goal with a day, and a roadmap's flow can be allowed to fill Now** ([roadmaps](roadmaps.md#a-goal-and-its-day),
+#1363). The Roadmap tab and Projects, Timeline draw the goal, its slack and the path of items it still needs. Two new switches,
+[both off](roadmaps.md#what-the-flow-may-do-in-now), let an update move items into or out of Now, and drop items to Not planned,
+without asking.
+
+- **Nothing changes until a person sets a goal or turns a switch on.** Until then an update still asks for each such move.
+- **Upgrade every worker and console first.** Either one makes `projects.json` a version 5 file, which an earlier release refuses.
+- **Drive still starts nothing the flow put in Now.** Once you let the flow fill Now, an item that stood in Now since before
+  pi-dispatch recorded who put it there waits too, until you pin it to Now or move it yourself.
+- **If you copied the example flow**, copy its `SKILL.md` again: it reads the goal and the new switches.
 
 **MCP servers that take only an OAuth sign-in** ([mcp.md](mcp.md#sign-in-to-a-server), #1264) work from this release: a person
 signs in once from Connections, one machine keeps the sign-in, and a job gets a short-lived token. Nothing changes until an
@@ -1424,6 +1436,19 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 Release numbers come from the git tags.
 
 ### Next release
+
+#### A goal with a day, and two more things a roadmap may do alone (#1363)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `projects.json` | Version 5, only for a file where a project has the new `goal` (`{ name, date }`) or whose `roadmap.alone` holds `into-now` with `out-of-now`, or `drop`. Every other file keeps the version it has. `alone` left out still means the first three. |
+| `roadmap:<p>` in Valkey | New field `noted`, true once the roadmap was written with who put each item in Now. A roadmap from before has none until its next write. |
+| `roadmap:<p>:placed` in Valkey | New fields `_id` (the roadmap it was written with) and `_b:<ref>` (who had put an item in Now before it left, for Undo, the newest 200), and the new word `unrecorded` for an item that stood in Now before this was kept. The key is the same. |
+| `roadmap:<p>:items` in Valkey | An item may say `linksUnread`, where the forge did not give its links whole. Its goal's slack is then not known. |
+| `/job/roadmap.json` | New field `goal`, the project's or null. A flow that does not read it works as before. |
+| Triggers file, job data, run records, settings | No version moves. |
+| Audit log | Setting, changing or clearing a goal is a `project-edit` row. |
+| Rolling back | Clear every goal and turn both switches off in the console first: it then writes the file at the lowest version it needs. By hand, take out `goal` and the three words, and set `version` back to 4. In Valkey nothing is to be undone: an earlier worker ignores the new fields and does not start an item marked `unrecorded` until a person moves it or pins it to Now. |
 
 #### Sign in to an MCP server (#1264)
 

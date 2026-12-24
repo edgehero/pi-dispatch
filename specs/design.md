@@ -26771,6 +26771,22 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **Settings in projects.json at version 2.** A project's `roadmap` block is a field an older admin would drop on its
   next write (`DES-STORE-VERSION-WHEN-NEEDED`), so it raised the file's version; both admin writers carry it whole
   (`storedRoadmap`).
+- **What the flow may do in Now is a person's switch, and never a start (AMENDED 2026-12-24, #1363).** The owner allows an
+  update to fill Now, empty it or drop an item, by switches off by default. Into and out of Now are one switch: an update that
+  could only fill Now would stand at its limit, one that could only empty it would leave it bare. The Now limit and the moves of
+  an update bound it, and what does not fit asks. Drive's gate is who put an item in Now, so that record had to hold what it did
+  not while only a person filled Now: an item from before the record, a hash lost in a restore, and an Undo. Each now says that
+  nobody is known, never that a person did it. REJECTED: letting drive start what the flow placed, since the flow reads issue
+  text (`CONST-ISSUE-TEXT-IS-DATA`) and a run costs money; a switch each for into and out of Now; a count of its own for moves
+  into Now, since one number is easier to read and the Now limit bounds them too.
+- **A goal's day is the project's, and its slack is worked out, never stored (AMENDED 2026-12-24, #1363).** `goal` is a name and
+  a day beside `roadmap`, not in it: a project without a kept roadmap may have one, and the `goals` text steers a flow where a
+  day measures it. Projects share one by its name, with no store of goals of its own, so nothing has to be made first; the cost
+  is that two of them can say two days, and then both are said. The path and the slack are a pure function over what the roadmap
+  store holds (`goalPath`), worked out at each page, so they are never older than the roadmap. What a goal needs is Now and Next
+  and what blocks them, since no item names a goal. REJECTED: counting the three days a timeline draws for an item without a
+  forecast, which would show a guess as a promise; saying late where a forecast is missing; Later as needed work, which would make
+  every idea hold the goal up; a milestone of the forge as the goal, which not every forge has and a stranger may change.
 - **Requests are stored, and settled on the Roadmap tab (AMENDED 2026-12-06, the Roadmap tab).** In keep mode a
   change beyond `alone` becomes a request in the project's proposal, with the flow's one line for it. The tab draws
   each with its two answers and what each does (Apply, Keep as is); Parked lists each project whose roadmap waits and
@@ -28235,3 +28251,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`DES-OPERATOR-CONSOLE` AMENDED**, in the bullet "The one shell": the sidebar's numbers are one read under the rules of the pages they open, what a refusal's page draws, why the words are "not known"; one search that opens pages that exist, and what was rejected (a results page, a list while typing, a redirect that reads titles). **UNCHANGED, checked**: `DES-WORK-LANES`, `DES-WORK-RECORD-LOOK`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing is stored). |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`DES-MCP-HOST-SIGN-IN` NEW**: the worker as the broker, a grant bound to its entry, which addresses a sign-in may use, a lost renewal kept and tried again, the token asked for twice before a start, and what was rejected. **`DES-MCP-EGRESS-PREFLIGHT` AMENDED**: what the check says of a server with `signIn`. **`DES-MCP-OPERATOR-ONLY` AMENDED**, one phrase of what was rejected: pi's own OAuth keys. **UNCHANGED, checked**: `DES-HOST-OWNED-SUBSCRIPTION-AUTH` (its store's file rules are shared, its decisions are its own), `DES-MCP-TRANSPORTS-OWNED` (no `authProvider` still: a 401 is refused, never signed in to). |
 | 2026-12-24 (#1589, #1590, #1585, #1535, #1543) | **`DES-OPERATOR-CONSOLE` AMENDED**, two phrases: the job the width check runs in, and that a To do's hold falls back to its preview's question as its report does. The browser checks share one click, which presses again only where the press landed beside the control, and one page load, tried again only where the console never got the request, owes no answer and leaves Chrome a connection to ask with (`.github/scripts/browser-input.mjs`, proven against a real Chrome before they run). **UNCHANGED, checked**: an automation's Delete, whose rules a starter's Undo now follows. |
+| 2026-12-24 (#1363, a goal and two switches) | **`DES-ROADMAPS` AMENDED**, two NEW bullets: what the flow may do in Now is a person's switch and never a start, and a goal's day is the project's with its slack worked out and never stored, each with what was rejected. **UNCHANGED, checked**: `DES-STORE-VERSION-WHEN-NEEDED` (the projects file takes version 5 by its rule). |

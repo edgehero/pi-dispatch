@@ -45,6 +45,13 @@ and the worker logs `projects_reload_invalid`.
 - `council`: optional, a panel of AI models that looks at what the project's runs ask before a person does
   ([councils](council.md)). A project without one has none. The file then needs `"version": 4`. Change it on the project's
   Settings in the console ([how](council.md#change-it-in-the-console)); an edit of the project's name or members keeps it as it is.
+- `goal`: optional, what the project works towards and by when: `{ "name": "Billing launch", "date": "2027-01-15" }`. Both are
+  required. `name` is one line of 1 to 120 characters, `date` a real day as `YYYY-MM-DD`. Projects whose goals have the same name
+  share it. The file then needs `"version": 5`. Set it on the project's Roadmap tab in the console
+  ([a goal and its day](roadmaps.md#a-goal-and-its-day)); the tools below keep it and cannot change it. The name never
+  appears in a run record or a log line, and a viewer of the console does not see it.
+- `roadmap`: optional, how a flow keeps the project's roadmap ([roadmaps](roadmaps.md#turn-it-on)). The file then needs
+  `"version": 2`, or 5 where its `alone` holds `into-now`, `out-of-now` or `drop`.
 
 The file is refused when two projects share an id, when one scope is in two projects (both ids are named), when
 `members` is empty, and when `version` is newer than this build reads.

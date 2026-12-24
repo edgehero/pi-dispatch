@@ -13861,6 +13861,20 @@ two Valkey keys that keep it to one per recovery number and bound its wait (issu
 **operator → worker (and, from part C of issue #499, the admin extension).** A project is a named group of repos and
 folders. A job whose scope is a member belongs to that project, and its run record carries the project's id.
 
+- **AMENDED 2026-12-24 (#1363, a goal and two switches)**: a project may hold `goal`: `{ name, date }` (`parseProjectGoal`,
+  `worker/src/project-goal.mjs`), both required and nothing else: `name` one line of 1 to 120 characters with something a
+  reader sees in it and no control character, `date` a real calendar day `YYYY-MM-DD`. A near miss of the key (`Goal`, or
+  `goals` written as an object) refuses the file. Projects share a goal by its name (`goalKeyOf`: letter case and runs of
+  blanks aside); two dates under one name are both answered and none is picked (`sharedGoals`). `roadmap.alone` may also list
+  `into-now` with `out-of-now` (one without the other refuses the file), and `drop` (`ROADMAP_SETTING_ALONE`); absent, it is
+  `reorder`, `next-later` and `add-later` (`ROADMAP_ALONE_DEFAULT`), as before. `PROJECTS_VERSION` is 5,
+  `PROJECTS_FIELD_VERSIONS.goal` is 5 and so is each new word of `alone` (`ROADMAP_ALONE_VERSIONS`): a file is written at the
+  lowest version it needs, and one that holds either under a lower version is refused. Every writer of the admin's carries
+  both whole. **Who writes them**: a goal the console's `project-goal` alone (`planProjectGoal`, a person's: no pi tool, no
+  agent's token, no fleet chat, no kept page), audited as `project-edit`; `alone` the console's `roadmap-settings`, a
+  person's as it was. The goal's name follows `name`'s rule: never in a run record, a log line, a refusal, the host registry or
+  `/api/state`; an agent's read of a project holds its `date` alone. Tests: `worker/test/project-goal.test.mjs`,
+  `worker/test/projects.test.mjs`, `admin/test/console-actions.test.mjs`.
 - **AMENDED 2026-12-08 (#1285)**: `RESERVED_PROJECT_IDS` (`worker/src/project-id.mjs`) names the ids the console's own
   addresses take, `timeline` (the Projects section's Timeline, `/projects/timeline`) and `lists` (its Lists,
   `/projects/lists`, AMENDED 2026-12-08 with the central lists' console half). The loader still reads a file that names one, so a worker keeps starting; the admin's projects
@@ -14328,6 +14342,41 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
 
 **worker → container → worker (issue #1254).** A roadmap job's facts in and its update out.
 
+- **AMENDED 2026-12-24 (#1363, into Now, out of it and a drop, where a person allows it)**: `alone` may name `into-now` with
+  `out-of-now`, and `drop` (`INT-PROJECTS-FILE-CONTRACT`), off by default. Off, each such change is a request, as below. On, a
+  kept update makes it, and each bound of an update covers it as follows (`applyRoadmapPlan`):
+  - **a pin**: covers every kind. A pinned item keeps its lane and place whatever the plan says (`pinned`);
+  - **the Now limit** (`nowLimit`): covers `into-now`. No update leaves Now with more open items than the limit by its own
+    move: what leaves Now is judged first, what enters it next in the plan's order, and a move that does not fit is a request
+    with `because: "now-full"`. A Now a person filled past the limit is left as it is;
+  - **the moves of an update** (`movesPerUpdate`): covers `next-later`, `into-now`, `out-of-now` and `drop` together, one count
+    for every item that leaves its lane; past it a change is `clamped` and the item stays. `reorder` and `add-later` do not
+    count, as before;
+  - **freshness**: covers every kind, since it refuses the update whole: a `basis` that is not the id in force (`plan-stale`),
+    one within 10 minutes of the last kept (`plan-too-soon`), and the compare and set of the store's write;
+  - **a drop's reason**: a plan whose `notPlanned` entry has no `why` is refused whole (`plan-invalid`), as before;
+  - **both at once**: an item dropped out of Now is judged as `out-of-now` and is made alone only where `drop` is on too;
+  - **Undo**: covers every kind. Each change is a row of the log; a person's Undo of it is a move, and it gives an item of Now
+    back the placer it had, never the one who pressed it (`INT-ROADMAP-STATE`);
+  - **drive**: nothing here makes an item startable. `INT-ROADMAP-DRIVE` says what drive may start with the switch on.
+  The switches reach the roadmap's own update alone: an agent's edit, a job's and a resident's are judged as they were
+  (`INT-ROADMAP-EDIT`, UNCHANGED, checked). Tests: `worker/test/roadmap-now-alone.test.mjs`, `worker/test/roadmap-plan.test.mjs`.
+- **AMENDED 2026-12-24 (#1363)**: the snapshot holds `goal`, `{ name, date }` or null, the project's own as data beside `goals`;
+  `version` stays 1, since a flow that does not read it loses nothing.
+- **The path to a goal, AMENDED 2026-12-24 (#1363)** (`goalPath`, `worker/src/goal-path.mjs`, pure: no store, no network, the
+  day given). **What a goal needs**: no item names a goal, so it needs every open item on Now and Next of the projects that
+  share it, and every open item one of those waits for by the forge's links (`blockedBy`), followed all the way up, whatever
+  lane or project holds it. An item is closed only where a read of its repository taken whole no longer holds it, or the done
+  read does. **The order** is the one the links give; a ring of links is cut at its first item. **The slack** is the goal's day
+  less the day after the last forecast's last, in calendar days counted by their numbers since 1970 (UTC), so no clock change
+  moves it: work to the 7th and a goal on the 15th leave 7 days. An item two of its projects forecast counts by the later. Only
+  a forecast the roadmap holds counts, never the three days a timeline draws an item without one. The answer's `state` is
+  `reached` (nothing is left), `slack` (0 days or more), `late` (the last forecast ends after the day), `past` (the day went by
+  with an item open), `dates` (its projects say more than one day) or `unknown`. **Unknown is not late**: `missing` names each
+  item and why, one of `no-forecast`, `forecast-passed` (it ended with the item open), `item-unread`, `links-unread` (`linksUnread`
+  on its fact, or more links than a fact holds) and `blocker-unread` (with `on`), and `projects` each project whose roadmap did not
+  read (`unread`) or that keeps none (`none`). A day gone by with an item open is `past` whatever is missing. Tests:
+  `worker/test/goal-path.test.mjs`.
 - **Status**: **LANDED** (2026-12-06, #1254): `worker/src/roadmap-snapshot.mjs`, `roadmap-plan.mjs` and
   `roadmap-collect.mjs`.
 - **The job**: a cron entry with `kind: "local"` and `run.roadmap: { project }` (`INT-TRIGGERS-FILE-CONTRACT`). It is a
@@ -14353,7 +14402,7 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   does not replace count in its cycle check.
 - **What it keeps**: advise mode stores the whole update as the project's proposal (`proposed`); keep and drive mode
   apply what is inside `alone` and `movesPerUpdate` (the rest of the moves `clamped`), and store what needs a person
-  (into or out of Now, a drop, the goals) as the proposal's requests (`applied`). A pinned item never moves.
+  (the goals, and into or out of Now or a drop where `alone` does not name it) as the proposal's requests (`applied`). A pinned item never moves.
 - **AMENDED 2026-12-06 (#1254, the Roadmap tab)**: the update may say what became of the roadmap's pinned issue on the
   forge, `mirror: { ref, outcome }`, `ref` an item reference or null and `outcome` one of `written`, `unchanged` or
   `failed` (else `plan-invalid` on `mirror`, `mirror.ref` or `mirror.outcome`; a ref the roadmap holds, a person
@@ -14494,6 +14543,18 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   store's `current` answers it as the record's `placed` (null with no hash). `roadmap:<p>:edits:<hour>` counts the edits
   jobs and residents made in that hour, kept two hours. Writers `{ kind: "job", jobId }` and `{ kind: "resident", name }` join `person`
   and `roadmap-job`, and an edit's log row carries `edit: true` (`INT-ROADMAP-EDIT`).
+- **AMENDED 2026-12-24 (#1363, who put an item in Now is kept through more)**: with the flow allowed to fill Now, an item whose
+  placer nobody knows may no longer count as a person's by default. The hash gains `_id`, the roadmap it was written with, and
+  `_b:<ref>`, who had placed an item before it left Now or changed hands (the newest `ROADMAP_BEFORE_MAX`, 200); the record gains
+  `noted: true`, written with the hash. A placer may be `unrecorded`: an item that stood in Now before a roadmap recorded this,
+  which stays so through later writes beside it. **CORRECTED**: where the bullet above says that every item of Now is a person's
+  with no hash, `unrecorded` counts for drive only while `alone` has no `into-now` (`personsNow`, given the settings as they are
+  now); a caller that does not say what `alone` is counts none. A record that says `noted` beside no hash, or beside another
+  roadmap's `_id`, names nobody after two more reads, so a store restored in part starts no paid work. A write over a roadmap
+  that does not decode, or whose id moved, knows no placer but its own. **An Undo** (`roadmap-move` with `back: true` or `places`) gives each item it names
+  the placer `_b:` holds, else `unknown`, never the presser's. An earlier worker drops the fields that start with `_` at its next
+  write and reads `unrecorded` as a writer it does not know, so it starts no such item. Tests: `worker/test/roadmap-store.integration.test.mjs`, `worker/test/roadmap-now-alone.test.mjs`,
+  `admin/test/roadmap-now-alone.test.mjs`.
 - **AMENDED 2026-12-07 (#1254, what waits for a person and what was done; the owner's question of that day)**: no key
   is new. A roadmap may hold `waitsFor: { ref: { who, since, why? } }` (`INT-ROADMAP-CONTRACT`), present only while an
   item waits; a person's move, a job's and a resident's edit copy it with the roadmap, less the wait of an item moved to Not planned (`moveOf`), so a later move back starts with none. `roadmap:<p>:items` gains, on each
@@ -14730,6 +14791,11 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
 
 **worker, admin (issue #1254).** Drive's real starts, under `CONST-TRIGGER-AUTHOR-GATE`'s "Roadmap drive exception".
 
+- **AMENDED 2026-12-24 (#1363, an update may fill Now)**: with `into-now` in `alone` an item can stand in Now by the flow's word
+  alone. Drive starts none of those, on or off: the shadow's choice (`driveCandidate`) and the starter, just before its claim,
+  each count only `personsNow`, read with `alone` as the live projects file says it then. What nobody said, or nobody recorded,
+  is not a say-so. The way to let drive take such an item is a pin to Now, or a move of it by a person, an agent, a job or a
+  resident. Tests: `worker/test/roadmap-now-alone.test.mjs`, `worker/test/roadmap-drive-start.test.mjs`.
 - **Status**: **LANDED** with the exception (2026-12-07, #1254): `worker/src/roadmap-drive-start.mjs`, the switch in
   `worker/src/roadmap-drive.mjs` (`makeDriveSwitch`), the console's `roadmap-drive-on`, `roadmap-drive-off`,
   `roadmap-drive-stop` and `roadmap-drive-resume`.
@@ -23808,3 +23874,4 @@ is said before a run draws it.
 | 2026-12-23 (#1568, a task's finish line) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:dm:<item>`, its shape, bounds and readers; a review's findings gain `holds`; the compare and set script serves both keys beside the record (`BESIDE_CAS`). **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_DONE_MEANS`, `doneMeans` and, for a review, `found` in event.json, and `merge-review.json` version 3 with `merge_verdict`'s `holds`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW `doneMeansDigest`, and `done_means` in `LOADED_JOB_TOOLS` with the measured sizes. **The image capabilities AMENDED**: NEW `reviewFinishLine`, not a gate. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `finish-set`. **UNCHANGED, checked**: `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-TRIGGERS-FILE-CONTRACT` (no new field: a review judges by the lines wherever there are some), `INT-RUN-HISTORY-FILE-CONTRACT` but for the measured worst case, the job data version. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`INT-WORK-RECORD` AMENDED**: `followUps.end`, `n` and `end` on an entry of `sent`, the state's why `ended`, the lane facts' `end` and the shown record's `rounds`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp.maxTries` 1 to 5, NEW paragraph "Version 24"; job data version 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a follow-up's `end`. **`INT-MERGE-GATE-STATE` AMENDED**: a stored review's `base` and `by`, and a review that ends `merge-review-same-change` (**`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its reason). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW kind `task-end`, in place of `follow-up-again`. **UNCHANGED, checked**: `/job/merge-review.json` (a last round's review is version 3 with lines, as any); the backup's key families (no new key). |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`INT-MCP-SIGN-IN-STORE` NEW**: where a host keeps its sign-ins, a file's keys, who writes and who reads. **`INT-OVERLAY-MCP-CONFIG` AMENDED**: `signIn` and the header it becomes. **`INT-CREDENTIAL-DROP` AMENDED**: `mcp`, only for a job that holds such a token. **`INT-HOST-REQUESTS` AMENDED**: `mcp-login` and `mcp-logout`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `mcpSignIns`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `mcpSignIn`. **`INT-DEFER-REASON-KEY` AMENDED**: `mcp-sign-in-host`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: nine reasons, the seven `mcp-sign-in-*`, `job-image-mcp-sign-in-unsupported` and `local-folder-holds-mcp-sign-ins`. No version of the triggers file, the job data or a run record moves. |
+| 2026-12-24 (#1363, a goal and two switches) | **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `goal`, `into-now` with `out-of-now` and `drop` in `roadmap.alone`, file version 5. **`INT-ROADMAP-CONTRACT` AMENDED**: which bound covers each move an update may now make, `goal` in the snapshot, NEW "The path to a goal". **`INT-ROADMAP-STATE` AMENDED**: `_id` and `_b:` in the placed hash, `noted` on the record, the placer `unrecorded`, what an Undo gives back; one sentence CORRECTED, on a roadmap with no hash. **`INT-ROADMAP-DRIVE` AMENDED**: an item the flow put in Now is never started. **UNCHANGED, checked**: `INT-ROADMAP-EDIT` (the switches do not reach an agent's, a job's or a resident's edit), `INT-TRIGGERS-FILE-CONTRACT` and queued job data (no version moves), `INT-RUN-HISTORY-FILE-CONTRACT`. |
