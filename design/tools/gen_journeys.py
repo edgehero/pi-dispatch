@@ -21,27 +21,6 @@ STATUS = {"Built": ("ok", "done"), "Planned": ("running", "clock"), "Proposed": 
 # One journey is a list of steps: (card, selectors to try, focus selector or None, caption, status, issue, next)
 # `next` says what moves it on: ("person" or "system" or "branch", the words).
 JOURNEYS = {
-    "JourneyFailure": dict(
-        title="A run is refused or goes wrong",
-        win={0: 1000, 1: 1000},
-        sub="Find out why, fix the cause, and run it again; or open what it built.",
-        steps=[
-            ("WorkRuns", ["#p-wrs-list"], 'tr:has-text("gh-e9a0")',
-             "Runs shows gh-e9a0 as refused, with the reason in one sentence.", "Built", "#1360",
-             ("person", "Open the run")),
-            ("RunRefused", ["#p-outcome"], None,
-             "The run page says it was refused before it started, nothing was spent, and what to do.", "Built", "#747",
-             ("person", "Open Connections")),
-            ("ConnectionsScreen", ["#p-egress"], 'tr:has-text("build3")',
-             "Egress shows build3's proxy is missing, so every job there is refused before spend.", "Built", "#751",
-             ("person", "Start the proxy and run doctor again")),
-            ("WorkRunActions", ["#p-wra-rerun"], None,
-             "Re-run it. The preview shows the model, the reserve and today's cap before anything starts.", "Built", "#747",
-             ("branch", "Or, when a run ran but built the wrong thing")),
-            ("WorkSandboxes", ["#p-wsb-one"], None,
-             "Open its workspace in your own terminal: the same image and files, no credentials.", "Built", "#1360",
-             None),
-        ]),
     "JourneySetup": dict(
         title="Set up a new deployment",
         win={4: 1000},
@@ -199,21 +178,6 @@ CSS = """
 """
 
 README = {
-    "JourneyFailure": """A guide card: what a person does when a run is refused or goes wrong. Find out why, fix the cause, re-run it, or open what it built. Each step is a thumbnail of the real card it comes from, with that screen's design status.
-
-**How a person uses it.**
-- Read the five steps in order:
-  1. the refused row on Runs;
-  2. the run page's outcome;
-  3. the egress proxy that is missing on build3, on Connections;
-  4. the re-run preview;
-  5. the other route: open a run's workspace in your terminal.
-- Under each step, the next line says who moves it on: *you*, *pi-dispatch*, or *or* for the other route.
-- The ribbon on each step says whether that screen is built, planned or proposed, and its issue.
-
-**Panels.** The strip of steps (`j-strip`); there are no console panels on a guide card.
-
-**Fixture note.** The thumbnails are cut from the named cards each time `gen_journeys.py` runs, by panel (`#p-wrs-list` around gh-e9a0's row, `#p-outcome`, `#p-egress` around build3's row, `#p-wra-rerun`, `#p-wsb-one`), in both themes. The refusal is gh-e9a0's; the re-run and the workspace are the ones those cards draw.""",
     "JourneySetup": """A guide card: setting up a new deployment, from the one command in a terminal to the first run on Runs. Each step is a thumbnail of the real card it comes from, with that screen's design status.
 
 **How a person uses it.**
@@ -232,7 +196,6 @@ README = {
 }
 
 SUBTITLE = {
-    "JourneyFailure": "A run is refused or goes wrong: the reason, the fix, the re-run preview, or its workspace in your terminal",
     "JourneySetup": "Set up a deployment: one command, Getting ready from the page, the first trigger, the first run",
 }
 

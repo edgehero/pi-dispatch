@@ -1,5 +1,5 @@
 /**
- * The sample records of the RunLoaded, LoadedStates and ProjectLoads cards (issue #800), built the way the worker builds
+ * The sample records of what a run loaded and of the ProjectLoads card (issue #800), built the way the worker builds
  * them. Shared by the goldens and the project page's fixture, which draws the same billing.
  */
 import { NOW } from "../../../launch/fixture-deployment.mjs";

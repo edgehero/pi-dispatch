@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { skillsUsedRow } from "../src/console/panels/run.mjs";
 import { projectSkillsUsedRow } from "../src/console/panels/project.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -375,18 +374,11 @@ test("every way a line offers is a button: a flow not found has two, failures in
   assert.ok(!panel(viewer).includes("/settings/updates") && !banner(viewer).includes("/settings/updates"), "a viewer has none");
 });
 
-test("each loaded card's design status holds at Built: a status is a claim about this repository", () => {
-  for (const card of ["RunLoaded", "LoadedStates", "ProjectLoads"]) {
-    assert.match(cardPreview(card), /aria-label="Design status: Built"/, card);
-    assert.doesNotMatch(cardPreview(card), /aria-label="Design status: (?:Planned|Proposed|Needs a decision)"/, card);
-  }
-  assert.ok(cardPreview("LoadedStates").includes("under each row of What its jobs get, a trigger"), "it names where the same record is repeated");
-  assert.ok(!cardPreview("LoadedStates").includes("comes with part 2") && !cardReadme("LoadedStates").includes("not built yet"), "and promises nothing it has built");
+test("the ProjectLoads card's design status holds at Built: a status is a claim about this repository", () => {
+  assert.match(cardPreview("ProjectLoads"), /aria-label="Design status: Built"/);
+  assert.doesNotMatch(cardPreview("ProjectLoads"), /aria-label="Design status: (?:Planned|Proposed|Needs a decision)"/);
   const markers = readFileSync(new URL("../../design/tools/fix_markers.py", import.meta.url), "utf8");
-  // Each by name (issue #882 gave RunLoaded a status line of its own, for the short link beside its id).
-  assert.match(markers, /"RunLoaded": \(BUILT, /);
   assert.match(markers, /"ProjectLoads": \(BUILT, /);
-  assert.match(markers, /"LoadedStates": \(BUILT, /);
 });
 
 test("the requirements name every golden of what a run loaded, and name no other", () => {
@@ -407,7 +399,10 @@ test("each of LOADED_STATES has a golden that draws it, and the fresh sandbox's 
     const page = await LOADED_DRAW[golden]();
     // A run refused before it started draws why, and no list of what it never loaded.
     if (state === "refused") { assert.ok(page.includes("It never started, so there is no workspace to open.") && !page.includes("What it loaded")); continue; }
-    for (const words of [v.bold, v.rest].filter(Boolean)) assert.ok(page.includes(String(words).replaceAll("'", "&#39;")), `${golden}: ${words}`);
+    // Its line, its small lines and each way to where it is fixed, which the RunLoaded and LoadedStates cards drew (#1360).
+    for (const words of [v.bold, v.rest, ...v.then.flatMap((part) => [part.bold, part.rest]), ...v.small, ...v.fixes.map((fix) => fix.label)].filter(Boolean)) assert.ok(page.includes(String(words).replaceAll("'", "&#39;")), `${golden}: ${words}`);
+    const banner = ["no-flow", "extension-failed"].includes(state) ? outcomeBanner(S[sample]()) : null;
+    for (const words of banner ? [outcomeNote(S[sample]()), ...banner.sentences, ...banner.fixes.map((fix) => fix.label)] : []) assert.ok(page.includes(String(words).replaceAll("'", "&#39;")), `${golden}'s outcome: ${words}`);
   }
   // Two goldens that were one file: a fresh sandbox quotes no run, and the one from a run does.
   const run = await LOADED_DRAW["sandbox-loaded-run.operator"]();
@@ -425,7 +420,7 @@ test("a name of any length stays in its card: the long names are goldens the wid
   assert.ok(page.includes(LONG_LOADED.overlay) && page.includes(LONG_LOADED.package) && page.includes(LONG_LOADED.flow));
   assert.ok((await LOADED_DRAW["project-loads-long-names.operator"]()).includes(LONG_LOADED.host), "the project's top line");
   // What the width check can only see in a browser, named here so a rule cut from the paste is red without one.
-  for (const rule of [/\.ld-st > span \{[^}]*overflow-wrap: anywhere/, /\.ld-v b \{[^}]*overflow-wrap: anywhere/, /\.ld-top \.btn[^{]*\{[^}]*white-space: normal/, /\.ld-top \.link[^{]*\{[^}]*overflow-wrap: anywhere/, /#p-headline \.badge[^{]*\{[^}]*white-space: normal/, /#p-outcome \.banner__t[^{]*\{[^}]*overflow-wrap: anywhere/]) assert.match(LOADED_CSS, rule);
+  for (const rule of [/\.ld-st > span \{[^}]*overflow-wrap: anywhere/, /\.ld-v b \{[^}]*overflow-wrap: anywhere/, /\.ld-top \.btn[^{]*\{[^}]*white-space: normal/, /\.ld-top \.link[^{]*\{[^}]*overflow-wrap: anywhere/, /#p-headline \.badge[^{]*\{[^}]*white-space: normal/]) assert.match(LOADED_CSS, rule);
   // The longest word a row can say, on the Runs page: text under its task since #1360, where a badge was kept on one line.
   const row = await LOADED_DRAW["runs-loaded-both.operator"]();
   assert.match(row, /<small>Completed, without its flow and with 2 failed extensions<\/small>/);
@@ -437,28 +432,14 @@ test("the fold's Read them there opens the commit too: the words say at its base
   assert.match(page, new RegExp(`href="https://github\\.com/acme/web/commit/${BASE_SHA}"[^>]*>Read them there`));
 });
 
-// A card's Built status is a claim about this repository. These cards said things the record cannot hold ("1 of acme/api's 2
+// A card's Built status is a claim about this repository. The cards said things the record cannot hold ("1 of acme/api's 2
 // extensions", "trigger 3 allows any model") while their goldens said otherwise, and the ledgers could only note it. So what the
 // console draws from a card's own samples is read here against the card, line by line. REJECTED: comparing whole panels, since
-// the trigger line (#800, part 2) and each sample's run ids and counts are the card's own.
-test("the cards draw what the console says: each line from the cards' own samples, word for word", () => {
+// each sample's run ids and counts are the card's own.
+test("the ProjectLoads card draws what the console says: each line from its own samples, word for word", async () => {
   const words = (card) => cardText(cardPreview(card)).replace(/\s+/g, " ").replace(/ ([,;:’]|\.(?= |$))/g, "$1");
   const said = (parts) => wordsText(parts).replace(/\s+/g, " ").trim();
   const holds = (card, text, why) => assert.ok(words(card).includes(text), `${card} no longer says what the console says (${why}): ${text}`);
-
-  const states = [S.everything(), S.leftOut(), S.leftOutOverlay(), S.mcpConnected(), S.dropped(), S.cut(), S.noFlow(), S.extensionFailed(), S.extensionThrown(), S.mcpFailed(), S.mcpTimeout(), S.hostDiffers(), S.notRecorded(), S.refused()];
-  for (const record of states) {
-    const v = loadedVerdict(record, HOST_LOADS, { jobState: record.outcome === "failed" ? "failed" : null });
-    holds("LoadedStates", lineOf(v), record.jobId);
-    for (const small of v.small) holds("LoadedStates", small, `${record.jobId}'s small line`);
-    for (const fix of v.fixes) holds("LoadedStates", fix.label, `${record.jobId}'s button`);
-  }
-  for (const record of [S.noFlow(), S.extensionFailed()]) {
-    const banner = outcomeBanner(record);
-    holds("LoadedStates", outcomeNote(record), `${record.jobId}'s outcome`);
-    for (const sentence of banner.sentences) holds("LoadedStates", sentence, `${record.jobId}'s banner`);
-    for (const fix of banner.fixes) holds("LoadedStates", fix.label, `${record.jobId}'s banner's button`);
-  }
 
   // Row by row and whole, because a line that says more than the console passes an `includes`: "14 calls; trigger 3 allows any
   // model" holds "14 calls".
@@ -472,18 +453,11 @@ test("the cards draw what the console says: each line from the cards' own sample
     });
   };
   const consoleRows = (rows) => rows.map((row) => [row.label, said(row.value), row.more ? said(row.more) : ""]);
-  // Issue #1201: an operator's card adds the Used line (run.mjs `skillsUsedRow`, project.mjs `projectSkillsUsedRow`).
-  const used = skillsUsedRow({ skills: [{ name: "fix", tier: "repository", count: 1 }, { name: "test-plan", tier: "package", count: 1 }], skillsReported: true }, "fix");
-  assert.deepEqual(cardRows("RunLoaded", "p-loaded"), consoleRows([...loadedRows(S.everything()), used]));
+  // Issue #1201: an operator's card adds the Used line (project.mjs `projectSkillsUsedRow`).
   const projectUsed = projectSkillsUsedRow({ read: 24, reported: 21, skills: [{ name: "fix", tier: "repository", runs: 15 }, { name: "review", tier: "overlay", runs: 6 }, { name: "db-migrate", tier: "repository", runs: 2 }] }, 24);
   assert.deepEqual(cardRows("ProjectLoads", "p-proj-loads"), consoleRows([...projectLoadsOf(billingRecords()).rows, projectUsed]));
   assert.deepEqual(cardRows("ProjectLoads", "p-proj-loads-incomplete"), consoleRows(projectLoadsOf(incompleteRecords()).rows));
   assert.deepEqual(cardRows("ProjectLoads", "p-proj-loads-same"), consoleRows(projectLoadsOf(webRecords()).rows));
-  for (const row of loadedFold(S.everything())) {
-    holds("RunLoaded", said(row.name), `the fold's ${row.kind}`);
-    holds("RunLoaded", said(row.from), `the fold's ${row.kind}, where from`);
-  }
-
   for (const [records, what] of [[billingRecords(), "differs"], [incompleteRecords(), "incomplete"], [webRecords(), "same"], [[], "none"]]) {
     const loads = projectLoadsOf(records);
     assert.equal(loads.state, what, "the premise: each sample is the state the card draws it as");
@@ -496,10 +470,14 @@ test("the cards draw what the console says: each line from the cards' own sample
     }
     if (loads.foot) holds("ProjectLoads", loads.foot, `${what}, its foot`);
   }
-  for (const [text, why] of [[LOADED_WORDS.sandboxFoot, "a sandbox's foot"], [LOADED_WORDS.freshFoot, "a fresh sandbox's foot"]]) holds("LoadedStates", text, why);
-  // What the record cannot hold, each once on a card, in either place a card says anything.
+  // What the record cannot hold, each once on a card, in either place a card says anything, and on no page of a run.
   const retired = ["2 extensions", "threw", "throws", "allows any model", "no trigger of this project", "as this host asks", "by the repository’s skill", "at a41c0d2", "has no fix skill", "ships one", "stop did not take", "no exit line", "runner ended before", "a path and its error", "leaves out the tool names", "Acme/", "Pi-lint’s", "Mini1’s"];
-  for (const card of ["RunLoaded", "LoadedStates", "ProjectLoads"]) for (const text of retired) assert.ok(!words(card).includes(text) && !cardReadme(card).includes(text), `${card}: ${text}`);
+  for (const text of retired) assert.ok(!words("ProjectLoads").includes(text) && !cardReadme("ProjectLoads").includes(text), text);
+  for (const golden of LOADED_PANEL_STATES) {
+    const page = tidy(await LOADED_DRAW[golden]());
+    // "2 extensions" was the card's "1 of acme/api's 2 extensions"; a run may well say 2 failed.
+    for (const text of retired.filter((each) => each !== "2 extensions")) assert.ok(!page.includes(text), `${golden}: ${text}`);
+  }
 });
 
 test("what the hosts published, beside what they beat out: a live host with no record still has its pi, and a failed read says so", async () => {

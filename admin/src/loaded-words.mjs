@@ -106,8 +106,8 @@ export const LOADED_WORDS = Object.freeze({
 
 /**
  * The states `loadedVerdict` returns, each drawn by a golden of its name (`LOADED_STATE_GOLDENS`, loaded-goldens.mjs, which a test
- * holds to this list). The LoadedStates card draws the ones a person acts on; `stopped`, `no-agent`, `absent`, `invalid` and `cut`
- * are one quiet line each and have a golden and no row there. There is no state for a server turned off: see `loadedOf`.
+ * holds to this list). A person acts on most of them; `stopped`, `no-agent`, `absent`, `invalid` and `cut` are one quiet
+ * line each. There is no state for a server turned off: see `loadedOf`.
  */
 export const LOADED_STATES = Object.freeze(["everything", "left-out", "host-differs", "no-flow", "extension-failed", "mcp-stopped", "mcp-failed", "stopped", "no-agent", "running", "not-recorded", "refused", "absent", "invalid", "cut"]);
 
