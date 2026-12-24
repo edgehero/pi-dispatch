@@ -113,6 +113,15 @@
       ]
     },
     {
+      "kind": "by-hand",
+      "snippet": "Lower the cap until it resets, or raise the counter by hand, as docs/costs.md says under When a counter resets.",
+      "until": "D",
+      "reason": "A lost spend counter beside an always-on automation with a day hold (issue #1361): it pays from the same counter and writes no run record, so no machine can say the sum and a button would write a wrong one. The cap is lowered in the browser; the number itself is a person's to work out.",
+      "pages": [
+        "panels/spend-lost-counter-by-hand"
+      ]
+    },
+    {
       "kind": "dotenv",
       "snippet": "VALKEY_URL has changed in the deployment's .env since this console started, and the console keeps the value it started with until it is restarted.",
       "until": "D",

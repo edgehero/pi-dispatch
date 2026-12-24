@@ -454,7 +454,7 @@ test("no button that could only refuse: with an always-on automation's day hold 
   const caps = async (holders, over = {}) => markup(await drawSpend("insights", { ...over, payload: lost(holders) }), "p-caps");
   const one = await caps([{ name: "vera", worker: "mini1" }]);
   assert.ok(!one.includes("dollar-counter-restore"), "neither beside the lost counter nor under the fold");
-  const why = "This page cannot put it back: vera on mini1 is always on and pays from the same counter, and no run record says how much. Do it by hand, as docs/costs.md says under When a counter resets.";
+  const why = "This page cannot put it back: vera on mini1 is always on and pays from the same counter, and no run record says how much. Lower the cap until it resets, or raise the counter by hand, as docs/costs.md says under When a counter resets.";
   assert.equal(cardText(one).split(why).length - 1, 2, "beside the lost counter and under the fold");
   assert.ok(cardText(await caps([{ name: "vera", worker: "mini1" }, { name: "otto", worker: "build3" }])).includes("vera on mini1 and 1 more are always on and pay from the same counter"));
   // None, and a triggers file that did not read: the button is there, and its own preview judges.

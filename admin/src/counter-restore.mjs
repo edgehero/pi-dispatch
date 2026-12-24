@@ -31,7 +31,7 @@ export const WINDOW_WORDS = Object.freeze({
   month: { its: "this month's", cap: "monthly", began: "this month began" },
 });
 /** The way where no button can help: the commands, a lower cap or a pause, each written out there. */
-export const BY_HAND = "Do it by hand, as docs/costs.md says under When a counter resets";
+export const BY_HAND = "Lower the cap until it resets, or raise the counter by hand, as docs/costs.md says under When a counter resets";
 const SHORT_WORDS = Object.freeze({
   "runs-removed": (name, w) => `${name} removes its run records sooner than ${w.began} (PI_LOG_RETENTION_DAYS), so some of them are gone`,
   "runs-unread": (name) => `${name} has run records it could not read`,

@@ -1,7 +1,7 @@
 {
   "card": "WorkSpendDetail",
   "pr": 1361,
-  "words": "2f73d92f4bc8e89522b491eb27ff1ff58eb33d64e1143e161156c7c261f46f27",
+  "words": "27a994be9ec1d43d1f8ff6bf78e415d9b6e2d2f81233510b1ff4dc2e91eb5ac0",
   "elements": [
     {"el":"p-wsp-days","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendDays","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":"Held for jobs that run now"},
     {"el":"p-caps","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendCaps","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["new starts stop at 80%","its own limit"]},
@@ -20,7 +20,7 @@
     {"el":"What if prices the same runs on another model, and says how many it could price.","kind":"readme","status":"new","panel":"p-whatif","source":"admin/src/console/panels/spend.mjs#whatIf","golden":["panels/spend-whatif-runs.viewer"],"shows":["Runs it could price","instead of $0.60"]},
     {"el":"The fleet's run records, the caps and their counters, the jobs' own reserves, pi's list prices, and each machine's sum for a lost counter.","kind":"provides","status":"new","panel":"p-caps","source":"admin/src/spend-data.mjs#lostCounters","golden":["panels/spend-lost-counter.operator"],"shows":"Valkey holds $4.10"},
     {"el":"lost counter","kind":"state","status":"new","panel":"p-caps","source":"admin/src/console/panels/spend.mjs#spendCaps","golden":["panels/spend-lost-counter.operator"],"shows":"Put it back"},
-    {"el":"lost counter, put back by hand","kind":"state","status":"new","panel":"p-caps","source":"admin/src/console/panels/spend.mjs#noRestoreText","golden":["panels/spend-lost-counter-by-hand.operator"],"shows":["This page cannot put it back","Do it by hand"]},
+    {"el":"lost counter, put back by hand","kind":"state","status":"new","panel":"p-caps","source":"admin/src/console/panels/spend.mjs#noRestoreText","golden":["panels/spend-lost-counter-by-hand.operator"],"shows":["This page cannot put it back","raise the counter by hand"]},
     {"el":"lost counter, for a viewer","kind":"state","status":"new","panel":"p-caps","source":"admin/src/console/panels/spend.mjs#spendCaps","golden":["panels/spend-lost-counter.viewer"],"shows":"so the weekly cap lets too much start"},
     {"el":"no dollar window, for a viewer","kind":"state","status":"new","panel":"p-wsp-today","source":"admin/src/console/panels/spend.mjs#spendToday","golden":["panels/spend-no-dollar-window.viewer"],"shows":"There is no daily limit"},
     {"el":"partial money, for a viewer","kind":"state","status":"new","panel":"p-wsp-top","source":"admin/src/console/panels/spend.mjs#spendTop","golden":["panels/spend-partial-money.viewer"],"shows":"1 run could not be priced"},
