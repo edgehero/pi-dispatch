@@ -27380,6 +27380,16 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **What carries a name is one table** (`NAME_KEYS`, `NAME_QUEUES`, `NAME_FILES`, `NAME_VALUES`), each entry with what becomes of it: moved, removed, holds the
   change, expires by itself, kept. A test reads every key and queue the code builds from a name and fails for one that is not in
   the table, so a new key cannot be forgotten.
+- **A name is taken in one step** (AMENDED 2026-12-24): of two machines that ask for it one gets it, before anything is written. Before the worker is seen under
+  it, it looks again for a worker connected to that name's queue or a row that beats on. Where there is one, the old name goes back into `.env` and it goes on
+  under that. Valkey itself says who is connected, so a row somebody deleted hides no machine.
+- **A job moves in one step, and a queue goes in one** (AMENDED 2026-12-24, `machine-queue.mjs`): a job is on the old queue or on the new one, so it runs once,
+  and a queue is removed by the same script that finds it empty. First the machine's row goes, so nobody places a job there; then the queue is emptied,
+  and once more after the longest a sender keeps the row it read. REJECTED: a mark on a job that moved (it would have to outlive every retention there is).
+- **What only this machine may run is bound to it**: a local event's job, a schedule's due run, a job whose needs no other live machine meets
+  (`job-placement.mjs`, the one rule). Neither a rename nor a retirement moves one.
+- **Not beside a fleet upgrade**: each marks itself before it looks for the other. From its look until its restart a machine takes no new job, or what that
+  job leaves for a person would go by the old name.
 - **A rename has one commit point, the write of `.env`.** The journal goes down before it. Before it, nothing has changed. After it, the
   worker that starts has the new name, and it goes on every 15 seconds until nothing is left under the old one. Refused while anything
   is bound, so there is nothing to divide; a job that comes in line in between is moved, and the old queue is removed only once
@@ -27389,7 +27399,8 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   worker's log and `pi-dispatch machine finish` say which file is in the way.
 - **A retirement is done by two processes**, since the one that is asked is what goes: the worker waits for its jobs, then a run its service manager
   keeps apart from it (`pi-dispatch machine finish`) does the rest. Past the person's deadline it is called off and nothing is
-  ended. Each step may run twice. That run sends the `.env`'s password to the `.env`'s own Valkey, which is another machine's
+  ended: the worker takes work again beside the job that runs, and its queue is as a person had it. It is called off too where something came in line
+  meanwhile that the plan would have been refused for, looked at once more with the queue paused. Each step may run twice. That run sends the `.env`'s password to the `.env`'s own Valkey, which is another machine's
   (`deploymentValkeyContext`), and removes nothing until that Valkey has answered it.
 - **Valkey is never touched**: neither starts on the machine that holds it, and the worker's service is removed with `keepValkey`, since `pi-dispatch
   service uninstall` takes Valkey's Quadlet with the worker's.
@@ -27405,7 +27416,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **The decision**: the order of `docs/upgrading.md` as one plan over the machines, driven by the console, each step the same host request a person can ask
   of that machine alone. It adds no second way to upgrade a machine.
 - **Each step looks before it asks**, and what is about to be asked is written down first. So a console that restarts, or dies between the two, asks
-  nothing twice, and a step a person did by hand counts. What changed is told by the machine's own row and results, never by comparing
+  nothing twice, and a step a person did by hand counts. One that cannot move says why while it waits. What changed is told by the machine's own row and results, never by comparing
   two machines' clocks.
 - **The console's own machine goes last**, and it restarts itself there: the new process finds the record and goes on.
 - **A worker from before `image-pull`** gets its image after its own upgrade and starts once more on it. That is the documented order turned round, and
@@ -27415,9 +27426,13 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **A person's steps stay a person's**: `pi-dispatch service install --force` on Podman, `pi-dispatch up` where a release's proxy needs more than its rules, a console on another machine, a receiver that is not this
   deployment's service, Windows (its worker refuses `upgrade`, so the preview does).
 - **Going back** is that machine's own Undo with its image first, and refused by what the stores hold: the old worker's own row said which versions it reads.
-- **What was confirmed is on the console's disk**, so a record written into Valkey by anything else starts nothing.
-- **The runs refused as `trigger-skew` or `wait-skew` meanwhile** are listed since the upgrade began; each has its own Run again with its reserve, never one
-  button for all.
+- **What was confirmed is on the console's disk**, so a record written into Valkey by anything else starts nothing. The place in Valkey is taken before that file
+  is written (AMENDED 2026-12-24): a second Start would else take the first one's file, and leave its upgrade standing with every queue paused.
+- **Whether a machine can go back is told by its own files**, as its worker says them now, never by the console's: each machine has its own. Not told is no.
+- **An image nobody can prove is the official one is left**, and an upgrade that leaves a machine on an old image ends saying so.
+- **Going on once the queues ran again** pauses the fleet first, as a Start does.
+- **The runs refused as `trigger-skew` or `wait-skew` since the upgrade began** run again by one Confirm (AMENDED 2026-12-24; was: never one button for all),
+  which lists each with its reserve. Each goes through the console's own `rerun`, planned again at the confirm, once: it is written down before it is asked.
 - **REJECTED**: a driver on a worker (each one restarts in its turn); going on past a doctor that fails anew.
 
 ## DES-PICKUP-ORDER-AS-DATA
@@ -28411,3 +28426,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1422, after the second look of both reviews) | **`DES-DISK-CLEANS-ONLY-ITS-OWN` AMENDED**: one rule keeps the hold under the clean-up mark, `unmeasured` ends no hold, and what a deployment uses is said again as its files change. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` AMENDED**: a signal is proof only while the runtime does not answer, a container that outlived its client is the fault itself (closes about ten seconds in which the queue retried without proof), Podman's own stop is proof, and one shared question says whether a waiting job is live. |
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`DES-OPERATOR-CONSOLE` AMENDED**, in the bullet "The one shell": the sidebar's numbers are one read under the rules of the pages they open, what a refusal's page draws, why the words are "not known"; one search that opens pages that exist, and what was rejected (a results page, a list while typing, a redirect that reads titles). **UNCHANGED, checked**: `DES-WORK-LANES`, `DES-WORK-RECORD-LOOK`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing is stored). |
 | 2026-12-23 (#1361, what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` NEW** and **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` NEW**. **UNCHANGED, checked**: `DES-BROWSER-MANAGED-DEPLOYMENT` (the requests stay one closed list on one queue a machine). |
+| 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: a name and a job each move in one step, what only one machine may run is bound to it, not beside a fleet upgrade, a retirement called off. **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` AMENDED**: the place before the file, going back by the machine's own files, one Confirm for the runs an older release refused. |

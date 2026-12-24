@@ -5926,7 +5926,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
-- **AMENDED 2026-12-23 (#1361): a machine and the fleet's upgrade.** Sixteen actions, a person's alone (no agent token, tool, fleet
+- **AMENDED 2026-12-23 (#1361): a machine and the fleet's upgrade.** Seventeen actions, a person's alone (no agent token, tool, fleet
   chat card or kept page; the machine's own worker refuses one without the person's Confirm):
   - `host-rename` (`host`, `to`), `host-retire` (`host`, `jobs`, `deadlineMin`) and `host-proxy-rules` (`host`), destructive; `host-image-pull`
     (`host`, `release`), `host-proxy-reload` (`host`), `host-log-read` (`host`), `host-venue-check` (`host`, `venue`) and `host-metrics-timer` (`host`, `on`,
@@ -5938,12 +5938,20 @@ writes retain their existing interactive confirmation. This adds no unattended p
     can then do what, and that nothing on the way is encrypted. Where Valkey does not come up on it, the old address shall be put back.
   - `fleet-upgrade-start` (`version`, `hosts`) and `fleet-upgrade-back` (`host`), destructive; `fleet-upgrade-stop`, `fleet-upgrade-go-on`, and
     `fleet-upgrade-end`, which resumes the queues and so is paid.
+  - `fleet-upgrade-rerun` (no fields), paid and in bulk, once the upgrade is over: the runs refused as `trigger-skew` or `wait-skew` since it began, each
+    with its reserve, each through `rerun`. One that ran again already is left out and named, a second confirm shall start nothing twice, and one that
+    fails leaves the others alone.
   - A rename and a retirement shall be refused on the machine that holds Valkey and while a job, an always-on automation or kept work
     is bound to the machine, each named with what settles it. A preview shall name the running jobs it cuts or waits for, what it leaves, and
     that it cannot be undone where that is so.
   - The upgrade's preview shall ask every machine whether it could, and refuse before anything is paused where one cannot. A stopped
     upgrade shall say why, and leave the queues paused until a person goes on or ends it. A machine is put back only where no store was
-    written in a shape its old release does not read; else the refusal names the store.
+    written in a shape its old release does not read; else the refusal names the store. That is told by the machine's own files; where it cannot be told, it is
+    refused in those words.
+  - An upgrade that runs and does not move shall say why, and one that leaves a machine's jobs on an old image shall end naming it and the step a person takes.
+    No upgrade begins while a machine is renamed or retired, and neither of those while an upgrade is open.
+  - `host-proxy-rules` shall be refused where a shipped line was taken out, changed or moved, or where the shipped rules are not known, with each line named and
+    the step by hand; its preview shows every new and every gone `acl` and `http_access` line in full.
 - **AMENDED 2026-12-23 (#1416): the egress lists.** Three actions, a person's alone (no agent token, tool, fleet chat card or kept
   page): `egress-allow` and `egress-block` (fields `level`, `project`, `index`, `pageDigest`, `names`, `host`) and
   `egress-remove` (the same and `list`). `level` is `everyone`, `project` or `automation`; an automation has no block list. A
@@ -16142,3 +16150,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: what the sidebar says of each project and of the machines, and what it says where a read failed; the top line's search for tasks, projects and runs, and Tasks' own, by number for a viewer; the one shell's bullet points to it. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (l) (a title is an operator's: the redirect reads none and a viewer's page asks for none), `REQ-WORK-ITEMS` (the lanes and their counts are as they were), `REQ-OPERATOR-CONSOLE-ACTIONS` (nothing is written). |
 | 2026-12-23 (#1583, the pill on Tasks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line in the Tasks page's bullet: a read its Needs you lane says failed holds the pill at Not live, on the board that draws that line alone. The rule that the pill agrees with the page (#988) was written already and Tasks did not keep it: its test did not draw Tasks, and does now. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the same rule and the same table by page. |
 | 2026-12-23 (#1361, what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet: sixteen actions, a person's alone. |
+| 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the same bullet: `fleet-upgrade-rerun`, what an upgrade says while it waits and at its end, what tells whether a machine can go back, and when the proxy's rules are left alone. |

@@ -18124,7 +18124,10 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   set, only where neither the `.env` nor the child's environment has one, and only to the name the machine goes by already. `PI_VALKEY_LISTEN`
   (`worker/src/valkey-listen.mjs`): one IPv4 address of this machine on a private network, only over a Valkey that `up` (its label names this folder) or
   the Quadlet unit runs, and only with a password. The plan binds the container's id or the unit's text. The apply writes `.env`, then starts Valkey
-  again on the same volume and image, and puts the old address back where it does not answer in 25 seconds. Reasons `valkey-by-hand`, `valkey-no-password`,
+  again on the same volume and image, and puts the old address back where it does not answer in 25 seconds. Before anything, it writes
+  **`.pi-dispatch-valkey-listen.json`** (0600): `{ v: 1, lock, carrier, port, from, to, image }`. The console's next start there, `pi-dispatch up` and
+  `pi-dispatch setup-host --finish` each finish what it names: a Valkey that runs stays as it is and the rest is written after it, else the new address, else
+  the old one. The file goes last. Reasons `valkey-by-hand`, `valkey-no-password`,
   `valkey-not-back`; effect `restart-valkey`.
 - **Status**: **IMPLEMENTED** (issue #774), after prerequisite specs PR #783. This is a local setup
   protocol and private action-state contract, not an additional listener, shell API or public snapshot format.
@@ -18367,39 +18370,49 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 - **Contract (#1361, NEW 2026-12-23)** (`admin/src/fleet-upgrade.mjs`): the upgrade of several machines in the order of
   `docs/upgrading.md`, driven by one console.
 - **`fleet:upgrade`** (JSON, `parseFleetUpgrade`; no expiry while it is open, 30 days once it is over): `{ v: 1, id, to, by, at, rev, state, phase,
-  reason, tries, pausedBefore, stores, resumedAt, machines }`. `state`: `running`, `stopped`, `done`, `ended`. `phase`: `pause`,
-  `wait`, `machines`, `resume`. `pausedBefore`: the queues that stay paused at the end. `stores`: the version `triggers`,
-  `settings`, `pauseWindows` and `projects` had at the start. A machine: `{ name, from, own, podman, reads, failing, state, step, asked,
-  back, notes, passed }`, `step` one of `image`, `worker`, `late-image`, `late-restart`, `units`, `console`, `doctor`, `notes` closed
-  words (`image-custom`, `console-by-hand`, `receiver-by-hand`, `doctor-silent`). `reason` is a host request's closed reason, or the
+  reason, tries, waits, pausedBefore, resumedAt, machines }`. `state`: `running`, `stopped`, `done`, `ended`. `phase`: `pause`,
+  `wait`, `machines`, `resume`. `pausedBefore`: the queues that stay paused at the end. `waits`: null, or `{ why, about, since }`, why one that
+  runs does not move: `jobs` (the queues that run one), `gone` (the machines that are not there any more and whose run still counts), `unread`.
+  `resumedAt`: when the queues ran again, null while it holds them. A machine: `{ name, from, own, podman, reads, stores, failing, state, step, asked,
+  back, notes, passed }`, `stores` the versions its own files had at the start (`upgrade`'s plan) or null, `step` one of `image`, `worker`, `late-image`, `late-restart`, `units`, `console`, `doctor`, `notes` closed
+  words (`image-custom`, `image-unproven`, `console-by-hand`, `receiver-by-hand`, `doctor-silent`). `reason` is a host request's closed reason, or the
   upgrade's own: `asked`, `put-back`, `pause-failed`, `resume-failed`, `resumed-meanwhile`, `units-by-hand`, `console-by-hand`,
-  `doctor-failed`, `doctor-silent`, `timed-out`, `not-started`, `nothing-to-put-back`. A record this release does not read drives
+  `doctor-failed`, `doctor-silent`, `timed-out`, `not-started`, `nothing-to-put-back`, and on one that is `done`, `old-image`: a machine's jobs still run the image they had. A record this release does not read drives
   nothing and is written over by nobody.
 - **Written only over the revision that was read** (`id` and `rev`, one script); a new one only where none is `running` or `stopped`.
   **`fleet:upgrade:lease`** (60 seconds) names the console that drives.
-- **`.pi-dispatch-fleet-upgrade.json`** in that console's deployment folder (0600, whole or not at all): `{ v: 1, id, digest }`, the digest over
+- **Begun in this order**: the record, then a look for a machine that changes (`host:changing:<host>`), then the console's own file. What is refused or
+  fails after the first is taken back whole. A machine that changes marks itself first and looks for the record after, so of the two whichever comes second
+  does not begin.
+- **`fleet:upgrade:reruns`** (hash by job id, 30 days): `asked` before a refused run is run again, `done` after. An id that is there is never run again from
+  the upgrade; one whose request sent nothing is taken out.
+- **`.pi-dispatch-fleet-upgrade.json`** in that console's deployment folder (0600, whole or not at all): `{ v: 1, id, rev, digest }`, the digest over
   the id, the release, who and when, `pausedBefore` and each machine's name and release. A console drives only the upgrade its own
-  file names. Losing it stops the upgrade where it is; a person's Go on writes it again.
+  file names, and removes the file once that upgrade stands still, so a record set running again in Valkey starts nothing. One that runs and
+  that no console goes on with is read as `stranded`; a person's Go on, on any console, writes the file.
 - **Traces to**: `DES-FLEET-UPGRADE-ONE-AT-A-TIME`, `INT-HOST-REQUESTS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `OQ-063`.
 
 ## INT-HOST-REQUESTS
 
 - **AMENDED 2026-12-23 (#1361), what a machine is asked to do about itself** (`worker/src/machine-contract.mjs` holds the shapes, one module
   each operation). Eight operations, all by the queue alone, all a person's:
-  - `rename` `{ to }`; plan `{ to, bound, automations, receiver, console, manager }`. Reasons `not-named`, `holds-valkey`, `valkey-unknown`,
-    `machine-bound` (the plan's `bound` says what), `bound-unread`, `name-taken`, `name-shadowed`, `machine-changing`. Effects `start-rename`, `write-env`,
+  - `rename` `{ to }`; plan `{ to, bound, automations, receiver, console, manager }`. `bound` has two kinds more, `pinned` (a job in line only this machine may run) and
+    `automation` (one that is on and names it). Reasons `not-named`, `holds-valkey`, `valkey-unknown`,
+    `machine-bound` (the plan's `bound` says what), `bound-unread`, `name-taken`, `name-shadowed`, `machine-changing`, `fleet-upgrading`. Effects `start-rename`, `write-env`,
     `restart-scheduled`. It is the one door to `PI_WORKER_NAME`, which stays `never` in the settings.
-  - `retire` `{ jobs: "none" | "move", deadlineMin }`; plan `{ jobs, deadlineMin, bound, proxies, timer, receiver, console, manager }`. Reasons as above
+  - `retire` `{ jobs: "none" | "move", deadlineMin }`; plan `{ jobs, deadlineMin, bound, failed, proxies, timer, receiver, console, manager }`. Reasons as above
     and `no-detached-run`, `foreign-service`. Effects `start-retire`, `stop-worker`. A machine that is gone is asked nothing: a console
     retires its name (`retireGone`), only while it has no live row.
   - `image-pull` `{ release }`; plan `{ release, venues, present, setting: { kind, value }, repoint, running, last }`. The image is
-    `ghcr.io/edgehero/pi-job:<release>`, its name in the code. Reasons `not-published`, `not-newer`, `disk-held`, and as its end `pull-failed`.
+    `ghcr.io/edgehero/pi-job:<release>`, its name in the code. Where no name is set, `repoint` is true only where the image that `pi-job:latest`
+    is carries a repository digest of the official one. Reasons `not-published`, `not-newer`, `disk-held`, and as its end `pull-failed`.
     Effects `start-image-pull`, `write-env`. `last` says how the last one ended.
-  - `proxy-reload` `{}` and `proxy-rules` `{}`; plans `{ proxies }` and `{ proxies, own, added, removed, jobs, jobsMore }`, the jobs those whose
-    connections it cuts. Reasons `proxy-not-running`, `proxy-lines-unplaced`, `egress-off`, `gateway-egress`. Effects `reload-egress`, `replace-proxy-rules`,
+  - `proxy-reload` `{}` and `proxy-rules` `{}`; plans `{ proxies }` and `{ proxies, own, added, removed, fresh, gone, yours, jobs, jobsMore }`: `fresh` and `gone` each new and each gone `acl` or `http_access`
+    line in full, `yours` the shipped lines somebody took out, changed or moved, and the jobs those whose
+    connections it cuts. Reasons `proxy-not-running`, `proxy-rules-yours`, `proxy-rules-unknown`, `proxy-lines-unplaced`, `egress-off`, `gateway-egress`. Effects `reload-egress`, `replace-proxy-rules`,
     `restart-proxy`.
   - `service-log` `{ service: "worker" }`; plan `{ service, source, shown }`, `shown` null in a plan and in the apply `{ lines, size, cut, dropped }`, at
-    most 100 lines and 192 KiB, scrubbed. Its answer is kept apart as `resident-log`'s is: two minutes, never in the events stream. Effect
+    most 100 lines and 192 KiB. journald's parts of one line are joined, a PEM body is taken out whole and the secrets are, and only then is a line cut. Its answer is kept apart as `resident-log`'s is: two minutes, never in the events stream. Effect
     `read-service-log`.
   - `venue-check` `{ venue }`; plan `{ venue, running, boundSec, last }`: `pi-dispatch doctor --live --venue=<venue>`. Reason `venue-unknown`. Effect
     `start-venue-check`.
@@ -18411,7 +18424,12 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     30 is `not-confirmed`. It is no signature (`OQ-063`).
   - **`.pi-dispatch-machine.json`** in the deployment folder (0600): a rename or a retirement that is under way. While it is there no other
     operation but a look is taken. Its `lock` is the text of the setup lock its writer held, and whoever goes on removes exactly that lock where its
-    process is gone (`removeDeadSetupLock`). **`host:retired:<host>`** (30 days): `{ v: 1, host, at, by, from: "machine" | "console", steps, done }`.
+    process is gone (`removeDeadSetupLock`). **`host:retired:<host>`** (30 days): `{ v: 1, host, at, by, from: "machine" | "console", steps, done, off? }`,
+    `off` why one that was called off is off: `deadline`, `machine-bound`, `bound-unread`, `job-interrupted`, `journal`.
+  - **`host:changing:<host>`** (24 hours, `rename` or `retire`): set before that machine looks for a fleet upgrade, gone with the change.
+    **`host:name:<name>`** (24 hours, a word only the rename's journal has): who takes the name, set only where nobody has, and held on at the start under it.
+  - `upgrade` takes `stores: true` in a plan: its plan then has `stores: { triggers, settings, pauseWindows, projects }`, the version of each of that machine's
+    own files, null where it does not read. An older worker answers `invalid-request`.
   - **The requests of a machine** (`listHostRequests`): its last 50, each `{ id, op, phase, by, at, endedAt, state, result, reason }`, `state` one of `sent`,
     `taken`, `done`, `refused`, `no-answer`. No input and no plan is read back.
 - **AMENDED 2026-12-23 (#1422), `disk-clean` and `image-adopt`** (`worker/src/host-disk.mjs`). `disk-clean` takes no input. Its plan:
@@ -24038,3 +24056,4 @@ is said before a run draws it.
 | 2026-12-23 (#1422, after two reviews; the owner's decision of 23 December) | **`INT-HOST-DISK` AMENDED**: the two GB settings, `host:disk-held:<host>`, keys of one job and its proof, the cause named `runtime-not-answering`, the volume a deployment says its images on, the console's `hold`, and a notice that names its disk. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional `hostWait`. **`INT-WORKSPACE-CHECKPOINT-STORE` AMENDED**: what a checkpoint leaves free follows the hold's limit in bytes. |
 | 2026-12-23 (#1422, after the second look of both reviews) | **`INT-HOST-DISK` AMENDED**: `host:retry-hosts`, `unmeasured` of a volume, `imagesUnread` of the disk record and `silent` of the held row, all additive; an earlier record without them reads as before. |
 | 2026-12-23 (#1361, what a machine can be asked to do) | **`INT-HOST-REQUESTS` AMENDED**: `rename`, `retire`, `image-pull`, `proxy-reload`, `proxy-rules`, `service-log`, `venue-check` and `metrics-timer`, the Confirm an apply carries, the journal, `host:retired:<host>` and the list of a machine's requests. An older worker refuses each as a request it does not know. **`INT-FLEET-UPGRADE` NEW**: `fleet:upgrade`, its lease and the console's own file. **`INT-CONSOLE-SETUP-HOST` AMENDED**: the machine's first name and `PI_VALKEY_LISTEN`. **`INT-ENV-REGISTRY` AMENDED**: that key. **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (no new field), `INT-JOB-DATA-CONTRACT` (a job that moves to the shared queue keeps its data). |
+| 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`INT-HOST-REQUESTS` AMENDED**: a name taken in Valkey, the mark of a machine that changes, two kinds of bound work, what proves an image official, the proxy rules' lines and two refusals, how the log is scrubbed, `upgrade`'s `stores`. **`INT-FLEET-UPGRADE` AMENDED**: the order a Start goes in, `waits`, `stranded`, `old-image`, each machine's own `stores` (the record's is gone), `fleet:upgrade:reruns`. **`INT-CONSOLE-SETUP-HOST` AMENDED**: the listen address's journal. No shape here was in a release. |

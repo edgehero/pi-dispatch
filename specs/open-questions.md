@@ -3296,19 +3296,26 @@ adversarial passes did.
 
   AMENDED 2026-12-23 (#1361): eight operations of a machine about itself are built. Their apply carries what a person's Confirm makes, which is no
   signature: a writer of Valkey can write it. What it gains with each, on a host that has not opted out:
-  - `rename`: another name for a machine nothing is bound to, never one in use, never on Valkey's machine. Work that names the old one
-    then waits or is refused. It can already empty any queue itself.
+  - `rename`: another name for a machine nothing is bound to, never on Valkey's machine. Work that names the old one
+    then waits or is refused. It can already empty any queue itself. **Two machines under one name** (AMENDED 2026-12-24) is what is made hard, not
+    impossible: a name is taken in Valkey, and looked at again at the start. A writer can remove the reservation and a row, but not that a live worker
+    is connected to its queue, and that is looked at too. What stays open: a machine that is switched off is seen by nobody, so its name can be taken, and
+    it comes back beside the new one; a reservation ends a day after the machine that made it was last up; and a worker that lost its connection for the 20 seconds
+    of the look is not seen. Doctor and the console then show one row whose facts change with each beat. Give one of the two another name in its `.env`.
   - `retire`: the worker's service, proxy, timer and queue of a machine gone, never Valkey's machine, never with a job ended, and its folder left. This is the
-    most one request can do. A person installs the service again on that machine.
+    most one request can do. A person installs the service again on that machine. A writer can also take the mark of a machine that changes away
+    (`host:changing:<host>`), so a fleet upgrade begins beside it: the upgrade then stops at that machine, with the queues paused and its reason said.
   - `image-pull`: an official image of a published release, not older than the machine's own but for one it had. Disk and a different, genuine image;
     never a name of its choosing.
-  - `proxy-reload`: nothing. `proxy-rules`: the running jobs' connections cut, and the rules of the installed release, never its own.
-  - `service-log`: at most 100 scrubbed lines of the worker's log, which it may not read otherwise. It may hold issue text and repository names.
+  - `proxy-reload`: nothing. `proxy-rules`: the running jobs' connections cut, and the rules of the installed release, never its own, and never over a line an operator
+    took out, changed or moved.
+  - `service-log`: at most 100 scrubbed lines of the worker's log, which it may not read otherwise. It may hold issue text and repository names. A secret that is
+    none of this deployment's own values and has no known shape is not recognised, on that page as in every other scrubbed text.
   - `venue-check`: a small container started and removed, one at a time.
   - `metrics-timer`: a timer that runs one fixed command and writes one fixed file, or none.
 
-  The fleet upgrade's record (`fleet:upgrade`) starts nothing by itself: a console drives only what its own file names. A writer can stop one, or
-  make a console think a step is done. Each request it could ask, it could ask directly.
+  The fleet upgrade's record (`fleet:upgrade`) starts nothing by itself: a console drives only what its own file names, and drops that file once the upgrade stands
+  still. A writer can stop one, make a console think a step is done, or write that a refused run was run again already, so it is left out. Each request it could ask, it could ask directly.
   Retiring a machine that is gone is no request: a console does it, after a person's Confirm. Valkey's own listen address (`PI_VALKEY_LISTEN`) is no request
   either: the setup child of a console on that machine changes it, and once it is open, whoever has the password on that network is a writer too.
 
@@ -3593,3 +3600,4 @@ adversarial passes did.
 | 2026-12-23 (#1416, refused hosts and the allow and block lists) | **`OQ-062` AMENDED**, still OPEN: the grant helper's load measured on Docker and rootless Podman, with what was not; two workers beside one proxy, a secret in small pieces, and the moment after a re-attach added; a helper that does not answer refuses now. **`OQ-063` AMENDED**, still OPEN: a writer of Valkey can ask a host to open or close a host of everyone's (`egress-lists`). |
 | 2026-12-23 (#1321, machine labels) | **`OQ-032` AMENDED** (it stays CLOSED): a venue and labels are placed by the same rule and abstentions, a mixed fleet leaves the venue out, the upgrade order, and the jobs a worker makes itself, placed by the same function with the queue kept on their claim, which closes the same gap for a secret or wait profile. |
 | 2026-12-23 (#1361, what a machine can be asked to do) | **`OQ-063` AMENDED**, still OPEN: what a writer of Valkey gains with each of the eight new operations, and that the fleet upgrade's record starts nothing. |
+| 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`OQ-063` AMENDED**, still OPEN: "never one in use" said a name could not be taken twice; what holds that and the three gaps that stay are written out, and what a writer gains with the mark of a machine that changes and with the fleet upgrade's record. |
