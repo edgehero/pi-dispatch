@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { IMPLICIT_SECRET_PROFILE, ROUTE_FRESH_MS, capabilityTokens, hostsPlacedOn, jobNeeds, parseCaps, routeForgeJob, serializeCaps } from "../src/capabilities.mjs";
+import { placeJob } from "../src/job-placement.mjs";
 import { DEFAULT_SECRETS_PROFILE, secretsArmed } from "../src/secrets.mjs";
 
 const host = (name, caps, { routes = "true", staleMs = 0, mcpSignIns } = {}) => ({ name, caps, routes, staleMs, mcpSignIns });
@@ -109,7 +110,7 @@ test("otherwise the job goes to a host that can actually serve it", () => {
 	assert.equal(routeForgeJob({ hosts: two, needs: ["s:prod", "w:ci"], jobId: "j" }), "mini1", "ALL needs must be met by ONE host");
 });
 
-test("among the machines that can serve it, a job goes to the one that holds its MCP sign-in", () => {
+test("among the machines that can serve it, a job goes to the one that holds its MCP sign-in", async () => {
 	const signIn = (server, ownerHost, state = "connected") => ({ server, ownerHost, state });
 	const rows = [signIn("files", "b"), signIn("mail", "c")];
 	const fleet = [host("a", "s:prod", { mcpSignIns: rows }), host("b", "s:prod", { mcpSignIns: rows }), host("c", "")];
@@ -121,6 +122,8 @@ test("among the machines that can serve it, a job goes to the one that holds its
 	assert.deepEqual(at(["files"], fleet.slice(0, 2)), new Set([null]), "every machine can serve it: the shared queue hands it on");
 	assert.deepEqual(at(["files"], fleet, []), new Set([null]));
 	assert.deepEqual(hostsPlacedOn({ hosts: fleet, needs: ["s:prod"], mcp: ["files"] }), ["b"], "and the console says the same");
+	const place = placeJob({ readHosts: () => fleet });
+	assert.deepEqual(new Set(await Promise.all(Array.from({ length: 12 }, (_, i) => place(`j${i}`, { secretsProfile: "prod", mcp: ["files"] })))), new Set(["pi-jobs@b"]), "and a job the worker starts itself");
 });
 
 test("a host must be BEATING to attract work, not merely unexpired", () => {

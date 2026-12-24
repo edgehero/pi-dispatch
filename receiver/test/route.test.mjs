@@ -51,6 +51,13 @@ test("a delivery bound to one host's profile is enqueued onto that host's queue"
 	await router.close();
 });
 
+test("a delivery that names an MCP server goes to the machine that is signed in to it, where that one can run it", async () => {
+	const mcpSignIns = [{ server: "files", ownerHost: "mini2", state: "connected" }];
+	const { router } = harness({ hosts: [...["mini1", "mini2"].map((name) => ({ name, caps: "s:prod", routes: "true", staleMs: 0, mcpSignIns })), { name: "mini3", caps: "", routes: "true", staleMs: 0 }] });
+	for (let i = 0; i < 12; i += 1) assert.equal((await router.queueFor("github", delivery({ secretsProfile: "prod", mcp: ["files"], trigger: { deliveryId: `d-${i}` } }))).name, "pi-jobs@mini2");
+	await router.close();
+});
+
 test("an unreachable registry falls back to the shared queue and does not retry per delivery", async () => {
 	// Failing open is the whole posture: a webhook handler is the wrong place to invent a new way to drop
 	// work. Caching the FAILURE matters as much -- an unreachable Valkey during a delivery burst must cost
