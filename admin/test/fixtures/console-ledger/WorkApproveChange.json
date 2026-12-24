@@ -1,7 +1,7 @@
 {
   "card": "WorkApproveChange",
   "pr": 1571,
-  "words": "f3a70c1dd8fd80a673a2496c4764c1367ecf1de5a75e4fe9a6e8c511b4a6f6dc",
+  "words": "6e93ae9bc826276cbccff1f224a23ea915e2cb5a16a814c69fda9954686a146c",
   "elements": [
     {"el":"p-wac-ask","kind":"panel","status":"new","source":"admin/src/console/protected-change-part.mjs#changeWays","golden":["panels/task-change.operator"],"shows":["Approve a change","1 file, 5 lines added","No new secret, no new permission","Approve and apply","Ask for something else"],"as":"p-wt-ask"},
     {"el":"p-wac-preview","kind":"panel","status":"new","source":"admin/src/console/protected-change-part.mjs#changeActions","golden":["panels/task-change-preview.operator"],"shows":["Add these 5 lines to #184","on top of 4be1c07, the commit you looked at","The merge identity makes it.","It merges nothing."],"as":"p-wt-ask"},
@@ -24,6 +24,9 @@
     {"el":"Declined","kind":"state","status":"new","panel":"p-wt-ask","source":"admin/src/console/protected-change-part.mjs#changeWays","golden":["panels/task-change.operator"],"shows":["pi goes on without it, or says that it cannot."]},
     {"el":"The identity can't push it","kind":"state","status":"new","panel":"p-wt-ask","source":"admin/src/protected-change-view.mjs#CHANGE_LAST_WORDS","golden":["panels/task-change-identity.operator"],"shows":["The merge identity can't push it","How to turn on the permission","The patch to copy"]},
     {"el":"A long change","kind":"state","status":"new","panel":"p-wt-ask","source":"admin/src/protected-change-view.mjs#APPROVED_LINES_SHOWN","golden":["panels/task-change-long.operator"],"shows":["Approve and apply stands here once all of it is shown."]},
+    {"el":"Nobody can say whether it was applied","kind":"state","status":"new","panel":"p-wt-ask","source":"admin/src/protected-change-view.mjs#CHANGE_LAST_WORDS","golden":["panels/task-change-unread.operator"],"shows":["Nobody can say yet whether it was applied","pi-dispatch looks again every minute.","Approve it again and it looks first"]},
+    {"el":"A take back that stopped","kind":"state","status":"new","panel":"p-wt-ask","source":"admin/src/protected-change-view.mjs#TAKE_BACK_WORDS","golden":["panels/task-change-stuck.operator"],"shows":["It was not taken back","Take it back"]},
+    {"el":"A file that can be run","kind":"state","status":"new","panel":"p-wt-ask","source":"admin/src/protected-change-view.mjs#modeSays","golden":["panels/task-change-long.operator","panels/task-change-all.operator"],"shows":["can be run as a program"]},
     {"el":"On a read-only console","kind":"state","status":"new","panel":"p-wt-ask","source":"admin/src/console/protected-change-part.mjs#changeWays","golden":["panels/task-change-read-only.operator"],"shows":["What it can reach"]},
     {"el":"Another forge","kind":"state","status":"illustrative","reason":"worker/src/protected-change-forges.mjs turns each forge on by itself; until then pi hands its patch over in words"},
     {"el":"The titles, times, lines and commits","kind":"sample","status":"illustrative","reason":"sample data"}

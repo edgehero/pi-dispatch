@@ -4066,7 +4066,7 @@ test("issue #1571: Approve and apply and Take it back preview what a worker will
   const digest = "d1".repeat(32);
   const commit = "7c2e9b4".padEnd(40, "0");
   const calls = [];
-  const approve = { kind: "change-approve", requestId, digest, jobId: "gh-b7d2", forge: "github", repo: "acme/api", pr: 184, head: "4be1c07".padEnd(40, "0"), added: 9, removed: 0, paths: [".github/workflows/test.yml"], queue: "pi-jobs", nonce: "0123456789abcdef01234567" };
+  const approve = { kind: "change-approve", requestId, digest, jobId: "gh-b7d2", forge: "github", repo: "acme/api", pr: 184, head: "4be1c07".padEnd(40, "0"), added: 9, removed: 0, paths: [".github/workflows/test.yml"], modes: [], queue: "pi-jobs", nonce: "0123456789abcdef01234567" };
   const back = { ...approve, kind: "change-take-back", commit, branch: "pi/issue-183", by: "ops" };
   let sent = { ok: true, jobId: "x" };
   let planned = { plan: approve };

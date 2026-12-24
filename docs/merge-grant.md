@@ -52,11 +52,13 @@ A protected file a person [approved line by line](#changes-to-protected-files) p
 > Built, and off. It has not been measured on github.com yet, so a triggers file that names the gate `protected-change` is
 > refused with that reason, on every forge. Until then a job says in words what a person should change, as before.
 
-Some work needs a line in a workflow file or in `AGENTS.md`. A job cannot push one, and should not: it would change the checks
-its own work is judged by. With this gate it proposes the change instead, a person reads the lines in the console and
+Some work needs a line in a workflow file or in `AGENTS.md`. A job should not push one: it would change the checks
+its own work is judged by. On GitHub its token cannot push a workflow file at all, and for every other protected file it is told not to. With this gate it proposes the change instead, a person reads the lines in the console and
 approves them, and pi-dispatch puts exactly those lines on the branch.
 
-Turn it on for one automation, in the triggers file, and give its comment trigger the same gates ([approval gates](approval-gates.md)):
+Turn it on for one automation, and give its comment trigger the same gates ([approval gates](approval-gates.md)). In the console: open the
+automation's **Edit** tab, the part "Image, skills folder, waiting, locks", the row **Another field**, choose `run.gates` and give `["protected-change"]`. An operator does this, with a preview and a Confirm.
+`run.resume` has to be on, and is set there the same way. Or write it in the triggers file:
 
 ```json
 "run": { "kind": "github", "flow": "ship", "resume": true, "gates": ["protected-change"] }
@@ -76,6 +78,14 @@ What happens then:
    and the commit. If the branch moved first, nothing is applied and you see the change as it would be now.
 6. **pi goes on** when the checks of that commit are over. **Take it back** on the task's page undoes the lines with
    a second commit, until the pull request is merged. Nothing is ever force pushed.
+
+A file that can be run as a program says so beside its name and in the preview, since no line shows it. Changing that of a file that is there already cannot be
+proposed.
+
+**When the forge stops answering in the middle.** pi-dispatch tries for a quarter of an hour. If it then read the branch and your change is not there, the page says that nothing
+was applied. If it could not read the branch, the page says that nobody can say yet, and pi-dispatch looks again every minute; once the commit is found it gets
+its line in the audit log and its **Take it back**. You may approve again meanwhile: it looks first, so the change is never there twice. A **Take it back** that did not come through
+says why, and the button stands there again.
 
 **With a question open on the same task.** A run that asks for a change ends, and a new one goes on after your answer; only a question keeps
 a [sandbox waiting](questions.md#a-sandbox-that-waits). Both can be open at once, and both stand on the task's page. A reply on the

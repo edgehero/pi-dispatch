@@ -9,7 +9,7 @@
  * WHO SEES IT. An operator (REQ-CONSOLE-SECURITY (l)); on a read-only console the lines and no way to act. Both steps are a person's: no
  * tool, no agent token, not the fleet chat's card, and no kept page asks for one (`PAGE_UNASKABLE`).
  */
-import { APPROVED_LINES_SHOWN, CHANGE_LAST_WORDS, TAKE_BACK_WORDS, appliedSays, changeCounts, reachSays } from "../protected-change-view.mjs";
+import { APPROVED_LINES_SHOWN, CHANGE_LAST_WORDS, TAKE_BACK_WORDS, appliedSays, backStuck, changeCounts, changeWaits, linesSay, modeSays, pushSays, reachSays } from "../protected-change-view.mjs";
 import { docsHref } from "../words.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
@@ -37,26 +37,31 @@ export const CHANGE_WORDS = Object.freeze({
   permission: "How to turn on the permission",
   unread: "What became of a change to a protected file here could not be read. The next refresh tries again.",
   unknown: "Its lines could not be read just now. The next refresh tries again.",
+  checks: "The checks run on the change a person approved, and pi goes on after them. Nothing asks for you now.",
+  stuck: "Nobody can say yet whether it was taken back. Take it back looks first, so it is never done twice.",
+  unsure: "The forge stopped answering while it was put there, so nobody can say yet whether it stands. pi-dispatch looks again every minute.",
 });
 
 const fact = (dt, says, also) => html`<div><dt>${dt}</dt><dd>${says.map((s) => html`<b>${s}</b>`)}${also.map((s) => html`<small>${s}</small>`)}</dd></div>`;
 
+/** Each file that is no plain one, with what it is: no line of it says so. */
+const modesOf = (files) => files.flatMap((f) => { const says = modeSays(f); return says === null ? [] : [`${f.path} ${says}`]; });
 /** The three things a person checks: what changes, what it can reach, and how it is undone. */
 export function changeFacts(change, { project = null } = {}) {
   const counts = changeCounts(change);
   const reach = change.files.map((f) => reachSays(f, { project }));
   const one = reach.length === 1;
-  return html`<dl class="wac-facts">${fact("What changes", [counts.says], [counts.also])}${fact("What it can reach", one ? reach[0].says : [...new Set(reach.flatMap((r) => r.says))], one ? reach[0].also : reach.filter((r) => r.also.length > 0).map((r) => `${r.path}: ${r.also.map((s) => s.replace(/^It/, "it")).join("; ")}`))}${fact("To undo it", ["One click"], [`until #${change.pr} merges`])}</dl>`;
+  return html`<dl class="wac-facts">${fact("What changes", [counts.says], [counts.also, ...modesOf(change.files)])}${fact("What it can reach", one ? reach[0].says : [...new Set(reach.flatMap((r) => r.says))], one ? reach[0].also : reach.filter((r) => r.also.length > 0).map((r) => `${r.path}: ${r.also.map((s) => s.replace(/^It/, "it")).join("; ")}`))}${fact("To undo it", ["One click"], [`until #${change.pr} merges`])}</dl>`;
 }
 
 const ROWS = Object.freeze({ "+": "d-add", "-": "d-del", " ": "d-ctx" });
 /** One row as it stands in the file, with what a line cannot show said behind it: a Windows line end, no line end at all, what was cut. */
 const rowHtml = (r) => {
-  if (r.t === "@") return html`<span class="d-gap">${r.text}</span>`;
-  const notes = [r.cr ? "a Windows line end" : null, r.open ? "no line end" : null, Number.isSafeInteger(r.cut) ? `${r.cut} more characters, unchanged` : null].filter((n) => n !== null);
+  if (r.t === "@") return html`<span class="d-gap">${linesSay(r)}</span>`;
+  const notes = [r.cr ? "a Windows line end" : null, r.open ? "no line end" : null, Number.isSafeInteger(r.cut) ? `${r.cut} more characters, ${r.t === "-" ? "removed with it" : "unchanged"}` : null].filter((n) => n !== null);
   return html`<span class="${ROWS[r.t] ?? "d-ctx"}">${r.text === "" && notes.length === 0 ? " " : r.text}${notes.length === 0 ? null : html` <small>(${notes.join(", ")})</small>`}</span>`;
 };
-const sideOf = (f) => (f.before === null ? ", a new file" : f.after === null ? ", removed" : "");
+const sideOf = (f) => { const mode = modeSays(f); return `${f.before === null ? ", a new file" : f.after === null ? ", removed" : ""}${mode === null ? "" : `, ${mode}`}`; };
 
 /** Its lines, file by file, folded after the first `APPROVED_LINES_SHOWN` rows unless `whole`: `{ body, folded }`. */
 export function changeLines(change, { whole = false, href = null } = {}) {
@@ -100,7 +105,7 @@ export function changeWays(p, change, view, { id, at, check = null }) {
   return html`${top}<div class="ny__acts" data-slot-here>${approve}</div>${form}`;
 }
 
-/** How long an approved change is said to be on its way: past the worker's own tries (`INT-PROTECTED-CHANGE-STATE`) its request asks again. */
+/** How long an approved change is said to be on its way: past the worker's own tries (`INT-PROTECTED-CHANGE-STATE`) nobody can say so any more. */
 const APPLYING_SHOWN_MS = 20 * 60_000;
 const short = (sha) => html`<span class="code">${sha.slice(0, 7)}</span>`;
 
@@ -108,20 +113,26 @@ const short = (sha) => html`<span class="code">${sha.slice(0, 7)}</span>`;
 export function changesDone(read, view, { over = false } = {}) {
   if (view?.role !== "operator" || read === null || read === undefined) return null;
   if (read.unreachable === true) return html`<p class="ny__s">${CHANGE_WORDS.unread}</p>`;
-  const rows = read.changes.filter((c) => c.state !== "applying" || view.now - c.at < APPLYING_SHOWN_MS);
+  // One the branch was read without is over for a reader; its request says so. The worker looks on, since a push can land late.
+  const rows = read.changes.filter((c) => c.state !== "applying" || c.last?.word !== "unreached");
   if (rows.length === 0) return null;
   const files = (c) => (c.paths.length === 1 ? html`<span class="code">${c.paths[0]}</span>` : `${c.paths.length} files`);
   const one = (c) => {
+    if (c.state === "applying" && (c.last !== undefined || view.now - c.at >= APPLYING_SHOWN_MS)) return ui.banner({ status: "attention", sm: true, title: `On its way to #${c.pr}, and not seen there`, body: html`${files(c)}, approved by ${c.by} at ${exactTimeHtml(c.at)}. ${CHANGE_WORDS.unsure}` });
     if (c.state === "applying") return ui.banner({ status: "running", sm: true, title: `Being put on the branch of #${c.pr}`, body: html`${files(c)}, approved by ${c.by} at ${exactTimeHtml(c.at)}.` });
     const said = html`Commit ${short(c.commit)} on ${files(c)}, approved by ${c.by} at ${exactTimeHtml(c.at)}. `;
     if (c.state === "taken-back") return ui.banner({ status: "idle", sm: true, title: `Taken back from #${c.pr}`, body: html`${said}${c.undo?.by ?? "A person"} took it back${c.undo?.commit ? html` with commit ${short(c.undo.commit)}` : null}.` });
     const why = Object.hasOwn(TAKE_BACK_WORDS, c.last?.word ?? "") ? TAKE_BACK_WORDS[c.last.word] : null;
     const gone = over || c.last?.word === "merged" || c.last?.word === "closed";
-    const act = !canAct(view) || c.state === "undoing" || gone ? null : ui.actForm({ action: "change-take-back", hidden: [["kind", c.kind], ["repo", c.repo], ["branch", c.branch], ["requestId", c.requestId], ["commit", c.commit]], label: CHANGE_WORDS.back, kind: ["sm", "ghost"] });
-    return ui.banner({ status: "ok", sm: true, title: `Applied to #${c.pr}`, body: html`${said}${c.state === "undoing" ? "It is being taken back." : why ?? appliedSays(c)}`, ...(act === null ? {} : { actions: act }) });
+    const stuck = backStuck(c, view.now);
+    const act = !canAct(view) || (c.state === "undoing" && !stuck) || gone ? null : ui.actForm({ action: "change-take-back", hidden: [["kind", c.kind], ["repo", c.repo], ["branch", c.branch], ["requestId", c.requestId], ["commit", c.commit]], label: CHANGE_WORDS.back, kind: ["sm", "ghost"] });
+    return ui.banner({ status: "ok", sm: true, title: `Applied to #${c.pr}`, body: html`${said}${stuck ? CHANGE_WORDS.stuck : c.state === "undoing" ? "It is being taken back." : why ?? appliedSays(c)}`, ...(act === null ? {} : { actions: act }) });
   };
   return html`<div data-slot-here>${rows.map(one)}</div>${rows.some((c) => c.state === "applied" && c.last === undefined) ? html`<p class="wf-sys__l">${CHANGE_WORDS.backSays}</p>` : null}`;
 }
+
+/** What the task waits for while the checks of an approved change run, for whoever may read that there is one. Null for nothing. */
+export const checksWait = (read, view, { over = false } = {}) => (view?.role === "operator" && !over && Array.isArray(read?.changes) && read.changes.some(changeWaits) ? CHANGE_WORDS.checks : null);
 
 // ---- the two steps ---------------------------------------------------------------------------------------------------------------------
 
@@ -147,7 +158,8 @@ export const changeActions = ({ planned, funnelResult, text }) => [
           `Add ${linesOf(p)} to #${p.pr}: ${p.paths.join(", ")}`,
           `One commit on the branch of #${p.pr}, on top of ${p.head.slice(0, 7)}, the commit you looked at`,
           `Your name is in it: approved by ${ctx.session.name}`,
-          "The merge identity makes it. pi's own token cannot push this file, before or after",
+          ...p.modes.map((says) => `It covers the file's mode too: ${says}`),
+          `The merge identity makes it. ${pushSays(p)}`,
           "The checks run again, and then pi goes on in a new run, which holds its automation's limit",
           "It merges nothing. At the merge, these lines count as seen by you",
           "Audited as change-approve, with your name",
@@ -164,7 +176,7 @@ export const changeActions = ({ planned, funnelResult, text }) => [
     kind: "change-take-back",
     async preview(body, ctx) {
       const field = (name, max) => text(body, name, { required: true, max });
-      const got = planned(await ctx.a.rm.planChangeTakeBack({ url: ctx.a.paths.valkeyUrl, kind: field("kind", 20), repo: field("repo", 300), branch: field("branch", 300), requestId: field("requestId", 64), commit: field("commit", 40) }));
+      const got = planned(await ctx.a.rm.planChangeTakeBack({ url: ctx.a.paths.valkeyUrl, kind: field("kind", 20), repo: field("repo", 300), branch: field("branch", 300), requestId: field("requestId", 64), commit: field("commit", 40), now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
       return {
@@ -172,11 +184,12 @@ export const changeActions = ({ planned, funnelResult, text }) => [
         payload: { plan: p },
         summary: [
           `Take commit ${p.commit.slice(0, 7)} back from #${p.pr}: ${p.paths.join(", ")}`,
+          p.again ? "Its last try did not come to an end. The branch is read first, so nothing is taken back twice" : null,
           "One commit more on its branch puts the files as they were. Nothing else on the branch is touched, and nothing is pushed over",
           "Refused where somebody changed the same file since, and once the pull request has merged",
           "At the merge, a change to these files is a person's to see again",
           "Audited as change-take-back, with your name",
-        ],
+        ].filter((line) => line !== null),
       };
     },
     async apply(entry, ctx) {

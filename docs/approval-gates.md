@@ -39,7 +39,8 @@ container. It cannot exceed the live deployment cap or bypass deployment, reposi
 windows. Decline, question and expiry grant no increase. Each container reserves and settles its own spending.
 
 `protected-change` is worker-enforced too: the run hands over a patch for a workflow file, a review rule or an instruction file, an operator
-approves its exact lines in the console, and the worker commits them. `/approve` on the forge does not approve one. It is off until it was
+approves its exact lines in the console, and the worker commits them. `/approve` on the forge does not approve one. An operator sets it like any gate, on the automation's **Edit** tab, in the row **Another field** of
+"Image, skills folder, waiting, locks", as `run.gates`, or in the triggers file. It is off until it was
 measured on GitHub ([changes to protected files](merge-grant.md#changes-to-protected-files)).
 
 A gate needs `run.resume`, so a flow that holds a credential cannot use one. Such a flow asks a person with

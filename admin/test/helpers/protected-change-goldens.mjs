@@ -1,6 +1,7 @@
 import { loadPageData } from "../../src/console/pages.mjs";
 import { reachOf } from "@edgehero/pi-dispatch/protected-reach";
 import { changeShown } from "../../src/protected-change-view.mjs";
+import { parseHunks, rebuild, shownRows } from "../../../worker/src/protected-patch.mjs";
 import { drawNeeds, needsFleet } from "./needs-goldens.mjs";
 import { TASKS_NOW, tasksSnapshot } from "./task-goldens.mjs";
 import { drawTask, gh, recordOf, run, taskFleet } from "./task-page-goldens.mjs";
@@ -17,17 +18,18 @@ export const CHANGE_DIGEST = "d1".repeat(32);
 export const CHANGE_HEAD = "4be1c07".padEnd(40, "0");
 export const CHANGE_COMMIT = "7c2e9b4".padEnd(40, "0");
 const side = (n, mode = "100644") => ({ blob: String(n).repeat(40), mode });
-const rowsOf = (text) => text.split("\n").map((l) => ({ t: l[0], text: l.slice(1) }));
-const OLD = "name: test\non: [push]\njobs:\n  exports:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v4\n      - run: npm ci\n      - run: npm run test:exports\n";
-const ROWS = Object.freeze([{ t: "@", text: "Lines 4 to 9", from: 4 }, ...rowsOf([
-  "   exports:", "     runs-on: ubuntu-24.04", "+    services:", "+      postgres:", "+        image: postgres:17.2", "+    timeout-minutes: 20", "     steps:", "       - uses: actions/checkout@v4", "       - run: npm ci",
-  "       - run: npm run test:exports", "+        env:"].join("\n"))]);
-const NEW = OLD.replace("ubuntu-24.04\n", "ubuntu-24.04\n    services:\n      postgres:\n        image: postgres:17.2\n    timeout-minutes: 20\n").concat("        env:\n          DATABASE_URL: postgres://postgres@localhost:5432/postgres\n");
-const file = (path, rows, before, after, texts) => ({
-  path, before, after, rows, added: rows.filter((r) => r.t === "+").length, removed: rows.filter((r) => r.t === "-").length,
-  reach: reachOf({ path, beforeText: texts[0], afterText: texts[1], rows }),
-});
-const WORKFLOW = file(".github/workflows/test.yml", ROWS, side(1), side(2), [OLD, NEW]);
+/** One file of a change with the rows the worker keeps of git's own difference `diff`, which must make `after` out of `before`. */
+const file = (path, diff, before, after, [beforeText, afterText]) => {
+  const lines = beforeText === "" ? [] : beforeText.split("\n").map((text, i, all) => ({ text, end: i < all.length - 1 })).filter((l, i, all) => l.end || i < all.length - 1 || l.text !== "");
+  if (rebuild(lines, parseHunks(diff)) !== afterText) throw new Error(`the difference of ${path} makes another file`);
+  const rows = shownRows(diff);
+  return { path, before, after, rows, added: rows.filter((r) => r.t === "+").length, removed: rows.filter((r) => r.t === "-").length, reach: reachOf({ path, beforeText, afterText, rows }) };
+};
+const OLD = "name: test\non: [push]\npermissions: {}\njobs:\n  exports:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v4\n      - run: npm ci\n      - run: npm run test:exports\n";
+const FIVE = ["    services:", "      postgres:", "        image: postgres:17.2", "        env: { POSTGRES_HOST_AUTH_METHOD: trust }", "    timeout-minutes: 20"];
+const NEW = OLD.replace("ubuntu-24.04\n", `ubuntu-24.04\n${FIVE.join("\n")}\n`);
+const DIFF = ["@@ -4,6 +4,11 @@", " jobs:", "   exports:", "     runs-on: ubuntu-24.04", ...FIVE.map((l) => `+${l}`), "     steps:", "       - uses: actions/checkout@v4", "       - run: npm ci", ""].join("\n");
+const WORKFLOW = file(".github/workflows/test.yml", DIFF, side(1), side(2), [OLD, NEW]);
 const change = (files, over = {}) => ({
   v: 1, step: "ask", kind: "github", repo: "acme/api", target: { type: "issue", number: 183 }, pr: 184, branch: "pi/issue-183", head: CHANGE_HEAD, at: ago(19 * MIN), patch: "diff --git a/.github/workflows/test.yml b/.github/workflows/test.yml\n--- a/.github/workflows/test.yml\n+++ b/.github/workflows/test.yml\n",
   files, added: files.reduce((n, f) => n + f.added, 0), removed: files.reduce((n, f) => n + f.removed, 0), digest: CHANGE_DIGEST, ...over,
@@ -37,12 +39,14 @@ const shown = (value) => changeShown({ change: JSON.stringify(value) });
 export const CHANGE = shown(change([WORKFLOW]));
 
 const deployed = "name: ship\non: [push]\njobs:\n  ship:\n    runs-on: ubuntu-24.04\n    permissions:\n      contents: read\n      pull-requests: write\n    steps:\n      - uses: acme-tools/setup@v3\n      - run: ./ship.sh\n        env:\n          KEY: ${{ secrets.DEPLOY_KEY }}\n";
-const added = (text) => [{ t: "@", text: `Lines 1 to ${text.split("\n").length - 1}`, from: 1 }, ...text.split("\n").slice(0, -1).map((l) => ({ t: "+", text: l }))];
-/** A new workflow, a rule for reviews with a hidden character and a Windows line end, and a file taken away: longer than a page draws at once. */
+const added = (text) => `@@ -0,0 +1,${text.split("\n").length - 1} @@\n${text.split("\n").slice(0, -1).map((l) => `+${l}\n`).join("")}`;
+const HOOK = "#!/bin/sh\nnpm test\n";
+/** A new workflow, a rule for reviews with a letter that looks like another and a Windows line end, beside a hidden character that was there, a program a commit starts, and a file taken away: longer than a page draws at once. */
 const MANY = shown(change([
   file(".github/workflows/ship.yml", added(deployed), null, side(3), ["", deployed]),
-  file("CODEOWNERS", [{ t: "@", text: "Lines 1 to 2", from: 1 }, { t: " ", text: "* @acme/all" }, { t: "+", text: "web/ @acme/we<U+200B>b", cr: true }], side(4), side(5), ["* @acme/all\n", "* @acme/all\nweb/ @acme/we\u200bb\r\n"]),
-  file(".pi/old.md", [{ t: "@", text: "Line 1", from: 1 }, { t: "-", text: "W".repeat(220), open: true }], side(6), null, ["W".repeat(220), ""]),
+  file("CODEOWNERS", "@@ -1 +1,2 @@\n * @acme/a\u200bll\n+web/ @acme/w\u0435b\r\n", side(4), side(5), ["* @acme/a\u200bll\n", "* @acme/a\u200bll\nweb/ @acme/w\u0435b\r\n"]),
+  file(".github/hooks/check", added(HOOK), null, side(7, "100755"), ["", HOOK]),
+  file(".pi/old.md", `@@ -1 +0,0 @@\n-${"W".repeat(220)}\n\\ No newline at end of file\n`, side(6), null, ["W".repeat(220), ""]),
 ]));
 
 export const CHANGE_ROW = Object.freeze({ kind: "github", answered: false, chainCount: 0, pendingScan: { jobId: null }, answering: false, target: "acme/api#183", project: "api", jobId: CHANGE_JOB, parkedAt: ago(19 * MIN), ageMs: 19 * MIN, reason: "awaiting-approval", approval: { requestId: CHANGE_REQUEST, action: "protected-change" }, request: { priority: "normal" } });
@@ -65,7 +69,7 @@ const needs = async ({ role = "operator", readOnly = false } = {}) => {
 export const applied = (over = {}) => ({ kind: "github", repo: "acme/api", branch: "pi/issue-183", requestId: CHANGE_REQUEST, runId: CHANGE_JOB, pr: 184, head: CHANGE_HEAD, commit: CHANGE_COMMIT, by: "ops", at: ago(2 * MIN), state: "applied", added: 5, removed: 0, paths: [".github/workflows/test.yml"], ...over });
 
 /** What the planners answer for the two steps on it (`protected-change-jobs.mjs`). */
-export const CHANGE_PLAN = Object.freeze({ kind: "change-approve", requestId: CHANGE_REQUEST, digest: CHANGE_DIGEST, jobId: CHANGE_JOB, forge: "github", repo: "acme/api", pr: 184, head: CHANGE_HEAD, added: CHANGE.added, removed: 0, paths: [".github/workflows/test.yml"], queue: "pi-jobs", nonce: "0123456789abcdef01234567" });
+export const CHANGE_PLAN = Object.freeze({ kind: "change-approve", requestId: CHANGE_REQUEST, digest: CHANGE_DIGEST, jobId: CHANGE_JOB, forge: "github", repo: "acme/api", pr: 184, head: CHANGE_HEAD, added: CHANGE.added, removed: 0, paths: [".github/workflows/test.yml"], modes: [], queue: "pi-jobs", nonce: "0123456789abcdef01234567" });
 export const TAKE_BACK_PLAN = Object.freeze({ kind: "change-take-back", requestId: CHANGE_REQUEST, commit: CHANGE_COMMIT, forge: "github", repo: "acme/api", branch: "pi/issue-183", pr: 184, jobId: CHANGE_JOB, by: "ops", added: CHANGE.added, removed: 0, paths: [".github/workflows/test.yml"], queue: "pi-jobs", nonce: "0123456789abcdef01234567" });
 
 export const CHANGE_DRAW = Object.freeze({
@@ -76,6 +80,8 @@ export const CHANGE_DRAW = Object.freeze({
   "task-change-all.operator": () => drawChange(MANY, { query: "lines=all" }),
   "task-change-moved.operator": () => drawChange({ ...CHANGE, last: { word: "moved", at: ago(MIN) } }),
   "task-change-identity.operator": () => drawChange(shown(change([WORKFLOW], { last: { word: "identity", at: ago(MIN) } }))),
+  "task-change-unread.operator": () => drawChange({ ...CHANGE, last: { word: "unread", at: ago(MIN) } }, { changes: [applied({ state: "applying", last: { word: "unread", at: ago(MIN) } })] }),
+  "task-change-stuck.operator": () => drawChange(CHANGE, { row: null, changes: [applied({ last: { word: "unreached", at: ago(MIN) }, undo: { by: "sam", at: ago(9 * MIN), commit: "9a3".padEnd(40, "1") } })] }),
   "task-change-done.operator": () => drawChange(CHANGE, { row: null, changes: [applied()] }),
   "task-change-back.operator": () => drawChange(CHANGE, { row: null, changes: [applied({ state: "applying" }), applied({ requestId: "f".repeat(64), state: "taken-back", undo: { by: "sam", at: ago(MIN), commit: "9a3".padEnd(40, "1") } })] }),
   "needs-change.operator": () => needs(),

@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { reachOf } from "@edgehero/pi-dispatch/protected-reach";
-import { APPROVED_LINES_SHOWN, CHANGE_LAST_WORDS, TAKE_BACK_WORDS, changeCounts, changeShown, reachSays } from "../src/protected-change-view.mjs";
+import { APPROVED_LINES_SHOWN, CHANGE_LAST_WORDS, TAKE_BACK_WORDS, changeCounts, changeShown, linesSay, modeSays, pushSays, reachSays } from "../src/protected-change-view.mjs";
 import { CHANGE_LAST } from "../../worker/src/protected-change.mjs";
-import { CHANGE_WORDS } from "../src/console/protected-change-part.mjs";
+import { gatesSay } from "../src/console/panels/automation-edit.mjs";
+import { TAKE_BACK_TRY_MS } from "../../worker/src/protected-change-store.mjs";
+import { CHANGE_WORDS, changeActions } from "../src/console/protected-change-part.mjs";
 import { answerTargetForChat } from "../src/chat-reads.mjs";
 import { resolveSearch } from "../src/console/search.mjs";
 import { sideOf } from "../src/console/panels/overview.mjs";
@@ -11,7 +14,7 @@ import { drawNeeds, needsFleet } from "./helpers/needs-goldens.mjs";
 import { pauseReads, paused } from "./helpers/pause-goldens.mjs";
 import { TASKS_NOW, active, tasksSnapshot } from "./helpers/task-goldens.mjs";
 import { ASK, ASK_TEXT, drawTask, gh, taskFleet } from "./helpers/task-page-goldens.mjs";
-import { CHANGE, CHANGE_COMMIT, CHANGE_DIGEST, CHANGE_DRAW, CHANGE_JOB, CHANGE_REQUEST, CHANGE_ROW, applied, changeData, drawChange, textsOf } from "./helpers/protected-change-goldens.mjs";
+import { CHANGE, CHANGE_COMMIT, CHANGE_DIGEST, CHANGE_DRAW, CHANGE_JOB, CHANGE_PLAN, CHANGE_REQUEST, CHANGE_ROW, TAKE_BACK_PLAN, applied, changeData, drawChange, textsOf } from "./helpers/protected-change-goldens.mjs";
 
 // A change to a protected file on the console (issue #1571, REQ-PROTECTED-CHANGE, the WorkTask card): who reads its lines, what a person
 // is offered under them, what each form posts, and that nothing a file or pi wrote is markup or pi-dispatch's own word.
@@ -60,10 +63,10 @@ test("a long change is folded, and Approve is offered once every line of every f
   assert.deepEqual(actions(short), ["parked-answer"], "words and a decline need no more lines");
   assert.ok(text(short).includes(CHANGE_WORDS.unseen));
   assert.match(short, /href="\/tasks\/[^"]*\?lines=all"/);
-  assert.equal(rows(all), 19);
+  assert.equal(rows(all), 22);
   assert.deepEqual(actions(all), ["change-approve", "parked-answer"]);
   const said = text(all);
-  for (const words of [".github/workflows/ship.yml, a new file", ".pi/old.md, removed", "It may now write to pull requests", "It reads the secret DEPLOY_KEY", "It changes who has to review web/", "Every later job of api reads this file", "acme-tools/setup@v3, which is not pinned to a commit", "CODEOWNERS: it has letters that can look like others", "web/ @acme/we<U+200B>b (a Windows line end)", "(no line end)"]) assert.ok(said.includes(words), words);
+  for (const words of [".github/workflows/ship.yml, a new file", ".pi/old.md, removed", "It may now write to pull requests", "It reads the secret DEPLOY_KEY", "It changes who has to review web/", "Every later job of api reads this file", "acme-tools/setup@v3, which is not pinned to a commit", "CODEOWNERS: it has letters that can look like others", "* @acme/a<U+200B>ll", "web/ @acme/w\u0435b (a Windows line end)", "(no line end)", "Lines 1 to 13", ".github/hooks/check, a new file, can be run as a program"]) assert.ok(said.includes(words), words);
 });
 
 test("what stopped it stands over the lines, and the patch goes to a page only where a person has to apply it by hand", async () => {
@@ -87,10 +90,14 @@ test("what stands on the branch is said with its commit, who approved it and Tak
   for (const [name, value] of [["kind", "github"], ["repo", "acme/api"], ["branch", "pi/issue-183"], ["requestId", CHANGE_REQUEST], ["commit", CHANGE_COMMIT]]) assert.ok(page.includes(field(name, value)), name);
   const of = async (over) => main(await drawChange(CHANGE, { row: null, changes: [applied(over)] }));
   assert.ok(text(await of({ went: 1 })).includes("pi went on after its checks."));
-  for (const over of [{ state: "undoing" }, { last: { word: "merged" } }, { last: { word: "closed" } }, { state: "applying" }, { state: "taken-back", undo: { by: "sam", commit: "9".repeat(40) } }]) assert.deepEqual(actions(await of(over)), [], JSON.stringify(over));
+  for (const over of [{ state: "undoing", undo: { by: "sam", at: TASKS_NOW - 60_000, commit: "9".repeat(40) } }, { last: { word: "merged" } }, { last: { word: "closed" } }, { state: "applying" }, { state: "taken-back", undo: { by: "sam", commit: "9".repeat(40) } }]) assert.deepEqual(actions(await of(over)), [], JSON.stringify(over));
   assert.deepEqual(actions(await of({ last: { word: "changed-since" } })), ["change-take-back"]);
   assert.ok(text(await of({ last: { word: "changed-since" } })).includes(TAKE_BACK_WORDS["changed-since"]));
   assert.ok(!text(await of({ state: "applying", at: 0 })).includes("Being put on"), "one that never got there is not said to be on its way for ever");
+  assert.ok(text(await of({ state: "applying", at: 0 })).includes(CHANGE_WORDS.unsure));
+  assert.ok(!text(await of({ state: "applying", last: { word: "unreached" } })).includes(CHANGE_WORDS.approved), "the branch was read without it, and its request says so");
+  assert.ok(text(page).includes(CHANGE_WORDS.checks) && !text(page).includes("Nothing runs, waits or asks"), "pi goes on by itself, so the task waits");
+  for (const over of [{ went: 1 }, { last: { word: "identity" } }, { state: "taken-back" }]) assert.ok(!text(await of(over)).includes(CHANGE_WORDS.checks), JSON.stringify(over));
   assert.ok(text(main(await drawChange(CHANGE, { row: null, changes: { unreachable: true } }))).includes(CHANGE_WORDS.unread));
 });
 
@@ -173,4 +180,59 @@ test("a change waits with its run over: the page says a new run goes on and neve
   assert.match(page, /each answer starts one more run, with a limit of its own/);
   assert.doesNotMatch(page, /keeps its place|same sandbox|Paused/);
   assert.match(text(main(String(await CHANGE_DRAW["task-change-done.operator"]()))), /pi goes on in a new run once its checks are over/);
+});
+
+test("nothing is said of a branch nobody read: not that it was applied, and never that it was not", async () => {
+  const said = text(await draw("task-change-unread.operator"));
+  assert.ok(said.includes("Nobody can say yet whether it was applied") && said.includes("looks first, so it is never on the branch twice"));
+  assert.ok(!said.includes("Nothing was applied") && !said.includes("nothing was applied"), said.slice(0, 400));
+  assert.ok(said.includes("On its way to #184, and not seen there"));
+  for (const [word, [, body]] of Object.entries(CHANGE_LAST_WORDS)) assert.equal(/othing was applied/.test(body), word !== "unread", word);
+});
+
+test("a take back that gave up says why and is offered again, by the worker's word or once its time is over", async () => {
+  const page = await draw("task-change-stuck.operator");
+  assert.ok(text(page).includes(TAKE_BACK_WORDS.unreached));
+  assert.deepEqual(actions(page), ["change-take-back"]);
+  const over = (ms) => drawChange(CHANGE, { row: null, changes: [applied({ state: "undoing", undo: { by: "sam", at: TASKS_NOW - ms, commit: "9".repeat(40) } })] }).then((p) => main(String(p)));
+  assert.deepEqual([actions(await over(TAKE_BACK_TRY_MS - 1)), actions(await over(TAKE_BACK_TRY_MS))], [[], ["change-take-back"]]);
+  assert.ok(text(await over(TAKE_BACK_TRY_MS)).includes(CHANGE_WORDS.stuck));
+});
+
+test("a file's mode is said where no line shows it, in the facts, beside its name and in the preview", async () => {
+  const side = (mode) => ({ blob: "1".repeat(40), mode });
+  const [plain, run] = [side("100644"), side("100755")];
+  assert.deepEqual([modeSays({ before: null, after: plain }), modeSays({ before: plain, after: plain }), modeSays({ before: run, after: null })], [null, null, null]);
+  assert.deepEqual([modeSays({ before: null, after: run }), modeSays({ before: run, after: run }), modeSays({ before: plain, after: run }), modeSays({ before: run, after: plain })], ["can be run as a program", "can be run as a program", "can now be run as a program", "can no longer be run as a program"]);
+  assert.ok(text(await draw("task-change-long.operator")).includes(".github/hooks/check can be run as a program"), "in the facts, so also where the file itself is folded away");
+  const preview = async (over) => {
+    const rm = { planChangeApprove: async () => ({ plan: { ...CHANGE_PLAN, ...over } }) };
+    const [approve] = changeActions({ planned: (got) => got, funnelResult: (x) => x, text: (body, name) => body[name] });
+    return (await approve.preview({ requestId: "r", digest: "d" }, { a: { rm, paths: {} }, now: () => 0, session: { name: "ops" } })).summary.join("\n");
+  };
+  assert.match(await preview({ modes: [".husky/pre-commit can be run as a program"], paths: [".husky/pre-commit"] }), /It covers the file's mode too: \.husky\/pre-commit can be run as a program/);
+  assert.match(await preview({}), /pi's own token cannot push this file, before or after/);
+  const says = (paths, forge = "github") => pushSays({ forge, paths });
+  assert.deepEqual([says(["AGENTS.md"]), says(["AGENTS.md", "CODEOWNERS"]), says([".github/workflows/a.yml", "AGENTS.md"]), says([".github/workflows/a.yml"], "forgejo")],
+    ["pi is told not to push it itself", "pi is told not to push them itself", "pi's own token cannot push the workflow file, and pi is told not to push the other one itself", "pi is told not to push it itself"]);
+  assert.deepEqual([linesSay({ from: 4, to: 9 }), linesSay({ from: 1, to: 1 }), linesSay({})], ["Lines 4 to 9", "Line 1", ""]);
+});
+
+test("the Edit tab says beside its one field for it what the gate does, and that it is off until it was measured", () => {
+  const page = readFileSync(new URL("./fixtures/console/panels/automation-edit.operator.html", import.meta.url), "utf8");
+  assert.ok(text(page).includes(gatesSay()), "in the row that sets it");
+  const schedule = readFileSync(new URL("./fixtures/console/panels/automation-edit-schedule.operator.html", import.meta.url), "utf8");
+  assert.ok(!schedule.includes("run.gates takes"), "a schedule has no pull request to put it on");
+  assert.ok(gatesSay().endsWith(" It was not yet measured on GitHub, so it is off.") && gatesSay(null).endsWith(" It needs run.resume."), "and no longer than that holds");
+});
+
+test("a long removed line says that all of it goes, and a take back that goes on says that it looks first", async () => {
+  const cut = (t) => ({ ...CHANGE, files: [{ ...CHANGE.files[0], rows: [{ t, text: "x", cut: 12 }] }] });
+  const says = async (t) => text(main(await drawChange(cut(t))));
+  assert.ok((await says("-")).includes("12 more characters, removed with it"));
+  assert.ok((await says(" ")).includes("12 more characters, unchanged"));
+  const back = changeActions({ planned: (got) => got, funnelResult: (x) => x, text: (body, name) => body[name] })[1];
+  const lines = async (again) => (await back.preview({}, { a: { rm: { planChangeTakeBack: async () => ({ plan: { ...TAKE_BACK_PLAN, again } }) }, paths: {} }, now: () => 0, session: { name: "ops" } })).summary.join("\n");
+  assert.match(await lines(true), /The branch is read first, so nothing is taken back twice/);
+  assert.doesNotMatch(await lines(false), /read first/);
 });

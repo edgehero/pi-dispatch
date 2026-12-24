@@ -15,7 +15,7 @@
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { councilHas } from "../../council-view.mjs";
 import { followUpAsksEnd, followUpEndLeft, followUpFactText, followUpItemText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
-import { CHANGE_WORDS, changesDone } from "../protected-change-part.mjs";
+import { CHANGE_WORDS, changesDone, checksWait } from "../protected-change-part.mjs";
 import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { FOUND_MAKING_MS } from "@edgehero/pi-dispatch/finish-line";
@@ -324,7 +324,7 @@ function askCard(view) {
     // An agent's copy holds no work record, so it says that and never that there is no such task.
     if (view.data?.task === undefined && s.work?.read === "whole" && !s.parkedUnreachable) return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${TASK_PAGE_WORDS.notInCopy}</p>`);
     if (record === null) return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${work?.unread ? TASK_WORDS.recordUnread : work?.newer ? WORK_NEWER : s.work?.read !== "whole" ? TASK_WORDS.unread : s.parkedUnreachable ? TASK_WORDS.asksUnread : view.data?.task?.work === null ? `${TASK_PAGE_WORDS.noRecord} ${TASK_PAGE_WORDS.oldRecord}` : TASK_PAGE_WORDS.noRecord}</p>`);
-    return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${s.work?.read !== "whole" ? TASK_WORDS.unread : s.parkedUnreachable ? TASK_WORDS.asksUnread : TASK_PAGE_WORDS.recordOnly}</p>`);
+    return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${s.work?.read !== "whole" ? TASK_WORDS.unread : s.parkedUnreachable ? TASK_WORDS.asksUnread : checksWait(view.data?.protectedChanges, view, { over: ["merged", "closed"].includes(record.pr?.state) }) ?? TASK_PAGE_WORDS.recordOnly}</p>`);
   }
   const at = boardView(view);
   const lane = HOME_LANES[card.lane];

@@ -48,6 +48,7 @@ import { getsOf } from "./trigger-gets.mjs";
 import { TRIGGER_GETS_WORDS as W_GETS } from "../../trigger-gets-view.mjs";
 import { followUpLine, triggerFollowUpForm } from "./trigger-follow.mjs";
 import { triggerCouncilPart } from "./trigger-council.mjs";
+import { protectedChangeOff } from "@edgehero/pi-dispatch/protected-change-forges";
 import { BUNDLE_UNREAD, FORGE_NONE_HINT, FORGE_UNREAD_HINT, KIND_STAYS_TEXT, OTHER_PERSON_KEYS } from "./trigger.mjs";
 import { triggerBundleOf } from "../../read-model.mjs";
 import { wordsHtml } from "./loaded-parts.mjs";
@@ -479,6 +480,8 @@ export function editParts(view) {
   return wfCard({ title, help: EDIT_WORDS.help, sub: EDIT_WORDS.open, body: html`${refused}${unlinked}${form}${own.length === 0 ? null : html`<div class="ae-parts">${own}</div>${note(EDIT_WORDS.reloadDrops)}`}` });
 }
 
+/** What one approval gate does, at the only place of the console that sets `run.gates` (issue #1571). It says it is off as long as the worker refuses it. */
+export const gatesSay = (off = protectedChangeOff("github")) => `run.gates takes ["protected-change"]: pi may then propose lines for a workflow file, a review rule or AGENTS.md, and a person approves them on the task's page. It needs run.resume.${off === null ? "" : ` ${off[0].toUpperCase()}${off.slice(1)}.`}`;
 /**
  * What only a person sets beside the one form, each its own preview through `trigger-run-set`, drawn in the card's rows: the job
  * image, the skills folder, its locks, and any other field a person sets, as JSON. Never a tool's, never an agent's.
@@ -496,7 +499,7 @@ function personBody(view, t) {
     ["Skills folder", own("skillsDir", text({ label: "Skills folder", value: typeof t.skillsDir === "string" ? t.skillsDir : "", placeholder: "none" }), "a folder on each machine that runs it, under the repository's own skills")],
     ["While it waits for an answer", t.awaitInput === true ? own("pauseHours", text({ label: EDIT_WORDS.pauseHours, value: Number.isSafeInteger(t.pauseHours) ? String(t.pauseHours) : "", placeholder: "its run ends", type: "int" }), EDIT_WORDS.pauseHint) : html`its run ends. ${why(EDIT_WORDS.pauseOff)}`],
     ["One at a time with", locks],
-    ["Another field", another],
+    ["Another field", html`${another}${typeof t.forge === "string" && t.runKind !== "local" ? why(gatesSay(protectedChangeOff(t.forge))) : null}`],
   ])}${note("Each changes after a preview and your Confirm, with an audit row; no tool and no agent can change one.")}${note("A change that widens what its jobs may do is said on its own line. Secret references are written here and never shown back.")}${note(KIND_STAYS_TEXT)}${note("A merge grant's mode is switched on its own card.")}`;
 }
 

@@ -1926,8 +1926,11 @@ is undone. Below them every line, as it will be on the branch. A change of more 
 - **Ask for something else** sends your words back to pi. Nothing is applied.
 - **Decline** takes a reason if you want to give one.
 
+A file that can be run as a program says so beside its name.
+
 If the branch moved in the meantime, nothing was applied and the page says so above the new lines. If the merge identity could not push
-it, the page gives you the patch. Afterwards the page says **Applied to #N** with the commit, who approved it, and **Take it back** until the pull request is merged.
+it, the page gives you the patch. If the forge stopped answering, the page says whether the change is on the branch or that nobody can say yet
+([what happens then](merge-grant.md#changes-to-protected-files)). Afterwards the page says **Applied to #N** with the commit, who approved it, and **Take it back** until the pull request is merged.
 
 Needs you lists it with **See the change**; it has no Approve there, since the lines are not. A viewer and an agent see that a change waits
 and for how long, and neither its files nor its lines. A read-only console shows an operator the lines and no buttons.

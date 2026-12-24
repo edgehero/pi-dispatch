@@ -7,7 +7,7 @@
  * names it. So `changeShown` is asked where an operator's words are read, and nowhere else.
  */
 import { changeOf } from "@edgehero/pi-dispatch/approval-state";
-import { makeProtectedChangeStore } from "@edgehero/pi-dispatch/protected-change-store";
+import { TAKE_BACK_TRY_MS, makeProtectedChangeStore } from "@edgehero/pi-dispatch/protected-change-store";
 import { PROTECTED_CHANGE_GATE } from "@edgehero/pi-dispatch/protected-paths";
 
 export { PROTECTED_CHANGE_GATE };
@@ -33,6 +33,25 @@ export function changeCounts({ files = [], added = 0, removed = 0 }) {
   const many = plural(files.length, "file");
   if (added > 0) return { says: `${many}, ${plural(added, "line")} added`, also: removed > 0 ? `${plural(removed, "line")} removed` : "nothing removed" };
   return { says: `${many}, ${plural(removed, "line")} removed`, also: "nothing added" };
+}
+
+const runs = (side) => side?.mode === "100755";
+/** What a file's own mode says, which no line shows: one that can be run as a program, or that its lines make or unmake one. Null for a plain file. */
+export function modeSays({ before = null, after = null }) {
+  if (after === null) return null;
+  if (before !== null && runs(before) !== runs(after)) return runs(after) ? "can now be run as a program" : "can no longer be run as a program";
+  return runs(after) ? "can be run as a program" : null;
+}
+/** "Lines 4 to 9": where on the branch the rows under it stand, or in the file they make where it is new. */
+export const linesSay = ({ from, to }) => (!Number.isSafeInteger(from) ? "" : !Number.isSafeInteger(to) || to <= from ? `Line ${from}` : `Lines ${from} to ${to}`);
+/** Whether pi's own token could push none of these files: GitHub's rule for a workflow file, and for no other protected one. */
+const GITHUB_WORKFLOW = ".github/workflows/";
+export function pushSays({ forge, paths }) {
+  const shut = paths.filter((path) => forge === "github" && path.startsWith(GITHUB_WORKFLOW)).length;
+  if (shut === paths.length) return `pi's own token cannot push ${shut === 1 ? "this file" : "these files"}, before or after`;
+  const open = "pi is told not to push it itself";
+  if (shut === 0) return paths.length === 1 ? open : "pi is told not to push them itself";
+  return `pi's own token cannot push ${shut === 1 ? "the workflow file" : "the workflow files"}, and pi is told not to push the ${paths.length - shut === 1 ? "other one" : "others"} itself`;
 }
 
 const RIGHTS = Object.freeze({ "*": "everything its token can reach", "?": "what this console cannot read; look at its permissions line" });
@@ -83,10 +102,12 @@ export const CHANGE_LAST_WORDS = Object.freeze({
   moved: Object.freeze(["The branch moved first", "Nothing was applied. These are the lines as they would be now."]),
   identity: Object.freeze(["The merge identity can't push it", "Nothing was applied. It has no Workflows permission, is not on this repository, or a rule of the branch stops it. Put that right and approve again, or copy the patch and push it yourself."]),
   closed: Object.freeze(["The pull request is closed", "Nothing was applied."]),
-  unreached: Object.freeze(["The forge could not be reached", "Nothing was applied after a quarter of an hour of trying. Approve it again."]),
+  unreached: Object.freeze(["The forge did not take it", "pi-dispatch tried for a quarter of an hour and then read the branch: nothing was applied. Approve it again."]),
+  unread: Object.freeze(["Nobody can say yet whether it was applied", "The forge stopped answering while it was put on the branch. pi-dispatch looks again every minute. Approve it again and it looks first, so it is never on the branch twice."]),
+  policy: Object.freeze(["Its automation changed after the approval", "Nothing was applied. Put the automation back as it was to approve this, or decline it."]),
 });
 export const TAKE_BACK_WORDS = Object.freeze({
-  moved: "The branch moved while it was taken back. Try again.", identity: "The merge identity can't push to it. It needs the Workflows permission.", closed: "The pull request is closed, so nothing was taken back.",
+  moved: "The branch moved while it was taken back. Try again.", unreached: "It was not taken back: the forge did not take it, and pi-dispatch stopped trying. Try again.", identity: "The merge identity can't push to it. It needs the Workflows permission.", closed: "The pull request is closed, so nothing was taken back.",
   "changed-since": "Somebody changed the same file since, so nothing was taken back. Change it as any other file.", merged: "It has merged, so a change back is a change like any other.",
 });
 
@@ -101,5 +122,9 @@ export async function readChangesOn(redis, { kind, repo, number }) {
   }
 }
 
+/** Whether a take back is so long under way that whoever did it has stopped, as far as anybody can see. */
+export const backStuck = (c, now) => c.state === "undoing" && now - (c.undo?.at ?? 0) >= TAKE_BACK_TRY_MS;
+/** Whether pi waits for the checks of a change that stands. */
+export const changeWaits = (c) => c.state === "applied" && c.went === undefined && c.last === undefined;
 /** Where an applied change stands, in one sentence after its commit. */
 export const appliedSays = (c) => (c.went === undefined ? "pi goes on in a new run once its checks are over." : "pi went on after its checks.");

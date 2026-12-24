@@ -5,6 +5,8 @@ import { test } from "node:test";
 import { Redis } from "ioredis";
 import { CHANGE_REFUSED, planChangeApprove, planChangeTakeBack, sendChangeStep } from "../src/protected-change-jobs.mjs";
 import { changeShown, readChangesOn } from "../src/protected-change-view.mjs";
+import { TAKE_BACK_TRY_MS } from "../../worker/src/protected-change-store.mjs";
+import { bytesGit } from "../../worker/src/protected-patch.mjs";
 import { protectedWorld } from "../../worker/test/helpers/protected-world.mjs";
 import { WORKFLOW } from "../../worker/test/helpers/protected-site.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -58,6 +60,27 @@ test("Approve and apply sends what the person saw to the worker, which puts it o
   assert.equal(w.site.show(YML), WORKFLOW);
   assert.equal((await undo()).refusal, CHANGE_REFUSED.notApplied, "taken back once");
   assert.deepEqual((await readChangesOn(redis, item)).changes[0].undo.by, "sam");
+}));
+
+test("a take back that stopped halfway is planned again once its time is over, and a file that can be run is named in the plan", { skip }, withWorld(async (w) => {
+  const HOOK = ".husky/pre-commit";
+  const text = w.site.patchOf({ [HOOK]: "npm test\n" }).replace("new file mode 100644", "new file mode 100755");
+  const { requestId } = await w.park(text);
+  const { digest, files } = changeShown(await w.request(requestId));
+  assert.deepEqual([files[0].after.mode, files[0].rows[0]], ["100755", { t: "@", from: 1, to: 1 }]);
+  const { plan } = await planChangeApprove({ url, requestId, digest, now: () => w.clock.at });
+  assert.deepEqual(plan.modes, [`${HOOK} can be run as a program`]);
+  const { commit } = await w.changes.apply({ requestId, digest, by: "ops" });
+  assert.match(w.site.git(w.site.bare, ["ls-tree", commit, HOOK]), /^100755 /);
+  const undo = (at) => planChangeTakeBack({ url, ...w.at, requestId, commit, now: () => at });
+  assert.equal((await undo(w.clock.at)).plan.again, false);
+  w.git = async (cwd, args, options) => { if (args.includes("push")) throw Object.assign(new Error("away"), { code: 128 }); return bytesGit(cwd, args, options); };
+  await assert.rejects(w.changes.takeBack({ ...w.at, requestId, commit, by: "sam" }), /away/);
+  w.git = undefined;
+  assert.equal((await undo(w.clock.at + TAKE_BACK_TRY_MS - 1)).refusal, CHANGE_REFUSED.underWay);
+  const { plan: again } = await undo(w.clock.at + TAKE_BACK_TRY_MS);
+  assert.equal(again.again, true);
+  assert.equal((await w.changes.takeBack({ kind: again.forge, repo: again.repo, branch: again.branch, requestId, commit, by: "lee" })).step, "taken-back");
 }));
 
 test("a change is planned only as the page showed it, while it waits and while its automation still asks so", { skip }, withWorld(async (w) => {
