@@ -246,7 +246,7 @@ def runs_page():
                   f'<div class="wr-foot"><p class="wf-sys__l">{RUNS_FOOT}</p><span class="pager">{btn("Newest", "ghost")}{btn("Older", "")}</span></div>',
                   sub="newest first", id_="p-wrs-list", end=seg("All"))
     later = lambda t, x: f'<article class="stt">{mark(None)}<div><b>{t}</b><p>{x}</p></div></article>'
-    delivered = wcard("Delivered, last 7 days", props([("Merged", "24 of 27 decided, 4 open"), ("First pass", "79%, 19 of 24 merged"), ("Paid, each merged", "$1.31, in part"), ("Reverted", "1")]) +
+    delivered = wcard("Delivered, last 7 days", props([("Merged", "24, 3 closed unmerged, 4 open"), ("First pass", "79%, 19 of 24 merged"), ("Paid, each merged", "$1.31, in part"), ("Reverted", "1 of 24 merged")]) +
                       note("Of the 31 pull requests that runs of these days worked on."), id_="p-wrs-delivered", end='<a class="link" href="#">Outcomes</a>')
     ask = lambda n, small, runs: f'<li><div class="wzt-q__h"><span><b>{n}</b><small>{small}</small></span></div><p>{" ".join(f"<a class={chr(34)}link code{chr(34)} href={chr(34)}#{chr(34)}>{r}</a>" for r in runs)}</p></li>'
     asks = wcard("Questions runs keep asking", '<ol class="wzt-qs">' + ask("Export tests command", "api · 4 runs, 6 questions", ["gh-2f6a", "gh-e911", "gh-77aa"]) + ask("Which package manager", "web · 2 runs, 2 questions", ["gh-1b9d", "gh-0c4e"]) + "</ol>" +
@@ -722,7 +722,7 @@ README2 = {
 - **The last 24 hours**: how many runs ended each way, each a link to them, and what they settled. A count that is not whole says *at least*.
 - **Every attempt**: one status mark (#1325), the run, its task with how it ended and why, what started it and its model, the machine and its venue, how long, what was paid or the plan it ran on with its tokens and cap, and when. A row for each day. A reason this release does not know is shown as itself, *no explanation yet*. All, Awaiting input, Failed, Only problems (everything that did not complete). Newest and Older go by time.
 - **The foot** says where the list was read from and what may be missing.
-- **Delivered, last 7 days** (#1308): merged of those decided, first pass, what one merged cost and reverted, off the same reader as Outcomes, which it opens. Not read, not followed yet and switched off each say so, with no number. A run that ended well and changed nothing reads *Completed, no change* in every list.
+- **Delivered, last 7 days** (#1308): merged, with those closed and open beside it, first pass, what one merged cost and reverted, off the same reader as Outcomes, which it opens. Not read, not followed yet and switched off each say so, with no number. A run that ended well and changed nothing reads *Completed, no change* in every list.
 - **Questions runs keep asking**: the groups of Zero touch with the most questions this week, for operators. Each question of a set (#1566) counts on its own.
 
 **Panels.** `p-wrs-find`, `p-wrs-list`, `p-wrs-delivered`, `p-wrs-asks`.

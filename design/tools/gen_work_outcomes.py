@@ -36,9 +36,9 @@ def outcomes_page():
     task = lambda ref, title, how: f'<a class="link" href="#">{ref}</a> {title}<small class="wt-n">{how}</small>'
     run = lambda n: f'<a class="link code" href="#">{n}</a>'
     pr = lambda n, st: f'{n}<small class="wt-n">{st}</small>'
-    rows = [[mark("ready"), task("web#516", "Sort exports by date", "Completed"), run("gh-4c2e"), pr("#523", "merged at its first push"), "9 of 9 passed at the head", "approved", "still watched", small("$0.00", "$1.10 on a plan")],
+    rows = [[mark("ready"), task("web#516", "Sort exports by date", "Completed"), run("gh-4c2e"), pr("#523", "merged as its first run left it"), "9 of 9 passed at the head", "approved", "still watched", small("$0.00", "$1.10 on a plan")],
             [mark("ready"), task("api#160", "Export filters", "Completed"), run("gh-c7e5"), pr("#168", "merged after another push"), small("3 of 3 passed at the head", "it changed CI or review files"), "approved", "stable", "$1.90"],
-            [mark("fix"), task("api#152", "Index for exports", "Completed"), run("gh-91aa"), pr("#159", "merged at its first push"), "3 of 3 passed at the head", "approved", "reverted", "$0.80"],
+            [mark("fix"), task("api#152", "Index for exports", "Completed"), run("gh-91aa"), pr("#159", "merged as its first run left it"), "3 of 3 passed at the head", "approved", "reverted", "$0.80"],
             [mark(None), task("web#521", "Empty state for exports", "Completed"), run("gh-4d71"), pr("#529", "open"), "5 of 9 still running", "not read yet", "", "$0.49"],
             [mark(None), task("docs#86", "Export guide", "Completed, no change"), run("gh-a2d8"), "none", "", "", "", "$0.22"],
             [mark("fix"), task("api#171", "Retry the import", "Failed"), run("gh-b8f0"), "not known", "could not be read", "", "", "not known"]]
@@ -58,7 +58,7 @@ README_OUTCOMES = {
                        "- **What the runs delivered**: pull requests, merged with closed and open beside it, merge share, first pass, time to merge, what one merged cost; then what plans carried for it at list price, never in one sum with what was paid; merged with no touch; completed with no change; reverted; checks failed after the merge; stable. Each share says how many it is of.\n"
                        "- **A number is a link** to the runs behind it (`?show=`), in the list under it.\n"
                        "- **What these numbers miss**: the forges nobody follows, the runs nobody followed and since when, a record that was lost, and the states with no number at all: could not be read, not followed yet, switched off, and nothing in these days. Nothing is a zero that nobody can vouch for: it says not known.\n"
-                       "- **Split** by project, repository, automation, skill, model or forge (`?by=`). A name narrows the whole page to it.\n"
+                       "- **Split** by project, repository, automation, skill, model or forge (`?by=`). A name narrows the whole page to it, and stands as a chip that takes it off again.\n"
                        "- **The runs behind them**: the task, the run and how it ended, its pull request and how that ended, checks at the head with a word where the run changed CI or review files, the review, what followed the merge, and what it paid. 25 a page.\n"
                        "- **The week** (#1572) and **What it learned** (#1327): a tile each. WorkWeek draws both.",
                        ["p-wo-numbers", "p-wo-states", "p-wo-by", "p-wo-list", "p-wo-week", "p-wo-learn"],

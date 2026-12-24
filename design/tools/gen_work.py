@@ -2180,6 +2180,7 @@ MAP_PAGES = [
     ("Runs", "/runs", [], "System &gt; Runs", "WorkRuns"),
     ("Run", "/run", [], "System &gt; Runs &gt; an attempt", "WorkRun, WorkRunLive"),
     ("Sandboxes", "/runs/sandboxes", [], "System &gt; Runs &gt; Sandboxes", "WorkSandboxes"),
+    ("Outcomes", "/runs/outcomes", [], "System &gt; Runs &gt; Outcomes", "WorkOutcomes"),
     ("Zero touch", "/runs/zero-touch", [], "System &gt; Runs &gt; Zero touch", "WorkZeroTouch"),
     ("Fleet", "/fleet", [], "System &gt; Fleet &gt; Machines", "WorkFleet"),
     ("Jobs", "/fleet/jobs", [], "System &gt; Fleet &gt; Jobs", "WorkJobs"),
