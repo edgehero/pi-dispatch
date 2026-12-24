@@ -278,6 +278,7 @@ const KEY_FAMILIES = new Map([
 	["tasks:folder*", [["worker/src/folder-tasks.mjs", 'FOLDER_TASKS_KEY = "tasks:folder"']]],
 	["tasks:*", [["worker/src/new-task.mjs", 'NEW_TASKS_KEY = "tasks:new"']]],
 	["skills:*", [["worker/src/skill-asks.mjs", 'SKILL_ASKS_KEY = "skills:asks"'], ["worker/src/skill-asks.mjs", "`skills:repo:"], ["worker/src/skill-asks.mjs", "`skills:host:"]]],
+	["knowledge:*", [["worker/src/knowledge-looks.mjs", '"knowledge:looks"'], ["worker/src/knowledge-looks.mjs", "`knowledge:claim:"], ["worker/src/knowledge-notes.mjs", "`knowledge:note:"], ["worker/src/knowledge-notes.mjs", "`knowledge:notes:"], ["worker/src/knowledge-notes.mjs", "`knowledge:seen:"]]],
 	["answerer:*", [["worker/src/answerer.mjs", 'prefix = "answerer:"']]],
 	["touch:*", [["worker/src/touch-state.mjs", '"touch:index"']]],
 	["zero-touch:*", [["worker/src/question-groups.mjs", '"zero-touch:questions:'], ["worker/src/zero-touch-fixes.mjs", '"zero-touch:fixes:']]],

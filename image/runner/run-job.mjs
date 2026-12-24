@@ -89,6 +89,7 @@ import { awaitInputShadow, createAwaitInput, parkedTerminal, writeQuestionFile }
 import { createRoleSubagents, readRoleInputs, roleSubagentShadow } from "./src/model-roles.mjs";
 import { createRoleChildSessions } from "./src/role-child-session.mjs";
 import { createReportProgress, reportProgressShadow } from "./src/report-progress.mjs";
+import { createNotePropose, noteProposeShadow } from "./src/note-propose.mjs";
 import { createDoneMeans, writeDoneMeansFile } from "./src/done-means.mjs";
 import { promptWithSteps, readProgressSteps } from "./src/progress-steps.mjs";
 import { createRoadmapMove } from "./src/roadmap-move.mjs";
@@ -713,6 +714,8 @@ async function main() {
 	// Issue #1254: the tool a job of a project with a roadmap moves its items with; the worker reads the calls.
 	// A central list names the job's project (PI_ROADMAP_LISTS): its move and pin tools take a list's id too.
 	const roadmapMove = cfg.roadmapEdit ? createRoadmapMove({ board: cfg.roadmapBoard === true, lists: cfg.roadmapLists === true }) : null;
+	// Issue #1317: the tool a job of a trigger with run.proposeNotes proposes a note with.
+	const notePropose = cfg.proposeNotes ? createNotePropose() : null;
 	const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head, findings: mergeReview.findings === true, lines: mergeReview.lines ?? 0 }) : null;
 	// What the session and each role child leave out: pi's own and the servers' (`run.excludeTools`) and an extension's. One list, since pi
 	// reads one, and the second half is not held to pi's names: an unmatched name widens nothing, and which matched is asked below.
@@ -802,7 +805,7 @@ async function main() {
 				log,
 			})
 		: null;
-	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(doneMeans?.factories ?? []), ...(roadmapMove?.factories ?? []), ...(mergeVerdict?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(residentMessages?.factories ?? []), ...(fleetChat?.factories ?? []), ...(desk?.factories ?? [])];
+	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(doneMeans?.factories ?? []), ...(roadmapMove?.factories ?? []), ...(notePropose?.factories ?? []), ...(mergeVerdict?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(residentMessages?.factories ?? []), ...(fleetChat?.factories ?? []), ...(desk?.factories ?? [])];
 	const watchTools = watchReadOnly ? createWatchTools({ config: watchToolsConfig, runtime: modelRuntime }) : null;
 	const dispatcherWait = workflowInput ? createDispatcherWait({ workflow: workflowInput, outboxDir: LAYOUT.outbox }) : null;
 	const answerTools = answerDraftInput ? createAnswerDraftTools({ input: answerDraftInput, runtime: modelRuntime }) : null;
@@ -1025,6 +1028,10 @@ async function main() {
 	if (reportProgress) {
 		const shadow = reportProgressShadow(session.getAllTools());
 		if (shadow !== null) throw configError(`another extension registers ${shadow}, which only the job may`, "report-progress-shadowed");
+	}
+	if (notePropose) {
+		const shadow = noteProposeShadow(session.getAllTools());
+		if (shadow !== null) throw configError(`another extension registers ${shadow}, which only the job may`, "note-propose-shadowed");
 	}
 	if (jobMcp) {
 		const shadow = mcpShadow({ tools: session.getAllTools(), commands: session.extensionRunner.getRegisteredCommands() });

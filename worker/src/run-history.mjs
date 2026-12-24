@@ -3,6 +3,7 @@ import { secretFileNameAllowed, secretFileNamesDistinct } from "./secret-file-na
 import { validLocalEvent } from "./local-event-identity.mjs";
 import { CANARY_LOADS, recordedPackageCanary } from "./package-canary-record.mjs";
 import { LOADED_LINE_CUT, recordedLoaded } from "./loaded-record.mjs";
+import { recordedKnowledge, recordedNotes } from "./knowledge-record.mjs";
 import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
 import { readableActor } from "./decision-actor.mjs";
 import { ANSWER_ID_RE, ANSWER_RUN_RE } from "./answerer.mjs";
@@ -285,6 +286,8 @@ export const AWAIT_INPUT_RUNNER_REASONS = Object.freeze(["await-input-shadowed",
  * registers `report_progress`, the job tool whose calls the worker reads as phases. Named for MCP_RUNNER_REASONS' reason.
  */
 export const PROGRESS_RUNNER_REASONS = Object.freeze(["report-progress-shadowed"]);
+/** The same of a job armed with `run.proposeNotes` (issue #1317): another extension registers `note_propose`. */
+export const NOTES_RUNNER_REASONS = Object.freeze(["note-propose-shadowed"]);
 /**
  * The runner's exit-2 refusal of a job whose `run.excludeExtensionTools` names a tool no staged package or overlay extension registered (issue #800), before the prompt, on a job
  * the worker marked strict. Named for MCP_RUNNER_REASONS' reason: the operator's fix is a name, a stage or the extension, and not a budget.
@@ -308,7 +311,7 @@ export const ACTIVITY_RUNNER_REASONS = Object.freeze(["idle", "stalled"]);
  * refusal (image/runner/src/outcome.mjs providerStopRefused). It is named in the set itself, beside `provider-auth-refused`,
  * because the operator's fix is the request or the model, not a budget, and a retry would likely meet the same refusal.
  */
-export const RUNNER_POLICY_REASONS = new Set(["secret-files-unusable", "provider-auth-refused", "provider-stop-refusal", "model-pool-check-refused", "cost-cap", "model-not-allowed", "subscription-allowance", "model-roles-invalid", "model-roles-shadowed", "cost-cap-unenforceable", "model-policy-unenforceable", ...MCP_RUNNER_REASONS, ...EXCLUDE_RUNNER_REASONS, ...ANSWER_DRAFT_RUNNER_REASONS, ...COUNCIL_RUNNER_REASONS, ...TASK_DRAFT_RUNNER_REASONS, ...AWAIT_INPUT_RUNNER_REASONS, ...PROGRESS_RUNNER_REASONS, ...STEER_RUNNER_REASONS, ...ACTIVITY_RUNNER_REASONS, "question-group-refused", "question-group-unanswered", "approval-config-invalid", "approval-without-session", "approval-shadowed", "approval-decision-invalid"]);
+export const RUNNER_POLICY_REASONS = new Set(["secret-files-unusable", "provider-auth-refused", "provider-stop-refusal", "model-pool-check-refused", "cost-cap", "model-not-allowed", "subscription-allowance", "model-roles-invalid", "model-roles-shadowed", "cost-cap-unenforceable", "model-policy-unenforceable", ...MCP_RUNNER_REASONS, ...EXCLUDE_RUNNER_REASONS, ...ANSWER_DRAFT_RUNNER_REASONS, ...COUNCIL_RUNNER_REASONS, ...TASK_DRAFT_RUNNER_REASONS, ...AWAIT_INPUT_RUNNER_REASONS, ...PROGRESS_RUNNER_REASONS, ...NOTES_RUNNER_REASONS, ...STEER_RUNNER_REASONS, ...ACTIVITY_RUNNER_REASONS, "question-group-refused", "question-group-unanswered", "approval-config-invalid", "approval-without-session", "approval-shadowed", "approval-decision-invalid"]);
 
 /**
  * The runner's reasons that ride a COMPLETED exit (`code: 0`) and that the worker acts on, closed (issue #625). One so
@@ -1491,6 +1494,8 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 	if (bundle !== null && !Object.hasOwn(OPENSHELL_VENUE_MODES, backend)) delete bundle.placeholderNames;
 	const bundleSkipped = bundle === null && BUNDLE_SKIPPED_REASONS.includes(source.bundleSkipped) ? source.bundleSkipped : null;
 	const loaded = recordedLoaded(source.loaded);
+	const knowledge = recordedKnowledge(source.knowledge);
+	const notes = recordedNotes(source.notes);
 	const privateEndpoints = recordedPrivateEndpoints(source.privateEndpoints);
 	const jobCreatedAt = jobCreatedAtOf(job);
 	return {
@@ -1802,6 +1807,11 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// for what a repository holds. A repository extension can still forge what the line alone says, each held to a
 		// closed shape (loaded-record.mjs says which and what is left).
 		...(loaded !== null ? { loaded } : {}),
+		// Issue #1317: what a job of a trigger with `run.knowledge` was told, `{ given, stale, left }` as counts or `{ skipped }`, and what one
+		// with `run.proposeNotes` proposed, `{ proposed, kept, why? }`. Counts and closed words: no title, text, path or person is on the
+		// record. Absent on a run whose trigger asks for neither, and on every record of an older build, which is not "none".
+		...(knowledge !== null ? { knowledge } : {}),
+		...(notes !== null ? { notes } : {}),
 		...(validLocalEvent(data.localEvent) ? { localEvent: { id: data.localEvent.id, forge: data.localEvent.forge, type: data.localEvent.type, digest: data.localEvent.digest } } : {}),
 		// Issue #918: the private endpoints this run's container was granted, and what enforced the grant: only on a run
 		// that held one, so every other record is byte-identical. Operator ids, never a host or a port.

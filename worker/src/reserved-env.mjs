@@ -122,6 +122,8 @@ export const CONTAINER_ENV_NAMES = new Set([
 	"PI_REQUEST_SETTLED",
 	// Issue #644: a trigger binding it through run.secrets would offer itself a tool the operator did not arm.
 	"PI_REPORT_PROGRESS",
+	// Issue #1317: a trigger binding it through run.secrets would offer its job a tool whose file the worker did not choose to read.
+	"PI_PROPOSE_NOTES",
 	// Issue #1568: a trigger binding it through run.secrets would arm a tool whose list the worker did not choose to read.
 	"PI_DONE_MEANS",
 	"PI_ROADMAP_EDIT",

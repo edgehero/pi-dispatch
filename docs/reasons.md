@@ -970,6 +970,11 @@ The image cannot ask a question that a fresh job answers: it needs both `questio
 
 The image cannot report progress, so its runner would ignore `run.progress`.
 
+### job-image-notes-unsupported
+
+The image cannot propose notes, so its runner would ignore `run.proposeNotes`. No container started and nothing was
+spent. See [knowledge.md](knowledge.md#notes-a-run-proposes).
+
 ### job-image-recover-unsupported
 
 The image cannot continue a lost run from a checkpoint, so its runner would ignore `run.recover`. See
@@ -1753,6 +1758,13 @@ What to do: run a worker and a job image of the same release.
 Another extension in the job registers the tool a run uses to report its progress.
 
 What to do: remove that extension, or the trigger's `run.progress`. See [triggers.md](triggers.md).
+
+### note-propose-shadowed
+
+Another extension in this job registers `note_propose`, the tool a run of a trigger with `run.proposeNotes` proposes a note
+with. The run ended before the agent started.
+
+What to do: remove that extension, or this trigger's `run.proposeNotes`.
 
 ### exclude-tool-not-loaded
 

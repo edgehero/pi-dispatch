@@ -1,4 +1,5 @@
 import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
+import { makeRedactor, secretValuesOf } from "./redact-secrets.mjs";
 import { FOLDER_TASK_MOVED_REASON, folderTaskOfJob } from "./local-item.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
 import { mergePolicyJobProblem } from "./merge-policy.mjs";
@@ -401,7 +402,22 @@ export async function runJob(job, deps) {
 	// Issue #800: what the job loaded, the same way and for the same reason, a retried attempt's record included: a server
 	// that timed out exits 1 and retries (`mcp-unreachable`), and that record is the one a person opens to find out why.
 	// Issue #1409: and the thinking level the job's session ran at, the same way, so a run stopped any way still says it.
-	const canaryFacts = { load: null, loaded: null, thinkingLevel: null, thinkingRequested: null, thinkingSkipped: null };
+	// Issue #1317: and what a job of a trigger with `run.knowledge` was told, and what one with `run.proposeNotes` proposed, as counts.
+	const canaryFacts = { load: null, loaded: null, thinkingLevel: null, thinkingRequested: null, thinkingSkipped: null, knowledge: null, notes: null };
+	// Both switches are the LIVE trigger's to say, here, before the image is asked what it can do, and never the queue's.
+	if (job && typeof job === "object") {
+		if (job.knowledge !== undefined || job.proposeNotes !== undefined) {
+			job = { ...job };
+			delete job.knowledge;
+			delete job.proposeNotes;
+		}
+		const switched = deps?.knowledge?.switches(job);
+		if (switched) {
+			job = switched.job;
+			deps = { ...deps, knowledgeAnswers: switched.answers };
+			if (switched.facts.knowledge) canaryFacts.knowledge = switched.facts.knowledge;
+		}
+	}
 	// Issue #1409: the thinking level this job runs at, read at pickup the named locks' way (`makeFindThinkingLevel`): a job
 	// that carries one keeps it, and one that carries none takes the level its trigger names in the LIVE triggers file, so a
 	// level set on a busy trigger reaches the jobs it already has queued, and nothing is refused for it. Before every gate,
@@ -442,6 +458,7 @@ export async function runJob(job, deps) {
 		if (canaryFacts.thinkingLevel !== null && error && typeof error === "object") error.thinkingLevel = canaryFacts.thinkingLevel;
 		if (canaryFacts.thinkingRequested !== null && error && typeof error === "object") error.thinkingRequested = canaryFacts.thinkingRequested;
 		if (canaryFacts.thinkingSkipped !== null && error && typeof error === "object") error.thinkingSkipped = canaryFacts.thinkingSkipped;
+		if (canaryFacts.knowledge !== null && error && typeof error === "object") error.knowledge = canaryFacts.knowledge;
 		if (error && typeof error === "object") {
 			const ran = error.loaded ?? null;
 			// A throw that already holds what the container said (`InfraRetry`'s `loaded`) came out of the run's own wrapper before
@@ -492,8 +509,8 @@ async function settledWithin(promise, boundMs = WORKING_LABEL_BOUND_MS) {
 }
 
 function withCanaryLoad(result, facts) {
-	if (result === null || typeof result !== "object" || (facts.load === null && facts.loaded === null && (facts.thinkingLevel ?? null) === null && (facts.thinkingRequested ?? null) === null && (facts.thinkingSkipped ?? null) === null)) return result;
-	return { ...result, ...(facts.load !== null ? { canaryLoad: facts.load } : {}), ...(facts.loaded !== null ? { loaded: facts.loaded } : {}), ...((facts.thinkingLevel ?? null) !== null ? { thinkingLevel: facts.thinkingLevel } : {}), ...((facts.thinkingRequested ?? null) !== null ? { thinkingRequested: facts.thinkingRequested } : {}), ...((facts.thinkingSkipped ?? null) !== null ? { thinkingSkipped: facts.thinkingSkipped } : {}) };
+	if (result === null || typeof result !== "object" || (facts.load === null && facts.loaded === null && (facts.thinkingLevel ?? null) === null && (facts.thinkingRequested ?? null) === null && (facts.thinkingSkipped ?? null) === null && (facts.knowledge ?? null) === null && (facts.notes ?? null) === null)) return result;
+	return { ...result, ...(facts.load !== null ? { canaryLoad: facts.load } : {}), ...(facts.loaded !== null ? { loaded: facts.loaded } : {}), ...((facts.thinkingLevel ?? null) !== null ? { thinkingLevel: facts.thinkingLevel } : {}), ...((facts.thinkingRequested ?? null) !== null ? { thinkingRequested: facts.thinkingRequested } : {}), ...((facts.thinkingSkipped ?? null) !== null ? { thinkingSkipped: facts.thinkingSkipped } : {}), ...((facts.knowledge ?? null) !== null ? { knowledge: facts.knowledge } : {}), ...((facts.notes ?? null) !== null ? { notes: facts.notes } : {}) };
 }
 
 async function runJobInner(job, deps) {
@@ -2877,7 +2894,21 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// Not a command, whose prompt is its command, and not one of several runs side by side, which would each write another list.
 			return { lines, ask: onIssue && lines.length === 0 && unread !== true && !job.command && !(job.replicas > 1) };
 		};
-		prepared = await prepareWorkspace(stagedJob, token, { piVersion, ...(settledFor !== null ? { settledFor } : {}), ...(finishFor !== null ? { finishFor } : {}), ...(job.purpose === "merge-review" ? { capabilities: img.capabilities ?? [] } : {}), ...((job.questionGrouping || job.answerDraft) && (img.capabilities ?? []).includes(DECISION_RESPONSE_ID_CAPABILITY) ? { responseId: true } : {}), jobUser: { user: jobUser?.user ?? null, home: jobUser?.home ?? null }, ...(typeof jobUser?.store === "string" ? { podmanStore: jobUser.store } : {}), ...(roadmapProject !== null ? { roadmap: roadmapProject } : {}), ...(portfolio ? { portfolio: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(mcpChecked.document ? { mcp: mcpChecked.document } : {}), ...(job.watch ? { watchSecrets: secrets } : {}), ...(isRecovery ? { pin: { sha: manifest.workspace.baseSha, from: workspaceCheckpointer.baseSourceUrl(runId) } } : forkSource ? { pin: { sha: forkSource.manifest.baseSha, from: forkStore.baseSourceUrl(job.fork.fromJob) } } : {}) }); // resolves SHA, clones, materialises .pi/, writes prompt
+		// Issue #1317: what the project knows, for a run whose trigger asks: judged now, named in the prompt by one fixed sentence, and
+		// written beside the job's other inputs below. A run of a stranger's pull request is told nothing and may propose nothing.
+		let knows = null;
+		if (deps.knowledge && (deps.knowledgeAnswers || job.proposeNotes === true)) {
+			const why = await deps.knowledge.apartBecause(job, { project: pickupProject, readHead: () => (typeof resolvePullRequestHead === "function" ? resolvePullRequestHead(job, token) : null) });
+			if (why !== null) {
+				log("knowledge_skipped", { reason: why });
+				if (deps.knowledgeAnswers && deps.canaryFacts) deps.canaryFacts.knowledge = { skipped: why };
+				delete job.proposeNotes;
+			} else if (deps.knowledgeAnswers) {
+				knows = await deps.knowledge.told(job, deps.knowledgeAnswers, { project: pickupProject, redact: makeRedactor({ values: secretValuesOf(secrets, [token, ...Object.values(secretFiles)]) }) });
+				if (deps.canaryFacts) deps.canaryFacts.knowledge = knows.facts;
+			}
+		}
+		prepared = await prepareWorkspace(knows === null ? stagedJob : deps.knowledge.named(stagedJob, knows.text), token, { piVersion, ...(settledFor !== null ? { settledFor } : {}), ...(finishFor !== null ? { finishFor } : {}), ...(job.purpose === "merge-review" ? { capabilities: img.capabilities ?? [] } : {}), ...((job.questionGrouping || job.answerDraft) && (img.capabilities ?? []).includes(DECISION_RESPONSE_ID_CAPABILITY) ? { responseId: true } : {}), jobUser: { user: jobUser?.user ?? null, home: jobUser?.home ?? null }, ...(typeof jobUser?.store === "string" ? { podmanStore: jobUser.store } : {}), ...(roadmapProject !== null ? { roadmap: roadmapProject } : {}), ...(portfolio ? { portfolio: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(mcpChecked.document ? { mcp: mcpChecked.document } : {}), ...(job.watch ? { watchSecrets: secrets } : {}), ...(isRecovery ? { pin: { sha: manifest.workspace.baseSha, from: workspaceCheckpointer.baseSourceUrl(runId) } } : forkSource ? { pin: { sha: forkSource.manifest.baseSha, from: forkStore.baseSourceUrl(job.fork.fromJob) } } : {}) }); // resolves SHA, clones, materialises .pi/, writes prompt
 
 		// A determinate prepare refusal -- sha-gone (the default branch advanced past the resolved tip),
 		// or a `pi-*` materialiser cap breach (the repo's .pi/ is too large to place in /job, issue #60)
@@ -2908,6 +2939,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			}
 			prepared = { ...prepared, packageCanary: installed };
 		}
+		if (knows !== null && knows.text !== null) deps.knowledge.write(prepared, knows.text);
+		// The commit's files are listed before a container can write the workspace's git folder: a note's source is judged by them.
+		let noteFiles = null;
+		if (job.proposeNotes === true) ({ prepared, files: noteFiles } = await deps.knowledge.proposing(prepared));
 
 
 		if (deps.approvalRequest && (prepared.session?.key !== deps.approvalRequest.sessionKey || prepared.session?.resume !== true)) {
@@ -3849,6 +3884,11 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				const plan = job.answerDraft || job.council || job.purpose === "merge-review" || job.taskDraft ? null : await collectPlan({ job, prepared, portfolio });
 				// Issue #1254: a roadmap job's plan, the same branch and the same reason; only when prepare wrote its snapshot.
 				const roadmapUpdate = roadmapProject !== null && prepared?.roadmap === roadmapProject ? await collectRoadmap({ job, prepared, project: roadmapProject }) : null;
+				// Issue #1317: the notes this run proposes for its project, on this branch alone for the plan's reason. Never throws.
+				if (job.proposeNotes === true) {
+					const notes = await deps.knowledge.collect({ job, prepared, files: noteFiles, project: pickupProject, runId: sourceRunId });
+					if (deps.canaryFacts) deps.canaryFacts.notes = notes;
+				}
 				// Issue #1242: what the update may not change alone waits for a person, and goes to the project's council first where its
 				// mandate names the roadmap. A stage of this run, which its gate admitted, as a park's council is; it never throws.
 				if (roadmapUpdate?.outcome === "applied" && roadmapUpdate.requests > 0) await deps.councilRuntime?.afterRoadmap?.({ job, project: roadmapProject });

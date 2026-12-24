@@ -48,7 +48,7 @@ export function resolveJobImage(job, defaultImage) {
  *                            excludeToolsUnsupported, loadExclusionsUnsupported, modelPolicyUnsupported, costCapUnsupported, mcpUnsupported,
  *                            forgeMcpUnsupported, awaitInputUnsupported, progressUnsupported, recoverUnsupported,
  *                            steerUnsupported, subscriptionAllowanceUnsupported, subscriptionRolesUnsupported,
- *                            questionsUnsupported, residentUnsupported)
+ *                            questionsUnsupported, residentUnsupported, notesUnsupported)
  *                            => POLICY
  *
  * A non-zero `docker image inspect` is AMBIGUOUS -- an absent image and an unreachable daemon both exit 1 --
@@ -487,6 +487,16 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		reason: "job-image-mcp-sign-in-unsupported",
 		event: "refused_image_mcp_sign_in_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare MCP servers a host signs in to (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not use the access token this job would be handed, or the one that replaces it. Rebuild the image from a version that has this feature. Not run.`,
+	}),
+	// Issue #1317: a runner that predates run.proposeNotes reads no PI_PROPOSE_NOTES, so no job of the trigger ever proposes a note,
+	// on runs that read as though there was nothing to propose. Refused for the awaitInput row's reason.
+	Object.freeze({
+		token: "notePropose",
+		needed: (job) => job?.proposeNotes === true,
+		result: "notesUnsupported",
+		reason: "job-image-notes-unsupported",
+		event: "refused_image_notes_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare support for proposing notes (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would ignore \`run.proposeNotes\`. Rebuild the image from a version that has this feature. Not run.`,
 	}),
 ]);
 

@@ -108,7 +108,7 @@ A trigger's page has three editors, and no key has two:
   `secretBundle`, `resume`, `awaitInput`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
   `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `healthRepair`, `gates`, `gateTimeout`,
   `gateBudgetRaiseUsd`, `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`, `privateEndpoints`, `locks`, `repositoryLock`,
-  `thinkingLevel`, `auxiliaryModels`, `retainSandbox` and `review` in one more, its value as JSON (empty removes the key). Its
+  `thinkingLevel`, `auxiliaryModels`, `retainSandbox`, `review`, `knowledge` and `proposeNotes` in one more, its value as JSON (empty removes the key). Its
   own review is switched on the Edit tab's Its chain too, with its skill and what one may cost. It is `trigger-run-set`,
   a person's alone: no tool, no agent token and no page a job wrote reaches it. Its preview says a change that widens what
   the jobs may do on a line of its own (the image always, what they run with their credentials inside), the loader's
@@ -691,6 +691,7 @@ version 21. `"off": true` on an entry
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
 `run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) version 24.
+`knowledge`, `proposeNotes`, and `sources`, `adopted`, `reviewAfterDays` or `folder` on a standing answer ([what a project knows](knowledge.md#in-the-triggers-file)) need version 24.
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.
@@ -843,6 +844,13 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   not from the issue. So "the tests run with pnpm here" applies to every run of that trigger without being
   committed to the repo or added to the deployment wide persona. Cron triggers use `task` instead, which
   is the same text in the same place.
+
+- `"knowledge": true` gives the trigger's jobs what their project knows, in the file `/job/knowledge.md`: the standing answers a person
+  agreed to that are about the job's own repository or folder ([jobs that read it](knowledge.md#jobs-that-read-it)). It is off by default.
+
+- `"proposeNotes": true` lets the trigger's jobs propose up to three notes a run for their project. A note reaches no other job until a person adopts it
+  ([notes a run proposes](knowledge.md#notes-a-run-proposes)). It needs a job image that has the tool, or its jobs are refused before they cost anything
+  (`job-image-notes-unsupported`). It is off by default. Both are refused as `true` beside `"command"`, and only a person sets them.
 
 - `"mayMerge": true` permits this trigger's agent to land its own pull or merge request when its flow or
   `instructions` asks it to, subject to the forge's checks, approvals and token permissions. Absent or false

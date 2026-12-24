@@ -84,6 +84,8 @@ const OBJECT_READERS = {
 	"worker/src/folder-look.mjs": "names for a list a person reads; whether one of them may be started is the gate's to say",
 	"worker/src/repository-skills.mjs": "a clone this worker just made, for a list a person reads",
 	"worker/src/council-runtime.mjs": "a clone this worker just made, for what a council reads",
+	"worker/src/knowledge-git.mjs": "which blob id a path has, held against an id a person agreed to: it starts no job, and a folder whose objects were altered is one whose files could be changed as well",
+	"worker/src/knowledge-notes.mjs": "the same of a job's commit, before its container starts, for a note a person reads before anything uses it",
 	"worker/src/workspace-checkpoint.mjs": "the worker's own store, whose objects carry a digest of their own",
 	"worker/src/doctor.mjs": "a warning a person reads",
 	"admin/src/read-model.mjs": "a list a person reads; whether a flow may start another is the gate's to say",

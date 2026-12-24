@@ -195,8 +195,13 @@ import { makeFoundIssues } from "./found-issues.mjs";
 import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
+import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindKnowledge, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
+import { makeKnowledgeLooks } from "./knowledge-looks.mjs";
+import { makeKnowledgeNotes } from "./knowledge-notes.mjs";
+import { makeKnowledgeRuntime } from "./knowledge-runtime.mjs";
+import { makeKnowledgeCheck } from "./knowledge-check.mjs";
+import { readRepositoryFiles } from "./knowledge-git.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseUntilMs } from "./pause-windows.mjs";
 import { PAUSE_RELEASE_AGAIN_MS, releasePausedJobs } from "./pause-release.mjs";
@@ -2922,7 +2927,11 @@ export async function startWorker(
 	const resolveClassifier = (ref) => decisionModelIn(readOverlayModels(config.globalPiDir), ref);
 	const questionGroupRuntime = makeQuestionGroupRuntimeFn({ store: questionGroupStore, triggersPath: onceTriggersFile, getSettings, providerKeyNames: providerKeyCandidates, log, resolveClassifier });
 	const answerDraftStore = makeAnswerDraftStore({ redis, now, retentionDays: config.logRetentionDays });
-	const answerDraftRuntime = makeAnswerDraftRuntimeFn({ store: answerDraftStore, triggersPath: onceTriggersFile, now, log, providerKeyNames: providerKeyCandidates, resolveClassifier,
+	// Issue #1317: what a project knows. One look a day at the files its answers rest on, the notes runs propose, and what a job is told.
+	const knowledgeLooks = makeKnowledgeLooks({ redis, now });
+	const liveStandingAnswers = () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).standingAnswers ?? [];
+	const knowledge = makeKnowledgeRuntime({ find: makeFindKnowledge({ triggersPath: onceTriggersFile, log }), looks: knowledgeLooks, notes: makeKnowledgeNotes({ redis, now }), now, log });
+	const answerDraftRuntime = makeAnswerDraftRuntimeFn({ store: answerDraftStore, triggersPath: onceTriggersFile, now, log, providerKeyNames: providerKeyCandidates, resolveClassifier, fresh: knowledge.fresh,
 		enqueue: fields => enqueueAnswerDraftJob(runtimeQueue, fields),
 		readParkedInfo: sessionStore.readParkedInfo,
 		readApproval: source => approvalStore.find(source),
@@ -3953,6 +3962,12 @@ export async function startWorker(
 	// draining must already exist then, even when the initial source registry was empty.
 	extraClosers.push(makeWatchDrainer({ runtime: watchRuntime, log }));
 	extraClosers.push(healthMeasurer.start());
+	extraClosers.push(makeKnowledgeCheck({
+		looks: knowledgeLooks, host: config.workerName ?? "worker", answers: () => (onceTriggersFile ? liveStandingAnswers() : []), projects: () => projects.current,
+		serves: (kind) => Object.hasOwn(forges, kind) && Boolean(forges[kind].auth ?? authRetries.has(kind)),
+		readRepository: async ({ kind, repo, paths, known, signal }) => readRepositoryFiles({ remoteUrl: cloneUrlFor(repo, kind), token: await readTokenFor(repo, kind, "a standing answer's source"), paths, known, signal, env }),
+		now, log,
+	}).start());
 	extraClosers.push(makeWatchDrainer({ runtime: answerDraftRuntime, log: () => log("answer_handoff_unavailable", {}) }));
 
 	// HOISTED out of the deps literal (issue #288): the terminal failed listener below needs the same
@@ -4534,7 +4549,7 @@ export async function startWorker(
 		questionPolicy: checkQuestionPolicy,
 		councilOff: makeCheckCouncilOff({ triggersPath: onceTriggersFile }),
 		roadmapRequests: makeRoadmapRequests({ store: roadmapStore, projects: () => projects.current, redact: makeRedactor() }),
-		standingAnswers: () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).standingAnswers ?? [],
+		standingAnswers: () => knowledge.fresh(liveStandingAnswers()),
 		mint: (source) => readTokenFor(source.repo, source.kind, "a council"),
 		remoteUrlFor: (source) => cloneUrlFor(source.repo, source.kind),
 		readItem: (ask) => residentForgeReader.read(ask),
@@ -5217,6 +5232,8 @@ export async function startWorker(
 			checkThinking: (job) => thinkingLevelAllowed(job, { models: readOverlayModels(config.globalPiDir), builtinModel }),
 			// Issue #1409: a job that carries no thinking level takes its trigger's from the live file at pickup (`makeFindThinkingLevel`).
 			findThinkingLevel: makeFindThinkingLevel({ triggersPath: onceTriggersFile, log }),
+			// Issue #1317: `run.knowledge` and `run.proposeNotes`, read from the live file at pickup like the level above.
+			knowledge,
 			runCheckpointer,
 			runBudgetLedger,
 			readCheckpointPointer,

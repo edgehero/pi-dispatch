@@ -122,6 +122,7 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// INT-CONTAINER-JOB-INPUTS (issue #644): the trigger's run.progress -- whether the job is offered the
 		// report_progress tool. `false` (the default) is byte-identical to every job before the feature.
 		reportProgress: parseReportProgress(env, "PI_REPORT_PROGRESS"),
+		proposeNotes: parseProposeNotes(env),
 		// Issue #1568: whether this job is offered `done_means`, on an issue whose finish line nobody wrote yet.
 		doneMeans: parseDoneMeans(env, "PI_DONE_MEANS"),
 		roadmapEdit: parseRoadmapEdit(env, "PI_ROADMAP_EDIT"),
@@ -416,6 +417,15 @@ function parseReportProgress(env, name) {
 	if (raw === undefined || raw === "") return false;
 	if (raw === "1") return true;
 	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer report_progress, or leave it unset)`);
+}
+
+// env-internal PI_PROPOSE_NOTES: the worker's own per-job input (issue #1317), "1" or absent: offer note_propose. Strict for
+// parseReportProgress' reason.
+function parseProposeNotes(env) {
+	const raw = env.PI_PROPOSE_NOTES;
+	if (raw === undefined || raw === "") return false;
+	if (raw === "1") return true;
+	throw configError(`invalid PI_PROPOSE_NOTES: ${JSON.stringify(raw)} (want "1" to offer note_propose, or leave it unset)`);
 }
 
 // env-internal PI_ROADMAP_EDIT, PI_ROADMAP_BOARD: the worker's own per-job inputs (issue #1254), "1" or absent: offer

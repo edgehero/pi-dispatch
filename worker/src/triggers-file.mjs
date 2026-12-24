@@ -1309,7 +1309,7 @@ export const LOCK_EXEMPT_FIELDS = Object.freeze(["parentJobId", "chainDepth", "f
  */
 function makeLiveEntriesRead({ triggersPath, fs = nodeFs, log = () => {}, event }) {
 	let cache = null; // { mtimeMs, size } of the text `lastGood` came from
-	let lastGood = null; // { entries }
+	let lastGood = null; // { entries, answers }
 	let failing = null;
 	const fail = (why) => {
 		cache = null;
@@ -1353,7 +1353,7 @@ function makeLiveEntriesRead({ triggersPath, fs = nodeFs, log = () => {}, event 
 			entriesAsWritten(parsed.triggers).forEach(({ run }, i) => {
 				if (run?.repositoryLock) entries[i].run.repositoryLock = run.repositoryLock;
 			});
-			return good({ entries }, st);
+			return good({ entries, answers: parsed.standingAnswers ?? [] }, st);
 		} catch (error) {
 			return fail(error?.newer === true ? "newer" : "invalid");
 		}
@@ -1409,6 +1409,25 @@ export function makeFindLocks({ triggersPath, fs = nodeFs, log = () => {} } = {}
  * `INT-MANAGED-FORK-CONTRACT`); a watch rule takes none. Each keeps what it carries.
  */
 export const THINKING_LEVEL_EXEMPT_FIELDS = LOCK_EXEMPT_FIELDS;
+
+/**
+ * Issue #1317: `(job) => { knowledge, proposeNotes, answers }`, a trigger's two switches as its LIVE entry has them, and the file's
+ * standing answers of the same read, so a job is never told by one version of the file what another does not say. Read at pickup
+ * and never carried on a job: one queued before the switch went off is told nothing, and one of a trigger that never asked has
+ * nothing to forge. `{ skipped: "triggers-unreadable" }` where a file that exists was never read well. `{}` for a job that is no
+ * trigger's own run (`LOCK_EXEMPT_FIELDS`: a chained child, a fork, a watch rule's), for a trigger the file no longer holds as it was, and on a host
+ * with no triggers file, which holds no standing answers either. Never throws.
+ */
+export function makeFindKnowledge({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
+	const read = makeLiveEntriesRead({ triggersPath, fs, log, event: "knowledge_last_good" });
+	return function findKnowledge(job) {
+		if (LOCK_EXEMPT_FIELDS.some((key) => job?.[key] !== undefined) || triggerIdentityOf(job) === null) return {};
+		const doc = read();
+		if (doc.unreadable !== undefined) return { skipped: "triggers-unreadable" };
+		const run = rawEntryOfJob(doc.entries, job)?.run;
+		return { knowledge: run?.knowledge === true, proposeNotes: run?.proposeNotes === true, answers: doc.answers ?? [] };
+	};
+}
 
 /**
  * Issue #1409: `(job) => level | undefined`, the thinking level a job runs at, read at pickup (`REQ-TRIGGER-THINKING-LEVEL`),

@@ -466,6 +466,8 @@ test("no job meets both the question and the approval refusal: a question's cont
 const FILE_READERS = {
 	makeFindLocks: { not: "the named locks a job waits for (issue #1394): a job whose trigger is not as it was takes the locks it carries, so no edit of the file refuses a job in line" },
 	makeFindThinkingLevel: { not: "the thinking level a job runs at (issue #1409): a job that carries none takes its trigger's live level, one that carries one keeps it, and an unreadable file leaves the job as it arrived, so no edit of the file refuses a job in line" },
+	makeFindKnowledge: { not: "whether a job is told what its project knows and may propose notes (issue #1317): an unreadable file or a trigger that is not as it was gives it neither, and no edit of the file refuses a job in line" },
+	makeKnowledgeCheck: { not: "the daily look at the files standing answers rest on (issue #1317), which reads no trigger entry and no job" },
 	makeCheckModelSelectionPolicy: { gate: "pool", call: ["index.mjs", "deps.checkModelSelectionPolicy(job.data"] },
 	makeCheckQuestionPolicy: { gate: "question", call: ["processor.mjs", "deps.questionRuntime.before("] },
 	makeCheckApprovalPolicy: { gate: "approval", call: ["processor.mjs", "deps.approvalRuntime.before("] },
