@@ -825,13 +825,14 @@ names the item as a line of its feed names it:
 
 None of these asks the forge. Then the worker reads the item, outside its 5 second tick, one at a time for each resident
 (four more may wait; past that an entry waits in `outbox.json`, uncounted, for a later read): its title, its body and
-its newest 20 comments with their authors. Which comments a pull request's are depends on the forge:
+its newest 20 comments with their authors, a comment on code with its file and line. Which comments a pull request's are
+depends on the forge:
 
 | Forge | A pull request's comments |
 |---|---|
-| GitHub | its conversation; its review comments on code are not read |
+| GitHub | its conversation, its comments on code and what its reviews say, the newest 20 of all together |
 | GitLab | a merge request's notes people wrote, comments on its code among them |
-| Forgejo | its conversation, as its comments route lists them |
+| Forgejo | its conversation, its comments on code and what its reviews say, the newest 20 of all together |
 | Azure DevOps | every thread's comments people wrote, threads on its code among them |
 
 After 10 seconds the read is answered `unreadable` and the next one starts: the forge's own requests are stopped then,

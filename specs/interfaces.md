@@ -17184,7 +17184,7 @@ panel read (part 3): never the text.
   (`RESIDENT_OUTBOX_ID_RE`), and only then settled behind the lease, so an entry settled `read` always has its file; a
   holder that lost its lease writes none, and a refusal's or a reuse's file is written only while the entry is not
   settled already (read again right before). The body is exactly `{"v":1,"id":"<id>","kind":"item","item":{"repo",
-  "type","number"},"at":"<ISO>","state":"read","title","itemState","body","comments":[{"author","at","body"}],
+  "type","number"},"at":"<ISO>","state":"read","title","itemState","body","comments":[{"author","at","body","on"?:{"file","line"}}],
   "commentsLeftOut","cut","framed"}` (`itemState` the forge's `open`, `closed` or `merged`, or null; `commentsLeftOut`
   how many older comments are not in it, null where the forge left some out without saying how many; a reuse's copy
   adds `"reused":true`), or `{"v":1,"id","kind":"item","item":{...} | null,

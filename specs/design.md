@@ -26769,18 +26769,23 @@ read the row as invalid).
     token, which none of them can narrow (`OQ-062`). No sign-in held for the repository's forge: `forge-unconfigured`. No token reaches the container, its environment or its
     mounts; the container gets `PI_RESIDENT_FORGE_READ=1` and nothing else.
   - **What each forge reads** (each host's `readItem` and a one-item `readComments`, the newest 20, oldest first):
-    GitHub an issue's or a pull request's conversation by `Link` paging (the last page, and the one before when short;
-    a pull request's review comments on code are not read); GitLab an issue's or merge request's notes, newest first,
+    GitHub an issue's or a pull request's conversation by `Link` paging (the last page, and the one before when short),
+    and since #1383 a pull request's comments on code and its reviews' own words beside it (`newestOfAll`: the newest 20 of
+    all together, by the time they were written; a 403 or 404 on those two leaves the conversation, `older` null); GitLab an issue's or merge request's notes, newest first,
     people's comments only (`activity_filter=only_comments`, and a `system` note skipped for an older instance), a merge
     request's notes on its code among them, by `X-Next-Page`; Forgejo an issue's or pull request's comments, by `Link`
-    where its answer pages them and whole where it does not; Azure DevOps a work item's comments newest first in one page
+    where its answer pages them and whole where it does not (14.0.5 answers whole), and since #1383 a pull request's reviews'
+    own words and their comments on code, which it keeps under each review: the newest reviews are asked one by one until
+    they hold 20; Azure DevOps a work item's comments newest first in one page
     (the comments API's `7.1-preview.4`) and a pull request's threads whole, people's comments only (`commentType`
     `text`, none deleted), threads on its code among them, its text HTML. At most 3 pages a read. Each says how many
     older comments it left out where it can tell (`older`): GitHub from its full pages before the last, Forgejo from
     `X-Total-Count` or its first page's length, GitLab where it read every page, Azure from all its threads or a work
     item's `totalCount`; null where some were left out and it cannot say how many. A comment also says its author's
     account (`by`) and when it was last changed (`editedAt`) where the forge does (2026-12-13, #1240, for a council); a
-    resident's file is rebuilt field by field and holds neither.
+    resident's file is rebuilt field by field and holds neither. A comment on code says `on: { file, line }` (#1383), which
+    a resident's file and its frame hold too, `line` null where the change no longer has the line. A Forgejo comment on code
+    has no `editedAt`: Forgejo writes it again at every push.
   - **The text** is scrubbed as a steer message is, cleaned of the resident's own secret values, then held to its caps
     (a title of 256 characters on one line, a body of 16 KiB, the newest 20 comments of 4 KiB, 64 KiB in all with the
     oldest comments dropped first, `cut` said, older comments left out among what it says, and `commentsLeftOut` their

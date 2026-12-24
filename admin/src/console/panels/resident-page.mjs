@@ -852,7 +852,7 @@ function itemTexts(view) {
     const parts = ["title", "body", ...(comments.length ? [plural(comments.length, "comment")] : [])];
     const what = `${parts.slice(0, -1).join(", ")}${parts.length > 1 ? " and " : ""}${parts.at(-1)}${it.cut ? ", cut to its bounds" : ""}`;
     const footer = `${itemWholeRefOf(it.item)} · ${what} · ${residentItemFromOutside(forgeNameOf(it.item))}`;
-    const quote = html`<blockquote class="ny__q"><p>${it.title}</p>${it.body ? html`<p>${it.body}</p>` : null}${comments.map((c) => html`<p>${c.author ? `${c.author}: ` : null}${c.body}</p>`)}<footer>${footer}</footer></blockquote>`;
+    const quote = html`<blockquote class="ny__q"><p>${it.title}</p>${it.body ? html`<p>${it.body}</p>` : null}${comments.map((c) => html`<p>${c.author ? `${c.author}${c.on?.file ? ` on ${c.on.file}${c.on.line ? ` line ${c.on.line}` : ""}` : ""}: ` : null}${c.body}</p>`)}<footer>${footer}</footer></blockquote>`;
     return fold(`The text of ${itemRefOf(it.item)}, as it got it`, "from outside", quote);
   });
 }

@@ -31,7 +31,7 @@
  */
 
 import { configError } from "./config.mjs";
-import { commentOf, forgeTimeOf, newestByLinkPaging } from "./forge-comments.mjs";
+import { commentOf, FORGE_COMMENTS_MAX, forgeTimeOf, newestByLinkPaging, newestOfAll } from "./forge-comments.mjs";
 import { MARKER_DESCRIPTIONS, PARKED_LABEL } from "./parked.mjs";
 import { InfraRetry } from "./processor.mjs";
 import { commentIdOf, isStatusCommentId } from "./status-comment.mjs";
@@ -311,7 +311,11 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 	 * an item for (resident-forge-read.mjs). Forgejo lists an issue's
 	 * or a pull request's comments oldest first on one route; where its answer pages them by `Link`, the page `rel="last"`
 	 * names is read (and the one before it when short, `newestByLinkPaging`), and where it names no later page the answer
-	 * is the whole list. Throws as `readItem` does.
+	 * is the whole list (14.0.5 answers whole). Throws as `readItem` does.
+	 *
+	 * Issue #1383: a pull request's comments on code stand under the review they came with, and what a review says in the
+	 * review itself, neither in that list: they are read beside it, the newest 20 of all together, each comment on code with
+	 * its file and line. Forgejo has no one route for them, so the newest reviews are asked one by one until they hold 20.
 	 */
 	async function readComments(ref, target, token) {
 		const [owner, name] = splitRepo(ref);
@@ -323,7 +327,38 @@ export function makeForgejoHost({ apiUrl, fetchFn = fetch } = {}) {
 			const total = /^[0-9]{1,9}$/.exec(String(headers?.get?.("x-total-count") ?? ""));
 			return { list: body, link: headers?.get?.("link") ?? null, ...(total ? { total: Number(total[0]) } : {}) };
 		});
-		return { comments: list.map((c) => commentOf(c?.user?.login, c?.created_at, c?.body, { by: c?.user?.id, editedAt: c?.updated_at })), older };
+		const conversation = { comments: list.map((c) => commentOf(c?.user?.login, c?.created_at, c?.body, { by: c?.user?.id, editedAt: c?.updated_at })), older };
+		return target?.type === "pull_request" ? newestOfAll([conversation, ...(await readReviews(`/repos/${owner}/${name}/pulls/${encodeURIComponent(target.number)}/reviews`, token))]) : conversation;
+	}
+
+	/** A pull request's reviews as two of `newestOfAll`'s lists: what they say, and their comments on code. */
+	async function readReviews(path, token) {
+		const { body, headers } = await get(path, token, { withHeaders: true });
+		if (!Array.isArray(body)) throw new InfraRetry("forgejo-host: a pull request's reviews came back without a list");
+		const total = Number(headers?.get?.("x-total-count"));
+		// Oldest first, so the newest are on the last page, and on the one before it where that is a short one.
+		const pages = Number.isSafeInteger(total) && body.length > 0 ? Math.ceil(total / body.length) : 1;
+		const ends = [];
+		for (let page = pages, held = total - (pages - 1) * body.length; page > 1 && ends.length < 2; page -= 1, held += body.length) {
+			ends.push(page);
+			if (held >= FORGE_COMMENTS_MAX) break;
+		}
+		const more = await Promise.all(ends.reverse().map((page) => get(`${path}?page=${page}&limit=${body.length}`, token)));
+		if (more.some((list) => !Array.isArray(list))) throw new InfraRetry("forgejo-host: a pull request's reviews came back without a list");
+		const all = [...body, ...more.flat()];
+		const reviews = all.filter((r) => r?.state !== "PENDING");
+		// A review on a page this did not ask for may hold anything.
+		const unread = Number.isSafeInteger(total) && total > all.length;
+		const holding = reviews.filter((r) => Number.isSafeInteger(r?.id) && r?.comments_count > 0).reverse();
+		const asked = [];
+		for (let held = 0; asked.length < holding.length && asked.length < FORGE_COMMENTS_MAX && held < FORGE_COMMENTS_MAX; asked.push(holding[asked.length])) held += holding[asked.length].comments_count;
+		const lists = await Promise.all(asked.map((r) => get(`${path}/${r.id}/comments`, token)));
+		// No time of a change: Forgejo writes a comment on code again at every push to its branch (measured on 14.0.5).
+		const code = lists.reverse().flatMap((l) => (Array.isArray(l) ? l : [])).map((c) => commentOf(c?.user?.login, c?.created_at, c?.body, { by: c?.user?.id, file: c?.path, line: c?.position || c?.original_position }));
+		return [
+			{ comments: reviews.filter((r) => typeof r?.body === "string" && r.body !== "").map((r) => commentOf(r?.user?.login, r?.submitted_at, r.body, { by: r?.user?.id })), older: unread ? null : 0 },
+			{ comments: code, older: unread ? null : holding.slice(asked.length).reduce((n, r) => n + r.comments_count, 0) },
+		];
 	}
 
 	return { resolveDefaultBranchSha, isDefaultBranchProtected, postStatusComment, editStatusComment, resolvePullRequestHead, setParkedLabel, readItem, readComments };

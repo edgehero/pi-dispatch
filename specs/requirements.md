@@ -15357,9 +15357,9 @@ says so in its own words.
   as text from outside and data, everything the forge said inside one fence. The items folder keeps a day and its
   newest 50.
 - **Its forge's answer**: `not-found` for a 404, `unreadable` for any other failure or the deadline. GitHub reads an
-  item's conversation (not a pull request's review comments on code), with an App token for the one repository, read
-  only (a `gh` or personal token as it is); GitLab a merge request's notes, on its code among them; Forgejo its
-  comments; Azure DevOps a pull request's threads, on its code among them; the three with their configured token
+  item's conversation, with an App token for the one repository, read only (a `gh` or personal token as it is), and
+  Forgejo its comments, both with a pull request's comments on code and its reviews' words since #1383; GitLab a merge
+  request's notes, on its code among them; Azure DevOps a pull request's threads, on its code among them; the three with their configured token
   (`OQ-062`). Azure DevOps answers HTML. `forge-unconfigured` is free: a worker that holds no sign-in for the forge (and
   has none to resolve again) refuses before the hour.
 - **A desk's own reads never pace it**: an item answer wakes a desk only when a fresh read from the forge, at most once
