@@ -88,8 +88,8 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       const writes = actual.forms.filter((action) => /^(?:model|host-canary|cooldown|trigger-environment)/.test(action));
       if (role === "operator" && !readOnly) assert.ok(name === "models-empty" || writes.includes(page === "models" ? "cooldown-clear" : "model-role-edit"), `${at}: ${writes.join(", ")}`);
       else { assert.deepEqual(writes, [], at); assert.equal(actual.commands, false, at); }
-      // Both are Spend's in the sidebar for every role: Models a view in its row, Change models a page under it.
-      assert.equal(actual.section, "Spend"); assert.equal(actual.tab, page === "models" ? "Models" : undefined);
+      // Both are Spend's in the sidebar for every role, and both stand under its view Models.
+      assert.equal(actual.section, "Spend"); assert.equal(actual.tab, "Models");
       if (page === "models-edit") assert.equal(await evaluate("document.querySelector('.wf-crumbs a[href=\"/spend/models\"]')!==null"), true);
       if (name === "models" && page === "models-edit") for (const fact of ["$0.24", "$0.06", "120,000", "140,000"]) assert.ok(actual.text.includes(fact), `${at}: ${fact}`);
       await capture(`${name}-${page === "models" ? "" : "edit-"}${role}${readOnly ? "-readonly" : ""}-${theme}-${width}`); paints++;
