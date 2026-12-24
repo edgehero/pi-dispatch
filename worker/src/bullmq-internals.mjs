@@ -44,6 +44,19 @@ export function observeConsumer(worker, events) {
 			return value;
 		};
 	}
+	// Issue #1595: BullMQ tries a command again for as long as its connection is gone, and without a pause once the worker closes
+	// (`retryIfFailed`, worker.js). On a client that ended for good that is a loop of microtasks in which no timer and no signal is
+	// ever heard: the process neither works nor ends. What such a client is asked once its worker closes is given up instead.
+	const retry = worker.retryIfFailed;
+	if (typeof retry === "function") worker.retryIfFailed = function (fn, opts) {
+		return retry.call(this, async () => {
+			try { return await fn(); }
+			catch (error) {
+				if (this.closing && this.connection?._client?.status === "end") return undefined;
+				throw error;
+			}
+		}, opts);
+	};
 	const process = worker.processFn;
 	if (typeof process === "function") worker.processFn = async function (...args) {
 		events.taken(args[0]?.id);

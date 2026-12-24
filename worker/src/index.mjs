@@ -4148,7 +4148,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			// A release that failed has already stopped mattering; the exit that follows is what a stop owes.
 		}
 	})();
-	failureShutdown = makeConsumerFailureShutdown({ stop, drain: () => drainFailedConsumer(consumerSupervisor), log: deps?.log });
+	failureShutdown = makeConsumerFailureShutdown({ stop, drain: () => drainFailedConsumer(consumerSupervisor, { stopped: () => shutdownRequested }), log: deps?.log });
 	// The signal path is `stop()` then exit, and the split is issue #299's: a boot that refuses AFTER the
 	// Worker exists must be able to undo what it built WITHOUT exiting, because the refusal's own error --
 	// not a 0 -- has to reach `cli.mjs`'s entryExitCode, and with every handle released above the process

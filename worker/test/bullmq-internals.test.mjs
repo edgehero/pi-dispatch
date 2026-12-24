@@ -96,6 +96,10 @@ test("the installed BullMQ's text says what the module says (a bump that moves o
 	// Issue #1361: the mark a stall check leaves, which fails the job at its next pickup, and that a moved job takes along.
 	assert.ok(bullmqFile("commands/moveStalledJobsToWait-9.lua").includes('"defa", failedReason'), "the mark's field");
 	assert.ok(job.includes("job.deferredFailure = json.defa;"), "job.js reads it");
+	// Issue #1595: a command is tried again for ever on a client that ended, without a pause once the worker closes (`observeConsumer`).
+	const worker = bullmqFile("classes/worker.js");
+	assert.ok(worker.includes("async retryIfFailed(fn, opts) {") && worker.includes("const maxRetries = opts.maxRetries || Infinity;"), "worker.js: tried again without a limit");
+	assert.ok(worker.includes("if (opts.delayInMs && !this.closing && !this.closed) {"), "worker.js: no pause while it closes");
 	// Issue #1470: a job has a finish time only once it is over, and loses it when it is put back in line.
 	for (const script of ["reprocessJob-8.lua", "moveJobsToWait-8.lua"]) assert.match(bullmqFile(`commands/${script}`), /rcall\("HDEL", [^)]*"finishedOn"/, script);
 	for (const script of ["retryJob-11.lua", "moveToDelayed-12.lua"]) assert.ok(!bullmqFile(`commands/${script}`).includes("finishedOn"), `${script}: one that is tried again has none`);

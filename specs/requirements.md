@@ -59,11 +59,13 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
 - **AMENDED 2026-12-24 (#1595), one lost connection ends no running job.** A sandbox-control consumer that stopped for good is replaced
   in the process, at most 3 times in 10 minutes, and no job is stopped for it. Where the process has to restart, it takes no new job
   and the ones that run finish first, for at most one hour, before the bounded shutdown above. One exception: where nothing renews the
-  locks of the jobs that run any more, it shuts down at once, since another worker may take such a job and two would run it. A
+  locks of the jobs that run any more, it shuts down at once, since another worker marks such a job as failed and its recovery could run
+  beside it. The process ends in every one of these cases, whichever connection was lost. A
   connect that was broken off while its address was still being checked is a lost connection, which comes back, and no terminal end.
   The log names the consumer, which of its connections ended and the last error before it. Tests:
   `worker/test/consumer-supervision.test.mjs`, `worker/test/consumer-supervision.integration.test.mjs`,
-  `worker/test/connection.test.mjs`, `worker/test/start-wiring.test.mjs`.
+  `worker/test/lost-connection.integration.test.mjs` (a real worker process), `worker/test/connection.test.mjs`,
+  `worker/test/start-wiring.test.mjs`.
 - **Traces to:** `DES-CONSUMER-LIVENESS`, `DES-RETENTION-SWEEPS-ON-A-TIMER`, `INT-HOST-CONSUMERS`.
 
 ## REQ-DISK-KEEPS-ITSELF-FREE

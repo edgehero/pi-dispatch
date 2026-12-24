@@ -3496,8 +3496,10 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
     `consumer_replaced`. A fourth time within 10 minutes, or a replacement that fails, is fatal as before.
   - *A fatal end lets the jobs finish.* `drainFailedConsumer` holds every pickup (`consumer-failed`) and waits until no job runs, for
     at most one hour (`FAILED_DRAIN_MS`), and only then the shutdown above starts, its 30 seconds counted from there. It waits no longer
-    where the connection that renews the jobs' locks has ended (`locksLost`): the lock then runs out, another worker may take the job, and two
-    runs of it would both be paid. `consumer_failed_drained` says how the wait ended (`idle`, `limit`, `locks-lost`, `stopped`).
+    where the connection that renews the jobs' locks has ended (`locksLost`): the lock then runs out and another worker marks the job as
+    failed (`maxStalledCount: 0`), so its recovery could run beside it and both would be paid. A drained restart a person asks for meanwhile
+    stops the pickup, not the wait. What BullMQ still asks a client that ended, once its worker closes, is given up: it tries such a
+    command again without a limit or a pause, a loop in which no timer and no signal is heard, so the process never ended. `consumer_failed_drained` says how the wait ended (`idle`, `limit`, `locks-lost`, `stopped`).
   - *The log says which.* `consumer_failed` and `consumer_replaced` carry `client` (`queue` or `blocking`) and `lastError`, scrubbed.
   - *Rejected*: replacing a job consumer in the process, since BullMQ keeps the locks of its running jobs in the dead one; and waiting
     without a bound, since the worker takes no new job meanwhile.

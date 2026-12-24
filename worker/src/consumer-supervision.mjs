@@ -153,7 +153,7 @@ export function makeConsumerSupervisor({ onFatal = () => {}, onReplaced = () => 
 		stopping: () => stopping,
 		/** Whether a job that waits paused may not go on here (issue #1567): this process ends, or a hold is on that ends it once nothing runs. */
 		wakesHeld: () => stopping || holds.has(RETIRE_HOLD) || holds.has(RENAME_HOLD) || holds.has(FAILED_HOLD),
-		/** Whether a job runs here whose lock nothing renews any more: another worker may take it, so it must not go on (issue #1595). */
+		/** Whether a job runs here whose lock nothing renews any more: another worker marks it as failed, so it must not go on (issue #1595). */
 		locksLost: () => [...entries.values()].some((entry) => entry.role !== "sandbox" && (entry.active > 0 || entry.gate.busy() > 0) && entry.observer.locksLost()),
 		stop() {
 			stopping = true;
@@ -185,14 +185,16 @@ export const FAILED_DRAIN_MS = 60 * 60_000;
 
 /**
  * Let what runs finish before the restart a dead consumer leads to: `idle`, `limit`, or `locks-lost` where a job's lock is renewed
- * no more, since another worker may then take that job and the two would run beside each other.
+ * no more, since another worker then takes that job for lost, and a recovery of it could run beside it. `stopped` says that this
+ * process ends already. That the pickup alone stopped (`supervisor.stopping`) is no reason to end what runs: a restart a person asked
+ * for once the jobs are done stops the pickup first and waits for the same jobs.
  */
-export async function drainFailedConsumer(supervisor, { limitMs = FAILED_DRAIN_MS, everyMs = 250, monotonic = () => performance.now(), wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) } = {}) {
+export async function drainFailedConsumer(supervisor, { stopped = () => false, limitMs = FAILED_DRAIN_MS, everyMs = 250, monotonic = () => performance.now(), wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) } = {}) {
 	supervisor.hold(FAILED_HOLD);
 	const from = monotonic();
 	for (;;) {
 		if (supervisor.atRest()) return "idle";
-		if (supervisor.stopping()) return "stopped";
+		if (stopped()) return "stopped";
 		if (supervisor.locksLost()) return "locks-lost";
 		if (monotonic() - from >= limitMs) return "limit";
 		await wait(everyMs);

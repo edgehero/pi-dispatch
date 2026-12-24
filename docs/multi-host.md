@@ -890,14 +890,17 @@ notices (`consumer_replaced` in the log).
 Where a job consumer ends for good, or the sandbox-control one ends a fourth time within 10 minutes, the worker has to restart.
 It takes no new job, lets the jobs that run finish, for at most one hour, and then exits with code 1 so that the installed service
 starts it again. A job that still runs after that hour is stopped, and its interruption and recovery rules apply. The worker does
-not wait when it can no longer keep the locks of its jobs: another worker could then start the same job a second time.
+not wait when the connection that keeps the locks of its jobs is the one that ended: another worker would then mark those jobs as
+failed, and could start their recovery, while they still run here. A restart you ask for during that hour ("when its jobs are done")
+stops no job either.
 
 The log says what happened:
 
 | Line | What it says |
 |---|---|
 | `consumer_failed` | which consumer ended, which of its connections (`client`), and the last error before it (`lastError`) |
-| `consumer_failed_drained` | how the wait for running jobs ended: `idle` (all finished), `limit` (the hour was over) or `locks-lost` |
+| `consumer_failed_drained` | how the wait for running jobs ended: `idle` (all finished), `limit` (the hour was over), `locks-lost`, `stopped` (the worker was stopped meanwhile) or `failed` (the wait itself failed) |
+| `consumer_replaced` | which sandbox-control connection ended, and how many times in the last 10 minutes (`replaced`) |
 | `consumer_shutdown_timeout` | the cleanup after it took more than 30 seconds |
 
 A worker launched by hand needs its caller to restart it.

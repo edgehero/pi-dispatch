@@ -231,18 +231,19 @@ test("issue #1595: before a restart that cannot be avoided the running jobs fini
 	assert.equal(ended, "idle");
 });
 
-test("issue #1595: the wait before a restart ends at its limit, on a stop, and at once where the jobs' locks are renewed no more", async () => {
-	for (const [how, want] of [["limit", "limit"], ["stop", "stopped"], ["locks", "locks-lost"], ["later", "locks-lost"], ["nothing", "idle"]]) {
+test("issue #1595: the wait before a restart ends at its limit, as the process stops, and at once where the jobs' locks are renewed no more; a pickup that stopped ends it not", async () => {
+	for (const [how, want] of [["limit", "limit"], ["stop", "stopped"], ["pickup", "limit"], ["locks", "locks-lost"], ["later", "locks-lost"], ["nothing", "idle"]]) {
 		const f = fixture(), { w } = f.make("shared", { process: () => new Promise(() => {}) });
 		await turn();
 		if (how !== "nothing") void w.processFn({ id: "runs" }, "t");
 		end(w, how === "locks" ? "connection" : "blockingConnection");
 		await turn();
 		const from = f.clock();
-		const wait = async (ms) => { f.advance(ms); if (how === "stop" && f.clock() - from > 2000) f.supervisor.stop(); if (how === "later" && f.clock() - from > 2000) w.connection._client.status = "end"; await turn(); };
-		assert.equal(await drainFailedConsumer(f.supervisor, { limitMs: 60_000, monotonic: f.clock, wait }), want, how);
+		let stopped = false;
+		const wait = async (ms) => { f.advance(ms); if ((how === "stop" || how === "pickup") && f.clock() - from > 2000) { f.supervisor.stop(); stopped = how === "stop"; } if (how === "later" && f.clock() - from > 2000) w.connection._client.status = "end"; await turn(); };
+		assert.equal(await drainFailedConsumer(f.supervisor, { stopped: () => stopped, limitMs: 60_000, monotonic: f.clock, wait }), want, how);
 		const took = f.clock() - from;
-		if (how === "limit") assert.ok(took >= 60_000 && took < 61_000, `${took}`);
+		if (want === "limit") assert.ok(took >= 60_000 && took < 61_000, `${took}`);
 		else assert.ok(took < 5000, `${how} took ${took}`);
 	}
 	// A dead lock connection of a consumer that runs nothing is no reason to end the other one's job.
