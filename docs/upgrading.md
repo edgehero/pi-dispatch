@@ -644,6 +644,9 @@ You change nothing for these, and they work once every worker runs this release.
 - **An answer that waited in line starts no run once its question was withdrawn**, expired, or was asked again for something else (#1601).
 - **The console no longer says that nothing was changed when it cannot know** (#1614). Nine changes, Done means and a goal's decision among
   them, said so where Valkey did not answer in time, and the change could stand all the same. They now say that it may or may not have been made.
+- **A fork of a run that drew its model from a pool starts** (#1619). It was queued and then always refused. It now runs on the model the run
+  drew, or on another of the pool that you pick.
+  It takes the console and the workers of this release: with one of the two older, such a fork is refused as before and costs nothing.
 - **Run again and a fork run**, also when an earlier job of the same item finished [waiting](wait-for.md) less than 15 minutes ago (#1602).
 - **A very long error message no longer holds up the worker** while passwords are taken out of it (#1600).
 

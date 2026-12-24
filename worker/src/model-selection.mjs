@@ -1,5 +1,5 @@
 import { randomInt as cryptoRandomInt } from "node:crypto";
-import { modelSelectionProblem, modelSelectionWeight, modelListProblem, modelOnList, splitModelEntry } from "./model-ref.mjs";
+import { drawnModels, modelSelectionProblem, modelSelectionWeight, modelListProblem, modelOnList, splitModelEntry } from "./model-ref.mjs";
 import { modelWindowHasRoom } from "./model-failover.mjs";
 import { modelDollarRows } from "./scoped-limits.mjs";
 import { MODEL_RECHECK_MS, readModelCooldown } from "./model-cooldowns.mjs";
@@ -50,7 +50,7 @@ export function weightedModels(selection, randomInt = cryptoRandomInt) {
 const managed = (result) => result?.rootManaged ?? (result?.managed === true || Array.isArray(result?.managed) && result.managed.length > 0);
 const candidateJob = (job, ref) => {
 	const { provider, model } = splitModelEntry(ref);
-	return { ...job, provider, model, models: [...new Set([ref, ...(job.auxiliaryModels ?? [])])] };
+	return { ...job, provider, model, models: drawnModels(ref, job.auxiliaryModels) };
 };
 
 /**

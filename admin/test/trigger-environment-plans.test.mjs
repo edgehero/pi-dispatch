@@ -1562,6 +1562,10 @@ test("each of the check's other answers is said, by the reason it would refuse w
   await quiet(none, { mcp: ["forge"] });
   const reserved = fixture({ mcpJson: { mcpServers: { k: { url: "https://k.example.com/mcp", description: "K", headers: { Authorization: "Bearer ${ANTHROPIC_API_KEY}" } } } }, run: { secrets: { ANTHROPIC_API_KEY: "op://v/r" } } });
   assert.match(await warned(reserved, { mcp: ["k"] }), /refused as mcp-secret-reserved.*k: it references ANTHROPIC_API_KEY, which this deployment uses for the job's own credentials or settings\. Give the server a variable of its own, not one the job keeps\./);
+  // Issue #1619: a pool's job runs on a model it drew, so what counts is each of their providers' names and never the deployment's.
+  const drawn = (candidates) => fixture({ settings: { provider: "anthropic", model: "claude-opus-4-5" }, mcpJson: { mcpServers: { a: { url: "https://k.example.com/mcp", description: "A", headers: { Authorization: "Bearer ${ANTHROPIC_API_KEY}" } }, o: { url: "https://k.example.com/mcp", description: "O", headers: { Authorization: "Bearer ${OPENAI_API_KEY}" } } } }, run: { provider: undefined, model: undefined, models: candidates, modelSelection: { strategy: "random", candidates }, maxCostUsd: "1", secrets: { ANTHROPIC_API_KEY: "op://v/r", OPENAI_API_KEY: "op://v/o" } }, deps: { readHosts: async () => ({ hosts: [] }) } });
+  const said1619 = async (candidates, name) => { const f = drawn(candidates); const out = await f.service.preview(ask(f, { mcp: [name] }), operator); assert.ok(out.plan, JSON.stringify(out)); return /mcp-secret-reserved/.test(out.plan.warnings.join(" ")); };
+  assert.deepEqual([await said1619(["openai/gpt-5-mini", "mistral/mistral-small-latest"], "a"), await said1619(["mistral/mistral-small-latest", "openai/gpt-5-mini"], "o"), await said1619(["anthropic/claude-haiku-4-5", "openai/gpt-5-mini"], "a")], [false, true, true]);
   // A server already on the trigger that this host refuses neither speaks nor hides the one being added.
   const both = fixture({ run: { mcp: ["linear"] }, env: { PI_FORWARD_ENV: "" } });
   const said = await quiet(both, { mcp: ["linear", "docs"] });

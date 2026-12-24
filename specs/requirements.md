@@ -14459,7 +14459,14 @@ instead of drifting.
   its pause capability actually supports them. Unavailable actions are hidden or explained before confirmation.
 - **Authority and admission**: Build from the trigger's current policy, bind the confirmation to immutable source
   identity and a current-policy fingerprint, and recheck at enqueue and pickup. Model selection must satisfy the
-  existing effective allowed-model policy; thinking must be supported by that model. Free determinate refusals
+  existing effective allowed-model policy; thinking must be supported by that model. AMENDED 2026-12-24 (#1619): given a run whose
+  trigger draws its model from a pool (`run.modelSelection`), then its fork has one model, the one the run's record says it drew or a
+  pick of the pool that the allowed list still holds; its preview names that model and its reserve; the queued job lists that model and the auxiliary ones alone, as a draw's job does
+  (`drawnModels`), or a pool that mixes a plan with an API key is refused at pickup (`auth-mixed-billing`), and pickup holds
+  those to the worker's own `PI_ALLOWED_MODELS` where the trigger has no list (`model-not-allowed`, `makeCheckForkPolicy`); it carries no pool, which
+  pickup refused beside a model (`model-selection-policy-changed`) and whose absence it does not take for a field lost on the way (`trigger-skew`); and a pool that changed since the preview refuses it, through
+  `forkPolicy`. A model outside the pool is refused, and a record that does not say what was drawn asks for a pick
+  (`admin/test/fork-pool.test.mjs`, `worker/test/processor-fork.test.mjs`). Free determinate refusals
   precede token minting, clone, token-cap reads and reservations. The same fork is queued once in the semantic window
   (`REQ-DEDUP-BY-DELIVERY-GUID`, AMENDED 2026-12-24, #1360), the second told which job holds it, and none is taken from a run
   that is still at work or in line. Ordinary budget, scoped limits, cancellation,
@@ -16889,3 +16896,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1608, #1611, a lost answer and the file mask) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a resident's answer, a To do's change, a question's withdrawal and an approval request's end that were sent and not answered say they may or may not have been made. **`REQ-FOLDER-TASK` AMENDED**, its acceptance: what two Applies make at one moment has the mode the host's file mask gives. |
 | 2026-12-24 (#1610, a trigger's own job size) | **NEW `REQ-TRIGGER-JOB-SIZE`**: `run.memory` and `run.cpus` on a trigger win over the project's, each by itself, read at pickup from the worker's live triggers file and never from job data. **`REQ-SIZE-SUGGESTIONS` AMENDED**: a suggestion per flow, and runs at a trigger's size do not count for the project's. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the two fields on the Edit form and in `PAGE_RUN_FIELDS`. `REQ-HOST-BUDGET` UNCHANGED, checked: admission judges the resolved size as it did. |
 | 2026-12-24 (#1614, the other lost answers of the console) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: nine more changes that were sent and not answered say they may or may not have been made, and a test lists every place an action file says that nothing was changed. |
+| 2026-12-24 (#1619, a fork of a run that drew its model) | **`REQ-MANAGED-RUN-FORK` AMENDED**: such a fork runs on the drawn model or a pick of the pool, and carries no pool. |

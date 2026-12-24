@@ -2126,7 +2126,8 @@ function notParkedRefusal(jobId, record) {
  *
  * `{ refusal }`, or what would run: `{ kind: "local" | "cron" | "forge", job, match }` with `schedule` (cron), `runFields`
  * (local and forge), `forge` and `deliveryId` (forge), and `deferredStart` for a dated cron one. `match` finds a job like it, and
- * `neverStarted` is true of a run no container of which started, which a fork refuses (`judgeFork`). `live` is what the queue
+ * `neverStarted` is true of a run no container of which started, which a fork refuses (`judgeFork`), and `drawn` the model a run of a
+ * pool had, off its record. `live` is what the queue
  * says of the run (`goesOnRefusal`): one that still goes on is refused before anything else of its data is judged.
  */
 export async function judgeRerun(asked = {}) {
@@ -2211,7 +2212,9 @@ async function judgedRerun({ record, data, live = null, triggersPath = null, env
       ...(dated ? { deferredStart: dated } : {}),
       trigger: { ...(data.trigger ?? {}), deliveryId },
     };
-    return { kind: "forge", forge: kind, deliveryId, job, runFields: runFieldsSummary(job), match: ALREADY_MATCH.forge({ kind, repo: job.repo, target: job.target, flow: job.flow }) };
+    // Issue #1619: what a run of a pool drew, which a fork of it goes on with; a re-run draws again.
+    const drawn = job.modelSelection !== undefined && typeof record.provider === "string" && typeof record.model === "string" ? { drawn: { provider: record.provider, model: record.model } } : {};
+    return { kind: "forge", forge: kind, deliveryId, job, runFields: runFieldsSummary(job), match: ALREADY_MATCH.forge({ kind, repo: job.repo, target: job.target, flow: job.flow }), ...drawn };
   }
   // Unreachable: `rerunRefusalOf` refused every kind that is neither local nor a forge's. Kept so a kind added to one
   // and not the other still refuses rather than returning nothing.

@@ -3800,6 +3800,11 @@ typed it, and says when a run like it is queued or running.
 any of them goes through. The queue keeps a digest of what was asked, never the message. If the automation no longer
 lists the run's own model, the form asks you to pick one it does list.
 
+**A run that drew its model from a [random pool](triggers.md#choosing-randomly-from-a-reviewed-pool).** Its fork runs on one model and draws nothing: the model the
+run drew, unless you pick another of the pool. The preview names that model and what it holds for it. A model outside the
+pool is refused, and where the run's record does not say what it drew, the form asks you to pick. If the pool changes before
+the fork starts, the fork is refused and costs nothing (#1619; before, every fork of such a run was refused).
+
 Before the first user message explicitly starts from the original base. Other positions need a retained quiet
 transcript/workspace pair; not every transcript entry has one. The source archive is immutable and bounded, and
 selection is checked against the trigger's current policy at preview, confirmation and worker pickup. Model and

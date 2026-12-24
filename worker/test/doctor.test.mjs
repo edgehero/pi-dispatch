@@ -5390,6 +5390,25 @@ test("doctor: file-only triggers need a profile and --secrets uses the file reso
 	assert.ok(invalid.some((check) => check.ok === false && /file secrets could not be resolved.*valid UTF-8/.test(check.label)));
 });
 
+test("doctor --secrets judges a pool's file secrets by every provider it may draw, and asks its manager once (#1619)", { skip: skipNoPi }, async () => {
+	const dir = realpathSync(tempDir("pi-doctor-pool-files-"));
+	const path = join(dir, "triggers.json");
+	const resolver = join(dir, "resolve");
+	writeFileSync(resolver, "#!/bin/sh\nexit 0\n");
+	chmodSync(resolver, 0o755);
+	const checksOf = async (secretFiles, candidates) => {
+		writeFileSync(path, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [{ on: { type: "label", any: ["pi:deploy"] }, run: { kind: "github", flow: "deploy", secretFiles, secretsProfile: "lab", ...(candidates ? { models: candidates, modelSelection: { strategy: "random", candidates }, maxCostUsd: "1" } : {}) } }] }));
+		const calls = [];
+		const checks = await collectChecks({ PI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "sk-x", PI_TRIGGERS_FILE: path, PI_SECRET_PROFILES: `lab:${resolver}` }, { ...secretsSeams(), secrets: true, spawnEnv: {}, secretSpawn: fakeSpawn({ [resolver]: { code: 0, output: Buffer.from("x\n") } }, calls) });
+		return { said: checks.filter((c) => /file secrets (?:resolved|could not)/.test(c.label)).map((c) => [c.ok, /reserved/.test(c.label)]), calls: calls.length };
+	};
+	const POOL = ["mistral/mistral-small-latest", "openai/gpt-5-mini"];
+	assert.deepEqual(await checksOf({ OPENAI_API_KEY: "ref" }, POOL), { said: [[false, true]], calls: 0 }, "its second model's provider reads that name");
+	assert.deepEqual(await checksOf({ SSH_KEY: "ref" }, POOL), { said: [[true, false]], calls: 1 });
+	assert.deepEqual(await checksOf({ ANTHROPIC_OAUTH_TOKEN: "ref" }, POOL), { said: [[true, false]], calls: 1 }, "the deployment's provider is no model of the pool");
+	assert.deepEqual(await checksOf({ ANTHROPIC_OAUTH_TOKEN: "ref" }, null), { said: [[false, true]], calls: 0 }, "without a pool, as before");
+});
+
 test("doctor: a trigger binding secrets with NO profile declared FAILS, and says the jobs refuse until fixed", async () => {
 	// A hard fail rather than a warning, worded like the run.resume/PI_SESSIONS_DIR check: these jobs
 	// refuse pre-spend on purpose, rather than running without their secrets and looking like they worked.
@@ -14267,6 +14286,20 @@ test("doctor: a project secret bundle is listed, and --secrets prints its variab
 	const resolved = await collectChecks(env, { ...secretsSeams(), secrets: true });
 	assert.ok(resolved.some((c) => c.ok && c.label === "secret bundle shop resolved on this host: 1 variable(s): STRIPE_KEY"));
 	assert.ok(!JSON.stringify(resolved).includes("sk_live_doctor_wired"));
+
+	// Issue #1619: a name that a model of some automation's pool reserves refuses that draw alone, so it is a warning that names both.
+	writeFileSync(join(dir, "shop.env"), "OPENAI_API_KEY=sk_live_doctor_wired\n");
+	const candidates = ["anthropic/claude-haiku-4-5", "openai/gpt-5-mini"];
+	const withPool = async (pool) => {
+		writeFileSync(triggers, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [{ name: "Triage", on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", models: candidates, ...(pool ? { modelSelection: { strategy: "random", candidates } } : {}), maxCostUsd: "1" } }], secretBundles: { shop: { profile: "shop-env", ref: "shop", project: "shop" } } }));
+		return (await collectChecks(env, { ...secretsSeams(), secrets: true })).filter((c) => /secret bundle shop (?:carries|resolved)/.test(c.label)).map((c) => [c.ok, c.warn === true, c.label]);
+	};
+	const ok = [true, false, "secret bundle shop resolved on this host: 1 variable(s): OPENAI_API_KEY"];
+	assert.deepEqual(await withPool(false), [ok]);
+	const drawn = await withPool(true);
+	assert.deepEqual([drawn.length, drawn[0]], [2, ok]);
+	assert.match(drawn[1][2], /^secret bundle shop carries OPENAI_API_KEY, which .*Triage.* reserves for a job it draws on openai$/);
+	assert.deepEqual(drawn[1].slice(0, 2), [true, true]);
 });
 
 test("doctor: a fleet worker with projects and no triggers file warns that it applies no bundle (#704)", async () => {
