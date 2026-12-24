@@ -235,7 +235,7 @@ const withTarget = (op, target, lines) => (target === null || !TARGET_WORDS[op] 
 async function namedHere(ctx, host, op) {
   if (op !== "retire" || !ctx.a.goneMachines?.automations) return null;
   let names;
-  try { names = await ctx.a.goneMachines.automations(host); } catch { return { refusal: machineReasonWords("bound-unread", { host, op }), status: 503 }; }
+  try { names = await ctx.a.goneMachines.automations(host); } catch { return { refusal: `The triggers file of this console's own machine could not be read, and it may still send work to ${host}. So nothing was changed. See that file, then try again.`, status: 503 }; }
   if (names.length === 0) return null;
   return { refusal: `The triggers file of this console's own machine still sends work to ${host}, so it is not retired. ${boundLines([{ what: "automation", count: names.length, names: names.slice(0, MACHINE_LIMITS.boundNames) }]).join(" ")} Nothing was changed.`, status: 409 };
 }

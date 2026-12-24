@@ -411,7 +411,7 @@ test("pi-dispatch machine finish holds the name against another's reservation, a
 	await redis.set(nameClaimKey(m.to), "f".repeat(32));
 	const [no, why] = await run(false);
 	assert.deepEqual([no, await idsOn(m.from)], [1, ["one"]]);
-	assert.match(why, /^Another worker goes by the name .*give that one another name in its console, or stop its worker there: pi-dispatch service stop\./);
+	assert.match(why, /^Another worker goes by the name .*give that one another name in its console once no job is in line for it, or stop its worker there: pi-dispatch service stop\./);
 	await w.close();
 	await new Promise((r) => setTimeout(r, 200));
 	assert.equal((await run(false))[0], 0);
