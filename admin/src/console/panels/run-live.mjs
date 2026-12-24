@@ -342,7 +342,7 @@ function liveBody(g, view) {
     ["Replayed calls", Number.isSafeInteger(g.replayed) ? count(g.replayed) : null],
     ["Earlier runs of this session", g.prior ? `${count(g.prior.turns)} turns, ${count(g.prior.steps)} ${words.count} before this run resumed the session` : null],
   ]);
-  return html`<div class="wf-stack" data-progress-at="${String(g.updatedAt)}">${phaseBody(g, operatorOf(view), { running: stale === null })}${facts}${last === null ? small(words.none) : html`<div data-live-fold>${foldHtml(words.recent, last, { sub: `the last ${recent.length}` })}</div>`}</div>`;
+  return html`<div class="wf-stack" data-progress-at="${String(g.updatedAt)}">${phaseBody(g, operatorOf(view), { running: stale === null && !g.ended })}${facts}${last === null ? small(words.none) : html`<div data-live-fold>${foldHtml(words.recent, last, { sub: `the last ${recent.length}` })}</div>`}</div>`;
 }
 
 /**
@@ -770,5 +770,5 @@ export function runWorkspace(view) {
 
 /** The line every page of a run opens with for a reader who is no operator. */
 export function runViewer(view) {
-  return operatorOf(view) ? html`` : ui.banner({ status: "idle", sm: true, icon: "shield", title: "Signed in as a viewer", body: "Transcripts, chat, phase names, the run's note, failure reasons and every action are shown to operators only. The files a run kept are shown to you too." });
+  return operatorOf(view) ? html`` : ui.banner({ status: "idle", sm: true, icon: "shield", title: "Signed in as a viewer", body: ["refused", "cancelled"].includes(runStateOf(view)?.id) ? "Why it did not start is shown to you too. The task's title and every action are shown to operators only." : "Transcripts, chat, phase names, the run's note, failure reasons and every action are shown to operators only. The files a run kept are shown to you too." });
 }

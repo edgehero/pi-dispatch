@@ -136,3 +136,20 @@ test("an old link to a part of the run page lands on the part that says it now, 
   const drawn = new Set(Object.keys(await livePanels(LIVE_WORLDS.working())));
   for (const [from, to] of Object.entries(OLD_PANEL_ANCHORS)) if (Array.isArray(to)) for (const id of to) assert.ok(drawn.has(id), `${from}: ${id} is a panel of the run page`);
 });
+
+test("a try whose progress key has ended marks no step as the one it is on, for either role", async () => {
+  for (const role of ["operator", "viewer"]) {
+    const ended = (await livePanels(LIVE_WORLDS["again-ended"](), role))["p-wrl-progress"];
+    assert.match(ended, /its record is on its way/);
+    assert.ok(!ended.includes('aria-current="step"'), role);
+    assert.match((await livePanels(LIVE_WORLDS.working(), role))["p-wrl-progress"], /aria-current="step"/, "the control: a run at work marks it");
+  }
+});
+
+test("a refused run's viewer is told why it was refused, and the banner does not say otherwise", async () => {
+  const viewer = await livePanels(refused(), "viewer");
+  assert.notEqual(viewer["p-wrl-refused"], "");
+  assert.match(cardText(viewer["p-viewer"]), /Why it did not start is shown to you too\./);
+  assert.doesNotMatch(cardText(viewer["p-viewer"]), /failure reasons/);
+  assert.match(cardText((await livePanels(LIVE_WORLDS.working(), "viewer"))["p-viewer"]), /failure reasons/, "the control");
+});

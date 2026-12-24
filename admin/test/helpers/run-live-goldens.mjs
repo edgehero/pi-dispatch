@@ -104,7 +104,7 @@ export const LIVE_WORLDS = Object.freeze({
   "queued-again": () => inLine({ bucket: "retry", why: "retry", attempt: 1, attempts: 3, attemptsMade: 1 }, { record: stopped({ outcome: "failed", reason: "container-infra-exit" }) }),
   "working-again": () => atWork({ record: stopped({ outcome: "failed", reason: "container-infra-exit" }) }),
   // The queue has let go of the job and its last record is on its way: the one here is the try before it.
-  "again-ended": () => atWork({ state: { found: true, state: "completed" }, record: stopped({ outcome: "failed", reason: "container-infra-exit" }), fleet: { progress: async () => liveProgress({ running: [], ended: true, outcome: "completed" }), runLiveFacts: async () => null } }),
+  "again-ended": () => atWork({ state: { found: true, state: "completed" }, record: stopped({ outcome: "failed", reason: "container-infra-exit" }), fleet: { progress: async () => liveProgress({ running: [], ended: true, outcome: "completed" }), transcriptMeta: async () => ({ exists: true, ended: true, outcome: "completed", length: 40, lastId: "1-0" }), runLiveFacts: async () => null } }),
   recovering: () => recovering(),
   "recovery-queued": () => recovering({ queued: true }),
   asks: () => asked(),
