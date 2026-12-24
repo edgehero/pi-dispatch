@@ -305,6 +305,7 @@ export async function consoleServiceHere({ service, platform = process.platform,
  * `{ failed: true }`, by this node's own npm.
  */
 export function makeReleaseLookup({ deployDir, umask, env = {} }) {
+	knownUmask(umask); // Before npm is looked for: a caller that hands in no mask is wrong on a machine without npm too.
 	const found = npmBesideNode();
 	if (!found) return async () => ({ failed: true });
 	const npm = makeNpmRunner({ cli: found.cli, umask, env: npmEnvOf(env) });
@@ -560,6 +561,7 @@ export function makeHostUpgrade({
  * hands over: the restart, the receiver's planner, the running jobs, the manager and the boot identity.
  */
 export function wiredHostUpgrade(shared, { files = {}, host, deployDir, umask, env, service, serviceDeps, home, log, ownEntry = fileURLToPath(new URL("./cli.mjs", import.meta.url)) }) {
+	knownUmask(umask);
 	const found = npmBesideNode();
 	return makeHostUpgrade({
 		...shared,
