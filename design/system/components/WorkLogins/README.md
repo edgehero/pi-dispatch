@@ -3,15 +3,16 @@ Several logins of one subscription provider: which work uses which one, and what
 **Planned (#1605).** Not built. Today one login of each provider is active, and every job on that provider shares its limits.
 
 **How a person uses it.**
-- **Subscriptions** shows each login under the name a person gave it, with its own limits, the machine that keeps it and the work that uses it. One is the default of its provider.
-- **Which work uses which login** goes from everything, to a project, to an automation. The last one that is set wins.
+- **Subscriptions** shows each login under the name a person gave it, with its plan, its own limits, the credit that plan includes (#1606), the machine that keeps it and the work that uses it. One is the default of its provider.
+- **Which work uses which login** goes from everything, to a project, to an automation. The last one that is set wins, so two automations of one project can use two logins.
+- **In a pool** the model is drawn first, and the login follows from the automation and the model's provider. A full login leaves the draw only for the automations that use it.
 - **Choose a login** is a field on a project's Settings and on an automation's Edit tab. Its preview names what changes, and the machine the jobs then go to.
 - **When a login is full**, its jobs wait and name it. Jobs on the other login go on.
 - **Go on with the next login** is off from the start and its own second step. It asks for an order and for a person's word that the plans' terms allow it.
 - **Add a login** says when it is the account of another login, since the two then share one limit.
-- **Every state**: one login, signed out, its machine is away, remove one that is used, every login is full, the reserve, an older machine, in a pool, from the Assistant, a read-only console.
+- **Every state**: one login, signed out, its machine is away, remove one that is used, every login is full, the reserve, an older machine, from the Assistant, a read-only console.
 
-**Panels.** `p-wlg-logins`, `p-wlg-who`, `p-wlg-set`, `p-wlg-wait`, `p-wlg-add`, `p-wlg-next`, `p-wlg-shows`, `p-wlg-states`.
+**Panels.** `p-wlg-logins`, `p-wlg-who`, `p-wlg-pool`, `p-wlg-set`, `p-wlg-wait`, `p-wlg-add`, `p-wlg-next`, `p-wlg-shows`, `p-wlg-states`.
 
 **The server provides.** The connections of `auth-connections.json` with a given name, which one is the default, the login a project and an automation name, each login's windows, and the login each job waits for or ran on (#1605). A viewer and an agent token get the connection id at most.
 
