@@ -6,7 +6,7 @@ import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { failuresOf, FLEET_UPGRADE_FILE, FLEET_UPGRADE_KEY, FLEET_UPGRADE_LIMITS, backProblem, confirmedDigest, confirmedHere, driveFleetUpgrade, goOn, machinesFor, makeFleetUpgradeService, newFleetUpgrade, oldImages, parseFleetUpgrade, putBack, removeIntent, skewedRuns, stepFleetUpgrade, writeIntent } from "../src/fleet-upgrade.mjs";
-import { onWords, overWords, stoppedWords, waitingWords } from "../src/console/fleet-upgrade-actions.mjs";
+import { onWords, overWords, rerunAfterUpgrade, stoppedWords, waitingWords } from "../src/console/fleet-upgrade-actions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const TO = "5.9.0";
@@ -367,4 +367,42 @@ test("go on says where it goes: on to the new release with who is left, or one m
   r.machines[0].state = "done";
   assert.match(onWords(r)[0], /^It goes on to 5\.9\.0 with m2, from this console\.$/);
   assert.deepEqual(onWords(putBack(r, "m1")), ["It goes on putting m1 back to 5.8.1, from this console. Nothing else is touched meanwhile."]);
+});
+
+test("refused runs again: each through the action its own page has, one that fails named, the others go on, and nothing twice", async () => {
+  const claims = {}, asked = [];
+  const svc = {
+    read: async () => ({ record: { ...begin(["m1"]), state: "done" } }),
+    skewed: async () => ({ short: false, runs: ["a", "b", "c", "d", "e"].map((jobId) => ({ jobId, endedAt: "2026-12-24T00:00:00Z" })) }),
+    reruns: async (ids) => Object.fromEntries(ids.filter((id) => claims[id]).map((id) => [id, claims[id]])),
+    claimRerun: async (id) => (claims[id] ? false : (claims[id] = "asked", true)),
+    settleRerun: async (id, ok) => { if (ok) claims[id] = "done"; else delete claims[id]; },
+  };
+  const rerun = () => ({
+    preview: async ({ jobId }) => (jobId === "e" ? { refusal: "its issue is closed" } : { payload: { plan: { queue: "pi-jobs", for: jobId } }, expect: { digest: jobId }, reserve: { dollarsMicros: 1_000_000 } }),
+    apply: async ({ target, payload, expect }) => {
+      asked.push([target, payload.plan.for, expect.digest]);
+      return target === "b" ? { invalid: "its plan changed" } : target === "c" ? Promise.reject(new Error("cut")) : { ok: true, queue: "pi-jobs" };
+    },
+  });
+  const action = rerunAfterUpgrade({ rerun, doneSince: async () => new Set(["d"]), bulkReserve: (list) => ({ slots: list.length }), reserveTail: (r) => `, reserve $${r.dollarsMicros / 1e6}`, max: 10 });
+  const ctx = { a: { fleetUpgrade: svc } };
+  const seen = await action.preview({}, ctx);
+  assert.deepEqual(seen.targets.map((t) => t.jobId), ["a", "b", "c"]);
+  assert.deepEqual(seen.summary.slice(1, 5), ["a, queue pi-jobs, reserve $1", "b, queue pi-jobs, reserve $1", "c, queue pi-jobs, reserve $1", "Left out: d: a later run did its work; e: its issue is closed."]);
+  assert.deepEqual([seen.reserve.slots, asked.length], [3, 0], "a preview queues nothing");
+  const entry = { target: "fleet", targets: seen.targets, payload: seen.payload };
+  // Two confirms at once: each run is asked once.
+  const [one, two] = await Promise.all([action.apply(entry, ctx), action.apply(entry, ctx)]);
+  assert.deepEqual(asked.filter(([id]) => id === "a"), [["a", "a", "a"]], "by its own plan and digest");
+  assert.equal([...one.results, ...two.results].filter((r) => r.jobId === "a" && r.ok).length, 1);
+  const all = [...one.results, ...two.results];
+  assert.ok(all.some((r) => r.jobId === "b" && !r.ok && r.reason === "its plan changed") && all.some((r) => r.jobId === "c" && r.partial), "the ones after a failure went on");
+  assert.equal(asked.filter(([id]) => id === "c").length, 1, "one that may have been queued is never asked twice");
+  // What was queued, and what may have been, is not started again. What sent nothing may be.
+  assert.deepEqual([claims.a, claims.c], ["done", "asked"]);
+  delete claims.b;
+  assert.deepEqual((await action.preview({}, ctx)).targets.map((t) => t.jobId), ["b"]);
+  svc.read = async () => ({ record: begin(["m1"]) });
+  assert.match((await action.preview({}, ctx)).refusal, /still open/);
 });
