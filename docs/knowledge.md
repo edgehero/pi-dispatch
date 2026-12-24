@@ -28,6 +28,10 @@ There are three ways, and a person takes the last step in each. Each has a previ
 - **Adopt a note a run proposed** (`knowledge-adopt`), as it is or after you changed its words
   ([below](#notes-a-run-proposes)).
 
+**You agree to what you can see.** An answer with a character nobody sees in its title, its text, a path or a folder's name is refused, and
+the refusal names the character. So is one with words pushed out of sight by many empty lines or a long gap. Emoji are fine, and so
+are the joiners some scripts spell with.
+
 The console writes who agreed, when, and which run the answer came from. Nobody can type those: whatever a page sends for them is ignored.
 
 No tool can do any of this: no `dispatch_*` tool, no agent token, no fleet chat, no job, no resident and no dispatcher. A page a job
@@ -49,12 +53,17 @@ Each host's worker looks once a day, at most 300 files a day for each forge and 
 go first, so a deployment with more than that looks at each one less often. It costs no model call.
 
 When you add, adopt or confirm an answer, the console asks a worker to read its files at that moment, since the console has no forge
-credential of its own. If none answers within about 9 seconds, the preview says which look it uses instead and how old that is. A file that
-was never read cannot be recorded, and the preview says why.
+credential of its own. It waits for a worker that could read them: one that tried and could not does not end the wait. If none can within
+about 9 seconds, the preview says which look it uses instead and how old that is. A file that was never read cannot be recorded, and the preview
+says why.
+
+One forge that does not answer delays only its own repositories. The other forges and the folders are looked at beside it.
 
 ## An answer that is held back
 
-An answer is held back when one of its files **changed**, when one is **gone**, or when its **review date** passed. From then on:
+An answer is held back when one of its files **changed**, when one is **gone**, when one is in a repository or folder that **none of the
+answer's projects has** any more, so that no worker looks at it, or when its **review date** passed. An answer whose words hold **a character
+nobody sees** is held back too: it can only have come in by hand or from an earlier release. From then on:
 
 - a job with `run.knowledge` does not get it;
 - no new answer draft may cite it, and a council is not shown it;
@@ -62,13 +71,18 @@ An answer is held back when one of its files **changed**, when one is **gone**, 
   again without changing it.
 
 **Agree again** (`knowledge-reconfirm`) shows the answer and records its files as they are now. You can change its words, its files
-or its review date in the same step. Changing the words, the projects or what it is about ends the drafts that wait under a rule of
+or its review date in the same step. Emptying the field of its files takes them off. A file of a repository that left the project, or
+a hidden character, has to go first. Changing the words, the projects or what it is about ends the drafts that wait under a rule of
 those projects, because what they may cite changed. Agreeing again to the same words does not.
 
 A file that cannot be read says nothing about the answer. The last state that was read stands, and after two days the page says since when
 the file has not been read, and why.
 
-With folders, every host that looked in the last three days counts. One host whose copy differs is enough to hold the answer back.
+With folders, every host that looked in the last three days counts. One host whose copy differs is enough to hold the answer back. The page
+names that host, and so does the preview when you agree again: until the copies are the same, the answer is held back again.
+
+An answer with a hidden character is named on the Answer rules page, on the project's page, and once in the worker's log
+(`standing_answer_hidden_character`, with the answer's id and the character).
 
 ## Jobs that read it
 
@@ -108,7 +122,7 @@ to four files it rests on.
 - **A note reaches no job.** It waits for a person, who adopts it, changes and adopts it, or dismisses it.
 - **Nothing the agent wrote is believed.** The worker reads the notes after a completed run, checks their size and shape, takes out
   credentials it knows, and looks up each file in the commit the run started from. A note about a file that is not in that commit
-  is dropped. A bad file of notes never fails the run.
+  is dropped, and so is one with a character nobody sees (`hidden` on the run's record). A bad file of notes never fails the run.
 - **It runs out.** A project holds 100 open notes for 30 days each. When it is full, new notes are dropped and the old ones stay. The same note is not
   proposed again for 30 days after you adopted or dismissed it.
 - **If a file changed since the run read it**, the preview of Adopt says so. You then agree to the answer with the file as it is now.

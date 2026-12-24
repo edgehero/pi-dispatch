@@ -148,7 +148,7 @@ function recordHtml(r, v, person) {
 function knowsHtml(r, v, person) {
   const operator = v.role === "operator";
   const standing = v.data?.councilStanding;
-  const said = standing === null || standing === undefined ? "its standing answers, which could not be counted" : plural(standing, "standing answer");
+  const said = standing === null || standing === undefined ? "its standing answers, which could not be counted" : `${plural(standing.read, "standing answer")}${standing.held > 0 ? ` (${standing.held} more ${standing.held === 1 ? "is" : "are"} held back until ${operator ? "you agree" : "a person agrees"} again)` : ""}`;
   const earlier = r === null || r.unread ? "earlier decisions, which could not be counted" : `${plural(r.decisions, "earlier decision")} by a person`;
   const item = (icon, title, text) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${text}</small></span></li>`;
   return fold(W.knows, operator ? W.knowsSub : "the project and who decides", html`<ul class="wf-next">${item("folder", `About ${v.data.projectView.id}`, `AGENTS.md and README.md at each run's base, ${said}, and ${earlier}`)}${item("eye", operator ? "About you" : "About who decides", `the decision notes, and what ${person} chose on similar requests`)}</ul>`);

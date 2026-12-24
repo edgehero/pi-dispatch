@@ -2930,7 +2930,7 @@ export async function startWorker(
 	// Issue #1317: what a project knows. One look a day at the files its answers rest on, the notes runs propose, and what a job is told.
 	const knowledgeLooks = makeKnowledgeLooks({ redis, now });
 	const liveStandingAnswers = () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).standingAnswers ?? [];
-	const knowledge = makeKnowledgeRuntime({ find: makeFindKnowledge({ triggersPath: onceTriggersFile, log }), looks: knowledgeLooks, notes: makeKnowledgeNotes({ redis, now }), now, log });
+	const knowledge = makeKnowledgeRuntime({ find: makeFindKnowledge({ triggersPath: onceTriggersFile, log }), looks: knowledgeLooks, notes: makeKnowledgeNotes({ redis, now }), projects: () => projects.current, now, log });
 	const answerDraftRuntime = makeAnswerDraftRuntimeFn({ store: answerDraftStore, triggersPath: onceTriggersFile, now, log, providerKeyNames: providerKeyCandidates, resolveClassifier, fresh: knowledge.fresh,
 		enqueue: fields => enqueueAnswerDraftJob(runtimeQueue, fields),
 		readParkedInfo: sessionStore.readParkedInfo,

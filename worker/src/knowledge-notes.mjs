@@ -13,7 +13,7 @@
  * `knowledge-collect.mjs`.
  */
 import { createHash } from "node:crypto";
-import { isBlobId, isKnowledgeFolder, isKnowledgeRepo, isSourcePath, isSourceRef, KNOWLEDGE_LIMITS } from "./knowledge.mjs";
+import { isBlobId, isKnowledgeFolder, isKnowledgeRepo, isPathShape, isSourceRef, KNOWLEDGE_LIMITS, outOfSightIn } from "./knowledge.mjs";
 import { NOTES_A_RUN } from "./knowledge-record.mjs";
 import { isProjectId } from "./project-id.mjs";
 
@@ -25,18 +25,19 @@ const NOTE_ID_RE = /^[0-9a-f]{24}$/;
 const RUN_RE = /^[A-Za-z0-9._:-]{1,200}$/;
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const only = (v, keys) => object(v) && Object.keys(v).every((k) => keys.includes(k));
-/** Plain text: no control but a line break and a tab, and nothing that hides or turns what a person reads before they agree to it. */
-const HIDDEN_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/u;
-const plain = (v, bytes) => typeof v === "string" && v.trim() !== "" && v.isWellFormed() && Buffer.byteLength(v) <= bytes && !HIDDEN_RE.test(v);
+const words = (v, bytes) => typeof v === "string" && v.trim() !== "" && v.isWellFormed() && Buffer.byteLength(v) <= bytes;
 
-/** The file's notes, or null for anything but its closed shape. `sources` are paths alone: whose they are is the job's, never the file's to say. */
+/**
+ * The file's notes, or null for anything but its closed shape. `sources` are paths alone: whose they are is the job's, never the file's to say.
+ * Whether a person could read a note whole is asked of each (`outOfSightIn`, knowledge-collect.mjs), so the run says that it was that.
+ */
 export function parseNotes(text) {
 	let doc;
 	try { doc = JSON.parse(text); } catch { return null; }
 	if (!only(doc, ["version", "notes"]) || doc.version !== 1 || !Array.isArray(doc.notes) || doc.notes.length > NOTES_LIMITS.notes) return null;
 	for (const note of doc.notes) {
-		if (!only(note, ["title", "text", "sources"]) || !plain(note.title, NOTES_LIMITS.titleBytes) || /[\n\t]/.test(note.title) || !plain(note.text, NOTES_LIMITS.textBytes)) return null;
-		if (note.sources !== undefined && (!Array.isArray(note.sources) || note.sources.length > NOTES_LIMITS.sources || !note.sources.every(isSourcePath) || new Set(note.sources).size !== note.sources.length)) return null;
+		if (!only(note, ["title", "text", "sources"]) || !words(note.title, NOTES_LIMITS.titleBytes) || /[\r\n\t]/.test(note.title) || !words(note.text, NOTES_LIMITS.textBytes)) return null;
+		if (note.sources !== undefined && (!Array.isArray(note.sources) || note.sources.length > NOTES_LIMITS.sources || !note.sources.every(isPathShape) || new Set(note.sources).size !== note.sources.length)) return null;
 	}
 	return doc.notes.map(({ title, text: body, sources = [] }) => ({ title: title.trim(), text: body, sources }));
 }
@@ -51,7 +52,7 @@ export function noteOf(text, project) {
 	try { n = JSON.parse(text); } catch { return null; }
 	if (!only(n, ["v", "id", "project", "at", "runId", "repo", "folder", "title", "text", "sources"]) || n.v !== 1 || n.project !== project || !NOTE_ID_RE.test(n.id ?? "") || !Number.isSafeInteger(n.at) || !RUN_RE.test(n.runId ?? "")) return null;
 	if ((n.repo === undefined) === (n.folder === undefined) || !(n.repo === undefined ? isKnowledgeFolder(n.folder) : isKnowledgeRepo(n.repo))) return null;
-	if (!plain(n.title, NOTES_LIMITS.titleBytes) || !plain(n.text, NOTES_LIMITS.textBytes) || !Array.isArray(n.sources) || n.sources.length > NOTES_LIMITS.sources || !n.sources.every((s) => isSourceRef(s) && isBlobId(s.sha))) return null;
+	if (!words(n.title, NOTES_LIMITS.titleBytes) || !words(n.text, NOTES_LIMITS.textBytes) || outOfSightIn(n) !== null || !Array.isArray(n.sources) || n.sources.length > NOTES_LIMITS.sources || !n.sources.every((s) => isSourceRef(s) && isBlobId(s.sha))) return null;
 	return n;
 }
 

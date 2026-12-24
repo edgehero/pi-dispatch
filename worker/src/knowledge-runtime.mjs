@@ -35,16 +35,16 @@ export function memberFields(job) {
 }
 
 /**
- * `find(job)` is `makeFindKnowledge`'s, `looks` and `notes` the two stores. `fresh(answers)` is what drafts and councils read by.
+ * `find(job)` is `makeFindKnowledge`'s, `looks` and `notes` the two stores, `projects()` this host's projects as they are now. `fresh(answers)` is what drafts and councils read by.
  */
-export function makeKnowledgeRuntime({ find, looks, notes, now = Date.now, fs = nodeFs, filesOf = commitFiles, log = () => {} }) {
+export function makeKnowledgeRuntime({ find, looks, notes, projects, now = Date.now, fs = nodeFs, filesOf = commitFiles, log = () => {} }) {
 	/** The looks the answers need: none of them where no answer names a source, so a deployment without sources asks Valkey nothing. */
 	const looksFor = (answers) => (answers.some((answer) => answer.sources !== undefined) ? looks.read() : Promise.resolve(NO_LOOKS));
 	const runtime = {
-		/** The answers no changed source and no passed review date holds back. Throws where the looks cannot be read: who asks then knows nothing, and waits. */
+		/** The answers nothing holds back (`freshnessOf`). Throws where the looks cannot be read: who asks then knows nothing, and waits. */
 		async fresh(answers) {
 			const read = await looksFor(answers);
-			return answers.filter((answer) => !freshnessOf(answer, read, { now: now() }).stale);
+			return answers.filter((answer) => freshnessOf(answer, read, { now: now(), projects: projects() ?? null }).stale === false);
 		},
 		/**
 		 * The job with its switches as the live file has them, and never as the queue does: `{ job, answers, facts }`. `job.proposeNotes`
@@ -72,7 +72,7 @@ export function makeKnowledgeRuntime({ find, looks, notes, now = Date.now, fs = 
 			const own = answersFor(answers, { project, member: memberScopeOf(job) });
 			let read;
 			try { read = await looksFor(own); } catch { return { text: null, facts: { skipped: "state-unread" } }; }
-			const { text, given, stale, left } = knowledgeFor(own, { looks: read, now: now(), redact });
+			const { text, given, stale, left } = knowledgeFor(own, { looks: read, projects: projects() ?? null, now: now(), redact });
 			return { text, facts: { given, stale, left } };
 		},
 		/** The job as it is prepared: with the fixed sentence where its trigger's own words stand, for a job that is told something. */

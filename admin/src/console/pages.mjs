@@ -2201,7 +2201,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const files = { triggersPath: deps.paths.triggersPath, fs: deps.fs ?? nodeFs };
     const triggers = (() => { try { return readTriggers(files)?.triggers ?? null; } catch { return null; } })();
     data.councilOff = Array.isArray(triggers) ? triggers.filter((t) => t.council === false).map((t) => ({ index: t.index, ...(t.name !== undefined && { name: t.name }), id: t.id ?? null, flow: t.flow ?? null })) : null;
-    data.councilStanding = standingAnswersOf(q.id, files);
+    data.councilStanding = await standingAnswersOf(q.id, { ...files, counts: async () => (deps.knowledge ? (await askedOr(() => deps.knowledge.read({ role: "viewer", project: q.id, within }), null))?.counts?.[0] ?? null : null) });
     // Whether one starts at all on these settings, priced as the preview prices them: it stands on the page as long as it is true.
     data.councilNoStart = councilOn(council) ? councilNoStart(council, councilCostOf(council, councilModelsOf(deps.paths, { fs: files.fs })), { person: operator ? "you" : "a person" }) : null;
     if (operator && who?.readOnly !== true) {

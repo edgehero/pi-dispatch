@@ -10,7 +10,7 @@
 import * as nodeFs from "node:fs";
 import { ANSWER_RUN_RE, answerStandingSource, makeAnswerDraftStore } from "@edgehero/pi-dispatch/answerer";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
-import { adoptedMs, freshnessOf, isKnowledgeFolder, isKnowledgeRepo, KNOWLEDGE_LIMITS, memberOf, sourceKey } from "@edgehero/pi-dispatch/knowledge";
+import { adoptedMs, freshnessOf, hiddenIn, isKnowledgeFolder, isKnowledgeRepo, KNOWLEDGE_LIMITS, memberOf, sourceKey } from "@edgehero/pi-dispatch/knowledge";
 import { makeKnowledgeLooks } from "@edgehero/pi-dispatch/knowledge-looks";
 import { makeKnowledgeNotes, NOTE_KEEP_MS, NOTES_LIMITS } from "@edgehero/pi-dispatch/knowledge-notes";
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
@@ -31,10 +31,11 @@ const ADOPTED_NOTE_STAYS = "The note it came from could not be taken off the lis
 const plainId = (v) => typeof v === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(v);
 
 /** One answer as an operator reads it. */
-function answerRow(answer, { looks, now, used }) {
-  const fresh = looks === null ? null : freshnessOf(answer, looks, { now });
+function answerRow(answer, { looks, projects, now, used }) {
+  // Without the looks or the projects file, what holds an answer back all the same is still said: its words, and its age.
+  const fresh = freshnessOf(answer, looks ?? new Map(), { now, projects: looks === null ? null : projects });
   const at = adoptedMs(answer);
-  const states = new Map((fresh?.sources ?? []).map((s) => [sourceKey(s.source), s]));
+  const states = looks === null ? new Map() : new Map(fresh.sources.map((s) => [sourceKey(s.source), s]));
   return {
     id: answer.id, seen: answerSeen(answer), title: answer.title, text: answer.text, projects: [...answer.projects],
     ...(answer.repo !== undefined ? { repo: answer.repo } : { folder: answer.folder }),
@@ -42,10 +43,12 @@ function answerRow(answer, { looks, now, used }) {
     reviewAfterDays: answer.reviewAfterDays ?? null, reviewAt: at === null || answer.reviewAfterDays === undefined ? null : at + answer.reviewAfterDays * 86_400_000,
     sources: (answer.sources ?? []).map(({ sha, ...ref }) => {
       const s = states.get(sourceKey(ref));
-      return { ...ref, sha, state: s?.state ?? "unknown", at: s?.at ?? null, ...(s?.since !== undefined && { unreadSince: s.since, unreadWhy: s.why ?? null }) };
+      return { ...ref, sha, state: s?.state ?? "unknown", at: s?.at ?? null, ...(s?.host !== undefined && { host: s.host }), ...(s?.since !== undefined && { unreadSince: s.since, unreadWhy: s.why ?? null }) };
     }),
-    // Null where the looks could not be read and the answer has files: whether it holds is then not known.
-    stale: fresh === null ? null : fresh.stale, why: fresh === null ? [] : [...fresh.why], unreadSince: fresh?.unreadSince ?? null,
+    // Null where the looks or the projects file could not be read and the answer has files: whether it holds is then not known.
+    stale: fresh.stale, why: [...fresh.why], unreadSince: looks === null ? null : fresh.unreadSince,
+    // The first character of its words that nobody sees, for an answer whose `why` has `hidden`.
+    ...(fresh.why.includes("hidden") && { hidden: hiddenIn(answer.title) ?? hiddenIn(answer.text) }),
     used,
   };
 }
@@ -83,14 +86,17 @@ export function makeKnowledgeService({ paths, env = {}, fs = nodeFs, now = Date.
     try { return { answers: parseTriggersDocument(fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath).standingAnswers ?? [] }; }
     catch (error) { return error?.code === "ENOENT" ? { answers: [] } : { unread: true }; }
   };
-  /** The files as they are now: an ask a worker answers, waited for, then every kept look. `{ looks, ask }`. */
+  /**
+   * The files as they are now: an ask a worker answers, waited for, then every kept look. `{ looks, ask }`. A host that could not read a file has
+   * answered as well, and another may still: only a file that was read ends the wait, and else the time does.
+   */
   const lookNow = async (looks, refs) => {
     if (refs.length === 0) return { looks: new Map(), ask: null };
     const ask = await valkeyRead(looks.ask(refs));
     const until = now() + waitMs;
     for (let tries = Math.ceil(waitMs / pollMs); ; tries -= 1) {
       const kept = await valkeyRead(looks.read());
-      if (tries <= 0 || now() >= until || refs.every((ref) => (kept.get(sourceKey(ref)) ?? []).some((row) => row.ask === ask))) return { looks: kept, ask };
+      if (tries <= 0 || now() >= until || refs.every((ref) => (kept.get(sourceKey(ref)) ?? []).some((row) => row.ask === ask && row.why === null))) return { looks: kept, ask };
       await new Promise((resolve) => setTimeout(resolve, pollMs));
     }
   };
@@ -101,7 +107,7 @@ export function makeKnowledgeService({ paths, env = {}, fs = nodeFs, now = Date.
     const [meta, cited] = await valkeyRead(Promise.all([drafts.readMeta(runId), drafts.cited(runId)]));
     const files = (meta?.sources ?? []).filter((s) => s.kind === "repository" && about.repo !== undefined);
     const refs = files.map((s) => ({ ...about, path: s.name }));
-    return { refs, was: (ref) => cited[ref.path] ?? null };
+    return { refs, was: (ref) => (cited[ref.path] === undefined ? null : { sha: cited[ref.path], at: meta.at }) };
   };
 
   async function planAdd({ looks, drafts }, params, by) {
@@ -131,14 +137,12 @@ export function makeKnowledgeService({ paths, env = {}, fs = nodeFs, now = Date.
     const review = reviewDaysOf(params.reviewAfterDays);
     if (review.refusal) return review;
     const about = note.repo !== undefined ? { repo: note.repo } : { folder: note.folder };
-    let own = note.sources;
-    if (params.sources !== undefined) {
-      const named = sourceRefs(params.sources, { about, projects: [note.project], owned: projectsNow() });
-      if (named.refusal) return named;
-      own = named.sources;
-    }
+    // The note's own files go through the same rules: a repository that left the project since is one no worker looks at.
+    const named = sourceRefs(params.sources ?? note.sources.map(({ sha: _sha, ...ref }) => ref), { about, projects: [note.project], owned: projectsNow() });
+    if (named.refusal) return named;
+    const own = named.sources;
     const seen = await lookNow(looks, own);
-    const recorded = new Map(note.sources.map((s) => [sourceKey(s), s.sha]));
+    const recorded = new Map(note.sources.map((s) => [sourceKey(s), { sha: s.sha, at: note.at }]));
     const got = sourcesNow(own, { ...seen, now: now(), was: (ref) => recorded.get(sourceKey(ref)) ?? null });
     if (got.refusal) return got;
     const planned = planAnswerAdopt({ kind: "knowledge-adopt", params: { title: params.title ?? note.title, text: params.text ?? note.text, projects: [note.project], ...about }, sources: got.sources, lines: [`Run ${note.runId} proposed it.`, ...got.lines], adopted: adoptedNow(by, note.runId), days: review.days, paths, fs, now });
@@ -152,12 +156,9 @@ export function makeKnowledgeService({ paths, env = {}, fs = nodeFs, now = Date.
     if (!answer) return { refusal: "This answer is not in the triggers file any more. Reload the page." };
     const review = params.reviewAfterDays === undefined ? { days: answer.reviewAfterDays ?? null } : reviewDaysOf(params.reviewAfterDays);
     if (review.refusal) return review;
-    let own = answer.sources ?? [];
-    if (params.sources !== undefined) {
-      const named = sourceRefs(params.sources, { about: answer.repo !== undefined ? { repo: answer.repo } : { folder: answer.folder }, projects: answer.projects, owned: projectsNow() });
-      if (named.refusal) return named;
-      own = named.sources;
-    }
+    const named = sourceRefs(params.sources ?? (answer.sources ?? []).map(({ sha: _sha, ...ref }) => ref), { about: answer.repo !== undefined ? { repo: answer.repo } : { folder: answer.folder }, projects: answer.projects, owned: projectsNow() });
+    if (named.refusal) return named;
+    const own = named.sources;
     const seen = await lookNow(looks, own);
     // No `was`: agreeing again needs the file as it is now, and an id that is not known stays unknown.
     const got = sourcesNow(own, { ...seen, now: now() });
@@ -187,7 +188,7 @@ export function makeKnowledgeService({ paths, env = {}, fs = nodeFs, now = Date.
           operator && used ? timed(stores.drafts.publicSnapshot()) : null,
         ]);
         const usedBy = (answer) => (rows?.state === "ok" ? rows.rows.filter((r) => r.sources?.some((s) => s.kind === "standing" && s.id === answerStandingSource(answer).id)).length : null);
-        const shown = answers?.map((answer) => answerRow(answer, { looks: answer.sources === undefined ? new Map() : looks, now: now(), used: operator ? usedBy(answer) : null })) ?? null;
+        const shown = answers?.map((answer) => answerRow(answer, { looks: answer.sources === undefined ? new Map() : looks, projects: known, now: now(), used: operator ? usedBy(answer) : null })) ?? null;
         const out = { state: file.unread ? "configuration-unavailable" : "ok", projects: known === null ? "unread" : "ok", looks: looks === null ? "unread" : "ok", notes: notes === null ? "unread" : "ok", counts: countsOf(ids, shown, notes) };
         if (!operator) return out;
         const waits = (row) => (row.stale === true ? 0 : row.stale === null ? 1 : 2);

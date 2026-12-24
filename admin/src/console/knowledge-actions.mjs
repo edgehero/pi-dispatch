@@ -21,8 +21,12 @@ const FIELDS = Object.freeze({
   "knowledge-dismiss": ["project", "id"],
   "knowledge-reconfirm": ["id", "seen", "title", "text", "sources", "reviewAfterDays"],
 });
-/** A blank form control is one the person left out, except the words, which a person may not blank. */
+/**
+ * A blank form control is one the person left out, except the words, which a person may not blank, and the files of an answer or a note that
+ * has some: its form shows them, so an emptied field says none. Add an answer shows none to empty: there `[]` says that a run's cited files are not wanted.
+ */
 const KEPT_BLANK = new Set(["title", "text", "reviewAfterDays"]);
+const keepsBlank = (name, key) => KEPT_BLANK.has(key) || (key === "sources" && name !== "standing-answer-add");
 
 export const KNOWLEDGE_ACTIONS = KNOWLEDGE_ACTION_NAMES.map((name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["knowledge"],
@@ -30,7 +34,7 @@ export const KNOWLEDGE_ACTIONS = KNOWLEDGE_ACTION_NAMES.map((name) => ({
     const params = {};
     for (const key of FIELDS[name]) {
       const value = body[key];
-      if (value !== undefined && value !== null && (value !== "" || KEPT_BLANK.has(key))) params[key] = value;
+      if (value !== undefined && value !== null && (value !== "" || keepsBlank(name, key))) params[key] = value;
     }
     const got = await ctx.a.knowledge.preview(name, params, { by: ctx.session.name });
     if (!got.plan) return got;

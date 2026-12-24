@@ -11,6 +11,7 @@ import { councilBar, councilShadowTally } from "@edgehero/pi-dispatch/council-co
 import { distinctDecisions } from "@edgehero/pi-dispatch/council-bounds";
 import { COUNCIL_LISTED } from "@edgehero/pi-dispatch/council-record";
 import { COUNCIL_DEFAULTS, COUNCIL_MEMBERS_MAX, councilSetupDigest } from "@edgehero/pi-dispatch/council-settings";
+import { freshnessOf } from "@edgehero/pi-dispatch/knowledge";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { councilDrawn } from "./council-words.mjs";
 
@@ -54,14 +55,20 @@ export async function countCouncilRecord({ records, unreadable, decisions, counc
 }
 const wordsOf = (text, key) => text?.choices?.find((c) => c.key === key)?.label ?? null;
 
-/** The reviewed standing answers of `project`, or null where the triggers file cannot say. */
-export function standingAnswersOf(project, { triggersPath, fs }) {
+/**
+ * The standing answers of `project` its council reads, `{ read, held }`, or null where that is not known: `held` are the ones a changed file, their age
+ * or their words hold back (issue #1317), which no council is told. The triggers file says it alone for answers nothing can hold back, and
+ * `counts()` is asked for the rest: the knowledge service's row of this project, whose looks are Valkey's.
+ */
+export async function standingAnswersOf(project, { triggersPath, fs, counts = async () => null }) {
   if (typeof triggersPath !== "string") return null;
-  try {
-    return (parseTriggersDocument(String(fs.readFileSync(triggersPath, "utf8")), triggersPath).standingAnswers ?? []).filter((a) => a.projects.includes(project)).length;
-  } catch {
-    return null;
-  }
+  let own;
+  try { own = (parseTriggersDocument(String(fs.readFileSync(triggersPath, "utf8")), triggersPath).standingAnswers ?? []).filter((a) => a.projects.includes(project)); }
+  catch { return null; }
+  const alone = own.map((a) => freshnessOf(a, new Map(), { now: 0 }).stale);
+  if (own.every((a, i) => alone[i] === true || (a.sources === undefined && a.reviewAfterDays === undefined))) return { read: alone.filter((stale) => !stale).length, held: alone.filter(Boolean).length };
+  const row = await counts().catch(() => null);
+  return Number.isSafeInteger(row?.answers) && Number.isSafeInteger(row.reconfirm) ? { read: row.answers - row.reconfirm, held: row.reconfirm } : null;
 }
 
 /** The models the form offers: the priced ones of the providers this deployment's triggers, its settings and the council already use. */

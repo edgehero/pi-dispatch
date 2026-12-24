@@ -22555,22 +22555,27 @@ AMENDED 2026-12-20 (#1359): the twenty versions are `WATCH_BOARD_VERSIONS_KEPT` 
 - **A standing answer** (`standingAnswers[]`, `INT-TRIGGERS-FILE-CONTRACT`) gains, each optional: `sources`, 1 to 4 different
   `{ repo | folder, path, sha }`, `sha` the file's git blob id; `adopted`, `{ at, by, from? }`, written by the console alone; `reviewAfterDays`, 7 to 730, which
   needs an `adopted` or an `adoptedAt` to count from; and `folder` in place of `repo`. `adoptedAt` is read as before, and `adopted` counts where both stand.
-- **A path** is relative, at most 512 bytes, with no empty, `.`, `..` or `.git` part, no backslash and no control or bidirectional character.
+- **A path** is relative, at most 512 bytes, with no empty, `.`, `..` or `.git` part and no backslash, on one line, all of it in sight (`outOfSight`, worker/src/unseen.mjs); a
+  folder likewise. A title or a text with a hidden character (`hiddenIn`) loads, and holds the answer back.
 - **Keys**: `knowledge:looks`, a hash of `<source digest>@<host digest>` to `{ v, host, at, sha, commit, triedAt, why, ask }`, with no expiry, at most 20,000 rows,
-  8 hosts a source, a row nothing names dropped after 7 days; `knowledge:asks`, the console's asks, a minute; `knowledge:claim:<lane>`, 10 minutes;
+  8 hosts a source, a row nothing names dropped after 7 days; `knowledge:asks`, the console's asks, a minute; `knowledge:claim:<lane>`, 10 minutes, renewed
+  while its sweep goes on;
   `knowledge:reads:<lane>`, a lane's reads of 24 hours. A lane is a forge's kind or one host's own folders. No path and no repository's name stands in `knowledge:looks`.
 - **`why`** (`KNOWLEDGE_UNREAD_WHY`): `no-credential`, `refused`, `not-found`, `redirected`, `no-answer`, `too-large`, `timeout`, `failed`, `no-commit`, `link`.
 - **Bounds**: each source once in 24 hours, 300 a lane, the longest not looked at first; a read that failed again after 6 hours by that host. Only sources of a project
   the answer names. The forge token goes to git on stdin and never on a command line.
-- **How a source stands** (`sourceState`): `same`, `changed`, `gone` or `unread`, from looks made after the answer was agreed to; `unreadSince` where the last
-  good look is over 2 days old. A folder's look counts while it is within 3 days of the newest.
+- **Lanes and asks run side by side**: a forge that hangs costs its own repositories the time of a read each and no other lane anything, and the next sweep leaves a
+  lane that is still going. An ask is answered for a preview by a row with its id and no `why`: a host that tried and could not leaves its id too.
+- **How a source stands** (`freshnessOf`): `unowned` where none of the answer's projects has its repository or folder; else (`sourceState`) `same`, `changed`, `gone` or `unread`, from looks made after the answer was agreed to; `unreadSince` where the last
+  good look is over 2 days old. A folder's look counts while it is within 3 days of the newest. `stale` is null, not false, where the projects or the looks could not be
+  read and the answer has a source: only `false` is told to anything.
 - **`/job/knowledge.md`**: 0444, at most 32 KiB, beside the job's other inputs, only where at least one answer is told. A heading an answer, its title and text with every
   line behind `> `, its files and the day it was agreed to, the newest first; what did not fit is counted in the last line. The run's credential redactor is
   run over it. The prompt gains `KNOWLEDGE_SENTENCE` and nothing of the answers.
 - **The record** (`INT-RUN-HISTORY-FILE-CONTRACT`): `knowledge: { given, stale, left }`, or `{ skipped }` with one of `triggers-unreadable`, `state-unread`, `no-project`,
   `fork`, `head-unverified`.
 - **Readers**: `ctx.a.knowledge.read({ role, project, used })` (admin/src/knowledge-data.mjs): `{ state, projects, looks, notes, counts }` for every role, and for `operator` also
-  `answers`, `proposals` and `room`. `counts` is a row a project, `{ project, answers, reconfirm, notes }`, each null where it is not known. **Writers**: the worker of the keys;
+  `answers`, `proposals` and `room`. An answer's source has the `host` whose look decided, and an answer held back as `hidden` the character. `counts` is a row a project, `{ project, answers, reconfirm, notes }`, each null where it is not known. **Writers**: the worker of the keys;
   a person's Confirm of the file.
 
 ## INT-KNOWLEDGE-NOTES
@@ -22580,13 +22585,14 @@ AMENDED 2026-12-20 (#1359): the twenty versions are `WATCH_BOARD_VERSIONS_KEPT` 
 - **In**: `PI_PROPOSE_NOTES`, `1` or absent, on a job whose live trigger says `run.proposeNotes: true`, on an image that declares `notePropose`
   (`job-image-notes-unsupported` before anything is reserved). It offers `note_propose({ title, text, sources? })`, at most 3 a run.
 - **Out, `/outbox/notes.json`** (at most 64 KiB, a regular file, `readOutboxFile`), read on the completed branch only: `{ version: 1, notes: [{ title, text, sources? }] }`, that shape
-  exactly, at most 3 notes, a title of one line and 160 bytes, a text of 2000 bytes, both without hidden or turning characters, `sources` 0 to 4 different paths.
+  exactly, at most 3 notes, a title of one line and 160 bytes, a text of 2000 bytes, `sources` 0 to 4 different paths. A note with a character nobody sees in its title, text, paths or folder is
+  dropped as `hidden`, judged before the redactor, and the others are kept. The runner judges the same rule by its own copy (image/runner/src/unseen.mjs), held equal by a test.
   A forge job of such a trigger is given an `/outbox`, which it had none of; nothing else of a forge job's outbox is read.
 - **A source** is a path of the job's own repository or folder, held to the plain files of the commit the job started from, listed before the container.
 - **Redaction**: the run's credential redactor is run over the title and the text, which are then held to their bytes again.
 - **Kept**: `knowledge:note:<project>:<id>`, 30 days; `knowledge:notes:<project>`, a sorted set of open ids, at most 100, a new one refused past that; `knowledge:seen:<project>`,
   the ids a person adopted or dismissed, 30 days. The id is a digest of the project, the place, the words and the paths, so the same note is one note.
-- **The record**: `notes: { proposed, kept, why? }`, `why` one of `too-large`, `not-a-file`, `invalid`, `no-source`, `no-commit`, `known`, `full`, `unchecked`, `store-unread`.
+- **The record**: `notes: { proposed, kept, why? }`, `why` one of `too-large`, `not-a-file`, `invalid`, `hidden`, `no-source`, `no-commit`, `known`, `full`, `unchecked`, `store-unread`.
   No outcome of the file changes how the run ended.
 - **Exit**: `note-propose-shadowed` where another extension took the tool's name.
 
@@ -24034,3 +24040,4 @@ is said before a run draws it.
 | 2026-12-24 (#1316, health targets) | **`INT-HEALTH-TARGETS` NEW**: the source, its targets, what a probe answers, the reasons of `unknown`, the `health:*` keys and who reads them. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, NEW paragraph "Health targets": `watchSources.<name>.health` and `run.healthRepair`, both version 24. **`INT-WATCH-EVENT-CONTRACT` UNCHANGED, checked**: a source that is sent keeps its signature, its route and its limits, and a health source has none of them. **`INT-WAIT-PROFILES-CONTRACT` UNCHANGED, checked**: a probe is run the same way and answers in words of its own. |
 | 2026-12-24 (#1316, health targets, after review) | **`INT-HEALTH-TARGETS` AMENDED**: the reasons `no-label` and `label-unread`, NEW key `health:able:*`, the claim is a target's and no longer a source's, `metMs` in the kept state, two short-lived repair keys, what `day-cap` judges, and NEW bullet "The issue's mapping" (`askedAt`, `firstAskedAt`, when `health` is written). Triggers file and job data versions **UNCHANGED** |
 | 2026-12-24 (#1317, what a project knows) | **`INT-PROJECT-KNOWLEDGE` and `INT-KNOWLEDGE-NOTES` NEW**: the answer's new fields, the `knowledge:*` keys and bounds, `/job/knowledge.md`, the console's reader, `/outbox/notes.json` and what is kept of it. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, NEW paragraph "What a project knows", all at version 24. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: the file, its sentence and `PI_PROPOSE_NOTES`. **`INT-OUTBOX-CONTRACT` AMENDED**: an outbox for a forge job that may propose notes. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `knowledge` and `notes`, and two reasons. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `note-propose-shadowed`, `note_propose` in `LOADED_JOB_TOOLS` and the sizes. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `notePropose`. **`INT-ANSWER-DRAFT-STORE` AMENDED**: `answerer:cited:*`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: three kinds. Job data version UNCHANGED, checked. |
+| 2026-12-24 (#1317, what a project knows, after review) | **`INT-PROJECT-KNOWLEDGE` AMENDED**: a path and a folder all in sight, a claim renewed while its sweep goes on, lanes and asks side by side, an ask answered by a row that read the file, `unowned`, `stale` null where it is not known, a source's `host` and an answer's `hidden` in the reader. **`INT-KNOWLEDGE-NOTES` AMENDED**: the reason `hidden`, a note at a time. |

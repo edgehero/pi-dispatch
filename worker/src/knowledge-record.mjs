@@ -6,7 +6,7 @@
 /** Why a job whose trigger asks for it was told nothing. */
 export const KNOWLEDGE_SKIPPED = Object.freeze(["triggers-unreadable", "state-unread", "no-project", "fork", "head-unverified"]);
 /** Why nothing, or not all, of what a run proposed was kept. */
-export const NOTES_WHY = Object.freeze(["too-large", "not-a-file", "invalid", "no-source", "no-commit", "known", "full", "unchecked", "store-unread"]);
+export const NOTES_WHY = Object.freeze(["too-large", "not-a-file", "invalid", "hidden", "no-source", "no-commit", "known", "full", "unchecked", "store-unread"]);
 /** The most notes a run may propose (`NOTES_LIMITS`). */
 export const NOTES_A_RUN = 3;
 

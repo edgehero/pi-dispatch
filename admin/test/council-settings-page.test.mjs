@@ -216,10 +216,30 @@ test("the automations that leave it out are named, and what cannot be read is sa
   assert.match(await page({ triggers: [trigger(false, "fix"), { on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv", flow: "docs", task: "x", council: false } }] }), /every automation of billing; fix and nightly turn it off/);
   assert.match(await page("{"), /Used by not known: the automations could not be read/);
   const answer = { id: "style", title: "Style", text: "Tabs.", projects: ["billing"], repo: "github:acme/billing" };
-  assert.equal(standingAnswersOf("billing", { triggersPath: null, fs: nodeFs }), null);
+  assert.equal(await standingAnswersOf("billing", { triggersPath: null, fs: nodeFs }), null);
   writeFileSync(path, "{");
-  assert.equal(standingAnswersOf("billing", { triggersPath: path, fs: nodeFs }), null);
-  assert.ok(answer.projects.includes("billing"));
+  assert.equal(await standingAnswersOf("billing", { triggersPath: path, fs: nodeFs }), null);
+  // Issue #1317: an answer that is held back is one no council reads. What only the looks can say is asked, and not known where they do not answer.
+  const held = (answers, counts) => { writeFileSync(path, JSON.stringify({ version: 24, triggers: [], standingAnswers: answers })); return standingAnswersOf("billing", { triggersPath: path, fs: nodeFs, ...(counts && { counts }) }); };
+  const never = async () => assert.fail("nothing to ask");
+  assert.deepEqual(await held([answer, { ...answer, id: "other", projects: ["shop"] }], never), { read: 1, held: 0 });
+  assert.deepEqual(await held([answer, { ...answer, id: "unseen", text: "Tabs.\u{e0041}" }], never), { read: 1, held: 1 });
+  const rests = { ...answer, id: "rests", sources: [{ repo: "github:acme/billing", path: "a.md", sha: "a".repeat(40) }] };
+  assert.deepEqual(await held([answer, rests], async () => ({ answers: 2, reconfirm: 1 })), { read: 1, held: 1 });
+  for (const counts of [async () => ({ answers: 2, reconfirm: null }), async () => null, async () => { throw new Error("down"); }]) assert.equal(await held([answer, rests], counts), null);
+  // And the page says both numbers, the held back ones to each reader in their own words, and none where none is.
+  const says = async (answers, row, role = "operator") => {
+    writeFileSync(path, JSON.stringify({ version: 24, triggers: [], standingAnswers: answers }));
+    const asked = [];
+    const knowledge = { read: async (ask) => { asked.push([ask.role, ask.project]); return { state: "ok", counts: row === null ? [] : [{ project: "billing", ...row }] }; } };
+    return [textOf(panelOf(await councilSettingsPage({ triggersPath: path, role, knowledge }))), asked];
+  };
+  assert.match((await says([answer], null))[0], /at each run's base, 1 standing answer, and/);
+  const [two, asked] = await says([answer, rests], { answers: 3, reconfirm: 1 });
+  assert.match(two, /2 standing answers \(1 more is held back until you agree again\), and/);
+  assert.deepEqual(asked, [["viewer", "billing"]], "the counts alone, of this project");
+  assert.match((await says([rests], { answers: 3, reconfirm: 3 }, "viewer"))[0], /0 standing answers \(3 more are held back until a person agrees again\), and/);
+  assert.match((await says([rests], null))[0], /its standing answers, which could not be counted/);
   // The models offered are those of the providers the deployment already uses, the council's own included.
   assert.deepEqual(councilModelChoices({ council: councilOf(), triggers: [{ provider: "google", model: "g" }], priced: ["anthropic/a", "google/g", "mistral/m", "openai/o"] }), ["anthropic/a", "google/g", "openai/o"]);
   assert.deepEqual(councilModelChoices({ council: null, triggers: null, priced: ["anthropic/a"] }), []);

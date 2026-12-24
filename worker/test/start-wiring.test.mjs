@@ -9235,17 +9235,30 @@ test("issue #1240: the council runtime reads the live projects, the standing ans
 	const asked = [];
 	const refused = [];
 	let options = null;
+	let drafts = null;
+	const owned = [];
 	let state = null;
 	let preparer = null;
 	const { captured, registered } = await runStart({
 		env: { PI_PROJECTS_FILE: projects, PI_TRIGGERS_FILE: triggers, GITLAB_TOKEN: "glpat-x", FORGEJO_URL: "https://forge.example", FORGEJO_TOKEN: "x", FORGEJO_WEBHOOK_SECRET: "y" },
 		makeAuth: async () => ({ mintToken: async (ask) => (asked.push(ask), "gh-tok"), selfId: 1, source: "gh" }),
-		whileRunning: async () => { state = await options.jobState("council-none"); },
+		whileRunning: async () => {
+			state = await options.jobState("council-none");
+			for (const repo of ["github:acme/web", "github:acme/other"]) owned.push((await drafts.fresh([{ ...standing, sources: [{ repo, path: "a.md", sha: "a".repeat(40) }] }])).length);
+		},
 		makePrepareWorkspace: (given) => { preparer = given; return async () => { throw new Error("never run here"); }; },
+		durable: { makeAnswerDraftRuntime: (given) => (drafts = given, makeAnswerDraftRuntime(given)) },
 		makeCouncilRuntime: (given) => { options = given; const runtime = real(given); return { ...runtime, refused: async (data, result) => refused.push([data, result]) }; },
 	});
 	assert.deepEqual(options.projects().map((p) => [p.id, p.council.mode]), [["web", "shadow"]]);
 	assert.deepEqual((await options.standingAnswers()).map((a) => a.id), ["limits"]);
+	// Issue #1317: the answers nothing holds back, for a council and for a draft: by its words here, which needs no look.
+	writeFileSync(triggers, JSON.stringify({ version: 1, triggers: [], standingAnswers: [standing, { ...standing, id: "unseen", text: "Per key.\u{e0041}" }] }));
+	assert.deepEqual((await options.standingAnswers()).map((a) => a.id), ["limits"], "none that is held back");
+	assert.deepEqual((await drafts.fresh([standing, { ...standing, id: "unseen", text: "Per key.\u{e0041}" }])).map((a) => a.id), ["limits"], "nor for a draft");
+	assert.deepEqual((await drafts.fresh([{ ...standing, reviewAfterDays: 7, adoptedAt: "2020-01-01T00:00:00.000Z" }])), []);
+	// And by the projects as this host has them: a file of a repository that is the project's, and one that is not.
+	assert.deepEqual(owned, [1, 0]);
 	writeFileSync(triggers, JSON.stringify({ version: 999, triggers: [] }));
 	assert.throws(() => options.standingAnswers(), (error) => error.newer === true, "a later release's file is said as one");
 	assert.deepEqual(await options.approvalPolicy({ kind: "github", trigger: { matched: { index: 0 } } }, { action: "budget-raise" }), { newer: true });

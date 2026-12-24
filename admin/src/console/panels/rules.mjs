@@ -9,6 +9,7 @@
  * WHAT WAS NOT READ IS SAID: a file that does not load, results that did not answer and standing answers that could not be
  * read are three sentences, and none of them is drawn as a zero or an empty list.
  */
+import { adoptedMs, hiddenIn } from "@edgehero/pi-dispatch/knowledge";
 import { listed } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -130,9 +131,12 @@ export function standingAnswers(view) {
   const state = view.data?.answerer ?? null;
   const rows = Array.isArray(state?.standing) ? state.standing : null;
   const cited = (n) => (!resultsRead(state) ? "how often it was cited is not known" : n === 1 ? "cited once" : `cited ${Number.isFinite(n) && n > 0 ? n : 0} times`);
+  const when = (a) => { const at = adoptedMs(a); return at === null ? "when it was adopted is not recorded" : `adopted ${new Date(at).toISOString()}`; };
+  // Issue #1317: an answer that came into the file with a character nobody sees is named here, since no job, draft or council reads it.
+  const unseen = (a) => { const character = hiddenIn(a.title) ?? hiddenIn(a.text); return character === null ? null : html`<small>It holds a character nobody sees (${character}), so nothing reads this answer. Take it out in triggers.json.</small>`; };
   const body = rows === null ? html`<p class="wf-sys__l">${fileRefused(state) ? ANSWERER_STANDING_REFUSED : ANSWERER_STANDING_UNREAD}</p>`
     : rows.length === 0 ? html`<p class="wf-sys__l">No standing answer has been adopted.</p>`
-    : html`<ul class="wf-next">${rows.map((a) => html`<li>${ui.icon("flag", { size: "sm" })}<span><b>${a.title}</b><small>${a.text}</small><small>${cited(a.used)}; ${a.adoptedAt ? `adopted ${a.adoptedAt}` : "when it was adopted is not recorded"}</small></span></li>`)}</ul>`;
+    : html`<ul class="wf-next">${rows.map((a) => html`<li>${ui.icon("flag", { size: "sm" })}<span><b>${a.title}</b><small>${a.text}</small><small>${cited(a.used)}; ${when(a)}</small>${unseen(a)}</span></li>`)}</ul>`;
   const form = changesOffered(view) ? standingAnswerEditor({ id: "standing-new", projects: [...new Set((state?.rules ?? []).flatMap((r) => r.projects))] }) : canAct(view) ? html`<p class="wf-sys__l">${noChangeText(view)}</p>` : null;
   return card("Standing answers", "adopted by you", html`${body}${form}<p class="wf-sys__l">${RULES_WORDS.adopt}</p>`);
 }

@@ -111,17 +111,18 @@ export function makeAnswererService({ paths, env = {}, fs = nodeFs, now = Date.n
       // a newly configured host cannot authorize prefill or send; the worker separately rechecks the account.
       const root = configuredApiRoot(input.source.kind);
       if (!root || root !== answerApiRoot(input.source.apiUrl)) return { draft: null, problem: "config-changed" };
+      let projects = null;
       if (paths.projectsPath) {
-        const projects = parseProjects(fs.readFileSync(paths.projectsPath, "utf8"), paths.projectsPath);
+        projects = parseProjects(fs.readFileSync(paths.projectsPath, "utf8"), paths.projectsPath);
         if (projectOf(input.source, projects) !== input.project) return { draft: null, problem: "config-changed" };
       }
       // Issue #1317: a standing answer it cites that went stale since is no source of it: a person agrees to that answer again first, and
       // the draft is offered again. Looks that cannot be read say nothing of it, so it is held back as any unread source is.
-      const cited = (document.standingAnswers ?? []).filter(answer => (answer.sources !== undefined || answer.reviewAfterDays !== undefined) && draft.sources.some(s => s.kind === "standing" && s.id === answerStandingSource(answer).id));
-      if (cited.length > 0) {
-        const looks = await store.looks.read();
-        if (cited.some(answer => freshnessOf(answer, looks, { now: now() }).stale)) return { draft: null, problem: "source-stale" };
-      }
+      const cited = (document.standingAnswers ?? []).filter(answer => draft.sources.some(s => s.kind === "standing" && s.id === answerStandingSource(answer).id));
+      const looks = cited.some(answer => answer.sources !== undefined) ? await store.looks.read() : new Map();
+      const stands = cited.map(answer => freshnessOf(answer, looks, { now: now(), projects }).stale);
+      if (stands.includes(true)) return { draft: null, problem: "source-stale" };
+      if (stands.includes(null)) return { draft: null, problem: "source-unavailable" };
       return { draft, item: `${input.source.repo}#${input.source.target.number}`, problem: null };
     } catch { return { draft: null, problem: "source-unavailable" }; }
   };

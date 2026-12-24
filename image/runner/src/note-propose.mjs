@@ -2,6 +2,7 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { registerExact } from "./exact-arguments.mjs";
 import { LAYOUT } from "./layout.mjs";
+import { outOfSight } from "./unseen.mjs";
 /**
  * Issue #1317: the tool a job of a trigger with `run.proposeNotes` proposes a note with (`REQ-PROJECT-KNOWLEDGE`,
  * `INT-KNOWLEDGE-NOTES`): something about the project that would have saved it work, with the files it rests on.
@@ -22,7 +23,6 @@ export const NOTE_TEXT_BYTES = 2000;
 export const NOTE_SOURCES_MAX = 4;
 export const NOTE_PATH_BYTES = 512;
 const OURS = `<inline:${NOTE_PROPOSE_FACTORY}>`;
-const HIDDEN_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/u;
 
 const DESCRIPTION = [
 	`Propose a note about this project for its operator: a fact that cost you work to find and that a later job would need, such as the command that runs a test, or where a rule is written down. At most ${NOTES_MAX} in a run, so keep it for what matters, and propose nothing when there is nothing.`,
@@ -42,15 +42,21 @@ const PARAMETERS = {
 	additionalProperties: false,
 };
 
-const pathOk = (path) => typeof path === "string" && path !== "" && Buffer.byteLength(path) <= NOTE_PATH_BYTES && path.isWellFormed() && !path.includes("\\") && !HIDDEN_RE.test(path) && !/[\n\t]/.test(path) && path.split("/").every((part) => part !== "" && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
-const plain = (text, bytes) => typeof text === "string" && text.trim() !== "" && text.isWellFormed() && Buffer.byteLength(text) <= bytes && !HIDDEN_RE.test(text);
+const pathOk = (path) => typeof path === "string" && path !== "" && Buffer.byteLength(path) <= NOTE_PATH_BYTES && path.isWellFormed() && !/[\\\r\n\t]/.test(path) && path.split("/").every((part) => part !== "" && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
+const plain = (text, bytes) => typeof text === "string" && text.trim() !== "" && text.isWellFormed() && Buffer.byteLength(text) <= bytes;
+/** The worker's `unreadableIn`: a form's line ends and a tab are a person's own. */
+const unreadable = (text) => outOfSight(text.replace(/\r\n/g, "\n").replace(/\t/g, " "));
 
 /** Why a call is no note, in words for the model, or null. */
 export function noteProblem(args) {
 	if (args === null || typeof args !== "object" || Array.isArray(args) || Object.keys(args).some((key) => !["title", "text", "sources"].includes(key))) return "a note is a title, a text and its sources";
-	if (!plain(args.title, NOTE_TITLE_BYTES) || /[\n\t]/.test(args.title)) return `title must be one plain line of 1 to ${NOTE_TITLE_BYTES} bytes`;
+	if (!plain(args.title, NOTE_TITLE_BYTES) || /[\r\n\t]/.test(args.title)) return `title must be one plain line of 1 to ${NOTE_TITLE_BYTES} bytes`;
 	if (!plain(args.text, NOTE_TEXT_BYTES)) return `text must be plain text of 1 to ${NOTE_TEXT_BYTES} bytes`;
 	if (args.sources !== undefined && (!Array.isArray(args.sources) || args.sources.length > NOTE_SOURCES_MAX || !args.sources.every(pathOk) || new Set(args.sources).size !== args.sources.length)) return `sources must be at most ${NOTE_SOURCES_MAX} different paths inside the repository, such as docs/testing.md`;
+	for (const [what, words] of [["title", args.title], ["text", args.text], ...(args.sources ?? []).map((path, i) => [`source ${i + 1}`, path])]) {
+		const why = unreadable(words);
+		if (why !== null) return `${what} has ${why}`;
+	}
 	return null;
 }
 

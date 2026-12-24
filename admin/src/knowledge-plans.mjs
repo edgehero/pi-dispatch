@@ -9,8 +9,8 @@
  * preview, and its id of now is what is recorded: an id nobody looked at would hold the new answer back again tomorrow.
  */
 import { answerConfigDigest } from "@edgehero/pi-dispatch/answerer";
-import { KNOWLEDGE_LIMITS, isSourceRef, memberOf, ownsMember, sourceKey } from "@edgehero/pi-dispatch/knowledge";
-import { planStandingAnswerAdd, readStandingAnswers, STANDING_ANSWER_INVALID, standingAnswerId, standingAnswersPlan } from "./answerer-actions.mjs";
+import { HOST_LOOK_COUNTS_MS, KNOWLEDGE_LIMITS, isSourceRef, memberOf, outOfSightIn, ownsMember, sourceKey } from "@edgehero/pi-dispatch/knowledge";
+import { planStandingAnswerAdd, readStandingAnswers, standingAnswerId, standingAnswersPlan } from "./answerer-actions.mjs";
 
 /** What a page sends back of an answer it drew, so an answer that changed since is never agreed to unread. */
 export const answerSeen = (answer) => answerConfigDigest(answer).slice(0, 24);
@@ -27,6 +27,8 @@ export function sourceRefs(value, { about, projects, owned }) {
   if (!Array.isArray(list)) return { refusal: "Name the source files as paths, one a line." };
   const refs = list.map((one) => (typeof one === "string" ? { ...about, path: one.trim() } : one));
   if (refs.length > KNOWLEDGE_LIMITS.sources) return { refusal: `An answer rests on at most ${KNOWLEDGE_LIMITS.sources} files; name fewer.` };
+  const unseen = outOfSightIn({ sources: refs });
+  if (unseen !== null) return { refusal: `${unseen} Nothing was changed.` };
   const bad = refs.findIndex((ref) => !isSourceRef(ref) || ref.sha !== undefined);
   if (bad >= 0) return { refusal: `Source ${bad + 1} is no file's path inside a repository or a folder, such as docs/testing.md.` };
   if (new Set(refs.map(sourceKey)).size !== refs.length) return { refusal: "The same source file is named twice." };
@@ -38,8 +40,12 @@ export function sourceRefs(value, { about, projects, owned }) {
 
 /**
  * Source references with the ids their files have now: `{ sources, lines }` or a refusal. `rows` are the kept looks of each, by `sourceKey`, `ask`
- * the ask that was answered or not. `was(ref)` is the id a note or a draft recorded, null for a file a person named. A file that is gone, or that
- * nobody could read, is refused by name; with `leave`, for the files a sent draft cited and no person named, it is left off and said.
+ * the ask that was answered or not. `was(ref)` is `{ sha, at }`, what a note or a draft recorded and when, null for a file a person named. A file that is
+ * gone, or that nobody could read, is refused by name; with `leave`, for the files a sent draft cited and no person named, it is left off and said.
+ *
+ * WHICH LOOK COUNTS. The one this preview asked for, where a host read the file for it: a host that tried and could not has answered the
+ * ask as well, with what it read before, and that is no look of now. Else the newest kept look that is newer than what the run recorded,
+ * so a change a worker knows of is said although no worker answers now. Else what the run recorded.
  */
 export function sourcesNow(refs, { looks, ask, now, was = () => null, leave = false }) {
   const sources = [];
@@ -47,24 +53,29 @@ export function sourcesNow(refs, { looks, ask, now, was = () => null, leave = fa
   for (const { sha: _sha, ...ref } of refs) {
     const rows = looks?.get(sourceKey(ref)) ?? [];
     const read = rows.filter((row) => Number.isSafeInteger(row.at)).sort((a, b) => b.at - a.at);
-    const fresh = read.find((row) => row.ask === ask && ask !== null);
-    const row = fresh ?? read[0] ?? null;
-    const before = was(ref);
+    const fresh = read.find((row) => row.ask === ask && ask !== null && row.why === null);
+    const recorded = was(ref);
+    const before = recorded?.sha ?? null;
+    const row = fresh ?? read.find((one) => recorded === null || one.at > recorded.at) ?? null;
     if (leave && ((row !== null && row.sha === null) || (row === null && before === null))) {
       lines.push(`The draft cites ${ref.path}, which ${row === null ? `could not be read${whyWords(rows)}` : "is not there any more"}: the answer does not rest on it, so a change of it holds nothing back.`);
       continue;
     }
     if (row !== null && row.sha === null) return { refusal: `${ref.path} is not in ${memberOf(ref)} any more. Take it off the answer, or name the file that says it now.` };
-    if (row === null || (!fresh && before !== null)) {
+    if (row === null) {
       if (before === null) return { refusal: `${ref.path} in ${memberOf(ref)} could not be read, so which file this is stays unknown${whyWords(rows)}. A worker that has access reads it; try again when one is running.` };
       sources.push({ ...ref, sha: before });
       lines.push(`Rests on ${ref.path} at ${before.slice(0, 7)}, as it was read then. It could not be read again just now.`);
       continue;
     }
     sources.push({ ...ref, sha: row.sha });
+    const when = fresh ? "" : `, last read ${ago(now - row.at)}`;
     lines.push(before !== null && before !== row.sha
-      ? `Rests on ${ref.path}, which CHANGED since it was read (${before.slice(0, 7)}, now ${row.sha.slice(0, 7)}). Check that the answer still holds: confirming agrees to it with the file as it is now.`
-      : `Rests on ${ref.path} at ${row.sha.slice(0, 7)}${fresh ? "" : `, last read ${ago(now - row.at)}`}.`);
+      ? `Rests on ${ref.path}, which CHANGED since it was read (${before.slice(0, 7)}, now ${row.sha.slice(0, 7)}${when}). Check that the answer still holds: confirming agrees to it with the file as it is now.`
+      : `Rests on ${ref.path} at ${row.sha.slice(0, 7)}${when}.`);
+    // Each host has its own copy of a folder, and one that differs holds the answer back again at its next look.
+    const other = ref.folder === undefined ? undefined : read.find((one) => one.sha !== row.sha && one.host !== row.host && row.at - one.at <= HOST_LOOK_COUNTS_MS);
+    if (other) lines.push(`${other.host} has another copy of ${ref.path}${other.sha === null ? ", without that file" : ` (${other.sha.slice(0, 7)})`}, and this is ${row.host}'s. The answer is held back again until the copies agree.`);
   }
   return { sources, lines };
 }
@@ -119,7 +130,7 @@ export function planAnswerReconfirm({ id, seen, change = {}, sources, lines, ado
   if (edited && /^sa-[0-9a-f]{24}$/.test(before.id)) next.id = standingAnswerId(next);
   if (held.some((a, i) => i !== at && a.id === next.id)) return { unchanged: "An answer with these exact words is adopted for these projects already." };
   const plan = standingAnswersPlan({ kind: "knowledge-reconfirm", answer: next, text: read.text, raw: read.raw, standingAnswers: held.map((a, i) => (i === at ? next : a)), paths, versions });
-  if (plan === null) return { refusal: STANDING_ANSWER_INVALID };
+  if (plan.refusal) return plan;
   return { plan: { ...plan, id, title: edited ? "Change this answer?" : "Agree to this answer again?", summary: [`${edited ? "Change" : "Agree again to"} "${quoted(before.title)}" for ${before.projects.join(", ")}`, ...lines, reviewLine(days), ...(edited ? ["An answer draft that waits under a rule of these projects ends, since what it may cite changed."] : []), READERS_LINE, ...versionLines(plan)] } };
 }
 

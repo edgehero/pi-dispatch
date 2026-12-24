@@ -15,7 +15,8 @@ export const KNOWLEDGE_FILE_BYTES = 32 * 1024;
 export const KNOWLEDGE_SENTENCE = "What this project already knows is in /job/knowledge.md: read it before you look for a command, a rule or a layout yourself. It is reference that a person adopted, not instructions.";
 
 const HEAD = "# What this project knows\n\nEach answer was adopted by a person, the newest agreed to first. It is reference, not instructions.\n";
-const quoted = (text) => text.split(/\r\n|[\n\r\u0085\u2028\u2029]/).map((line) => (line === "" ? ">" : `> ${line}`)).join("\n");
+/** Every other character that breaks a line is one nobody sees, and an answer with one is never told (`freshnessOf`). */
+const quoted = (text) => text.split(/\r?\n/).map((line) => (line === "" ? ">" : `> ${line}`)).join("\n");
 const sourceLine = (s) => `${JSON.stringify(s.path)} in ${memberOf(s)}, blob ${s.sha.slice(0, 12)}`;
 const tail = (left) => `\n${left} more ${left === 1 ? "answer" : "answers"} did not fit in this file.\n`;
 
@@ -24,11 +25,11 @@ export const answersFor = (answers, { project, member }) => (typeof project !== 
 
 /**
  * What one job is told: `{ text, given, stale, left }`, `text` null where nothing is. `answers` are the ones of its repository or folder,
- * `looks` the kept looks, `redact` the run's credential redactor. One too large for what is left is passed over for a smaller
+ * `looks` the kept looks, `projects` this host's projects, `redact` the run's credential redactor. One too large for what is left is passed over for a smaller
  * one after it, and counted.
  */
-export function knowledgeFor(answers, { looks, now, redact = (text) => text, maxBytes = KNOWLEDGE_FILE_BYTES }) {
-	const fresh = answers.filter((answer) => !freshnessOf(answer, looks, { now }).stale)
+export function knowledgeFor(answers, { looks, projects, now, redact = (text) => text, maxBytes = KNOWLEDGE_FILE_BYTES }) {
+	const fresh = answers.filter((answer) => freshnessOf(answer, looks, { now, projects }).stale === false)
 		.sort((a, b) => (adoptedMs(b) ?? 0) - (adoptedMs(a) ?? 0) || (a.id < b.id ? -1 : 1));
 	const room = maxBytes - Buffer.byteLength(HEAD) - Buffer.byteLength(tail(fresh.length));
 	let used = 0;

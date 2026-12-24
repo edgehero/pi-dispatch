@@ -7,6 +7,7 @@
  */
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
+import { outOfSightIn } from "./knowledge.mjs";
 import { NOTES_FILE, NOTES_LIMITS, noteIdOf, noteOf, parseNotes } from "./knowledge-notes.mjs";
 import { readOutboxFile } from "./outbox-plan.mjs";
 
@@ -41,6 +42,8 @@ export async function collectNotes({ outboxDir, project, member, runId, files, r
 		let kept = 0;
 		let why = null;
 		for (const raw of notes) {
+			// Before the redactor: it looks for a credential whole, and one hidden character inside it is what would carry it past.
+			if (outOfSightIn({ ...raw, ...member }) !== null) { why ??= "hidden"; continue; }
 			if (raw.sources.length > 0 && files === null) { why ??= "no-commit"; continue; }
 			if (raw.sources.some((source) => !files.has(source))) { why ??= "no-source"; continue; }
 			const said = { project, runId, ...member, title: within(redact(raw.title), NOTES_LIMITS.titleBytes).trim(), text: within(redact(raw.text), NOTES_LIMITS.textBytes), sources: raw.sources.map((source) => ({ ...member, path: source, sha: files.get(source) })) };

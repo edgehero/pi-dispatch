@@ -456,7 +456,9 @@ items with a label, or a number from a script of yours. Nothing is measured unti
 **What a project knows** ([knowledge.md](knowledge.md), #1317): a standing answer can say which files it rests on. Once a day a worker looks whether they still are what
 they were, and holds the answer back when one changed. Jobs can be given such answers, and can propose new ones for a person to adopt.
 
-- **Your standing answers stay as they are.** One without files is never held back.
+- **Your standing answers stay as they are**, with one exception. An answer whose title or text holds a character nobody sees (a zero width
+  space, tag characters, a direction mark) is not told to any draft, council or job any more. The file still loads. The worker logs
+  `standing_answer_hidden_character` with the answer's id, and the Answer rules page names it. Write its words clean in `triggers.json`.
 - **Upgrade every worker, receiver, poller and console first.** Every answer added or adopted in the new console makes `triggers.json` a version 24 file,
   also one added after an answer you sent.
 - **Two switches, both off**: `run.knowledge` and `run.proposeNotes`. The second needs the job image of this release.

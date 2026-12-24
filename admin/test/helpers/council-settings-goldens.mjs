@@ -64,11 +64,11 @@ const TRIGGERS = (() => {
 })();
 
 /** The project's Settings page with `council`, its records from `store` (null: Valkey does not answer). */
-export async function councilSettingsPage({ council = councilOf(), role = "operator", readOnly = false, store = councilStoreOf(), chat = true, triggersPath = TRIGGERS, flash = null, dock = "closed" } = {}) {
+export async function councilSettingsPage({ council = councilOf(), role = "operator", readOnly = false, store = councilStoreOf(), chat = true, triggersPath = TRIGGERS, flash = null, dock = "closed", knowledge = undefined } = {}) {
   const value = { ...consoleProjectFixture(NOW), council };
   const parsed = parsePageQuery("project", "id=billing");
   const fleet = { snapshot: async () => ({ parked: [] }), parkedCount: async () => 0, councilRecord: async (project, settings, options) => (store === null ? { unread: true } : countsOf(store, settings, options)) };
-  const deps = { now: () => NOW, env: {}, fleet, projectView: async () => value, paths: { triggersPath }, pricedModels: () => ["anthropic/claude-haiku-5-5", "anthropic/claude-opus-5-5", "google/gemini-3.5-flash", "openai/gpt-5.2"] };
+  const deps = { now: () => NOW, env: {}, fleet, ...(knowledge && { knowledge }), projectView: async () => value, paths: { triggersPath }, pricedModels: () => ["anthropic/claude-haiku-5-5", "anthropic/claude-opus-5-5", "google/gemini-3.5-flash", "openai/gpt-5.2"] };
   const data = await loadPageData("project", parsed.query, deps, { role, readOnly });
   return String((await renderPage("project", { session: { name: role === "viewer" ? "watcher" : "ops", role }, query: parsed.query, data, readOnly, theme: null, flash, ...(chat && role === "operator" ? { fleetChat: { declared: true, dock, waiting: 0, state: null } } : {}) })).html);
 }

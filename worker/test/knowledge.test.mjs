@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { answerConfigDigest, answerRuleConfigDigest, answerStandingSource, validateStandingAnswers } from "../src/answerer.mjs";
-import { adoptedMs, DAY_MS, freshnessOf, HOST_LOOK_COUNTS_MS, isSourcePath, sourceKey, sourcesToRead, UNREAD_AFTER_MS } from "../src/knowledge.mjs";
+import { adoptedMs, DAY_MS, freshnessOf, HOST_LOOK_COUNTS_MS, isSourcePath, outOfSightIn, sourceKey, sourcesToRead, UNREAD_AFTER_MS } from "../src/knowledge.mjs";
 import { parseTriggersDocument, TRIGGERS_FILE_VERSION, triggersFileVersionFor } from "../src/triggers.mjs";
 
 // Issue #1317: where a standing answer came from, and when it no longer holds. No clock but the one a test passes.
@@ -12,6 +12,7 @@ const iso = (ms) => new Date(ms).toISOString();
 const WEB = { repo: "github:acme/web", path: "package.json", sha: A };
 const answer = (over = {}) => ({ id: "tests", title: "Which command runs the tests?", text: "npm test", projects: ["web"], repo: "github:acme/web", ...over });
 const adopted = { at: iso(T0), by: "sam", from: "gh-a40b" };
+const PROJECTS = [{ id: "web", members: ["github:acme/web", "/srv/shop"] }];
 
 test("a standing answer carries its sources, its adoption and its review age, and every wrong one refuses the list", () => {
 	const good = answer({ sources: [WEB, { folder: "/srv/shop", path: "docs/run.md", sha: B }], adopted, reviewAfterDays: 90 });
@@ -93,7 +94,7 @@ test("the two adoption fields: adopted counts, adoptedAt where it is alone", () 
 });
 
 const row = (over = {}) => ({ host: "mini1", at: T0 + DAY_MS, sha: A, commit: B, triedAt: T0 + DAY_MS, why: null, ...over });
-const judge = (over, rows, now) => freshnessOf(answer({ sources: [WEB], adopted, ...over }), new Map([[sourceKey(WEB), rows]]), { now });
+const judge = (over, rows, now) => freshnessOf(answer({ sources: [WEB], adopted, ...over }), new Map([[sourceKey(WEB), rows]]), { now, projects: PROJECTS });
 
 test("stale: a changed file, a file that is gone, a passed review date; and back when the file is", () => {
 	const now = T0 + 2 * DAY_MS;
@@ -126,11 +127,38 @@ test("a read that fails keeps the last state, fresh or stale, and says since whe
 
 test("each host has its own copy of a folder: one that differs holds the answer back, until it is long gone", () => {
 	const source = { folder: "/srv/shop", path: "run.md", sha: A };
-	const judged = (rows, now) => freshnessOf(answer({ sources: [source], adopted }), new Map([[sourceKey(source), rows]]), { now }).why;
+	const judged = (rows, now) => freshnessOf(answer({ sources: [source], adopted }), new Map([[sourceKey(source), rows]]), { now, projects: PROJECTS }).why;
 	const now = T0 + 9 * DAY_MS;
 	assert.deepEqual(judged([row({ at: now }), row({ host: "mini2", at: now - HOST_LOOK_COUNTS_MS, sha: B })], now), ["changed"]);
 	assert.deepEqual(judged([row({ at: now }), row({ host: "mini2", at: now - HOST_LOOK_COUNTS_MS - 1, sha: B })], now), []);
 	assert.deepEqual(judged([row({ at: now - 8 * DAY_MS, sha: B })], now), ["changed"], "the only host's last word stands however old");
+});
+
+test("a source no project of the answer has any more: held back for good, never fresh again when its look is pruned", () => {
+	const rows = new Map([[sourceKey(WEB), [row()]]]);
+	const at = (projects, looks = rows) => freshnessOf(answer({ sources: [WEB], adopted }), looks, { now: T0 + 9 * DAY_MS, projects });
+	assert.deepEqual([at(PROJECTS).stale, at(PROJECTS).sources[0].state], [false, "same"]);
+	for (const projects of [[], [{ id: "web", members: ["github:acme/other"] }], [{ id: "shop", members: ["github:acme/web"] }]]) {
+		for (const looks of [rows, new Map()]) assert.deepEqual([at(projects, looks).stale, at(projects, looks).why, at(projects, looks).sources[0].state], [true, ["unowned"], "unowned"]);
+	}
+	assert.deepEqual([at(null).stale, at(null).why], [null, []], "projects nobody could read: not known, and only false may be told");
+	assert.equal(freshnessOf(answer({ adopted }), rows, { now: T0, projects: null }).stale, false, "an answer without files needs none");
+	assert.deepEqual(at([{ id: "web", members: ["github:Acme/Web"] }]).why, [], "a forge's own case");
+});
+
+test("words with a character nobody sees are held back and never stop the file; a path or a folder with one refuses it", () => {
+	const hidden = "\u{e0041}";
+	for (const over of [{ text: `npm test${hidden}` }, { title: `Tests?${hidden}` }]) {
+		assert.equal(validateStandingAnswers([answer(over)]).length, 1, "a file an earlier release wrote still loads");
+		assert.deepEqual([freshnessOf(answer(over), new Map(), { now: T0 }).stale, freshnessOf(answer(over), new Map(), { now: T0 }).why], [true, ["hidden"]]);
+	}
+	assert.deepEqual(freshnessOf(answer({ text: "npm test\r\n\tnode 22 👩‍💻" }), new Map(), { now: T0 }).why, [], "a form's line ends, a tab and an emoji are a person's own");
+	assert.throws(() => validateStandingAnswers([answer({ sources: [{ ...WEB, path: `a${hidden}.json` }] })]));
+	assert.throws(() => validateStandingAnswers([{ ...answer(), repo: undefined, folder: `/srv/shop${hidden}` }]));
+	assert.throws(() => validateStandingAnswers([answer({ repo: `github:acme/web${hidden}` })]));
+	assert.match(outOfSightIn({ title: "a", text: "b", sources: [{ path: "ok" }, { path: `x${hidden}` }] }), /^The path of source 2 has a character nobody sees \(U\+E0041\)/);
+	assert.match(outOfSightIn({ title: "a", text: `b${" ".repeat(9)}c` }), /^The text has a gap/);
+	assert.equal(outOfSightIn(answer({ sources: [WEB] })), null);
 });
 
 test("a sweep reads only a file of a project the answer names, and one file once", () => {
