@@ -7612,7 +7612,7 @@ test("issue #645: the host-lost sweep is built over the recovery queues and the 
 	await settleDurable();
 	const lines = parseLines(bootLines.slice(from));
 	assert.equal(posted.length, 1);
-	assert.match(posted[0], /^Failed: this run stopped on a worker that has not come back/);
+	assert.match(posted[0], /^Failed: this run stopped, and the worker that holds its checkpoint did not continue it in time/);
 	assert.deepEqual(lines.filter((l) => l.event === "on_failure").map((l) => l.jobId), [id], "the operator is paged");
 	assert.deepEqual(out.records.map((r) => [r.jobId, r.outcome, r.reason, r.endedAt]), [[id, "failed", "recovery-host-lost", new Date(DURABLE_NOW).toISOString()]], "and the history says the run ended");
 });
@@ -7737,7 +7737,14 @@ test("issue #645: a returned recovery-failed pages once and comments nothing mor
 	const paid = await fired(() => handlers.completed({ id: "gh-r.r1" }, { outcome: "failed", reason: "recovery-failed", budgetReserved: true }));
 	assert.deepEqual(paid.map((l) => l.jobId), ["gh-r.r1"], "a paid terminal: the operator is paged");
 	assert.deepEqual(posted, [], "the processor posted its own sentence; the listener adds none");
-	assert.equal((await fired(() => handlers.completed({ id: "gh-q" }, { outcome: "failed", reason: "something-else" }))).length, 0, "only recovery-failed among returned failures");
+	assert.equal((await fired(() => handlers.completed({ id: "gh-q" }, { outcome: "failed", reason: "something-else" }))).length, 0, "no other returned failure pages");
+	// Issue #1592: a job its subscription's limit ended after its tools ran is returned too, and lost after returning it is still
+	// one page and no second comment.
+	assert.deepEqual((await fired(() => handlers.completed({ id: "gh-t" }, { outcome: "failed", reason: "subscription-limit-after-tools", budgetReserved: true }))).map((l) => l.jobId), ["gh-t"]);
+	writeFileSync(join(logsDir, "gh-tl.json"), `${JSON.stringify(lostLockRecord("gh-tl", { outcome: "failed", reason: "subscription-limit-after-tools" }))}\n`);
+	const limited = await drive(lostLockJob("gh-tl"), await stalledError());
+	assert.deepEqual([limited.filter((l) => l.event === "on_failure").length, limited.some((l) => l.event === "job_failed")], [1, false]);
+	assert.deepEqual(posted, []);
 	// The same result, then the lock lost (Valkey away as it finished): one page, no failure comment on top.
 	writeFileSync(join(logsDir, "gh-l.r1.json"), `${JSON.stringify(lostLockRecord("gh-l.r1", { outcome: "failed", reason: "recovery-failed" }))}\n`);
 	const lost = await drive(lostLockJob("gh-l.r1", { data: { ...ARMED_DATA, recoveryOf: "gh-l", recovery: 1 } }), await stalledError());

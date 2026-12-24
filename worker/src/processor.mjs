@@ -63,7 +63,7 @@ import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { githubFailureFields } from "./octokit-log.mjs";
 // The forge-comment tables (issue #710): every fixed sentence this file posts, in one leaf the reason catalog can import
 // without the job path. Re-exported below under the names they always had here.
-import { AUTOMATION_OFF_TODO_COMMENT, COUNCIL_UNCAPPED_COMMENTS, QUESTION_ANSWERED_PAUSED_COMMENT, QUESTION_COMMENTS, questionOpenComment } from "./comment-tables.mjs";
+import { AUTOMATION_OFF_TODO_COMMENT, COUNCIL_UNCAPPED_COMMENTS, FAILED_COMMENT_BY_REASON, QUESTION_ANSWERED_PAUSED_COMMENT, QUESTION_COMMENTS, SUBSCRIPTION_LIMIT_AFTER_TOOLS, questionOpenComment } from "./comment-tables.mjs";
 import { answersOnly, askModeOf, isAnswerCandidate, phrasedReply, readQuestionHandoff } from "./question-runtime.mjs";
 import { isTodo, todoTrailComment } from "./question-todo.mjs";
 import { readApprovalHandoff } from "./request-fields.mjs";
@@ -708,6 +708,12 @@ async function runJobInner(job, deps) {
 		if (approval?.request && result?.outcome === "policy") {
 			const closed = await deps.approvalRuntime.finish({ requestId: approval.request.requestId, jobId: deps.approvalJobId });
 			if (!closed.ok) result = { ...result, reason: "approval-finish-unavailable" };
+		}
+		// Issue #1592: this failure is returned, so the failed listener, which closes a failed job's claim, never sees it. Its own
+		// reason stands whatever the close answers.
+		if (approval?.request && result?.reason === SUBSCRIPTION_LIMIT_AFTER_TOOLS) {
+			const closed = await Promise.resolve(deps.approvalRuntime.finish({ requestId: approval.request.requestId, jobId: deps.approvalJobId })).catch(() => null);
+			if (!closed?.ok) deps.log?.("approval_terminal_finish_failed", { jobId: deps.approvalJobId, reason: "approval-finish-unavailable" });
 		}
 	} catch (e) {
 		try { if (archiveFacts.value && e && typeof e === "object") e.forkSource = archiveFacts.value; } catch {}
@@ -4023,10 +4029,14 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// A RECOVERY job has one attempt, so a throw here would fail it with the generic failure comment and nothing else:
 		// when its container ran, ended infra and no further recovery was queued, it RETURNS `recovery-failed` with its own
 		// comment instead (the run's final outcome, so its checkpoint, pointer and ledger are cleaned up).
+		// Issue #1592: a subscription's limit met after the tools ran ENDS the job, returned like the recovery's failure and for its
+		// reason: a throw would start it again from the beginning, and what its tools did (a push, a comment, a deployment)
+		// would be done twice. `limitAfterTools` is index.mjs's own reading of the limit, never a field of the container's.
 		const notQueued = async (err) => {
-			if (!isRecovery) throw err;
-			await comment(job, RECOVERY_COMMENTS["recovery-failed"]);
-			return { outcome: "failed", reason: "recovery-failed", exitCode: code, turns, tokens, usage: usage ?? null, provider: job.provider ?? null, model: job.model ?? null, session: mergeSession(prepared, session), budgetReserved: true, ...(dollars ? { dollars } : {}), ...(resources ? { resources } : {}), ...(progress ? { progress } : {}) };
+			const ended = isRecovery ? "recovery-failed" : deps.limitAfterTools?.() === true ? SUBSCRIPTION_LIMIT_AFTER_TOOLS : null;
+			if (ended === null) throw err;
+			await comment(job, isRecovery ? RECOVERY_COMMENTS[ended] : FAILED_COMMENT_BY_REASON[ended]);
+			return { outcome: "failed", reason: ended, exitCode: code, turns, tokens, usage: usage ?? null, provider: job.provider ?? null, model: job.model ?? null, session: mergeSession(prepared, session), budgetReserved: true, ...(dollars ? { dollars } : {}), ...(resources ? { resources } : {}), ...(progress ? { progress } : {}) };
 		};
 		const recoverOrThrow = async (err) => {
 			if (!recoverable) return notQueued(err);

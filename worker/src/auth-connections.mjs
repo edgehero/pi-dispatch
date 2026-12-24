@@ -21,6 +21,18 @@ function authFailure(error, fallback) {
 	return { ok: false, managed: true, reason: code ?? fallback, unavailable: code === null || error.transient === true };
 }
 
+/**
+ * Issue #1592: which sign-in a stored credential comes from: a random id that `login` writes and a renewal keeps, or null.
+ * The generation cannot say it, since a sign-in and a renewal both raise it, and neither can the account group, which a
+ * sign-in keeps for the quota stored under it. So two sign-ins of one account differ too: nothing tells them from two
+ * accounts.
+ *
+ * Kept with the generation it was written at. A release from before this copies the field as it is when it signs in or
+ * renews, and raises the generation: the id then names nothing, and never passes for that release's sign-in.
+ */
+const SIGN_IN_ID_RE = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const signInIdOf = (saved) => (saved?.credential && saved.signIn?.generation === saved.generation && SIGN_IN_ID_RE.test(String(saved.signIn.id)) ? saved.signIn.id : null);
+
 export function createAuthService({ policy = null, readPolicy = () => policy, storeDir, host, adapters = null, now = () => Date.now(), fetch = globalThis.fetch, fs, store = createAuthStore({ dir: storeDir, ...(fs ? { fs } : {}) }), marginMs = AUTH_SNAPSHOT_MARGIN_MS, jobRouteModes = JOB_ROUTE_MODES } = {}) {
 	adapters ??= createDefaultAuthAdapters({ now, fetch });
 	const read = async () => parseAuthConnections(await readPolicy());
@@ -40,7 +52,7 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 	}
 	function safe(row, saved, active, state = saved?.state ?? "disconnected", compatibility = state === "adapter-unavailable" ? "unavailable" : state === "other-host" ? "unknown" : "verified") {
 		// A Google AI Ultra row has no quota windows (auth-policy.mjs, issue #1397): an empty list, never the default pair.
-		const status = { id: row.id, provider: row.provider, adapter: row.adapter, ownerHost: row.ownerHost, active, state, compatibility, expiresAt: saved?.credential?.expires ?? null, generation: saved?.generation ?? 0, accountGroup: saved?.accountGroup ?? null, lastRefreshAt: saved?.lastRefreshAt ?? null, extraUsage: saved?.extraUsage ?? "unknown", extraUsageCreditMicros: row.extraUsageCreditMicros ?? null, quotaWindows: [...(row.quotaWindows ?? [])] };
+		const status = { id: row.id, provider: row.provider, adapter: row.adapter, ownerHost: row.ownerHost, active, state, compatibility, expiresAt: saved?.credential?.expires ?? null, generation: saved?.generation ?? 0, accountGroup: saved?.accountGroup ?? null, signInId: signInIdOf(saved), lastRefreshAt: saved?.lastRefreshAt ?? null, extraUsage: saved?.extraUsage ?? "unknown", extraUsageCreditMicros: row.extraUsageCreditMicros ?? null, quotaWindows: [...(row.quotaWindows ?? [])] };
 		// Another host's file need not match the owner's. Never copy `client` (it can hold a secret), or show a
 		// previous client's grant as the current one's when the policy changed and a new sign-in is required.
 		if (row.provider === "google-ai-ultra" && row.ownerHost === host) {
@@ -95,7 +107,7 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 			const result = await adapter.login({ interaction, signal, connection: row, previous: current });
 			const credential = validateAuthCredential(result.credential ?? result, { provider: row.provider });
 			if (credential.expires <= now()) throw authError("auth-credential-expired");
-			const next = { ...disabled, state: "connected", credential, registration: result.registration ?? current.registration, lastRefreshAt: now() };
+			const next = { ...disabled, state: "connected", credential, signIn: { id: randomUUID(), generation: disabled.generation }, registration: result.registration ?? current.registration, lastRefreshAt: now() };
 			await write(next);
 			return safe(row, next, (await read()).bindings[row.provider] === id);
 		}, { signal });
@@ -122,7 +134,9 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 				try {
 					// Once renewal begins, caller cancellation cannot discard a rotated replacement.
 					const credential = validateAuthCredential(await adapter.refresh({ credential: current.credential, connection: row, previous: current, signal: AbortSignal.timeout(15_000) }), { provider: row.provider });
-					current = { ...current, credential, state: "connected", generation: current.generation + 1, lastRefreshAt: now() };
+					const generation = current.generation + 1;
+					const signInId = signInIdOf(current);
+					current = { ...current, credential, state: "connected", generation, signIn: signInId === null ? undefined : { id: signInId, generation }, lastRefreshAt: now() };
 					await write(current);
 				} catch (error) {
 					// Only the adapter's read-only preflight can prove the old grant never reached a provider. Issue #1397: an
@@ -142,7 +156,7 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 			// Keep a rotated grant above durable even when this transport cannot carry its access value.
 			if (renewable && !credentialDropTokenAllowed(current.credential.access)) return { ok: false, managed: true, reason: "auth-capability-unsupported", unavailable: false };
 			const variable = subscriptionRoute(provider).env;
-			return { ok: true, managed: true, snapshot: { kind: "subscription", provider, connectionId: row.id, adapter: row.adapter, accountGroup: current.accountGroup, generation: current.generation, expiresAt: current.credential.expires, deadlineAt: leaseDeadline, ...(renewable ? { renewable: true, refreshAt: current.credential.earliestRefreshAt ?? null } : {}), bindingSignature: authBindingSignature(row), env: { [variable]: current.credential.access } } };
+			return { ok: true, managed: true, snapshot: { kind: "subscription", provider, connectionId: row.id, adapter: row.adapter, accountGroup: current.accountGroup, signInId: signInIdOf(current), generation: current.generation, expiresAt: current.credential.expires, deadlineAt: leaseDeadline, ...(renewable ? { renewable: true, refreshAt: current.credential.earliestRefreshAt ?? null } : {}), bindingSignature: authBindingSignature(row), env: { [variable]: current.credential.access } } };
 		}, { signal });
 	}
 	async function prepareSnapshot(provider, options = {}) {

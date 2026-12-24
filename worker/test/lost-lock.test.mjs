@@ -172,6 +172,29 @@ test("the gate stays out of the way when it cannot show the attempt finished: th
 	assert.equal(bare.seen.containerCalls, 1);
 });
 
+test("issue #1592: a scheduled job that ended on its subscription's limit after its tools ran is never run again, and its next occurrence runs", { skip }, async () => {
+	const ended = (over = {}) => completedRecord({ outcome: "failed", reason: "subscription-limit-after-tools", exitCode: 1, ...over });
+	const { processor, seen } = harness({ record: ended() });
+	const result = await processor(stalledJob(), "tok", new AbortController().signal);
+	assert.deepEqual([seen.containerCalls, seen.incr, seen.records.length], [0, 0, 0]);
+	assert.deepEqual([result.outcome, result.reason, result.exitCode, result.budgetReserved, result.tokens.cost], ["failed", "subscription-limit-after-tools", 1, true, 0.01], "as recorded, so the completed listener pages once");
+	assert.deepEqual(seen.logs.map((l) => l.event).filter((event) => event.startsWith("job_lost_lock")), ["job_lost_lock_after_completion"]);
+	for (const [label, job, record] of [
+		["the next occurrence, an id of its own", stalledJob({ id: "repeat:nightly:1759658400000", stalledCounter: 0 }), ended()],
+		["the next occurrence, stalled itself", stalledJob({ id: "repeat:nightly:1759658400000" }), ended()],
+		["a later job under a reused id", stalledJob(), ended({ startedAt: "2026-10-04T09:00:00.000Z" })],
+		["a later attempt", stalledJob({ attemptsMade: 1 }), ended()],
+		["another failure", stalledJob(), ended({ reason: "container-infra-exit" })],
+		["a record of a later release, whose reason may mean something else", stalledJob(), ended({ v: 99 })],
+	]) {
+		const again = harness({ record });
+		await again.processor(job, "tok", new AbortController().signal);
+		assert.equal(again.seen.containerCalls, 1, `${label}: runs`);
+	}
+	// The failed listener asks the same lookup and names no such end: what a failure owes stays its own to decide.
+	assert.equal(await makeSettledRecord({ readRecord: () => ended() })(ended().jobId, { attempt: 1, since: CREATED }), null);
+});
+
 test("a stalled job is not read for a record at all when it never stalled", { skip }, async () => {
 	const { processor, seen } = harness();
 	await processor(stalledJob({ stalledCounter: 0 }), "tok", new AbortController().signal);

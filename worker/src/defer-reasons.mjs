@@ -76,6 +76,9 @@ export const DEFER_WHYS = Object.freeze({
 	"subscription-auth": Object.freeze({ bucket: "check", sentence: "Waits until the subscription credential can be renewed at {until}" }),
 	// Issue #1008: the deployment's quota reserve, which only triggers marked run.quotaReserve may use.
 	"subscription-reserve": Object.freeze({ bucket: "check", sentence: "The subscription account is at or above its quota reserve, which only triggers marked run.quotaReserve may use. Asks again at {until}" }),
+	// Issue #1593: a passing fault of the plan's usage read, before anything was spent. The connection is the record's own.
+	// It says WHO could not read: "could not be read" is the console's phrase for a read of its own, which draws Not live.
+	"subscription-usage": Object.freeze({ bucket: "check", sentence: "The worker could not read how much of its subscription's plan is used, so it does not start yet. Asks again at {until}" }),
 	"model-cooldown": Object.freeze({ bucket: "check", sentence: "No reviewed model is available; a model is cooling down. Asks again at {until}" }),
 	"model-window": Object.freeze({ bucket: "check", sentence: "No reviewed model is available; a model's dollar window is full. Asks again at {until}" }),
 	"model-selection": Object.freeze({ bucket: "check", sentence: "Another pickup is committing this run's model choice. Asks again at {until}" }),
@@ -125,7 +128,8 @@ export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "hos
  *   - `window`: the pause window that ends last among those holding the job, as `pauseWindowDigest` (pause-windows.mjs),
  *     on the processor's own pause gate's `pause-window`.
  *   - `connection`: the subscription connection's id, for `subscription-quota`, `subscription-reserve` and
- *     `subscription-auth`, where one connection's check made the job wait.
+ *     `subscription-auth`, where one connection's check made the job wait, and for `subscription-usage`, whose reading
+ *     failed (absent where the reading named none).
  *   - `streak`: how many wait checks in a row answered in a way the worker cannot read, for `wait-unclear`.
  *   - `dispatcher`: the dispatcher's id, for `dispatcher-paused`.
  *   - `strategy`: how the job's model is chosen (`DEFER_MODEL_STRATEGIES`): a fixed model, a role's candidate, a fallback
@@ -180,11 +184,11 @@ export const DEFER_MODEL_STRATEGIES = Object.freeze(["fixed", "role", "failover"
 
 /**
  * What held one model a wait looked at (issue #1298): a cooldown after a provider's refusal, its full dollar window, every
- * slot of its endpoint taken, its subscription used up, at its quota reserve, renewing its sign-in or owned by another
- * host, a candidate of another billing class this job may not move to, or one this host cannot run at all (unknown,
+ * slot of its endpoint taken, its subscription used up, at its quota reserve, renewing its sign-in, owned by another
+ * host or its plan's usage not read (issue #1593), a candidate of another billing class this job may not move to, or one this host cannot run at all (unknown,
  * unpriced, no credential, its host not on the egress list, no cost cap for its window).
  */
-export const DEFER_MODEL_BLOCKERS = Object.freeze(["cooldown", "window", "endpoint", "subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "other-class", "unavailable"]);
+export const DEFER_MODEL_BLOCKERS = Object.freeze(["cooldown", "window", "endpoint", "subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "subscription-usage", "other-class", "unavailable"]);
 
 /** The most models a record names: a pool or a fallback list holds at most 16. */
 export const DEFER_MODELS_MAX = 16;

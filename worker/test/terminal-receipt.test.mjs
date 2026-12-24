@@ -85,6 +85,9 @@ test("a label job that ended without completing gets its class and reason, and t
 	assert.equal(endedReceipt({ job: job(), result: { outcome: "policy", reason: "provider-stop-refusal", budgetReserved: true, exitCode: 2 } }), ended("stopped", "provider-stop-refusal"));
 	assert.equal(endedReceipt({ job: job(), result: { outcome: "policy", reason: "operator-cancel", budgetReserved: true } }), ended("stopped", "operator-cancel"));
 	assert.equal(endedReceipt({ job: job(), error: infra("container-infra-exit") }), ended("failed", "container-infra-exit"));
+	// Issue #1592: a returned failure that ends the job; the run of any other returned one goes on, or has its own.
+	assert.equal(endedReceipt({ job: job(), result: { outcome: "failed", reason: "subscription-limit-after-tools", budgetReserved: true, exitCode: 1 } }), ended("failed", "subscription-limit-after-tools"));
+	assert.equal(endedReceipt({ job: job(), result: { outcome: "failed", reason: "recovery-enqueued", budgetReserved: true, exitCode: 1 } }), null);
 	assert.equal(endedReceipt({ job: job(), error: infra() }), ended("failed", WORKER_ERROR), "an error with no token is the record's worker-error");
 	assert.ok(Object.hasOwn(REASONS, WORKER_ERROR));
 	// A completion is v1's, never the ended receipt's, and v1 never answers an ended job.

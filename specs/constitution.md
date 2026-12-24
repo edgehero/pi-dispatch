@@ -1713,7 +1713,9 @@ passing, on the record — issue #80.)
   moves the scheduled job back to `wait`. Re-processing it is a second paid run of a job that already
   ended, and its record overwrites the first. So the processor's first gate asks, for a job with
   `stalledCounter > 0`, whether its record settles this attempt (`attempt` equal to `attemptsMade + 1`, an
-  outcome other than `failed`, started no earlier than the job less a 5 minute clock tolerance). If it
+  outcome other than `failed`, started no earlier than the job less a 5 minute clock tolerance). One
+  `failed` record settles it too, by every other part of that rule: `subscription-limit-after-tools`
+  (AMENDED 2026-12-24, #1592), whose job must never start from the beginning again. If it
   does, the job returns that recorded result without a container, a reservation or a new record, and
   logs `job_lost_lock_after_completion`. No record (a worker that really died mid-run) keeps today's
   behaviour, a record found and refused is logged as `job_lost_lock_record_rejected` before the job runs
@@ -1813,6 +1815,18 @@ passing, on the record — issue #80.)
   as uncertain and cannot be blindly repeated. Quota exhaustion is a free account-bucket deferral, not a
   licence to replay tool side effects or increase queue attempts. An unknown reset is not assigned an
   invented expiry; a person's single trial remains under all ordinary admission and replay rules.
+  **A subscription's limit met after the tools ran ends the job (2026-12-24, issue #1592).** The container's exit is
+  the infrastructure one (1), and the question above answers no: the same run passes once the limit has reset. But a
+  retry starts from the beginning, on a workspace of its own, so whatever the first attempt pushed, commented or
+  deployed is done twice, and the reset can lie days ahead. So such an attempt is never thrown for a retry. An armed
+  run (`REQ-RUN-RECOVERY`) goes on from its checkpoint through the recovery below. Every other job ends `failed` with
+  the reason `subscription-limit-after-tools`, its cost and usage kept in its record. That end is not a policy result:
+  nobody's rule was met, and the work may be asked for again. It holds only where the host itself reads it so:
+  a verified exit line whose code is the container's own, not a stopped run; a limit (`quota-exhausted` or
+  `rate-limited`) of a subscription the attempt ran on; tools that ran or are not proven not to have; and a limit that a
+  fresh reading confirms or that nothing rules out. A reading that shows room makes the refusal a passing throttle,
+  which is retried as before, and so is every limit of an attempt that provably used no tool. A recovery's own
+  container keeps the ends the next paragraph gives it.
   **A durable run is continued, not retried, and only through an explicit, capped job (issue #645).** A forge
   trigger that sets `run.recover` (`REQ-RUN-RECOVERY`) has its jobs checkpointed: at quiet points the worker freezes
   the container and stores the transcript and the workspace on its own host (`DES-RUN-CHECKPOINT-PAIRED`). When such
@@ -1880,7 +1894,11 @@ passing, on the record — issue #80.)
   comment; a policy exit, a completed run and a worker abort queue none; a third loss of the same run queues none
   (a recovery's infrastructure exit then returns `recovery-failed`); a never-started fault of a recovery job is held
   60 s without spending its attempt (`worker/test/processor-durable.test.mjs`, `worker/test/recovery-queue.test.mjs`,
-  `worker/test/start-wiring.test.mjs`).
+  `worker/test/start-wiring.test.mjs`). Given a job whose tools ran and whose subscription's limit is confirmed, or
+  could not be read, its container starts once and it ends `subscription-limit-after-tools` with its cost, also when
+  the queue lost the job's lock and hands a scheduled one back (`worker/test/lost-lock.test.mjs`); given the
+  same job and a reading that shows room, or no tool, the attempt throws and is retried
+  (`worker/test/subscription-limit.test.mjs`).
 
 ## CONST-PERSONA-IN-CACHED-PREFIX
 
@@ -2350,3 +2368,5 @@ passing, on the record — issue #80.)
 | 2026-12-24 (#1264 beside #1567: a sign-in to an MCP server and a sandbox that waits) | `CONST-TOKEN-SCOPED-PER-JOB` UNCHANGED, checked: a job that waited is handed one server's access token and never the grant, as at its start. |
 | 2026-12-24 (#1363, a goal and two switches) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its roadmap drive exception: a person may let the flow's update fill Now, which is no say-so, so drive starts none of what it put there. And its one rule for who put an item in Now, CORRECTED: a reorder inside Now is no say-so, whoever makes it, and one move into Now is one start. No start is allowed that was not before. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-BUDGET-BEFORE-TOKENS`. |
 | 2026-12-24 (#1316, health targets) | UNCHANGED, checked: `CONST-TRIGGER-AUTHOR-GATE`, its watch exception (a measured finding has no author either: it may only start what the reviewed rule names, a read-only investigation or an issue, and the repair record starts nothing), `CONST-BUDGET-BEFORE-TOKENS` (a measurement calls no model and starts no container), `CONST-ISSUE-TEXT-IS-DATA` (labels, times and states are read, never a title or a body), `CONST-MERGE-NEVER-AUTOMATIC` (the merge gate's reads are used and none of its writes). |
+| 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`CONST-RETRY-INFRA-ONLY` AMENDED**, a paragraph in the Why and one sentence in the Acceptance: a limit that is confirmed or cannot be ruled out, met after the tools ran, ends the job or continues it from its checkpoint, and never starts it again, a scheduled job that stalled after it included. What throws and is retried is otherwise as it was. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: the end settles what the run cost, as every other end after a container does. |
+| 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`CONST-RETRY-INFRA-ONLY` UNCHANGED, checked**: a wait spends no attempt, and its end is thrown as one that is not retried. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: the reading is before the first reservation, and nothing starts without it. |

@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { forgeDeliveryJobId } from "../src/job-id.mjs";
 import { InfraRetry, NewerReleaseHold, RECOVERY_CAP, RECOVERY_COMMENTS, RECOVERY_ENQUEUED, RECOVERY_RETRY_WAIT_MS, RecoveryWaitHold, runJob } from "../src/processor.mjs";
 import { makeRunningJobs } from "../src/index.mjs";
+import { FAILED_COMMENT_BY_REASON, SUBSCRIPTION_LIMIT_AFTER_TOOLS } from "../src/comment-tables.mjs";
 import { buildRecord } from "../src/run-history.mjs";
 import { dollarWindowPlan } from "../src/dollar-budget.mjs";
 import { RUN_BUDGET_MAX_KEYS, makeRunBudgetLedger } from "../src/run-budget-ledger.mjs";
@@ -1021,6 +1022,35 @@ test("a recovery whose container ran and ended infra, with no further recovery q
 	// One that WAS queued returns recovery-enqueued as the base does.
 	const q = deps({ runContainer: async () => ({ code: 1, aborted: false }) });
 	assert.equal((await runJob(recoveryJob(1), q.deps)).reason, RECOVERY_ENQUEUED);
+});
+
+test("a limit after tools: an armed run goes on from its checkpoint, one with none ends without a throw, and a recovery keeps its own end (issue #1592)", async () => {
+	const infra = { runContainer: async () => ({ code: 1, aborted: false, tokens: { metered: true, cost: 0.25 } }), limitAfterTools: () => true };
+	const goesOn = deps(infra);
+	const first = await runJob(job, goesOn.deps);
+	assert.deepEqual([first.outcome, first.reason], ["failed", RECOVERY_ENQUEUED]);
+	assert.ok(goesOn.calls.some((c) => c[0] === "enqueue"));
+	assert.ok(!names(goesOn.calls).includes("comment"), "the run goes on, so nobody is told that it ended");
+	const said = FAILED_COMMENT_BY_REASON[SUBSCRIPTION_LIMIT_AFTER_TOOLS];
+	for (const [name, over] of [["the enqueuer refused", { enqueueRecovery: async () => ({ enqueued: false, reason: "cap" }) }], ["no checkpoint", { readCheckpointPointer: async () => null }]]) {
+		const { deps: d, calls } = deps({ ...infra, ...over });
+		const r = await runJob(job, d);
+		assert.deepEqual([r.outcome, r.reason, r.exitCode, r.budgetReserved, r.tokens.cost], ["failed", SUBSCRIPTION_LIMIT_AFTER_TOOLS, 1, true, 0.25], name);
+		assert.deepEqual(calls.filter((c) => c[0] === "comment").map((c) => c[1]), [said], `${name}: said once, by the processor`);
+		assert.ok(names(calls).includes("store-remove"), `${name}: the run is over, so its checkpoint goes`);
+	}
+	// A job that takes no checkpoints at all.
+	const plain = deps(infra);
+	const r = await runJob({ ...job, recover: false }, plain.deps);
+	assert.deepEqual([r.outcome, r.reason], ["failed", SUBSCRIPTION_LIMIT_AFTER_TOOLS]);
+	// A recovery's own container that met the limit, with no further recovery to queue.
+	const again = deps({ ...infra, enqueueRecovery: async () => ({ enqueued: false, reason: "cap" }) });
+	assert.equal((await runJob(recoveryJob(2), again.deps)).reason, "recovery-failed");
+});
+
+test("only this host's own reading of the limit ends a job: a field of the container's answer is not it (issue #1592)", async () => {
+	const { deps: d } = deps({ runContainer: async () => ({ code: 1, aborted: false, limitAfterTools: true, limitStands: true, quotaExhausted: true }) });
+	await assert.rejects(runJob({ ...job, recover: false }, d), (e) => e instanceof InfraRetry && e.reason === "container-infra-exit");
 });
 
 test("a settled base record supersedes a recovery FIRST, before the pointer and store logic, silently and without cleanup", async () => {
