@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "b6c72e6ebb1914b3ee5b977644238683addab8e086647a2519ad056c11ee77a0";
+export const PULSE_CSS_SHA256 = "43d8c2d76bff948050d21c823665c6b6e17ac6dada2df5fe11f7234dde3f4f75";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -999,7 +999,7 @@ tr.tk--asked { outline-offset: 2px; }
 .wf-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .wf-stat { display: grid; align-content: start; gap: 1px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
 .wf-card > .wf-stats .wf-stat { background: var(--surface-2); }
-.wf-main > .wf-stats .wf-stat, .wf-main > [data-panel] > .wf-stats .wf-stat, .wf-fold__b .wf-stat { background: var(--surface); }
+.wf-main > .wf-stats .wf-stat, .wf-main > [data-panel] > .wf-stats .wf-stat, .wf-main > [data-panel] > .wf-stack > .wf-stats .wf-stat, .wf-fold__b .wf-stat { background: var(--surface); }
 .wf-stat > span { color: var(--ink-muted); font-size: 12.5px; font-weight: 650; }
 .wf-stat b { font-size: 26px; line-height: 32px; font-weight: 800; letter-spacing: -.02em; }
 .wf-stat.tone-ok b { color: var(--ok-ink); }

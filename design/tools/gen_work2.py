@@ -352,7 +352,7 @@ def spend_page():
     rows = [[ptag("api"), "$18.20", "$40.00", "23", "$1.40", "5 now, 6 next", "$0.61 median, $1.40 p80"], [ptag("web"), "$24.10", "$35.00", "31", "$1.12", "2 now, 4 next", "$0.52 median, $0.98 p80"],
             [ptag("billing"), "$21.40", "$25.00", "9", "$2.05", "2 now, 2 next", "$1.90 median, $3.10 p80, partial"], [ptag("docs"), "$2.19", "$5.00", "6", "$0.48", "1 now, 1 next", "not known: 3 items"],
             [ptag("ops"), "$0.75", "$5.00", "not known", "not known", "no roadmap", "not known"]]
-    proj = wcard("By project", wt([("Project", 0), ("Paid, 7 days", 1), ("Allocated a week", 1), ("Merged, 30 days", 1), ("Paid per merged change", 1), ("On the roadmap", 0), ("Its cost, measured", 0)], rows),
+    proj = wcard("By project", wt([("Project", 0), ("Paid, 7 days", 1), ("Allocated a week", 1), ("Merged, 30 days", 1), ("Paid for each", 1), ("On the roadmap", 0), ("Its cost, measured", 0)], rows),
                  sub="what the budget split saw", id_="p-wsp-projects", end='<a class="link" href="#">Budget split</a>')
     dash = wcard("For your dashboards", f'<p class="wf-say">Spend and Zero touch as JSON, read with a signed-in session; no route takes a bearer token. The metrics file for Prometheus is written on mini1 every minute while this is on (#1312).</p><div class="tk__acts"><span class="wf-sw wf-sw--on" role="switch" aria-checked="true" aria-label="Write the metrics file"></span>{btn("Copy the address", "", "plug")}<a class="link" href="#">What it holds</a></div>',
                  id_="p-wsp-export")

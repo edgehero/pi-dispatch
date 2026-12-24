@@ -76,7 +76,7 @@ def detail_page():
                  note("Held money counts. At Full another job waits; nothing that runs is stopped.") +
                  fold("If Valkey lost its history", '<p class="wf-say">After a flush or a restore Valkey no longer knows what was spent, and a cap opens again. Each machine adds up its own runs, and you see the sum before anything is written. A counter is only ever raised.</p>' + acts(btn("Check today&#39;s counter", "", "rerun"), btn("Check this month&#39;s counter", "", "rerun"))), id_="p-caps", end='<a class="link" href="#">Edit caps</a>')
     ask_ = wcard("Before a counter goes up", confirm("safe", "Raise this week&#39;s spend counter from $4.10 to $66.64", [
-        "mini1: $41.20 from 88 runs, and $4.00 held for jobs that run now", "build3: $21.44 from 31 runs",
+        "mini1: $41.20 from 88 runs, and $4.00 for jobs that have not ended", "build3: $21.44 from 31 runs",
         "The weekly cap of $120.00 then has $53.36 left until 2026-12-28 00:00 UTC",
         "This is the least that was spent. A machine that is not in this list is not in it"], "a counter is not lowered from here", "Raise it to $66.64", undoable=False) +
         note("It refuses, and names the machine, where one is off, did not answer or could not read some of its runs."), id_="p-wsd-restore")
@@ -114,7 +114,7 @@ def bar(alloc, spent, floor):
 def split_page():
     r = lambda p, a, s, f, w, m, c, l, i: [f"{ptag(p)}<small class=muted> weight {w}</small>", bar(a, s, f), f"${s:.2f} of ${a:.2f}" + (f" {sm('attention')} over" if s > a else ""), f"${f:.2f}", m, c, l, i]
     split = wcard("Budget split", stats([("Envelope", "$120.00", "paid a week, delegation on", ""), ("Allocated", "$110.00", "$10.00 left; floors $30.00", ""), ("Paid", "$66.64", "held money included", ""), ("Plan", "4 days", "left in force", "")]) +
-                  wt([("Project", False), ("", False), ("Paid", True), ("Floor", True), ("Merged, 30 days", True), ("Paid per merged change", True), ("Now, next", False), ("Its cost, measured", False)], [
+                  wt([("Project", False), ("", False), ("Paid", True), ("Floor", True), ("Merged, 30 days", True), ("Paid for each", True), ("Now, next", False), ("Its cost, measured", False)], [
                       r("api", 40, 18.2, 10, 5, "23", "$1.40", "5, 6", "$0.61 median, $1.40 p80"), r("web", 20, 24.1, 10, 3, "31", "≥$1.12", "2, 4", "$0.52 median, $0.98 p80"),
                       r("billing", 25, 21.4, 8, 2, "9", "$2.05", "2, 2", "$1.90 median, in part"), r("ops", 5, .75, 2, 1, "not known", "not known", "no roadmap", "not known")]) +
                   key(("al-k al-k--alloc", "Allocated"), ("al-k al-k--spent", "Paid and held"), ("al-k al-k--floor", "Floor"), ("al-k al-k--over", "Over")) +

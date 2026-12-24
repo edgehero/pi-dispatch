@@ -315,7 +315,7 @@ No report found a gap on WorkNewTask.
 
 ### #1312: metrics for outside dashboards
 
-- [ ] **Dashboards export.** WorkSpend: one sentence and Copy the address. Draw the routes and ranges, the viewer's copy, the metric list, the evidence-complete rule, and the metrics file switch's states (written, last written, could not write). Source: #1312.
+- [x] **Dashboards export.** WorkSpend: one sentence and Copy the address. Draw the routes and ranges, the viewer's copy, the metric list, the evidence-complete rule, and the metrics file switch's states (written, last written, could not write). Source: #1312. Built: Spend, For your dashboards, and `/api/spend` and `/api/zero-touch` (#1312).
 
 ### #1313: compare models
 
@@ -348,7 +348,7 @@ No report found a gap on WorkNewTask.
 
 ### #1318: portfolio manager
 
-- [ ] **Budget split columns.** WorkSpendViews: the table has Allocated, Spent and Floor. Add merged in 30 days, cost per merged pull request, Now and Next, and measured item cost. Source: #1318.
+- [x] **Budget split columns.** WorkSpendViews: the table has Allocated, Spent and Floor. Add merged in 30 days, cost per merged pull request, Now and Next, and measured item cost. Source: #1318. Built: Spend, Budget split, and By project on Spend (#1318).
 
 ### #1319: changes across repositories
 

@@ -1,7 +1,7 @@
 {
   "card": "WorkSpendSplit",
   "pr": 1361,
-  "words": "770138b8bfb4ee4b0a7674d2ab60277bed472bb1d44c2297cb9711903ec774ea",
+  "words": "0b6ccac77ec0ef8adc79bdf8c2ee64a696f96fcdc8a55907137b1c08f1f7c69d",
   "elements": [
     {"el":"p-wsv-split","kind":"panel","status":"new","source":"admin/src/console/panels/spend-split.mjs#splitTop","golden":["panels/spend-split.operator","panels/spend-split-fleet.operator"],"shows":"A plan moves no other cap."},
     {"el":"p-wsv-manager","kind":"panel","status":"new","source":"admin/src/console/panels/spend-split.mjs#splitManager","golden":["panels/spend-split-fleet.operator"],"shows":["Portfolio manager","Folder it runs in"]},
