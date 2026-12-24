@@ -148,7 +148,8 @@ test("a lost attempt that is continuing offers its recovery and sibling, without
   const data = { run: { record: record() }, chat: { activeJobId: "gh-747-r2.r1" }, siblings: [record({ jobId: "gh-747-r1" })] };
   const out = String(runSaid(view(data)));
   assert.match(out, /Open gh-747-r2\.r1/); assert.match(String(runEndedProps(view(data))), /href="\/run\?id=gh-747-r1"/, "its sibling is one of its related runs"); assert.doesNotMatch(out, /data-action="rerun"|Open target on the forge/);
-  assert.equal(String(runActionsPanel(view(data))), "");
+  assert.match(String(runActionsPanel(view(data))), /<b>Run again and Fork<\/b><p>gh-747-r2 goes on as gh-747-r2\.r1, which is at work/);
+  assert.doesNotMatch(String(runActionsPanel(view(data))), /data-action/);
 });
 
 test("issue #888: resources say what bounded the run, and why it kept the 30-minute limit when it did", () => {

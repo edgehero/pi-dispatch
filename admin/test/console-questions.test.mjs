@@ -297,7 +297,7 @@ test("issue #1165: the run page's Question card lists a choice question's choice
   // A viewer's card says nothing of the choices, even from a load that holds the labels (one load can serve both roles).
   for (const question of [answered, { ...answered, choices: CHOICES }]) {
     const viewer = String(runQuestion(view("viewer", { question })));
-    assert.match(viewer, /<span class="wf-card__sub">Awaiting decision<\/span>/);
+    assert.doesNotMatch(viewer, /Awaiting decision/, "it was answered, so it awaits nothing (issue #1360)");
     for (const word of ["Fix &lt;it&gt; now", "Ask for a review", "choices it offered", ">fix<", ">review<"]) assert.ok(!viewer.includes(word), word);
   }
 });

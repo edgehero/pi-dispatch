@@ -5168,6 +5168,13 @@ async function freshValkey() {
   return {
     redis,
     q,
+    /** A run that has ended is on no list of jobs to come (issue #1360: one still in line starts nothing new). */
+    async ended(jobId) {
+      for (const queue of opened) {
+        const took = await redis.lrem(`bull:${queue.name}:wait`, 0, jobId) + await redis.zrem(`bull:${queue.name}:prioritized`, jobId);
+        if (took > 0) await redis.multi().zadd(`bull:${queue.name}:completed`, Date.now(), jobId).hset(`bull:${queue.name}:${jobId}`, { finishedOn: Date.now(), returnvalue: JSON.stringify({ outcome: "completed" }) }).exec();
+      }
+    },
     async done() {
       for (const queue of opened) await queue.close().catch(() => {});
       await redis.flushdb().catch(() => {});
@@ -5827,6 +5834,7 @@ test("rerun on Valkey: the preview shows the reserve; the confirm queues the reb
     const original = { repo: "org/repo", target: { type: "issue", number: 7, title: "T", body: "B" }, flow: "fix", maxCostUsd: "9", trigger: { event: "issues", action: "labeled", deliveryId: "orig-1", sender: { id: 9 }, matched: { index: 0, type: "label", label: "pi" } } };
     const { jobId } = await enqueueForgeJob(shared, "github", original);
     writeRecord(paths.logsDir, { jobId, kind: "github", target: "org/repo#7", outcome: "failed", reason: "exit-1" });
+    await v.ended(jobId);
     const c = await start({ paths });
     const p = (await c.act("rerun", { jobId })).json();
     assert.equal(p.reserve.dollarsMicros, 1_250_000);
@@ -13995,11 +14003,13 @@ test("a re-run confirm whose re-plan went unanswered says Valkey could not be re
   assert.equal(unread.queued(), 0);
   assert.deepEqual(unread.looks, [undefined, false], "the preview looks for a run like it; the confirm's re-plan does not");
   // A read that answered, with another plan or with a refusal of its own: that is a change.
-  for (const answer of [{ plan: { ...plan, job: { ...plan.job, flow: "other" } } }, { refusal: "the queue no longer holds local-r's data" }]) {
+  // Issue #1360: a refusal is the planner's own sentence, the one a new preview would give.
+  const changed = "The re-run source or current trigger changed; preview the run again before enqueueing.";
+  for (const [answer, says] of [[{ plan: { ...plan, job: { ...plan.job, flow: "other" } } }, changed], [{ refusal: "the queue no longer holds local-r's data" }, "the queue no longer holds local-r's data"]]) {
     const moved = second(answer);
     const m = await (await start({ paths, a: { rm: moved.rm } })).both("rerun", { jobId: "local-r" });
     assert.equal(m.confirm.status, 409, m.confirm.text);
-    assert.equal(m.confirm.json().error, "The re-run source or current trigger changed; preview the run again before enqueueing.");
+    assert.equal(m.confirm.json().error, says);
     assert.equal(moved.queued(), 0);
   }
 });

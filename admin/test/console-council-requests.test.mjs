@@ -536,7 +536,7 @@ test("a council's job that waits is a council on Home, never its queue's name; i
   assert.ok(text(next).includes("A council in line") && text(next).includes("gh-9d0c in line") && !next.includes(id), text(next));
   const own = text(await drawPanelState("run-council.operator"));
   assert.ok(own.includes("Nothing to open. A council reads a request and votes on it. It changes no file."), own.slice(0, 1500));
-  for (const never of ["Try it", "re-run", "Fork", "a person merges the pull request", "Open target on the forge"]) assert.ok(!own.includes(never), never);
+  for (const never of ["Try it", "re-run", "Preview the", "Fork not offered", "a person merges the pull request", "Open target on the forge"]) assert.ok(!own.includes(never), never);
   assert.match(panel(await drawPanelState("run-council.operator"), "p-wr-outcome"), /<a class="btn btn--primary" href="\/projects\/api\/council\?run=[a-f0-9]{64}">.*Its votes and the count<\/a>/);
   // And the planner, which a tool or a form drawn before asks, refuses it too, off the record or the job's own data.
   for (const [record, data] of [[{ jobId: id, purpose: "council" }, undefined], [{ jobId: id }, { kind: "council", purpose: "council" }]]) assert.match(rerunRefusalOf(record, NOW, data), /is a project's council, which looks at a request once/);

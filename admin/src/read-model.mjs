@@ -1419,7 +1419,8 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
  * worker's reserve rule, for the reserve a paid action shows before confirm.
  */
 import { nextRunOf, ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, judgeRerun, RERUN_BAD_ID, within } from "./job-actions.mjs";
-import { judgeFork } from "./run-fork.mjs";
+import { forkFormOf, judgeFork } from "./run-fork.mjs";
+import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 import { fileCaseOfError } from "./file-case.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
 import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
@@ -1427,7 +1428,7 @@ export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
 export { enqueueModelPoolChecks } from "./pool-check-data.mjs";
 export { enqueueTaskDraft } from "./task-draft-data.mjs";
 export { clearModelCooldown, planCooldownClear, planStartNow, startNowJob, startNowRefusal, START_NOW_SKIP_OF } from "./job-actions.mjs";
-export { alreadyQueuedLine, dispatchRunAlready, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, changeTodo, enqueueParkedAnswer, enqueueQuestionAnswer, planTodoChange, planTodoReport, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, withdrawQuestion, planApprovalEnd, endApproval, planCouncilTakeOver, takeCouncil, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
+export { alreadyQueuedLine, dispatchRunAlready, goesOnUnreadLine, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, changeTodo, enqueueParkedAnswer, enqueueQuestionAnswer, planTodoChange, planTodoReport, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, withdrawQuestion, planApprovalEnd, endApproval, planCouncilTakeOver, takeCouncil, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
 export { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 
 /**
@@ -8294,8 +8295,11 @@ export function createFleetReader(
     // Whether run `jobId` (its record `record`) can be run again and forked now (issue #710, whole since #1360): the planners'
     // own judgements (`judgeRerun`, `judgeFork`) over the record, the job's retained data, the triggers file and, for a run in
     // a folder, git, so the page offers exactly what they take. `{ refusal }`, `{ unreachable: true }`, or `{ ok: true, kind,
-    // model, pool, limitMicros?, fork }`: what it would run as, by names and an amount, and `fork` `{ refusal }` or `{ model,
-    // models }`. The saved session a fork needs is `readForkPoints`'. `lookup` is the question's, as `parkedAnswerCheck`'s.
+    // model, pool, reserve, fork }`: what it would run as, by names, and what its preview will say it holds (`estimateReserve`
+    // over `lookup.reserves`, the action's own inputs, or the deployment's settings alone, the larger figure), and `fork`
+    // `forkFormOf`'s answer. The saved session a fork needs is `readForkPoints`', and whether the run still goes on is the page's
+    // own fresh read of the queue (`goesOnRefusal`), since this answer is reused for a while. `lookup` is the question's, as
+    // `parkedAnswerCheck`'s.
     // The job's `.data` never leaves this method. Never throws.
     async rerunCheck(jobId, record, lookup = {}) {
       if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId)) return { refusal: RERUN_BAD_ID };
@@ -8312,10 +8316,12 @@ export function createFleetReader(
         const settings = typeof paths.settingsFile === "string" && paths.settingsFile !== "" ? readSettingsView({ settingsFile: paths.settingsFile, fs }) : null;
         const fork = await judgeFork(judged, { triggersPath, fs, overlay: settings?.overlay ?? {}, env });
         const { model, modelSelection } = judged.runFields ?? {};
+        const inputs = { overlay: settings?.overlay ?? {}, env, ...(typeof lookup.reserves === "function" ? await lookup.reserves().catch(() => ({})) : {}) };
         return {
           ok: true, kind: judged.kind, model: model ?? null, pool: modelSelection?.strategy === "random" ? modelSelection.candidates.length : null,
-          ...answerLimitsOf(judged.job, false, { settingsFile: paths.settingsFile, env }),
-          fork: fork.refusal ? { refusal: fork.refusal } : { model: `${fork.provider}/${fork.model}`, models: fork.models },
+          reserve: estimateReserve(judged.job, inputs),
+          // A fork holds its job cap whatever a plan would bill, as its own preview says (`reserveInputs`).
+          fork: forkFormOf(judged, fork, { ...inputs, notional: null }),
         };
       } catch {
         return { unreachable: true };
@@ -12156,15 +12162,18 @@ export async function liveJobsOfRun(getJob, runId, exceptId = null) {
   }
   ids.push(base);
   let queued = null;
+  let unread = false;
   for (const id of ids) {
     if (id === exceptId) continue;
     const found = await getJob(id);
     if (!found?.job) continue;
     const state = await found.job.getState().catch(() => "unknown");
     if (state === "active") return { active: found, queued: null };
+    if (state === "unknown") unread = true;
     if (queued === null && QUEUED_STATES.includes(state)) queued = found;
   }
-  return { active: null, queued };
+  // Issue #1360: none seen, and a job of the run whose state was not read: that is not "none".
+  return { active: null, queued, ...(queued === null && unread ? { unread: true } : {}) };
 }
 
 /**

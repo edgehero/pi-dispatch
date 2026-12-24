@@ -1,5 +1,5 @@
 /** Managed forks use current trigger policy and immutable run sources, never the target's moving canonical file. */
-import { forkBranch, FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
+import { forkAskOf, forkBranch, FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { modelIdProblem, providerIdProblem, modelOnList } from "@edgehero/pi-dispatch/model-ref";
@@ -7,7 +7,7 @@ import { DEFAULT_MODEL, DEFAULT_PROVIDER } from "@edgehero/pi-dispatch/config";
 import { canonicalJson } from "@edgehero/pi-dispatch/priorities";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
-import { planRerun, enqueueRerun } from "./job-actions.mjs";
+import { ALREADY_MATCH, planRerun, enqueueRerun, queuedAlreadyOn } from "./job-actions.mjs";
 
 const JOB_RE = /^[A-Za-z0-9._:-]{1,200}$/;
 const ENTRY_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -67,7 +67,42 @@ export async function judgeFork({ kind, forge, job, neverStarted }, { triggersPa
   return { digest: policy.digest, provider: job.provider || overlay?.provider || env?.PI_PROVIDER || DEFAULT_PROVIDER, model: job.model || overlay?.model || env?.PI_MODEL || DEFAULT_MODEL, models: job.models ?? (env?.PI_ALLOWED_MODELS ? env.PI_ALLOWED_MODELS.split(",") : null) };
 }
 
-/** Preview and pickup validate separately: a ticket must not freeze privileges the trigger has since withdrawn. */
+/**
+ * What the run page says of a fork nobody has filled in yet (issue #1360), from `judgeFork`'s own answer: `{ refusal }`, or its model,
+ * the list a pick must be on, whether that model is on it (`listed`; the planner refuses one that is not, so the form then asks for
+ * a pick), and what the fork's preview will say it holds.
+ */
+export function forkFormOf(judged, fork, deps = {}) {
+  if (fork.refusal) return { refusal: fork.refusal };
+  const { thinkingLevel: _level, ...base } = judged.job;
+  const reserve = estimateReserve({ ...base, provider: fork.provider, model: fork.model }, deps);
+  if (reserve.invalid) return { refusal: "fork-reserve-invalid" };
+  const listed = modelOnList(fork.models, fork.provider, fork.model);
+  return { model: `${fork.provider}/${fork.model}`, models: fork.models, listed, reserve: listed ? reserve : null };
+}
+
+/**
+ * A run like this fork that is queued or running, for its preview (issue #1360): `queuedAlready`'s answer over the queues it and
+ * its item's runs stand in, with `same` for the very same fork (`forkAskOf`), which the queue takes once in ten minutes.
+ */
+async function forkAlready(job, kind, names, deps) {
+  if (typeof deps.url !== "string") return { unchecked: true, why: "unread" };
+  const like = ALREADY_MATCH.forge({ kind, repo: job.repo, target: job.target, flow: job.flow });
+  const ask = forkAskOf(job);
+  let same = null;
+  const got = await (deps.alreadyFn ?? queuedAlreadyOn)({ url: deps.url, names, ...(deps.queueFn ? { queueFn: deps.queueFn } : {}), ...(deps.parseConnectionFn ? { parseConnectionFn: deps.parseConnectionFn } : {}), match: (queued) => {
+    if (!like(queued)) return false;
+    if (queued.data.fork && forkAskOf(queued.data) === ask) same ??= { jobId: String(queued.id), queuedAt: Number.isFinite(queued.timestamp) ? queued.timestamp : null, same: true };
+    return true;
+  } });
+  return same ?? got;
+}
+
+/**
+ * Preview and pickup validate separately: a ticket must not freeze privileges the trigger has since withdrawn. With the plan come
+ * `already`, a run like it that is queued or running (never looked for at Confirm, `lookAlready: false`), and `goesOnUnread`, as
+ * the re-run's planner gives them.
+ */
 export async function planRunFork({ jobId, entry, position = "before", provider, model, thinking, message, forkId, sourceDigest, maxCostUsd, ...deps } = {}) {
   if (typeof entry !== "string" || !ENTRY_RE.test(entry)) return { refusal: "fork-entry-invalid" };
   if (position !== "before" && position !== "at") return { refusal: "fork-position-invalid" };
@@ -77,7 +112,7 @@ export async function planRunFork({ jobId, entry, position = "before", provider,
   if (message != null && (typeof message !== "string" || Buffer.byteLength(message, "utf8") > 16_384 || message.includes("\0"))) return { refusal: "fork-message-invalid" };
   const source = await (deps.readSource ?? readForkPoints)({ jobId, entry, position, sourceDigest, env: deps.env, now: deps.now, store: deps.store });
   if (!source.ok) return source;
-  const got = await (deps.planRerunFn ?? planRerun)({ ...deps, jobId });
+  const got = await (deps.planRerunFn ?? planRerun)({ ...deps, jobId, lookAlready: false });
   if (!got.plan) return got;
   const p = got.plan;
   const judged = await judgeFork(p, deps);
@@ -105,7 +140,7 @@ export async function planRunFork({ jobId, entry, position = "before", provider,
   if (Number.isSafeInteger(reserve.capMicros) && reserve.capMicros > 0) job.maxCostUsd = formatMicros(reserve.capMicros);
   const queue = source.manifest.hostQueue ?? p.queue;
   const request = { jobId, entry, position, provider: effectiveProvider, model: effectiveModel, ...(job.maxCostUsd !== undefined ? { maxCostUsd: job.maxCostUsd } : {}), ...(thinking ? { thinking } : {}), ...(message ? { message } : {}), forkId: id, sourceDigest: source.manifest.sourceDigest };
-  return { plan: { ...p, queue, branch: forkBranch(job), job, request, sourceDigest: source.manifest.sourceDigest, policyDigest: policyDigest(job, reserve), reserve, runFields: { ...shown, maxCostUsd: job.maxCostUsd ?? null, model: effectiveProvider && effectiveModel ? `${effectiveProvider}/${effectiveModel}` : effectiveModel } } };
+  return { plan: { ...p, queue, branch: forkBranch(job), job, request, sourceDigest: source.manifest.sourceDigest, policyDigest: policyDigest(job, reserve), reserve, runFields: { ...shown, maxCostUsd: job.maxCostUsd ?? null, model: effectiveProvider && effectiveModel ? `${effectiveProvider}/${effectiveModel}` : effectiveModel } }, already: deps.lookAlready === false ? null : await forkAlready(job, p.forge, [...new Set([p.queue, queue])], deps), ...(got.goesOnUnread === true ? { goesOnUnread: true } : {}) };
 }
 
 function policyDigest(job, reserve) {
@@ -115,7 +150,8 @@ function policyDigest(job, reserve) {
 
 export async function enqueueRunFork(plan, deps = {}) {
   if (!plan?.request || !plan?.job?.fork) return { refusal: "not a fork plan" };
-  const checked = await (deps.planForkFn ?? planRunFork)({ ...deps, ...plan.request });
+  const checked = await (deps.planForkFn ?? planRunFork)({ ...deps, ...plan.request, lookAlready: false });
+  if (checked.unread === true) return { unreachable: checked.refusal };
   if (!checked.plan) return checked;
   if (checked.plan.policyDigest !== plan.policyDigest || checked.plan.queue !== plan.queue) return { refusal: "the trigger or fork destination changed since the preview; preview again" };
   return (deps.enqueueFn ?? enqueueRerun)(plan, deps);

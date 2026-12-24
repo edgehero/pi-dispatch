@@ -19,6 +19,7 @@ import { classifiedRows, refusedBeforeSpend } from "../../costs.mjs";
 import { beatAgeOf } from "../../doctor-view.mjs";
 import { fmtCost, usd2 } from "../../panel.mjs";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
+import { goesOnRefusal, rerunRefusalOf } from "../../job-actions.mjs";
 import { resolveWorkerCount, forgeLinkOf, progressStaleFor } from "../../read-model.mjs";
 import { parseRunFilter } from "../../run-filter.mjs";
 import { outcomeNote } from "../../loaded-words.mjs";
@@ -922,11 +923,17 @@ export function dataUnread(data, page = data?.page, role = null) {
   return (parts.includes("registry") && registryUnreadOn(page, data, s)) || (parts.includes("active") && activeUnread) || (parts.includes("parked") && Boolean(s.parkedUnreachable));
 }
 
-/** Issue #1360: whether nothing starts from this run's page: a council looked at a request once, a recovery goes on from this one, and a run at work or in line again under its own id has an earlier try's record alone. */
+/** What the page's own read of the queue says of its run (`chatFactsOf`), as `goesOnRefusal` takes it: null where that was not read. */
+const liveOfChat = (chat) => (chat === null || typeof chat !== "object" || chat.unreachable === true || chat.jobState === "unknown" ? null : { own: chat.jobState ?? null, active: chat.activeJobId ?? null, queued: chat.queuedJobId ?? null });
+
+/**
+ * Issue #1360: why nothing new starts from this run's page, for Run again and Fork alike, or null: it is a council, which looked at a
+ * request once, or it still goes on, at work or in line under its own id or as its recovery. The planners' own sentences.
+ */
 export function noNextRun(data) {
   const r = data?.run?.record;
-  const again = r !== null && r !== undefined && (data?.chat?.jobState === "active" || QUEUED_STATES.includes(data?.chat?.jobState));
-  return r?.purpose === "council" || again || (r?.reason === "recovery-enqueued" && [data?.chat?.activeJobId, data?.chat?.queuedJobId].some((id) => typeof id === "string" && id !== r.jobId));
+  if (r === null || typeof r !== "object" || r === undefined) return null;
+  return r.purpose === "council" ? rerunRefusalOf(r, Number.NaN) : goesOnRefusal(r, liveOfChat(data?.chat ?? null));
 }
 
 /**
@@ -935,8 +942,11 @@ export function noNextRun(data) {
  */
 export function runActionsUnread(data) {
   const r = data?.run?.record;
-  if (r === null || typeof r !== "object" || noNextRun(data)) return false;
+  if (r === null || typeof r !== "object" || noNextRun(data) !== null) return false;
   const own = r.kind === "local" && localShort(r.target) !== null;
+  // Whether it still goes on: a read of the queue that failed refuses nothing, and is said. Of a run refused before it started the
+  // page reads no more than its record, and the preview says it.
+  if (refusedRunOf(data) === null && (data.chat?.unreachable === true || data.chat?.jobState === "unknown")) return true;
   return (!own && (data.rerunCheck?.unreachable === true || data.rerunCheck?.unread === true)) || ["fork-source-unavailable", "fork-source-unreadable"].includes(data.forkPoints?.refusal);
 }
 

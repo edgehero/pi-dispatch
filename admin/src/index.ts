@@ -2163,16 +2163,22 @@ export function chatIo(paths: any, ctx: any, notify: Notify, seams: any = {}): a
     hostEnv = process.env,
   } = seams;
   const env = envFn();
+  // Issue #1360: how each answer was planned, so its write plans it again and a question that closed meanwhile queues nothing.
+  const planned = new WeakMap<object, () => any>();
   return {
     ui: ctx?.ui,
     env,
     openReader: () => readerFn(paths, { dollarEnvFn: envFn, readOnly: true }),
     openDashboard: ({ initialTail }: { initialTail: string }) => dashboardFn(paths, ctx, notify, { initialTail }),
-    planAnswer: ({ jobId, text }: { jobId: string; text: string }) =>
-      planFn({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId, text, from: "panel", triggersPath: paths.triggersPath ?? null, overlay: readSettingsView({ settingsFile: paths.settingsFile })?.overlay ?? {}, env }),
+    planAnswer: async ({ jobId, text }: { jobId: string; text: string }) => {
+      const plan = () => planFn({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId, text, from: "panel", triggersPath: paths.triggersPath ?? null, overlay: readSettingsView({ settingsFile: paths.settingsFile })?.overlay ?? {}, env });
+      const got = await plan();
+      if (got?.plan !== null && typeof got?.plan === "object") planned.set(got.plan, plan);
+      return got;
+    },
     // The one write `/dispatch chat` makes: the parked answer, its kind spelled here so the audit table's scan sees it.
     write: (opts: any, fn: () => any) => panelWrite(auditDir(), { ...opts, kind: "parked-answer" }, fn),
-    enqueueAnswer: (plan: any) => enqueueFn(plan, { url: paths.valkeyUrl }),
+    enqueueAnswer: (plan: any) => enqueueFn(plan, { url: paths.valkeyUrl, ...(planned.has(plan) ? { again: planned.get(plan) } : {}) }),
     forkIo: {
       hostEnv,
       cwd: ctx?.cwd ?? process.cwd(),
