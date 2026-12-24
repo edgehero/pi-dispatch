@@ -2638,6 +2638,10 @@ refactor apart.
   gains `messages: { people }` (the keys table below). Tests: `worker/test/resident-message-flow.test.mjs`,
   `worker/test/resident-message-flow.integration.test.mjs`, `worker/test/resident-supervisor.test.mjs`,
   `image/runner/test/resident-messages.test.mjs`, `image/runner/test/desk.test.mjs`.
+- **Notes it proposes (AMENDED 2026-12-24, #1317)**: `PI_RESIDENT_PROPOSE_NOTES=1` (or unset; anything else refuses the start as a config error) where the entry has
+  `proposeNotes`; `PI_PROPOSE_NOTES`, a job's, stays refused for a resident. `/pages/notes.json`, `/inbox/notes.json` and `resident:notes:<name>` are `INT-KNOWLEDGE-NOTES`'
+  "A resident's". A desk's answer gains `"notes"`, at most 3, asked for only while the day has room, and written through the tool's own writer. Tests:
+  `worker/test/resident-notes.test.mjs`, `image/runner/test/resident-notes.test.mjs`.
 - **Its item reads (AMENDED 2026-12-10, #1263)**: `PI_RESIDENT_FORGE_READ=1` (or unset; anything else refuses the start
   as a config error) where the entry has `forgeRead`; no forge token, repository list or forge address rides with it
   (`residentEnv` refuses the flag beside a writer's token or on the fleet chat). An item is asked for through the same
@@ -2932,6 +2936,7 @@ refactor apart.
   | `resident:msgs:rate:<name>:<hour>` | the resident's messages to residents that UTC hour, a send's and a reply's, and every refused attempt of its own that was kept | 2 hours |
   | `resident:msgs:rate:<from>:<to>:<hour>` | the pair's | 2 hours |
   | `resident:outbox:<name>` | a hash, outbox entry id to what its worker settled the entry as (JSON, `{ state: "sent" \| "refused" \| "read", message?, reason? }`, `residentOutboxSettlementOf`; `read`, an item read for it, since 2026-12-10, #1263), so an entry read again is never sent twice; written by the same script as the write it settles, and pruned to the ids the outbox lists, at most 16 (AMENDED 2026-12-10, #1266) | no time to live: a settlement lasts while the outbox may list its id, however long its resident is quiet; pruned empty (the key then goes) when the outbox file is gone, when the entry no longer declares `messages` and when it is removed (`clearOutbox`), never when it moves to another worker |
+  | `resident:notes:<name>` (AMENDED 2026-12-24, #1317) | JSON, 40 days: the notes kept of it today, the files judged, and what became of its last one (`INT-KNOWLEDGE-NOTES`, "A resident's"), written by its worker while it holds the lease |
   | `resident:reads:<name>:<hour>` | a counter of the item reads its worker took for it that UTC hour, an outbox `read` it refused before any forge call counted among them, at most 30 (`RESIDENT_READS_HOUR_MAX`), written by `read-take` alone (AMENDED 2026-12-10, #1263); never an item's text | 2 hours (`RESIDENT_READS_TTL_MS`), from its first write that hour |
 
   The spellings follow the resident keys' convention (`resident:<family>:<name>`); the three thread families share the
@@ -6723,7 +6728,7 @@ and drop the other without a word, so it refuses the file by its version instead
 label's on a forge, beside a command and beside replicas above one, as `run.roadmapDrive` is. A reviewed-file field: no tool writes it.
 
 **What a project knows (ADDED 2026-12-24, #1317).** `standingAnswers[]` gains `sources`, `adopted`, `reviewAfterDays` and `folder` (`INT-PROJECT-KNOWLEDGE`), any of
-which needs version 24 (`TRIGGERS_BLOCK_VALUE_VERSIONS.standingAnswers`): an older loader refuses the unknown key, and with it the whole file, as a broken one. `run.knowledge` and
+which needs version 24 (`TRIGGERS_BLOCK_VALUE_VERSIONS.standingAnswers`), as does a resident's `proposeNotes` (`.residents`): an older loader refuses the unknown key, and with it the whole file, as a broken one. `run.knowledge` and
 `run.proposeNotes`, booleans on every entry that starts a flow, need 24 too (`TRIGGER_RUN_FIELD_VERSIONS`): an older loader would drop either without a word. `true` beside
 `run.command` refuses the file, and so does a near miss of either name. No job data field: the worker reads both at pickup. Reviewed-file fields: no tool writes one, and a person's
 `trigger-run-set` does. A file with none of them keeps its version and its bytes.
@@ -8840,6 +8845,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   | `forge` | Writer side: `{profile, host}`, a renewable operator secret profile and `"github.com"` |
   | `secretFiles` | Writer side only, as `run.secretFiles` |
   | `project` | Optional, a project id (`INT-PROJECTS-FILE-CONTRACT`) |
+  | `proposeNotes` | Optional (2026-12-24, #1317), `true` or left out, `false` dropped as absent (`REQ-PROJECT-KNOWLEDGE`, "A resident that proposes"): it may propose notes about its project (`INT-KNOWLEDGE-NOTES`, "A resident's"). It needs `project` and `pages`, and is refused beside `console`. Its image must declare `notePropose`. Only a person sets it (`RESIDENT_PERSON_ONLY_FIELDS`), and a starter's format has no such field. An entry with the key stamps the file 24, `false` included |
   | `pages` | Optional (2026-12-01, #1162), `{maxFiles?, maxFileMb?, questions?}`, strict, 1 to 200 and 1 to 1024, `{}` for the host's limits: mounts the pages outlet at `/pages` (`INT-RESIDENT-RUNTIME-CONTRACT`); the normalized entry carries it only when set, so an entry without it keeps its digest; an entry with it stamps the file 15 (below). AMENDED 2026-12-01 (#1166): `questions`, `true` or `false`, kept in the normalized entry only as `true` (so `false` keeps the digest): the page may ask questions, answered into a read-only `/inbox` (`INT-RESIDENT-RUNTIME-CONTRACT`, "Its questions"); under `pages`, so it needs no stamp of its own |
   | `console` | Optional (2026-12-04, #1191), `true` or left out: the fleet chat (`REQ-FLEET-CHAT`), a model side whose worker holds a console side for it (`INT-FLEET-CHAT-RELAY`). It needs `models` and `dayHoldUsd`, its `command` is `/fleet-chat` (built into the job image, capability `fleetChat`), and it is refused beside `exchange` or `pages`; one entry per file has it. The normalized entry carries it only as `true`, so no other entry's digest moves; an entry with it stamps the file 16 |
   | `messages` | Optional (2026-12-09, #1266), `{people?, to?, from?}`, strict, at least one of them (`REQ-RESIDENT-MESSAGES`): `people` `true` or `false`; `to` and `from` each 1 to 8 (`RESIDENT_MESSAGES_PEERS_MAX`) distinct resident names of this block, never the entry's own. `B` in `A`'s `to` exactly when `A` is in `B`'s `from`, the refusal naming the one-sided pair. It needs `pages` and is refused beside `console`. Normalized with only what it grants: `people: false` is dropped, and a `messages` that grants nothing leaves the entry without the field, so neither moves the digest; an entry with the key stamps the file 18 |
@@ -8857,7 +8863,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   (#1266, #1263) `messages` outside its shape, without `pages` or beside `console`, a name in its `to` or `from` that is
   no entry of the block, the entry's own, or not named back by that entry's `from` or `to` (a one-sided pair, both names
   in the refusal), and `forgeRead` that is not a boolean, without `pages` or `reads.repos`, or beside `forge` or
-  `console`.
+  `console`; and (#1317) `proposeNotes` that is not a boolean, without `project` or `pages`, or beside `console`.
 - **Refused before a start** (the worker, with the filesystem and the deployment in hand; shown as `refused` with the
   reason): an image without the capabilities above (`image-capability`); a model the built-in catalog or the operator's
   overlay does not know (`checkModelsKnown`); a classifier outside the question-grouping model's rule
@@ -22590,6 +22596,19 @@ AMENDED 2026-12-20 (#1359): the twenty versions are `WATCH_BOARD_VERSIONS_KEPT` 
   A forge job of such a trigger is given an `/outbox`, which it had none of; nothing else of a forge job's outbox is read.
 - **A source** is a path of the job's own repository or folder, held to the plain files of the commit the job started from, listed before the container.
 - **Redaction**: the run's credential redactor is run over the title and the text, which are then held to their bytes again.
+- **A resident's.** `PI_RESIDENT_PROPOSE_NOTES=1`, or unset, where its entry has `proposeNotes` (`INT-RESIDENTS-BLOCK`), on an image that declares `notePropose`
+  (`image-capability` before its start). It has no `/outbox`: it writes `/pages/notes.json`, a reserved name that is never a kept page, in the shape above with an optional
+  `about` on each note, a member of its project (at most 1024 bytes, needed where the project has more than one). `note_propose`, a desk or its own command writes it.
+  - **Judged** by the lease holder beside each pages pass and never inside it, one file at a time, once for each content (sha256 of the file), by `judgeNote`, a run's own
+    rule, with the redactor of what its container holds. Its sources are looked up then: the default branch's tip over git, or the folder's `HEAD` on that host. `runId` in the
+    kept note is `resident:<name>`, which no run's id can be, and `noteFrom` says it to a person.
+  - **`resident:notes:<name>`**, JSON, 40 days: `{ day, kept, looks, project, digest, results, retryAt }`. `kept` is at most 3 and `looks` at most 20 a UTC day, each written before
+    what it counts. A note that is `limited` is judged again after midnight UTC, one that is `unread` after an hour, and the others of its file are not. Taking the file away
+    clears the digest and never the counts.
+  - **Answered** in `/inbox/notes.json`, read-only there: `{ version: 1, at, about: [members], today: { kept, most }, digest?, settled?, results?: [{ kept: true } | { why }] }`, or
+    `{ version: 1, at, refused }` for a file of another shape. `why` is one of `hidden`, `invalid`, `no-source`, `no-member`, `not-here`, `unread`, `limited`, `known`, `full`.
+    `settled` false says a note of that file waits still, so the tool adds beside it, and starts a new file otherwise.
+  - The log holds `resident_notes_judged`, `resident_notes_unread` and `resident_notes_failed`: the resident's name, counts, a closed word or a code.
 - **Kept**: `knowledge:note:<project>:<id>`, 30 days; `knowledge:notes:<project>`, a sorted set of open ids, at most 100, a new one refused past that; `knowledge:seen:<project>`,
   the ids a person adopted or dismissed, 30 days. The id is a digest of the project, the place, the words and the paths, so the same note is one note.
 - **The record**: `notes: { proposed, kept, why? }`, `why` one of `too-large`, `not-a-file`, `invalid`, `hidden`, `no-source`, `no-commit`, `known`, `full`, `unchecked`, `store-unread`.
@@ -24040,4 +24059,4 @@ is said before a run draws it.
 | 2026-12-24 (#1316, health targets) | **`INT-HEALTH-TARGETS` NEW**: the source, its targets, what a probe answers, the reasons of `unknown`, the `health:*` keys and who reads them. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, NEW paragraph "Health targets": `watchSources.<name>.health` and `run.healthRepair`, both version 24. **`INT-WATCH-EVENT-CONTRACT` UNCHANGED, checked**: a source that is sent keeps its signature, its route and its limits, and a health source has none of them. **`INT-WAIT-PROFILES-CONTRACT` UNCHANGED, checked**: a probe is run the same way and answers in words of its own. |
 | 2026-12-24 (#1316, health targets, after review) | **`INT-HEALTH-TARGETS` AMENDED**: the reasons `no-label` and `label-unread`, NEW key `health:able:*`, the claim is a target's and no longer a source's, `metMs` in the kept state, two short-lived repair keys, what `day-cap` judges, and NEW bullet "The issue's mapping" (`askedAt`, `firstAskedAt`, when `health` is written). Triggers file and job data versions **UNCHANGED** |
 | 2026-12-24 (#1317, what a project knows) | **`INT-PROJECT-KNOWLEDGE` and `INT-KNOWLEDGE-NOTES` NEW**: the answer's new fields, the `knowledge:*` keys and bounds, `/job/knowledge.md`, the console's reader, `/outbox/notes.json` and what is kept of it. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, NEW paragraph "What a project knows", all at version 24. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: the file, its sentence and `PI_PROPOSE_NOTES`. **`INT-OUTBOX-CONTRACT` AMENDED**: an outbox for a forge job that may propose notes. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `knowledge` and `notes`, and two reasons. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `note-propose-shadowed`, `note_propose` in `LOADED_JOB_TOOLS` and the sizes. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `notePropose`. **`INT-ANSWER-DRAFT-STORE` AMENDED**: `answerer:cited:*`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: three kinds. Job data version UNCHANGED, checked. |
-| 2026-12-24 (#1317, what a project knows, after review) | **`INT-PROJECT-KNOWLEDGE` AMENDED**: a path and a folder all in sight, a claim renewed while its sweep goes on, lanes and asks side by side, an ask answered by a row that read the file, `unowned`, `stale` null where it is not known, a source's `host` and an answer's `hidden` in the reader. **`INT-KNOWLEDGE-NOTES` AMENDED**: the reason `hidden`, a note at a time. |
+| 2026-12-24 (#1317, what a project knows, after review) | **`INT-PROJECT-KNOWLEDGE` AMENDED**: a path and a folder all in sight, a claim renewed while its sweep goes on, lanes and asks side by side, an ask answered by a row that read the file, `unowned`, `stale` null where it is not known, a source's `host` and an answer's `hidden` in the reader. **`INT-KNOWLEDGE-NOTES` AMENDED**: the reason `hidden`, a note at a time, and NEW "A resident's": `/pages/notes.json`, `/inbox/notes.json` and `resident:notes:<name>`. **`INT-RESIDENTS-BLOCK` AMENDED**: `proposeNotes`, at version 24. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: `PI_RESIDENT_PROPOSE_NOTES`, and `notePropose` required of such an entry's image. |

@@ -642,7 +642,7 @@ test("a resident start (issue #1136) needs resident and exitAuth, a writer's als
 	// A job never carries `resident`, so an image without the token runs every job as before, a command job included.
 	const old = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(base.join(","))) });
 	for (const job of [{ kind: "github" }, { kind: "local", command: "serve" }, { kind: "github", forge: { profile: "p" } }]) assert.equal((await old(job)).ok, true, JSON.stringify(job));
-	assert.match(row.comment("img", "declares: commands"), /takes `resident` and `exitAuth`, `credentialRefresh` for a resident that holds a forge credential \(with `secretFiles` for its file secrets\), `fleetChat` for the fleet chat, `desk` for a starter's desk, `residentMessages` for one that declares messages, `residentForgeRead` for one whose worker reads items for it, and `residentSubscription` with `subscriptionLease` and `credentialRefresh` for one on a subscription/);
+	assert.match(row.comment("img", "declares: commands"), /takes `resident` and `exitAuth`, `credentialRefresh` for a resident that holds a forge credential \(with `secretFiles` for its file secrets\), `fleetChat` for the fleet chat, `desk` for a starter's desk, `residentMessages` for one that declares messages, `residentForgeRead` for one whose worker reads items for it, `notePropose` for one that may propose notes, and `residentSubscription` with `subscriptionLease` and `credentialRefresh` for one on a subscription/);
 	// Issue #1218: a model side on a subscription (the worker's own `subscribed`) needs the runner that reads its lease.
 	const subscribed = { image: "lab-resident@sha256:abc", resident: { name: "fleet-chat", side: "model", models: ["anthropic/claude-sonnet-5-5"], subscribed: true } };
 	const noSub = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label([...base, "resident", "exitAuth", "credentialRefresh"].join(","))) });
@@ -674,6 +674,12 @@ test("a resident start (issue #1136) needs resident and exitAuth, a writer's als
 	const withRead = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label([...base, "resident", "exitAuth", "desk", "residentForgeRead"].join(","))) });
 	assert.equal((await withRead(readJob)).ok, true);
 	assert.equal((await withDesk({ ...readJob, resident: { ...readJob.resident, forgeRead: undefined } })).ok, true, "an entry without forgeRead needs none of it");
+	// Issue #1317: one that may propose notes needs the runner that offers a resident note_propose, refused before its container too.
+	const notesJob = { ...readJob, resident: { ...readJob.resident, forgeRead: undefined, project: "web", proposeNotes: true } };
+	assert.deepEqual(row.alsoFor(notesJob), ["desk", "notePropose"]);
+	assert.deepEqual(await withDesk(notesJob), { residentUnsupported: "lab-resident@sha256:abc", declared: [...base, "resident", "exitAuth", "desk"] });
+	const withNotes = makeImagePreflight({ image: "pi-job:v", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label([...base, "resident", "exitAuth", "desk", "notePropose"].join(","))) });
+	assert.equal((await withNotes(notesJob)).ok, true);
 });
 
 test("issue #789 (#1226's read): a workflow step needs dispatcherWorkflow with watch and exitAuth, refused before spend without any of them", async () => {

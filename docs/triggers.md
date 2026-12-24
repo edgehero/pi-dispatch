@@ -684,7 +684,8 @@ a resident entry that lists more than four models, or has `pages`, needs version
 `console` (the [fleet chat](fleet-chat.md)) needs version 16; [a cron trigger on a repository](#a-cron-trigger-on-a-repository),
 a model role that lists `candidates` ([model roles](model-roles.md#candidates-what-each-host-has)), or a resident entry
 with `starter` ([starters](starters.md)), needs version 17; a resident entry with `messages` or `forgeRead`
-([its messages](residents.md#its-messages)) needs version 18; `locks` (named locks) needs version 19; `thinkingLevel`
+([its messages](residents.md#its-messages)) needs version 18, and one with `proposeNotes`
+([its notes](residents.md#notes-it-proposes)) version 24; `locks` (named locks) needs version 19; `thinkingLevel`
 ([thinking level](#thinking-level)) needs version 20; `maxTurns` or `maxCostUsd` at `"none"` ([no limit](#no-limit)) needs
 version 21. `"off": true` on an entry
 ([switching one off](#a-name-and-switching-one-off)) needs version 21 too, so a release that would pass over the key and go on
@@ -739,8 +740,8 @@ other top-level block, `secretBundles` among them, so upgrade them first.
 
 The file's `residents` block declares [residents](residents.md): long-running services a named worker starts, watches
 and stops outside the job slots. It needs version 14, even empty, 15 when an entry lists more than four models
-or has `pages`, 16 when an entry has `console`, 17 when one has `starter`, and 18 when one has `messages` or
-`forgeRead`, even written `false`. Each entry is keyed by its name and holds the fields [residents](residents.md#the-entry) lists; an
+or has `pages`, 16 when an entry has `console`, 17 when one has `starter`, 18 when one has `messages` or
+`forgeRead`, and 24 when one has `proposeNotes`, even written `false`. Each entry is keyed by its name and holds the fields [residents](residents.md#the-entry) lists; an
 unknown key, a near miss of the block's name (`resident`, `Residents`) or an entry outside the rules refuses the whole
 file, as a malformed trigger does. No console form or tool writes the block, and every writer keeps it as it is. Upgrade
 every worker, then every receiver, then the console before you add it, and again before an entry needs a later

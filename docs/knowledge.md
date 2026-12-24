@@ -14,6 +14,7 @@ Everything here is off, or stays as it was, until you use it.
 - [An answer that is held back](#an-answer-that-is-held-back)
 - [Jobs that read it](#jobs-that-read-it)
 - [Notes a run proposes](#notes-a-run-proposes)
+- [Notes a resident proposes](#notes-a-resident-proposes)
 - [Who reads what](#who-reads-what)
 - [In the triggers file](#in-the-triggers-file)
 
@@ -25,7 +26,7 @@ There are three ways, and a person takes the last step in each. Each has a previ
   it rests on and, if you want, after how many days to ask you again (7 to 730).
 - **Keep an answer you sent from a draft.** [Answer rules](answer-rules.md) offer this after sending. The files the draft cited become the
   files the answer rests on, as they were when the draft read them. One that cannot be read, or is gone, is left off, and the preview says so.
-- **Adopt a note a run proposed** (`knowledge-adopt`), as it is or after you changed its words
+- **Adopt a note a run or a resident proposed** (`knowledge-adopt`), as it is or after you changed its words
   ([below](#notes-a-run-proposes)).
 
 **You agree to what you can see.** An answer with a character nobody sees in its title, its text, a path or a folder's name is refused, and
@@ -132,6 +133,29 @@ automation's jobs before they cost anything ([`job-image-notes-unsupported`](rea
 
 A run's record holds counts only: how many answers it was given, how many were held back, how many notes it proposed and how many were kept.
 
+## Notes a resident proposes
+
+A [resident](residents.md), a starter's desk among them, may propose notes too. A person switches it on, on its page (Edit, "May propose notes") or in
+its entry:
+
+```json
+"triage": { "project": "web", "pages": {}, "proposeNotes": true }
+```
+
+It needs `project`, `pages` and the job image of this release, and the fleet chat takes none. A desk is then asked for notes when it writes its page. Another
+resident with models has the tool `note_propose`. A command of your own writes the file itself ([the file](residents.md#notes-it-proposes)).
+
+A person reads its notes with the runs' notes and decides on them the same way. They are held to the same size, shape and checks, and a
+resident never adopts one and never gets `/job/knowledge.md`. Two things differ, since a resident has no end and no commit:
+
+- **At most three notes a day are kept**, counted by UTC day for each resident. A restart, a new container or another worker does not start the count
+  again. A fourth waits in the file and is looked at after midnight UTC. A note you dismissed, or one that is already there, takes no place.
+- **Its files are looked up when its worker takes the note in**, within about a minute: at the tip of the repository's default branch, or at
+  the folder's `HEAD` on that host. When the project has more than one repository or folder, each note says which one it is about. A worker
+  that has no credential for that forge, or does not have that folder, keeps a note only when it names no files.
+
+The resident is told what became of each note, and why.
+
 ## Who reads what
 
 | | An operator | A viewer, an agent token |
@@ -171,7 +195,7 @@ Answers are kept in `triggers.json`, under `standingAnswers`:
 | `adoptedAt` | What earlier releases wrote. It is still read. Agreeing again adds `adopted` beside it, and `adopted` then counts |
 | `reviewAfterDays` | 7 to 730. It counts from `adopted`, or from `adoptedAt` |
 
-A file with `sources`, `adopted`, `reviewAfterDays`, an answer's `folder`, `run.knowledge` or `run.proposeNotes` needs version 24
+A file with `sources`, `adopted`, `reviewAfterDays`, an answer's `folder`, `run.knowledge`, `run.proposeNotes` or a resident's `proposeNotes` needs version 24
 ([the file's version](triggers.md#the-files-version)), so **upgrade every worker, receiver, poller and console before you use one**. An
 earlier worker holds its jobs while it reads such a file.
 

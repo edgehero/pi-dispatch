@@ -25,6 +25,21 @@ function within(text, bytes) {
 }
 
 /**
+ * One proposed note judged, whoever proposed it: `{ note }`, ready to keep, or `{ why }`. `member` is `{ repo }` or `{ folder }`, whose plain files are `files`
+ * (path to blob id, null where nobody could list them), and `redact` the redactor of the credentials its writer held.
+ */
+export function judgeNote(raw, { project, runId, member, files, redact }) {
+	// Before the redactor: it looks for a credential whole, and one hidden character inside it is what would carry it past.
+	if (outOfSightIn({ title: raw.title, text: raw.text, sources: raw.sources, ...member }) !== null) return { why: "hidden" };
+	if (raw.sources.length > 0 && files === null) return { why: "no-commit" };
+	if (raw.sources.some((source) => !files.has(source))) return { why: "no-source" };
+	const said = { project, runId, ...member, title: within(redact(raw.title), NOTES_LIMITS.titleBytes).trim(), text: within(redact(raw.text), NOTES_LIMITS.textBytes), sources: raw.sources.map((source) => ({ ...member, path: source, sha: files.get(source) })) };
+	const note = { id: noteIdOf(said), ...said };
+	// Through its own reader first: a note the reader refuses would count as kept, take one of the project's places and be shown to nobody.
+	return noteOf(JSON.stringify({ v: 1, ...note, at: 0 }), project) === null ? { why: "invalid" } : { note };
+}
+
+/**
  * What a completed run proposed, kept: `{ proposed, kept, why? }` for its record. Never throws, and never changes how the run ended.
  * `files` is the job's commit as `commitFiles` listed it before the container, `redact` the run's own credential redactor.
  */
@@ -42,15 +57,8 @@ export async function collectNotes({ outboxDir, project, member, runId, files, r
 		let kept = 0;
 		let why = null;
 		for (const raw of notes) {
-			// Before the redactor: it looks for a credential whole, and one hidden character inside it is what would carry it past.
-			if (outOfSightIn({ ...raw, ...member }) !== null) { why ??= "hidden"; continue; }
-			if (raw.sources.length > 0 && files === null) { why ??= "no-commit"; continue; }
-			if (raw.sources.some((source) => !files.has(source))) { why ??= "no-source"; continue; }
-			const said = { project, runId, ...member, title: within(redact(raw.title), NOTES_LIMITS.titleBytes).trim(), text: within(redact(raw.text), NOTES_LIMITS.textBytes), sources: raw.sources.map((source) => ({ ...member, path: source, sha: files.get(source) })) };
-			const note = { id: noteIdOf(said), ...said };
-			// Through its own reader first: a note the reader refuses would count as kept, take one of the project's places and be shown to nobody.
-			if (noteOf(JSON.stringify({ v: 1, ...note, at: 0 }), project) === null) { why ??= "invalid"; continue; }
-			const got = await store.keep(note);
+			const judged = judgeNote(raw, { project, runId, member, files, redact });
+			const got = judged.why ?? await store.keep(judged.note);
 			if (got === "kept") kept += 1;
 			else why ??= got;
 		}

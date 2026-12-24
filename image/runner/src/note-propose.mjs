@@ -96,15 +96,20 @@ export function createNotePropose({ outbox = LAYOUT.outbox, workspace = LAYOUT.w
 						return said(`proposed, for a person to read: ${notes.length} of ${NOTES_MAX}`);
 					},
 				});
-				api.on("tool_call", (event) => {
-					if (event.toolName !== NOTE_PROPOSE_TOOL) return undefined;
-					const tool = api.getAllTools().find((candidate) => candidate.name === NOTE_PROPOSE_TOOL);
-					if (tool && tool.sourceInfo?.path !== OURS) return { block: true, reason: `${NOTE_PROPOSE_TOOL} is the job's own tool, and another extension registered it` };
-					return undefined;
-				});
+				holdNotePropose(api);
 			},
 		}],
 	};
+}
+
+/** Hold the tool's name at every call: one that another extension registered since is not ours. A resident's tool (resident-notes.mjs) holds it the same. */
+export function holdNotePropose(api) {
+	api.on("tool_call", (event) => {
+		if (event.toolName !== NOTE_PROPOSE_TOOL) return undefined;
+		const tool = api.getAllTools().find((candidate) => candidate.name === NOTE_PROPOSE_TOOL);
+		if (tool && tool.sourceInfo?.path !== OURS) return { block: true, reason: `${NOTE_PROPOSE_TOOL} is the job's own tool, and another extension registered it` };
+		return undefined;
+	});
 }
 
 /** The reserved name, when an extension other than ours registered it, else null. */

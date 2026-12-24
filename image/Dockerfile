@@ -402,7 +402,8 @@ LABEL dev.pi-dispatch.forges="github,gitlab,forgejo"
 # `notePropose` (issue #1317) tells the worker this runner reads PI_PROPOSE_NOTES and offers the job note_propose, which
 # writes /outbox/notes.json. An older runner handed the variable would ignore it, and no job of the trigger would ever
 # propose a note. The worker refuses that pairing pre-spend (its `notePropose` capability row, reason
-# job-image-notes-unsupported). verify-image.sh checks the baked runner reads the variable and carries the tool.
+# job-image-notes-unsupported). It says the same of a resident: PI_RESIDENT_PROPOSE_NOTES, the tool or its desk's notes, and
+# /pages/notes.json (the `resident` row, reason image-capability). verify-image.sh checks the baked runner reads both variables and carries the tool.
 # `recover` (issue #645) tells the worker this runner reads PI_RECOVER and PI_RECOVERING: with PI_RECOVER it runs the
 # job's tools one at a time, so a crash leaves at most one call whose effect is unknown, and with PI_RECOVERING it
 # answers the interrupted calls of the staged checkpoint (re-running only the builtin file tools and the job's own

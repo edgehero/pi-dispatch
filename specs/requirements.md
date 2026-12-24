@@ -11362,8 +11362,8 @@ What a person answered on a task stays settled for its later runs and reviews (i
 ## REQ-PROJECT-KNOWLEDGE
 
 - **Statement** (#1317, 2026-12-24): What a project knows shall be the standing answers a person agreed to, each saying which files it rests
-  on, who agreed, when and from which run. A worker shall look at those files once a day, with no model, and an answer whose file changed or
-  is gone, or whose review date passed, shall be told to nothing until a person agrees again. A run may propose such an answer as a note, and
+  on, who agreed, when and from which run or resident. A worker shall look at those files once a day, with no model, and an answer whose file changed or
+  is gone, or whose review date passed, shall be told to nothing until a person agrees again. A run, or a resident whose own entry says so, may propose such an answer as a note, and
   a note shall reach no draft, council or job before a person adopts it.
 - **A person agrees to what they can see.** The one rule of characters nobody sees (`outOfSight`, worker/src/unseen.mjs) is held over the title, the text,
   every path and the folder of a note where the worker takes it in (`hidden`) and of an answer in every plan that writes one, before anything is written.
@@ -11384,15 +11384,24 @@ What a person answered on a task stays settled for its later runs and reviews (i
   `note_propose` (`INT-KNOWLEDGE-NOTES`). Both are read from the worker's live triggers file at pickup and never from the queued job.
 - **Which runs get neither, whatever the trigger says**: a pull request from another repository or whose head repository could not be read; a chained
   child; a run of a dispatcher or a workflow; a managed fork; a watch investigation; a task on a folder; a merge review; an answer draft, a
-  council and a drafted task, which read what their own contracts name; the question grouping, pool check and command jobs; a resident; a run
-  in no project. A run started again, a follow-up and the run of an answer are runs of their trigger and get what it says.
+  council and a drafted task, which read what their own contracts name; the question grouping, pool check and command jobs; a run
+  in no project. A run started again, a follow-up and the run of an answer are runs of their trigger and get what it says. A resident is no run
+  of a trigger: no switch gives it `/job/knowledge.md`, and it proposes by the next bullet alone.
+- **A resident that proposes** (the owner's decision of 2026-12-09: a starter's desk may, through the same tool). `proposeNotes: true` in its own entry, which
+  only a person sets and no starter does, gives it `note_propose` or its desk's `notes`, with a note's bounds, checks and store. It never adopts, and is told what became of each.
+  - **Its bound is a day's, since its session never ends**: at most 3 notes kept a UTC day for a resident, a run's own number, and at most 20 files of notes judged. Both are counted
+    by its name in Valkey before what they count, so no restart, new container or other worker starts them again. A note past the day waits in its file.
+  - **Its sources are checked as they are when its worker takes the note in**: the tip of the repository's default branch, or the folder's `HEAD` on that host. It has no commit of its
+    own. What this worker cannot read is said (`not-here`, `unread`), and a note with such a source is not kept.
+  - **An image without `notePropose` is refused before its container starts** (`image-capability`), so before any hold and any call.
 - **Roles.** Titles, texts, files, runs and who agreed are an operator's. A viewer and an agent token read counts by project.
 - **Acceptance**: Given a file that changed on the default branch, then the next look holds its answer back, and a job started after it does not
   get it. Given a force push that leaves the file's content, then nothing is held back. Given a file that became a link, then it is gone. Given a
   forge that does not answer for days, then the answer stands and says since when. Given one host that lacks the credential, then another's look
   serves both. Given a run that says it rests on a file its commit does not hold, then the note is dropped. Given a fourth note, a malformed
   file or a link in the outbox, then the run ends as it would have. Given project A's answer, then no job of project B holds it, on the same
-  host. Given an older draft that cites an answer held back since, then it cannot be sent.
+  host. Given an older draft that cites an answer held back since, then it cannot be sent. Given a resident that writes a new note every minute for a day,
+  through restarts and on two workers, then three are kept. Given a note of it about another project's repository, then no repository is read and nothing is kept.
 - **Residuals**: a look is a day old at most, so a change of today is told until the next one. A folder's changes that were never committed are
   not seen. The text of an adopted answer is as trusted as the person who read it: a job may have written it, and the preview shows the exact words.
 - **Traces to**: `REQ-PARKED-ANSWERER`, `REQ-PROJECT-COUNCIL`, `INT-PROJECT-KNOWLEDGE`, `INT-KNOWLEDGE-NOTES`, `INT-TRIGGERS-FILE-CONTRACT`,
@@ -11400,8 +11409,9 @@ What a person answered on a task stays settled for its later runs and reviews (i
 - **Code evidence**: worker/src/knowledge.mjs -> freshnessOf; worker/src/knowledge-check.mjs -> makeKnowledgeCheck; worker/src/knowledge-git.mjs;
   worker/src/knowledge-looks.mjs; worker/src/knowledge-file.mjs -> knowledgeFor; worker/src/knowledge-collect.mjs -> collectNotes;
   worker/src/knowledge-runtime.mjs -> makeKnowledgeRuntime; image/runner/src/note-propose.mjs; admin/src/knowledge-plans.mjs;
-  admin/src/knowledge-data.mjs; admin/src/console/knowledge-actions.mjs. Tests: worker/test/knowledge*.test.mjs,
-  image/runner/test/note-propose.test.mjs, admin/test/knowledge.test.mjs.
+  admin/src/knowledge-data.mjs; admin/src/console/knowledge-actions.mjs; worker/src/resident-notes.mjs -> makeResidentNotes;
+  image/runner/src/resident-notes.mjs. Tests: worker/test/knowledge*.test.mjs, worker/test/resident-notes.test.mjs,
+  image/runner/test/note-propose.test.mjs, image/runner/test/resident-notes.test.mjs, admin/test/knowledge.test.mjs.
 
 ## REQ-PROJECT-COUNCIL
 
@@ -16147,4 +16157,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1316, health targets) | **`REQ-HEALTH-TARGETS` NEW**: what a target measures, that a target off is a watch finding, that an unknown one keeps its issue open, and the repair record that starts nothing. **`REQ-WATCH-TRIGGER` UNCHANGED, checked**: a sent finding is signed as it was, and a measured one meets the same admission. **`REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked**, its rule for the triggers file's forms: `health-set` is one more of them, a person's, previewed, confirmed and audited. **`REQ-ROADMAPS` UNCHANGED, checked**: drive's checks, `compareStart` and `shadowBar` are read, and none of its state is written. |
 | 2026-12-24 (#1316, health targets, after review) | **`REQ-HEALTH-TARGETS` AMENDED**: NEW bullet "What counts as met" (one look at running checks between two that met the target counts, two or more in a row do not, and neither undoes the count); acceptance for an issue a signed source opened, a refused and an unanswered create, a label that is not there, probes on different machines and a busy one; the repair record is judged once a minute. **`REQ-WATCH-TRIGGER` UNCHANGED, checked** |
 | 2026-12-24 (#1317, what a project knows) | **`REQ-PROJECT-KNOWLEDGE` NEW**: standing answers with the files they rest on, the daily look, what is held back and from what, notes a run proposes, which runs get neither, and who reads what. **`REQ-PARKED-ANSWERER` AMENDED**: an answer that is held back is no source, at the resolve, the collect and the offer. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the four acts, `standing-answer-add` among them with its new fields. **UNCHANGED, checked**: `REQ-PROJECT-COUNCIL` (its settled answers are another list), `REQ-SETTLED-ANSWERS`, `REQ-MULTI-HOST-COORDINATION`. |
-| 2026-12-24 (#1317, what a project knows, after review) | **`REQ-PROJECT-KNOWLEDGE` AMENDED**: NEW bullet "A person agrees to what they can see" (hidden characters refused in a note and in every act, held back in an answer that is in the file already), `unowned` and `hidden` among what holds an answer back, and projects or looks that cannot be read as not known, which is not told. |
+| 2026-12-24 (#1317, what a project knows, after review) | **`REQ-PROJECT-KNOWLEDGE` AMENDED**: NEW bullet "A person agrees to what they can see" (hidden characters refused in a note and in every act, held back in an answer that is in the file already), `unowned` and `hidden` among what holds an answer back, and projects or looks that cannot be read as not known, which is not told. NEW bullet "A resident that proposes": a switch in its own entry, 3 notes a UTC day and 20 files judged, its sources as they are when its worker takes the note in, an older image refused before its start. |

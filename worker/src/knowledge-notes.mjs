@@ -29,17 +29,18 @@ const words = (v, bytes) => typeof v === "string" && v.trim() !== "" && v.isWell
 
 /**
  * The file's notes, or null for anything but its closed shape. `sources` are paths alone: whose they are is the job's, never the file's to say.
+ * `about` lets a note name the repository or folder it is about: a resident's, which has no job to say it (resident-notes.mjs).
  * Whether a person could read a note whole is asked of each (`outOfSightIn`, knowledge-collect.mjs), so the run says that it was that.
  */
-export function parseNotes(text) {
+export function parseNotes(text, { about = false } = {}) {
 	let doc;
 	try { doc = JSON.parse(text); } catch { return null; }
 	if (!only(doc, ["version", "notes"]) || doc.version !== 1 || !Array.isArray(doc.notes) || doc.notes.length > NOTES_LIMITS.notes) return null;
 	for (const note of doc.notes) {
-		if (!only(note, ["title", "text", "sources"]) || !words(note.title, NOTES_LIMITS.titleBytes) || /[\r\n\t]/.test(note.title) || !words(note.text, NOTES_LIMITS.textBytes)) return null;
+		if (!only(note, ["title", "text", "sources", ...(about ? ["about"] : [])]) || (note.about !== undefined && !words(note.about, KNOWLEDGE_LIMITS.folderBytes)) || !words(note.title, NOTES_LIMITS.titleBytes) || /[\r\n\t]/.test(note.title) || !words(note.text, NOTES_LIMITS.textBytes)) return null;
 		if (note.sources !== undefined && (!Array.isArray(note.sources) || note.sources.length > NOTES_LIMITS.sources || !note.sources.every(isPathShape) || new Set(note.sources).size !== note.sources.length)) return null;
 	}
-	return doc.notes.map(({ title, text: body, sources = [] }) => ({ title: title.trim(), text: body, sources }));
+	return doc.notes.map(({ title, text: body, sources = [], about: member }) => ({ title: title.trim(), text: body, sources, ...(member !== undefined && { about: member }) }));
 }
 
 const noteKey = (project, id) => `knowledge:note:${project}:${id}`;
@@ -88,6 +89,11 @@ export function makeKnowledgeNotes({ redis, now = Date.now }) {
 		settle: async (project, id) => Number(await redis.eval(SETTLE_SCRIPT, 3, ...keys(project, id), id, String(now()), String(NOTE_KEEP_MS))) === 1,
 	};
 }
+
+/** Where a resident's note came from, in the place of a run's id: no run's has this start, which `noteFrom` reads back. */
+export const residentOrigin = (name) => `resident:${name}`;
+/** `run <id>` or `resident <name>`, as a person is told who proposed a note. */
+export const noteFrom = (runId) => (runId.startsWith("resident:") ? `resident ${runId.slice(9)}` : `run ${runId}`);
 
 /** The same words about the same files are one note, whichever run says them. */
 export const noteIdOf = ({ project, repo, folder, title, text, sources }) => createHash("sha256").update(JSON.stringify([project, (repo ?? folder).toLowerCase(), title, text, sources.map((s) => s.path)])).digest("hex").slice(0, 24);

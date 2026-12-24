@@ -182,6 +182,7 @@ import { artifactLimitsOf, makeArtifactsReaper, makeArtifactsRuntime } from "./a
 import { makeResidentPagesReaper, makeResidentPagesRuntime } from "./resident-pages.mjs";
 import { makeResidentPinsSync } from "./resident-pins.mjs";
 import { makeResidentRoadmapSync } from "./resident-roadmap.mjs";
+import { makeResidentNotes } from "./resident-notes.mjs";
 import { makeResidentQuestions } from "./resident-questions.mjs";
 import { makeResidentMessageFlow } from "./resident-message-flow.mjs";
 import { makeResidentMessages } from "./resident-messages.mjs";
@@ -2929,8 +2930,13 @@ export async function startWorker(
 	const answerDraftStore = makeAnswerDraftStore({ redis, now, retentionDays: config.logRetentionDays });
 	// Issue #1317: what a project knows. One look a day at the files its answers rest on, the notes runs propose, and what a job is told.
 	const knowledgeLooks = makeKnowledgeLooks({ redis, now });
+	const knowledgeNotes = makeKnowledgeNotes({ redis, now });
 	const liveStandingAnswers = () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).standingAnswers ?? [];
-	const knowledge = makeKnowledgeRuntime({ find: makeFindKnowledge({ triggersPath: onceTriggersFile, log }), looks: knowledgeLooks, notes: makeKnowledgeNotes({ redis, now }), projects: () => projects.current, now, log });
+	const knowledge = makeKnowledgeRuntime({ find: makeFindKnowledge({ triggersPath: onceTriggersFile, log }), looks: knowledgeLooks, notes: knowledgeNotes, projects: () => projects.current, now, log });
+	// How this host reads a project's files, for the daily look and for a note a resident proposes: with the read token a clone takes, on a forge it serves.
+	const servesForge = (kind) => Object.hasOwn(forges, kind) && Boolean(forges[kind].auth ?? authRetries.has(kind));
+	const readSourceFiles = async ({ kind, repo, paths, known = null, signal }) => readRepositoryFiles({ remoteUrl: cloneUrlFor(repo, kind), token: await readTokenFor(repo, kind, "a standing answer's source"), paths, known, signal, env });
+	const residentNotes = makeResidentNotes({ redis, store: knowledgeNotes, projects: () => projects.current, serves: servesForge, readRepository: readSourceFiles, now, log });
 	const answerDraftRuntime = makeAnswerDraftRuntimeFn({ store: answerDraftStore, triggersPath: onceTriggersFile, now, log, providerKeyNames: providerKeyCandidates, resolveClassifier, fresh: knowledge.fresh,
 		enqueue: fields => enqueueAnswerDraftJob(runtimeQueue, fields),
 		readParkedInfo: sessionStore.readParkedInfo,
@@ -3962,11 +3968,10 @@ export async function startWorker(
 	// draining must already exist then, even when the initial source registry was empty.
 	extraClosers.push(makeWatchDrainer({ runtime: watchRuntime, log }));
 	extraClosers.push(healthMeasurer.start());
+	extraClosers.push(residentNotes);
 	extraClosers.push(makeKnowledgeCheck({
 		looks: knowledgeLooks, host: config.workerName ?? "worker", answers: () => (onceTriggersFile ? liveStandingAnswers() : []), projects: () => projects.current,
-		serves: (kind) => Object.hasOwn(forges, kind) && Boolean(forges[kind].auth ?? authRetries.has(kind)),
-		readRepository: async ({ kind, repo, paths, known, signal }) => readRepositoryFiles({ remoteUrl: cloneUrlFor(repo, kind), token: await readTokenFor(repo, kind, "a standing answer's source"), paths, known, signal, env }),
-		now, log,
+		serves: servesForge, readRepository: readSourceFiles, now, log,
 	}).start());
 	extraClosers.push(makeWatchDrainer({ runtime: answerDraftRuntime, log: () => log("answer_handoff_unavailable", {}) }));
 
@@ -4645,6 +4650,8 @@ export async function startWorker(
 		// Issue #1192: a resident's own pins, from its pins file, into `artifact:pins`, its answer into its /inbox.
 		pins: makeResidentPinsSync({ redis, now, log }),
 		roadmap: makeResidentRoadmapSync({ applyRoadmapEdit, redis, readLanes: (project) => roadmapEditOf({ project, own: null }), now, log }),
+		// Issue #1317: the notes its residents propose, judged as a run's are, beside the pass that finds them.
+		notes: residentNotes,
 		residentsDir: config.residentsDir,
 		// Issue #1456: nobody presses for a resident's turns, so it keeps a number where the deployment lifted its own.
 		maxTurns: turnsAsNumber(config.maxTurns),

@@ -580,6 +580,11 @@ PROBE
 					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "note_propose" /app/image/runner/src/note-propose.mjs 2>/dev/null \
 					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "createNotePropose()" /app/image/runner/run-job.mjs 2>/dev/null \
 					|| fail "the image declares 'notePropose' but its baked runner never reads PI_PROPOSE_NOTES or carries the note_propose tool"
+				# And a resident's: the same capability is what the worker asks of an entry with proposeNotes.
+				docker run --rm --entrypoint grep "$IMAGE_REF" -q "PI_RESIDENT_PROPOSE_NOTES" /app/image/runner/src/resident.mjs 2>/dev/null \
+					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "createResidentNotes()" /app/image/runner/run-job.mjs 2>/dev/null \
+					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "proposeResidentNote" /app/image/runner/src/desk.mjs 2>/dev/null \
+					|| fail "the image declares 'notePropose' but its baked runner offers a resident none"
 				;;
 			recover)
 				# Same evidence style as 'reportProgress': the baked runner must read both variables and carry the module

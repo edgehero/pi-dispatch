@@ -109,7 +109,9 @@ the console. It runs on the `cheap` role and holds a small part of a day ([resid
 A desk sees each run's item number, outcome, reason and cost, not what an issue or a pull request says: a model-side
 resident holds no forge credential. A person may give its entry `forgeRead`, and then it may ask its worker for an
 item's text, which it is told to use for its decisions and never to copy into its page
-([an item's text](residents.md#an-items-text)). A desk whose starter has no `desk/` folder on its worker's host is refused as
+([an item's text](residents.md#an-items-text)). A person may also give it `proposeNotes`, and then it may propose up to
+three notes a day about its project, for a person to adopt ([notes](knowledge.md#notes-a-resident-proposes)); no starter
+switches either on by itself. A desk whose starter has no `desk/` folder on its worker's host is refused as
 `starter-missing`.
 
 ## Upgrading one

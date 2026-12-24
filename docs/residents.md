@@ -93,8 +93,8 @@ resident until a person resumes it.
 ## The entry
 
 Residents live in the `residents` block of `triggers.json`, keyed by name. The block needs file version 14, and 15
-when an entry lists more than four models or has `pages`, 16 with `console`, 17 with `starter` and 18 with `messages`
-or `forgeRead` ([triggers](triggers.md#residents)).
+when an entry lists more than four models or has `pages`, 16 with `console`, 17 with `starter`, 18 with `messages`
+or `forgeRead`, and 24 with `proposeNotes` ([triggers](triggers.md#residents)).
 
 ```json
 {
@@ -128,6 +128,8 @@ or `forgeRead` ([triggers](triggers.md#residents)).
 - `messages` says who may message it: a person from its console page (`"people": true`), and other residents (`to`
   and `from`), each pair named by both entries. `forgeRead` lets it ask its worker for the text of an item in a
   repository its `reads` names. Both need `pages` ([its messages](#its-messages), [an item's text](#an-items-text)).
+- `proposeNotes` lets it propose notes about its project, which a person adopts or not. It needs `project` and `pages`
+  ([notes it proposes](#notes-it-proposes)).
 - `starter` names the applied starter a desk belongs to, and goes with a `/desk <skill>` command and models: each needs
   the other. A desk's command is `/desk <skill>` or `/desk <skill> every=<minutes>`, the minutes 10 to 1440 (60 when
   left out); the worker refuses any other `/desk` command when it loads the file, since the job image would refuse it
@@ -140,9 +142,8 @@ or `forgeRead` ([triggers](triggers.md#residents)).
   worker published for its job image, that worker, venue `local`, a folder beside the deployment folder (never inside
   it), and the listed models' provider hosts as `egress`. The fleet chat may only propose an add, an edit or a delete,
   as a card you confirm in your own session; it sets no image, egress, secrets, forge credential, folder, worker,
-  venue, console flag, exchange, private endpoints, file secrets, `messages` or `forgeRead`, gives only a starter's
-  `/desk <skill>` command, and
-  never changes its own entry. A kept page never asks for any of these. No tool or worker writes the block otherwise,
+  venue, console flag, exchange, private endpoints, file secrets, `messages`, `forgeRead` or `proposeNotes`, gives only
+  a starter's `/desk <skill>` command, and never changes its own entry. A kept page never asks for any of these. No tool or worker writes the block otherwise,
   and every other writer of the file keeps it as it is. A changed entry restarts the resident from the new entry at once.
 
 ## The model side: keys and a day hold
@@ -380,7 +381,8 @@ container has stopped, under [the artifacts rules](artifacts.md#what-is-kept):
 - A name that starts with a dot is skipped, unsaid. Write a page under a temporary name such as `.overview.html.tmp`,
   then rename it into place, so the worker never reads half of it. A file that changed while it was being read keeps its
   earlier copy, and the next pass reads it again.
-- `page.json` is reserved for its [living page](#its-living-page) and never kept as a file.
+- `page.json` is reserved for its [living page](#its-living-page) and `notes.json` for [the notes it proposes](#notes-it-proposes). Neither is kept as
+  a file.
 - At most the smaller of the entry's limits and this host's (`PI_ARTIFACTS_MAX_FILES`, `PI_ARTIFACTS_MAX_FILE_MB`),
   and `PI_ARTIFACTS_MAX_RUN_MB` in all. With `PI_ARTIFACTS_MAX_FILES=0` this host keeps no file of any resident.
 - Text is cleaned of every secret its container was handed (its provider keys, a writer's token and file secrets); a
@@ -788,6 +790,43 @@ has no tool for it either, and the pages it reads hold the counts and states alo
 the thread is not known, never that there is none. A triggers file the console could not read is said too: the thread
 is shown, with no box and no Withdraw, until it is read. The card updates live, so a new message or its answer shows
 without a reload.
+
+### Notes it proposes
+
+With `"proposeNotes": true` a resident may propose what a later job of its project should know (issue #1317,
+[what a project knows](knowledge.md#notes-a-resident-proposes)). `false` is the same as leaving it out. The entry needs `project`, `pages`, file
+version 24 and an image that declares `notePropose`, or the start is refused (`image-capability`). The fleet chat takes none.
+
+It writes `notes.json` in `/pages`. The name is reserved, so it is never kept as a page:
+
+```json
+{ "version": 1, "notes": [ { "title": "How are the tests run?", "text": "npm test, from worker/", "about": "github:acme/app", "sources": ["worker/package.json"] } ] }
+```
+
+Up to three notes: a title on one line of at most 160 bytes, a text of at most 2000 bytes, and up to four `sources`. `about` is one of the project's
+repositories or folders, and may be left out when the project has one. The tool `note_propose` and a desk write this file for the resident.
+
+Its worker reads the file with its pages, once for each new content, and answers in `/inbox/notes.json`:
+
+```json
+{ "version": 1, "at": "2026-12-24T10:00:00.000Z", "about": ["github:acme/app"], "today": { "kept": 1, "most": 3 },
+  "digest": "<sha256 of the file>", "settled": true, "results": [ { "kept": true } ] }
+```
+
+`about` lists what the project holds. `settled` says that nothing in the file waits any more, so the next note can start a new file. A file of
+another shape is answered with `refused` and one sentence. A note that was not kept has a `why`:
+
+| `why` | What it means |
+|---|---|
+| `no-member` | `about` names nothing of this project, or is missing where the project has more than one repository or folder |
+| `no-source` | A file it names is not there, or is no plain file |
+| `not-here` | This worker has no credential for that forge, or does not have that folder. A note without `sources` is kept |
+| `unread` | The files could not be read. Its worker tries again after an hour |
+| `limited` | Three notes were kept today, or 20 files of notes were looked at. Its worker looks again after midnight UTC |
+| `hidden` | It has a character nobody sees |
+| `known` | It waits already, or a person decided on it in the last 30 days |
+| `full` | The project has 100 notes nobody decided on |
+| `invalid` | Its words no longer fit once credentials were taken out |
 
 ### An item's text
 

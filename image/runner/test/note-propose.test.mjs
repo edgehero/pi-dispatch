@@ -37,7 +37,7 @@ test("PI_PROPOSE_NOTES: absent or empty is off, \"1\" is on, anything else is a 
 test("the session has the tool only where the worker armed it, and a resident handed the flag is refused", () => {
 	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_PROPOSE_NOTES"));
 	const runJob = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
-	assert.match(runJob, /const notePropose = cfg\.proposeNotes \? createNotePropose\(\) : null;/);
+	assert.match(runJob, /cfg\.proposeNotes \? createNotePropose\(\) : null;/);
 	assert.match(runJob, /noteProposeShadow\(session\.getAllTools\(\)\)/);
 });
 

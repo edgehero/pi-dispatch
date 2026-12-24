@@ -543,7 +543,7 @@ export const TRIGGERS_BLOCK_VALUE_VERSIONS = Object.freeze({
 	// Issue #1163: an entry listing more than four models, which a loader of issue #1136 refuses as broken (its count was
 	// four), so the whole file with it; stamped 15, that loader holds and waits for an upgrade instead. Issue #1162: an
 	// entry with `pages`, a field that loader refuses by name, the same way. Later fields the same way again: `console`
-	// at 16, `starter` at 17, `messages` and `forgeRead` at 18 (`residentsBlockVersion`). A block with none of them keeps
+	// at 16, `starter` at 17, `messages` and `forgeRead` at 18, `proposeNotes` at 24 (`residentsBlockVersion`). A block with none of them keeps
 	// the 14 its row above gives it.
 	residents: (block) => residentsBlockVersion(block),
 	// Issue #789: a workflow dispatcher, which a loader of #1097 refuses by its mode.

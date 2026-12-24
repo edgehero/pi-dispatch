@@ -90,6 +90,7 @@ import { createRoleSubagents, readRoleInputs, roleSubagentShadow } from "./src/m
 import { createRoleChildSessions } from "./src/role-child-session.mjs";
 import { createReportProgress, reportProgressShadow } from "./src/report-progress.mjs";
 import { createNotePropose, noteProposeShadow } from "./src/note-propose.mjs";
+import { createResidentNotes } from "./src/resident-notes.mjs";
 import { createDoneMeans, writeDoneMeansFile } from "./src/done-means.mjs";
 import { promptWithSteps, readProgressSteps } from "./src/progress-steps.mjs";
 import { createRoadmapMove } from "./src/roadmap-move.mjs";
@@ -714,8 +715,8 @@ async function main() {
 	// Issue #1254: the tool a job of a project with a roadmap moves its items with; the worker reads the calls.
 	// A central list names the job's project (PI_ROADMAP_LISTS): its move and pin tools take a list's id too.
 	const roadmapMove = cfg.roadmapEdit ? createRoadmapMove({ board: cfg.roadmapBoard === true, lists: cfg.roadmapLists === true }) : null;
-	// Issue #1317: the tool a job of a trigger with run.proposeNotes proposes a note with.
-	const notePropose = cfg.proposeNotes ? createNotePropose() : null;
+	// Issue #1317: the tool a job of a trigger with run.proposeNotes proposes a note with, or a resident whose entry has proposeNotes.
+	const notePropose = resident?.proposeNotes === true ? createResidentNotes() : cfg.proposeNotes ? createNotePropose() : null;
 	const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head, findings: mergeReview.findings === true, lines: mergeReview.lines ?? 0 }) : null;
 	// What the session and each role child leave out: pi's own and the servers' (`run.excludeTools`) and an extension's. One list, since pi
 	// reads one, and the second half is not held to pi's names: an unmatched name widens nothing, and which matched is asked below.
@@ -801,6 +802,8 @@ async function main() {
 				messages: resident.messages === true,
 				// Issue #1263: the items it asked its worker for, framed by the worker, in its prompt, and its asks into its outbox.
 				reads: resident.forgeRead === true,
+				// Issue #1317: the notes it proposes about its project, into its /pages/notes.json.
+				notes: resident.proposeNotes === true,
 				beatPath: resident.heartbeat,
 				log,
 			})

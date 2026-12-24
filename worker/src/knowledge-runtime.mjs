@@ -8,7 +8,8 @@
  *       Nobody switched it on for them, and what a parent wrote must not decide what its child is told
  *   a merge review, an answer draft, a council, a drafted task: neither. Each reads what its own contract names. Drafts and
  *       councils read the standing answers their own way, with the stale ones held back the same (`fresh`)
- *   a resident: neither. It is no job, and its tools reach no file of one
+ *   a resident: neither. It is no job, and its tools reach no file of one. What it proposes goes another way, by a switch of its own entry
+ *       (resident-notes.mjs), and nothing ever gives it the file
  *   a pull request from another repository, or one whose head could not be read: neither. That run reads a stranger's text, which
  *       is not told the project's words and does not write to its operator
  *

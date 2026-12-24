@@ -114,7 +114,8 @@ own transport and renewal offline.
 
 **`notePropose` (issue #1317).** A job whose trigger has `run.proposeNotes` needs this capability. It says the runner offers `note_propose` and writes
 `/outbox/notes.json` ([notes a run proposes](knowledge.md#notes-a-run-proposes)). It IS a gate: without it the job is refused before anything is spent
-(`job-image-notes-unsupported`), since an older runner would ignore the switch. `verify-image.sh` finds the variable and the tool in the baked runner.
+(`job-image-notes-unsupported`), since an older runner would ignore the switch. The image of a resident whose entry has `proposeNotes` needs it too, or its start is refused
+(`image-capability`). `verify-image.sh` finds both variables and the tool in the baked runner.
 
 **`reviewFinishLine` (issue #1568).** A review that judges by the lines a task is [done by](work.md#when-a-task-is-done) needs this capability.
 It says the runner reads `merge-review.json` version 3, which says how many lines there are, and that each finding of `merge_verdict` then

@@ -9229,7 +9229,7 @@ test("issue #1240: the council runtime reads the live projects, the standing ans
 	const dir = tempDir("pi-council-start-");
 	const [projects, triggers] = [join(dir, "projects.json"), join(dir, "triggers.json")];
 	const council = { mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5" }, { role: "cost", model: "openai/gpt-5.2" }] };
-	writeFileSync(projects, JSON.stringify({ version: 4, projects: [{ id: "web", members: ["github:acme/web"], council }] }));
+	writeFileSync(projects, JSON.stringify({ version: 4, projects: [{ id: "web", members: ["github:acme/web", "azure:acme/web/web"], council }] }));
 	const standing = { id: "limits", title: "Limits", text: "Per key.", projects: ["web"], repo: "github:acme/web" };
 	writeFileSync(triggers, JSON.stringify({ version: 1, triggers: [], standingAnswers: [standing] }));
 	const asked = [];
@@ -9237,6 +9237,8 @@ test("issue #1240: the council runtime reads the live projects, the standing ans
 	let options = null;
 	let drafts = null;
 	const owned = [];
+	let supervisor = null;
+	let noted = null;
 	let state = null;
 	let preparer = null;
 	const { captured, registered } = await runStart({
@@ -9244,10 +9246,17 @@ test("issue #1240: the council runtime reads the live projects, the standing ans
 		makeAuth: async () => ({ mintToken: async (ask) => (asked.push(ask), "gh-tok"), selfId: 1, source: "gh" }),
 		whileRunning: async () => {
 			state = await options.jobState("council-none");
+			// And a note a resident proposes is judged with this host's projects and forges, and kept in its Valkey.
+			const file = { digest: "d".repeat(64), notes: [{ title: "Who?", text: "Us.", about: "github:acme/web", sources: [] }, { title: "Where?", text: "There.", about: "azure:acme/web/web", sources: ["a.md"] }] };
+			noted = await supervisor.notes.sync({ name: "wiring-desk", project: "web", file, inbox: dir });
+			const redis = (await import("../src/connection.mjs")).makeRedisClient(VALKEY_URL, {});
+			await redis.del("resident:notes:wiring-desk", "knowledge:notes:web", ...await redis.keys("knowledge:note:web:*"));
+			redis.disconnect();
 			for (const repo of ["github:acme/web", "github:acme/other"]) owned.push((await drafts.fresh([{ ...standing, sources: [{ repo, path: "a.md", sha: "a".repeat(40) }] }])).length);
 		},
 		makePrepareWorkspace: (given) => { preparer = given; return async () => { throw new Error("never run here"); }; },
 		durable: { makeAnswerDraftRuntime: (given) => (drafts = given, makeAnswerDraftRuntime(given)) },
+		makeResidentSupervisor: (given) => (supervisor = given, { reservations: () => ({ memMiB: 0, cpuCenti: 0, count: 0 }), boot: async () => {}, close: async () => {} }),
 		makeCouncilRuntime: (given) => { options = given; const runtime = real(given); return { ...runtime, refused: async (data, result) => refused.push([data, result]) }; },
 	});
 	assert.deepEqual(options.projects().map((p) => [p.id, p.council.mode]), [["web", "shadow"]]);
@@ -9259,6 +9268,8 @@ test("issue #1240: the council runtime reads the live projects, the standing ans
 	assert.deepEqual((await drafts.fresh([{ ...standing, reviewAfterDays: 7, adoptedAt: "2020-01-01T00:00:00.000Z" }])), []);
 	// And by the projects as this host has them: a file of a repository that is the project's, and one that is not.
 	assert.deepEqual(owned, [1, 0]);
+	assert.deepEqual(noted, { results: [{ kept: true }, { why: "not-here" }] });
+	assert.ok(captured.extraClosers.includes(supervisor.notes), "its read ends with the worker");
 	writeFileSync(triggers, JSON.stringify({ version: 999, triggers: [] }));
 	assert.throws(() => options.standingAnswers(), (error) => error.newer === true, "a later release's file is said as one");
 	assert.deepEqual(await options.approvalPolicy({ kind: "github", trigger: { matched: { index: 0 } } }, { action: "budget-raise" }), { newer: true });

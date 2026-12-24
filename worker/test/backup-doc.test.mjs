@@ -248,6 +248,8 @@ const KEY_FAMILIES = new Map([
 	["resident:msgs:*", [["worker/src/resident-messages.mjs", 'RESIDENT_MESSAGES_ORDER_PREFIX = "resident:msgs:order:"'], ["worker/src/resident-messages.mjs", 'RESIDENT_MESSAGES_VERSION_PREFIX = "resident:msgs:v:"'], ["worker/src/resident-messages.mjs", 'RESIDENT_MESSAGES_RATE_PREFIX = "resident:msgs:rate:"']]],
 	["resident:outbox:*", [["worker/src/resident-messages.mjs", 'RESIDENT_OUTBOX_PREFIX = "resident:outbox:"']]],
 	["resident:reads:*", [["worker/src/resident-messages.mjs", 'RESIDENT_READS_PREFIX = "resident:reads:"']]],
+	// Issue #1317: how many notes a resident proposed today, and what became of its last file.
+	["resident:notes:*", [["worker/src/resident-notes.mjs", "`resident:notes:${name}`"]]],
 	["run:approval:*", [["worker/src/approval-state.mjs", '"run:approval:"']]],
 	["run:question:*", [["worker/src/question-record.mjs", '"run:question:"']]],
 	["run:checkpoint:*", [["worker/src/run-checkpoint.mjs", '"run:checkpoint:"']]],

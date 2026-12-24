@@ -38,7 +38,7 @@ function fakeHandle() {
  * Everything the supervisor asks, as fakes writing one ordered log. `pauses` and `kill` are mutable: the test changes
  * them between ticks. `leaseHeld` false makes the lease answer `elsewhere`; `fenceAfter` makes `heldFor` false.
  */
-function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false, questions = false, messages = false, chat = false, subscriptions = null } = {}) {
+function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false, questions = false, messages = false, notes = false, chat = false, subscriptions = null } = {}) {
 	const calls = [];
 	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], auditRows: [], logs: [], reattachAnswer: null, holder: null, notes: [], noteFails: false, segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null, pageWrites: [], pageRefusals: [], restarts: {}, restartsUnreadable: false, takeFenced: false };
 	const lease = {
@@ -241,7 +241,9 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 		// every stop; without one, the fake withdrawal is logged.
 		...(credentials ? { credentials: credentials(h) } : { withdraw: async () => (calls.push(["withdraw"]), h.onWithdraw?.()) }),
 		// Issue #1162: the pages seam, logging each read with the secret values it was handed.
-		...(pages ? { pages: { read: (entry, { secretValues }) => (calls.push(["pages-read", entry.name, secretValues]), h.pagesThrow ? (() => { throw new Error("disk"); })() : { kept: 0, ...(h.pageFile ? { page: h.pageFile } : {}) }) } } : {}),
+		...(pages ? { pages: { read: (entry, { secretValues }) => (calls.push(["pages-read", entry.name, secretValues]), h.pagesThrow ? (() => { throw new Error("disk"); })() : { kept: 0, ...(h.pageFile ? { page: h.pageFile } : {}), ...(h.notesFile ? { notesFile: h.notesFile } : {}) }) } } : {}),
+		// Issue #1317: the notes seam, one judgment as slow as `h.notesSlow`.
+		...(notes ? { notes: { sync: (args) => (calls.push(["notes-sync", args]), h.notesSlow ?? Promise.resolve({})) } } : {}),
 		// Issue #1166: the questions seam, logging each call with the lease it was handed and the keys a sync carries.
 		...(questions ? { questions: {
 			async sync({ name, lease: l, worker, questions: asked }) {
@@ -620,6 +622,26 @@ test("messages: delivered right before each start, after the answers, and every 
 	assert.deepEqual(of("m-clear-outbox", from), [["m-clear-outbox", "triage", true]], "its settlements cleared once, behind its lease");
 	assert.equal(h.statusWrites.at(-1).messages, undefined);
 	assert.equal(residentStatusRow(h.statusWrites.at(-1)).messages, undefined, "a row without them carries no messages key");
+});
+
+test("the notes it proposes are handed on at each pages pass with the secrets its container holds, behind its lease, and no tick waits for a forge that hangs (#1317)", async () => {
+	const h = harness({ entries: modelBlock({ heartbeat: false, pages: {}, project: "web", proposeNotes: true }), money: true, pages: true, notes: true });
+	const synced = () => h.calls.filter((c) => c[0] === "notes-sync").map((c) => c[1]);
+	await h.sup.boot();
+	h.t += 60_000;
+	await h.sup.tick();
+	assert.equal(synced().length, 0, "no file, nothing to judge");
+	h.notesFile = { notes: [], digest: "d" };
+	h.notesSlow = new Promise(() => {});
+	h.t += 60_000;
+	await h.sup.tick();
+	h.t += 60_000;
+	await h.sup.tick();
+	assert.equal(synced().length, 2, "the tick went on");
+	const [{ name, project, file, secretValues, inbox, held }] = synced();
+	assert.deepEqual([name, project, file, held()], ["triage", "web", h.notesFile, true]);
+	assert.deepEqual(secretValues, h.calls.filter((c) => c[0] === "pages-read").at(-1)[2]);
+	assert.ok(secretValues.length > 0 && inbox.endsWith("inbox"), inbox);
 });
 
 test("item reads: an entry with forgeRead and no messages has its outbox read every running tick and once more at its stop, and keeps its settlements; one that drops forgeRead has them cleared once and its outbox read no more (#1263)", async () => {
