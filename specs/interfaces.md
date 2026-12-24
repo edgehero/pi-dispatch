@@ -4861,7 +4861,9 @@ contract governs the argv of one container, this governs the estate that argv jo
     first, which is what keeps a `DOCKER_HOST` or `CONTAINER_HOST` credential repeated in it out of the log,
     including the fragment Go's parser echoes a second time in its own words; that helper's residual, a
     credential holding whitespace or a quote that a runtime printed UNQUOTED, which neither runtime does, is
-    named at its declaration rather than claimed away; `doctor --live`'s peer sweep reports a network it could not REMOVE and stays
+    named at its declaration rather than claimed away (AMENDED 2026-12-24, #1600: it reads each stretch once, so its time follows the
+    length of the text; a text above 1 MiB is cut between words, never inside quotes, before it is read, so a fragment echoed
+    before the cut of an address that stands after it stays); `doctor --live`'s peer sweep reports a network it could not REMOVE and stays
     silent on one it could not READ, because it is best effort behind a flag the operator typed. What each PROTECTS differs, and that is the part that must not be flattened: the boot reaper
     detaches what it saw but leaves a network a `pi-job-` container is still on, while the canary's sweep
     INVERTS that -- a probe attached to a network whose pid is dead is the leak itself rather than a run in
@@ -15484,6 +15486,11 @@ that only the jobs of the triggers naming them may reach through the egress prox
 
 ## INT-WAIT-PROFILES-CONTRACT
 
+- **A job that cleared (AMENDED 2026-12-24, #1602).** `wait:cleared:<jobId>` STRING `<epoch ms>`, the job's own `timestamp`, PX 25 hours, written by
+  the wait gate each time the job's own `run.waitFor` conditions let it through, and read by that gate alone: while it stands, no
+  other job's `wait:key:` or `wait:done:` ends this job. Its conditions are asked again at each pickup, as before, and an answer that
+  is not go deletes the key: the job waits as any other again. Another job queued later under the same id does not match the value. A worker older than this key
+  neither writes nor reads it.
 - **A person's Start now (AMENDED 2026-12-09, #1336).** One more `wait:` key, the one the console WRITES:
   `wait:start:<jobId>` STRING `<skip> <atMs> <by>` (`startNowValue`, worker/src/wait-state.mjs, the one spelling),
   `skip` `date` or `check` (`START_NOW_SKIPS`), `atMs` the console's clock, `by` the confirming console token's name
@@ -24522,4 +24529,5 @@ is said before a run draws it.
 | 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | The #771 extension on the Sandboxes page counts its panels as they are now, six; each still requires the operator role before a read. `INT-QUESTION-WAIT-CONTRACT` UNCHANGED, checked: its record and keys are as they were. |
 | 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `subscription-limit-after-tools`, additive, no version moves, and the one failure that settles a stalled scheduled job. **`INT-SUBSCRIPTION-QUOTA-KEY` AMENDED**: a trial is settled under the connection's current identity, for the sign-in that claimed it. **`INT-SUBSCRIPTION-CREDENTIAL-STORE` AMENDED**: `signIn` on the stored row and the sign-in id on the private snapshot; additive, version 1 stays, both directions checked with the release before. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: that end is `failed`, by the completed event. **`INT-ON-FAILURE-HOOK-CONTRACT` AMENDED**: the two returned failures that page, one of them named only in the design until now. **`INT-RUNNER-EXIT-CODE-PROTOCOL` UNCHANGED, checked**: `toolsStarted` and `providerFailure` are on the line already, so no job image changes. |
 | 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason and model blocker `subscription-usage`, with `connection`; additive, an older console shows the job under its unknown bucket. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `subscription-usage-unread`, additive, no version moves. **`INT-RECOVERY-JOB` UNCHANGED, checked**: the comment of `recovery-host-lost` says now that the worker did not continue the run in time, true of a worker that is gone and of one that waited seven days. The recovery's stripped keys name the job's two new hold marks (the time held, the last look); no job data version, since an older worker ignores them. |
+| 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**, one clause: `scrubCredentials` reads a text once, and cuts one above 1 MiB between words first. What it takes out of what it reads is unchanged. **`INT-WAIT-PROFILES-CONTRACT` AMENDED**: one more key, `wait:cleared:<jobId>`; `wait:done:` keeps its value and its life, and its age is read off what is left of that life. **UNCHANGED, checked**: `INT-HOST-CONSUMERS` (a consumer that is being replaced reads `reconnecting`, a word it had), `INT-QUESTION-STATE-CONTRACT` (no field, no writer). No job data field: `JOB_DATA_FIELD_VERSIONS` UNCHANGED, checked. |
 | 2026-12-24 (#1610, a trigger's own job size) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.memory` and `run.cpus`, version 24, with their near misses and the watch refusal. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: where the size is resolved from. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `size.source` gains `trigger`, and what the sizing reader keeps. **`INT-DEFER-REASON-KEY` AMENDED**: a `host-budget` record names the job's size. **UNCHANGED, checked**: job data and its version, `INT-SCOPED-LIMITS-FILE-CONTRACT`, the sandbox manifest. |

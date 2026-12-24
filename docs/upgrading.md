@@ -631,6 +631,18 @@ with Ask pi or ⌘K on every page. Nothing you set up is renamed: its entry, `/c
   that waits, change a setting, change what may be spent or how it is split, and put a split back. Each one waits for your Confirm.
 - **A viewer may now open `/chat`** and read its rules. It shows a viewer no conversation, no state and no amount.
 
+### A lost connection no longer ends your running jobs (#1595), and three smaller fixes
+
+You change nothing for these, and they work once every worker runs this release.
+
+- **A worker that loses a connection for good lets its jobs finish**, for at most one hour, before it restarts
+  ([queue consumer health](multi-host.md#queue-consumer-health)). Until now every running job was stopped. During that hour it takes no
+  new job, so on one machine jobs can wait longer in line. If you have an alert on `consumer_failed` in the log: the restart may now come up to
+  an hour after it.
+- **An answer that waited in line starts no run once its question was withdrawn**, expired, or was asked again for something else (#1601).
+- **Run again and a fork run**, also when an earlier job of the same item finished [waiting](wait-for.md) less than 15 minutes ago (#1602).
+- **A very long error message no longer holds up the worker** while passwords are taken out of it (#1600).
+
 ### A file an Apply left open to everyone
 
 From 5.7.1 on, a file or a folder the worker made while a person applied a change to a project's folder could now and then be left
@@ -1660,6 +1672,13 @@ A trigger with `run.recover` goes on from its checkpoint instead ([a limit while
 | Queued jobs | Two new numbers on a job that waits this way, `subscriptionUsageHeldMs` (how long it waited) and `subscriptionUsageLastMs` (the last question). No version: an older worker ignores them. |
 | Run records | A new reason, [`subscription-usage-unread`](reasons.md#subscription-usage-unread), after six hours of waiting. Not for a job that goes on from a checkpoint, which keeps its own deadline. Additive, no version. |
 | Mixed versions | An older worker that takes such a job tries it again and fails it, as before. |
+
+#### Four fixes of the worker (#1595, #1600, #1601, #1602)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW: `wait:cleared:<jobId>`, 25 hours, that a job's own [wait](wait-for.md) conditions cleared ([backup](backup.md)). Nothing to move. An older worker neither writes nor reads it. |
+| Everything else | UNCHANGED, checked: job data, run records, `triggers.json`, `projects.json` and the questions. |
 
 #### Allow and block lists, and refused hosts (#1416)
 

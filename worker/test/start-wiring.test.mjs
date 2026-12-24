@@ -8556,6 +8556,22 @@ test("the sandbox control Worker's close waits past QUEUE_CLOSE_BOUND_MS for the
 	assert.deepEqual(order, ["close", "returned", "close"], "and the teardown closed it through the same close");
 });
 
+test("the sandbox control Worker is made anew under the same supervisor when its connection is lost, and the stop closes the last one (issue #1595)", { skip }, async () => {
+	const made = [], closed = [];
+	await runStart({
+		env: { VALKEY_URL, PI_SWEEP_INTERVAL_HOURS: "0" },
+		durable: { startSandboxPrepareWorker: (options) => { const n = made.push(options); return { name: `control-${n}`, waitUntilReady: async () => {}, close: async () => void closed.push(n), disconnect: () => {} }; } },
+		whileRunning: async () => {
+			assert.equal(made.length, 1);
+			made[0].replace();
+			assert.equal(made.length, 2);
+			for (const key of ["host", "config", "prepare", "supervisor", "replace"]) assert.equal(made[1][key], made[0][key], key);
+			assert.notEqual(made[1].connection, made[0].connection, "with connection options of its own");
+		},
+	});
+	assert.deepEqual([...new Set(closed)], [2], "the supervisor closed the first one as it died; the stop closes the one that runs");
+});
+
 test("an error a queue's connection emits after its close has settled is not an unhandled rejection (issue #813)", { skip: skipNoModule }, async () => {
 	// BullMQ's RedisConnection in the two lines that matter: its constructor re-emits the start's rejection as an `error`
 	// on itself, and its close strips every listener first. A close that lands during a connect attempt after a failed

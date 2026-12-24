@@ -453,7 +453,8 @@ the flow may ask again under the same key.
 **A cancel holds.** Cancelling that run while it waits ends the question with it, from the console, the pi panel and
 `pi-dispatch cancel` alike: the run never starts, the worker queues nothing for it, and nobody is asked again. The Question
 card of the run page says that a cancel ended it. Withdrawing the question on that card does the same, and a new run still
-queued is then refused when it is picked up, and spends nothing. Cancelling an answer given on the console that no worker
+queued is then refused when it is picked up, and spends nothing. The same goes for an answer to a saved conversation that
+still waits in line when its question is withdrawn, expires, or is asked again for something else: it starts no run, and the item hears why. Cancelling an answer given on the console that no worker
 has taken yet ends the question it was given to, whichever flow asked it, and no other question of the item; to answer again instead, withdraw the answer, which leaves the question open
 ([Answering a parked run](console.md#answering-a-parked-run)). Where Valkey stops answering in the middle of a cancel, the run
 can be gone while its question still says that a run took the answer: the Question card then says so and offers **Withdraw the

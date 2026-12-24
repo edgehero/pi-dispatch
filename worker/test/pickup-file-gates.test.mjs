@@ -565,6 +565,10 @@ test("the question decision reads and never writes: a bind, a retry's rebind, a 
 	assert.deepEqual(Object.keys(await decide(cont, () => ({ refused: "question-policy-changed" }))).sort(), ["refused", "withdraw"]);
 	assert.deepEqual(await decide((await KINDS.plainComment(d)).job), { pass: true });
 	assert.equal((await decide({ ...cont, data: { ...cont.data, questionContinuation: { ...cont.data.questionContinuation, generation: 9 } } })).refused, "question-superseded");
+	// Issue #1601: an answer to a saved conversation that names its question, judged with the same three reads.
+	const saved = (named) => ({ id: "gh-saved-1", timestamp: AT, data: { ...answer.data, parkedReply: true, console: { by: "rob", question: named } } });
+	assert.equal((await decide(saved({ id: bound.bind.id, generation: 1 }))).refused, "question-already-answered");
+	assert.equal((await decide(saved({ id: "0".repeat(64), generation: 1 }))).refused, "question-superseded");
 	assert.deepEqual(writes, [], "no write was asked for");
 });
 
@@ -583,6 +587,8 @@ test("the gates hand the question check the store's three reads alone, so a writ
 	const comment = { kind: "github", repo: "org/r", target: item(1), flow: "fix", trigger: { ...actor, deliveryId: "c-1", matched: { index: 1, type: "comment", phrase: "@pi" }, comment: { body: "@pi fix it" } } };
 	assert.deepEqual(await judge(comment, { queueJobId: "gh-c-1", queuedAt: AT }), { pass: true });
 	assert.deepEqual(await judge({ ...comment, questionContinuation: { id: "a".repeat(64), generation: 1 } }, { queueJobId: "gh-question-aaaaaaaaaaaa-1", queuedAt: AT }), { settled: true, gate: "question" }, "a record gone is question-state-unavailable, the worker's end of the job");
+	// Issue #1601: the preview of a trigger edit judges a console's answer to a saved conversation as the pickup will.
+	assert.deepEqual(await judge({ ...comment, parkedReply: true, console: { by: "rob", question: { id: "a".repeat(64), generation: 1 } } }, { queueJobId: "gh-saved-1", queuedAt: AT }), { settled: true, gate: "question" });
 	assert.ok(seen.length >= 3);
 	for (const keys of seen) assert.deepEqual(keys, ["answeredBy", "openOnItem", "read"]);
 });

@@ -226,6 +226,11 @@ is re-examined on its next wake; it holds no scope slot and no concurrency slot 
   which cleared together can wake, and a sibling must find the answer rather than an empty lease. A delivery
   arriving inside that window is refused `wait-superseded` too, even though the queue's own 10-minute
   semantic dedup would have admitted it as new intent. Deliveries after it are admitted normally.
+  **A run you confirm on the console is not held to those 15 minutes.** Run again, or a fork, confirmed after the first job
+  finished waiting is new intent by itself: it checks its conditions and runs. While the first job still waits, a second one can end
+  `wait-superseded`. The preview tells you when a run like it is in line whose automation has conditions.
+  A job that finished waiting and then waits for something else, such as a busy repository, keeps its turn: a later one does not end it,
+  as long as its own conditions still hold.
   The first job remembers when the second was asked for, so it is not dropped for an issue that closed in between
   ([closed items](triggers.md#when-the-item-closed-first)).
 

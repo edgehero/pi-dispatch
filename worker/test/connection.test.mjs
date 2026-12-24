@@ -1078,3 +1078,24 @@ test("closing a queue closes its scheduler child, which BullMQ's own close leave
 		await remove();
 	}
 });
+
+test("issue #1595: a connect broken off while its address is judged connects again where that was asked, and ends where it was closed", { timeout: 15000 }, async () => {
+	for (const fails of [false, true]) for (const again of [true, false]) {
+		const valkey = await listeningValkey();
+		let slow = true;
+		const client = new Redis({ ...parseConnection(`redis://127.0.0.1:${valkey.port}`, { context: {}, judge: async () => { if (slow) { await new Promise((r) => setTimeout(r, 60)); if (fails) throw new Error("the address could not be read"); } return judgeHere(); } }), retryStrategy: () => 10 });
+		client.on("error", () => {});
+		try {
+			assert.equal(client.status, "connecting");
+			const settled = new Promise((resolve) => client.once(again ? "ready" : "end", resolve));
+			client.disconnect(again);
+			slow = false;
+			await within(settled);
+			if (again) assert.equal(await within(client.set("k", "1")), "OK");
+			else { await new Promise((r) => setTimeout(r, 60)); assert.equal(client.status, "end", "a closed client stays closed"); }
+		} finally {
+			client.disconnect();
+			valkey.close();
+		}
+	}
+});
