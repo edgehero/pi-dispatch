@@ -42,12 +42,12 @@ import { spawn } from "node:child_process";
 export const REPOSITORY_SKILLS_LIMITS = Object.freeze({ entries: 1024, treeBytes: 64 << 20, blobBytes: 16 << 20, allocBytes: 128 << 20, outputBytes: 1 << 20, commandMs: 20_000, totalMs: 45_000 });
 
 /** The scratch folder's name, the read's own, and how old one is before it is nobody's any more. */
-const SCRATCH = "pi-dispatch-skills-";
+export const SCRATCH = "pi-dispatch-skills-";
 const SCRATCH_OLD_MS = 60 * 60_000;
 const SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const BRANCH_RE = /^[A-Za-z0-9][A-Za-z0-9._/+@-]{0,99}$/;
 /** The flags of every command here, beside the host clone's: keep a pack as it came, stream a large blob, follow no redirect, give up on a server that drips, fork no upkeep. */
-const READ_FLAGS = Object.freeze(["-c", "fetch.unpackLimit=1", "-c", "core.bigFileThreshold=1m", "-c", "http.followRedirects=false", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20", "-c", "gc.auto=0", "-c", "maintenance.auto=false"]);
+export const READ_FLAGS = Object.freeze(["-c", "fetch.unpackLimit=1", "-c", "core.bigFileThreshold=1m", "-c", "http.followRedirects=false", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20", "-c", "gc.auto=0", "-c", "maintenance.auto=false"]);
 
 /** A limit already below the one asked for holds as it is; no limit at all is no read. Ending a process over it leaves no core file, which would hold the token. */
 const HELD_TO_FILE_SIZE = 'ulimit -c 0 2>/dev/null; { ulimit -f "$1" 2>/dev/null || [ "$(ulimit -f)" != unlimited ]; } && shift && exec git "$@"';
@@ -123,7 +123,7 @@ export function fetchFault(error) {
 const oidOf = (record) => record.slice(0, record.indexOf("\t")).split(" ")[2];
 
 /** The commit and the branch HEAD names, from `git ls-remote --symref <url> HEAD`, which may list other refs of that name. */
-function headOf(output) {
+export function remoteHeadOf(output) {
 	let commit = null;
 	let branch = null;
 	for (const line of String(output).split("\n")) {
@@ -166,7 +166,7 @@ export async function readRepositorySkills({ remoteUrl, token = null, known = nu
 		const gitDir = join(dir, "repo.git");
 		await run(dir, ["init", "--bare", "-q", "repo.git"]);
 		await run(gitDir, ["remote", "add", "origin", remoteUrl]);
-		const { commit, branch } = headOf(await run(gitDir, ["ls-remote", "--symref", "origin", "HEAD"], { env: netEnv }));
+		const { commit, branch } = remoteHeadOf(await run(gitDir, ["ls-remote", "--symref", "origin", "HEAD"], { env: netEnv }));
 		if (commit === null) return { state: "empty" };
 		const at = { commit, ...(branch === null ? {} : { branch }) };
 		if (commit === known) return { state: "same", ...at };
@@ -215,7 +215,7 @@ async function commitFacts(run, gitDir, commit) {
 }
 
 /** What a worker that was killed in the middle of a read left behind, an hour old at least, so never another worker's read under way. */
-function sweepScratch(tmp, now) {
+export function sweepScratch(tmp, now) {
 	try {
 		for (const name of readdirSync(tmp)) {
 			if (!name.startsWith(SCRATCH)) continue;
@@ -227,7 +227,7 @@ function sweepScratch(tmp, now) {
 }
 
 /** The scratch folder gone, its read-only files and all. A folder that stays is this host's disk, never the read's answer. */
-function removeScratch(dir) {
+export function removeScratch(dir) {
 	try {
 		rmSync(dir, { recursive: true, force: true, maxRetries: 2 });
 	} catch {
