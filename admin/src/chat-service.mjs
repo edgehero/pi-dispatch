@@ -63,6 +63,8 @@ import { readOperationalTool } from "./tool-reads.mjs";
 import { FLEET_QUEUE, hostQueueOf } from "./residents-view.mjs";
 import { agentWorkLanes, workForAgent } from "./work-view.mjs";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
+import { SET_WORDS_MAX, setAnswerOf } from "@edgehero/pi-dispatch/question-set";
+import { REQUEST_QUESTIONS_MAX } from "@edgehero/pi-dispatch/request-contract";
 import { normalizeTodoReport, TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, todoDayMs, todoDayOf, todoHoldProblem } from "@edgehero/pi-dispatch/question-todo";
 
 export const CHAT_TEXT_MAX = 16 * 1024;
@@ -147,6 +149,8 @@ export function approvalCommandIn(text, choices = []) {
  */
 export function draftAnswer(input, target, { now = null } = {}) {
   if (target.takes === "todo") return draftTodo(input, target, now);
+  if (target.takes === "set") return draftSet(input, target);
+  if (input?.answers !== undefined) return { refusal: "answers are for several questions asked at once; this asks one" };
   if (["todo", "reference", "day"].some((k) => input?.[k] !== undefined)) return { refusal: "todo, reference and day are a To do's; this question is answered as it asks" };
   const choice = typeof input?.choice === "string" && input.choice !== "" ? input.choice : null;
   const decision = typeof input?.decision === "string" && input.decision !== "" ? input.decision : null;
@@ -182,6 +186,41 @@ export function draftAnswer(input, target, { now = null } = {}) {
   // over a decision. A decision or a choice is drafted as one, which the card says.
   if (target.approval === true && approvalCommandIn(got.text, offered)) return { refusal: "this text would be read as a decision or a choice (/approve, /decline or /choose): draft it with decision or choice instead, so the card says what it sends" };
   return { body: { ...names, text: got.text }, said: { text: got.text } };
+}
+
+/**
+ * What a card drafts for a set of questions (issue #1364, #1566): `{ body, said, open }`, or `{ refusal }`. Each answer is judged by the
+ * set's own rule (`setAnswerOf`), its words first by what any answer's are. `said.set` is every question in its order as the console
+ * read it, with the picked choice's label and whether pi suggests it: what the card shows beside the body. `open` counts the ones
+ * with no answer yet, where nothing is asked back: such a card is there to read, and nothing can be sent with it.
+ */
+function draftSet(input, target) {
+  const { set } = target;
+  const many = set.length === 1 ? "a question with its own choices" : `${set.length} questions at once`;
+  const form = `answer with answers, a list of { key, choice }, { key, words } or { key, ask }, by the questions' keys: ${set.map((q) => q.key).join(", ")}`;
+  if (["choice", "decision", "text", "todo", "reference", "day"].some((k) => input?.[k] !== undefined)) return { refusal: `this asks ${many}: ${form}, and nothing beside it` };
+  if (!Array.isArray(input?.answers) || input.answers.length === 0) return { refusal: `this asks ${many}: ${form}` };
+  const answers = [];
+  for (const a of input.answers) {
+    const out = { ...a };
+    for (const way of ["words", "ask"]) {
+      if (typeof a?.[way] !== "string") continue;
+      const got = answerTextOf(a[way]);
+      if (got.refusal) return got;
+      out[way] = got.text;
+    }
+    answers.push(out);
+  }
+  const given = new Set(answers.map((a) => a.key));
+  const known = answers.every((a) => set.some((q) => q.key === a.key));
+  const judged = setAnswerOf(known ? set.filter((q) => given.has(q.key)) : set, answers);
+  if (judged.refusal) return { refusal: judged.refusal.replace(/[;.] ?[Nn]othing was queued$/, "") };
+  const label = (q, key) => q.choices?.find((c) => c.key === key)?.label ?? null;
+  const said = set.map((q) => {
+    const choice = answers.find((a) => a.key === q.key)?.choice ?? null;
+    return { key: q.key, question: q.question, ...(choice === null ? {} : { choice, label: label(q, choice) }), suggests: typeof q.suggested === "string" ? label(q, q.suggested) : null, suggested: choice !== null && choice === q.suggested };
+  });
+  return { body: { ...target.names, answers }, said: { set: said }, open: judged.asks ? 0 : set.length - answers.length };
 }
 
 /**
@@ -456,7 +495,7 @@ export const CHAT_TOOLS = Object.freeze([
   // Issue #1292 (the owner's decision, 2026-12-07): an answer to a parked question or a decision on an approval, drafted as
   // a card the person confirms in their own session (policy `chat-card`); never sent by the fleet chat.
   { name: "dispatch_plan", kind: "write", description: "Draft a goal for one project as up to 8 tasks, as a card the person confirms in their own session: nothing is made until they do, and it starts nothing and adds no label. project: the project's id (it must have a roadmap). goal: the person's words, at most 600 characters. by: a date as YYYY-MM-DD, only if they gave one. tasks: 1 to 8, in order, each { title (one line, at most 120 characters), repository (one of the project's, as github:owner/repo), needs (the numbers of earlier tasks it needs first, from 1), text (what the issue says, at most 4000 characters) }. Confirming opens the issues with pi-dispatch's own account, links what waits on what and puts the first ones in Now while it has room, the rest in Next.", input: { type: "object", properties: { project: { type: "string" }, goal: { type: "string", maxLength: 600 }, by: { type: "string", maxLength: 10 }, tasks: { type: "array", maxItems: 8, items: { type: "object", properties: { title: { type: "string", maxLength: 120 }, repository: { type: "string" }, needs: { type: "array", items: { type: "integer" } }, text: { type: "string", maxLength: 4000 } }, required: ["title", "repository"], additionalProperties: false } } }, required: ["project", "goal", "tasks"], additionalProperties: false } },
-  { name: "dispatch_answer", kind: "write", description: `Draft an answer to one open question or approval in Needs you, as a card the person confirms in their own session: nothing is sent until they do. Name the item by jobId (a parked run, as dispatch_parked's run) or by questionId (as dispatch_parked's questionId, needed for a resident's question). Then one of: choice (one of the question's or the approval's choices, by its key; a question with choices takes nothing else), decision (approve, or decline with an optional reason in text; an approval, or a question that takes a decision), or text (the written answer, up to 8 KiB; on an approval, a question back that approves nothing). why: one paragraph, at most ${CHAT_ANSWER_WHY_MAX} characters, saying why this answer, from the question's choices and what you read. A To do takes todo in place of these, as the person told you: done (with reference, day, the day it was done, and a note in text, each if they gave it), cannot (text: what stops them), ordered or remind (day: when it asks again, after today; text: a one line note). The card shows the exact answer; the answer is recorded as the person's, given through the Assistant.`, input: { type: "object", properties: { jobId: { type: "string" }, questionId: { type: "string" }, choice: { type: "string" }, decision: { type: "string", enum: ["approve", "decline"] }, text: { type: "string", maxLength: 8192 }, todo: { type: "string", enum: ["done", "cannot", "ordered", "remind"] }, reference: { type: "string", maxLength: TODO_REFERENCE_MAX }, day: { type: "string", maxLength: 10 }, why: { type: "string", maxLength: CHAT_ANSWER_WHY_MAX } }, required: ["why"], additionalProperties: false } },
+  { name: "dispatch_answer", kind: "write", description: `Draft an answer to one open question or approval in Needs you, as a card the person confirms in their own session: nothing is sent until they do. Name the item by jobId (a parked run, as dispatch_parked's run) or by questionId (as dispatch_parked's questionId, needed for a resident's question). Then one of: choice (one of the question's or the approval's choices, by its key; a question with choices takes nothing else), decision (approve, or decline with an optional reason in text; an approval, or a question that takes a decision), or text (the written answer, up to 8 KiB; on an approval, a question back that approves nothing). why: one paragraph, at most ${CHAT_ANSWER_WHY_MAX} characters, saying why this answer, from the question's choices and what you read. Several questions asked at once (an item with questions) take answers in place of these: one for each question by its key, each { key, choice }, { key, words } (the person's own words) or { key, ask } (a question back to pi, which leaves the rest open). What pi suggests is no answer until the person says so or asks you to take it; leave a question they have not decided out, and the card shows it as open. A To do takes todo in place of these, as the person told you: done (with reference, day, the day it was done, and a note in text, each if they gave it), cannot (text: what stops them), ordered or remind (day: when it asks again, after today; text: a one line note). The card shows the exact answer; the answer is recorded as the person's, given through the Assistant.`, input: { type: "object", properties: { jobId: { type: "string" }, questionId: { type: "string" }, choice: { type: "string" }, decision: { type: "string", enum: ["approve", "decline"] }, text: { type: "string", maxLength: 8192 }, answers: { type: "array", maxItems: REQUEST_QUESTIONS_MAX, items: { type: "object", properties: { key: { type: "string", maxLength: 24 }, choice: { type: "string", maxLength: 24 }, words: { type: "string", maxLength: SET_WORDS_MAX }, ask: { type: "string", maxLength: SET_WORDS_MAX } }, required: ["key"], additionalProperties: false } }, todo: { type: "string", enum: ["done", "cannot", "ordered", "remind"] }, reference: { type: "string", maxLength: TODO_REFERENCE_MAX }, day: { type: "string", maxLength: 10 }, why: { type: "string", maxLength: CHAT_ANSWER_WHY_MAX } }, required: ["why"], additionalProperties: false } },
   // Issue #1292: the writes the console has, with the operator extension's names and shapes (admin/src/index.ts): each
   // judged by its action's policy, a proposal the person confirms unless an agent may make it alone.
   { name: "dispatch_trigger_add", kind: "write", description: "Propose a new trigger in triggers.json. kind: cron, label, comment, pull_request, issue (and the kinds dispatch_automation lists); flow: the skill the job runs. cron needs id, pattern, folder (an absolute path on the host) and task; label needs labels and flow; comment needs phrase and flow; pull_request needs action (and optional labels). Webhook triggers take forge (github, gitlab, forgejo or azure) and an azure label or comment trigger repository. Optional: model, provider, maxTurns (a number, or none for no turn limit), backend (a venue this deployment blesses), progress, statusComment, recover, steer, number and once (an issue's close). Merge permission, merge grants, answer rules and private endpoints are a person's, in the file. The person confirms it. kind watch or learning proposes New automation's watch or learning form filled in, and writes nothing: put the boxes in form by name. A watch: sourceId, secretEnv (the name of the environment variable that holds the source's secret, never the secret), maxBodyBytes, sourcePerDay, pull (sends, file, journald or loki) with path and contains, unit, or url, query and readKey (a variable's name), every and says (field=value, ...); ruleId, match (field value, ...), fingerprint, minCount, window, cooldown, perDay, mode (issue or investigate), forge, repo, closeAfter, flow, folder, task, maxCostUsd. A learning automation: id, purpose, dmode (shadow or workflow); in shadow reads (a list of watch rules), model, decisionCap, opt1 to opt4 with at1 to at4, means1 to means4 and would1 to would4, decisionsPerDay, paidPerDay; in steps wfReads and wakes (lists of watch rules), stepModel, task, stepCap, stepTurns, stepMinutes, waitMin, waitMax, handsOn, maxSteps, maxHours, maxWakes, maxUsd, maxActive. Each value is the box's text.", input: { type: "object", properties: { kind: { type: "string" }, form: FORM_DRAFT_SCHEMA, flow: { type: "string" }, forge: { type: "string" }, repository: { type: "string" }, id: { type: "string" }, pattern: { type: "string" }, folder: { type: "string" }, task: { type: "string" }, phrase: { type: "string" }, labels: { type: "array", items: { type: "string" } }, action: { type: "array", items: { type: "string" } }, reviewState: { type: "array", items: { type: "string" } }, number: { type: "integer", minimum: 1 }, once: { type: "boolean" }, model: { type: "string" }, provider: { type: "string" }, maxTurns: { anyOf: [{ type: "integer", minimum: 1 }, { type: "string", enum: ["none"] }] }, backend: { type: "string" }, progress: { type: "boolean" }, statusComment: { type: "boolean" }, recover: { type: "boolean" }, steer: { type: "boolean" } }, required: ["kind"], additionalProperties: false } },
@@ -700,13 +739,16 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
     if (drafted.refusal) return { ok: false, error: `dispatch_answer: ${drafted.refusal}` };
     // Issue #1470: a To do's card is a report or a hold, as what became of it says; any other answers the question it names.
     const action = drafted.action ?? target.action;
+    const answer = { kind: target.kind, run: target.run, resident: target.resident, item: target.item, cue: target.cue, page: target.page, ...(drafted.said ? { said: drafted.said } : {}), why };
+    const value = { kind: "proposal", action, body: drafted.body, why: CHAT_ANSWER_WAITS, answer };
+    // Issue #1364: a set with a question still open is shown and kept as no card, so nothing can be sent with it.
+    if (drafted.open > 0) return { ok: true, value: { ...value, open: drafted.open, note: `${drafted.open === 1 ? "One question has" : `${drafted.open} questions have`} no answer yet, so the person cannot confirm this. Ask them for what is open, then draft the whole set again.` } };
     const digest = answerCardDigest(action, drafted.body);
     const card = { action, body: drafted.body, digest, at: now() };
     const key = cardKey(person, conv, call);
     if ((await redis.hsetnx(key, "card", JSON.stringify(card))) !== 1) return { ok: false, error: "dispatch_answer: this call already drafted a card; draft a new one with a new call" };
     await redis.pexpire(key, CHAT_KEEP_MS);
-    const answer = { kind: target.kind, run: target.run, resident: target.resident, item: target.item, cue: target.cue, page: target.page, ...(drafted.said ? { said: drafted.said } : {}), why };
-    return { ok: true, value: { kind: "proposal", action, body: drafted.body, why: CHAT_ANSWER_WAITS, answer } };
+    return { ok: true, value };
   }
 
   /**

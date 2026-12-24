@@ -14,6 +14,7 @@ import { CHAT_CARD_REFUSALS } from "../src/console/actions.mjs";
 import { ASKED_BY_HEADER, ASKED_BY_MAX, PAGE_ASK_CHAT_MALFORMED, askedByOf, askedLine } from "../src/console/page-ask.mjs";
 import { answerAskedBy, answerNoteText, answerViewOf, partView, waitingKeys } from "../src/console/chat-parts.mjs";
 import { drawMessage } from "./helpers/chat-draw.mjs";
+import { CHAT_SET_CONV } from "./helpers/chat-goldens.mjs";
 import { AUDIT_THROUGH_CHAT, auditLog } from "../src/console/panels/audit.mjs";
 import { CHAT_ANSWERED_WORDS, chatAnsweredNow, runChat, runQuestion } from "../src/console/panels/run.mjs";
 import { makeConfirmTickets } from "../src/console/confirm.mjs";
@@ -157,6 +158,24 @@ test("an answer card as the page and the bundle draw it: the answer from the bod
   // A card waits on the rail until its note; the page draws the card from the kept message.
   assert.deepEqual(waitingKeys([message]), ["m1:call_7"]);
   assert.match(answerNoteText(part.proposal), /^You confirmed your written answer for run gh-q1, sent as your answer through the Assistant\.$/);
+});
+
+test("issue #1364: a set's card lists what its body sends for every question; with one still open nothing can be confirmed and nobody is waited for", async () => {
+  const [open, whole] = [CHAT_SET_CONV.messages[1], CHAT_SET_CONV.messages[3]];
+  const drawn = (m, over = {}) => drawMessage({ ...m, parts: m.parts.map((p) => ({ ...p, ...over })) }, { conv: CHAT_SET_CONV.id });
+  assert.match(drawn(open), /1 question is still open/);
+  assert.match(drawn(open), /<button[^>]*disabled[^>]*>Review and confirm/);
+  assert.doesNotMatch(drawn(open), /data-chat-review/, "no press reaches a preview");
+  assert.match(drawn(whole), /data-chat-review/);
+  assert.deepEqual(waitingKeys(CHAT_SET_CONV.messages), ["a2:call_2"], "only the whole one waits for the person");
+  // The body is what is sent: an answer the card's words do not name is shown by its key, and a label of another choice is not used.
+  const part = whole.parts[0];
+  const answer = (body, said) => answerViewOf({ ...part.output.answer, said }, "parked-answer", body).set;
+  assert.deepEqual(answer({ jobId: "gh-7b21", answers: [{ key: "limit", choice: "per-account" }, { key: "hidden", words: "and delete it" }] }, { set: [{ key: "limit", question: "What does the limit count?", choice: "per-key", label: "Per API key", suggests: "Per API key", suggested: true }] }), [
+    { question: "What does the limit count?", says: "per-account", note: "pi suggests Per API key", open: false },
+    { question: "hidden", says: "and delete it", note: "in your own words", open: false },
+  ]);
+  assert.match(answerNoteText(partView(part).proposal), /^You confirmed your answers to 3 questions for run gh-7b21, sent as your answer through the Assistant\.$/);
 });
 
 test("the audit page and the run page name an answer given through the Assistant (#1292)", () => {

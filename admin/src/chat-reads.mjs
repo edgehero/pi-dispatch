@@ -370,7 +370,7 @@ export async function parkedForChat(_input, d, who) {
  * `{ refusal }` in words the fleet chat can say. `jobId` names a parked run, `questionId` a question record (a resident's,
  * a fresh one's, or a parked run's own). The target says which action answers it (`parked-answer` for a parked run in a
  * saved conversation, `question-answer` for a record answered on itself) with the fields that name it, what it takes
- * (`takes`: `decision` for approve or decline, `choice`, `text`, or `todo` for what became of a To do, issue #1470), and the
+ * (`takes`: `decision` for approve or decline, `choice`, `text`, `todo` for what became of a To do, issue #1470, or `set` with its questions), and the
  * choices it offers now, keys and labels as the page draws its buttons. Only an operator's turn drafts one: a viewer's page draws no answer form, and reads no choice.
  */
 export async function answerTargetForChat(input, d, who) {
@@ -406,13 +406,13 @@ export async function answerTargetForChat(input, d, who) {
     const until = data.requestTexts?.texts?.[q.id]?.todo?.sessionUntil;
     return { target: { ...where, kind: "todo", cue: null, action: "todo-report", names: { questionId: q.id, generation: q.generation }, takes: "todo", choices: [], approval: false, sessionUntil: Number.isSafeInteger(until) ? until : null } };
   }
-  // Issue #1566: a set is a person's to go through question by question, with what each choice does beside it, which no card draws.
+  // Issue #1566, #1364: a set is answered whole: one card holds an answer for each of its questions.
   const texts = data.requestTexts?.texts;
   const set = questionSetOf(texts !== null && typeof texts === "object" && typeof q?.id === "string" && Object.hasOwn(texts, q.id) ? texts[q.id]?.request : null);
-  if (set !== null) return { refusal: `this asks ${set.length === 1 ? "a question with its own choices" : `${set.length} questions at once`}, answered together on its page (${page}) or with pi-dispatch chat ${row.jobId}, so no answer was drafted here` };
   // A record answered on itself: a resident's question, or a fresh-mode one (issue #917), of the generation read now.
   if (resident !== null || q?.mode === "fresh") {
     if (q?.state !== "open" || !/^[a-f0-9]{64}$/.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return { refusal: "this question is not open, or its record could not be read, so no answer was drafted" };
+    if (set !== null && resident === null) return { target: { ...where, action: "question-answer", names: { questionId: q.id, generation: q.generation }, takes: "set", set, choices: [], approval: false } };
     const takes = q.options === "approve-decline" ? "decision" : q.options === "choice" ? "choice" : "text";
     const choices = takes === "choice" ? questionChoices() : [];
     if (takes === "choice" && choices.length === 0) return { refusal: "this question's choices could not be read, so no answer was drafted; try again" };
@@ -431,6 +431,7 @@ export async function answerTargetForChat(input, d, who) {
     const choices = read !== null && typeof read === "object" && typeof requestId === "string" && Object.hasOwn(read, requestId) ? labelled(read[requestId]) : [];
     return { target: { ...where, action: "parked-answer", names: { jobId: row.jobId }, takes: "decision", choices, approval: true } };
   }
+  if (set !== null) return { target: { ...where, action: "parked-answer", names: { jobId: row.jobId }, takes: "set", set, choices: [], approval: false } };
   const chooses = q?.options === "choice" && q.state === "open";
   const choices = chooses ? questionChoices() : [];
   if (chooses && choices.length === 0) return { refusal: "this question's choices could not be read, so no answer was drafted; try again" };
@@ -446,6 +447,10 @@ function operatorParked(p, kind, blocking, blocks, data) {
   const words = kind === "resident" ? data.questionChoices?.words?.[q?.id] : null;
   if (typeof words?.text === "string") out.text = words.text;
   const choices = kind === "approval" ? data.approvalChoices?.choices?.[p.approval?.requestId] : q?.options === "choice" ? data.questionChoices?.choices?.[q?.id] : null;
+  // Issue #1364: a set's questions, whose keys `dispatch_answer`'s answers name. Their words are the run's, as any question's are.
+  const requests = data.requestTexts?.texts;
+  const set = questionSetOf(requests !== null && typeof requests === "object" && typeof q?.id === "string" && Object.hasOwn(requests, q.id) ? requests[q.id]?.request : null);
+  if (set !== null) out.questions = set.map((one) => ({ key: id(one.key), text: line(one.question, 600), choices: list(one.choices).map((c) => ({ key: id(c.key), text: line(c.label, 200), ...(typeof c.effect === "string" ? { effect: line(c.effect, 400) } : {}) })), suggests: typeof one.suggested === "string" ? id(one.suggested) : null }));
   if (Array.isArray(choices) && choices.length > 0) out.choices = choices.map((c) => ({ key: id(c.key), text: typeof c.label === "string" ? c.label : null, ...(typeof c.effect === "string" ? { effect: c.effect } : {}) }));
   return out;
 }

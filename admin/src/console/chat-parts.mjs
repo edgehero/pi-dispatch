@@ -185,10 +185,36 @@ export function answerViewOf(a, action, body) {
     choice: key !== null ? { key, label: said } : null,
     decision,
     text: todo !== null ? todo.text : typeof body.text === "string" && body.text !== "" ? body.text : null,
+    ...(Array.isArray(body.answers) ? { set: setSaid(a.said, body.answers) } : {}),
     ...(todo === null ? {} : { todo: { says: todo.says, facts: todo.facts } }),
   };
 }
 
+
+/**
+ * A set's answers as its card lists them (issue #1364): every question the console read, in its order, with what the BODY sends for it,
+ * a label only where it is that choice's; an answer that names none of them by its key, so nothing is sent unseen.
+ * `[{ question, says, note, open }]`.
+ */
+function setSaid(said, answers) {
+  const rows = isObject(said) && Array.isArray(said.set) ? said.set.filter((r) => isObject(r) && text(r.key) !== "") : [];
+  const given = answers.filter(isObject);
+  const one = (a, r) => {
+    const own = text(a.words) !== "" ? [a.words, "in your own words"] : text(a.ask) !== "" ? [a.ask, "a question back to pi, which it answers first"] : null;
+    if (own !== null) return { question: text(r?.question) || text(a.key), says: own[0], note: own[1], open: false };
+    const label = r !== null && r.choice === a.choice && text(r.label) !== "" ? r.label : text(a.choice);
+    return { question: text(r?.question) || text(a.key), says: label, note: r?.suggested === true && r.choice === a.choice ? "pi suggests this" : text(r?.suggests) !== "" ? `pi suggests ${r.suggests}` : "", open: false };
+  };
+  return [
+    ...rows.map((r) => {
+      const a = given.find((g) => g.key === r.key);
+      return a ? one(a, r) : { question: text(r.question) || r.key, says: "Yours to decide", note: text(r.suggests) !== "" ? `pi suggests ${r.suggests}` : "pi suggests nothing", open: true };
+    }),
+    ...given.filter((g) => !rows.some((r) => r.key === g.key)).map((g) => one(g, null)),
+  ];
+}
+/** How many questions of an answer card's set have no answer yet: such a card cannot be confirmed, and waits for nobody. A question back leaves the rest open on purpose. */
+export const setOpen = (proposal) => (Array.isArray(proposal?.answer?.set) && !(proposal.body.answers ?? []).some((a) => text(a?.ask) !== "") ? proposal.answer.set.filter((r) => r.open).length : 0);
 
 /** An answer card's choice in words (issue #1292): `Choose "label" (key)`, or the key alone where no label was read. */
 export const answerChoiceWords = (choice) => `Choose ${choice.label ? `"${choice.label}" (${choice.key})` : choice.key}`;
@@ -206,7 +232,7 @@ export function answerAskedBy(conv, call) {
 export function answerNoteText(proposal) {
   const a = proposal?.answer ?? null;
   const what = a?.resident ? `resident ${a.resident}'s question` : a?.run ? `run ${a.run}` : "the question";
-  const said = a?.choice ? `the choice ${a.choice.key}` : a?.decision ? (a.decision === "approve" ? "approval" : "a decline") : "your written answer";
+  const said = a?.choice ? `the choice ${a.choice.key}` : a?.decision ? (a.decision === "approve" ? "approval" : "a decline") : a?.set ? (a.set.length === 1 ? "your answer" : `your answers to ${a.set.length} questions`) : "your written answer";
   if (a?.todo) return `You confirmed "${a.todo.says}" for the To do of ${what}, kept as your word through the Assistant.`.slice(0, 300);
   return `You confirmed ${said} for ${what}, sent as your answer through the Assistant.`.slice(0, 300);
 }
@@ -341,7 +367,7 @@ export function partView(part) {
     id: text(part.toolCallId) || null,
     name,
     words: CHAT_TOOL_WORDS[name] ?? name,
-    state: proposal ? "waiting" : state,
+    state: proposal && setOpen(proposal) === 0 ? "waiting" : state,
     outside: out?.outside === true,
     proposal,
     personOnly: out?.kind === "person-only" && typeof out.action === "string" ? { action: out.action, sentence: text(out.sentence) } : null,
@@ -437,7 +463,7 @@ export function waitingKeys(messages) {
     const id = text(m.id);
     for (const p of Array.isArray(m.parts) ? m.parts : []) {
       const view = partView(p);
-      if (view?.kind !== "tool" || view.proposal === null) continue;
+      if (view?.kind !== "tool" || view.proposal === null || setOpen(view.proposal) > 0) continue;
       const key = cardKey(id, view);
       if (!settled.has(key) && !keys.includes(key)) keys.push(key);
     }

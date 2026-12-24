@@ -10,7 +10,7 @@ import { answerLinks, toolPageLink, triesFor } from "./chat-next.mjs";
 import { consolePath, parseChatMarkdown } from "./chat-markdown.mjs";
 import {
   CHAT_ANSWER_DECISIONS, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_FILL_FOOT, CHAT_FILL_LABEL, CHAT_FILL_TITLE, CHAT_NEEDS_CONFIRM, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD,
-  answerAskedBy, answerChoiceWords, cardKey, chatStateLine, fillLine, fillLinkOf, messageSpent, messageView, proposalLine, settledCards, spentWords,
+  answerAskedBy, answerChoiceWords, cardKey, chatStateLine, fillLine, fillLinkOf, messageSpent, messageView, proposalLine, setOpen, settledCards, spentWords,
 } from "./chat-parts.mjs";
 import { glyph, h } from "./chat-tree.mjs";
 
@@ -128,6 +128,9 @@ function card({ key, asked, mark, title, badge = "preview", rows, extra = null, 
 /** `github:acme/api#131` as every list says it, `api#131`. */
 const shortItem = (item) => (typeof item === "string" ? item.replace(/^(?:[a-z]+:)?(?:[^/#!]+\/)*/, "") : null);
 
+/** A set's questions and what is sent for each (issue #1364); one still open leads to the page that answers it. */
+const setTree = (rows, page) => h("ul", { class: "as-set" }, rows.map((r) => h("li", r.open ? { class: "as-set__open" } : null, h("b", null, r.question), h("span", null, r.says), r.note === "" ? null : h("small", null, r.note), r.open && page ? h("a", { class: "btn btn--sm", href: page }, "Answer it") : null)));
+
 const ANSWER_TITLES = Object.freeze({ question: "Answer", resident: "Answer", approval: "Decide", todo: "Report" });
 /**
  * An answer the Assistant drafted (issue #1292): the item, what would be sent whole (a choice with its label, a decision, a To do's
@@ -138,6 +141,7 @@ function answerCard(part, key, ctx) {
   const a = proposal.answer;
   const asked = answerAskedBy(ctx.conv, part.id);
   const name = shortItem(a.item) ?? a.resident ?? a.run ?? "";
+  const open = setOpen(proposal);
   const rows = [
     a.cue ? ["Question", a.cue] : null,
     a.choice ? ["Your answer", answerChoiceWords(a.choice)] : null,
@@ -148,8 +152,10 @@ function answerCard(part, key, ctx) {
     a.page ? ["Asked on", h("a", { class: "link code", href: a.page }, a.resident ?? a.run ?? "its page")] : null,
   ].filter(Boolean);
   return card({
-    key, asked, mark: a.kind === "approval" ? "shield" : a.kind === "todo" ? "box" : "comment", title: `${ANSWER_TITLES[a.kind] ?? "Answer"} ${name}`.trim(), badge: "draft", rows,
-    extra: a.text ? h("blockquote", { class: "as-quote" }, a.text) : null, second: "change", settled: ctx.settled.get(key) ?? null, ended: a.todo ? "Kept as your word, through the Assistant," : "Sent as your answer, through the Assistant,", endedBadge: "sent",
+    key, asked, mark: a.kind === "approval" ? "shield" : a.kind === "todo" ? "box" : "comment", title: a.set && a.set.length > 1 ? `Answer the ${a.set.length} questions of ${name}` : `${ANSWER_TITLES[a.kind] ?? "Answer"} ${name}`.trim(), badge: "draft", rows,
+    extra: a.set ? setTree(a.set, a.page) : a.text ? h("blockquote", { class: "as-quote" }, a.text) : null, second: "change",
+    review: open > 0 ? h("button", { type: "button", class: "btn btn--sm btn--confirm", disabled: true }, "Review and confirm") : null,
+    foot: open > 0 ? `${open === 1 ? "1 question is" : `${open} questions are`} still open. A suggestion counts once you confirm.` : a.set?.some((r) => r.note === "pi suggests this") ? "A suggestion counts once you confirm." : null, settled: ctx.settled.get(key) ?? null, ended: a.todo ? "Kept as your word, through the Assistant," : "Sent as your answer, through the Assistant,", endedBadge: "sent",
     ctx: asked === null ? { ...ctx, canConfirm: false } : ctx, attrs: { "data-chat-answer": true },
   });
 }

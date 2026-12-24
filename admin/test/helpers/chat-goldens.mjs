@@ -8,6 +8,7 @@ import { cardFor } from "../../src/chat-cards.mjs";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { answerCardDigest } from "../../src/chat-card.mjs";
+import { CHAT_ANSWER_WAITS, draftAnswer } from "../../src/chat-service.mjs";
 import { councilNarrowed, councilProposal } from "../../src/council-chat.mjs";
 import { planCouncilNarrow } from "../../src/council-plans.mjs";
 
@@ -206,6 +207,30 @@ export const CHAT_ANSWER_CONV = Object.freeze({
 /** The card the console kept under each call (`chat:card:*`), which a card's ask is held to. */
 export const CHAT_ANSWER_CARDS = Object.freeze(Object.fromEntries(Object.entries(ANSWER_CARDS).map(([call, c]) => [call, { action: c.action, body: c.body, digest: answerCardDigest(c.action, c.body), sent: call === "call_1" }])));
 
+/** Issue #1364: a set of questions (issue #1566) drafted twice: with one still the person's to say, then whole, as the console's own draft words both. */
+export const CHAT_SET_CONV = (() => {
+  const target = { kind: "question", run: "gh-7b21", resident: null, item: "github:acme/api#131", cue: "Awaiting decision", page: "/run?id=gh-7b21", action: "parked-answer", names: { jobId: "gh-7b21" }, takes: "set", choices: [], approval: false, set: [
+    { key: "limit", name: "Limit", question: "What does the limit count?", choices: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }], suggested: "per-key" },
+    { key: "at-limit", name: "At the limit", question: "What happens at the limit?", choices: [{ key: "refuse", label: "Refuse, and say when" }, { key: "queue", label: "Queue it" }], suggested: "refuse" },
+    { key: "start", name: "Start", question: "When does it start?", choices: [{ key: "launch", label: "With the billing launch" }, { key: "at-once", label: "At once" }] },
+  ] };
+  const part = (call, answers) => {
+    const why = "You said to take what pi suggests.";
+    const { body, said, open } = draftAnswer({ answers }, target);
+    return { type: "tool-dispatch_answer", toolCallId: call, state: "output-available", input: { jobId: "gh-7b21", answers, why }, output: { kind: "proposal", action: "parked-answer", body, why: CHAT_ANSWER_WAITS, answer: { kind: target.kind, run: target.run, resident: null, item: target.item, cue: target.cue, page: target.page, said, why }, ...(open > 0 ? { open } : {}) } };
+  };
+  const taken = [{ key: "limit", choice: "per-key" }, { key: "at-limit", choice: "refuse" }];
+  return {
+    id: "c8f3b5d7e9a1c3e5b7d9", title: "take pi's suggestions on api#131", outsideSince: NOW - 4 * MIN,
+    messages: [
+      { id: "u1", role: "user", parts: [{ type: "text", text: "take pi's suggestions on api#131" }] },
+      { id: "a1", role: "assistant", parts: [part("call_1", taken), { type: "text", text: "pi suggests nothing for when it starts. When should it?" }] },
+      { id: "u2", role: "user", parts: [{ type: "text", text: "on 1 Feb, with a mail to customers first" }] },
+      { id: "a2", role: "assistant", parts: [part("call_2", [...taken, { key: "start", words: "On 1 Feb, with a mail to customers first" }])] },
+    ],
+  };
+})();
+
 /**
  * Issue #1242, the WorkAssistant card: the council's two changes, each as the console's own planner words it over a projects file of this
  * golden's: one that widens waits on its card, one that narrows was made at once with its Undo, and one whose Undo was confirmed.
@@ -242,7 +267,7 @@ const CONVERSATIONS = Object.freeze([
 
 /** A canned chat service: the fleet chat running, the two conversations above (the pages harness's shot uses it too). */
 export function chatService({ state = RUNNING, conversations = CONVERSATIONS } = {}) {
-  const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV, CHAT_SETUP_CONV, CHAT_SETUP_ANSWERED_CONV, CHAT_ANSWER_CONV, CHAT_COUNCIL_CONV, CHAT_STARTERS_CONV, CHAT_PLAN_CONV, CHAT_CARDS_CONV].map((c) => [c.id, c]));
+  const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV, CHAT_SETUP_CONV, CHAT_SETUP_ANSWERED_CONV, CHAT_ANSWER_CONV, CHAT_COUNCIL_CONV, CHAT_STARTERS_CONV, CHAT_PLAN_CONV, CHAT_CARDS_CONV, CHAT_SET_CONV].map((c) => [c.id, c]));
   return { state: async () => state, conversations: async () => conversations, conversation: async (_person, id) => byId.get(id) ?? null, answerCard: async (_person, conv, call) => (conv === CHAT_ANSWER_CONV.id ? CHAT_ANSWER_CARDS[call] ?? null : null) };
 }
 
@@ -284,6 +309,8 @@ export const CHAT_DRAW = Object.freeze({
   "chat-starters.operator": () => draw(`conv=${CHAT_STARTERS_CONV.id}`),
   // Issue #1364: a card for each kind of change, confirmed, left as it is and waiting.
   "chat-cards.operator": () => draw(`conv=${CHAT_CARDS_CONV.id}`),
+  // Issue #1364: a set of questions on one card, one with a question still open and one whole.
+  "chat-set.operator": () => draw(`conv=${CHAT_SET_CONV.id}`),
   // Issue #1310: a goal drafted as a card bound to its body (WorkGoal's `p-wg-chat`).
   "chat-plan.operator": () => draw(`conv=${CHAT_PLAN_CONV.id}`),
   // Issue #1242: a project's council from the chat, and the same on a console that takes no changes.

@@ -1769,6 +1769,13 @@ input.cst-n { width: 76px; }
 .as-done p { flex: 1; margin: 0; }
 .as-done small { display: block; color: var(--ink-muted); font-size: 12px; }
 .as-quote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--parked); border-radius: 0 10px 10px 0; background: var(--surface-2); font-size: 13.5px; line-height: 20px; white-space: pre-wrap; }
+.as-set, .as-plan { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.as-set li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; line-height: 19px; }
+.as-set li > b, .as-set li > span, .as-set li > small { grid-column: 1; }
+.as-set b { font-weight: 500; color: var(--ink-muted); }
+.as-set span { font-weight: 700; }
+.as-set small { color: var(--ink-muted); font-size: 12px; }
+.as-set .btn { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
 .as-set__open { box-shadow: inset 0 0 0 1.5px var(--parked); }
 .as-plan { counter-reset: plan; }
 .as-plan li { display: grid; padding-left: 30px; position: relative; font-size: 14px; line-height: 20px; }
