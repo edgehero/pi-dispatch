@@ -107,7 +107,7 @@ export function jobItemRefOf(data) {
 const WORK_JOBS_MAX = 1000;
 /**
  * What is being worked, read now: the items with a queued or running job on `queues()` (BullMQ queues) and those with a question
- * open on them (`questions`, the question store), as `refOf` names them. It throws where either did not answer. With `whole`
+ * open on them (`questions()`, the question store), as `refOf` names them. It throws where either did not answer. With `whole`
  * (issue #1363) it also throws where the read stopped at its bound or met a question a newer release wrote, since it then does
  * not say which items nothing works on: drive only waits longer for one it missed, an update would take it away.
  */
@@ -115,9 +115,9 @@ export function makeWorkReader({ queues, questions, refOf = jobIssueRefOf, whole
 	return async function workRefs() {
 		const lists = await Promise.all(queues().flatMap((q) => [q.getJobs(["active", "waiting", "prioritized", "paused"], 0, WORK_JOBS_MAX - 1), q.getJobs(["delayed"], 0, WORK_JOBS_MAX - 1)]));
 		const refs = new Set(lists.flat().map((job) => refOf(job?.data)).filter(Boolean));
-		const open = await questions.openIds(whole ? 1000 : 200);
+		const open = await questions().openIds(whole ? 1000 : 200);
 		if (open?.error) throw Object.assign(new Error("the open questions could not be read"), { code: open.error });
-		const parked = Array.isArray(open?.ids) && open.ids.length > 0 ? await questions.readMany(open.ids) : null;
+		const parked = Array.isArray(open?.ids) && open.ids.length > 0 ? await questions().readMany(open.ids) : null;
 		if (parked?.error || parked?.refused) throw Object.assign(new Error("the open questions could not be read"), { code: parked.error ?? parked.refused });
 		const records = parked?.records instanceof Map ? [...parked.records.values()] : [];
 		for (const record of records) {

@@ -3027,7 +3027,7 @@ export async function startWorker(
 	// The issues being worked: a queued or running job for one on this host's queues, and an open question parked on
 	// one (its run ended and waits for a person). Drive never starts what is already being worked. Issue #1363: an update that
 	// may drop an item or take it out of Now alone asks the same, pull requests too, and only of a whole read.
-	const workReads = { queues: () => (cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue]), questions: questionStore };
+	const workReads = { queues: () => (cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue]), questions: () => questionStore };
 	const busyRefs = makeWorkReader(workReads);
 	const workingRefs = makeWorkReader({ ...workReads, refOf: jobItemRefOf, whole: true });
 	// Issue #1254, drive's real starts: every check again before a start, the claim, the audit row first, the drive

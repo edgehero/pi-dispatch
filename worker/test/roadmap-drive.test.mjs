@@ -145,7 +145,7 @@ test("the work as it is now: queued, running and delayed jobs of each queue and 
 	const asked = [];
 	const queue = (now, delayed = []) => ({ getJobs: async (states, from, to) => { asked.push([states.join(), to - from + 1]); return states.includes("delayed") ? delayed : now; } });
 	const question = (n) => ({ kind: "github", repo: "acme/web", target: { type: "issue", number: n } });
-	const questions = ({ ids = ["a", "b"], total = ids.length, records = new Map([["a", question(4)], ["b", null]]), open = {}, many = {} } = {}) => ({ openIds: async () => ({ ok: true, ids, total, ...open }), readMany: async () => ({ ok: true, records, ...many }) });
+	const questions = ({ ids = ["a", "b"], total = ids.length, records = new Map([["a", question(4)], ["b", null]]), open = {}, many = {} } = {}) => () => ({ openIds: async () => ({ ok: true, ids, total, ...open }), readMany: async () => ({ ok: true, records, ...many }) });
 	const read = (over = {}) => makeWorkReader({ queues: () => [queue([job(1), job(9, "pull_request")], [job(2)]), queue([job(3), undefined])], questions: questions(), ...over })();
 	assert.deepEqual([...await read()].sort(), [R(1), R(2), R(3), R(4)]);
 	assert.deepEqual(asked.slice(0, 2), [["active,waiting,prioritized,paused", 1000], ["delayed", 1000]]);
