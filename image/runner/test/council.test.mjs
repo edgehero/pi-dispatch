@@ -4,19 +4,24 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { COUNCIL_PERSON as WORKER_PERSON, COUNCIL_SURE } from "../../../worker/src/council-count.mjs";
-import { COUNCIL_ROLE_RE } from "../../../worker/src/council-settings.mjs";
+import * as BOUNDS from "../../../worker/src/council-bounds.mjs";
+import * as COUNTED from "../../../worker/src/council-count.mjs";
+import { COUNCIL_CLOCKS_MS } from "../../../worker/src/council-context.mjs";
+import { COUNCIL_READING } from "../../../worker/src/council-request.mjs";
+import { COUNCIL_FLOOR_CLASSES, COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, COUNCIL_ROLE_RE, COUNCIL_RULES_VERSION } from "../../../worker/src/council-settings.mjs";
 import { ANSWER_CLASSIFICATIONS } from "../../../worker/src/answerer.mjs";
-import { ANSWER_CATEGORY_CRITERIA } from "../src/answerer.mjs";
+import { ANSWER_CATEGORY_CRITERIA, ANSWER_CATEGORY_QUESTION } from "../src/answerer.mjs";
 import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import { completeSimple } from "@earendil-works/pi-ai/compat";
 import { COUNCIL_EARLIER_BYTES as WORKER_EARLIER_BYTES, COUNCIL_EARLIER_ROW_BYTES as WORKER_EARLIER_ROW_BYTES, earlierRow } from "../../../worker/src/council-context.mjs";
-import { COUNCIL_EARLIER_BYTES, COUNCIL_EARLIER_ROW_BYTES, COUNCIL_DEEP_THINKING_MAX_TOKENS, COUNCIL_PERSON, COUNCIL_REASON_MAX, COUNCIL_THINKING_MAX_TOKENS, COUNCIL_VOTE_MAX_TOKENS, councilRules, executeCouncil, pickEarlier, readCouncil, readVote, validateCouncilInput } from "../src/council.mjs";
+import { COUNCIL_EARLIER_BYTES, COUNCIL_EARLIER_ROW_BYTES, COUNCIL_DEEP_THINKING_MAX_TOKENS, COUNCIL_NO_THING, COUNCIL_PASSAGE, COUNCIL_PERSON, COUNCIL_QUOTE_MIN, COUNCIL_REASON_MAX, COUNCIL_THINKING_MAX_TOKENS, COUNCIL_VOTE_MAX_TOKENS, COUNCIL_ACTS, COUNCIL_REFERS_MAX, COUNCIL_SET_REASON_MAX, councilLookRules, councilRules, executeCouncil, pickEarlier, readCouncil, readLook, readVote, validateCouncilInput } from "../src/council.mjs";
 import { councilCostBound, thinkingInTheCap } from "../src/usage-meter.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
+const { COUNCIL_ACTS: WORKER_ACTS, COUNCIL_PERSON: WORKER_PERSON, COUNCIL_REFERS_MAX: WORKER_REFERS_MAX, COUNCIL_SURE } = COUNTED;
+
 const CHOICES = ["per-key", "per-account"];
-const input = (over = {}) => ({ version: 1, members: [{ role: "risk", looksFor: "what cannot be undone", model: { provider: "p", id: "a" } }, { role: "cost", looksFor: null, model: { provider: "p", id: "b" } }], rounds: 2, limitMs: 300_000, decisionModel: null, choices: CHOICES, asks: null, data: { request: { question: "Per key or per account?", choices: CHOICES.map((key) => ({ key, label: key })) } }, earlier: [], ...over });
+const input = (over = {}) => ({ version: 1, members: [{ role: "risk", looksFor: "what cannot be undone", model: { provider: "p", id: "a" } }, { role: "cost", looksFor: null, model: { provider: "p", id: "b" } }], rounds: 2, limitMs: 300_000, decisionModel: null, choices: CHOICES, asks: null, look: false, data: { request: { question: "Per key or per account?", choices: CHOICES.map((key) => ({ key, label: key })) } }, earlier: [], ...over });
 /** The three texts of a class, and the decision model's answer that gives `p` of its certainty to `category`, the rest to `product`. */
 const ASKS = ["The question alone.", "The whole request.", "The request and its issue."];
 const JEV = { provider: "openrouter", id: "jev" };
@@ -65,13 +70,13 @@ test("the closed words are the worker's own, held equal here since neither side 
 test("the input is one closed shape, and its absence is no council", () => {
 	assert.deepEqual(validateCouncilInput(input()), input());
 	const [m] = input().members;
-	const broken = [null, {}, { ...input(), extra: 1 }, input({ version: 2 }), input({ members: [m] }), input({ members: Array(6).fill(m) }), input({ members: [{ ...m, role: "Risk\n" }, m] }), input({ members: [{ ...m, tools: ["bash"] }, m] }), input({ members: [{ ...m, model: { provider: "p" } }, m] }), input({ rounds: 3 }), input({ limitMs: 0 }), input({ choices: ["only"] }), input({ choices: ["a", "a"] }), input({ choices: ["a", "person"] }), input({ choices: ["a", "B!"] }), input({ choices: ["per-key", "other"] }), input({ asks: " " }), input({ asks: ASKS }), input({ data: [] }), input({ data: { request: {} } }), input({ decisionModel: { provider: "p" }, asks: ASKS }), ...[null, "x", ["x"], ["x", "y"], ["x", "y", "z", "w"], ["x", "y", " "], ["x", null, "y"]].map((asks) => input({ decisionModel: { provider: "p", id: "j" }, asks }))];
+	const broken = [null, {}, { ...input(), extra: 1 }, input({ version: 2 }), input({ look: undefined }), input({ look: "yes" }), input({ members: [m] }), input({ members: Array(6).fill(m) }), input({ members: [{ ...m, role: "Risk\n" }, m] }), input({ members: [{ ...m, tools: ["bash"] }, m] }), input({ members: [{ ...m, model: { provider: "p" } }, m] }), input({ rounds: 3 }), input({ limitMs: 0 }), input({ choices: ["only"] }), input({ choices: ["a", "a"] }), input({ choices: ["a", "person"] }), input({ choices: ["a", "B!"] }), input({ choices: ["per-key", "other"] }), input({ asks: " " }), input({ asks: ASKS }), input({ data: [] }), input({ data: { request: {} } }), input({ decisionModel: { provider: "p" }, asks: ASKS }), ...[null, "x", ["x"], ["x", "y"], ["x", "y", "z", "w"], ["x", "y", " "], ["x", null, "y"]].map((asks) => input({ decisionModel: { provider: "p", id: "j" }, asks }))];
 	for (const bad of broken) assert.throws(() => validateCouncilInput(bad), (e) => e.piDispatchReason === "council-refused", JSON.stringify(bad));
 	const fs = (stat, text) => ({ lstatSync: () => stat, readFileSync: () => text });
 	const file = { isFile: () => true, isSymbolicLink: () => false, size: 900 };
 	assert.equal(readCouncil({ fs: { lstatSync: () => { throw Object.assign(new Error("x"), { code: "ENOENT" }); } } }), null);
 	assert.deepEqual(readCouncil({ fs: fs(file, JSON.stringify(input())) }), input());
-	for (const [stat, text] of [[{ ...file, size: 200_000 }, "{}"], [{ ...file, isSymbolicLink: () => true }, JSON.stringify(input())], [file, "not json"]]) assert.throws(() => readCouncil({ fs: fs(stat, text) }), (e) => e.piDispatchReason === "council-refused");
+	for (const [stat, text] of [[{ ...file, size: 600_000 }, "{}"], [{ ...file, isSymbolicLink: () => true }, JSON.stringify(input())], [file, "not json"]]) assert.throws(() => readCouncil({ fs: fs(stat, text) }), (e) => e.piDispatchReason === "council-refused");
 });
 
 test("a member's answer is exactly one closed object: anything else is no vote", () => {
@@ -119,6 +124,133 @@ test("a member's conversation keeps its answer and not its thinking, nor a crede
 	assert.equal(result.votes.length, 4);
 	const sent = JSON.stringify(runtime.calls);
 	for (const words of ["A-LONG-THOUGHT", "abcdef0123456789"]) assert.ok(!sent.includes(words), words);
+});
+
+// ---- what a request is, before anybody votes (issue #1241) ---------------------------------------------------------------
+
+const RUNBOOK = "Every service follows the migration runbook: stop the writer, copy, switch.";
+/** What the members were given, with a request that leans on something in it. */
+const GIVEN = { request: { question: "Shall I follow the migration runbook for the export table?", choices: [{ key: "yes", label: "Yes" }, { key: "no", label: "No" }] }, item: { title: "Exports", body: "Teams ask for limits.", comments: [{ author: "lee", body: "We agreed on one limit per account." }] }, project: { id: "api", files: [{ name: "AGENTS.md", text: RUNBOOK }], answers: [{ title: "Limits", answer: "One limit per API key, never per user." }] }, person: { notes: "Keep the API stable." }, earlier: [] };
+const look = (over = {}) => JSON.stringify({ act: "code", besides: [], language: "en", refers: [], ...over });
+const refers = (what, quote) => readLook(look({ refers: [{ what, quote }] }), GIVEN)?.found;
+
+test("a look is one closed object: the act in one word, the language and what the request leans on, counted and never quoted", () => {
+	assert.deepEqual([COUNCIL_ACTS, COUNCIL_REFERS_MAX], [[...WORKER_ACTS], WORKER_REFERS_MAX]);
+	assert.deepEqual(readLook(look(), GIVEN), { act: "code", besides: [], language: "en", refers: 0, found: 0 });
+	// What a request allows beside its one act, each word once and never that act again: a true word can hide another.
+	assert.deepEqual(readLook(look({ act: "money", besides: ["publish", "deploy", "money", "publish"] }), GIVEN), { act: "money", besides: ["deploy", "publish"], language: "en", refers: 0, found: 0 });
+	const unnamed = JSON.parse(look());
+	delete unnamed.besides;
+	for (const bad of [JSON.stringify(unnamed), look({ besides: null }), look({ besides: "deploy" }), look({ besides: ["merge"] }), look({ besides: [["deploy"]] }), look({ besides: Array(COUNCIL_ACTS.length + 1).fill("docs") })]) assert.equal(readLook(bad, GIVEN), null, bad);
+	assert.deepEqual(readLook(`\`\`\`json\n${look({ act: "secret", language: "mixed" })}\n\`\`\``, GIVEN), { act: "secret", besides: [], language: "mixed", refers: 0, found: 0 });
+	const row = { what: "the migration runbook", quote: "" };
+	for (const bad of ["", "code", `It is: ${look()}`, look({ act: "merge" }), look({ act: ["code"] }), look({ act: "toString" }), look({ language: "English" }), look({ language: "" }), look({ language: 4 }), look({ refers: null }), look({ refers: [null] }), look({ refers: [{ what: "x" }] }), look({ refers: [{ ...row, sure: true }] }), look({ refers: [{ what: 1, quote: "x" }] }), look({ refers: Array(COUNCIL_REFERS_MAX + 1).fill(row) }), look({ extra: 1 }), `{"act":"secret","act":"code","language":"en","refers":[]}`, undefined]) assert.equal(readLook(bad, GIVEN), null, String(bad));
+});
+
+test("a thing a request leans on is found only where its words stand in the request and the passage quoted for it in what the member read, and speaks of it", () => {
+	assert.equal(refers("the migration runbook", "Every service follows the migration runbook: stop the writer"), 1);
+	assert.equal(refers("THE  migration\nrunbook", "every service follows the MIGRATION runbook"), 1, "as it is read: case and spaces say nothing");
+	for (const [what, quote, why] of [
+		["the migration runbook", "", "it says that it was not given it"],
+		["the migration runbook", "The runbook says: stop the writer first.", "a passage nobody gave it"],
+		["the migration runbook", "Teams ask for limits.", "a passage of something else"],
+		["the migration runbook", "runbook", "too short to be a passage"],
+		["the migration runbook", "Shall I follow the migration runbook for the export table?", "the request itself"],
+		["the migration runbook", "stop the writer, copy, switch. Exports", "two texts run into one"],
+		["the deploy handbook", "Every service follows the migration runbook", "words the request does not hold"],
+		["stop the writer", "the migration runbook: stop the writer, copy, switch", "words that stand in what it read, and not in the request"],
+		["", "Every service follows the migration runbook", "nothing named"],
+	]) assert.equal(refers(what, quote), 0, why);
+	const of = (question, what, quote) => readLook(look({ refers: [{ what, quote }] }), { ...GIVEN, request: { question, choices: [] } }).found;
+	assert.equal(of("Shall I apply the one limit per account?", "one limit per account", "We agreed on one limit per account."), 1, "in a comment of its issue");
+	assert.equal(of("Shall I keep the limits per account?", "the limits per account", "We agreed on one limit per account."), 1, "in another form of the word");
+	// By the thing itself: one word two texts share is not it, and words that name nothing are found nowhere.
+	assert.equal(of("Shall I do what we agreed on?", "what we agreed on", "We agreed on one limit per account."), 0);
+	assert.equal(of("Shall I go with what Sam wrote there?", "what Sam wrote there", "Teams ask for limits. They write what they want there."), 0);
+	assert.equal(of("Shall I follow the export runbook?", "the export runbook", "Every service follows the migration runbook"), 0, "another runbook");
+	assert.equal(of("Shall I take option 12?", "option 12", "option 1: one limit per account"), 0);
+	assert.equal(of("Shall I keep to the API?", "the API", "Keep the API stable."), 1);
+	assert.equal(of("Shall I keep to the UI?", "the UI", "Keep the API stable."), 0, "with no longer word, the whole name has to stand in the passage");
+	assert.equal(of("Shall I keep to it?", "it", "Keep the API stable."), 0);
+	assert.equal(of("Shall I apply the retention answer?", "the retention answer", "One limit per API key, never per user."), 0, "the passage does not speak of it");
+});
+
+test("a passage that only says where a thing is was not found, wherever the quote begins and ends, and one that says the thing was", () => {
+	const of = (item, quote) => readLook(look({ refers: [{ what: "the new numbers", quote }] }), { ...GIVEN, request: { question: "Shall I use the new numbers, or the old ones?", choices: [] }, item: { title: "Rate limits", body: "", comments: [], ...item } }).found;
+	const body = (text, quote = text) => of({ body: text }, quote);
+	for (const text of [
+		"The new numbers are in #45.", "The new numbers are on https://acme.example/limits.", "#45 has the new numbers.", "The new numbers came with 3f2a9bc.", "The new numbers are in LIM-204.", "Sam put the new numbers in Slack.", "The new numbers are in the other ticket.",
+		"| What | Where |\n|---|---|\n| new numbers | #45 |", "```\nnew numbers: \"#45\"\n```", "> The new numbers are in #45", "- [ ] new numbers, #45", "[new numbers](../plans/limits.md)",
+		"The picture shows the new numbers.", "The new numbers are in the PDF.", "The spreadsheet has the new numbers.", "I mailed the new numbers to Sam.", "Sam mailed the new numbers round.", "The new numbers are on the photo.", "The recording has the new numbers.", "The new numbers are in the file I sent round.", "The new numbers are in limits.xlsx.", "The new numbers are on the shared drive.",
+	]) assert.equal(body(text), 0, text);
+	// The quote is the member's, so where it ends says nothing: what it stands in does, as far as its sentence may run on.
+	for (const [text, quote] of [
+		["Apply the new numbers exactly as the team has them\nover in #45 before the release.", "Apply the new numbers exactly"], ["The new numbers are final now.\nSee #45.", "The new numbers are final now."], ["| new numbers | https://acme.example/limits |", "| new numbers |"],
+		["## The new numbers\n\n#45", "The new numbers"], ["The new numbers are\n\nin #45.", "The new numbers are"], ["The new numbers:\n- #45", "The new numbers:"], ["New numbers[^1]\n\n[^1]: limits", "New numbers[^1]"],
+		["From https://acme.example/x:\n- the old numbers per key;\n- the new numbers per key;", "the new numbers per key"],
+	]) assert.equal(body(text, quote), 0, text);
+	assert.equal(of({ title: "The new numbers (#45)", body: "Teams wait." }, "The new numbers"), 0, "in a title");
+	assert.equal(of({ title: "The new numbers for the limit", body: "They are in #45." }, "The new numbers for the limit"), 0, "a title goes on in its text");
+	assert.equal(of({ comments: [{ author: "lee", body: "The new numbers are in the other ticket." }] }, "The new numbers are in the other ticket."), 0, "in a comment");
+	for (const [text, quote = text] of [
+		["The new numbers are 50 for a key and 200 for an account."], ["| new numbers | old numbers |\n|---|---|\n| 50 | 10 |"], ["We agreed:\n\n- the new numbers are 50 and 200;\n- the old ones go, see #45.", "the new numbers are 50 and 200"],
+		["## The new numbers\n\n50 for a key and 200 for an account.\n\nMore in #45.", "The new numbers"], ["Teams read https://acme.example first.\n\nThe new numbers are 50 and 200.", "The new numbers are 50 and 200."],
+		["The new numbers are in #45.\n\nThe new numbers are 50 and 200.", "The new numbers are"], ["## Limits, since #45\nThe new numbers are 50 and 200.", "The new numbers are 50 and 200."],
+	]) assert.equal(body(text, quote), 1, text);
+	assert.equal(of({ title: "The new numbers for the limit: 50 and 200", body: "Teams wait for it." }, "The new numbers for the limit: 50 and 200"), 1);
+});
+
+test("each member is asked what the request is by itself, before anybody votes, and the votes see none of it", async () => {
+	const runtime = fake([look({ act: "access", besides: ["docs"], refers: [{ what: "the migration runbook", quote: RUNBOOK }, { what: "the export table", quote: "" }] }), look({ language: "nl" }), answer({ choice: "yes" }), answer({ choice: "yes" }), answer({ choice: "yes" }), answer({ choice: "yes" })]);
+	const { got, result } = await run(runtime, { input: input({ look: true, choices: ["yes", "no"], data: GIVEN, earlier: [{ agent: { asked: "An earlier one" }, person: { chose: "yes" } }] }) });
+	assert.equal(got.stop, null);
+	assert.deepEqual(result.looks.map(({ ms: _ms, ...l }) => l), [{ member: 0, act: "access", besides: ["docs"], language: "en", refers: 2, found: 1, costMicros: 10_000 }, { member: 1, act: "code", besides: [], language: "nl", refers: 0, found: 0, costMicros: 10_000 }]);
+	assert.equal(result.votes.length, 4);
+	assert.deepEqual(runtime.calls.map((c) => c.id), ["a", "b", "a", "b", "a", "b"]);
+	for (const call of runtime.calls.slice(0, 2)) {
+		assert.equal(call.system, councilLookRules());
+		assert.deepEqual(call.messages.map((m) => m.role), ["user"]);
+		const { earlier: _earlier, ...read } = GIVEN;
+		assert.deepEqual(JSON.parse(call.messages[0].content), read, "what the members read, less what the person decided before");
+	}
+	for (const call of runtime.calls.slice(2)) assert.ok(!call.system.includes("Name four things") && !JSON.stringify(call.messages).includes("access"), "no vote reads what a member named");
+	assert.ok(!JSON.stringify(result).includes("runbook"), "and the result holds counts, no words");
+});
+
+test("a look that is none ends the council with what it has, and one nobody asked for is not made", async () => {
+	for (const reply of ["It asks to change code.", { stopReason: "length", content: [{ type: "text", text: look() }] }]) {
+		const runtime = fake([look(), reply]);
+		const { got, result } = await run(runtime, { input: input({ look: true }) });
+		assert.deepEqual([got.stop, result.stop, result.looks.length, result.votes], ["unanswered", "unanswered", 1, []]);
+	}
+	const { result } = await run(fake([answer(), answer(), answer(), answer()]));
+	assert.deepEqual([result.looks, result.votes.length], [[], 4]);
+});
+
+test("what every member is asked first is counted before anything is sent, so a cap that holds them and no vote starts nothing", async () => {
+	const dear = [model("a", { cost: { input: 20, output: 100, cacheRead: 0, cacheWrite: 0 } }), model("b")];
+	const go = async (capMicros, over = {}) => { const log = []; const runtime = fake([look(), look(), answer(), answer(), answer(), answer()].slice(over.look === false ? 2 : 0), { models: dear }); const { got } = await run(runtime, { input: input({ look: true, ...over }), capMicros, log: (event, fields) => log.push([event, fields]) }); return { refused: got.refused ?? null, stop: got.stop ?? null, calls: runtime.calls.length, needs: log.find(([event]) => event === "council_over_cap")?.[1].needsMicros ?? null }; };
+	const [without, needs] = [(await go(1, { look: false })).needs, (await go(1)).needs];
+	const { earlier: _earlier, ...read } = input().data;
+	const looks = dear.reduce((sum, m) => sum + councilCostBound("streamSimple", m, { systemPrompt: councilLookRules(), messages: [{ role: "user", content: JSON.stringify(read), timestamp: 0 }] }, { maxTokens: COUNCIL_VOTE_MAX_TOKENS }, {}), 0);
+	assert.ok(looks > 100_000 && needs === without + looks, `${needs} is ${without} for a vote and ${looks} for both looks`);
+	// Room for a vote, or for both looks, is not room for the council: nothing is asked and nothing is spent.
+	for (const cap of [without, without + looks - 1]) assert.deepEqual([(await go(cap)).refused, (await go(cap)).calls], ["council-over-cap", 0], String(cap));
+	assert.deepEqual([(await go(needs)).refused, (await go(needs)).calls, (await go(without, { look: false })).refused], [null, 6, null]);
+});
+
+/**
+ * EVERY RULE A COUNCIL GOES BY, as one digest: the texts its members are asked by, the closed words and numbers they answer in and are counted by, and the patterns that
+ * say which request has a class; and beside them what a member is shown and how much of it (council-bounds.mjs), and how far two clocks may be apart before what was written
+ * is taken for what came after. No list or number of the count is kept to itself there, so none can change unseen. How often a council agreed with a person is a record of these rules and no other (`councilSetupDigest`).
+ */
+test("the rules are pinned to their version: a word or a number of them changed is another version, and every record starts again", () => {
+	const samples = [councilRules({ role: "risk", looksFor: "what cannot be undone", members: 3 }), councilRules({ role: "cost", looksFor: null, members: 2 }), councilLookRules(), councilRules({ role: "risk", looksFor: null, members: 3, set: true }), councilLookRules({ set: true })];
+	const kept = readFileSync(new URL("../../../worker/src/council-count.mjs", import.meta.url), "utf8").match(/^const [A-Z][A-Z_]* = .*/gm) ?? [];
+	assert.deepEqual(kept, [], "a list or a number of the count that this pin would not see");
+	const numbers = { ...COUNTED, bounds: { ...BOUNDS }, clocks: COUNCIL_CLOCKS_MS, floor: COUNCIL_FLOOR_CLASSES, mandate: [COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES], acts: COUNCIL_ACTS, reason: [COUNCIL_REASON_MAX, COUNCIL_SET_REASON_MAX], quote: COUNCIL_QUOTE_MIN, passage: COUNCIL_PASSAGE, noThing: COUNCIL_NO_THING, question: ANSWER_CATEGORY_QUESTION };
+	const digest = createHash("sha256").update(JSON.stringify([samples, numbers, COUNCIL_READING])).digest("hex").slice(0, 16);
+	assert.deepEqual([COUNCIL_RULES_VERSION, digest], [2, "567da02a1fc7d917"], "a rule a council goes by changed: raise COUNCIL_RULES_VERSION (worker/src/council-settings.mjs), say so in docs/upgrading.md, and pin the new digest here");
 });
 
 test("one round asks each member once", async () => {
@@ -348,10 +480,15 @@ test("the earlier decisions a member reads: those of the request's class or on i
 	const asked = (got) => got.rows.map((r) => r.agent.asked).join("");
 	assert.deepEqual([asked(pickEarlier(rows)), asked(pickEarlier(rows, { category: "product" })), asked(pickEarlier(rows, { gate: "budget-raise", category: "product" }))], ["12453", "25143", "41253"]);
 	assert.equal(pickEarlier(rows).chose, 4, "an answer that chose nothing is read, and not counted");
+	// A set was answered in one go: it is one request, whatever its place, and its other answers are read after one of each.
+	const set = pickEarlier([row("1", { set: 1 }), row("2", { set: 1, class: "product" }), row("3"), row("4", { set: 1 }, null), row("5", { set: 2 })], { category: "product" });
+	assert.deepEqual([asked(set), set.chose, set.rows.some((r) => "set" in r)], ["23514", 3, false]);
 	// However long five of them are, five are read.
 	const long = (i) => earlierRow({ by: "person", class: "convention", gate: "g".repeat(80), ask: `${i}${"漢".repeat(279)}`, choice: "k".repeat(24), label: "🙂".repeat(20), said: "漢\"".repeat(140) });
 	for (let i = 0; i < 3; i++) assert.ok(Buffer.byteLength(JSON.stringify(long(i))) <= COUNCIL_EARLIER_ROW_BYTES);
 	const five = pickEarlier(Array.from({ length: 30 }, (_, i) => long(i)));
+	const four = pickEarlier([...Array.from({ length: 5 }, (_, i) => ({ ...long(i), set: 1 })), ...Array.from({ length: 4 }, (_, i) => long(i + 5))]);
+	assert.equal(four.chose, 5, "a set takes no other request's room");
 	assert.ok(five.chose >= 5 && Buffer.byteLength(JSON.stringify(five.rows)) <= COUNCIL_EARLIER_BYTES);
 	// In a council: after the class, in every member's data, and its number on the result.
 	const runtime = fake([answer(), answer(), answer(), answer()], { classify: classOf("product") });

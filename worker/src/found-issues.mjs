@@ -20,6 +20,8 @@ import { makeRefused, newItemRef } from "./roadmap-asks.mjs";
 import { reviewedItemOf } from "./work-record.mjs";
 
 const TITLE_CHARS = 120;
+/** What a key keeps of 40 characters where a number follows it. */
+const KEY_ROOM = 36;
 /** The finding's line as a title: cut at a word, without the full stop a sentence ends on. */
 export function foundTitle(line) {
 	const chars = [...line.replace(/[.\s]+$/u, "")];
@@ -69,7 +71,10 @@ export function makeFoundIssues({ store, makeItem, now = () => Date.now(), log =
 		await write(item, (current) => {
 			// A task with no finish line keeps them beside an empty one, which anyone who may write it still may.
 			const kept = current ?? { lines: [], by: "pi", at: entry.at, found: [] };
-			mine = kept.found.length < FOUND_MAX && !kept.found.some((f) => f.key === entry.key);
+			// A person's test is the same by its line alone: a reviewer may use one key for two of them (issue #1573).
+			const had = kept.found.some((f) => (finding.test === true ? f.line === entry.line : f.key === entry.key));
+			for (let n = 2; !had && kept.found.some((f) => f.key === entry.key); n++) entry.key = `${finding.key.slice(0, KEY_ROOM)}-${n}`;
+			mine = kept.found.length < FOUND_MAX && !had;
 			return mine ? { ...kept, found: [...kept.found, entry] } : current;
 		});
 		if (!mine) return "had";

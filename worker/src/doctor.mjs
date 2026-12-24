@@ -98,7 +98,7 @@ import { machineChangeChecks } from "./machine-doctor.mjs";
 import { readJournal as readMachineJournal } from "./machine-journal.mjs";
 import { mcpSignInChecks } from "./mcp-sign-in-doctor.mjs";
 import { namedLockChecks, readNamedLocks } from "./named-locks-doctor.mjs";
-import { forgejoMergeNetworkChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
+import { changeGateChecks, changeGatesOf, forgejoMergeNetworkChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
 import { loadPauseWindows, parsePauseWindows, parseScopeString, pauseWindowsVersionFor } from "./pause-windows.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, afterInstantMs, parseWaitProfiles } from "./wait-for.mjs";
 import { MINTED_TOKEN_VARS, isForgeKind } from "./forges.mjs";
@@ -153,6 +153,9 @@ import { apiKeyVariable, isOAuthTokenValue, nonApiKeyKind } from "./provider-key
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 import { automationLabel } from "./automation-name.mjs";
 import { declaredRunLocks, asWritten, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf, triggersFileVersionFor } from "./triggers.mjs";
+import { COUNCIL_SETTLES } from "./council-count.mjs";
+import { uncappedTriggers } from "./council-decide.mjs";
+import { councilCapChecks, councilChecks, councilsThatNeverStart, readCouncilStatus } from "./council-status.mjs";
 import { residentDoctorChecks } from "./resident-doctor.mjs";
 import { makeResidentEgress } from "./resident-egress.mjs";
 import { readResidents } from "./resident-state.mjs";
@@ -335,6 +338,7 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 		readNamedLocks,
 		// Issue #1422: this host's disk record (`defaultReadDiskRecord`). Undefined means the default, which reads the real Valkey.
 		readDiskRecord: readDiskRecordFn,
+		readCouncils,
 		// Issue #1248: the merge identity's reads of GitHub and Forgejo, replaced in the tests as `collectChecks` replaces them.
 		mergeNetwork,
 		forgejoMergeNetwork,
@@ -540,7 +544,7 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 						return { ...(await valkeyAuthState(url, { context, withoutPassword })), passwordSet: Boolean(sent.password), from: sent.from };
 					}
 				: null;
-	const seams = { setupReadOnly: setupReadOnly === true, ...(subscriptionFactory ? { subscriptionFactory } : {}), ...(modelProposals ? { modelProposals } : {}), secrets: secrets === true, ...(bundleSpawn ? { bundleSpawn } : {}), ...(secretSpawn ? { secretSpawn } : {}), openshell: openshell === true, ...(openshellRun ? { openshellRun } : {}), cwd, out, spawn, probeValkey, valkeyAuth: valkeyAuthSeam, readHosts, ...(modelCatalog ? { modelCatalog } : {}), ...(piModelLoader ? { piModelLoader } : {}), ...(dollarKeysExist ? { dollarKeysExist } : {}), ...(readAppliedSplit ? { readAppliedSplit } : {}), ...(readModelCooldowns ? { readModelCooldowns } : {}), ...(readCapacity ? { readCapacity } : {}), ...(readResidents ? { readResidents } : {}), ...(readDollarRecords ? { readDollarRecords } : {}), ...(readDollarCounters ? { readDollarCounters } : {}), ...(readSubscriptionQuota ? { readSubscriptionQuota } : {}), ...(readNamedLocks ? { readNamedLocks } : {}), ...(readDiskRecordFn ? { readDiskRecord: readDiskRecordFn } : {}), ...(mergeNetwork ? { mergeNetwork } : {}), ...(forgejoMergeNetwork ? { forgejoMergeNetwork } : {}), ...(olderStateFindings ? { olderStateFindings } : {}), ...(consoleProbe ? { consoleProbe } : {}), fileExists, nodeVersion, mkdir, chmod, rm, agentDir, platform, home, providerOracle, facts, jobUserIdentity, stat, passwd, readUnit, readEnvFile: readEnvFileShared, observationFs, flowFs, jobsDirFs, jobsDirUid, valkeyOwner: valkeyOwnerSeam, isAlive, pid, runTimeouts, live: live === true, wallClock, totalMemory, ...(readRunRecords ? { readRunRecords } : {}), venueChecks, userName, proxyFilesExist, proxyFileIsDirectory, ...(includeNeeds ? { includeNeeds } : {}), ...(declaredEndpoints ? { declaredEndpoints } : {}), ...(readOverlayFile ? { readOverlayFile } : {}), ...(lstatOverlayFile ? { lstatOverlayFile } : {}), ...(hostAddresses ? { hostAddresses } : {}), ...(readProxyConf ? { readProxyConf } : {}), ...(readPackagedConf ? { readPackagedProxyConf: readPackagedConf } : {}), ...(readPodmanService ? { readPodmanService } : {}), ...(envUntrusted ? { envUntrusted: true } : {}), serviceEnvFile: envValues === null ? null : serviceEnvFileOf(envValues, envPath, serviceEnvLoader(platform)) };
+	const seams = { setupReadOnly: setupReadOnly === true, ...(subscriptionFactory ? { subscriptionFactory } : {}), ...(modelProposals ? { modelProposals } : {}), secrets: secrets === true, ...(bundleSpawn ? { bundleSpawn } : {}), ...(secretSpawn ? { secretSpawn } : {}), openshell: openshell === true, ...(openshellRun ? { openshellRun } : {}), cwd, out, spawn, probeValkey, valkeyAuth: valkeyAuthSeam, readHosts, ...(modelCatalog ? { modelCatalog } : {}), ...(piModelLoader ? { piModelLoader } : {}), ...(dollarKeysExist ? { dollarKeysExist } : {}), ...(readAppliedSplit ? { readAppliedSplit } : {}), ...(readModelCooldowns ? { readModelCooldowns } : {}), ...(readCapacity ? { readCapacity } : {}), ...(readResidents ? { readResidents } : {}), ...(readDollarRecords ? { readDollarRecords } : {}), ...(readDollarCounters ? { readDollarCounters } : {}), ...(readSubscriptionQuota ? { readSubscriptionQuota } : {}), ...(readNamedLocks ? { readNamedLocks } : {}), ...(readDiskRecordFn ? { readDiskRecord: readDiskRecordFn } : {}), ...(readCouncils ? { readCouncils } : {}), ...(mergeNetwork ? { mergeNetwork } : {}), ...(forgejoMergeNetwork ? { forgejoMergeNetwork } : {}), ...(olderStateFindings ? { olderStateFindings } : {}), ...(consoleProbe ? { consoleProbe } : {}), fileExists, nodeVersion, mkdir, chmod, rm, agentDir, platform, home, providerOracle, facts, jobUserIdentity, stat, passwd, readUnit, readEnvFile: readEnvFileShared, observationFs, flowFs, jobsDirFs, jobsDirUid, valkeyOwner: valkeyOwnerSeam, isAlive, pid, runTimeouts, live: live === true, wallClock, totalMemory, ...(readRunRecords ? { readRunRecords } : {}), venueChecks, userName, proxyFilesExist, proxyFileIsDirectory, ...(includeNeeds ? { includeNeeds } : {}), ...(declaredEndpoints ? { declaredEndpoints } : {}), ...(readOverlayFile ? { readOverlayFile } : {}), ...(lstatOverlayFile ? { lstatOverlayFile } : {}), ...(hostAddresses ? { hostAddresses } : {}), ...(readProxyConf ? { readProxyConf } : {}), ...(readPackagedConf ? { readPackagedProxyConf: readPackagedConf } : {}), ...(readPodmanService ? { readPodmanService } : {}), ...(envUntrusted ? { envUntrusted: true } : {}), serviceEnvFile: envValues === null ? null : serviceEnvFileOf(envValues, envPath, serviceEnvLoader(platform)) };
 	seams.readDiskSpace = deps.readDiskSpace;
 	// Issue #471: every other service key, resolved ONCE for the whole run (the fix pass's re-collect and `--live` judge the
 	// same resolution). THE RULE (PR #474's round cap, after three rounds of trust patches): no program doctor starts is
@@ -2234,7 +2238,7 @@ export async function collectChecks(shellVars, seams) {
 	// runTable, blockTable }, jobData: { table } }`, each part the store module's own when absent. This seam is how a test
 	// drives a need above 1 through the real collection, for a store whose table has no row of its own and at a version no row holds yet.
 	const versionTables = seams.versionTables ?? {};
-	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, skillsDirs, forges, repositories, flows, excludedNames, costCaps, limitedRuns, modelRuns, privateRuns, lockedTriggers, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, skillsDirs, forges, repositories, flows, excludedNames, costCaps, councilUncapped, limitedRuns, modelRuns, privateRuns, lockedTriggers, changeGates, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
 	const modelRoleProjects = readProjectFacts(bootEnv, fileExists).projects;
 	const scopedLimitFacts = readScopedLimitFacts(bootEnv, fileExists);
 	const pauseWindowFacts = readPauseWindowFacts(bootEnv, fileExists, versionTables.pauseWindows);
@@ -2673,6 +2677,8 @@ export async function collectChecks(shellVars, seams) {
 	// Issue #1228: with a merge identity set up, what GitHub says of each merge-mode grant's repository and of every
 	// repository the file names, bounded (merge-doctor.mjs). `seams.mergeNetwork` replaces it in the tests.
 	checks.push(...(await (seams.mergeNetwork ?? mergeGrantNetworkChecks)({ env, grants: parseError ? [] : mergeGrants, repositories: parseError ? [] : repositories, fileExists })));
+	// Issue #1571: whether that identity can push what a person approves, for each automation that names the gate. `seams.changeGate` replaces it in the tests.
+	checks.push(...(await (seams.changeGate ?? changeGateChecks)({ env, gates: parseError ? [] : changeGates, fileExists })));
 	// Issue #1231: a Forgejo grant's lines, read with FORGEJO_MERGE_TOKEN. `seams.forgejoMergeNetwork` replaces it in the tests.
 	checks.push(...(await (seams.forgejoMergeNetwork ?? forgejoMergeNetworkChecks)({ env, grants: parseError ? [] : mergeGrants })));
 	// Issue #918, part 3: the private endpoints as the service would load them, the triggers that name them, and what that
@@ -3838,6 +3844,20 @@ export async function collectChecks(shellVars, seams) {
 		const live = (fleet.hosts ?? []).map((h) => printable(h.name));
 		checks.push(...(await namedLockChecks({ locks: lockedTriggers, read: (names) => (seams.readNamedLocks ?? defaultReadNamedLocks)(valkeyUsable ? valkeyTalkUrl : null, names), liveHosts: live, selfName: workerNameOf(declaredWorkerName) })));
 	}
+	// Issue #1241: each project whose council its file lets decide, whether it does, and why not (council-status.mjs), from that same Valkey.
+	const councilProjects = readProjectFacts(bootEnv, fileExists);
+	const deciding = councilProjects.parseError === null ? councilProjects.projects.filter((project) => project.council?.mode === "decide") : [];
+	if (deciding.length > 0) {
+		const capped = deploymentSettingsOf(env, settingsFilePath(env, home), fileExists).maxCostUsd !== null;
+		checks.push(...councilChecks(await (seams.readCouncils ?? defaultReadCouncils)(valkeyUsable ? valkeyTalkUrl : null, deciding), { uncapped: parseError ? null : capped ? [] : councilUncapped }));
+	}
+	// And each council, whatever its mode, that its own cap never lets start. An overlay that cannot be read has its own line, and prices nothing here.
+	const overlayPriced = (() => {
+		const dir = env.PI_GLOBAL_PI_DIR;
+		if (typeof dir !== "string" || dir.trim() === "") return null;
+		try { return readOverlayModels(dir, { readFileSync: seams.readOverlayFile ?? ((p, enc) => readFileSync(p, enc)), ...(seams.lstatOverlayFile ? { lstatSync: seams.lstatOverlayFile } : {}) }); } catch { return undefined; }
+	})();
+	if (overlayPriced !== undefined) checks.push(...councilCapChecks(await councilsThatNeverStart(councilProjects.projects, overlayPriced)));
 	if (selfAbsent) checks.push({ id: "fleet.consumers-none", ok: false, warn: true, label: `${printable(selfName)}: ${DOCTOR_NO_WORKER_TEXT}`, fix: DOCTOR_NO_WORKER_FIX });
 
 	// Issue #761: a dollar window counter below what this host's own records settled into it (`doctorDollarWindows`).
@@ -7742,6 +7762,13 @@ export function forbidDefaultSubscriptionQuotaRead() {
  * The quota reserve's default read (issue #1008): one connection's quota status through the worker's own store reader,
  * on a fail-fast client bounded like every doctor read, or null when it could not be read (no Valkey to read included).
  */
+/** Issue #1241: what each of `projects`' councils is doing (`readCouncilStatus`), on a fail-fast bounded client; without a Valkey every one is unread. */
+export async function defaultReadCouncils(url, projects) {
+	const unread = () => projects.map((project) => ({ project: project.id, now: "shadow", why: "unread", lately: null, of: COUNCIL_SETTLES.project }));
+	if (!url) return unread();
+	try { return await withDoctorClient(url, (client) => boundedOp(readCouncilStatus({ redis: client, projects }), DOCTOR_VALKEY_OP_TIMEOUT_MS)); } catch { return unread(); }
+}
+
 /** Issue #1394: the named locks' default read (`readNamedLocks`), on a fail-fast bounded client, or null without a Valkey. */
 let defaultNamedLocksReadForbidden = false;
 export function forbidDefaultNamedLocksRead() {
@@ -8069,7 +8096,7 @@ async function boundedLookup(host) {
 }
 
 function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables = {}) {
-	const none = { privateRuns: [], lockedTriggers: [], mergeGrants: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
+	const none = { privateRuns: [], lockedTriggers: [], councilUncapped: [], mergeGrants: [], changeGates: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
 	try {
 		// Unset falls back to ./triggers.json in cwd, MIRRORING the receiver's own default
 		// (receiver/src/config.mjs) -- the two must read the same file, or doctor preflights a deployment
@@ -8254,7 +8281,9 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			// Issue #918: the triggers that name private endpoints (private-endpoints-doctor.mjs).
 			// Issue #834: the merge grants, for the merge identity lines (merge-doctor.mjs).
 			mergeGrants: mergeGrantsOf(triggers, automationLabel),
+			changeGates: changeGatesOf(triggers, automationLabel),
 			// Issue #1394: every lock each trigger names, with the label a line names the trigger by.
+			councilUncapped: uncappedTriggers(triggers, { capUsd: null }),
 			lockedTriggers: entriesAsWritten(triggers).flatMap((t, index) => declaredRunLocks(t.run).map((name) => ({ name, label: automationLabel(t, index) }))),
 			privateRuns: privateRunsOf(triggers, { servedHere }),
 			modelRuns: triggers.map((t, index) => ({

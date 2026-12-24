@@ -34,7 +34,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
+import { QUEUE_KEY, queueKey } from "@edgehero/pi-dispatch/bullmq-internals";
 import { FLEET_UPGRADE_KEY, hostChangingKey } from "@edgehero/pi-dispatch/machine-names";
+import { makeQuestionPauseStore } from "@edgehero/pi-dispatch/question-pause";
 import { UPGRADE_STORES, UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
 
@@ -430,11 +432,16 @@ const STORE_FIELDS = Object.freeze({ triggers: "triggersVersion", settings: "set
  * the fleet reader (its pause and resume, one rule with the pages'); `doctorOf(name)` a machine's published doctor record or null.
  */
 export function makeFleetUpgradeService({ redis, fleet, hostRequests, readRows, doctorOf, dir, version, self = () => null, consoleRestart, readOnly = false, fs = nodeFs, now = Date.now, log = () => {}, timers = {}, store = makeFleetUpgradeStore({ redis }) }) {
+  // Issue #1567: an active job that only waits in a paused sandbox, for hours, is not waited for: its worker's restart closes it, and its
+  // question stays open. One that cannot be told is waited for.
+  const pauses = makeQuestionPauseStore({ redis, now, log });
+  const working = async (queue, active) => (active > 0 ? Math.max(0, active - (await pauses.resting(queue, await redis.lrange(queueKey(queue, QUEUE_KEY.active), 0, -1))).size) : active);
   const counts = async () => {
     const got = await fleet.snapshot({ switchQueues: true }).catch(() => null);
     // A read that was short may miss a queue whose jobs run: it says nothing, rather than that none do.
     if (!Array.isArray(got?.queueCounts) || got.queue?.fleetDegraded || got.switchIncomplete || got.switchTruncated || got.queueErrors?.length > 0) return null;
-    const queues = got.queueCounts.map((q) => ({ queue: q.queue, paused: q.paused === true, active: Number(q.counts?.active ?? 0) }));
+    const queues = await Promise.all(got.queueCounts.map(async (q) => ({ queue: q.queue, paused: q.paused === true, active: await working(q.queue, Number(q.counts?.active ?? 0)) }))).catch(() => null);
+    if (queues === null) return null;
     // Whose own queue it is, where that machine is not live: nobody ends what is active there.
     if (!queues.some((q) => q.active > 0 && q.queue.includes("@"))) return queues;
     const rows = await readRows().catch(() => null);

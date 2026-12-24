@@ -156,7 +156,7 @@ export function deploymentOf(dir, worker, { fs = nodeFs } = {}) {
 
 export function makeDiskKeeping({
 	config, redis, deployDir, triggersPath, queues, queueOf, questions, folderTasks = null, newTasks = null, backends, containerGone = backends.containerGone, podmanRoot = null, dockerEnv,
-	reapSandboxes, reapRunFiles, supervisor, activity, notice, tell, giveUp, afterRetry, log, now = () => Date.now(),
+	reapSandboxes, reapRunFiles, supervisor, closePaused = () => {}, activity, notice, tell, giveUp, afterRetry, log, now = () => Date.now(),
 	// Seams, for the lab and the tests: the CLI runner (its daemon's address with it) and the guard's own.
 	exec = makeDockerExec({ env: dockerEnv }), execPodman = makeDockerExec({ bin: "podman" }), guardSeams = {}, fs = nodeFs,
 }) {
@@ -198,7 +198,7 @@ export function makeDiskKeeping({
 		cutShort: makeCutShort({ execOf: (venue) => (venue === "local" ? exec : execPodman), containerGone: goneOf, now }),
 	});
 	const guard = makeDiskGuard({
-		settings, docker, readPlan, log, now, activity, supervisor, notice, reapSandboxes, reapRunFiles,
+		settings, docker, readPlan, log, now, activity, supervisor, closePaused, notice, reapSandboxes, reapRunFiles,
 		paths: [
 			{ id: "jobs", path: config.jobsDir }, { id: "sandboxes", path: config.sandboxDir }, { id: "logs", path: config.logsDir }, { id: "artifacts", path: config.artifactsDir }, { id: "checkpoints", path: config.checkpointsDir },
 			...(podmanRoot ? [{ id: "podman", path: podmanRoot }] : []),

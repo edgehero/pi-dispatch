@@ -43,17 +43,19 @@ test("the list: running jobs and only the budget's orphans, oldest first, each i
 			{ id: "a", project: "NOT/AN/ID", memMiB: 0, cpuCenti: 1.5, at: 10 },
 			{ id: "c", project: null, memMiB: 1, cpuCenti: 1, at: "20" },
 			{ project: "web", at: 5 },
+			{ id: "waits", project: null, paused: true, memMiB: 512, cpuCenti: 0, at: 40 },
 		],
 		budgetEntries: [
 			{ id: "b", project: "web", memMiB: 2048, cpuCenti: 100, at: 30, orphan: { name: "pi-job-b" } },
 			{ id: "held", project: "web", memMiB: 2048, cpuCenti: 100, at: 1, orphan: null },
-			{ id: "container:pi-job-x", project: null, memMiB: 512, cpuCenti: 50, at: 20, orphan: { name: "pi-job-x" } },
+			{ id: "container:pi-job-x", project: null, memMiB: 512, cpuCenti: 50, at: 20, paused: true, orphan: { name: "pi-job-x" } },
 		],
 	});
 	assert.deepEqual(jobs, [
 		{ id: "a", p: null, at: 10 },
 		{ id: "container:pi-job-x", p: null, m: 512, c: 50, at: 20, o: 1 },
 		{ id: "b", p: "web", m: 2048, c: 100, at: 30 },
+		{ id: "waits", p: null, m: 512, at: 40, w: 1 },
 	]);
 	assert.equal(skipped, 2, "no instant, no id: counted");
 	assert.deepEqual(liveJobsOf(), { jobs: [], skipped: 0 });
@@ -94,6 +96,8 @@ test("the reader's allowlist: a hostile entry is dropped and counted, never read
 		{ ...good, at: 2 ** 53 },
 		{ ...good, o: "1" },
 		{ ...good, o: 2 },
+		{ ...good, w: 2 },
+		{ ...good, w: "yes" },
 	];
 	const read = parseLiveJobs(JSON.stringify([good, ...hostile]));
 	assert.deepEqual(read.jobs, [{ id: "gh-1", p: "web", m: 1, c: 1, at: 5, o: false }]);
@@ -108,7 +112,8 @@ test("the reader's allowlist: a hostile entry is dropped and counted, never read
 	// An already parsed list goes through the same allowlist.
 	assert.deepEqual(parseLiveJobs([good, { ...good, id: "a b" }]), { jobs: [{ ...good, o: false }], dropped: 1 });
 	// What it returns reads back as itself (the capacity report re-reads a row `readLiveHosts` parsed).
-	const once = parseLiveJobs(JSON.stringify([good, { ...good, id: "o", o: 1 }])).jobs;
+	const once = parseLiveJobs(JSON.stringify([good, { ...good, id: "o", o: 1 }, { ...good, id: "w", w: 1 }])).jobs;
+	assert.deepEqual(once.map((j) => j.w), [undefined, undefined, true], "issue #1567: one that waits paused holds no slot");
 	assert.deepEqual(parseLiveJobs(once), { jobs: once, dropped: 0 });
 });
 

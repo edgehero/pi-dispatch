@@ -133,8 +133,9 @@ test("the image declares runThinkingLevel and verify-image.sh proves it offline 
 	assert.match(runJob, /\.\.\.\(requestedThinkingLevel\(cfg\) !== null && \{ thinkingLevel: requestedThinkingLevel\(cfg\) \}\)/);
 	assert.match(runJob, /assertThinkingLevel\(model, cfg\.thinkingLevel\)/);
 	assert.doesNotMatch(runJob, /assertThinkingLevel\(model, cfg\.runThinkingLevel\)|assertThinkingLevel\(model, requestedThinkingLevel/);
-	// Every exit line written once the session exists carries the field: the decided one, SIGTERM's and the catch path's.
-	assert.equal(runJob.split("...thinkingExitFields()").length - 1, 3);
+	// Every line written once the session exists carries the field: the decided one, SIGTERM's, the catch path's, and the one a
+	// wait begins with, which is what the run ended with if it is closed there (issue #1567).
+	assert.equal(runJob.split("...thinkingExitFields()").length - 1, 4);
 	// A trigger's level on a resumed transcript is written down: the transcript's level is read BEFORE pi opens the session,
 	// and the level that ran is recorded after it, for a trigger's level only (a fork records its own settings).
 	const before = runJob.indexOf("const thinkingBefore = cfg.runThinkingLevel !== null && !cfg.fork && sessionResumed ? transcriptThinkingLevel(sessionManager) : null;");

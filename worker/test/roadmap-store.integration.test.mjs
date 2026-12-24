@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { decisionDigest } from "../src/roadmap-decisions.mjs";
 import { emptyRoadmap, roadmapId } from "../src/roadmap-plan.mjs";
 import { roadmapAskOf, roadmapRequestId } from "../src/roadmap-request.mjs";
 import { makeRoadmapStore, roadmapKeys } from "../src/roadmap-store.mjs";
@@ -187,4 +188,67 @@ test("what was chosen for each request a change settles is kept beside the roadm
   assert.equal((await store.answers(p)).length, 4);
   await store.editProposal(p, without(6), { now: now + 36 * 86_400_000, answered: { choice: "apply", by: "person" } });
   assert.deepEqual((await store.answers(p)).map((row) => row.id), [id(6)]);
+});
+
+test("issue #1573: a person's decision under the roadmap's lock: the row first, the settled answer with it, one of two racing answers, and the one before it back at an Undo (live Valkey)", { skip, timeout: 30_000 }, async (t) => {
+  const { makeRedisClient } = await import("../src/connection.mjs");
+  const p = `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const redis = makeRedisClient(url, {});
+  t.after(async () => {
+    await redis.del(...Object.values(roadmapKeys(p)));
+    redis.disconnect();
+  });
+  const rows = [];
+  const store = makeRoadmapStore({ redis, audit: { append: (row) => rows.push(row) } });
+  const roadmap = { ...emptyRoadmap(p), lanes: { now: [], next: ["github:acme/web#1"], later: [], notPlanned: [] } };
+  const now = Date.parse("2026-12-06T12:00:00Z");
+  await store.write(p, { roadmap, expectedId: null, writer: { kind: "person" }, row: {}, now });
+  const d = { id: "D1", question: "Charge for exports?", why: "No price page yet.", choices: [{ label: "Yes" }, { label: "No" }], unblocks: ["github:acme/web#1"] };
+  assert.deepEqual(await store.askDecisions(p, [d], { jobId: "r1", now }), { outcome: "applied" });
+  const [first] = (await store.decisions(p)).list;
+  const settled = [];
+  // A project's settled answers, as the console's `settle` changes them.
+  const settle = async ({ add, drop }) => {
+    settled.splice(0, settled.length, ...settled.filter((e) => e.id !== drop?.id && e.id !== add?.id), ...(add === null ? [] : [add]));
+  };
+  const answer = (over) => store.decide(p, { id: "D1", digest: decisionDigest(first), answer: "No", way: "choice", by: "ops", now, settle, ...over });
+  assert.deepEqual(await answer({ digest: "0".repeat(16) }), { outcome: "moved" });
+  assert.deepEqual(await answer({ id: "D2" }), { outcome: "moved" });
+  assert.deepEqual(await answer({ settle: async () => ({ error: "moved" }) }), { outcome: "unkept", error: "moved" });
+  assert.deepEqual((await store.decisions(p)).decided, [], "nothing is decided that no later job would hear");
+  assert.deepEqual(rows.filter((r) => r.decision).map((r) => [r.outcome, r.reason, r.decision, r.writer]), [["decided", undefined, "D1", { kind: "person", by: "ops" }], ["apply-failed", "unkept", "D1", { kind: "person", by: "ops" }]], "and the row that said so is followed by one that says it was not");
+  rows.length = 0;
+  const race = await Promise.all([answer(), answer({ answer: "Yes", by: "sam" })]);
+  assert.equal(race.filter((r) => r.outcome === "applied").length, 1, JSON.stringify(race));
+  assert.equal(settled.length, 1);
+  const { decided } = await store.decisions(p);
+  assert.deepEqual(rows.map((r) => [r.outcome, r.decision, r.writer, r.project]), [["decided", "D1", { kind: "person", by: decided[0].by }, p]], "and none of its words");
+  assert.deepEqual(await answer(), { outcome: "decided" });
+  assert.equal((await store.current(p)).id, roadmapId(roadmap), "the roadmap's id does not move by it");
+  // Asked again for a fact that changed, decided otherwise, and taken back: the first one stands again, there and among the settled answers.
+  await store.askDecisions(p, [{ ...d, changed: "The bank asks." }], { now: now + 1 });
+  const [again] = (await store.decisions(p)).list;
+  assert.equal((await answer({ digest: decisionDigest(again), answer: "Something else", way: "words", took: ["same", "full"], now: now + 2 })).outcome, "applied");
+  assert.deepEqual(await store.undecide(p, { id: "D1", at: now, by: "ops", settle }), { outcome: "gone" }, "the answer the person saw, or none");
+  assert.deepEqual(settled.map((e) => e.answer), ["Something else"], "one question has one answer");
+  assert.deepEqual((await store.decisions(p)).decided[0].took, ["same", "full"], "and what the project's list lost by it is kept for the Undo");
+  const undone = await store.undecide(p, { id: "D1", at: now + 2, by: "ops", settle });
+  assert.deepEqual([undone.outcome, settled.map((e) => e.answer)], ["applied", [decided[0].answer]]);
+  assert.deepEqual((await store.decisions(p)).decided, decided);
+  // A record that cannot be written is no decision: what was settled for it goes again.
+  const failing = makeRoadmapStore({ redis: new Proxy(redis, { get: (target, key) => (key === "set" ? async (k, ...rest) => { if (k === roadmapKeys(p).decisions) throw new Error("full"); return target.set(k, ...rest); } : typeof target[key] === "function" ? target[key].bind(target) : target[key]) }), audit: { append: (row) => rows.push(row) } });
+  rows.length = 0;
+  const stood = [...settled];
+  await assert.rejects(failing.decide(p, { id: "D1", digest: decisionDigest(again), answer: "Not this one", way: "words", by: "ops", now: now + 3, settle }), /full/);
+  assert.deepEqual(settled, stood);
+  await assert.rejects(failing.undecide(p, { id: "D1", at: now, by: "ops", settle }), /full/);
+  assert.deepEqual(settled, stood);
+  assert.deepEqual(rows.map((r) => [r.outcome, r.reason]), [["decided", undefined], ["apply-failed", "unwritten"], ["undecided", undefined], ["apply-failed", "unwritten"]]);
+  // A row that cannot be written decides nothing, and a later release's record is neither read nor written over.
+  const unrecorded = makeRoadmapStore({ redis, audit: { append() { throw new Error("no disk"); } } });
+  await assert.rejects(unrecorded.decide(p, { id: "D1", digest: decisionDigest(again), answer: "No", way: "choice", by: "ops", now, settle }), /no disk/);
+  assert.deepEqual(settled, stood);
+  await redis.set(roadmapKeys(p).decisions, '{"v":2}');
+  assert.deepEqual([await store.decisions(p), await store.askDecisions(p, []), await redis.get(roadmapKeys(p).decisions)], [{ newer: true }, { outcome: "newer" }, '{"v":2}']);
+  assert.equal(await redis.get(roadmapKeys(p).lock), null);
 });

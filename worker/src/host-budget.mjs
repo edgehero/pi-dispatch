@@ -274,15 +274,20 @@ function withinShare(x, budget, share) {
 	return share === null || budget === null || budget === Infinity || x * 100 <= share * budget;
 }
 
+/**
+ * What `entries` hold together. A sandbox that waits paused for an answer (`paused`, issue #1567) keeps its memory and runs nothing,
+ * so it holds no CPU, and it is no running job: `runs` leaves it out of the count.
+ */
 function sumOf(entries) {
 	let memMiB = 0;
 	let cpuCenti = 0;
 	for (const e of entries) {
 		memMiB += e.memMiB;
-		cpuCenti += e.cpuCenti;
+		cpuCenti += e.paused === true ? 0 : e.cpuCenti;
 	}
 	return { memMiB, cpuCenti };
 }
+const runs = (entry) => entry.paused !== true;
 
 /** Oldest first; the id breaks a tie, so the order is total and two hosts would rank one set the same way. */
 function byAge(a, b) {
@@ -297,7 +302,7 @@ function byAge(a, b) {
 export function rankHolds(waiters, ledger, minJobsOf = () => 0) {
 	const active = [...waiters].filter((w) => !w.suspended).sort(byAge);
 	const running = new Map();
-	for (const e of ledger) if (e.project) running.set(e.project, (running.get(e.project) ?? 0) + 1);
+	for (const e of ledger) if (e.project && runs(e)) running.set(e.project, (running.get(e.project) ?? 0) + 1);
 	const tier1 = [];
 	const seen = new Set();
 	for (const w of active) {
@@ -330,15 +335,25 @@ export function admit({ budget, ledger, holds, ask, shareOf = () => null }) {
 		const mine = sumOf(ledger.filter((e) => e.project === ask.project));
 		if (!withinShare(mine.memMiB + ask.memMiB, budget.memMiB, share) || !withinShare(mine.cpuCenti + ask.cpuCenti, budget.cpuCenti, share)) return { ok: false, why: "share" };
 	}
-	const rank = holds.findIndex((h) => h.id === ask.id);
-	const counted = [...ledger, ask, ...(rank === -1 ? holds : holds.slice(0, rank))];
+	const counted = countedWith(ledger, holds, ask);
 	const need = sumOf(counted);
 	const count = Number.isSafeInteger(budget.count) ? budget.count : null;
 	// A stable order explains the first blocked dimension without changing admission or ranked holds.
 	if (!fits(need.memMiB, budget.memMiB)) return { ok: false, why: "memory" };
 	if (!fits(need.cpuCenti, budget.cpuCenti)) return { ok: false, why: "cpu" };
-	if (!fits(counted.length, count)) return { ok: false, why: "count" };
+	if (!fits(counted.filter(runs).length, count)) return { ok: false, why: "count" };
 	return { ok: true };
+}
+
+/**
+ * What stands before `ask` and `ask` itself: what is in the ledger and every hold ranked above it. A paused sandbox whose answer is in line
+ * (issue #1567) is in both, with its memory here and its whole size there, and is counted once, as the hold that keeps its place.
+ */
+function countedWith(ledger, holds, ask) {
+	const rank = holds.findIndex((h) => h.id === ask.id);
+	const above = rank === -1 ? holds : holds.slice(0, rank);
+	const inLine = new Set(above.map((h) => h.id));
+	return [...ledger.filter((e) => e.paused !== true || !inLine.has(e.id)), ask, ...above];
 }
 
 /**
@@ -479,6 +494,8 @@ function bounded(promise, ms) {
  *                 podman }`), each THROWING when its venue cannot be listed, or one async function for the whole host.
  *                 Null for a wiring without one (nothing to seed)
  *   defaultVenue  the venue a job that names none runs on (`config.defaultBackend`), for the per-venue seed
+ *   memoryWanted  ({ memMiB }) => nothing: a job was refused for this much memory, which the sandboxes that wait paused hold
+ *                 (issue #1567, question-pause.mjs): whoever keeps them puts the one that waited longest to sleep
  *   onRefresh     (budget, facts) => anything, after every refresh, NOT awaited and never allowed to throw into it: the
  *                 CPU reserve (`cpu-reserve.mjs`) keeps the jobs' parent cgroup's quota at the budget from here, so a
  *                 slow `systemctl` or helper container delays no refresh, no gate and no pickup. It is handed the budget
@@ -519,7 +536,7 @@ function bounded(promise, ms) {
  * then created a container the sweep took for the survivor and removed. The gate now defers `running-here` any job
  * whose container name an orphan carries, and the sweep never asks about a name a live entry carries.
  */
-export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti: 200 }, readFacts = async () => ({}), scopedLimits = () => [], countLimit, containerGone = async () => null, survivors = null, defaultVenue = null, onRefresh = () => {}, residentReservations = () => NO_RESERVATIONS, now = () => Date.now(), log = () => {}, stateReadBoundMs = HOLD_STATE_READ_BOUND_MS }) {
+export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti: 200 }, readFacts = async () => ({}), scopedLimits = () => [], countLimit, containerGone = async () => null, survivors = null, defaultVenue = null, onRefresh = () => {}, residentReservations = () => NO_RESERVATIONS, memoryWanted = () => {}, now = () => Date.now(), log = () => {}, stateReadBoundMs = HOLD_STATE_READ_BOUND_MS }) {
 	if (typeof countLimit !== "function") throw new TypeError("makeHostBudget: countLimit is required (the live PI_CONCURRENCY, the budget's third dimension)");
 	let budget = { memMiB: null, cpuCenti: null };
 	// What `computeHostBudget` gave before the residents' reservations came off, for `residentFits`.
@@ -662,6 +679,20 @@ export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti
 	const seed = async () => {
 		await Promise.all([...unseeded].map(seedVenue));
 		return unseeded.size === 0;
+	};
+	/**
+	 * Issue #1567: a job was refused for memory, the host's or its project's share of it (`share`, in percent). Where the sandboxes that wait
+	 * paused hold enough of it for the job to start, whoever keeps them is asked for that much (`memoryWanted`; for a share, of that
+	 * project's alone), and the job finds it at its next try. Where they do not, nothing is asked: the job would wait all the same, and a
+	 * sandbox would have lost its place for nothing.
+	 */
+	const wantMemory = (holds, ask, share = null) => {
+		if (!Number.isFinite(budget.memMiB)) return;
+		const entries = [...ledger.values()];
+		const ofShare = share !== null;
+		const over = ofShare ? sumOf([...entries.filter((e) => e.project === ask.project), ask]).memMiB - Math.floor((share * budget.memMiB) / 100) : sumOf(countedWith(entries, holds, ask)).memMiB - budget.memMiB;
+		const paused = entries.filter((e) => e.paused === true && (!ofShare || e.project === ask.project));
+		if (over > 0 && sumOf(paused).memMiB >= over) memoryWanted({ memMiB: over, ...(ofShare ? { project: ask.project } : {}) });
 	};
 	const holdsNow = (limits) => rankHolds(waiters.values(), [...ledger.values()], rulesOf(limits).minJobsOf);
 
@@ -816,7 +847,40 @@ export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti
 			}
 			// A share-stopped job is a waiter that holds nothing: the budget is not its obstacle.
 			waiters.set(id, { ...ask, lastAt: t, checkedAt: t, suspended: verdict.why === "share", state: typeof getState === "function" ? getState : was?.state ?? null });
+			if (verdict.why === "memory") wantMemory(holds, ask);
+			if (verdict.why === "share") wantMemory(holds, ask, rules.shareOf(project));
 			return { admitted: false, why: verdict.why, rank: holds.findIndex((h) => h.id === id) };
+		},
+		/**
+		 * Issue #1567: the job's sandbox waits paused for an answer. It keeps its memory here and gives back its CPU and its place in
+		 * the count. False where `ticket` does not hold `id`.
+		 */
+		pause(id, { ticket = null } = {}) {
+			const entry = ledger.get(id);
+			if (!entry || entry.orphan || entry.ticket !== ticket) return false;
+			ledger.set(id, { ...entry, paused: true });
+			return true;
+		},
+		/** Issue #1567: that sandbox's container is gone and its job waits asleep, so the memory goes back too. */
+		sleep(id, { ticket = null } = {}) {
+			const entry = ledger.get(id);
+			if (!entry || entry.orphan || entry.paused !== true || entry.ticket !== ticket) return false;
+			ledger.delete(id);
+			return true;
+		},
+		/**
+		 * Issue #1567: a paused or sleeping job asks for its room again, through this gate as any job does. It is ranked by when its job
+		 * first got its room (`firstAt`), so it stands before every job that came later. Refused, a paused one keeps the memory it holds, and
+		 * either keeps its place in line (a waiter). `{ admitted, why }`.
+		 */
+		wake({ id, ticket = null, firstAt, ...ask }) {
+			const entry = ledger.get(id) ?? null;
+			if (entry !== null && (entry.paused !== true || entry.ticket !== ticket)) return { admitted: false, why: "running-here", rank: -1 };
+			if (entry !== null) ledger.delete(id);
+			if (!waiters.has(id)) waiters.set(id, { id, project: ask.project ?? null, memMiB: ask.size.memMiB, cpuCenti: ask.size.cpuCenti, firstAt, lastAt: now(), checkedAt: now(), suspended: false, state: ask.getState ?? null });
+			const verdict = this.gate({ ...ask, id, ticket });
+			if (!verdict.admitted && entry !== null) ledger.set(id, entry);
+			return verdict;
 		},
 		/** Another gate deferred the job: its hold (if any) keeps its age and stops counting until it comes back. */
 		suspend(id) {
@@ -844,7 +908,8 @@ export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti
 		orphan(id, { name = null, venue = null, ticket = null, killedClient = false } = {}) {
 			const entry = ledger.get(id);
 			if (!entry || entry.orphan || entry.ticket !== ticket) return false;
-			ledger.set(id, { ...entry, orphan: { name, venue, since: now(), ...(killedClient === true ? { killedClient: true } : {}) } });
+			// A container nobody could end counts whole, whatever its job did when it was asked to (issue #1567).
+			ledger.set(id, { ...entry, paused: false, orphan: { name, venue, since: now(), ...(killedClient === true ? { killedClient: true } : {}) } });
 			log("host_budget_orphan", { jobId: id, memMiB: entry.memMiB, cpuCenti: entry.cpuCenti, ...(killedClient === true ? { killedClient: true } : {}) });
 			return true;
 		},
@@ -865,7 +930,8 @@ export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti
 			const entries = [...ledger.values()];
 			const used = sumOf(entries);
 			const holds = holdsNow(limits);
-			const held = sumOf(holds);
+			// The memory of a paused sandbox in line is in what is used already (issue #1567).
+			const held = sumOf(holds.map((h) => (ledger.get(h.id)?.paused === true ? { ...h, memMiB: 0 } : h)));
 			return {
 				memMiB: budget.memMiB,
 				cpuCenti: budget.cpuCenti,
@@ -873,7 +939,8 @@ export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti
 				usedCpuCenti: used.cpuCenti,
 				heldMemMiB: held.memMiB,
 				heldCpuCenti: held.cpuCenti,
-				running: entries.length,
+				running: entries.filter(runs).length,
+				...(entries.some((e) => e.paused === true) ? { paused: entries.filter((e) => e.paused === true).length } : {}),
 				orphans: entries.filter((e) => e.orphan).length,
 				holds: holds.length,
 				waiters: waiters.size,

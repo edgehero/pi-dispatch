@@ -929,9 +929,9 @@ export const STATE_VERSION = 1;
  * dropped). `failed[].failedReason`, BullMQ's free text, is the operator's only; a viewer gets the rows without it.
  * Every `unreachable` is a boolean: whatever the reader caught stays in this process. `version` is `STATE_VERSION`.
  */
-export function stateOf(snapshot, role, { now = Date.now() } = {}) {
+export function stateOf(snapshot, role, { now = Date.now(), needs = null } = {}) {
   if (role === "agent") {
-    const projected = agentReadProjection(stateOf(snapshot, "viewer", { now }));
+    const projected = agentReadProjection(stateOf(snapshot, "viewer", { now, needs }));
     projected.role = "agent";
     projected.failed.rows = projected.failed.rows.map((row, i) => ({ ...row, reason: agentReasonToken(recordReason(snapshot?.failed?.rows?.[i])) }));
     // Issue #1136: an agent's residents carry a reason as its closed word, which a viewer's do not: rebuilt from the snapshot.
@@ -939,6 +939,8 @@ export function stateOf(snapshot, role, { now = Date.now() } = {}) {
     // Issue #1309 part 2: the lanes' counts, the shape every role reads.
     projected.work = workCountsOf(snapshot?.work);
     projected.refusedHosts = refusedShown(snapshot?.refusedHosts);
+    projected.needsYou = needsStateOf(needs);
+    projected.goalDecisions = decisionsStateOf(snapshot?.goalDecisions);
     return projected;
   }
   const s = snapshot ?? {};
@@ -1059,6 +1061,10 @@ export function stateOf(snapshot, role, { now = Date.now() } = {}) {
     work: workCountsOf(s.work),
     // Issue #1416: how many requests the egress proxies refused in seven days, the same numbers for every role and never a host.
     refusedHosts: refusedShown(s.refusedHosts),
+    // Issue #1573: the one number of what needs a person and its three, the badge's and every page's (`needsCountOf`), or null where it
+    // is not known; and beside it, never in it, how many decisions each project's goal waits for. The same for every role.
+    needsYou: needsStateOf(needs),
+    goalDecisions: decisionsStateOf(s.goalDecisions),
   };
 }
 
@@ -1067,6 +1073,19 @@ export function refusedShown(got) {
   const whole = got?.read === "whole";
   const n = (value) => (whole && Number.isSafeInteger(value) && value >= 0 ? value : null);
   return { read: whole ? "whole" : "unreadable", recorded: RECORDED_WORDS.includes(got?.recorded) ? got.recorded : "unknown", requests: n(got?.requests), hosts: n(got?.hosts), suggested: n(got?.suggested) };
+}
+
+/** The number of what needs a person for `/api/state` (issue #1573): `{ count, atLeast, decide, do, change }`, or null. */
+function needsStateOf(needs) {
+  if (!Number.isSafeInteger(needs?.count) || needs.count < 0) return null;
+  const kinds = needs.kinds ?? null;
+  return { count: needs.count, atLeast: needs.atLeast === true, decide: num(kinds?.decide), do: num(kinds?.do), change: num(kinds?.change) };
+}
+
+/** The decisions the goals wait for (issue #1573): `{ unknown, projects: [{ project, open, since }] }`, `open` null for one that could not be read back. Counts alone. */
+function decisionsStateOf(got) {
+  const rows = Array.isArray(got?.rows) ? got.rows.filter((r) => typeof r?.project === "string") : [];
+  return { unknown: Boolean(got?.unreadable), projects: rows.map((r) => ({ project: str(r.project), open: r.unread === true ? null : num(r.open), since: num(r.since) })) };
 }
 
 /** The lanes' counts for `/api/state`: `{ read, lanes: { <lane>: { count } } }`, or `{ read: "unreadable", lanes: null }`. */

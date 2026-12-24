@@ -8,6 +8,7 @@ import * as githubReads from "../src/merge-gate-reads.mjs";
 import { nextLookOf, WORK_LOOK_BUSY_MS, WORK_LOOK_IDLE_MS } from "../src/pr-look.mjs";
 import { JOB_DATA_FIELD_VERSIONS, jobDataNewer } from "../src/job-data-version.mjs";
 import { makeRecoveryEnqueuer, runIdOf } from "../src/recovery-queue.mjs";
+import { standsOnPerson } from "../src/council-request.mjs";
 import { laneOf } from "../src/work-lanes.mjs";
 import { WORK_RECORD_MAX_BYTES, causeOf, emptyWorkRecord, isFollowUpStart, makeWorkRecorder, makeWorkStore, workFactsOf, workRecordKey } from "../src/work-record.mjs";
 import { BOT, ITEM, MIN, PERSON, followUpWorld, redWorld, sha } from "./helpers/follow-up-world.mjs";
@@ -26,7 +27,7 @@ test("a red check on the job's own pull request queues one follow-up: its trigge
 	assert.deepEqual([data.kind, data.repo, data.flow, data.resume, data.instructions, data.target], ["forgejo", "acme/web", "fix", true, "Be brief.", { type: "issue", number: 12, title: "New title", body: "Body" }]);
 	assert.equal(data.maxCostUsd, "0.75", "the follow-up's own cap");
 	assert.deepEqual([data.mayMerge, data.mayMergePolicy], [undefined, undefined], "never the trigger's merge permission: nobody asked for this run");
-	assert.deepEqual(data.followUp, { cause: "checks", try: 1, of: 3, pullRequest: 40, head: w.forge.tips["pi/issue-12"], checks: [{ name: "test", conclusion: "failure", url: "https://ci.example/test", summary: "test broke" }] });
+	assert.deepEqual(data.followUp, { cause: "checks", try: 1, of: 3, pullRequest: 40, head: w.forge.tips["pi/issue-12"], checks: [{ name: "test", conclusion: "failure", url: "https://ci.example/test", summary: "test broke" }], byPerson: true });
 	assert.deepEqual(data.trigger, { event: "issues", action: "follow-up", deliveryId: data.trigger.deliveryId, sender: {}, matched: { index: 0, type: "label", label: "pi:fix" } });
 	assert.equal(causeOf(data), "follow-up");
 	assert.equal(isFollowUpStart(data), true);
@@ -40,6 +41,42 @@ test("a red check on the job's own pull request queues one follow-up: its trigge
 	for (const state of ["waiting", "active"]) { w.queue.get(id).state = state; w.wait(5 * MIN); await w.look(); }
 	assert.equal(w.queued.length, 1);
 	assert.deepEqual([w.state(), w.followUps().state.try], ["held in-flight", 1], "the try under way, not the next one");
+});
+
+test("a follow-up says whether a person started the run it goes back to, however many tries later, and an older record that does not say it is nobody's (#1241)", async () => {
+	const first = { kind: "forgejo", repo: "acme/web", flow: "fix", resume: true, target: { type: "issue", number: 12 }, trigger: { sender: { id: 7 }, matched: { index: 0, type: "label", label: "pi:fix" } } };
+	const drive = { startedBy: "roadmap-drive", roadmapDrive: { project: "web", roadmap: "a".repeat(64) } };
+	for (const [what, data, stands] of [["a person's label", first, true], ["the roadmap's drive", { ...first, ...drive }, false], ["a bot's label", { ...first, trigger: { ...first.trigger, sender: { id: 7, bot: true } } }, false]]) {
+		const w = followUpWorld();
+		await w.endRun({ data });
+		w.openPr();
+		w.fail("test");
+		w.wait(5 * MIN);
+		await w.look();
+		// Its first try, and the next one, which goes back to the follow-up's own run.
+		for (const turn of [0, 1]) {
+			assert.equal(w.queued.length, turn + 1, what);
+			const { data: job } = w.queued[turn];
+			assert.deepEqual([job.startedBy, job.followUp.byPerson, standsOnPerson(job)], [undefined, stands ? true : undefined, stands], `${what}, try ${turn + 1}`);
+			await w.runFollowUp(w.queued[turn], { after: () => w.fail(`test-${turn}`) });
+			w.wait(30 * MIN);
+			await w.look();
+		}
+	}
+	// A comment's run leaves the change what it was, and one that a bot's comment made push to it leaves nobody behind what fails there. One that pushed nothing changed nothing.
+	const asked = (sender) => ({ ...first, trigger: { sender, matched: { index: 1, type: "comment", phrase: "@pi" }, comment: { body: "@pi tidy it" } } });
+	for (const [what, sender, pushes, stands] of [["a person's comment", { id: 8 }, true, true], ["a bot's comment", { id: 9, bot: true }, true, undefined], ["a bot's comment that pushed nothing", { id: 9, bot: true }, false, true]]) {
+		const w = await redWorld();
+		await w.endRun({ id: "gh-comment", data: asked(sender), ...(pushes ? {} : { pushes: null }) });
+		w.fail("test");
+		w.wait(5 * MIN);
+		await w.look();
+		assert.deepEqual([w.queued.length, w.queued[0]?.data.followUp.byPerson], [1, stands], what);
+	}
+	const old = await redWorld();
+	await old.store.update(ITEM, (record) => { const { byPerson, ...made } = record.followUps.made; assert.equal(byPerson, true); return { ...record, followUps: { ...record.followUps, made } }; });
+	await old.look();
+	assert.deepEqual([old.queued.length, old.queued[0].data.followUp.byPerson, standsOnPerson(old.queued[0].data)], [1, undefined, false]);
 });
 
 test("the second of two looks, of two workers at once, and of a worker that died after its claim, queues nothing more", async () => {
@@ -325,7 +362,7 @@ test("a conflict is sent once for the commit it met, with one comment; main movi
 	w.openPr({ mergeable: "conflict" });
 	w.wait(5 * MIN);
 	await w.look();
-	assert.deepEqual(w.queued[0].data.followUp, { cause: "conflict", try: 1, of: 3, pullRequest: 40, head: w.forge.tips["pi/issue-12"], base: w.forge.tips.main, checks: [] });
+	assert.deepEqual(w.queued[0].data.followUp, { cause: "conflict", try: 1, of: 3, pullRequest: 40, head: w.forge.tips["pi/issue-12"], base: w.forge.tips.main, checks: [], byPerson: true });
 	assert.equal(w.comments.length, 1);
 	assert.equal(w.comments[0].number, 40, "on the pull request");
 	assert.match(w.comments[0].text, /^This pull request no longer merges into the default branch at [0-9a-f]{12}\. pi-dispatch sends it back to the job that made the change \(round 1 of 3\)\.$/);
@@ -755,6 +792,38 @@ test("an attempt that passed its check and died before its container lets nothin
 	const still = await dueWorld();
 	await still.pick();
 	assert.deepEqual(await still.pick({ attemptsMade: 1 }), { ok: true }, "nothing changed: it goes");
+});
+
+test("a run that goes on with a follow-up by a council's word is asked what it stands on again: the author, the head, the limit at its own cap; it uses no try and gives none back (#1241)", async () => {
+	// The follow-up ran and asked for more; its run ended, and a council, not a person, let it go on under another job's id.
+	const council = async () => {
+		const d = await dueWorld();
+		await d.pick();
+		await d.started();
+		d.w.queue.get(d.job.id).state = "completed";
+		return { ...d, on: (facts = {}) => d.w.engine.checkPickup(d.job.data, { jobId: "fj-council-1", attemptsMade: 0, byCouncil: true, capMicros: 5_000_000, ...facts }) };
+	};
+	const still = await council();
+	const sent = structuredClone(still.w.followUps().sent);
+	assert.deepEqual([await still.on(), still.w.followUps().sent], [{ ok: true }, sent]);
+	for (const [what, change, refused] of GONE_WRONG) {
+		const d = await council();
+		const before = structuredClone(d.w.followUps().sent);
+		await change(d.w);
+		assert.deepEqual(await d.on(), { refused }, what);
+		assert.deepEqual(d.w.followUps().sent, before, `${what}: its follow-up's try stays used`);
+	}
+	// The raise's cap is what this run may cost, not the follow-up's own.
+	const dear = await council();
+	dear.w.file[0].run.followUp = { maxItemUsd: "5.00" };
+	assert.deepEqual([await dear.on({ capMicros: 1_000 }), await dear.on()], [{ ok: true }, { refused: "follow-up-item-spend" }]);
+	// The branch moved on the item's own record since the last run ended there: somebody is at it, whoever the forge says pushed.
+	const moved = await council();
+	moved.w.records.get(ITEM).pr.head = "f".repeat(40);
+	assert.deepEqual(await moved.on(), { refused: "follow-up-head-taken" });
+	const none = await council();
+	none.w.records.get(ITEM).followUps.sent = [];
+	assert.deepEqual(await none.on(), { refused: "follow-up-stale" });
 });
 
 test("an attempt whose container started is asked less, never nothing: its own push goes on, and a closed or taken pull request, a green one and a trigger that is off do not", async () => {
@@ -1242,6 +1311,9 @@ test("whether a person is asked: either store, on the issue or its pull request,
 		assert.equal(await asked(onIssue(one), { find: async (s) => ({ ok: true, request: { state: s.target.number === 40 ? "pending" : "finished" } }) }), "asked");
 	}
 	assert.equal(await asked({}, { find: async () => ({ ok: true, request: { state: "finished" } }) }), false);
+	// Issue #1571: an approved change is being put on the branch, or its checks run: pi goes on from there, and no follow-up starts beside it.
+	assert.equal(await asked({}, { find: async () => ({ ok: true, request: { state: "decided", change: "{}" } }) }), "asked");
+	assert.equal(await asked({}, { find: async () => ({ ok: true, request: { state: "decided" } }) }), false);
 	await assert.rejects(asked({ openOnItem: async () => ({ error: "ECONNRESET" }) }, {}));
 	await assert.rejects(asked({}, { find: async () => ({ refused: "state-invalid" }) }));
 });

@@ -99,6 +99,11 @@ test("the installed BullMQ's text says what the module says (a bump that moves o
 	// Issue #1470: a job has a finish time only once it is over, and loses it when it is put back in line.
 	for (const script of ["reprocessJob-8.lua", "moveJobsToWait-8.lua"]) assert.match(bullmqFile(`commands/${script}`), /rcall\("HDEL", [^)]*"finishedOn"/, script);
 	for (const script of ["retryJob-11.lua", "moveToDelayed-12.lua"]) assert.ok(!bullmqFile(`commands/${script}`).includes("finishedOn"), `${script}: one that is tried again has none`);
+	// Issue #1567: one promise per slot, which the loop waits on before it reads the concurrency again, and a job's end that asks before it brings the next.
+	const loop = bullmqFile("classes/worker.js");
+	assert.ok(loop.includes("asyncFifoQueue.add(this.processJob(job, token, () => asyncFifoQueue.numTotal() <= this._concurrency));"), "worker.js mainLoop: a slot is processJob's promise");
+	assert.ok(loop.includes("job = await asyncFifoQueue.fetch();"), "worker.js mainLoop: waits for one of them");
+	assert.ok(loop.includes("fetchNextCallback() && !(this.closing || this.paused)"), "worker.js: a job's end asks the callback before it fetches");
 	// The keys: `${prefix}:${name}:${type}`, prefix `bull`, and every key type the module names is one getKeys lists.
 	const keys = bullmqFile("classes/queue-keys.js");
 	assert.ok(keys.includes("constructor(prefix = 'bull') {"), "queue-keys.js: the default prefix");

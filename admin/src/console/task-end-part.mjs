@@ -64,12 +64,14 @@ function roundsHtml({ rounds, left, f }) {
 const cap = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /** What each choice says: its line on the left, and on the right why, what pi does next and what comes of the rest. */
-function endChoices({ cause, n, risky, red, forge }) {
+function endChoices({ cause, n, yours, risky, red, forge }) {
   const one = n === 1;
   const what = cause === "conflict" ? "conflict" : cause === "review" ? "finding" : "failed check";
   const only = cause === "conflict" ? "This conflict only" : !isCount(n) ? `What is left only` : one ? `This ${what} only` : `These ${count(n, what)} only`;
   const them = cause === "conflict" || one ? "it" : "them";
   const review = cause === "review";
+  // A test only a person can do holds back no round and no merge a person makes (issue #1573), so it is said where it goes.
+  const tests = isCount(yours) ? (yours === 1 ? "the open test for a person" : "each open test for a person") : null;
   const against = [risky ? "one of the findings is about security or safety" : null, red ? "its checks fail" : null].filter((why) => why !== null);
   return {
     last: {
@@ -84,7 +86,7 @@ function endChoices({ cause, n, risky, red, forge }) {
     merge: {
       label: END_WORDS.merge, note: review ? (one ? "The finding becomes an issue" : "The findings become issues") : red ? "With its checks failing" : "As it is",
       why: against.length > 0 ? `pi-dispatch advises against it: ${against.join(", and ")}.` : "What is left does not have to hold the change back.",
-      rows: [[END_WORDS.goes, review ? `pi-dispatch opens an issue for ${one ? "the finding" : "each finding"}${risky ? ", but not for one about security, which stays on this page" : ""}.` : "Its failed checks stay failed until someone fixes them."], ["You", `Merge it on ${forge}. pi-dispatch merges nothing for this.`]],
+      rows: [[END_WORDS.goes, review ? `pi-dispatch opens an issue for ${one ? "the finding" : "each finding"}${risky ? ", but not for one about security, which stays on this page" : ""}${tests === null ? "" : `, and one for ${tests}`}.` : `Its failed checks stay failed until someone fixes them.${tests === null ? "" : ` pi-dispatch opens an issue for ${tests}.`}`], ["You", `Merge it on ${forge}. pi-dispatch merges nothing for this.`]],
     },
   };
 }
@@ -100,17 +102,17 @@ const withheldText = ({ offered, limit }) => [
 
 /**
  * The card's body. `task` holds `item`, the follow-ups' facts `f`, the `rounds` of its record, what its review `holds` by key, how many
- * things are left (`n`), whether its checks fail (`red`) or it conflicts, what it cost and its `forge`; `finish` is `{ lines, digest }` for an operator who may set them. `lead` says what
+ * things are left (`n`) and tests only a person can do (`yours`), whether its checks fail (`red`) or it conflicts, what it cost and its `forge`; `finish` is `{ lines, digest }` for an operator who may set them. `lead` says what
  * stopped, `fold` what the review found, and `acts` whether this console takes the answer.
  */
-export function taskEndBody({ item, f, rounds, holds = {}, n, red, conflict, spentMicros, limitText, forge, lead, detail, fold, finish, acts, viewer }) {
+export function taskEndBody({ item, f, rounds, holds = {}, n, yours = null, red, conflict, spentMicros, limitText, forge, lead, detail, fold, finish, acts, viewer }) {
   const left = followUpProblemText({ cause: f.cause, checks: n, findings: n });
   const spent = followUpSpentText(f, spentMicros);
   const top = html`<p class="ny__lead">${lead}</p>${detail ? html`<p class="ny__s">${detail}</p>` : null}${roundsHtml({ rounds, left, f })}${spent === null ? null : html`<p class="wf-sys__l">It cost ${spent}.</p>`}${fold}`;
   if (!acts) return html`<div class="ny ny--full">${top}${viewer ? html`<p class="ny__s">${END_WORDS.viewer}</p>` : null}</div>`;
   const { offered, suggested } = taskEndsOffered({ why: f.why, full: f.full === true, conflict });
   const risky = Object.values(holds).some((what) => what === "security" || what === "safety");
-  const words = endChoices({ cause: f.cause, n, risky, red, forge });
+  const words = endChoices({ cause: f.cause, n, yours, risky, red, forge });
   const keys = ["last", "smaller", "merge"].filter((key) => offered[key] === true);
   const own = offered.own === true;
   const pick = suggested ?? keys[0] ?? null;

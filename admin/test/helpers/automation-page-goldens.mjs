@@ -301,6 +301,8 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-edit-review.operator": () => drawAutomation({ page: "trigger-edit", file: { grant: null, run: { review: { flow: "review", maxCostUsd: "0.30" } } } }),
   "automation-edit-no-review.operator": () => drawAutomation({ page: "trigger-edit", file: { grant: null } }),
   "automation-review.operator": () => drawAutomation({ file: { grant: null, run: { review: { flow: "review", maxCostUsd: "0.30" } } }, chain: CHAIN_REVIEW }),
+  // Issue #1567: one that waits for an answer, with a lock it gives back meanwhile.
+  "automation-edit-waits.operator": () => drawAutomation({ page: "trigger-edit", file: { grant: null, run: { awaitInput: true, pauseHours: 4, locks: ["staging-stack", { name: "billing-turns", whilePaused: "give-back" }] } } }),
   "automation-edit.viewer": () => drawAutomation({ page: "trigger-edit", role: "viewer" }),
   // Issue #1359 row 5, the WorkAutomationEdit card: the Edit tab of a pool with servers, a schedule's, one with No limit, an agent
   // token's and a read-only console's; New automation for each kind, with and without an Assistant, and from a recipe.

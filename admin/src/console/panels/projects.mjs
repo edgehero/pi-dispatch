@@ -11,6 +11,7 @@
  */
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { councilHas } from "../../council-view.mjs";
+import { councilModeText } from "../council-part.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { RESERVED_PROJECT_IDS, hrefOf } from "../addresses.mjs";
@@ -140,6 +141,6 @@ export function projectSettingsSummary(view) {
     ["Members", members.length === 0 ? "none" : html`${members.slice(0, 4).map((m, i) => html`${i ? ", " : null}<span class="code">${typeof m?.label === "string" ? m.label : "a member"}</span>`)}${members.length > 4 ? ` and ${members.length - 4} more` : null}`],
     ["Scoped limits", Array.isArray(p.limits) ? String(p.limits.length) : "not known"],
     // Issue #1240: whether a council votes on its requests first, and the way to what its councils came to.
-    ["Council", html`${council === undefined ? "not known" : council === null ? "none" : council.mode === "off" ? "off" : `${council.mode} mode, ${council.members.length} members`}, <a class="link" href="${hrefOf("council", { id: p.id })}">its councils</a>`],
+    ["Council", html`${council === undefined ? "not known" : council === null ? "none" : council.mode === "off" ? "off" : `${councilModeText(council, view.data?.councilStands)}, ${council.members.length} members`}, <a class="link" href="${hrefOf("council", { id: p.id })}">its councils</a>`],
   ], { cols: 1 })}<p><a class="link" href="${hrefOf("project", { id: p.id })}">Open its settings</a></p>` });
 }

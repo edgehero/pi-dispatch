@@ -91,8 +91,8 @@ test("a job stopped before its container puts no marker on, and a running worker
 test("both pickup paths hand the processor the stop readers: a run gets both, an answer the shutdown's", { skip }, () => {
 	const src = readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");
 	assert.match(src, /workingAborted: \(\) => signal\.aborted === true,\n\t+workingShuttingDown: \(\) => shuttingDownNow\(\),/);
-	const answerAt = src.indexOf("const answerOnly = async (job, token, said) => {");
-	const answerEnd = src.indexOf("return recordBeforePickup(job, result);", answerAt);
+	const answerAt = src.indexOf("const answerOnly = async (job, token, said, step = runJob) => {");
+	const answerEnd = src.indexOf(": recordBeforePickup(job, result);", answerAt);
 	assert.ok(answerAt > 0 && src.slice(answerAt, answerEnd).includes("workingShuttingDown: () => {"), "the answer-only path passes it too");
 });
 

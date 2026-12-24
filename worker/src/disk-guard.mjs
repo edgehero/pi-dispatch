@@ -157,6 +157,8 @@ export function makeDiskGuard({
 	readUsage = async () => [],
 	// `{ hold(reason), release(reason) }`, read late: the worker is made after the first look.
 	supervisor = () => null,
+	// Issue #1567: `() => {}`, close every sandbox that waits paused for an answer: each holds its files on this disk.
+	closePaused = () => {},
 	activity = null,
 	publish = async () => {},
 	// The row that outlives this worker: `{ since, volumes, noticed, silent }` or null where there is none; a throw is "not read yet".
@@ -222,7 +224,6 @@ export function makeDiskGuard({
 		since = at;
 		unsaid = true;
 		supervisor()?.hold(DISK_HOLD);
-		// Issue #1567: "closes sleeping sandboxes" belongs here, once such sandboxes exist: a hold begins at this one place.
 		log("disk_hold", { reason: DISK_HOLD_REASON, volumes: ids, ...(told ? {} : { resumed: true }) });
 	}
 
@@ -267,6 +268,8 @@ export function makeDiskGuard({
 				supervisor()?.release(DISK_HOLD);
 			}
 		}
+		// At each look of a hold, not at its beginning alone: a job that runs on may ask, and wait, later.
+		if (since !== null) try { closePaused(); } catch { /* its own */ }
 		return volumes;
 	}
 

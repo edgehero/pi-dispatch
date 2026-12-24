@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { parseUsdMicros } from "./money.mjs";
 import { isNoLimit } from "./no-limit.mjs";
+import { protectedChangeOff } from "./protected-change-forges.mjs";
+import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 import { entryTypeMatches } from "./trigger-identity.mjs";
 import { asWritten } from "./triggers.mjs";
 
@@ -11,13 +13,18 @@ const UNSUPPORTED = new Set(["push", "push-default-branch", "pr-open", "open-pr"
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 
 /** An action name declares policy; it cannot give a container a new forge permission. */
-export function validateApprovalConfig(run) {
+export function validateApprovalConfig(run, { changeOff = protectedChangeOff } = {}) {
 	const present = ["gates", "gateTimeout", "gateBudgetRaiseUsd"].some((key) => run[key] !== undefined);
 	if (!present) return {};
 	if (!Array.isArray(run.gates) || run.gates.length === 0 || run.gates.length > 32 || run.gates.some((gate) => typeof gate !== "string" || gate.length > 80 || !APPROVAL_ACTION_RE.test(gate) || UNSUPPORTED.has(gate)) || new Set(run.gates).size !== run.gates.length) throw new TypeError("run.gates must contain 1 to 32 distinct action tokens; push, PR opening and merge gates have no supported enforcement boundary");
 	if (run.resume !== true || run.kind === "local" || run.command !== undefined || run.replicas !== undefined || run.recover === true) throw new TypeError("run.gates requires a resumable forge flow without replicas or recovery");
 	if (run.awaitInput === false) throw new TypeError("run.gates cannot disable run.awaitInput");
 	if (run.gateTimeout !== undefined && (!Number.isSafeInteger(run.gateTimeout) || run.gateTimeout < 1 || run.gateTimeout > 365)) throw new TypeError("run.gateTimeout must be an integer number of days from 1 to 365");
+	// Issue #1571: its approval ends in a commit the worker makes, so it is refused where no worker makes one, before a run is paid for.
+	if (run.gates.includes(PROTECTED_CHANGE_GATE)) {
+		const off = changeOff(run.kind);
+		if (off !== null) throw new TypeError(`the ${PROTECTED_CHANGE_GATE} gate is not available on ${run.kind}: ${off}`);
+	}
 	if (run.gates.includes("budget-raise")) {
 		// Issue #1456: a raise asks a person for more than the cap, and with no cap there is nothing to ask for more of.
 		if (isNoLimit(run.maxCostUsd)) throw new TypeError('the budget-raise gate needs a run.maxCostUsd to raise, and "none" is no cap: name a dollar cap, or remove the gate');

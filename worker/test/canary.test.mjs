@@ -265,7 +265,7 @@ test("a canary proxy whose run timed out is removed by name in close(), and it c
 // ---- issue #1293 PR 6c: a canary under a worker stops gracefully ------------------------------------------------------------
 
 /** A retained source and a runtime on fakes, as the replay test above builds them, with an injected signal source. */
-async function signalledRuntime({ onContainer = null, onInspect = null, alter = null, env = {} } = {}) {
+async function signalledRuntime({ onContainer = null, onInspect = null, alter = null, env = {}, active = () => [] } = {}) {
 	const { EventEmitter } = await import("node:events");
 	const root = tempDir("canary-signal-"), workspace = join(root, "original"), retained = join(root, "sandboxes", "one"), logs = join(root, "logs"), jobs = join(root, "jobs");
 	mkdirSync(workspace); mkdirSync(retained, { recursive: true }); mkdirSync(logs);
@@ -284,9 +284,14 @@ async function signalledRuntime({ onContainer = null, onInspect = null, alter = 
 	const redis = { on() {}, async ping() {}, disconnect() {}, async scan() { return ["0", []]; }, async set(k, v) { if (counters.has(k)) return null; counters.set(k, v); return "OK"; }, async eval(script, _n, key, token) { if (counters.get(key) !== token) return 0; if (script.includes("DEL")) counters.delete(key); return 1; }, async get(k) { return counters.get(k) ?? null; }, async incr(k) { return this.incrby(k, 1); }, async incrby(k, n) { const value = Number(counters.get(k) ?? 0) + Number(n); counters.set(k, value); return value; }, async decr(k) { return this.incrby(k, -1); }, async decrby(k, n) { return this.incrby(k, -n); }, async expire() {} };
 	const signals = new EventEmitter();
 	const realExec = promisify(execFile);
-	const runtime = await createCanaryRuntime({ env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_MAX_COST_USD: "1", ANTHROPIC_API_KEY: "provider-only", PI_AUTH_FROM_PI: "0", ...env }, options: { ...options, model: candidate, count: 2 }, now, signals,
+	const runtime = await createCanaryRuntime({ env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_MAX_COST_USD: "1", ANTHROPIC_API_KEY: "provider-only", PI_AUTH_FROM_PI: "0", ...env }, options: { ...options, model: candidate, count: 2 }, now, signals, restingLookMs: 1,
 		execCommand: async (bin, args, opts) => { if (bin === "git") { if (args.includes("checkout")) checkouts++; await onInspect?.(signals); return realExec(bin, args, opts); } dockerCalls.push(args); return { stdout: "", stderr: "" }; },
-		redisFactory: () => redis, queueFactory: () => ({ async getJobCounts() { return { active: 0 }; }, async isPaused() { return false; }, async close() {} }), imagePreflightFactory: () => async () => ({ ok: true, capabilities: ["costCap", "modelPolicy", "modelRoles", "exitAuth", "anyUid"] }),
+		redisFactory: () => redis, queueFactory: (_connection, { name }) => {
+			let looks = 0;
+			const states = () => active(looks);
+			const client = Promise.resolve({ get: async (key) => (key.startsWith("run:question:pause:run:") ? JSON.stringify({ question: { id: key.split(":").at(-1).repeat(64) } }) : JSON.stringify({ v: 1, generation: 1, state: states()[Number(key.at(-1))] })) });
+			return { name, client, getRanges: async () => states().map((_, i) => String(i)), async getJobCounts() { looks++; return { active: states().length }; }, async isPaused() { return false; }, async close() {} };
+		}, imagePreflightFactory: () => async () => ({ ok: true, capabilities: ["costCap", "modelPolicy", "modelRoles", "exitAuth", "anyUid"] }),
 		containerFactory: () => async (args) => {
 			await onContainer?.(signals, args);
 			await new Promise((resolve) => { if (args.signal.aborted) return resolve(); args.signal.addEventListener("abort", resolve, { once: true }); });
@@ -294,6 +299,12 @@ async function signalledRuntime({ onContainer = null, onInspect = null, alter = 
 		} });
 	return { runtime, signals, dockerCalls, counters, candidate, records: [original("one"), original("two", { endedAt: new Date(instant - 2000).toISOString() })], gitCheckouts: () => checkouts };
 }
+
+test("issue #1567: a canary starts beside jobs that only wait in a paused sandbox, and beside none that works or that began to go on as it took its lease", async () => {
+	const { runtime } = await signalledRuntime({ active: () => ["paused", "asleep"] });
+	await runtime.close();
+	for (const active of [() => ["paused", "waking"], (look) => (look === 1 ? ["paused"] : ["waking"])]) await assert.rejects(signalledRuntime({ active }), /canary refused while jobs are active/);
+});
 
 test("issue #1293 PR 6c: one stop handler holds from before the lease to the end of close; a SIGTERM during a replay stops its container, starts no other, and gives the lease back, and a second one changes nothing", async () => {
 	// Whether the replay's docker stop was asked at the signal itself, not a second later by the pause poll.

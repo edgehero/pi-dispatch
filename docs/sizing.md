@@ -27,6 +27,9 @@ A size isolates **memory and CPU**, and nothing else.
 - **Memory is a hard limit.** A job holds at most its `memory`, with no swap beyond it, and a job that needs more is
   stopped alone (`oom-killed`) while its neighbours keep running. Docker with `SwapLimit` false cannot hold the swap
   part; doctor warns there.
+- **A sandbox that waits for an answer keeps its memory, and no slot and no CPU.** Its `memory` stays counted in the host
+  budget ([a sandbox that waits](questions.md#a-sandbox-that-waits)). When a job does not fit, the one that has waited longest
+  is put to sleep and its memory is free.
 - **CPU is shared by weight, inside a ceiling.** Under contention a job with more `cpus` gets more CPU than one with
   fewer. No single job may use more than the host's CPU budget, and all jobs together stay inside it where the
   [CPU reserve](#5-the-cpu-reserve-across-all-jobs) is in place.
@@ -67,7 +70,7 @@ disks every five minutes, and at Docker's own disk too, and cleans up by itself.
 4. Docker's build cache that was not used in the last 72 hours.
 
 **It removes only its own images**: the ones `pi-dispatch up` or `doctor --fix` pulled on this machine, and the ones a person
-ticked. An image you built, or pulled by hand, stays until you tick it, and so does anything of another program. An image
+ticked. The console's page to tick one on is not there yet, so until it is only the first kind goes. An image you built, or pulled by hand, stays until you tick it, and so does anything of another program. An image
 stays as long as an automation (also one that is switched off), a resident, a kept sandbox, a job in line, an open question or `PI_JOB_IMAGE` names it, or
 a container uses it, also a stopped one. If Docker, the triggers file, the kept sandboxes or the queue could not be read, or a file of
 them is missing, no image goes. If you have no triggers file at all, no image goes either: write one with an empty list, `{ "version": 1, "triggers": [] }`.

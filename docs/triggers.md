@@ -57,7 +57,9 @@ agents read it, so keep anything private out of it.
 What it had begun goes on as if nothing changed: jobs in line run, a job you gave a date runs on that date, questions and
 approvals wait for their answers, a [To do](questions.md#a-to-do) can be held, comes back on its day and is reported, and
 [follow-ups](follow-ups.md) and a merge grant's later looks go on for its pull requests. To stop those too, cancel the runs, or
-stop the follow-ups on their task.
+stop the follow-ups on their task. A question or a raise it left open may also still be settled by a project's
+[council that decides](council.md), with nobody asked, and then its run goes on: **Back to shadow** on that project's
+Settings stops it.
 
 - **Comments while a comment trigger is off** go on with what was begun, on issues and pull requests, under the rules the
   trigger had: one with its phrase still reaches a run that [takes comments](steering.md), whichever trigger started it, and
@@ -105,7 +107,7 @@ A trigger's page has three editors, and no key has two:
   statusComment or recover.
 - **Set by a person here** (under What it runs, issue #1293) changes every other key of `run` but `kind` and `egress`: the job image
   (`image`) and the skills folder (`skillsDir`) each in a box of its own, and `secrets`, `secretFiles`, `secretsProfile`,
-  `secretBundle`, `resume`, `awaitInput`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
+  `secretBundle`, `resume`, `awaitInput`, `pauseHours`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
   `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `gates`, `gateTimeout`,
   `gateBudgetRaiseUsd`, `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`, `privateEndpoints`, `locks`, `repositoryLock`,
   `thinkingLevel`, `auxiliaryModels`, `retainSandbox` and `review` in one more, its value as JSON (empty removes the key). Its
@@ -690,7 +692,9 @@ version 21. `"off": true` on an entry
 ([switching one off](#a-name-and-switching-one-off)) needs version 21 too, so a release that would pass over the key and go on
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
-`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) or `run.requires` ([which machine runs it](#which-machine-runs-it)) version 24, as `run.egress` does.
+`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) or `run.requires` ([which machine runs it](#which-machine-runs-it)) version 24, as do `run.egress`,
+a lock written as an object ([while a question waits](locks.md#while-a-question-waits)) and the gate `protected-change`
+([changes to protected files](merge-grant.md#changes-to-protected-files)).
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.
@@ -898,6 +902,10 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   the answer resumes the saved conversation; without it (fresh mode, allowed beside `secrets`, `secretFiles` and a
   project bundle) the answer starts a new job of this trigger with the question and the answer as data. Fresh mode is
   refused on cron and beside `command` and `replicas`, and needs an image that declares `questions` and `exitAuth`.
+
+- `"pauseHours": 4` beside it keeps the sandbox of a run that asked, paused, for 1 to 24 hours, so the answer goes on in the same
+  conversation ([a sandbox that waits](questions.md#a-sandbox-that-waits)). Its token and keys stay in the container that long. Refused
+  without `awaitInput`, beside `command` and `replicas` and on a watch rule. It needs no version: an earlier release ignores it, and the run ends at its question.
 
 - `"github": true` on a local trigger gets the same per-job GitHub token the webhook path gets. A
   scheduled flow or local event command can use `gh` with this explicit credential setting.
@@ -1375,9 +1383,10 @@ What happens to a job:
 - Where some live machines can run it and others cannot, it goes to one that can, on that machine's own queue. That needs a
   declared `PI_WORKER_NAME` there.
 - Where one of those is the machine that signs in to an MCP server the job names ([sign in](mcp.md#sign-in-to-a-server)), it goes to that one.
-- A job on a machine's own queue goes to no other. pi-dispatch does not know which machine signs in to a subscription, or which holds
-  a project's secrets, when it chooses. Where only some machines do, give those a label and require it. Otherwise the job can wait
-  for the subscription, or be refused for the secrets, on a machine that has neither.
+- A job on a machine's own queue goes to no other. pi-dispatch does not know which machine signs in to a subscription, which holds
+  a project's secrets, or which declares a [private endpoint](egress.md#private-endpoints), when it chooses. Where only some machines
+  do, give those a label and require it. Otherwise the job can wait for the subscription, or be refused for the secrets or the
+  endpoint, on a machine that has none.
 - Where every live machine can, it goes on the shared queue, as a trigger without these fields does.
 - Where none can, or a machine without the label takes it from the shared queue, it is refused before it spends anything:
   `host-requirement-unmet` for a label, `backend-unblessed` for a venue ([reasons](reasons.md)). It is not tried again.

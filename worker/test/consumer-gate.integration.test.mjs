@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { detachableJobs } from "../src/bullmq-internals.mjs";
 import { makeConsumerSupervisor } from "../src/consumer-supervision.mjs";
 
 const url = process.env.VALKEY_TEST_URL;
@@ -28,9 +29,10 @@ async function bench(concurrency = 3) {
 	}, { connection: parseConnection(url), autorun: false, maxStalledCount: 0, drainDelay: 0.3, concurrency });
 	w.on("error", () => {});
 	const supervisor = makeConsumerSupervisor({ onFatal: (fault) => faults.push(fault) });
+	const slots = detachableJobs(w, { onWaits: (jobId, waits) => supervisor.waits("shared", jobId, waits) });
 	supervisor.attach(w, "shared");
 	await w.waitUntilReady();
-	return { q, w, supervisor, started, ends, faults, add: (id, data = {}) => q.add("j", data, { jobId: id }), async close() {
+	return { q, w, supervisor, slots, started, ends, faults, add: (id, data = {}) => q.add("j", data, { jobId: id }), async close() {
 		for (const end of ends.values()) end();
 		supervisor.stop();
 		await w.close();
@@ -53,6 +55,25 @@ test("idle under a hold: not while a job runs, then at once, and never once the 
 		await until(() => said !== undefined);
 		assert.deepEqual([said, b.faults], [true, []]);
 		assert.equal(await b.supervisor.idle("disk"), false, "nobody holds it for that");
+	} finally { await b.close(); }
+});
+
+test("issue #1567: idle does not wait for a job that waits paused, and does for one that went on without its slot", { skip }, async () => {
+	const b = await bench();
+	try {
+		await b.add("asks", { long: true });
+		await until(() => b.started.includes("asks"));
+		b.supervisor.hold("machine-retire");
+		b.slots.leave("asks");
+		assert.equal(await Promise.race([b.supervisor.idle("machine-retire", { everyMs: 20 }), wait(2_000)]), true, "it waits paused");
+		b.slots.waits("asks", false);
+		let said;
+		void b.supervisor.idle("machine-retire", { everyMs: 20 }).then((v) => { said = v; });
+		await wait(300);
+		assert.equal(said, undefined, "it works again");
+		b.ends.get("asks")();
+		await until(() => said !== undefined);
+		assert.deepEqual([said, b.faults], [true, []]);
 	} finally { await b.close(); }
 });
 

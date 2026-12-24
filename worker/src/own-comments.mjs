@@ -14,6 +14,7 @@
  * `worker/test/own-comments.test.mjs` lists every place in worker/src that posts a comment, so a new one fails there until it
  * is known here or named as one that is not.
  */
+import { approvalFirstComments } from "./approval-first.mjs";
 import { APPROVAL_EXPIRED_COMMENT, APPROVAL_REVOKED_COMMENT } from "./approval-runtime.mjs";
 import { ARTIFACT_DROP_TEXT } from "./artifacts-record.mjs";
 import * as tables from "./comment-tables.mjs";
@@ -32,12 +33,15 @@ const ENTITY = Object.freeze({ "&nbsp;": " ", "&#39;": "'", "&apos;": "'", "&quo
 const wordsOf = (text) => String(text ?? "").replace(MARKER, " ").replace(TAG, " ").replace(/&(?:nbsp|#39|apos|quot|lt|gt|amp);/g, (entity) => ENTITY[entity]).replace(/\s+/g, " ").trim();
 
 const stringsOf = (value) => (typeof value === "string" ? [value] : value !== null && typeof value === "object" ? Object.values(value).flatMap(stringsOf) : []);
+/** What an older release wrote where this one says something else: the opening comment of a choice question took its choices alone until issue #1566. */
+const OLDER = ["This run asked the question above and ended. Reply with this repository's pi-dispatch comment phrase followed by /choose and one of the keys the question names, or choose from the operator console. A new run of the same flow then starts with the choice. Any other comment runs as usual."];
 let fixed = null;
 /** Every whole sentence the tables hold, and the reason catalog's, which a refusal nobody else explained is told in (refusal-net.mjs). Made once, on the first ask. */
 const fixedWords = () => (fixed ??= new Set([
-	...stringsOf({ ...tables }), ...["free-text", "approve-decline", "choice", "todo"].map((options) => tables.questionOpenComment(options, { unsaved: true })),
-	...[false, true].map((unsaved) => tables.questionOpenComment("free-text", { unsaved, set: true })), ...["issue", "pull_request"].map((type) => tables.parkedComment({ type }, { set: true })), ...Object.values(REASONS).map((reason) => reason.sentence),
-	APPROVAL_EXPIRED_COMMENT, APPROVAL_REVOKED_COMMENT, DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY, STEER_LATE_REPLY, ENDED_RECEIPT_SENTENCE, ...WAIT_SENTENCES,
+	...stringsOf({ ...tables }), ...["free-text", "approve-decline", "choice", "todo"].map((options) => [tables.questionOpenComment(options, { unsaved: true }), tables.questionOpenComment(options, { waits: true })]).flat(),
+	...[{}, { unsaved: true }, { waits: true }].map((how) => tables.questionOpenComment("free-text", { ...how, set: true })), ...["issue", "pull_request"].map((type) => tables.parkedComment({ type }, { set: true })), ...Object.values(REASONS).map((reason) => reason.sentence),
+	...OLDER, ...OLDER.map((text) => `${text} ${tables.QUESTION_UNSAVED_COMMENT}`),
+	APPROVAL_EXPIRED_COMMENT, APPROVAL_REVOKED_COMMENT, DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY, STEER_LATE_REPLY, ENDED_RECEIPT_SENTENCE, ...WAIT_SENTENCES, ...approvalFirstComments(),
 ].map(wordsOf).filter((text) => text.includes(" "))));
 
 const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -83,6 +87,20 @@ export const OWN_SHAPES = Object.freeze([
 	"Waiting on `{}` is not something this deployment can answer: no such wait profile is declared here. Not run.", "Waiting on `{}` is not something this deployment can answer. Not run.",
 	"The check `{}` reports this will never clear. Not run.", "The check `{}` could not answer {} times in a row. Not run.", "The check `{}` gave an answer this worker cannot read {} times in a row. Not run.",
 	"Gave up waiting on `{}` after {} checks. Not run.", "Gave up waiting on `{}`. Not run.", "Gave up waiting for the lock `{}`, {}, after {} (PI_LOCK_WAIT_MAX_MS). Not run.",
+	// What a project's council settled (council-settle.mjs, issue #1241): a later request on that item is not judged by it as by somebody's word.
+	"The council of project {} settled this request: {} ({} of {}). The run resumes as {}. {} says no by replying with this repository's pi-dispatch comment phrase followed by {}. It counts against the council, and stops the run if a worker is free to take it in time. To stop it yourself, use the console or `pi-dispatch cancel {}`.",
+	"The council of project {} settled this request: {} ({} of {}). The run resumes as {}. {} says no by replying with this repository's pi-dispatch comment phrase followed by {}. While the run works it reads that as a message and goes on: stop it in the console or with `pi-dispatch cancel {}`.",
+	"The council of project {} settled this request: {} ({} of {}). The run resumes as {}. To take over, stop it in the console or with `pi-dispatch cancel {}`.",
+	// The same of a set of questions (issue #1566), settled whole.
+	"The council of project {} settled these questions: {} ({} of {}). The run resumes as {}. {} says no by replying with this repository's pi-dispatch comment phrase followed by {}. It counts against the council, and stops the run if a worker is free to take it in time. To stop it yourself, use the console or `pi-dispatch cancel {}`.",
+	"The council of project {} settled these questions: {} ({} of {}). The run resumes as {}. {} says no by replying with this repository's pi-dispatch comment phrase followed by {}. While the run works it reads that as a message and goes on: stop it in the console or with `pi-dispatch cancel {}`.",
+	"The council of project {} settled these questions: {} ({} of {}). The run resumes as {}. To take over, stop it in the console or with `pi-dispatch cancel {}`.",
+	"The council of project {} had settled this request: {}. Nothing starts again.",
+	"The council of project {} had settled this request: {}. A person had overruled it before, so nothing more stops.",
+	"The council of project {} had settled this request: {}. Your no counts against it, and its run stops.",
+	"The council of project {} had settled this request: {}. Your no counts against it, and its run has ended or is stopping.",
+	"The council of project {} had settled this request: {}. Your no counts against it. Its run was told to stop, and its stop was not confirmed, so it may still be working. It is told again every minute until it has ended: look at it in the console.",
+	"The council of project {} had settled this request: {}. Your no counts against it. Its run had ended already, so what it did stands until you change it.",
 	// A fork, roadmap drive's note, and a request another job carries or one for a date it cannot hold.
 	"Fork of run `{}`, {} entry `{}`, using `{}` on `{}`. The original attempt is preserved.",
 	"pi-dispatch's roadmap drive started a run on this issue: it is in Now of project {}'s roadmap, and drive's real starts are on for that project. A person put it there; drive starts nothing else.",

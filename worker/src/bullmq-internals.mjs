@@ -46,9 +46,9 @@ export function observeConsumer(worker, events) {
 	}
 	const process = worker.processFn;
 	if (typeof process === "function") worker.processFn = async function (...args) {
-		events.taken();
+		events.taken(args[0]?.id);
 		try { return await process.apply(this, args); }
-		finally { events.finished(); }
+		finally { events.finished(args[0]?.id); }
 	};
 	const clients = [worker.connection?._client, worker.blockingConnection?._client].filter(Boolean);
 	const listeners = [];
@@ -138,11 +138,81 @@ export function gateConsumer(worker) {
 	};
 }
 
+/** Another job of the queue `job` was taken from, by its id, or undefined for one that is gone and for a job no library made. Every Job holds its queue. */
+export const jobBeside = async (job, id) => job?.constructor?.fromId?.(job.queue, id);
+
+/**
+ * Let a job of `worker` give its slot back while it goes on (issue #1567): a sandbox that waits paused for an answer runs nothing, and
+ * the next job must be fetched. `leave(jobId)` does it, true once for a job this worker is processing; `idle()` settles when every job
+ * that left has ended, which `close()` no longer waits for by itself.
+ *
+ * It works again without a slot, so the worker's own wait for what it runs (`whenCurrentJobsFinished`) knows nothing of it. `waits(jobId, waits)`
+ * says whether a job that left waits paused or works, and `rest()` settles once each of them has ended or waits.
+ *
+ * worker.js `mainLoop` holds one promise per slot (`asyncFifoQueue.add(this.processJob(job, token, fetchNext))`) and fetches when one
+ * settles, so a job leaves by settling that promise with nothing, as a job after which the queue was empty does. REJECTED: raising
+ * `concurrency` while a job waits. The loop reads it only after a promise settles, so with every slot taken by jobs that wait nothing
+ * was ever fetched (measured with one slot), and every reader of `concurrency` would have named a number nobody set.
+ *
+ * Everything else of the job stays BullMQ's: its lock is renewed (`lockManager`), a cancel reaches it, and its end is moved and
+ * announced as ever. Only its end must not bring the next job with it (`fetchNextCallback`), since no slot waits for one any more.
+ */
+export function detachableJobs(worker, { onWaits = () => {} } = {}) {
+	const original = worker.processJob;
+	const live = new Map();
+	const left = new Set();
+	const working = new Set();
+	const gone = new Set();
+	let resting = [];
+	const works = (jobId, now) => {
+		if (now) working.add(jobId);
+		else working.delete(jobId);
+		if (working.size === 0) for (const settle of resting.splice(0)) settle();
+	};
+	if (typeof original === "function") worker.processJob = function (job, token, fetchNext = () => true) {
+		let detached = false;
+		let settle;
+		const slot = new Promise((resolve) => (settle = resolve));
+		const real = Promise.resolve(original.call(this, job, token, () => !detached && fetchNext()));
+		const leave = () => {
+			detached = true;
+			left.add(real);
+			void real.catch(() => {}).finally(() => {
+				left.delete(real);
+				gone.delete(job.id);
+				works(job.id, false);
+			});
+			settle(undefined);
+		};
+		live.set(job.id, leave);
+		void real.catch(() => {}).finally(() => { if (live.get(job.id) === leave) live.delete(job.id); });
+		return Promise.race([real, slot]);
+	};
+	return {
+		leave(jobId) {
+			const leave = live.get(jobId);
+			if (leave === undefined) return false;
+			live.delete(jobId);
+			gone.add(jobId);
+			onWaits(jobId, true);
+			leave();
+			return true;
+		},
+		waits(jobId, waits) {
+			if (!gone.has(jobId) || working.has(jobId) !== waits) return;
+			works(jobId, !waits);
+			onWaits(jobId, waits);
+		},
+		rest: () => (working.size === 0 ? Promise.resolve() : new Promise((resolve) => resting.push(resolve))),
+		idle: async () => { while (left.size > 0) await Promise.allSettled([...left]); },
+	};
+}
+
 /** The key prefix every queue's keys share (queue-keys.js: `constructor(prefix = 'bull')`). */
 export const BULL_PREFIX = "bull";
 
 /** The per-queue keys this project reads, each `bull:<queue>:<type>` (queue-keys.js `getKeys`). */
-export const QUEUE_KEY = Object.freeze({ meta: "meta", wait: "wait", paused: "paused", delayed: "delayed", prioritized: "prioritized", repeat: "repeat", completed: "completed", failed: "failed" });
+export const QUEUE_KEY = Object.freeze({ meta: "meta", wait: "wait", active: "active", paused: "paused", delayed: "delayed", prioritized: "prioritized", repeat: "repeat", completed: "completed", failed: "failed" });
 
 /** A queue's key for `type` (queue-keys.js `toKey`: `${prefix}:${name}:${type}`). A job's own hash is `type` = its id. */
 export const queueKey = (queueName, type, prefix = BULL_PREFIX) => `${prefix}:${queueName}:${type}`;

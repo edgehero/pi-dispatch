@@ -53,9 +53,9 @@ import { WORK_LOOK_WORDS, WORK_NEWER, WORK_RUNS_HEADING, WORK_SUB, WORK_TITLE, W
 import { beatAgeOf, doctorHostsOf, doctorProblems, doctorCountsText } from "../../doctor-view.mjs";
 import { PROPERTY_LABEL, DECLARATION_TEXT } from "../../read-model.mjs";
 import { QUESTION_EXPIRY_DAYS } from "./parked.mjs";
-import { hrefTo } from "./overview.mjs";
+import { cancellable, hrefTo } from "./overview.mjs";
 import { COUNCIL_ID_RE } from "../../council-view.mjs";
-import { councilHref } from "../council-part.mjs";
+import { choiceHtml, councilHref, saidNoText, sayNoText } from "../council-part.mjs";
 import { requestFull, requestOfRun } from "./request.mjs";
 import { sessionSavedOf } from "../run-api.mjs";
 import { coresText } from "@edgehero/pi-dispatch/size-suggest";
@@ -73,7 +73,7 @@ import { artifactFileHref, artifactPageHref } from "../../artifact-links.mjs";
 import { pinControl } from "./pins.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { REVIEW_WORDS, findingsCount, foundBody, rejectionWent, reviewOfAutomation, verdictMark, verdictOf, verdictWord } from "../review-part.mjs";
+import { REVIEW_WORDS, askedSaid, findingsCount, foundBody, foundCount, rejectionStays, rejectionWent, reviewOfAutomation, testsSaid, verdictMark, verdictOf, verdictWord, yoursCount } from "../review-part.mjs";
 import { VERDICT_REASON_WORDS } from "../../work-view.mjs";
 import { preText } from "../transcript.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
@@ -302,7 +302,8 @@ export function runOutcome(view) {
   if (!r) {
     const { text } = absentOutcome(view);
     const wait = queuedWaitHtml(view);
-    return ui.banner({ status: "idle", title: text, ...(wait === null ? {} : { body: wait, block: true }) });
+    const council = letGoOnHtml(view);
+    return ui.banner({ status: "idle", title: text, ...(wait === null && council === null ? {} : { body: html`${wait}${council}`, block: true }) });
   }
   if (fromNewerRelease(r)) return newerOutcome(r);
   const token = recordReason(r);
@@ -793,7 +794,8 @@ function runRequestHtml(view, p) {
   // The other jobs in line on its item, as its task's page names them: an operator's load reads them while the run asks.
   const line = view.data?.waiting ?? null;
   const behind = item === null || view.role !== "operator" || view.data?.waiting === undefined ? undefined : lineUnread(line) ? null : line.rows.filter((row) => row?.item === item && typeof row.jobId === "string").map((row) => row.jobId);
-  const body = requestFull(p, { ...view, data }, { id: "run-answer", stays: true, at: (over) => (item === null ? `/run?${new URLSearchParams({ id: p.jobId })}` : hrefTo(view, "task", { item, ...over })), facts: { refHref: task, who: asked === "" ? null : `, ${asked}`, spentMicros: run?.settledMicros ?? null, ...(behind === undefined ? {} : { behind }) } });
+  const first = view.data?.answerFirst?.first ?? view.data?.chatAnswer?.first;
+  const body = requestFull(first === undefined ? p : { ...p, first }, { ...view, data }, { id: "run-answer", stays: true, at: (over) => (item === null ? `/run?${new URLSearchParams({ id: p.jobId })}` : hrefTo(view, "task", { item, ...over })), facts: { refHref: task, who: asked === "" ? null : `, ${asked}`, spentMicros: run?.settledMicros ?? null, ...(behind === undefined ? {} : { behind }) } });
   return html`<div class="wf-card"><div class="wf-card__h"><h2>${recordAnswered(p) ? (isTodo(p.question) ? "Its report" : "Its answer") : todoHeld(p.question, view.now) === null ? "Needs you" : "In line"}</h2>${p.question?.cueWords ? html`<span class="wf-card__sub">${p.question.cueWords}: ${isTodo(p.question) ? (recordAnswered(p) ? "reported; its run is in line" : todoOpenWords(p.question, view.now)) : recordAnswered(p) ? "answered; its run is in line" : QUESTION_STATE_WORDS.open}</span>` : null}${task === null ? null : html`<span class="wf-card__end"><a class="btn btn--sm btn--ghost" href="${task}">Open its task${ui.icon("chev-r", { size: "sm" })}</a></span>`}</div>${where}${body}</div>`;
 }
 
@@ -876,6 +878,9 @@ export function runQuestion(view) {
   const cause = q?.closed?.agent === true ? QUESTION_AGENT_CANCEL : q?.closed?.cause && Object.hasOwn(QUESTION_CAUSE_WORDS, q.closed.cause) ? QUESTION_CAUSE_WORDS[q.closed.cause] : "";
   const next = typeof q?.answer?.continuation === "string" && RUN_ID_RE.test(q.answer.continuation) ? q.answer.continuation : null;
   const stateLine = html`<p><b>${cue ?? "A question"}</b>: ${words}${cause ? html` ${cause}` : null}${state === "claimed" && next !== null ? html`, as ${runLink(next)}` : null}.</p>`;
+  // Issue #1566: of a set, which one it was of all this task asked under that name: each is another round for a person.
+  const set = asked.role === "ask" && record?.request?.questions !== undefined && Number.isSafeInteger(asked.generation) && Number.isSafeInteger(q?.generation) && q.generation >= asked.generation;
+  const sets = set ? html`<p class="card__sub">${plural(record.request.questions, "question")} at once: set ${count(asked.generation)} of ${count(q.generation)} this task has asked so far.</p>` : null;
   const asks = Number.isSafeInteger(q?.askCount) ? html`<p class="card__sub">Asked ${q.askCount === 1 ? "once" : `${count(q.askCount)} times`}${todo ? ": its report starts a new run of the flow that asked" : q.mode === "fresh" ? ", without a saved conversation: an answer starts a new run of its flow" : ", in a saved conversation the reply resumes"}.</p>` : null;
   const role = Object.hasOwn(QUESTION_ROLE_WORDS, asked.role) ? html`<p class="card__sub">${QUESTION_ROLE_WORDS[asked.role]}</p>` : null;
   const item = typeof q?.target === "string" ? targetLink({ kind: q.kind, target: q.target }, view.env) : null;
@@ -890,7 +895,7 @@ export function runQuestion(view) {
   // One whose new run's job is gone (issue #1357) is withdrawn too: nothing else ends it.
   const stop = (state === "answered" || state === "lost") && canAct(view) && typeof q?.id === "string" && Number.isSafeInteger(q?.generation) ? html`<p class="card__sub">${state === "lost" ? (todo ? TODO_LOST_STOP : QUESTION_LOST_STOP) : todo ? TODO_REPORTED_STOP : QUESTION_ANSWERED_STOP}</p>${ui.questionWithdrawForm({ questionId: q.id, generation: q.generation, ...(todo ? { label: "Withdraw the To do" } : {}) })}` : null;
   const returned = state === "open" ? returnedHtml(q, view.now) : null;
-  return titled("Question", html`${stateLine}${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${returned === null ? null : html`<p class="card__sub">${returned}</p>`}${asks}${role}${where}${text}${choices}${told}${stop}`);
+  return titled("Question", html`${stateLine}${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${returned === null ? null : html`<p class="card__sub">${returned}</p>`}${sets}${asks}${role}${where}${text}${choices}${told}${stop}`);
 }
 
 /**
@@ -1194,6 +1199,7 @@ const recordSummary = withRun("Run", (r, view, source) => {
 
     ["Project", cell(r.project)],
     ["Council", councilLink(r)],
+    ["Let go on by", letGoOnBy(view)],
 
     ["Provider and model", [r.provider, r.model].filter(Boolean).join(" / ") || "-"],
     ["Model role", typeof r.modelRole === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(r.modelRole) ? r.modelRole : null],
@@ -1441,6 +1447,12 @@ export function timecode(ms) {
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
+/** The Waitlists' Cancel for a run in line, on its own page too: the same act, and the same rule for which jobs take it. */
+function waitingCancel(view) {
+  const row = recordOf(view) || !canAct(view) ? null : (Array.isArray(view.data?.waiting?.rows) ? view.data.waiting.rows : []).find((x) => x?.jobId === view.query?.id) ?? null;
+  return row === null || !cancellable(row) ? null : ui.actForm({ action: "cancel-queued", hidden: [["jobId", String(row.jobId)], ["queue", row.queue]], label: "Cancel run", kind: ["sm", "danger"], icon: "cancel" });
+}
+
 /** The title's changing line also carries its status and the active run's destructive preview. */
 export function runHeadline(view) {
   const r = recordOf(view), a = view.data?.activeRun;
@@ -1452,7 +1464,7 @@ export function runHeadline(view) {
   const badge = waits ? ui.badge("attention", "Waits for its machine") : recovering ? ui.badge("running", "Recovering") : r ? outcomeNote(r) !== null ? ui.badge("attention", outcomeNote(r)) : ui.outcomeBadge(r.outcome, recordReason(r)) : ui.badge(active ? "running" : "idle", active ? "Running" : QUEUED_STATES.includes(chat?.jobState) ? "Queued" : "Unknown");
   const facts = r ?? a ?? {};
   const cancel = canAct(view) && chat?.jobState === "active" && RUN_ID_RE.test(view.query?.id ?? "") ? ui.actForm({ action: "cancel-active", hidden: [["jobId", view.query.id]], label: "Cancel run", kind: ["sm", "danger"], icon: "cancel" })
-    : canAct(view) && waits && RUN_ID_RE.test(r.jobId ?? "") ? ui.actForm({ action: "cancel-queued", hidden: [["jobId", r.jobId]], label: "Cancel", kind: ["sm", "danger"], icon: "cancel" }) : null;
+    : canAct(view) && waits && RUN_ID_RE.test(r.jobId ?? "") ? ui.actForm({ action: "cancel-queued", hidden: [["jobId", r.jobId]], label: "Cancel", kind: ["sm", "danger"], icon: "cancel" }) : waitingCancel(view);
   return html`${badge} ${facts.project ? ui.ptag(facts.project) : null} ${facts.target ? targetLink(facts, view.env) : null} ${facts.flow ?? ""} ${facts.host ? `on ${facts.host}` : ""} ${facts.endedAt ? timeHtml(msOf(facts.endedAt)) : facts.startedAt ? timeHtml(msOf(facts.startedAt)) : null}${cancel}`;
 }
 
@@ -1460,6 +1472,23 @@ export function runHeadline(view) {
 const COUNCIL_VOTES = "Its votes and the count";
 const councilHrefOf = (r) => (COUNCIL_ID_RE.test(r?.council?.id ?? "") && typeof r.project === "string" && r.project !== "" ? councilHref(r.project, r.council.id) : null);
 const councilLink = (r) => (councilHrefOf(r) === null ? null : html`<a class="link" href="${councilHrefOf(r)}">${COUNCIL_VOTES}</a>`);
+
+/** Issue #1241: the council whose settle let this run go on with nobody asked, and a person's no to it; null for every other run. */
+function letGoOnBy(view) {
+  const r = recordOf(view);
+  const c = view.data?.runCouncil ?? null;
+  if (c === null) return r?.startedBy === "council" ? "its project's council: no person answered" : null;
+  return html`<a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a>: ${c.members.length} of ${c.members.length} chose ${choiceHtml(c) ?? "the same"}, and no person answered${c.person === null ? null : `. A person said no to it: they ${saidNoText(c)}`}`;
+}
+
+/** The same at the top of the page of a run that waits or works, which is while a no still stops something, with how a person says it. */
+function letGoOnHtml(view) {
+  const c = view.data?.runCouncil ?? null;
+  if (recordOf(view) || c === null) return null;
+  if (c.person !== null) return html`<p>${c.project}'s council let it go on, and a person said no to it: they ${saidNoText(c)}.</p>`;
+  const n = c.members.length;
+  return html`<p><a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a> let it go on, with nobody asked: ${n} of ${n} chose ${choiceHtml(c) ?? "the same"}. ${sayNoText(view, c, { it: "it", state: view.data?.chat?.jobState !== "active" && !view.data?.activeRun ? "waits" : "works" })}</p>`;
+}
 
 export function runSummary(view) {
   if (recordOf(view)) {
@@ -1469,7 +1498,7 @@ export function runSummary(view) {
   }
   const a = view.data?.activeRun;
   if (!a) return html``;
-  return titled("Run", facts([["Target", targetLink(a, view.env)], ["Project", a.project], ["Flow", a.flow], ["Host", a.host], [VENUE_LABEL, a.backend], ["Provider and model", [a.provider, a.model].filter(Boolean).join(" / ")], ["Queue", a.queue], ["Queued", clockHtml(msOf(a.queuedAt), view.now)], ["Started", clockHtml(msOf(a.startedAt), view.now)]]));
+  return titled("Run", facts([["Target", targetLink(a, view.env)], ["Project", a.project], ["Let go on by", letGoOnBy(view)], ["Flow", a.flow], ["Host", a.host], [VENUE_LABEL, a.backend], ["Provider and model", [a.provider, a.model].filter(Boolean).join(" / ")], ["Queue", a.queue], ["Queued", clockHtml(msOf(a.queuedAt), view.now)], ["Started", clockHtml(msOf(a.startedAt), view.now)]]));
 }
 
 /** Where a used skill came from, as the Used line says it. */
@@ -1872,17 +1901,23 @@ export function runReview(view) {
   const state = (mark, title, text, acts = null) => states.push(html`<article class="stt">${mark}<div><b>${title}</b><p>${text}</p>${acts}</div></article>`);
   if (v.verdict === null) state(ui.mark("fix"), REVIEW_WORDS.notReviewedTitle, `${capitalised(VERDICT_REASON_WORDS[v.reason] ?? "no verdict came back")}. ${REVIEW_WORDS.notReviewed}`);
   else if (n === null) state(ui.mark(), REVIEW_WORDS.olderTitle, `${capitalised(verdictWord(v))}, and it named no finding: the job image that ran it is from before them.${v.verdict === "reject" ? " Nothing says what to fix, so nothing is sent back and the pull request waits for a person." : ""}`);
-  else if (n === 0 && v.verdict === "reject") state(ui.mark(), REVIEW_WORDS.noneTitle, REVIEW_WORDS.none);
+  else if (n === 0 && v.verdict === "reject" && !(v.yours > 0)) state(ui.mark(), REVIEW_WORDS.noneTitle, REVIEW_WORDS.none);
   if (went?.word === "back") state(ui.mark("fix"), REVIEW_WORDS.backTitle, operator ? `Its ${findingsCount(n)} ${REVIEW_WORDS.backToPi}: round ${went.try} of ${went.of}.` : `Rejected, ${findingsCount(n)}, round ${went.try} of ${went.of}.`);
   else if (went?.word === "twice") {
     // Issue #1568: how the task ends is asked on its own page, once, with everything that is left.
     const acts = operator && canAct(view) && followUpAsksEnd(r.followUps) ? html`<div class="tk__acts">${ui.btn({ href: `${hrefOf("task", { item: r.item })}#p-wt-ask`, kind: ["sm"], icon: "chev-r", label: END_WORDS.choose })}</div>` : null;
     state(ui.mark("fix"), operator ? REVIEW_WORDS.twiceTitle : REVIEW_WORDS.twiceTitleViewer, operator ? REVIEW_WORDS.twice : REVIEW_WORDS.twiceViewer, acts);
   }
+  // Issue #1573: a rejection that goes nowhere says why, and a test only a person can do says whether that person was asked.
+  // A review that another came after says what it asked itself: where the task went since is the newer one's to say.
+  const newest = (Array.isArray(r.verdicts) ? r.verdicts : []).at(-1) === v;
+  const stays = newest ? rejectionStays(v, r.followUps, t) : null;
+  if (stays !== null) state(ui.mark("fix"), REVIEW_WORDS.staysTitle, `${capitalised([...testsSaid({ missing: v.missing }), stays].join("; "))}. ${REVIEW_WORDS.stays}`);
+  if (v.yours > 0) state(ui.mark("todo"), capitalised(yoursCount(v)), `${capitalised(askedSaid(v, newest ? r.followUps ?? null : undefined).replace(/^(?:and|but) /, ""))}.`);
   // Each a state of its own across the card, not the card's grid of other tasks' states.
-  const lines = states.length === 0 ? null : states;
+  const lines = states.length === 0 ? null : states.length === 1 ? states : html`<div class="wf-stack">${states}</div>`;
   // A viewer reads the word and how many, never a key or a line (the card's As a viewer).
-  const found = n === null || n === 0 ? null : operator ? html`<h3 class="wf-h3">${REVIEW_WORDS.found} · ${count(n)}</h3>${foundBody(view.data?.workFindings, v, operator)}` : went?.word === "back" ? null : html`<p class="wf-say"><span>${verdictWord(v).charAt(0).toUpperCase()}${verdictWord(v).slice(1)}, ${findingsCount(n)}. ${REVIEW_WORDS.viewerFound}</span></p>`;
+  const found = n === null || n + (v.yours ?? 0) === 0 ? null : operator ? html`<h3 class="wf-h3">${n === 0 ? REVIEW_WORDS.yoursFound : REVIEW_WORDS.found} · ${count(n === 0 ? v.yours : n)}</h3>${foundBody(view.data?.workFindings, v, operator)}` : went?.word === "back" ? null : html`<p class="wf-say"><span>${verdictWord(v).charAt(0).toUpperCase()}${verdictWord(v).slice(1)}, ${foundCount(v)}. ${REVIEW_WORDS.viewerFound}</span></p>`;
   // Under a grant the review is the grant's too, which its Merging tab draws.
   const merging = Number.isSafeInteger(t?.index) ? hrefOf("trigger-merging", { index: t.index }) : null;
   const foot = html`<p class="wf-sys__l">${operator ? REVIEW_WORDS.foot : REVIEW_WORDS.footViewer}${v.by === "grant" ? html` ${REVIEW_WORDS.grant} ${merging === null ? "merge grant" : html`<a class="link" href="${merging}">merge grant</a>`}.` : null}</p>`;

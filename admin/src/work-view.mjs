@@ -10,7 +10,7 @@
 import { folderTaskFacts } from "@edgehero/pi-dispatch/folder-tasks";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { LOCAL_ITEM_RE } from "@edgehero/pi-dispatch/local-item";
-import { WORK_CAUSES, WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
+import { WORK_CAUSES, WORK_FORGE_ITEM_RE, WORK_ITEM_RE, YOURS_UNASKED, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { isTodo, TODO_HOLD_KINDS, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { WORK_LANES, laneOf } from "@edgehero/pi-dispatch/work-lanes";
@@ -22,7 +22,7 @@ export const WORK_SUB = "the task, every run on it";
 export const WORK_RUNS_HEADING = "Every run on this task";
 export const WORK_THIS_ATTEMPT = "(this attempt)";
 /** A run's cause in plain words, the record's `cause` word to the card's (WorkRun's README lists them). */
-export const WORK_CAUSE_WORDS = Object.freeze({ start: "the first run", answer: "an answer", expiry: "an approval's deadline", comment: "a comment", "follow-up": "a follow-up", review: "a review", drive: "the roadmap's drive" });
+export const WORK_CAUSE_WORDS = Object.freeze({ start: "the first run", answer: "an answer", expiry: "an approval's deadline", comment: "a comment", "follow-up": "a follow-up", review: "a review", drive: "the roadmap's drive", council: "the project's council", "sent-back": "its change, sent back" });
 /** How a run ended, or that it has not: an attempt the queue retries or a recovery continues is not final. */
 export const WORK_OUTCOME_WORDS = Object.freeze({ completed: "completed", policy: "refused", failed: "failed", open: "not ended yet" });
 export const WORK_REVIEW_WORDS = Object.freeze({ approved: "approved", "changes-requested": "changes requested", none: "none", unknown: "not known" });
@@ -82,7 +82,7 @@ export function workItemOfRun(record) {
  */
 export function workShown(record) {
   if (record === null || typeof record !== "object" || typeof record.item !== "string") return null;
-  const { etags, gen, checks, baseTip, refusedSeen, openedFor, followUps, verdicts, ...rest } = record;
+  const { etags, gen, checks, baseTip, refusedSeen, openedFor, followUps, verdicts, personTests, ...rest } = record;
   return { ...rest, followUps: workFollowUps(followUps, record), rounds: workRounds(record), ...(Array.isArray(verdicts) && { verdicts: workVerdicts(verdicts) }), checks: checks && typeof checks === "object" ? { state: checks.state ?? null, unit: checks.unit ?? null, passed: checks.passed ?? null, failed: checks.failed ?? null, pending: checks.pending ?? null } : null };
 }
 
@@ -101,6 +101,9 @@ export function workVerdicts(verdicts) {
     verdict: word(v.verdict, ["approve", "reject"]),
     reason: WORD_RE.test(v.reason ?? "") ? v.reason : null,
     count: int(v.count),
+    // Issue #1573: how many of them are a test the pipeline can run, how many more only a person can do, and whether a To do asked for those, or why nobody was asked.
+    ...(int(v.missing) > 0 && { missing: v.missing }),
+    ...(int(v.yours) > 0 && { yours: v.yours, asked: v.asked === true, ...(YOURS_UNASKED.includes(v.unasked) && { unasked: v.unasked }) }),
     by: word(v.by, ["grant", "automation"]),
     at: int(v.at),
   }));

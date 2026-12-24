@@ -396,6 +396,7 @@ test("all three are a person's alone: no tool has them, no page a job wrote and 
 // ---- the task's page, the card and Needs you -----------------------------------------------------------------------------------
 
 const statesOf = (page) => { const from = page.indexOf('id="p-wt-states"'); return page.slice(from, page.indexOf('id="p-wt-ask"', from)); };
+const chainOf = (page) => { const from = page.indexOf('id="p-wtc-chain"'); return page.slice(from, page.indexOf('id="p-wt-states"', from)); };
 const askOf = (page) => { const from = page.indexOf('id="p-wt-ask"'); const to = page.indexOf('id="p-wt-', from + 20); return page.slice(from, to < 0 ? undefined : to); };
 const ACTS = /data-action="(task-end|follow-up-(?:stop|resume))"/g;
 const actsIn = (markup) => [...markup.matchAll(ACTS)].map((m) => m[1]);
@@ -422,8 +423,10 @@ test("a task's page says where its follow-ups stand, once, with a person's acts 
   assert.deepEqual(actsIn(asked), ["follow-up-stop"]);
   assert.match(textOf(statesOf(asked)), /One more follow-up asked for .*The next look at its pull request sends it, unless something else is pushed first or an hour passes\./);
   // Asked for by a release before issue #1568, which wrote down no end: it goes once more, and says no more than that.
-  assert.match(textOf(askOf(asked)), /In line Goes back to pi once more, as a person asked, in a few minutes/);
-  assert.match(textOf(statesOf(await TASK_DRAW["task-follow-held.operator"]())), /Following up Its checks failed: it goes back to pi in the same session, round 2 of 3, within the task's limit\./);
+  assert.match(textOf(chainOf(asked)), /Goes back to pi once more, as a person asked, in a few minutes\. \$1\.86 of its \$6\.00 limit\./);
+  const held = await TASK_DRAW["task-follow-held.operator"]();
+  assert.match(textOf(chainOf(held)), /Build now: round 2 of 3 Test sent it back: 2 of 9 failed .*Goes back to pi for 2 failed checks on PR #802\. It came back twice\. \$0\.40 of its \$6\.00 limit\./);
+  assert.doesNotMatch(textOf(statesOf(held)), /Following up/, "the steps say it, once");
   const shadow = await TASK_DRAW["task-follow-shadow.operator"]();
   assert.match(statesOf(shadow), /<a class="link" href="\/automation\/triggers\/\d+#p-wa1-follow">Turn on, on its automation's page<\/a>/);
   assert.equal(textOf(shadow).split("one would go back to pi now").length, 2, "said once");
@@ -477,7 +480,7 @@ test("one a person asked for past the rounds is never counted among them, runnin
   const said = textOf(askOf(await followedTask(704, { followUp: full })));
   assert.ok(said.includes("At the most runs a task gets") && said.includes("It had the most runs one task ever gets, so no round is offered.") && said.includes("Merge it now") && !said.includes("One last round"), said);
   const now = textOf(await followedTask(704, { followUp: { word: "held", why: "in-flight", cause: "checks", try: 4, of: 3, limit: 6_000_000, ran: 4 } }));
-  assert.ok(now.includes("it goes back to pi in the same session, once more, as a person asked, within the task's limit."), now.slice(0, 900));
+  assert.match(now, /Build now: one more round/, "no round of its own");
   assert.doesNotMatch(now, /4 of 3/);
 });
 
@@ -494,7 +497,8 @@ test("Home's rows say the second line too: why none goes back by itself, and wha
     const snapshot = { ...(await everyKind()), parked: [], failed: { rows: [], more: 0 }, parkedQuestionsMore: 0 };
     const red = { ...FOLLOWED.find((f) => f.item === "github:acme/web#704"), followUp, ...over };
     snapshot.work = (await tasksSnapshot({ list: [red], running: [], waiting: [], parked: [] })).work;
-    const page = String(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data: { now: TASKS_NOW, snapshot } }));
+    // Checks that failed are to do; once its rounds are used, how it ends is to decide (issue #1573).
+    const page = ["do", "decide"].map((kind) => String(homeYou({ page: "overview", role, readOnly: false, query: { kind }, env: {}, now: TASKS_NOW, pages: PAGES, data: { now: TASKS_NOW, snapshot } }))).join("");
     return textOf(page.split('<li class="ny" data-slot-here>').find((li) => li.includes("web#704")));
   };
   for (const [followUp, says] of [
@@ -570,7 +574,7 @@ async function fourOf(snapshot, role = "operator") {
   const home = textOf(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data: { now: TASKS_NOW, snapshot } }));
   const badge = (page) => textOf(panelOf(page, "p-nav-parked")).match(/(\S+) ((?:at least )?[\d,]+) needs? you/)?.slice(1) ?? null;
   return {
-    home: home.match(/\d+ of ((?:at least )?[\d,]+) requests, the most urgent first/)?.[1] ?? null,
+    home: home.match(/((?:at least )?[\d,]+) requests, (?:\d+ of \d+ to (?:decide|do|approve) shown|the most urgent first)/)?.[1] ?? null,
     needs: textOf(panelOf(needs, "p-wrq-needs").replace(/<details class="wf-tip".*?<\/details>/s, "")).match(/most urgent first (at least [\d,]+|[\d,]+|not known) /)?.[1] ?? null,
     board: textOf(panelOf(board, "p-wb-board")).match(/((?:at least )?[\d,]+) requests in all/)?.[1] ?? null,
     // What the board says beside its total: its lane's tasks, the always-on questions drawn under them, and the rest.
@@ -620,13 +624,14 @@ test("an agent reads the same number in its three places as a person, whatever w
     assert.deepEqual([agent.needs, agent.board, agent.badges, agent.why], [person.needs, person.board, person.badges, person.why], name);
   }
   // Home's own load for each.
-  const home = async (role) => { const data = await loadPageData("overview", {}, { fleet: needsFleet(base), now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" } }, { role }); return textOf(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data })).match(/\d+ of ((?:at least )?[\d,]+), the most urgent first/)?.[1]; };
-  assert.deepEqual(await home("agent"), await home("operator"));
-  const list = textOf(panelOf(await drawNeeds({ snapshot: base, role: "agent" }), "p-wrq-needs"));
+  const home = async (role) => { const data = await loadPageData("overview", {}, { fleet: needsFleet(base), now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" } }, { role }); return textOf(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data })).match(/((?:at least )?[\d,]+) requests, (?:\d+ of \d+ to decide shown|the most urgent first)/)?.[1]; };
+  assert.match(await home("agent") ?? "", /\d/);
+  assert.equal(await home("agent"), await home("operator"));
+  const list = textOf(panelOf(await drawNeeds({ snapshot: base, role: "agent", query: "kind=do" }), "p-wrq-needs"));
   assert.match(list, /A subscription .*(?:Needs signing in again|needs signing in again)/);
   const named = base.subscriptionAuth.connections.map((c) => c.id);
   assert.ok(named.length >= 2 && named.every((id) => !list.includes(id)), "which subscription is a person's to read");
-  const own = textOf(panelOf(await drawNeeds({ snapshot: base }), "p-wrq-needs"));
+  const own = textOf(panelOf(await drawNeeds({ snapshot: base, query: "kind=do" }), "p-wrq-needs"));
   assert.ok(named.every((id) => own.includes(id)), "and a person reads it");
 });
 

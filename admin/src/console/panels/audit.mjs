@@ -399,6 +399,8 @@ export function auditAbout(view) {
     ...(Number.isFinite(c?.checkedAt) ? [["Checked at", exactTimeHtml(c.checkedAt)]] : []),
     ["Each row keeps", "who, what, target, outcome, reason and a hash of the row before"],
     ["Who sees it", "operators only; viewers do not see this page"],
+    // Issue #1241: what nobody pressed is not here. A worker writes it, in a file of its own beside its run history.
+    ["Not in it", html`what a project's council settles by itself: each worker keeps that in <span class="code">councils/</span> in its logs, and <a class="link" href="${hrefOf("parked")}#p-wrq-settled">Needs you</a> shows it for 7 days`],
   ];
   return ui.card({ title: "About this log", body: ui.facts(pairs, { cols: 1 }) });
 }

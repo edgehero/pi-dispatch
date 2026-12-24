@@ -41,8 +41,8 @@ const requestOf = (questions, over = {}) => ({ summary: "The export limit needs 
 const textsOf = (questions, over) => ({ ...TEXTS, [Q]: { text: questionSetText(questions), request: requestOf(questions, over) } });
 const row = (questions, over = {}) => ({ ...ASK, question: { ...ASK.question, options: "free-text", choiceKeys: undefined, ...over.question }, request: { priority: "blocking", blocks: 1, choices: 0, details: 0, links: 0, questions: questions.length, ...over.request } });
 
-/** The task's own page with `questions` asked on it; `opts` are `drawTask`'s, `asked` the question's own facts. */
-export const drawSet = async (questions, { asked = {}, request = {}, counts = {}, over = {}, checks = {}, ...opts } = {}) => drawTask(API131, { parked: [row(questions, { question: asked, request: counts })], fleet: (s) => taskFleet(s, { texts: textsOf(questions, request), checks, over }), ...opts });
+/** The task's own page with `questions` asked on it; `opts` are `drawTask`'s, `asked` the question's own facts, `council` what its project's council made of it, `{ record, text }`. */
+export const drawSet = async (questions, { asked = {}, request = {}, counts = {}, over = {}, checks = {}, council = null, ...opts } = {}) => drawTask(API131, { parked: [{ ...row(questions, { question: asked, request: counts }), ...(council === null ? {} : { council: council.record }) }], fleet: (s) => taskFleet(s, { texts: textsOf(questions, request), checks, over: { ...(council === null ? {} : { councils: { textsOf: async () => ({ [council.record.id]: council.text }), settledOn: async () => [] } }), ...over } }), ...opts });
 const board = async (questions, { role = "operator", readOnly = false, query = "" } = {}) => {
   const snapshot = await tasksSnapshot({ parked: [row(questions)] });
   return drawTasks({ snapshot, role, readOnly, query, fleet: { ...tasksFleet(snapshot), requestTexts: async () => ({ texts: textsOf(questions) }) } });

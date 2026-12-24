@@ -80,11 +80,17 @@ test("start hands the gate merge access only with an identity and App jobs, a to
 	assert.match(start, /\n\t+forges: gateForges,\n/, "the gate is handed those adapters");
 	// Issue #1309: the work look reads with the same credentials and is handed the reads and the identity alone, never
 	// an adapter that holds `merge`.
-	assert.match(start, /\[kind, \{ kind, reads: adapter\.reads, selfId: adapter\.selfId, read: WORK_READS\[kind\] \?\? limitedWorkReads\(adapter\.read\) \}\]/);
+	assert.match(start, /const read = WORK_READS\[kind\] \?\? limitedWorkReads\(adapter\.read\);/);
+	assert.match(start, /return \[kind, \{ kind, reads: adapter\.reads, selfId: adapter\.selfId, read: \{ \.\.\.read, pushedByOf \} \}\];/);
+	// Issue #1571: what puts a person's approved change on a branch holds the merge identity's token for a push, and nothing that merges or approves.
+	const changes = start.slice(start.indexOf("const changeForges = "), start.indexOf("const protectedChanges = "));
+	assert.ok(changes.includes("reads: gateForges.github.reads, selfId: gateForges.github.selfId") && changes.includes("reads: gateForges.forgejo.reads"));
+	assert.doesNotMatch(changes, /\.\.\.gateForges\.\w+,|merge[A-Z]\w*PullRequest|pull_requests/, "never an adapter that holds `merge`");
+	assert.match(changes, /if \(config\.mergeIdentity === null \|\| config\.github\?\.source !== "app"\) return null;/);
 	const looks = start.slice(start.indexOf("const workForges = "), start.indexOf("const workLookTicker"));
 	assert.ok(looks.includes("makeFollowUpsFn({") && looks.includes("makeWorkLook({"), "the follow-ups (issue #1309 part 3) stand on the same adapters");
 	assert.match(start, /onRun: \(ended\) => followUps\?\.afterRun\(ended\)/, "what a run pushed is noted as its record is written");
-	assert.match(looks, /onLook: async \(looked\) => followUps\.consider\(\{ \.\.\.looked, record: await taskEnds\.consider\(looked\) \}\)/, "and every look is handed on");
+	assert.match(looks, /onLook: async \(looked\) => \{\n\t\tconst record = await taskEnds\.consider\(looked\);\n[\s\S]*?return followUps\.consider\(\{ \.\.\.looked, record \}\);/, "and every look is handed on");
 	assert.doesNotMatch(looks, /merge(Access)?[:,]|adapter\.merge|\.\.\.adapter/, "nothing that merges reaches the look or a follow-up");
 	assert.match(start, /mergeIdentity: loadMergeIdentity\(env, fileExists\)|config\.mergeIdentity/);
 	const config = readFileSync(new URL("../src/config.mjs", import.meta.url), "utf8");
@@ -147,6 +153,31 @@ test("doctor reads GitHub with the merge identity: installed, the branch ready, 
 	const down = await run([{ label: "x", mode: "merge", repo: "acme/web" }], [], { makeAuth: async () => { throw new Error("offline"); } });
 	assert.equal(down.length, 1);
 	assert.match(down[0].label, /could not be reached/);
+});
+
+test("doctor says whether the merge App can push an approved change to a protected file, before anybody approves one (issue #1571)", async () => {
+	const { changeGateChecks, changeGatesOf } = await import("../src/merge-doctor.mjs");
+	const env = { GITHUB_AUTH_SOURCE: "app", MERGE_APP_ID: "77", MERGE_APP_INSTALLATION_ID: "88", MERGE_APP_PRIVATE_KEY_PATH: "/keys/merge.pem" };
+	const of = (repo, kind = "github", gates = ["protected-change"]) => ({ on: { type: "label" }, run: { kind, repository: repo, gates } });
+	const gates = changeGatesOf([of("acme/web"), of("acme/docs", "github", ["deploy"]), of(undefined), of("acme/forge", "forgejo"), { on: {}, run: { kind: "github" } }], (_, i) => `#${i}`);
+	assert.deepEqual(gates, [{ label: "#0", repo: "acme/web" }, { label: "#2", repo: null }]);
+	const all = { contents: "write", workflows: "write" };
+	const says = async (grantOn, over = {}) => (await changeGateChecks({ env, gates: [{ label: "ship", repo: "acme/web" }], fileExists: exists, makeAuth: async () => ({ grantOn, mintToken: () => assert.fail("a look makes no token") }), deadlineMs: 50, ...over })).map((c) => [c.ok, c.warn === true, c.label, c.fix]);
+	const [yes] = await says(async (repo) => (assert.equal(repo, "acme/web"), all));
+	assert.equal(yes[0], true);
+	const [without] = await says(async () => ({ contents: "write" }));
+	assert.deepEqual(without.slice(0, 2), [false, true]);
+	assert.match(without[2], /has no Workflows permission on acme\/web, and ship names the gate protected-change/);
+	assert.match(without[3], /set Workflows: Read and write/);
+	for (const nothing of [null, { contents: "read", workflows: "write" }]) assert.match((await says(async () => nothing))[0][2], /cannot write to acme\/web/);
+	for (const silent of [async () => { throw Object.assign(new Error("502"), { status: 502 }); }, () => new Promise(() => {})]) assert.match((await says(silent))[0][2], /GitHub did not answer.*is not known/);
+	assert.match((await says(async () => all, { env: {} }))[0][2], /no merge identity is set up/);
+	assert.match((await says(async () => all, { env: { ...env, GITHUB_AUTH_SOURCE: "gh" } }))[0][2], /do not run as a GitHub App/);
+	assert.deepEqual(await says(() => assert.fail("nothing to ask"), { gates: [] }), []);
+	const many = await says(async () => all, { gates: ["a/1", "a/2", "a/3"].map((repo) => ({ label: repo, repo })), limit: 2 });
+	assert.deepEqual([many.length, /1 more repository/.test(many[2][2])], [3, true]);
+	const { readFileSync } = await import("node:fs");
+	assert.match(readFileSync(new URL("../src/doctor.mjs", import.meta.url), "utf8"), /changeGates: changeGatesOf\(triggers, automationLabel\)/);
 });
 
 // -- Forgejo's merge identity (issue #1231) ------------------------------------------------------------------------------

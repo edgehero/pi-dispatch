@@ -160,7 +160,7 @@ hosts cannot be read. A job whose project or automation has a list does not star
 ### A proxy from before these lists
 
 It has no blocklist and no log, so nothing new holds there. `pi-dispatch up` offers its new rules and recreates it once (a
-Quadlet install: `pi-dispatch service install --force`). It asks first, because a recreate cuts what running jobs have open.
+Quadlet install: `pi-dispatch service install --force`, which does not ask). `up` asks first, because a recreate cuts what running jobs have open.
 Until then:
 
 - doctor and the console say that refusals are not recorded and that the lists do not hold on that host;

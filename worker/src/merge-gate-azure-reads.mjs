@@ -123,6 +123,17 @@ export async function branchTipOf({ request, repo, branch }) {
 	return SHA.test(ref?.objectId ?? "") ? ref.objectId : null;
 }
 
+/** How many commits came in on the way from commit `from` to commit `to` (issue #1567), or null where the forge does not say. */
+export async function commitsBetweenOf({ request, repo, from, to }) {
+	const count = (n) => (Number.isSafeInteger(n) && n > 0 ? n : null);
+	try {
+		return count((await request("GET", withVersion(`${repoPath(repo)}/diffs/commits?$top=1&baseVersionType=commit&baseVersion=${from}&targetVersionType=commit&targetVersion=${to}`)))?.aheadCount);
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+}
+
 /** The merge base of the default branch's tip and the head, as Azure computes it when asked; null for none or several. */
 export async function mergeBaseOf({ request, repo, base, head }) {
 	const tip = await branchTipOf({ request, repo, branch: base });

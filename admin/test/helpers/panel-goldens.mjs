@@ -33,15 +33,18 @@ import { watchStoreFixture } from "./watch-fixture.mjs";
 import { DISPATCHER_DRAW, drawDispatchers } from "./dispatcher-goldens.mjs";
 import { dispatchersFixture, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
 import { CARD_REASONS, COUNCIL_DRAW } from "./council-goldens.mjs";
-import { CAME, COUNCIL_REQUEST_DRAW } from "./council-requests.mjs";
+import { CAME, COUNCIL_REQUEST_DRAW, WENT_ON, settledBy } from "./council-requests.mjs";
 import { LISTS_DRAW } from "./list-goldens.mjs";
-import { COUNCIL_FIXTURE, COUNCIL_SETTINGS_DRAW, councilOf, councilSettingsPage } from "./council-settings-goldens.mjs";
+import { COUNCIL_FIXTURE, COUNCIL_HOSTS, COUNCIL_REPOSITORIES, COUNCIL_SETTINGS_DRAW, COUNCIL_TRIGGERS, MET, councilOf, councilSettingsPage } from "./council-settings-goldens.mjs";
+import { councilStanding } from "../../src/council-view.mjs";
 import { councilDrawn } from "../../src/council-words.mjs";
 import { parseCouncilSettings } from "@edgehero/pi-dispatch/council-settings";
 import { TASKS_DRAW, drawTasks, followedSnapshot } from "./task-goldens.mjs";
 import { HEAD, SIG, memoryAsks, stopped } from "./follow-up-asks-fixture.mjs";
 import { FOLLOW_DRAW, FOLLOW_ENTRY, SHADOW_TOTALS, followEntry, followPage } from "./follow-up-goldens.mjs";
 import { NEEDS_DRAW, drawNeeds } from "./needs-goldens.mjs";
+import { ASKED, DECISIONS_DRAW, decisionWorld } from "./decision-goldens.mjs";
+import { decisionDigest } from "@edgehero/pi-dispatch/roadmap-decisions";
 import { ASK, ASK_TEXT, TASK_DRAW, meanwhileSnapshot } from "./task-page-goldens.mjs";
 import { NEW_TASK_DRAW } from "./new-task-goldens.mjs";
 import { GOAL_BODY, GOAL_DRAW, GOAL_PLAN_OPEN, GOAL_PROJECTS, GOAL_TRIGGERS, roadmapRead as goalRoadmapRead } from "./goal-goldens.mjs";
@@ -53,10 +56,14 @@ import { authoredCron } from "@edgehero/pi-dispatch/schedules";
 import { cronFingerprint } from "@edgehero/pi-dispatch/fingerprint";
 import { STARTERS_DRAW, STARTERS_ROOT, startersWorld } from "./starters-goldens.mjs";
 import { createMergeGrantModeActions } from "../../src/merge-grant-mode.mjs";
+import { COUNCIL_SET_DRAW } from "./council-set-goldens.mjs";
 import { QUESTION_SET_DRAW } from "./question-set-goldens.mjs";
+import { CHANGE_DRAW, CHANGE_PLAN, TAKE_BACK_PLAN } from "./protected-change-goldens.mjs";
 import { FINISH, FINISH_DRAW, FINISH_ITEM, finishGot } from "./finish-goldens.mjs";
+import { PAUSE_DRAW, PAUSE_Q, paused } from "./pause-goldens.mjs";
 import { END_DRAW } from "./end-goldens.mjs";
-import { SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
+import { CHAIN_DRAW } from "./chain-goldens.mjs";
+import { PROJECT_SETTLED, SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
 import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { dirname, join } from "node:path";
@@ -250,8 +257,8 @@ function actionWorld({ watch = null, dispatchers = null, fleet: fleetOver = {}, 
   nodeFs.writeFileSync(paths.settingsFile, `${JSON.stringify(SETTINGS, null, 2)}\n`);
   nodeFs.writeFileSync(paths.pauseWindowsPath, `${JSON.stringify(SNAPSHOT.pauseWindows, null, 2)}\n`);
   if (projects !== null) {
-    Object.assign(paths, { projectsFile: join(dir, "projects.json"), scopedLimitsPath: join(dir, "scoped-limits.json"), triggersPath: null });
-    nodeFs.writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 4, projects }, null, 2)}\n`);
+    Object.assign(paths, { projectsFile: join(dir, "projects.json"), scopedLimitsPath: join(dir, "scoped-limits.json"), triggersPath: pathsOver.triggersPath ?? null });
+    nodeFs.writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 5, projects }, null, 2)}\n`);
   }
   let seq = 43;
   const rm = {
@@ -364,9 +371,9 @@ const GETS_ASK_ENTRY = Object.freeze({ ...GETS_ENTRY, run: { kind: "github", flo
 const GETS_GATED_ENTRY = Object.freeze({ ...GETS_ENTRY, run: { kind: "github", flow: "fix", resume: true, gates: ["deploy:staging"], maxCostUsd: "1.5" } });
 
 /** The pipeline over a projects file that holds billing with the council's fixture (or with none), and a fleet whose council agreed on 8 of 9 and does nothing now. */
-const councilWorld = ({ council = COUNCIL_FIXTURE } = {}) => actionWorld({
-  projects: [{ id: "billing", members: ["github:acme/billing"], ...(council === null ? {} : { council }) }],
-  fleet: { councilRecord: async () => ({ running: 0, tally: { would: 9, agreed: 8 } }) },
+const councilWorld = ({ council = COUNCIL_FIXTURE, stands = null } = {}) => actionWorld({
+  projects: [{ id: "billing", members: ["github:acme/billing"], ...(council === null ? {} : { council }) }], paths: { triggersPath: COUNCIL_TRIGGERS },
+  fleet: { councilRecord: async () => ({ running: 0, tally: { would: 9, agreed: 8 } }), councilSwitch: { standing: async () => stands, hosts: async () => COUNCIL_HOSTS } },
 });
 /** The page's form for the fixture's council as the browser sends it, with `over` changed. */
 function councilForm(over = {}) {
@@ -1218,6 +1225,12 @@ function followUpWorld(entry, projects, fleet = {}) {
   nodeFs.writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 3, projects }, null, 2)}\n`);
   return actionWorld({ paths, fileForms: createFileFormActions({ paths, now: () => NOW }), fleet: { snapshot: async () => ({ recordsWhole: true, recordDetails: new Map(), triggers: RM.readTriggers({ triggersPath: paths.triggersPath }) }), followUpTotals: async () => SHADOW_TOTALS, ...fleet } });
 }
+/** The preview of approving a protected change or of taking one back, over a plan of the planner's own shape. */
+async function changeAnswer(action, plan) {
+  const planned = async () => ({ plan });
+  const body = action === "change-approve" ? { requestId: plan.requestId, digest: plan.digest } : { kind: plan.forge, repo: plan.repo, branch: plan.branch, requestId: plan.requestId, commit: plan.commit };
+  return answerHtml(await actionWorld({ rm: { planChangeApprove: planned, planChangeTakeBack: planned } }).preview(action, body), 200, action);
+}
 /** A starters preview over the goldens' world (`kind`), as the slot shows its answer. */
 async function starterAnswer(op, body, { kind = "start", status = 200 } = {}) {
   const world = await startersWorld(kind);
@@ -1520,6 +1533,9 @@ function longQueuesSnapshot(paused) {
  * closed list: a file under `panels/` that is not one of these fails `console-panel-goldens.test.mjs`.
  */
 /** The run cards' states, rendered through the production panel table without transcript text. */
+const LET_GO = settledBy({ name: "api-118", item: "api#118", hours: 1, runId: WENT_ON }).record;
+const LET_GO_WORKING = Object.freeze({ id: WENT_ON, rec: null, chat: { state: "active", mode: "none", jobState: "active" }, activeRun: { target: "acme/api#118", kind: "github", host: "mini1", project: "api", backend: "podman", flow: "fix", provider: "anthropic", model: "claude-sonnet-5-5", maxTurns: 40, queue: "pi-jobs", startedAt: new Date(NOW - 12 * MIN).toISOString(), queuedAt: new Date(NOW - 14 * MIN).toISOString(), triggerIndex: 0, triggerType: "label" } });
+const letGoOnQueued = () => runCard({ id: WENT_ON, rec: null, chat: { state: "finished", mode: "none", jobState: "waiting" }, waiting: waitingOf([{ ...WAITING_BY_BUCKET.slot[0], jobId: WENT_ON, target: "acme/api#118", project: "api", queue: "pi-jobs", attemptsMade: 0, stalled: 0, recovery: false, schedulerNext: false }]), runCouncil: LET_GO, runCouncilReplies: "all" });
 async function runCard({ role = "operator", rec = record({ jobId: "gh-pulse", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "comment" }), chat = { state: "finished", mode: "fork", jobState: "completed" }, transcript = { exists: false }, id = null, ...extra } = {}) {
   const data = { now: NOW, env: {}, run: rec ? { record: rec, source: "local" } : { missing: true }, chat, transcript, children: [], childrenSearched: 50, ...extra };
   const result = await renderPage("run", { query: { id: id ?? rec?.jobId ?? "gh-pulse" }, session: role === "operator" ? OPERATOR : VIEWER, data });
@@ -1653,6 +1669,9 @@ const RUN_CARD_STATES = {
   "run-review-twice.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ followUps: { word: "stopped", why: "follow-up-repeat", cause: "review", try: 2, of: 3, since: NOW - 3 * MIN, sent: 1, wouldSend: 0, ran: 1 } }), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: REJECT_FINDINGS }] } }),
   // Issue #1568: by the task's Done means, so each finding says for what it holds the change back.
   "run-review-lines.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork(), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: REJECT_FINDINGS, holds: Object.fromEntries(REJECT_FINDINGS.map((f, i) => [f.key, ["2", "breaks", "security"][i % 3]])) }] } }),
+  // Issue #1573: a test nobody ran: one the pipeline can run, on an automation whose follow-ups are off, and one only a person can do.
+  "run-review-tests.operator": () => runCard({ rec: REJECTED_RUN(), trigger: { ...OWN_REVIEW(), followUp: { mode: "off" } }, work: rejectedWork({ verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: "reject", count: 1, missing: 1, yours: 1, asked: false, by: "automation", runId: "gh-a19e" })], followUps: null }), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: REJECT_FINDINGS.slice(0, 1), missing: ["no-test-for-empty"], yours: [{ key: "print-a-label", line: "Print one label on the real printer: nothing here can say whether the <b>paper</b> cuts." }] }] } }),
+  "run-review-yours.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: "reject", count: 0, yours: 1, asked: true, by: "automation", runId: "gh-a19e" })], followUps: null }), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: [], yours: [{ key: "print-a-label", line: "Print one label on the real printer: nothing here can say whether the <b>paper</b> cuts." }] }] } }),
   "run-review-older.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: "reject", count: null, by: "automation", runId: "gh-a19e" })], followUps: null }) }),
   "run-review-not-reviewed.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: null, reason: "not-completed", count: null, by: "automation", runId: "gh-a19e" })], followUps: null }) }),
   "run-review-waiting.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [], followUps: null, checks: { state: "pending", unit: "check", passed: 4, failed: 0, pending: 5 } }) }),
@@ -1690,6 +1709,20 @@ const RUN_CARD_STATES = {
   "run-asks-council.operator": () => runCard({ ...RUN_ASKS, council: SPLIT, councilReasons: { [SPLIT.id]: CARD_REASONS } }),
   "run-asks-council.viewer": () => runCard({ ...RUN_ASKS, role: "viewer", council: SPLIT, requestTexts: undefined, questionChoices: undefined, waiting: undefined, chatAnswer: undefined }),
   "run-council.operator": () => runCard({ rec: record({ jobId: SPLIT.jobId, target: "acme/api#131", project: "api", flow: null, purpose: "council", council: { id: SPLIT.id }, turns: null, maxTurns: null, triggerIndex: 0, triggerType: "label" }), chat: { state: "finished", mode: "none", jobState: "completed" } }),
+  // Issue #1241: a run that went on by what its project's council settled, and one a person said no to.
+  "run-let-go-on.operator": () => runCard({ rec: record({ jobId: WENT_ON, target: "acme/api#118", project: "api", startedBy: "council", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "label" }), runCouncil: settledBy({ name: "api-118", item: "api#118", hours: 1, runId: WENT_ON }).record }),
+  "run-let-go-on.viewer": () => runCard({ role: "viewer", rec: record({ jobId: WENT_ON, target: "acme/api#118", project: "api", startedBy: "council", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "label" }), runCouncil: settledBy({ name: "api-118", item: "api#118", hours: 1, runId: WENT_ON, no: "steered" }).record }),
+  // The same while it works and while it waits in line, which is when a person's no still stops something (#1241).
+  "run-let-go-on-working.operator": () => runCard({ ...LET_GO_WORKING, runCouncil: LET_GO, runCouncilReplies: "all" }),
+  "run-let-go-on-working.viewer": () => runCard({ ...LET_GO_WORKING, role: "viewer", runCouncil: LET_GO, runCouncilReplies: "all" }),
+  "run-let-go-on-queued.operator": () => letGoOnQueued(),
+  // What both cancels say of such a run: that it is a person's no, and what that does to the council.
+  "confirm-cancel-council.operator": async () => {
+    const stands = { afterNo: { requests: 10, agreed: 8, falls: true } };
+    const world = actionWorld({ projects: [{ id: "api", members: ["github:acme/api"], council: { ...COUNCIL_FIXTURE, mode: "decide" } }], rm: { planCancelQueued: async ({ jobId }) => ({ plan: { ...QUEUED_PLAN(jobId), queue: "pi-jobs", target: "acme/api#118" } }) }, fleet: { councils: { ofRun: async () => LET_GO }, councilSwitch: { standing: async () => stands } } });
+    const answer = await world.preview("cancel-queued", { jobId: WENT_ON, queue: "pi-jobs" });
+    return openSlotAfter(await letGoOnQueued(), "p-outcome", { inner: answerHtml(answer, 200, "cancel-queued") });
+  },
   "run-steer-confirm.operator": async () => {
     const planSteer = async ({ jobId, text, mode }) => ({ plan: { jobId, id: "e5f6a7b8", mode, text, bytes: Buffer.byteLength(text), digest: "c".repeat(64) } });
     const answer = await actionWorld({ rm: { planSteer } }).preview("steer", { jobId: "gh-b3d7", mode: "steer", text: STEER_TEXT });
@@ -1884,17 +1917,31 @@ const DRAW = {
   // The preview of an answer and of an approval on their task's page, right under the request that asked: the console's own
   // previews, which `console-actions.test.mjs` holds to these bytes.
   "task-question-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-question.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.choice, here: ["form", "Send answer"] }),
-  "task-approval-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-approval.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.approval, here: ["form", "Decide"] }),
+  "task-approval-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-approval.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.approval, here: ["form", "Decide</button>"] }),
   // Issue #1470: a To do on its task, the board, Needs you and Home, in every state, and the preview of a report and of an order.
   ...TODO_ACTS_DRAW,
   "task-todo-report-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-done.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.report, here: ["form", "Tell pi</span></button>"] }),
   "task-todo-order-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-order.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.order, here: ["form", "Wait until that day</span></button>"] }),
   // Issue #1566: a set of questions on its task, the board and in Needs you, in every state, and the preview of its answers.
   ...QUESTION_SET_DRAW,
+  // And what a council that voted on each of them says, on its own page and beside each question.
+  ...COUNCIL_SET_DRAW,
+  // Issue #1568: the same with the box under What stays settled ticked, so the answers are kept for the whole project.
+  "task-set-keep-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()).replace('name="keep"', 'name="keep" checked'), "p-wt-ask", { inner: ANSWER_PREVIEWS.keep, here: ["form", "Send 3 answers"] }),
   "task-set-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.set, here: ["form", "Send 3 answers"] }),
   // Issue #1568: when a task is done, its finish line, and the preview of changing it; what is settled on a task, a question asked again with what changed, and the preview of letting pi ask one again.
+  // Issue #1571: a change to a protected file on its task and in Needs you, and the preview of approving it and of taking it back.
+  ...CHANGE_DRAW,
+  "task-change-preview.operator": async () => openSlotAfter(String(await CHANGE_DRAW["task-change.operator"]()), "p-wt-ask", { inner: await changeAnswer("change-approve", CHANGE_PLAN), here: ["div", "Approve and apply"] }),
+  "task-change-back-preview.operator": async () => openSlotAfter(String(await CHANGE_DRAW["task-change-done.operator"]()), "p-wt-ask", { inner: await changeAnswer("change-take-back", TAKE_BACK_PLAN), here: ["div", "Take it back"] }),
+  ...PAUSE_DRAW,
+  "task-pause-keep-preview.operator": async () => {
+    const answer = await followUpWorld(FOLLOW_ENTRY, [], { questionPause: { read: async () => ({ pause: paused() }) } }).preview("question-keep", { questionId: PAUSE_Q, generation: 1 });
+    return openSlotAfter(String(await PAUSE_DRAW["task-pause.operator"]()), "p-wt-ask", { inner: answerHtml(answer, 200, "it keeps its place a day more"), here: ["form", "Keep a day longer"] });
+  },
   ...FINISH_DRAW,
   ...END_DRAW,
+  ...CHAIN_DRAW,
   "task-finish-preview.operator": async () => {
     const got = finishGot(FINISH);
     const answer = await followUpWorld(FOLLOW_ENTRY, [], { finishLine: { read: async () => got } }).preview("finish-set", { item: FINISH_ITEM, was: got.digest, lines: [...FINISH.lines.slice(0, 2), "The mail to customers went out before it starts"].join("\n") });
@@ -1904,6 +1951,10 @@ const DRAW = {
   "task-settled-preview.operator": async () => {
     const answer = await followUpWorld(FOLLOW_ENTRY, [], { settledAnswers: { read: async () => ({ settled: SETTLED }) } }).preview("settled-drop", { item: SETTLED_ITEM, id: SETTLED[1].id });
     return openSlotAfter(String(await SETTLED_DRAW["task-settled.operator"]()), "p-wt-settled", { inner: answerHtml(answer, 200, "one answer taken off") });
+  },
+  "project-settled-preview.operator": async () => {
+    const answer = await followUpWorld(FOLLOW_ENTRY, [], { settledAnswers: { project: async () => ({ settled: PROJECT_SETTLED }) } }).preview("settled-project-drop", { project: "billing", id: PROJECT_SETTLED[0].id });
+    return openSlotAfter(String(await SETTLED_DRAW["project-settled.operator"]()), "p-proj-settled", { inner: answerHtml(answer, 200, "one answer of the project taken off") });
   },
   // Issue #1359: a paused dispatcher's Resume is a paid preview of what it may spend; a workflow's Cancel is red and says Keep it; a
   // stopped workflow's Resume is paid too, and one whose dispatcher's step changed since it started is refused, nothing changed.
@@ -1927,12 +1978,27 @@ const DRAW = {
     return openSlotAfter(await drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, dispatchersFixture(NOW, stopped)), "p-wwl-steps", { inner: answerHtml(answer, 409, "a workflow whose step changed") });
   },
   ...NEEDS_DRAW,
+  ...DECISIONS_DRAW,
+  // Issue #1573: one decided, before it is: what every later run gets, what it takes the place of, and that it starts nothing.
+  "overview-decisions-preview.operator": async () => {
+    const { roadmap } = await decisionWorld();
+    const settledAnswers = { project: async () => ({ settled: PROJECT_SETTLED }) };
+    const rm = { readProjects: () => ({ projects: [{ id: "billing", roadmap: { mode: "keep" } }] }) };
+    const answer = await actionWorld({ fleet: { settledAnswers }, roadmap, rm }).preview("decision-answer", { project: "billing", decision: "D1", digest: decisionDigest(ASKED[1]), choice: "1" });
+    return openSlotAfter(String(await DECISIONS_DRAW["overview-decisions.operator"]()), "p-wh-goal", { inner: answerHtml(answer, 200, "a goal's decision"), here: ["form", "Decide</button>"] });
+  },
   ...FOLLOW_HOME,
   ...COUNCIL_SETTINGS_DRAW,
   // Issue #1242: the form's one preview, under the form that asked: a wider mandate, a day's cap that narrows, and what each does.
   "project-council-preview.operator": async () => {
     const answer = await councilWorld().preview("council-settings", councilForm({ dayUsd: "2.00", "may-roadmap": true }));
     return openSlotAfter(await COUNCIL_SETTINGS_DRAW["project-council-shadow.operator"](), "p-proj-council", { inner: answerHtml(answer, 200, "a wider mandate and a lower day"), here: ["form", "Preview changes"] });
+  },
+  // Issue #1241: the press that lets it decide, its danger preview right under it.
+  "project-council-decide-preview.operator": async () => {
+    const entry = { id: "billing", council: councilOf(), members: COUNCIL_REPOSITORIES };
+    const answer = await councilWorld({ stands: councilStanding({ entry, records: MET, held: null, lately: 0, now: NOW }) }).preview("council-decide-on", { project: "billing" });
+    return openSlotAfter(await COUNCIL_SETTINGS_DRAW["project-council-open.operator"](), "p-proj-council", { inner: answerHtml(answer, 200, "let it decide"), here: ["div", 'data-action="council-decide-on"'] });
   },
   // A first council, on models the file's caps do not hold: why none starts first and alone, the file's lines folded, the cap that would do it one press.
   "project-council-first-preview.operator": async () => {
@@ -2263,7 +2329,7 @@ const DRAW = {
   // The longest names in running text (`LONG_NAMES`): a host's, its paused queue's, a gone host's queue's and a cron
   // trigger's, in the Hosts card, the Waitlists' sentences, the Queues line and Scheduled, with a long doctor label: the
   // page holds them at 375 px and in the side column, so the width check covers them.
-  "overview-host-long-names.operator": async () => overviewLive(longNamesSnapshot()),
+  "overview-host-long-names.operator": async () => overviewLive(longNamesSnapshot(), { query: "kind=do" }),
   // Issue #1356: and on the System page, where the Hosts card, the Waitlists and Scheduled now stand.
   "system-host-long-names.operator": async () => systemLive(longNamesSnapshot()),
   // Issue #962: the active jobs could not be read. Running, the headline and the timeline say so; no 0, no "nothing is

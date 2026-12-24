@@ -629,13 +629,13 @@ test("issue #1292: trigger, pause window, limit, project, pin and central list w
 
 // ── Issue #1242: a project's council, from the chat ──────────────────────────────────────────────────────────────────
 
-const COUNCIL = { mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5" }, { role: "cost", model: "openai/gpt-5.2", looksFor: "the private words of a person" }], mandate: { classes: ["convention", "scope"], gates: ["budget-raise"] }, notes: "The person's own private notes.", decisionModel: "openrouter/typesafe/jev-1.13" };
+const COUNCIL = { mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5" }, { role: "cost", model: "openai/gpt-5.2", looksFor: "the private words of a person" }], maxCostUsd: "0.80", mandate: { classes: ["convention", "scope"], gates: ["budget-raise"] }, notes: "The person's own private notes.", decisionModel: "openrouter/typesafe/jev-1.13" };
 /** A chat over a real projects file, its writes made by the console's own tool runner. */
 async function councilChat(over = {}) {
   const { executeToolAction } = await import("../src/tool-actions.mjs");
   const dir = tempDir("council-chat-");
   const projectsFile = join(dir, "projects.json");
-  writeFileSync(projectsFile, JSON.stringify({ version: 4, projects: [{ id: "api", members: ["github:acme/api"], council: COUNCIL }, { id: "web", members: ["github:acme/web"] }] }));
+  writeFileSync(projectsFile, JSON.stringify({ version: 5, projects: [{ id: "api", members: ["github:acme/api"], council: COUNCIL }, { id: "web", members: ["github:acme/web"] }] }));
   const rows = [];
   /** What the fleet reader says the council did and does now; a test moves it. */
   const live = { running: 0, tally: { would: 0, agreed: 0 } };
@@ -646,7 +646,7 @@ async function councilChat(over = {}) {
   turns.push(t.turn);
   const unwatch = made.chat.watch(t.turn);
   let n = 0;
-  return { ...made, live, rows, who, conv: t.conv, unwatch, council: () => JSON.parse(readFileSync(projectsFile, "utf8")).projects[0].council, call: (tool, input) => made.chat.tool({ turn: t.turn, call: `k${++n}`, tool, input }) };
+  return { ...made, live, paths, rows, who, conv: t.conv, unwatch, council: () => JSON.parse(readFileSync(projectsFile, "utf8")).projects[0].council, call: (tool, input) => made.chat.tool({ turn: t.turn, call: `k${++n}`, tool, input }) };
 }
 
 test("issue #1242: the chat narrows a council at once, and says what it did and what puts it back; every other change of one is a card", { skip }, async () => {
@@ -679,9 +679,15 @@ test("issue #1242: the chat narrows a council at once, and says what it did and 
     kind: "proposal", action: "council-mandate", body: { project: "api", add: ["product"] }, why: "this action needs the person's confirm",
     card: { title: "Let api's council decide more", rows: [["Adds", "Product: what customers get or pay for"], ["From", "the next request. It is in shadow, so you still decide each one"], ["Never", "security, and money over a cap: no tool adds those"], ["Writes", "api's mandate, as council-mandate, with your name"]], foot: "Widening waits for you." },
   });
+  // One whose file says decide settles only while its switch is on, which the chat does not read (issue #1241): the card says so and promises nothing.
+  const { councilProposal } = await import("../src/council-chat.mjs");
+  const text = readFileSync(c.paths.projectsFile, "utf8");
+  writeFileSync(c.paths.projectsFile, text.replace(/"mode": ?"shadow"/, '"mode":"decide"').replace(/"version": ?4/, '"version":5'));
+  const set = councilProposal("council-narrow", { project: "api", dayUsd: "1.00" }, { paths: c.paths, env: {} });
+  assert.deepEqual(set.card?.rows.find(([name]) => name === "From"), ["From", "the next request. It is set to decide: while its switch on the project's page is on, it settles by itself what it may"], JSON.stringify(set));
+  writeFileSync(c.paths.projectsFile, text);
   // A narrowing that does more than narrow is a card, with what else it does on it: the record begun again, a vote that ends, a council off.
   for (const [now, input, also] of [
-    [{ tally: { would: 9, agreed: 8 } }, { project: "api", remove: ["scope"] }, "Its shadow record starts again: 9 requests counted so far, 8 agreed, and those were another council's"],
     [{ running: 1 }, { project: "api", maxMinutes: 4 }, "The council that waits or votes now ends, and its request comes to you"],
     [{ running: null }, { project: "api", maxMinutes: 4 }, "A council that waits or votes now ends, and its request comes to you"],
   ]) {

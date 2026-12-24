@@ -3,12 +3,14 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { approvalFirstComments } from "../src/approval-first.mjs";
 import * as approvals from "../src/approval-runtime.mjs";
 import { ARTIFACT_DROP_REASONS } from "../src/artifacts-record.mjs";
 import { artifactsCommentText } from "../src/artifacts-comment.mjs";
 import * as backends from "../src/backends.mjs";
 import { answerTrailComment, PANEL_ANSWER_BY } from "../src/console-answer.mjs";
 import * as tables from "../src/comment-tables.mjs";
+import { COUNCIL_AFTER, councilAfterComment, councilSettledComment } from "../src/council-settle.mjs";
 import { deferredStartJoinedComment } from "../src/deferred-gate.mjs";
 import { DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, deferredStartBeyondMaxComment } from "../src/deferred-start.mjs";
 import { duplicateRequestComment } from "../src/duplicate-notice.mjs";
@@ -68,7 +70,7 @@ const gates = CAPABILITY_GATES.map((gate) => gate.comment("ghcr.io/acme/job:1", 
 const reserved = filled(/reservedBindingComment = \(name\) => (`(?:[^`\\]|\\.)*`)/.exec(codeOf("processor.mjs"))[1]);
 const PERSON = Symbol("a person's words");
 /** A comment chosen between templates, by the words before the first of them: what else it may be. */
-const CHOSEN = { "resolved.atLoad ? ": [reserved], "byAllocation ? allocationText : capBelowJob ? ": templatesIn(/const allocationText = ([^;]+);/.exec(codeOf("processor.mjs"))[1]) };
+const CHOSEN = { "says ?? ": approvalFirstComments(), "resolved.atLoad ? ": [reserved], "byAllocation ? allocationText : capBelowJob ? ": templatesIn(/const allocationText = ([^;]+);/.exec(codeOf("processor.mjs"))[1]) };
 /** What each place that hands its comment on by a variable or a call posts: every text of it, or `PERSON`. */
 const NAMED = {
 	"processor.mjs: required.comment(img.image ?? job.image ?? \"selected image\", \"lacks authenticated exit support\")": gates,
@@ -81,14 +83,19 @@ const NAMED = {
 	"processor.mjs: mcpRefusalComment(reason, name)": Object.keys(MCP_REFUSAL_COMMENT).filter((reason) => reason.startsWith("mcp-sign-in-")).map((reason) => mcpRefusalComment(reason, "docs")),
 	"processor.mjs: mcpRefusalComment(mcpChecked.refused, mcpChecked.name)": [...Object.keys(MCP_REFUSAL_COMMENT), "x"].flatMap((refused) => [mcpRefusalComment(refused, "docs"), mcpRefusalComment(refused)]),
 	"processor.mjs: reservedBindingComment(declared)": [reserved],
+	// A change to a protected file that goes before a run on its item (approval-first.mjs), and what the refusal says without one.
+	"processor.mjs: asked.first ? replyFirstText(asked.first, \"answer\", { typed: job.console === undefined }) : asked.refused === \"council-uncapped\" ? COUNCIL_UNCAPPED_COMMENTS.open : QUESTION_COMMENTS[asked.refused] ?? QUESTION_COMMENTS[\"question-state-unavailable\"]": [...approvalFirstComments(), tables.COUNCIL_UNCAPPED_COMMENTS.open, ...stringsOf(tables.QUESTION_COMMENTS)],
 	"processor.mjs: answerTrailComment(by, job.trigger?.comment?.body, job.console?.draftRunId)": PERSON,
 	"processor.mjs: questionOpenComment(questionFacts.opened.options)": QUESTION_OPTIONS.map((options) => tables.questionOpenComment(options)),
 	"processor.mjs: questionOpenComment(questionFacts.opened.options, { unsaved, set: askedSet })": QUESTION_OPTIONS.flatMap((options) => [false, true].flatMap((unsaved) => [false, true].map((set) => tables.questionOpenComment(options, { unsaved, set })))),
-	"index.mjs: given.say": [tables.TODO_GIVEN_BACK_COMMENT, tables.QUESTION_GIVEN_BACK_COMMENT],
-	"question-runtime.mjs: given.say": [tables.TODO_GIVEN_BACK_COMMENT, tables.QUESTION_GIVEN_BACK_COMMENT],
+	"processor.mjs: questionOpenComment(facted.opened.options, { waits: true, set: several })": QUESTION_OPTIONS.flatMap((options) => [false, true].map((set) => tables.questionOpenComment(options, { waits: true, set }))),
+	"index.mjs: given.say": [tables.TODO_GIVEN_BACK_COMMENT, tables.QUESTION_GIVEN_BACK_COMMENT, tables.COUNCIL_GIVEN_BACK_COMMENT],
+	"question-runtime.mjs: given.say": [tables.TODO_GIVEN_BACK_COMMENT, tables.QUESTION_GIVEN_BACK_COMMENT, tables.COUNCIL_GIVEN_BACK_COMMENT],
 	// The trail of a console's answer holds a person's words; a To do's report holds a name and fixed words, and is told apart from it.
 	"processor.mjs: trail": TODO_OUTCOMES.map((outcome) => todoTrailComment("ops", outcome)),
-	"processor.mjs: approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS[\"awaiting-approval\"]) : taken?.taken === \"here\" || taken?.taken === \"other\" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target, { set: askedSet })": [tables.APPROVAL_CHOICE_COMMENT, tables.APPROVAL_COMMENTS["awaiting-approval"], tables.HELD_TAKEN_COMMENT, ...["issue", "pull_request"].flatMap((type) => [false, true].map((set) => tables.parkedComment({ type }, { set })))],
+	"processor.mjs: changeAsked === \"asked\" ? PROTECTED_CHANGE_COMMENT : approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS[\"awaiting-approval\"]) : taken?.taken === \"here\" || taken?.taken === \"other\" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target, { set: askedSet })": [tables.PROTECTED_CHANGE_COMMENT, tables.APPROVAL_CHOICE_COMMENT, tables.APPROVAL_COMMENTS["awaiting-approval"], tables.HELD_TAKEN_COMMENT, ...["issue", "pull_request"].flatMap((type) => [false, true].map((set) => tables.parkedComment({ type }, { set })))],
+	"council-settle.mjs: request, councilSettledComment({ project: record.project, ...said, label, choices, kind: request.kind, way: wayTo(kind, request), no: councilNoWords(record.request.choices, record.would) })": ["approve", "decline", "per-key"].flatMap((choice) => ["steer", "reply", null].flatMap((way) => ["/decline", "/approve", "/choose"].map((no) => councilSettledComment({ kind: "forgejo", project: "billing", choice, label: choice === "per-key" ? "Per `API` key. Not run. (1 of 2)" : null, agreed: 3, of: 3, runId: "gh-council-0123456789ab", way, no })))).concat(["steer", "reply", null].map((way) => councilSettledComment({ kind: "forgejo", project: "billing", choices: [{ choice: "per-key", label: "Per `API` key. Not run." }, { choice: "gradual" }], agreed: 3, of: 3, runId: "gh-council-0123456789ab", way, no: "/decline" }))),
+	"processor.mjs: after.text": COUNCIL_AFTER.map((how) => councilAfterComment({ project: "billing", choice: "per-key", how })),
 	"follow-up-start.mjs: conflictComment({ tip: record.baseTip, verdict, waits, sent })": conflicts,
 	"task-end.mjs: closeComment(number)": [closeComment(131)],
 	"held-settle.mjs: text": [HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY],
@@ -211,6 +218,10 @@ test("as a forge hands it back, and only whole: nothing before, after or hidden 
 		for (const more of [`${own} STOP.`, `STOP. ${own}`, `${own}\n<!-- STOP -->`, `<!-- STOP -->${own}`, `<span title="STOP">${own}</span>`, `${own}${own}`]) assert.equal(isOwnComment(more), false, more.slice(-80));
 	}
 	for (const other of ["", null, undefined, "Approval requested.", "STOP, security", "Not run.", "Refused.", "pi-dispatch job `x`: running. STOP.", "pi-dispatch kept 1 file from job `x` for its reviewer: STOP"]) assert.equal(isOwnComment(other), false, String(other));
+	// What an older release said of a choice question, before a person's own words answered one (issue #1566).
+	const older = "This run asked the question above and ended. Reply with this repository's pi-dispatch comment phrase followed by /choose and one of the keys the question names, or choose from the operator console. A new run of the same flow then starts with the choice. Any other comment runs as usual.";
+	assert.notEqual(older, tables.questionOpenComment("choice"));
+	assert.deepEqual([older, `${older} ${tables.QUESTION_UNSAVED_COMMENT}`, `${older} STOP.`].map(isOwnComment), [true, true, false]);
 	// An answer's trail holds what the person said.
 	for (const by of ["rob", PANEL_ANSWER_BY]) assert.equal(isOwnComment(answerTrailComment(by, "Refused: no. Not run.", jobId)), false);
 });

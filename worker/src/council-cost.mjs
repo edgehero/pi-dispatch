@@ -11,6 +11,7 @@
  */
 import { clampThinkingLevel } from "@earendil-works/pi-ai/models";
 import { COUNCIL_CLASS_MAX_BYTES, COUNCIL_CONTEXT_MAX_BYTES } from "./council-bounds.mjs";
+import { councilLooks } from "./council-count.mjs";
 import { FIRST_CALL_OVERHEAD_TOKENS, MAX_TOKENS_UNSENT_APIS, builtinModel, isBuiltinProviderHost, serviceTierMultiplier } from "./model-catalog.mjs";
 import { modelEntryOf } from "./model-endpoints.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
@@ -20,6 +21,9 @@ import { thinkingModel } from "./thinking-level.mjs";
 
 /** The most one vote may write, by the least a model thinks (image/runner/src/council.mjs, held equal by the test above). */
 export const COUNCIL_VOTE_TOKENS = Object.freeze({ off: 1200, low: 4000, deep: 16_000 });
+/** What each further question of a set (issue #1566) adds to that, and to what a member reads of another's vote in round 2. */
+export const COUNCIL_SET_VOTE_TOKENS = 600;
+const OTHER_QUESTION_BYTES = 512;
 /** A member's rules, what the others' first votes take in round 2 each, and the marks around a request: rounded up, in bytes. */
 const RULES_BYTES = 3 * 1024;
 const OTHER_VOTE_BYTES = 1024;
@@ -51,9 +55,9 @@ function thinksInTheCap(model) {
 }
 
 /** The most output one vote of `model` is counted at: its cap where the api sends one and the provider holds thinking to it, else all the model may write. Null where nothing bounds it. */
-function voteOutput(model) {
+function voteOutput(model, questions) {
 	const level = clampThinkingLevel(model, "off");
-	const cap = level === "off" ? COUNCIL_VOTE_TOKENS.off : ["minimal", "low"].includes(level) ? COUNCIL_VOTE_TOKENS.low : COUNCIL_VOTE_TOKENS.deep;
+	const cap = (level === "off" ? COUNCIL_VOTE_TOKENS.off : ["minimal", "low"].includes(level) ? COUNCIL_VOTE_TOKENS.low : COUNCIL_VOTE_TOKENS.deep) + (questions - 1) * COUNCIL_SET_VOTE_TOKENS;
 	const whole = usable(model.maxTokens) && model.maxTokens > 0 ? model.maxTokens : null;
 	// An operator's own server takes a cap as `max_tokens` alone; a host of pi's catalog takes it either way.
 	const own = model.api === "openai-completions" && !isBuiltinProviderHost(addressOf(model)?.hostname ?? "");
@@ -75,14 +79,14 @@ function boundOf(model, tables, bytes, output) {
 	return Math.ceil(dearest * serviceTierMultiplier(model));
 }
 
-/** What `model` is counted at for each round's vote, `[first, second]`, or null where its price or its length is not known. */
-export function councilVoteMicros(model, { members }) {
+/** What `model` is counted at for each round's vote on `questions` at once, `[first, second]`, or null where its price or its length is not known. */
+export function councilVoteMicros(model, { members, questions = 1 }) {
 	const tables = tablesOf(model);
 	if (tables === null || !runnerPricesApi(model.api)) return null;
-	const output = voteOutput(model);
+	const output = voteOutput(model, questions);
 	if (output === null) return null;
 	const first = COUNCIL_CONTEXT_MAX_BYTES + MARKS_BYTES + RULES_BYTES;
-	return [first, first + members * OTHER_VOTE_BYTES].map((bytes) => boundOf(model, tables, bytes, output));
+	return [first, first + members * (OTHER_VOTE_BYTES + (questions - 1) * OTHER_QUESTION_BYTES)].map((bytes) => boundOf(model, tables, bytes, output));
 }
 
 /**
@@ -108,14 +112,16 @@ export function councilClassMicros(model) {
 /**
  * A council's settings against its own cap. `modelOf({ provider, id })` and `classifierOf` find a model as a job would (the
  * catalog's, or the overlay's own), or null. Answers `{ capMicros, calls, startMicros, allMicros, unknown, holds }`: `startMicros`
- * what has to fit before the first vote, `allMicros` every call of it at its longest, `unknown` the models whose price is not
+ * what has to fit before anything is sent, `calls` its votes, `allMicros` every call of it at its longest, the questions before the votes among them, `unknown` the models whose price is not
  * known here, and `holds` one of
  *   `all`      the cap holds every vote: no council of these ends for money
  *   `part`     it can end halfway, and what its votes cost is spent
- *   `none`     it never starts: the cap does not hold the first
+ *   `none`     it never starts: the cap does not hold what comes before the votes and one of them
  *   `unknown`  a price is missing, so nobody can say
+ * It is for a request with one question; `questions` counts a set of that many (issue #1566), whose members answer all of them in each call and whose classes are
+ * read for each.
  */
-export function councilCostOf(c, { modelOf, classifierOf }) {
+export function councilCostOf(c, { modelOf, classifierOf, questions = 1 }) {
 	const capMicros = parseUsdMicros(c.maxCostUsd, "maxCostUsd");
 	const unknown = [];
 	const found = (entry, of, micros) => {
@@ -125,12 +131,15 @@ export function councilCostOf(c, { modelOf, classifierOf }) {
 		if (got === null) unknown.push(entry);
 		return got;
 	};
-	const classes = c.decisionModel === null || c.decisionModel === undefined ? 0 : found(c.decisionModel, classifierOf, councilClassMicros);
-	const votes = c.members.map((m) => found(m.model, modelOf, (model) => councilVoteMicros(model, { members: c.members.length }))?.slice(0, c.rounds) ?? null);
+	const classes = c.decisionModel === null || c.decisionModel === undefined ? 0 : found(c.decisionModel, classifierOf, (model) => { const one = councilClassMicros(model); return one === null ? null : one * questions; });
+	const votes = c.members.map((m) => found(m.model, modelOf, (model) => councilVoteMicros(model, { members: c.members.length, questions }))?.slice(0, c.rounds) ?? null);
+	// What each member is asked of the request before it votes (issue #1241) holds less than its first vote, and is counted as one.
+	const looks = councilLooks(c.mode) ? 1 : 0;
 	const calls = c.members.length * c.rounds;
 	if (unknown.length > 0) return { capMicros, calls, startMicros: null, allMicros: null, unknown, holds: "unknown" };
-	// The runner asks before anything is sent that the readings and the dearest last vote fit together (`council-over-cap`).
-	const startMicros = classes + Math.max(0, ...votes.map((v) => v.at(-1)));
-	const allMicros = classes + votes.flat().reduce((sum, v) => sum + v, 0);
+	// The runner asks before anything is sent that the readings, every member's look and the dearest last vote fit together (`council-over-cap`).
+	const first = classes + votes.reduce((sum, v) => sum + looks * v[0], 0);
+	const startMicros = first + Math.max(0, ...votes.map((v) => v.at(-1)));
+	const allMicros = first + votes.reduce((sum, v) => sum + v.reduce((all, one) => all + one, 0), 0);
 	return { capMicros, calls, startMicros, allMicros, unknown, holds: capMicros >= allMicros ? "all" : capMicros >= startMicros ? "part" : "none" };
 }

@@ -64,7 +64,8 @@ test("one item in three sizes: a row, a lane card and in full, each with the par
   assert.match(row, /<div class="ny__more"><details class="wf-fold"><summary>[^]*<b>More from pi<\/b><span>In short, 1 detail, 1 link<\/span><\/summary>/, "folded under a row");
   const card = String(needItemHtml(ITEM, { size: "card", now: NOW }));
   assert.ok(card.startsWith('<article class="tk ny ny--card" data-slot-here>'), card);
-  assert.ok(!card.includes("ny__kind"), "a lane card is narrow: its mark names the kind");
+  assert.match(card, /<span class="ny__kind">Decide<\/span>/, "a lane card is narrow: its mark names the kind, and one word says which of the three it is (issue #1573)");
+  assert.ok(!row.includes("Decide"), "the tab over a row says that");
   assert.match(card, /<p class="ny__s">pi suggests <b>Per API key<\/b>/);
   assert.match(card, /More on its task: In short, 1 detail, 1 link/);
   const full = String(needItemHtml(ITEM, { size: "full", now: NOW }));
