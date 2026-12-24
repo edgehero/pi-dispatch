@@ -75,7 +75,7 @@ import { ROADMAP_ANSWERS, settledRequests } from "./roadmap-request.mjs";
  * resident; and `unrecorded` for one that stood there before a roadmap recorded it (issue #1363).
  */
 export const ROADMAP_PLACERS = Object.freeze(["person", "agent", "roadmap-job", "job", "resident", "unrecorded"]);
-/** The most items `placedAfter` remembers the placer of after they left Now, or changed hands in it: the newest. */
+/** The most items `placedAfter` remembers the placer of after they left Now: the newest. */
 export const ROADMAP_BEFORE_MAX = 200;
 /**
  * The placers whose word puts an item in Now for drive: a person, an operator's agent (an agent token, the fleet chat
@@ -89,17 +89,21 @@ const knownPlacer = (word) => (ROADMAP_PLACERS.includes(word) ? word : "unknown"
 
 /**
  * Who put each item of `roadmap`'s Now there (issue #1254, edits by jobs and residents), and who had placed what no longer
- * stands there as it did: `{ placed, before }`, each `{ ref: placer }`. An item that stays keeps who put it there, one that
- * enters is the writer's (`kind`), and an item someone's own write names (`touched`) becomes theirs. One that stood in Now
- * before a roadmap recorded any of this is `unrecorded`, and stays it: a later write beside it is nobody's word for it.
+ * stands there as it did: `{ placed, before }`, each `{ ref: placer }`. ONE RULE: an item that stays in Now keeps who put it
+ * there, whoever orders it (a reorder says what comes first, not that it may start), and one that enters from another lane,
+ * or from none, is the writer's (`kind`). One that stood in Now before a roadmap recorded any of this is `unrecorded`, and
+ * stays it: a later write is nobody's word for it.
  *
- * `back` (issue #1363) is an Undo: each item it names gets back the placer it had before the change undone (`before`),
- * never the one who pressed Undo, so an item the flow put in Now is still the flow's after it was taken out and put back.
- * One nobody remembers is `unknown`. `before` is forgotten as an item enters Now again, so an Undo of something older
- * restores nothing.
+ * `back` (issue #1363) is an Undo of the items `touched` names: each that enters gets back the placer it had before the change
+ * undone (`before`), never the one who pressed Undo, so an item the flow put in Now is still the flow's after it was taken out
+ * and put back. One nobody remembers is `unknown`. `before` is forgotten as an item enters Now again, so an Undo of something
+ * older restores nothing.
  *
  * `lost` is a write over a roadmap whose record cannot be read, or is not the one its id names: nobody knows who put what
- * there, so only what the write itself names is the writer's.
+ * there, nor what stood there already, so nothing in it is anybody's.
+ *
+ * `entered` is what someone's own move put in Now by this write: the items drive may start once more (`CAS_SCRIPT`). Never an
+ * Undo's, which puts back a placement that may have had its start, and never the flow's.
  */
 export function placedAfter(previous, roadmap, kind, touched = [], { back = false, lost = false } = {}) {
 	const held = !lost && previous && !previous.corrupt && previous.roadmap ? previous : null;
@@ -107,8 +111,9 @@ export function placedAfter(previous, roadmap, kind, touched = [], { back = fals
 	const old = plainMap(held?.placed);
 	const placerBefore = (ref) => (old === null ? "unrecorded" : knownPlacer(old[ref]));
 	const remembered = new Map(Object.entries(plainMap(held?.before) ?? {}));
-	const named = new Set(ROADMAP_SAY_SO.includes(kind) && Array.isArray(touched) ? touched : []);
+	const undone = new Set(back && Array.isArray(touched) ? touched : []);
 	const placed = {};
+	const entered = [];
 	// Set again at the end of the map, so the newest are the ones kept.
 	const remember = (ref, placer) => {
 		remembered.delete(ref);
@@ -116,22 +121,20 @@ export function placedAfter(previous, roadmap, kind, touched = [], { back = fals
 	};
 	for (const ref of Array.isArray(roadmap?.lanes?.now) ? roadmap.lanes.now : []) {
 		if (typeof ref !== "string") continue;
-		const stays = was.includes(ref);
-		if (named.has(ref) && back) {
-			placed[ref] = remembered.has(ref) ? knownPlacer(remembered.get(ref)) : stays ? placerBefore(ref) : "unknown";
-			remembered.delete(ref);
-		} else if (named.has(ref)) {
-			placed[ref] = kind;
-			if (stays && placerBefore(ref) !== kind) remember(ref, placerBefore(ref));
-			else remembered.delete(ref);
-		} else if (stays) placed[ref] = placerBefore(ref);
-		else {
-			placed[ref] = lost ? "unknown" : knownPlacer(kind);
-			remembered.delete(ref);
+		if (was.includes(ref)) {
+			placed[ref] = placerBefore(ref);
+			continue;
 		}
+		if (lost) placed[ref] = "unknown";
+		else if (undone.has(ref)) placed[ref] = remembered.has(ref) ? knownPlacer(remembered.get(ref)) : "unknown";
+		else {
+			placed[ref] = knownPlacer(kind);
+			if (ROADMAP_SAY_SO.includes(kind)) entered.push(ref);
+		}
+		remembered.delete(ref);
 	}
 	for (const ref of was) if (!Object.hasOwn(placed, ref)) remember(ref, placerBefore(ref));
-	return { placed, before: Object.fromEntries([...remembered].slice(-ROADMAP_BEFORE_MAX)) };
+	return { placed, before: Object.fromEntries([...remembered].slice(-ROADMAP_BEFORE_MAX)), entered };
 }
 
 /** Who put `ref` into a stored roadmap's Now, or null when it is not there. */
@@ -174,9 +177,11 @@ export const roadmapListKeys = (l) => ({ roadmap: `roadmap-list:${l}`, id: `road
 
 /**
  * KEYS: id, roadmap, log, placed, drive claims. ARGV: expected id ("" for none), new id, roadmap JSON, log row, log max,
- * then the placed hash's field and value pairs (`_v` first; a field that starts with `_` names no item of Now). An item the old placed hash held and the new one does not
- * left Now: drive's claim on it goes in the same script (roadmap-drive-start.mjs), so its next entry may start once. A
- * central list has no drive, so its write passes four keys and the claims step is skipped.
+ * the items someone's own move put in Now by this write (a JSON list, `placedAfter`'s `entered`), then the placed hash's field
+ * and value pairs (`_v` first; a field that starts with `_` names no item of Now). Drive's claim on each such item goes in the
+ * same script (roadmap-drive-start.mjs), so that move may start it once. A claim outlives everything else that takes its item
+ * out of Now or puts it back (the flow's move or drop, an issue closed and opened again, an Undo of any of them): the same
+ * placement never pays twice (issue #1363). A central list has no drive, so its write passes four keys and the step is skipped.
  */
 const CAS_SCRIPT = `
 local current = redis.call('GET', KEYS[1])
@@ -185,15 +190,10 @@ redis.call('SET', KEYS[1], ARGV[2])
 redis.call('SET', KEYS[2], ARGV[3])
 redis.call('LPUSH', KEYS[3], ARGV[4])
 redis.call('LTRIM', KEYS[3], 0, tonumber(ARGV[5]) - 1)
-local old = redis.call('HKEYS', KEYS[4])
 redis.call('DEL', KEYS[4])
-redis.call('HSET', KEYS[4], unpack(ARGV, 6))
+redis.call('HSET', KEYS[4], unpack(ARGV, 7))
 if KEYS[5] then
-  local kept = {}
-  for i = 6, #ARGV, 2 do kept[ARGV[i]] = true end
-  for _, ref in ipairs(old) do
-    if string.sub(ref, 1, 1) ~= '_' and not kept[ref] then redis.call('HDEL', KEYS[5], ref) end
-  end
+  for _, ref in ipairs(cjson.decode(ARGV[6])) do redis.call('HDEL', KEYS[5], ref) end
 end
 return 1`;
 
@@ -299,8 +299,8 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 		 * Write `roadmap` for project `p` over the one whose id was `expectedId` (null for none): `{ outcome: "applied", id }`,
 		 * `{ outcome: "stale" }` (the stored id moved), or `{ outcome: "busy" }` (another write holds the lock). `row` is the
 		 * update's log row (its outcome, its changes counted, its writer), appended to the audit file first. Who put each
-		 * item of Now there is worked out here, under the lock, from the record it replaces (`placedAfter`); `touched` the
-		 * items a person's own write names, and `back` that the write is an Undo, which gives them back the placer they had.
+		 * item of Now there is worked out here, under the lock, from the record it replaces (`placedAfter`); `back` says the
+		 * write is an Undo, which gives the items `touched` names back the placer they had.
 		 */
 		async write(p, { roadmap, expectedId, writer, row, now, touched = [], back = false }) {
 			const mine = await takeLock(p);
@@ -310,13 +310,13 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 				const at = new Date(now).toISOString();
 				const previous = await readCurrent(p);
 				const lost = previous ? previous.corrupt === true || previous.id !== (expectedId ?? null) : (expectedId ?? null) !== null;
-				const { placed, before } = placedAfter(previous, roadmap, writer?.kind, touched, { back, lost });
+				const { placed, before, entered } = placedAfter(previous, roadmap, writer?.kind, touched, { back, lost });
 				const full = { at, [field]: p, id, from: expectedId ?? null, writer, ...row };
 				audit.append(full);
 				const pairs = ["_v", "1", "_id", id, ...Object.entries(placed).flat(), ...Object.entries(before).flatMap(([ref, placer]) => [`${BEFORE}${ref}`, placer])];
 				const k = keys(p);
 				const casKeys = [k.id, k.roadmap, k.log, k.placed, ...(typeof k.claims === "string" ? [k.claims] : [])];
-				const won = Number(await redis.eval(CAS_SCRIPT, casKeys.length, ...casKeys, expectedId ?? "", id, JSON.stringify({ id, roadmap, at, writer, noted: true }), JSON.stringify(full), String(ROADMAP_LOG_MAX), ...pairs)) === 1;
+				const won = Number(await redis.eval(CAS_SCRIPT, casKeys.length, ...casKeys, expectedId ?? "", id, JSON.stringify({ id, roadmap, at, writer, noted: true }), JSON.stringify(full), String(ROADMAP_LOG_MAX), JSON.stringify(entered), ...pairs)) === 1;
 				if (won) return { outcome: "applied", id };
 				// The row above said what was about to apply; this one says it did not, as an allocation's `apply-failed`.
 				try {

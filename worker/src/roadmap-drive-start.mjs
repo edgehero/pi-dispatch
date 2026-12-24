@@ -11,8 +11,9 @@
  *     there (put there by a person, an agent, a job or a resident, or pinned there: roadmap-store.mjs `personsNow`);
  *   - nothing works on it, read again just before the claim (no queued or running job, no question parked on it, no open
  *     pull request that closes it), and Now holds fewer items being worked than its limit;
- *   - no start was claimed for it since it entered Now (`roadmap:<p>:drive:claims`, set before the job is queued and
- *     cleared by the store's write that takes the item out of Now).
+ *   - no start was claimed for it since someone last moved it into Now (`roadmap:<p>:drive:claims`, set before the job is
+ *     queued and cleared by the store's write that is such a move: a person's, an agent's, a job's or a resident's, from
+ *     another lane or from none; never the flow's own, never an Undo's, never a pin).
  * Each start is appended to the roadmap's audit file before the job is queued: a start that cannot be recorded does not
  * happen. The job carries `startedBy: "roadmap-drive"` and `roadmapDrive: { project, roadmap }`, its delivery id is the
  * project's, the item's and the claim's (`roadmap-drive-<p>-<n>-<seq>`), kept by the claim across a failed try, so one
@@ -161,15 +162,17 @@ export function makeDriveStarter({ redis, store, projects = () => [], driveTrigg
 	};
 	return {
 		/**
-		 * Every claim of an item no longer in Now goes, so its next entry into Now may start once more. The store's own
-		 * write releases them as an item leaves Now (roadmap-store.mjs); this is the backstop for a write that did not,
-		 * one of an earlier release.
+		 * The claims nothing can use any more go, so the hash does not grow: those of an item that is not in Now and whose
+		 * placer the store no longer remembers, which no Undo can make anybody's again. Every other claim stays, also of an
+		 * item that left Now (issue #1363): what frees it is someone's own move into Now, in the store's write.
 		 */
-		async release(project, roadmap) {
+		async release(project) {
 			try {
-				const now = new Set(Array.isArray(roadmap?.lanes?.now) ? roadmap.lanes.now : []);
+				const record = await store.current(project);
+				if (!record || record.corrupt) return;
+				const kept = new Set([...(Array.isArray(record.roadmap?.lanes?.now) ? record.roadmap.lanes.now : []), ...Object.keys(record.before ?? {})]);
 				const claims = (await redis.hgetall(driveClaimsKey(project))) ?? {};
-				const gone = Object.keys(claims).filter((ref) => !now.has(ref));
+				const gone = Object.keys(claims).filter((ref) => !kept.has(ref));
 				if (gone.length > 0) await redis.hdel(driveClaimsKey(project), ...gone);
 			} catch (error) {
 				log("roadmap_drive_claims_unreleased", { project, code: typeof error?.code === "string" ? error.code : "error" });
@@ -215,7 +218,7 @@ export function makeDriveStarter({ redis, store, projects = () => [], driveTrigg
 				const worked = (ref) => busy.has(ref) || openPull.has(ref);
 				if (worked(would)) return says("busy", { ref: would });
 				if (Number.isSafeInteger(entry.roadmap.nowLimit) && current.roadmap.lanes.now.filter(worked).length >= entry.roadmap.nowLimit) return says("now-full", { ref: would });
-				// The claim: one delivery id per entry into Now. A start whose job was not queued keeps its claim unqueued and
+				// The claim: one delivery id per move into Now by someone. A start whose job was not queued keeps its claim unqueued and
 				// its id, so the next try asks the queue for the same job (its id is the guard), never a second one.
 				const seq = Number(await redis.incr(driveSeqKey(project)));
 				const fresh = { d: `roadmap-drive-${project}-${number}-${seq}`, q: false };

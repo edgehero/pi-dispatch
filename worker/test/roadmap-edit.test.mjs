@@ -124,16 +124,24 @@ test("what the flow may do alone never reaches an edit by a job, a resident or a
 	for (const alone of [[], ["reorder"], ["reorder", "next-later", "add-later"], ["into-now", "out-of-now", "drop"], ["reorder", "next-later", "add-later", "into-now", "out-of-now", "drop"]]) assert.deepEqual(said(alone), today, alone.join());
 });
 
-test("who put an item into Now: a staying item keeps its placer, a say-so writer's touch makes it theirs, an old record is a person's", () => {
+test("who put an item into Now: a staying item keeps its placer whoever orders it, one from another lane is the writer's, an old record is a person's", () => {
 	const old = { id: "a", roadmap: roadmapOf({ now: [A(1)] }) };
 	assert.deepEqual(placedAfter(old, roadmapOf({ now: [A(1), A(2)] }), "job").placed, { [A(1)]: "unrecorded", [A(2)]: "job" }, "a record kept before edits says nobody put it there, and goes on saying so");
 	assert.deepEqual([...personsNow(old, {}, ["reorder"])], [A(1)], "it counts for drive as a person's while only a person fills Now");
 	assert.deepEqual([...personsNow(old, {}, ["into-now", "out-of-now"])], [], "and not once the flow may (issue #1363)");
 	const jobs = { id: "b", roadmap: roadmapOf({ now: [A(1), A(2)] }), placed: { [A(1)]: "person", [A(2)]: "job" } };
 	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(2), A(1)] }), "resident").placed, { [A(2)]: "job", [A(1)]: "person" }, "a reorder changes no placer");
-	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(2), A(1)] }), "job", [A(1)]).placed, { [A(2)]: "job", [A(1)]: "job" }, "a job's own move of an item makes it the job's (the owner's decision, 8 Dec)");
+	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(2), A(1)] }), "job", [A(1)]).placed, { [A(2)]: "job", [A(1)]: "person" }, "a job's own order inside Now leaves it (issue #1363)");
 	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(2), A(1)] }), "roadmap-job", [A(1)]).placed, { [A(2)]: "job", [A(1)]: "person" }, "the flow's update never makes an item its own");
-	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(1), A(2)] }), "person", [A(2)]).placed, { [A(1)]: "person", [A(2)]: "person" }, "a person's own move of it does");
+	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(1), A(2)] }), "person", [A(2)]).placed, { [A(1)]: "person", [A(2)]: "job" }, "and a person's does no more");
+	const outside = { ...jobs, roadmap: roadmapOf({ now: [A(1)], next: [A(2)] }), placed: { [A(1)]: "person" }, before: { [A(2)]: "roadmap-job" } };
+	for (const kind of ["person", "agent", "job", "resident", "roadmap-job"]) {
+		const got = placedAfter(outside, roadmapOf({ now: [A(1), A(2)] }), kind, [A(2)]);
+		assert.deepEqual([got.placed, got.before, got.entered], [{ [A(1)]: "person", [A(2)]: kind }, {}, kind === "roadmap-job" ? [] : [A(2)]], `moved in from another lane it is the ${kind}'s, and drive may start it once more unless that is the flow`);
+	}
+	const undone = placedAfter(outside, roadmapOf({ now: [A(1), A(2)] }), "person", [A(2)], { back: true });
+	assert.deepEqual([undone.placed[A(2)], undone.entered], ["roadmap-job", []], "an Undo is neither");
+	assert.deepEqual(placedAfter(outside, roadmapOf({ now: [A(1), A(2)] }), "person", [A(2)], { lost: true }), { placed: { [A(1)]: "unknown", [A(2)]: "unknown" }, before: {}, entered: [] });
 	assert.equal(placerOf(jobs, A(2)), "job");
 	assert.equal(placerOf(jobs, A(9)), null);
 	assert.equal(placerOf({ ...jobs, placed: { [A(2)]: "robot" } }, A(2)), "unknown");
@@ -530,10 +538,10 @@ test("a resident's settled ask is kept in Valkey: a restart or another lease hol
 	assert.equal(calls.length, 5);
 });
 
-test("an operator's agent's, a job's and a resident's word count for Now: what they put there, or touch there, counts for drive (the owner's decisions, 8 Dec)", () => {
+test("an operator's agent's, a job's and a resident's word count for Now: what they put there from another lane counts for drive (the owner's decisions, 8 Dec)", () => {
 	const jobs = { id: "b", roadmap: roadmapOf({ now: [A(1), A(2)] }), placed: { [A(1)]: "job", [A(2)]: "resident" } };
 	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(1), A(2), A(3)] }), "agent").placed, { [A(1)]: "job", [A(2)]: "resident", [A(3)]: "agent" });
-	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(2), A(1)] }), "agent", [A(1)]).placed, { [A(2)]: "resident", [A(1)]: "agent" }, "an agent's own move of an item makes it the agent's");
+	assert.deepEqual(placedAfter(jobs, roadmapOf({ now: [A(2), A(1)] }), "agent", [A(1)]).placed, { [A(2)]: "resident", [A(1)]: "job" }, "an agent's order inside Now changes nobody's word");
 	const agents = { ...jobs, placed: { [A(1)]: "agent", [A(2)]: "resident" } };
 	assert.deepEqual([...personsNow(agents, {})], [A(1), A(2)]);
 	assert.equal(placerOf(agents, A(1)), "agent");

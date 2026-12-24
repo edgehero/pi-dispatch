@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { DRIVE_STOP_KEY, driveCandidate, driveRealKey } from "../src/roadmap-drive.mjs";
-import { makeDriveStarter } from "../src/roadmap-drive-start.mjs";
+import { driveClaimsKey, makeDriveStarter } from "../src/roadmap-drive-start.mjs";
 import { makeCollectRoadmap } from "../src/roadmap-collect.mjs";
 import { emptyRoadmap, roadmapId } from "../src/roadmap-plan.mjs";
 import { makeRoadmapStore, personsNow, placedAfter, roadmapKeys } from "../src/roadmap-store.mjs";
@@ -47,7 +47,8 @@ function fakeRedis() {
 			kv.set(keys[1], argv[2]);
 			lists.set(keys[2], [argv[3], ...(lists.get(keys[2]) ?? [])].slice(0, Number(argv[4])));
 			hashes.set(keys[3], new Map());
-			for (let i = 5; i < argv.length; i += 2) hashes.get(keys[3]).set(argv[i], argv[i + 1]);
+			for (let i = 6; i < argv.length; i += 2) hashes.get(keys[3]).set(argv[i], argv[i + 1]);
+			for (const ref of JSON.parse(argv[5])) h(keys[4]).delete(ref);
 			return 1;
 		},
 	};
@@ -80,8 +81,11 @@ test("attack, an old roadmap: with the switch on nothing no record names starts,
 	await w.write(lanes([A(1), A(2)]), "roadmap-job");
 	assert.deepEqual(await w.counts(), [], "the flow's write turns neither into a person's");
 	await w.write(lanes([A(2), A(1)]), "person", { touched: [A(1)] });
-	assert.deepEqual(await w.counts(), [A(1)], "the one a person moved counts; the flow's beside it does not");
-	assert.deepEqual(await w.counts(THREE), [A(1)], "nor once the switch is off again");
+	assert.deepEqual(await w.counts(), [], "a person who orders an item inside Now says what comes first, not who put it there");
+	assert.deepEqual(await w.counts(THREE), [A(1)], "with the switch off again it is as before, and the flow's is still not theirs");
+	await w.write(lanes([A(2)], [A(1)]), "person", { touched: [A(1)] });
+	await w.write(lanes([A(2), A(1)]), "person", { touched: [A(1)] });
+	assert.deepEqual(await w.counts(), [A(1)], "moved in from another lane, it is that person's");
 });
 
 test("attack, drive with no word of who placed what: nothing starts", () => {
@@ -117,9 +121,9 @@ test("attack, an Undo: putting the flow's item back in Now, alone or with others
 	await w.write(lanes([A(2)], [A(1), A(3)]), "roadmap-job");
 	await w.write(lanes([A(1), A(2)], [A(3)]), "person", { touched: [A(1)], back: true });
 	assert.deepEqual(await w.counts(), [A(1)]);
-	// A person drags it within Now, which makes it theirs, and undoes that.
+	// A person drags it within Now, which leaves it the flow's, and undoes that.
 	await w.write(lanes([A(2), A(1)], [A(3)]), "person", { touched: [A(2)] });
-	assert.deepEqual(await w.counts(), [A(2), A(1)]);
+	assert.deepEqual(await w.counts(), [A(1)]);
 	await w.write(lanes([A(1), A(2)], [A(3)]), "person", { touched: [A(2)], back: true });
 	assert.deepEqual(await w.counts(), [A(1)]);
 	// An Undo of something nothing remembers says nothing about who put it there.
@@ -147,7 +151,7 @@ test("attack, a restore from a backup: who placed what lost, or of another roadm
 	assert.deepEqual(await w.counts(), []);
 	assert.deepEqual(await w.counts(THREE), [], "with the switch off as well");
 	await w.write(lanes([A(2), A(1)]), "person", { touched: [A(1)] });
-	assert.deepEqual(await w.counts(), [A(1)], "and a person's write beside it makes nothing of it theirs");
+	assert.deepEqual(await w.counts(), [], "and a person's reorder makes neither theirs");
 	// The hash of an older roadmap beside a newer record.
 	const s = world();
 	await s.write(lanes([A(1), A(2)]), "person");
@@ -156,13 +160,15 @@ test("attack, a restore from a backup: who placed what lost, or of another roadm
 	await s.write(lanes([A(1), A(2), A(3)]), "roadmap-job");
 	s.redis.hashes.set(s.k.placed, persons);
 	assert.deepEqual(await s.counts(), []);
-	// The record gone or not decoding, its id kept: a person's write names what it names, and no more.
+	// The record gone or not decoding, its id kept: nobody knows what stood in Now, so not even what a person's write names is theirs.
 	const c = world();
 	await c.write(lanes([A(1), A(2)]), "roadmap-job");
 	await c.redis.set(c.k.roadmap, "{not json");
 	const expectedId = await c.redis.get(c.k.id);
 	assert.equal((await c.store.write("web", { roadmap: lanes([A(2), A(1)]), expectedId, writer: { kind: "person" }, row: {}, now: AT, touched: [A(1)] })).outcome, "applied");
-	assert.deepEqual(await c.counts(), [A(1)]);
+	assert.deepEqual(await c.counts(), []);
+	await c.store.pin("web", A(1), "now");
+	assert.deepEqual(await c.counts(), [A(1)], "a pin says it");
 	assert.ok(before.size > 0 && after.size > 0);
 });
 
@@ -265,4 +271,134 @@ test("attack, the starter asked for it all the same (a retry of an earlier choic
 		await w.store.pin("web", A(1), "now");
 		assert.equal((await starter(ALONE).start({ project: "web", would: A(1), facts: { items: facts(1), repos: [] } })).outcome, "started");
 	}
+});
+
+/** A drive that is on over `w`, the way an update asks it: the item drive would start, then the starter. */
+function driving(w, alone = ALONE) {
+	const queued = [];
+	let fail = false;
+	const starter = makeDriveStarter({
+		redis: w.redis, store: w.store, projects: () => [project(alone)], driveTriggers: () => DRIVES, readItem: async () => ({ state: "open", title: "T", body: "B", labels: ["go"] }),
+		enqueue: async (kind, fields) => { queued.push(fields.trigger.deliveryId); if (fail) throw new Error("no answer"); return { jobId: `gh-${queued.length}` }; }, audit: { append() {} }, now: () => AT,
+	});
+	const read = { items: facts(1, 2, 3), repos: [{ member: "github:acme/web", state: "read" }] };
+	const go = async () => {
+		await starter.release("web");
+		const held = await w.store.current("web");
+		const said = driveCandidate({ roadmap: held.roadmap, facts: read, nowLimit: 3, servedMembers: new Set(["github:acme/web"]), persons: personsNow(held, await w.store.pins("web"), alone) });
+		return said.would === null ? said.reason : `${said.would.split("#")[1]} ${(await starter.start({ project: "web", would: said.would, facts: read })).outcome}`;
+	};
+	return { go, queued, on: () => w.redis.set(driveRealKey("web"), JSON.stringify({ on: true, by: "ops", at: "x" })), failing: (v) => { fail = v; } };
+}
+
+test("attack, an order inside Now by a person or an agent, up, down and again: drive starts none of what the flow put there", async () => {
+	for (const kind of ["person", "agent", "job", "resident"]) {
+		for (const touched of [[A(1)], [A(2)], [A(1), A(2)]]) {
+			const w = world();
+			const d = driving(w);
+			await d.on();
+			await w.write(lanes([], [A(1), A(2)]), "person");
+			await w.write(lanes([A(1), A(2)]), "roadmap-job");
+			await w.write(lanes([A(2), A(1)]), kind, { touched });
+			await w.write(lanes([A(1), A(2)]), kind, { touched });
+			assert.deepEqual([await w.counts(), await w.counts(THREE), await d.go(), d.queued], [[], [], "not-placed-by-a-person", []], `${kind} ${touched}`);
+			// The control: the same writer's move out of Now and in again is a move from another lane.
+			await w.write(lanes([A(1)], [A(2)]), kind, { touched: [A(2)] });
+			await w.write(lanes([A(1), A(2)]), kind, { touched: [A(2)] });
+			assert.equal((await w.store.current("web")).placed[A(2)], kind, "recorded as who moved it, an agent never as a person");
+			assert.equal(await d.go(), "2 started");
+		}
+	}
+});
+
+test("attack, paid twice: whatever takes a started item out of Now, putting the same placement back starts nothing", async () => {
+	const out = (now, next = [], notPlanned = []) => ({ ...lanes(now, next), lanes: { now, next, later: [], notPlanned: notPlanned.map((ref) => ({ ref, why: "no" })) } });
+	const undo = { touched: [A(1)], back: true };
+	const ways = {
+		"the flow moves it out, a person's Undo": [[out([], [A(1), A(2)]), "roadmap-job"], [out([A(1)], [A(2)]), "person", undo]],
+		"the flow drops it, a person's Undo": [[out([], [A(2)], [A(1)]), "roadmap-job"], [out([A(1)], [A(2)]), "person", undo]],
+		"its issue closed and opened again, an Undo": [[out([], [A(2)]), "roadmap-job"], [out([], [A(2), A(1)]), "roadmap-job"], [out([A(1)], [A(2)]), "person", undo]],
+		"a person moves it out, their Undo": [[out([], [A(1), A(2)]), "person", { touched: [A(1)] }], [out([A(1)], [A(2)]), "person", undo]],
+		"an Undo of the Undo, and that one's": [[out([], [A(1), A(2)]), "person", undo], [out([A(1)], [A(2)]), "person", undo], [out([], [A(1), A(2)]), "person", undo], [out([A(1)], [A(2)]), "person", undo]],
+		"the flow moves it out and in again": [[out([], [A(1), A(2)]), "roadmap-job"], [out([A(1)], [A(2)]), "roadmap-job"]],
+	};
+	for (const [what, writes] of Object.entries(ways)) {
+		const w = world();
+		const d = driving(w);
+		await d.on();
+		await w.write(out([A(1)], [A(2)]), "person", { touched: [A(1)] });
+		assert.equal(await d.go(), "1 started", what);
+		assert.equal(await d.go(), "1 claimed", what);
+		for (const [roadmap, kind, extra] of writes) {
+			await w.write(roadmap, kind, extra);
+			// An update's own backstop between the two forgets nothing either.
+			await d.go();
+		}
+		await w.store.pin("web", A(1), "now");
+		assert.equal(await d.go(), "1 claimed", `${what}: not by a pin either`);
+		assert.equal(d.queued.length, 1, what);
+		await w.store.unpin("web", A(1));
+		// Somebody's own move into Now from another lane is a new start, whoever of the four it is.
+		for (const [n, kind] of ["person", "agent", "job", "resident"].entries()) {
+			await w.write(out([], [A(1), A(2)]), "person", { touched: [A(1)] });
+			await w.write(out([A(1)], [A(2)]), kind, { touched: [A(1)] });
+			assert.equal(await d.go(), "1 started", `${what}: ${kind}`);
+			assert.equal(new Set(d.queued).size, n + 2);
+		}
+	}
+});
+
+test("attack, a start whose job may not have been queued: taken out and put back, the next try asks for the same job", async () => {
+	const w = world();
+	const d = driving(w);
+	await d.on();
+	await w.write(lanes([A(1)], [A(2)]), "person", { touched: [A(1)] });
+	d.failing(true);
+	assert.equal(await d.go(), "1 unread");
+	await w.write(lanes([], [A(1), A(2)]), "roadmap-job");
+	await w.write(lanes([A(1)], [A(2)]), "person", { touched: [A(1)], back: true });
+	d.failing(false);
+	assert.equal(await d.go(), "1 started");
+	assert.deepEqual(new Set(d.queued).size, 1, "one delivery id, which is the queue's guard against a second job");
+});
+
+test("attack, a restore of the whole store: what was started before the backup is not started again after an Undo", async () => {
+	const w = world();
+	const d = driving(w);
+	await d.on();
+	await w.write(lanes([A(1)], [A(2)]), "person", { touched: [A(1)] });
+	assert.equal(await d.go(), "1 started");
+	await w.write(lanes([], [A(1), A(2)]), "roadmap-job");
+	const kv = new Map(w.redis.kv);
+	const hashes = new Map([...w.redis.hashes].map(([k, v]) => [k, new Map(v)]));
+	await w.write(lanes([A(2)], [A(1)]), "person", { touched: [A(2)] });
+	for (const [mine, was] of [[w.redis.kv, kv], [w.redis.hashes, hashes]]) { mine.clear(); for (const [k, v] of was) mine.set(k, v); }
+	await w.write(lanes([A(1)], [A(2)]), "person", { touched: [A(1)], back: true });
+	assert.deepEqual([await d.go(), d.queued.length], ["1 claimed", 1]);
+});
+
+test("a claim goes once the store no longer remembers who placed its item, and with an unreadable roadmap none does", async () => {
+	const w = world();
+	const d = driving(w);
+	const key = driveClaimsKey("web");
+	await w.write(lanes([A(1), A(2)]), "person");
+	await w.write(lanes([A(1)], [A(2)]), "roadmap-job");
+	for (const n of [1, 2, 9]) await w.redis.hset(key, A(n), JSON.stringify({ d: `x${n}`, q: true }));
+	await d.go();
+	assert.deepEqual(Object.keys(await w.redis.hgetall(key)), [A(1), A(2)], "one in Now, one it remembers; the third is nobody's any more");
+	await w.redis.set(w.k.roadmap, "{not json");
+	const starter = makeDriveStarter({ redis: w.redis, store: w.store, audit: { append() {} } });
+	await starter.release("web");
+	assert.equal(Object.keys(await w.redis.hgetall(key)).length, 2);
+});
+
+test("the switch turned off or on between the choice and the start: the starter counts what the file says then", async () => {
+	const w = world();
+	await w.old(lanes([A(1)]));
+	const read = { items: facts(1), repos: [] };
+	assert.equal((await driving(w, ALONE).go()), "not-placed-by-a-person");
+	await driving(w).on();
+	const starter = (alone) => makeDriveStarter({ redis: w.redis, store: w.store, projects: () => [project(alone)], driveTriggers: () => DRIVES, readItem: async () => ({ state: "open", title: "T", body: "B", labels: ["go"] }), enqueue: async () => ({ jobId: "gh-1" }), audit: { append() {} }, now: () => AT });
+	assert.equal((await starter(ALONE).start({ project: "web", would: A(1), facts: read })).outcome, "not-a-persons");
+	assert.equal((await starter(THREE).start({ project: "web", would: A(1), facts: read })).outcome, "started", "with it off, what stood there before the record counts, as before");
 });

@@ -141,20 +141,31 @@ test("who put each item of Now there is its own hash, written in the compare and
 	assert.deepEqual([...personsNow(await store.current(p), {}, ["reorder"])], [A(1), A(2)], "the job's item stays the job's (which counts), and the older writer's is no one's");
 	await store.write(p, { roadmap: lanes([A(1), A(2), A(3), A(4)]), expectedId: roadmapId(older), writer: { kind: "person", by: "ops" }, row: {}, now });
 	assert.deepEqual((await store.current(p)).placed, { [A(1)]: "unrecorded", [A(2)]: "job", [A(3)]: "unknown", [A(4)]: "person" });
-	// A person's own move of the job's item makes it theirs.
+	// A person's order inside Now leaves the job's item the job's (issue #1363).
 	const touched = lanes([A(2), A(1), A(3), A(4)]);
 	await store.write(p, { roadmap: touched, expectedId: roadmapId(lanes([A(1), A(2), A(3), A(4)])), writer: { kind: "person", by: "ops" }, row: {}, now, touched: [A(2)] });
-	assert.equal((await store.current(p)).placed[A(2)], "person");
-	// Drive's claims: an item that leaves Now loses its claim in the write's own script, so its next entry starts once
-	// more; an item that stays keeps it.
+	assert.equal((await store.current(p)).placed[A(2)], "job");
+	// Drive's claims: an item that leaves Now keeps its claim, so no Undo pays twice; somebody's own move into Now from
+	// another lane frees it in the write's own script, and an Undo or the flow's move does not.
 	await redis.hset(roadmapKeys(p).claims, A(2), "{\"d\":\"x\",\"q\":true}", A(1), "{\"d\":\"y\",\"q\":true}");
 	const without2 = lanes([A(1), A(3), A(4)]);
 	await store.write(p, { roadmap: without2, expectedId: roadmapId(touched), writer: { kind: "job", jobId: "gh-2" }, row: {}, now });
-	assert.deepEqual(Object.keys(await redis.hgetall(roadmapKeys(p).claims)), [A(1)]);
+	const claimed = async () => Object.keys(await redis.hgetall(roadmapKeys(p).claims)).sort();
+	assert.deepEqual(await claimed(), [A(1), A(2)]);
+	const back2 = lanes([A(1), A(3), A(4), A(2)]);
+	await store.write(p, { roadmap: back2, expectedId: roadmapId(without2), writer: { kind: "person", by: "ops" }, row: {}, now, touched: [A(2)], back: true });
+	assert.deepEqual([(await store.current(p)).placed[A(2)], await claimed()], ["job", [A(1), A(2)]]);
+	await store.write(p, { roadmap: without2, expectedId: roadmapId(back2), writer: { kind: "roadmap-job", jobId: "r-1" }, row: {}, now });
+	await store.write(p, { roadmap: back2, expectedId: roadmapId(without2), writer: { kind: "roadmap-job", jobId: "r-1" }, row: {}, now });
+	assert.deepEqual([(await store.current(p)).placed[A(2)], await claimed()], ["roadmap-job", [A(1), A(2)]]);
+	await store.write(p, { roadmap: without2, expectedId: roadmapId(back2), writer: { kind: "roadmap-job", jobId: "r-1" }, row: {}, now });
+	await store.write(p, { roadmap: back2, expectedId: roadmapId(without2), writer: { kind: "person", by: "ops" }, row: {}, now, touched: [A(2)] });
+	assert.deepEqual([(await store.current(p)).placed[A(2)], await claimed()], ["person", [A(1)]]);
+	await store.write(p, { roadmap: without2, expectedId: roadmapId(back2), writer: { kind: "job", jobId: "gh-2" }, row: {}, now });
 	// Now emptied: the hash stays (its `_v`), so nothing later reads as kept before this change.
 	await store.write(p, { roadmap: lanes([]), expectedId: roadmapId(without2), writer: { kind: "resident", name: "r" }, row: {}, now });
 	assert.deepEqual((await store.current(p)).placed, {});
-	assert.deepEqual(await redis.hgetall(roadmapKeys(p).claims), {});
+	assert.deepEqual(await claimed(), [A(1)], "still remembered, so an Undo starts nothing");
 });
 
 test("what was chosen for each request a change settles is kept beside the roadmap, by a role and no name, and goes after 35 days (#1242, live Valkey)", { skip, timeout: 30_000 }, async (t) => {

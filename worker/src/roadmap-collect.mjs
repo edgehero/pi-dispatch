@@ -184,7 +184,7 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 				// one the starter finds blocked, reading its blockers alone, waits, and the next item of Now is tried.
 				let started = null;
 				if (driveStarter) {
-					await driveStarter.release(p, roadmap);
+					await driveStarter.release(p);
 					for (let tries = 0; said.would !== null && tries < 8; tries += 1) {
 						started = await driveStarter.start({ project: p, would: said.would, facts: read });
 						if (started?.outcome !== "blocked") break;
