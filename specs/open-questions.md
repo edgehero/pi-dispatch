@@ -3184,7 +3184,7 @@ adversarial passes did.
     github.com, GitLab CE 19.6.2 and Forgejo 14.0.5. Corrected by it: GitHub and Forgejo keep a pull request's comments on
     code and its reviews' words outside its conversation, and both are read now; Forgejo writes a comment on code again at
     every push, so its time of change is not used. Forgejo 14.0.5 answers a comment list whole whatever page is asked, and
-    its reviews whole. GitLab's people's comments filter (`activity_filter=only_comments`) is newer than some self-managed
+    its reviews whole; of a server that pages its reviews, the first page and the last (with the one before a short one) are read. GitLab's people's comments filter (`activity_filter=only_comments`) is newer than some self-managed
     instances; on one that ignores it the worker skips `system` notes itself and reads at most 3 pages of 100 (measured
     with the filter taken out: 110 system notes on top of the comments left all 20), so a run of about 280 system notes or
     more can leave fewer than 20. **Not measured**: Azure DevOps, whose work item comments (`7.1-preview.4`, `order=desc`)

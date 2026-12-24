@@ -90,7 +90,8 @@ back, and the command says so.
 **The operator console.** The page of a running job whose automation has `steer` has a **Message pi** card with one form for a
 steer or a follow-up, and under it the **Inbox**: every message sent to the run with where it came from (`cli`, `console`,
 `panel` or `forge`) and its state (the table above, plus `withdrawn`), and a **Withdraw** on each that is still `queued` or
-`written`. Both roles see the list, and nobody sees a message's text in it. Sending and withdrawing are an operator's, each
+`written`. Both roles see the list, and nobody sees a message's text in it. An operator also sees who sent each one and when pi read
+it, and still does on the page of the ended run. Sending and withdrawing are an operator's, each
 with a preview first, and refuse what the command line refuses. The preview shows your message exactly as the run will get
 it (after the cleanup described under [What the agent sees](#what-the-agent-sees)), and it is signed with your token's name,
 which the agent sees in place of "the command line". The page updates itself, so you watch the state move from `queued` to
@@ -250,7 +251,8 @@ resumed or recovered run carries it like any other part of the conversation.
 - **No extra budget is reserved.** Each turn a message causes counts against the job's turn limit, and its cost and
   token caps apply as to any turn. A follow-up that restarts a run that was about to finish costs at least one more
   model call.
-- Messages are kept in Valkey for an hour at most after the run's last sign of life.
+- Messages are kept in Valkey for an hour at most after the run's last sign of life, and for three days at most while a run sleeps on a
+  question or waits to be tried again.
 
 ## Late messages
 

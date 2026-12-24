@@ -1060,8 +1060,8 @@ refusal and what to fix, a lease held elsewhere), a spent day said once, and a g
   with its tone, then its numbers, tables, lists and text in its own order. An item links to its forge only for a
   repository the entry `reads`, and a run only where that run exists. A viewer reads its tone and its time; an agent
   token its counts. How its page works, and what page.json may hold, are folded at its foot.
-- **What it did**: its newest few acts, an operator's from its worker's audit on its own machine (what it sent, what it
-  read, its starts and stops), anyone else's its segments and its questions.
+- **What it did**: its newest few acts, an operator's from its worker's audit (what it sent, what it read, its starts and
+  stops; on another machine from the copy in Valkey, [the audit log](console.md#the-audit-log)), anyone else's its segments and its questions.
 - **Spend**: today's settled money against its day hold, this week's since Monday (UTC), and what its running segment
   holds until it ends. Its store keeps its newest 20 segments, so where those all started after Monday the week reads
   "at least" that sum, never a total.
@@ -1093,8 +1093,10 @@ and **Delete**:
   Valkey with the request. A worker from before this says it reads none for another machine. A page the Assistant reads
   (`dispatch_page`) holds neither its log nor its entry's text: what its program wrote may hold an item's text and what
   a person wrote it, and its entry names its secrets.
-- **More**, folded: its lifecycle feed copy, its machine's resident audit and its entry as the file holds it (a path by
-  its last folder, a secret by a marker), the files on its own machine alone (a console on another machine names it).
+- **More**, folded: its lifecycle feed copy, its audit rows and its entry as the file holds it (a path by its last folder, a
+  secret by a marker). The feed and the entry are files, read on its own machine alone (a console on another machine names
+  it). Its audit rows show in any console: from the file on its own machine, elsewhere from the copy in Valkey, with a link to
+  all of them in [the audit log](console.md#the-audit-log).
 
 **Edit** holds its entry's form ([Changing one in the console](#changing-one-in-the-console)).
 
