@@ -69,7 +69,7 @@ import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { councilCostOf } from "@edgehero/pi-dispatch/council-cost";
 import { councilOn } from "@edgehero/pi-dispatch/council-settings";
 import { projectTitle, projectDescription, projectSpend, projectRecent } from "./panels/project.mjs";
-import { projectAllocation, projectBundle, projectDefaults, projectDelete, projectKinds, projectLimits, projectLoads, projectMembers, projectNetwork, projectRunsHere, projectSettled, projectState } from "./panels/project-settings.mjs";
+import { projectAllocation, projectBundle, projectDefaults, projectDelete, projectKinds, projectLimits, projectLoads, projectMembers, projectNetwork, projectRunsHere, projectSettingsHeadline, projectSettled, projectState } from "./panels/project-settings.mjs";
 import { projectHealth } from "./panels/project-health.mjs";
 import { projectSizing } from "./panels/project-size.mjs";
 import { projectNetworkOf } from "../project-network.mjs";
@@ -525,7 +525,7 @@ function hostHeadline(view) {
   return html`${venues.length ? venues.map((name) => `${name}${host.backends.default === name ? " (default)" : ""}`).join(", ") : "Venues not published"} · worker ${host.version ?? "not published"} · ${occupied} · last beat ${beat === null ? "not known" : `${ageText(beat)} ago`}`;
 }
 
-const PAGE_HEADLINES = Object.freeze({ "project-skills": skillsHeadline, "project-roadmap": roadmapHeadline, "project-roadmap-item": roadmapItemHeadline, "project-roadmap-update": roadmapUpdateHeadline, council: councilHeadline, overview: overviewHeadline, tasks: tasksHeadline, task: taskHeadline, timeline: () => TIMELINE_HEADLINE, run: runHeadline, host: hostHeadline, secrets: secretsHeadline });
+const PAGE_HEADLINES = Object.freeze({ project: projectSettingsHeadline, "project-skills": skillsHeadline, "project-roadmap": roadmapHeadline, "project-roadmap-item": roadmapItemHeadline, "project-roadmap-update": roadmapUpdateHeadline, council: councilHeadline, overview: overviewHeadline, tasks: tasksHeadline, task: taskHeadline, timeline: () => TIMELINE_HEADLINE, run: runHeadline, host: hostHeadline, secrets: secretsHeadline });
 
 /**
  * How a screen's panels are laid out (issue #737), for a screen whose cards stand in a grid rather than one under

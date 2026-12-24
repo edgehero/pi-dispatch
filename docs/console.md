@@ -5491,7 +5491,7 @@ No declaration date is recorded, so an unused profile says **no run in view**.
 Bundle resolvers include declarations in both the `.env` and settings overlay. Each bound bundle shows its
 project, resolver, format, fork-review rule, OpenShell endpoint hosts, opt-outs and the newest run's received
 variable names, with its run and time. A project absent from projects.json is flagged. A project's bundle is bound
-on its own page, under Secret bundle: the resolver, its reference (never shown back) and whether a fork's pull request
+on its Settings page, under Secrets: the resolver, its reference (never shown back) and whether a fork's pull request
 gets it, previewed as the triggers file's `secretBundles` with the reference not shown, a widening line, and Unbind.
 
 Operators can declare a profile or bundle resolver in one form; a bundle also chooses dotenv or json.
@@ -5665,7 +5665,8 @@ The main column:
   it is now. One that is off says since when and which issue is open for it, and stands first with those that are not known; the rest of
   a long list is folded. A target that could not be measured reads **Not known**, with the reason and the number it last had, and is
   never counted as met. **Change targets** (**Add a target** where there are none) opens one form a target, one to add a target to a
-  source and one for a new source. Each is previewed (`health-set`), as its removal is. A viewer reads the table.
+  source and one for a new source. Each is previewed (`health-set`), as its removal is: taking away the last target that opens an issue an
+  automation can repair (`healthRepair`) names that automation as left with nothing to repair. A viewer reads the table.
 - **What tasks were for** waits for #1572.
 - **Job size**, [below](#a-projects-job-size).
 - **What its runs load**, [below](#what-a-projects-runs-load).
@@ -5724,7 +5725,8 @@ last 30 days, at most 50 measured runs, against the size each ran with (solid) a
 for memory. The verdicts for memory and for CPUs explain the sample and the host's CPU ceiling. It is measured inside the jobs, so it
 advises. **Preview this size** adds or changes the project's row of scoped limits through the usual Confirm, and **The same change as
 a call** has the exact tool call to copy, in the worker's own units; both are an operator's, on a console that takes changes. No
-suggestion means no button, and a reason. With the host registry read in part the size is judged against the hosts that answered, and
+suggestion means no button, and **Suggested** says why: runs killed for memory ask for more than they have or than this host offers, or
+there are not enough runs yet. It is the size it has only where memory and CPUs both fit. With the host registry read in part the size is judged against the hosts that answered, and
 the ones that did not are named.
 
 ### A project's members, its share and Delete

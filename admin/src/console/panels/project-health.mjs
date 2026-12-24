@@ -20,7 +20,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
-import { changesOffered, clockHtml, plural } from "./common.mjs";
+import { changesOffered, clockHtml, plural, triggerNameAt } from "./common.mjs";
 import { acts, card, cell, code, note, opens, PROJECT_ROWS_SHOWN, projectOf, say, shortTable } from "./project-parts.mjs";
 
 const PANEL = "p-wps-health";
@@ -170,13 +170,13 @@ function changeForms(v, p, sources) {
 }
 
 /** What pi would start for a target that is off, in shadow or not: the triggers that repair the project, by name of the reader. */
-function repairLine(health, id) {
+function repairLine(v, health, id) {
   const repair = health.projects?.[id]?.repair ?? null;
   if (repair === null || !Array.isArray(repair.triggers) || repair.triggers.length === 0) return null;
   const count = Number.isSafeInteger(repair.count) ? repair.count : 0;
-  return note(html`An issue of these targets can start ${listedLinks(repair.triggers)}. ${count === 0 ? "Its shadow record is empty so far." : `Its shadow record: ${repair.matched} of the last ${count} starts matched.`}`);
+  return note(html`An issue of these targets can start ${listedLinks(v, repair.triggers)}. ${count === 0 ? "Its shadow record is empty so far." : `Its shadow record: ${repair.matched} of the last ${count} starts matched.`}`);
 }
-const listedLinks = (indexes) => html`${indexes.map((index, i) => html`${i === 0 ? null : i === indexes.length - 1 ? " and " : ", "}<a class="link" href="${hrefOf("trigger", { index })}">trigger ${index + 1}</a>`)}`;
+const listedLinks = (v, indexes) => html`${indexes.map((index, i) => html`${i === 0 ? null : i === indexes.length - 1 ? " and " : ", "}<a class="link" href="${hrefOf("trigger", { index })}">${triggerNameAt(v, index, `trigger ${index + 1}`)}</a>`)}`;
 
 /** `p-wps-health`. */
 export function projectHealth(v) {
@@ -190,5 +190,5 @@ export function projectHealth(v) {
   const total = (state) => sources.reduce((n, s) => n + (s.counts?.[state] ?? 0), 0);
   const sub = [["met", "met"], ["off", "off"], ["unknown", "not known"]].filter(([state]) => total(state) > 0).map(([state, words]) => `${total(state)} ${words}`).join(", ");
   const schedule = sources.map((s) => `${s.source} is measured every ${plural(s.intervalMinutes, "minute")}`);
-  return card({ title, sub, body: html`${targetsTable(sources, v.now, v.role === "operator")}${note(`${listed(schedule)}, without a model. A target that is off keeps one issue open where a rule reads it, closed once it is met.`)}${repairLine(got, p.id)}${changeForms(v, p, sources)}` });
+  return card({ title, sub, body: html`${targetsTable(sources, v.now, v.role === "operator")}${note(`${listed(schedule)}, without a model. A target that is off keeps one issue open where a rule reads it, closed once it is met.`)}${repairLine(v, got, p.id)}${changeForms(v, p, sources)}` });
 }

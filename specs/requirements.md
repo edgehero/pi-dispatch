@@ -3155,7 +3155,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   empty, as met or as the same on every host. A host whose registry row did not answer shall be named as not read, never as one
   that agrees or differs. A health target that could not be measured reads "Not known" with its reason and its last number,
   is counted apart and is never met; one that is off or not known shall never be folded away. Its forms are `health-set`'s, one a
-  target, with the action's own preview, Confirm and audit row. Network shall say what the project's `egress` allows and blocks and what
+  target, with the action's own preview, Confirm and audit row; a preview that leaves an automation that repairs targets (`run.healthRepair`) no
+  issue to repair shall name it. A size suggestion shall read "the size it has" only where memory and CPUs both fit: runs killed for memory ask for more
+  than it has, or than this host offers, and too few runs are said as that. Network shall say what the project's `egress` allows and blocks and what
   its jobs were refused in the log's 7 days, and where a machine records none it shall not say none were refused. **A viewer** reads
   how many hosts, never which, and no form, Delete, decision note, answer or host link; **an agent's token** reads counts, closed words and times, and a
   target's label only when it is an id (`agentProjectHealth`, `agentProjectNetwork`). What an
@@ -6553,7 +6555,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   undone (no previous value or reference is kept). The controls: every secret row of Connections' Deployment environment
   card on any host (with Generate one on a receiver's webhook secret), the Provider API keys card's host picker (this
   console's own host keeps its setup child's editor, another host's worker writes a sealed key), the Generate secret
-  button on Connections' missing `WEBHOOK_SECRET`, and a project's own page under Secret bundle; Secrets no longer says a
+  button on Connections' missing `WEBHOOK_SECRET`, and a project's Settings page under Secrets; Secrets no longer says a
   binding is an edit of the triggers file. Tests: `admin/test/console-actions.test.mjs` ("a host's secret over its
   routes", "a secret's private input", "a host's secret is a person's", "a host's seal key is pinned", "Generate secret
   for a receiver", "a project's secret bundle bound on its page", "a secret end to end through a real Valkey"),
@@ -16982,4 +16984,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1328, a project's own views beside the Assistant) | **`REQ-FLEET-CHAT` AMENDED**, its #1364 bullet: `dispatch_view_propose` and `dispatch_view_default` each answer with a card, so the Assistant has 77 tools. |
 | 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A limit after the tools ran never repeats the work". **`REQ-RUN-RECOVERY` UNCHANGED, checked**: the exit was one it recovers from already, and what changes is the end where it cannot. |
 | 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A plan's usage that cannot be read costs no attempt". |
-| 2026-12-24 (#1363, #1316, #1416, a project's Settings) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "a project's Settings from its card": the WorkProjectSettings card's panels, health targets as forms with not known apart from met, the project's network with what it was refused, a host whose row did not answer named as not read, and who reads which names; (g7) CORRECTED on the exact size call, which the page has again, and it names its new panel ids. **`REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked**: every write is an action that existed, with its preview, Confirm and audit row, and none is newly reachable by an agent. |
+| 2026-12-24 (#1363, #1316, #1416, a project's Settings) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "a project's Settings from its card": the WorkProjectSettings card's panels, health targets as forms with not known apart from met, the project's network with what it was refused, a host whose row did not answer named as not read, a size said to fit only where memory and CPUs both do, the automation a removed target leaves with nothing to repair, and who reads which names; (g7) CORRECTED on the exact size call, which the page has again, and it names its new panel ids. **`REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked**: every write is an action that existed, with its preview, Confirm and audit row, and none is newly reachable by an agent. |

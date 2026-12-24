@@ -5,9 +5,6 @@ export const PROJECT_CSS = String.raw`
 .proj-kv>span { color:var(--ink-muted); font-size:13px; }
 .proj-meter-label { margin-top:var(--space-2); font-size:12px; color:var(--ink-muted); text-align:right; }
 .proj-note { margin-top:var(--space-3); font-size:13px; line-height:20px; overflow-wrap:anywhere; }
-.proj-state { display:flex; gap:6px; align-items:flex-start; flex-wrap:wrap; font-size:13px; line-height:20px; }
-.proj-state .ic { flex:none; margin-top:3px; }
-.proj-state>span { min-width:0; flex:1; overflow-wrap:anywhere; }
 [data-page="project"] a.code { color:var(--focus); }
 @media(max-width:1100px) { [data-page="project"] .project-layout { grid-template-columns:minmax(0,1fr); } }
 `;

@@ -5,6 +5,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { suggestionEvidence } from "@edgehero/pi-dispatch/size-suggest";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { councilStanding } from "../../src/council-view.mjs";
 import { projectLoadsOf } from "../../src/loaded-words.mjs";
@@ -27,7 +28,7 @@ export const HEALTH_TARGETS = Object.freeze([
   target("coverage", { measure: "probe", probe: "billing-coverage", min: 80 }),
 ]);
 const rule = (over = {}) => ({ on: { type: "watch", id: "billing-off", source: "billing-health", fingerprint: ["target"], window: "1m", cooldown: "60m", maxPerDay: 500, ...over }, run: { kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/billing", closeAfter: "6h" } } });
-const LEAD = Object.freeze([{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", awaitInput: true, maxCostUsd: "2.00" } }, { on: { type: "cron", id: "docs-nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/billing", task: "Check the docs", flow: "docs", council: false } }]);
+const LEAD = Object.freeze([{ name: "Repair billing", on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", awaitInput: true, maxCostUsd: "2.00", healthRepair: { project: "billing" } } }, { on: { type: "cron", id: "docs-nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/billing", task: "Check the docs", flow: "docs", council: false } }]);
 /** A deployment's triggers file with `sources`, `{ id: [targets] }`, of the project billing; `text` in its place for one that does not load. */
 export function triggersWith(sources = { "billing-health": HEALTH_TARGETS }, { text = null, rules = [rule()] } = {}) {
   const path = join(tempDir("project-settings-"), "triggers.json");
@@ -47,27 +48,30 @@ export const HEALTH = healthOf({ "billing-health": [
   measured(HEALTH_TARGETS[1], { state: "off", value: 14, offSince: NOW - 3 * DAY, issues: [{ ruleId: "billing-off", repo: "github:acme/billing", number: 271, state: "open", closeAfterMs: 6 * HOUR }] }),
   measured(HEALTH_TARGETS[2], { value: 2.5 }),
   measured(HEALTH_TARGETS[3], { state: "unknown", value: 81.4, valueAt: NOW - 26 * HOUR, unknown: { reason: "probe-timeout", since: NOW - 25 * HOUR } }),
-] }, { repair: { triggers: [2], compared: [], matched: 7, count: 8, bar: null, verdicts: [] } });
+] }, { repair: { triggers: [0], compared: [], matched: 7, count: 8, bar: null, verdicts: [] } });
 
 const refusedRow = (host, count, hours, project = "billing") => ({ host, project, automation: null, reason: "unlisted", hidden: false, count, last: NOW - hours * HOUR, listedSince: null, allow: null });
 export const REFUSED = Object.freeze({ counts: { read: "whole", recorded: "all", requests: 0, hosts: 0, suggested: 0 }, more: 0, untied: 0, suggestions: [], rows: [refusedRow("telemetry.vendor.io", 9, 5), refusedRow("fonts.gstatic.com", 3, 30), refusedRow("elsewhere.example.com", 40, 2, "web")] });
 export const EGRESS = Object.freeze({ allow: ["registry.npmjs.org", "api.stripe.com"], block: ["telemetry.vendor.io"] });
 
-/** The page. `change` edits the project's own view; each other name is what one reader answers, null where it is not asked. */
-export async function projectSettingsPage({ change = () => {}, role = "operator", readOnly = false, council = councilOf(), store = councilStoreOf(), health = HEALTH, refused = REFUSED, egress = EGRESS, settled = { settled: PROJECT_SETTLED }, skillsUsed = { read: 24, reported: 21, skills: [{ name: "fix-forge", runs: 15 }, { name: "money", runs: 6 }] }, triggersPath = triggersWith(), id = "billing", projects = null, view = null, status = 200, env = { PI_MAX_COST_USD: "2.00" }, hostBudgets = undefined, seen = () => {} } = {}) {
+/**
+ * The page. `change` edits the project's own view; each other name is what one reader answers, null where it is not asked. `asked` is
+ * told each reader's name and what it was asked with, the role it reads for among it.
+ */
+export async function projectSettingsPage({ change = () => {}, role = "operator", readOnly = false, council = councilOf(), store = councilStoreOf(), health = HEALTH, refused = REFUSED, egress = EGRESS, settled = { settled: PROJECT_SETTLED }, skillsUsed = { read: 24, reported: 21, skills: [{ name: "fix-forge", runs: 15 }, { name: "money", runs: 6 }] }, triggersPath = triggersWith(), id = "billing", projects = null, view = null, status = 200, env = { PI_MAX_COST_USD: "2.00" }, hostBudgets = undefined, seen = () => {}, asked = () => {}, chat = false } = {}) {
   const value = view ?? { ...consoleProjectFixture(NOW), council, councilWho: council === null ? null : councilWho(council), councilEntry: council === null ? null : { id, council, members: COUNCIL_REPOSITORIES } };
   if (value.loads) value.loads = { ...value.loads, jobIds: Array.from({ length: 24 }, (_, i) => `gh-load-${i}`) };
   change(value);
   const parsed = parsePageQuery("project", `id=${id}`);
-  const failing = (got) => async () => { if (got instanceof Error) throw got; return got; };
+  const failing = (reader, got) => async (...args) => { asked(reader, args); if (got instanceof Error) throw got; return got; };
   const fleet = {
-    snapshot: async () => ({ parked: [], ...(hostBudgets === undefined ? {} : { hostBudgets }), projects: projects ?? { projects: [{ id, members: COUNCIL_REPOSITORIES, egress }] } }), parkedCount: async () => 0,
-    councilRecord: async (_project, settings, options) => (store === null ? { unread: true } : countsOf(store, settings, { ...options, held: null })),
+    snapshot: async () => ({ parked: [], triggers: { triggers: LEAD.map((t, index) => ({ index, ...(t.name === undefined ? {} : { name: t.name }), flow: t.run.flow })) }, ...(hostBudgets === undefined ? {} : { hostBudgets }), projects: projects ?? { projects: [{ id, members: COUNCIL_REPOSITORIES, egress }] } }), parkedCount: async () => 0,
+    councilRecord: async (project, settings, options) => (asked("councilRecord", [project, settings, options]), store === null ? { unread: true } : countsOf(store, settings, { ...options, held: null })),
     councilSwitch: { standing: async (entry) => (store === null ? null : councilStanding({ entry, records: (await store.list()).records, held: null, lately: 0, now: NOW })), hosts: async () => [{ name: "mini1", jobDataVersion: "99", version: "9.9.9" }] },
-    health: failing(health), refusedHosts: failing(refused), settledAnswers: { project: failing(settled) }, skillsUsedFor: failing(skillsUsed),
+    health: failing("health", health), refusedHosts: failing("refusedHosts", refused), settledAnswers: { project: failing("settledAnswers", settled) }, skillsUsedFor: failing("skillsUsedFor", skillsUsed),
   };
-  const deps = { now: () => NOW, env, fleet, projectView: async () => value, paths: { triggersPath }, pricedModels: () => ["anthropic/claude-haiku-5-5", "anthropic/claude-opus-5-5", "openai/gpt-5.2"] };
-  const data = await loadPageData("project", parsed.query, deps, { role, readOnly });
+  const deps = { now: () => NOW, env, fleet, knowledge: { read: failing("knowledge", null) }, projectView: async () => value, paths: { triggersPath }, pricedModels: () => ["anthropic/claude-haiku-5-5", "anthropic/claude-opus-5-5", "openai/gpt-5.2"] };
+  const data = await loadPageData("project", parsed.query, deps, { role, readOnly, ...(chat ? { chat } : {}) });
   seen(data);
   const result = await renderPage("project", { session: { name: role === "viewer" ? "watcher" : "ops", role }, query: parsed.query, data, readOnly, theme: null });
   if (result.status !== status) throw new Error(`a project's Settings: HTTP ${result.status}, not ${status}`);
@@ -91,6 +95,13 @@ function unread(p) {
   Object.assign(p, { historyIncomplete: true, triggers: [], triggersKnown: false, triggersFile: "does not load", bundle: null, bundleKnown: false, limits: [], limitsUnreadable: true, limitsFile: "does not load", loads: null, sizing: null, size: null, members: p.members.map((m) => ({ ...m, count: null, last: null })) });
   p.runs24h = { total: 0, counts: {}, inLine: null, inLineIncomplete: true, worst: null };
   p.allocation = { ...p.allocation, split: null, problem: "The envelope file could not be read. Run pi-dispatch doctor for the reason." };
+}
+function noSize(p) {
+  const s = {
+    memory: { current: 8192, suggested: null, reason: "oom-killed", fact: null, held: "largest", wanted: 12288, cap: 8192, evidence: { samples: 6, smaller: 0, p95MiB: 8192, maxPeakMiB: 8192, ooms: 2, largestOomMiB: 8192 } },
+    cpu: { current: 400, suggested: null, reason: "not-enough-runs", fact: null, evidence: { samples: 1, smaller: 0, p95CoresCenti: 90, maxCoresCenti: 90 } },
+  };
+  p.sizing = { ...p.sizing, ...s, words: { ...suggestionEvidence(s), refusal: "" }, call: null, action: null, series: p.sizing.series.slice(-6).map((r, i) => (i % 3 === 2 ? { ...r, peakMiB: 8192, oom: true } : r)) };
 }
 const LONG_REPO = `github:${"an-organisation-with-a-long-name".slice(0, 39)}/${"a-repository-whose-name-goes-on-and-on-until-nobody-can-read-it".padEnd(90, "-x")}`;
 const LONG_ID = "W".repeat(64);
@@ -119,12 +130,15 @@ const many = healthOf(Object.fromEntries(Object.entries(MANY_TARGETS).map(([id, 
 export const PROJECT_SETTINGS_DRAW = Object.freeze({
   "project-settings.operator": () => projectSettingsPage({ change: (p) => { p.editRefusal = null; } }),
   "project-settings.viewer": () => projectSettingsPage({ role: "viewer" }),
+  "project-settings-agent.viewer": () => projectSettingsPage({ role: "agent" }),
   "project-settings-read-only.operator": () => projectSettingsPage({ readOnly: true }),
   "project-settings-new.operator": () => projectSettingsPage({ change: fresh, council: null, store: councilStoreOf([], { decisions: 0 }), health: healthOf({}), refused: { ...REFUSED, rows: [], counts: { ...REFUSED.counts, recorded: "none" } }, egress: {}, settled: { settled: [] }, skillsUsed: null, triggersPath: triggersWith({}, { rules: [] }) }),
   "project-settings-new.viewer": () => projectSettingsPage({ role: "viewer", change: fresh, council: null, store: councilStoreOf([], { decisions: 0 }), health: healthOf({}), refused: { ...REFUSED, rows: [], counts: { ...REFUSED.counts, recorded: "off" } }, egress: {}, settled: { settled: [] }, triggersPath: triggersWith({}, { rules: [] }) }),
   "project-settings-unread.operator": () => projectSettingsPage({ change: unread, store: null, health: { unread: "file-invalid" }, refused: DOWN, projects: { unreadable: true }, settled: { unread: true }, skillsUsed: DOWN, triggersPath: triggersWith({}, { text: "{" }) }),
   "project-settings-unread.viewer": () => projectSettingsPage({ role: "viewer", change: unread, store: null, health: DOWN, refused: DOWN, projects: { unreadable: true }, settled: { unread: true }, triggersPath: triggersWith({}, { text: "{" }) }),
   "project-settings-host-unread.operator": () => projectSettingsPage({ change: (p) => { p.sizingReadInPart = true; }, hostBudgets: [{ name: "build3" }, { name: "build7", notRead: true }, { name: "mini2" }] }),
+  // Killed for memory at the largest size this host offers, with too few runs measured for the CPUs: no size to suggest, and no press.
+  "project-settings-no-size.operator": () => projectSettingsPage({ change: noSize }),
   "project-settings-long-names.operator": () => projectSettingsPage({ change: longNames, health: healthOf({ [LONG_ID]: LONG_TARGETS.map((t) => measured(t, { state: "off", value: 99999, offSince: NOW - HOUR, issues: [{ ruleId: "billing-off", repo: LONG_REPO, number: 123456, state: "open", closeAfterMs: null }] })) }), refused: { ...REFUSED, rows: [refusedRow(`${"a".repeat(63)}.${"b".repeat(63)}.example.com`, 1, 1)] }, triggersPath: triggersWith({ [LONG_ID]: LONG_TARGETS }, { rules: [rule({ source: LONG_ID })] }) }),
   "project-settings-many.operator": () => projectSettingsPage({ change: manyRows, health: many, egress: { allow: Array.from({ length: 24 }, (_, i) => `host-${i + 1}.example.com`), block: [] }, refused: { ...REFUSED, more: 4, counts: { ...REFUSED.counts, recorded: "some" }, rows: Array.from({ length: 20 }, (_, i) => refusedRow(`cdn-${i + 1}.example.net`, 40 - i, i + 1)) }, triggersPath: triggersWith(MANY_TARGETS) }),
   "project-settings-many.viewer": () => projectSettingsPage({ role: "viewer", change: manyRows, health: many, refused: { ...REFUSED, more: 4 }, triggersPath: triggersWith(MANY_TARGETS) }),

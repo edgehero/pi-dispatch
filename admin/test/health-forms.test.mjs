@@ -51,6 +51,23 @@ test("a new target: its source and the rule that keeps its issue in one write th
   assert.ok(!out.summary.some((l) => /hmac|signature|secret|undefined/.test(l)), out.summary.join(" | "));
 });
 
+test("taking away the last target an automation repairs says by name that it is left with nothing to repair", () => {
+  const repair = (over = {}) => ({ name: "Repair the web", on: { type: "label", any: ["pi-fix"] }, run: { kind: "github", flow: "fix", healthRepair: { project: "web" }, ...over } });
+  const file = (triggers, targets = [CI]) => ({ version: 24, watchSources: { "web-health": source(targets) }, triggers: [...triggers, structuredClone(RULE)] });
+  const left = (doc, body) => world(doc).press(body).out.summary.filter((l) => /nothing to repair/.test(l));
+  const said = /^Repair the web is left with nothing to repair: no health target of web opens an issue for it any more\. Its label still starts it/;
+  const one = file([repair()]);
+  const got = left(one, drawn(one, "ci", { remove: "yes" }));
+  assert.equal(got.length, 1);
+  assert.match(got[0], said);
+  // Not where a target is left, where it repairs another project's or another forge's, or where nothing repairs them.
+  const two = file([repair()], [SEC, CI]);
+  assert.deepEqual(left(two, drawn(two, "ci", { remove: "yes" })), []);
+  for (const other of [repair({ healthRepair: { project: "shop" } }), repair({ kind: "gitlab" }), FIX]) { const d = file([other]); assert.deepEqual(left(d, drawn(d, "ci", { remove: "yes" })), []); }
+  // An issue kept on another forge from now on leaves it the same.
+  assert.equal(left(one, drawn(one, "ci", { issueForge: "gitlab" })).length, 1);
+});
+
 test("one target changed keeps the others, the cap and the rule as they are; the interval of a source is all its targets'", () => {
   const w = world(HELD());
   const { out, file } = w.press(drawn(HELD(), "ci", { limit: "4.5", every: "30" }));

@@ -5,7 +5,7 @@ import { childrenOf, loadPageData, parsePageQuery, renderPage } from "../src/con
 import { HOSTS_UNREAD, HOSTS_UNREAD_TEXT } from "../src/console/panels/common.mjs";
 import { RUNS_EMPTY, RUNS_HOST_UNREADABLE, RUNS_HOST_MISSING, RUNS_HOST_MISSING_EMPTY, RUNS_HOST_MIRROR_UNREAD, RUNS_MIRROR_DEGRADED, RUNS_MIRROR_DEGRADED_EMPTY, RUNS_MIRROR_OFF, RUNS_NONE_WITHOUT_HOST, runsFind, runsFiltersModel, runsList, runsSummaryModel, runsTableModel, RUNS_MIRROR_CUT, RUNS_MIRROR_CUT_EMPTY } from "../src/console/panels/runs.mjs";
 import { TRANSCRIPT_UNREAD_TEXT, childSearchText, queuedText } from "../src/console/panels/run.mjs";
-import { PROJECT_HOLDS_PART, PROJECT_HOLDS_UNREAD, PROJECT_RUNS_UNREAD, projectRecent, projectRuns, projectSpend } from "../src/console/panels/project.mjs";
+import { PROJECT_HOLDS_PART, PROJECT_HOLDS_UNREAD, PROJECT_RUNS_UNREAD, projectRecent, projectSpend } from "../src/console/panels/project.mjs";
 import { PROJECT_SIZING_PART } from "../src/console/panels/project-size.mjs";
 import { BREAKDOWN_SCOPE_TEXT, HELD_PART_TEXT, SPEND_PANELS, SPLIT_HOSTS_PART_TEXT, SPLIT_UNREAD_TEXT, heldLabel } from "../src/console/panels/spend.mjs";
 import { capacityHostsText } from "../src/console/panels/capacity-pulse.mjs";
@@ -201,21 +201,21 @@ test("the project view: a history or a registry that was not read makes its coun
 });
 
 test("a project's Settings, and its spend and newest runs on its Overview: no \"No retained run\" and no bare count over a history that was not read whole; a whole read keeps both", async () => {
-  const draw = async (change) => { const projectView = consoleProjectFixture(NOW); change(projectView); const page = (await renderPage("project", { query: { id: "billing" }, session: OPERATOR, data: { now: NOW, projectView }, theme: null })).html; const view = { role: "operator", now: NOW, data: { projectView } }; return wordsOf(`${page} ${projectSpend(view)} ${projectRuns(view)} ${projectRecent(view)}`); };
+  const draw = async (change) => { const projectView = consoleProjectFixture(NOW); change(projectView); const page = (await renderPage("project", { query: { id: "billing" }, session: OPERATOR, data: { now: NOW, projectView }, theme: null })).html; const view = { role: "operator", now: NOW, data: { projectView } }; return wordsOf(`${page} ${projectSpend(view)} ${projectRecent(view)}`); };
   const empty = (p) => { p.recent = []; p.totalRuns = 0; p.triggers = []; p.triggersKnown = true; p.runs24h = { ...p.runs24h, total: 0, counts: Object.fromEntries(Object.keys(p.runs24h.counts).map((k) => [k, 0])), worst: null }; p.spend = { ...p.spend, envelope: false, settledMicros: 0, usedMicros: 0, heldMicros: 0 }; p.loads = projectLoadsOf([], { historyIncomplete: p.historyIncomplete === true }); };
   const unread = await draw((p) => { p.historyIncomplete = true; p.spend.floor = true; empty(p); p.spend.floor = true; });
   for (const said of ["No retained run recorded this project.", "no retained runs", "All 0 in Runs", "No retained run here was attributed", "Nothing to read", "Either none ran"]) assert.ok(!unread.includes(said), said);
   assert.ok(unread.includes(PROJECT_RUNS_UNREAD));
-  assert.match(unread, /Runs, last 24 hours at least 0 no run in what could be read;/);
+  assert.match(unread, /Runs at least 0 no run in what could be read/);
   assert.match(unread, /At least 0 in Runs, filtered to billing/);
   assert.match(unread, /Spend this week at least \$0\.00/);
   assert.ok(unread.includes(LOADED_WORDS.projectNoneUnread));
   const read = await draw((p) => { p.historyIncomplete = false; empty(p); });
-  for (const said of ["No retained run recorded this project.", "Runs, last 24 hours 0 no retained runs;", "All 0 in Runs, filtered to billing", "No retained run here was attributed to a trigger in the last 24 hours.", LOADED_WORDS.projectNone]) assert.ok(read.includes(said), said);
+  for (const said of ["No retained run recorded this project.", "Runs 0 no retained runs", "All 0 in Runs, filtered to billing", "No retained run here was attributed to a trigger in the last 24 hours.", LOADED_WORDS.projectNone]) assert.ok(read.includes(said), said);
   assert.ok(!read.includes("at least") && !read.includes("Not known"), "a whole read marks nothing a floor");
   // With runs found, an incomplete history still marks the counts.
   const some = await draw((p) => { p.historyIncomplete = true; });
-  assert.match(some, /Runs, last 24 hours at least 10 /);
+  assert.match(some, /Runs at least 10 /);
   assert.match(some, /At least 24 in Runs/);
   // Holds over hosts nobody read are not "known from the hosts that reported it"; holds read short still are.
   const holds = (heldUnread) => draw((p) => { p.spend = { ...p.spend, envelope: false, settledMicros: 0, usedMicros: null, heldMicros: null, heldKnownMicros: 0, heldIncomplete: true, heldUnread }; });

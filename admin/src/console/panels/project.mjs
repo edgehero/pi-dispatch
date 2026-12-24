@@ -2,7 +2,6 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { OUTCOME_KEY_WORDS, reasonWords, shortSentence } from "../../words.mjs";
-import { newerSkippedSentence } from "../../newer-release.mjs";
 import { runLink, timeHtml, usdText, moneyHtml, waitingFloor } from "./common.mjs";
 import { pageMarks, runMark, slotOf } from "./overview.mjs";
 
@@ -11,7 +10,6 @@ const ready = (v) => data(v)?.state === "ready";
 const card = (title, body, sub = null) => ui.card({ title, body, sub });
 const note = (s) => html`<p class="muted proj-note">${s}</p>`;
 const money = (v) => usdText(v) === "-" ? "unknown" : moneyHtml(v);
-const unknown = (v) => v === null || v === undefined ? "unknown" : v;
 /**
  * Why the project's in-line count is a floor, from the marks its view carries (issue #1037, `inLineMarks`: the
  * waiting read's own), in the words every reader of the waiting set shares; null over a read that is whole.
@@ -61,14 +59,6 @@ export function worstRunOf(r) {
   const cause = reason.known ? reason.sentence.match(/, and (.+?), so /)?.[1] : null;
   const brief = cause ? shortSentence(cause) : reason.short;
   return { worst, word, short: reason.known ? brief.charAt(0).toLowerCase() + brief.slice(1) : "no reason is published" };
-}
-
-export function projectRuns(v) {
-  if (!ready(v)) return null;
-  const p = data(v); const r = p.runs24h;
-  const counts = Object.entries(r.counts).filter(([, count]) => count > 0).map(([key, count]) => `${count} ${OUTCOME_KEY_WORDS[key]?.word ?? key}`);
-  const { worst, word, short } = worstRunOf(r);
-  return card("Runs, last 24 hours", html`<div class="proj-kv"><b>${p.historyIncomplete ? "at least " : ""}${r.total}</b><span>${counts.length ? counts.join(", ") : p.historyIncomplete ? "no run in what could be read" : "no retained runs"}; ${unknown(r.inLine)} in line${r.inLineIncomplete ? " (at least)" : ""}</span></div>${inLineFloor(r) === null ? null : html`<p class="note">${inLineFloor(r).text}</p>`}${worst && worst.outcome !== "completed" ? html`<p class="proj-state tone-${ui.STATUS[word?.status ?? "attention"].tone}">${ui.icon(ui.STATUS[word?.status ?? "attention"].icon, { size: "sm" })}<span>${runLink(worst.jobId, { pulse: true })} ${word?.word ?? "ended"}${worst.host ? html` on ${worst.host}` : null}: ${short}${short.endsWith("…") ? "" : "."}</span></p>` : null}${p.historyIncomplete ? note("Run counts are a bounded view; the retained history or a fleet mirror could not be read completely.") : null}${newerSkippedSentence(p.newerSkipped) ? note(`${newerSkippedSentence(p.newerSkipped)}: counts and spend leave them out.`) : null}`);
 }
 
 export function projectRecent(v) {

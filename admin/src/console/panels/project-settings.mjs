@@ -35,6 +35,7 @@ import { canAct, changesOffered, clockHtml, moneyHtml, noChangeText, plural, run
 import { field } from "./config-ui.mjs";
 import { wordsHtml } from "./loaded-parts.mjs";
 import { acts, card, cell, code, h4, note, opens, PROJECT_ROWS_SHOWN, projectOf, props, say, shortTable, sizeText, wt, wtRows } from "./project-parts.mjs";
+import { projectSlot } from "./overview.mjs";
 import { inLineFloor, worstRunOf } from "./project.mjs";
 import { hostsNotRead } from "./project-size.mjs";
 
@@ -63,6 +64,24 @@ const at = (value) => (typeof value === "number" ? value : Date.parse(value ?? "
 const kindText = (t) => `${String(t.type ?? "unknown").replaceAll("_", " ")}${isForgeKind(t.forge) ? ` on ${t.forge}` : ""}`;
 const link = (href, words) => html`<a class="link" href="${href}">${words}</a>`;
 const errSlot = (name) => html`<p class="field__err" data-field-error="${name}" hidden></p>`;
+
+/** A member as a line names it: a repository on a forge by its path, any other as it is written. */
+const memberName = (m) => {
+  const at = m.local ? null : /^([a-z]+):(.+)$/.exec(m.label);
+  return at !== null && Object.hasOwn(FORGE_LABELS, at[1]) ? at[2] : m.label;
+};
+
+/** Under the heading, the card's line: the project's tag, its first members, and that these are its settings. Null where it was not read. */
+export function projectSettingsHeadline(v) {
+  const p = projectOf(v);
+  if (p === null) return null;
+  const slot = projectSlot(p.id, v.data?.snapshot);
+  const named = p.members.filter((m) => typeof m.label === "string").map(memberName);
+  const shown = named.length > 3 ? `${named.slice(0, 3).join(", ")} and ${named.length - 3} more` : named.join(", ");
+  // An agent's copy names no member: how many there are is what it may say.
+  const members = named.length === p.members.length ? shown : plural(p.members.length, "member");
+  return html`<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${p.id}</span> ${members === "" ? "" : `${members} · `}its settings`;
+}
 
 /** `p-wps-state`: the one thing the page says where the project could not be read; every other panel then draws nothing. */
 export function projectState(v) {
@@ -233,8 +252,8 @@ const unseenHtml = (unseen) => {
 /** A member by its name, with where it is under it: a repository of a forge, or a folder. */
 const memberCell = (m) => {
   if (typeof m.label !== "string") return cell("Not named here", m.local ? "a folder" : "a repository");
-  const at = m.local ? null : /^([a-z]+):(.+)$/.exec(m.label ?? "");
-  return at !== null && Object.hasOwn(FORGE_LABELS, at[1]) ? cell(at[2], `a repository on ${FORGE_LABELS[at[1]]}`) : cell(m.label, m.local ? "a folder" : "a repository");
+  const on = m.local ? undefined : FORGE_LABELS[/^([a-z]+):./.exec(m.label)?.[1]];
+  return cell(memberName(m), on !== undefined ? `a repository on ${on}` : m.local ? "a folder" : "a repository");
 };
 
 /** `p-wps-members`: each member with its runs this week and its last; Edit opens the list and the name people read, a form each. */

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { projectSpend, projectRuns, projectRecent } from "../src/console/panels/project.mjs";
+import { projectSpend, projectRecent } from "../src/console/panels/project.mjs";
+import { projectRunsHere } from "../src/console/panels/project-settings.mjs";
 import { projectSizeAction } from "../src/project-view.mjs";
 import { reasonWords } from "../src/words.mjs";
 import { parseDocument as parsePage } from "./helpers/script-dom.mjs";
@@ -44,21 +45,22 @@ test("known total spend leads an unknown held split and the numeric meter remain
 
 test("the worst run uses one catalog short reason and never a supplied diagnostic paragraph", () => {
   const p = fixture();
+  Object.assign(p, { triggers: [], triggersKnown: true });
   p.runs24h = { total: 1, counts: { cancelled: 1 }, inLine: 0, worst: { jobId: "gh-stop", host: "build3", outcome: "cancelled", reason: "operator-cancel", reasonSentence: "PRIVATE_DIAGNOSTIC. Three more sentences. A raw tool error." } };
-  const markup = String(projectRuns(view(p)));
-  assert.match(markup, /class="proj-state tone-idle"/);
-  const line = parseDocument(markup).querySelector(".proj-state").textContent;
+  const markup = String(projectRunsHere(view(p)));
+  assert.match(markup, /class="wf-say tone-idle"/);
+  const line = parseDocument(markup).querySelector(".wf-say").textContent.trim();
   const short = reasonWords("operator-cancel").short;
-  assert.equal(line, `gh-stop cancelled on build3: ${short.charAt(0).toLowerCase() + short.slice(1)}.`);
+  assert.equal(line, `Worst: gh-stop cancelled on build3: ${short.charAt(0).toLowerCase() + short.slice(1)}.`);
   assert.doesNotMatch(markup, /PRIVATE_DIAGNOSTIC|Three more sentences|A raw tool error/);
   p.runs24h.worst.outcome = "refused";
   p.runs24h.worst.reason = "egress-proxy-missing";
-  assert.match(String(projectRuns(view(p))), /class="proj-state tone-refused"/);
-  assert.match(String(projectRuns(view(p))), /its allowlist proxy is not on this host/);
-  assert.doesNotMatch(String(projectRuns(view(p))), /this deployment runs jobs behind an egress policy/);
+  assert.match(String(projectRunsHere(view(p))), /class="wf-say tone-refused"/);
+  assert.match(String(projectRunsHere(view(p))), /its allowlist proxy is not on this host/);
+  assert.doesNotMatch(String(projectRunsHere(view(p))), /this deployment runs jobs behind an egress policy/);
   p.runs24h.worst.reason = "unpublished-new-reason";
-  assert.match(String(projectRuns(view(p))), /no reason is published/);
-  assert.doesNotMatch(String(projectRuns(view(p))), /PRIVATE_DIAGNOSTIC|unpublished-new-reason/);
+  assert.match(String(projectRunsHere(view(p))), /no reason is published/);
+  assert.doesNotMatch(String(projectRunsHere(view(p))), /PRIVATE_DIAGNOSTIC|unpublished-new-reason/);
 });
 
 test("project badges reuse the Runs vocabulary", () => {

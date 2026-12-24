@@ -72,6 +72,22 @@ function verdict(label, d, words) {
 /** The suggested size as the call the admin tools take: rebuilt from the checked action, never the worker's text as it came. */
 export const sizeCallText = (action) => `dispatch_${action.action.replace("-", "_")} ${JSON.stringify({ ...(action.index === undefined ? {} : { index: action.index }), ...action.limit })}`;
 
+/**
+ * What is suggested, memory and CPUs each in a few words that agree with their verdicts below: a size where there is one, "the size it
+ * has" only where both fit, and what stands in the way of a suggestion where the runs ask for more or are too few.
+ */
+function suggestedText(s, cpus) {
+  if (!s) return "not known";
+  const [m, c] = [s.memory, s.cpu];
+  const both = (reason) => !m?.suggested && !c?.suggested && m?.reason === reason && c?.reason === reason;
+  if (both("fits")) return "the size it has";
+  if (both("not-enough-runs")) return "not enough runs yet";
+  const memory = m?.suggested ? sizeText(m.suggested) : m?.reason === "oom-killed" ? (m.held === "largest" ? "more memory than this host offers" : "more memory than it has") : m?.reason === "fits" ? "the memory it has" : m?.reason === "not-enough-runs" ? "not enough runs yet for its memory" : null;
+  const cores = c?.suggested ? cpus(c.suggested) : c?.reason === "fits" ? "the CPUs it has" : c?.reason === "not-enough-runs" ? "not enough runs yet for its CPUs" : null;
+  if (memory === null && cores === null) return "not known";
+  return m?.suggested && c?.suggested ? `${memory} and ${cores}` : `${memory ?? "memory not known"}, and ${cores ?? "CPUs not known"}`;
+}
+
 export function projectSizing(v) {
   const p = projectOf(v);
   if (p === null) return null;
@@ -80,8 +96,7 @@ export function projectSizing(v) {
   const known = size !== null && size !== undefined;
   const from = !known || !size.memorySource || !size.cpuSource ? null : size.memorySource === size.cpuSource ? `from ${size.memorySource === "project row" ? "the project row" : size.memorySource}` : `memory from ${size.memorySource}, CPUs from ${size.cpuSource}`;
   const given = known ? `${Number.isFinite(size.memMiB) ? sizeText(size.memMiB) : "memory not known"} and ${cpus(size.cpuCenti)} a job` : "not known: its settings could not be read";
-  const wanted = [s?.memory?.suggested ? sizeText(s.memory.suggested) : null, s?.cpu?.suggested ? cpus(s.cpu.suggested) : null].filter(Boolean);
-  const suggested = wanted.length > 0 ? wanted.join(" and ") : !s ? "not known" : s.memory?.reason === "not-enough-runs" ? "not enough runs yet" : "the size it has";
+  const suggested = suggestedText(s, cpus);
   const notRead = p.sizingReadInPart === true ? hostsNotRead(v) : [];
   // An agent's copy holds none of the worker's sentences, and `true` where one stood: a flag is no sentence to draw.
   const more = [memoryWords(s?.words?.memoryHeld), s?.words?.memoryFact, s?.words?.cpuFact, memoryWords(s?.words?.refusal), s?.words?.memoryCeiling].filter((words) => typeof words === "string" && words !== "");

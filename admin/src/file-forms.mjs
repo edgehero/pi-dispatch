@@ -41,7 +41,10 @@ import { basename } from "node:path";
 import { ANSWER_ID_RE } from "@edgehero/pi-dispatch/answerer";
 import { FOLLOW_UP_CAUSES, FOLLOW_UP_MODES, FOLLOW_UP_TRIES, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
 import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
+import { healthIssueRules, healthRepairTriggersOf } from "@edgehero/pi-dispatch/health-repair";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
+import { servedMembersOf } from "@edgehero/pi-dispatch/roadmap-drive";
+import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { WATCH_ID_RE, isHealthSource } from "@edgehero/pi-dispatch/watch-contract";
 import { DISPATCHER_ID_RE, validateDispatchers } from "@edgehero/pi-dispatch/dispatcher-contract";
@@ -315,6 +318,30 @@ function healthLines(id, current, next) {
     ...(put.length ? [`Health source ${id} measures ${listed(put.map(says))}`] : [`Health source ${id} is changed`]),
     ...(gone.length ? [`${listed(gone)} ${gone.length === 1 ? "is" : "are"} measured no more. An issue open for ${gone.length === 1 ? "it" : "them"} stays open for a person to close: nothing measures it well again`] : []),
   ];
+}
+
+/**
+ * Each automation that repairs the issues of health targets (`run.healthRepair`) and had one it could be started for, where `after` leaves it
+ * none: said by name, since its own entry does not change. Nothing where either file does not load, which the write itself refuses.
+ */
+function repairsLeftLines(doc, after) {
+  let was, is;
+  try { [was, is] = [doc, after].map((d) => parseTriggersDocument(JSON.stringify(d), "triggers.json")); } catch { return []; }
+  const issuesOf = (d, project) => Object.entries(d.watchSources ?? {}).filter(([, s]) => isHealthSource(s) && s.project === project).flatMap(([id, s]) => s.health.targets.flatMap((t) => healthIssueRules(d, id, t.id))).map((r) => `${r.target.kind}:${r.target.repo}`);
+  const projects = [...new Set(was.triggers.map((t) => t?.run?.healthRepair?.project).filter((p) => typeof p === "string"))];
+  return projects.flatMap((project) => {
+    const [had, has] = [issuesOf(was, project), issuesOf(is, project)];
+    return healthRepairTriggersOf(was.triggers, project)
+      .filter((r) => servedMembersOf([r], had).size > 0 && servedMembersOf([r], has).size === 0)
+      .map(({ index }) => `${automationName(doc.triggers[index], index)} is left with nothing to repair: no health target of ${project} opens an issue for it any more. Its label still starts it`);
+  });
+}
+
+/** A change of health targets as `watch-set` plans it, and what it leaves the automations that repair them. */
+function healthPlan(raw, doc) {
+  const plan = watchSetPlan(raw, doc);
+  if (plan.refusal || plan.unchanged) return plan;
+  return { ...plan, lines: [...plan.lines, ...repairsLeftLines(doc, plan.edit(structuredClone(doc)))] };
 }
 
 /** A form's boxes out of a body, its digests left to the planner. */
@@ -766,14 +793,14 @@ const PLANNERS = {
    * page drew), or as its Undo puts them back, as `watch-set` does. One write, by the same two planners.
    */
   "health-set"(body, doc) {
-    if (body.source !== undefined || body.rule !== undefined) return watchSetPlan(body, doc);
+    if (body.source !== undefined || body.rule !== undefined) return healthPlan(body, doc);
     const form = boxesOf(body, HEALTH_FORM_FIELDS);
     const stale = drawnRefusal(body, doc, form);
     if (stale) return stale;
     const got = healthFromForm(form, doc, { sourceDrawn: body.sourceDigest !== undefined, ruleDrawn: body.ruleDigest !== undefined });
     if (got.refusal) return { refusal: got.refusal, field: got.field, status: 400 };
     if (got.source === undefined && got.rule === undefined) return { unchanged: "the form says what the file holds already; nothing was changed" };
-    return watchSetPlan({
+    return healthPlan({
       sourceId: got.sourceId, ...(got.source === undefined ? {} : { source: got.source, ...(body.sourceDigest === undefined ? {} : { sourceDigest: body.sourceDigest }) }),
       ruleId: got.ruleId, ...(got.rule === undefined ? {} : { rule: got.rule, ...(body.ruleDigest === undefined ? {} : { ruleDigest: body.ruleDigest }) }),
     }, doc);

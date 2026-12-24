@@ -3,16 +3,18 @@
  * forms as the planner takes them, and that a read that failed costs its own panel and is never said as nothing.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { FORGE_KINDS } from "@edgehero/pi-dispatch/forges";
+import { suggestionEvidence } from "@edgehero/pi-dispatch/size-suggest";
 import { HEALTH_UNKNOWN_REASONS, readHealth } from "@edgehero/pi-dispatch/health-view";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { agentReadProjection } from "../src/agent-read.mjs";
+import { hrefOf } from "../src/console/addresses.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { HEALTH_REASON_WORDS, projectHealth } from "../src/console/panels/project-health.mjs";
 import { PROJECT_ROWS_SHOWN, sizeText } from "../src/console/panels/project-parts.mjs";
-import { projectAllocation, projectBundle, projectDelete, projectLimits, projectMembers, projectNetwork, projectRunsHere, projectSkillsUsedRow, projectState } from "../src/console/panels/project-settings.mjs";
+import { projectAllocation, projectBundle, projectDelete, projectLimits, projectMembers, projectNetwork, projectRunsHere, projectSettingsHeadline, projectSkillsUsedRow, projectState } from "../src/console/panels/project-settings.mjs";
 import { layoutProjectSizingChart, projectSizing, projectSizingChart, sizeCallText } from "../src/console/panels/project-size.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { projectNetworkOf } from "../src/project-network.mjs";
@@ -105,6 +107,40 @@ test("the suggested size is a press that previews it, and the same change as a l
   const none = String(projectSizing(view(p)));
   assert.equal(fact(none, "Suggested"), "not enough runs yet");
   assert.doesNotMatch(none, /data-copy|Preview this size/);
+});
+
+/** Job size over a suggestion of the worker's shape, with the worker's own sentences for it. */
+const sized = (memory, cpu, change = () => {}) => {
+  const p = fixture();
+  const s = { memory: { current: 8192, suggested: null, fact: null, held: null, wanted: null, evidence: { samples: 4, smaller: 0, ooms: 1, largestOomMiB: 8192, p95MiB: 6000, maxPeakMiB: 7000 }, ...memory }, cpu: { current: 400, suggested: null, fact: null, evidence: { samples: 4, smaller: 0, p95CoresCenti: 300, maxCoresCenti: 350 }, ...cpu } };
+  p.sizing = { ...p.sizing, ...s, words: { ...suggestionEvidence(s), refusal: "" }, call: null, action: null };
+  change(p.sizing);
+  return String(projectSizing(view(p)));
+};
+
+test("runs killed for memory with no size to suggest never read as the size it has: they ask for more than it has", () => {
+  const unknown = sized({ reason: "oom-killed", held: "no-cap", wanted: 12288 }, { reason: "fits" });
+  assert.equal(fact(unknown, "Suggested"), "more memory than it has, and the CPUs it has");
+  assert.match(words(unknown), /They ask for 12\.0 GiB, but the largest size this host offers is not known here/, "and the line below agrees");
+  // An agent's copy may hold the verdict alone.
+  assert.equal(fact(sized({ reason: "oom-killed" }, { reason: "fits" }, (s) => { delete s.memory.held; s.words = {}; }), "Suggested"), "more memory than it has, and the CPUs it has");
+});
+
+test("runs killed for memory at the largest size a host offers say that this host offers no more", () => {
+  const largest = sized({ reason: "oom-killed", held: "largest", wanted: 12288, cap: 8192 }, { reason: "not-enough-runs" });
+  assert.equal(fact(largest, "Suggested"), "more memory than this host offers, and not enough runs yet for its CPUs");
+  assert.match(words(largest), /Already at the largest size this host offers/);
+});
+
+test("memory that fits with too few runs for the CPUs says both, and only where both fit is it the size it has", () => {
+  const half = sized({ reason: "fits" }, { reason: "not-enough-runs" });
+  assert.equal(fact(half, "Suggested"), "the memory it has, and not enough runs yet for its CPUs");
+  assert.match(words(half), /CPUs: not enough runs\./);
+  assert.equal(fact(sized({ reason: "fits" }, { reason: "fits" }), "Suggested"), "the size it has");
+  assert.equal(fact(sized({ reason: "not-enough-runs" }, { reason: "fits" }), "Suggested"), "not enough runs yet for its memory, and the CPUs it has");
+  assert.equal(fact(sized({ reason: "oversized", suggested: 4096 }, { reason: "fits" }), "Suggested"), "4 GiB, and the CPUs it has");
+  assert.equal(fact(sized({ reason: "oom-killed", held: "largest" }, { reason: "underused", suggested: 200 }), "Suggested"), "more memory than this host offers, and 2 CPUs", "a size for one never hides what the other lacks");
+  assert.equal(fact(sized({}, {}), "Suggested"), "not known");
 });
 
 test("over a registry read in part the size names each host whose row did not answer, and never as one that agrees or differs", () => {
@@ -244,6 +280,13 @@ test("each target reads its limit and what it is now, an off one first, and an u
   assert.deepEqual(Object.keys(HEALTH_REASON_WORDS).sort(), [...HEALTH_UNKNOWN_REASONS].sort(), "and no word is left over");
 });
 
+test("the automation that repairs an off target is linked by its name, and by its row where it has none", () => {
+  const data = { projectHealth: HEALTH, snapshot: { triggers: { triggers: [{ index: 0, name: "Repair billing", flow: "fix" }] } } };
+  const link = (d) => doc(String(projectHealth(view(fixture(), {}, d)))).querySelectorAll("a").find((a) => a.getAttribute("href") === hrefOf("trigger", { index: 0 }));
+  assert.equal(textOf(link(data)), "Repair billing");
+  assert.equal(textOf(link({ projectHealth: HEALTH, snapshot: {} })), "trigger 1");
+});
+
 test("targets that could not be read are said to be nothing: no table, and no state of any", () => {
   for (const unread of ["file-unreadable", "file-invalid", "store-unreadable"]) {
     const markup = String(projectHealth(view(fixture(), {}, { projectHealth: { unread } })));
@@ -356,6 +399,57 @@ test("a refusal nobody read, or that no machine records, is never said as none r
 });
 
 // ---- who reads what ----------------------------------------------------------------------------------------------------------
+
+test("each reader is asked with the role of the person whose page it is: an operator's alone may answer with paths, words and names", async () => {
+  // A standing answer that rests on a file, so that how many still hold is asked of the knowledge reader too.
+  const path = triggersWith();
+  const file = JSON.parse(readFileSync(path, "utf8"));
+  writeFileSync(path, JSON.stringify({ ...file, standingAnswers: [{ id: "caps", title: "Caps", projects: ["billing"], text: "A raise under $5 is fine.", repo: "github:acme/billing", sources: [{ repo: "github:acme/billing", path: "a.md", sha: "a".repeat(40) }] }] }));
+  const load = async (who) => {
+    const calls = {};
+    let data = null;
+    await projectSettingsPage({ ...who, triggersPath: path, asked: (reader, args) => { (calls[reader] ??= []).push(args); }, seen: (d) => { data = d; } });
+    return { calls, data };
+  };
+  const health = (got) => got.calls.health.map(([q]) => [q.project, q.role]);
+  const operator = await load({ role: "operator" });
+  assert.deepEqual(health(operator), [["billing", "operator"]]);
+  assert.deepEqual(operator.calls.councilRecord.map(([id, , o]) => [id, o.texts]), [["billing", true]]);
+  assert.deepEqual(operator.calls.knowledge.map(([q]) => [q.project, q.role]), [["billing", "viewer"]], "counts alone, whoever asks");
+  assert.equal(operator.calls.skillsUsedFor.length, 1);
+  assert.ok(operator.data.projectSettled.answers.length > 0 && operator.data.projectNetwork.refused.top.length > 0 && operator.data.councilChoices);
+  const viewer = await load({ role: "viewer" });
+  assert.deepEqual(health(viewer), [["billing", "viewer"]]);
+  assert.deepEqual(viewer.calls.councilRecord.map(([id, , o]) => [id, o.texts]), [["billing", false]]);
+  assert.deepEqual(viewer.calls.knowledge.map(([q]) => [q.project, q.role]), [["billing", "viewer"]]);
+  const agent = await load({ role: "agent" });
+  assert.deepEqual(health(agent), [["billing", "viewer"]]);
+  for (const reader of ["councilRecord", "knowledge", "settledAnswers"]) assert.equal(agent.calls[reader], undefined, `an agent's page has no card for ${reader}`);
+  // The Assistant reads a page as its operator, and is told no more than a viewer of what a person or a script wrote.
+  const chat = await load({ role: "operator", chat: true });
+  assert.deepEqual(health(chat), [["billing", "viewer"]]);
+  assert.equal(chat.calls.settledAnswers, undefined);
+  for (const [name, got] of Object.entries({ viewer, agent, chat })) {
+    assert.equal(got.data.projectSettled?.answers, undefined, `${name}: how many answers, never one`);
+    assert.equal(got.data.projectNetwork.refused.top, undefined, `${name}: how many hosts, never one`);
+  }
+  for (const [name, got] of Object.entries({ viewer, agent })) {
+    assert.equal(got.calls.skillsUsedFor, undefined, `${name}: no skill by name`);
+    assert.equal(got.data.councilChoices, undefined, `${name}: no form's choices`);
+  }
+  assert.equal((await load({ role: "operator", readOnly: true })).data.councilChoices, undefined, "nor on a console that takes no changes");
+});
+
+test("under the heading stand the project's tag, its members and that these are its settings; an agent's copy names no member", () => {
+  const line = (members, extra) => words(projectSettingsHeadline(view({ ...fixture(), members }, extra)));
+  const repo = (label) => ({ label, local: false });
+  assert.equal(line([repo("github:acme/api"), repo("github:acme/api-docs")]), "billing acme/api, acme/api-docs · its settings");
+  assert.equal(line([{ label: "/srv/tools", local: true }]), "billing /srv/tools · its settings");
+  assert.equal(line(["a", "b", "c", "d", "e"].map((n) => repo(`gitlab:acme/${n}`))), "billing acme/a, acme/b, acme/c and 2 more · its settings");
+  assert.equal(line([]), "billing its settings");
+  assert.equal(line([{ local: false }, { local: false }], { role: "agent" }), "billing 2 members · its settings");
+  assert.equal(projectSettingsHeadline(view({ id: "billing", state: "unreadable" })), null, "the page's description says why");
+});
 
 test("a viewer's page has every fact and no form, no Delete, no notes, no way to a host, no host or skill by name and no answer", async () => {
   const page = await draw("project-settings.viewer");
