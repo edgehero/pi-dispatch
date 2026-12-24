@@ -4940,16 +4940,26 @@ writes retain their existing interactive confirmation. This adds no unattended p
     - Every view draws explicit empty, unreadable and invalid-input states, labels unknown money with the unknown
       word and icon, and uses escaped hidden chart tooltip/node lists without inline script/style. The six card
       ledgers, page/panel goldens, real browser CSP/width checks and interaction tests hold the design and behavior.
-  - (f) **Fleet** (`/fleet`, #748). The Pulse fleet bar names running, paused or part paused queues,
-    the safe Valkey display, counts and read provenance. Its kill switch uses the existing preview/confirm funnel;
-    a pause names the queues and running jobs that continue, and differing Valkeys are disclosed on every page load.
-    Queues, active jobs (including orphaned holds), held conditions, failed jobs, delayed reasons, schedules, hosts,
-    doctor and the short venue matrix each have their own panel. Every not-started job read within the waiting
-    reader's bounds can be listed and cancelled, with truncation stated, and the overview links to that list.
-    Active projects come from the registry; targets wait for a run record. Held rows show the worker's conditions,
-    answers and check limits, longest wait first. Failed rows distinguish a record without a reason from no record,
-    show the record's target and next step, and keep scrubbed queue text in operator-only disclosures. Retry and
-    remove work singly and in bulk through existing previews. Each host and venue opens its detail page.
+  - (f) **Fleet** (`/fleet`, #748; AMENDED 2026-12-24, #1361: four views at their own addresses, the WorkFleet, WorkJobs,
+    WorkLocks and WorkVenues cards). A link to a panel of the one page Fleet was opens the view that has its part now.
+    - **Machines** (`/fleet`): viewer-readable and live. One card a machine, and on it one leading problem with its one action,
+      the others named under it: a consumer that stopped, a late beat, its disk guard's hold, a failing doctor check, an older
+      release, older settings, its own queue's pause, a slot a cancelled job holds, no name of its own, a doctor result that is
+      old, unreadable or missing. A disk guard's hold is never called a pause: it says the room left, the room it waits for (to
+      an operator) and that it starts again by itself. A row that was not read is drawn as last seen, with no state judged of it.
+      The cards are narrowed by label, venue, state and version, kept in the address. Under them what is in line, each with the
+      reason its worker recorded, and each automation that asks for labels no machine that was read has, over a registry read
+      whole whose machines all publish theirs.
+    - **Jobs** (`/fleet/jobs`): viewer-readable and live. Queues, active jobs (including orphaned holds), held conditions, failed
+      jobs, delayed reasons, what a pause of everything does and schedules each have their own panel. A line above them names
+      running, paused or part paused queues, and the pause's card the safe Valkey display, counts and read provenance. The kill
+      switch uses the existing preview/confirm funnel; a pause names the queues and running jobs that continue, and differing
+      Valkeys are disclosed on every page load. Every not-started job read within the waiting
+      reader's bounds can be listed and cancelled, with truncation stated, and the overview links to that list.
+      Active projects come from the registry; targets wait for a run record. Held rows show the worker's conditions,
+      answers and check limits, longest wait first, and a held job's date or check can be changed (`held-change`). Failed rows
+      distinguish a record without a reason from no record, show the record's target and next step, and keep scrubbed queue text in
+      operator-only disclosures. Retry and remove work singly and in bulk through existing previews.
     - **Host** (`/fleet/host?name=`): viewer-readable and live, with a name in `WORKER_NAME_RE`; a fresh, stale,
       gone or unknown host is distinguished without treating missing reads as healthy, or as gone (AMENDED
       2026-11-20, #844): where no host was read (no snapshot, or a registry never read) the headline and the state,
@@ -4963,20 +4973,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
       workspaces and venues without a sandbox shell are named. The seven-day capacity view uses one-hour buckets,
       shows no-history separately and is read only on initial load, never on live ticks. Doctor section chips come
       from `DOCTOR_SECTIONS`, with unknown ids still counted and all stale, manual, truncated and unreadable states.
-    - **Venue** (`/fleet/venue?name=`): viewer-readable, not live, with a name in `BACKEND_NAMES`. It shows what
-      the venue serves, all fourteen declarations with asserters and conditional observations, every published floor
-      requesting each property (including hosts not blessing it), effective meet/fail results, credential custody,
-      blessing/default hosts and OpenShell gateway facts. The full four-venue comparison lives here. Published host
-      observations are labelled as startup facts, never live probes. Where no host was read, by the Host page's rule
-      (AMENDED 2026-11-20, #844), each line that names hosts says they are not known, never "no live host".
-    The published cards' layout and components are acceptance criteria: a horizontal fleet state bar; Active and
-    Venues full-width; held-condition checklists; host resource rows; compact doctor checks; large host slot markers,
-    split meters and six capacity KPIs with visible dated chart axes and legends; venue properties first with feature
-    cards beside them, then full-width comparison. Dynamic missing/partial facts remain truthful rather than replaced
-    with sample values to resemble a card. Layout tests, panel-scoped ledger evidence and visual reference comparisons
-    hold these claims; an export existing or a page merely fitting a viewport does not establish design fidelity.
+    - **Venues** (`/fleet/venues`, one in full with `?name=` in `BACKEND_NAMES`; `/fleet/venue?name=` answers with it):
+      viewer-readable, not live. The machines that allow each venue and use it by default, who holds a job's credentials, the four
+      compared in all fourteen promises and what each can do, and of the one in full who makes each promise true, its conditional
+      observations, every published floor (including machines that do not allow it) with whether it is met, and OpenShell on each
+      machine. Published host observations are labelled as startup facts, never live probes. Where no host was read, by the Host
+      page's rule (AMENDED 2026-11-20, #844), each line that names machines says they are not known, never "none".
+    The published cards' order, panels and words are acceptance criteria. Dynamic missing or partial facts remain truthful rather
+    than replaced with sample values to resemble a card. Ledgers and goldens of each state hold these claims.
     Both themes fit 375 px. Viewers see facts and sentence fixes, with no mutation controls, previews, copy commands,
-    queue error text, the queue's address or a held job's check name. Operators on read-only consoles keep command guidance but no mutations. The four design
+    queue error text, the queue's address or a held job's check name. Operators on read-only consoles keep command guidance but no mutations. The design
     cards have checked-in ledgers; page and exceptional-state goldens are checked under the real browser CSP.
   - (g) **Configuration** (`/settings`). The page shows the triggers, the settings overlay, the pause windows, the
     scoped limits, the projects, the envelope and allocation, the MCP servers and the staged packages, and the secret
@@ -6412,6 +6418,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `worker/test/host-requests.integration.test.mjs`, and the guard, whose two entries that waited for this pull request
   are gone (`console-host-pointers.json`).
 
+- **NEW 2026-12-24 (#1361), a held job's date or check can be changed** (action and kind `held-change`, a person's alone). For a job
+  held on a date, on its trigger's `after` or on its wait check, and for no other wait. The preview says the wait as it is and as
+  it becomes and how many checks were used, reserves nothing, and holds the job to its queue, its reason, its record's instant and
+  a digest of its data: one that moved or changed since is refused with nothing changed. A date keeps to the deployment's
+  bounds, and a check is one EVERY machine that may take the job publishes, since a machine without it ends the job. A change that
+  leaves nothing to wait for is refused, and Start now is named, whose preview says the reserve. The new wait is written in one step, and
+  the job is then woken so that its worker holds it to the new wait at once: nothing here starts a job. Its Undo is the wait it
+  had. The audit row's target is the job id, never a check's name. Tests: `admin/test/wait-levers.test.mjs`,
+  `admin/test/console-actions.test.mjs`.
 - **AMENDED 2026-12-09 (#1336), Start now for a dated job or a job held on its wait check.** A job delayed on a dated
   request's date (`deferred-start`) or held on its wait check (`wait-hold`, `wait-throttled`, `wait-unclear`) has a
   person's action, `start-now`, on its Waitlists line, on Fleet's Delayed card and on its own run page. The preview
@@ -16224,6 +16239,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1583, the pill on Tasks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line in the Tasks page's bullet: a read its Needs you lane says failed holds the pill at Not live, on the board that draws that line alone. The rule that the pill agrees with the page (#988) was written already and Tasks did not keep it: its test did not draw Tasks, and does now. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the same rule and the same table by page. |
 | 2026-12-23 (#1361, what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet: sixteen actions, a person's alone. |
 | 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the same bullet: `fleet-upgrade-rerun`, what an upgrade says while it waits and at its end, what tells whether a machine can go back, and when the proxy's rules are left alone. |
+| 2026-12-24 (#1361, Fleet's four views) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, (f): Machines, Jobs, Locks and Venues at their own addresses, one leading problem a machine, four filters, a job no machine can run, old links kept. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet: `held-change`, a held job's date or check. |
 | 2026-12-24 (#1361, after the last look at what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the same bullet: a sign-in to an MCP server binds a machine too. **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**, one line: the same delivery after its machine was retired. |
 | 2026-12-24 (#1361, after a second attack on what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the same bullet: Valkey on a network address only with a good password, whoever starts it; a retirement is refused for this console's own triggers file too; which refused runs an upgrade may run again. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`REQ-MCP-HOST-SIGN-IN` NEW**: a person signs in once, one host keeps and renews it, a job gets one server's access token, and what each cause that stops a job is called. **`REQ-MCP-OPERATOR-SERVERS` AMENDED**, its statement: pi's own OAuth keys stay refused and `signIn` is the way. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet for `host-mcp-login` and `host-mcp-logout`; `host-mcp-logout` joins its list of danger confirms. **UNCHANGED, checked**: `REQ-SUBSCRIPTION-AUTHENTICATION` (its store, its connections and its refusal to replay a refresh token), `REQ-TRIGGER-SECRETS` (a binding may not take the token's variable, by the reserved names it already asks). |

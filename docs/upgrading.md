@@ -480,6 +480,17 @@ it reached before.
 
 What it stores is [below](#next-release).
 
+**Fleet has four views** ([console.md](console.md#machines), #1361): Machines (`/fleet`), Jobs (`/fleet/jobs`), Venues
+(`/fleet/venues`) and Locks (`/fleet/locks`). There is nothing to do.
+
+- **What was on one page is on two.** Running, queues, held, delayed and failed jobs, the schedules and the pause itself are on
+  Jobs; the machines, with doctor's first problem of each, stay on `/fleet`. The rest of a machine's checks are on its own page.
+- **An old link still leads to what it named**: `/fleet#p-failed`, `#p-held` and the others go to their place on Jobs or Venues, and
+  `/fleet/venue?name=` to that venue. The console's script follows a `#` part; without scripts it opens Machines.
+- **A held job can get another time or another check** ([how](console.md#changing-a-held-job)). The audit log names it
+  `held-change`.
+- **A viewer reads less of a machine's trouble on Fleet**: that a check failed, not its text. The machine's page is as it was.
+
 **MCP servers that take only an OAuth sign-in** ([mcp.md](mcp.md#sign-in-to-a-server), #1264) work from this release: a person
 signs in once from Connections, one machine keeps the sign-in, and a job gets a short-lived token. Nothing changes until an
 entry in `mcp.json` says `signIn`.
@@ -1519,6 +1530,15 @@ Release numbers come from the git tags.
 | Job data, triggers file | UNCHANGED, checked. A job that goes back in line is the same job with its next attempt. |
 | Mixed versions | A worker of an earlier release cleans nothing and holds nothing. It does not read `host:retry-slot:*`: a job given back that it takes from the shared queue is counted a second time against the limit on runs. A `disk-clean` or `image-adopt` request to one is refused as unknown. |
 | Rolling back | Nothing to undo. A job that waited for its machine stays failed: retry it by hand. |
+
+#### Fleet's four views, and a held job changed (#1361)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Audit log | One new action name: `held-change`. An older console draws the row by its name. |
+| Job data, `triggers.json`, `projects.json` | UNCHANGED, checked: a changed time or check is written in the fields a held job already has, so an older worker reads it. |
+| Links and bookmarks | Nothing to move: every old address and anchor of Fleet leads to its new place. |
+| Rolling back | Nothing to undo. A held job changed here keeps its new time or check. |
 
 #### What a machine can be asked to do, and the fleet upgrade (#1361)
 

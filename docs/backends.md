@@ -859,7 +859,7 @@ the TOML above in the fix), and upstream's warning, quoted. The CI lane runs a b
 
 ## Inspecting a venue in the console
 
-Fleet shows a short matrix. Open `/fleet/venue?name=<venue>` for all fourteen declarations, their asserters,
+Fleet's Venues (`/fleet/venues`) compares the four. `/fleet/venues?name=<venue>` opens one with all fourteen declarations, their asserters,
 arming switches, host observations and every published floor asking for each property, including non-blessing
 hosts. A conditional enforced word counts as asserted where its host observation fails. The page names whether
 the venue meets each floor. Its four-venue comparison also shows capabilities and credential custody.

@@ -17889,12 +17889,21 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
     taken back is not in the story.
   - RESIDUAL: a browser that is closed over its own question loses a tick that had no ticket yet. The box is empty when the page is next read.
 
+- **AMENDED 2026-12-24 (#1361), Fleet's four views.** `/fleet`, `/fleet/jobs`, `/fleet/locks` and `/fleet/venues` are pages of
+  their own (`panels/fleet.mjs`, `jobs.mjs`, `locks.mjs`, `venues.mjs`, what they share in `fleet-parts.mjs`). `/fleet/venue` is an old
+  address (`OLD_ADDRESSES`) and keeps its query. A fragment never reaches the server, so the page's script moves an old one: a table
+  by address (`OLD_PAGE_ANCHORS`) beside `OLD_PANEL_ANCHORS`, used only where the page holds no element of that id. `machineProblems`
+  is the one list of what is wrong with a machine, in the order it is said, and the card's word, its action, its "Also" line and
+  the State filter are all read from it, so they cannot disagree. Pause everything stands in the page's head, a panel of its own
+  (`HEAD_PANELS`), with its preview opened after the line under the tabs (`data-slot-to`). REJECTED: a wait reason for
+  `host-requirement-unmet`. Such a job ends at pickup and never waits, so Machines names the automation, from its `requires` and the
+  labels the machines publish, and says nothing where a machine publishes none.
 - **AMENDED 2026-12-06 (#1259), eight sections.** `admin/src/console/sections.mjs` is a leaf holding `SECTIONS`
   (`{ id, label, icon, page, tabs }` in the bar's order; a tab `[page, label, role?]`, `operator` on a tab whose page is
   an operator's) and `PROJECT_TABS`. Each `PAGES` entry names its `section` (the fleet chat none), and the shell lights
   the pill of that section (`sectionPageOf`; a resident's kept file lights Automation) and draws no More menu, so the
   chain of page names the lit pill and the back links were read from is gone. `panels/section-tabs.mjs` draws a
-  section's row (`sectionTabs`, a subject's page counting as its list's tab, `fleet#p-venues` a panel of Fleet) and a
+  section's row (`sectionTabs`, a subject's page counting as its list's tab) and a
   project's (`projectTabs`); it imports no `pages.mjs`, so no page module's import order can reach `PAGE_PANELS` before
   its panels exist. `renderPage` draws the row under the title (`tabRowOf`) for the pages without a row panel of their
   own; Triggers, the residents' pages and Fleet keep theirs (`p-tr-tabs`, `p-rs-tabs`, `p-rd-tabs`, `p-fleet-tabs`),
@@ -18770,7 +18779,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   `/runs` the run history (the run filters and a `before` cursor), `/run?id=` one run, `/parked` the parked inbox (Tasks' Needs you since 2026-12-13, #1357),
   `/spend?range=7d|30d|mtd` the spend and insights sections (since
   2026-10-18 also `whatif=` with `flow=`, and `paths=full`), `/fleet` the
-  queues, hosts, schedules and failed jobs, `/settings` the configuration and `/settings/audit` the audit log (operator only).
+  machines and what waits for one (since 2026-12-24, #1361, with `label`, `venue`, `state` and `version`), `/fleet/jobs` the queues, schedules, held and failed jobs, `/settings` the configuration and `/settings/audit` the audit log (operator only).
   Beside them: `GET /api/state` (`INT-CONSOLE-STATE-API`), `GET /api/events?page=` (`INT-CONSOLE-EVENT-STREAM`) and
   `GET /static/console.css`. The page set is one frozen table, `PAGES` in `admin/src/console/pages.mjs`
   (`name -> {path, auth, live, title}`), from which the routes are built.
@@ -19436,7 +19445,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   `failed-retry`, `failed-remove`, `failed-retry-all`, `failed-remove-all`, `held-cancel-all`, `run-rerun`,
   `parked-answer`, `steer` (which the panel writes too, issue #646) and `steer-withdraw`. The action names are the
   kinds' own spellings for the configuration actions (`trigger-add`, `setting-set`,
-  `limit-edit`, ...) and `cancel-active`, `cancel-held`, `cancel-all-held`, `retry-failed`, `remove-failed`,
+  `limit-edit`, ...) and `cancel-active`, `cancel-held`, `held-change` (#1361), `cancel-all-held`, `retry-failed`, `remove-failed`,
   `retry-all-failed`, `remove-all-failed`, `fleet-pause`, `fleet-resume`, `queue-pause`, `queue-resume`, `rerun`,
   `parked-answer`, `steer` and `steer-withdraw` for the rest.
 - **Paid actions and the reserve**: a re-run and an answer to a parked run start a paid job, so their preview shows
@@ -28492,6 +28501,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`DES-OPERATOR-CONSOLE` AMENDED**, in the bullet "The one shell": the sidebar's numbers are one read under the rules of the pages they open, what a refusal's page draws, why the words are "not known"; one search that opens pages that exist, and what was rejected (a results page, a list while typing, a redirect that reads titles). **UNCHANGED, checked**: `DES-WORK-LANES`, `DES-WORK-RECORD-LOOK`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing is stored). |
 | 2026-12-23 (#1361, what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` NEW** and **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` NEW**. **UNCHANGED, checked**: `DES-BROWSER-MANAGED-DEPLOYMENT` (the requests stay one closed list on one queue a machine). |
 | 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: a name and a job each move in one step, what only one machine may run is bound to it, not beside a fleet upgrade, a retirement called off. **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` AMENDED**: the place before the file, going back by the machine's own files, one Confirm for the runs an older release refused. |
+| 2026-12-24 (#1361, Fleet's four views) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: the pages, the old links by address, one list of a machine's problems, the head's kill switch. |
 | 2026-12-24 (#1361, after the last look at what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: the ids of finished deliveries and a waiting job's duplicate window go along with a retirement, an MCP server's sign-in is bound to the machine that holds it, and the fields of files that name a machine are held to the table. **UNCHANGED, checked**: `DES-MCP-HOST-SIGN-IN` (its grant is bound to the host's name, which is why a rename is refused). |
 | 2026-12-24 (#1361, after a second attack on what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: from its first start under the new name a rename only goes forward, and waits in words; a setup lock says what kind of process took it. **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` AMENDED**: the runs to run again are those of jobs in line before the upgrade ended. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`DES-MCP-HOST-SIGN-IN` NEW**: the worker as the broker, a grant bound to its entry, which addresses a sign-in may use, a lost renewal kept and tried again, the token asked for twice before a start, and what was rejected. **`DES-MCP-EGRESS-PREFLIGHT` AMENDED**: what the check says of a server with `signIn`. **`DES-MCP-OPERATOR-ONLY` AMENDED**, one phrase of what was rejected: pi's own OAuth keys. **UNCHANGED, checked**: `DES-HOST-OWNED-SUBSCRIPTION-AUTH` (its store's file rules are shared, its decisions are its own), `DES-MCP-TRANSPORTS-OWNED` (no `authProvider` still: a 401 is refused, never signed in to). |
