@@ -95,7 +95,7 @@ export function fleetPayload(view = "spend", { range = "7d", role = "operator", 
 const quota = (windows, minutes = 6) => ({ observedAt: NOW - minutes * 60_000, freshUntil: NOW + HOUR, fresh: true, state: "available", windows });
 /** Two plans as the workers publish them: Claude over its reserve in five hours, and an OpenAI plan that only says when it is used up. */
 export const fleetSubscriptions = () => ({ state: "ready", partial: false, connections: [
-  { id: "claude-max", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "build3", active: true, state: "connected", compatibility: "verified", reservePercent: 20, quota: quota([{ id: "5h", window: "five-hour", scope: "account", usedPercent: 86, state: "available", resetAt: NOW + 50 * 60_000 }, { id: "7d", window: "seven-day", scope: "account", usedPercent: 42, state: "available", resetAt: NOW + 3 * DAY }]) },
+  { id: "claude-max", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "build3", active: true, state: "connected", compatibility: "verified", reservePercent: 80, quota: quota([{ id: "5h", window: "five-hour", scope: "account", usedPercent: 86, state: "available", resetAt: NOW + 50 * 60_000 }, { id: "7d", window: "seven-day", scope: "account", usedPercent: 42, state: "available", resetAt: NOW + 3 * DAY }]) },
   { id: "chatgpt", provider: "openai", adapter: "openai-chatgpt", ownerHost: "build3", active: true, state: "connected", compatibility: "verified", quota: quota([]) },
 ] });
 export const fleetMetrics = (over = {}) => ({ host: "build3", on: true, everyMin: 1, foreign: false, writtenMs: NOW - 30_000, state: "written", ...over });

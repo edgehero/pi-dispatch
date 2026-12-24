@@ -165,7 +165,8 @@ export function spendPlans(v) {
     return windows.map((w) => {
       const small = [w.state === "exhausted" ? "used up" : null, w.resetAt === null ? null : html`resets ${wholeTime(w.resetAt)}`, c.quota.fresh ? null : html`last read ${when(c.quota.observedAt)}`].filter(Boolean);
       const label = `${name}, ${PLAN_WINDOWS[w.window]}`;
-      const hold = Number.isInteger(c.reservePercent) ? 100 - c.reservePercent : null;
+      // The reserve is the percent used at which the worker holds new starts (`quotaReserveBlock`), not what it keeps free.
+      const hold = Number.isInteger(c.reservePercent) ? c.reservePercent : null;
       return html`<div class="meterrow"><span class="meterrow__l">${label}<small>${small.map((s, i) => html`${i > 0 ? "; " : null}${s}`)}</small></span>${ui.meter({ value: Math.round(w.usedPercent), max: 100, label, status: w.state === "exhausted" ? "failed" : hold !== null && w.usedPercent >= hold ? "attention" : "ok", hold, height: 10 })}<span class="meterrow__v">${Math.round(w.usedPercent)}% <span>/ 100%</span></span></div>`;
     });
   });
