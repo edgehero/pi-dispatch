@@ -123,7 +123,7 @@ tool or fleet chat can. A viewer reads how many are open and since when, and non
 **How long runs get an answer.** The project's list of settled answers holds 25 answers and 48 KB, and it is gone 35 days after the last run that read it. The Roadmap tab says at a decision when runs no longer get its answer. The next update still gets it.
 Runs also do not get an answer while the roadmap asks that question with other choices or other marks: they could take the old answer for one to the new question.
 
-pi-dispatch does not write the answer into your repository's own document. `/job/roadmap.json` holds `decisions`: what is open, and what was decided with its day and no name. A flow reads that and may update the
+pi-dispatch does not write the answer into your repository's own document. `/job/roadmap.json` holds `decisions`: what is open with its choices, so a flow can keep their exact words, and what was decided with its day and no name. A flow reads that and may update the
 document. Its presence says the worker takes the key: a worker of an earlier release refuses an update that holds `decisions` whole, as `plan-invalid` (`plan`, `unknown-key`). The example flow writes them only when the snapshot has the key.
 
 ## When it updates

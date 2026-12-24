@@ -8715,6 +8715,22 @@ test("issue #1573: a goal's decision is a person's to answer and to take back, t
   assert.ok(under.summary.some((l) => /^"We do", decided on .*, stays the answer to "Who pays\?"$/.test(l)), JSON.stringify(under.summary));
   assert.equal((await c.confirm("decision-answer", under.ticket)).status, 200);
   assert.deepEqual(record().decided.map((e) => e.answer), ["Free until March", "We do"]);
+  // Taken back, the answer before it stands again; one given to other choices reaches no job, and the preview says that instead.
+  const { wordsOf } = await import("@edgehero/pi-dispatch/roadmap-decisions");
+  const Q3 = { ...Q1, choices: [...Q1.choices, { label: "Never" }] };
+  for (const [now, before, says] of [
+    [{ ...Q1, changed: "The bank asks." }, Q1, /^It waits for a person again, and until then "Yes" stands, decided on /],
+    [Q3, Q1, /^It waits for a person again, and no job gets an answer to it until a person decides: "Yes", decided on .*, was given while it was asked otherwise$/],
+  ]) {
+    settled = [];
+    const was = { id: "D1", question: before.question, asked: wordsOf(before), answer: "Yes", way: "words", at: T0, by: "ops" };
+    ask([now], [{ ...was, asked: wordsOf(now), ...(now.changed && { changed: now.changed }), answer: "No", at: T0 + 1, before: was }]);
+    const undo = await c.both("decision-undo", { project: "web", decision: "D1", at: String(T0 + 1) });
+    assert.equal(undo.preview.summary.filter((l) => says.test(l)).length, 1, JSON.stringify(undo.preview.summary));
+    assert.equal(undo.confirm.status, 200, undo.confirm.text);
+    const [row] = (await a.roadmap.decisions(["web"], { words: true })).rows;
+    assert.deepEqual([row.open.map((d) => d.id), row.decided.map((e) => [e.answer, e.held])], [["D1"], [["Yes", now === Q3]]], "and so it is once it is taken back");
+  }
   settled = [];
   ask([Q1, Q2]);
   // What cannot be kept for the project is not decided either, and the other way round it is said.

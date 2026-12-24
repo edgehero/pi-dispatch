@@ -194,8 +194,8 @@ test("the next update is told what is open since when, and what a person decided
   const first = asked([D1, D3]);
   const rec = decidedNow(first, first.list[0], { answer: "Free until March", way: "choice", at: AT, by: "sam-the-operator" });
   const { body } = snapOf({ decisions: rec });
-  assert.deepEqual(JSON.parse(body).decisions, { open: [{ id: "D3", question: D3.question, since: "2026-12-06" }], decided: [{ id: "D1", question: D1.question, answer: "Free until March", at: "2026-12-06" }] });
-  assert.ok(!body.includes("sam-the-operator") && !body.includes(D3.why), "no name, and nothing of the open one but its question");
+  assert.deepEqual(JSON.parse(body).decisions, { open: [{ id: "D3", question: D3.question, choices: read(D3).choices, since: "2026-12-06" }], decided: [{ id: "D1", question: D1.question, answer: "Free until March", at: "2026-12-06" }] });
+  assert.ok(!body.includes("sam-the-operator") && !body.includes(D3.why), "no name, and nothing of the open one but its question and its choices");
   assert.deepEqual(JSON.parse(snapOf({}).body).decisions, { open: [], decided: [] }, "its presence says that this worker takes them");
   for (const unread of [null, { newer: true }, { corrupt: true }]) assert.equal(JSON.parse(snapOf({ decisions: unread }).body).decisions, null, "and one not read says so");
 });
@@ -259,10 +259,31 @@ test("decisions that cannot be written cost the update nothing: a busy roadmap i
   }
 });
 
+test("a flow that copies an open decision from its snapshot asks the same one, and the choices never refuse an update", () => {
+  const first = asked([D1, D3]);
+  const open = JSON.parse(snapOf({ decisions: first }).body).decisions.open;
+  // A person answers while that run works, and it writes what it read: the answer stands.
+  const done = decidedNow(first, first.list[0], { answer: "Free until March", way: "choice", at: AT, by: "ops" });
+  const next = asked(open.map(({ since: _since, ...d }) => ({ ...d, why: "Written anew." })), AT + DAY, done);
+  assert.deepEqual([ids(openDecisions(next)), answerOf(next, next.list.find((d) => d.id === "D1")).answer], [["D3"], "Free until March"]);
+  // A snapshot with room for the items and the questions, and not for every choice: the answers go first, then the choices from the last one on.
+  const big = decidedNow(asked(Array.from({ length: DECISIONS_MAX }, (_, i) => ({ ...D1, id: `Q${i}`, question: `Question ${i}?`, suggested: undefined, choices: ["a", "b", "c", "d"].map((c) => ({ label: c.repeat(80), effect: "x".repeat(140) })) }))), read(D3), { answer: "We do", way: "choice", at: AT, by: "ops" });
+  const many = (n) => ({ items: Array.from({ length: n }, (_, i) => ({ ...items[0], ref: R(i + 1) })), repos: [], cut: false });
+  const size = (n) => Buffer.byteLength(snapOf({ decisions: EMPTY, read: many(n) }).body ?? "x".repeat(ROADMAP_SNAPSHOT_MAX_BYTES));
+  let n = 1;
+  while (size(n + 1) < ROADMAP_SNAPSHOT_MAX_BYTES - 10_000) n += 1;
+  const got = snapOf({ decisions: big, read: many(n) });
+  assert.equal(got.outcome, undefined);
+  assert.ok(Buffer.byteLength(got.body) <= ROADMAP_SNAPSHOT_MAX_BYTES);
+  const said = JSON.parse(got.body).decisions;
+  const whole = said.open.filter((d) => d.choices).length;
+  assert.deepEqual([said.open.length, said.decided, said.left, whole > 0 && whole < DECISIONS_MAX, said.open.slice(0, whole).every((d) => d.choices.length === 4)], [DECISIONS_MAX, [], 1, true, true]);
+});
+
 test("the snapshot of a job reads the record the store has", async () => {
   const store = memory(asked([D1]));
   const snap = makeRoadmapSnapshot({ projects: () => [{ id: "web", members: ["github:acme/web"], roadmap: settings }], store, readItems: async () => ({ items, repos: [], cut: false }), now: () => AT });
-  assert.deepEqual(JSON.parse((await snap({}, "web")).body).decisions.open, [{ id: "D1", question: D1.question, since: "2026-12-06" }]);
+  assert.deepEqual(JSON.parse((await snap({}, "web")).body).decisions.open, [{ id: "D1", question: D1.question, choices: read(D1).choices, since: "2026-12-06" }]);
   await assert.rejects(makeRoadmapSnapshot({ projects: () => [{ id: "web", members: [], roadmap: settings }], store: { ...store, decisions: async () => { throw new Error("down"); } }, readItems: async () => ({ items }), now: () => AT })({}, "web"), /could not be read/);
 });
 

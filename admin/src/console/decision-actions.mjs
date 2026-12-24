@@ -150,7 +150,7 @@ const undo = {
       summary: [
         `Take back ${decision} of ${project}'s goal: ${quoted(e.answer)}`,
         `Asked: ${e.question}`,
-        e.askedAgain ? "It is asked again already, and stays open" : e.stillAsked ? `It waits for a person again${back === null ? "" : `, and until then "${quoted(e.before.answer)}" stands, decided on ${dayOf(e.before.at)}`}` : `The last roadmap update asks it no more, so nobody is asked again${back === null ? "" : `. "${quoted(e.before.answer)}" stands again, decided on ${dayOf(e.before.at)}`}`,
+        e.askedAgain ? "It is asked again already, and stays open" : e.stillAsked ? `It waits for a person again${back === null ? "" : e.beforeHeld ? `, and no job gets an answer to it until a person decides: "${quoted(e.before.answer)}", decided on ${dayOf(e.before.at)}, was given while it was asked otherwise` : `, and until then "${quoted(e.before.answer)}" stands, decided on ${dayOf(e.before.at)}`}` : `The last roadmap update asks it no more, so nobody is asked again${back === null ? "" : `. "${quoted(e.before.answer)}" stands again, decided on ${dayOf(e.before.at)}`}`,
         `Later runs and reviews of ${project} no longer get this answer, nor does the next roadmap update`,
         ...place.lines,
         ...(e.took ?? []).map((why) => TOOK_LINES[why](project)),

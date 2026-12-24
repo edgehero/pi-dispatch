@@ -70,14 +70,15 @@ export function buildRoadmapSnapshot({ project, settings, current, pins = {}, la
 		})),
 	};
 	const text = JSON.stringify(body);
-	// What a person decided makes way for the items, the oldest first, and the flow is told how many it does not see.
-	if (Buffer.byteLength(text, "utf8") > ROADMAP_SNAPSHOT_MAX_BYTES && body.decisions?.decided.length > 0) {
-		const decided = [...body.decisions.decided];
-		let left = body.decisions.left ?? 0;
-		while (decided.length > 0) {
-			decided.pop();
-			left += 1;
-			const less = JSON.stringify({ ...body, decisions: { ...body.decisions, decided, left } });
+	// What a person decided makes way for the items, the oldest first, and the flow is told how many it does not see. Then the choices of
+	// what is open, of the one that holds up the least first: they are never why an update is refused.
+	if (Buffer.byteLength(text, "utf8") > ROADMAP_SNAPSHOT_MAX_BYTES && body.decisions !== null) {
+		const { decided, open } = body.decisions;
+		const steps = decided.length + open.length;
+		for (let n = 1; n <= steps; n += 1) {
+			const kept = Math.max(0, decided.length - n);
+			const whole = Math.min(open.length, steps - n);
+			const less = JSON.stringify({ ...body, decisions: { open: open.map(({ choices, ...d }, i) => (i < whole ? { ...d, choices } : d)), decided: decided.slice(0, kept), ...(kept < decided.length && { left: decided.length - kept }) } });
 			if (Buffer.byteLength(less, "utf8") <= ROADMAP_SNAPSHOT_MAX_BYTES) return { body: less };
 		}
 	}
@@ -86,7 +87,7 @@ export function buildRoadmapSnapshot({ project, settings, current, pins = {}, la
 }
 
 /**
- * What the goal waits for, as the flow reads it (issue #1573): what is still open, `{ id, question, since }`, and what a person decided, the newest
+ * What the goal waits for, as the flow reads it (issue #1573): what is still open, `{ id, question, choices, since }`, and what a person decided, the newest
  * first, `{ id, question, answer, at, changed? }`. Its presence says that this worker takes `decisions` in the update: an earlier one refuses the
  * key. Null, so said, where the record could not be read: the flow then leaves the key out, and the list stands.
  */
@@ -94,7 +95,8 @@ function decisionsForFlow(record) {
 	if (record === null || record.newer || record.corrupt) return null;
 	const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 	return {
-		open: openDecisions(record).map((d) => ({ id: d.id, question: d.question, since: day(d.since) })),
+		// With its choices, since an answer stands for them too: a flow that asks it again needs their exact words.
+		open: openDecisions(record).map((d) => ({ id: d.id, question: d.question, choices: d.choices.map((c) => ({ label: c.label, ...(c.effect !== undefined && { effect: c.effect }) })), since: day(d.since) })),
 		// An answer the flow would read under an open question is not one to plan by.
 		decided: record.decided.filter((e) => !misread(record, e)).map((e) => ({ id: e.id, question: e.question, answer: e.answer, at: day(e.at), ...(e.changed !== undefined && { changed: e.changed }) })),
 	};

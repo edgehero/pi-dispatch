@@ -9,7 +9,7 @@
  */
 import { makeDriveStore, makeDriveSwitch } from "@edgehero/pi-dispatch/roadmap-drive";
 import { ROADMAP_LOG_MAX, makeRoadmapAudit, makeRoadmapStore } from "@edgehero/pi-dispatch/roadmap-store";
-import { answerBefore, answerOf, decisionDigest, misread, openDecisions, replacedBy, sameLine, sameWords, settledOfDecision } from "@edgehero/pi-dispatch/roadmap-decisions";
+import { answerBefore, answerOf, decisionDigest, misread, openDecisions, replacedBy, sameLine, sameWords, settledOfDecision, undecidedNow } from "@edgehero/pi-dispatch/roadmap-decisions";
 import { makeRoadmapAsks } from "@edgehero/pi-dispatch/roadmap-asks";
 import { makePlans } from "@edgehero/pi-dispatch/goal-plan";
 import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
@@ -52,7 +52,8 @@ function openBy(facts) {
  *
  * `before` is what the answer would take the place of (`replaces`), or what stands under the id in other words, with `then`, how it was asked
  * where that is otherwise: `question` or `choices`. Of a decided one: `stillAsked` in these words, `askedAgain` where it is open, `asksNow` the
- * question that has its id now, and `held` where runs are not told it, since they would read it under an open question.
+ * question that has its id now, and `held` where runs are not told it, since they would read it under an open question; `beforeHeld` where that
+ * would be so of the answer before it, once this one is taken back.
  */
 export function decisionsShown(record, facts = null) {
   const befores = new Map();
@@ -64,7 +65,7 @@ export function decisionsShown(record, facts = null) {
   });
   const decided = record.decided.map((e) => {
     const by = befores.get(e) ?? null;
-    return { ...e, stillAsked: record.list.some((d) => answerOf(record, d) === e), askedAgain: by?.replaces === true, asksNow: by?.replaces === false ? by.question : null, held: misread(record, e) };
+    return { ...e, stillAsked: record.list.some((d) => answerOf(record, d) === e), askedAgain: by?.replaces === true, asksNow: by?.replaces === false ? by.question : null, held: misread(record, e), beforeHeld: e.before !== undefined && misread(undecidedNow(record, e), e.before) };
   });
   return { at: record.at, jobId: record.jobId, open, decided, left: record.left };
 }
