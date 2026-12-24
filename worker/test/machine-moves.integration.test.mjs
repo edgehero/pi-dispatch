@@ -154,7 +154,9 @@ test("a question goes along: its answer lands on a queue somebody reads", opts, 
 	const store = makeQuestionStore({ redis });
 	const item = (number) => ({ kind: "github", repo: `acme/ops${process.pid}`, target: { type: "issue", number } });
 	const ask = async (host, number, over = {}) => { const got = await store.publish({ ...item(number), flow: "triage", key: "k", cue: "input", options: "free-text", mode: "fresh", runId: `run-${host}`, at: Date.now(), text: "Which?", continueJob: { ...item(number), flow: "triage", awaitInput: true, trigger: { deliveryId: "d" } }, queue: hostQueueName(host), ...over }); assert.equal(got.ok, true, JSON.stringify(got)); return got.record; };
-	const answer = async (id) => { const got = await store.readMany([id]); const record = got.records.get(id); await makeEnqueueContinuation({ queueNamed: (name) => open(name ?? QUEUE) })(record, { ...item(record.target.number), flow: "triage", trigger: { deliveryId: `ans-${id}` } }); return record; };
+	const opened = [];
+	const queueNamed = (name) => { opened.push(open(name ?? QUEUE)); return opened.at(-1); };
+	const answer = async (id) => { const got = await store.readMany([id]); const record = got.records.get(id); await makeEnqueueContinuation({ queueNamed })(record, { ...item(record.target.number), flow: "triage", trigger: { deliveryId: `ans-${id}` } }); return record; };
 	const from = nameOf(), to = nameOf(), dir = tempDir("machine-moves-");
 	const fresh = await ask(from, 1), kept = await ask(from, 2, { mode: "resume", sessionKey: "s-1", host: from });
 	const rows = await boundInValkey(redis, from, { open, questions: () => openQuestions(store) });
@@ -176,7 +178,7 @@ test("a question goes along: its answer lands on a queue somebody reads", opts, 
 	const mine = [fresh.id, kept.id];
 	for (const id of mine) for (const set of ["open", "due", "check"]) await redis.zrem(`run:question:${set}`, id);
 	await redis.del(...mine.map((id) => `run:question:q:${id}`));
-	await q.close();
+	await Promise.all([q, ...opened].map((one) => one.close()));
 });
 
 test("a run of its schedule that is due holds it; the next one does not, and on a machine that is gone neither does", opts, async () => {
