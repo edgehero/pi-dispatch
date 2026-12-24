@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { OUTCOME_AFTERS, OUTCOME_CHANGES, OUTCOME_CHECK_STATES, OUTCOME_DELIVERIES, OUTCOME_FIELDS, OUTCOME_LOOKS_MAX, OUTCOME_MERGED_BY, OUTCOME_REVIEWS, OUTCOME_STEPS, OUTCOME_UNFOLLOWED_PURPOSES, cleanOutcome, instantOf, isOutcomeStep, newOutcome, nextLookOf, outcomeStepJobId, parseOutcome, withLook } from "../src/outcome-record.mjs";
+import { OUTCOME_AFTERS, OUTCOME_CHANGES, OUTCOME_CHECK_STATES, OUTCOME_DELIVERIES, OUTCOME_FIELDS, OUTCOME_LOOKS_MAX, OUTCOME_MERGED_BY, OUTCOME_REVIEWS, OUTCOME_STEPS, OUTCOME_UNFOLLOWED_PURPOSES, cleanOutcome, instantOf, isOutcomeStep, newOutcome, nextLookOf, outcomePending, outcomeStepJobId, parseOutcome, withLook } from "../src/outcome-record.mjs";
 import { JOB_DATA_VERSION, jobDataVersionFor } from "../src/job-data-version.mjs";
 import { enqueueOutcomeJob } from "../src/queue.mjs";
 import { WORK_UNFOLLOWED_PURPOSES } from "../src/work-record.mjs";
@@ -55,6 +55,20 @@ test("#1308 the next look: one at a time, by when it is due, and none that has n
 	assert.deepEqual(walk({ ...base, checks }, (step) => (step === "delivery-1d" ? merge : {}), { after: false }).at(-1)[0], "delivery-1d", "a forge whose lab is not done");
 	assert.deepEqual(walk({ ...base, change: "none", delivery: "none", pullRequest: null }), [["look-0", 0]]);
 	assert.deepEqual(walk(base, undefined, { expiresAt: T0 + 60 * 60_000 }).map(([s]) => s), ["look-0", "checks-0"], "a look at or past the record's end is not asked for");
+});
+
+test("#1308 a look is still to come until a day after its time, whichever were missed before it, and never once the last one was taken", () => {
+	const HOUR = 60 * 60_000;
+	const base = { ...full, checks: null, change: "pushed", delivery: null, pullRequest: null, mergedAt: null, mergeSeenAt: null, mergeCommit: null, mergedBy: null, firstPass: null, after: null, afterChecks: null, looks: [] };
+	assert.equal(outcomePending(base, T0 + HOUR), true, "the first look is due, not lost");
+	assert.equal(outcomePending(base, T0 + 3 * DAY), true, "the first ones were missed, and the one of 7 days is still to come");
+	assert.equal(outcomePending(base, T0 + 8 * DAY - 1), true);
+	assert.equal(outcomePending(base, T0 + 8 * DAY), false, "a day late, nobody waits for the last one");
+	const looked = { ...base, looks: [{ step: "look-0", at, read: true }] };
+	assert.equal(outcomePending({ ...looked, change: "none", delivery: "none" }, T0 + HOUR), false, "a run that changed nothing is looked at once");
+	const merged = { ...looked, checks, pullRequest: 9, delivery: "merged", mergedAt: at, mergeSeenAt: at, mergeCommit: "c".repeat(64), after: "watching" };
+	assert.equal(outcomePending(merged, T0 + 6 * DAY), true, "what followed its merge is still watched");
+	assert.equal(outcomePending({ ...merged, after: "stable", looks: [...merged.looks, { step: "after-1d", at, read: true }, { step: "after-7d", at, read: true }] }, T0 + 7 * DAY), false);
 });
 
 test("#1308 a step's name is a closed list and its job is one per run and step, at the version an older worker waits for", async () => {

@@ -12,6 +12,10 @@ export function makeOutcomeService({ redis }) {
     async run(id) {
       try { return await store.get(id); } catch { return { unread: true }; }
     },
+    /** Which of these runs left their branch as it was, as a set of ids. A run nobody followed, or whose record could not be read, is not in it. */
+    async unchanged(ids) {
+      try { return new Set((await store.getMany(ids)).filter((o) => o?.change === "none").map((o) => o.runId)); } catch { return new Set(); }
+    },
   };
 }
 

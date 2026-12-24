@@ -126,6 +126,19 @@ test("#1308 a row says what became of its own run and what that run cost, and ne
 	assert.deepEqual([lost.billedMicros, lost.trigger, lost.forge], [null, null, "github"], "a run with no record cost nobody knows what");
 });
 
+test("#1308 a run that stopped to ask is neither completed nor without a change, and its row says why it stopped", () => {
+	const plain = report();
+	const quiet = OUTCOMES.find((o) => o.change === "none" && RECORDS.find((r) => r.jobId === o.runId)?.outcome === "completed");
+	const asked = report({ records: RECORDS.map((r) => (r.jobId === quiet.runId ? { ...r, reason: "awaiting-input" } : r)) });
+	assert.deepEqual([asked.totals.completed, asked.totals.noChange, asked.totals.runs], [plain.totals.completed - 1, plain.totals.noChange - 1, plain.totals.runs]);
+	const row = (of) => of.rows.find((r) => r.runId === quiet.runId);
+	assert.deepEqual([row(plain).reason, row(asked).reason], [null, "awaiting-input"]);
+	assert.equal(row(plain).pending, false, "it was looked at once, and no look is left");
+	const open = OUTCOMES.find((o) => o.change === "pushed");
+	const early = { ...open, checks: null, delivery: null, pullRequest: null, mergedAt: null, mergeSeenAt: null, mergeCommit: null, mergedBy: null, firstPass: null, after: null, afterChecks: null, looks: [], endedAt: new Date(NOW - 60_000).toISOString() };
+	assert.equal(report({ outcomes: OUTCOMES.map((o) => (o === open ? early : o)) }).rows.find((r) => r.runId === open.runId).pending, true);
+});
+
 test("#1308 a run on a forge nobody follows is counted beside the numbers and is in none of them", () => {
 	const on = (jobId, kind, over = {}) => ({ ...recordOf(RUNS[18]), jobId, kind, target: `acme/infra${kind === "azure" ? "!" : "#"}9`, project: "back", ...over });
 	const others = [on("gl-1", "gitlab"), on("gl-2", "gitlab", { project: "shop" }), on("az-1", "azure"), on("gl-old", "gitlab", { endedAt: new Date(NOW - 40 * DAY).toISOString() }), on("gl-never", "gitlab", { exitCode: null }), on("gl-draft", "gitlab", { purpose: "task-draft" })];

@@ -94,7 +94,7 @@ const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 /**
  * What was merged in a window, from a 90 day outcome report (`readOutcomes`): `{ state, merged, priced, billedMicros,
- * costPerMergedMicros, costUnknown, inDoubt, notKnown, undated, byDay, partial, reasons }`. A pull request counts on the day it was merged.
+ * costPerMergedMicros, costUnknown, inDoubt, notKnown, undated, byDay, passByDay, partial, reasons }`. `passByDay` is how many of a day were merged at the first pass, and of how many that is not known. A pull request counts on the day it was merged.
  * One whose last look read nothing is `notKnown`, never merged and never not merged. The cost of one is the mean over the merged
  * ones with a known cost, null where there is none; `costUnknown` are the others, and `inDoubt` is true where a run nobody followed
  * may be missing from one that has a cost. `followedFromMs` is the instant the report reaches back to where the window begins before it, else null: of a day before it nobody can say that nothing was merged. `missedFromMs` is when
@@ -110,7 +110,9 @@ export function deliveredIn(report, { sinceMs, nowMs, project = null }) {
   const priced = merged.filter((p) => p.billedMicros !== null);
   const billedMicros = priced.reduce((n, p) => n + p.billedMicros, 0);
   const byDay = {};
+  const passByDay = {};
   for (const p of merged) byDay[utcDay(p.mergedAt)] = (byDay[utcDay(p.mergedAt)] ?? 0) + 1;
+  for (const p of merged) if (p.firstPass !== false) { const day = (passByDay[utcDay(p.mergedAt)] ??= { yes: 0, unknown: 0 }); day[p.firstPass === true ? "yes" : "unknown"]++; }
   const notKnown = pulls.filter((p) => p.unread).length;
   const undated = all.filter((p) => p.mergedAt === null).length;
   // The report's own reasons but those a number here already says, and its start where the window begins before it.
@@ -118,7 +120,7 @@ export function deliveredIn(report, { sinceMs, nowMs, project = null }) {
   if (sinceMs < report.coverage.fromMs) reasons.push("window-cut");
   return {
     state: "ready", merged: merged.length, priced: priced.length, billedMicros: priced.length > 0 ? billedMicros : null, costPerMergedMicros: priced.length > 0 ? Math.round(billedMicros / priced.length) : null,
-    costUnknown: merged.length - priced.length, inDoubt: priced.some((p) => p.costInDoubt === true), notKnown, undated, byDay, followedFromMs: sinceMs < report.coverage.fromMs ? report.coverage.fromMs : null, missedFromMs: report.coverage.unfollowedFromMs ?? null, followedHere: report.followedHere !== false, partial: reasons.length > 0 || notKnown > 0 || undated > 0, reasons,
+    costUnknown: merged.length - priced.length, inDoubt: priced.some((p) => p.costInDoubt === true), notKnown, undated, byDay, passByDay, followedFromMs: sinceMs < report.coverage.fromMs ? report.coverage.fromMs : null, missedFromMs: report.coverage.unfollowedFromMs ?? null, followedHere: report.followedHere !== false, partial: reasons.length > 0 || notKnown > 0 || undated > 0, reasons,
   };
 }
 

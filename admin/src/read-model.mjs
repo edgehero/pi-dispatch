@@ -93,7 +93,7 @@ import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPEN
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
 import { readLocalEventStatus } from "@edgehero/pi-dispatch/local-event-store";
 import { makeRefusedRead, refusedCountsOf, refusedFor } from "./egress-view.mjs";
-import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
+import { automationName, automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { readPollerStatus } from "@edgehero/pi-dispatch/poller-status";
 import { readReceiverStatus } from "@edgehero/pi-dispatch/receiver-status";
 import { lockNames, repositoryLockDisplay, asWritten, parseTriggers, parseTriggersDocument, sourceForgeOf, LOCAL_EVENT_DEBOUNCE_DEFAULT, TRIGGERS_FILE_VERSION, triggersFileNewer, triggersFileVersionProblem } from "@edgehero/pi-dispatch/triggers";
@@ -2490,6 +2490,13 @@ export async function readDelivered({ url, env = process.env, now = () => Date.n
       // best-effort teardown
     }
   }
+}
+
+/** What the triggers file calls each automation now, `[{ key, label, index }]` by the report's trigger key; none where it does not read. */
+export function automationNamesOf({ triggersPath, fs }) {
+  const view = readTriggers({ triggersPath, ...(fs ? { fs } : {}) });
+  if (view.unreadable || view.invalid || !Array.isArray(view.triggers)) return [];
+  return view.triggers.map((t) => ({ key: t.type === "cron" ? `cron:${t.id}` : `rule:${t.index}`, label: automationName(t, t.index), index: t.index }));
 }
 
 /** The trigger a run came from as the triggers file stands now: `rule:<row>`, `cron:<id>`, or null; by the record alone where the file does not read. */

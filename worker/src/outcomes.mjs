@@ -16,9 +16,9 @@
 import { cronRunOf } from "./bullmq-internals.mjs";
 import { readCapacityRecords } from "./capacity-records.mjs";
 import { meteredMicros, notionalMicros } from "./dollar-budget.mjs";
-import { OUTCOME_KINDS, OUTCOME_UNFOLLOWED_PURPOSES, isMerged } from "./outcome-record.mjs";
+import { OUTCOME_KINDS, OUTCOME_UNFOLLOWED_PURPOSES, isMerged, outcomePending } from "./outcome-record.mjs";
 import { OUTCOME_MAX_RETENTION_DAYS, makeOutcomeStore, outcomeTtlMs } from "./outcome-store.mjs";
-import { RECORD_CLOCK_SKEW_MS } from "./run-history.mjs";
+import { RECORD_CLOCK_SKEW_MS, RUNNER_COMPLETED_REASONS } from "./run-history.mjs";
 import { TOUCH_CAUSES, makeTouchStore } from "./touch-state.mjs";
 import { zeroTouchProjectMatches } from "./zero-touch.mjs";
 
@@ -196,6 +196,9 @@ function pullsOf({ outcomes, runs, records, events, fromMs, touchFromMs, nowMs }
 	return pulls;
 }
 
+/** A run that ended with its work done: one that stopped to ask a person completed its container, not its work. */
+const finished = (r) => r.outcome === "completed" && !RUNNER_COMPLETED_REASONS.has(r.reason);
+
 /** The issue's numbers over some runs of the window and the pull requests they name. */
 function numbersOf(rows, pulls) {
 	const named = [...new Set(rows.map((r) => r.pull).filter((k) => k !== null))].map((k) => pulls.get(k));
@@ -208,8 +211,8 @@ function numbersOf(rows, pulls) {
 	const billed = priced.reduce((n, p) => n + p.billedMicros, 0);
 	const out = {
 		runs: rows.length,
-		completed: rows.filter((r) => r.outcome === "completed").length,
-		noChange: rows.filter((r) => r.outcome === "completed" && r.change === "none").length,
+		completed: rows.filter(finished).length,
+		noChange: rows.filter((r) => finished(r) && r.change === "none").length,
 		unread: rows.filter((r) => r.unread).length,
 		pullRequests: named.length,
 		merged: merged.length,
@@ -286,7 +289,9 @@ export function computeOutcomes({ outcomes = [], records = [], events = [], nowM
 			runId: o.runId, endedAt: Date.parse(o.endedAt), record, pull: pullKey(o), change: o.change, delivery: o.delivery,
 			// Whether the run's own record says less than it should: its change or what it opened could not be read.
 			unread: o.change === "unknown" || (o.delivery === "unknown" && o.looks.length > 0),
-			outcome: record?.outcome ?? null, project: record?.project ?? null, repository: o.repo, trigger: record === null ? null : triggerOf(record), flow: record?.flow ?? null, model: record === null ? null : modelOf(record), forge: o.kind, target: record?.target ?? null,
+			// Whether a look is still to come: until then an empty field is not read yet, and after it nobody will read it.
+			pending: outcomePending(o, nowMs),
+			outcome: record?.outcome ?? null, reason: record?.reason ?? null, project: record?.project ?? null, repository: o.repo, trigger: record === null ? null : triggerOf(record), flow: record?.flow ?? null, model: record === null ? null : modelOf(record), forge: o.kind, target: record?.target ?? null,
 			checks: o.checks, checksEditable: o.checksEditable, review: o.review, after: o.after, billedMicros: cost.billed, notionalMicros: cost.notional,
 		};
 	}).filter(matches);
