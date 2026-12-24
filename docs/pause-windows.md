@@ -34,7 +34,7 @@ the repo root is the **populated** example to copy windows out of.
 
 ### Set the variable, even though two other things behave as if you had
 
-Three parts of the system decide on this path independently, and only one of them treats unset as off:
+Four parts of the system decide on this path independently, and only one of them treats unset as off:
 
 | Who | What it uses when `PI_PAUSE_WINDOWS_FILE` is unset |
 |---|---|
@@ -188,15 +188,18 @@ in is in [upgrading.md](upgrading.md#the-order).
 
 ## Managing windows
 
-Three equivalent ways, all writing the same validated file and taking effect live, **provided the panel and
-the worker resolve `PI_PAUSE_WINDOWS_FILE` to the same path** (see [Enable it](#enable-it) above):
+Four equivalent ways, all writing the same validated file and taking effect live, **provided the panel, the
+console and the worker resolve `PI_PAUSE_WINDOWS_FILE` to the same path** (see [Enable it](#enable-it) above):
 
 1. **Edit the file.** Change `pause-windows.json`; the worker hot-reloads it (keeps the last-good set on a bad edit).
 2. **In the panel.** Open `/dispatch`, press `w` → **add, edit, or delete** a window through operator
    dialogs. Editing re-prompts each field with its current value, so a blank answer keeps it and you only
    re-type what changes. The **PAUSE WINDOWS** section shows each window as `●` paused (with a resume
    countdown) or `○` open.
-3. **From an agent, human-gated.** The model tools `dispatch_pause_add` / `dispatch_pause_edit` /
+3. **In the console.** Under **Settings**, the **Pause windows** card adds, edits and deletes a window, each with a
+   preview and a Confirm ([console](console.md#actions)). **System** says which windows are on now, until when,
+   and when the next one starts ([System](console.md#system)).
+4. **From an agent, human-gated.** The model tools `dispatch_pause_add` / `dispatch_pause_edit` /
    `dispatch_pause_delete` (and the read-only `dispatch_pauses`) let an agent manage windows — edit is a
    **partial** change (pass only the fields to alter; the rest keep their value) — but each write **pops an
    operator confirmation the model can't answer**, and is refused when no operator is present.

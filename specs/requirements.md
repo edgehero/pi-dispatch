@@ -2888,7 +2888,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     every response ((e); the dispatcher sets them first), every value through the one escaping template, one
     `<section data-panel>`, the console's one script by URL and no inline script or style, and says only its kind's
     fixed sentences (`ERROR_KINDS` and `ERROR_SENTENCES`, `admin/src/console/error-pages.mjs`): a 404 `no-page` (Go to
-    Runs and Go to Overview; the path is never named), a 405 `method` (its `Allow` kept), a 400 `bad-query` (the page
+    Runs and Go to Home; the path is never named), a 405 `method` (its `Allow` kept), a 400 `bad-query` (the page
     parser's refusal, which names the parameter and its rule and never the value, and a link to the refusing page
     without its query, Runs for the run page), a 403 `operators-only` (a viewer's `/settings/audit`, the same card
     `renderPage`'s belt draws, `forbiddenContent`), a 421 `host`, a 503 `unavailable` (the tokens file, (i), with
@@ -7667,7 +7667,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   job, a fixed group with "none since"); each project (`p-wzt-projects`: a meter with the goal's tick, the change, the days
   since the last touch, its most common cause, its repositories, Open as runs); the fixes (`p-wzt-fixed`: each before and
   after over equal spans, and its undo); and what counts as a touch (`p-wzt-rules`: the six causes on one scale, each with a
-  link to its fix). Under Goal is below 5%, High is from 30%. Why a window is covered in part shall be said in words, never
+  link to its fix, and by project in a fold, each project's counts in words under its bar). Under Goal is below 5%, High is from 30%. Why a window is covered in part shall be said in words, never
   as the report's code. With nothing to count the numbers panel shall stand alone and say why once. What #1314 adds shall be a
   tile that names it, never a number. The counting rules, the actions and what each role reads are UNCHANGED. Acceptance:
   `admin/test/console-zero-touch.test.mjs`, the goldens and the WorkZeroTouch ledger.
@@ -12374,7 +12374,7 @@ What a person answered on a task stays settled for its later runs and reviews (i
 
 - **Status**: **BUILT** (2026-10-30, issue #771). The CLI, worker control transport, opener and operator-only console
   implement the acceptance surface below. The design is `DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL`; the card is
-  `design/system/components/WorkSandboxes` since #1360 (`design/legacy/components/SandboxesScreen` before).
+  `design/system/components/WorkSandboxes` since #1360 (the SandboxesScreen card before, deleted with its page).
 - **Statement**: An operator shall be able to open, from the console, a kept run's sandbox and a sandbox prepared for
   a repository with no run, **in their own terminal**. The console itself neither starts a container nor opens a
   shell. It hands the command to an opener on the operator's computer, which types the command into a terminal and
@@ -16111,3 +16111,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1360, Sandboxes, after its review) | **`REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**, its #1360 bullet: a port in use refuses before a network or a container, not before a pin, which was wrong; NEW what the preview also says (`0.0.0.0` inside the shell, an open shell that cannot be told) and "Not read is never "not set"" (the terminal targets, the browser terminals, a record of another host's attempt). **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the pill goes by the mark of those reads. |
 | 2026-12-24 (#1360, an ended run's page and its raw log) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet: an ended run's page from the WorkRun card, when a run counts as ended, the swap by a live update, and what waits for #1308 and #1311. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW top bullet: who may read a run's raw log on the console, what is taken out of it, what is not, and why a read-only console serves it and no audit row names it. `REQ-LIVE-TRANSCRIPT` and the admin extension's requirement name the new reader, words only; no tool gained anything. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`REQ-MCP-HOST-SIGN-IN` NEW**: a person signs in once, one host keeps and renews it, a job gets one server's access token, and what each cause that stops a job is called. **`REQ-MCP-OPERATOR-SERVERS` AMENDED**, its statement: pi's own OAuth keys stay refused and `signIn` is the way. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet for `host-mcp-login` and `host-mcp-logout`; `host-mcp-logout` joins its list of danger confirms. **UNCHANGED, checked**: `REQ-SUBSCRIPTION-AUTHENTICATION` (its store, its connections and its refusal to replay a refresh token), `REQ-TRIGGER-SECRETS` (a binding may not take the token's variable, by the reserved names it already asks). |
+| 2026-12-24 (#1360, the close-out of System, Runs and their pages) | **`REQ-ZERO-TOUCH-RATE` AMENDED**, its #1360 paragraph: each project's causes in words, as the old card had them. **`REQ-CONSOLE-SECURITY` CORRECTED**, clause (n): the page a 404 offers is Home. The eleven old cards of Runs, a kept page, Sandboxes, Zero touch and an ended run left `design/legacy`; the Work cards' ledgers hold what was on them. **UNCHANGED, checked**: every address, query and anchor of 5.8.1 for these pages, over a running console in both roles. |
