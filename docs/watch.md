@@ -2,6 +2,8 @@
 
 A watch turns a collector's structured finding into a bounded read-only investigation or a forge issue. It does not authorize a code change. A person applies the existing fix label with repository write permission before a code-changing job can start.
 
+A source can also be a set of numbers pi-dispatch measures itself: [health targets](#health-targets).
+
 A person writes watch sources and rules in the console, where each is added or changed on New automation's watch form, a rule on its own Edit tab too (`watch-set`), and deleted on Watch (`watch-rule-set`, `watch-source-set`), each after a preview, a Confirm and an audit row, with an Undo ([new automation](console.md#new-automation)), or in `triggers.json`. The loader judges each change by the watch contract before the Confirm, a change that lets a rule start a paid investigation, open an issue or query an endpoint is said on a line of its own, and no tool writes either. The console never creates or widens a rule from a payload. A [dispatcher](dispatchers.md) can also decide each event a rule admits, in shadow mode, without changing what the rule does. Keep collector credentials on the host. Send matched, aggregated findings rather than streaming raw log lines into an agent.
 
 ```json
@@ -107,6 +109,123 @@ that corrective reopen. An uncertain remote result is named explicitly rather th
 A durable source index admits at most 4096 distinct issue identities; a new identity beyond that cap refuses before
 calling the forge, while updates to existing mappings still work. Uncertain creates reconcile by a stable issue marker
 and never blindly create a second issue.
+
+## Health targets
+
+A watch source can also be something pi-dispatch measures itself: how long your default branch has been red, how many open
+issues carry a label, how old the oldest one is, or a number from a script of yours. A worker measures it on a schedule. A target
+that is off becomes a finding, and the rule on it can keep an issue open until the target is met again. No model is called and
+nothing is spent.
+
+```json
+{
+  "version": 24,
+  "watchSources": {
+    "web-health": {
+      "project": "web",
+      "health": {
+        "intervalMinutes": 60,
+        "targets": [
+          {"id": "main-green", "measure": "ci-red-hours", "repo": "github:acme/web", "max": 2},
+          {"id": "no-security", "measure": "open-items", "repo": "github:acme/web", "label": "security", "max": 0},
+          {"id": "triage", "measure": "oldest-open-days", "repo": "github:acme/web", "label": "bug", "max": 30},
+          {"id": "coverage", "measure": "probe", "probe": "coverage", "min": 85}
+        ]
+      }
+    }
+  },
+  "triggers": [{
+    "on": {"type": "watch", "id": "web-off-target", "source": "web-health", "fingerprint": ["target"],
+           "window": "1m", "cooldown": "60m", "maxPerDay": 500},
+    "run": {"kind": "local", "mode": "issue", "issue": {"kind": "github", "repo": "acme/web", "closeAfter": "6h"}}
+  }]
+}
+```
+
+A health source has no `verify`, no secret and no address: nothing sends to it, and a push to its name is refused. It names the
+project it speaks for, and reads only repositories that project holds. One worker measures each source every `intervalMinutes`
+(15 to 1440), however many you run. A source holds 1 to 16 targets.
+
+| `measure` | What it is |
+|---|---|
+| `ci-red-hours` | Hours since the default branch's newest commit was first seen with a failed check. A new red commit does not start it again; a green one ends it |
+| `open-items` | Open issues and pull requests with the label |
+| `oldest-open-days` | Days since the oldest of them was opened, 0 when there is none |
+| `probe` | The number your script answers ([below](#a-probe)) |
+
+Give each target `max` or `min`, one of the two. The number itself still counts as met: `"max": 0` is met by 0. GitHub, GitLab and
+Forgejo are read. On Azure DevOps use a probe: checks there belong to a pull request rather than a branch.
+
+The rule's fingerprint is `["target"]`, so each target has its own issue, its own cooldown and its own share of the caps. To
+let a rule cover some targets only, name them: `"match": {"labels": {"target": ["main-green"]}}`. A target that stays off
+updates its issue once a cooldown, and one that goes off again soon after its issue closed waits for the cooldown before the
+issue opens again. `"mode": "investigate"` works too, and starts a paid job as any watch rule does.
+
+### When a target cannot be measured
+
+A target is met, off or **unknown**. Unknown is never counted as met, and it keeps the issue open: `closeAfter` closes an issue
+only after the target was measured as met over that whole time, with no unknown and no missed measurement between. A forge that
+is down for a week closes nothing.
+
+| Reason | What it means |
+|---|---|
+| `forge-unreadable` | The forge did not answer, or the token may not read it |
+| `probe-timeout` | The script did not end within 30 seconds |
+| `probe-invalid` | The script failed, or did not print exactly one number |
+| `probe-unknown` | No worker that looked has a script of that name |
+| `checks-pending` | The branch's checks are still running. An earlier green answer stands for up to 3 hours first |
+| `no-checks` | The branch's newest commit has no checks |
+| `count-cut` | There are more open items than one look reads (1000, on Forgejo 500), so the count can show a target is off but not that it is met |
+| `not-in-project` | The project does not hold the target's repository |
+| `not-measured` | No worker measured it within one and a half intervals |
+
+**If you take a target or its source out of the file**, nothing measures it any more. Its open issue stays open and you close
+it yourself.
+
+### A probe
+
+A probe is a script on a worker's machine that prints one number. Declare it in that worker's environment, and name it in the
+target. The path stays in the environment: it is never in the triggers file, and only an operator's page shows it.
+
+```sh
+PI_HEALTH_PROBES=coverage:/etc/pi-dispatch/probes/coverage
+```
+
+```sh
+#!/bin/sh
+# Called as: coverage <project id> <target id>
+set -e
+pct=$(curl -fsS https://ci.example.com/api/coverage/main)
+printf '{"value": %s}\n' "$pct"
+```
+
+| Setting | Default | What it does |
+|---|---|---|
+| `PI_HEALTH_PROBES` | unset | The scripts a target may name on this machine, as `name:/absolute/path,...` |
+
+- It must be an executable file, given by its whole path. It runs with no shell and without the worker's credentials.
+- It has 30 seconds and may print 64 KiB. Then it is ended, with everything it started.
+- It prints `{"value": <number>}` and nothing else, and exits 0. Anything else is `probe-invalid`.
+- **When it cannot tell, let it fail.** A script that prints 0 when its own source is down says the target is met, and its issue
+  closes.
+- Set it on every machine that should be able to measure it, then restart that worker. A machine without the script leaves the
+  measurement to one that has it.
+
+`pi-dispatch doctor` lists each health source with its targets, its project, its rule and its probes, and whether each
+script is there.
+
+### See what it would repair
+
+A label trigger can say that its job repairs a project's health:
+
+```json
+{"on": {"type": "label", "any": ["pi-fix"]}, "run": {"kind": "github", "flow": "fix", "healthRepair": {"project": "web"}}}
+```
+
+After each measurement the worker then writes down, for each open issue of a target that is off, whether it would start that
+job, and if not, why: a job or a question is already on the issue, an open pull request closes it, or the project's day cap is
+reached. When you put the label on such an issue yourself, your start is compared with what it had written. The last ten
+comparisons show how often the two agreed. **It starts nothing**, however often they agree.
 
 ## Pull from files, journald or Loki
 
