@@ -1552,6 +1552,22 @@ A review that finds a test missing may now say that only a person can do it. The
 | Merge grants | NEW reason `test-open`: a merge grant leaves a change to a person while such a test is open, and `unknown` where that is not known. A worker of an earlier release does not look, so upgrade every worker first. |
 | Rolling back | Report or withdraw the open To dos a review left, and look at the merge grants: an earlier release may merge a change whose test is still open. |
 
+#### Needs you in three kinds, and a goal's decisions (#1573)
+
+Everything that needs a person is now one of three kinds: Decide, Do, or Approve a change. Home and Needs you show them as tabs. A roadmap update may also name
+[what its goal waits for](roadmaps.md#what-a-goal-waits-for), which stands first on Home.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `roadmap:<project>:decisions` ([backup](backup.md)), no expiry. It starts empty. A person's answer also joins the project's settled answers, with the source `goal`. |
+| Job input | `/job/roadmap.json` gains `decisions`, what is open and what was decided, with days and no name. |
+| Roadmap updates | An update may hold `decisions`. No version moves. A worker of an earlier release refuses an update that holds them whole, so your flow should write them only where the snapshot has the key, as the example flow does. Copy the example again if you want them: a flow that writes none changes nothing. |
+| Audit log | Two new actions, `decision-answer` and `decision-undo`, which name the project. The roadmap audit file has `decided` and `undecided`, and `apply-failed` after one that was not kept. |
+| `/api/state` | NEW `needsYou`, the count with its three kinds, and `goalDecisions`, how many decisions each project's goal waits for. Nothing else moved. |
+| What needs you | A task whose review misses only a test the pipeline can run is no longer counted. One line says how many there are. |
+| Mixed versions | Upgrade every worker first, then the console. An earlier console shows no decision. |
+| Rolling back | Nothing to undo. An earlier release never reads the key, and jobs still get the answers a person gave until their list expires. |
+
 #### A change to a protected file, approved in the console (#1571)
 
 A job can propose a change to a workflow file or an instruction file, a person approves its lines in the console, and the worker commits

@@ -80,7 +80,7 @@ const projectDrop = {
       target: project,
       payload: { project, id },
       plan: { project },
-      summary: [`Let pi ask again in project ${project}`, `Asked: ${cut(entry.question)}`, `Answered: ${cut(entry.answer)}`, "Later runs and reviews of the project no longer get this answer, and one of them may ask the question again", ...(entry.item === undefined ? [] : [`${shortRef(entry.item)}, where it was given, keeps it`]), "A run that works now keeps the answers it started with"],
+      summary: [`Let pi ask again in project ${project}`, `Asked: ${cut(entry.question)}`, `Answered: ${cut(entry.answer)}`, "Later runs and reviews of the project no longer get this answer, and one of them may ask the question again", ...(entry.item === undefined ? [] : [`${shortRef(entry.item)}, where it was given, keeps it`]), ...(entry.source === "goal" ? ["The project's Roadmap still says that it is decided: take the answer back there to be asked again"] : []), "A run that works now keeps the answers it started with"],
     };
   },
   async apply(entry, ctx) {

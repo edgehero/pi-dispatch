@@ -6,6 +6,7 @@ import { makeQuestionPauseStore } from "@edgehero/pi-dispatch/question-pause";
 import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
 import { WORKFLOW } from "../../worker/test/helpers/protected-site.mjs";
 import { protectedWorld } from "../../worker/test/helpers/protected-world.mjs";
+import { needGroupOf, requestKindOf } from "../src/console/needs-you.mjs";
 import { answerTargetForChat } from "../src/chat-reads.mjs";
 import { planQuestionAnswer, planTodoReport } from "../src/job-actions.mjs";
 import { createFleetReader } from "../src/read-model.mjs";
@@ -126,6 +127,8 @@ test("the snapshot's rows carry what comes first for the question it holds and f
   const rows = (await fleet.snapshot()).parked.filter((r) => r.target === `${p.repo}#7`);
   const of = (id) => rows.find((r) => r.question?.id === id);
   assert.deepEqual([of(q.id)?.first, of(plain.id)?.first], [first, undefined], JSON.stringify(rows));
+  const kinds = (list) => list.map((r) => needGroupOf({ kind: requestKindOf(r), request: r })).sort();
+  assert.deepEqual(kinds(rows), ["change", "decide", "decide"], "the change is of its own kind (issue #1573), and a question it holds is still a person's to decide");
   const d = { pages: { loadPageData: async () => ({ snapshot: { parked: rows } }) }, pageDeps: {}, readOnly: () => false };
   const got = await answerTargetForChat({ questionId: q.id }, d, { role: "operator", person: "alice" });
   assert.equal(got.refusal, `this question cannot be answered yet, so no answer was drafted. ${answerFirstText(first)}`);

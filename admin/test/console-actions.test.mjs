@@ -403,6 +403,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1568: a person lets pi ask again what stands settled on a task.
     "settled-drop": "settled-drop",
     "settled-project-drop": "settled-project-drop",
+    "decision-answer": "decision-answer",
+    "decision-undo": "decision-undo",
     // And sets what the task is done by.
     "finish-set": "finish-set",
     // Issue #1567: and says how long the sandbox that asked waits for an answer.
@@ -532,7 +534,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-run-set": ["index", "pageDigest", "key", "value", "giveBack", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
@@ -566,8 +568,9 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1241: a council let decide, and put back in shadow.
   // Issue #1568: an answer that stands on a task, taken off it so pi may ask again.
   // And what a task is done by, a person's to set.
+  // Issue #1573: a goal's decision, answered and taken back.
   // Issue #1571: a change to a protected file, approved and taken back. Issue #1567: a waiting sandbox kept a day longer, or freed.
-  assert.equal(ACTIONS.length, 199 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 201 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -681,6 +684,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["question-free", { plan: {} }, twice("The sandbox cannot be brought back. The question stays open for an answer."), null, "Free it now", "The sandbox closes now, and the question stays open"],
     ["settled-drop", { plan: { ref: "web#538" } }, twice("The next answer to the question settles it again."), null, "Let pi ask again", "pi may ask again on web#538"],
     ["settled-project-drop", { plan: { project: "web" } }, twice("Answer the question again, with the box for the whole project ticked."), null, "Let pi ask again", "pi may ask again in project web"],
+    ["decision-answer", { plan: { project: "web", decision: "D1", answer: "Free until March" }, payload: { project: "web", decision: "D1" } }, twice("Take the answer back"), null, "Decide", "D1 is decided: Free until March"],
+    ["decision-undo", { plan: { project: "web", decision: "D1" } }, twice("Decide it again: it waits on Home and on the project's Roadmap."), null, "Take it back", "D1 of web's goal is taken back"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
     ["merge-gate-resume", {}, twice("Stop all merging again"), { action: "merge-gate-stop", body: {} }, "Resume merging", "Resumed merging, on every worker whose own switch allows it"],
     // Issue #1254: a person's changes to a roadmap.
@@ -970,7 +975,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
   }
   // A re-run's way back is the cancel of the job it queued, asked again at the confirm with the apply's answer
   // (`atConfirm`); no other rule is, and no bulk one can be (a bulk confirm asks no rule again).
-  assert.deepEqual(ACTIONS.filter((a) => a.atConfirm).map((a) => a.name), ["run-enqueue", "run-fork", "trigger-fire", "roadmap-update-now", "rerun", "parked-answer", "question-answer", "todo-report", "todo-tick", "zero-touch-instruction", "package-canary", "setup-viewer-add", "trigger-fire-elsewhere"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.atConfirm).map((a) => a.name), ["run-enqueue", "run-fork", "trigger-fire", "roadmap-update-now", "rerun", "parked-answer", "question-answer", "todo-report", "todo-tick", "zero-touch-instruction", "package-canary", "decision-answer", "setup-viewer-add", "trigger-fire-elsewhere"]);
   assert.ok(ACTIONS.every((a) => typeof a.atConfirm === "boolean" && !(a.atConfirm && a.bulk)), "atConfirm is a single act's, and a boolean on every action");
   const rerun = ACTIONS.find((a) => a.name === "rerun");
   const landed = { ok: true, jobId: "cron:t0:1760000000000", queue: "pi-jobs@build3" };
@@ -8609,6 +8614,147 @@ test("issue #1568: one answer of a project is taken off by a person in its Setti
   }
   failed = "read";
   assert.equal((await c.act("settled-project-drop", body)).status, 503);
+});
+
+test("issue #1573: a goal's decision is a person's to answer and to take back, through the real pipeline: free, bounded, held to what they read, kept for the project, and undone to what stood before", async () => {
+  const { decisionDigest } = await import("@edgehero/pi-dispatch/roadmap-decisions");
+  const { roadmapKeys } = await import("@edgehero/pi-dispatch/roadmap-store");
+  const { projectEntries, replacedBy } = await import("@edgehero/pi-dispatch/settled");
+  const { makeRoadmapService } = await import("../src/roadmap-view.mjs");
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const { paths } = deployment();
+  const keep = (mode) => writeFileSync(paths.projectsFile, JSON.stringify({ version: 2, projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode } }] }));
+  keep("keep");
+  const Q1 = { id: "D1", question: "Is the export <b>free</b>?", why: "The price page waits for it.", choices: [{ label: "Free until March", effect: "the page goes out" }, { label: "Paid" }], suggested: "Paid", unblocks: ["github:acme/web#5"], since: T0 };
+  const Q2 = { id: "D2", question: "Which name?", why: "The mail names it.", choices: [{ label: "Pro" }, { label: "Team" }], unblocks: [], since: T0 };
+  const key = roadmapKeys("web").decisions;
+  const kv = new Map();
+  const ask = (list, decided = []) => kv.set(key, JSON.stringify({ v: 1, at: T0, jobId: "gh-1", list, left: [], decided }));
+  ask([Q1, Q2]);
+  let down = false;
+  const redis = new Proxy({}, { get: (_t, name) => (name === "then" ? undefined : async (...args) => {
+    if (down) throw new Error("Command timed out");
+    if (name === "get") return kv.get(args[0]) ?? null;
+    if (name === "set") { if (args.includes("NX") && kv.has(args[0])) return null; kv.set(args[0], args[1]); return "OK"; }
+    if (name === "eval") { kv.delete(args[2]); return 1; }
+    return null;
+  }) });
+  // The project keeps an answer of a run to the very question: the preview names it, and the decision takes its place.
+  const byRun = { id: `${"ab".repeat(8)}-1`, question: "is the export <b>free</b>", answer: "Yes", at: 1, by: "operator", source: "answer", flow: "fix" };
+  let settled = [byRun];
+  let unkept = null;
+  const settledAnswers = {
+    project: async (id) => (assert.equal(id, "web"), { settled }),
+    keepGoalAnswer: async (_id, entry, replaces) => {
+      if (unkept !== null) return { error: unkept };
+      const [made] = projectEntries([entry], { source: "goal" });
+      const gone = replacedBy(settled, [made]).map((g) => g.entry.id);
+      if (gone.some((id) => !replaces.includes(id))) return { error: "moved" };
+      settled = [made, ...settled.filter((e) => !gone.includes(e.id))];
+      return { kept: [made] };
+    },
+    dropForProject: async (_id, ids) => { settled = settled.filter((e) => !ids.includes(e.id)); return { dropped: ids }; },
+  };
+  const a = { rm: RM, fleet: { settledAnswers }, roadmap: makeRoadmapService({ redis, logsDir: paths.logsDir, now: () => T0 + 5 }) };
+  const c = await start({ paths, a });
+  const body = { project: "web", decision: "D1", digest: decisionDigest(Q1), choice: "1" };
+  const record = () => JSON.parse(kv.get(key));
+  // A person's alone: no viewer, no agent, no page a job wrote, no console that takes no change.
+  for (const [name, asked] of [["decision-answer", body], ["decision-undo", { project: "web", decision: "D1", at: String(T0) }]]) {
+    for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act(name, asked, await c.cookieFor(token))).status, 403, `${name}: an operator alone`);
+    assert.equal((await c.post(`/api/act/${name}/preview`, asked, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, `${name}: no page a job wrote`);
+    assert.equal((await (await start({ paths, readOnly: true, a })).act(name, asked)).status, 403, `${name}: a read-only console`);
+  }
+  for (const [bad, status] of [[{ project: "No" }, 400], [{ project: "api" }, 409], [{ decision: "D 1" }, 400], [{ decision: "D9" }, 409], [{ digest: "x" }, 400], [{ digest: "0".repeat(16) }, 409], [{ choice: "5" }, 400], [{ choice: "4" }, 400], [{ choice: "" }, 400], [{ text: "also mine" }, 400], [{ choice: "", text: "Why not both?" }, 400], [{ choice: "", text: "x".repeat(1401) }, 400], [{ choice: "", text: "a\u202eb" }, 400]]) {
+    assert.equal((await c.act("decision-answer", { ...body, ...bad })).status, status, JSON.stringify(bad));
+  }
+  assert.equal(record().decided.length, 0, "nothing above wrote");
+  const done = await c.both("decision-answer", body);
+  assert.deepEqual([done.preview.paid, done.preview.confirmLabel, done.confirm.status], [false, "Decide", 200]);
+  assert.deepEqual(done.preview.summary, ["Decide D1 for web's goal: Free until March", "Asked: Is the export <b>free</b>?", "Later runs and reviews of web get this answer, and so does the next roadmap update", ...done.preview.summary.slice(3, 4), "Nothing on the roadmap moves by it", "It starts no run and spends nothing"]);
+  assert.match(done.preview.summary[3], /Yes/, "the answer it takes the place of is named");
+  assert.ok(!done.preview.html.includes("<b>free</b>"), "the flow's words are text");
+  const [entry] = record().decided;
+  assert.deepEqual([entry.id, entry.answer, entry.way, entry.by, entry.at], ["D1", "Free until March", "choice", "alice", T0 + 5]);
+  assert.deepEqual(settled.map((e) => [e.source, e.answer]), [["goal", "Free until March"]]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target], ["decision-answer", "web"]);
+  assert.deepEqual(entry.took, ["same"], "what the project's list lost by it");
+  assert.ok(!/Free until March|export/.test(JSON.stringify(c.audit.rows)), "the audit row holds neither the question nor the answer");
+  // Decided once: a second answer is refused, and so is one that was read before the roadmap asked it otherwise.
+  assert.equal((await c.act("decision-answer", body)).status, 409);
+  const late = (await c.act("decision-answer", { project: "web", decision: "D2", digest: decisionDigest(Q2), choice: "", text: "We call it\nAtlas" })).json();
+  ask([Q1, { ...Q2, why: "Another reason." }], record().decided);
+  const moved = await c.confirm("decision-answer", late.ticket);
+  assert.notEqual(moved.status, 200);
+  assert.match(moved.text, /asks this otherwise now/);
+  assert.equal(settled.length, 1);
+  // The Undo the confirm offers takes it back, whole.
+  const inverse = done.confirm.json().change.inverse;
+  assert.deepEqual([inverse.action, inverse.body], ["decision-undo", { project: "web", decision: "D1", at: T0 + 5 }]);
+  const back = await c.both("decision-undo", inverse.body);
+  assert.equal(back.confirm.status, 200, back.confirm.text);
+  assert.ok(back.preview.summary.includes("It waits for a person again"), JSON.stringify(back.preview.summary));
+  assert.ok(back.preview.summary.includes("The answer web kept for this question before does not come back"), JSON.stringify(back.preview.summary));
+  assert.deepEqual([record().decided, settled], [[], []]);
+  assert.equal((await c.act("decision-undo", inverse.body)).status, 404, "once");
+  // One that took the place of nothing says nothing of it, and one that pushed the oldest off a full list does.
+  const others = (n) => Array.from({ length: n }, (_, i) => ({ id: `${String(i).padStart(16, "0")}-1`, question: `Other ${i}?`, answer: "Yes", at: 100 - i, by: "operator", source: "answer", flow: "fix" }));
+  for (const [kept, says] of [[[], []], [others(25), ["The oldest answer of web's full list, which this one pushed out, does not come back"]]]) {
+    settled = kept;
+    const given = await c.both("decision-answer", body);
+    assert.equal(given.confirm.status, 200, given.confirm.text);
+    const undo = await c.both("decision-undo", given.confirm.json().change.inverse.body);
+    assert.deepEqual(undo.preview.summary.filter((l) => /does not come back/.test(l)), says);
+    assert.equal(undo.confirm.status, 200);
+    assert.deepEqual([record().decided, settled.length], [[], kept.length === 0 ? 0 : 24]);
+  }
+  settled = [];
+  // An answer to another question under the id of a decided one takes the place of nothing, and its preview says so.
+  ask([Q1, Q2], [{ id: "D1", question: "Who pays?", asked: "0".repeat(16), answer: "We do", way: "words", at: T0, by: "ops" }]);
+  const under = (await c.act("decision-answer", body)).json();
+  assert.ok(under.summary.some((l) => /^"We do", decided on .*, stays the answer to "Who pays\?"$/.test(l)), JSON.stringify(under.summary));
+  assert.equal((await c.confirm("decision-answer", under.ticket)).status, 200);
+  assert.deepEqual(record().decided.map((e) => e.answer), ["Free until March", "We do"]);
+  // Taken back, the answer before it stands again; one given to other choices reaches no job, and the preview says that instead.
+  const { wordsOf } = await import("@edgehero/pi-dispatch/roadmap-decisions");
+  const Q3 = { ...Q1, choices: [...Q1.choices, { label: "Never" }] };
+  for (const [now, before, says] of [
+    [{ ...Q1, changed: "The bank asks." }, Q1, /^It waits for a person again, and until then "Yes" stands, decided on /],
+    [Q3, Q1, /^It waits for a person again, and no job gets an answer to it until a person decides: "Yes", decided on .*, was given while it was asked otherwise$/],
+  ]) {
+    settled = [];
+    const was = { id: "D1", question: before.question, asked: wordsOf(before), answer: "Yes", way: "words", at: T0, by: "ops" };
+    ask([now], [{ ...was, asked: wordsOf(now), ...(now.changed && { changed: now.changed }), answer: "No", at: T0 + 1, before: was }]);
+    const undo = await c.both("decision-undo", { project: "web", decision: "D1", at: String(T0 + 1) });
+    assert.equal(undo.preview.summary.filter((l) => says.test(l)).length, 1, JSON.stringify(undo.preview.summary));
+    assert.equal(undo.confirm.status, 200, undo.confirm.text);
+    const [row] = (await a.roadmap.decisions(["web"], { words: true })).rows;
+    assert.deepEqual([row.open.map((d) => d.id), row.decided.map((e) => [e.answer, e.held])], [["D1"], [["Yes", now === Q3]]], "and so it is once it is taken back");
+  }
+  settled = [];
+  ask([Q1, Q2]);
+  // What cannot be kept for the project is not decided either, and the other way round it is said.
+  for (const [why, says] of [["moved", /was not shown|were not shown/], ["newer", /Upgrade the console/], ["contended", /nothing was changed/]]) {
+    const p = (await c.act("decision-answer", body)).json();
+    unkept = why;
+    const got = await c.confirm("decision-answer", p.ticket);
+    unkept = null;
+    assert.match(got.text, says);
+    assert.deepEqual([record().decided, settled], [[], []], why);
+  }
+  const p = (await c.act("decision-answer", body)).json();
+  down = true;
+  assert.match((await c.confirm("decision-answer", p.ticket)).text, /may or may not have happened/);
+  assert.equal((await c.act("decision-answer", body)).status, 503);
+  down = false;
+  kv.set(key, JSON.stringify({ v: 2 }));
+  assert.equal((await c.act("decision-answer", body)).status, 409);
+  ask([Q1, Q2]);
+  writeFileSync(paths.projectsFile, "{");
+  const lost = await c.act("decision-answer", body);
+  assert.deepEqual([lost.status, /valkey/i.test(lost.text)], [409, false], "a projects file that cannot be read is no fault of Valkey's");
+  keep("off");
+  assert.equal((await c.act("decision-answer", body)).status, 409, "a roadmap that is off asks nobody");
 });
 
 test("issue #1567: Keep a day longer and Free it now are a person's, through the real pipeline: free, each says what it does to the machine, asks the one worker that holds the sandbox, and refuses once none waits or its answer's ask is another", async () => {

@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "899b24e65da96ca1a837b34b4062286f6f428fe855fdea5fae60ba873a78ce37";
+export const PULSE_CSS_SHA256 = "9126283e1474fadf90761e06ee38c33c58b6cd855c82fe40966f0609449b2ebc";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1722,6 +1722,22 @@ input.cst-n { width: 76px; }
 .wq-opts:has(:checked) + .wq-whys > .wq-none { display: none; }
 .wq:not(.wq--steps) .wq-one + .wq-one { margin-top: 24px; }  /* without a script every question stands under the one before it */
 .wq .ny__acts { margin-top: 16px; }
+/* A goal's decisions (#1573): the list picks which one stands open beside it. Without :has a browser shows each of them, one under another. */
+.wdc-list { display: grid; flex: 1 1 280px; gap: 8px; align-content: start; min-width: 0; }
+.wdc-list > .wq-opts { flex: none; }
+.wq-key.wdc-id { width: auto; min-width: 32px; max-width: 72px; height: auto; min-height: 24px; padding: 2px 6px; font-size: 12px; line-height: 16px; text-align: center; overflow-wrap: anywhere; }
+.wdc-more > summary { width: max-content; padding: 4px 0; font-size: 14px; line-height: 20px; cursor: pointer; }
+.wdc-more[open] > summary { margin-bottom: 8px; }
+.wdc-whys { display: grid; flex: 1.35 1 320px; min-width: 0; }
+.wdc { overflow-wrap: anywhere; }
+.wdc .wq-why .wq-opts { flex: none; }
+.wdc .wq-why .wdc-ans { min-height: 0; background: var(--surface); }
+.wdc .wq-why .wdc-ans:has(:checked) { background: var(--parked-tint); }
+.wdc .wq-opts:not(:has([value="_words"]:checked)) ~ .wdc-own { display: none; }
+.wdc-ref { display: block; }
+.wdc-ref + .wdc-ref { margin-top: 2px; }
+.wdc:not(:has(.wdc-list [value="1"]:checked)) .wdc-whys > .wq-why:nth-child(1), .wdc:not(:has(.wdc-list [value="2"]:checked)) .wdc-whys > .wq-why:nth-child(2), .wdc:not(:has(.wdc-list [value="3"]:checked)) .wdc-whys > .wq-why:nth-child(3), .wdc:not(:has(.wdc-list [value="4"]:checked)) .wdc-whys > .wq-why:nth-child(4), .wdc:not(:has(.wdc-list [value="5"]:checked)) .wdc-whys > .wq-why:nth-child(5), .wdc:not(:has(.wdc-list [value="6"]:checked)) .wdc-whys > .wq-why:nth-child(6), .wdc:not(:has(.wdc-list [value="7"]:checked)) .wdc-whys > .wq-why:nth-child(7), .wdc:not(:has(.wdc-list [value="8"]:checked)) .wdc-whys > .wq-why:nth-child(8), .wdc:not(:has(.wdc-list [value="9"]:checked)) .wdc-whys > .wq-why:nth-child(9), .wdc:not(:has(.wdc-list [value="10"]:checked)) .wdc-whys > .wq-why:nth-child(10), .wdc:not(:has(.wdc-list [value="11"]:checked)) .wdc-whys > .wq-why:nth-child(11), .wdc:not(:has(.wdc-list [value="12"]:checked)) .wdc-whys > .wq-why:nth-child(12), .wdc:not(:has(.wdc-list [value="13"]:checked)) .wdc-whys > .wq-why:nth-child(13), .wdc:not(:has(.wdc-list [value="14"]:checked)) .wdc-whys > .wq-why:nth-child(14), .wdc:not(:has(.wdc-list [value="15"]:checked)) .wdc-whys > .wq-why:nth-child(15), .wdc:not(:has(.wdc-list [value="16"]:checked)) .wdc-whys > .wq-why:nth-child(16), .wdc:not(:has(.wdc-list [value="17"]:checked)) .wdc-whys > .wq-why:nth-child(17), .wdc:not(:has(.wdc-list [value="18"]:checked)) .wdc-whys > .wq-why:nth-child(18), .wdc:not(:has(.wdc-list [value="19"]:checked)) .wdc-whys > .wq-why:nth-child(19), .wdc:not(:has(.wdc-list [value="20"]:checked)) .wdc-whys > .wq-why:nth-child(20) { display: none; }
+/* end of a goal's decisions */
 .wq-steps { scroll-margin-block: 12px; }
 .wq-q { scroll-margin-block: 12px 220px; }  /* a step that opens brings the questions across the top and its heading into the window, its first choice in sight and clear of a phone's tab bar */
 .wq-q:focus { outline: none; }  /* a question's heading takes the focus as its step opens, for a screen reader; it is no control */

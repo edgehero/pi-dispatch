@@ -43,6 +43,8 @@ import { TASKS_DRAW, drawTasks, followedSnapshot } from "./task-goldens.mjs";
 import { HEAD, SIG, memoryAsks, stopped } from "./follow-up-asks-fixture.mjs";
 import { FOLLOW_DRAW, FOLLOW_ENTRY, SHADOW_TOTALS, followEntry, followPage } from "./follow-up-goldens.mjs";
 import { NEEDS_DRAW, drawNeeds } from "./needs-goldens.mjs";
+import { ASKED, DECISIONS_DRAW, decisionWorld } from "./decision-goldens.mjs";
+import { decisionDigest } from "@edgehero/pi-dispatch/roadmap-decisions";
 import { ASK, ASK_TEXT, TASK_DRAW, meanwhileSnapshot } from "./task-page-goldens.mjs";
 import { NEW_TASK_DRAW } from "./new-task-goldens.mjs";
 import { GOAL_BODY, GOAL_DRAW, GOAL_PLAN_OPEN, GOAL_PROJECTS, GOAL_TRIGGERS, roadmapRead as goalRoadmapRead } from "./goal-goldens.mjs";
@@ -1913,7 +1915,7 @@ const DRAW = {
   // The preview of an answer and of an approval on their task's page, right under the request that asked: the console's own
   // previews, which `console-actions.test.mjs` holds to these bytes.
   "task-question-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-question.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.choice, here: ["form", "Send answer"] }),
-  "task-approval-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-approval.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.approval, here: ["form", "Decide"] }),
+  "task-approval-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-approval.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.approval, here: ["form", "Decide</button>"] }),
   // Issue #1470: a To do on its task, the board, Needs you and Home, in every state, and the preview of a report and of an order.
   ...TODO_ACTS_DRAW,
   "task-todo-report-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-done.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.report, here: ["form", "Tell pi</span></button>"] }),
@@ -1974,6 +1976,15 @@ const DRAW = {
     return openSlotAfter(await drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, dispatchersFixture(NOW, stopped)), "p-wwl-steps", { inner: answerHtml(answer, 409, "a workflow whose step changed") });
   },
   ...NEEDS_DRAW,
+  ...DECISIONS_DRAW,
+  // Issue #1573: one decided, before it is: what every later run gets, what it takes the place of, and that it starts nothing.
+  "overview-decisions-preview.operator": async () => {
+    const { roadmap } = await decisionWorld();
+    const settledAnswers = { project: async () => ({ settled: PROJECT_SETTLED }) };
+    const rm = { readProjects: () => ({ projects: [{ id: "billing", roadmap: { mode: "keep" } }] }) };
+    const answer = await actionWorld({ fleet: { settledAnswers }, roadmap, rm }).preview("decision-answer", { project: "billing", decision: "D1", digest: decisionDigest(ASKED[1]), choice: "1" });
+    return openSlotAfter(String(await DECISIONS_DRAW["overview-decisions.operator"]()), "p-wh-goal", { inner: answerHtml(answer, 200, "a goal's decision"), here: ["form", "Decide</button>"] });
+  },
   ...FOLLOW_HOME,
   ...COUNCIL_SETTINGS_DRAW,
   // Issue #1242: the form's one preview, under the form that asked: a wider mandate, a day's cap that narrows, and what each does.
@@ -2316,7 +2327,7 @@ const DRAW = {
   // The longest names in running text (`LONG_NAMES`): a host's, its paused queue's, a gone host's queue's and a cron
   // trigger's, in the Hosts card, the Waitlists' sentences, the Queues line and Scheduled, with a long doctor label: the
   // page holds them at 375 px and in the side column, so the width check covers them.
-  "overview-host-long-names.operator": async () => overviewLive(longNamesSnapshot()),
+  "overview-host-long-names.operator": async () => overviewLive(longNamesSnapshot(), { query: "kind=do" }),
   // Issue #1356: and on the System page, where the Hosts card, the Waitlists and Scheduled now stand.
   "system-host-long-names.operator": async () => systemLive(longNamesSnapshot()),
   // Issue #962: the active jobs could not be read. Running, the headline and the timeline say so; no 0, no "nothing is

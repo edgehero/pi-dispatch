@@ -30,9 +30,10 @@ import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { makeRedactor } from "@edgehero/pi-dispatch/redact-secrets";
 import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES } from "@edgehero/pi-dispatch/request-contract";
-import { agentCouncilSettings, agentListBoard, agentLists, agentReadProjection, agentRoadmap, agentRoadmapSettings, agentStarters } from "./agent-read.mjs";
+import { agentCouncilSettings, agentGoalDecisions, agentListBoard, agentLists, agentReadProjection, agentRoadmap, agentRoadmapSettings, agentStarters } from "./agent-read.mjs";
 import { scrubDeep } from "./chat-scrub.mjs";
-import { needsYouOrder, requestPriority } from "./console/needs-you.mjs";
+import { needGroupOf, needsYouOrder, requestPriority } from "./console/needs-you.mjs";
+import { needsCountOf, needsOf } from "./console/panels/overview.mjs";
 import { councilHas, councilStateOf } from "./council-view.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS, pageDeadline } from "./console/page-deadline.mjs";
 import { refOfTarget } from "./console/roadmap-status.mjs";
@@ -320,6 +321,8 @@ export async function parkedForChat(_input, d, who) {
     const run = resident === null ? id(p.jobId) : null;
     return {
       kind,
+      // Issue #1573: which of the three it is to a person: decide, do, or approve a change (`needGroupOf`, the pages' own rule).
+      needs: needGroupOf({ kind: resident !== null ? "resident-question" : kind, request: p }),
       run,
       resident,
       // Issue #1292: the question record's id, which `dispatch_answer` names a resident's question by.
@@ -349,8 +352,13 @@ export async function parkedForChat(_input, d, who) {
   });
   // The roadmaps that wait are the snapshot's (issue #1357), as the page's rows are: counts and a time, for every role.
   const waiting = s.roadmapsWaiting;
+  // Issue #1573: the one number, in its three, as the badge and Needs you say it; and apart from it the decisions the goals wait for,
+  // how many and since when. What they ask is a stranger's text, and a person's alone to answer: neither reaches a model.
+  const counted = needsCountOf(needsOf(s, { now: data.now ?? null }));
   return {
     read: true,
+    needsYou: counted === null ? null : { count: counted.count, atLeast: counted.atLeast, ...counted.kinds },
+    goalDecisions: s.goalDecisions === undefined ? { rows: [] } : agentGoalDecisions(s.goalDecisions),
     order: "as Needs you lists them: blocking first, then high, then the longest waiting; the ones a run is answering now last",
     total: items.length,
     more: count(s.parkedQuestionsMore) ?? 0,

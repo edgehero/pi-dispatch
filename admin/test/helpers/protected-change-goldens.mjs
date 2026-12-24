@@ -69,7 +69,7 @@ export const drawBeside = (first, { row = CHANGE_ROW, over = {}, ...opts } = {})
 };
 const needs = async ({ role = "operator", readOnly = false } = {}) => {
   const snapshot = await tasksSnapshot({ parked: [CHANGE_ROW] });
-  return drawNeeds({ snapshot, role, readOnly, fleet: { ...needsFleet(snapshot), requestTexts: async () => ({ texts: textsOf(CHANGE) }) } });
+  return drawNeeds({ snapshot, role, readOnly, query: "kind=change", fleet: { ...needsFleet(snapshot), requestTexts: async () => ({ texts: textsOf(CHANGE) }) } });
 };
 /** One change as the ledger names it for its task: a commit, its files and who, and no line. */
 export const applied = (over = {}) => ({ kind: "github", repo: "acme/api", branch: "pi/issue-183", requestId: CHANGE_REQUEST, runId: CHANGE_JOB, pr: 184, head: CHANGE_HEAD, commit: CHANGE_COMMIT, by: "ops", at: ago(2 * MIN), state: "applied", added: 5, removed: 0, paths: [".github/workflows/test.yml"], ...over });

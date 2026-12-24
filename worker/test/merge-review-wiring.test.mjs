@@ -66,7 +66,7 @@ test("start wires one store into the gate and the review, a read-only token for 
 	assert.equal([...start.matchAll(/stopped: async \(\) => config\.mergeGate === false \|\| \(await mergeGateStore\.stopOf\(\)\) !== null,/g)].length, 2, "the gate and the review read the same stop (issue #1228)");
 	assert.match(start, /\n\t\t\tmergeReview,\n/, "handed to the pickup");
 	// Issue #1568: one list of what is settled, for the review and for every run of an item.
-	assert.match(start, /const settledAnswers = makeSettled\(\{ store: workStore, projectOf: \(scope\) => projectOf\(scope, projects\.current\), log \}\);/);
+	assert.match(start, /const settledAnswers = makeSettled\(\{ store: workStore, projectOf: \(scope\) => projectOf\(scope, projects\.current\), goalAnswers: makeGoalAnswers\(\{ decisions: \(project\) => roadmapStore\.decisions\(project\), log \}\), log \}\);/);
 	assert.match(start, /\n\t\tsettledOn: \(item, scope\) => settledAnswers\.forReview\(item, scope\),\n/);
 	assert.match(start, /\n\t\t\tsettled: settledAnswers,\n/);
 	// Issue #1573: a person's test is asked through the question runtime, and the sweep that expires a question runs once it stands.

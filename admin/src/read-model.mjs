@@ -6690,6 +6690,8 @@ export function createFleetReader(
     const pause = await withTimeout(read(makeQuestionPauseStore({ redis, log: () => (unread = true) })), FLEET_READ_TIMEOUT_MS, undefined).catch(() => undefined);
     return unread || pause === undefined ? { unread: true } : { pause };
   };
+  /** The projects that keep a roadmap, by id. */
+  const roadmapProjectsOf = (projectsView) => (Array.isArray(projectsView?.projects) ? projectsView.projects : []).filter((p) => p?.roadmap && p.roadmap.mode !== "off" && typeof p.id === "string").map((p) => p.id);
   /**
    * The roadmaps that wait for a person (issue #1357): `{ rows }` of counts (`roadmap-view.mjs` `waitingNow`), `{ rows: [],
    * unreadable }` where Valkey did not answer or the projects file could not be read (which projects keep a roadmap is then
@@ -6698,7 +6700,7 @@ export function createFleetReader(
    */
   const roadmapsWaitingOf = async (projectsView) => {
     if (projectsView?.unreadable || projectsView?.invalid) return { rows: [], unreadable: "projects-unread" };
-    const ids = (Array.isArray(projectsView?.projects) ? projectsView.projects : []).filter((p) => p?.roadmap && p.roadmap.mode !== "off" && typeof p.id === "string").map((p) => p.id);
+    const ids = roadmapProjectsOf(projectsView);
     if (ids.length === 0) return null;
     const got = await withTimeout(roadmapService.waitingNow(ids), FLEET_READ_TIMEOUT_MS, { unreadable: "timeout" }).catch(() => ({ unreadable: "error" }));
     if (got?.unreadable || !Array.isArray(got?.rows)) return { rows: [], unreadable: got?.unreadable ?? "error" };
@@ -6708,6 +6710,18 @@ export function createFleetReader(
     const told = asks.length === 0 ? new Map() : await withTimeout(councilReads.ofRoadmap(asks), FLEET_READ_TIMEOUT_MS, null).catch(() => null);
     const rows = got.rows.map(({ asks: own = [], ...row }) => { const flagged = told === null ? 0 : own.filter((id) => councilFlagged(told.get(id))).length; return flagged > 0 ? { ...row, flagged } : row; });
     return { rows, ...(told === null ? { councilsUnread: true } : {}) };
+  };
+
+  /**
+   * The decisions each project's goal waits for (issue #1573), counts and a day alone (`roadmap-view.mjs` `decisionsNow`): the same shape,
+   * the same bound and the same rule for what was not read as the roadmaps that wait. They are never in Needs you's number.
+   */
+  const goalDecisionsOf = async (projectsView) => {
+    if (projectsView?.unreadable || projectsView?.invalid) return { rows: [], unreadable: "projects-unread" };
+    const ids = roadmapProjectsOf(projectsView);
+    if (ids.length === 0) return null;
+    const got = await withTimeout(roadmapService.decisionsNow(ids), FLEET_READ_TIMEOUT_MS, { unreadable: "timeout" }).catch(() => ({ unreadable: "error" }));
+    return got?.unreadable || !Array.isArray(got?.rows) ? { rows: [], unreadable: got?.unreadable ?? "error" } : got;
   };
 
   // Issue #1359: the dispatchers' overview says what they spent today against the deployment's own day cap, read as every
@@ -6759,6 +6773,8 @@ export function createFleetReader(
         return got.error !== undefined ? { unread: true } : got;
       },
       keepForProject: (id, entries, item, replaces) => makeWorkStore({ redis }).keepForProject(id, entries, { source: "answer", item, replaces }),
+      // Issue #1573: a goal's decision, by its own door, so that nothing sent with an answer of a run can call itself one.
+      keepGoalAnswer: (id, entry, replaces) => makeWorkStore({ redis }).keepForProject(id, [entry], { source: "goal", replaces }),
       dropForProject: (id, ids) => makeWorkStore({ redis }).dropForProject(id, ids),
     },
     // Issue #1567: where the sandbox that asked a question is while that waits, `{ pause }` (null for none) or `{ unread }`; the same of
@@ -6990,6 +7006,8 @@ export function createFleetReader(
       const projectsView = readProjects({ projectsPath: paths.projectsFile });
       // Issue #1357: the roadmaps that wait for a person, started beside the other reads and awaited at the end.
       const roadmapsRead = roadmapsWaitingOf(projectsView);
+      // Issue #1573: and the decisions each project's goal waits for.
+      const decisionsRead = goalDecisionsOf(projectsView);
       // Issue #737: the waiting jobs, started now beside the queue reads and awaited at the end (cached, so at most one
       // read per WAITING_TTL_MS). Null when this call did not ask for them.
       const waitingRead = waiting === true ? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, opts?.freshWaiting === true, registry.degraded !== null) : null;
@@ -7315,12 +7333,15 @@ export function createFleetReader(
       const waitingNow = () => waitingRead ?? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, false, registry.degraded !== null);
       const lanesRead = opts?.work === true || opts?.work === "cards" ? await workLanesOf(active, fold.parked, queues, nowMs, waitingNow, { activeUnread: activeLists.some((list) => !Array.isArray(list)) || Boolean(hostQueuesUnasked), parkedUnread: Boolean(fold.parkedUnreachable), questions: Array.isArray(fold.residentAsks) ? fold.residentAsks : [] }) : null;
       const workBlock = lanesRead === null || opts?.work === "cards" ? lanesRead : (({ cards: _cards, ...block }) => block)(lanesRead);
+      const goalDecisions = await decisionsRead;
       const { councilsUnread: roadmapCouncilsUnread = false, ...roadmapsWaiting } = (await roadmapsRead) ?? { none: true };
       return {
         // Issue #1357: the roadmaps that wait for a person, by project, counts and a time (`roadmapsWaitingOf`): Needs you's
         // rows on Home and Tasks, and the badge beside Tasks on every page. Never what a roadmap asks in words, which an
         // operator's page reads for itself. Absent where no project keeps a roadmap.
         ...(roadmapsWaiting.none !== true ? { roadmapsWaiting } : {}),
+        // Issue #1573: the decisions each project's goal waits for, counts and a day, on the same terms.
+        ...(goalDecisions === null ? {} : { goalDecisions }),
         // Issue #1309 part 2: `{ read, lanes, items }` (work-view.mjs `readWorkLanes`), only on a call that asked.
         ...(workBlock !== null ? { work: workBlock } : {}),
         defaultSize: resolveJobSize({ env: dollarEnvFn() ?? {} }),

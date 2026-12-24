@@ -27202,6 +27202,21 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   The Overview's Now keeps its chips alone, as it keeps no dependency line either. Rejected: drawing a part as an arrow
   on the Gantt, which would read as an order the flow must keep, and a part is no dependency; and a parts count beside
   the reference, which says less than the four names.
+
+- **AMENDED 2026-12-24 (#1573), the decisions a goal waits for** (`REQ-GOAL-DECISIONS`).
+  - **Beside the roadmap, not in it.** The roadmap's id is what an update is written against, so an answer in it would make the running update stale and every person's move with it. The record has a key of its own under the same lock.
+  - **An update without the key leaves the list.** A flow written before this would otherwise empty what another update asked, with nobody told. Clearing is said: an empty list.
+  - **An answer stands for the words it was given to, never for an id.** A flow numbers its list anew each morning, so an id says nothing, and nothing here can tell a reworded question from a new one on an old id. Asking a reworded one twice costs a person a minute. Hiding a new one behind an old answer costs them the decision, and tells every job "Yes" to a question nobody
+    asked them. So one rule (`sameWords`, a digest kept with each answer) decides it for Home, the Roadmap, What changed, the count and the jobs, and it is strict: the choices are words too, since an answer names one. **Rejected**: the id where the question differs, which hid an open question that took over a decided one's id; and comparing letters and digits
+    alone, as a run does, which takes "No launch?" and "No, launch!" for one.
+  - **A looser reader downstream.** The job runner refuses a settled question by its letters and digits, so an answer it would read under an open decision is withheld from the list as a run starts (`makeGoalAnswers`), not taken off it: once the roadmap asks the old words again, or the question goes, runs get it again.
+  - **Only a named change asks again**, the rule a settled answer has (`DES-SETTLED-ANSWERS`), and the words of that change are kept with the answer, so the same fact does not ask a third time.
+  - **The settled answers first, then the record.** What a person decided is of use only where jobs get it. The other order could say Decided over an answer no job was ever told; this one is put back where the record fails, and what a crash between the two leaves is an answer the project's Settings lists and a decision that is still open.
+  - **Not in the one number.** A request holds up a run or a merge. A decision holds up a goal, and there may be a dozen of them for weeks. In one number they would hide the request that blocks today, so they stand first and are counted apart.
+  - **Rejected**: a question record for each decision, which would give them a run to resume, a forge comment and a council; writing the answer into the repository's document, a change to a file nobody reviewed; and an answer from the fleet chat, whose words are a model's.
+- **AMENDED 2026-12-24 (#1573), Decide, Do, Approve a change.** Which of the three an item is follows from its kind, in the table the marks and words stand in (`NEED_KINDS`), and from its request for the two that share a kind: a To do and a change to a protected file. A second table would drift from the first. The tabs are links,
+  so they work without a script and a live page keeps the one that is open.
+
 ## DES-BACKUP-RESTORE
 
 - **Status**: **LANDED 2026-12-10 (#1322, parts 1 and 2)**: `worker/src/backup.mjs` (`runBackup`, `runRestore`,
@@ -28367,3 +28382,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1571 beside #1567: a change that waits and a sandbox that waits) | **`DES-PROTECTED-CHANGE` AMENDED**: why a change ends its run and never waits in a sandbox, and why an answer goes back to its question beside it. |
 | 2026-12-24 (#1571, an applied change is never lost) | **`DES-PROTECTED-CHANGE` AMENDED**: why a lease a branch, and why a push is kept until the branch was read. |
 | 2026-12-24 (#1571, what comes before an answer) | **`DES-PROTECTED-CHANGE` AMENDED**: why the item is held that long, why such an answer is refused before it is typed and does not wait in line, why "it stands there" is read, and why an audit row can come twice. |
+| 2026-12-24 (#1573, three kinds of what needs a person, and a goal's decisions) | **`DES-ROADMAPS` AMENDED**: why the decisions stand beside the roadmap and not in it, why an update without them leaves the list, why an answer stands for its words and never for an id, the order of the writes, why they are not in the one number, what was rejected, and why the three kinds are one table. **UNCHANGED, checked**: `DES-SETTLED-ANSWERS`, `DES-TASK-ENDS`. |

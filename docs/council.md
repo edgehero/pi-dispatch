@@ -126,6 +126,7 @@ roadmap's run is the run that asked.
 - It is asked once more, and then never again, where its first council ended for a reason that is gone: the request or the council's
   settings changed under it (`request-changed`), or nobody was asked because too little was known (`thin-context`) and that is there
   now, your notes, five earlier choices, or `AGENTS.md` or `README.md` in a newer commit. Where the members themselves found too little, it is not.
+- [What a goal waits for](roadmaps.md#what-a-goal-waits-for) is no request: no council looks at a goal's decision, whatever the mandate says.
 - A project in the roadmap's own `advise` mode asks you about the whole update at once, and no council looks at that.
 
 ## From the fleet chat

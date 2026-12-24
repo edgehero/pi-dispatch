@@ -193,6 +193,10 @@ test("a run and a review read what their project keeps: of the project the repos
 	assert.deepEqual(asked.splice(0), [["api", { keep: true }]], "a run on no item asks for no task's list");
 	assert.deepEqual(await settled.forRun({ item: null, scope: { kind: "local", folder: "/srv/else" } }), []);
 	assert.deepEqual(asked, [], "a folder in no project");
+	// Issue #1573: one of its goal that the roadmap asks in other words by now reaches neither a run nor a review.
+	const without = makeSettled({ store, projectOf: () => "api", goalAnswers: async (project, list) => { asked.push(["goal", project, list]); return []; } });
+	assert.deepEqual([await without.forRun({ item: null, scope }), await without.forReview("github:acme/api#131", scope)], [[], []]);
+	assert.deepEqual(asked.filter(([what]) => what === "goal"), [["goal", "api", wide], ["goal", "api", wide]]);
 	down = true;
 	assert.deepEqual(await settled.forRun({ item: "github:acme/api#131", scope, answered: [mine] }), [mine]);
 	assert.deepEqual(logged, [["settled_unread", "ECONNRESET"]]);

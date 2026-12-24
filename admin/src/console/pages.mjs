@@ -116,13 +116,14 @@ import { automationPageTabs, automationTabs, fleetSectionTabs, projectTabs, proj
 import { projectsList, projectsStuck, projectWaiting, projectSettingsSummary } from "./panels/projects.mjs";
 import { nowByProject, projectGoals, projectNow } from "./panels/roadmap.mjs";
 import { TIMELINE_WORDS, timelineBlocked, timelineChart, timelineParked, timelinePath } from "./panels/projects-timeline.mjs";
+import { homeDecisions, roadmapDecisions } from "./panels/goal-decisions.mjs";
 import { roadmapChangedTab, roadmapGoal, roadmapHeadEnd, roadmapHeadline, roadmapKeep, roadmapLanesTab, roadmapLayout, roadmapPlanTab, roadmapTimelineTab, roadmapTitle, roadmapWaitingTab } from "./panels/roadmap-tab.mjs";
 import { roadmapItemCost, roadmapItemRefs, roadmapItemCrumb, roadmapItemDeps, roadmapItemHeadEnd, roadmapItemHeadline, roadmapItemHistory, roadmapItemOff, roadmapItemOn, roadmapItemParts, roadmapItemTitle } from "./panels/roadmap-item.mjs";
 import { roadmapUpdateChanges, roadmapUpdateCrumb, roadmapUpdateHeadEnd, roadmapUpdateHeadline, roadmapUpdateJudge, roadmapUpdateRead, roadmapUpdateStates, roadmapUpdateTitle } from "./panels/roadmap-update.mjs";
 import { LISTS_WORDS, listsBoard, listsChanged, listsCrumb, listsIndex, listsWho } from "./panels/lists.mjs";
 import { isListId } from "@edgehero/pi-dispatch/roadmap-lists";
 import { ROADMAP_REF_RE } from "@edgehero/pi-dispatch/roadmap-plan";
-import { ROADMAP_ITEM_LOG_ROWS, ROADMAP_LOG_ROWS } from "../roadmap-view.mjs";
+import { ROADMAP_ITEM_LOG_ROWS, ROADMAP_LOG_ROWS, decidedReach } from "../roadmap-view.mjs";
 import { driveStartsOf, nowOf } from "../goal-view.mjs";
 import { lanesOf as goalLanesMap } from "./panels/goal.mjs";
 import { AUTOMATION_FILTERS, AUTOMATIONS_WORDS, automationsAsk, automationsCount, automationsKinds, automationsList, automationsNever, automationsTemplates, automationsTitleEnd, automationsViewer, automationsWeek } from "./panels/automation.mjs";
@@ -206,7 +207,7 @@ import { LOCKS_READ_MS, RUN_MIRROR_READ_MS, RUN_RECORD_UNREAD, runPlaces, TRIGGE
 import { fromNewerRelease } from "../newer-release.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { runNoLimit, runAnswerDraft, runReview } from "./panels/run.mjs";
-import { HOME_RUNS_ZOOMS, HOME_WORK_MAX, homeActivity, homeFlow, homeGreeting, homeNext, homePins, homeResidentIds, homeRuns, homeSuggest, homeWeek, homeWork, homeYou } from "./panels/home.mjs";
+import { HOME_RUNS_ZOOMS, HOME_WORK_MAX, homeActivity, homeFlow, homeGreeting, homeKind, homeNext, homePins, homeResidentIds, homeRuns, homeSuggest, homeWeek, homeWork, homeYou } from "./panels/home.mjs";
 import { SEARCH_PATH, allCards, searchWords, taskMatcher } from "./search.mjs";
 import { itemParts, projectBoard, saysBesideNeeds, taskPanel, tasksBoard, tasksHeadline, tasksTools } from "./panels/tasks.mjs";
 import { homeComposer, newTaskDialog, newTaskNext, newTaskUnder } from "./panels/new-task.mjs";
@@ -223,7 +224,7 @@ import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { mirrorStateOf } from "../mirror-words.mjs";
 import { BECAUSE_RUN_PAGES, PAGE_PATHS, TIMELINE_QUERY_KEYS, hrefOf, matchPagePath, newAddressOf, OLD_ADDRESSES, residentMessagesAddressOf, timelineAddressOf } from "./addresses.mjs";
-import { needsYouImageRuns, needsYouRequestIds, recordAnswered } from "./needs-you.mjs";
+import { NEED_GROUPS, needsYouImageRuns, needsYouRequestIds, recordAnswered } from "./needs-you.mjs";
 
 /**
  * The screens. `path` is the route, `auth` the least role that may open it, `live` whether the page opens the event
@@ -400,7 +401,7 @@ const PAGE_PANELS = Object.freeze({
   // A project's runs: the runs table alone, its pager on this tab; the filters stay on Runs (the title bar links there).
   "project-runs": [["p-runs", runsTable]],
   // Issue #1363: the WorkRoadmap card's panels, in its order.
-  "project-roadmap": [["p-wrm-goal", roadmapGoal], ["p-wrm-lanes", roadmapLanesTab], ["p-wrm-plan", roadmapPlanTab], ["p-wrm-timeline", roadmapTimelineTab], ["p-wrm-waiting", roadmapWaitingTab], ["p-wrm-changed", roadmapChangedTab], ["p-wrm-keep", roadmapKeep]],
+  "project-roadmap": [["p-wrm-goal", roadmapGoal], ["p-wrm-decisions", roadmapDecisions], ["p-wrm-lanes", roadmapLanesTab], ["p-wrm-plan", roadmapPlanTab], ["p-wrm-timeline", roadmapTimelineTab], ["p-wrm-waiting", roadmapWaitingTab], ["p-wrm-changed", roadmapChangedTab], ["p-wrm-keep", roadmapKeep]],
   // Issue #1363: the WorkRoadmapItem card's panels, in its order (`panels/roadmap-item.mjs`).
   "project-roadmap-item": [["p-wri-item", roadmapItemOn], ["p-wri-parts", roadmapItemParts], ["p-wri-deps", roadmapItemDeps], ["p-wri-cost", roadmapItemCost], ["p-wri-history", roadmapItemHistory], ["p-wri-off", roadmapItemOff]],
   // Issue #1363: the WorkRoadmapRun card's panels, in its README's order (`roadmap-update.mjs`).
@@ -417,7 +418,7 @@ const PAGE_PANELS = Object.freeze({
   // swapping panels; on a phone, where the layout is one column, Needs you comes first once the checklist is gone.
   // Issue #1168: every resident under the four numbers, one chip each, where the triggers file declares any.
   // Issue #1356: Home (the WorkHome card), the first run's checklist first while it stands.
-  overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-wh-flow", homeFlow], ["p-wh-runs", homeRuns], ["p-wh-new", homeComposer], ["p-wh-you", homeYou], ["p-wh-work", homeWork], ["p-wh-suggest", homeSuggest], ["p-wh-pins", homePins], ["p-wh-activity", homeActivity], ["p-wh-week", homeWeek], ["p-wh-next", homeNext]],
+  overview: [["p-setup", overviewSetup], ["p-setup-pi", overviewSetupPi], ["p-setup-empty", overviewSetupEmpty], ["p-wh-flow", homeFlow], ["p-wh-runs", homeRuns], ["p-wh-new", homeComposer], ["p-wh-goal", homeDecisions], ["p-wh-you", homeYou], ["p-wh-work", homeWork], ["p-wh-suggest", homeSuggest], ["p-wh-pins", homePins], ["p-wh-activity", homeActivity], ["p-wh-week", homeWeek], ["p-wh-next", homeNext]],
   timeline: [["p-wrt-chart", overviewTimeline]],
   system: [["p-waiting", overviewWaiting], ["p-active", overviewActive], ["p-caps", overviewCaps], ["p-waitlists", overviewWaitlists], ["p-hosts", overviewHosts]],
   runs: [["p-filters", runsFilters], ["p-summary", runsSummary], ["p-runs", runsTable]],
@@ -576,7 +577,7 @@ const PAGE_LAYOUT = Object.freeze({
   council: [{ cls: "wf-stack", items: ["p-wco-states", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wco-request", "p-wco-votes"] }, { cls: "wf-stack", items: ["p-wco-count", "p-wco-knew"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wco-records"] }, { cls: "wf-stack", items: ["p-wco-run"] }] }, "p-wco-list"] }],
   // Issue #1363, the WorkRoadmap card: the goal, the lanes and a plan beside what waits for you, what changed and how the roadmap
   // is kept, and the timeline under them across the page (`roadmapLayout` puts it first where the tab opens on it).
-  "project-roadmap": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wrm-goal", "p-wrm-lanes", "p-wrm-plan"] }, { cls: "wf-stack", items: ["p-wrm-waiting", "p-wrm-changed", "p-wrm-keep"] }] }, "p-wrm-timeline"],
+  "project-roadmap": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wrm-goal", "p-wrm-decisions", "p-wrm-lanes", "p-wrm-plan"] }, { cls: "wf-stack", items: ["p-wrm-waiting", "p-wrm-changed", "p-wrm-keep"] }] }, "p-wrm-timeline"],
   // Issue #1363: the WorkRoadmapItem card's two columns: the item, its parts and what it waits on; what it may cost, its history
   // and the work on no lane.
   "project-roadmap-item": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wri-item", "p-wri-parts", "p-wri-deps"] }, { cls: "wf-stack", items: ["p-wri-cost", "p-wri-history", "p-wri-off"] }] }],
@@ -612,7 +613,7 @@ const PAGE_LAYOUT = Object.freeze({
     // Issue #1356: the WorkHome card's layout: the lanes across, then new work, Needs you and what runs on the left, and
     // pi's suggestions, the pins, the day's activity, the week and what comes next on the right.
     Object.freeze({ cls: "wf-stack", items: Object.freeze(["p-wh-flow", "p-wh-runs"]) }),
-    Object.freeze({ cls: "wf-cols", slotAfter: true, items: Object.freeze([Object.freeze({ cls: "wf-stack", items: Object.freeze(["p-wh-new", "p-wh-you", "p-wh-work"]) }), Object.freeze({ cls: "wf-stack", items: Object.freeze(["p-wh-suggest", "p-wh-pins", "p-wh-activity", "p-wh-week", "p-wh-next"]) })]) }),
+    Object.freeze({ cls: "wf-cols", slotAfter: true, items: Object.freeze([Object.freeze({ cls: "wf-stack", items: Object.freeze(["p-wh-new", "p-wh-goal", "p-wh-you", "p-wh-work"]) }), Object.freeze({ cls: "wf-stack", items: Object.freeze(["p-wh-suggest", "p-wh-pins", "p-wh-activity", "p-wh-week", "p-wh-next"]) })]) }),
   ]),
   // Issue #1356: the System holding page, the overview's machinery in the order it stood there: In line and Running,
   // then Caps beside Waitlists and Hosts on a wide screen (one column under the overview's stack width). Its writes (the kill switch, Start now, Cancel, a cooldown cleared) open under
@@ -680,7 +681,7 @@ const PAGE_PARAMS = Object.freeze({
   sandboxes: ["id", "repo", "index", "ref", "host", "pin", "request", "gatewaySelect", "fromRun"],
   // Issue #1356: the timeline's query is the Timeline page's now; the overview answers 308 there with it. Home's own are
   // `week=today`, its Last 7 days on Today, and (issue #1476) `window`, its run summary's window.
-  overview: ["week", "window"],
+  overview: ["week", "window", "kind"],
   system: [],
   timeline: [...TIMELINE_QUERY_KEYS],
   runs: [...RUN_FILTER_FIELDS, "before", "touched", "days", "scope"],
@@ -698,7 +699,7 @@ const PAGE_PARAMS = Object.freeze({
   // set for, which they did not pick.
   "task-new": ["project", "repository", "folder", "automation", "options", "goal", "ask", "draft", "plan", "tasks"],
   // Issue #1357: which page of the list; never `page`, which the event stream's own address takes.
-  parked: ["part"],
+  parked: ["part", "kind"],
   "answer-rules": [],
   insights: ["range", "project", "whatif", "flow", "runs", "paths"],
   "insights-budget-split": ["range", "project", "paths"],
@@ -1158,7 +1159,9 @@ export function parsePageQuery(name, searchParams) {
       // Issue #1476: the run summary's window, Home's own name for it, since a timeline's `zoom` on Home opens the Timeline (#1356).
       const runsWindow = one("window");
       if (runsWindow !== null && !HOME_RUNS_ZOOMS.includes(runsWindow)) return { refusal: `window must be one of ${HOME_RUNS_ZOOMS.join(", ")}` };
-      return { query: Object.freeze({ ...(week === null ? {} : { week }), ...(runsWindow === null ? {} : { window: runsWindow }) }) };
+      const kind = one("kind");
+      if (kind !== null && !Object.hasOwn(NEED_GROUPS, kind)) return { refusal: `kind must be one of ${Object.keys(NEED_GROUPS).join(", ")}` };
+      return { query: Object.freeze({ ...(week === null ? {} : { week }), ...(runsWindow === null ? {} : { window: runsWindow }), ...(kind === null ? {} : { kind }) }) };
     }
     case "tasks": {
       // Issue #1357: closed values, a project id and an item's reference, each refused by its rule and never echoed.
@@ -1221,7 +1224,9 @@ export function parsePageQuery(name, searchParams) {
     case "parked": {
       const part = one("part");
       if (part !== null && !/^[1-9][0-9]{0,3}$/.test(part)) return { refusal: "part must be a page of the list, from 1" };
-      return { query: Object.freeze(part === null || part === "1" ? {} : { part: Number(part) }) };
+      const kind = one("kind");
+      if (kind !== null && !Object.hasOwn(NEED_GROUPS, kind)) return { refusal: `kind must be one of ${Object.keys(NEED_GROUPS).join(", ")}` };
+      return { query: Object.freeze({ ...(part === null || part === "1" ? {} : { part: Number(part) }), ...(kind === null ? {} : { kind }) }) };
     }
     default:
       return { query: Object.freeze({}) };
@@ -1444,7 +1449,7 @@ export const PAGE_READS = Object.freeze({
   models: ["snapshot", "waiting", "models"],
   sandboxes: ["parkedCount", "hostLoads"],
   "zero-touch": ["parkedCount"],
-  overview: ["snapshot", "waiting", "workCards", "workTitles", "activeHolds", "weekSpend", "pins", "roadmapNow", "roadmapWaiting", "parkedChecks", "questionChoices", "requestTexts"],
+  overview: ["snapshot", "waiting", "workCards", "workTitles", "activeHolds", "weekSpend", "pins", "roadmapNow", "roadmapWaiting", "goalDecisions", "parkedChecks", "questionChoices", "requestTexts"],
   system: ["snapshot", "waiting"],
   timeline: ["snapshot", "waiting"],
   runs: ["runsPage", "subscriptions", "runsWindow", "parkedCount"],
@@ -1498,7 +1503,7 @@ export const PAGE_READS = Object.freeze({
   "project-home": ["snapshot", "waiting", "workCards", "workTitles", "project", "roadmap", "residentItems"],
   // Issue #1254: the roadmap's store, and the snapshot for the project's settings and the trigger that keeps it. Issue #1363:
   // the lanes' cards, for each item's lane badge and what it cost so far, and an operator's titles of the items (`roadmapTitles`).
-  "project-roadmap": ["snapshot", "waiting", "workCards", "roadmap", "roadmapTitles", "residentItems"],
+  "project-roadmap": ["snapshot", "waiting", "workCards", "goalDecisions", "roadmap", "roadmapTitles", "residentItems"],
   // Issue #1363: an item's page reads what its tab reads, the roadmap's log whole, and its own: its work record (#1309) and
   // its project's measured item cost from the last portfolio snapshot (#1318, `roadmapItem`).
   "project-roadmap-item": ["snapshot", "waiting", "workCards", "roadmap", "roadmapTitles", "residentItems", "roadmapItem"],
@@ -1633,7 +1638,7 @@ async function parkedCountOf(deps) {
     if (Number.isSafeInteger(got)) return got >= 0 ? got : null;
     const side = got?.side !== null && typeof got?.side === "object" ? { side: got.side } : {};
     if (!Number.isSafeInteger(got?.count) || got.count < 0) return side.side === undefined ? null : { count: null, atLeast: true, ...side };
-    return { count: got.count, atLeast: got.atLeast === true, ...(got.runs !== null && typeof got.runs === "object" ? { runs: got.runs, projects: got.projects ?? {}, ready: got.ready === true } : {}), ...side };
+    return { count: got.count, atLeast: got.atLeast === true, ...(got.kinds !== null && typeof got.kinds === "object" ? { kinds: got.kinds } : {}), ...(got.runs !== null && typeof got.runs === "object" ? { runs: got.runs, projects: got.projects ?? {}, ready: got.ready === true } : {}), ...side };
   } catch {
     return null;
   }
@@ -2237,6 +2242,12 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const got = await askedOr(() => deps.fleet.settledAnswers.project(q.id), { unread: true });
     data.projectSettled = got.unread ? { unread: true } : { count: got.settled.length, ...(findingsLoad(who) ? { answers: got.settled } : {}) };
   };
+  /** What a project keeps for its runs, or null where that was not read. */
+  const settledListOf = async (id) => {
+    if (typeof deps.fleet?.settledAnswers?.project !== "function") return null;
+    const got = await askedOr(() => deps.fleet.settledAnswers.project(id), { unread: true });
+    return Array.isArray(got?.settled) ? got.settled : null;
+  };
   // Issue #1254: a project's Roadmap tab reads its store. A read that does not answer is said, never drawn as an empty roadmap.
   const roadmapRead = async () => {
     if (!deps.roadmap) return;
@@ -2294,6 +2305,21 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
           return [...open, ...done].filter((r) => typeof r === "string");
         });
         if (refs.length > 0) data.roadmapTitles = await askedOr(() => deps.fleet.workTitles([...new Set(refs)]), { unreachable: true });
+      }
+    }
+    if (reads.includes("goalDecisions") && data.snapshot?.goalDecisions && !data.snapshot.goalDecisions.unreadable) {
+      // Issue #1573: what each goal's decisions ask is the flow's words, so they are read for an operator's page or a live load an
+      // operator's tab may draw, and never for the fleet chat or an agent; the counts are the snapshot's. On Home of the goals that
+      // wait, on a project's Roadmap its own, with what was decided. Choices only where they can be used (REQ-CONSOLE-SECURITY (l)).
+      const words = (who?.role === "operator" || (who?.live === true && who?.role === undefined)) && who?.chat !== true;
+      const ids = name === "project-roadmap" ? [q.id] : data.snapshot.goalDecisions.rows.filter((r) => r.unread === true || r.open > 0).map((r) => r.project);
+      if (words && ids.length > 0) {
+        const read = await askedOr(() => deps.roadmap.decisions(ids, { words: true }), { unreadable: "timeout" });
+        // What the project's runs are still told of what was decided: that list has bounds of its own. Beside the decided ones alone.
+        const got = name === "project-roadmap" && Array.isArray(read?.rows) && read.rows.some((r) => r.decided?.length > 0) ? { rows: await Promise.all(read.rows.map(async (r) => (Array.isArray(r.decided) ? decidedReach(r, await settledListOf(r.project)) : r))) } : read;
+        data.goalDecisions = who?.readOnly === true && Array.isArray(got?.rows) ? { rows: got.rows.map((r) => (Array.isArray(r.open) ? { ...r, open: r.open.map(({ choices: _choices, suggested: _suggested, ...d }) => d) } : r)) } : got;
+        const refs = [...new Set((Array.isArray(got?.rows) ? got.rows : []).flatMap((r) => (Array.isArray(r.open) ? r.open : [])).flatMap((d) => d.unblocks).map((ref) => ref.toLowerCase()))];
+        if (refs.length > 0 && typeof deps.fleet?.workTitles === "function") data.decisionTitles = await askedOr(() => deps.fleet.workTitles(refs), { unreachable: true });
       }
     }
     if (reads.includes("roadmapWaiting") && data.snapshot) {
@@ -2846,14 +2872,14 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Issue #1357: the board's for the cards it draws, and the always-on automations' questions under them, in their words;
     // Needs you's list draws no choice, so its page reads those words for its rows alone, and the fleet chat's read of it all.
     const list = name === "parked" && who?.chat !== true ? needsReads(data.snapshot, q, now) : null;
-    const shown = name === "overview" ? needsYouRequestIds(data.snapshot, now).questions : name === "trigger" ? automationAsks().questions : boardQuery !== null ? boardRequestIds(data.snapshot, boardQuery).questions : null;
+    const shown = name === "overview" ? needsYouRequestIds(data.snapshot, now, homeKind(data.snapshot, now, q)).questions : name === "trigger" ? automationAsks().questions : boardQuery !== null ? boardRequestIds(data.snapshot, boardQuery).questions : null;
     // Issue #1461: a task's own page, the always-on automations' questions that ask on it, which its card names.
     const onTask = name === "task" ? cardQuestions(cardOf(data.snapshot, q.item)).filter((id) => parkedResidentIds(data.snapshot).includes(id)) : [];
     // Issue #1462: Home's, the always-on automations' questions among the rows it draws, in their words (at most 5, so a live
     // page's tick asks for no more): a question in words drew its cue alone before, five alike where one automation asks five.
     // The one read gives their labels with their words; since issue #1495 Home draws a button a choice for one, as for a run's
     // question, so one that older failed jobs push past the five rows is never read.
-    const onHome = name === "overview" ? homeResidentIds(data.snapshot, now) : [];
+    const onHome = name === "overview" ? homeResidentIds(data.snapshot, now, q) : [];
     const residents = name === "overview" ? parkedResidentIds(data.snapshot) : [];
     const labelled = shown === null ? [] : shown.filter((id) => choiceIds.includes(id) && !residents.includes(id));
     // Issue #1359: an always-on automation's own Overview, its questions alone, in its Needs you (its home, #1462).
@@ -2888,7 +2914,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // an operator's tab may draw it, each view then drawing what its role may see. The 5 most urgent of each kind.
     if (!reads.includes("requestTexts") || !data.snapshot || typeof deps.fleet?.requestTexts !== "function") return;
     if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
-    const ids = boardQuery !== null ? boardRequestIds(data.snapshot, boardQuery) : name === "parked" ? needsReads(data.snapshot, q, now) : name === "trigger" ? automationAsks() : needsYouRequestIds(data.snapshot, now);
+    const ids = boardQuery !== null ? boardRequestIds(data.snapshot, boardQuery) : name === "parked" ? needsReads(data.snapshot, q, now) : name === "trigger" ? automationAsks() : needsYouRequestIds(data.snapshot, now, name === "overview" ? homeKind(data.snapshot, now, q) : null);
     if (ids.questions.length + ids.approvals.length === 0) return;
     // Issue #1405: on the board the task open beside it alone draws its images (a lane's card counts them, as its words do), so
     // its run's files alone are asked after, however many cards are drawn; its requests are found as its panel finds them, by

@@ -258,7 +258,7 @@ test("a live load of several tabs holds an operator's words, and a viewer's tab 
   const world = await councilWorld({ came: { "gh-2f6a": "split", "gh-7b21": "voting", "gh-5401": "voting" } });
   const { html, data } = await drawWith("parked", "", { world, live: true, role: "viewer" });
   assert.ok(JSON.stringify(data).includes("Raise the limit to $2.00?") && JSON.stringify(data).includes("Which date format"), "the load holds them");
-  none(html, ["Raise the limit", "Which date format", "Per API key", "Approve"], "a viewer's tab");
+  none(html, ["Raise the limit", "Which date format", "Per API key", "Approve $"], "a viewer's tab");
   assert.ok(said(html, "p-wrq-council").includes("web#415 Approval Round 1"));
   assert.ok(said((await drawWith("parked", "", { world, live: true })).html, "p-wrq-council").includes("web#415 “Raise this task's limit"));
 });

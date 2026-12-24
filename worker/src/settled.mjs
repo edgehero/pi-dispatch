@@ -144,13 +144,13 @@ export function settledEntries(record, { words = "", decision = null, choice = n
 const asksOf = (e) => (e.covers !== undefined ? e.covers : [{ ...(e.key !== undefined ? { key: e.key } : {}), question: e.question }]);
 
 /** A question as its words alone, as the job image's runner compares two (image/runner/src/settled.mjs): capitals and marks make no other question. */
-const wordsOf = (line) => line.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() || line;
+export const questionWords = (line) => line.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() || line;
 
 /**
  * Whether one of `entries` answers what `kept` answered: by its id, its key within the same flow, or the same words. Where either is a project's, a key says
  * nothing: the two may be of two tasks.
  */
-const answeredBy = (kept, entries) => entries.some((e) => e.id === kept.id || (kept.covers === undefined && asksOf(e).some((a) => (kept.source === undefined && e.source === undefined && kept.flow !== undefined && kept.flow === e.flow && kept.key !== undefined && kept.key === a.key) || wordsOf(kept.question) === wordsOf(a.question))));
+const answeredBy = (kept, entries) => entries.some((e) => e.id === kept.id || (kept.covers === undefined && asksOf(e).some((a) => (kept.source === undefined && e.source === undefined && kept.flow !== undefined && kept.flow === e.flow && kept.key !== undefined && kept.key === a.key) || questionWords(kept.question) === questionWords(a.question))));
 
 /**
  * `list` with `entries` added: the newest answer to a question is the one that stands, so an older one to the same question goes,
@@ -245,9 +245,10 @@ export function withSettled(prompt, list, { except = null } = {}) {
  *   - `forRun({ item, scope, answered })`: keeps `answered` (`settledEntries`) first, and answers the whole list, under what the project
  *     of `scope` (`{ kind, repo?, folder? }`, a job) keeps for all its runs. `item` is null for a run on none: a schedule's, a folder's.
  *   - `forReview(item, scope)`: the same, with nothing to keep.
- * `projectOf(scope)` names the project now, or null: a scope moved to another project reads that one's from then on.
+ * `projectOf(scope)` names the project now, or null: a scope moved to another project reads that one's from then on. `goalAnswers(project, list)`
+ * (issue #1573, `makeGoalAnswers`) leaves out a goal's answer whose question the roadmap asks in other words now.
  */
-export function makeSettled({ store, projectOf = () => null, log = () => {} }) {
+export function makeSettled({ store, projectOf = () => null, goalAnswers = async (_project, list) => list, log = () => {} }) {
 	const read = async (ask, otherwise) => {
 		try {
 			const got = await ask();
@@ -258,12 +259,13 @@ export function makeSettled({ store, projectOf = () => null, log = () => {} }) {
 		}
 		return otherwise;
 	};
+	const wideOf = async (project) => goalAnswers(project, await read(() => store.settledForProject(project, { keep: true }), []));
 	return {
 		async forRun({ item, scope = null, answered = [] }) {
 			const project = scope === null ? null : projectOf(scope);
 			// Its own answer is this run's whatever the store says.
 			const [wide, own] = await Promise.all([
-				project === null ? [] : read(() => store.settledForProject(project, { keep: true }), []),
+				project === null ? [] : wideOf(project),
 				item === null ? mergeSettled([], answered) : read(() => store.settle(item, answered), mergeSettled([], answered)),
 			]);
 			return settledTogether(wide, own);

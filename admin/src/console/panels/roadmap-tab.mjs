@@ -29,6 +29,7 @@ import { councilFlagged, councilStands } from "../../council-view.mjs";
 import { NEED_FLAGGED, itemMark } from "../needs-you.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { fromPlanTag, roadmapPlans } from "./goal.mjs";
+import { decisionsOpenOf, goalDecisionsOf } from "./goal-decisions.mjs";
 import { roadmapUpdateText } from "./run.mjs";
 import { clockHtml, dayText, exactTimeHtml, moneyHtml, residentQuestionHref, snapshotMissingText, timeHtml } from "./common.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS } from "../roadmap-status.mjs";
@@ -600,7 +601,8 @@ export function roadmapWaitingTab(view) {
   }
   rows.push(...requests.map((r, n) => requestHtml(m, r, n)));
   const unreached = requests.length > 0 && m.councils?.unreachable ? note("What the project's council made of them could not be read.") : null;
-  if (rows.length === 0) return card({ title: W.waitingTitle, body: note(W.waitingNone) });
+  const decisions = decisionsOpenOf(view, m.id);
+  if (rows.length === 0) return card({ title: W.waitingTitle, body: note(decisions > 0 ? `No change to this roadmap waits for you. ${decisions === 1 ? "One decision does" : `${decisions} decisions do`}, under Decisions.` : W.waitingNone) });
   const at = parked.length + (p?.roadmap ? 1 : 0) + (typeof p?.goalsProposal === "string" && p?.roadmap ? 1 : 0);
   const list = flag === null ? rows : [...rows.slice(0, at), flag, ...rows.slice(at)];
   return card({ title: W.waitingTitle, sub: rows.length === 1 ? null : String(rows.length), body: html`<ul class="wf-next">${list}</ul>${unreached}${p ? note(W.waitingFoot) : null}` });
@@ -644,9 +646,15 @@ export function changeLines(m, row) {
 export function roadmapChangedTab(view) {
   const m = roadmapModel(view);
   if (m.project === null || m.unreadable) return null;
-  if (m.log.length === 0) return card({ title: W.changedTitle, body: note(W.changedNone) });
+  // Issue #1573: a decision an update asks no more, in its place among the moves: an operator's to read, as what it asked is.
+  const gone = m.operator ? (goalDecisionsOf(view)?.rows.find((row) => row.project === m.id)?.left ?? []) : [];
+  if (m.log.length === 0 && gone.length === 0) return card({ title: W.changedTitle, body: note(W.changedNone) });
   const laneNow = new Map(ROADMAP_LANE_ORDER.flatMap((lane) => (m.roadmap?.lanes?.[lane] ?? []).map((e) => [lane === "notPlanned" ? e?.ref : e, lane])));
   const lines = m.log.flatMap((row) => changeLines(m, row));
+  for (const d of gone) {
+    const older = lines.findIndex((l) => !(Date.parse(l.row?.at ?? "") > d.at));
+    lines.splice(older === -1 ? lines.length : older, 0, { icon: "info", title: `Asked no more: ${d.question}`, extra: "its update left this decision out", row: { at: new Date(d.at).toISOString() }, ref: null, asked: true });
+  }
   const seen = new Set();
   const rows = lines.slice(0, CHANGED_ROWS_MAX).map((l) => {
     const from = l.change ? l.change.from : l.row?.from;
@@ -656,11 +664,11 @@ export function roadmapChangedTab(view) {
     const undo = m.act && moved && !seen.has(l.ref) && laneNow.get(l.ref) === to ? ui.actForm({ action: "roadmap-move", hidden: [["project", m.id], ["ref", l.ref], ...(from === null || from === undefined ? [["lane", "null", "json"]] : [["lane", from]])], label: "Undo", kind: ["sm", "ghost"] }) : null;
     if (l.ref !== null) seen.add(l.ref);
     const why = m.operator && l.ref !== null && typeof m.roadmap?.why?.[l.ref] === "string" ? html`; ${m.roadmap.why[l.ref]}` : null;
-    const small = html`${l.extra === null || l.extra === undefined ? null : html`${l.extra}; `}${writerText(l.row)}, ${exactTimeHtml(Date.parse(l.row?.at ?? ""))}${why}`;
+    const small = html`${l.extra === null || l.extra === undefined ? null : html`${l.extra}; `}${l.asked ? null : html`${writerText(l.row)}, `}${exactTimeHtml(Date.parse(l.row?.at ?? ""))}${why}`;
     return nextRow(l.icon, l.title, small, undo === null ? null : html`<span class="tk__acts">${undo}</span>`);
   });
   const more = lines.length > CHANGED_ROWS_MAX ? note(`and ${lines.length - CHANGED_ROWS_MAX} more changes in the log`) : null;
-  return card({ title: W.changedTitle, sub: `the newest ${m.log.length} in the log`, body: html`<ul class="wf-next">${rows}</ul>${more}` });
+  return card({ title: W.changedTitle, sub: m.log.length === 0 ? null : `the newest ${m.log.length} in the log`, body: html`<ul class="wf-next">${rows}</ul>${more}` });
 }
 
 // ---- how the roadmap is kept ---------------------------------------------------------------------------------------------------

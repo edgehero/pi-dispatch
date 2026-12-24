@@ -106,6 +106,7 @@ import { gitlabRoadmapDoneReader, gitlabRoadmapItemReader, gitlabRoadmapReader, 
 import { forgejoRoadmapDoneReader, forgejoRoadmapItemReader, forgejoRoadmapReader } from "./roadmap-items-forgejo.mjs";
 import { azureRoadmapDoneReader, azureRoadmapItemReader, azureRoadmapReader } from "./roadmap-items-azure.mjs";
 import { ROADMAP_MAKE_GITHUB_PERMISSIONS, makeRoadmapAskTaker, makeRoadmapAsks } from "./roadmap-asks.mjs";
+import { makeGoalAnswers } from "./roadmap-decisions.mjs";
 import { makeRoadmapAudit, makeRoadmapListStore, makeRoadmapStore } from "./roadmap-store.mjs";
 import { makeRoadmapSnapshot } from "./roadmap-snapshot.mjs";
 import { makeCollectRoadmap } from "./roadmap-collect.mjs";
@@ -2355,7 +2356,7 @@ export async function startWorker(
 	const noteWorkRun = makeWorkRecorder({ store: workStore, onRun: (ended) => followUps?.afterRun(ended), log, now });
 	const noteWorkTitle = makeWorkTitleNote({ store: workStore, log });
 	// Issue #1568: what people settled on an item, for its later runs and the reviews of its change.
-	const settledAnswers = makeSettled({ store: workStore, projectOf: (scope) => projectOf(scope, projects.current), log });
+	const settledAnswers = makeSettled({ store: workStore, projectOf: (scope) => projectOf(scope, projects.current), goalAnswers: makeGoalAnswers({ decisions: (project) => roadmapStore.decisions(project), log }), log });
 	// Issue #1568: what a task is done by, for its runs and for the reviews of its change; the issue's own words scrubbed as a title is.
 	const finishLines = makeFinishLines({ store: workStore, redact: publishRedactor(secretValuesIn(env)), now, log });
 	// Issue #644: the forge status comment's two calls, the `comment` adapter's shape below (forgeFor, the auth re-resolve,

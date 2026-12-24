@@ -12,7 +12,8 @@ import { answerTargetForChat } from "../src/chat-reads.mjs";
 import { runQuestion } from "../src/console/panels/run.mjs";
 import { REQUEST_WORDS } from "../src/console/panels/request.mjs";
 import { resolveSearch } from "../src/console/search.mjs";
-import { sideOf } from "../src/console/panels/overview.mjs";
+import { needsYouRequestIds } from "../src/console/needs-you.mjs";
+import { needsCountOf, needsOf, sideOf } from "../src/console/panels/overview.mjs";
 import { drawNeeds, needsFleet } from "./helpers/needs-goldens.mjs";
 import { pauseReads, paused } from "./helpers/pause-goldens.mjs";
 import { TASKS_NOW, active, drawTasks, tasksSnapshot } from "./helpers/task-goldens.mjs";
@@ -170,9 +171,9 @@ test("a task with a question whose sandbox waits and another run's change is one
     assert.ok(text(page).includes("2 requests, the oldest first"));
     assert.deepEqual([(page.match(/data-action="change-approve"/g) ?? []).length, (text(page).match(/pi keeps its place for/g) ?? []).length], [1, 1], "the lines are approved, and one sandbox waits");
     assert.match(text(page), /pi goes on in the same sandbox, from where it stopped/);
-    const needs = main(String(await drawNeeds({ snapshot: s, role: "operator", fleet: { ...needsFleet(s), requestTexts: async () => ({ texts }) } })));
-    const rows = needs.split("<tr").filter((row) => row.includes('title="acme/api#131"')).map(text);
-    assert.deepEqual(rows.map((row) => [row.includes("Decision"), row.includes(CHANGE_WORDS.see)]), [[true, false], [false, true]], "one row a request, and never one for both");
+    const needs = async (kind) => main(String(await drawNeeds({ snapshot: s, role: "operator", query: `kind=${kind}`, fleet: { ...needsFleet(s), requestTexts: async () => ({ texts }) } }))).split("<tr").filter((row) => row.includes('title="acme/api#131"')).map(text);
+    const rows = [await needs("decide"), await needs("do"), await needs("change")];
+    assert.deepEqual(rows.map((of) => of.map((row) => [row.includes("Decision"), row.includes(CHANGE_WORDS.see)])), [[[true, false]], [], [[false, true]]], "one row a request, each under its own kind, and never one for both");
     const fleet = { snapshot: async () => s, runById: async () => ({ missing: true }) };
     assert.deepEqual(await resolveSearch(fleet, "api#131", "operator"), { page: "task", query: { item } });
   }
@@ -251,7 +252,7 @@ test("a question whose answer would start a run beside a change has no box in an
     const s = await tasksSnapshot({ parked: [CHANGE_ROW, row(first)] });
     const texts = { ...textsOf(CHANGE), [ASK.question.id]: ASK_TEXT };
     const needs = main(String(await drawNeeds({ snapshot: s, role: "operator", fleet: { ...needsFleet(s), requestTexts: async () => ({ texts }) } })));
-    const mine = needs.split("<tr").find((r) => r.includes("Per API key, or per account"));
+    const mine = needs.split("<tr").find((r) => r.includes("Per API key, or per account")).split("</tr>")[0];
     assert.ok(text(mine).includes(said) && text(mine).includes("Open its task"), text(mine));
     assert.deepEqual([actions(mine), text(mine).replace(said, "").includes("Answer")], [[], false], state);
     // The board: its card where the question is the one it draws, and the task beside it.
@@ -262,6 +263,9 @@ test("a question whose answer would start a run beside a change has no box in an
     const beside = await board(`open=${encodeURIComponent("github:acme/api#183")}`);
     const side = beside.slice(beside.indexOf("wf-x"));
     assert.deepEqual([text(side).includes(said), actions(side).filter((a) => a !== "question-withdraw")], [true, []], `${state}: ${text(side).slice(0, 600)}`);
+    // One number (issue #1573): it is still a person's to decide, beside the change that is theirs to approve.
+    const counted = needsCountOf(needsOf(s, { now: TASKS_NOW })).kinds;
+    assert.deepEqual([counted.decide, counted.change, ...["decide", "change"].map((of) => needsYouRequestIds(s, TASKS_NOW, of).questions.length)], [1, 1, 1, 0], state);
     const free = await tasksSnapshot({ parked: [CHANGE_ROW, row(undefined)] });
     assert.deepEqual(sideOf(s, TASKS_NOW), sideOf(free, TASKS_NOW), "counted as before: nobody but a person can answer it");
   }

@@ -489,7 +489,8 @@ test("Home's rows say the second line too: why none goes back by itself, and wha
     const snapshot = { ...(await everyKind()), parked: [], failed: { rows: [], more: 0 }, parkedQuestionsMore: 0 };
     const red = { ...FOLLOWED.find((f) => f.item === "github:acme/web#704"), followUp, ...over };
     snapshot.work = (await tasksSnapshot({ list: [red], running: [], waiting: [], parked: [] })).work;
-    const page = String(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data: { now: TASKS_NOW, snapshot } }));
+    // Checks that failed are to do; once its rounds are used, how it ends is to decide (issue #1573).
+    const page = ["do", "decide"].map((kind) => String(homeYou({ page: "overview", role, readOnly: false, query: { kind }, env: {}, now: TASKS_NOW, pages: PAGES, data: { now: TASKS_NOW, snapshot } }))).join("");
     return textOf(page.split('<li class="ny" data-slot-here>').find((li) => li.includes("web#704")));
   };
   for (const [followUp, says] of [
@@ -565,7 +566,7 @@ async function fourOf(snapshot, role = "operator") {
   const home = textOf(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data: { now: TASKS_NOW, snapshot } }));
   const badge = (page) => textOf(panelOf(page, "p-nav-parked")).match(/(\S+) ((?:at least )?[\d,]+) needs? you/)?.slice(1) ?? null;
   return {
-    home: home.match(/\d+ of ((?:at least )?[\d,]+) requests, the most urgent first/)?.[1] ?? null,
+    home: home.match(/((?:at least )?[\d,]+) requests, (?:\d+ of \d+ to (?:decide|do|approve) shown|the most urgent first)/)?.[1] ?? null,
     needs: textOf(panelOf(needs, "p-wrq-needs").replace(/<details class="wf-tip".*?<\/details>/s, "")).match(/most urgent first (at least [\d,]+|[\d,]+|not known) /)?.[1] ?? null,
     board: textOf(panelOf(board, "p-wb-board")).match(/((?:at least )?[\d,]+) requests in all/)?.[1] ?? null,
     // What the board says beside its total: its lane's tasks, the always-on questions drawn under them, and the rest.
@@ -615,13 +616,14 @@ test("an agent reads the same number in its three places as a person, whatever w
     assert.deepEqual([agent.needs, agent.board, agent.badges, agent.why], [person.needs, person.board, person.badges, person.why], name);
   }
   // Home's own load for each.
-  const home = async (role) => { const data = await loadPageData("overview", {}, { fleet: needsFleet(base), now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" } }, { role }); return textOf(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data })).match(/\d+ of ((?:at least )?[\d,]+), the most urgent first/)?.[1]; };
-  assert.deepEqual(await home("agent"), await home("operator"));
-  const list = textOf(panelOf(await drawNeeds({ snapshot: base, role: "agent" }), "p-wrq-needs"));
+  const home = async (role) => { const data = await loadPageData("overview", {}, { fleet: needsFleet(base), now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" } }, { role }); return textOf(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data })).match(/((?:at least )?[\d,]+) requests, (?:\d+ of \d+ to decide shown|the most urgent first)/)?.[1]; };
+  assert.match(await home("agent") ?? "", /\d/);
+  assert.equal(await home("agent"), await home("operator"));
+  const list = textOf(panelOf(await drawNeeds({ snapshot: base, role: "agent", query: "kind=do" }), "p-wrq-needs"));
   assert.match(list, /A subscription .*(?:Needs signing in again|needs signing in again)/);
   const named = base.subscriptionAuth.connections.map((c) => c.id);
   assert.ok(named.length >= 2 && named.every((id) => !list.includes(id)), "which subscription is a person's to read");
-  const own = textOf(panelOf(await drawNeeds({ snapshot: base }), "p-wrq-needs"));
+  const own = textOf(panelOf(await drawNeeds({ snapshot: base, query: "kind=do" }), "p-wrq-needs"));
   assert.ok(named.every((id) => own.includes(id)), "and a person reads it");
 });
 

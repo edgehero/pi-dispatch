@@ -1,84 +1,14 @@
-"""Work first (#1352): Home's decisions and the three kinds, a protected change, and the week's result, 22 Dec.
+"""Work first (#1352): a protected change, and the week's result, 22 Dec. Home's decisions and the three kinds, once a card
+here, stand in WorkHome, WorkRequests, WorkNeedsYou and WorkRoadmap since #1573 built them.
 
 Cards:
-- WorkDecisions (#1573): Home with the decisions a goal waits for first, and Needs you as Decide, Do and Approve a change.
-  WorkHome and WorkNeedsYou are built and stay as built until #1573 moves these parts into them.
 - WorkApproveChange (#1571): a change to a protected file: what it is for, what it can reach, its lines, and Approve and apply.
 - WorkOutcomes (#1308, #1327, #1572), moved here from gen_work3.py: the week's result stands first on it."""
 from gen_work14 import *
 
-PDEC = ("**Planned (#1573).** Not built. Today Home lists every request in one row of kinds, and a decision that stands only in a "
-        "project's roadmap document shows nowhere. Decided by the owner on 22 Dec.")
 PCHG = ("**Built by #1571**, on a task's page and in Needs you (`admin/src/console/protected-change-part.mjs`), and off on every forge until its push was measured on "
         "github.com. Decided by the owner on 22 Dec: pi-dispatch applies it after a person's Confirm. Until a forge is on, pi asks a person to copy a patch, as before.")
 NEEDS15 = NEEDS + 1   # Home's ten, and the protected change, a kind that exists from #1571
-
-
-# ---------------------------------------------------------------- WorkDecisions
-DECISIONS = [
-    # id, name, what is said under it
-    ("D1", "Price of exports", "Suggested: Free until March"),
-    ("D3", "Support in the first week", "Yours to decide"),
-    ("D4", "Refunds", "Suggested: By hand at first"),
-    ("D2", "Old invoices", "Suggested: Start clean"),
-]
-DECIDE, DO = ("ask", "decide"), ("todo", "fix")
-
-
-def dec_pick(name, rows, pick):
-    return '<div class="wq-opts" role="radiogroup" aria-label="Decisions">' + "".join(
-        f'<label class="wq-opt"><input class="sr" type="radio" name="{name}" value="{d}"{" checked" if i == pick else ""}><span class="wq-key wdc-id">{d}</span>'
-        f'<span><b>{t}</b><small>{s}</small></span></label>' for i, (d, t, s) in enumerate(rows)) + "</div>"
-
-
-def dec_answers(name, rows, pick):
-    return '<div class="wq-opts" role="radiogroup" aria-label="Your answer">' + "".join(
-        f'<label class="wq-opt wdc-ans"><input class="sr" type="radio" name="{name}" value="{i}"{" checked" if i == pick else ""}>'
-        f'<span><b>{t}</b>{"<em>roadmap suggests</em>" if sug else ""}<small>{s}</small></span></label>' for i, (t, s, sug) in enumerate(rows)) + "</div>"
-
-
-def decisions_page():
-    items = sorted(T["you"] + HOME_MORE, key=lambda t: ({"blocking": 0, "high": 1}.get(t.get("prio"), 2), -minutes(t["since"])))
-    decide, do = [t for t in items if t["mk"] in DECIDE], [t for t in items if t["mk"] in DO]
-    assert len(decide) + len(do) + 1 == NEEDS15
-    goal = wcard("The billing launch waits for you", f"""<div class="wq-pair">
-<div class="wdc-list">{dec_pick("wdc-d", DECISIONS, 0)}<a class="link" href="#">Show 2 more</a></div>
-<div class="wq-why"><h3 class="wq-q">Charge for exports at launch, or later?</h3><p>Free until March asks no new terms of a customer. Charging at once needs a price page and a notice first.</p>
-{dec_answers("wdc-a", [("Free until March", "The launch goes out without a price page", True), ("Charge from day one", "The price page joins the launch", False), ("Type your own", "Or ask for more", False)], 0)}
-<dl><div><dt>Unblocks</dt><dd><a class="link" href="#">billing#270</a> Exports page for the launch, on the path to 15 Jan</dd></div><div><dt>From</dt><dd>billing&#39;s roadmap, this morning. Its words, not pi-dispatch&#39;s</dd></div></dl>
-<div class="ny__acts">{btn("Decide", "answer", "flag")}<span class="ny__after">Starts no run and spends nothing.</span></div></div></div>""",
-                 id_="p-wdc-goal", sub="6 decisions, the one that holds up the most first", end='<a class="link" href="#">Roadmap</a>')
-    seg = (f'<div class="seg wdc-seg" role="group" aria-label="Kind"><button type="button" aria-pressed="true">Decide {len(decide)}</button>'
-           f'<button type="button" aria-pressed="false">Do {len(do)}</button><button type="button" aria-pressed="false">Approve a change 1</button></div>')
-    rows = "".join(you_row(t, solid=(i == 0)) for i, t in enumerate(decide[:2]))
-    needs = wcard("Needs you", f'{seg}<ul class="nys">{rows}</ul><p class="wq-hold wdc-test">{sm("running")}<span><b>2 tasks wait for a test.</b> pi runs those itself, so they are not in your count.</span></p>',
-                  id_="p-wdc-needs", sub=f"{NEEDS15} requests, 2 of {len(decide)} to decide shown", end='<a class="link" href="#">All on Tasks</a>')
-    kinds = wcard("What goes where", wt([("Kind", False), ("What belongs there", False), ("Its button", False)], [
-        ["<b>Decide</b>", "A question, an approval, a raise of a limit, a roadmap&#39;s proposed change, a merge left to you, How should this task end?", "Decide, or the choices"],
-        ["<b>Do</b>", "A To do, a setup problem, a job that failed for good, a sign-in, a machine", "Mark as done, or its fix"],
-        ["<b>Approve a change</b>", "A change to a protected file (#1571)", "See the change"],
-        ["Not here", "A test nobody ran. It goes back to pi and counts as a round. A test only a person can do is a To do.", ""]]) +
-        note("Every request of today keeps a place. The marks and the order inside a kind stay as they are."), id_="p-wdc-kinds")
-    answered = wcard("Decided", banner("ok", "done", "D1 is decided: free until March", 'By ops, 15:41. Every later job of api, web and billing gets it as a settled answer, and so does the next roadmap update. <a class="link" href="#">Audit row 53</a>.', btn("Undo", "ghost")) +
-                     wt([("", False), ("Decision", False), ("Answer", False), ("Who and when", False)], [
-                         [mark("ready"), "D1 Price of exports", "Free until March", "ops, now"], [mark("decide"), "D3 Support in the first week", "open", "since 8 Dec"],
-                         [mark("decide"), "D4 Refunds", "open", "since 5 Dec"], [mark("ready"), "D0 Which customers first", "The 12 in the pilot", "sam, 2 Dec"]]) +
-                     note("The same list stands on the project&#39;s Roadmap, under What waits for you."), id_="p-wdc-decided", sub="after you decide, on Home and on the roadmap")
-    source = wcard("Where they come from", '<p class="wf-say">The roadmap automation reads them from the repository&#39;s own document, and writes them in its update. pi-dispatch checks the shape.</p>' +
-                   yaml_block('<span class="sk-hl">"decisions": [{\n  "id": "D1",\n  "question": "Charge for exports at launch, or later?",\n  "why": "Free until March asks no new terms.",\n  "choices": ["Free until March", "Charge from day one"],\n  "suggested": "Free until March",\n  "unblocks": ["github:acme/billing#270"]\n}]</span>', "A decision in a roadmap update") +
-                   note("One line each for the question and the reason, 2 to 4 choices. An update that breaks a rule is refused whole, as for any other part of it."), id_="p-wdc-source", sub="billing&#39;s roadmap, this morning&#39;s update")
-    states = wcard("In every state", tile_row(
-        state_tile("ready", "None open", "The card is not drawn. Home starts with Needs you.", ""),
-        state_tile("decide", "No suggestion", "It says Yours to decide, and nothing is picked. Decide waits for a choice.", ""),
-        state_tile(None, "Left out of an update", "An update&#39;s list is the whole list. One it leaves out goes, with a line under What changed.", ""),
-        state_tile("decide", "Asked again", "A decided one comes back only when the update names the fact that changed. It says which.", ""),
-        state_tile("fix", "Not read", "Home says that it could not read the decisions, never that there are none.", ""),
-        state_tile(None, "As a viewer", "The billing launch waits for 6 decisions. No question, no choices.", ""),
-        state_tile(None, "On a read-only console", "The question, why and what it unblocks. No choice and no button.", ""),
-        state_tile(None, "A project&#39;s council", "It never settles one of these.", "")), id_="p-wdc-states")
-    inner = (head("Good afternoon, ops", f"The billing launch waits for 6 decisions. {NEEDS15} more things need you, and pi is working on 3 tasks.") + goal + needs +
-             f'<div class="wf-cols wf-cols--even"><div class="wf-stack">{kinds}</div><div class="wf-stack">{source}</div></div>' + answered + states)
-    return wshell("Home", ["Home"], inner, needs=NEEDS15)
 
 
 # ---------------------------------------------------------------- WorkApproveChange
@@ -197,14 +127,6 @@ def week_states():
 
 
 CSS15 = """
-.wdc-list { display: grid; flex: 1 1 280px; gap: 12px; align-content: start; min-width: 0; }
-.wdc-list > .link, .wdc-seg { justify-self: start; }
-.wq-key.wdc-id { width: 32px; }
-.wq-why .wq-opts { flex: none; }
-.wq-why .wdc-ans { background: var(--surface); }
-.wq-why .wdc-ans:has(:checked) { background: var(--parked-tint); }
-.wdc-test { align-items: center; }
-.wdc-test .ic { margin: 0; color: var(--running-ink); }
 .wkr { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 24px; margin: 8px 0 4px; }
 .wkr-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 12px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .wkr-key span { display: inline-flex; align-items: center; gap: 6px; }
@@ -234,20 +156,6 @@ rect.wkr-none, .wkr-bar rect.wkr-none { fill: var(--surface); stroke: var(--line
 """
 
 README15 = {
-    "WorkDecisions": rd("Home with the decisions a goal waits for first, and Needs you in three kinds: Decide, Do and Approve a change.",
-                        "- **The decisions a goal waits for** stand first, with a count of their own. The one that holds up the most leads; four show and the rest unfold. The open one says its question, why, its choices, what the roadmap suggests and what it unblocks.\n"
-                        "- **A suggestion is not an answer.** It is picked first, and counts once a person presses Decide. One with no suggestion has nothing picked.\n"
-                        "- **Needs you** has a tab a kind, each with its count. The rows are WorkNeedsYou's, in its order.\n"
-                        "- **A missing test is never here.** One line says how many tasks wait for a test, outside the count.\n"
-                        "- **What goes where**: every kind of today, and the one of the three it belongs to.\n"
-                        "- **Decided**: who, when, what it reaches, and Undo. The list stands on the project's Roadmap too.\n"
-                        "- **Where they come from**: the roadmap update's `decisions`, beside its `waitsFor`.\n"
-                        "- **Every state**: none open, no suggestion, left out of an update, asked again, not read, as a viewer, on a read-only console, with a council.",
-                        ["p-wdc-goal", "p-wdc-needs", "p-wdc-kinds", "p-wdc-decided", "p-wdc-source", "p-wdc-states"],
-                        "The open decisions of each project's last roadmap update with what each unblocks, their answers with who and when, each request's kind, and how many tasks wait for a test (#1573).",
-                        "A launch waited for decisions that stood in a document, while the list of what needs a person was full of things that were not decisions. The two swap places.\n\n"
-                        "**Its parts move into built cards.** WorkHome and WorkNeedsYou are built, so they stay as built. #1573 moves these panels into them, and into WorkRoadmap's What waits for you, and this card then goes.\n\n"
-                        "**Eleven, not ten.** The sidebar and the count hold one more than Home's: the protected change of WorkApproveChange.", PDEC),
     "WorkApproveChange": rd("A change to a protected file: what it is for, what it can reach, its lines, and one press that applies it to the branch.",
                             "- **One screen**: the question in pi's words, three facts pi-dispatch worked out, the lines, and three answers: Approve and apply, Ask for something else, Decline.\n"
                             "- **What it can reach** says what is new in the file: a permission, a secret, something from outside. A file it cannot read this way says Not checked.\n"
@@ -262,7 +170,6 @@ README15 = {
 }
 
 CARDS15 = [
-    ("WorkDecisions", 2600, 1440, "Home: the decisions a goal waits for, and Needs you in three kinds", "Home, decisions first", decisions_page, README15["WorkDecisions"]),
     ("WorkApproveChange", 2600, 1440, "A change to a protected file, approved and applied in one press", "Approve a change", approve_page, README15["WorkApproveChange"]),
     ("WorkOutcomes", 1700, 1440, "Outcomes: the week's result, what each attempt delivered, goals, what it learned", "Outcomes", lambda: outcomes_page(week_panel(), week_states()), README3["WorkOutcomes"]),
 ]
@@ -271,4 +178,4 @@ if __name__ == "__main__":
     for name, h, w, subtitle, title, page, text in CARDS15:
         write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15)
         readme(name, text)
-    print("work first, decisions, a protected change and the week, written")
+    print("work first, a protected change and the week, written")
