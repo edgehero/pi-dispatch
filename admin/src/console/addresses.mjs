@@ -331,6 +331,23 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-list-lanes": "p-wl-board",
   "p-list-about": "p-wl-board",
   "p-list-changes": "p-wl-changed",
+  // Issue #1363: a project's Settings' cards of #751, #800, #1242, #1309 and #1568. What it spent and its newest runs stand on its Overview:
+  // its Settings has its share of the budget and its last 24 hours.
+  "p-proj-spend": "p-wps-alloc",
+  "p-proj-runs": "p-wps-runs",
+  "p-proj-size": "p-wps-size",
+  "p-proj-council": "p-wps-council",
+  "p-proj-loads": "p-wps-loads",
+  "p-proj-members": "p-wps-members",
+  "p-proj-sizing": "p-wps-size",
+  "p-proj-recent": "p-wps-runs",
+  "p-proj-defaults": "p-wps-defaults",
+  "p-proj-settled": "p-wps-settled",
+  "p-proj-alloc": "p-wps-alloc",
+  "p-proj-limits": "p-wps-limits",
+  "p-proj-bundle": "p-wps-bundle",
+  "p-proj-triggers": "p-wps-runs",
+  "p-proj-delete": "p-wps-delete",
   // Issue #1360: the System holding page's cards. Fleet draws a `p-active` of its own, where a link to it stays as it is.
   "p-waiting": "p-ws-line",
   "p-waitlists": "p-ws-line",

@@ -69,6 +69,8 @@ import { PAUSE_DRAW, PAUSE_Q, paused } from "./pause-goldens.mjs";
 import { END_DRAW } from "./end-goldens.mjs";
 import { CHAIN_DRAW } from "./chain-goldens.mjs";
 import { PROJECT_SETTLED, SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
+import { PROJECT_SETTINGS_CONFIRM } from "./project-settings-previews.mjs";
+import { PROJECT_SETTINGS_DRAW } from "./project-settings-goldens.mjs";
 import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { dirname, join } from "node:path";
@@ -1316,7 +1318,7 @@ const FOLLOW_CONFIRM = Object.freeze({
   },
   "project-follow-ups-preview.operator": async () => {
     const answer = await followUpWorld(FOLLOW_ENTRY, [{ id: "billing", members: ["github:acme/billing"], followUps: false }]).preview("project-follow-ups", { project: "billing", on: true });
-    return openSlotAfter(String(await FOLLOW_DRAW["project-opted-out.operator"]()), "p-proj-defaults", { inner: answerHtml(answer, 200, "a project's follow-ups turned back on") });
+    return openSlotAfter(String(await FOLLOW_DRAW["project-opted-out.operator"]()), "p-wps-defaults", { inner: answerHtml(answer, 200, "a project's follow-ups turned back on") });
   },
   // Issue #1568: one last round of a task whose rounds ended, over the task's own work record: what it may cost, for what, at which commit.
   "task-end-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-follow-stopped.operator"]()), "p-wt-ask", { inner: await taskEndAnswer({ choice: "last" }), here: ["form", "Send answer</button>"] }),
@@ -2009,8 +2011,11 @@ const DRAW = {
   },
   "project-settled-preview.operator": async () => {
     const answer = await followUpWorld(FOLLOW_ENTRY, [], { settledAnswers: { project: async () => ({ settled: PROJECT_SETTLED }) } }).preview("settled-project-drop", { project: "billing", id: PROJECT_SETTLED[0].id });
-    return openSlotAfter(String(await SETTLED_DRAW["project-settled.operator"]()), "p-proj-settled", { inner: answerHtml(answer, 200, "one answer of the project taken off") });
+    return openSlotAfter(String(await SETTLED_DRAW["project-settled.operator"]()), "p-wps-settled", { inner: answerHtml(answer, 200, "one answer of the project taken off") });
   },
+  // Issue #1363: a project's Settings, and what its new forms preview.
+  ...PROJECT_SETTINGS_DRAW,
+  ...PROJECT_SETTINGS_CONFIRM({ actionWorld, followUpWorld, entry: FOLLOW_ENTRY, answerHtml, openSlotAfter }),
   // Issue #1359: a paused dispatcher's Resume is a paid preview of what it may spend; a workflow's Cancel is red and says Keep it; a
   // stopped workflow's Resume is paid too, and one whose dispatcher's step changed since it started is refused, nothing changed.
   "dispatcher-resume-preview.operator": async () => {
@@ -2047,20 +2052,20 @@ const DRAW = {
   // Issue #1242: the form's one preview, under the form that asked: a wider mandate, a day's cap that narrows, and what each does.
   "project-council-preview.operator": async () => {
     const answer = await councilWorld().preview("council-settings", councilForm({ dayUsd: "2.00", "may-roadmap": true }));
-    return openSlotAfter(await COUNCIL_SETTINGS_DRAW["project-council-shadow.operator"](), "p-proj-council", { inner: answerHtml(answer, 200, "a wider mandate and a lower day"), here: ["form", "Preview changes"] });
+    return openSlotAfter(await COUNCIL_SETTINGS_DRAW["project-council-shadow.operator"](), "p-wps-council", { inner: answerHtml(answer, 200, "a wider mandate and a lower day"), here: ["form", "Preview changes"] });
   },
   // Issue #1241: the press that lets it decide, its danger preview right under it.
   "project-council-decide-preview.operator": async () => {
     const entry = { id: "billing", council: councilOf(), members: COUNCIL_REPOSITORIES };
     const answer = await councilWorld({ stands: councilStanding({ entry, records: MET, held: null, lately: 0, now: NOW }) }).preview("council-decide-on", { project: "billing" });
-    return openSlotAfter(await COUNCIL_SETTINGS_DRAW["project-council-open.operator"](), "p-proj-council", { inner: answerHtml(answer, 200, "let it decide"), here: ["div", 'data-action="council-decide-on"'] });
+    return openSlotAfter(await COUNCIL_SETTINGS_DRAW["project-council-open.operator"](), "p-wps-council", { inner: answerHtml(answer, 200, "let it decide"), here: ["div", 'data-action="council-decide-on"'] });
   },
   // A first council, on models the file's caps do not hold: why none starts first and alone, the file's lines folded, the cap that would do it one press.
   "project-council-first-preview.operator": async () => {
     const { notes: _notes, decisionModel: _model, ...first } = councilForm({ drawn: "none" });
     for (const key of Object.keys(first)) if (key.startsWith("may-")) delete first[key];
     const answer = await councilWorld({ council: null }).preview("council-settings", first);
-    return openSlotAfter(await COUNCIL_SETTINGS_DRAW["project-council-none.operator"](), "p-proj-council", { inner: answerHtml(answer, 200, "a first council"), here: ["form", "Preview changes"], fold: "Give it a council" });
+    return openSlotAfter(await COUNCIL_SETTINGS_DRAW["project-council-none.operator"](), "p-wps-council", { inner: answerHtml(answer, 200, "a first council"), here: ["form", "Preview changes"], fold: "Give it a council" });
   },
   // A change that only narrows, applied at once: the page as it is read again, its banner saying what the preview would have.
   "project-council-at-once.operator": async () => {

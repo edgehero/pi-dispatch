@@ -972,7 +972,7 @@ opens the page it pointed at.
 | `/projects/<id>/roadmap/update` | The newest update of one project's roadmap, as the WorkRoadmapRun card draws it (#1363), which the Roadmap tab's Last update opens: each change with the flow's reason (an operator's) and its result (applied, waits for you, refused past the moves an update may make or because the item is pinned), and an advise update's Apply the proposal and Keep as is; what the flow read (the roadmap it named, the open items and their lanes from the forge's read, the forge's links, what it may change alone and what happened since the update before it, and, folded, the keys of `/job/roadmap.json`); the checks worker code made in the judge's order, a refused update failing the check its reason names, with what a plan may hold and what an update can record folded under them; and every state a roadmap can be in, a state it is in now marked with its act (Add a goal, Review and apply, Update now, Open the update). Update now, a paid run with its preview, stands at the head beside Open the roadmap. pi-dispatch keeps no update's snapshot or plan after its job, so the page draws the newest update from the roadmap's store and its run record; an older one is its run's page. See [roadmaps.md](roadmaps.md#an-updates-own-page). |
 | `/projects/<id>/skills` | Every skill pi can run in one project: the steps each declares, what it calls, what starts it and where it lives, the files that need a fix, and one skill's file beside the list ([A project's Skills](#a-projects-skills)). |
 | `/projects/<id>/council` | A project's latest councils, each with what it came to and what a person then chose; with `?run=` one council: the request it judged, each vote and why, the count, what it knew, its job, and Decide now while it waits or votes ([A project's council](#a-projects-council)). |
-| `/projects/<id>/settings` | One project: its members, limits, spend and share of a budget split ([Projects](projects.md)). |
+| `/projects/<id>/settings` | One project's Settings: its council, health targets, job size, what its runs load, its members, network, limits, secrets and share of a budget split ([One project](#one-project)). |
 | `/settings/updates` | Which pi and which extensions jobs run, what is newer, a canary and Adopt ([Updates](#updates)). |
 | `/settings/access` | This browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
 | `/spend/models` | Scoped model roles and ordered fallbacks, actionable policy banners, observed cooldowns and model windows, published proposals and retained canary comparisons. Not live; Reload reads again. Operators review role-map changes through preview, diff and confirm. No page action starts a run. |
@@ -3618,6 +3618,7 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A project's Roadmap | Make a new item | A title, an optional description, the repository and the lane: the preview shows exactly what is written on the forge and where, and on Confirm the host that keeps the roadmap opens the issue with pi-dispatch's own identity, recorded as yours, then places it. Its Undo takes it off the lanes; the issue stays open on the forge. On Azure DevOps it is not tested yet, and the preview says so. The Assistant proposes one as a card. |
 | A trigger's page | Change, Put in shadow, Turn off, Turn on | Its [follow-ups](#an-automations-follow-ups) (`trigger-follow-up`, audited as `trigger-edit`). A person's action, which no tool reaches. |
 | A project's Roadmap | Set the goal, Change the goal, Clear the goal, Undo | The project's [goal and its day](roadmaps.md#a-goal-and-its-day) in `projects.json` (`project-goal`, audited as `project-edit`): a name and a date, with a preview that says which projects share the goal and where their dates differ, and a Confirm. A person's action, which no tool reaches. |
+| A project's Settings | Preview the change, Remove this target | A [health target](watch.md#health-targets), its source and the rule that keeps its issue (`health-set`), as forms: the file's lines first, then your Confirm. A person's action, which no tool reaches. |
 | A project's Settings | Follow-ups, a switch | Turns them off or on for every repository of the project (`project-follow-ups`, audited as `project-edit`). A person's action, which no tool reaches. Taking a repository out of a project that turned them off, or deleting such a project, turns them on again there too: that preview names the automations and what each may cost, and only a person makes it. |
 | A project's Roadmap | Move, Undo | Drag an item to another lane or a place in its own (several, picked with Cmd or Ctrl, together), or a timeline's row by its label within its lane, or use an item's Move menu (To the top, Up, Down, To the bottom, each other lane): it applies at once, the board is drawn again in place, and Undo puts each item back where it was ([roadmaps](roadmaps.md#the-roadmap-tab)). A move past the Now limit previews first. Pin, Unpin, Apply, Keep as is and the goals preview as every action does; a change of the settings that only narrows what the flow may do (a lower mode or limit, a box unticked) applies at once with its Undo, and one that widens it previews and waits for a Confirm. Letting the flow [move items into or out of Now, or drop them](roadmaps.md#what-the-flow-may-do-in-now), is such a widening, off until a person switches it on. |
 | Projects, Lists | Add, Change, Delete a list; Move, Pin, Unpin its items | A [central list](roadmaps.md#central-lists): `list-add`, `list-edit` and `list-delete` declare, change and delete one (an id, a name, 1 to 10 projects `projects.json` names, goals, a Now limit, and whether its projects' jobs and residents may move and pin its items), a person's alone, the delete destructive and its Undo declaring it again without its lanes; `list-move`, `list-pin` and `list-unpin` move its items (several, to a place, with an Undo that puts each back), pin and unpin them, judged against its projects' open items and its Now limit, an operator's agent's too. On the Lists tab a move is a project board's: drag an item, or use its Move menu behind the item's round button (the way on a phone) or Not on the list's Add to a lane, and it applies at once with an Undo on the line above the lanes; a move past the list's Now limit shows its preview first. Add, Change, Delete, Pin and Unpin preview and confirm. |
@@ -5651,10 +5652,43 @@ Open a project row's link, `/projects/<id>/settings`. The title gives its name/i
 filename, with **Open in Runs** filtered to that id. An unknown id in a readable projects file has its own
 not-found page; an unreadable file is an unavailable state.
 
-**Defaults this project opts out of**, first in the side column, holds what is on for every project unless this one says
-otherwise: today its [follow-ups](follow-ups.md) (issue #1309). Turning the switch off applies at once, with an Undo. Turning it
-back on previews first: which triggers send them on the project's forges, and what each may cost. It is kept in projects.json
-(`followUps: false`), and a fleet whose hosts keep their own copies needs it on each. A viewer reads its state.
+This page is the **Settings** tab of a project (issue #1363). What the project spent and its newest runs are on its Overview; its goal
+and how its roadmap is kept are on its Roadmap. Every form opens under its own button, and every preview under the panel that asked.
+Each panel reads its own source: one that cannot be read says so in its panel, the others stay, and nothing is shown as zero, as
+met or as the same on every host for want of a read.
+
+The main column:
+
+- **Council** ([councils](council.md#change-it-in-the-console)): every setting, what it may decide, your decision notes, the shadow record
+  and Let the council decide.
+- **Health targets** ([watch.md](watch.md#health-targets)): each target with its repository or its script's name, its limit and what
+  it is now. One that is off says since when and which issue is open for it, and stands first with those that are not known; the rest of
+  a long list is folded. A target that could not be measured reads **Not known**, with the reason and the number it last had, and is
+  never counted as met. **Change targets** (**Add a target** where there are none) opens one form a target, one to add a target to a
+  source and one for a new source. Each is previewed (`health-set`), as its removal is. A viewer reads the table.
+- **What tasks were for** waits for #1572.
+- **Job size**, [below](#a-projects-job-size).
+- **What its runs load**, [below](#what-a-projects-runs-load).
+- **Runs and triggers here**: the last 24 hours' runs by outcome, the jobs in line, the worst run by name, and the triggers that
+  started them. **All its runs** opens Runs on this project. With the history read in part each count is "at least".
+
+The side column:
+
+- **Defaults this project opts out of** holds what is on for every project unless this one says otherwise: today its
+  [follow-ups](follow-ups.md) (issue #1309). Turning the switch off applies at once, with an Undo. Turning it back on previews first: which
+  triggers send them on the project's forges, and what each may cost. It is kept in projects.json (`followUps: false`), and a fleet
+  whose hosts keep their own copies needs it on each. Four more wait for their issues (#1311, #1314, #1315 and #1329) and have no
+  switch. A viewer reads its state.
+- **Settled for the whole project**, [below](#what-is-settled-for-a-project).
+- **Network**: the hosts this project allows and blocks beyond everyone's list (`egress` in projects.json), and what its jobs were
+  refused in the last 7 days, with the hosts. A machine that records no refusals, or whose row did not answer, is named or said, so
+  "none on record" is not "none". A viewer reads how many hosts, never which. Changing the lists on this page waits for #1416.
+- **Members**: each repository or folder with its runs this week and its last run. **Edit** opens the members and the name people read.
+- **Share of the budget**: weight, floor, share, the split in force with who applied it and until when, and what it refused this week.
+- **Limits**, **Secrets** (names only) and **Delete**, which names everything that refuses it before any press.
+
+A link to a panel of the page before this one (`#p-proj-members`, `#p-proj-sizing` and the rest) lands on the panel that took its
+part. An agent's token reads counts, ids and closed words of the page, never the name of a host a job was refused.
 
 ### What is settled for a project
 
@@ -5665,9 +5699,9 @@ there are, and none of their words. Where they could not be read the card says s
 
 ### What a project's runs load
 
-**What its runs load**, first in the main column, reads the records of the project's runs in the last 7 days (and, for an
+**What its runs load** reads the records of the project's runs in the last 7 days (and, for an
 operator, a **Used** line: the skills those runs read, the most used first, from the newest 200 runs' tool logs, or
-"not known" where no run's job image says); Members, under it,
+"not known" where no run's job image says); Members
 counts this week, so the two can differ. It says the runs differ by host, and how, when two hosts it can read differ, however few
 runs it read, and it then says how few. It says they load the same only when every host that ran something has a record that says
 so and the history could be read whole; otherwise it says how many runs it read and why it will not say more. A trigger that
@@ -5683,31 +5717,29 @@ run with no agent loads nothing, so the card leaves it out and says how many it 
 extension or stopped by an MCP server, and with anything in it the line is not green, however well the hosts agree. A run from an
 older release, or one refused before its container, is counted as not read ([What a run loaded](#what-a-run-loaded)).
 
-Three cards show spend against the current share (settled and held separately), 24-hour runs and jobs in line,
-and job size with each dimension's source. When combined spend is known but the settled/held split is not,
-the known total leads and the split is explicitly unknown. The allocation meter labels both total and share.
-No allocation envelope means no share. The main column has
-members with weekly/last runs, the measured size chart and the last five runs. Existing records keep the
-project recorded at pickup even after membership changes. Local folders appear by their last folder.
+### A project's job size
 
-Editing members uses the existing preview/confirm: joining counts from next pickup, leaving can widen spend,
-written records retain their id. The page's form edits members; project naming remains available through
-Configuration and the project tools. When a bundle names the project a short planner-backed refusal appears
-instead of the form. Invalid or unreadable triggers make bundle state unknown, never absent; the fixed source-load
-explanation never repeats parser text or secret references. The Delete section similarly names scoped-limit,
-bundle or envelope-floor blockers before any press, with a disabled Delete control. Otherwise delete uses a red confirm.
+**Job size** says the size a job is given, where each half comes from, and the size suggested. The chart plots peak memory over the
+last 30 days, at most 50 measured runs, against the size each ran with (solid) and the suggestion (dashed); a red dot is a run killed
+for memory. The verdicts for memory and for CPUs explain the sample and the host's CPU ceiling. It is measured inside the jobs, so it
+advises. **Preview this size** adds or changes the project's row of scoped limits through the usual Confirm, and **The same change as
+a call** has the exact tool call to copy, in the worker's own units; both are an operator's, on a console that takes changes. No
+suggestion means no button, and a reason. With the host registry read in part the size is judged against the hosts that answered, and
+the ones that did not are named.
 
-The job-size chart plots peak memory over the last 30 days, at most 50 measured runs, against configured sizes
-(solid) and a suggestion (dashed); red dots mean confirmed out-of-memory kills. Worker memory/CPU verdicts
-explain the sample and host CPU ceiling. Memory verdicts use GiB beside the chart; the exact tool call keeps
-the worker's original units. Measurements are advisory. A viable suggestion shows its exact add/edit call
-and **Preview this size**, applying the correct scoped row through the existing confirm. No suggestion means
-no button and a reason. This section moves from Capacity; Capacity keeps host utilization.
+### A project's members, its share and Delete
 
-The side column shows allocation weight/floor/share/current split, scoped limits, bundle facts and trigger
-activity. A viewer sees the chart and facts with no copy call, member form, size preview or Delete.
+Existing records keep the project recorded at pickup, also after its members change. A local folder appears by its last folder.
+Editing members uses the usual preview and Confirm, with the lines of the projects file it changes: a member that joins counts from the
+next pickup, one that leaves can widen what it may spend, and written records keep their id. The name is previewed by itself; the id
+never changes. While a secret bundle names the project the planner's refusal stands in place of the members' form, and the name can
+still be changed. Triggers that are invalid or unreadable make the bundle's state unknown, never absent, and what the page says
+of them never repeats the file's text or a secret's reference. Delete names the scoped limit, the bundle or the envelope floor that refuses it,
+with a disabled button; otherwise it uses a red Confirm. No allocation envelope means no share.
+
+A viewer reads the chart and the facts, with no form, no call to copy, no Preview this size and no Delete.
 With Valkey not answering, the page still reads the project from the projects file and its runs from this host's
-files: its counts and spend are "at least", the money held with the hosts is not known, and no form is drawn.
+files: its counts are "at least", and no form is drawn.
 `dispatch_projects` includes safe spend/share, size suggestions/calls and edit/delete refusal facts; project
 and sizing writes still require a person. See [Projects](projects.md).
 

@@ -17,6 +17,7 @@ import { ROADMAP_LANES, ROADMAP_MIRROR_OUTCOMES, ROADMAP_REF_RE } from "@edgeher
 import { PROJECT_VIEW_AUTHORS } from "@edgehero/pi-dispatch/project-view-store";
 import { judgeProjectView, projectViewWithoutText } from "@edgehero/pi-dispatch/project-view";
 import { agentWork } from "./work-view.mjs";
+import { agentProjectHealth, agentProjectNetwork } from "./project-agent.mjs";
 import { RECORDED_WORDS } from "./egress-view.mjs";
 import { COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, COUNCIL_MEMBERS_MAX, COUNCIL_MODES, COUNCIL_ROLE_RE } from "@edgehero/pi-dispatch/council-settings";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
@@ -413,6 +414,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "egress" && value !== null && typeof value === "object" && !Array.isArray(value)) return Object.fromEntries(["allow", "block"].map((list) => [list, Array.isArray(value[list]) ? value[list].length : Number.isSafeInteger(value[list]) ? value[list] : 0]));
   // And what the proxies refused, numbers alone whatever the block carries.
   if (key === "refusedHosts") return value?.read === "whole" ? { read: "whole", recorded: RECORDED_WORDS.includes(value.recorded) ? value.recorded : "unknown", ...Object.fromEntries(["requests", "hosts", "suggested"].map((field) => [field, Number.isSafeInteger(value[field]) ? value[field] : null])) } : { read: "unreadable" };
+  // Issue #1363: a project's health targets and its network, as its Settings read them, rebuilt (project-agent.mjs).
+  if (key === "projectHealth") return agentProjectHealth(value);
+  if (key === "projectNetwork") return agentProjectNetwork(value);
   // Issue #1240: three things go by this name. A council's record, which a parked row carries (`outcomes`), as its outcome's
   // words and the request's counts (in `/api/state`, whose rows name no council, its words alone); a project's council settings (`mode`), rebuilt field by field, so its notes reach no agent;
   // and the council a run was, its id alone.

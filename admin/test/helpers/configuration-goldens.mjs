@@ -254,7 +254,8 @@ export const CONFIGURATION_DRAW = Object.freeze({
     r.environment = (...args) => { const metadata = original(...args); return { ...metadata, env: { ...metadata.env, PI_WORKER_NAME: "invalid/name" } }; };
   } }, "viewer"),
   "project-members-editable.operator": () => project((p) => { p.bundle = null; p.editRefusal = null; }),
-  "project-populated.operator": () => project(),
+  // The READMEs show this one, so its Network card is one whose reads answered.
+  "project-populated.operator": () => draw("project", { project: consoleProjectFixture(NOW), fleet: { snapshot: async () => ({ parked: [], doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }, { name: "mini2", hostRequests: 1 }], projects: { projects: [{ id: "billing", members: ["github:acme/billing"], egress: { allow: ["registry.npmjs.org", "api.stripe.com"], block: ["telemetry.vendor.io"] } }] } }), parkedCount: async () => 0, refusedHosts: async () => ({ counts: { read: "whole", recorded: "all", requests: 9, hosts: 1, suggested: 0 }, more: 0, untied: 0, suggestions: [], rows: [{ project: "billing", host: "telemetry.vendor.io", count: 9, last: NOW - 5 * 3_600_000 }] }) } }),
   "project-populated.viewer": () => project(() => {}, "viewer"),
   // Issue #962: the project page over a history that was not read whole and hosts that were not read. Nothing was found
   // in what was read, which is not "no retained run": the counts and the spend are floors, and the held money is unknown.

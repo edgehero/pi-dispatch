@@ -118,6 +118,8 @@ attempt, it never reaches the end.
 
 ## Health targets
 
+An operator adds, changes and removes targets on the project's **Settings** in the console ([One project](console.md#one-project)), or in the file as below.
+
 A watch source can also be something pi-dispatch measures itself: how long your default branch has been red, how many open
 issues carry a label, how old the oldest one is, or a number from a script of yours. A worker measures it on a schedule. A target
 that is off becomes a finding, and the rule on it can keep an issue open until the target is met again. No model is called and

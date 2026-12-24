@@ -54,6 +54,9 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkSpend: "Planned by #1361, part of #1352: Spend in the new shell; its ledger arrives when it is built.",
   WorkModels: "Planned by #1361, part of #1352: Models in the new shell; its ledger arrives when it is built.",
   WorkSettings: "Planned by #1362, part of #1352: Settings in the new shell; its ledger arrives when it is built.",
+  // Issue #1363: the cards of a project's old page wait in design/legacy; WorkProjectSettings' ledger accounts for every part of them.
+  ProjectDetail: "Replaced by WorkProjectSettings (#1363), whose ledger accounts for every part of it; its spend and newest runs are the Overview's.",
+  ProjectLoads: "Replaced by WorkProjectSettings (#1363), whose ledger has each of its states in p-wps-loads.",
   // #1193 built the way in as one Setting up panel on Setup (p-setup-way, in SetupScreen's ledger) that walks these
   // four phases, the questions on each starter's page and in the fleet chat; these separate pages stay proposed.
   SetupLogin: "Proposed by #1193: setup's model login as its own page; built instead as the first phase of Setup's Setting up panel.",
@@ -88,7 +91,7 @@ const CARDS = Object.freeze({
   ConnectionsScreen: { page: "connections", path: "/settings/connections" },
   UpdatesScreen: { page: "updates", path: "/settings/updates" },
   DevicesScreen: { page: "devices", path: "/settings/access" },
-  ProjectDetail: { page: "project", path: "/projects/:id/settings" },
+  WorkProjectSettings: { page: "project", path: "/projects/:id/settings" },
 });
 
 test("every published design card has a checked ledger or an explicit issue/family/guide disposition", () => {
@@ -146,9 +149,7 @@ test("the three #751 cards map to real viewer routes and every README/preview pa
     assert.ok(readmePanels.length, `${card}: the source card names its panels`);
     assert.deepEqual(cardPreviewPanels(card), readmePanels, `${card}: source preview and README describe the same complete screen`);
     const mapped = ledger.elements.filter((element) => element.kind === "panel").map((element) => element.as ?? element.el);
-    // Issue #1309: what a project opts out of is the WorkProjectSettings card's panel, on this page until #1363 redraws it, and so is
-    // what a person keeps for the whole project (issue #1568).
-    assert.deepEqual([...mapped].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", ...(card === "ProjectDetail" ? ["p-proj-defaults", "p-proj-settled"] : [])].includes(id)).sort(),
+    assert.deepEqual([...new Set(mapped)].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline"].includes(id)).sort(),
       `${card}: every card panel reaches the implementation and every implementation panel is accounted for`);
   }
 });

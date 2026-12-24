@@ -24,13 +24,12 @@ import { COUNCIL_FIXTURE, COUNCIL_RECORDS, COUNCIL_SETTINGS_DRAW, MET, councilOf
 import { parseDocument, runConsoleScript } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
-const panelOf = (page) => /<section id="p-proj-council"[^>]*>([^]*?)<\/section>/.exec(page)?.[1] ?? "";
+const panelOf = (page) => /<section id="p-wps-council"[^>]*>([^]*?)<\/section>/.exec(page)?.[1] ?? "";
 const textOf = (markup) => markup.replace(/<svg[^]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 /** The browser script's own `bodyOf`, over the form as the page holds it. */
 const bodyOf = (() => {
-  const at = CONSOLE_SCRIPT.indexOf("function bodyOf(form");
-  const end = CONSOLE_SCRIPT.indexOf("\n  }", at);
-  return new Function(`${CONSOLE_SCRIPT.slice(at, end + 4)}; return bodyOf;`)();
+  const own = (name) => { const at = CONSOLE_SCRIPT.indexOf(`function ${name}(`); return CONSOLE_SCRIPT.slice(at, CONSOLE_SCRIPT.indexOf("\n  }", at) + 4); };
+  return new Function(`${own("withPicked")}; ${own("bodyOf")}; return bodyOf;`)();
 })();
 function formIn(markup) {
   const doc = parseDocument(`<html><body>${markup}</body></html>`);

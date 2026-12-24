@@ -111,14 +111,14 @@ project.
 
 ## See the spend
 
-The console's `/projects/<id>/settings` page brings the project's spend/share, held amount, members, run outcomes,
-measured job size, newest runs, allocation, limits, bundle and trigger activity together. A missing envelope has
-no invented share. The size chart distinguishes measured peaks, confirmed OOMs, configured sizes and suggestions;
+The console's `/projects/<id>` page has the project's spend against its share, the amount held and its newest runs.
+Its Settings (`/projects/<id>/settings`) bring its council, health targets, measured job size, what its runs load, the runs and triggers of the
+last 24 hours, members, network, allocation, limits and bundle together. A missing envelope has no invented share. The size chart distinguishes measured peaks, confirmed OOMs, configured sizes and suggestions;
 **Preview this size** uses the existing add/edit scoped-limit action with its actual row and a person's confirm.
 Suggestions remain advisory, and are no longer under Capacity.
 
-The member form says when joining starts counting and how leaving widens spend. It is absent while a bundle
-names the project, with the planner's refusal shown before any press. Unreadable or invalid triggers make bundle
+**Edit**, beside Members, changes the members and the name. The preview says when joining starts counting and how leaving widens spend.
+While a bundle names the project only the name can be changed, with the planner's refusal shown before any press. Unreadable or invalid triggers make bundle
 state unknown, never absent; its fixed source-load explanation keeps parser text and secret references private.
 Delete likewise names its actual blockers
 (scoped limits, bundle, envelope floor), otherwise requires a red confirmed action. Existing records retain their

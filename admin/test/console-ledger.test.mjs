@@ -46,8 +46,7 @@ const GOLDEN_DIR = new URL("./fixtures/console/", import.meta.url);
 /** The cards whose ledgers are in, each with the pull request of issue #737 that builds it. Each page's pull request adds its own. */
 const IN_SCOPE_CARDS = Object.freeze({
   ModelsScreen: 780,
-  ProjectLoads: 800,
-  SecretsScreen: 751, ConnectionsScreen: 784, ProjectDetail: 751, UpdatesScreen: 790, DevicesScreen: 849,
+  SecretsScreen: 751, ConnectionsScreen: 784, UpdatesScreen: 790, DevicesScreen: 849,
   ConfigScreen: 750,
   SpendScreen: 749, SpendBudgetSplit: 749, SpendCapacity: 749, SpendBreakdown: 749, SpendPhone: 749,
   FleetScreen: 6, FleetPartPaused: 6, HostDetail: 6, VenueDetail: 6,
@@ -82,7 +81,9 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkRunLive: 1360,
   // Issue #1309 part 3: the follow-up settings of an automation and a project's opt-out, and a project's board, each a built
   // panel of its card until #1359 and #1363 redraw the pages; and issue #1242: a project's council and an automation's switch for it, on the same two.
-  WorkProjectSettings: 1309, WorkProject: 1309,
+  WorkProject: 1309,
+  // Issue #1363: a project's Settings, the WorkProjectSettings card, which took the ProjectDetail (#751) and ProjectLoads (#800) cards.
+  WorkProjectSettings: 1363,
   // Issue #1359 (row 5): New automation and an automation's Edit tab, the WorkAutomationEdit card, built whole but for the watch
   // and learning forms; its Follow-ups (#1309) and When it asks (#1242) are parts of it.
   WorkAutomationEdit: 1359,
