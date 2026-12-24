@@ -68,7 +68,7 @@ the job image itself as its image, since its command is built in:
   and its money, its Needs a look) and Automation's All leave it out and count it nowhere. Its state is in the chat's
   header and on one line under Settings, which links its resident page (`/automation/residents/<name>`, which works as
   any resident's and says it is the fleet chat). Its host's page marks it beside what the host's residents reserve, a
-  need of its own (a crash loop, a refusal) is still in Overview's Needs you as *fleet chat refused*, and the chat's own
+  need of its own (a crash loop, a refusal) is still in Home's Needs you as *fleet chat refused*, and the chat's own
   `dispatch_residents` read keeps it, marked `fleetChat`, so the chat can say how it is doing itself. A fleet pause still
   stops it, and the kill switch's lines still name it.
 - Its worker refuses to start it where the console's address (`PI_CONSOLE_LISTEN`) is not a loopback address or a unix
@@ -201,7 +201,7 @@ page shows the answer):
 | `dispatch_council_narrow` | Lets a project's [council](council.md) decide less: kinds of request taken out, a lower mode, or a lower cap on the day or on its minutes. Anything in it that would do more refuses all of it. The chat's line says what it did, with an **Undo** of that one change, once, which opens a preview. | At once, or a card where it also turns the council off, starts its record again or ends a vote |
 | `dispatch_council_mandate` | Changes what a council may decide, in and out. Never security, or money over a cap. | A card that says what it adds, from when, and what is never in it |
 | `dispatch_council_notes` | Drafts your decision notes for a council, from what you tell it. It is never shown the notes that are there. | A card with the whole text |
-| `dispatch_artifact_pin`, `dispatch_artifact_unpin` | Pins a kept file or page to Overview, or takes a pin off. | At once |
+| `dispatch_artifact_pin`, `dispatch_artifact_unpin` | Pins a kept file or page to Home, or takes a pin off. | At once |
 | `dispatch_list_move`, `dispatch_list_pin`, `dispatch_list_unpin` | Moves a central list's items, pins or unpins one. | At once |
 | `dispatch_answer` | Drafts an answer to a parked question or a decision on an approval, or writes down what became of a To do ([above](#answering-for-you)). | A card |
 | `dispatch_plan` | Drafts a goal of up to 8 tasks for one project, each with its text, as New task's goal ([a goal](console.md#a-goal-as-several-tasks)): its card says what Confirm opens, places and links, and that it starts nothing. Bound to its very body, as an answer card is; there is no paid draft. | A card |

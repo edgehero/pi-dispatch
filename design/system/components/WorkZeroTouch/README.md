@@ -7,7 +7,7 @@ System > Runs > Zero touch: how often an attempt needed a person, where, and the
 - **A question runs keep asking**: each group, named by a person, never the question text. Name this group, Add to instructions with the exact change to the triggers file, and the paid job that groups what is in no group. A fixed group stays, with *none since*.
 - **By project**: a meter with the goal's tick, the change against the window before, the last touch and the most common cause. A project opens to its repositories and to Open as runs.
 - **Fixes and how they do**: each fix's count before and after over equal spans, and its word; Undo removes the sentence.
-- **What counts as a touch**: the six causes as one bar, each with its count and a link to its fix, and by project in a fold.
+- **What counts as a touch**: the six causes as one bar, each with its count and a link to its fix, and by project in a fold, the counts in words under each bar.
 - **As a viewer**: no question groups, no name on a fix, no instruction text, no Sandboxes tab.
 
 **Panels.** `p-wzt-numbers`, `p-wzt-asks`, `p-wzt-projects`, `p-wzt-fixed`, `p-wzt-rules`.

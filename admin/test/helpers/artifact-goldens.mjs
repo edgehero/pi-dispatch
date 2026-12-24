@@ -1,6 +1,6 @@
 /**
- * Issue #1192: a kept file inside the console (`/artifact`), drawn by the production page table over canned reads: the
- * ArtifactPage card's own file (triage's decisions.html and gh-9575's), each of this console's three settings, an image,
+ * Issue #1192: a kept file inside the console (`/runs/kept`), drawn by the production page table over canned reads: the
+ * WorkKeptPage card's own file (triage's decisions.html and gh-9575's), each of this console's three settings, an image,
  * and the states the page says instead of the file. The manifests are as the readers answer them; the page reads no
  * bytes, so none are needed: the frame asks `/api/artifact/frame` for them in the browser.
  */

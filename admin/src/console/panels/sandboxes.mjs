@@ -42,7 +42,7 @@ export const SANDBOX_WORDS = Object.freeze({
   noneReadable: "No readable shell is in this bounded view. The incomplete registrations above prevent an exact empty count.",
   shellsUnread: "Open shells could not be read. Reload to try again.",
   venue: "Its venue has no sandbox shell, so it cannot be reopened here.",
-  oneShell: "One shell per workspace at a time. End asks the terminal that opened it to close that exact shell and keeps the workspace.",
+  oneShell: "One shell per workspace at a time. End asks the terminal that opened it to close that exact shell and keeps the workspace. What you type is not recorded.",
   terminal: "Your terminal opens with the command typed in and waits for Enter. The link carries no command and no secret. On a phone, copy the command.",
   gateway: "For a shell that is already open, on an enrolled host. Each opening needs your current operator token again; one driver, who can turn on Let operators watch for up to 3 others. In a window wider than 760 pixels.",
   // Issue #1293 (PR 6c, section D): why no switch here. Enabling the gateway needs its own HTTPS address and certificate

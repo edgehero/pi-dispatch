@@ -267,9 +267,11 @@ export function zeroTouchRules(view) {
   const whose = view?.query?.scope ? "The selected repository" : view?.query?.project ? "The selected project" : "Every project";
   // One scale for every project's bar, wide enough for the longest stack even where a summary counts fewer runs than its causes.
   const max = Math.max(1, ...m.projects.map((p) => Math.max(p.touched, p.causes.reduce((sum, c) => sum + (c.count ?? 0), 0))));
-  const row = (name, touched, runs, values, scale) => html`<li><span><b>${name}</b><small>${touched} of ${runs}</small></span>${causeBar(values, scale, name)}</li>`;
+  const row = (name, touched, runs, values, scale, words = null) => html`<li><span><b>${name}</b><small>${touched} of ${runs}</small></span>${causeBar(values, scale, name)}${words === null ? null : html`<small>${words}</small>`}</li>`;
   const whys = causeCounts(m.causes).map((c) => html`<li class="${`tone-${c.tone}`}">${ui.icon(c.icon, { size: "sm" })}<span><b>${c.label}</b><small>${c.detail}</small>${c.operator && view?.role !== "operator" ? null : html`<a class="link" href="${c.to()}">${c.fix}</a>`}</span><b>${c.count}</b></li>`);
-  const by = m.projects.length > 0 ? fold(ZERO_TOUCH_WORDS.projects, null, html`<ul class="wzt-cbs">${m.projects.map((p) => row(p.name, p.touched, p.runs, p.causes, max))}</ul>`) : null;
+  // In words under each project's bar too: a thin part has no room for its number, and a colour is no word.
+  const said = (p) => causeCounts(p.causes).filter((c) => c.count > 0).map((c) => `${c.short} ${c.count}`).join(" · ") || "no touches";
+  const by = m.projects.length > 0 ? fold(ZERO_TOUCH_WORDS.projects, null, html`<ul class="wzt-cbs">${m.projects.map((p) => row(p.name, p.touched, p.runs, p.causes, max, said(p)))}</ul>`) : null;
   return wfCard({ title: ZERO_TOUCH_WORDS.rules, sub: `the last ${m.windowDays} days`, body: html`<ul class="wzt-cbs">${row(whose, m.totals.touched, m.totals.runs, m.causes, m.totals.touched)}</ul><ul class="wzt-why">${whys}</ul>${by}${fold("How touches are counted", null, html`<p>${ZERO_TOUCH_WORDS.counting}</p>`, "zt-counting")}${line(ZERO_TOUCH_WORDS.notATouch)}` });
 }
 

@@ -533,7 +533,8 @@ export const RUNS_ASIDE_WORDS = Object.freeze({
   unread: "The question groups could not be read on this load, so which questions repeat is not known.",
   waiting: "Zero touch is waiting for actions that ran to be settled, so its counts are not shown yet.",
   notStarted: "Touch tracking has not started, so no question is counted yet. A worker turns it on when it starts.",
-  part: "Part of the history or of the groups could not be read, so each count is at least the number shown.",
+  part: "Not every run of the last 7 days is counted: some of it is not covered yet, or could not be read. Each count is at least the number shown.",
+  partNone: "Not every run of the last 7 days is counted: some of it is not covered yet, or could not be read. No group is in what was.",
 });
 const waits = (title, text) => html`<article class="stt">${ui.mark()}<div><b>${title}</b><p>${text}</p></div></article>`;
 
@@ -568,7 +569,7 @@ export function runsAsks(view) {
   const m = runsAsksModel(view);
   const link = html`<a class="link" href="${`${hrefOf("zero-touch", { days: "7" })}#p-wzt-asks`}">Zero touch</a>`;
   const rows = m.groups.map((g) => html`<li><div class="wzt-q__h"><span><b>${g.name ?? "Similar questions, not named yet"}</b><small>${g.repo ?? g.project ?? "Repository not known"} · ${plural(g.asked.runs, "run")}, ${plural(g.asked.questions, "question")}${g.status === "fixed" ? " · a fix is in" : ""}</small></span></div><p>${g.asked.runIds.map((id, i) => html`${i > 0 ? " " : null}<a class="link code" href="${`/run?id=${encodeURIComponent(id)}`}">${id}</a>`)}${g.asked.runs > g.asked.runIds.length ? ` and ${count(g.asked.runs - g.asked.runIds.length)} more` : null}</p></li>`);
-  const said = { unread: W.unread, waiting: W.waiting, "not-started": W.notStarted, none: W.none, off: W.off, "none-yet": W.noneYet, part: `${W.part} None is in what was read.` }[m.state] ?? null;
+  const said = { unread: W.unread, waiting: W.waiting, "not-started": W.notStarted, none: W.none, off: W.off, "none-yet": W.noneYet, part: W.partNone }[m.state] ?? null;
   const body = html`${rows.length > 0 ? html`<ol class="wzt-qs">${rows}</ol>` : line(said)}${m.more > 0 ? line(`${plural(m.more, "more group")} on Zero touch.`) : null}${rows.length > 0 && m.part ? line(W.part) : null}${waits(W.draftWaits, W.draftText)}${line(W.note)}`;
   return wfCard({ title: W.asks, sub: "operators only, last 7 days", end: link, body });
 }

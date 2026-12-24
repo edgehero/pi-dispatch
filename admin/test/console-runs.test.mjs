@@ -538,10 +538,10 @@ test("Questions runs keep asking: the groups asked in the window, the most quest
   // Drawn, each state in its own words, and only its own.
   const said = (zeroTouch) => String(runsAsks(viewOf({ data: { zeroTouch } })));
   const W = RUNS_ASIDE_WORDS;
-  for (const [z, words] of [[null, W.unread], [{ state: "not-started" }, W.notStarted], [{ state: "waiting" }, W.waiting], [zeroOf([groupOf("e", asked(0, 0))]), W.none], [zeroOf([]), W.noneYet], [zeroOf([], { grouping: { enabled: false, state: "ready", partial: false } }), W.off], [zeroOf([], { coverage: { partial: true } }), W.part]]) {
+  for (const [z, words] of [[null, W.unread], [{ state: "not-started" }, W.notStarted], [{ state: "waiting" }, W.waiting], [zeroOf([groupOf("e", asked(0, 0))]), W.none], [zeroOf([]), W.noneYet], [zeroOf([], { grouping: { enabled: false, state: "ready", partial: false } }), W.off], [zeroOf([], { coverage: { partial: true } }), W.partNone]]) {
     const html = said(z);
     assert.ok(html.includes(words), words);
-    for (const other of [W.unread, W.notStarted, W.waiting, W.none, W.noneYet, W.off, W.part]) if (other !== words) assert.ok(!html.includes(other), `${words}: not ${other}`);
+    for (const other of [W.unread, W.notStarted, W.waiting, W.none, W.noneYet, W.off, W.part, W.partNone]) if (other !== words) assert.ok(!html.includes(other), `${words}: not ${other}`);
   }
   const drawn = said(zeroOf([groupOf("a", asked(7, 9, ["gh-1", "gh-2"])), groupOf("b", asked(1, 1), { name: null, repo: null })], { coverage: { partial: true } }));
   assert.match(drawn, /<b>Group a<\/b><small>acme\/web · 7 runs, 9 questions<\/small>/);

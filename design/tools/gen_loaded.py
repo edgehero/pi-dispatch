@@ -203,7 +203,7 @@ STATES = [  # (job, its outcome, the line, where it is fixed)
 
 
 def list_row(job, word):
-    """RunsScreen's own row for a run, with the one word that changes. Asserted, because a row that kept "Completed" here
+    """The old runs list's row for a run (gen_runs.py), with the one word that changes. Asserted, because a row that kept "Completed" here
     would draw the very thing this state exists to stop."""
     plain = '<span class="badge tone-idle">' + ic("done") + "Completed</span>"
     drawn = runs_row(next(r for r in RUNS if r[1] == job))

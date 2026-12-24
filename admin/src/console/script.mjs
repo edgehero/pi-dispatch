@@ -4340,7 +4340,7 @@ ${FIT_JS}
   newTaskEnded();
   homeHint();
 
-  // ---- a kept page's buttons (issue #1192, the ArtifactButtonPreview and ArtifactStates cards) ----
+  // ---- a kept page's buttons (issue #1192, the WorkKeptPage card) ----
   // A page in the console's sealed frame can only post a message: it has no origin of its own ("null"), so the frame
   // that sent it is known by \`source\` alone, and a message from any other window is not the page's and is ignored. A
   // message of one of two closed shapes is acted on, anything else is dropped and counted for the strip, and nothing

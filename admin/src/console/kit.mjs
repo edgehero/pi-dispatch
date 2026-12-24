@@ -3,8 +3,7 @@ import { parseSandboxOpenUrl } from "@edgehero/pi-dispatch/opener-protocol";
  * The console's kit (issue #737): the Pulse design's components as pure functions, each returning a fragment built with
  * `html`, so a page says `ui.badge("failed", "Failed")` and gets the design's markup and class names, never its own copy
  * of them. Imported as `import * as ui from "./kit.mjs"`. The markup is the component cards' (Shell, Status, Actions,
- * CardsAndBanners, DataTable, FactsAndLevels, FieldsDiffCommand, since PR 3 TimelineAndWaitlists, and since PR 4
- * RunsScreen and RunsPhone), pinned helper by helper in `admin/test/console-kit.test.mjs` against each
+ * CardsAndBanners, DataTable, FactsAndLevels, FieldsDiffCommand, since PR 3 TimelineAndWaitlists), pinned helper by helper in `admin/test/console-kit.test.mjs` against each
  * card's own sample.
  *
  * WHERE A HELPER'S LOOK LIVES. Most classes the kit writes are bundle.css's. A few are the console's own, for parts the
@@ -63,7 +62,7 @@ const ICONS = new Set(ICON_NAMES);
 export const RESERVED_IDS = Object.freeze(["main", "logout", "fc-dock", "live-status", "p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", "live-note", "confirm-slot", "held-note", "login-form", "token", "notice", "code-form", "signin-code", "approve-form", "approve-wait", "tip", "wrap", "graph", "root", "insights-tips", "graph-nodes", "q", "transcript", "wf-dlg-t"]);
 
 /**
- * The runs search field's id (the RunsScreen card's search pill): the top bar's Search button links to `/runs#q`
+ * The runs search field's id (the WorkRuns card's search pill): the top bar's Search button links to `/runs#q`
  * (`shell.mjs` `SEARCH_HREF`) and the browser script focuses the field it names. It is reserved (`RESERVED_IDS`), so no
  * other helper can write it, and `searchPill` is the one helper that may: the runs page's filter bar and the run-id 404
  * each draw one such field, the one the button and the script mean.
@@ -572,10 +571,10 @@ function cellOf(c, col, stack) {
  * `l` is "". A first head `MARK_HEAD` is the status slot's column (issue #1325): narrow on a desktop, and on a phone the start of the
  * row's block, its other cells clear of it. With no rows, `empty` is drawn instead: a fragment as it is, text as a note.
  *
- * A row may be `{ group: label }` instead (the RunsScreen card's day rows, "Thursday 8 October"): a header across every
+ * A row may be `{ group: label }` instead (the Locks tab's rows, each lock over its line): a header across every
  * column, `<tr class="tbl-group"><th scope="rowgroup" colspan="N">`, for the rows under it. Each group is a `<tbody>` of
  * its own, opened at its header, so `scope="rowgroup"` names exactly its own rows and not the whole table's; the rows
- * before the first header (none, as the runs page draws them) keep a body of their own. A group row carries nothing
+ * before the first header keep a body of their own. A group row carries nothing
  * else, and a group with no rows under it is the caller's to leave out.
  */
 export function tbl({ label = null, caption = null, heads, rows, stack = false, empty = null }) {
@@ -900,7 +899,7 @@ export function seg(items, { label }) {
 // ---- filters and summaries ----------------------------------------------------------------------------------------------------
 
 /**
- * A search pill (the RunsScreen and ErrorPage cards'): the search icon and a search field in one pill, the field named
+ * A search pill (the WorkRuns and ErrorPage cards'): the search icon and a search field in one pill, the field named
  * by `label` in visually hidden text inside the `<label>`. `id` is the field's: `SEARCH_ID` for the runs search (the one
  * reserved id a helper may write, see there), else any kit id. `name` is its query parameter and `value` what it holds
  * (null for none); without an `id` the label around the field names it alone. The field is a bare `<input>`, as the cards draw it, not the kit's `.input`, whose ring and ground
@@ -914,7 +913,7 @@ export function searchPill({ id = null, name, value = null, max = null, label = 
 }
 
 /**
- * A filter pill (the RunsScreen card's project chips): a link drawn as a pill, its `label` (text, or a fragment such as a
+ * A filter pill (the configuration page's links to its sections): a link drawn as a pill, its `label` (text, or a fragment such as a
  * project's `ptag`), then its `count` in bold where one is given, "at least" before it where the count is a lower bound
  * (`floor`). `on` marks the filter in force (`fpill--on`, the
  * primary fill) and says so with `aria-current="page"`, since the link leads to the page shown, so the state is never
@@ -926,7 +925,7 @@ export function fpill({ label, count = null, floor = false, href, on = false }) 
 }
 
 /**
- * An applied filter as a removable chip (the RunsScreen card's): "label:", its `value` in the code face, and a link that
+ * An applied filter as a removable chip (the WorkRuns card's): "label:", its `value` in the code face, and a link that
  * removes it (`href`: the page's query without that filter), an icon named for what it removes ("Remove Outcome"). A
  * link, not a button: removing a filter is opening the page without it, which needs no script.
  */

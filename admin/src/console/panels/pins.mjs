@@ -1,5 +1,5 @@
 /**
- * Pins on the console (issue #1192, the OverviewPins card, and the ArtifactStates card's "Where Pin sits"): Overview's
+ * Pins on the console (issue #1192, the WorkHome and WorkKeptPage cards): Overview's
  * Pinned row, and the Pin or Pinned beside a kept file wherever it is listed.
  *
  * A PIN IS DRAWN FROM WHERE IT POINTS, never from a copy: a page or text in the same sealed frame as `/runs/kept`, 150

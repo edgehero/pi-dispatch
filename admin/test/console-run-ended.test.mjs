@@ -5,6 +5,7 @@ import { request } from "node:http";
 import * as realPages from "../src/console/pages.mjs";
 import * as sessionsModule from "../src/console/sessions.mjs";
 import { endedReasonOf } from "../src/console/session-ends.mjs";
+import { LIVE_SKIPPED_TEXT, STEER_SKIPPED_TEXT } from "../src/read-model.mjs";
 import { makeLiveHub } from "../src/console/live.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
@@ -130,6 +131,18 @@ const panelsOf = (text) => text.split("\n\n").filter((e) => /^event: panel$/m.te
 const ID = "gh-4c2e";
 const LIVE = { record: null, state: { found: true, state: "active", activeJobId: ID }, work: { none: true }, fleet: { runById: async () => ({ missing: true }), progress: async () => snap(), transcriptMeta: async () => ({ exists: true, entries: 3 }) } };
 const LEFT = { record: endedRecord() };
+
+// Issue #1360: these two stood on the old RunSandboxed card and in no golden or test, so they are held here since it is gone.
+test("a cost the meter could not see whole says it is a floor and why, and each reason a run went without steering or a live transcript is said", async () => {
+  const read = async (over) => { const p = await endedPanels({ record: endedRecord(over) }); return Object.values(p).map(String).join("\n").replaceAll("&#39;", "'"); };
+  const floor = await read({ tokens: { ...endedRecord().tokens, metered: false, unmeteredChildren: 1 }, dollars: { reservedMicros: 2_000_000, settledMicros: 2_000_000, basis: "floor" } });
+  assert.match(floor, /<dt>Cost class<\/dt><dd><span>metered \(a floor: the meter could not see all of it\)<\/span>/);
+  assert.match(floor, /<dt>Unmetered children<\/dt><dd><span>1<\/span>/);
+  assert.match(floor, /the window keeps the whole hold because the full cost was not known/);
+  assert.doesNotMatch(await read({}), /a floor: the meter/);
+  for (const [why, words] of Object.entries(STEER_SKIPPED_TEXT)) assert.ok((await read({ steerSkipped: why })).includes(`skipped: ${words}`), `steering, ${why}`);
+  for (const [why, words] of Object.entries(LIVE_SKIPPED_TEXT)) assert.ok((await read({ liveSkipped: why })).includes(`none: ${words}`), `live transcript, ${why}`);
+});
 
 test("a page open while its run ends turns into the ended run's page by a real live update, and is then the page a reload draws", { timeout: 20_000 }, async (t) => {
   const world = { now: LIVE };
