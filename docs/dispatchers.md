@@ -95,6 +95,15 @@ An operator can pause a dispatcher on its page in the console. While paused, new
 nothing is called, including decisions already queued. A decision already running finishes. Resume clears only that
 dispatcher's pause; a dispatcher you removed from `triggers.json` stays removed.
 
+A [pause window](pause-windows.md) for everything (`"scope": "*"`) holds every dispatcher too: a decision and a workflow's
+step wait in line until it ends, with nothing held and nothing called. A window for one repository or folder does not, since a
+dispatcher runs on neither. The limits go on counting meanwhile:
+
+- What waited is decided on the day the window ends, against that day's limits. Over a window that passes midnight UTC, the
+  events of two days can share one day's limit, and those past it are **capped**.
+- A workflow whose step waits keeps its place in `maxActive`, so new events may start none, and its age runs on: one that
+  reaches `maxAgeHours` ends as it would have.
+
 ## Workflow mode
 
 A workflow dispatcher has a `workflow` block instead of `decide`, `would` and `limits`:
@@ -178,7 +187,7 @@ if a step ran or ended in between, nothing is changed and the console says so.
 
 Pause applies at once and spends nothing. Resume, of a dispatcher or a workflow, opens a paid preview of what it may spend,
 and clears only the pause you saw in it. Cancel is red and cannot be undone. Each is yours alone: an agent token cannot, and
-the fleet chat can only say so.
+the Assistant can only say so.
 
 ## What it costs and where it is kept
 

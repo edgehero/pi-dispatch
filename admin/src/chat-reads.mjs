@@ -24,14 +24,16 @@
  * HOW BIG. Every answer is held to `CHAT_READ_MAX_BYTES` (`fitAnswer`): its longest lists are cut first, then its longest
  * text, and the answer says it was cut and how to narrow it. The page text is cut at `CHAT_PAGE_TEXT_MAX` characters.
  */
+import { answerFirstText } from "@edgehero/pi-dispatch/approval-first";
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { makeRedactor } from "@edgehero/pi-dispatch/redact-secrets";
 import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES } from "@edgehero/pi-dispatch/request-contract";
-import { agentCouncilSettings, agentListBoard, agentLists, agentReadProjection, agentRoadmap, agentRoadmapSettings, agentStarters } from "./agent-read.mjs";
+import { agentCouncilSettings, agentGoalDecisions, agentListBoard, agentLists, agentReadProjection, agentRoadmap, agentRoadmapSettings, agentStarters } from "./agent-read.mjs";
 import { scrubDeep } from "./chat-scrub.mjs";
-import { needsYouOrder, requestPriority } from "./console/needs-you.mjs";
+import { needGroupOf, needsYouOrder, requestPriority } from "./console/needs-you.mjs";
+import { needsCountOf, needsOf } from "./console/panels/overview.mjs";
 import { councilHas, councilStateOf } from "./council-view.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS, pageDeadline } from "./console/page-deadline.mjs";
 import { refOfTarget } from "./console/roadmap-status.mjs";
@@ -41,6 +43,7 @@ import { projectViewForAgent, sharedProjectReads } from "./project-view.mjs";
 import { APPLIES_NOTICE } from "./applies-view.mjs";
 import { heldForAgent, hostsForAgent } from "./tool-reads.mjs";
 import { hrefOf, timelineAddressOf } from "./console/addresses.mjs";
+import { isProtectedChange } from "./protected-change-view.mjs";
 import { waitingSinceOf } from "./work-view.mjs";
 import { agentWorkflowsStopped } from "./dispatchers-view.mjs";
 
@@ -191,10 +194,20 @@ async function pageData(d, name, query, who) {
   if (typeof d.pages?.loadPageData !== "function") return null;
   const dl = deadlineOf(who);
   const ms = Math.max(1, Math.min(PAGE_DEADLINE_MS, dl.within(Infinity) - PAGE_VIEW_GRACE_MS - 250));
-  return settled(dl, () => d.pages.loadPageData(name, query ?? {}, { ...(d.pageDeps ?? {}), deadline: { ms } }, whoOf(who, d)));
+  return settled(dl, async () => withoutMachineWords(await d.pages.loadPageData(name, query ?? {}, { ...(d.pageDeps ?? {}), deadline: { ms } }, whoOf(who, d))));
 }
 
-const noPages = { unavailable: "this console hands the fleet chat no page reads" };
+/**
+ * A page's data without what a person wrote about each machine (issue #1321): only people read that, and what the chat reads
+ * goes to a model, though it reads the page as its person's role shows it. A copy, since the snapshot is shared with the pages.
+ */
+function withoutMachineWords(data) {
+  if (data?.snapshot?.hostDescriptions === undefined) return data;
+  const { hostDescriptions: _, ...snapshot } = data.snapshot;
+  return { ...data, snapshot };
+}
+
+const noPages = { unavailable: "this console hands the Assistant no page reads" };
 
 // ── Needs you ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -318,6 +331,8 @@ export async function parkedForChat(_input, d, who) {
     const run = resident === null ? id(p.jobId) : null;
     return {
       kind,
+      // Issue #1573: which of the three it is to a person: decide, do, or approve a change (`needGroupOf`, the pages' own rule).
+      needs: needGroupOf({ kind: resident !== null ? "resident-question" : kind, request: p }),
       run,
       resident,
       // Issue #1292: the question record's id, which `dispatch_answer` names a resident's question by.
@@ -347,8 +362,13 @@ export async function parkedForChat(_input, d, who) {
   });
   // The roadmaps that wait are the snapshot's (issue #1357), as the page's rows are: counts and a time, for every role.
   const waiting = s.roadmapsWaiting;
+  // Issue #1573: the one number, in its three, as the badge and Needs you say it; and apart from it the decisions the goals wait for,
+  // how many and since when. What they ask is a stranger's text, and a person's alone to answer: neither reaches a model.
+  const counted = needsCountOf(needsOf(s, { now: data.now ?? null }));
   return {
     read: true,
+    needsYou: counted === null ? null : { count: counted.count, atLeast: counted.atLeast, ...counted.kinds },
+    goalDecisions: s.goalDecisions === undefined ? { rows: [] } : agentGoalDecisions(s.goalDecisions),
     order: "as Needs you lists them: blocking first, then high, then the longest waiting; the ones a run is answering now last",
     total: items.length,
     more: count(s.parkedQuestionsMore) ?? 0,
@@ -370,7 +390,7 @@ export async function parkedForChat(_input, d, who) {
  * `{ refusal }` in words the fleet chat can say. `jobId` names a parked run, `questionId` a question record (a resident's,
  * a fresh one's, or a parked run's own). The target says which action answers it (`parked-answer` for a parked run in a
  * saved conversation, `question-answer` for a record answered on itself) with the fields that name it, what it takes
- * (`takes`: `decision` for approve or decline, `choice`, `text`, or `todo` for what became of a To do, issue #1470), and the
+ * (`takes`: `decision` for approve or decline, `choice`, `text`, `todo` for what became of a To do, issue #1470, or `set` with its questions), and the
  * choices it offers now, keys and labels as the page draws its buttons. Only an operator's turn drafts one: a viewer's page draws no answer form, and reads no choice.
  */
 export async function answerTargetForChat(input, d, who) {
@@ -398,21 +418,26 @@ export async function answerTargetForChat(input, d, who) {
     const got = read !== null && typeof read === "object" && Object.hasOwn(read, q.id) ? labelled(read[q.id]) : [];
     return got.length > 0 ? got : Array.isArray(q.choiceKeys) ? labelled(q.choiceKeys.map((key) => ({ key }))) : [];
   };
+  // Issue #1571: its lines are an operator's own to read, and what they say to it follows from them.
+  if (isProtectedChange(row)) return { refusal: `this is a change to a protected file, which a person looks at and answers on its page alone (${page}), so no answer was drafted` };
   // Issue #1470: a To do is reported or held, never answered, and in either mode on its record.
   if (isTodo(q)) {
     if (q.state !== "open" || !/^[a-f0-9]{64}$/.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return { refusal: "this To do is not open, or its record could not be read, so nothing was drafted" };
     // One report of it in line already: a second one would be refused, with a comment on its item that everybody reads.
     if (typeof row.answering === "string") return { refusal: `${row.answeringBy ?? "somebody"} reported this To do already, and ${row.answering} is in line with it, so nothing was drafted; the person may withdraw that report on its task first` };
+    if (row.first !== undefined) return { refusal: `this To do cannot be reported yet, so nothing was drafted. ${answerFirstText(row.first, { report: true })}` };
     const until = data.requestTexts?.texts?.[q.id]?.todo?.sessionUntil;
     return { target: { ...where, kind: "todo", cue: null, action: "todo-report", names: { questionId: q.id, generation: q.generation }, takes: "todo", choices: [], approval: false, sessionUntil: Number.isSafeInteger(until) ? until : null } };
   }
-  // Issue #1566: a set is a person's to go through question by question, with what each choice does beside it, which no card draws.
+  // Issue #1566, #1364: a set is answered whole: one card holds an answer for each of its questions.
   const texts = data.requestTexts?.texts;
   const set = questionSetOf(texts !== null && typeof texts === "object" && typeof q?.id === "string" && Object.hasOwn(texts, q.id) ? texts[q.id]?.request : null);
-  if (set !== null) return { refusal: `this asks ${set.length === 1 ? "a question with its own choices" : `${set.length} questions at once`}, answered together on its page (${page}) or with pi-dispatch chat ${row.jobId}, so no answer was drafted here` };
+  // Issue #1571: an answer that would start a run which an approval on the same item holds back is refused, so none is drafted.
+  if (row.first !== undefined) return { refusal: `this question cannot be answered yet, so no answer was drafted. ${answerFirstText(row.first)}` };
   // A record answered on itself: a resident's question, or a fresh-mode one (issue #917), of the generation read now.
   if (resident !== null || q?.mode === "fresh") {
     if (q?.state !== "open" || !/^[a-f0-9]{64}$/.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return { refusal: "this question is not open, or its record could not be read, so no answer was drafted" };
+    if (set !== null && resident === null) return { target: { ...where, action: "question-answer", names: { questionId: q.id, generation: q.generation }, takes: "set", set, choices: [], approval: false } };
     const takes = q.options === "approve-decline" ? "decision" : q.options === "choice" ? "choice" : "text";
     const choices = takes === "choice" ? questionChoices() : [];
     if (takes === "choice" && choices.length === 0) return { refusal: "this question's choices could not be read, so no answer was drafted; try again" };
@@ -431,6 +456,7 @@ export async function answerTargetForChat(input, d, who) {
     const choices = read !== null && typeof read === "object" && typeof requestId === "string" && Object.hasOwn(read, requestId) ? labelled(read[requestId]) : [];
     return { target: { ...where, action: "parked-answer", names: { jobId: row.jobId }, takes: "decision", choices, approval: true } };
   }
+  if (set !== null) return { target: { ...where, action: "parked-answer", names: { jobId: row.jobId }, takes: "set", set, choices: [], approval: false } };
   const chooses = q?.options === "choice" && q.state === "open";
   const choices = chooses ? questionChoices() : [];
   if (chooses && choices.length === 0) return { refusal: "this question's choices could not be read, so no answer was drafted; try again" };
@@ -446,6 +472,10 @@ function operatorParked(p, kind, blocking, blocks, data) {
   const words = kind === "resident" ? data.questionChoices?.words?.[q?.id] : null;
   if (typeof words?.text === "string") out.text = words.text;
   const choices = kind === "approval" ? data.approvalChoices?.choices?.[p.approval?.requestId] : q?.options === "choice" ? data.questionChoices?.choices?.[q?.id] : null;
+  // Issue #1364: a set's questions, whose keys `dispatch_answer`'s answers name. Their words are the run's, as any question's are.
+  const requests = data.requestTexts?.texts;
+  const set = questionSetOf(requests !== null && typeof requests === "object" && typeof q?.id === "string" && Object.hasOwn(requests, q.id) ? requests[q.id]?.request : null);
+  if (set !== null) out.questions = set.map((one) => ({ key: id(one.key), text: line(one.question, 600), choices: list(one.choices).map((c) => ({ key: id(c.key), text: line(c.label, 200), ...(typeof c.effect === "string" ? { effect: line(c.effect, 400) } : {}) })), suggests: typeof one.suggested === "string" ? id(one.suggested) : null }));
   if (Array.isArray(choices) && choices.length > 0) out.choices = choices.map((c) => ({ key: id(c.key), text: typeof c.label === "string" ? c.label : null, ...(typeof c.effect === "string" ? { effect: c.effect } : {}) }));
   return out;
 }
@@ -928,7 +958,7 @@ export async function pageForChat(input, d, who) {
   // Refused before the page's own read is made, as the console's route refuses it before its load: a page the role does
   // not open is never read for it. The renderer's 403 below is the same rule once more.
   if (meta.auth === "operator" && role !== "operator") return { refusal: `${meta.title} is ${CHAT_OPERATORS_ONLY}` };
-  if (["devices", "artifact"].includes(at.name) && role === "agent") return { refusal: `${meta.title} is a person's page: an agent's session does not open it` };
+  if (["devices", "artifact", "kept-pages", "chat"].includes(at.name) && role === "agent") return { refusal: `${meta.title} is a person's page: an agent's session does not open it` };
   const data = await pageData(d, at.name, at.query, who);
   if (unreadOf(data)) return { page: at.name, path: at.path, title: meta.title, unread: unreadOf(data) };
   const drawn = await pages.renderPage(at.name, { data, session: { role, name: typeof who?.person === "string" ? who.person : null }, query: at.query, readOnly: Boolean(d.readOnly?.()), theme: null });

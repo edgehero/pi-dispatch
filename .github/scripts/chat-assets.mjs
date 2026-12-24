@@ -1,5 +1,5 @@
 /**
- * The fleet chat's browser bytes (issue #1191), reproducible and served by the console itself: `admin/src/console/
+ * The Assistant's browser bytes (issue #1191), reproducible and served by the console itself: `admin/src/console/
  * chat-client.mjs` and what it imports of the AI SDK, bundled by esbuild with each bundled package's license after it.
  * The published console never imports a bundler or the AI SDK at run time; `--write` writes chat-assets.generated.mjs,
  * and admin/test/console-chat-assets.test.mjs holds that file to this script's output.

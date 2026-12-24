@@ -8,9 +8,10 @@
  * own words, and the third quotes a request.
  */
 import { councilBar, councilShadowTally } from "@edgehero/pi-dispatch/council-count";
-import { distinctDecisions } from "@edgehero/pi-dispatch/council-bounds";
+import { requestsDecided } from "@edgehero/pi-dispatch/council-bounds";
 import { COUNCIL_LISTED } from "@edgehero/pi-dispatch/council-record";
-import { COUNCIL_DEFAULTS, COUNCIL_MEMBERS_MAX, councilSetupDigest } from "@edgehero/pi-dispatch/council-settings";
+import { labelsOf } from "@edgehero/pi-dispatch/council-set";
+import { COUNCIL_DEFAULTS, COUNCIL_MEMBERS_MAX } from "@edgehero/pi-dispatch/council-settings";
 import { freshnessOf } from "@edgehero/pi-dispatch/knowledge";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { councilDrawn } from "./council-words.mjs";
@@ -30,28 +31,36 @@ const NOT_SENT = Object.freeze(["would-settle", "settled", "advised", "taken-ove
 
 /**
  * A project's council records as its Settings count them, over what the one reader of them read (`settingsOf`, council-view.mjs): its
- * `records`, newest first, with how many were `unreadable`, and its earlier `decisions`. `readText(id)` answers a council's private half, asked
- * for the misses alone; null where the page is no operator's. Throws what it throws.
+ * `records`, newest first, with how many were `unreadable`, its earlier `decisions`, and `held`, the switch as its reader has it, or null. `council` is
+ * which council (`councilIdentity`, its repositories part of it), null for none: the bar is the worker's, over the one list a settle is judged by
+ * too (`councilRows`). `readText(id)` answers a council's private half, asked for the misses alone; null where the page is no operator's. Throws what it throws.
  */
-export async function countCouncilRecord({ records, unreadable, decisions, council, now, readText = null }) {
+export async function countCouncilRecord({ records, unreadable, decisions, council, held = null, now, readText = null }) {
   const recent = records.filter((r) => r.at > now - COUNCIL_RECORD_DAYS * DAY);
   const ended = recent.filter((r) => r.state === "finished");
   const sent = ended.filter((r) => !r.outcomes.some((word) => NOT_SENT.includes(word)));
   const why = new Map();
   for (const r of sent) for (const word of r.outcomes) why.set(word, (why.get(word) ?? 0) + 1);
-  const setup = council === null ? null : councilSetupDigest(council);
-  const tally = council === null ? { would: 0, agreed: 0, misses: [] } : councilShadowTally(records, setup);
-  const misses = tally.misses.slice(0, COUNCIL_MISSES_SHOWN).map((id) => records.find((r) => r.id === id));
+  const tally = council === null ? { would: 0, agreed: 0, misses: [] } : councilShadowTally(records, council, held);
+  // One whose record is past its 35 days is counted and has nothing to show.
+  const misses = tally.misses.map((id) => records.find((r) => r.id === id)).filter((r) => r !== undefined).slice(0, COUNCIL_MISSES_SHOWN);
   const said = await Promise.all(misses.map((r) => (readText === null ? null : readText(r.id))));
   return {
     // One that waits or votes: a change of the settings ends it (`request-changed`).
-    running: records.filter((r) => r.state !== "finished").length, bar: councilBar(records, setup),
+    running: records.filter((r) => r.state !== "finished").length, bar: councilBar(records, council, held),
     councils: recent.length, unreadable, atLeast: records.length >= COUNCIL_LISTED,
     costMicros: recent.reduce((sum, r) => sum + (r.costMicros ?? 0), 0),
     sent: sent.length, why: [...why.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([word]) => word),
-    tally: { would: tally.would, agreed: tally.agreed, more: Math.max(0, tally.misses.length - COUNCIL_MISSES_SHOWN), misses: misses.map((r, i) => ({ id: r.id, kind: r.request.kind, item: r.request.item, runId: r.request.runId, would: wordsOf(said[i], r.would), chose: wordsOf(said[i], r.person?.choice ?? null) })) },
-    decisions: distinctDecisions(decisions).filter((d) => d.choice !== null).length,
+    tally: { would: tally.would, agreed: tally.agreed, more: tally.misses.length - misses.length, misses: misses.map((r, i) => ({ id: r.id, kind: r.request.kind, item: r.request.item, runId: r.request.runId, would: saidOf(said[i], r, "would"), chose: saidOf(said[i], r, "choice"), ended: r.settled && r.person ? r.person.ended : null })) },
+    decisions: requestsDecided(decisions),
   };
+}
+/** What a council would have chosen (`would`) or a person chose (`choice`), in the labels of its private half: of a set each question's, by its place, one they put in their own words as that. */
+function saidOf(text, record, what) {
+  if (!Array.isArray(record.questions)) return wordsOf(text, what === "would" ? record.would : record.person?.choice ?? null);
+  if (text === null || text === undefined || (what === "choice" && record.questions.every((q) => q.chose === null))) return null;
+  const labels = labelsOf(text);
+  return record.questions.map((q, i) => { const key = what === "would" ? q.would : q.chose?.choice ?? null; return `${i + 1}: ${key === null ? "own words" : labels(key, q.key) ?? key}`; }).join("; ");
 }
 const wordsOf = (text, key) => text?.choices?.find((c) => c.key === key)?.label ?? null;
 

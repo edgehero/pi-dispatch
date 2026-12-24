@@ -1,4 +1,4 @@
-<!-- @dsCard group="System" height=1640 width=1440 subtitle="A machine&#x27;s disk: what fills it, what may go, and what happens before it is full" -->
+<!-- @dsCard group="System" height=1660 width=1440 subtitle="A machine&#x27;s disk: what fills it, what may go, and what happens before it is full" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -47,23 +47,6 @@
 .as-card__h .badge { margin-left: auto; }
 .as-card .wf-props { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
 .as-card__a .muted { font-size: 12px; }
-
-.wf-sysbig { display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--tone-tint); color: var(--ink); font-size: 16px; line-height: 23px; }
-.wf-sysbig .dot { flex: none; width: 11px; height: 11px; margin-top: 6px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 25%, transparent); }
-.wf-row--prob { background: var(--surface); box-shadow: inset 3px 0 0 var(--attention), 0 0 0 1px var(--line); }
-.wf-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
-.wf-machs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wf-mach { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; }
-.wf-mach > .muted { grid-column: 1 / -1; }
-.wf-mach__n { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-width: 0; font-size: 14px; }
-.wf-mach__n small { color: var(--ink-muted); font-size: 12px; }
-.wf-mach .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
-.wf-slots { display: flex; gap: 4px; }
-.wf-slot { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line-strong); }
-.wf-slot--busy { background: var(--running); box-shadow: none; }
-.wf-slot--held { box-shadow: inset 0 0 0 2px var(--attention); }
-.wf-tpls--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 1180px) { .wf-grid3, .wf-tpls--4 { grid-template-columns: minmax(0, 1fr); } }
 
 .wf-setup { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .wf-setup__s { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 14px; border-radius: 14px; background: var(--surface-2); }
@@ -249,9 +232,7 @@
 @media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } .si { grid-template-columns: minmax(0, 1fr); padding: 24px 16px; } }
 
-.kp { gap: 10px; }
-.kp__strip { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.kp__frame { display: grid; gap: 12px; padding: 16px; border-radius: 12px; box-shadow: inset 0 0 0 2px var(--line-strong); background: var(--canvas); }
+.kp__page { display: grid; gap: 12px; padding: 16px; background: var(--canvas); }  /* what the page itself draws, on this card alone: the console draws nothing in its frame */
 .kp__h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .kp__tabs { display: flex; gap: 6px; font-size: 12.5px; }
 .kp__tabs i { font-style: normal; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); }
@@ -291,24 +272,12 @@
 .wq-hold b { color: var(--ink); }
 .wq-hold .ic { margin-top: 2px; color: var(--parked-ink); }
 .wq-lines li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
-.wq-lines li > span:nth-child(2) { display: grid; flex: 1 1 320px; gap: 2px; min-width: 0; }
+.wq-lines li > span:nth-child(2) { display: grid; flex: 1 1 280px; gap: 2px; min-width: 0; }
+.wq-lines li > span:nth-child(3) { display: flex; flex-wrap: wrap; gap: 8px; }
 .wq-lines b { font-size: 15px; line-height: 22px; }
 .wq-lines small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .wq-pill { flex: 0 0 118px; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--tone-tint); color: var(--tone-ink); font-size: 13px; line-height: 18px; font-weight: 650; }
 
-.wdc-list { display: grid; flex: 1 1 280px; gap: 12px; align-content: start; min-width: 0; }
-.wdc-list > .link, .wdc-seg { justify-self: start; }
-.wq-key.wdc-id { width: 32px; }
-.wq-why .wq-opts { flex: none; }
-.wq-why .wdc-ans { background: var(--surface); }
-.wq-why .wdc-ans:has(:checked) { background: var(--parked-tint); }
-.wdc-test { align-items: center; }
-.wdc-test .ic { margin: 0; color: var(--running-ink); }
-.wac-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 0; }
-.wac-facts > div { display: grid; gap: 2px; align-content: start; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); }
-.wac-facts dt { color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 600; }
-.wac-facts dd { display: grid; gap: 2px; margin: 0; font-size: 15px; line-height: 21px; }
-.wac-facts small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .wkr { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 24px; margin: 8px 0 4px; }
 .wkr-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 12px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .wkr-key span { display: inline-flex; align-items: center; gap: 6px; }
@@ -336,24 +305,11 @@ rect.wkr-none, .wkr-bar rect.wkr-none { fill: var(--surface); stroke: var(--line
   .wkr-rows .wkr-bar { grid-column: 1 / -1; grid-row: 2; }
 }
 
-.tc { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 6px 0 0; padding: 0; list-style: none; }
-.tc__s { position: relative; display: grid; gap: 2px; align-content: start; min-width: 0; padding: 42px 12px 0 0; }
-.tc__s:not(:last-child)::before { content: ""; position: absolute; top: 15px; left: 40px; right: 8px; height: 2px; background: var(--line); }
-.tc__m { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--tone-tint); color: var(--tone-ink); }
-.tc__s b { font-size: 15px; line-height: 21px; }
-.tc__s small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.tc__s--now .tc__m, .tc__s--you .tc__m { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--tone); }
-.tc__s--now small, .tc__s--you small, .tc__s--back small { color: var(--ink); font-weight: 600; }
-.tc__s--later .tc__m { background: var(--surface); box-shadow: inset 0 0 0 2px var(--line-strong); }
-.tc__s--skip .tc__m { background: var(--surface); border: 2px dashed var(--line-strong); }
-.tc__s--later b, .tc__s--skip b { color: var(--ink-muted); }
 .tc--sm .tc__s { padding-top: 30px; }
 .tc--sm .tc__s:not(:last-child)::before { top: 10px; left: 28px; }
 .tc--sm .tc__m { width: 22px; height: 22px; }
 .tc--sm .tc__s b { font-size: 13px; line-height: 18px; }
 .tc--sm .tc__s small { font-size: 12px; line-height: 16px; }
-.tc-why { margin: 18px 0 12px; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
-.tc-why b { color: var(--ink); }
 .tcs { margin: 0; padding: 0; list-style: none; }
 .tcs > li { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 12px 32px; padding: 18px 0; border-top: 1px solid var(--line); }
 .tcs > li:first-child { border-top: 0; padding-top: 4px; }
@@ -382,10 +338,7 @@ rect.wkr-none, .wkr-bar rect.wkr-none { fill: var(--surface); stroke: var(--line
 .wdk-dot--free { box-shadow: inset 0 0 0 1px var(--line-strong); }
 .wdk-set { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0 0 12px; }
 @media (max-width: 760px) {
-  .tc, .tc--sm { grid-template-columns: minmax(0, 1fr); }
-  .tc__s, .tc--sm .tc__s { grid-template-columns: 76px minmax(0, 1fr); gap: 0 8px; align-items: baseline; min-height: 48px; padding: 5px 0 12px 46px; }
   .tc--sm .tc__s { min-height: 38px; padding: 2px 0 10px 36px; }
-  .tc__s:not(:last-child)::before { top: 38px; bottom: 6px; left: 15px; right: auto; width: 2px; height: auto; }
   .tc--sm .tc__s:not(:last-child)::before { top: 28px; bottom: 5px; left: 10px; }
   .tcs > li { grid-template-columns: minmax(0, 1fr); }
 }
@@ -439,10 +392,10 @@ rect.wkr-none, .wkr-bar rect.wkr-none { fill: var(--surface); stroke: var(--line
 </div>
 </section></div><div class="wf-stack"><section class="wf-card" id="p-wdk-alone" data-panel>
   <div class="wf-card__h"><h2>What it does by itself</h2></div>
-  <ul class="wq-lines"><li><span class="wq-pill tone-ok">Above 15%</span><span><b>The daily sweep</b><small>Sandboxes and files past their time go, as today.</small></span></li><li><span class="wq-pill tone-attention">Below 15%</span><span><b>It cleans up at once</b><small>Under 69 GB free. The oldest sandboxes first, then old files, old job images and build cache, a few at a time.</small></span></li><li><span class="wq-pill tone-refused">Below 5%</span><span><b>No new job starts</b><small>Under 23 GB free. Running jobs finish. Jobs start again by themselves above 15%.</small></span></li></ul><details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>Change when</b></summary><div class="wf-fold__b"><div class="wdk-set"><label class="field"><span class="field__l">Clean up below, % free</span><input class="input" type="number" value="15"></label><label class="field"><span class="field__l">Start no job below, % free</span><input class="input" type="number" value="5"></label><label class="field"><span class="field__l">Keep build cache, hours</span><input class="input" type="number" value="72"></label></div><a class="btn btn--sm" href="#">Preview the change</a></div></details>
+  <ul class="wq-lines"><li><span class="wq-pill tone-ok">Above 30 GB</span><span><b>The daily sweep</b><small>Sandboxes and files past their time go, as today.</small></span></li><li><span class="wq-pill tone-attention">Below 30 GB</span><span><b>It cleans up at once</b><small>15% or 30 GB free, whichever is less. The oldest sandboxes first, then old files, old job images and build cache, a few at a time.</small></span></li><li><span class="wq-pill tone-refused">Below 10 GB</span><span><b>No new job starts</b><small>5% or 10 GB free, whichever is less. Running jobs finish. Jobs start again by themselves at 13 GB.</small></span></li></ul><details class="wf-fold"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg><b>Change when</b></summary><div class="wf-fold__b"><div class="wdk-set"><label class="field"><span class="field__l">Clean up below, % free</span><input class="input" type="number" value="15"></label><label class="field"><span class="field__l">or below, GB free</span><input class="input" type="number" value="30"></label><label class="field"><span class="field__l">Start no job below, % free</span><input class="input" type="number" value="5"></label><label class="field"><span class="field__l">or below, GB free</span><input class="input" type="number" value="10"></label><label class="field"><span class="field__l">Keep build cache, hours</span><input class="input" type="number" value="72"></label></div><a class="btn btn--sm" href="#">Preview the change</a></div></details>
 </section></div></div><section class="wf-card" id="p-wdk-states" data-panel>
   <div class="wf-card__h"><h2>In every state</h2></div>
-  <div class="stts"><article class="stt"><span class="mk mk--run" role="img" aria-label="Working" title="Working"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg></span><div><b>Cleaning up</b><p>52 GB free. 31 GB removed so far, 50 GB to go.</p></div></article><article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>No new job starts</b><p>mini1 has 18 GB free. 4 tasks wait, and pi-dispatch is making room. This is one notice, and it goes by itself.</p></div></article><article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>Nothing left to remove</b><p>15 GB free, and pi-dispatch removed all it may. Other files on this machine take 398 GB. Free some there.</p><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-doctor"/></svg>Check again</a></div></div></article><article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>Docker did not answer</b><p>The 2 jobs that ran go back in line once, by themselves. Their tasks say it was the machine.</p></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>Not read</b><p>The disk could not be read 4m ago. It says so, and never that it is full or empty.</p></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>On the other pages</b><p>Fleet shows the free space of each machine. Home says one line, only when jobs stopped.</p></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>As a viewer</b><p>The numbers. No button.</p></div></article></div>
+  <div class="stts"><article class="stt"><span class="mk mk--run" role="img" aria-label="Working" title="Working"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg></span><div><b>Cleaning up</b><p>21 GB free. 11 GB removed so far, 9 GB to go.</p></div></article><article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>No new job starts</b><p>mini1 has 8 GB free. 4 tasks wait, and pi-dispatch is making room. This is one notice, and it goes by itself.</p></div></article><article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>Nothing left to remove</b><p>9 GB free, and pi-dispatch removed all it may. Other files on this machine take 404 GB. Free some there.</p><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-doctor"/></svg>Check again</a></div></div></article><article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>Docker did not answer</b><p>The 2 jobs that ran go back in line once, by themselves. Their tasks say it was the machine.</p></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>Not read</b><p>The disk could not be read 4m ago. It says so, and never that it is full or empty.</p></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>On the other pages</b><p>Fleet shows the free space of each machine. Home says one line, only when jobs stopped.</p></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>As a viewer</b><p>The numbers. No button.</p></div></article></div>
 </section>
 </main>
 

@@ -93,18 +93,20 @@ export const PICKUP_BOUNDS = Object.freeze([
 		"openshell-gateway-not-local", "openshell-gateway-untested", "openshell-global-policy", "openshell-landlock-missing", "openshell-recover-unsupported", "openshell-credential-reads-value", "openshell-egress-untranslatable", "openshell-bind-mounts-disabled", "openshell-ptrace-scope-unprotected", "openshell-ptrace-scope-too-strict",
 		"openshell-bind-sandbox-lingering", "openshell-bundle-endpoint-not-allowed", "openshell-bundle-endpoint-shared", "openshell-bundle-endpoint-unknown", "openshell-bundle-name-taken", "openshell-bundle-unpassable", "openshell-bundle-image-too-old",
 	] }),
+	// The labels a trigger requires of its machine (issue #1321, `run.requires`), beside the venue it names.
+	row("labels", "where", "host", { refuses: ["host-requirement-unmet"] }),
 	row("venue-floor", "where", "host", { holds: ["podman-restart"], refuses: ["backend-floor-unobserved", "job-user-unmappable", "podman-conf-widens-job"] }),
 	row("image", "where", "host", { refuses: [
 		"job-image-missing", "job-image-forge-unsupported", "job-image-model-failover-unsupported", "job-image-approval-auth-unsupported", "job-image-any-uid-unsupported",
 		// What a rule asks of its image: one built before the field is refused for it.
 		"job-image-merge-policy-unsupported", "job-image-model-policy-unsupported", "job-image-model-roles-unsupported", "job-image-subscription-roles-unsupported", "job-image-subscription-auth-unsupported", "job-image-subscription-allowance-unsupported", "job-image-cost-cap-unsupported", "job-image-run-thinking-level-unsupported",
-		"job-image-approval-gates-unsupported", "job-image-questions-unsupported", "job-image-await-input-unsupported", "job-image-progress-unsupported", "job-image-notes-unsupported", "job-image-steer-unsupported", "job-image-recover-unsupported", "job-image-replicas-unsupported", "job-image-commands-unsupported", "job-image-load-exclusions-unsupported",
+		"job-image-approval-gates-unsupported", "job-image-questions-unsupported", "job-image-await-input-unsupported", "job-image-progress-unsupported", "job-image-notes-unsupported", "job-image-view-propose-unsupported", "job-image-steer-unsupported", "job-image-recover-unsupported", "job-image-replicas-unsupported", "job-image-commands-unsupported", "job-image-load-exclusions-unsupported",
 		"job-image-exclude-tools-unsupported", "job-image-mcp-unsupported", "job-image-mcp-sign-in-unsupported", "job-image-forge-mcp-unsupported", "job-image-secret-files-unsupported", "job-image-sandbox-layout-unsupported", "job-image-observable-runner-unsupported",
 	] }),
 	row("model-allowed", "models", "host", { refuses: ["model-unknown", "model-not-allowed"] }),
 	row("envelope", "money", "envelope", { refuses: ["envelope-mismatch", "portfolio-no-envelope"] }),
 	row("model-key", "models", "host", { refuses: ["provider-unconfigured"] }),
-	row("egress", "where", "host", { holds: ["netns-keeper"], refuses: ["private-endpoint-proxy-outdated", "egress-proxy-missing", "egress-proxy-stopped"] }),
+	row("egress", "where", "host", { holds: ["netns-keeper"], refuses: ["private-endpoint-proxy-outdated", "egress-lists-unenforced", "egress-helper-outdated", "egress-proxy-missing", "egress-proxy-stopped"] }),
 	row("secrets", "where", "triggers", { holds: ["bundle-profile"], refuses: ["secret-profile-unknown", "secret-profile-ambiguous", "secret-unresolved", "secret-name-reserved", "secret-bundle-trigger-changed", "secret-bundle-resume", "secret-bundle-profile-unknown", "secret-bundle-profile-ambiguous", "secret-file-name-conflict", "secret-file-name-invalid", "secret-file-endpoint-conflict", "secret-files-unusable"] }),
 	row("branch-protection", "where", "forge", { refuses: ["unprotected-branch", "branch-protection-unreadable"] }),
 	// ── Money, narrowest job count first, then every dollar window in one reservation ─────────────────────────────────
@@ -165,6 +167,7 @@ export const PICKUP_NOT_BOUNDS = Object.freeze({
 		"not-parked": "a reply to a run that is not parked",
 		"approval-session-unavailable": "a reply whose saved session is gone",
 		"model-selection-continuation-unavailable": "a continuation whose model cannot be read",
+		"question-answered": "a question's answer, or the run an earlier answer queued, that the paused sandbox took (issue #1567)",
 		"deferred-start-pending": "a label job beside its own dated request",
 		"recovery-cap": "a recovery",
 		"recovery-checkpoint-absent": "a recovery",

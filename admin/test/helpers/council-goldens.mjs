@@ -58,22 +58,26 @@ export const CARD_REASONS = Object.freeze([
 /** Three votes a round for one choice, as sure as `sure`. */
 export const agreed = (choice, sure = "sure") => [1, 2].flatMap((round) => [0, 1, 2].map((member) => vote(member, round, choice, sure, [15_000, 9000, 2000][member])));
 
+/** The repositories of the project these councils are of, part of which council one is (#1241). */
+export const API_REPOSITORIES = Object.freeze(["github:acme/api"]);
 /** A council's record as its worker opened it, before anyone voted. `name` its request's, or `requestId` one's own, `over` any field. */
 export function opened({ name = "api-131", requestId = hex(name), kind = "question", generation = 1, item = "github:acme/api#131", runId = "gh-2f6a", gate = null, raiseMicros = null, choices = ["per-key", "per-account"], counts = { priority: "blocking", blocks: 2, choices: 2, details: 3, links: 3, images: 2 }, council = API_COUNCIL, project = "api", at = ago(26 * MIN), knows = {}, change = null, ...over } = {}) {
   const request = { kind, id: requestId, generation: kind === "approval" ? 0 : generation, runId, item, gate, raiseMicros, declaredMicros: raiseMicros, choices, counts, ...(change === null ? {} : { change }) };
   const id = councilId(request);
   const micros = (usd) => Math.round(Number(usd) * 1e6);
   return {
-    v: 1, id, project, mode: council.mode, state: "queued", request, setup: councilSetupDigest(council), knows: { notes: council.notes !== null, decisions: 23, whole: true, files: null, ...knows },
+    v: 1, id, project, mode: council.mode, state: "queued", request, setup: councilSetupDigest(council, API_REPOSITORIES), knows: { notes: council.notes !== null, decisions: 23, whole: true, files: null, ...knows },
     members: council.members.map((m) => ({ role: m.role, model: m.model })), rounds: council.rounds, capMicros: micros(council.maxCostUsd), dayMicros: micros(council.dayUsd), minutes: council.maxMinutes, mandate: council.mandate,
+    // A request of a kind a council that decides may settle, each member asked first what it is (#1241); advice asks nobody that.
+    settles: kind !== "roadmap", look: kind !== "roadmap" && council.mode !== "advise", looks: [],
     at, jobId: councilJobId(id), votes: [], classed: null, costMicros: null, conditions: [], outcomes: [], lean: null, would: null, person: null, ...over,
   };
 }
 export const voting = (record, over = {}) => ({ ...record, state: "voting", startedAt: record.at + 20_000, deadlineAt: record.at + 20_000 + record.minutes * MIN, read: READ, asked: true, knows: { ...record.knows, files: 2 }, ...over });
 /** The same, its votes in and counted. */
-export function ended(record, { votes = [], classed: kinds = null, stop = null, race = null, costMicros = votes.reduce((n, v) => n + v.costMicros, 0), took = 160_000, why = null, ...over } = {}) {
+export function ended(record, { votes = [], looks = record.look === true && votes.length > 0 ? record.members.map((_, member) => ({ member, act: record.request.kind === "approval" ? "money" : "code", besides: [], language: "en", refers: 0, found: 0, costMicros: 4000, ms: 900 })) : [], classed: kinds = null, stop = null, race = null, costMicros = votes.reduce((n, v) => n + v.costMicros, 0), took = 160_000, why = null, ...over } = {}) {
   const started = record.state === "voting";
-  return councilEnded({ ...record, ...over }, { stop, race }, { at: started ? record.startedAt + took : record.at, why, votes, classed: kinds, costMicros: started ? costMicros : null });
+  return councilEnded({ ...record, ...over }, { stop, race }, { at: started ? record.startedAt + took : record.at, why, votes, looks, classed: kinds, costMicros: started ? costMicros : null });
 }
 const person = (choice, over = {}) => ({ choice, by: "person", at: ago(9 * MIN), ended: null, agreed: null, ...over });
 
@@ -123,6 +127,20 @@ export const ROADMAP_FLAGGED = () => ({
 });
 /** Nobody was asked: the decision model the council names is none its worker can ask. */
 export const NO_MODEL = () => ({ record: ended(opened({ name: "a move", council: ROADMAP_COUNCIL, ...MOVE }), { stop: "unasked", why: "council-no-class" }), text: { ...ROADMAP_MOVE().text } });
+/** The same council, let decide by a person (#1241), and what it settled by itself: the run that goes on by it, and nobody asked. */
+export const DECIDING = Object.freeze(parseCouncilSettings({ ...API_COUNCIL, mode: "decide" }, "council", "/p.json"));
+export const LET_GO_ON = "gh-council-3c90a1b2c3d4";
+export const SETTLED_BY = (over = {}) => {
+  const got = ended(voting(opened({ ...RAISE, council: DECIDING })), { votes: agreed("approve", "likely"), classed: classed("money", 0.94) });
+  return { record: { ...got, outcomes: ["settled"], settled: { at: got.endedAt + 2000, runId: LET_GO_ON }, ...over }, text: RAISE_TEXT };
+};
+/** A deployment whose comment trigger hears a reply on the issue, and one where the run it let go on works. */
+export const HEARD = Object.freeze({ triggers: { triggers: [{ index: 1, type: "comment", phrase: "@pi", forge: "github", flow: "fix" }] } });
+export const AT_WORK = Object.freeze({ ...HEARD, active: [{ jobId: LET_GO_ON, host: "mini1", startedAt: ago(10_000) }] });
+/** A person's no to it, in the way `how`. */
+export const SAID_NO = (how = "cancelled", over = {}) => SETTLED_BY({ person: { choice: null, by: "person", at: ago(5 * MIN), ended: how, agreed: false }, ...over });
+/** One it would have settled, and something moved first (`why`). */
+export const KEPT_BACK = (why = "kept-item", over = {}) => ({ record: { ...ended(voting(opened({ ...RAISE, council: DECIDING })), { votes: agreed("approve", "likely"), classed: classed("money", 0.94) }), why, ...over }, text: RAISE_TEXT });
 const TAKEN = () => ({ record: voting(opened({ at: ago(MIN) }), { voted: 4, taken: { at: ago(5000) } }), text: { ...ASK, reasons: [] } });
 const OVERTAKEN = () => ({ record: ended({ ...voting(opened()), person: person("per-account") }, { votes: CARD_VOTES.slice(0, 4), classed: PRODUCT, stop: "lost", took: 70_000 }), text: { ...ASK, reasons: CARD_REASONS.slice(0, 4) } });
 const W = "W".repeat(40);
@@ -146,13 +164,13 @@ export const parkedOf = (record) => ({
 
 const USERS = Object.freeze({ operator: "ops", viewer: "watcher", agent: "agent-1" });
 /** The page's data and its deps for `councils` (each `{ record, text }`), read by the page's own load. */
-export async function councilData({ councils = [CARD()], council = API_COUNCIL, run = councils[0]?.record.id ?? null, role = "operator", project = "api", day = { spent: 410_000, held: 0 }, decisions = DECISIONS, waits = councils.filter(({ record }) => record.person === null && record.request.kind !== "roadmap").map(({ record }) => parkedOf(record)), snapshot = {}, redis = fakeCouncilRedis(), who = {}, over = {} } = {}) {
+export async function councilData({ stands = undefined, councils = [CARD()], council = API_COUNCIL, run = councils[0]?.record.id ?? null, role = "operator", project = "api", day = { spent: 410_000, held: 0 }, decisions = DECISIONS, waits = councils.filter(({ record }) => record.person === null && !record.settled && record.request.kind !== "roadmap").map(({ record }) => parkedOf(record)), snapshot = {}, redis = fakeCouncilRedis(), who = {}, over = {} } = {}) {
   const store = makeCouncilStore({ redis, now: () => COUNCIL_NOW });
   for (const { record, text } of councils) assert.equal(await store.open(record, text), true);
   redis.hashes.set(`council:day:${project}:2026-12-13`, new Map([["spent", String(day.spent)], ["held", String(day.held)], ["councils", "4"]]));
   for (const d of decisions) redis.zsets.set(`council:d:${project}`, new Map([...(redis.zsets.get(`council:d:${project}`) ?? []), [JSON.stringify(d), d.at]]));
   const s = { projects: { projects: [{ id: "web", members: ["github:acme/web"], council: null }, { id: project, members: ["github:acme/api"], council }] }, triggers: { triggers: [] }, parked: waits.map((row) => ({ ...row, council: councils.find(({ record }) => record.request.id === (row.approval?.requestId ?? row.question?.id))?.record })), active: [], hostBudgets: [], queue: {}, ...snapshot };
-  const deps = { now: () => COUNCIL_NOW, fleet: { snapshot: async () => s, councils: makeCouncilReads({ redis, now: () => COUNCIL_NOW }), runById: async () => ({ record: { v: 1, jobId: "x", host: "mini1", backend: "local" } }), ...over } };
+  const deps = { now: () => COUNCIL_NOW, fleet: { snapshot: async () => s, councils: { ...makeCouncilReads({ redis, now: () => COUNCIL_NOW }), ...(stands === undefined ? {} : { standingOf: async () => stands }) }, runById: async () => ({ record: { v: 1, jobId: "x", host: "mini1", backend: "local" } }), ...over } };
   const parsed = parsePageQuery("council", new URLSearchParams({ id: project, ...(run === null ? {} : { run }) }));
   assert.ok(parsed.query, parsed.refusal);
   return { query: parsed.query, data: await loadPageData("council", parsed.query, deps, { role, ...who }) };
@@ -173,6 +191,9 @@ const LATEST = () => {
   return [more[0], more[1], decided("c", "github:acme/api#122", 5, "per-key", agreed("per-key"), true), decided("d", "github:acme/api#119", 8, "per-account", agreed("per-key"), false), { record: { ...ended(opened({ name: "e", item: "github:acme/api#117", ...at(20) }), { stop: "cap", why: "council-day-cap" }), person: person(null, { by: null, ended: "expired", at: ago(60 * MIN) }) }, text: { ...ASK, reasons: [] } }, more[2]];
 };
 
+/** What only a person may say, in the word of the floor it is on. */
+export const PERSONS = (never = "settled-answer") => { const at = opened({ name: "persons", at: ago(2 * MIN) }); return { record: ended({ ...at, request: { ...at.request, never } }, { stop: "unasked", why: "floor" }), text: { ...ASK, reasons: [] } }; };
+
 const CARD_STATES = Object.freeze({
   "council.operator": () => drawCouncil(),
   "council.viewer": () => drawCouncil({ role: "viewer" }),
@@ -189,11 +210,22 @@ const CARD_STATES = Object.freeze({
   "council-flagged.operator": () => drawCouncil({ councils: [FLAGGED()] }),
   "council-flagged.viewer": () => drawCouncil({ councils: [FLAGGED()], role: "viewer" }),
   "council-thin.operator": () => drawCouncil({ councils: [THIN()], council: QUIET }),
+  // Known before a member is asked: a person answered it before, and pi says what changed (#1568).
+  "council-persons.operator": () => drawCouncil({ councils: [PERSONS()] }),
   "council-capped.operator": () => drawCouncil({ councils: [CAPPED("council-day-cap")], day: { spent: 2_900_000, held: 0 } }),
   "council-failed.operator": () => drawCouncil({ councils: [LATE()] }),
   "council-overtaken.operator": () => drawCouncil({ councils: [OVERTAKEN()] }),
   // An approval all three agreed on, in shadow, before and after the person decided.
   "council-would.operator": () => drawCouncil({ councils: [WOULD()] }),
+  // Let decide by a person (#1241): what it settled, each way a person's no ends, a stop nobody confirmed, and one that something moved before.
+  "council-settled.operator": () => drawCouncil({ councils: [SETTLED_BY()], council: DECIDING, snapshot: AT_WORK }),
+  "council-settled.viewer": () => drawCouncil({ councils: [SETTLED_BY()], council: DECIDING, role: "viewer", snapshot: AT_WORK }),
+  // Three days on, its run has ended: nothing is left to steer or stop, and a reply still counts.
+  "council-settled-ended.operator": () => drawCouncil({ councils: [SETTLED_BY()], council: DECIDING, snapshot: HEARD }),
+  "council-said-no.operator": () => drawCouncil({ councils: [SAID_NO()], council: DECIDING }),
+  "council-unconfirmed.operator": () => drawCouncil({ councils: [SAID_NO("declined", { unstopped: { at: ago(5 * MIN) } })], council: DECIDING }),
+  "council-kept.operator": () => drawCouncil({ councils: [KEPT_BACK()], council: DECIDING }),
+  "council-list-decides.operator": () => drawCouncil({ councils: [SETTLED_BY(), { ...CARD(), record: { ...CARD().record, mode: "decide" } }], run: null, council: DECIDING, stands: { mode: "decide" } }),
   "council-agreed.operator": () => { const got = WOULD(); return drawCouncil({ councils: [{ ...got, record: { ...got.record, person: person("approve", { agreed: true }) } }] }); },
   // A roadmap's request (#1242): of its own kind, and decided on the project's Roadmap tab. New goals are about no item, and these
   // point at an address, so no model could say what kind they are.

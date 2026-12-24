@@ -137,7 +137,7 @@ test("every subfolder the source makes in the run history or the session store i
 		}
 	}
 	// Not vacuous: the folders the page names today, found through a literal, a member expression and both constants.
-	for (const name of ["allocations", "console-audit", "touch-outbox", "sandbox-gateway-active", ".checkpoints", ".fork-sources", "forks"]) {
+	for (const name of ["allocations", "project-views", "console-audit", "touch-outbox", "sandbox-gateway-active", ".checkpoints", ".fork-sources", "forks"]) {
 		assert.ok(found.has(name), `the scan finds ${name}`);
 	}
 	const missing = [...found].filter(([name]) => !named(name) && !NOT_A_STORE_FOLDER.has(name)).map(([name, path]) => `${name} (${path})`);
@@ -172,6 +172,11 @@ const FIXED_STORES = new Map([
 	[".pi-dispatch-backup-run.json", [["worker/src/backup-record.mjs", 'BACKUP_RUN_FILE = ".pi-dispatch-backup-run.json"']]],
 	[".pi-dispatch-backup-run.plist", [["worker/src/backup-record.mjs", 'BACKUP_RUN_PLIST = ".pi-dispatch-backup-run.plist"']]],
 	[".pi-dispatch-backup-run.log", [["worker/src/backup-record.mjs", 'BACKUP_RUN_LOG = ".pi-dispatch-backup-run.log"']]],
+	// Issue #1422: the images this machine may remove once nothing names them.
+	[".pi-dispatch-images.json", [["worker/src/image-record.mjs", 'IMAGE_RECORD_FILE = ".pi-dispatch-images.json"']]],
+	// Issue #1361: a rename or a retirement under way, and the fleet upgrade a console confirmed.
+	[".pi-dispatch-machine.json", [["worker/src/machine-journal.mjs", 'MACHINE_JOURNAL_FILE = ".pi-dispatch-machine.json"']]],
+	[".pi-dispatch-fleet-upgrade.json", [["admin/src/fleet-upgrade.mjs", 'FLEET_UPGRADE_FILE = ".pi-dispatch-fleet-upgrade.json"']]],
 	[".pi-dispatch-valkey-volume.json", [["worker/src/valkey-auth.mjs", 'VALKEY_VOLUME_RECORD = ".pi-dispatch-valkey-volume.json"'], ["worker/src/up.mjs", "join(cwd, VALKEY_VOLUME_RECORD)"], ["admin/src/setup-wizard.ts", "join(dir, VALKEY_VOLUME_RECORD)"]]],
 	["console-login-codes/", [["admin/src/console/login-codes.mjs", 'join(dirname(tokensPath), "console-login-codes")']]],
 	["console-devices/", [["worker/src/console-devices.mjs", 'CONSOLE_DEVICES_DIRNAME = "console-devices"']]],
@@ -210,15 +215,28 @@ const KEY_FAMILIES = new Map([
 	["roadmap-daily", [["worker/src/roadmap-cadence.mjs", 'ROADMAP_DAILY_KEY = "roadmap-daily"']]],
 	["roadmap-rested", [["worker/src/roadmap-cadence.mjs", 'ROADMAP_RESTED_KEY = "roadmap-rested"']]],
 	// Issue #1294: a person's asks of the host that keeps a roadmap, short-lived.
+	["roadmap:*:decisions", [["worker/src/roadmap-store.mjs", "decisions: `roadmap:${p}:decisions`"]]],
 	["roadmap:*:asks", [["worker/src/roadmap-store.mjs", "asks: `roadmap:${p}:asks`"]]],
 	// Issue #1310: a person's goals as several tasks, each a plan the host that keeps the roadmap takes.
 	["roadmap:*:plans", [["worker/src/roadmap-store.mjs", "plans: `roadmap:${p}:plans`"]]],
+	// Issue #1328: a project's views, what was proposed of them, its repository's files as last read, and the list they are cleaned up by.
+	["project-views:*", [["worker/src/project-view-store.mjs", "views: `project-views:${p}`"]]],
+	["project-views:*:proposals", [["worker/src/project-view-store.mjs", "proposals: `project-views:${p}:proposals`"]]],
+	["project-views:*:files", [["worker/src/project-view-store.mjs", "files: `project-views:${p}:files`"]]],
+	["project-views-lock:*", [["worker/src/project-view-store.mjs", "lock: `project-views-lock:${p}`"]]],
+	["project-views-reading:*", [["worker/src/project-view-store.mjs", "reading: `project-views-reading:${p}`"]]],
+	["project-views-projects", [["worker/src/project-view-store.mjs", 'PROJECT_VIEWS_PROJECTS_KEY = "project-views-projects"']]],
+	["resident:views:*", [["worker/src/resident-views.mjs", "`resident:views:${name}`"]]],
 	// Issue #1242: what was chosen for each request of a roadmap that no longer waits, which its project's council is measured by.
 	["roadmap:*:answers", [["worker/src/roadmap-store.mjs", "answers: `roadmap:${p}:answers`"]]],
 	// Central lists: the index of every list's id, each list's declaration and roadmap, and its write's lock.
 	["roadmap-lists", [["worker/src/roadmap-store.mjs", 'ROADMAP_LISTS_KEY = "roadmap-lists"']]],
 	["roadmap-list:*", [["worker/src/roadmap-store.mjs", "config: `roadmap-list:${l}:config`"], ["worker/src/roadmap-store.mjs", "roadmap: `roadmap-list:${l}`"]]],
 	["roadmap-list-lock:*", [["worker/src/roadmap-store.mjs", "lock: `roadmap-list-lock:${l}`"]]],
+	// Issue #1416: what the egress proxies refused, a display of seven days.
+	["egress:refused:*", [["worker/src/egress-refusals.mjs", 'REFUSAL_KEY_PREFIX = "egress:refused:"']]],
+	// Issue #1361: the fleet's upgrade from the console, and which console drives it.
+	["fleet:*", [["worker/src/machine-names.mjs", 'FLEET_UPGRADE_KEY = "fleet:upgrade"'], ["admin/src/fleet-upgrade.mjs", 'FLEET_UPGRADE_LEASE_KEY = "fleet:upgrade:lease"']]],
 	["resident:budget-days:*", [["worker/src/resident-state.mjs", 'RESIDENT_BUDGET_DAYS_PREFIX = "resident:budget-days:"']]],
 	["resident:budget:*", [["worker/src/resident-state.mjs", 'RESIDENT_BUDGET_PREFIX = "resident:budget:"']]],
 	["resident:lease:*", [["worker/src/resident-lease.mjs", 'RESIDENT_LEASE_PREFIX = "resident:lease:"']]],
@@ -251,7 +269,9 @@ const KEY_FAMILIES = new Map([
 	// Issue #1317: how many notes a resident proposed today, and what became of its last file.
 	["resident:notes:*", [["worker/src/resident-notes.mjs", "`resident:notes:${name}`"]]],
 	["run:approval:*", [["worker/src/approval-state.mjs", '"run:approval:"']]],
+	["run:protected:*", [["worker/src/protected-change-store.mjs", 'PROTECTED_PREFIX = "run:protected:"']]],
 	["run:question:*", [["worker/src/question-record.mjs", '"run:question:"']]],
+	["run:question:pause:*", [["worker/src/question-pause-store.mjs", '"run:question:pause:"']]],
 	["run:checkpoint:*", [["worker/src/run-checkpoint.mjs", '"run:checkpoint:"']]],
 	["run:recover:*", [["worker/src/recovery-queue.mjs", '"run:recover:claim:"'], ["worker/src/recovery-queue.mjs", '"run:recover:pending"']]],
 	["run:steer:*", [["worker/src/steer-inbox.mjs", "`run:steer:"]]],
@@ -272,6 +292,8 @@ const KEY_FAMILIES = new Map([
 	// Issue #1240: each project's councils, their day's money and the choices its people made before.
 	["council:*", [["worker/src/council-record.mjs", 'COUNCIL_PREFIX = "council:"']]],
 	["merge-gate:*", [["worker/src/merge-gate-store.mjs", 'MERGE_GATE_PREFIX = "merge-gate"']]],
+	// Issue #1308: what became of each run's work, and the looks still to come.
+	["outcome:*", [["worker/src/outcome-store.mjs", 'OUTCOME_PREFIX = "outcome"']]],
 	// Issue #1309: each item's work record and a pull request's join to its issue.
 	["work:*", [["worker/src/work-record.mjs", 'WORK_PREFIX = "work:"']]],
 	// Issue #1355: what the workers read of a project's skills, and the asks for it.

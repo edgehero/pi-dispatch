@@ -61,6 +61,12 @@ test("in resume mode it also waits for a run that works in its conversation past
 	const run = { id: "gh-later", data: { ...item, flow: "fix", resume: true } };
 	assert.deepEqual((await sent({}, [run])).got, { busy: true });
 	assert.deepEqual((await sent({}, [], [{ ...run, data: { ...run.data, repo: "Acme/Ops", target: { type: "issue", number: 16 } } }])).got, { busy: true }, "on the shared queue, and the forge's own spelling");
+	// Issue #1422: one that waits for its machine goes on in that conversation too.
+	const lost = { ...run, timestamp: 5 };
+	const row = { v: 1, host: "mini1", queue: "shared", id: lost.id, born: 5, attemptsMade: 1, at: 9, began: 6, cause: "disk-full", container: "pi-job-x", venue: "local" };
+	const redis = { smembers: async () => ["mini1"], hgetall: async () => ({ x: JSON.stringify(row) }) };
+	const waits = makeEnqueueContinuation({ queueNamed: (name) => ({ name: name ?? "shared", getJobs: async () => [], client: Promise.resolve(redis), getJob: async () => lost }), enqueue: async () => ({ jobId: "x" }), enqueueLate: async () => ({ jobId: "late" }) });
+	assert.deepEqual(await waits(record, {}), { busy: true });
 	const free = await sent({}, [], []);
 	assert.deepEqual([free.got, free.enqueued, free.read], [{ jobId: "x" }, ["pi-jobs@mini1"], [["pi-jobs@mini1", ["active"]], ["shared", ["active"]]]]);
 	for (const [why, job] of Object.entries({
@@ -213,7 +219,10 @@ test("the sweep gives back an answer whose run ended with nobody to say so, judg
 
 test("the worker queues an answer's run this way, and tells the question when that run failed for good", () => {
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	assert.match(start, /const questionRuntime = makeQuestionRuntime\(\{[^]*?enqueueContinuation: makeEnqueueContinuation\(\{ queueNamed, now \}\),/);
+	assert.match(start, /const enqueueContinuation = makeEnqueueContinuation\(\{ queueNamed, now \}\);[^]*?const questionRuntime = makeQuestionRuntime\(\{[^]*?\n\t\tenqueueContinuation,/);
+	// Issue #1241: a council's answer starts its run that same way, under the live trigger, and is given back through the council's own runtime.
+	assert.match(start, /enqueueContinuation\(request, councilContinuation\(request\)\)/);
+	assert.match(start, /councilBack = councilRuntime\.giveBack;/);
 	assert.match(start, /if \(job\?\.finishedOn\) \{[^]*?if \(job\.data\?\.questionContinuation\) void questionRuntime\.failed\(job\.data, String\(job\.id\)\)/);
 	// The sweep runs on every worker that took an answer, and after a restart for whatever its checks still hold.
 	assert.match(start, /questionRuntime\.before = async \(\.\.\.args\) => \{[^]*?if \(out\?\.answered \|\| out\?\.continuation\) startQuestionSweep\(\);/);

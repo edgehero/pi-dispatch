@@ -16,7 +16,7 @@ import { makeRoadmapService, ROADMAP_NOW_KEEP_MS } from "../src/roadmap-view.mjs
 import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
 import { FLAGGED_WORDS, NEEDS_NOW, MANY_ASKED, drawNeeds, flaggedRoadmaps, manySnapshot, needsData, needsFleet, needsSnapshot, raisedSnapshot } from "./helpers/needs-goldens.mjs";
 import { CHECKS, MOVED, TASK_IMAGES, tasksData, tasksFleet } from "./helpers/task-goldens.mjs";
-import { APPROVAL_LOST_SAYS, APPROVAL_LOST_SHORT, APPROVAL_LOST_TITLE, APPROVAL_MOVED_SAYS, APPROVAL_MOVED_SHORT, APPROVAL_MOVED_TITLE, needItemHtml } from "../src/console/needs-you.mjs";
+import { APPROVAL_LOST_SAYS, APPROVAL_LOST_SHORT, APPROVAL_LOST_TITLE, APPROVAL_MOVED_SAYS, APPROVAL_MOVED_SHORT, APPROVAL_MOVED_TITLE, NEED_GROUPS, needGroupOf, needItemHtml } from "../src/console/needs-you.mjs";
 import { APPROVAL_JOB_GONE } from "../src/job-actions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -31,6 +31,8 @@ const panelOf = (page, id) => { const at = page.indexOf(`id="${id}" data-panel`)
 /** The list's panel as it is read shut: what its ? opens is a definition, held in `console-page-parts.test.mjs`. */
 const listOf = (page) => panelOf(page, "p-wrq-needs").replace(/<details class="wf-tip".*?<\/details>/s, "");
 const rowsOf = (page) => listOf(page).match(/<tr data-slot-here>[^]*?<\/tr>/g) ?? [];
+/** The rows of all three tabs (issue #1573), in the tabs' order. */
+const everyRow = async (opts = {}) => (await Promise.all(Object.keys(NEED_GROUPS).map((kind) => drawNeeds({ ...opts, query: `kind=${kind}` })))).flatMap(rowsOf);
 const viewOf = (snapshot, over = {}) => ({ page: "parked", role: "operator", readOnly: false, query: {}, env: {}, now: NOW, pages: PAGES, ...over, data: { snapshot, ...(over.data ?? {}) } });
 const kinds = (snapshot, over) => needsPageOf(viewOf(snapshot, over)).items.map((it) => it.kind);
 
@@ -47,10 +49,14 @@ test("one list, most urgent first: every item Home would draw, in the same order
     const before = items[i - 1];
     assert.ok(rank(before) < rank(it) || (rank(before) === rank(it) && (before.at ?? Infinity) <= (it.at ?? Infinity)), `${before.ref} before ${it.ref}`);
   }
-  // Home's five are the first of them it can list, in this order.
-  const home = text(homeYou(viewOf(s, { page: "overview" })));
-  const at = items.filter((it) => it.kind !== "setup").slice(0, 5).map((it) => home.indexOf(it.ref));
-  assert.ok(at.every((x, i) => x >= 0 && (i === 0 || x > at[i - 1])), `${at}`);
+  // Home's five are the first of the tab's own, in this order, and each is in one tab alone (issue #1573).
+  for (const kind of Object.keys(NEED_GROUPS)) {
+    const own = items.filter((it) => needGroupOf(it) === kind);
+    const home = text(homeYou(viewOf(s, { page: "overview", query: { kind } })));
+    const at = own.slice(0, 5).map((it) => home.indexOf(it.ref));
+    assert.ok(at.every((x, i) => x >= 0 && (i === 0 || x > at[i - 1])), `${kind}: ${at}`);
+    for (const it of items.filter((other) => needGroupOf(other) !== kind)) assert.ok(!home.includes(it.ref), `${it.ref} is not in ${kind}`);
+  }
 });
 
 test("what the lanes raise itself is a row of each kind, and a failed job whose task the setup refused is one row, the job's", async () => {
@@ -63,7 +69,7 @@ test("what the lanes raise itself is a row of each kind, and a failed job whose 
   assert.equal(items.filter((it) => it.kind === "setup").length, 0, "the refusal is not listed beside its job");
   const [row] = items.filter((it) => it.jobId === job.jobId);
   assert.equal(row.kind, "failed");
-  const page = await drawNeeds({ snapshot: both });
+  const page = await drawNeeds({ snapshot: both, query: "kind=do" });
   const html = rowsOf(page).find((r) => r.includes(job.jobId));
   assert.match(html, /data-action="retry-failed"/, "its way on");
   assert.match(text(html), /egress|proxy/, "and why its task stopped");
@@ -73,8 +79,8 @@ test("what the lanes raise itself is a row of each kind, and a failed job whose 
 
 test("every row says what it is, how urgent, what it holds up and how long, and for an operator has its one way on", async () => {
   for (const snapshot of [await needsSnapshot(), await raisedSnapshot()]) {
-    const rows = rowsOf(await drawNeeds({ snapshot }));
-    assert.equal(rows.length, needsPageOf(viewOf(snapshot)).shown.length);
+    const rows = await everyRow({ snapshot });
+    assert.equal(rows.length, needsPageOf(viewOf(snapshot)).items.length);
     for (const row of rows) {
       const cells = row.match(/<td[^>]*>[^]*?<\/td>/g);
       assert.equal(cells.length, 6, row);
@@ -84,14 +90,14 @@ test("every row says what it is, how urgent, what it holds up and how long, and 
       assert.ok(text(cells[3]) !== "" && text(cells[4]) !== "", row);
       assert.match(cells[5], /<(?:a class="btn|form class="act")/, "a way on");
     }
-    assert.equal((rows.join("").match(/btn--(?:answer|primary)\b/g) ?? []).length <= 1, true, "one solid button a card");
+    for (const kind of Object.keys(NEED_GROUPS)) assert.ok((listOf(await drawNeeds({ snapshot, query: `kind=${kind}` })).match(/btn--(?:answer|primary)\b/g) ?? []).length <= 1, "one solid button a card");
   }
 });
 
 test("the actions a row posts are the console's own, with the fields each reads, and the preview opens above the table", async () => {
   const page = await drawNeeds();
   assert.match(listOf(page), /<div class="wt-wrap" role="region" aria-label="[^"]+" tabindex="0" data-slot-above>/);
-  const forms = listOf(page).match(/<form class="act"[^]*?<\/form>/g);
+  const forms = (await everyRow()).join("").match(/<form class="act"[^]*?<\/form>/g);
   assert.ok(forms.length >= 4);
   for (const form of forms) {
     const action = ACTIONS.find((a) => a.name === /data-action="([^"]+)"/.exec(form)[1]);
@@ -115,10 +121,10 @@ test("past twenty rows the list is a page at a time, saying which of how many, a
   assert.equal(new Set([...of().shown, ...of(2).shown].map((it) => it.ref + it.refTitle)).size, MANY_ASKED, "every one is on a page");
   const first = listOf(await drawNeeds({ snapshot: s }));
   assert.match(text(first), /1 to 20 of 23/);
-  assert.match(first, /href="\/parked\?part=2"/);
+  assert.match(first, /href="\/parked\?kind=decide&amp;part=2"/, "the next page of this tab");
   const last = listOf(await drawNeeds({ snapshot: s, query: "part=2" }));
   assert.match(text(last), /21 to 23 of 23/);
-  assert.match(last, /<a class="btn[^>]*href="\/parked">/, "the way back is the page's own address");
+  assert.match(last, /<a class="btn[^>]*href="\/parked\?kind=decide">/, "the way back is the tab's own address");
   assert.ok(!last.includes("btn--answer"), "one solid button, on the most urgent row");
 });
 
@@ -195,7 +201,7 @@ test("a console that takes no change keeps each ask and says why there is nothin
   const s = await needsSnapshot();
   const { data } = await needsData({ snapshot: s });
   for (const drawn of [list, String(needsList({ ...viewOf(s, { readOnly: true }), data }))]) {
-    assert.ok(!drawn.includes("<form") && !drawn.includes("data-action") && !/>(?:Answer|Approve[^<]*|Decline|Retry|Resume)</.test(drawn), drawn);
+    assert.ok(!drawn.includes("<form") && !drawn.includes("data-action") && !/>(?:Answer|Approve(?! a change)[^<]*|Decline|Retry|Resume)</.test(drawn), drawn);
     for (const ref of ["api%23131", "web%23415"]) assert.match(drawn, new RegExp(`<a class="btn btn--sm" href="/tasks/github%3Aacme%2F${ref}">(?:(?!</a>).)*Open</a>`), "the way to read it stays");
     assert.match(drawn, /<a class="btn btn--sm" href="\/automation\/residents\/inbox-desk">(?:(?!<\/a>).)*Open its page<\/a>/, "and to an automation's question, on its page");
   }
@@ -261,7 +267,7 @@ test("what is past the console's own read is counted, never cut silently, and on
   assert.match(more, /3 more open questions are not shown/);
   const parked = s.parked.map((p) => (p.jobId === "gh-6d3b" ? { ...p, answering: "gh-3c88", pendingScan: { jobId: "gh-3c88" } } : p));
   const page = await drawNeeds({ snapshot: { ...s, parked } });
-  assert.equal(rowsOf(page).length, total - 1);
+  assert.equal((await everyRow({ snapshot: { ...s, parked } })).length, total - 1);
   assert.match(listOf(page), /Being answered now: <a class="link" href="\/tasks\/github%3Aacme%2Fdocs%2388">docs#88<\/a> by <a class="link code" href="\/run\?id=gh-3c88">gh-3c88<\/a>\./);
 });
 
@@ -425,7 +431,7 @@ test("a machine whose doctor fails says when it was checked, and stands in the l
   const s = await raisedSnapshot();
   const checked = (ageMs) => ({ ...s, doctor: { ...s.doctor, hosts: s.doctor.hosts.map((h) => ({ ...h, at: NEEDS_NOW - ageMs, ageMs })) } });
   const at = (snapshot) => needsPageOf(viewOf(snapshot)).items.findIndex((it) => it.kind === "doctor");
-  const row = rowsOf(await drawNeeds({ snapshot: checked(3 * 24 * 60 * MIN) })).find((r) => r.includes("Docker"));
+  const row = (await everyRow({ snapshot: checked(3 * 24 * 60 * MIN) })).find((r) => r.includes("Docker"));
   assert.match(row, /checked <time datetime="2026-10-05T[^"]*" title="Checked 2026-10-05 15:39 UTC">Mon 15:39 UTC<\/time>/);
   assert.equal(at(checked(3 * 24 * 60 * MIN)), 0, "the longest ago is first of its rank");
   assert.equal(at(checked(0)), needsPageOf(viewOf(s)).items.length - 1);
@@ -489,7 +495,7 @@ test("each row leads to its issue on its forge, for an operator and a viewer, an
   const s = await needsSnapshot();
   const link = (r) => /<small><a class="link" href="([^"]+)" rel="noreferrer noopener" target="_blank">([^<]+)<\/a><\/small>/.exec(r)?.slice(1) ?? null;
   for (const role of ["operator", "viewer"]) {
-    const rows = rowsOf(await drawNeeds({ snapshot: s, role }));
+    const rows = await everyRow({ snapshot: s, role });
     assert.deepEqual(link(rows.find((r) => r.includes(">web#415<"))), ["https://github.com/acme/web/issues/415", "On GitHub"], role);
     assert.deepEqual(link(rows.find((r) => r.includes(">billing#260<"))), ["https://github.com/acme/billing/issues/260", "On GitHub"], `${role}: what the board raises too`);
     assert.equal(link(rows.find((r) => r.includes("claude-team"))), null, "a subscription is on no forge");
@@ -630,11 +636,11 @@ test("a read of what waits begun before a person's change is never kept after it
   assert.deepEqual(await service.waitingNow(["web"]), { rows: [] }, "asked again");
 });
 
-test("the sixteen states a request can be in, in the card's order; what a council alone may settle says what it waits for", () => {
-  assert.deepEqual(NEED_STATES.map(([, title]) => title), ["Awaiting a decision", "Awaiting approval", "A To do", "With the council", "Settled by the council", "Advised", "Flagged", "Too little context", "The council did not run", "Parts held back", "From an older runner", "Expired", "Withdrawn", "As a viewer", "On a read-only console", "Nothing needs you"]);
-  assert.deepEqual(NEED_STATES.filter(([, , said]) => said.includes("waits for #")).map(([, title, said]) => [title, /#\d+/.exec(said)[0]]), [["Settled by the council", "#1241"]]);
+test("the seventeen states a request can be in, in the card's order, and none of them waits for a later release", () => {
+  assert.deepEqual(NEED_STATES.map(([, title]) => title), ["Awaiting a decision", "Awaiting approval", "A To do", "With the council", "Settled by the council", "Back in shadow", "Advised", "Flagged", "Too little context", "The council did not run", "Parts held back", "From an older runner", "Expired", "Withdrawn", "As a viewer", "On a read-only console", "Nothing needs you"]);
+  assert.deepEqual(NEED_STATES.filter(([, , said]) => said.includes("waits for #")).map(([, title]) => title), []);
   const drawn = String(needsStates(viewOf(null)));
-  assert.equal((drawn.match(/<article class="stt">/g) ?? []).length, 16);
+  assert.equal((drawn.match(/<article class="stt">/g) ?? []).length, 17);
   assert.ok(!drawn.includes("<button") && !drawn.includes("<a "), "nothing to press on a state that is not there");
   // To a viewer they speak of the person who decides, never of the reader.
   for (const role of ["viewer", "agent"]) for (const panel of [needsStates, needsHow]) assert.doesNotMatch(text(panel(viewOf(null, { role }))).replace("Nothing needs you", ""), /\byour?\b/i, `${role} ${panel.name}`);
@@ -659,7 +665,7 @@ test("a request opened from here is drawn although the lanes were not read or ho
   for (const [lane, card] of [["review", { ...review, asks: [] }], ["you", { ...left, gate: { outcome: "left", reason: "floor", mode: "merge", at: NOW - MIN } }]]) {
     const snapshot = { ...s, parked, work: { ...s.work, cards: { ...s.work.cards, [lane]: [card] } } };
     const panel = String(taskPanel({ ...viewOf(snapshot), page: "tasks", query: { open: review.item }, data: { ...data, snapshot, parkedChecks: { "gh-6d3b": { ok: true } } } }));
-    assert.match(panel, /<span class="ny__kind">Information needed<\/span>/, lane);
+    assert.match(panel, /<span class="ny__kind">Decide · Information needed<\/span>/, lane);
     assert.equal((panel.match(/<form class="act field"[^>]*data-action="parked-answer"/g) ?? []).length, 1, lane);
     assert.equal((panel.match(/btn--(?:answer|primary)\b/g) ?? []).length, 1, `${lane}: one solid button, the request's`);
   }
@@ -684,8 +690,8 @@ test("Needs you, Home and navigation leave the same retries to Fleet without hid
   const badge = (s) => navParkedCount({ snapshot: s, now: NOW });
   assert.deepEqual(badge(shown), badge(snapshot));
   assert.deepEqual(kinds(shown), kinds(snapshot), "the other owner requests stay in the same order");
-  const home = String(homeYou(viewOf(shown, { page: "overview" })));
-  const list = listOf(await drawNeeds({ snapshot: shown }));
+  const home = String(homeYou(viewOf(shown, { page: "overview", query: { kind: "do" } })));
+  const list = listOf(await drawNeeds({ snapshot: shown, query: "kind=do" }));
   for (const html of [home, list]) {
     assert.doesNotMatch(html, /gh-set-aside-/);
     assert.match(html, /href="\/fleet#p-failed"/);
@@ -699,7 +705,7 @@ test("Needs you, Home and navigation leave the same retries to Fleet without hid
   const row = needsPageOf(viewOf(shown)).items.find((it) => it.kind === "failed");
   assert.equal(row.rowHref, "/fleet#p-failed", "a failure with no run record links to the queue's record");
   assert.match(String(row.acts), /Open Fleet/);
-  const viewer = listOf(await drawNeeds({ snapshot: shown, role: "viewer" }));
+  const viewer = listOf(await drawNeeds({ snapshot: shown, role: "viewer", query: "kind=do" }));
   assert.doesNotMatch(viewer, /retry-failed|gh-set-aside-/);
   const unknown = { ...shown, failed: { rows: [{ ...actual, retryAside: "unknown" }], more: 3 } };
   assert.equal(badge(unknown).count, badge(snapshot).count + 3, "an unknown reason and unread rows are still counted");

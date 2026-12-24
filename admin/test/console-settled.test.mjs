@@ -3,10 +3,12 @@ import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { makeWorkStore } from "../../worker/src/work-record.mjs";
+import { projectOfItem } from "../src/console/project-keep.mjs";
+import { PROJECT_SETTLED_WORDS } from "../src/console/panels/project.mjs";
 import { TASK_PAGE_WORDS } from "../src/console/panels/task.mjs";
-import { SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./helpers/settled-goldens.mjs";
+import { PROJECT_SETTLED, SETTLED, SETTLED_DRAW, SETTLED_ITEM, drawProject } from "./helpers/settled-goldens.mjs";
 import { QUESTION_SET_DRAW, SET, drawSet } from "./helpers/question-set-goldens.mjs";
-import { drawTask, taskData, taskFleet } from "./helpers/task-page-goldens.mjs";
+import { ASK, drawTask, gh, only, taskData, taskFleet } from "./helpers/task-page-goldens.mjs";
 
 // What is settled on a task (issue #1568, REQ-SETTLED-ANSWERS, the WorkQuestions card): who reads which part of it on the task's
 // page, what its button posts, and what a person reads of a question that is asked again.
@@ -68,6 +70,40 @@ test("Submit says that the answers stay settled, and a set of one question has n
   assert.doesNotMatch(await QUESTION_SET_DRAW["task-set-one.operator"](), /What stays settled/);
 });
 
+test("the box that keeps the answers for the whole project is on Submit and on a single question, never ticked, names its project, and is not drawn for a task in none, for a decision, for a viewer or on a read-only console", async () => {
+  const box = (words) => new RegExp(`<label class="wq-keep"><input type="checkbox" name="keep" data-sends="api"> ${words}</label>`);
+  const ask = async (state) => part(await QUESTION_SET_DRAW[state](), "p-wt-ask");
+  assert.match(await ask("task-set.operator"), new RegExp(`What stays settled[^]*${box("Use them for other api tasks too").source}`));
+  assert.match(await ask("task-set-one.operator"), box("Use it for other api tasks too"));
+  assert.match(part(await drawTask(gh("api", 131)), "p-wt-ask"), box("Use it for other api tasks too"));
+  assert.match(part(await SETTLED_DRAW["task-asked-again.operator"](), "p-wt-ask"), box("Use it for other api tasks too"));
+  for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.doesNotMatch(await drawTask(gh("api", 131), opts), /name="keep"/, JSON.stringify(opts));
+  assert.doesNotMatch(await drawTask(gh("web", 415)), /name="keep"/, "an approval is about one thing");
+  const yes = await drawTask(gh("api", 131), only(ASK, { question: { ...ASK.question, options: "approve-decline", choiceKeys: undefined } }));
+  assert.match(part(yes, "p-wt-ask"), /Your answer/);
+  assert.doesNotMatch(yes, /name="keep"/, "and so is an approve or a decline");
+  assert.doesNotMatch(await drawTask(gh("api", 131), only(ASK, { project: null })), /name="keep"/);
+});
+
+test("a project's Settings list what is kept for all its tasks, with the task each came from and a button; a viewer reads how many, and an agent nothing", async () => {
+  const card = (page) => part(page, "p-proj-settled");
+  const html = card(await SETTLED_DRAW["project-settled.operator"]());
+  assert.match(text(html), /^Settled for the whole project 3 answers Later runs and reviews of every task here work by these answers\./);
+  const rows = [...html.matchAll(/<li>([^]*?)<\/li>/g)].map((m) => m[1]);
+  assert.deepEqual(rows.map((r) => [/data-action="([^"]+)"/.exec(r)[1], /name="project" value="([^"]+)"/.exec(r)[1], /name="id" value="([^"]+)"/.exec(r)[1], /href="\/tasks\/([^"]+)"/.exec(r)[1]]), [PROJECT_SETTLED[1], PROJECT_SETTLED[2], PROJECT_SETTLED[0]].map((e) => ["settled-project-drop", "billing", e.id, encodeURIComponent(e.item)]));
+  assert.equal(text(card(await SETTLED_DRAW["project-settled.viewer"]())), `Settled for the whole project 3 answers ${PROJECT_SETTLED_WORDS.viewer}`);
+  assert.match(text(card(await SETTLED_DRAW["project-settled-none.operator"]())), /None yet\./);
+  assert.match(text(card(await SETTLED_DRAW["project-settled-unread.operator"]())), /could not be read/);
+  assert.doesNotMatch(card(await drawProject({ settled: PROJECT_SETTLED }, { readOnly: true })), /data-action/);
+  const hostile = "<img src=x onerror=1>";
+  assert.doesNotMatch(await drawProject({ settled: [{ ...PROJECT_SETTLED[0], question: hostile, answer: hostile }] }), /<img src=x/);
+  assert.equal(agentReadProjection({ projectSettled: { count: 3, answers: PROJECT_SETTLED } }).projectSettled, undefined);
+  // On a task: how many more hold there, for a viewer too, leading to that list.
+  assert.match(part(await SETTLED_DRAW["task-settled-project.operator"](), "p-wt-settled"), /3 answers for <a class="link" href="\/projects\/web\/settings"|3 answers for <a class="link" href="[^"]*web[^"]*">the whole project web<\/a> hold here too\./);
+  assert.equal(text(part(await SETTLED_DRAW["task-settled-project-only.viewer"](), "p-wt-settled")), "What is settled 1 answer for the whole project web holds here too.");
+  assert.deepEqual([projectOfItem("github:acme/api#1", [{ id: "api", members: ["github:Acme/API"] }]), projectOfItem("gitlab:a/b!2", [{ id: "x", members: ["gitlab:a/b"] }]), projectOfItem("local:ops#1", [{ id: "ops", members: ["/srv/ops"] }]), projectOfItem("github:acme/ap#1", undefined)], ["api", "x", null, null]);
+});
+
 const url = process.env.VALKEY_TEST_URL;
 test("on Valkey: the console's own read model reads what a worker kept, and takes one off", { skip: url ? false : "VALKEY_TEST_URL not set" }, async () => {
   const { makeRedisClient } = await import("../../worker/src/connection.mjs");
@@ -83,8 +119,13 @@ test("on Valkey: the console's own read model reads what a worker kept, and take
     assert.deepEqual((await fleet.settledAnswers.read(item)).settled, SETTLED);
     assert.equal((await fleet.settledAnswers.drop(item, SETTLED[1].id)).dropped.id, SETTLED[1].id);
     assert.equal((await store.settledOn(item)).settled.length, 3);
+    const project = `settled-${randomBytes(4).toString("hex")}`;
+    assert.deepEqual((await fleet.settledAnswers.keepForProject(project, SETTLED.slice(0, 1), item)).settled, [{ ...SETTLED[0], source: "answer", item }]);
+    assert.deepEqual((await fleet.settledAnswers.project(project)).settled, (await store.settledForProject(project)).settled);
+    assert.equal((await fleet.settledAnswers.dropForProject(project, [SETTLED[0].id])).dropped.length, 1);
+    assert.deepEqual(await fleet.settledAnswers.project(project), { settled: [] });
     const down = reader({ get: async () => { throw new Error("down"); }, on() {}, disconnect() {} });
-    assert.deepEqual([await down.settledAnswers.read(item), (await down.settledAnswers.drop(item, SETTLED[0].id)).error], [{ unread: true }, "valkey"]);
+    assert.deepEqual([await down.settledAnswers.read(item), await down.settledAnswers.project(project), (await down.settledAnswers.drop(item, SETTLED[0].id)).error], [{ unread: true }, { unread: true }, "valkey"]);
   } finally {
     await redis.del(`work:s:${item}`);
     await redis.quit();

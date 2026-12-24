@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaultWorkerName, loadConfig, sanitizeWorkerName, WORKER_NAME_RE } from "../src/config.mjs";
-import { HOST_BEAT_MS, HOST_NAMES_MAX, heldProviders, HOST_SET, HOST_SKEW_CLAIM_MS, HOST_TTL_MS, hostKey, hostNamesField, liveHostNamesOf, makeHostRegistry, parsePutBack, parseHostNames, putBackField, readLiveHosts, UNREAD_HOSTS_MAX, hostErrorsShown } from "../src/host-registry.mjs";
+import { HOST_BEAT_MS, HOST_NAMES_MAX, heldField, heldProviders, HOST_SET, HOST_SKEW_CLAIM_MS, HOST_TTL_MS, hostKey, hostNamesField, liveHostNamesOf, makeHostRegistry, parseHeldField, parsePutBack, parseHostNames, putBackField, readLiveHosts, UNREAD_HOSTS_MAX, hostErrorsShown } from "../src/host-registry.mjs";
 import { replyErrorCode } from "../src/connection.mjs";
 
 // A fake Valkey: a Map of hashes plus one set, recording every call so the ORDER and the SHAPE of what
@@ -606,6 +606,19 @@ test("the backends field (#712): names and fixed words that pass the content rul
 	assert.equal(hostBackendsField({ backends: ["local"], openshellEngine: "podman" }), "blessed=local", "no os part without an openshell venue");
 });
 
+test("a machine's description (#1321): the one text a person wrote, published as it is and read back through its own rule", async () => {
+	const redis = fakeRedis();
+	await makeHostRegistry({ redis, name: "mini1", now: () => NOW }).start({ caps: "b:local,l:arch:arm64,l:gpu", description: () => "Under the stairs, <b>loud</b> & warm" });
+	await makeHostRegistry({ redis, name: "bare", now: () => NOW }).start({ description: "" });
+	await makeHostRegistry({ redis, name: "older", now: () => NOW }).start({ version: "5.8.1" });
+	// A row another process wrote is held to the rule again: a control character, a second line or a long text is no description.
+	await redis.hset(hostKey("forged"), "name", "forged", "lastSeenAt", String(NOW), "description", "a\u001b[2Jb");
+	await redis.sadd(HOST_SET, "forged");
+	const { hosts } = await readLiveHosts(redis, { now: () => NOW });
+	assert.deepEqual(Object.fromEntries(hosts.map((h) => [h.name, h.description])), { mini1: "Under the stairs, <b>loud</b> & warm", bare: null, older: null, forged: null });
+	assert.equal(hosts.find((h) => h.name === "mini1").caps, "b:local,l:arch:arm64,l:gpu");
+});
+
 test("imageCaps and credProviders (#1155): names that pass the content rule, read back through an allowlist, unknown never read as none", async () => {
 	const caps = hostNamesField(["steer", "modelRoles", "modelRoles", "dev.label", "has space", "/abs"], "capability");
 	assert.equal(caps, '["modelRoles","steer"]', "sorted, once each, and only the token grammar: no gate asks for anything else");
@@ -886,4 +899,15 @@ test("issue #1359 row 11: a row's putBack is the pair a Put back takes, read on 
 	assert.equal((await readLiveHosts(old, { now: () => NOW })).hosts[0].putBack, null);
 	await old.hset(hostKey("old"), "putBack", `${before}:${copy}\n`);
 	assert.equal((await readLiveHosts(old, { now: () => NOW })).hosts[0].putBack, null);
+});
+
+test("a row says what each egress proxy holds in fixed words, and a reader takes no other (#1416)", async () => {
+	const redis = fakeRedis();
+	const states = [["docker", "held"], ["podman", "blocklist"]];
+	const reg = makeHostRegistry({ redis, name: "mini1", now: () => NOW });
+	await reg.start({ version: "1.7.0", egressLists: heldField(states, { armed: true }) });
+	assert.deepEqual((await readLiveHosts(redis, { now: () => NOW })).hosts[0].egressLists, [{ runtime: "docker", word: "held" }, { runtime: "podman", word: "blocklist" }]);
+	assert.deepEqual(parseHeldField(heldField(states, { armed: false })), [], "no policy");
+	for (const odd of [undefined, null, "", "docker", "docker=yes", "docker=held=x", "runc=held", "docker=held,podman=held,docker=held"]) assert.equal(parseHeldField(odd), null, String(odd));
+	await reg.close();
 });

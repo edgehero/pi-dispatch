@@ -76,12 +76,12 @@ function keysDeep(value, out = []) {
  * name included, or a command that is not a desk's. The person's own form is never asked this.
  */
 export function residentProposalRefusal(body) {
-  for (const key of keysDeep(body)) if (PERSON_ONLY_FOLDED.has(fold(key))) return `the fleet chat cannot set ${key} on a resident: only a person can, on its page`;
+  for (const key of keysDeep(body)) if (PERSON_ONLY_FOLDED.has(fold(key))) return `the Assistant cannot set ${key} on a resident: only a person can, on its page`;
   // The one command a chat proposal may give a resident: a starter's desk, by the worker's own rule (`deskCommandProblem`).
   if (body?.command !== undefined) {
-    if (!isDeskCommand(body.command)) return "the fleet chat can give a resident only a desk's command (/desk <skill>)";
+    if (!isDeskCommand(body.command)) return "the Assistant can give a resident only a desk's command (/desk <skill>)";
     const problem = deskCommandProblem(body.command);
-    if (problem !== null) return `the fleet chat can give a resident only a desk's command: ${problem}`;
+    if (problem !== null) return `the Assistant can give a resident only a desk's command: ${problem}`;
   }
   return null;
 }
@@ -321,7 +321,7 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
     if (!paths?.triggersPath) return refuse("This console does not name its triggers file.", 409);
     if (!plain(body)) return refuse("The resident form is not an object.");
     const chat = typeof ctx.asked?.chat === "string";
-    if (chat && op === "fleet-chat-declare") return refuse("Switching the fleet chat on is yours alone, on Setup.", 403);
+    if (chat && op === "fleet-chat-declare") return refuse("Switching the Assistant on is yours alone, on Setup.", 403);
     if (chat) {
       const why = residentProposalRefusal(body);
       if (why) return refuse(why, 403);
@@ -341,7 +341,7 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
     // Issue #1359: `new` is the address of New always-on automation (`/automation/residents/new`), so no automation added here takes it.
     if (op === "resident-add" && name === RESIDENT_NEW_PAGE_NAME) return refuse(RESIDENT_NEW_NAME_REFUSAL);
     const exists = Object.hasOwn(block, name);
-    if (chat && (name === consoleEntry || body.console !== undefined)) return refuse("The fleet chat never changes its own entry.", 403);
+    if (chat && (name === consoleEntry || body.console !== undefined)) return refuse("The Assistant never changes its own entry.", 403);
     let entry = null;
     let inverseBody = null;
     // Issue #1359: the entries a delete of a pair takes it out of, or its Undo puts back, `{ name, fields, entry }`.
@@ -369,7 +369,7 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
       const added = Object.keys(entry).filter((k) => !Object.hasOwn(block[name], k));
       inverseBody = { name, ...structuredClone(block[name]), expectedDigest: residentEntryDigestOf(entry), ...(added.length > 0 ? { unset: added } : {}) };
     } else {
-      if (op === "fleet-chat-declare" && consoleEntry !== null) return { unchanged: `The fleet chat is declared already, as ${consoleEntry}.` };
+      if (op === "fleet-chat-declare" && consoleEntry !== null) return { unchanged: `The Assistant is declared already, as ${consoleEntry}.` };
       if (exists) return refuse(`A resident is named ${name} already; choose another name, or edit it.`, 409);
       // Issue #1359: a delete of a pair's Undo puts `name` back where the delete took it from each entry, and nothing else:
       // each partner says only the names it lost (`exchange`, its place in `to` and `from`) and the digest the delete
@@ -388,8 +388,8 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
       }
       const fields = entryFieldsOf(body);
       if (op === "fleet-chat-declare") {
-        if (!Array.isArray(fields.models) || fields.models.length === 0) return refuse("Choose the model the fleet chat answers with.");
-        Object.assign(fields, { purpose: fields.purpose ?? "The fleet chat: answers questions about this deployment and proposes its changes for you to confirm.", command: "/fleet-chat", console: true, dayHoldUsd: fields.dayHoldUsd ?? "2", heartbeat: fields.heartbeat ?? false });
+        if (!Array.isArray(fields.models) || fields.models.length === 0) return refuse("Choose the model the Assistant answers with.");
+        Object.assign(fields, { purpose: fields.purpose ?? "The Assistant: answers questions about this deployment and proposes its changes for you to confirm.", command: "/fleet-chat", console: true, dayHoldUsd: fields.dayHoldUsd ?? "2", heartbeat: fields.heartbeat ?? false });
       }
       let hosts = [];
       try {
@@ -445,7 +445,7 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
     const waiting = op === "resident-delete" && typeof ctx.questionsWaiting === "function" ? await Promise.resolve().then(() => ctx.questionsWaiting(name)).catch(() => null) : undefined;
     const summary = [
       // Issue #1359: an add and a change are headed by its name alone, as the WorkResidentEdit card heads them.
-      op === "fleet-chat-declare" ? "Switch on the fleet chat" : partners.length > 0 ? `${word} ${name}, and ${op === "resident-delete" ? `take it out of ${others}` : `put it back in ${others}`}` : op === "resident-delete" ? `${word} resident ${name}` : `${word} ${name}`,
+      op === "fleet-chat-declare" ? "Switch on the Assistant" : partners.length > 0 ? `${word} ${name}, and ${op === "resident-delete" ? `take it out of ${others}` : `put it back in ${others}`}` : op === "resident-delete" ? `${word} resident ${name}` : `${word} ${name}`,
       op === "resident-delete" ? `Its worker stops it on its next tick; its folder ${block[name]?.folder ?? ""} and its pages stay.` : op === "resident-edit" ? (Array.isArray(entry?.models) && entry.models.length > 0 ? "Its worker restarts it in a new segment, which may spend from its day hold." : "Its worker restarts it in a new segment; it calls no model, so it spends nothing.") : `Its worker, ${entry.worker}, starts it on its next tick${entry.dayHoldUsd ? `, holding up to $${entry.dayHoldUsd} of the day` : ""}.`,
       ...(op === "resident-delete" && partners.length > 0 ? [`${losesText(partners, name)}. ${partners.length === 1 ? "It stays" : "Each stays"}, and no longer names ${name}.`, restartsText(partners)] : []),
       ...(op === "resident-delete" ? withdrawnText(waiting) : []),
@@ -456,7 +456,7 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
       // Issue #1359: each change in words (the WorkResidentEdit card); issue #1293 (PR 7): then what the change lets it reach or
       // run that it could not, each on its own line.
       ...(op === "resident-edit" ? [...residentChanges(block[name], entry), ...residentWidenings(block[name], entry)] : []),
-      ...(chat ? ["Asked by the fleet chat, in your conversation: read every field before you confirm."] : []),
+      ...(chat ? ["Asked by the Assistant, in your conversation: read every field before you confirm."] : []),
       // Issue #1252: a model this host's ChatGPT sign-in does not offer is said here, before the resident starts and fails.
       // Issue #1359: in the words of an always-on automation's preview (the WorkResidentEdit card), naming it.
       ...(op === "resident-delete" || typeof ctx.catalogNotes !== "function" ? [] : ctx.catalogNotes((Array.isArray(entry?.models) ? entry.models : []).map((m) => (typeof m === "string" ? m : m?.ref)), name)),

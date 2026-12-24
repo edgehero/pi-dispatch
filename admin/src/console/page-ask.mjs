@@ -1,5 +1,5 @@
 /**
- * A kept page's ask (issue #1192, the ArtifactButtonPreview card): a page in the console's sealed frame posts a message,
+ * A kept page's ask (issue #1192, the WorkKeptPage card): a page in the console's sealed frame posts a message,
  * and the console's own script opens that action's preview for the signed-in person, saying which page asked. The page
  * reaches the server only through that script, which names the page in one request header, `x-pi-dispatch-asked-by`,
  * as `/api/artifact`'s own query (`id=<run>&name=<file>[&host=]` or `resident=<name>&name=<file>[&host=]`), held here to
@@ -32,11 +32,13 @@ export const PAGE_ASK_SETUP_REFUSAL = "a kept page may not ask for a setup actio
 /** A kept page's ask for an action that no page a job wrote may open (`PAGE_ASKABLE_ACTIONS`). */
 export const PAGE_ASK_NOT_THIS = "a kept page cannot ask for this action: it is asked from the console's own page alone; nothing was changed";
 /** Issue #1441: a fleet chat card's ask for an action that is a person's alone. */
-export const CHAT_PERSON_REFUSAL = "this action is a person's alone, so no card of the fleet chat opens it: make it on the console's own page; nothing was changed";
+export const CHAT_PERSON_REFUSAL = "this action is a person's alone, so no card of the Assistant opens it: make it on the console's own page; nothing was changed";
 /** Issue #1359 (the owner's decision 2): a new automation the fleet chat proposes fills New automation's form, and is saved only there. */
-export const CHAT_FILL_REFUSAL = "a new automation the fleet chat proposes fills New automation's form and is saved there, so its card opens that form and confirms nothing; nothing was changed";
+export const CHAT_FILL_REFUSAL = "a new automation the Assistant proposes fills New automation's form and is saved there, so its card opens that form and confirms nothing; nothing was changed";
+/** Issue #1364: a card's change is about a row of a file or a history, and that row holds another entry since the card was made. */
+export const CHAT_CARD_MOVED = "what this card names has changed or moved since the card was made; ask the Assistant for it again; nothing was changed";
 /** Issue #1191: a fleet chat card's ask that names no conversation id, or one that is not the person's. */
-export const PAGE_ASK_CHAT_MALFORMED = "the conversation that asked is not named as one of the fleet chat's (chat=<id>, and card=<call> for an answer card); nothing was previewed";
+export const PAGE_ASK_CHAT_MALFORMED = "the conversation that asked is not named as one of the Assistant's (chat=<id>, with card=<call> for an answer card, or seen=<digest> for a row's); nothing was previewed";
 export const PAGE_ASK_CHAT_NOT_YOURS = "no conversation of yours has that id, so it cannot have asked; nothing was previewed";
 
 /**
@@ -59,7 +61,14 @@ export function askedByOf(raw) {
   if (keys.length === 1 && keys[0] === "chat") {
     const conv = params.get("chat");
     if (!CHAT_CONV_RE.test(conv)) return { refusal: PAGE_ASK_CHAT_MALFORMED };
-    return { chat: conv, name: "the fleet chat", host: null, text: `fleet-chat:${conv}` };
+    return { chat: conv, name: "the Assistant", host: null, text: `fleet-chat:${conv}` };
+  }
+  // Issue #1364: a card about one row of a file names which entry it was made for, `chat=<conv>&seen=<digest>` (`seenOf`).
+  if (keys.length === 2 && keys.includes("chat") && keys.includes("seen")) {
+    const conv = params.get("chat");
+    const seen = params.get("seen");
+    if (!CHAT_CONV_RE.test(conv) || !/^[0-9a-f]{32}$/.test(seen)) return { refusal: PAGE_ASK_CHAT_MALFORMED };
+    return { chat: conv, seen, name: "the Assistant", host: null, text: `fleet-chat:${conv}` };
   }
   // Issue #1292 (the owner's decision, 2026-12-07): an answer card names its conversation and its tool call, `chat=<conv>
   // &card=<call>`, each once: the preview judges the answer against the card the console drafted under that call.
@@ -67,7 +76,7 @@ export function askedByOf(raw) {
     const conv = params.get("chat");
     const card = params.get("card");
     if (!CHAT_CONV_RE.test(conv) || !CHAT_CARD_CALL_RE.test(card)) return { refusal: PAGE_ASK_CHAT_MALFORMED };
-    return { chat: conv, card, name: "the fleet chat", host: null, text: `fleet-chat:${conv}` };
+    return { chat: conv, card, name: "the Assistant", host: null, text: `fleet-chat:${conv}` };
   }
   const resident = params.getAll("resident").length === 1 && params.getAll("id").length === 0;
   const subject = resident ? "resident" : "id";
@@ -84,11 +93,11 @@ export function askedByOf(raw) {
 /** The preview's first line for a page's ask: which page asked, in the attention colour, and to check its choice. */
 export function askedLine(asked, { undo = false, todo = false } = {}) {
   // Issue #1242: the Undo of what the fleet chat did alone, whose body the console kept itself.
-  if (undo && typeof asked.chat === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Undo of what <b>the fleet chat</b> did, in your conversation. Nothing else is put back.</span></span>`;
+  if (undo && typeof asked.chat === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Undo of what <b>the Assistant</b> did, in your conversation. Nothing else is put back.</span></span>`;
   // Issue #1292: an answer card's preview says the fleet chat drafted the answer, and that it is sent as the person's.
   // Issue #1470: a To do's is their word on what they did, and pi-dispatch cannot check it.
-  if (todo && typeof asked.card === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Drafted by <b>the fleet chat</b>, on its card in your conversation. It is kept as your word on this To do: check it is what you did.</span></span>`;
-  if (typeof asked.card === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Drafted by <b>the fleet chat</b>, on its card in your conversation. It is sent as your answer, given through the fleet chat: check it is what you mean.</span></span>`;
-  if (typeof asked.chat === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Asked by <b>the fleet chat</b>, in your conversation. It chose what this does: check it is what you mean.</span></span>`;
+  if (todo && typeof asked.card === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Drafted by <b>the Assistant</b>, on its card in your conversation. It is kept as your word on this To do: check it is what you did.</span></span>`;
+  if (typeof asked.card === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Drafted by <b>the Assistant</b>, on its card in your conversation. It is sent as your answer, given through the Assistant: check it is what you mean.</span></span>`;
+  if (typeof asked.chat === "string") return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Asked by <b>the Assistant</b>, in your conversation. It chose what this does: check it is what you mean.</span></span>`;
   return html`<span class="ap-ask">${ui.icon("attention", { size: "sm" })}<span>Asked by <b>${asked.name}</b>, ${asked.text.slice(asked.name.length + 2)}. The page chose what this does: check it is what you mean.</span></span>`;
 }

@@ -24,6 +24,8 @@ import { CONSOLE_STOPPING, makeWritesInFlight, STOPPED_UNCONFIRMED } from "../sr
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS } from "../src/console/page-deadline.mjs";
 import { makeConsoleAudit, verifyConsoleAudit } from "@edgehero/pi-dispatch/console-audit";
 import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
+import { projectViewDigest } from "@edgehero/pi-dispatch/project-view-store";
+import { makeProjectViewsService } from "../src/project-views.mjs";
 import { DEFER_BUCKET_WORDS, DEFER_TIME_MAX_MS, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { roadmapId } from "@edgehero/pi-dispatch/roadmap-plan";
@@ -36,7 +38,7 @@ import { requestSandboxEnd } from "@edgehero/pi-dispatch/sandbox-sessions";
 import { ENVELOPE_EXPECTED_LINES, PACKAGE_MOVED_SENTENCE, PACKAGE_NOT_TAKEN_SENTENCE, UPDATES_UNREAD_SENTENCE } from "../src/console/actions.mjs";
 import { switchPartialWords, actionNamed, agentFailure, AGENT_QUEUES_SHORT, AGENT_QUEUES_SHORT_LASTING, agentShortWord, AGENT_REFUSED, AGENT_UNCONFIRMED, PAUSE_SNAPSHOT_TIMEOUT_MS, START_USED } from "../src/console/actions.mjs";
 import { GOAL_FIELDS } from "../src/goal-view.mjs";
-import { ACTIONS, DELETE_LINE_MOVED, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK } from "../src/console/actions.mjs";
+import { ACTIONS, planForCard, DELETE_LINE_MOVED, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK } from "../src/console/actions.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { makeConfirmTickets } from "../src/console/confirm.mjs";
 import { CONFIRM_SLOT_ID, doneBannerHtml, PARTIAL_NOTE } from "../src/console/confirm-view.mjs";
@@ -47,7 +49,7 @@ import { FLASH_MAX_BYTES, makeSessionStore } from "../src/console/sessions.mjs";
 import { makeLoginLimiter } from "../src/console/guards.mjs";
 import { readJobsData } from "../src/console/job-data.mjs";
 import { openRequest } from "./helpers/open-request.mjs";
-import { fleetActive, fleetFailed, fleetHeld, fleetQueues, configTriggers, runSummary, runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
+import { fleetActive, fleetFailed, fleetHeld, fleetQueues, configTriggers, runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 // After the action table, which the host modules' own imports reach back into (issue #1293 PR 5).
 import { makePrivateInputs } from "../src/private-inputs.mjs";
@@ -87,6 +89,7 @@ import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, changeStep, endedStep, folderTaskJo
 import { makeFolderApply, serveFolderChanges } from "@edgehero/pi-dispatch/folder-changes";
 import { heldOpen, makeFolderTaskService, misfitWay } from "../src/folder-task-view.mjs";
 import { lookAtFolder, makeFolderLook } from "../../worker/src/folder-look.mjs";
+import { keepAsked } from "../src/console/project-keep.mjs";
 import { folderSite, git, put } from "../../worker/test/helpers/folder-site.mjs";
 import { ITEM as FOLDER_ITEM, KEPT as FOLDER_KEPT, SEEN as FOLDER_SEEN, task as folderTask } from "./helpers/folder-task-goldens.mjs";
 import { LOOK as FOLDER_LOOK } from "./helpers/new-task-goldens.mjs";
@@ -358,7 +361,7 @@ const esc = (s) => String(html`${s}`);
 /** Check the policy disclosure separately, then retain the confirm bar's exact shape assertions. */
 function confirmHtml(preview) {
   assert.ok(["unattended", "confirm", "chat-card", "person"].includes(preview.agent?.mode));
-  const titles = { unattended: "Agent may act alone", confirm: "Person confirms for an agent", "chat-card": "Person only, or on the fleet chat's card", person: "Person only" };
+  const titles = { unattended: "Agent may act alone", confirm: "Person confirms for an agent", "chat-card": "Person only, or on the Assistant's card", person: "Person only" };
   const prefix = `<p class="agent-policy"><b>${titles[preview.agent.mode]}:</b> ${esc(preview.agent.reason)}</p>`;
   assert.ok(preview.html.startsWith(prefix), "the displayed policy and reason are exactly the evaluated transition");
   return preview.html.slice(prefix.length);
@@ -384,6 +387,9 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "host-leftover-remove", "host-import-pi": "host-import-pi", "host-upgrade": "host-upgrade", "host-pi-update": "host-pi-update", "host-canary": "host-canary", "host-backup": "host-backup", "host-restore": "host-restore",
     // Issue #1359 (row 11): work on other machines.
     "trigger-fire-elsewhere": "trigger-fire-elsewhere", "triggers-copy": "triggers-copy", "triggers-put-back": "triggers-put-back", "resident-log-read": "resident-log-read",
+    // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
+    "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
+    "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
     "host-auth-login": "host-auth-login", "host-auth-logout": "host-auth-logout", "host-auth-usage": "host-auth-usage", "host-auth-trial": "host-auth-trial",
@@ -407,12 +413,19 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "task-end": "task-end", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
     // Issue #1568: a person lets pi ask again what stands settled on a task.
     "settled-drop": "settled-drop",
+    "settled-project-drop": "settled-project-drop",
+    "decision-answer": "decision-answer",
+    "decision-undo": "decision-undo",
     // And sets what the task is done by.
     "finish-set": "finish-set",
+    // Issue #1567: and says how long the sandbox that asked waits for an answer.
+    "question-keep": "question-keep", "question-free": "question-free",
     "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume",
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "council-settings": "council-settings", "council-mandate": "council-mandate", "council-notes": "council-notes", "council-narrow": "council-narrow", "council-undo": "council-undo",
     "list-add": "list-add", "list-edit": "list-edit", "list-delete": "list-delete", "list-move": "list-move", "list-pin": "list-pin", "list-unpin": "list-unpin",
+    // Issue #1328: a project's own views.
+    "project-view-set": "project-view-set", "project-view-delete": "project-view-delete", "project-view-default": "project-view-default", "project-view-propose": "project-view-propose", "project-view-adopt": "project-view-adopt", "project-view-dismiss": "project-view-dismiss", "project-view-repository": "project-view-repository",
     "cancel-held": "cancel-held",
     "cancel-all-held": "held-cancel-all",
     "cancel-queued": "cancel-queued",
@@ -438,7 +451,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // A To do (issue #1470): reported, ticked, held until a day, and released.
     "todo-report": "todo-report", "todo-tick": "todo-tick", "todo-hold": "todo-hold", "todo-release": "todo-release",
     "approval-end": "approval-end",
-    "council-take-over": "council-take-over",
+    "change-approve": "change-approve", "change-take-back": "change-take-back",
+    "council-take-over": "council-take-over", "council-decide-on": "council-decide-on", "council-decide-off": "council-decide-off",
     "answer-withdraw": "answer-withdraw",
     steer: "steer",
     "steer-withdraw": "steer-withdraw",
@@ -486,8 +500,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchLearn card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "fleet-resume", "fleet-resume-deployment", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
-  assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "fleet-upgrade-rerun", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
 
@@ -505,6 +519,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
+    "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
+    "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
@@ -521,19 +537,20 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
     "trigger-fire": ["index", "after", "pageDigest"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
-    rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
-    "question-answer": ["questionId", "generation", "text", "decision", "choice", "answers"], "question-withdraw": ["questionId", "generation"],
-    "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note"], "todo-tick": ["questionId", "generation", "steps", "done"], "todo-hold": ["questionId", "generation", "hold", "day", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "answer-withdraw": ["jobId", "queue"],
+    rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest", "keep"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
+    "question-answer": ["questionId", "generation", "text", "decision", "choice", "answers", "keep"], "question-withdraw": ["questionId", "generation"],
+    "change-approve": ["requestId", "digest"], "change-take-back": ["kind", "repo", "branch", "requestId", "commit"],
+    "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note"], "todo-tick": ["questionId", "generation", "steps", "done"], "todo-hold": ["questionId", "generation", "hold", "day", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "council-decide-on": ["project"], "council-decide-off": ["project"], "answer-withdraw": ["jobId", "queue"],
     "fleet-pause": [], "fleet-resume": [], "fleet-resume-deployment": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"], "resident-message": ["name", "text"], "resident-message-withdraw": ["name", "id"],
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
     "model-pool-check": ["index", "capUsd"],
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
     "merge-grant-on": ["index", "pageDigest"], "merge-grant-shadow": ["index", "pageDigest"],
-    "trigger-run-set": ["index", "pageDigest", "key", "value", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
+    "trigger-run-set": ["index", "pageDigest", "key", "value", "giveBack", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"], "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "settled-drop": ["item", "id"], "finish-set": ["item", "lines", "was"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places", "back"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
@@ -541,6 +558,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #1242: the page's form is sent by place and by box; the fleet chat's narrowing has no field that could widen.
     "council-settings": ["project", "drawn", "whole", "mode", "members", "rounds", "maxCostUsd", "dayUsd", "maxMinutes", "classes", "gates", "notes", "decisionModel", "add", "remove", "put", "drop", "order", ...[1, 2, 3, 4, 5].flatMap((n) => [`role-${n}`, `model-${n}`, `looks-${n}`, `leave-${n}`]), ...COUNCIL_KINDS.map((kind) => `may-${kind.word}`)],
     "council-mandate": ["project", "add", "remove"], "council-notes": ["project", "notes"], "council-narrow": ["project", "remove", "mode", "dayUsd", "maxMinutes"], "council-undo": ["project", "add", "mode", "dayUsd", "maxMinutes"],
+    "project-view-set": ["project", "spec", "digest"], "project-view-delete": ["project", "view", "digest"], "project-view-default": ["project", "view"], "project-view-propose": ["project", "spec"], "project-view-adopt": ["project", "proposal", "digest", "as", "replace"], "project-view-dismiss": ["project", "proposal"], "project-view-repository": ["project", "repository"],
     "list-add": ["id", "name", "projects", "goals", "nowLimit", "projectEdits"], "list-edit": ["id", "name", "projects", "goals", "nowLimit", "projectEdits"], "list-delete": ["id"], "list-move": ["list", "ref", "refs", "lane", "position", "above", "below", "places"], "list-pin": ["list", "ref"], "list-unpin": ["list", "ref"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"], "automation-delete": ["index", "pageDigest"], "trigger-off": ["index", "pageDigest"], "trigger-on": ["index", "pageDigest"], "trigger-name": ["index", "name", "pageDigest"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
@@ -564,13 +582,19 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1310: a goal's plan-create, plan-close and plan-task-again.
   // Issue #1359 (row 5): New automation's own add, a person's.
   // Issue #1359 (row 6): a watch and a learning automation as forms, a person's.
+  // Issue #1241: a council let decide, and put back in shadow.
   // Issue #1568: an answer that stands on a task, taken off it so pi may ask again.
   // And what a task is done by, a person's to set.
+  // Issue #1416: hosts allowed, blocked and taken off a list, at three levels, a person's.
+  // Issue #1361: nine asked of a machine about itself, and the fleet upgrade's six, a person's.
+  // Issue #1573: a goal's decision, answered and taken back.
+  // Issue #1571: a change to a protected file, approved and taken back. Issue #1567: a waiting sandbox kept a day longer, or freed.
   // Issue #1264: a host's sign-in to an MCP server and its end.
   // Issue #1363: a project's goal, its name and date, a person's.
   // Issue #1316: a health target as a form, a person's.
+  // Issue #1328: a project's own views: made, deleted, opened with, proposed, adopted, dismissed, and the repository they come from too.
   // Issue #1317: a note a run proposed adopted or dismissed, and an answer agreed to again.
-  assert.equal(ACTIONS.length, 199 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 235 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -582,7 +606,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-mcp-logout", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "project-view-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -663,7 +687,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["starter-upgrade", { summary: ["Upgrade Light dev help to 5.8.0"], plan: { name: "dev-light", label: "Light dev help", to: "5.8.0", inverseBody: { name: "dev-light" } } }, twice("Roll back, one step"), { action: "starter-rollback", body: { name: "dev-light" } }, "Upgrade Light dev help", "Upgraded Light dev help; the worker loads its triggers on its next tick"],
     ["starter-upgrade", { summary: ["Record what Light dev help wrote"], plan: { name: "dev-light", label: "Light dev help", to: "5.7.9", inverseBody: null } }, twice("Nothing changes but the ledger, which now says what was written; there is nothing to roll back to."), null, "Record Light dev help", "Recorded Light dev help; the worker loads its triggers on its next tick"],
     ["starter-rollback", { plan: { name: "dev-light", label: "Light dev help", to: "5.7.9" } }, twice("Upgrade it again"), { action: "starter-upgrade", body: { name: "dev-light" } }, "Roll back Light dev help", "Rolled back Light dev help to 5.7.9; nothing older is kept"],
-    ["fleet-chat-declare", { plan: { name: "fleet-chat", inverseBody: { name: "fleet-chat" } } }, twice("Switch the fleet chat off again (delete its entry)"), { action: "resident-delete", body: { name: "fleet-chat" } }, "Switch on the fleet chat", "Switched on the fleet chat; its worker starts it on its next tick"],
+    ["fleet-chat-declare", { plan: { name: "fleet-chat", inverseBody: { name: "fleet-chat" } } }, twice("Switch the Assistant off again (delete its entry)"), { action: "resident-delete", body: { name: "fleet-chat" } }, "Switch on the Assistant", "Switched on the Assistant; its worker starts it on its next tick"],
     ["model-role-edit", { plan: { scope: "default", role: "editor", inverseBody: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, payload: { body: { scope: "default", role: "editor" } } }, twice("Restore the previous mapping for default/editor; another role edit is refused if this mapping has changed"), { action: "model-role-edit", body: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, "Save role mapping", "Changed model role default/editor; no run was started"],
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Put trigger row 3 back as it was", inverse: { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } } } }, twice("Put trigger row 3 back as it was"), { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } }, "Confirm: change trigger row 3", "Changed trigger row 3 in this host's triggers file; no run was started"],
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write", inverse: null } }, twice("Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write"), null, "Confirm: change trigger row 3", "Changed trigger row 3 in this host's triggers file; no run was started"],
@@ -682,7 +706,12 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["follow-up-stop", { plan: { ref: "web#538", item: "github:acme/web#538" } }, twice("Follow web#538 again"), { action: "follow-up-resume", body: { item: "github:acme/web#538" } }, "Stop following", "Stopped following web#538"],
     ["follow-up-resume", { plan: { ref: "web#538", item: "github:acme/web#538", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following web#538"), { action: "follow-up-stop", body: { item: "github:acme/web#538" } }, "Follow it again for up to $2.00 each", "Following web#538 again"],
     ["finish-set", { plan: { ref: "web#538", lines: 2, before: ["Old", "Older"] }, payload: { item: "github:acme/web#538", lines: ["New", "Newer"] } }, twice("Put the lines from before back, as yours"), { action: "finish-set", body: { item: "github:acme/web#538", lines: "Old\nOlder", was: finishDigest({ lines: ["New", "Newer"] }) } }, "Set 2 lines", "web#538 is done by these 2 lines"],
+    ["question-keep", { plan: {} }, twice("It closes by itself once the time is over, or when its question is answered or withdrawn."), null, "Keep it longer", "pi keeps its place longer"],
+    ["question-free", { plan: {} }, twice("The sandbox cannot be brought back. The question stays open for an answer."), null, "Free it now", "The sandbox closes now, and the question stays open"],
     ["settled-drop", { plan: { ref: "web#538" } }, twice("The next answer to the question settles it again."), null, "Let pi ask again", "pi may ask again on web#538"],
+    ["settled-project-drop", { plan: { project: "web" } }, twice("Answer the question again, with the box for the whole project ticked."), null, "Let pi ask again", "pi may ask again in project web"],
+    ["decision-answer", { plan: { project: "web", decision: "D1", answer: "Free until March" }, payload: { project: "web", decision: "D1" } }, twice("Take the answer back"), null, "Decide", "D1 is decided: Free until March"],
+    ["decision-undo", { plan: { project: "web", decision: "D1" } }, twice("Decide it again: it waits on Home and on the project's Roadmap."), null, "Take it back", "D1 of web's goal is taken back"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
     ["merge-gate-resume", {}, twice("Stop all merging again"), { action: "merge-gate-stop", body: {} }, "Resume merging", "Resumed merging, on every worker whose own switch allows it"],
     // Issue #1254: a person's changes to a roadmap.
@@ -695,6 +724,30 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["roadmap-move", { payload: { project: "api", back: true, changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 1, to: "later", toAt: 4 }, { ref: "github:acme/api#9", from: "next", fromAt: 2, to: null, toAt: null }] } }, twice("Put the 2 items back where they were"), { action: "roadmap-move", body: { project: "api", places: [{ ref: "github:acme/api#12", lane: "next", position: 1 }, { ref: "github:acme/api#9", lane: "next", position: 2 }] } }, "Move", "Put 2 items back where they were"],
     ["roadmap-pin", { payload: { project: "api", ref: "github:acme/api#12", lane: "now" } }, twice("Take the pin off github:acme/api#12"), { action: "roadmap-unpin", body: { project: "api", ref: "github:acme/api#12" } }, "Pin", "Pinned github:acme/api#12 to Now"],
     ["roadmap-unpin", { payload: { project: "api", ref: "github:acme/api#12", lane: "now" } }, twice("Pin github:acme/api#12 again"), { action: "roadmap-pin", body: { project: "api", ref: "github:acme/api#12" } }, "Take the pin off", "Took the pin off github:acme/api#12"],
+    // Issue #1328: a project's own views. The digest an Undo sends is the one the view has after the change.
+    ...(() => {
+      const spec = { id: "lag", layout: "counts", source: "work" };
+      const was = { ...spec, limit: 5 };
+      const made = { project: "web", spec, before: null };
+      const gone = { action: "project-view-delete", body: { project: "web", view: "lag", digest: projectViewDigest(spec) } };
+      const back = { action: "project-view-set", body: { project: "web", spec: was, digest: projectViewDigest(spec) } };
+      return [
+        ["project-view-set", { payload: made }, twice("Delete the view lag again"), gone, "Make the view", "Made the view lag"],
+        ["project-view-set", { payload: { ...made, before: was } }, twice("Change the view lag back to what it was"), back, "Change the view", "Changed the view lag"],
+        ["project-view-delete", { payload: { project: "web", view: "lag", before: spec, wasDefault: true } }, twice("Make the view lag again, as yours; the project opens with the work board until you choose it again"), { action: "project-view-set", body: { project: "web", spec, digest: "" } }, "Delete the view lag", "Deleted the view lag"],
+        ["project-view-delete", { payload: { project: "web", view: "lag", before: null, wasDefault: false } }, twice("No undo: this release cannot read the view, so it cannot be made again"), null, "Delete the view lag", "Deleted the view lag"],
+        ["project-view-default", { payload: { project: "web", view: "lag", was: null } }, twice("Open web with work-board again"), { action: "project-view-default", body: { project: "web", view: "work-board" } }, "Open with this view", "web opens with the view lag"],
+        ["project-view-propose", { payload: { project: "web", spec } }, twice("A person dismisses the proposal on the project's page"), null, "Propose the view", "Proposed the view lag for web"],
+        ["project-view-adopt", { payload: made }, twice("Delete the view lag"), gone, "Adopt the view", "Adopted the view lag"],
+        ["project-view-adopt", { payload: { ...made, before: was } }, twice("Change the view lag back to what it was, as yours"), back, "Replace the view lag", "Adopted the view lag"],
+        // Over one this release cannot read there is nothing to put back, and an Undo that deleted the new one would leave neither.
+        ["project-view-set", { payload: { ...made, expect: "a".repeat(16) } }, twice("No undo: this release cannot read the view it replaces, so that one cannot be made again"), null, "Change the view", "Changed the view lag"],
+        ["project-view-adopt", { payload: { ...made, replace: "a".repeat(16) } }, twice("No undo: this release cannot read the view it replaces, so that one cannot be made again"), null, "Replace the view lag", "Adopted the view lag"],
+        ["project-view-dismiss", { payload: { project: "web", view: "lag" } }, twice("No undo: whoever proposed it may propose it again"), null, "Dismiss", "Dismissed the proposed view lag"],
+        ["project-view-dismiss", { payload: { project: "web", view: null } }, twice("No undo: whoever proposed it may propose it again"), null, "Dismiss", "Dismissed the proposed view"],
+        ["project-view-repository", { payload: { project: "web", repository: "github:acme/web", was: null } }, twice("Take them from no repository again"), { action: "project-view-repository", body: { project: "web", repository: "" } }, "Save the choice", "web takes views from github:acme/web too"],
+      ];
+    })(),
     // Central lists: a declaration's add, change and delete, a person's; a list's moves and pins as a project's roadmap's.
     ["list-add", { payload: { list: { id: "launch", name: "Launch", projects: ["web", "api"] } } }, twice("Delete the list launch again"), { action: "list-delete", body: { id: "launch" } }, "Declare the list", "Declared the list Launch (launch)"],
     ["list-edit", { payload: { id: "launch", list: { id: "launch", name: "Go", projects: ["web"] }, before: { id: "launch", name: "Launch", projects: ["web", "api"], nowLimit: 2 } } }, twice("Change the list launch back to what it said"), { action: "list-edit", body: { id: "launch", name: "Launch", projects: ["web", "api"], goals: "", nowLimit: 2, projectEdits: true } }, "Change the list", "Changed the list Go (launch)"],
@@ -745,6 +798,9 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["triggers-copy", { target: "build3", payload: { host: "build3", from: "mini1", before: null, input: { digest: "b".repeat(64) } } }, twice("build3 had no triggers file before: take it out on that machine to go back"), null, "Replace build3's file", "build3's worker wrote mini1's triggers file there; schedules install again once every machine agrees"],
     ["triggers-put-back", { target: "build3", payload: { host: "build3" } }, twice("Copy this console's triggers file to build3 again"), { action: "triggers-copy", body: { host: "build3" } }, "Put build3's file back", "build3's worker put its own triggers file back; schedules install again once every machine agrees"],
     ["resident-log-read", { target: "triage@build3", payload: { host: "build3", input: { name: "triage", segment: null } } }, twice("A read changes nothing to take back."), null, "Read the log", "Read the end of triage's log on build3; its History tab shows it for ten minutes"],
+    ["egress-allow", { plan: { level: "automation", index: 2, row: "trigger row 3", list: "allow", change: "add", names: ["pkg.example.com"], after: "d".repeat(64) } }, twice("Take pkg.example.com off the list again"), { action: "egress-remove", body: { level: "automation", index: 2, pageDigest: "d".repeat(64), names: ["pkg.example.com"], list: "allow" } }, "Allow 1 host", "Allowed pkg.example.com for trigger row 3"],
+    ["egress-block", { plan: { level: "everyone", list: "block", change: "add", names: ["a.example.com", ".b.example.com"] }, payload: { undo: { host: "mini1" } } }, twice("Take the 2 hosts off the list again"), { action: "egress-remove", body: { level: "everyone", host: "mini1", names: ["a.example.com", ".b.example.com"], list: "block" } }, "Block 2 hosts", "Blocked a.example.com and .b.example.com for everyone"],
+    ["egress-remove", { plan: { level: "project", project: "web", list: "block", change: "remove", names: ["ads.example.com"] } }, twice("Block ads.example.com again"), { action: "egress-block", body: { level: "project", project: "web", names: ["ads.example.com"] } }, "Take 1 host off", "Took ads.example.com off the block list of web"],
     ["host-restart", { target: "mini1", danger: false }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart when its jobs finish", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
     ["host-restart", { target: "mini1", danger: true }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart now", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
     ["receiver-restart", { target: "mini1" }, twice("A restart cannot be taken back."), null, "Restart the receiver", "mini1's service manager restarted the receiver. Connections shows its beat once it is back; one that stops again at boot drops off the list."],
@@ -752,6 +808,27 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     // Issue #1293 (PR 6): a removed container cannot be brought back; an import is replaced by the next; a pause reaches both Valkeys.
     ["host-leftover-remove", { target: "mini1", payload: { input: { name: "pi-job-gh-1" } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove it", "Removed pi-job-gh-1 on mini1; the host budget gives its room back within seconds"],
     ["host-leftover-remove", { target: "mini1", payload: { input: { all: true } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove them", "Removed the leftovers on mini1; the host budget gives their room back within seconds"],
+    // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
+    ["host-rename", { target: "mini1", payload: { input: { to: "attic" } } }, twice("Rename attic back to mini1 once it runs under its new name"), null, "Rename it", "Asked mini1 to become attic; Fleet shows it under that name once its worker has started again"],
+    ["host-retire", { target: "mini1" }, twice("A retired machine is not brought back from here: install the service there again."), null, "Retire it", "mini1 is leaving the fleet: it finishes its jobs first, and Fleet says how it ended"],
+    ["host-name", { target: "mini1" }, twice("Work may wait for the machine by its name, so taking it off is by hand: PI_WORKER_NAME in its .env."), null, "Give it its name", "mini1 has its name; restart its worker to use it"],
+    ["valkey-listen", { target: "mini1", payload: { op: "setup-env-set", before: "" } }, twice("Close Valkey to other machines again"), { action: "valkey-listen", body: { address: "" } }, "Open it", "Other machines can reach Valkey"],
+    ["valkey-listen", { target: "mini1", payload: { op: "setup-env-unset", before: "10.0.0.2" } }, twice("Let Valkey listen on 10.0.0.2 again"), { action: "valkey-listen", body: { address: "10.0.0.2" } }, "Close it", "Valkey listens on 127.0.0.1 alone"],
+    ["host-retire-gone", { target: "mini1" }, twice("A retired machine is not brought back from here: install the service there again."), null, "Retire it", "Retired mini1"],
+    ["host-image-pull", { target: "mini1", payload: { input: { release: "5.9.0" } } }, twice("Pull the release you had before to go back to its image."), null, "Pull the image", "mini1 is pulling the job image of 5.9.0; its page says how it ended"],
+    ["host-proxy-reload", { target: "mini1" }, twice("A reload changes no file, so there is nothing to put back."), null, "Reload the proxy", "The proxy on mini1 read its rules again"],
+    ["host-proxy-rules", { target: "mini1" }, twice("The old rules stay beside the new ones, in the machine's deployment folder: egress-proxy.conf.bak- and the time."), null, "Take the new rules", "The proxy on mini1 runs this release's rules"],
+    ["host-log-read", { target: "mini1" }, twice("A read changes nothing to take back."), null, "Read the log", "Read the end of the worker's log on mini1; its page shows it for ten minutes"],
+    ["host-venue-check", { target: "mini1", payload: { input: { venue: "podman" } } }, twice("A check changes nothing, so there is nothing to put back."), null, "Check it", "mini1 is checking Podman; its page says how it ended"],
+    ["host-metrics-timer", { target: "mini1", payload: { input: { on: true, everyMin: 5 }, before: { on: false, everyMin: null } } }, twice("Turn it back off"), { action: "host-metrics-timer", body: { host: "mini1", on: "0" } }, "Turn it on", "The metrics timer on mini1 is on"],
+    ["host-metrics-timer", { target: "mini1", payload: { input: { on: false }, before: { on: true, everyMin: 15 } } }, twice("Turn it back on, every 15 minutes"), { action: "host-metrics-timer", body: { host: "mini1", on: "1", everyMin: "15" } }, "Turn it off", "The metrics timer on mini1 is off"],
+    ["host-metrics-timer", { target: "mini1", payload: { input: { on: false }, before: { on: true, everyMin: 7 } } }, twice("Turn it back on, every 7 minutes"), null, "Turn it off", "The metrics timer on mini1 is off"],
+    ["fleet-upgrade-start", { target: "fleet", payload: { record: { to: "5.9.0" } } }, twice("Stop it on Fleet, then put a machine back to the release it had"), null, "Upgrade the fleet", "Started the fleet upgrade to 5.9.0; Fleet shows each step"],
+    ["fleet-upgrade-stop", { target: "fleet" }, twice("Go on with it"), { action: "fleet-upgrade-go-on", body: {} }, "Stop it", "Stopped the fleet upgrade. The queues are still paused"],
+    ["fleet-upgrade-go-on", { target: "fleet" }, twice("Stop it"), { action: "fleet-upgrade-stop", body: {} }, "Go on", "The fleet upgrade goes on"],
+    ["fleet-upgrade-end", { target: "fleet" }, twice("Pause the fleet again, then start the upgrade anew: machines that are done are left out."), null, "End it and resume", "Ended the fleet upgrade; the queues run again"],
+    ["fleet-upgrade-rerun", { target: "fleet", targets: [{ reserve: r(1_000_000) }, { reserve: r(1_000_000) }], reserve: { bulk: true, slots: 2, dollarsMicros: 2_000_000, unknown: 0 } }, twice("Cancel a run on its own page before it starts"), null, "Run again 2 for up to $2.00", "Queued 1 of 2 runs again", { done: 1, count: 2 }],
+    ["fleet-upgrade-back", { target: "mini1" }, twice("Upgrade the machine again from its page."), null, "Put it back", "mini1 is going back to the release it had; Fleet shows each step"],
     ["host-import-pi", { target: "mini1" }, twice("The import replaces the overlay's copy each time; to change what jobs load, change the host's own pi setup and import again."), null, "Import", "Started the import on mini1; its staged packages show on Connections when it finishes"],
     // Issue #1293 (PR 6c): pi keeps no copy of what it replaced; money a canary's replay spent stays spent.
     ["host-pi-update", { target: "mini1" }, twice("An update is not taken back from this page: pi keeps no copy of the version it replaced."), null, "Update pi", "Started pi update on mini1; Updates shows what changed when it finishes"],
@@ -873,7 +950,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["todo-release", { payload: { plan: { id, generation: 2, target: "acme/ops#16" } } }, twice(U.todoReleased), null, "Ask again now", "The To do on ops#16 asks again"],
     ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask" } } }, twice(U.questionWithdrawn), null, "Withdraw the question", "Withdrew the question on web#1360 (gh-ask)"],
     ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/ops#16", askedRunId: "gh-ups", cue: "action" } } }, twice(U.todoWithdrawn), null, "Withdraw the To do", "Withdrew the To do on ops#16 (gh-ups)"],
+    ["change-approve", { target: "gh-p", payload: { plan: { jobId: "gh-p", pr: 184 } } }, ["Take it back, until #184 merges", "Take it back, on its task's page, until #184 merges"], null, "Approve and apply", "Approved for #184: a worker puts it on the branch now, and its task shows the commit"],
+    ["change-take-back", { target: "gh-p", payload: { plan: { jobId: "gh-p", pr: 184 } } }, twice("Ask pi to propose it again."), null, "Take it back", "Asked for: a worker takes it back from #184 now, and its task shows the commit"],
     ["approval-end", { target: "gh-p", payload: { plan: { jobId: "gh-p", target: "acme/web#415" } } }, twice(U.approvalEnded), null, "End this request", "Ended the request of web#415 (gh-p)"],
+    ["council-decide-on", { payload: { kept: { project: "api", writes: true } } }, ["Back to shadow, at once and without a Confirm", "Put it back in shadow"], { action: "council-decide-off", body: { project: "api" } }, "Let the council decide", "api's council decides"],
+    ["council-decide-off", { payload: { kept: { project: "api", writes: true } } }, twice("Let it decide again on the project's page, once it meets the bar"), null, "Back to shadow", "api's council is back in shadow: every request comes to you"],
     ["council-take-over", { target: "council-1", payload: { plan: { item: "github:acme/api#131", runId: "gh-2f6a", project: "api" } } }, twice(U.councilTaken), null, "Decide now", "You decide api#131 (gh-2f6a) now, in place of api's council"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "steer" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send", "Sent a steer to running job gh-s"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "followUp" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send follow-up", "Sent a follow-up to running job gh-s"],
@@ -907,7 +988,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["resident-message", { payload: { name: "triage", id: "c".repeat(32), text: "x" } }, twice(`Withdraw message ${"c".repeat(32)} while it is queued or delivered; once delivered, triage may have read it`), { action: "resident-message-withdraw", body: { name: "triage", id: "c".repeat(32) } }, "Send to triage", "Sent a message to resident triage"],
     ["resident-message-withdraw", { payload: { name: "triage", id: "c".repeat(32), delivered: true } }, twice(U.withdrawn), null, "Withdraw", `Withdrew message ${"c".repeat(32)} from resident triage, which it may have read`],
     ["resident-message-withdraw", { payload: { name: "triage", id: "c".repeat(32), delivered: false } }, twice(U.withdrawn), null, "Withdraw", `Withdrew message ${"c".repeat(32)} from resident triage`],
-    ["artifact-pin", { target: "resident|mini2|triage|decisions.html", payload: { pin: { kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain" } } }, twice("Unpin decisions.html"), { action: "artifact-unpin", body: { pin: "resident|mini2|triage|decisions.html" } }, "Pin it", "Pinned decisions.html to Overview"],
+    ["artifact-pin", { target: "resident|mini2|triage|decisions.html", payload: { pin: { kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain" } } }, twice("Unpin decisions.html"), { action: "artifact-unpin", body: { pin: "resident|mini2|triage|decisions.html" } }, "Pin it", "Pinned decisions.html to Home"],
     ["artifact-unpin", { target: "run|mini1|gh-9575|report.html", payload: { pin: { kind: "run", host: "mini1", subject: "gh-9575", name: "report.html", type: "text/plain" }, hold: false } }, twice("Pin report.html again"), { action: "artifact-pin", body: { id: "gh-9575", name: "report.html", host: "mini1" } }, "Unpin it", "Unpinned report.html"],
     ["model-pool-check", { target: "row 1 pool", payload: { index: 0, rowDigest: "a".repeat(64), capMicros: 50_000, candidates: ["anthropic/claude-opus-5-5"] }, reserve: { dollarsMicros: 50_000 } }, twice("A check that started cannot be withdrawn; cancel a queued one from Runs"), null, "Check for up to $0.05", "Queued 1 model pool check of row 1"],
     ["pause-windows", { beforeText: json({ windows: [windows] }), extra: { before: [windows] } }, twice("Put the previous pause windows back"), { action: "pause-windows", body: { windows: [windows] } }, "Confirm", "Replaced the pause windows"],
@@ -975,7 +1056,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
   }
   // A re-run's way back is the cancel of the job it queued, asked again at the confirm with the apply's answer
   // (`atConfirm`); no other rule is, and no bulk one can be (a bulk confirm asks no rule again).
-  assert.deepEqual(ACTIONS.filter((a) => a.atConfirm).map((a) => a.name), ["run-enqueue", "run-fork", "trigger-fire", "roadmap-update-now", "rerun", "parked-answer", "question-answer", "todo-report", "todo-tick", "zero-touch-instruction", "package-canary", "setup-viewer-add", "trigger-fire-elsewhere"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.atConfirm).map((a) => a.name), ["run-enqueue", "run-fork", "trigger-fire", "roadmap-update-now", "rerun", "parked-answer", "question-answer", "todo-report", "todo-tick", "zero-touch-instruction", "package-canary", "decision-answer", "setup-viewer-add", "trigger-fire-elsewhere"]);
   assert.ok(ACTIONS.every((a) => typeof a.atConfirm === "boolean" && !(a.atConfirm && a.bulk)), "atConfirm is a single act's, and a boolean on every action");
   const rerun = ACTIONS.find((a) => a.name === "rerun");
   const landed = { ok: true, jobId: "cron:t0:1760000000000", queue: "pi-jobs@build3" };
@@ -1076,7 +1157,7 @@ test("every form a golden draws names a known action and sends only fields that 
       }
       if (structured === "resolver") assert.ok(["secret-profile-add", "secret-bundle-add"].includes(action), `${file}: the resolver picker uses an existing declaration action`);
       else assert.ok(structured === "trigger" ? ["trigger-add", "automation-add"].includes(action) : action === (structured === "priorities" ? "priorities-set" : "envelope-set"), `${file}: ${action}`);
-      for (const name of names) assert.ok(structured === "resolver" ? ["kind", "name", "path", "format"].includes(name) : structured === "trigger" ? Object.values(WP.TRIGGER_ADD_FIELDS).some(fields=>fields.includes(name)) || (action === "automation-add" && ["name", "maxCostUsd", "maxCostUsdNone", "maxSubscriptionUsd", "maxTurnsNone", "reviewOn", "reviewFlow", "reviewMaxCostUsd", "roundsOn", "rounds"].includes(name)) : structured === "priorities" ? name === "validDays" || /^weight:(?:_other|[a-z0-9-]+)$/.test(name) : ["window", "totalUsd", "enabled", "writers", "maxStepPct", "minIntervalHours", "maxPlanDays"].includes(name) || /^(?:floor|weight):(?:_other|[a-z0-9-]+)$/.test(name), `${file}: structured ${name} is packed by bodyOf`);
+      for (const name of names) assert.ok(structured === "resolver" ? ["kind", "name", "path", "format"].includes(name) : structured === "trigger" ? Object.values(WP.TRIGGER_ADD_FIELDS).some(fields=>fields.includes(name)) || (action === "automation-add" && ["name", "maxCostUsd", "maxCostUsdNone", "maxSubscriptionUsd", "maxTurnsNone", "reviewOn", "reviewFlow", "reviewMaxCostUsd", "roundsOn", "rounds", "asksOn", "pauseHours", "locks", "giveBack"].includes(name)) : structured === "priorities" ? name === "validDays" || /^weight:(?:_other|[a-z0-9-]+)$/.test(name) : ["window", "totalUsd", "enabled", "writers", "maxStepPct", "minIntervalHours", "maxPlanDays"].includes(name) || /^(?:floor|weight):(?:_other|[a-z0-9-]+)$/.test(name), `${file}: structured ${name} is packed by bodyOf`);
     }
     for (const n of sent) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
   }
@@ -3076,6 +3157,13 @@ test("managed forks use single-use paid confirmation, preserve point binding and
   assert.equal((await c.confirm("run-fork", ticket)).status, 409);
   assert.equal(applied, 1);
   assert.doesNotMatch(JSON.stringify(c.audit.rows), new RegExp(message));
+  // Issue #1360: Confirm hears whether the preview said that it could not read whether the run still goes on.
+  const heard = [];
+  for (const goesOnUnread of [true, undefined]) {
+    const plain = { ...rm, planRunFork: async (args) => ({ ...(await rm.planRunFork(args)), ...(goesOnUnread ? { goesOnUnread } : {}) }), enqueueRunFork: async (_plan, deps) => (heard.push(deps.goesOnUnread), { ok: true, jobId: "gh-fork", queue: "pi-jobs" }) };
+    assert.equal((await (await start({ paths, a: { rm: plain } })).both("run-fork", { jobId: "gh-source", point: "abc123:before", message })).confirm.status, 200);
+  }
+  assert.deepEqual(heard, [true, false]);
 });
 
 test("a re-run's Undo is decided at the confirm: the bar says the banner will offer it, and the banner's Undo is a cancel-queued form for the job it queued", async () => {
@@ -3640,6 +3728,9 @@ test("retry-all-failed leaves out a job whose work a later run has done since, s
     const q = (await blind.act("retry-all-failed", {})).json();
     assert.deepEqual(q.targets.map((t) => t.jobId), ["gh-a", "gh-b"]);
     assert.equal(q.summary.at(-1), SUPERSEDED_UNREAD_SENTENCE);
+    // Issue #1364: the Assistant's card is worked out by the same preview, and says it too.
+    const planned = await planForCard({ actionDeps: { rm, paths, env: {}, readJobsData: async () => new Map(), ...(f ? { fleet: f } : {}) }, now: () => Date.now(), config: {}, log: () => {} }, "retry-all-failed", {}, { id: null, name: "ops", role: "operator" });
+    assert.equal(planned.out?.supersededUnread, true, planned.refusal);
   }
 });
 
@@ -4064,6 +4155,55 @@ test("issue #1462: a resident's To do's report is a free Confirm labelled Send t
 // Issue #1175: an answer or a withdrawal this console wrote drops the fleet reader's question reads before the redraw it
 // asks for, so Overview, Needs you, Needs a look and Parked count the question as its record now stands; a refused write
 // drops nothing, and no other action touches the question store.
+// Issue #1571: a change to a protected file is approved and taken back by a person alone, under a preview that says what is written and by whom.
+test("issue #1571: Approve and apply and Take it back preview what a worker will do, send it once under the person's name, and are no viewer's, no tool's and no read-only console's", async () => {
+  const { paths } = deployment();
+  const requestId = "7b".repeat(32);
+  const digest = "d1".repeat(32);
+  const commit = "7c2e9b4".padEnd(40, "0");
+  const calls = [];
+  const approve = { kind: "change-approve", requestId, digest, jobId: "gh-b7d2", forge: "github", repo: "acme/api", pr: 184, head: "4be1c07".padEnd(40, "0"), added: 9, removed: 0, paths: [".github/workflows/test.yml"], modes: [], queue: "pi-jobs", nonce: "0123456789abcdef01234567" };
+  const back = { ...approve, kind: "change-take-back", commit, branch: "pi/issue-183", by: "ops" };
+  let sent = { ok: true, jobId: "x" };
+  let planned = { plan: approve };
+  const rm = { ...RM, planChangeApprove: async (o) => (calls.push(["plan", o.requestId, o.digest, o.triggersPath]), planned), planChangeTakeBack: async (o) => (calls.push(["back", o.kind, o.repo, o.branch, o.requestId, o.commit]), { plan: back }), sendChangeStep: async (p, o) => (calls.push(["send", p, o.by]), sent) };
+  const c = await start({ paths, a: { rm, fleet: { snapshot: async () => ({}), forgetQuestions: () => {}, forgetLanes: () => {} } } });
+  const body = { requestId, digest };
+  const preview = (await c.act("change-approve", body)).json();
+  assert.deepEqual([preview.paid, preview.reserve, preview.confirmLabel, preview.danger], [false, null, "Approve and apply", false]);
+  for (const said of ["Add these 9 lines to #184: .github/workflows/test.yml", "on top of 4be1c07, the commit you looked at", "approved by alice", "The merge identity makes it.", "It merges nothing. At the merge, these lines count as seen by you", "Undo: <b>Take it back, until #184 merges</b>"]) assert.ok(preview.html.includes(said), said);
+  assert.deepEqual(calls.splice(0), [["plan", requestId, digest, paths.triggersPath]], "a preview sends nothing");
+  const done = await c.confirm("change-approve", preview.ticket);
+  assert.equal(done.status, 200, done.text);
+  assert.deepEqual(calls.splice(0), [["send", approve, "alice"]], "exactly the plan that was previewed, under the session's own name");
+  assert.ok(done.text.includes("Approved for #184"), done.text);
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target], ["change-approve", "gh-b7d2"]);
+  assert.ok(JSON.stringify(row).includes("alice"));
+  assert.notEqual((await c.confirm("change-approve", preview.ticket)).status, 200, "one ticket, one approval");
+  assert.deepEqual(calls.splice(0), []);
+  const where = { kind: "github", repo: "acme/api", branch: "pi/issue-183", requestId, commit };
+  const undo = (await c.act("change-take-back", where)).json();
+  for (const said of ["Take commit 7c2e9b4 back from #184", "nothing is pushed over", "No undo: Ask pi to propose it again."]) assert.ok(undo.html.includes(said), said);
+  assert.equal((await c.confirm("change-take-back", undo.ticket)).status, 200);
+  assert.deepEqual(calls.splice(0), [["back", ...Object.values(where)], ["send", back, "alice"]]);
+  // Not known to have been queued is said as it is, and never as nothing changed.
+  sent = { invalid: "the approval may or may not have been queued", partial: true };
+  const lost = await c.confirm("change-approve", (await c.act("change-approve", body)).json().ticket);
+  assert.ok(lost.status !== 200 && !/nothing (?:was )?changed/i.test(lost.text), lost.text);
+  planned = { refusal: "this is not the change the page showed" };
+  assert.deepEqual([(await c.act("change-approve", body)).status, (await c.act("change-approve", {})).status, (await c.act("change-approve", { ...body, by: "ops" })).status], [400, 400, 400]);
+  calls.length = 0;
+  const ro = await start({ paths, a: { rm }, readOnly: true });
+  for (const [action, fields] of [["change-approve", body], ["change-take-back", where]]) {
+    for (const token of [AGENT_TOKEN, VIEW_TOKEN]) assert.equal((await c.act(action, fields, await c.cookieFor(token))).status, 403, "a person's alone");
+    assert.equal((await ro.act(action, fields)).status, 403);
+    assert.deepEqual([actionAgentPolicy(action).mode, [...actionAgentPolicy(action).tools]], ["person", []], "no tool, and no card of the fleet chat's");
+    assert.ok((await import("../src/console/actions.mjs")).PAGE_UNASKABLE.includes(action), "and no page a job wrote asks for one");
+  }
+  assert.deepEqual(calls, [], "refused before anything is read");
+});
+
 // Issue #1357: the one way on from an approval its trigger left behind. A person's alone, free, audited under their name, and
 // judged again at the confirm: never an answer, and never offered where the request can still be decided.
 test("issue #1357: End this request previews what it does, asks nothing of the queue, is audited with the person's name and says in its banner what ended; no other role, tool or read-only console has it", async () => {
@@ -4110,7 +4250,7 @@ test("issue #1357: End this request previews what it does, asks nothing of the q
   const ro = await start({ paths, a: { rm }, readOnly: true });
   assert.equal((await ro.act("approval-end", { requestId })).status, 403);
   assert.deepEqual(calls, [], "refused before anything is read");
-  assert.deepEqual([actionAgentPolicy("approval-end").mode, [...actionAgentPolicy("approval-end").tools]], ["person", []], "no tool, and no card of the fleet chat's");
+  assert.deepEqual([actionAgentPolicy("approval-end").mode, [...actionAgentPolicy("approval-end").tools]], ["person", []], "no tool, and no card of the Assistant's");
 });
 
 // Issue #1240: Decide now. The record first, by the worker's own function, so that one of a person and a finishing council wins;
@@ -4183,7 +4323,7 @@ test("issue #1240: Decide now previews what it stops and what stays, takes the r
   const ro = await start({ paths, a: { rm, fleet }, readOnly: true });
   assert.equal((await ro.act("council-take-over", { council })).status, 403);
   assert.deepEqual(calls, [], "refused before anything is read");
-  assert.deepEqual([actionAgentPolicy("council-take-over").mode, [...actionAgentPolicy("council-take-over").tools]], ["person", []], "no tool, and no card of the fleet chat's");
+  assert.deepEqual([actionAgentPolicy("council-take-over").mode, [...actionAgentPolicy("council-take-over").tools]], ["person", []], "no tool, and no card of the Assistant's");
 });
 
 test("issue #1175: a confirmed answer or withdrawal drops the question reads and the hub's kept loads, then redraws; one not known to have landed drops them too; a refused one does not", async () => {
@@ -4217,7 +4357,7 @@ test("issue #1175: a confirmed answer or withdrawal drops the question reads and
   const again = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
   assert.equal((await c.confirm("question-answer", again.ticket)).status, 409);
   assert.deepEqual(seen, [], "a refused write drops nothing");
-  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over", "automation-delete", "starter-undo"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
+  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over", "change-approve", "change-take-back", "automation-delete", "council-decide-on", "council-decide-off", "starter-undo"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
 });
 
 // Issue #1357 (REQ-ANSWER-WITHDRAW): the words a person reads before and after an answer, and the way back.
@@ -4362,7 +4502,7 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
     assert.equal(await both(name, body), 200, name);
     assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete", "starter-undo", "project-add", "project-edit", "project-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, ends what it waits for, or says whose project it is");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "change-approve", "change-take-back", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete", "starter-undo", "project-add", "project-edit", "project-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, ends what it waits for, or says whose project it is");
 });
 
 test("issue #1470: a To do's report says the limit of the run it starts, what pi misses and what the item will read; a tick and a hold say who sees them, and a person alone does any of them", async () => {
@@ -4402,6 +4542,9 @@ test("issue #1470: a To do's report says the limit of the run it starts, what pi
   // Whether one waits in line could not be read: said, and the worker's own rule still holds.
   const unread = await start({ paths, a: { rm: { ...rm, planTodoReport: async (o) => { const got = await rm.planTodoReport(o); return { ...got, plan: { ...got.plan, lineUnread: true } }; } } } });
   assert.equal((await unread.act("todo-report", { ...at, outcome: "done" })).json().summary[2], "Whether a report of it waits in line already could not be read. The worker takes the first one alone, and refuses any other with a comment on the item.");
+  // Issue #1573: one that a review asked says what the report does for the merge.
+  const review = await start({ paths, a: { rm: { ...rm, planTodoReport: async (o) => { const got = await rm.planTodoReport(o); return { ...got, plan: { ...got.plan, reviewSays: "The merge of this change stays yours." } }; } } } });
+  assert.equal((await review.act("todo-report", { ...at, outcome: "done" })).json().summary[2], "The merge of this change stays yours.");
   // Nobody needs it any more: its own words, for what is a To do and was reported.
   const gone = async (over) => (await (await start({ paths, a: { rm: { ...rm, planQuestionWithdraw: async () => ({ plan: { ...base, cue: "action", ...over } }) } } })).act("question-withdraw", at)).json().summary;
   assert.deepEqual(await gone({}), ["Withdraw the To do on ops#16 (gh-ups)", "That is acme/ops#16 on GitHub.", "It stops showing as waiting, and no report of it can start a run.", "The flow can ask for it again; asking again opens it again."]);
@@ -4496,11 +4639,19 @@ test("issue #1165: question-answer takes decision choice with a key, previews th
   assert.deepEqual(calls.at(-1), ["enqueue-answer", qid, "/choose fix"]);
   // The planner's own refusals, said before anything is queued.
   const record = { version: 2, id: qid, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "review", key: "triage", cue: "decision", options: "choice", choices: [{ key: "fix", label: "Fix it now" }, { key: "skip", label: "Leave it" }], generation: 3, askCount: 1, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], continueJobJson: "{}" };
-  const plan = (over) => real({ url: "redis://unused", id: qid, generation: 3, by: "ops", redisFn: () => ({ on() {}, disconnect() {}, async get() { return JSON.stringify(record); } }), now: () => T0, ...over });
+  const plan = (over) => real({ url: "redis://unused", id: qid, generation: 3, by: "ops", redisFn: () => ({ on() {}, disconnect() {}, async get(key) { return String(key).startsWith("run:approval:") ? null : JSON.stringify(record); }, async eval() { throw new Error("no write"); } }), now: () => T0, ...over });
   assert.equal((await plan({ decision: "choice", choice: "fix" })).plan.job.trigger.comment.body, "/choose fix");
   assert.match((await plan({ decision: "choice", choice: "later" })).refusal, /does not offer that choice/);
   assert.match((await plan({ decision: "approve" })).refusal, /takes one of its choices/);
-  assert.match((await plan({ text: "fix it" })).refusal, /takes one of its choices/);
+  // Issue #1566: or the person's own words, sent as they are, with no choice named. A command typed wrong is no answer in words.
+  const own = (await plan({ text: "Neither: move the test" })).plan;
+  assert.deepEqual([own.job.trigger.comment.body, own.choice, own.said.words, own.said.label], ["Neither: move the test", undefined, "Neither: move the test", null]);
+  for (const text of ["", "  ", "/choose Fix", "/approve", "/decline no"]) assert.match((await plan({ text })).refusal, /takes one of its choices, or an answer in your own words/, text);
+  // The task's form sends the choice alone, and the words alone.
+  calls.length = 0;
+  await c.act("question-answer", { questionId: qid, generation: 3, choice: "fix" });
+  await c.act("question-answer", { questionId: qid, generation: 3, text: "Neither" });
+  assert.deepEqual(calls, [["plan-answer", "choice", "fix", ""], ["plan-answer", null, null, "Neither"]]);
   assert.match((await plan({ decision: "choice" })).refusal, /one of the question's keys, with the decision choice/);
   assert.match((await plan({ decision: "choice", choice: "fix", text: "and more" })).refusal, /answered alone, with no text/);
   assert.match((await plan({ decision: "choice", choice: "Fix" })).refusal, /one of the question's keys/);
@@ -4545,7 +4696,7 @@ test("the Tasks board's browser check opens the real previews of a choice, of an
   const todoPlan = { id: "93".repeat(32), generation: 1, forge: "github", target: "acme/docs#93", askedRunId: "gh-5b3e" };
   const planTodoReport = async () => ({ ...todoAsk, plan: { kind: "question-answer", todo: true, ...todoPlan, queue: "pi-jobs", report: { outcome: "done", reference: "BX-2207", date: "2026-10-08", note: "21 minutes on the test." }, leftOut: [], steps: 3, ticked: 1, job: { trigger: { comment: { body: "Done.\nReference: BX-2207\nDate: 2026-10-08\nNote: 21 minutes on the test." } } }, runFields: { flow: "answer", model: "openrouter/qwen/qwen3-coder", maxCostUsd: "1.00" }, reserve: { slots: 1, dollarsMicros: 1_000_000, capMicros: 1_000_000, zeroRated: false } } });
   const planTodoChange = async () => ({ plan: { kind: "todo-hold", change: "hold", ...todoPlan, holdKind: "ordered", until: Date.parse("2026-10-10T00:00:00Z"), note: "order BX-2207" } });
-  const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async ({ jobId, answers }) => (answers === undefined ? plans[jobId] : setPlan), planCouncilTakeOver: async () => take, planTodoReport, planTodoChange }, fleet: {} } });
+  const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async ({ jobId, answers }) => (answers === undefined ? plans[jobId] : { ...setPlan, settles: { kind: "github", repo: "acme/api", item: "github:acme/api#131", entries: [1, 2, 3].map((n) => ({ id: `${"2f".repeat(8)}-1-${n}` })) } }), planCouncilTakeOver: async () => take, planTodoReport, planTodoChange }, fleet: { settledAnswers: { project: async () => ({ settled: [] }) } } } });
   // Signed in as the goldens' own operator, so the page and the bar on it name one person.
   const token = `pdc_${"p".repeat(43)}`;
   c.tokenFile.tokens.push({ name: "ops", role: "operator", sha256: sha256(token), createdAt: "2026-10-01T00:00:00.000Z" });
@@ -4553,6 +4704,12 @@ test("the Tasks board's browser check opens the real previews of a choice, of an
   const drawn = { choice: (await c.act("parked-answer", { jobId: "gh-2f6a", choice: "per-key" }, ops)).json().html, approval: (await c.act("parked-answer", { jobId: "gh-7b21", decision: "approve" }, ops)).json().html, take: (await c.act("council-take-over", { council }, ops)).json().html, report: (await c.act("todo-report", { questionId: todoPlan.id, generation: 1, outcome: "done" }, ops)).json().html, order: (await c.act("todo-hold", { questionId: todoPlan.id, generation: 1, hold: "ordered", day: "2026-10-10" }, ops)).json().html };
   assert.ok(drawn.report.includes("Report the To do on docs#93 as done") && drawn.report.includes("Report it for up to $1.00") && drawn.order.includes("Wait until Sat 10 Oct"), JSON.stringify([drawn.report, drawn.order]));
   drawn.set = (await c.act("parked-answer", { jobId: "gh-2f6a", answers: SET_ANSWERS }, ops)).json().html;
+  // Issue #1568: and of the same with the box for the whole project ticked.
+  const projects = readFileSync(paths.projectsFile, "utf8");
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: [{ id: "api", members: ["github:acme/api"] }] }));
+  drawn.keep = (await c.act("parked-answer", { jobId: "gh-2f6a", answers: SET_ANSWERS, keep: "api" }, ops)).json().html;
+  writeFileSync(paths.projectsFile, projects);
+  assert.ok(drawn.keep.includes("Kept for the whole project api: later runs and reviews of its other tasks get these 3 answers"), drawn.keep);
   assert.ok(drawn.set.includes("Answer all 3 questions on api#131") && drawn.set.includes("3. Start, in my own words: On 1 Feb, with a mail to customers first"), drawn.set);
   assert.ok(drawn.take.includes("Decide web#540 (gh-5401) yourself, as ops") && drawn.take.includes("data-waits"), drawn.take);
   assert.ok(drawn.choice.includes("Chosen: per-key (Per API key)") && drawn.choice.includes("Answer api#131: Per API key") && drawn.approval.includes("Approve web#415&#39;s raise to $8.00"), JSON.stringify(drawn));
@@ -4938,7 +5095,7 @@ test("resident-message-withdraw over its route: a queued message never reaches i
   assert.equal((await c.act("resident-message-withdraw", { name: w.name, id: delivered.id }, await c.cookieFor(AGENT_TOKEN))).status, 403);
 });
 
-test("a pause the fleet chat made on its own is called the fleet chat's in the resume preview, for whom it acted, and resumes like any (#1234)", live, async () => {
+test("a pause the Assistant made on its own is called the Assistant's in the resume preview, for whom it acted, and resumes like any (#1234)", live, async () => {
   const { makeResidentsService } = await import("../src/residents-view.mjs");
   const { readResidentPauses, setResidentPaused } = await import("@edgehero/pi-dispatch/resident-view");
   const w = residentWorld();
@@ -4949,15 +5106,15 @@ test("a pause the fleet chat made on its own is called the fleet chat's in the r
   assert.deepEqual((await real.pause({ name: w.name, by: "fleet-chat", for: "rob" })).row, { by: "fleet-chat", at: new Date(T0).toISOString(), kind: "person", for: "rob" });
   const p = await c.act("resident-resume", { name: w.name });
   assert.equal(p.status, 200, p.text);
-  assert.equal(p.json().summary[1], "It is stopped by a stored pause: the fleet chat's pause, for rob at 2026-10-15 12:00 UTC");
+  assert.equal(p.json().summary[1], "It is stopped by a stored pause: the Assistant's pause, for rob at 2026-10-15 12:00 UTC");
   assert.doesNotMatch(String(p.json().summary), /a person's pause/);
   const ok = await c.confirm("resident-resume", p.json().ticket);
   assert.equal(ok.status, 200, ok.text);
   assert.equal((await readResidentPauses(w.redis)).pauses[w.name], undefined, "the row with its for compares and clears as any");
   // A row an older console wrote (no for) still reads as the fleet chat's; a person's names the person.
   await setResidentPaused(w.redis, w.name, { by: "fleet-chat", kind: "person", now: () => T0 });
-  assert.equal((await c.act("resident-resume", { name: w.name })).json().summary[1], "It is stopped by a stored pause: the fleet chat's pause at 2026-10-15 12:00 UTC");
-  assert.match(String((await c.act("resident-pause", { name: w.name })).json().summary), /is already paused: the fleet chat's pause at 2026-10-15 12:00 UTC; nothing was changed/);
+  assert.equal((await c.act("resident-resume", { name: w.name })).json().summary[1], "It is stopped by a stored pause: the Assistant's pause at 2026-10-15 12:00 UTC");
+  assert.match(String((await c.act("resident-pause", { name: w.name })).json().summary), /is already paused: the Assistant's pause at 2026-10-15 12:00 UTC; nothing was changed/);
 });
 
 test("resident-resume while the kill switch holds it, read from the queues' flags: refused naming Fleet with or without a pause of its own, both queues paused at once; unread, refused (#1136)", live, async () => {
@@ -5140,7 +5297,7 @@ test("the controls: drawn for an operator, never for a viewer or on a read-only 
 });
 
 test("the run's Actions say a cron run is fired again from its trigger for a scheduler's run only, never a hand-fired one", () => {
-  const context = (jobId) => ({ data: { run: { record: { jobId, startedAt: null } } }, role: "operator", readOnly: false, env: {}, now: 0, query: {} });
+  const context = (jobId) => ({ data: { run: { record: { jobId, kind: "local", startedAt: null } } }, role: "operator", readOnly: false, env: {}, now: 0, query: {} });
   const says = (jobId) => /A cron run is fired again with Fire now on its trigger's page/.test(String(runActionsPanel(context(jobId))));
   assert.equal(says("repeat:nightly:1760500000000"), true);
   for (const jobId of ["manual:nightly:1760500000000", "manual:nightly:1760500000001", "gh-1"]) assert.equal(says(jobId), false, jobId);
@@ -5181,6 +5338,13 @@ async function freshValkey() {
   return {
     redis,
     q,
+    /** A run that has ended is on no list of jobs to come (issue #1360: one still in line starts nothing new). */
+    async ended(jobId) {
+      for (const queue of opened) {
+        const took = await redis.lrem(`bull:${queue.name}:wait`, 0, jobId) + await redis.zrem(`bull:${queue.name}:prioritized`, jobId);
+        if (took > 0) await redis.multi().zadd(`bull:${queue.name}:completed`, Date.now(), jobId).hset(`bull:${queue.name}:${jobId}`, { finishedOn: Date.now(), returnvalue: JSON.stringify({ outcome: "completed" }) }).exec();
+      }
+    },
     async done() {
       for (const queue of opened) await queue.close().catch(() => {});
       await redis.flushdb().catch(() => {});
@@ -5840,6 +6004,7 @@ test("rerun on Valkey: the preview shows the reserve; the confirm queues the reb
     const original = { repo: "org/repo", target: { type: "issue", number: 7, title: "T", body: "B" }, flow: "fix", maxCostUsd: "9", trigger: { event: "issues", action: "labeled", deliveryId: "orig-1", sender: { id: 9 }, matched: { index: 0, type: "label", label: "pi" } } };
     const { jobId } = await enqueueForgeJob(shared, "github", original);
     writeRecord(paths.logsDir, { jobId, kind: "github", target: "org/repo#7", outcome: "failed", reason: "exit-1" });
+    await v.ended(jobId);
     const c = await start({ paths });
     const p = (await c.act("rerun", { jobId })).json();
     assert.equal(p.reserve.dollarsMicros, 1_250_000);
@@ -5881,7 +6046,7 @@ test("parked-answer on Valkey: the queued job is the plan's, by the session's to
     // A body naming its own author is refused by name (issue #737): `by` is the session's, never the body's.
     const claimed = await c.act("parked-answer", { jobId, text: `${ANSWER}\n<b>bold</b>`, by: "mallory" });
     assert.equal(claimed.status, 400);
-    assert.equal(claimed.json().error, "parked-answer takes jobId, text, decision, choice, answers, draftRunId, draftDigest only; by is not one of them, so nothing was changed");
+    assert.equal(claimed.json().error, "parked-answer takes jobId, text, decision, choice, answers, draftRunId, draftDigest, keep only; by is not one of them, so nothing was changed");
     const p = await c.act("parked-answer", { jobId, text: `${ANSWER}\n<b>bold</b>` });
     assert.equal(p.status, 200, p.text);
     const pj = p.json();
@@ -8493,6 +8658,368 @@ test("issue #1568: Let pi ask again is a person's, through the real pipeline: fr
   assert.deepEqual([(await c.act("settled-drop", body)).status], [503]);
 });
 
+test("issue #1568: an answer is kept for the whole project by the person's own tick alone: after it is in line, for the project they read, never a decision, a page a job wrote or a question back; what could not be kept is said, and the audit row holds no word", async () => {
+  const { paths } = deployment();
+  const qid = "ab".repeat(32);
+  const entry = { id: `${"ab".repeat(8)}-1`, flow: "fix", key: "limit", question: "Per key or per account?", answer: "SECRET-WORDS", at: T0, by: "operator" };
+  const plans = { "parked-answer": answerPlan({ job: { parkedReply: true, console: { by: "alice" }, trigger: { comment: { body: "SECRET-WORDS" } } } }), "question-answer": { kind: "question-answer", id: qid, generation: 1, forge: "github", queue: "pi-jobs", target: "acme/web#415", askedRunId: "gh-7b21", said: { decision: null, label: null, words: "SECRET-WORDS" }, job: { trigger: { comment: { body: "SECRET-WORDS" } } } } };
+  const bodies = { "parked-answer": { jobId: "gh-7b21", text: "SECRET-WORDS" }, "question-answer": { questionId: qid, generation: 1, text: "SECRET-WORDS" } };
+  let settles = { kind: "github", repo: "acme/web", item: "github:acme/web#415", entries: [entry] };
+  let queued = { ok: true, jobIds: ["gh-console-1"], queue: "pi-jobs" };
+  let kept = async () => ({ settled: [entry] });
+  let list = { settled: [] };
+  const calls = [];
+  const enqueue = async () => (calls.push("queued"), queued);
+  const rm = { ...RM, planParkedAnswer: async () => ({ settles, plan: plans["parked-answer"] }), planQuestionAnswer: async () => ({ settles, plan: plans["question-answer"] }), enqueueParkedAnswer: enqueue, enqueueQuestionAnswer: enqueue };
+  const c = await start({ paths, a: { rm, fleet: { settledAnswers: { project: async () => list, keepForProject: async (...args) => (calls.push(args), kept()) } } } });
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  for (const [name, body] of Object.entries(bodies)) {
+    const send = async (keep) => { const p = (await c.act(name, { ...body, ...(keep === undefined ? {} : { keep }) })).json(); return [p, p.ticket === undefined ? null : await c.confirm(name, p.ticket)]; };
+    const says = (p) => p.summary.filter((l) => /project/i.test(l));
+    const [plain] = await send();
+    assert.deepEqual([says(plain), calls.splice(0)], [[], ["queued"]], `${name}: not ticked, nothing kept`);
+    const [p, done] = await send("web");
+    assert.deepEqual(says(p), ["Kept for the whole project web: later runs and reviews of its other tasks get this answer, and can't ask it again. The project's Settings list what is kept, and take one off."]);
+    assert.equal(done.status, 200, done.text);
+    assert.deepEqual(calls.splice(0), ["queued", ["web", [entry], "github:acme/web#415", []]], "once the answer is in line, never before");
+    const row = lastWrite(c);
+    assert.equal(row.kind, name);
+    assert.doesNotMatch(JSON.stringify(c.audit.rows), /SECRET-WORDS|per account/i);
+    // The answer stands where the list could not be written, and the banner says that it is not kept.
+    for (const [why, words] of [[async () => ({ error: "newer" }), /but it is not kept for project web: a newer release of pi-dispatch wrote its list/], [async () => ({ error: "moved" }), /but it is not kept for project web: what it keeps changed since the preview, and this would take off an answer you were not shown/], [async () => { throw new Error("down"); }, /but it is not kept for project web: its list could not be written/]]) {
+      kept = why;
+      const [, got] = await send("web");
+      assert.deepEqual([got.status, words.test(got.json().change.summary)], [200, true], got.text);
+    }
+    kept = async () => ({ settled: [entry] });
+    calls.length = 0;
+    // What the project keeps on another question stands, whatever the two tasks called theirs; the answer to the same one is named before it goes.
+    const other = { ...entry, id: `${"cd".repeat(8)}-1`, question: "How large may a photo be?", answer: "2 MB", source: "answer", item: "github:acme/web#1" };
+    list = { settled: [other] };
+    assert.equal(says((await send("web"))[0]).length, 1, name);
+    calls.length = 0;
+    list = { settled: [other, { ...other, id: `${"ef".repeat(8)}-1`, key: "x", question: entry.question, answer: "Per\naccount" }] };
+    assert.deepEqual(says((await send("web"))[0]).slice(1), ['This replaces project web\'s answer: "Per key or per account?" was answered "Per account" on acme/web#1.']);
+    assert.deepEqual(calls.splice(0)[1].at(-1), [`${"ef".repeat(8)}-1`]);
+    assert.doesNotMatch(JSON.stringify(c.audit.rows), /2 MB|per account/i);
+    list = { settled: Array.from({ length: 25 }, (_, i) => ({ ...other, id: `${"cd".repeat(8)}-${i + 1}`, question: `Question ${i}?`, answer: `a${i}` })) };
+    assert.deepEqual(says((await send("web"))[0]).slice(1), ['Project web\'s list is full, so its oldest goes: "Question 0?" was answered "a0" on acme/web#1.']);
+    list = { unread: true };
+    assert.deepEqual([(await c.act(name, { ...body, keep: "web" })).status], [503]);
+    list = { settled: [] };
+    calls.length = 0;
+    // An answer that did not get in line keeps nothing.
+    queued = { unreachable: "ECONNREFUSED" };
+    assert.notEqual((await send("web"))[1].status, 200);
+    queued = { ok: true, jobIds: ["gh-console-1"], queue: "pi-jobs" };
+    assert.deepEqual(calls.splice(0), ["queued"]);
+    // Another project's by now, none's, a decision, a name that is none, and a page a job wrote.
+    const refused = async (keep, headers) => (headers ? c.post(`/api/act/${name}/preview`, { ...body, keep }, { cookie: c.op, ...headers }) : c.act(name, { ...body, keep }));
+    assert.match((await refused("api")).json().error, /^This task is in project web now, not in api; reload the page/);
+    const was = settles;
+    settles = { ...was, repo: "acme/none" };
+    assert.match((await refused("web")).json().error, /^This task is in no project now, not in web;/);
+    settles = null;
+    assert.match((await refused("web")).json().error, /^This answer is about one thing/);
+    settles = was;
+    assert.equal((await refused("No Project")).status, 400);
+    const asked = await refused("web", { [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" });
+    assert.deepEqual([asked.status, /Only a person/.test(asked.text)], [403, true], asked.text);
+    // The fleet chat's request is such an ask too, in the person's own conversation (`page-ask.mjs`): its own card has no such box.
+    assert.equal((await keepAsked("web", settles, { asked: { chat: "c1", card: "k1" } })).status, 403);
+    settles = { ...was, entries: [] };
+    const [back] = await send("web");
+    assert.deepEqual([says(back), calls.splice(0)], [["Nothing is kept for project web: you ask something back, so nothing is decided yet."], ["queued"]]);
+    settles = was;
+  }
+  writeFileSync(paths.projectsFile, "{");
+  assert.deepEqual([(await c.act("parked-answer", { ...bodies["parked-answer"], keep: "web" })).status], [503]);
+});
+
+test("issue #1568: an answer taken back is no longer kept for its project, by its own ids alone, and a list that could not be written says so", async () => {
+  const { paths } = deployment();
+  const entry = (id) => ({ id, flow: "fix", question: "Q?", answer: "A", at: 1, by: "operator", source: "answer" });
+  const id16 = "ab".repeat(8);
+  let list = { settled: [entry(`${id16}-2-1`), entry(`${id16}-2-3`), entry(`${id16}-1`), entry(`${"cd".repeat(8)}-2-1`)] };
+  let dropped = { dropped: [] };
+  const drops = [];
+  const settles = { kind: "github", repo: "acme/web", id: "ab".repeat(32), generation: 2 };
+  let plan = { kind: "answer-withdraw", jobId: "gh-console-1", queue: "pi-jobs", attemptsMade: 0, stalledCounter: 0, what: "answer", said: { decision: null, label: null, words: "x" }, target: "acme/web#415", by: "alice", waits: true, settles };
+  const c = await start({ paths, a: { rm: { ...RM, planAnswerWithdraw: async () => ({ plan }), withdrawAnswer: async () => ({ ok: true, jobId: "gh-console-1" }) }, fleet: { settledAnswers: { project: async () => list, dropForProject: async (...args) => (drops.push(args), dropped) } } } });
+  const body = { jobId: "gh-console-1", queue: "pi-jobs" };
+  const line = "It is no longer kept for the whole project web either.";
+  const both = async () => { const p = (await c.act("answer-withdraw", body)).json(); return [p.summary.includes(line), await c.confirm("answer-withdraw", p.ticket)]; };
+  assert.equal((await both())[0], true);
+  assert.deepEqual(drops.splice(0), [["web", [`${id16}-2-1`, `${id16}-2-3`]]]);
+  dropped = { error: "contended" };
+  assert.match((await both())[1].json().change.summary, /but project web still keeps it: take it off in the project's Settings/);
+  drops.length = 0;
+  list = { unread: true };
+  await both();
+  assert.equal(drops.splice(0)[0][1].length, 6, "not known, so every id it can have had");
+  list = { settled: [entry(`${"cd".repeat(8)}-2-1`)] };
+  assert.equal((await both())[0], false);
+  plan = { ...plan, settles: null };
+  assert.equal((await both())[0], false);
+  assert.deepEqual(drops, []);
+});
+
+test("issue #1568: one answer of a project is taken off by a person in its Settings, through the real pipeline; its task keeps it, and the task's own button says that the project still does", async () => {
+  const { paths } = deployment();
+  const kept = { id: `${"ab".repeat(8)}-1`, flow: "fix", question: "Question <1>?", answer: "Per API key", at: 1, by: "operator", source: "answer", item: "github:acme/web#538" };
+  let list = [kept, { ...kept, id: "goal-g1-start", source: "goal", flow: undefined, item: undefined }];
+  let failed = null;
+  const drops = [];
+  const settledAnswers = {
+    read: async () => ({ settled: [kept] }),
+    project: async (id) => (assert.equal(id, "web"), failed === "read" ? { unread: true } : { settled: list }),
+    dropForProject: async (project, ids) => { drops.push([project, ids]); if (failed !== null) return { error: failed }; const dropped = list.filter((e) => ids.includes(e.id)); list = list.filter((e) => !ids.includes(e.id)); return { dropped }; },
+  };
+  const c = await start({ paths, a: { rm: RM, fleet: { settledAnswers } } });
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const body = { project: "web", id: kept.id };
+  const task = async () => (await c.act("settled-drop", { item: ITEM, id: kept.id })).json().summary;
+  assert.ok((await task()).includes("Project web keeps this answer too, so its runs still get it, on this task as well: take it off in the project's Settings to let pi ask again"));
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("settled-project-drop", body, await c.cookieFor(token))).status, 403, "an operator alone");
+  assert.equal((await c.post("/api/act/settled-project-drop/preview", body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403);
+  for (const [bad, status] of [[{ ...body, project: "No" }, 400], [{ ...body, id: "x" }, 400], [{ project: "web" }, 400], [{ ...body, id: `${"cd".repeat(8)}-1` }, 404]]) assert.equal((await c.act("settled-project-drop", bad)).status, status, JSON.stringify(bad));
+  const goal = (await c.act("settled-project-drop", { project: "web", id: "goal-g1-start" })).json();
+  assert.equal(goal.summary.some((l) => /where it was given/.test(l)), false);
+  const done = await c.both("settled-project-drop", body);
+  assert.deepEqual([done.preview.paid, done.preview.confirmLabel, done.confirm.status, done.confirm.json().change.inverse], [false, "Let pi ask again", 200, null]);
+  assert.deepEqual(done.preview.summary, ["Let pi ask again in project web", "Asked: Question <1>?", "Answered: Per API key", "Later runs and reviews of the project no longer get this answer, and one of them may ask the question again", "web#538, where it was given, keeps it", "A run that works now keeps the answers it started with"]);
+  assert.ok(!done.preview.html.includes("<1>"));
+  assert.deepEqual([drops, list.map((e) => e.id)], [[["web", [kept.id]]], ["goal-g1-start"]]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, /Per API key/.test(JSON.stringify(c.audit.rows))], ["settled-project-drop", "web", false]);
+  assert.ok((await task()).includes("Later runs and reviews no longer get this answer, and one of them may ask the question again"));
+  for (const [why, says] of [["newer", /Upgrade the console/], ["contended", /nothing was changed/], [null, /someone took it off, or a newer answer took its place/]]) {
+    const p = await c.act("settled-project-drop", { project: "web", id: "goal-g1-start" });
+    failed = why;
+    if (why === null) list = [];
+    const got = await c.confirm("settled-project-drop", p.json().ticket);
+    assert.notEqual(got.status, 200);
+    assert.match(got.text, says);
+    failed = null;
+  }
+  failed = "read";
+  assert.equal((await c.act("settled-project-drop", body)).status, 503);
+});
+
+test("issue #1573: a goal's decision is a person's to answer and to take back, through the real pipeline: free, bounded, held to what they read, kept for the project, and undone to what stood before", async () => {
+  const { decisionDigest } = await import("@edgehero/pi-dispatch/roadmap-decisions");
+  const { roadmapKeys } = await import("@edgehero/pi-dispatch/roadmap-store");
+  const { projectEntries, replacedBy } = await import("@edgehero/pi-dispatch/settled");
+  const { makeRoadmapService } = await import("../src/roadmap-view.mjs");
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const { paths } = deployment();
+  const keep = (mode) => writeFileSync(paths.projectsFile, JSON.stringify({ version: 2, projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode } }] }));
+  keep("keep");
+  const Q1 = { id: "D1", question: "Is the export <b>free</b>?", why: "The price page waits for it.", choices: [{ label: "Free until March", effect: "the page goes out" }, { label: "Paid" }], suggested: "Paid", unblocks: ["github:acme/web#5"], since: T0 };
+  const Q2 = { id: "D2", question: "Which name?", why: "The mail names it.", choices: [{ label: "Pro" }, { label: "Team" }], unblocks: [], since: T0 };
+  const key = roadmapKeys("web").decisions;
+  const kv = new Map();
+  const ask = (list, decided = []) => kv.set(key, JSON.stringify({ v: 1, at: T0, jobId: "gh-1", list, left: [], decided }));
+  ask([Q1, Q2]);
+  let down = false;
+  const redis = new Proxy({}, { get: (_t, name) => (name === "then" ? undefined : async (...args) => {
+    if (down) throw new Error("Command timed out");
+    if (name === "get") return kv.get(args[0]) ?? null;
+    if (name === "set") { if (args.includes("NX") && kv.has(args[0])) return null; kv.set(args[0], args[1]); return "OK"; }
+    if (name === "eval") { kv.delete(args[2]); return 1; }
+    return null;
+  }) });
+  // The project keeps an answer of a run to the very question: the preview names it, and the decision takes its place.
+  const byRun = { id: `${"ab".repeat(8)}-1`, question: "is the export <b>free</b>", answer: "Yes", at: 1, by: "operator", source: "answer", flow: "fix" };
+  let settled = [byRun];
+  let unkept = null;
+  const settledAnswers = {
+    project: async (id) => (assert.equal(id, "web"), { settled }),
+    keepGoalAnswer: async (_id, entry, replaces) => {
+      if (unkept !== null) return { error: unkept };
+      const [made] = projectEntries([entry], { source: "goal" });
+      const gone = replacedBy(settled, [made]).map((g) => g.entry.id);
+      if (gone.some((id) => !replaces.includes(id))) return { error: "moved" };
+      settled = [made, ...settled.filter((e) => !gone.includes(e.id))];
+      return { kept: [made] };
+    },
+    dropForProject: async (_id, ids) => { settled = settled.filter((e) => !ids.includes(e.id)); return { dropped: ids }; },
+  };
+  const a = { rm: RM, fleet: { settledAnswers }, roadmap: makeRoadmapService({ redis, logsDir: paths.logsDir, now: () => T0 + 5 }) };
+  const c = await start({ paths, a });
+  const body = { project: "web", decision: "D1", digest: decisionDigest(Q1), choice: "1" };
+  const record = () => JSON.parse(kv.get(key));
+  // A person's alone: no viewer, no agent, no page a job wrote, no console that takes no change.
+  for (const [name, asked] of [["decision-answer", body], ["decision-undo", { project: "web", decision: "D1", at: String(T0) }]]) {
+    for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act(name, asked, await c.cookieFor(token))).status, 403, `${name}: an operator alone`);
+    assert.equal((await c.post(`/api/act/${name}/preview`, asked, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, `${name}: no page a job wrote`);
+    assert.equal((await (await start({ paths, readOnly: true, a })).act(name, asked)).status, 403, `${name}: a read-only console`);
+  }
+  for (const [bad, status] of [[{ project: "No" }, 400], [{ project: "api" }, 409], [{ decision: "D 1" }, 400], [{ decision: "D9" }, 409], [{ digest: "x" }, 400], [{ digest: "0".repeat(16) }, 409], [{ choice: "5" }, 400], [{ choice: "4" }, 400], [{ choice: "" }, 400], [{ text: "also mine" }, 400], [{ choice: "", text: "Why not both?" }, 400], [{ choice: "", text: "x".repeat(1401) }, 400], [{ choice: "", text: "a\u202eb" }, 400]]) {
+    assert.equal((await c.act("decision-answer", { ...body, ...bad })).status, status, JSON.stringify(bad));
+  }
+  assert.equal(record().decided.length, 0, "nothing above wrote");
+  const done = await c.both("decision-answer", body);
+  assert.deepEqual([done.preview.paid, done.preview.confirmLabel, done.confirm.status], [false, "Decide", 200]);
+  assert.deepEqual(done.preview.summary, ["Decide D1 for web's goal: Free until March", "Asked: Is the export <b>free</b>?", "Later runs and reviews of web get this answer, and so does the next roadmap update", ...done.preview.summary.slice(3, 4), "Nothing on the roadmap moves by it", "It starts no run and spends nothing"]);
+  assert.match(done.preview.summary[3], /Yes/, "the answer it takes the place of is named");
+  assert.ok(!done.preview.html.includes("<b>free</b>"), "the flow's words are text");
+  const [entry] = record().decided;
+  assert.deepEqual([entry.id, entry.answer, entry.way, entry.by, entry.at], ["D1", "Free until March", "choice", "alice", T0 + 5]);
+  assert.deepEqual(settled.map((e) => [e.source, e.answer]), [["goal", "Free until March"]]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target], ["decision-answer", "web"]);
+  assert.deepEqual(entry.took, ["same"], "what the project's list lost by it");
+  assert.ok(!/Free until March|export/.test(JSON.stringify(c.audit.rows)), "the audit row holds neither the question nor the answer");
+  // Decided once: a second answer is refused, and so is one that was read before the roadmap asked it otherwise.
+  assert.equal((await c.act("decision-answer", body)).status, 409);
+  const late = (await c.act("decision-answer", { project: "web", decision: "D2", digest: decisionDigest(Q2), choice: "", text: "We call it\nAtlas" })).json();
+  ask([Q1, { ...Q2, why: "Another reason." }], record().decided);
+  const moved = await c.confirm("decision-answer", late.ticket);
+  assert.notEqual(moved.status, 200);
+  assert.match(moved.text, /asks this otherwise now/);
+  assert.equal(settled.length, 1);
+  // The Undo the confirm offers takes it back, whole.
+  const inverse = done.confirm.json().change.inverse;
+  assert.deepEqual([inverse.action, inverse.body], ["decision-undo", { project: "web", decision: "D1", at: T0 + 5 }]);
+  const back = await c.both("decision-undo", inverse.body);
+  assert.equal(back.confirm.status, 200, back.confirm.text);
+  assert.ok(back.preview.summary.includes("It waits for a person again"), JSON.stringify(back.preview.summary));
+  assert.ok(back.preview.summary.includes("The answer web kept for this question before does not come back"), JSON.stringify(back.preview.summary));
+  assert.deepEqual([record().decided, settled], [[], []]);
+  assert.equal((await c.act("decision-undo", inverse.body)).status, 404, "once");
+  // One that took the place of nothing says nothing of it, and one that pushed the oldest off a full list does.
+  const others = (n) => Array.from({ length: n }, (_, i) => ({ id: `${String(i).padStart(16, "0")}-1`, question: `Other ${i}?`, answer: "Yes", at: 100 - i, by: "operator", source: "answer", flow: "fix" }));
+  for (const [kept, says] of [[[], []], [others(25), ["The oldest answer of web's full list, which this one pushed out, does not come back"]]]) {
+    settled = kept;
+    const given = await c.both("decision-answer", body);
+    assert.equal(given.confirm.status, 200, given.confirm.text);
+    const undo = await c.both("decision-undo", given.confirm.json().change.inverse.body);
+    assert.deepEqual(undo.preview.summary.filter((l) => /does not come back/.test(l)), says);
+    assert.equal(undo.confirm.status, 200);
+    assert.deepEqual([record().decided, settled.length], [[], kept.length === 0 ? 0 : 24]);
+  }
+  settled = [];
+  // An answer to another question under the id of a decided one takes the place of nothing, and its preview says so.
+  ask([Q1, Q2], [{ id: "D1", question: "Who pays?", asked: "0".repeat(16), answer: "We do", way: "words", at: T0, by: "ops" }]);
+  const under = (await c.act("decision-answer", body)).json();
+  assert.ok(under.summary.some((l) => /^"We do", decided on .*, stays the answer to "Who pays\?"$/.test(l)), JSON.stringify(under.summary));
+  assert.equal((await c.confirm("decision-answer", under.ticket)).status, 200);
+  assert.deepEqual(record().decided.map((e) => e.answer), ["Free until March", "We do"]);
+  // Taken back, the answer before it stands again; one given to other choices reaches no job, and the preview says that instead.
+  const { wordsOf } = await import("@edgehero/pi-dispatch/roadmap-decisions");
+  const Q3 = { ...Q1, choices: [...Q1.choices, { label: "Never" }] };
+  for (const [now, before, says] of [
+    [{ ...Q1, changed: "The bank asks." }, Q1, /^It waits for a person again, and until then "Yes" stands, decided on /],
+    [Q3, Q1, /^It waits for a person again, and no job gets an answer to it until a person decides: "Yes", decided on .*, was given while it was asked otherwise$/],
+  ]) {
+    settled = [];
+    const was = { id: "D1", question: before.question, asked: wordsOf(before), answer: "Yes", way: "words", at: T0, by: "ops" };
+    ask([now], [{ ...was, asked: wordsOf(now), ...(now.changed && { changed: now.changed }), answer: "No", at: T0 + 1, before: was }]);
+    const undo = await c.both("decision-undo", { project: "web", decision: "D1", at: String(T0 + 1) });
+    assert.equal(undo.preview.summary.filter((l) => says.test(l)).length, 1, JSON.stringify(undo.preview.summary));
+    assert.equal(undo.confirm.status, 200, undo.confirm.text);
+    const [row] = (await a.roadmap.decisions(["web"], { words: true })).rows;
+    assert.deepEqual([row.open.map((d) => d.id), row.decided.map((e) => [e.answer, e.held])], [["D1"], [["Yes", now === Q3]]], "and so it is once it is taken back");
+  }
+  settled = [];
+  ask([Q1, Q2]);
+  // What cannot be kept for the project is not decided either, and the other way round it is said.
+  for (const [why, says] of [["moved", /was not shown|were not shown/], ["newer", /Upgrade the console/], ["contended", /nothing was changed/]]) {
+    const p = (await c.act("decision-answer", body)).json();
+    unkept = why;
+    const got = await c.confirm("decision-answer", p.ticket);
+    unkept = null;
+    assert.match(got.text, says);
+    assert.deepEqual([record().decided, settled], [[], []], why);
+  }
+  const p = (await c.act("decision-answer", body)).json();
+  down = true;
+  assert.match((await c.confirm("decision-answer", p.ticket)).text, /may or may not have happened/);
+  assert.equal((await c.act("decision-answer", body)).status, 503);
+  down = false;
+  kv.set(key, JSON.stringify({ v: 2 }));
+  assert.equal((await c.act("decision-answer", body)).status, 409);
+  ask([Q1, Q2]);
+  writeFileSync(paths.projectsFile, "{");
+  const lost = await c.act("decision-answer", body);
+  assert.deepEqual([lost.status, /valkey/i.test(lost.text)], [409, false], "a projects file that cannot be read is no fault of Valkey's");
+  keep("off");
+  assert.equal((await c.act("decision-answer", body)).status, 409, "a roadmap that is off asks nobody");
+});
+
+test("issue #1567: Keep a day longer and Free it now are a person's, through the real pipeline: free, each says what it does to the machine, asks the one worker that holds the sandbox, and refuses once none waits or its answer's ask is another", async () => {
+  const { paths } = deployment();
+  const id = "c".repeat(64);
+  const DAY = 86_400_000;
+  const waits = (over = {}) => ({ generation: 2, state: "paused", live: true, since: T0, until: T0 + DAY, most: T0 + 2 * DAY + 3_600_000, keep: true, ...over });
+  let pause = waits();
+  let failed = false;
+  const told = [];
+  const questionPause = { read: async (asked) => (failed ? { unread: true } : { pause: asked === id ? pause : null }), command: async (...said) => (told.push(said), !failed) };
+  const a = { fleet: { questionPause } };
+  const c = await start({ paths, a });
+  const readOnly = await start({ paths, readOnly: true, a });
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const body = { questionId: id, generation: 2 };
+  for (const name of ["question-keep", "question-free"]) {
+    for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act(name, body, await c.cookieFor(token))).status, 403, "an operator alone");
+    assert.equal((await readOnly.act(name, body)).status, 403, "not on a read-only console");
+    assert.equal((await c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, "no page a job wrote asks for it");
+    for (const [bad, status] of [[{ ...body, questionId: "x" }, 400], [{ ...body, generation: 0 }, 400], [{ questionId: id }, 400], [{ ...body, generation: 1 }, 409], [{ ...body, questionId: "d".repeat(64) }, 409]]) assert.equal((await c.act(name, bad)).status, status, JSON.stringify(bad));
+  }
+  assert.deepEqual(told, [], "nothing above reached a worker");
+  const kept = await c.both("question-keep", body);
+  assert.deepEqual([kept.preview.paid, kept.confirm.status, kept.preview.summary[0]], [false, 200, "Keep pi's place a day longer"]);
+  assert.match(kept.preview.summary[1], /^It then keeps it for 2d 0h from now, and 48 hours at most in all$/);
+  pause = waits({ most: T0 + 1.5 * DAY });
+  const capped = await c.act("question-keep", body);
+  assert.deepEqual(capped.json().summary.slice(0, 2), ["Keep pi's place for 48 hours in all, the most there is", "It then keeps it for 1d 12h from now. An answer after that starts a new run"]);
+  // Pressed twice: the second Confirm is refused in words, and reaches no worker.
+  pause = waits({ keep: false, until: T0 + 1.5 * DAY, most: T0 + 1.5 * DAY });
+  const late = await c.confirm("question-keep", capped.json().ticket);
+  assert.match(late.text, /A sandbox waits 48 hours at most in all, counted from when it first waited, so this one cannot be kept longer\. An answer after that starts a new run\./);
+  assert.match(kept.preview.summary.join(" "), /It starts nothing and spends nothing\./);
+  pause = waits({ state: "lock", keep: false, lock: { name: "staging-stack", waiting: 2 } });
+  assert.match((await c.act("question-keep", body)).json().error, /shared, which is never held longer/);
+  const freed = await c.both("question-free", body);
+  assert.deepEqual([freed.confirm.status, freed.preview.summary[1]], [200, "staging-stack is free for the next job"]);
+  assert.deepEqual(told, [[id, 2, "keep"], [id, 2, "free"]]);
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target, row.outcome], ["question-free", id, "ok"]);
+  pause = waits({ keep: false });
+  assert.match((await c.act("question-keep", body)).json().error, /48 hours at most in all/);
+  // It went on, or closed, between the preview and the Confirm; and a store that does not answer.
+  pause = waits();
+  for (const now of [waits({ state: "woken", live: false }), waits({ generation: 3 }), null]) {
+    const p = await c.act("question-free", body);
+    const stood = pause;
+    pause = now;
+    const got = await c.confirm("question-free", p.json().ticket);
+    assert.notEqual(got.status, 200);
+    assert.match(got.text, /No sandbox waits on this question any more/);
+    pause = stood;
+  }
+  const p = await c.act("question-free", body);
+  failed = true;
+  assert.notEqual((await c.confirm("question-free", p.json().ticket)).status, 200);
+  assert.equal((await c.act("question-keep", body)).status, 503);
+  assert.equal(told.length, 2);
+});
+
+test("issue #1567: the preview of an answer says whether it goes to the sandbox that waits or starts a new run, and what a question back costs there", async () => {
+  const { paths } = deployment();
+  const qid = "c".repeat(64);
+  const plan = (over) => ({ kind: "question-answer", id: qid, generation: 2, forge: "github", queue: "pi-jobs", cue: "decision", options: "free-text", target: "acme/web#1360", askedRunId: "gh-ask", said: { decision: null, label: null, words: null, set: { asks: false, questions: 3 } }, job: { questionAnswer: { id: qid, generation: 2 }, trigger: { comment: { body: "x" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false }, ...over });
+  let planned = plan({});
+  const c = await start({ paths, a: { rm: { ...RM, planQuestionAnswer: async () => ({ plan: planned }) } } });
+  const says = async (over) => { planned = plan(over); return (await c.act("question-answer", { questionId: qid, generation: 2, text: "x" })).json().summary.join(" | "); };
+  const asks = { said: { decision: null, label: null, words: null, set: { asks: true, questions: null } } };
+  assert.match(await says({}), /then starts a new run of the flow that asked/);
+  assert.match(await says({ waits: true }), /The run that asked still waits in its sandbox, so it goes on with this answer in the same conversation, .* starts a new run of the flow that asked instead\./);
+  assert.doesNotMatch(await says({ waits: true }), /then starts a new run/);
+  assert.match(await says({ waits: true, ...asks }), /costs a model call or more of its own limit\. One sandbox takes 5 questions back; after that, each starts a new run\./);
+  assert.doesNotMatch(await says(asks), /One sandbox takes/);
+});
+
 test("issue #1568: Set Done means is a person's, through the real pipeline: free, it lists the lines as they will stand and each that goes, writes over the ones it showed alone, Undo puts them back, and its audit row holds no word", async () => {
   const { paths } = deployment();
   let kept = { lines: ["A key gets 60 exports", "It starts on 1 Feb"], by: "pi", at: 1, found: [] };
@@ -9004,6 +9531,128 @@ test("work on other machines: an older worker said in words, a host that did not
   assert.match(refused.confirm.json().error, /Its folder on mini2 has uncommitted changes/);
 });
 
+/** A fleet whose machines say what their proxies hold (`egressLists`, issue #1416). */
+const egressFleet = (hosts, queue = {}) => ({ snapshot: async () => ({ hostBudgets: Object.entries(hosts).map(([name, egressLists]) => ({ name, egressLists })), queue }) });
+const HELD = [{ runtime: "docker", word: "held" }];
+const triggerDigest = (paths, index = 0) => createHash("sha256").update(JSON.stringify(JSON.parse(read(paths.triggersPath)).triggers[index])).digest("hex");
+
+test("the egress lists of an automation and a project: written to their own files, one Undo, and what a machine does not hold said (#1416)", async () => {
+  const { paths } = deployment();
+  const c = await start({ paths, a: { fleet: egressFleet({ mini1: HELD, build3: [{ runtime: "docker", word: "rules" }], hand: [{ runtime: "docker", word: "stale" }], folder: [{ runtime: "podman", word: "unreadable" }], shell: [{ runtime: "openshell", word: "held" }], old: null, open: [] }), hostRequests: elsewhereFake({}) } });
+  const pageDigest = triggerDigest(paths);
+  const allowed = await c.both("egress-allow", { level: "automation", index: 0, pageDigest, names: "PKG.example.com, .files.example.com" });
+  assert.equal(allowed.confirm.status, 200, allowed.confirm.text);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)).triggers[0].run.egress, { allow: ["pkg.example.com", ".files.example.com"] });
+  assert.equal(JSON.parse(read(paths.triggersPath)).version, 24);
+  assert.equal(JSON.parse(read(paths.triggersPath)).triggers[0].run.secrets.TOKEN, "op://vault/secret-ref-canary", "the rest of the entry stays");
+  assert.equal(allowed.preview.agent.mode, "person");
+  assert.equal(allowed.preview.danger, true, "a host opened is said as such");
+  const says = allowed.preview.summary;
+  assert.ok(says.includes("Jobs that run now have it within 30 seconds; a job on OpenShell from its next run"));
+  assert.ok(says.includes("A connection that is already open stays open until it ends"));
+  assert.ok(says.some((l) => l.startsWith("On build3 the proxy does not hold these lists yet, so its jobs are refused there before they start (egress-lists-unenforced)")), says.join("\n"));
+  assert.ok(says.some((l) => l.startsWith("open runs no egress policy")));
+  assert.ok(says.some((l) => l.startsWith("On hand everyone's block list was changed by hand and the proxy has not read it, so its jobs are refused there before they start") && l.includes("Reload that proxy")), says.join("\n"));
+  assert.ok(says.some((l) => l.startsWith("On folder everyone's block list cannot be read, so its jobs are refused there")));
+  assert.ok(!says.some((l) => /\bshell\b/.test(l)), "a machine that runs jobs on OpenShell alone holds them, and is no older worker");
+  assert.ok(says.some((l) => l.startsWith("old does not say whether its proxy holds lists")));
+  assert.equal(lastWrite(c).kind, "egress-allow");
+  // The Undo is held to the entry this write left, and puts the file back as it was.
+  const undo = allowed.confirm.json().change.inverse;
+  assert.deepEqual(undo, { action: "egress-remove", body: { level: "automation", index: 0, pageDigest: triggerDigest(paths), names: ["pkg.example.com", ".files.example.com"], list: "allow" } });
+  assert.equal((await c.both("egress-remove", undo.body)).confirm.status, 200);
+  assert.equal(JSON.parse(read(paths.triggersPath)).triggers[0].run.egress, undefined, "an empty list is left out");
+  // The page was drawn before another change: refused, nothing written.
+  assert.equal((await c.act("egress-allow", { level: "automation", index: 0, pageDigest: "0".repeat(64), names: "x.example.com" })).status, 409);
+
+  const blocked = await c.both("egress-block", { level: "project", project: "web", names: [".ads.example.com"] });
+  assert.equal(blocked.confirm.status, 200, blocked.confirm.text);
+  assert.equal(blocked.preview.danger, false);
+  assert.deepEqual(JSON.parse(read(paths.projectsFile)), { version: 5, projects: [{ id: "web", members: ["github:acme/web"], egress: { block: [".ads.example.com"] } }] });
+  // An allow the project's own block shuts is said before it is confirmed.
+  const shut = await c.act("egress-allow", { level: "project", project: "web", names: "x.ads.example.com" });
+  assert.ok(shut.json().summary.some((l) => l === "x.ads.example.com stays blocked: web blocks it, and a block wins over every allow"));
+  assert.equal((await c.act("egress-block", { level: "project", project: "web", names: "x.ads.example.com" })).json().unchanged, true, "covered already");
+  // A change of its members moves what their jobs reach: a person's, and said.
+  const moved = await c.act("project-edit", { id: "web", members: ["github:acme/other"] });
+  assert.equal(moved.status, 200, moved.text);
+  assert.equal(moved.json().agent.mode, "person");
+  assert.match(moved.json().summary.join("\n"), /The jobs of github:acme\/web lose web's 1 blocked host, the ones that run now too: what it blocks is open to them again/);
+  assert.equal((await c.act("project-delete", { id: "web" })).json().agent.mode, "person");
+  // And no other write of the project drops them.
+  assert.equal((await c.both("project-edit", { id: "web", name: "The site" })).confirm.status, 200);
+  assert.deepEqual(JSON.parse(read(paths.projectsFile)).projects[0].egress, { block: [".ads.example.com"] });
+});
+
+test("an egress action refuses what no list may hold, never repeating the name, and is nobody's but a person's (#1416)", async () => {
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  const { paths } = deployment();
+  const c = await start({ paths, a: { fleet: egressFleet({ mini1: HELD }), hostRequests: elsewhereFake({}) } });
+  const before = [read(paths.triggersPath), read(paths.projectsFile)];
+  const pageDigest = triggerDigest(paths);
+  for (const bad of ["10.0.0.7", "2130706433", "https://sk-secret.example.com/x", "sk-secret.example.com:8443", "sk-secret", "localhost", ".com", "*.sk-secret.com", "", [1], Array.from({ length: 33 }, (_, i) => `h${i}.example.com`)]) {
+    const got = await c.act("egress-allow", { level: "automation", index: 0, pageDigest, names: bad });
+    assert.equal(got.status, 400, JSON.stringify(bad));
+    assert.doesNotMatch(got.text, /sk-secret/, "a refused name is not said back");
+  }
+  assert.match((await c.act("egress-block", { level: "automation", index: 0, names: "a.example.com" })).json().error, /An automation only adds hosts/);
+  assert.equal((await c.act("egress-allow", { level: "all", names: "a.example.com" })).status, 400);
+  assert.equal((await c.act("egress-allow", { level: "project", project: "nope", names: "a.example.com" })).status, 400);
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  for (const name of ["egress-allow", "egress-block", "egress-remove"]) {
+    assert.equal((await c.act(name, { level: "project", project: "web", names: "a.example.com", ...(name === "egress-remove" ? { list: "allow" } : {}) }, agent)).status, 403, name);
+    assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), name);
+    assert.equal(actionAgentPolicy(name).mode, "person");
+  }
+  assert.deepEqual([read(paths.triggersPath), read(paths.projectsFile)], before);
+});
+
+test("everyone's egress lists are asked of every machine, one that cannot is named, and a part that failed is said (#1416)", async () => {
+  const { paths } = deployment();
+  const plan = (over = {}) => ({ list: "block", change: "add", names: ["ads.example.com"], covered: [], folded: [], shut: [], proxies: ["docker"], ...over });
+  const planned = (got) => ({ state: "planned", reason: "ready", digest: HOST_DIGEST, plan: got });
+  const hosts = { mini1: HELD, build3: [{ runtime: "docker", word: "blocklist" }], open: [] };
+  const all = elsewhereFake({ "egress-lists:plan": () => planned(plan()), "egress-lists:apply": { state: "applied", reason: "ready" } });
+  const c = await start({ paths, a: { fleet: egressFleet(hosts), hostRequests: all } });
+  const done = await c.both("egress-block", { level: "everyone", names: "ads.example.com" });
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.deepEqual(all.asked.map((r) => [r.host, r.phase, r.input, r.expected ?? null]), [
+    ["mini1", "plan", { list: "block", change: "add", names: ["ads.example.com"] }, null], ["build3", "plan", { list: "block", change: "add", names: ["ads.example.com"] }, null],
+    ["mini1", "apply", { list: "block", change: "add", names: ["ads.example.com"] }, HOST_DIGEST], ["build3", "apply", { list: "block", change: "add", names: ["ads.example.com"] }, HOST_DIGEST],
+  ], "a machine with no policy has no list to ask for");
+  assert.ok(done.preview.summary.includes("A connection that is already open stays open until it ends"));
+  assert.ok(done.preview.summary.some((l) => /a few new connections may fail for a moment/.test(l)));
+  assert.ok(done.preview.summary.some((l) => /^open runs no egress policy/.test(l)));
+  assert.deepEqual(done.confirm.json().change.inverse, { action: "egress-remove", body: { level: "everyone", names: ["ads.example.com"], list: "block" } });
+  assert.equal(lastWrite(c).target, "everyone's block list on mini1, build3");
+
+  // One machine's proxy is from before the block list: it stays open there, said, and the other is still changed.
+  const some = elsewhereFake({ "egress-lists:plan": (r) => (r.host === "build3" ? { state: "refused", reason: "egress-lists-unheld" } : planned(plan({ folded: ["x.ads.example.com"] }))), "egress-lists:apply": { state: "applied", reason: "ready" } });
+  const s = await start({ paths, a: { fleet: egressFleet(hosts, { registryReadInPart: true }), hostRequests: some } });
+  const half = await s.both("egress-block", { level: "everyone", names: "ads.example.com" });
+  assert.ok(half.preview.summary.some((l) => /^The proxy on build3 is from before the block list, .* Run pi-dispatch up on it.* So it stays open there where a list allows it$/.test(l)), half.preview.summary.join("\n"));
+  assert.ok(half.preview.summary.includes("Some machines could not be read, and are not in this"));
+  assert.ok(half.preview.summary.some((l) => /^x\.ads\.example\.com is taken off the list, since the wider name covers it/.test(l)));
+  assert.equal(half.confirm.json().change.inverse, null, "a fold has no single step back");
+  assert.deepEqual(some.asked.filter((r) => r.phase === "apply").map((r) => r.host), ["mini1"]);
+
+  // Applied on one, not known on the other.
+  const lost = elsewhereFake({ "egress-lists:plan": () => planned(plan()), "egress-lists:apply": (r) => (r.host === "build3" ? { state: "unknown", reason: "host-did-not-answer" } : { state: "applied", reason: "ready" }) });
+  const l = await start({ paths, a: { fleet: egressFleet(hosts), hostRequests: lost } });
+  const part = await l.both("egress-block", { level: "everyone", names: "ads.example.com" });
+  assert.equal(part.confirm.status, 200);
+  assert.match(part.confirm.json().change.summary, /but build3's worker did not say how it ended/);
+  // None could: refused, in each one's words, and nothing is asked to apply.
+  const none = elsewhereFake({ "egress-lists:plan": { state: "refused", reason: "unsupported" } });
+  const n = await start({ paths, a: { fleet: egressFleet({ mini1: HELD }), hostRequests: none } });
+  const refused = await n.act("egress-block", { level: "everyone", names: "ads.example.com" });
+  assert.equal(refused.status, 409);
+  assert.match(refused.json().error, /mini1's worker \(version 1\) is from before the console could change its lists/);
+  assert.equal(none.asked.length, 1);
+  const same = await start({ paths, a: { fleet: egressFleet({ mini1: HELD }), hostRequests: elsewhereFake({ "egress-lists:plan": { state: "unchanged", reason: "ready" } }) } });
+  assert.equal((await same.act("egress-block", { level: "everyone", names: "ads.example.com" })).json().unchanged, true);
+});
+
 test("work on other machines: a page a job wrote never asks one, the gates' start said used, a copy's Put back as its Undo, and one never taken said not sent (#1359)", async () => {
   const { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } = await import("../src/console/actions.mjs");
   for (const name of ["trigger-fire-elsewhere", "triggers-copy", "triggers-put-back", "resident-log-read"]) {
@@ -9460,6 +10109,37 @@ test("a leftover's removal, the import and the deployment's resume are a person'
     assert.deepEqual(actionNamed(name).agent.tools, [], `${name}: no tool reaches it`);
     assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
   }
+});
+
+// Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
+test("every request of a machine and every button of the fleet upgrade is a person's: an agent, a viewer and a read-only console ask nothing", async () => {
+  const { paths } = deployment();
+  const hostRequests = hostRequestsFake({ answer: {} });
+  const touched = [];
+  const never = (what) => async () => { touched.push(what); return null; };
+  const fleetUpgrade = Object.fromEntries(["read", "rows", "counts", "start", "change", "planUpgrade"].map((fn) => [fn, never(fn)]));
+  const goneMachines = { facts: never("facts"), retire: never("retire") };
+  const c = await start({ paths, a: { hostRequests, fleetUpgrade, goneMachines } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const viewer = await c.cookieFor(VIEW_TOKEN);
+  const { MACHINE_ACTION_NAMES } = await import("../src/console/machine-actions.mjs");
+  const { FLEET_UPGRADE_ACTION_NAMES } = await import("../src/console/fleet-upgrade-actions.mjs");
+  const bodies = {
+    "host-rename": { host: "mini1", to: "attic" }, "host-name": { host: "mini1" }, "valkey-listen": { address: "" }, "host-retire": { host: "mini1" }, "host-retire-gone": { host: "mini1" }, "host-image-pull": { host: "mini1", release: "5.9.0" }, "host-proxy-reload": { host: "mini1" }, "host-proxy-rules": { host: "mini1" },
+    "host-log-read": { host: "mini1" }, "host-venue-check": { host: "mini1", venue: "local" }, "host-metrics-timer": { host: "mini1", on: "0" }, "fleet-upgrade-start": { version: "5.9.0" }, "fleet-upgrade-back": { host: "mini1" },
+  };
+  const names = [...MACHINE_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES];
+  const ro = await start({ paths, a: { hostRequests, fleetUpgrade, goneMachines }, readOnly: true });
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  for (const name of names) {
+    assert.equal((await c.act(name, bodies[name] ?? {}, agent)).status, 403, `${name}: an agent token`);
+    assert.equal((await c.act(name, bodies[name] ?? {}, viewer)).status, 403, `${name}: a viewer`);
+    assert.equal((await ro.act(name, bodies[name] ?? {})).status, 403, `${name}: a read-only console`);
+    assert.equal(actionNamed(name).agent.mode, "person");
+    assert.deepEqual(actionNamed(name).agent.tools, [], `${name}: no tool reaches it`);
+    assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
+  }
+  assert.deepEqual([hostRequests.asked, touched], [[], []], "no machine was asked and nothing was read");
 });
 
 // ---- Update pi and Run canary (issue #1293 PR 6c) -----------------------------------------------------------------------------
@@ -10792,6 +11472,46 @@ test("settings.json on a host: set and unset through its worker, no restart, Und
   assert.ok(raise.json().summary.includes("This widens what jobs may do: a higher cap lets jobs spend more."));
 });
 
+// Issue #1321: only people read what a person wrote about a machine. The preview and the Undo of the person who changes it say the
+// text; the audit log keeps the host, the kind and two digests, and an agent opens neither the change, the Undo nor the log.
+test("a host's description is in no audit row, log line or answer an agent gets, set, unset or undone", async () => {
+  const { paths } = deployment();
+  const [old, next] = ["Under the stairs at Kerkstraat", "In the hall by the meter"];
+  let held = old;
+  const side = (value) => (value === null ? { set: false, value: null } : { set: true, value });
+  const hostRequests = settingsFake((req) => ({ key: req.input.key, before: side(held), after: side(req.input.value ?? null) }), { effects: ["write-settings"] });
+  const c = await start({ paths, a: { hostRequests } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const mark = { audit: seen.audit.length, logs: seen.logs.length };
+  const set = await c.both("host-setting-set", { host: "mini1", key: "hostDescription", value: next });
+  assert.equal(set.confirm.status, 200, set.confirm.text);
+  assert.ok(set.preview.html.includes(old), "the person who sets it reads the old text, and has the way back to it");
+  held = next;
+  const unset = await c.both("host-setting-unset", { host: "mini1", key: "hostDescription" });
+  assert.equal(unset.confirm.status, 200, unset.confirm.text);
+  held = null;
+  assert.equal((await c.both("host-setting-set", { host: "mini1", key: "hostDescription", value: old })).confirm.status, 200, "an Undo is that write");
+  const rows = seen.audit.slice(mark.audit);
+  for (const text of [old, next, "stairs", "hall"]) {
+    assert.ok(!rows.some((row) => row.includes(text)), "no audit row");
+    assert.ok(!seen.logs.slice(mark.logs).some((line) => String(line).includes(text)), "no log line");
+  }
+  assert.deepEqual(rows.map((row) => JSON.parse(row)).filter((row) => row.action === "write").map((row) => [row.kind, row.target, row.reason ?? null]), [["host-setting-set", "mini1", null], ["host-setting-unset", "mini1", null], ["host-setting-set", "mini1", null]]);
+  const asked = hostRequests.asked.length;
+  for (const [name, body] of [["host-setting-set", { host: "mini1", key: "hostDescription", value: next }], ["host-setting-unset", { host: "mini1", key: "hostDescription" }]]) {
+    const got = await c.act(name, body, agent);
+    assert.equal(got.status, 403, "its preview would say the text that is there");
+    assert.doesNotMatch(got.text, /stairs|hall/);
+    const ticket = (await c.act(name, body)).json().ticket;
+    const taken = await c.confirm(name, ticket, agent);
+    assert.notEqual(taken.status, 200, "nor a person's preview, confirmed by its ticket");
+    assert.doesNotMatch(taken.text, /stairs|hall/);
+  }
+  assert.equal(hostRequests.asked.slice(asked).every((req) => req.phase === "plan"), true);
+  const { PAGES } = await import("../src/console/pages.mjs");
+  assert.equal(PAGES.audit.auth, "operator", "and an agent opens no audit log");
+});
+
 test("a local key on this console's own host goes to the setup child, and a console key restarts the console where a manager runs it (#1293 PR 4)", async () => {
   const { paths } = deployment();
   const hostRequests = hostRequestsFake({ answer: { plan: { transport: "child", operation: "setup-env-set" } } });
@@ -10943,7 +11663,7 @@ test("artifact-pin over its route: the file found where its page would find it, 
   const c = await start({ paths, a: { pins, fleet: PIN_FLEET, residents: PIN_RESIDENTS } });
   const { preview, confirm } = await c.both("artifact-pin", { id: "gh-9575", name: "report.html" });
   assert.equal(preview.agent.mode, "unattended");
-  assert.deepEqual(preview.summary, ["Pin report.html, gh-9575's file on mini1, to Overview", "Every console shows it, to every operator and viewer, until someone unpins it", "It is that one file; once mini1's retention removes it, the pin says it is no longer kept", "A page or text is drawn in the sealed frame, 150 pixels high", "1 of 8 pins, shared by people, agents and residents", "Audited as artifact-pin"]);
+  assert.deepEqual(preview.summary, ["Pin report.html, gh-9575's file on mini1, to Home", "Every console shows it, to every operator and viewer, until someone unpins it", "It is that one file; once mini1's retention removes it, the pin says it is no longer kept", "A page or text is drawn in the sealed frame, 150 pixels high", "1 of 8 pins, shared by people, agents and residents", "Audited as artifact-pin"]);
   assert.equal(confirm.status, 200, confirm.text);
   const pin = pins.pins.get("run|mini1|gh-9575|report.html");
   assert.deepEqual([pin.type, pin.by, typeof pin.at], ["text/plain", { role: "operator", who: "alice" }, "number"]);
@@ -10954,7 +11674,7 @@ test("artifact-pin over its route: the file found where its page would find it, 
   assert.equal(page.summary[2], "It follows triage's latest copy of decisions.html");
   for (let i = 0; pins.pins.size < 8; i++) pins.pins.set(`run|mini1|gh-${i}|a.txt`, { id: `run|mini1|gh-${i}|a.txt`, kind: "run", host: "mini1", subject: `gh-${i}`, name: "a.txt", type: "text/plain", by: { role: "agent", who: "bot" }, at: T0 });
   const ninth = await c.act("artifact-pin", { id: "gh-9575", name: "after.png" });
-  assert.deepEqual([ninth.status, ninth.json().error], [409, "Overview holds 8 pins, shared by people, agents and residents: unpin one first; nothing was changed"]);
+  assert.deepEqual([ninth.status, ninth.json().error], [409, "Home holds 8 pins, shared by people, agents and residents: unpin one first; nothing was changed"]);
   assert.equal((await c.act("artifact-pin", { id: "gh-9575", name: "gone.html" })).status, 404);
   assert.equal((await c.act("artifact-pin", { id: "gh-1", name: "a.txt" })).status, 404);
   assert.equal((await c.act("artifact-pin", { id: "gh-9575", resident: "triage", name: "a.txt" })).status, 400);
@@ -10974,7 +11694,7 @@ test("artifact-unpin over its route: the pin goes and the file stays; a person's
   const id = "resident|mini2|triage|decisions.html";
   pins.pins.set(id, { id, kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain", by: { role: "resident", who: "triage" }, at: T0 });
   const { preview, confirm } = await c.both("artifact-unpin", { pin: id });
-  assert.deepEqual(preview.summary, ["Unpin decisions.html, triage's page on mini2", "It leaves Overview on every console; the file itself is not touched", "triage pinned it: it may not pin it again for 7 days", "Audited as artifact-unpin"]);
+  assert.deepEqual(preview.summary, ["Unpin decisions.html, triage's page on mini2", "It leaves Home on every console; the file itself is not touched", "triage pinned it: it may not pin it again for 7 days", "Audited as artifact-unpin"]);
   assert.equal(confirm.status, 200, confirm.text);
   assert.equal(pins.pins.has(id), false);
   const [[, holdUntil, at]] = pins.removed;
@@ -11028,7 +11748,7 @@ test("issue #1359: a resident's add and change are paid confirms named for it, f
   assert.deepEqual(["resident-add", "resident-edit", "resident-delete"].map((name) => [name, ACTIONS.find((a) => a.name === name).paid, ACTIONS.find((a) => a.name === name).mayBeFree === true]), [["resident-add", true, true], ["resident-edit", true, true], ["resident-delete", false, false]]);
 });
 
-test("a resident's entry and the fleet chat's switch through the ticket, audit and CAS pipeline: defaults filled, exact Undo, a refused clash, person-only for the switch (issue #1193)", async (t) => {
+test("a resident's entry and the Assistant's switch through the ticket, audit and CAS pipeline: defaults filled, exact Undo, a refused clash, person-only for the switch (issue #1193)", async (t) => {
   const { dir, paths } = deployment();
   t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
   const original = { version: 16, triggers: [], residents: {} };
@@ -11080,7 +11800,7 @@ test("a resident's entry and the fleet chat's switch through the ticket, audit a
   assert.deepEqual([chat.console, chat.command, chat.dayHoldUsd], [true, "/fleet-chat", "2"]);
   assert.equal(JSON.parse(read(paths.triggersPath)).version, 16);
   assert.match((await c.act("fleet-chat-declare", { models: ["anthropic/claude-sonnet-5-5"] })).text, /declared already/);
-  assert.equal((await c.act("fleet-chat-declare", { models: ["x/y"] }, await c.cookieFor(AGENT_TOKEN))).status, 403, "switching the fleet chat on is a person's");
+  assert.equal((await c.act("fleet-chat-declare", { models: ["x/y"] }, await c.cookieFor(AGENT_TOKEN))).status, 403, "switching the Assistant on is a person's");
 });
 
 test("a delete of a pair through the ticket, audit and CAS pipeline: unpair in one write with a second audit row naming the entries, and its Undo by names alone (issue #1359)", async (t) => {
@@ -11196,7 +11916,7 @@ test("a starter's upgrade and its roll back through the ticket, audit and CAS pi
   assert.deepEqual(back.confirm.json().change.inverse, { action: "starter-upgrade", body: { name: "founder-weekly" } });
 });
 
-test("a fleet chat proposal of a resident's entry sets no person-only field, at any depth or spelling, and gives only a desk's command (issue #1193)", () => {
+test("an Assistant proposal of a resident's entry sets no person-only field, at any depth or spelling, and gives only a desk's command (issue #1193)", () => {
   assert.equal(residentProposalRefusal({ name: "d", command: "/desk triage", models: ["a/b"], dayHoldUsd: "1" }), null);
   for (const body of [{ image: "x@sha256:" }, { reads: { egress: ["evil.example"] } }, { Secrets: {} }, { secrets_profile: "p" }, { folder: "/" }, { console: true }, { forge: {} }, { privateEndpoints: ["nas"] }]) assert.match(residentProposalRefusal(body) ?? "", /cannot set/, JSON.stringify(body));
   for (const command of ["/fleet-chat", "/desk ../etc", "/desk x; rm -rf /", "desk x"]) assert.match(residentProposalRefusal({ command }) ?? "", /desk's command/, command);
@@ -11205,9 +11925,9 @@ test("a fleet chat proposal of a resident's entry sets no person-only field, at 
   assert.equal(residentProposalRefusal({ command: "/desk triage every=10" }), null);
 });
 
-test("issue #1266: a fleet chat proposal never declares a message pair or an item read, at any spelling or depth, while a person's own form may", async (t) => {
+test("issue #1266: an Assistant proposal never declares a message pair or an item read, at any spelling or depth, while a person's own form may", async (t) => {
   for (const body of [{ messages: { people: true } }, { messages: { to: ["labeler"] } }, { Messages: {} }, { forgeRead: true }, { forge_read: false }, { proposeNotes: true }, { propose_notes: false }, { pages: { messages: {} } }]) {
-    assert.match(residentProposalRefusal({ name: "d", command: "/desk triage", ...body }) ?? "", /the fleet chat cannot set .* on a resident: only a person can/, JSON.stringify(body));
+    assert.match(residentProposalRefusal({ name: "d", command: "/desk triage", ...body }) ?? "", /the Assistant cannot set .* on a resident: only a person can/, JSON.stringify(body));
   }
   assert.ok(RESIDENT_ENTRY_FIELDS.includes("messages") && RESIDENT_ENTRY_FIELDS.includes("forgeRead"), "a person's form carries them, and a delete's Undo keeps them");
   const { dir, paths } = deployment();
@@ -11218,11 +11938,11 @@ test("issue #1266: a fleet chat proposal never declares a message pair or an ite
   const body = { name: "sorter", purpose: "sorts", command: "/desk triage", starter: "dev-team", models: ["anthropic/claude-haiku-5-5"], dayHoldUsd: "0.30", pages: {}, messages: { people: true } };
   const asked = await actions.preview("resident-add", body, { surface: "console", role: "operator", asked: { chat: "c1" } });
   assert.equal(asked.status, 403);
-  assert.match(asked.refusal, /the fleet chat cannot set messages on a resident/);
+  assert.match(asked.refusal, /the Assistant cannot set messages on a resident/);
   const { messages: _messages, ...noMessages } = body;
   const read = await actions.preview("resident-add", { ...noMessages, forgeRead: true }, { surface: "console", role: "operator", asked: { chat: "c1" } });
   assert.equal(read.status, 403);
-  assert.match(read.refusal, /the fleet chat cannot set forgeRead on a resident/);
+  assert.match(read.refusal, /the Assistant cannot set forgeRead on a resident/);
   const { starter: _starter, ...noStarter } = body;
   const own = await actions.preview("resident-add", { ...noStarter, command: "/triage --since 1h" }, { surface: "console", role: "operator", asked: null });
   assert.equal(own.refusal, undefined, own.refusal);
@@ -12048,10 +12768,10 @@ test("a sign-in end to end through a real Valkey and a real host worker: its fra
 /** The deployment with a council on web, and what the file says of it now. */
 function councilDeployment(over = {}) {
   const { dir, paths } = deployment();
-  const council = storedCouncil(parseCouncilSettings({ mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5", looksFor: "what cannot be undone" }, { role: "cost", model: "openai/gpt-5.2" }], mandate: { classes: ["convention", "scope"], gates: ["budget-raise"] }, notes: "The notes-canary stays with the person.", decisionModel: "openrouter/typesafe/jev-1.13", ...over }, "council", "x"));
-  writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 4, projects: [{ id: "web", members: ["github:acme/web"], council }, { id: "docs", members: ["github:acme/docs"] }] }, null, 2)}\n`);
+  const council = storedCouncil(parseCouncilSettings({ mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5", looksFor: "what cannot be undone" }, { role: "cost", model: "openai/gpt-5.2" }], maxCostUsd: "0.80", mandate: { classes: ["convention", "scope"], gates: ["budget-raise"] }, notes: "The notes-canary stays with the person.", decisionModel: "openrouter/typesafe/jev-1.13", ...over }, "council", "x"));
+  writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 5, projects: [{ id: "web", members: ["github:acme/web"], council }, { id: "docs", members: ["github:acme/docs"] }] }, null, 2)}\n`);
   const now = () => parseProjects(read(paths.projectsFile), paths.projectsFile)[0].council;
-  const form = (c, change = {}) => ({ project: "web", whole: "1", drawn: councilDrawn(now()), mode: c.mode, rounds: "2", maxCostUsd: "0.30", dayUsd: "3.00", maxMinutes: "5", notes: c.notes, decisionModel: c.decisionModel, "role-1": "risk", "model-1": "anthropic/claude-opus-5-5", "looks-1": "what cannot be undone", "role-2": "cost", "model-2": "openai/gpt-5.2", "may-convention": true, "may-scope": true, "may-budget-raise": true, ...change });
+  const form = (c, change = {}) => ({ project: "web", whole: "1", drawn: councilDrawn(now()), mode: c.mode, rounds: "2", maxCostUsd: "0.80", dayUsd: "3.00", maxMinutes: "5", notes: c.notes, decisionModel: c.decisionModel, "role-1": "risk", "model-1": "anthropic/claude-opus-5-5", "looks-1": "what cannot be undone", "role-2": "cost", "model-2": "openai/gpt-5.2", "may-convention": true, "may-scope": true, "may-budget-raise": true, ...change });
   /** What the fleet reader says the council did and does now; a test moves it. */
   const live = { running: 0, tally: { would: 0, agreed: 0 } };
   const fleet = { snapshot: async () => ({}), councilRecord: async () => structuredClone(live) };
@@ -12100,6 +12820,247 @@ test("issue #1242: the page's form through the real pipeline: a preview in words
   assert.equal(lastWrite(c).outcome, "failed");
 });
 
+test("issue #1241: switching an automation off says which council may still settle what it left open, and how to stop that; nothing where none decides or it asks nothing one could settle", async () => {
+  const said = async ({ run = { awaitInput: true }, mode = "decide" } = {}) => {
+    const w = await decideDeployment();
+    const file = JSON.parse(read(w.d.paths.projectsFile));
+    for (const p of file.projects) if (p.council) p.council.mode = mode;
+    writeFileSync(w.d.paths.projectsFile, JSON.stringify({ ...file, version: 5 }));
+    writeFileSync(w.d.paths.triggersPath, JSON.stringify({ version: 21, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", ...run } }] }));
+    const c = await start({ paths: w.d.paths, a: w.d.a, env: w.d.a.env });
+    const p = (await c.act("trigger-off", { index: 0 })).json();
+    const done = await c.confirm("trigger-off", p.ticket);
+    assert.equal(done.status, 200, done.text);
+    const line = "A question or a raise it left open may still be settled by web's council, and its run goes on: Back to shadow on the project's Settings stops that";
+    return [p.summary.join("\n"), text(String(doneBannerHtml(done.json().change)))].map((told) => (told.includes(line) ? true : /still be settled/.test(told) ? "in other words" : false));
+  };
+  const text = (html) => html.replace(/<[^>]+>/g, "").replace(/&#39;/g, "'");
+  assert.deepEqual([await said(), await said({ mode: "shadow" }), await said({ run: {} }), await said({ run: { awaitInput: true, council: false } }), await said({ run: { resume: true, gates: ["budget-raise"], gateBudgetRaiseUsd: 5, maxCostUsd: 2 } })], [[true, true], [false, false], [false, false], [false, false], [true, true]]);
+});
+
+/** The deployment above with a council that met its bar, the switch the worker's own over a Valkey in this process, and live workers of this release. */
+async function decideDeployment({ missed = 0, hosts = [{ name: "mini1", jobDataVersion: "99", version: "9.9.9" }], cap = "2.00", comment = "github" } = {}) {
+  const { fakeCouncilRedis } = await import("../../worker/test/helpers/council-redis.mjs");
+  const { councilOf, makeCouncilSwitches } = await import("../../worker/src/council-decide.mjs");
+  const { makeCouncilStore } = await import("../../worker/src/council-record.mjs");
+  const { councilStanding } = await import("../src/council-view.mjs");
+  const d = councilDeployment();
+  const entry = () => parseProjects(read(d.paths.projectsFile), d.paths.projectsFile)[0];
+  const id = (n) => n.toString(16).padStart(64, "0");
+  const records = Array.from({ length: 10 }, (_, i) => ({ id: id(i + 1), at: T0 - (i + 1) * 60_000, endedAt: T0 - i * 60_000, state: "finished", ...councilOf(entry()), settles: true, look: true, ask: id(100 + i), outcomes: ["would-settle"], settled: null, person: { agreed: i >= missed, at: T0 - i * 60_000 } }));
+  const redis = Object.assign(fakeCouncilRedis(), { clock: () => T0 });
+  const world = { d, entry, records, hosts, redis, switches: makeCouncilSwitches({ redis, now: () => T0 }), down: false, calls: [] };
+  const answer = (name, fn) => async (...args) => { world.calls.push(name); return world.down === true || world.down === name ? (name === "standing" || name === "hosts" ? null : { unread: true }) : fn(...args); };
+  d.a.env = { PI_MAX_COST_USD: cap };
+  // One automation that asks questions a council could answer, at the deployment's own cap.
+  writeFileSync(d.paths.triggersPath, JSON.stringify({ version: 13, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", awaitInput: true } }, ...(comment === null ? [] : [{ on: { type: "comment", phrase: "@pi" }, run: { kind: comment, flow: "fix" } }])] }));
+  d.a.fleet.councilSwitch = {
+    standing: answer("standing", async (one) => councilStanding({ entry: one, records: world.records, held: (await world.switches.read(one.id)).held, lately: await makeCouncilStore({ redis, now: () => T0 }).settledLately(one.id), now: T0 })),
+    hosts: answer("hosts", async () => world.hosts),
+    open: answer("open", (args) => world.switches.open({ ...args, records: world.records })),
+    close: answer("close", ({ project, by }) => world.switches.close({ project, why: "person", by })),
+  };
+  world.mode = () => entry().council.mode;
+  world.held = async () => (await world.switches.read("web")).held;
+  return world;
+}
+
+test("issue #1241: a person lets a council decide: a danger preview that says what it means, judged again at the Confirm, the file and then the switch; and back to shadow at once", async () => {
+  const w = await decideDeployment();
+  const c = await start({ paths: w.d.paths, a: w.d.a, env: w.d.a.env });
+  const p = await c.act("council-decide-on", { project: "web" });
+  assert.equal(p.status, 200, p.text);
+  const got = p.json();
+  assert.notEqual(got.atOnce, true, "never without a Confirm");
+  assert.deepEqual(got.summary.slice(0, 10), [
+    "Let web's council decide",
+    "When all 2 members choose the same, inside the mandate and each with enough context, the run goes on with it and nobody is asked",
+    "At most 3 requests on one issue in 35 days, and 10 of web in 24 hours. The rest come to you",
+    "At most $20.00 in 24 hours: 10 runs, none over $2.00, the highest limit of an automation it may settle for. Its councils cost at most $3.00 a UTC day beside that, and follow-ups of such a run come on top",
+    "Never: security, money over a limit, a question in words, a set of questions with one of those in it, the same request twice on an issue, one on a pull request or of a run no person started, and whatever it could not read whole",
+    "Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works. The console and pi-dispatch cancel are how you stop it",
+    'So does a reply on the issue by an owner, member or collaborator, with the comment phrase and /decline or another /choose, up to 35 days after. A plain "no" there counts for nothing',
+    "At 8 of its newest 10 or fewer it is back in shadow by itself",
+    "Settled requests stay on Needs you for 7 days, each with its council run",
+    "For requests asked from now on. Kept in projects.json, with a switch in Valkey",
+  ]);
+  assert.match(got.html, /class="confirm confirm--danger"/);
+  assert.match(got.html, /Person only/);
+  assert.match(got.html, /Audited as council-decide-on/);
+  // Where no comment trigger hears an issue of its repositories, no reply is promised.
+  const deaf = await decideDeployment({ comment: "gitlab" });
+  const quiet = (await (await start({ paths: deaf.d.paths, a: deaf.d.a, env: deaf.d.a.env })).act("council-decide-on", { project: "web" })).json().summary;
+  assert.deepEqual(quiet.slice(5, 7), ["Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works. The console and pi-dispatch cancel are how you stop it", "No comment trigger hears a reply on its issues"]);
+  // A project over two forges of which one has such a trigger, and a triggers file nobody can read.
+  const { repliesHere } = await import("../src/council-door.mjs");
+  const here = (members, triggersPath = w.d.paths.triggersPath) => repliesHere({ triggersPath, fs: nodeFs, members });
+  assert.deepEqual([here(["github:acme/web"]), here(["github:acme/web", "gitlab:acme/ui"]), here(["gitlab:acme/ui"]), here(["github:acme/web"], "/nowhere/triggers.json")], ["all", "some", "none", null]);
+  assert.deepEqual([w.mode(), await w.held()], ["shadow", null], "a preview writes nothing");
+  const done = await c.confirm("council-decide-on", got.ticket);
+  assert.equal(done.status, 200, done.text);
+  const held = await w.held();
+  assert.deepEqual([w.mode(), held.on, held.by, held.proof.length], ["decide", true, "alice", 10]);
+  assert.equal(JSON.parse(read(w.d.paths.projectsFile)).version, 5, "so that a worker of 5.8.1 refuses the file and settles nothing by halves");
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome, lastWrite(c).actor.name], ["council-decide-on", "ok", "alice"]);
+  assert.equal(lastWrite(c).target, "web's council", "whose council, and not only the file that holds every project's");
+  assert.equal((await c.act("council-decide-on", { project: "web" })).json().unchanged, true);
+  // Back: the page's form confirms it by itself, and both halves are written.
+  const back = await c.act("council-decide-off", { project: "web" });
+  assert.equal(back.json().atOnce, true, back.text);
+  w.calls.length = 0;
+  assert.equal((await c.confirm("council-decide-off", back.json().ticket)).status, 200);
+  assert.deepEqual([w.mode(), (await w.held()).on, (await w.held()).ended], ["shadow", false, { at: T0, why: "person", by: "alice" }]);
+  assert.equal(w.calls[0], "close", "the switch first: it holds for every settle that is not written yet");
+  assert.equal((await c.act("council-decide-off", { project: "web" })).json().unchanged, true);
+  // A file that somebody wrote decide into by hand: the press writes the switch alone, and only a person makes it.
+  assert.equal(JSON.parse(read(w.d.paths.projectsFile)).version, 4, "and an older release reads the file again");
+  writeFileSync(w.d.paths.projectsFile, read(w.d.paths.projectsFile).replace('"mode": "shadow"', '"mode": "decide"').replace('"version": 4', '"version": 5'));
+  const byHand = await c.both("council-decide-on", { project: "web" });
+  assert.equal(byHand.confirm.status, 200, byHand.confirm.text);
+  assert.equal((await w.held()).on, true);
+});
+
+test("issue #1241: nothing opens a council's switch but a person at their page with the bar met, every worker of this release and a cap on every run; each is asked again at the Confirm", async () => {
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  for (const [what, over, words] of [
+    ["the bar", { missed: 2 }, /8 of its newest 10 agreed, and 9 have to/],
+    ["an older worker", { hosts: [{ name: "mini1", jobDataVersion: "99" }, { name: "mini2", jobDataVersion: "21", version: "5.6.2" }] }, /mini2 runs 5\.6\.2, which would take the run that goes on for one a person answered/],
+    ["a worker that says nothing", { hosts: [{ name: "old" }] }, /old runs an older release/],
+    ["workers nobody could read", { hosts: null }, /Which workers run, and on which release, could not be read/],
+    ["no worker at all", { hosts: [] }, /could not be read/],
+    ["no dollar cap", { cap: "" }, /asks questions a council could answer, and its runs have no dollar cap at all/],
+  ]) {
+    const w = await decideDeployment(over);
+    if (what === "no dollar cap") writeFileSync(w.d.paths.triggersPath, JSON.stringify({ version: 13, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", awaitInput: true } }] }));
+    if (what === "no dollar cap") writeFileSync(w.d.paths.settingsFile, "{}");
+    const c = await start({ paths: w.d.paths, a: w.d.a, env: w.d.a.env });
+    const before = read(w.d.paths.projectsFile);
+    const no = await c.act("council-decide-on", { project: "web" });
+    assert.equal(no.status, 409, `${what}: ${no.text}`);
+    assert.match(no.json().error, words, what);
+    assert.deepEqual([read(w.d.paths.projectsFile), await w.held()], [before, null], what);
+  }
+  // Between the preview and its Confirm: a miss that comes in, a worker that comes back on an older release, Valkey gone.
+  for (const [what, move, words] of [
+    ["a miss", (w) => { w.records[0].person = { agreed: false, at: T0 }; w.records[1].person = { agreed: false, at: T0 }; }, /8 of its newest 10 agreed/],
+    ["an older worker", (w) => { w.hosts = [{ name: "mini2", jobDataVersion: "21" }]; }, /mini2 runs an older release/],
+    ["Valkey", (w) => { w.down = true; }, /could not be read/],
+  ]) {
+    const w = await decideDeployment();
+    const c = await start({ paths: w.d.paths, a: w.d.a, env: w.d.a.env });
+    const p = await c.act("council-decide-on", { project: "web" });
+    move(w);
+    const late = await c.confirm("council-decide-on", p.json().ticket);
+    assert.notEqual(late.status, 200, what);
+    assert.match(late.text, words, what);
+    assert.deepEqual([w.mode(), await w.held()], ["shadow", null], `${what}: nothing of it was written`);
+  }
+  // A preview from before somebody put it back: their word is newer than that Confirm, also where the file and the bar say again what they said then.
+  const stale = await decideDeployment();
+  const s = await start({ paths: stale.d.paths, a: stale.d.a, env: stale.d.a.env });
+  const old = await s.act("council-decide-on", { project: "web" });
+  assert.equal((await s.both("council-decide-on", { project: "web" })).confirm.status, 200);
+  assert.equal((await s.both("council-decide-off", { project: "web" })).confirm.status, 200);
+  const again = await s.confirm("council-decide-on", old.json().ticket);
+  assert.notEqual(again.status, 200);
+  assert.match(again.text, /since this preview/);
+  assert.deepEqual([stale.mode(), (await stale.held()).on], ["shadow", false]);
+  assert.equal((await s.both("council-decide-on", { project: "web" })).confirm.status, 200, "and a new preview opens it");
+  // The file landed and the switch did not: it says which half there is, and that alone lets nothing be settled.
+  const half = await decideDeployment();
+  const c = await start({ paths: half.d.paths, a: half.d.a, env: half.d.a.env });
+  const p = await c.act("council-decide-on", { project: "web" });
+  half.down = "open";
+  const torn = await c.confirm("council-decide-on", p.json().ticket);
+  assert.notEqual(torn.status, 200);
+  assert.match(torn.text, /projects\.json says decide, which alone works as shadow/);
+  assert.doesNotMatch(torn.json().html, /[Nn]othing was changed/, "half of it was");
+  assert.deepEqual([half.mode(), await half.held()], ["decide", null]);
+  // Nobody but a person: an agent's token, a viewer, the fleet chat, a kept page, a console that takes no changes.
+  for (const name of ["council-decide-on", "council-decide-off"]) {
+    for (const token of [AGENT_TOKEN, VIEW_TOKEN]) assert.equal((await c.act(name, { project: "web" }, await c.cookieFor(token))).status, 403, name);
+    assert.deepEqual([PAGE_ASKABLE_ACTIONS.includes(name), actionAgentPolicy(name).mode, [...actionAgentPolicy(name).tools]], [false, "person", []], name);
+  }
+  // Back to shadow while Valkey does not answer: the file says it, which is enough, and so does the press.
+  const off = await decideDeployment();
+  const o = await start({ paths: off.d.paths, a: off.d.a, env: off.d.a.env });
+  assert.equal((await o.both("council-decide-on", { project: "web" })).confirm.status, 200);
+  const back = await o.act("council-decide-off", { project: "web" });
+  off.down = "close";
+  const said = await o.confirm("council-decide-off", back.json().ticket);
+  assert.equal(said.status, 200, said.text);
+  assert.match(said.text, /its switch may still be on\. projects\.json says shadow, and by that alone nothing is settled/);
+  assert.equal(off.mode(), "shadow");
+  // And where the file moved meanwhile and is not written: the switch went off first, so nothing is settled, and it says so.
+  const moved = await decideDeployment();
+  const m = await start({ paths: moved.d.paths, a: moved.d.a, env: moved.d.a.env });
+  assert.equal((await m.both("council-decide-on", { project: "web" })).confirm.status, 200);
+  const late = await m.act("council-decide-off", { project: "web" });
+  writeFileSync(moved.d.paths.projectsFile, `${read(moved.d.paths.projectsFile)}\n`);
+  const kept = await m.confirm("council-decide-off", late.json().ticket);
+  assert.notEqual(kept.status, 200);
+  assert.match(kept.text, /Its switch is off, so every request comes to a person all the same/);
+  assert.deepEqual([moved.mode(), (await moved.held()).on], ["decide", false]);
+});
+
+test("issue #1241: a cancel of a run a council let go on says that it is a person's no and what that does, before it and after it; an agent's says nothing of it", async () => {
+  const w = await decideDeployment();
+  const runId = "gh-council-118";
+  let asked = [];
+  const councils = { ofRun: async (id) => { asked.push(id); return id === runId ? { id: "c", project: "web", person: null } : null; } };
+  Object.assign(w.d.a.fleet, { councils, cancelActive: async () => ({ ack: "w1" }) });
+  const rm = { ...RM, planCancelQueued: async ({ jobId }) => ({ plan: { jobId, queue: "pi-jobs", attemptsMade: 0, stalledCounter: 0, waiting: null } }), cancelQueuedJob: async ({ jobId }) => ({ ok: true, jobId, queue: "pi-jobs" }) };
+  const c = await start({ paths: w.d.paths, a: { ...w.d.a, rm }, env: w.d.a.env });
+  assert.equal((await c.both("council-decide-on", { project: "web" })).confirm.status, 200);
+  // Ten of ten agreed: one no leaves nine, which is the bar.
+  const first = await c.both("cancel-queued", { jobId: runId, queue: "pi-jobs" });
+  assert.match(first.preview.summary.join("\n"), /web's council let this run go on, so this is a person's no to it\.$/m);
+  assert.equal(first.confirm.json().change.summary, `Cancelled queued job ${runId}, a no to web's council`);
+  await w.switches.count({ project: "web", id: "f".repeat(64), at: T0, agreed: false, ask: "f".repeat(64), ...(({ setup, mandate }) => ({ setup, mandate }))(await w.held()) });
+  for (const [name, body, after] of [["cancel-queued", { jobId: runId, queue: "pi-jobs" }, "is back in shadow"], ["cancel-active", { jobId: runId }, "goes back to shadow"]]) {
+    const got = await c.both(name, body);
+    assert.match(got.preview.summary.join("\n"), /With it 8 of its newest 10 agreed, and 9 have to, so it goes back to shadow\./, name);
+    assert.equal(got.confirm.json().change.summary, `Cancelled ${name === "cancel-active" ? "running" : "queued"} job ${runId}, a no to web's council, which ${after}`);
+  }
+  // Any other run, and one a person said no to already.
+  assert.doesNotMatch((await c.act("cancel-queued", { jobId: "gh-other", queue: "pi-jobs" })).text, /council/);
+  const quiet = (got) => got.text.replaceAll(runId, "the-run");
+  councils.ofRun = async () => ({ id: "c", project: "web", person: { ended: "steered" } });
+  assert.doesNotMatch(quiet(await c.act("cancel-queued", { jobId: runId, queue: "pi-jobs" })), /council/);
+  // Valkey that does not answer keeps nobody from cancelling, and an agent's cancel says nothing of what a person thinks.
+  councils.ofRun = async () => { throw new Error("ECONNREFUSED"); };
+  assert.equal((await c.act("cancel-queued", { jobId: runId, queue: "pi-jobs" })).status, 200);
+  asked = [];
+  councils.ofRun = async (id) => { asked.push(id); return { id: "c", project: "web", person: null }; };
+  const agent = await c.act("cancel-queued", { jobId: runId, queue: "pi-jobs" }, await c.cookieFor(AGENT_TOKEN));
+  assert.ok(!quiet(agent).includes("council") || agent.status !== 200, agent.text);
+  assert.deepEqual(asked, []);
+});
+
+test("issue #1241: a change that makes another council of one that decides puts it in shadow in the same write, and no Undo lets it decide again", async () => {
+  const w = await decideDeployment();
+  const c = await start({ paths: w.d.paths, a: w.d.a, env: w.d.a.env });
+  assert.equal((await c.both("council-decide-on", { project: "web" })).confirm.status, 200);
+  // A cap says nothing of who judges: it goes on deciding.
+  assert.equal((await c.both("council-settings", { project: "web", dayUsd: "2.00" })).confirm.status, 200);
+  assert.deepEqual([w.mode(), (await w.held()).on], ["decide", true]);
+  const p = await c.act("council-settings", { project: "web", add: ["product"] });
+  assert.ok(p.json().summary.includes("It stops deciding: it is another council then, in shadow until you let it decide again"), p.text);
+  const done = await c.confirm("council-settings", p.json().ticket);
+  assert.equal(done.status, 200, done.text);
+  assert.deepEqual([w.mode(), (await w.held()).on, (await w.held()).ended.why, w.entry().council.mandate.classes.includes("product")], ["shadow", false, "person", true]);
+  const undo = c.sessions.flashes.at(-1)?.inverse ?? done.json().change?.inverse;
+  assert.deepEqual(undo, { action: "council-settings", body: { project: "web", remove: ["product"] } }, "what it puts back is the mandate alone");
+  // Out of decide by the mode alone has no Undo: the press that goes there is another one.
+  const again = await decideDeployment();
+  const k = await start({ paths: again.d.paths, a: again.d.a, env: again.d.a.env });
+  assert.equal((await k.both("council-decide-on", { project: "web" })).confirm.status, 200);
+  const off = await k.both("council-settings", { project: "web", mode: "advise" });
+  assert.equal(off.confirm.status, 200);
+  assert.equal(off.confirm.json().change?.inverse ?? k.sessions.flashes.at(-1)?.inverse ?? null, null);
+  assert.match(off.preview.undo?.bar ?? off.preview.undo ?? off.preview.html, /Let it decide again on the project's page|Let it decide again on the project&#39;s page/);
+});
+
 test("issue #1242: an agent token narrows a council and does nothing else with one, and is told no word of a person's; no kept page asks for any of it", async () => {
   const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
   const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
@@ -12117,7 +13078,7 @@ test("issue #1242: an agent token narrows a council and does nothing else with o
     const got = await c.act("council-narrow", body, agent);
     assert.ok(got.status !== 200 || got.json().unchanged === true, `${JSON.stringify(body)}: ${got.text}`);
   }
-  for (const now of [{ running: 1 }, { tally: { would: 2, agreed: 2 } }, { unread: true }]) {
+  for (const now of [{ running: 1 }, { unread: true }]) {
     Object.assign(d.live, now);
     const more = await c.act("council-narrow", { project: "web", remove: ["scope"] }, agent);
     assert.equal(more.status, 403, more.text);
@@ -12150,7 +13111,7 @@ test("issue #1242: a narrowing that also stops the council, begins its record ag
     return [got.atOnce, got.summary.filter((line) => /record|council that/.test(line))];
   };
   assert.deepEqual(await ask(fewer), [true, []]);
-  assert.deepEqual(await ask(fewer, { tally: { would: 9, agreed: 8 } }), [false, ["Its shadow record starts again: 9 requests counted so far, 8 agreed, and those were another council's"]]);
+  assert.deepEqual(await ask(fewer, { tally: { would: 9, agreed: 8 } }), [true, []], "fewer kinds are the same council, whose record stands (issue #1241)");
   assert.deepEqual(await ask(fewer, { running: 1 }), [false, ["The council that waits or votes now ends, and its request comes to you"]]);
   assert.deepEqual(await ask(d.form(d.council, { dayUsd: "2.00" }), { tally: { would: 9, agreed: 8 } }), [true, []], "a day's cap keeps the record");
   // Off, and nothing else in the press, is at once even while one votes, and its banner says that one ended. An agent's token still asks.
@@ -12162,7 +13123,7 @@ test("issue #1242: a narrowing that also stops the council, begins its record ag
   assert.equal(off.confirm.status, 200, off.confirm.text);
   assert.match(String(doneBannerHtml(off.confirm.json().change)), /web&#39;s council is off[^]*The council that waited or voted then has ended, and its request comes to you\. Changed by alice/);
   assert.equal((await c.both("council-settings", off.confirm.json().change.inverse.body)).confirm.status, 200, "and its Undo starts it again");
-  assert.deepEqual(await ask(fewer, { unread: true }), [false, ["Its shadow record, where it has one, starts again", "A council that waits or votes now ends, and its request comes to you"]]);
+  assert.deepEqual(await ask(fewer, { unread: true }), [false, ["A council that waits or votes now ends, and its request comes to you"]]);
   const blind = await start({ paths: d.paths });
   assert.equal((await blind.act("council-settings", fewer)).json().atOnce, false, "a console that reads no councils never applies one unasked");
 });
@@ -12180,7 +13141,7 @@ test("issue #1242: a first council says first, and alone, why none starts yet; i
   assert.match(bar, /<details class="wf-fold"><summary>[^]*?<\/svg><b>The lines of the file<\/b>/);
   assert.match(bar, />Save the council<\/button>/);
   const [, value] = /<button class="btn btn--sm" type="button" data-put="maxCostUsd" data-put-value="([\d.]+)">/.exec(bar) ?? [];
-  assert.ok(Number(value) > 0.3, bar);
+  assert.ok(Number(value) > 0.8, bar);
   assert.match(bar, /what its votes cost is spent<\/li><li>\$[\d.]+ holds every vote/, "right under the cap it is about");
   // The press puts that amount in the form, and the form asks again: now it holds every vote, and no press is offered.
   const again = (await c.act("council-settings", { ...first, maxCostUsd: value })).json();
@@ -12214,7 +13175,7 @@ test("issue #1242: the whole form is the whole form: what it leaves out is gone,
     ["one drawn by nothing", { ...d.form(d.council), drawn: undefined, mode: "advise" }, 200, /From shadow to advise/],
     ["the floor", { project: "web", classes: ["security"] }, 400, /names security, which no council decides/],
     ["the floor, put back by an Undo", { project: "web", add: ["money"] }, 400, /names money, which no council decides/],
-    ["decide", { project: "web", mode: "decide" }, 400, /is not in this release/],
+    ["decide", { project: "web", mode: "decide" }, 400, /no change of the settings lets a council decide/],
     ["a member put back on a model another has", { project: "web", put: [{ role: "third", model: "anthropic/claude-opus-5-5" }] }, 400, /on an earlier member's model/],
     ["members that are none", { project: "web", put: ["risk"] }, 400, /put must be a list of members/],
     ["an order that is none", { project: "web", order: "risk" }, 400, /order must be a list of members/],
@@ -12262,7 +13223,7 @@ test("issue #1242: the chat's Undo opens for the body the console kept for that 
   const ask = (name, body, by = `chat=${CHAT_CONV}&card=call_1`) => c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: by });
   const before = read(d.paths.projectsFile);
   for (const [what, got, status, said] of [
-    ["a wider body", await ask("council-undo", { project: "web", add: ["scope", "product"] }), 409, /not the Undo on the fleet chat's line/],
+    ["a wider body", await ask("council-undo", { project: "web", add: ["scope", "product"] }), 409, /not the Undo on the Assistant's line/],
     ["another project", await ask("council-undo", { project: "docs", add: ["scope"] }), 409, /not the Undo/],
     ["a call that changed nothing", await ask("council-undo", kept.body, `chat=${CHAT_CONV}&card=call_2`), 404, /made no such change/],
     ["no line", await ask("council-undo", kept.body, `chat=${CHAT_CONV}`), 403, /pressed on the line/],
@@ -12277,7 +13238,7 @@ test("issue #1242: the chat's Undo opens for the body the console kept for that 
   assert.equal(read(d.paths.projectsFile), before);
   const p = await ask("council-undo", kept.body);
   assert.equal(p.status, 200, p.text);
-  assert.match(p.json().html, /Undo of what <b>the fleet chat<\/b> did/);
+  assert.match(p.json().html, /Undo of what <b>the Assistant<\/b> did/);
   assert.match(p.json().html, /It may decide scope requests too: this widens its mandate/);
   const twin = await ask("council-undo", kept.body);
   assert.equal((await c.act("council-undo", kept.body)).status, 200, "a person at the console's own page needs no line for it");
@@ -12311,7 +13272,7 @@ test("issue #1242: what a person, or an agent, chooses for a roadmap's request i
   assert.equal(state.answered.at(-1), null);
 });
 
-test("issue #1242: the fleet chat's council cards open their previews in the person's conversation, and the write is the person's", async () => {
+test("issue #1242: the Assistant's council cards open their previews in the person's conversation, and the write is the person's", async () => {
   const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
   const d = councilDeployment();
   const conv = "c4f21a9e0d3b7c6e5a10";
@@ -12320,7 +13281,7 @@ test("issue #1242: the fleet chat's council cards open their previews in the per
   for (const [name, body] of [["council-mandate", { project: "web", add: ["product"] }], ["council-notes", { project: "web", notes: "Ask me about prices." }], ["council-narrow", { project: "web", remove: ["scope"] }]]) {
     const r = await ask(name, body);
     assert.equal(r.status, 200, `${name}: ${r.text}`);
-    assert.match(r.json().html, /Asked by <b>the fleet chat<\/b>/);
+    assert.match(r.json().html, /Asked by <b>the Assistant<\/b>/);
   }
   const mandate = await ask("council-mandate", { project: "web", add: ["product"] });
   assert.equal((await c.confirm("council-mandate", mandate.json().ticket)).status, 200);
@@ -12338,7 +13299,7 @@ async function chatConsole(paths, a = {}) {
   return Object.assign(c, { asks: (name, body, by = `chat=${CHAT_CONV}`) => c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: by }) });
 }
 
-test("issue #1441: a card of the fleet chat that adds an always-on automation, or applies a starter, opens its preview, and its Confirm writes", async (t) => {
+test("issue #1441: a card of the Assistant that adds an always-on automation, or applies a starter, opens its preview, and its Confirm writes", async (t) => {
   const image = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
   const { dir, paths } = deployment();
   t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
@@ -12360,7 +13321,7 @@ test("issue #1441: a card of the fleet chat that adds an always-on automation, o
     assert.deepEqual([other.status, other.json().error], [404, PAGE_ASK_CHAT_NOT_YOURS], `${name}: another person's conversation`);
     const p = await c.asks(name, body);
     assert.equal(p.status, 200, `${name}: ${p.text}`);
-    assert.match(p.json().html, /Asked by <b>the fleet chat<\/b>/);
+    assert.match(p.json().html, /Asked by <b>the Assistant<\/b>/);
     const done = await c.confirm(name, p.json().ticket);
     assert.equal(done.status, 200, `${name}: ${done.text}`);
     assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome, lastWrite(c).actor.name, lastWrite(c).asked], [name, "ok", "alice", `fleet-chat:${CHAT_CONV}`]);
@@ -12368,7 +13329,7 @@ test("issue #1441: a card of the fleet chat that adds an always-on automation, o
   assert.deepEqual(JSON.parse(read(paths.triggersPath)).residents ?? {}, {}, "added and taken away again");
 });
 
-test("issue #1441: no card of the fleet chat opens an action that is a person's alone, over the whole action table, whatever its body; each other action goes past that", async () => {
+test("issue #1441: no card of the Assistant opens an action that is a person's alone, over the whole action table, whatever its body; each other action goes past that", async () => {
   const { CHAT_PERSON_REFUSAL, PAGE_ASK_NOT_THIS } = await import("../src/console/page-ask.mjs");
   const c = await chatConsole(deployment().paths);
   const alone = ACTIONS.filter((action) => action.agent.mode === "person");
@@ -12428,7 +13389,7 @@ test("issue #1310: a goal's preview keeps nothing, its confirm keeps its plan fo
   assert.equal((await c.act("plan-close", { project: "api", plan: plan.id })).status, 400, "closed already");
 });
 
-test("issue #1359, the owner's decision 2: no card of the fleet chat opens a new automation's Confirm; its card fills New automation's form, which only a person saves", async () => {
+test("issue #1359, the owner's decision 2: no card of the Assistant opens a new automation's Confirm; its card fills New automation's form, which only a person saves", async () => {
   const { CHAT_FILL_REFUSAL } = await import("../src/console/page-ask.mjs");
   const c = await chatConsole(deployment().paths);
   const before = c.audit.rows.length;
@@ -12537,7 +13498,7 @@ test("issue #1358: only a signed-in person's own confirm: no viewer, no agent to
   assert.equal((await ro.act("task-create", body())).status, 403);
   assert.deepEqual(await asks(), []);
   const { actionAgentPolicy } = await import("../src/action-policy.mjs");
-  assert.deepEqual([actionAgentPolicy("task-create").mode, actionAgentPolicy("task-create").tools ?? []], ["person", []], "no tool and no fleet chat card makes one");
+  assert.deepEqual([actionAgentPolicy("task-create").mode, actionAgentPolicy("task-create").tools ?? []], ["person", []], "no tool and no Assistant card makes one");
 });
 
 test("issue #1358: an automation edited or removed between the page and the preview is refused, and no other is taken in its place", live, async (t) => {
@@ -12726,7 +13687,7 @@ test("issue #1358: only a signed-in person's own confirm buys a draft or stops o
     for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.notEqual((await c.confirm(name, mine.ticket, await c.cookieFor(token))).status, 200, "a person's ticket is theirs");
     assert.notEqual((await c.post(`/api/act/${name}/preview`, sent, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 200, "a kept page never asks for one");
     assert.equal((await ro.act(name, sent)).status, 403);
-    assert.deepEqual([actionAgentPolicy(name).mode, actionAgentPolicy(name).tools ?? []], ["person", []], "no tool and no fleet chat card");
+    assert.deepEqual([actionAgentPolicy(name).mode, actionAgentPolicy(name).tools ?? []], ["person", []], "no tool and no Assistant card");
   }
   assert.deepEqual([(await kept()).map((d) => d.state), queued.length], [["pending"], 1]);
 });
@@ -13187,7 +14148,7 @@ async function undoWorld({ line = {}, more = [], fs, ...over } = {}) {
   return { ...w, a: { ...w.a, starters }, triggers, names: triggers().map((t, i) => automationName(t, i, () => `trigger row ${i + 1}`)), body: { names: ["dev-team"] } };
 }
 
-test("a starter's Undo names the tasks in line of each automation it removes, cancels them after the file is written, and says how many; from the fleet chat's card too (#1543)", async () => {
+test("a starter's Undo names the tasks in line of each automation it removes, cancels them after the file is written, and says how many; from the Assistant's card too (#1543)", async () => {
   const cancelled = [];
   const line = {
     0: [{ jobId: "gh-d4f0", own: true, item: "github:acme/web#433" }, { jobId: "gh-e1a2", own: true, item: "github:acme/web#440" }, { jobId: "gh-9999", own: false, item: "github:acme/web#9" }],
@@ -13679,6 +14640,119 @@ test("a delete's read of the line is whole or refused: a line cut, short of queu
   const p = await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) });
   assert.equal(p.status, 503, p.text);
   assert.equal(w.file().length, 1);
+});
+
+test("a project's own views: a person makes, changes, deletes and adopts one, an agent's token proposes and chooses among those adopted, and no page a job wrote asks a person's act", live, async (t) => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web"] }] }));
+  const redis = makeRedisClient(URL13);
+  t.after(() => redis.disconnect());
+  await redis.flushdb();
+  const service = makeProjectViewsService({ redis, logsDir: paths.logsDir });
+  const c = await start({ paths, a: { projectViews: service, drawProjectView: async (project, e) => `<p>drawn ${project} ${e.id}</p>` } });
+  const [agent, viewer] = [await c.cookieFor(AGENT_TOKEN), await c.cookieFor(VIEW_TOKEN)];
+  const spec = { id: "lag", layout: "matrix", source: "work", rows: "repository", cols: "lane", title: "Which part lags" };
+  for (const [name, body] of [["project-view-set", { project: "web", spec }], ["project-view-delete", { project: "web", view: "lag" }], ["project-view-adopt", { project: "web", proposal: "a".repeat(16) }], ["project-view-dismiss", { project: "web", proposal: "a".repeat(16) }], ["project-view-repository", { project: "web", repository: "github:acme/web" }]]) {
+    assert.equal((await c.act(name, body, agent)).status, 403, `${name}: an agent's token does not`);
+    assert.equal((await c.act(name, body, viewer)).status, 403, `${name}: nor does a viewer`);
+  }
+  assert.equal((await c.act("project-view-default", { project: "web", view: "lag" }, viewer)).status, 403);
+  // What a field may be is the worker's one validator's, and its refusal names the field.
+  assert.match((await c.act("project-view-set", { project: "web", spec: { ...spec, rows: "milestone" } })).json().error, /rows.*milestone/);
+  assert.match((await c.act("project-view-set", { project: "web", spec: { ...spec, id: "work-board" } })).json().error, /id/);
+  assert.match((await c.act("project-view-set", { project: "nope", spec })).json().error, /no project of that id/);
+  assert.match((await c.act("project-view-default", { project: "web", view: "lag" })).json().error, /has no view called lag\. It has work-board/);
+  // An agent proposes: it shows nothing, is no default, and a proposal of a person is refused.
+  assert.match((await c.act("project-view-propose", { project: "web", spec })).json().error, /a person makes a view with New view/);
+  const asked = await c.act("project-view-propose", { project: "web", spec }, agent);
+  assert.equal(asked.status, 200, asked.text);
+  assert.equal((await c.confirm("project-view-propose", asked.json().ticket, agent)).status, 200);
+  assert.equal((await c.act("project-view-propose", { project: "web", spec }, agent)).json().unchanged, true);
+  assert.match((await c.act("project-view-default", { project: "web", view: "lag" }, agent)).text, /preview refused \(invalid\)/);
+  assert.match((await c.act("project-view-default", { project: "web", view: "lag" })).json().error, /lag is only proposed: a person adopts it first/);
+  const [proposal] = (await service.read("web")).proposals;
+  assert.equal(proposal.by.kind, "agent");
+  // A person makes one of the same name: adopting then refuses, until the person says that it takes that one's place.
+  const mine = { id: "lag", layout: "counts", source: "work" };
+  const made = await c.both("project-view-set", { project: "web", spec: JSON.stringify(mine), digest: "" });
+  assert.equal(made.confirm.status, 200, made.confirm.text);
+  assert.equal(made.preview.drawnHtml, "<p>drawn web lag</p>");
+  assert.match((await c.act("project-view-set", { project: "web", spec })).json().error, /has a view called lag/);
+  assert.match((await c.act("project-view-adopt", { project: "web", proposal: proposal.key })).json().error, /has a view called lag, made by .*under another id, or say that it replaces it/);
+  const beside = await c.act("project-view-adopt", { project: "web", proposal: proposal.key, digest: proposal.digest, as: "lag-2" });
+  assert.equal(beside.json().summary[0], "Adopt Which part lags (lag-2) for web, made through an agent's token");
+  const over = await c.both("project-view-adopt", { project: "web", proposal: proposal.key, digest: proposal.digest, replace: "yes" });
+  assert.equal(over.confirm.status, 200, over.confirm.text);
+  const [held] = (await service.read("web")).views;
+  assert.deepEqual([held.spec.layout, held.by.kind, held.adoptedBy.kind], ["matrix", "agent", "person"], "adopted, and still marked as an agent's");
+  assert.deepEqual((await service.read("web")).proposals, []);
+  assert.equal((await c.confirm("project-view-adopt", beside.json().ticket)).status !== 200, true, "a preview of a proposal that went is not applied");
+  // Now it stands, an agent may open the project with it.
+  const chosen = await c.act("project-view-default", { project: "web", view: "lag" }, agent);
+  assert.equal((await c.confirm("project-view-default", chosen.json().ticket, agent)).status, 200);
+  assert.equal((await service.read("web")).default, "lag");
+  assert.match((await c.act("project-view-delete", { project: "web", view: "work-board" })).json().error, /built in: it can be neither changed nor deleted/);
+  const gone = await c.both("project-view-delete", { project: "web", view: "lag", digest: held.digest });
+  assert.equal(gone.confirm.status, 200, gone.confirm.text);
+  assert.ok(gone.preview.summary.includes("The project opens with it: it will open with the work board"));
+  assert.deepEqual([(await service.read("web")).views, (await service.read("web")).default], [[], null]);
+  // One the Assistant drafted for a person who then confirms it (text from outside was in the conversation): theirs to press, and the Assistant's still.
+  const drafted = { id: "from-chat", layout: "counts", source: "work" };
+  const chat = await chatConsole(paths, { projectViews: service });
+  const card = await chat.asks("project-view-propose", { project: "web", spec: drafted });
+  assert.equal(card.status, 200, card.text);
+  assert.equal((await chat.confirm("project-view-propose", card.json().ticket)).status, 200);
+  assert.equal((await chat.asks("project-view-adopt", { project: "web", proposal: "a".repeat(16) })).status, 403, "adopting is no card of the chat's");
+  const [fromChat] = (await service.read("web")).proposals;
+  assert.deepEqual([fromChat.id, fromChat.by], ["from-chat", { kind: "chat" }]);
+  assert.equal((await c.both("project-view-dismiss", { project: "web", proposal: fromChat.key })).confirm.status, 200);
+  // Dismissed by a person; the repository is one of the project's own.
+  const again = await c.act("project-view-propose", { project: "web", spec }, agent);
+  assert.equal((await c.confirm("project-view-propose", again.json().ticket, agent)).status, 200);
+  const [waits] = (await service.read("web")).proposals;
+  assert.equal((await c.both("project-view-dismiss", { project: "web", proposal: waits.key })).confirm.status, 200);
+  assert.match((await c.act("project-view-repository", { project: "web", repository: "github:evil/web" })).json().error, /one of web's own/);
+  assert.equal((await c.both("project-view-repository", { project: "web", repository: "github:acme/web" })).confirm.status, 200);
+  assert.equal((await service.read("web")).repository, "github:acme/web");
+  // No row of the console's log holds a word of a spec.
+  assert.ok(!JSON.stringify(seen.audit).includes("Which part lags"));
+  const { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } = await import("../src/console/actions.mjs");
+  for (const name of ["set", "delete", "propose", "adopt", "dismiss", "repository"].map((n) => `project-view-${n}`)) assert.ok(PAGE_UNASKABLE.includes(name) && !PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
+  // A Valkey that does not answer is said, and an unconfirmed write is not a refusal.
+  const down = await start({ paths, a: { projectViews: { read: async () => ({ unread: true }) } } });
+  const unread = await down.act("project-view-set", { project: "web", spec });
+  assert.equal(unread.status, 503, unread.text);
+});
+
+test("a view and a proposal this release cannot read: a person deletes and dismisses them, and nothing else is done with them; views come from no folder", live, async (t) => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web", "/srv/Secret Client/web"] }] }));
+  const redis = makeRedisClient(URL13);
+  t.after(() => redis.disconnect());
+  await redis.flushdb();
+  const service = makeProjectViewsService({ redis, logsDir: paths.logsDir });
+  const c = await start({ paths, a: { projectViews: service } });
+  const at = new Date().toISOString();
+  const odd = (id) => ({ spec: { id, layout: "hologram", source: "work" }, by: { kind: "agent", name: "planner" }, at });
+  await redis.set("project-views:web", JSON.stringify({ v: 1, views: { odd: odd("odd"), other: odd("other") }, default: null, repository: null }));
+  await redis.set("project-views:web:proposals", JSON.stringify({ v: 1, list: [{ key: "a".repeat(16), ...odd("lag") }, { key: "b".repeat(16), ...odd("Its Name") }] }));
+  const { views, proposals } = await service.read("web");
+  assert.deepEqual([views.map((v) => v.spec), proposals.map((p) => [p.id, p.spec])], [[null, null], [["lag", null], [null, null]]]);
+  for (const p of proposals) assert.match((await c.act("project-view-adopt", { project: "web", proposal: p.key, digest: p.digest })).json().error, /this release cannot read that proposal, so it cannot be adopted: dismiss it/);
+  assert.match((await c.act("project-view-default", { project: "web", view: "odd" })).json().error, /this release cannot read the view odd.*It has work-board/);
+  const over = await c.both("project-view-set", { project: "web", spec: { id: "other", layout: "counts", source: "work" }, digest: views[1].digest });
+  assert.equal(over.confirm.status, 200, over.confirm.text);
+  assert.deepEqual(JSON.parse(await redis.get("project-views:web")).views.odd, odd("odd"), "the other one is as it was");
+  const gone = await c.both("project-view-delete", { project: "web", view: "odd", digest: views[0].digest });
+  assert.equal(gone.confirm.status, 200, gone.confirm.text);
+  for (const p of proposals) {
+    const off = await c.both("project-view-dismiss", { project: "web", proposal: p.key });
+    assert.equal(off.confirm.status, 200, off.confirm.text);
+    assert.doesNotMatch(off.preview.summary.join(" "), /null|undefined/);
+  }
+  assert.deepEqual([(await service.read("web")).views.map((v) => v.id), (await service.read("web")).proposals], [["other"], []]);
+  for (const folder of ["/srv/Secret Client/web", "local:web"]) assert.match((await c.act("project-view-repository", { project: "web", repository: folder })).json().error, /one on a forge: pi-dispatch reads no views from a folder/);
+  assert.equal((await service.read("web")).repository, null);
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {
@@ -14308,12 +15382,22 @@ test("a re-run confirm whose re-plan went unanswered says Valkey could not be re
   assert.deepEqual(lastTwo(c), [["write", "ok", null], ["write", "failed", "Valkey could not be reached"]]);
   assert.equal(unread.queued(), 0);
   assert.deepEqual(unread.looks, [undefined, false], "the preview looks for a run like it; the confirm's re-plan does not");
+  // Issue #1360: whether the run still goes on was not read at the confirm. The preview did not warn of a second run beside it, so none starts;
+  // where the preview said so and the person confirmed it, that stands.
+  const blind = second({ plan, goesOnUnread: true });
+  const b = await (await start({ paths, a: { rm: blind.rm } })).both("rerun", { jobId: "local-r" });
+  assert.deepEqual([b.confirm.status, b.confirm.json().error, blind.queued()], [503, VALKEY_UNREACHABLE, 0]);
+  const warned = second({ plan, goesOnUnread: true });
+  const w = await (await start({ paths, a: { rm: { ...warned.rm, planRerun: async () => ({ plan, goesOnUnread: true }) } } })).both("rerun", { jobId: "local-r" });
+  assert.deepEqual([w.confirm.status, warned.queued()], [200, 1], w.confirm.text);
   // A read that answered, with another plan or with a refusal of its own: that is a change.
-  for (const answer of [{ plan: { ...plan, job: { ...plan.job, flow: "other" } } }, { refusal: "the queue no longer holds local-r's data" }]) {
+  // Issue #1360: a refusal is the planner's own sentence, the one a new preview would give.
+  const changed = "The re-run source or current trigger changed; preview the run again before enqueueing.";
+  for (const [answer, says] of [[{ plan: { ...plan, job: { ...plan.job, flow: "other" } } }, changed], [{ refusal: "the queue no longer holds local-r's data" }, "the queue no longer holds local-r's data"]]) {
     const moved = second(answer);
     const m = await (await start({ paths, a: { rm: moved.rm } })).both("rerun", { jobId: "local-r" });
     assert.equal(m.confirm.status, 409, m.confirm.text);
-    assert.equal(m.confirm.json().error, "The re-run source or current trigger changed; preview the run again before enqueueing.");
+    assert.equal(m.confirm.json().error, says);
     assert.equal(moved.queued(), 0);
   }
 });
@@ -14574,6 +15658,29 @@ test("issue #1310: New automation with a review of its own, said with what each 
   assert.ok(!off.json().summary.join("\n").includes("second agent"));
   const refused = await c.act("automation-add", { trigger: { kind: "comment", phrase: "@pi-review", flow: "fix", reviewOn: true, reviewFlow: "review" } });
   assert.match(refused.text, /run\.review is accepted only on a label, issue, cron trigger/);
+});
+
+test("issue #1567: New automation may stop and ask, keep its sandbox a while, and give a lock back meanwhile, each said before it is saved", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [] }, null, 2)}\n`);
+  const triggerEnvironment = createTriggerEnvironmentActions({ paths, env: { PI_EGRESS: "0", PI_MAX_COST_USD: "8.00" }, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", triggersVersion: "99", jobDataVersion: "99" }] }) });
+  const c = await start({ paths, a: { triggerEnvironment } });
+  const label = (over) => ({ trigger: { kind: "label", labels: ["pi:fix"], flow: "fix", maxCostUsd: "2.00", ...over } });
+  const p = await c.act("automation-add", label({ asksOn: true, pauseHours: 4, locks: ["web-test-stack", "turns"], giveBack: ["turns"] }));
+  assert.equal(p.status, 200, p.text);
+  const said = p.json().summary.join("\n");
+  assert.match(said, /keeps its container paused for up to 4 hours, with its forge token and its keys in it\. Nothing runs in it meanwhile\./);
+  assert.match(said, /While it waits, another job may take turns\./);
+  assert.equal((await c.confirm("automation-add", p.json().ticket)).status, 200);
+  const doc = JSON.parse(read(paths.triggersPath));
+  assert.deepEqual([doc.version, doc.triggers[0].run.awaitInput, doc.triggers[0].run.pauseHours, doc.triggers[0].run.locks], [24, true, 4, ["web-test-stack", { name: "turns", whilePaused: "give-back" }]], "a loader from before a lock could say it holds and waits");
+  for (const [over, words, field] of [[{ pauseHours: 4 }, /waits only where pi may ask/, "pauseHours"], [{ asksOn: true, pauseHours: 25 }, /whole number of hours from 1 to 24/, "pauseHours"], [{ locks: ["a"], giveBack: ["b"] }, /not one of its locks/, "giveBack"], [{ giveBack: ["b"] }, /not one of its locks/, "giveBack"], [{ locks: ["Bad Name"] }, /must be a lock name/, "locks"]]) {
+    const bad = await c.act("automation-add", label(over));
+    assert.match(bad.text, words);
+    assert.equal(bad.json().field, field, "under its box");
+  }
+  const plain = await c.act("automation-add", label({ labels: ["pi:plain"], asksOn: false }));
+  assert.doesNotMatch(plain.json().summary.join("\n"), /paused/);
 });
 
 test("issue #1568: New automation with its rounds a task, 1 to 5, said as the paid runs they are; three writes no number", async () => {

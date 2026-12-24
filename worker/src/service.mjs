@@ -63,9 +63,10 @@ import { operatorCount, readTokensFile, tokensFilePath } from "./console-tokens.
 import { looseSetupAdvice, resolveSetupWorkerEntry, setupCachePath } from "./setup-host-entry.mjs";
 import { cliDeploymentEnv, deploymentServiceEnv } from "./service-env.mjs";
 import * as nodeFs from "node:fs";
+import { REFUSAL_LOG_TMPFS } from "./egress-proxy-state.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
-import { VALKEY_HEALTH_SCRIPT, VALKEY_IMAGE, VALKEY_PASSWORD_KEY, VALKEY_START_SCRIPT, dollarsDoubled, newValkeyPassword, valkeyPasswordDecision } from "./valkey-auth.mjs";
-import { ALL_QUADLET_FILES, ALLOWLIST_PLACEHOLDER, GRANTS_PLACEHOLDER, MODEL_ENDPOINTS_PLACEHOLDER, PRIVATE_DIR_PLACEHOLDER, proxyFolderProblem, NETNS_KEEPER, NETNS_KEEPER_FORMAT, judgeNetnsKeeper, keeperUnderRunningProxyHint, managerEnvRefusal, PROXY_CONF_PLACEHOLDER, QUADLET_FILES, applyStack, decideValkey, describeAction, passwdNameFrom, readSubuidRanges, readValkeyKeys, valkeySharedOn, VALKEY_SHARED_KEY, describeRollBack, journalWrite, rollBackWrites, foreignContainerRefusal, foreignContainers, lingerNote, planStack, proxyConfCopyPath, proxyRestartWarning, quadletDir, readLinger, readStackKeys, stackComponents, unknownContainerRefusal, userBusRefusal, valkeyEnvPath, valkeyPasswordRestartWarning, workerUnitDeps } from "./podman-stack.mjs";
+import { VALKEY_HEALTH_SCRIPT, VALKEY_LISTEN_KEY, VALKEY_IMAGE, VALKEY_PASSWORD_KEY, VALKEY_START_SCRIPT, dollarsDoubled, newValkeyPassword, valkeyPasswordDecision } from "./valkey-auth.mjs";
+import { ALL_QUADLET_FILES, ALLOWLIST_PLACEHOLDER, BLOCKLIST_PLACEHOLDER, GRANTS_PLACEHOLDER, MODEL_ENDPOINTS_PLACEHOLDER, PRIVATE_DIR_PLACEHOLDER, proxyFolderProblem, NETNS_KEEPER, NETNS_KEEPER_FORMAT, judgeNetnsKeeper, keeperUnderRunningProxyHint, managerEnvRefusal, PROXY_CONF_PLACEHOLDER, QUADLET_FILES, applyStack, decideValkey, describeAction, passwdNameFrom, readSubuidRanges, readValkeyKeys, valkeySharedOn, VALKEY_SHARED_KEY, describeRollBack, journalWrite, rollBackWrites, foreignContainerRefusal, foreignContainers, lingerNote, planStack, proxyConfCopyPath, proxyRestartWarning, quadletDir, readLinger, readStackKeys, stackComponents, unknownContainerRefusal, userBusRefusal, valkeyEnvPath, valkeyPasswordRestartWarning, workerUnitDeps } from "./podman-stack.mjs";
 
 /** This command's default fs seam: its own calls, and every call the `.env` writer makes (`ENV_WRITER_FS`, issue #522). */
 // Issue #918: lstatSync too, so the proxy folder check (`proxyFolderProblem`) sees a symlinked private endpoint folder.
@@ -329,9 +330,11 @@ export const TEMPLATE_PINS = {
 	"pi-dispatch-egress-proxy.container": [
 		`Volume=${PROXY_CONF_PLACEHOLDER}:/etc/squid/squid.conf:ro,z`, // → the account-owned COPY of the package's egress-proxy.conf (~/.config/pi-dispatch/egress-proxy.conf, podman-stack.mjs proxyConfCopyPath), because `z` cannot relabel a root-owned package file (measured)
 		`Volume=${ALLOWLIST_PLACEHOLDER}:/etc/pi-dispatch/allowlist.conf:ro,z`, // → <deployDir>/egress-allowlist.conf, the list `init` scaffolds
+		`Volume=${BLOCKLIST_PLACEHOLDER}:/etc/pi-dispatch/blocklist.conf:ro,z`, // → <deployDir>/egress-blocklist.conf, which `init` scaffolds with no entry (issue #1416)
 		`Volume=${MODEL_ENDPOINTS_PLACEHOLDER}:/etc/pi-dispatch/model-endpoints.conf:ro,z`, // → <deployDir>/model-endpoints.conf, the include `init` scaffolds and `egress render` rewrites in place (issue #503)
 		`Volume=${PRIVATE_DIR_PLACEHOLDER}:/etc/pi-dispatch/private:ro,z`, // → <deployDir>/egress-private, the private endpoints' rendered rules and their grant helper (issue #918)
 		`Volume=${GRANTS_PLACEHOLDER}:/etc/pi-dispatch/grants:ro,z`, // → <deployDir>/egress-grants/podman, this runtime's grants, which the worker writes (issue #918)
+		`Tmpfs=${REFUSAL_LOG_TMPFS}`, // what the proxy refused, in memory and capped, read by the worker through `podman exec` (issue #1416)
 		"ContainerName=pi-dispatch-egress-proxy",
 		"Network=pi-dispatch-egress-out.network",
 		"WantedBy=default.target",
@@ -650,6 +653,8 @@ export async function runService(argv = [], deps = {}) {
 		// This dependency is internal; no environment variable or start flag grants authority.
 		hostSetup: values["host-setup"] || (values.console && deps.setupConsoleGrant === true),
 		setupExpected: deps.setupExpected,
+		// Issue #1361: a machine that leaves the fleet keeps Valkey's units where they are, whatever else goes.
+		keepValkey: deps.keepValkey === true,
 		// The operator's env-setup script, or null for the shipped default. Null is load-bearing: with no
 		// seam configured every render below is byte-identical to what it produced before issue #209.
 		envSetup: null,
@@ -1413,7 +1418,7 @@ async function podmanStackFor(ctx, venue, { readKeeper = false, egress = true } 
 		if (decided.generate) pendingPassword = ctx.newPassword();
 		valkeyPassword = decided.password ?? pendingPassword;
 	}
-	const components = stackComponents({ venues: venue.venues, env: venue.env, includeValkey: valkey.include, armed, valkeyPort: valkey.port, valkeyPassword });
+	const components = stackComponents({ venues: venue.venues, env: venue.env, includeValkey: valkey.include, armed, valkeyPort: valkey.port, valkeyListen: venue.env[VALKEY_LISTEN_KEY] || null, valkeyPassword });
 	components.notes.push(...valkey.notes, ...passwordNotes);
 	// Gate round 2: the service reads PI_VALKEY_SHARED from .env alone, so a shell export says nothing; named, not honoured.
 	if (typeof ctx.env[VALKEY_SHARED_KEY] === "string") components.notes.push(sharedShellIgnored(ctx.env[VALKEY_SHARED_KEY], join(ctx.deployDir, ".env")));
@@ -1865,7 +1870,7 @@ async function doUninstall(ctx) {
 	// The podman venue's Quadlet units (issue #430), removed with the worker, or on their own when `up` installed them
 	// and no worker unit was ever written. Decided by what EXISTS, not by today's PI_BACKENDS: an operator who dropped
 	// podman from the list still has the units, and they are still this tool's to remove.
-	const quadlets = ctx.platform === "linux" && ctx.which === "worker" && ctx.scope === "user" ? ALL_QUADLET_FILES.filter((q) => ctx.fs.existsSync(join(quadletDir(ctx.home), q.file))) : [];
+	const quadlets = ctx.platform === "linux" && ctx.which === "worker" && ctx.scope === "user" ? ALL_QUADLET_FILES.filter((q) => !(ctx.keepValkey && (q === QUADLET_FILES.valkey || q === QUADLET_FILES.valkeyNetwork)) && ctx.fs.existsSync(join(quadletDir(ctx.home), q.file))) : [];
 	// No user manager to talk to (`sudo -iu`, round 3 D3, measured): every `systemctl --user` below would fail, and the
 	// old code ignored the exits, printed success with exit 0, and left the worker and the stack running with a
 	// dangling default.target.wants link. Refused before anything is touched, whenever this run would talk to it.
@@ -2253,13 +2258,20 @@ async function doRestart(ctx, values) {
 		else ctx.out(`${held.length > 0 ? `paused ${and(held)}; ` : ""}${keptWords()}: no new jobs will start; waiting for the active jobs on ${and(names)} to finish\n`);
 		const deadline = ctx.now() + timeoutS * 1000;
 		// Every queue's active count, summed: a job running from either one is a job the restart would abort.
+		// Issue #1567: but one that only waits in a paused sandbox, for hours: the restart closes it, and its question stays open.
+		const { restingIn } = await import("./question-pause-store.mjs");
 		const activeNow = async () => {
-			const per = await Promise.all(queues.map((q) => q.getJobCounts("active").then((c) => Number(c?.active ?? 0))));
-			return { active: per.reduce((a, b) => a + b, 0), shown: names.length > 1 ? ` (${names.map((n, i) => `${n} ${per[i]}`).join(", ")})` : "" };
+			const all = await Promise.all(queues.map((q) => q.getJobCounts("active").then((c) => Number(c?.active ?? 0))));
+			const waits = await Promise.all(queues.map((q, i) => (all[i] > 0 ? restingIn(q, names[i]).then((ids) => ids.size) : 0)));
+			const per = all.map((n, i) => Math.max(0, n - waits[i]));
+			return { active: per.reduce((a, b) => a + b, 0), resting: waits.reduce((a, b) => a + b, 0), shown: names.length > 1 ? ` (${names.map((n, i) => `${n} ${per[i]}`).join(", ")})` : "" };
 		};
-		let { active, shown } = await activeNow();
-		while (active > 0) {
-			if (ctx.now() >= deadline) {
+		let { active, shown, resting } = await activeNow();
+		// One that waits may have been about to go on as the queue was paused, so it is looked at once more.
+		let again = resting > 0;
+		while (active > 0 || again) {
+			again = false;
+			if (active > 0 && ctx.now() >= deadline) {
 				// Deliberately NO resume and NO restart: a job is still running. Restarting would abort
 				// it; resuming would feed new jobs toward a restart that is still owed. Paused is the
 				// safe durable state (it survives the restart the operator will now do by hand).
@@ -2267,10 +2279,11 @@ async function doRestart(ctx, values) {
 				ctx.out(`drain timed out after ${timeoutS}s with ${active} job(s) still active${shown}: NOT restarting.\n${stays[0].toUpperCase()}${stays.slice(1)}\n`);
 				return 1;
 			}
-			ctx.out(`  ${active} active${shown}, waiting\n`);
+			if (active > 0) ctx.out(`  ${active} active${shown}, waiting\n`);
 			await ctx.sleep(2000);
-			({ active, shown } = await activeNow());
+			({ active, shown, resting } = await activeNow());
 		}
+		if (resting > 0) ctx.out(`note: ${resting} job(s) wait in a paused sandbox for an answer. The restart closes them; their questions stay open, and an answer starts a new run.\n`);
 		// A HELD job is neither active nor waiting, so the loop above has just reported a drained queue with
 		// however many jobs still parked on `run.waitFor` (issue #230). They are safe -- a hold spends
 		// nothing, survives a restart and reserves no slot -- but the operator is upgrading, and those jobs

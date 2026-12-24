@@ -229,7 +229,7 @@ test("its History reads its segment logs on its own machine for an operator alon
   assert.equal(read({ operator: false }).namedBy, undefined);
 });
 
-test("the fleet chat's dispatch_page of its History, Edit or Overview reads no log and keeps no entry text: what its program wrote and its secrets' names never reach the model", async () => {
+test("the Assistant's dispatch_page of its History, Edit or Overview reads no log and keeps no entry text: what its program wrote and its secrets' names never reach the model", async () => {
   const pages = await import("../src/console/pages.mjs");
   const { pageForChat } = await import("../src/chat-reads.mjs");
   const { messagesPageDeps } = await import("./helpers/residents-goldens.mjs");
@@ -295,7 +295,7 @@ test("What its worker read for it folds the text of each item as it got it, an o
   const read = deps.residentLocal;
   deps.residentLocal = async (name, opts) => { if (opts.items) itemsAsked = true; return read(name, opts); };
   const chat = await pageForChat({ path: "/automation/residents/triage/messages" }, { pages, pageDeps: deps, readOnly: () => false }, { role: "operator", person: "rob" });
-  assert.ok(!String(chat.text ?? "").includes("Export fails on pages over 2 MB"), "the fleet chat reads none");
+  assert.ok(!String(chat.text ?? "").includes("Export fails on pages over 2 MB"), "the Assistant reads none");
   assert.equal(itemsAsked, false, "no item read for the chat");
   const forChat = await loadPageData("resident-messages", parsePageQuery("resident-messages", "name=triage").query, deps, { role: "operator", chat: true });
   assert.equal(forChat.residentLocal.items, null);

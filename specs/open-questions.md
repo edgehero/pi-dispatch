@@ -1885,6 +1885,18 @@ adversarial passes did.
   (a `run.waitFor` profile only that host declares) loses the route it had and takes the shared queue, where a
   host without the profile can pop it and refuse. **Upgrade the workers before the receiver** (and the console,
   whose re-run routes by the same rule).
+- **AMENDED 2026-12-23 (#1321)**: a job that names a venue (`run.backend`) or labels (`run.requires`) is placed by the same
+  rule with the same four abstentions, as `b:` and `l:` needs (`REQ-MACHINE-LABELS`, `INT-HOST-REGISTRY-CONTRACT`); before, a venue
+  only some hosts bless was a coin toss that refused the job. A job that asks for neither is placed byte for byte as before.
+  On a fleet where some live worker publishes no venue, a venue is not judged at all. **Upgrade the workers before the
+  receiver and the console**: with every worker first, no job goes to a host for having said more than another. **The jobs a
+  worker starts by itself are placed by it too** (a follow-up, a roadmap drive's start, a review), one function for all
+  (`job-placement.mjs`). They went to the shared queue whatever they needed, a secret or a wait profile included, so on a fleet
+  where one host has the profile a follow-up or a drive start could be refused by another: that gap is closed with it. A
+  review carries no profile. A queue's own dedup is what keeps such a job from being paid for twice, and it holds on one queue
+  only, so the queue is written on the claim before the job is added, a later try adds where the claim says, and a claim
+  whose host is gone waits and says so. While a worker of an earlier release is live they go to the shared queue, the only one it
+  looks on.
 - **Deliberately NOT routed either way**: `run.resume`. A session key is `sha256(kind, repo, ref)`, and the
   store itself records that it is "not random... anyone who knows the repository and the branch can compute
   it" -- so publishing keys to route on would disclose which repositories and branches a deployment works
@@ -2350,7 +2362,8 @@ adversarial passes did.
 
 - **Status**: **RESOLVED 2026-10-16 (issue #643): ship.** A running job's transcript is published, redacted and
   capped, to Valkey, and the console's run page and the `/dispatch` panel read it from there for a run on any host.
-  The raw log stays on its host, as before. Opened 2026-10-14 (issue #640); #641 checked it and showed no transcript.
+  The raw log stays on its host, as before; since #1360 the console of that very host reads its end to an operator who asks
+  (`INT-CONSOLE-RUN-LOG`), and a run of another host names the host. Opened 2026-10-14 (issue #640); #641 checked it and showed no transcript.
 - **Decision** (`DES-LIVE-TRANSCRIPT-STREAM`, `INT-LIVE-TRANSCRIPT-STREAM`, `REQ-LIVE-TRANSCRIPT`):
   - **What ships**: the transcript only (what the agent said, the tools it called with their arguments, and their
     results), never the raw `.log`, and never the model's thinking. The worker tails the job's pi session file and
@@ -2728,7 +2741,14 @@ adversarial passes did.
 
 ## OQ-051: Whether a model may answer a parked question with no person's confirm
 
-- **Status**: **OPEN** (2026-10-27, issue #753). Recorded before implementation; #772 implements drafting only. Unattended sending remains undecided and is not inferred from that build.
+- **Status**: **CLOSED for a project's council** (2026-12-22, issue #1241, the owner's decision of 5 Dec), **OPEN for an answer rule**. Recorded 2026-10-27, issue #753, before implementation; #772 implements drafting only. A draft is
+  still sent by a person, and nothing here is inferred for one from what a council may do.
+- **How it closed for a council** (`REQ-PROJECT-COUNCIL`, `decide`). **Part 1**: `CONST-TRIGGER-AUTHOR-GATE` has a door for it, its clause "Council", with what association
+  the answer carries (none) and what the audit names (the council of the project). **Part 2**: the measured rate is the council's own
+  shadow record, on that project's own requests: of the newest ten it would have settled and a person then decided, at least nine the
+  same (`councilBar`), by the same members under a mandate that held everything it may decide now. It is measured with whatever text the
+  project's issues hold, judged again before every settle, and one the person overrules counts against it. What the rate cannot say of a
+  text nobody has written yet is bounded by code: the floor, the mandate, the closed acts, and the texts that are in no mandate at all.
 - **Position today**: `REQ-PARKED-ANSWERER` implements draft-only assistance: a draft job classifies and drafts, and a person
   sends through the console's answer action. Two further modes were drawn in the design's first version and are
   **not** proposed (the `WorkTask` card's answer rule, and `/parked/rules` built from it, show sending without a person as one locked step, "Send without me"):
@@ -2754,8 +2774,8 @@ adversarial passes did.
   - the closed allow list and the minimum confidence;
   - the rule that a draft with no cited source is never offered;
   - an overturn rate that drops a sending rule back to drafts.
-- **What would close it**:
-  - A constitution amendment (part 1).
+- **What would close it for an answer rule**:
+  - A constitution amendment (part 1). The council's clause names councils alone.
   - A measured misclassification rate (part 2). It comes from rules run in `classify` and `draft` mode, comparing the
     model's verdict and draft with what the person sent, over a stated number of questions per repository, adversarial
     issue text included. A sending mode would be allowed only where that rate is under a bound this row names.
@@ -3077,9 +3097,18 @@ adversarial passes did.
     the fence's stop and waits at most 2 s for its revocations, so the bound is 27 s, still inside the 30 s (2026-11-30).
     The renew and the fence run on their own 5-second timer and never wait for a resident's step, so the 27 s hold
     whatever a step does (tested with a settlement and a status write that never answer; not measured on a runtime).
-  - **The grant helper's load.** Unmeasured. The residents' static lines make the helper answer on every request of
-    every job too, not only a private endpoint's: one more question per request, answered from a file read with no
-    fork (`ttl=0`, `children-max=8`). What that costs a busy proxy is not known.
+  - **The grant helper's load.** MEASURED 2026-12-22 and 23 (#1416) on Docker on macOS arm64 and rootless Podman 6.2.1 nested in
+    it, for the helper that is asked on every request (`DES-EGRESS-LISTS-IN-THE-GRANT` has the method and what was
+    rejected). Median / p99 through the proxy at 200 requests a second: Docker 0.9 / 8.8 ms before and 0.9 / 8.7 now, Podman 2.4 /
+    16.9 before and 3.0 / 21.0 now. CPU a question: 351 to 371 microseconds before, 24 to 137 now. `queue-size=64` refused 51 to 63
+    of 100 allowed requests of a burst of 200; at 1024 none in 48 bursts of up to 1,000. A read of the refusal log: 77 ms on
+    Docker, 321 ms on Podman. STILL OPEN, not measured: a real Linux host, SELinux, a Quadlet unit, amd64, Podman 4.9 and 5.8
+    (`podman-conformance` checks the order of the lists and the log there, not the time), and what OpenShell refuses.
+  - **The refusal log and two workers.** Two workers on one host that share a proxy each take the lines the other has not read
+    yet, or both count them, and count the other's jobs' refusals without a host. A secret a job cuts into pieces under eight characters, or changes in
+    a way of its own, is not found in a refused name, which only an operator reads. A proxy that is attached again to a running
+    job's network has everyone's lists alone until the worker has written that job's file at the new address: a project's
+    block does not hold in that moment.
   - **The rule order and squid's syntax.** Measured (the pinned proxy image, Docker 27.5 in a dind): `squid -k parse`
     exits 0 on the include with nothing declared and with endpoints declared; from a resident's network only a CONNECT
     to 443 of its own hosts passes, in any letter case; a CONNECT to another allowlisted host or an unlisted one, a
@@ -3098,7 +3127,9 @@ adversarial passes did.
   - **A helper error or timeout reads as "not a resident".** The residents' lines deny only when the helper says the
     request came from a resident's network; a helper that errors, is overloaded or does not answer in time answers no,
     so a resident's request then falls to the allowlist a job gets (any allowlisted host on 443, and plain port 80).
-    It fails open to the job allowlist and is bounded by it.
+    It fails open to the job allowlist and is bounded by it. NARROWED 2026-12-23 (#1416): every request is asked first whether
+    it is clear, and no answer refuses it, so a helper that is down or overloaded refuses a resident's request too; what is left is
+    a helper that answers the first question and not the second.
   - **The reload gap.** The worker reads the include file the proxy mounts, not what squid has loaded: between
     `pi-dispatch egress render` and squid's reload the file holds the residents' lines while squid still runs the old
     include, and a resident started in that gap has a job's reach until the reload. The docs say to reload right after
@@ -3271,7 +3302,38 @@ adversarial passes did.
   - **swap a host's published seal key** and read every secret value the console seals to that host until the row is
     refreshed: a value sealed for one request, host, key and operation, but to the writer's key.
 
-  Neither reaches the setup child, a model, or a key the registry classes `local` or `never`.
+  AMENDED 2026-12-23 (#1416): `egress-lists` is built, so a writer of Valkey can also ask a host that has not opted out to add names to
+  or take them off everyone's two lists: a host opened to every job there, or a block taken away. Names alone, each judged by the
+  host's own rule, no port and no private address. What was refused is a count of its own making as easily, so no list is ever written
+  from it without a person's Confirm.
+
+  AMENDED 2026-12-23 (#1361): eight operations of a machine about itself are built. Their apply carries what a person's Confirm makes, which is no
+  signature: a writer of Valkey can write it. What it gains with each, on a host that has not opted out:
+  - `rename`: another name for a machine nothing is bound to, never on Valkey's machine. Work that names the old one
+    then waits or is refused. It can already empty any queue itself. **Two machines under one name** (AMENDED 2026-12-24) is what is made hard, not
+    impossible: a name is taken in Valkey, and looked at again at the start. A writer can remove the reservation and a row, but not that a live worker
+    is connected to its queue, and that is looked at too. What stays open: a machine that is switched off is seen by nobody, so its name can be taken, and
+    it comes back beside the new one; a reservation ends a day after the machine that made it was last up; and a worker that lost its connection for the 20 seconds
+    of the look is not seen. A writer that keeps taking the reservation, or stands under the name as a worker, keeps a machine whose rename went on once from
+    taking any job (AMENDED 2026-12-24): it waits in words rather than read a queue that may be another's. Doctor and the console then show one row whose facts change with each beat. Give one of the two another name in its `.env`.
+  - `retire`: the worker's service, proxy, timer and queue of a machine gone, never Valkey's machine, never with a job ended, and its folder left. This is the
+    most one request can do. A person installs the service again on that machine. A writer can also take the mark of a machine that changes away
+    (`host:changing:<host>`), so a fleet upgrade begins beside it: the upgrade then stops at that machine, with the queues paused and its reason said.
+  - `image-pull`: an official image of a published release, not older than the machine's own but for one it had. Disk and a different, genuine image;
+    never a name of its choosing.
+  - `proxy-reload`: nothing. `proxy-rules`: the running jobs' connections cut, and the rules of the installed release, never its own, and never over a line an operator
+    took out, changed or moved.
+  - `service-log`: at most 100 scrubbed lines of the worker's log, which it may not read otherwise. It may hold issue text and repository names. A secret that is
+    none of this deployment's own values and has no known shape is not recognised, on that page as in every other scrubbed text.
+  - `venue-check`: a small container started and removed, one at a time.
+  - `metrics-timer`: a timer that runs one fixed command and writes one fixed file, or none.
+
+  The fleet upgrade's record (`fleet:upgrade`) starts nothing by itself: a console drives only what its own file names, and drops that file once the upgrade stands
+  still. A writer can stop one, make a console think a step is done, or write that a refused run was run again already, so it is left out. Each request it could ask, it could ask directly.
+  Retiring a machine that is gone is no request: a console does it, after a person's Confirm. Valkey's own listen address (`PI_VALKEY_LISTEN`) is no request
+  either: the setup child of a console on that machine changes it, and once it is open, whoever has the password on that network is a writer too.
+
+  Neither reaches the setup child, a model, or a key the registry classes `local` or `never`, but for the name a `rename` writes.
 - **What would close it**: requests signed with a console key the hosts pin. An Ed25519 key made when the console is set
   up, its public half written into each host's own `.env` by that host's `up` or by `INT-CONSOLE-SETUP-HOST`'s child,
   never through the queue; a host refuses an unsigned request, one signed by another key, and a replayed id. And a seal
@@ -3549,4 +3611,11 @@ adversarial passes did.
 | 2026-12-13 (#1357, a task's page) | **`OQ-051` AMENDED**, words only, still OPEN: the card that shows the locked step is `WorkTask` now, and the rules' page draws it. |
 | 2026-12-19 (#1397, Google AI Ultra card) | `OQ-064` AMENDED, still OPEN: compare the card's weekly estimate with the grant lifetime on a real account. |
 | 2026-12-20 (#1359 row 11, work on other machines) | **`OQ-063` AMENDED**, still OPEN: the four host requests of work on other machines and what a writer of Valkey can ask with each: a triggers file written over a host's own (bound by a plan's digest, the lock and the host's loader, the replaced file kept), a kept file put back (only over the copy), a run started (held to every gate of a Fire now on the host's own console, its hourly allowance included) and a log read (its lines in Valkey for two minutes, never in the events stream). |
+| 2026-12-23 (#1416, refused hosts and the allow and block lists) | **`OQ-062` AMENDED**, still OPEN: the grant helper's load measured on Docker and rootless Podman, with what was not; two workers beside one proxy, a secret in small pieces, and the moment after a re-attach added; a helper that does not answer refuses now. **`OQ-063` AMENDED**, still OPEN: a writer of Valkey can ask a host to open or close a host of everyone's (`egress-lists`). |
+| 2026-12-23 (#1321, machine labels) | **`OQ-032` AMENDED** (it stays CLOSED): a venue and labels are placed by the same rule and abstentions, a mixed fleet leaves the venue out, the upgrade order, and the jobs a worker makes itself, placed by the same function with the queue kept on their claim, which closes the same gap for a secret or wait profile. |
+| 2026-12-23 (#1361, what a machine can be asked to do) | **`OQ-063` AMENDED**, still OPEN: what a writer of Valkey gains with each of the eight new operations, and that the fleet upgrade's record starts nothing. |
+| 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`OQ-063` AMENDED**, still OPEN: "never one in use" said a name could not be taken twice; what holds that and the three gaps that stay are written out, and what a writer gains with the mark of a machine that changes and with the fleet upgrade's record. |
+| 2026-12-24 (#1361, after a second attack on what a machine can be asked to do) | **`OQ-063` AMENDED**, still OPEN: a writer of Valkey can keep a machine that is being renamed from taking jobs. |
+| 2026-12-22 (#1241, a council that decides) | **`OQ-051` CLOSED for a project's council**, whose measured rate is its own shadow record against one bar, and still OPEN for an answer rule, whose drafts a person sends. `OQ-057` UNCHANGED, checked: a dispatcher gains nothing from the council's clause. `OQ-014` and `OQ-059` UNCHANGED, checked: who may answer on a forge is as it was. |
+| 2026-12-24 (#1360, a run's raw log) | **`OQ-044` AMENDED**, words only, still RESOLVED: the raw log is read on the console of the host that holds it, and does not travel. |
 | 2026-12-24 (#1316, health targets) | **`OQ-030` AMENDED**, NEW bullet, stays ACCEPTED RISK: a health target's probe answers one number, whose truth nobody can check, and what bounds its cost. |

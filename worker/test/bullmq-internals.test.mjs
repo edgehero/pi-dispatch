@@ -89,13 +89,21 @@ test("the installed BullMQ's text says what the module says (a bump that moves o
 	assert.ok(job.includes("if (`${parseInt(this.opts.jobId, 10)}` === "), "job.js: an integer's own spelling");
 	assert.ok(job.includes(".split(':').length) !== 3) {"), "job.js: three parts on ':'");
 	assert.ok(job.includes("throw new Error('Custom Id cannot contain :');"), "job.js: the colon rule");
-	for (const line of ["const data = JSON.parse(json.data || '{}');", "const job = new this(queue, json.name, data, opts, json.id || jobId);", "job.timestamp = parseInt(json.timestamp);", "job.repeatJobKey = json.rjk;", "job.deduplicationId = json.deid;", "job.attemptsMade = parseInt(json.attemptsMade || json.atm || '0');", "job.stalledCounter = parseInt(json.stc || '0');"]) {
+	for (const line of ["const data = JSON.parse(json.data || '{}');", "const job = new this(queue, json.name, data, opts, json.id || jobId);", "job.timestamp = parseInt(json.timestamp);", "job.repeatJobKey = json.rjk;", "job.deduplicationId = json.deid;", "const opts = Job.optsFromJSON(json.opts);", "job.attemptsMade = parseInt(json.attemptsMade || json.atm || '0');", "job.stalledCounter = parseInt(json.stc || '0');"]) {
 		assert.ok(job.includes(line), `job.js fromJSON: ${line}`);
 	}
-	assert.deepEqual(Object.values(JOB_FIELD).sort(), ["atm", "attemptsMade", "data", "deid", "finishedOn", "name", "returnvalue", "rjk", "stc", "timestamp"]);
+	assert.deepEqual(Object.values(JOB_FIELD).sort(), ["atm", "attemptsMade", "data", "defa", "deid", "finishedOn", "name", "opts", "returnvalue", "rjk", "stc", "timestamp"]);
+	// Issue #1361: the mark a stall check leaves, which fails the job at its next pickup, and that a moved job takes along.
+	assert.ok(bullmqFile("commands/moveStalledJobsToWait-9.lua").includes('"defa", failedReason'), "the mark's field");
+	assert.ok(job.includes("job.deferredFailure = json.defa;"), "job.js reads it");
 	// Issue #1470: a job has a finish time only once it is over, and loses it when it is put back in line.
 	for (const script of ["reprocessJob-8.lua", "moveJobsToWait-8.lua"]) assert.match(bullmqFile(`commands/${script}`), /rcall\("HDEL", [^)]*"finishedOn"/, script);
 	for (const script of ["retryJob-11.lua", "moveToDelayed-12.lua"]) assert.ok(!bullmqFile(`commands/${script}`).includes("finishedOn"), `${script}: one that is tried again has none`);
+	// Issue #1567: one promise per slot, which the loop waits on before it reads the concurrency again, and a job's end that asks before it brings the next.
+	const loop = bullmqFile("classes/worker.js");
+	assert.ok(loop.includes("asyncFifoQueue.add(this.processJob(job, token, () => asyncFifoQueue.numTotal() <= this._concurrency));"), "worker.js mainLoop: a slot is processJob's promise");
+	assert.ok(loop.includes("job = await asyncFifoQueue.fetch();"), "worker.js mainLoop: waits for one of them");
+	assert.ok(loop.includes("fetchNextCallback() && !(this.closing || this.paused)"), "worker.js: a job's end asks the callback before it fetches");
 	// The keys: `${prefix}:${name}:${type}`, prefix `bull`, and every key type the module names is one getKeys lists.
 	const keys = bullmqFile("classes/queue-keys.js");
 	assert.ok(keys.includes("constructor(prefix = 'bull') {"), "queue-keys.js: the default prefix");
@@ -143,6 +151,23 @@ test("semantic-window repair is pinned to BullMQ's owner, state, result and add 
 	assert.ok(bullmqFile("commands/includes/removeJobWithChildren.lua").includes('removeDeduplicationKeyIfNeededOnRemoval(prefix, jobId, deduplicationId)'));
 	const finalize = bullmqFile("commands/includes/removeDeduplicationKeyIfNeededOnFinalization.lua");
 	assert.ok(finalize.includes('if pttl == 0 then') && finalize.includes('if pttl == -1 then'), "positive TTL survives completion");
+});
+
+test("a finishing job's rule is applied to the whole set, and the worker's hold on it is where BullMQ reads it (#1594)", { skip }, () => {
+	const worker = bullmqFile("classes/worker.js");
+	assert.ok(worker.includes("const job = this.createJob(jobData, jobId);"), "every job a worker finishes is made by createJob");
+	assert.equal(worker.split("this.createJob(").length - 1, 1, "and by nothing else");
+	assert.ok(worker.includes("job.repeatJobKey, job.opts.repeat, job.name, job.data, job.opts, { override: false, producerId: job.id });"), "a scheduler's next run is stored with the job's options");
+	const job = bullmqFile("classes/job.js");
+	assert.ok(job.includes("this.scripts.moveToCompletedArgs(this, stringifiedReturnValue, this.opts.removeOnComplete, token, fetchNext)"));
+	assert.ok(job.includes("this.scripts.moveToFailedArgs(this, this.failedReason, this.opts.removeOnFail, token, fetchNext, fieldsToUpdate)"));
+	const age = bullmqFile("commands/includes/removeJobsByMaxAge.lua");
+	assert.ok(age.includes("local start = timestamp - maxAge * 1000") && age.includes('rcall("ZREVRANGEBYSCORE", targetSet, start, "-inf", "LIMIT", 0, maxLimit)'), "the age is the set's");
+	assert.ok(bullmqFile("commands/includes/removeJobsByMaxCount.lua").includes('rcall("ZREVRANGE", targetSet, start, -1)'), "so is the count");
+	const finish = bullmqFile("commands/moveToFinished-14.lua");
+	assert.deepEqual([...new Set([...finish.matchAll(/opts\['keepJobs'\]\['(\w+)'\]/g)].map((m) => m[1]))].sort(), ["age", "count", "limit"], "the rule's `own` is read by nothing here");
+	assert.match(bullmqFile("commands/includes/removeJobKeys.lua"), /rcall\("DEL", jobKey, jobKey \.\. ':logs', jobKey \.\. ':dependencies',\s*jobKey \.\. ':processed', jobKey \.\. ':failed', jobKey \.\. ':unsuccessful'\)/, "the keys a removed job leaves");
+	assert.doesNotMatch(bullmqFile("commands/moveStalledJobsToWait-9.lua"), /removeJobsBy|"failed"/, "a stalled job is failed by the worker that takes it, not here");
 });
 
 test("customJobIdAllowed answers as BullMQ's own validateOptions does, id for id", { skip }, async () => {

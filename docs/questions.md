@@ -28,6 +28,80 @@ knows only what the question says.
 A file with a fresh-mode trigger is written as triggers file version 13. Older workers wait for an upgrade rather than
 run it ([upgrading.md](upgrading.md)).
 
+In both modes the run ends at its question. With `run.pauseHours` it [waits in its sandbox](#a-sandbox-that-waits) first.
+
+**An approval on the same task comes first.** A task has one run at a time. While an approval, or a [change to a protected file](merge-grant.md#changes-to-protected-files), waits there or
+the run that goes on after it is not over, an answer that needs a new run cannot start one. The question then has no answer box and says what comes first. A sandbox that
+waits takes its answer at once.
+
+## A sandbox that waits
+
+`run.pauseHours`, a whole number from 1 to 24 beside `run.awaitInput: true`, keeps the sandbox of a run that asked for that many
+hours. It is off where the field is absent. The answer then goes to the same run, in the same conversation, with its files as they
+were: no new clone, nothing read twice. This holds beside a secret too, since nothing is saved to resume from.
+
+```json
+{
+  "on": { "type": "label", "any": ["pi:deploy-check"] },
+  "run": { "kind": "github", "flow": "deploy-check", "awaitInput": true, "pauseHours": 4,
+    "locks": ["staging-stack", { "name": "billing-turns", "whilePaused": "give-back" }] }
+}
+```
+
+**While it waits** the container is frozen, so nothing in it runs. The job gives back its job slot, its project's, its models' and the
+part of its reservation it did not spend. Its idle and time limits stand still. It keeps its memory, its files, **and its forge token
+and its keys**, for as long as it waits ([secrets.md](secrets.md#a-sandbox-that-waits-keeps-its-keys)).
+
+**The line under the question** on [its task's page](console.md#a-tasks-page) says which step it is in:
+
+| Line | What it means | What a person can do |
+|---|---|---|
+| Paused | It waits, for the time the line says | Answer, **Keep a day longer** or **Free it now** |
+| Gave its turn | It is answered, and another job has the lock, the slot or the room it needs | **Keep a day longer** or **Free it now**. It goes on when it is its turn |
+| In line | It is answered, and pi-dispatch is paused (`pi-dispatch pause`) or its worker is about to restart | The same. It goes on once pi-dispatch is resumed. A restart closes it, and the answer starts a new run |
+| Holds a lock | It keeps something shared, for at most 15 minutes over all the questions of one run | Answer, or **Free it now** |
+| Asleep | Another job needed the memory, so its container is gone. Its files and its conversation are on that machine's disk | Answer, **Keep a day longer** or **Free it now** |
+| Time is over | The sandbox is closed, and the line says why. The question stays open | Answer: it starts a new run |
+| Working | It took the answer and goes on | Nothing |
+
+**Keep a day longer** adds 24 hours. A sandbox closes 48 hours after its run first waited, whatever is pressed: over all its questions and what it worked
+between them, and asleep too. Once nothing can be added the button is gone and the line says so. An answer after that starts a new run. **Free it now** closes the sandbox and gives back its lock and its memory; the question stays open. Both are free, an
+operator's, and never an agent's. The line stands under the question on its task's page and on its run's page, and **Runs > Sandboxes**
+lists every sandbox that waits. Cancel, on the run's page, ends the run itself and closes its sandbox; the question stays open.
+
+**When you answer**, the worker checks everything first and only then lets the sandbox go on: the automation is still there, on and
+not changed; the locks, the slot and the room are free again; the money it may still spend is reserved; a fresh forge token is in
+place. The agent is told how long it waited, how many commits the default branch got meanwhile, and which
+commits pi-dispatch put on its own branch for you ([changes to protected files](merge-grant.md#changes-to-protected-files)). One run is one job in the day's
+count, however often it waited, and its caps count over the whole of it. Where something it needs is taken, it waits its turn. Where
+something refuses it, the sandbox is closed and the answer starts a new run, as without the field. If its worker dies in the moment it goes
+on, nobody can say whether it read your answer: the question opens again, and its item says so.
+
+**A project's [council](council.md)** may answer a sandbox that waits, as you may, where the run has a dollar cap. A set wakes it only
+when the council settles every question of it; else it waits on for you. Say no afterwards and the run that went on stops, or, where it
+had not gone on yet, the answer is taken back. A follow-up's sandbox is closed instead, and a new run goes on with the answer.
+
+**A question back to pi** (This is a question for pi) goes to the same sandbox: pi answers in the same conversation and asks again what
+is still open. It costs a model call, and one run takes 5 of them. After the fifth, an answer starts a new run.
+
+**A lock on something shared** (`run.locks`), such as a test stack, is kept, because a half finished change may stand there. After 15
+minutes, counted over all the questions of one run, the sandbox is closed, not put to sleep, and the lock is free. A lock that only makes jobs take turns is given back at once and
+taken again before the run goes on: `"whilePaused": "give-back"` on an entry of `run.locks`, and every `run.repositoryLock`
+([locks.md](locks.md#while-a-question-waits)).
+
+**Memory.** A sandbox that waits still counts in the machine's memory. When a job does not fit the machine or its project's
+share of it, the one that has waited longest is put to sleep, for a share one of that project. An answer starts a new container on the same files and the same conversation. While a machine starts no job because one of its
+disks is nearly full ([sizing.md](sizing.md#a-machine-keeps-its-own-disk-free)), every waiting sandbox on it is closed, asleep or not. With `PI_DISK_CRITICAL_PERCENT=0` none is.
+
+**A worker that stops, restarts, is upgraded or crashes closes every sandbox that waits on it**, and never waits for one: nor does
+`pi-dispatch service restart --drain`, which waits for a run that went on and says how many it closes. `backup --drain` and
+`restore --drain` do the same. So does a reboot. The questions stay open. `pi-dispatch status` counts such a sandbox as an active job
+and says how many there are: `pausedSandboxes`.
+
+**It ends the run at its question, as without the field**, and the line says so, where the job image is older than this feature, on the
+`openshell` venue, on Podman with cgroup v1, on a worker with no host memory budget, for a [To do](#a-to-do), and where the agent asked beside another
+tool call or while a model call was still open.
+
 ## What the agent calls
 
 The agent first posts its question on the issue or pull request with the forge CLI it already uses, so the person sees
@@ -114,7 +188,7 @@ before you decide on it.
 
 **An image is an operator's.** The worker cleans the job's secrets out of text, a caption among it, and cannot read
 pixels, so nothing has checked what a screenshot shows. A file a request names is therefore shown and served to operators
-alone, on every page and at its own address; viewers, `/api/state` and agents, an operator's fleet chat among them, read
+alone, on every page and at its own address; viewers, `/api/state` and agents, an operator's Assistant among them, read
 how many images there are. It goes with
 the run's other kept files, after `PI_ARTIFACTS_RETENTION_DAYS`; its caption and name stay. The fields are offered only
 where the worker also writes `PI_REQUEST_IMAGES`, which a worker of this release does wherever it writes
@@ -163,9 +237,13 @@ person's own words. Such a reply is read by the agent, as any answer in words is
 every question has an answer.
 
 **What a set does not do.** An [answer rule](answer-rules.md) drafts no answer to one and says `choice-question`, as for a
-choice question. A project's [council](council.md) does not vote on one, as on no question in words, so it comes to you. The
-[fleet chat](fleet-chat.md#answering-for-you) drafts no card for one and says where to answer it. An
+choice question. The
+[Assistant](fleet-chat.md#answering-for-you) drafts all its answers as one card, which you confirm. An
 [always-on automation](#questions-a-resident-asks) asks one question at a time.
+
+**A council votes on each question** that has at least two choices, where the project has [one](council.md#a-set-of-questions). You read its votes beside each question, and they
+count as no answer. One that you let decide settles a whole set or none of it. The answer the run then reads has the same lines, under one that says whose it is:
+`The council of project billing settled these 3 questions, and no person did:`.
 
 A set needs a worker of this release, which writes `PI_REQUEST_QUESTIONS` wherever it writes `PI_REQUEST_FIELDS`, and a job
 image of this release, which offers it only then. The run record says how many questions a set held, and none of their words.
@@ -207,7 +285,32 @@ place. pi-dispatch does not check whether the line is true: it is there so that 
 the last run that read it, at most 25 a task and 48 KB in all, the oldest out first. Operators and the task's own runs and
 reviews read the words, and nobody else.
 
-**Where it does not reach.** Another task does not get the answers, and neither does a run on a folder. A
+### An answer for the whole project
+
+An answer about how a project works, such as which word its pages use for a customer, holds for more than one task. In the console, tick
+**Use it for other web tasks too** beside your answer (under **What stays settled** at Submit, for a set). It is off each time it is drawn, and
+the preview says what is kept, and for which project. From then on every later run of the project's automations, their
+follow-ups and their reviews get it, on any issue, on none (a schedule's run) and on the project's folders, and pi cannot ask it again
+there either. In the list such an answer has `"for": "project"`:
+
+```json
+{ "question": "Which word do our pages use for a customer: account or client?", "answer": "Account, everywhere", "answered": "2026-12-22", "for": "project" }
+```
+
+- **Only a person keeps one**, on the console's own page. A comment on a forge, a [council](council.md), a tool, the Assistant and a page a job
+  wrote cannot. A question you ask back keeps nothing, and an approval, an approve or a decline has no box: each is about one thing.
+- **What a task was told itself goes first.** Where a task has an answer of its own to the same question, its runs get that one.
+- **It never takes another answer's place without telling you.** In a project's list a question is known by its first line, since two tasks may call two questions by
+  one key. Where the project has another answer to the same question, in capitals or not, or its list is full, the preview names the answer that goes.
+- **What you decide of a [goal's decision](roadmaps.md#what-a-goal-waits-for)** is kept in the same list. **Let pi ask again** takes it from what the runs are told, and the Roadmap tab keeps it and says that runs no longer get it. Undo there takes back both.
+- **To take one off**, press **Let pi ask again** in the [project's Settings](console.md#what-is-settled-for-a-project). The task it was
+  given on keeps it. Taking the answer back before its run started takes it off the project too.
+- **It is kept under the project's id**, on the same terms as a task's: 25 answers, 48 KB, 35 days after the last run that read it. A
+  new display name changes nothing. A project with a new id starts without them, and those of a deleted one are read by nothing and expire. A repository
+  you move to another project gets that project's answers. A task in no project has no box.
+- **These get none**: an [always-on automation](residents.md), a council's members, and the draft an [answer rule](answer-rules.md) makes.
+
+**Where it does not reach.** Another task does not get what a person settled on this one alone, and neither does a run on a folder. A
 [council](council.md) does not vote on a question that says what changed: what a person settled, a person changes. The refusal needs a
 job image of this release and a worker that writes `PI_REQUEST_SETTLED`, which it does wherever it writes `PI_REQUEST_FIELDS`. On an
 older image the list is still in the event file and the prompt, and nothing stops the question.
@@ -242,7 +345,7 @@ on in the saved conversation. While the comment trigger is [switched off](trigge
 none, and the reply says so and that the To do is still open. An operator reports one in the console, on [its task's
 page](console.md#a-to-do-on-its-task), beside the board or on the page of the run that asked. [`pi-dispatch chat`](chat.md#a-to-do)
 with the address of its issue or pull request, or the id of the run that asked, does the same in a terminal, and the
-[fleet chat](fleet-chat.md#answering-for-you) may write a report or a day down on a card that the operator confirms:
+[Assistant](fleet-chat.md#answering-for-you) may write a report or a day down on a card that the operator confirms:
 
 | An operator | What happens |
 |---|---|
@@ -288,6 +391,9 @@ for operators.
 **It becomes urgent by itself.** From one day before the day it is needed by, a To do is High wherever requests are
 ordered, whatever the agent called it, unless it called it Blocking.
 
+**A review can leave one too.** Where a review finds [a test only a person can do](follow-ups.md#a-test-nobody-ran), pi-dispatch asks for it on the task in the
+same way (issue #1573), also where the automation itself may ask nothing. It names the commit, and says whether a merge grant may merge it once you report the test as done. It stands while the automation still has its review.
+
 A To do needs a worker of this release, which writes `PI_REQUEST_TODO` wherever it writes `PI_REQUEST_FIELDS`, and a job
 image of this release, which offers it only then. An [always-on automation](#questions-a-resident-asks) asks for one on a
 page of version 2 (issue #1462), reported on its page and read from its inbox with no run; a run on a folder asks nothing.
@@ -327,9 +433,10 @@ An answer is an ordinary comment that starts the item's comment trigger, so it p
   Its text without the phrase becomes the new run's input.
 - **Approve or decline**: only `<phrase> /approve` or `<phrase> /decline [reason]` answers it. Any other request on the
   item runs as it would have.
-- **Choice**: only `<phrase> /choose <key>`, alone, with a key the question lists, answers it. `/approve`, `/decline`, a
-  key it does not list and any other request on the item run as they would have, and `/choose` never answers a question
-  of another option.
+- **Choice**: `<phrase> /choose <key>`, alone, with a key the question lists, answers it, and so does the next comment in your
+  own words, as for free text. `/approve`, `/decline` and a `/choose` with a key it does not list run as they would have, and
+  `/choose` never answers a question of another option. Where one asks for words and another offers choices on the same item,
+  your words answer the one that asks for them.
 
 The first answer wins. Once a question is answered it is no longer open, so a later reply on the item answers nothing:
 it runs as the ordinary comment job it is, like any other request. Only a true race gets the fixed comment
@@ -380,8 +487,10 @@ whose default model is on a subscription refused every console answer (`auth-rou
 [A set of questions](#a-set-of-questions) stands on its task's page one question at a time, its choices beside what the picked
 one means, and is sent once every one has an answer ([how it works](console.md#a-set-of-questions-on-its-task)).
 
-A choice question of a run that waits with its session (`mode: "resume"`) also takes an answer in the person's own words
-on its task's page, as a plain reply on the forge does; one asked in fresh mode takes its choices alone.
+Every choice question also takes an answer in your own words, in either mode: the last row of its form on the task's page,
+the box under its choices beside the board, or a plain reply on the forge. The run is then told that you chose none and reads
+your words as the answer. A question of an [always-on automation](#questions-a-resident-asks) takes its choices alone, since
+its program reads a key.
 
 A console answer is also posted on the item, quoted under the operator's token name, as a reply on the forge would be
 and as a resume-mode console answer already is: the item's thread holds every answer, whoever gave it. The preview says
@@ -421,7 +530,7 @@ same places with the same fixed words: in Needs you, on Home and in Tasks, as an
 its page), where it is answered, under the board's Needs you lane, and in the Always on tab's Needs a look. What differs:
 
 - **Answered in the console only**, with the same action, `question-answer`, by an operator, never a tool (the
-  [fleet chat](fleet-chat.md#answering-for-you) may draft an answer as a card, which the operator confirms). It starts no
+  [Assistant](fleet-chat.md#answering-for-you) may draft an answer as a card, which the operator confirms). It starts no
   run and spends nothing: the preview says so, its confirm is not a paid one, and its button reads Send the answer. An
   operator reads the question's words in Tasks > Needs you and on the board, and answers it on the resident's page. A
   read-only console shows the words too, and no choice.
@@ -497,9 +606,9 @@ purple, until its day. An answer whose run never started puts a question back to
 
 | State | Means | Shown |
 |---|---|---|
-| open | waiting for an answer | purple |
+| open | waiting for an answer; with `run.pauseHours`, maybe in [a sandbox that waits](#a-sandbox-that-waits) | purple |
 | answered | answered; the new run is queued (queued again every half hour until it takes the answer) | not purple |
-| claimed | answered, and the new run started (or, in resume mode, the conversation resumed) | not purple |
+| claimed | answered, and the new run started (or, in resume mode, the conversation resumed; or the sandbox that waited went on) | not purple |
 | withdrawn | by the flow, an operator, a cancel of the run that carried its answer, or because the trigger changed; a resident's, by its page or its entry | not purple |
 | closed | the item merged, closed or is gone; a resident's answered question whose block left its page | not purple |
 | expired | unanswered 30 days after its latest ask, or answered and never taken by the new run within 30 days | not purple |
@@ -580,16 +689,16 @@ await_human_input({
 })
 ```
 
-The worker posts the fixed comment for a choice question: reply with the comment phrase, `/choose` and one of the keys
-the question names.
+The worker posts the fixed comment for a choice question: reply with the comment phrase, and `/choose` with one of the keys
+the question names, or your own words.
 
 - **In the console**: the pull request's [task](console.md#a-tasks-page) shows the question with its three choices and
   what each does: "Fix it in this pull
   request", "Ask for a review first" and "Leave it for now". Each opens a preview that names the choice and the cap of the
   run it starts; Confirm queues the answer, which is posted on the pull request as `/choose fix`, under the operator's
   token name. A viewer sees that a question waits, and no buttons.
-- **On the forge**: a comment `@pi /choose fix` answers it. `@pi /approve`, `@pi /choose later` (no choice of that
-  key) or any other comment runs as the ordinary comment job it is.
+- **On the forge**: a comment `@pi /choose fix` answers it, and so does `@pi fix it, but on a branch of its own`. `@pi
+  /approve` or `@pi /choose later` (no choice of that key) runs as the ordinary comment job it is.
 - **The new run** reads the answer in `/job/event.json` (trimmed here):
 
   ```json
@@ -607,13 +716,15 @@ the question names.
   ```
 
   and acts on `question.choice.key`. Read the key, not the label: the key is what the person chose, the label only the
-  words the button showed. The prompt's question block says the same, the label fenced as the question is.
+  words the button showed. The prompt's question block says the same, the label fenced as the question is. An answer in
+  somebody's own words has no `choice`: `comment.body` is what they wrote, and the prompt says that they chose none.
 
 In resume mode the same question resumes the saved conversation: a console button sends `Chosen: fix (Fix it in this
 pull request)` as the reply, and on the forge any reply resumes it, `/choose fix` among them. An answer rule
 ([answer-rules](answer-rules.md)) starts no draft for a choice question in either mode: the pick is a person's, and
 its park passes as `choice-question` before anything is spent. A project's [council](council.md) does look at one, as it
-does at an approve or decline question, and a person still answers it.
+does at an approve or decline question. A person answers it, unless you [let the council decide](council.md#let-it-decide): then it may
+settle a fresh-mode question by one of its choices, and the run goes on as it would after your answer, told that no person gave it.
 
 ## Reasons
 

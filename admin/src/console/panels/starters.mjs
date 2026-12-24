@@ -31,7 +31,7 @@ import { STARTER_ICONS } from "./automation.mjs";
 import { listedResidentsOf } from "./residents.mjs";
 import { diffHtmlOf, textHtml } from "../confirm-view.mjs";
 
-export const STARTERS_EMPTY_WORDS = "No starter is applied on this computer yet. Choose one below, or ask the fleet chat what fits.";
+export const STARTERS_EMPTY_WORDS = "No starter is applied on this computer yet. Choose one below, or ask the Assistant what fits.";
 export const STARTERS_VIEWER_WORDS = "A viewer reads the starters; an operator applies, upgrades, rolls back and undoes them.";
 export const STARTER_OUTSIDE_WORDS = "A starter from outside this release. Its preview shows every file it would write. Only a person applies one; the Assistant proposes built-in ones only.";
 /** Issue #1359, #1324: the words of the WorkAutomations card's starters pages that a test and the ledger hold. */

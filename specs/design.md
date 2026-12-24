@@ -198,6 +198,24 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   id -- so `enqueueForgeJob` compares and returns `{ jobId, deduplicated, survivingJobId? }`, and the
   receiver stops logging `enqueued` and answering "queued" for a delivery that created nothing
   (`REQ-DEDUP-BY-DELIVERY-GUID` carries the surface contract).
+- **A finished job is kept by its own time, never by another's** (issue #1594, `REQ-DEDUP-BY-DELIVERY-GUID`): BullMQ
+  5.80.4 hands the finishing job's keep rule to `moveToFinished-14.lua`, which removes from the whole set by `age` and
+  by `count`. Three parts keep a delivery's 31 days. (1) Every add on a `pi-jobs` queue names the forge `age` and no
+  `count`; a job kept for less carries its own seconds beside it, `{ age, own }` (`finishedJobKept`, retention.mjs),
+  which BullMQ stores and does not read, so an older worker that finishes it does no harm either. (2) The worker reads
+  every job it takes through `finishedJobRule` (`ruleFinishedJobs`, over the Worker's `createJob`, the one place it
+  makes a job it finishes, a stalled one included), which covers what was queued before, and a schedule's next run is
+  stored with the new rule from its next tick. (3) `startFinishedJobSweep` (finished-jobs.mjs) removes the jobs whose
+  own time is over: once a minute, for each finished set of the shared queue and the worker's own, up to 1,000 jobs in
+  scripts of 250, on from where it stopped. Each script judges and removes in one step, by the job's stored options, and only a
+  member of the set that has a finish time and an own time below the forge's, so two workers may walk one queue and a
+  job put back in line is safe. It runs whatever `PI_SWEEP_INTERVAL_HOURS` says: that is for files. **What it costs**:
+  local jobs take what they took. A kind that carried `count: 5000` (merge gate steps, dispatcher decisions, reviews,
+  drafts, councils) is now kept its 31 days however many there are, about 1 KB a job. **Rejected**: the forge `age`
+  alone, with no removal (a schedule that runs every minute would hold 44,640 jobs instead of 1,440); the Worker's own
+  `removeOnComplete` option (BullMQ reads it only for a job that names no rule); `Queue.clean` (by the set again); a queue for
+  local jobs (a second concurrency, pause and order to keep equal); a list of what to remove when (a second truth that
+  a killed worker leaves wrong).
 - **Policy outcomes end the semantic window** (issue #899): the worker's common result boundary releases a terminal
   policy job's stored key after processing and cleanup. The classifier follows `outcome: "policy"`, not individual
   refusal reasons or spend; `recovery-enqueued` and `recovery-superseded` keep their handoff behavior. The real job's
@@ -3506,6 +3524,8 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   needs the index short, and the index is fleet-wide, so a pass at every start would also run in every test that boots
   a worker against the shared test Valkey, beside the tests that plant stale members there. So at `0` it never runs,
   and the panel and `/dispatch status` are its only pruners, as before.
+  **AMENDED 2026-12-23 (#1422)**: one more on the tick alone, `disk`, after `resident_pages`: the images whose time is over. What a
+  low disk removes is not on this timer and runs at `0` too (`DES-DISK-CLEANS-ONLY-ITS-OWN`).
 - **Why**:
   - **The healthy worker was the one that never swept.** `service install` renders a unit that restarts
     only on failure, so the supported deployment is precisely the shape in which a boot-time sweep never
@@ -3703,6 +3723,104 @@ manifest reads and atomic renames remain synchronous and have no hard latency bo
 The hourly/daily cadence, retention windows, pin/open holds and one-worker-per-root rule are unchanged.
 Since #978 the sandbox reaper's per-tree turn is a rest as long as the entry took (100 ms to 10 s) and its
 passes are bounded (the bullet above); the session and fork-source turns are as this paragraph says.
+
+## DES-DISK-CLEANS-ONLY-ITS-OWN
+
+- **Decision (#1422, 2026-12-23)**: the worker reads its machine's disks on a timer of its own (`disk-guard.mjs`), plans what may
+  go with a pure planner (`disk-plan.mjs`) that doctor lists, a host request binds and the cleaning makes again before
+  each image, and removes with Docker's own commands, never with force.
+- **The marks are bytes of each disk** (`diskMarks`, the owner's decision of 23 December): the percentage or the GB, whichever is
+  less. A share alone asks a 460 GB disk for 69 and 23 GB, far more than a job needs, and a 2 TB one for 300. A hold ends at the
+  greatest of a quarter and 2 GB above its limit, but never above the clean-up mark, where a cleaning stops: beyond it nothing
+  would bring the disk. **On a disk under 20 GB** that mark, 15%, is the end and is less than 2 GB above the start: 0.5 and 1.5 GB of a
+  10 GB disk. Where cleaning is off, the end is at most halfway from the limit to the whole
+  disk, so that it is above the start and can be reached. **The hold is under the clean-up mark, by one rule**: a limit that comes out
+  at or above that mark begins at four fifths of it (4 TB with `PI_DISK_CRITICAL_GB=0` asks for 200 GB and gets 24). Otherwise a
+  machine holds its jobs where it cleans nothing, for ever.
+- **Measured before it was built** (docker 27.5 in the lab, the classic and the containerd image store; docker 27.4 for the read
+  times): a helper container's `df` reads Docker's own disk in 0.2 s, in a virtual machine too, where no
+  read of this host does; `docker system df` takes 1.4 to 4.9 s over 192 images and 51 GB, so the split is read once an
+  hour and the free space every five minutes, or every minute while low; on a full disk `docker run` and `docker image rm`
+  fail while `docker rm` of a stopped container works and makes `image rm` work again; `image rm` by id refuses an image with two names
+  or a container, a stopped one too; `builder prune --all --filter until=` counts from the last use, and leaves images.
+- **An image's mark is its id in a file of this machine's** (`.pi-dispatch-images.json`), written by `up` and `doctor --fix` right
+  after their own pull, or by a person's tick. *Rejected, by measurement*: the label alone, which every image built
+  FROM the job image inherits; the repository digest, which the containerd store gives a local build that was only named like
+  the official one. The label (`dev.pi-dispatch.family`) says which images are versions of each other. An image named differently since
+  it was pulled or ticked stays.
+- **Unread is never empty, and missing is unread.** Every place that names an image is read whole, or no image goes; a queue of over
+  1,000 jobs counts as not read, and so does a kept run without a manifest, and a sandbox folder the operator chose
+  (`PI_SANDBOX_DIR`) that is not there, since its disk may not be mounted. The default one is made by the first run that is kept, so
+  without it nothing is kept. A daemon that does not answer removes nothing.
+- **Two deployments on one Docker** know nothing of each other's files and queues. Each says on that Docker which images it names
+  and which it has on its list, as labels of an empty volume (`pi-dispatch-images-*`, `exchange` in `disk-docker.mjs`), and reads the
+  others' before each image goes. It says so again within half a minute after its triggers, its projects or its image list (which a pull
+  writes) changes, and otherwise once an hour. *Rejected*: Valkey, which two deployments need not share, and a file, since they may run as
+  two users. The volume holds no data, and is written again only when what it says changed.
+- **Docker's disk is measured with any image it has** where the job image is gone, after a `docker system prune -a` say. With none left
+  it is `unmeasured`, which starts no hold and ends none: an emptied Docker may still be full of volumes. The record says so, and doctor
+  asks for the job image to be pulled. A runtime that never answered for a day (`silent` in the held row) holds nothing: no job starts there.
+- **The hold is at the consumer** (`consumer-supervision.mjs` `hold`), measured: BullMQ's `pause(true)` lets a fetch that already
+  waits take one more job, and waits for the running jobs before a resume works; `queue.pause()` is every machine's. Each
+  fetch asks a gate instead, so a hold takes no job and its end wakes the fetch. It is published as `hold: { cause, scope, reason,
+  since }`, the shape one request per fault takes over (issue #1580).
+- **Marks apart from the timer**: `PI_SWEEP_INTERVAL_HOURS` says how often what is old by its age goes. At `0` a full disk is cleaned
+  all the same, since the marks have their own `0`; the timed pass over images follows the interval.
+- **Paced as the sandbox sweep is** (issue #1023): a rest as long as the removal took, one to thirty seconds, and the sandboxes'
+  own bounded passes. After every cleaning the disk's own next one waits 15 minutes. `docker system df` runs once an hour, and once
+  more only after a cleaning that removed something.
+- **A hold outlives its worker** (`host:disk-held:<host>`, two days): a restart between the two marks would otherwise start jobs on a disk
+  that has no room yet. The row keeps when each disk was last told of. Folders of one disk are one disk (its device
+  number; Docker's own, which has none here, by its size).
+- **A read that hangs** (a network folder) holds one of the process's few file threads, so that folder is not asked again
+  until it comes back, and a cleaning that hangs does not stop the looks, or a hold would never end.
+- **Known limits**: an image pulled by hand is not marked, so it stays until a person ticks it. Podman's images and cache are not
+  cleaned: its removal rules could not be measured. A disk that other files fill below the limit holds jobs too, and says so.
+  An image two deployments both pulled goes for neither, and a deployment that is gone holds its images until its volume is
+  removed by hand. One of an earlier release, or one whose Docker did not take its new list yet, is not heard. A Docker with no image that
+  has a `df` starts no hold.
+- **For issue #1567**: closing sleeping sandboxes belongs where a hold begins (`disk-guard.mjs` `look`).
+
+## DES-HOST-FAULT-IS-NOT-THE-TASKS
+
+- **Decision (#1422, 2026-12-23)**: a job's last failure is asked of its machine before anything says that it ended
+  (`host-outage.mjs`). Docker is asked twice, three seconds apart, since a daemon that goes down stops its containers before
+  it stops answering (measured: exit 137 first, then 125). Where the machine was not well within a minute of the end, or 15
+  minutes of a stall, and never before the attempt began, the job waits in `host:retry:<host>` and its item is told. The runtime
+  asked is the venue's own; a venue whose runtime cannot say what became of a container (OpenShell) gives nothing back.
+- **The fault is the reason to look; the proof decides** (measured with `kill -9` of dockerd 27.5: the client exits 125 whatever its
+  container does, the container goes on, and may finish and push). Proof is one of: no container was started; its client
+  saw it end by a signal (137, 143) while the runtime does not answer, asked then and three seconds later, never by an earlier fault,
+  since a person's kill, a timeout and a kill for memory look the same; the worker's own stop of a Podman container that still ran
+  (`cutShort`), since Podman says nothing of one that is gone; or, once the runtime answers, it is found running and is removed, or the runtime's events say that
+  it died by one. A container that ended while the daemon was away leaves no such event, and its job ends as
+  `host-cut-unproven`. It is asked at the first answer, not after the 30 seconds, since a running one could finish and events age.
+- **Asked before the record** (`deps.hostWait` in the processor): the last attempt's record is written once, and what is final in it is
+  read by a dozen steps. So the answer is known first, `isFinalOutcome` says no for such an attempt, and `endWaited` runs all of
+  those steps when the job is given up on. An earlier attempt whose container outlived its client (`container-detached`) is asked
+  too. That is the fault itself, whether or not Docker answers again: the worker first asks it for up to ten seconds, and a quick restart is over by
+  then. The queue's own retry is called off (`job.discard()`): it would run the task again a minute
+  later, beside or after a container that finished it. Whoever asks the queue whether such a job is over reads `waiting` (`jobStateNow`).
+- **Exactly once** is one script: the claim (35 days) and the row on the list, or neither. The job goes back by `retry("failed")` of the
+  same job, after Docker answered for 30 seconds and its container is proven gone; a person's own retry, a removal or a later
+  attempt in between leaves nothing to do. A crash between the retry and the row's removal finds the job no longer failed. Every key
+  is of the queue, the id and the time the job was made, so a new job under an old id has none of them.
+- **Live, in one place** (`jobIsLive` and `lostJobsOf` in `host-lost.mjs`): BullMQ calls a waiting job failed, so every read that asks whether an item is
+  being worked asks these too. `host:retry-hosts` names the machines with such a list. By it any worker ends a row whose day is over by five minutes, through the same
+  compare-and-replace as its own machine, so one of them does.
+- **A cancel** marks the row; the turn that would run the job reads it first, and marks the row `going` before it does, so
+  a cancel either stops the run or is told that it comes too late.
+- **Not paid twice**: the run slot of an attempt whose container had started stays counted, and the next attempt
+  carries it in place of a reservation of its own (`host:retry-slot:*`, bound to that very attempt). An attempt that never started
+  a container gave its slot back, so its successor reserves one. *Accepted*: a slot carried over midnight counts in the day it was
+  taken. An armed (durable) run keeps its own claim and is untouched.
+- **A crashed worker**: what it saw of the machine (`host:fault:<host>`) and which machine ran a job (`host:ran:*`) are in
+  Valkey, so the worker that starts after it can tell. A Valkey that runs in the Docker that went down makes the failure
+  arrive as a stall; the attempt's own record then says the reason.
+- **Rejected**: more attempts for every job, which pays again for a task that fails by itself; a new job under a new id, which
+  loses the question, the todo and the run's record that name the old one.
+- **Not covered**: a job whose machine never comes back is not moved to another; it ends after its day. Where the claim cannot be written, the job
+  fails as before.
 
 ## DES-GH-APP-MANIFEST-SETUP
 
@@ -5619,7 +5737,8 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
     for it and disqualifying for a trigger. Reachability, and now lifetime, are per-surface decisions.
   - **The injection boundary holds by placement, not by filtering.** Raw container `.log` output is
     untrusted agent-adjacent text and **never enters LLM context** — only the fixed-enum, PII-free `.json`
-    run records may; the `.log` is overlay-viewer-only. The LIVE_TAIL view **preserves** exactly this
+    run records may; the `.log` is shown in the overlay viewer and, since #1360, to an operator on the console who asked
+    (`INT-CONSOLE-RUN-LOG`). The LIVE_TAIL view **preserves** exactly this
     boundary: the injected `deps.tailLog` seam renders `.log` bytes in-overlay only — never a tool result,
     never model context — and the USED_API surface stays the three pi members, because `tailLog` is an
     internal overlay dependency injected through the existing `custom` seam, not a pi member. The live
@@ -5875,7 +5994,8 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
     `DES-JOB-OUTBOX-CHAINING` canonised applies symmetrically here, so the browser view is a written
     artifact and refresh is the page reloading a re-written file, never a connection.
   - *Raw `.log` bytes in the insights page* (written for the static export, and as true of the console's page), the `.log` is untrusted, PII-bearing text whose boundary
-    is placement (overlay-viewer-only), not filtering; an escaped copy in a durable file outside the
+    is placement (overlay-viewer-only; since #1360 also one operator's route that keeps nothing, `DES-OPERATOR-CONSOLE`),
+    not filtering; an escaped copy in a durable file outside the
     overlay would trade that structural defence for an HTML-escaping promise, the one trade this
     design refuses everywhere else.
   - **SUPERSEDED by `DES-OPERATOR-CONSOLE` (issue #640)** for the web panel, kept as written: the console is a web
@@ -9267,6 +9387,10 @@ decision model is still refused under a cap as `unboundable`.
 - **A task with an option of its own is no subject (#1358).** `gateSubjectOf` answers none for one, as for a fork, so no step is queued.
   The item's pull request outlives that run, so each look, and a merge review at its pickup, also asks the item's record whether its
   task had one (`ownOptions`); a record that does not answer is `unknown`. Asked before the merge identity is, so nothing is spent.
+- **What else of the task is open (2026-12-24, #1571).** `worker/src/merge-open.mjs`, asked last and again in the merging file's own look at the stop, so that nothing opens between the look and the approval unseen. It has no
+  reading of its own: the follow-ups' two (`makeItemOpen`, `makeItemBusy`), the page's `mayEndTask`, and the changes' ledger. The jobs are read before and after the rest, since a run writes its question down before it leaves the queue and an answer
+  is written down while its job is on it. The run itself is skipped by its own id, a schedule's next tick by its state. A last question that the record holds of an earlier commit is waited for as a run is, since the next look at the pull request may take it
+  back. REJECTED: to wait for a person as for a run, which holds a look open for days and merges at a moment nobody chose; and a list of the two reasons known today, which the next one passes unseen.
 - **Shadow is not held by the branch; merge mode is.** What the default branch requires (an approving review, stale
   approvals dismissed, required checks) is read from its active rulesets and recorded. Shadow decides nothing with it.
   Merge mode requires all three, and reads a classic protection rule too with the merge identity's Administration
@@ -9357,6 +9481,25 @@ decision model is still refused under a cap as `unboundable`.
   endpoints (it reads an untrusted change, so it runs on the worker's own provider credential); a review before the files conditions (spending on a change already left).
 - **Traces to**: `REQ-DELEGATED-MERGE`, `CONST-MERGE-NEVER-AUTOMATIC`, `INT-MERGE-GATE-STATE`, `DES-TRIGGER-MERGE-POLICY`
 
+## DES-PROTECTED-CHANGE
+
+- **Decision** (#1571, owner decisions of 2026-12-22): the worker commits an approved change to a protected file, with the merge identity. The jobs' App opened the pull request and holds no right to a workflow file, and gets none: a permission it held would reach every job. The merge identity's key is on no
+  job's side already, and GitHub ties the Workflows right to one App, which a person switches on there by hand. `setup github --merge-identity` asks for no more than it did.
+- **The lines are read off the trees.** A patch is the way there and nothing else: it is applied to an index in a scratch repository, and what a person reads is git's difference between the two blobs, rebuilt and compared. REJECTED: showing the patch, whose headers, line counts and paths a job writes and git reads loosely.
+- **The approval is taken first, then written.** One compare-and-set takes the request from every other answer and names what the person saw; the push follows, from any worker that looks. REJECTED: pushing first and recording then, which leaves a commit nobody is written down for.
+- **The commit is the same however often it is made**: its dates are the approval's, its parent the head that was seen. A push that got through and was not heard of is found on the branch by its id, by the next try or, for as long as it can land, by a look each minute (2026-12-24). REJECTED: forgetting it once the tries were over, which left a commit without an entry, an audit row or a way back. REJECTED: a marker in the message, which anybody can write.
+- **"It stands there" is read, never remembered** (2026-12-24). A person and pi can both push over an approved commit, and the merge would not count it then. So the branch is read where its checks are looked at and after a run on the item, at most 1,000 commits deep, and a commit that is not under its tip is said to be gone. REJECTED: reading it for every page, a call to the forge for each view.
+- **The audit row comes before the entry that closes it**, so a commit never stands without one. A holder that lost its lease in between, or a Valkey that went away there, can write the same row twice, with the same commit in it. REJECTED: the entry first, which can lose the row.
+- **By blob and mode at the merge, and never by commit.** A person saw contents. A commit the jobs could stand on would carry whatever they put beside it; and a file changed twice counts only where each step was approved, down to the base.
+- **What the App lacks is read, not tried** (2026-12-24). GitHub answers an App's own JWT with what its installation may do on a repository, so a person and doctor hear of a missing Workflows before anything is approved. REJECTED: asking for the token itself, which is one with the right to write, made for a look.
+- **A module of its own.** `protected-apply.mjs` holds the one push and knows nothing of merging; the scan of `no automatic merge` reads it as every other file, with no exemption.
+- **One writer a branch, by a lease in Valkey** (2026-12-24). The person's own step and the host's minute both take a change on, and a reader of the list between another's push and its note judged the change a second time and dropped it. The lease's token is checked in the write itself, so a holder that lost it can write nothing. REJECTED: a lease per request, since an issue's and its pull request's may be on one branch. REJECTED: trusting the order of the two, which nothing keeps.
+- **A change ends its run, and a question may wait in a sandbox** (2026-12-24). What follows a change is a push and the checks of it, up to two hours after the person's press, and its branch is another one then: a new run on a fresh clone is what that asks for. An item has one approval and one run on it at a time, so the approval holds it until the run that goes on after it has ended, and not only while a person decides: released any earlier, an answer's run could take the item between the approval and the run that must push on that commit. An answer that needs a run is therefore
+  refused all that time, **before it is typed** (`worker/src/approval-first.mjs`, one reading for the planners, the pages and the worker, so none of them can say something else). REJECTED: letting it wait in line. It would be a second reason to wait beside the pickup's own order, for as long as nobody decides the change and two hours of checks after that, holding an answer whose question may be asked again meanwhile. REJECTED: leaving such a question out of what
+  needs a person: nobody else can move it, and a count that loses it for hours says that nothing waits. REJECTED: letting one reply answer both, since nobody could say on the forge which of the two it was about.
+- **REJECTED**: the forge's contents API (a commit a file, and no way to hold the head); a pull request to the pull request (a second thing to approve and to merge); approving from a comment (nobody can show on the forge what was looked at); a council (`COUNCIL_NEVER`); asking the person for a token.
+- **Traces to**: `REQ-PROTECTED-CHANGE`, `INT-PROTECTED-CHANGE-STATE`, `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-TOKEN-SCOPED-PER-JOB`
+
 ## DES-WORK-RECORD
 
 - **Decision** (#1309, owner decisions of 2026-12-09 and 2026-12-12): an item's runs are kept in a record of its own in
@@ -9391,7 +9534,9 @@ decision model is still refused under a cap as `unboundable`.
   record (#1309 asked for one look serving both). The gate's `check-N` reads only the open list (no mergeability, no
   review), and its checks mean something else: only what the branch requires, and passed on two looks
   (`passed-once`). Written through, the record would flip between two meanings. Grants are few, so the double read is
-  small; #1308's outcome record reuses `pr-look.mjs`, never a look of its own.
+  small; #1308's outcome record reads what this look wrote, and asks the forge only for what it does not hold.
+- **What the outcome record needs is read here too (AMENDED 2026-12-23, #1308).** The look also keeps when the pull request was opened and merged, its merge commit and how many files it changed, all in the answers it already reads.
+  A record from before has none of them, so its next look drops the kept ETag once and reads the pull request whole. REJECTED: a second read by the outcome's follower for the same answer.
 - **Measured, then read.** Each new read was measured against a live forge before anything reads it (#1274's way): GitHub
   on 2026-12-12, Forgejo on 2026-12-13. A forge not measured answers `unknown` for review and mergeability
   (`limitedWorkReads`) rather than a guess from its documentation.
@@ -9426,6 +9571,31 @@ decision model is still refused under a cap as `unboundable`.
 - **Bounds that do not go stale.** 500 items across every forge and 200 of a project, counted in sets the same script
   writes; an item of no project is held by the first bound alone. REJECTED: deriving the per-project count from the
   projects file at read time, which would move an item's bound when the file changes.
+
+## DES-OUTCOMES-FROM-FORGE-READS
+
+What became of a run's work is read from the forge in a few looks that a worker takes when each is due, and kept beside the run's record, never in it (issue #1308, 2026-12-23, `REQ-RUN-OUTCOMES`).
+
+- **Decision**: a record of its own in Valkey, bounded as the touch index is, filled by step jobs on the shared queue, over the merge gate's readers and the work record's look.
+- **Why not in the run record.** That is written once, on the host that ran the job, and stays as it was (`DES-RUN-HISTORY-FLAT-FILES-NO-DB`). A look comes up to two weeks later, on whichever worker takes it. Files for it were rejected: they would land on that worker's disk.
+- **Why the looks to come wait in a set of their own.** REJECTED: delayed jobs. The queue's delayed set is what the console lists as work in line, and several readers scan it up to a bound; two weeks of looks for a busy fleet would stand between them and the jobs that wait. A look becomes a job only when it is due, so a worker that never heard of outcomes holds it (`newer-release`) for minutes, not weeks.
+- **Why a job at all.** The merge gate's reason: two workers do not take one look twice, and a worker that stops in the middle has it tried again. The work record's look needs neither, since the next tick reads everything again; a look here is one of eight.
+- **Why the work record's look is read and not run again.** It has the same pull request, head and checks minutes after the run, so the first look waits two minutes for it, and takes its answer while that is recent enough for the question (`OUTCOME_PULL_FRESH_MS`, `OUTCOME_CHECKS_FRESH_MS`). It covers the pull requests of issues and pull requests; a schedule's, a replica's and a fork's branch is read here.
+- **Why the tip is read twice.** A branch may hold an earlier run's work, so a head alone does not say that this run pushed. The first read is made as the container starts and never waited for; where it did not answer the change is `unknown` unless the pull request itself was opened between the run's start and its end.
+- **Why a revert is one sentence with a full SHA.** GitHub's Revert and `git revert` write `This reverts commit <sha>.`, Forgejo's button writes `revert <sha>` in the subject. A shorter match, a title or a diff that looks reversed would each call some honest commit a revert. The message is matched and dropped.
+- **Measured (2026-12-22 and 23)** on GitHub, in two private lab repositories, and on Forgejo 15.0.13: `merge_commit_sha` is the commit on the default branch for a merge, a squash and a rebase; a rebase's commit is dated a second before the merge. Reverts named the SHA for GitHub's squash and rebase and for Forgejo's merge commit and fast-forward.
+  **GitHub's own Revert of a merge commit names no SHA**, only the title, however the revert is merged. On Forgejo a revert that is itself merged by squash loses its message, so a repository that squashes loses its reverts; the way of a merge is told from the merge commit's parents and its head, which do not tell a squash from a rebase, so both read `unknown` there.
+- **Why GitHub's timeline is read beside the SHA.** The SHA match stands as it is; where it finds nothing after a GitHub merge commit, the link GitHub itself keeps is read: the merged pull request's timeline names the revert's own pull request in a `cross-referenced` event, and the Revert button names that one's branch `revert-<number>-<branch>` (measured
+  2026-12-23, pull requests 20 with 23 and 29 with 33, the revert merged by a merge commit and by a rebase). Any mention makes such an event, so it counts only when that pull request is in the same repository, from a branch of that very number, and was merged into the default branch after the original. The event gives no branch, so the pull request is read, at most 5 of them
+  (`GITHUB_REVERTS_READ`). Only that it was taken back, and when, is kept. A timeline that was refused, goes past one page or names more pull requests than that is not told, which is `unknown`. REJECTED: reading it for every merge, which spends requests where a commit already says it; the title, which a person may write alike.
+- **Why a look that comes late writes nothing.** A worker that stalls on a forge has its look taken again by another an hour on, and later looks build on that. So the write asks the record as it is by then: a step already on it adds only the requests it made, and a pull request's state is never written over one a look in between recorded, so a merge is not taken back.
+- **Why a work record's older merge is not copied.** That record goes on naming the last pull request until its next look. A merged one is taken as this run's at any age only at the run's own head, or where the record already names it; any other has to have been read since the run ended.
+- **Why 8 and 24.** A pull request that is merged on the seventh day needs each look once. The requests are counted in the record, the retries among them, and a look that would pass the bound is not begun.
+- **Rejected**: a webhook for merges and pushes (a poller-only deployment has none, and it would make the receiver a writer of history); asking a model whether the work was good; calling a passed check verified, since the tests live in the repository the agent edits.
+- **Residuals**: a revert whose own merge drops the message (a squash on Forgejo, a squash on GitHub that takes the pull request's text) is not seen, except the Revert button's of a GitHub merge commit; a GitHub merge commit taken back by hand under such a squash therefore reads `stable`; a revert past the first page of commits after the merge reads `unknown`; what a run cost that was tried again, or picked up after a stall, under the same id is not known: its record, the settled dollars included, is the last attempt's alone, so its pull request has no cost and the numbers say so, also where the first attempt never started a container and spent nothing, since `earlier` keeps no reason;
+  a revert that was itself reverted still reads `reverted`, by the SHA and by the timeline alike; the lab read with an owner's login, not an App's
+  token; a merge review's record names no forge, so where two forges have the same repository and number its cost is not known.
+- **Traces to**: `REQ-RUN-OUTCOMES`, `INT-RUN-OUTCOME`, `DES-WORK-RECORD-LOOK`, `DES-DELEGATED-MERGE`, `DES-RUN-HISTORY-FLAT-FILES-NO-DB`, `CONST-MERGE-NEVER-AUTOMATIC`
 
 ## DES-WORK-LANES
 
@@ -10309,6 +10479,9 @@ decision model is still refused under a cap as `unboundable`.
     lie the money gates and the clone, long enough for a sign-out; a change there is an attempt that never started, refunded, and
     the next one says why (on a job's last attempt the run says only `container-never-started`). The first is held to the entry the job's document was made from too, so no token travels beside an
     address it was not granted for.
+  - **A frozen job is renewed nothing, and is given what the host holds before it goes on** (AMENDED 2026-12-24, #1567). A renewal every hour for a container
+    that runs nothing would spend a vendor's refresh for nobody. The watch's word is for nobody then either, so the thaw reads the grant whether it was due or not: a new sign-in made
+    meanwhile is found there. The runner applies the drop before the agent's next tool. A container after a sleep is a start, so it asks as a start does.
   - **A job whose token ends never starts unless its renewal is armed**: without the drop it would pay to be stopped. That throws
     as infrastructure, where a subscription falls back to the wall clock.
   - **In the container** the runner takes the token out of its environment before a tool can inherit it and sets it on each request
@@ -10689,7 +10862,13 @@ decision model is still refused under a cap as `unboundable`.
   handle is registered with the worker's shutdown (`DES-WATCHERS-CLOSE-WITH-THE-WORKER`) — the exact
   `triggers.json` machinery (shared validator, atomic write, keep-last-good-on-bad-edit). The predicate
   `pauseUntilMs` and its timezone helpers are pure and injected-`now` testable; timezones use the built-in
-  `Intl` (a one-pass offset correction, DST-correct outside the ~1h transition seam).
+  `Intl`. AMENDED 2026-12-23 (#1587): the end is the first minute after `now` at which the zone's clock shows a time outside the
+  window (`windowEndAt`). Where the offset at that end is not the one at `now`, the minute of the change is looked up: the
+  window ends there if the change takes the clock out of it, and is asked again from there if not. It was one offset
+  correction, an hour out near a change either way. AMENDED 2026-12-23 (#1586): a dispatcher's decision and a workflow's step
+  ask `pauseHoldOfEverything`, the `"*"` windows alone, since a job with no scope is under no window; REJECTED: letting `"*"`
+  match a job with no scope in `pauseWindowApplies`, which would hold a council and a merge grant's review, steps of work
+  already let in.
 - **Why**:
   - **Defer, not drop.** A `{ outcome: "policy" }` return (the existing refusal shape) would *drop* the job —
     fine for over-budget, wrong for "pause then run after": a github issue job has no re-trigger, so dropping
@@ -11297,6 +11476,13 @@ decision model is still refused under a cap as `unboundable`.
 
 ## DES-AWAIT-INPUT-ENDS-THE-JOB
 
+**AMENDED 2026-12-23 (#1567): ending the job is what a question does unless its trigger says otherwise.** `run.pauseHours` lets the run wait
+inside its container (`DES-QUESTION-PAUSE`). The first rejection below, waiting inside a live container, gave three reasons, and each is answered.
+*It holds the token and the key while it waits*: it does, in a container in which no process runs, off by default, set by a person who is told so, for a
+bounded time. *It bills a slot*: the slot, the project's and the unspent money go back at once, and only the memory is held, which any job may claim. *The answer
+would enter a running agent*: it enters as a file the worker checked and framed, as a steer does (#646), the result of the one call that asked for it. Every
+other word of this entry stands: a wait that ends without its answer ends the job exactly as below, and an image or a venue that cannot wait does so at once.
+
 **Extension (#649):** typed approval gates follow `REQ-APPROVAL-GATES` and `INT-APPROVAL-STATE-CONTRACT`; the existing untyped path remains unchanged.
 
 **Extension (#917):** the job still ends, in two modes now (`REQ-QUESTION-LIFECYCLE`). Resume mode is the decision below.
@@ -11589,8 +11775,8 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   - *What a person decided stands through a question back.* The alternative, an answer now for some and the rest later, needs a record
     that is half answered, which every reader of `state` would have to know. So the set is answered whole or asked about, and the run
     asks again what is open. The key makes that the same question, and `askCount` shows the rounds.
-  - *No draft, no council.* A draft answers one question in words for a person who then reads it; here each answer is a pick with what it
-    does beside it. A council votes on choices with one key each, and a set has several of them.
+  - *No draft.* A draft answers one question in words for a person who then reads it; here each answer is a pick with what it
+    does beside it. AMENDED 2026-12-23: a council votes on each question by itself (`DES-COUNCIL-COUNT-IS-CODE`).
   - **Rejected**: a record a question, linked by the run that asked (three places in the caps, three comments, and a next run that cannot
     know when the last one is answered); a set as `options: choice` with a list inside (an older console would fail its read of the
     record, where a set in words is shown whole by one); a pick by pi's suggestion sent for a question nobody opened; a bound on how often a
@@ -11715,6 +11901,10 @@ A task's rounds are one count, and past it a person ends the task with one answe
 - **Why the field keeps the name `maxTries`.** Its meaning is what it was, and a second name for it would need both read for a year. The pages and the guides call it rounds.
 - **Why the last round's review gets a list.** The whole change was reviewed in each round before it. A review of all of it once more is what found something new each time. One line for each finding, in the finish line's own place, needs no other image and no other verdict (`INT-CONTAINER-JOB-INPUTS`, version 3). It is
   handed over with no digest, so it marks nothing on the task's own lines.
+- **Why a person's test is kept on the task and judged where the merge is decided (2026-12-23, #1573).** A verdict speaks for one review: the last round's is judged by its own few lines, a head that only merged the default
+  branch takes a verdict over, and a review of an older image names no test. On each of these the test was lost with the verdict that named it. One list a task, read by the merge gate, holds on every path there is and on the next one somebody adds.
+  A list that forgets is worse than none, so whatever it cannot keep or read it says, and that never turns back into a pass: a person's merge costs a minute, and a test nobody ran may cost a release. One sentence in `REQ-DELEGATED-MERGE` is the rule, and a test plays random orders of reviews, reports, changes, failed writes and damage against it.
+  **Rejected**: a line of its own in the last round's list (it turns a person's test into something pi has to make true); a verdict turned into a rejection by the worker (it would say something the reviewer did not, and only where a review runs); one test by its key (a reviewer picks a key and may use it again for something else, which took a test away).
 - **Why Merge it now merges nothing.** `CONST-MERGE-NEVER-AUTOMATIC`: a merge is a person's on the forge, or a grant's by its own rules. The answer moves the card to Ready to merge at once and saves what was found.
 - **Why a security finding gets no issue here either.** For the finish line's reason: an issue may be read by more people than the task's page.
 - **Why the ends without a round run before the follow-ups are judged.** The look that carries them out has read the pull request a moment before, and holds the item's lease, so two hosts do not do it twice. A close waits for a running job: its push would go to a branch whose pull request nobody has open.
@@ -11778,6 +11968,12 @@ What a person answered is kept on the task, handed to its runs as data, and held
   costs the agent a claim a person reads first, which a wrong one does not survive twice.
 - **Why an approve on a pull request does not settle.** It is about the change as it stood that day. Kept, it would answer for commits its owner never saw, as a
   stale review does where a forge does not dismiss it. The cost is that such a question is asked again on each push, as it was; it stays one question under its key.
+- **An answer for the whole project (2026-12-23)** is the same list in a second key, one a project, that the worker puts before the item's own as a run starts.
+  **Why the console writes it and no worker.** It is a person's own act on what they just read, and the console is where that person is known. Written from the answer's job, a flag in the job would carry it, which the next writer of a job
+  (a council's settle, a forge's comment, a tool) could set as well. The cost is a list written a moment before its answer's run starts, so that a withdraw takes it off by the answer's ids.
+  **Why by project and not by repository.** A project's repositories and folders are one piece of work to its owner, and a project is what its settings, budget and council go by. **Why its id**: it is what the budget keys go by, and what no edit of the display name moves.
+  **Why no copy at every task.** One list is taken back in one place, and a task opened later finds it. **Rejected**: a
+  tick that is remembered (each answer is its own decision); keeping it from the forge with a command (nothing there shows what would be kept); `projects.json` (words in a file whose other edits are settings, on every host by hand).
 - **Rejected**: the answers in `AGENTS.md` or a comment on the issue (a person's words on a forge others read, and a commit for each answer); a standing answer
   (`REQ-PARKED-ANSWERER`) made of each answer by itself (it holds for a whole project, which only a person says); the whole conversation handed to every later run
   (its cost grows with the task, and what was decided stands somewhere in it); a cap on how often a run may ask (it stops the question that has to be asked).
@@ -12378,6 +12574,82 @@ What a person answered is kept on the task, handed to its runs as data, and held
 - **Code evidence**: worker/src/trust-paths.mjs (`resetTrustPaths`, `TRUST_ROOT_NAMES`, `isTrustRootName`);
   worker/src/processor.mjs; worker/test/trust-paths.test.mjs.
 
+## DES-QUESTION-PAUSE
+
+A run that asked a person waits in its own frozen container, and goes on there with the answer (issue #1567, 2026-12-23, `REQ-QUESTION-PAUSE`,
+`INT-QUESTION-WAIT-CONTRACT`).
+
+- **Decision**: the tool stays inside its call; the runner signs a line that says what an exit line would have said; the worker freezes the
+  container, settles what was used, gives back what the job holds, and takes all of it again before it thaws. The job's promise stays pending in the worker the whole time.
+- **Why.** A question cost a run: the next one cloned, read and reasoned again to reach the place the first had left, for each answer. A saved conversation
+  (`run.resume`) avoids that, and is refused beside a secret, where most of the questions were asked.
+- **Why one signed line and not a new protocol.** The waiting line carries the fields of an exit line, so the money is settled by it as at any end, and a sandbox
+  closed later IS the run that line describes. Nothing about such a run is made up on the host. Its `event` is inside the signed bytes, so
+  neither line passes for the other.
+- **Why everything is back before anything runs.** In one order: the live trigger, the locks, the slots, the room, the money, a new token, the
+  question's record, the answer's file, the word that it goes on, the clocks, the thaw. A step that has to wait gives back the ones before it and is asked again every 5 seconds. A step
+  that refuses closes the sandbox, and the answer goes to the run queued for it. What is taken again is judged by the files as they are now, a lowered limit too. While the fleet is
+  paused (`pi-dispatch pause`), or its worker is about to restart, the answer waits in line and the page says for what.
+- **Who holds what, and which write moves it.** The slot is the place in the queue's loop. "Count" is the place, the memory and the CPU in the host budget. Each row holds
+  what the row above it left, but for what it names.
+
+  | State | Slot | Project's and models' slots | Money | Memory | A lock on something shared | A lock that takes turns | The answer | Begins with |
+  |---|---|---|---|---|---|---|---|---|
+  | Paused (in line and with a lock too) | given back at the first wait, never retaken | given back; a schedule's own place is kept | what was used is settled, the rest given back | kept, with no CPU and no place in the count | kept, for 15 minutes in all of the run's waits | given back | the question's, or bound to its queued run, which holds off while `standing` is `live` | the freeze, the question's record, the settle, `run:` (`mark`), and then `giveBack` |
+  | Asleep | - | - | - | given back | never: such a sandbox is closed | - | as paused | the container known to be gone, and then `room.sleep` |
+  | Waking | - | taken, after the locks | reserved, after the room | in the count | kept | taken first | this run's (`claimed`), after the money | `take`, `reserve`, `wake`, each undone in turn where a later one refuses |
+  | Working again | - (the worker's count and a drained restart know it by `waits`) | held | reserved | in the count | held | held | this run's, under way (`goes:<job>`) until it says it read it, and then its own for good (`1`) | `wake` with `goes`, its clocks in the same step, the thaw or the new container; `woke` after the runner's `answered` line |
+  | Closing | - | given back | the reserve given back, or settled where it read the answer | given back with the job | free | given back | the queued run's again; a person's where nobody can say whether it was read | the kill, the container known to be gone, and only then `undo`, the money and `giveBack`; `closed` and no `run:` last |
+  | Lost: its worker died, or its job was found over, as it went on | as for any job whose worker died | as for any such job | as for any such job | as for any such job | as for any such job | as for any such job | nobody's (`lost`), then a person's | `undo` with `keep`, which writes `lost`, and `return`, which opens the question and removes the word |
+
+  A container that nobody can say is gone keeps its row: it counts whole in the host budget as an orphan, its locks are held as those of any job whose stop did not take, and an answer it
+  may have read is given to nobody by itself.
+- **Why nothing is given away before the container is gone.** An unpause that was not confirmed may have taken: a second one of a container that runs is refused too. So the run itself is asked, by the line that
+  it read its answer, and where that does not come it is killed first. Given back first, its lock, its slot and its answer were another run's while it worked.
+- **Why every answer still queues its run.** The question's record is moved by one compare and set, either by the queued run or by the one that waited, so an
+  answer starts one of the two whatever fails and wherever it was given. The queued run is held while the word that a sandbox waits is fresh (60 seconds), so a
+  worker that died holds nobody longer than that. On a fleet the answer therefore needs no route to a host.
+- **Why an answer ends in a run that read it, or in an open question.** The word that it went on has two values. `goes:<job>` is written by the question's record itself, as the last step before anything
+  runs; `1` once the runner's signed `answered` line came. A run that ends between the two did nothing with the answer: its own worker saw it end and gives the answer to the queued run. Where that worker died,
+  nobody saw it, the job named by `goes` is over (`lost`), and the question opens again for a person: a second run by itself might do the work twice. The queued run asks this every 5 seconds, and the question
+  sweep asks it for a queued run that is gone. REJECTED: one word written before the thaw. A new container after a sleep takes seconds to come and may never come, and the queued run had ended meanwhile.
+- **Why every write says whose word it may replace.** A worker whose link to Valkey was away writes late: its job was found over, its question went back to a person, and somebody answered again. A late `1` would then
+  tell the next run that the answer was used, and stop it for 14 days. So `1` replaces its own job's `goes:` alone, the question opens and the word goes in one step, a page's word gives way to a run that waits now, a mark is
+  its own attempt's, and a press names the ask it was made for: Free it now, pressed as pi goes on, is not for what pi asks a minute later.
+- **Who else waits until no job works.** An active job is one the queue gave to a worker, which a paused one still is. `service restart --drain`, `backup --drain`, `restore --drain`, the console's drained restart, upgrade and
+  backup, and the canary wait for the others alone (`restingIn`, `worker/src/question-pause-store.mjs`). The first three and the canary look twice, since one may have been about to go on. `pi-dispatch status` counts them
+  in `active` and says how many they are (`pausedSandboxes`). While a canary holds its lease an answer waits in line, as a pickup does. What asks whether an item, a conversation or a flow has a job already counts them,
+  since each is still that item's run.
+- **Why a no follows the question and not the settled run (2026-12-24, #1241).** A council's settle names the run it queues, and a run that waited in its sandbox takes the answer instead, so the queued one starts nothing. To stop that one would say
+  "stopped" of a run that works on. So the stop reads the question's record, which names who has the answer (`makeCouncilStop`), and once that run's host said that it stops it looks for 10 seconds whether the answer was read (`woken`) or
+  went back, which it then takes back. It looks for the answer once more before it says that a run had ended, since it may have come back while the job was looked at. It takes back the council's answer alone, judged in the step that writes it: a question that
+  opened again keeps its generation, and a person may have answered it since. Neither seen is "not confirmed", looked at again each minute. The council's record names the run that goes on from when it takes the answer, and the queued one again if that never went on. REJECTED: waiting to write the comment until the
+  sandbox woke: an answer may stand in line for a day.
+- **Why no end waits for Valkey.** Every step of a wait is raced against what ends it, a read waits 2 seconds at most, and its clocks run and a cancel reaches it from the step that lets it go on. So a Valkey that says
+  nothing delays no stop and no limit; what is still to be written is written after, and its job ends no sooner.
+- **Why kill and never stop.** A SIGTERM sent to a frozen process waits in it and is the first thing a thaw runs. An abort, a drain and a cancel kill it.
+- **Why a worker's end closes every one.** The key a run's lines are signed with lives in its worker's memory alone. A sandbox found again by the next worker could
+  say nothing that worker could believe. REJECTED: keeping the key on disk, where a job on the same host might read it.
+- **Why the slot is given back inside the queue's loop.** BullMQ holds a slot for as long as its processor's promise is pending. The job leaves the loop by its slot's own
+  promise (`detachableJobs`, `worker/src/bullmq-internals.mjs`, pinned by a test on the exact BullMQ version), keeps its lock renewed, and is counted by the host budget
+  from its wake. So the feature is off on a host without that budget: nothing would bound what wakes. The queue's own wait for what it runs knows nothing of such a job, so a restart that waits for the running jobs waits for it
+  by the worker's own count (`rest`), and neither that restart nor `pi-dispatch service restart --drain` waits for one that is paused.
+- **Why 48 hours, from the first wait.** The owner's decision of 2026-12-24. The container keeps the job's forge token and keys, and nobody who set `pauseHours` agreed to hold those for a week. A bound on each wait, or on the time spent
+  waiting alone, would move with every question back. So it is one instant, `PAUSE_TOTAL_MAX_MS` after the run first waited, which the worker keeps, and the page is told it (`most`) for its button and its words.
+- **Why something shared is closed and not slept.** A deploy that stopped half way would go on into a stack another job has used since. Fifteen minutes is the
+  owner's number: long enough to answer a question one is looking at, short enough for a queue. It is one number for a run, over all its waits: five questions back would else hold a stack for an hour and more.
+- **Why memory sleeps the longest waiting first.** The one that asked last is the likeliest to be answered next. It is put to sleep only when a job was refused for that much
+  memory, by the host or by its project's share, whose own sandboxes are asked then. A sleep keeps the workspace and the transcript and loses the processes, which the agent is told.
+- **REJECTED**: `docker commit` or CRIU (gigabytes for each question, and a checkpoint of a process holds its secrets on disk); a counter as a wait's id (a
+  second container would count from the first again, and an old answer would answer it); stopping the container and starting it again (its processes are gone all the same,
+  and its environment is kept by the runtime); a wake as a new job (a second count, a second reserve and a second place in the line); a version of the triggers file for
+  `pauseHours` (an older loader drops the key, and the run ends at its question, which is what its absence means).
+- **Residuals**: root on the host can read a frozen container's memory; a process the agent left running sees a jump of the clock, and a connection it held is
+  likely gone; a sandbox that slept lost `/tmp`; what the default branch got is told as a number the agent has to act on; a machine that starts no
+  job for a full disk keeps none (AMENDED 2026-12-24, #1422: one limit for both, `disk-guard.mjs`).
+- **Traces to**: `REQ-QUESTION-PAUSE`, `INT-QUESTION-WAIT-CONTRACT`, `INT-NAMED-LOCK-KEYS`, `INT-HOST-REGISTRY-CONTRACT`, `DES-AWAIT-INPUT-ENDS-THE-JOB`,
+  `DES-SANDBOX-IS-A-FRESH-CONTAINER`, `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-HOST-BUDGET`, `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-BUDGET-BEFORE-TOKENS`
+
 ## DES-STEER-VIA-READONLY-INBOX-MOUNT
 
 - **Status**: issue #646, part 1 (2026-10-17), the operator path (`REQ-STEER-RUNNING-JOB`). Implemented in
@@ -12931,7 +13203,9 @@ What a person answered is kept on the task, handed to its runs as data, and held
     while adversarial code has run in it, it still holds the minted forge token and the provider key in
     its environment, and `--rm` — the flag that makes leakage between mutually-untrusting issue authors
     structurally impossible rather than merely unlikely — has to go. The convenience is real and it is
-    not worth reopening `CONST-ISOLATION-CONTAINER-PER-JOB` for.
+    not worth reopening `CONST-ISOLATION-CONTAINER-PER-JOB` for. AMENDED 2026-12-23 (#1567): a container that waits for an answer
+    (`DES-QUESTION-PAUSE`) is not this. Nothing is executed into it, no person gets a terminal in it, `--rm` stays, and it is frozen for as
+    long as it is kept. What an operator inspects after a run is still a fresh container on the kept workspace.
   - *A stdin channel to the running agent.* Same objection plus a worse one: it makes the operator an
     input to a session whose prompt already carries untrusted issue text, so the two trust classes meet
     inside a running agent rather than at a boundary. **Still rejected as stdin, and admitted since issue #646
@@ -13339,6 +13613,9 @@ What a person answered is kept on the task, handed to its runs as data, and held
 
 ## DES-PRIVATE-ENDPOINT-GRANTS
 
+- **AMENDED 2026-12-23 (#1416)**: the grant file now also carries a job's own allowed and blocked hosts, for any job that has some, and
+  the helper is asked about every request, not an endpoint's alone (`DES-EGRESS-LISTS-IN-THE-GRANT`). What an endpoint's grant
+  opens, and to whom, is UNCHANGED.
 - **AMENDED 2026-11-30 (#1147): a running job's grant follows its proxy.** A job's grant was written once, at the
   proxy's address on the job's network when the network was built, and a proxy recreated while the job ran left the
   network without it and the grant naming an address the proxy may no longer hold. `watchJobEgress`
@@ -13422,7 +13699,7 @@ What a person answered is kept on the task, handed to its runs as data, and held
   to a listed name, the binding is by the declared spelling, and a listed name that resolves to the device would
   reach it ungranted.
 - **The helper's type** is `external_acl_type pi_grant ttl=0 negative_ttl=0 cache=0 children-startup=0 children-max=8
-  queue-size=64 %>la`, defined once, before any ACL names it, and only when something is declared. Read in squid
+  queue-size=1024 %>la` (64 before #1416), defined once, before any ACL names it, and only when something is declared. Read in squid
   6.13's source (`src/external_acl.cc`, `src/helper.cc`, tag `SQUID_6_13`, 2026-11-16):
   - with `ttl=0`, `negative_ttl=0` and `cache=0`, `maybeCacheable` is false, so no answer is ever stored; a grant
     written or removed holds for the next request, and the "queue full, using stale result" fallback has nothing
@@ -13510,6 +13787,46 @@ What a person answered is kept on the task, handed to its runs as data, and held
 - **Residuals**: a grant removed does not cut a tunnel already open; processes on the worker host can reach the
   proxy's address on a job network, so they can use that job's grant while it lives; a network attached to the proxy
   by hand is cleared of a stale grant only when pi-dispatch next attaches to that subnet.
+
+## DES-EGRESS-LISTS-IN-THE-GRANT
+
+- **Decision** (issue #1416, 2026-12-23): a job's own allowed and blocked hosts travel in the grant file that names its address, and
+  squid's one shared configuration never changes for a job. Everyone's blocklist is a second file beside the allowlist.
+- **Why the grant file**: it is the one thing that already tells one job from another at the proxy (`DES-PRIVATE-ENDPOINT-GRANTS`), it
+  changes by a rename without a reload, and it goes with the job. A `reconfigure` for a list of one job would fail 2 to 3 % of every
+  other job's new connections (below).
+- **Why "is it clear?"**: the block question is asked as `pass`, whose OK means clear. A helper that is broken, busy or cannot read
+  the file then refuses. Asked as "is it blocked?", each of those would have opened a blocked host.
+- **Why a helper with no regular expression**: it is asked for every request now. The helper of before, asked so, cost 1.9 to 2.0
+  ms of CPU a question; this one 24 to 137 microseconds.
+- **Why the worker proves it**: a proxy that was made before the blocklist runs, answers and blocks nothing. So before a job that needs
+  a list is paid for, the worker reads the rules, the log and the blocklist's digest inside the proxy (`egress-held.mjs`), asks the
+  helper one question, and compares the file's time with squid's last read. An edit by hand that nobody reloaded passed the digest alone,
+  while the blocked host answered. squid tells no other way what it holds: its log has each reconfigure to the second.
+- **Why a time ties a refusal, and one known job is no proof**: a network's address is given out again 190 ms after it went (measured), so
+  an address with one job known may still have been another's, of the worker's life before a restart, or a shell's. A name of that other
+  job would have been stored without its secrets taken out. Each doubt therefore costs a host, never a secret: the first second, a clock that
+  was set, the first read of a log. Rejected: taking the log's place at each job's start (one more command a job, and a line
+  squid writes late would still be the next job's).
+- **Why a read is confirmed by the next**: killing the client does not stop the command in the container, so a read that timed out had
+  emptied what nobody received.
+- **Why the refusal log is on a tmpfs, emptied in place**: it holds what jobs typed, so it goes with the container and never to a disk.
+  Emptied by `fallocate --punch-hole` it lost no line of 3,750; a truncate lost 88 on Docker and 8 on Podman, and a rename with
+  `squid -k rotate` lost none and refused 752 allowed requests on Docker.
+- **Measured** 2026-12-22 and 23, squid 6.13 (the pinned image), Docker on macOS arm64 (OrbStack) and rootless Podman 6.2.1 nested in it,
+  200 requests a second, median / p99 in ms through the proxy: Docker 0.9 / 8.8 before, 0.9 / 8.7 now; Podman 2.4 / 16.9 before, 3.0 /
+  21.0 now. A burst of 200 at `queue-size=64` refused 51 to 63 of 100 allowed requests; at 1024 none in 48 bursts of up to 1,000. A
+  changed grant held from the next request; a tunnel that was open stayed open. Nine reconfigures under load failed 31 (Docker) and 17
+  (Podman) of 1,000 new connections and cut no tunnel. One read of the log took 77 ms on Docker and 321 ms on Podman, so it is skipped
+  while no job has run since the last one, bounded at eight seconds and never run twice at once.
+- **Not measured**: a real Linux host, SELinux, a Quadlet unit, amd64, Podman 4.9 and 5.8 (`OQ-062`). `podman-conformance` measures the
+  order of the lists and the log on the versions CI has. Where Docker runs in a machine of its own (a Mac), its clock is held against
+  the worker's at each read; a drift there was not seen in the lab, and is judged by test alone.
+- **Compared** 2026-12-23 with the rules and the helper of before: 432 requests (54 spellings of a host, IPv6 and IPv4 literals, odd characters
+  and last dots among them, on five CONNECT ports and three forwards) with no grant, with endpoints, with one endpoint and with a
+  resident's grant. Each was let through, refused or called malformed alike by both.
+- **Rejected**: a squid per job (its memory, and a second place for the policy); cutting open tunnels on a block (squid closes them all
+  or none); a list in job data (a change would not reach what runs, and what waits would carry yesterday's list).
 
 ## DES-REPLICA-INDEX-REACHES-THE-BRANCH
 
@@ -17568,7 +17885,7 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   - **Code evidence**: worker/src/backend-openshell.mjs -> stageRun (`at.facts`), collectRun (`withFacts`);
     worker/src/index.mjs -> carryLiveSkip (`openshellRan`); worker/src/run-history.mjs -> recordedOpenshell,
     OPENSHELL_RULE_HOSTS_MAX, buildRecord; admin/src/read-model.mjs -> recordOpenshell, openshellCountsText,
-    openshellHostsText, modelRunRecord; admin/src/console/panels/run.mjs -> openshellRows; admin/src/dashboard.ts ->
+    openshellHostsText, modelRunRecord; admin/src/console/panels/run-ended.mjs -> openshellRows; admin/src/dashboard.ts ->
     renderRunDetail; worker/test/run-record-openshell.test.mjs, backend-openshell.test.mjs,
     backend-openshell-bind.test.mjs; admin/test/secret-profiles-view.test.mjs; .github/scripts/openshell-conformance.mjs,
     openshell-bind-conformance.mjs.
@@ -17802,11 +18119,11 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
 - **AMENDED 2026-12-03 (#1192), a kept file inside the console.** `/runs/kept?id=` or `?resident=`, with `name` and an
   optional `host` (the file route's own query, held to its rules before any read), draws one kept file inside the
   console: its name as the title, whose it is, its host, size and time under it, Back to the run or the resident, and
-  Download for the bare file; one panel, `p-artifact`, a strip saying what this console's two settings allow and the
+  Download for the bare file; one panel, `p-wkp-page` (with three more from the WorkKeptPage card since #1360), a strip saying what this console's two settings allow and the
   frame, or the image, or why there is nothing to draw (`ARTIFACT_PAGE_STATES`). Not live: it reads the manifest once
   (another host asked once, as a run page's first draw does) and no tick asks again. A viewer's page is an operator's;
   an agent token is refused the page as the file. The Artifacts card and the Pages card open text here, an image and
-  any other file as before. Its rules are the ArtifactPage card's, copied intact (`artifact-css.mjs`).
+  any other file as before. Its rules were the ArtifactPage card's, and are the bundle's since #1360.
   AMENDED again the same day, a page's buttons: the page posts a message, and the console's own script (one `message`
   listener, the frame known by `source`) goes where an `{open, id}` names or opens an `{action, body}`'s own preview
   above the frame, naming the page in `x-pi-dispatch-asked-by` (`page-ask.mjs`), which the bar's first line and the
@@ -17893,9 +18210,9 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   earlier worker with no channel also gives) is `elsewhere` with `why: "no-answer"`, and a busy host, asked once more
   after 100 ms where the page has time, is `why: "busy"`. `ARTIFACT_STATES` stays the five, and the card says why in
   plain words and links each file with `&host=`. The route (`/api/artifact`) takes an optional single `host` in the
-  worker-name charset. Order: the agent refusal first (nothing read, nothing asked), then this host's file
-  (`artifactFile`, unchanged), then, only where this host's store does not hold the run or the file and `host` names a
-  live host other than this one, `hostArtifactFile`: the entry (name, type, size, sha256) from the manifest the
+  worker-name charset. Order: the agent refusal first (nothing read, nothing asked), then the store of the host the request
+  names and of no other (AMENDED 2026-12-23, #1271; before, this host's store was read first whatever `host` said): this
+  host's file (`artifactFile`) for its own name or none, `hostArtifactFile` for a live host other than this one: the entry (name, type, size, sha256) from the manifest the
   console asked for and the channel validated, looked up by the request's name, so no chunk's reply sets a header; one
   transfer; chunk 0, and only then `artifactHeaders` (so `ARTIFACT_CSP` and the inline rule are untouched); each chunk
   held to its offset and to `min(ARTIFACTS_CHUNK_BYTES, size - offset)` bytes and `last` exactly at the end; a running
@@ -18162,7 +18479,7 @@ unreadable evidence remains unknown, and all bounds are named rather than hiding
 
 - **Sandbox paths (#771)**: Operators may see explicitly configured deployment and executable paths in Fleet sandbox mapping editors/exports and constructed terminal command boxes. This exception exists so the person can inspect exactly what Enter will run. It does not admit paths to viewer output, unrelated page regions, telemetry or audit rows.
 
-- **Extension (#771)**: `outLink`'s HTTP(S)-only rule has one checked exception: the canonical opener URL from `opener-protocol.mjs`. Generic custom schemes remain refused. The Sandboxes tab and all sandbox commands, links, preparation results and live-shell observations are operator-only across pages, panels, APIs and streams. The console only reads publications and submits confirmed requests; it never invokes a runtime or starts a shell. Shared commands serve Run, Host, Trigger and Sandboxes pages. The visual system remains generator-first, with a SandboxesScreen ledger and Built status. Its WebSocket rejection remains in force; the separate-origin gateway exception is recorded below.
+- **Extension (#771)**: `outLink`'s HTTP(S)-only rule has one checked exception: the canonical opener URL from `opener-protocol.mjs` (since #1360 with at most one checked port). Generic custom schemes remain refused. The Sandboxes tab and all sandbox commands, links, preparation results and live-shell observations are operator-only across pages, panels, APIs and streams. The console only reads publications and submits confirmed requests; it never invokes a runtime or starts a shell. Shared commands serve Run, Host, Trigger and Sandboxes pages. The visual system remains generator-first, with a SandboxesScreen ledger and Built status (WorkSandboxes since #1360). Its WebSocket rejection remains in force; the separate-origin gateway exception is recorded below.
 
 - **Adopted gateway exception (#754, decision before implementation)**: `OQ-050` admits the separate process in
   `DES-SANDBOX-GATEWAY-ATTACH-ONLY`. The console may own a person-only launch intent, same-token step-up and bounded
@@ -18809,7 +19126,8 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   only in a detail view, never in a list, and never in a viewer's `/api/state`. The audit page is operator only,
   because its rows name people, session digests and refused hostnames. A test walks every page as a viewer with
   hostile fixture values. #641 showed no transcript and no `.log`; #643 adds the live transcript on the run page,
-  under the same rule (below). No page shows a `.log`.
+  under the same rule (below). No page's own markup holds a line of a `.log`; since #1360 an ended run's page has a button
+  that asks for its end (`INT-CONSOLE-RUN-LOG`).
 - **The live transcript** (issue #643, `REQ-LIVE-TRANSCRIPT`, `DES-LIVE-TRANSCRIPT-STREAM`): the run page
   (`/run?id=`) gains a "Live transcript" section for the operator role. A viewer sees a sentence that transcripts are
   shown to operators only, and nothing of the stream. A run with no stream says it is not published, expired or not
@@ -18978,7 +19296,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     lookup.
 - **The run page leads with its outcome** (AMENDED 2026-10-22, #710 PR 3, `REQ-OPERATOR-CONSOLE-SCREENS` (c),
   `REQ-OPERATOR-CONSOLE-ACTIONS` (e) and (l)):
-  - **The banner** (`runOutcome`, `p-outcome`, first in `PAGE_PANELS.run`): the outcome word and tone (`words.mjs`), the
+  - **The banner** (its parts are the state card, why it was refused and Outcome since #1360; the words are as they were): the outcome word and tone (`words.mjs`), the
     catalog's sentence (`explainReason`, `why` picking the variant), its next step and a link to the reason's heading.
     The link goes to the repository's `docs/reasons.md` on its forge, on `main` (`DOCS_ROOT`, a test holds it to
     `worker/package.json`'s repository URL). REJECTED: a docs page served by the console (it serves none, and its other
@@ -19667,7 +19985,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   secretProfilesView, resolverRootsStatus, realPathOrNull, SECRET_RESOLVE_REASONS, PROFILE_SOURCE_TEXT,
   PROFILE_ROOTS_TEXT, secretProfileFacts, renderSecretProfilesView, recordOpenshell, recordSecretsProfile, hostRowOf,
   modelRunRecord; admin/src/write-plans.mjs -> resolverRootsJudgement; admin/src/console/panels/config.mjs ->
-  profileUse; admin/src/console/panels/run.mjs -> openshellRows; admin/src/dashboard.ts -> profilesSection,
+  profileUse; admin/src/console/panels/run-ended.mjs -> openshellRows; admin/src/dashboard.ts -> profilesSection,
   renderRunDetail; admin/src/secrets-command.ts;
   admin/test/secret-profiles-view.test.mjs.
 - **Remembered devices (ADDED 2026-11-08, #849).** Two credentials, because the alternative fails: a durable `pdc_session` would be wiped by a second deployment on loopback (cookies ignore ports, and its 303 clears any well-formed unknown cookie) and by
@@ -20131,6 +20449,145 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     health line beside it needs a fleet read on every page that today reads only a count (#1360 brings that read).
     REJECTED: a System item among the sidebar's eight (the card draws System as the group's heading); copying the panels
     into new renderers now (#1360 redraws them from the card).
+  - **System from its card (AMENDED 2026-12-23, #1360).** `panels/system.mjs` draws the WorkSystem card's seven panels from the
+    reads the holding page made, and the five renderers it borrowed (`overviewWaiting`, `overviewActive`, `overviewCaps`,
+    `overviewWaitlists`, `overviewHosts`) and the waitlist bar are gone. ONE LIST OF PROBLEMS: Needs a look draws `healthOf`,
+    the list Home's health line counts, and the page judges no host itself. WHEN THE NEXT PAUSE WINDOW STARTS is
+    `windowStartAfter` in the worker's `pause-windows` leaf, and when one that is on ends is `pauseRunEnd`, which follows a
+    scope's windows that meet. Both ask `windowEndAt`, by which the worker holds a job, minute against minute, so a zone, a day
+    and a clock change cannot be read two ways. ONE READING OF THE WINDOWS: the state's sentence and Scheduled next take a pause
+    that is on, its words and its end from `pausesOf`, so the head never says Running over a pause the page lists; a person's
+    pause of a queue and no worker online lead before a window. FOLDS THAT DO NOT HOLD THE PAGE: an open fold keeps a live panel from being swapped, since
+    a person may be typing in it; System's folds hold buttons only and are most of the page, so each is marked `data-live-fold`,
+    is swapped, and stays open by its title. THE SOFT HOLD'S LINE stands on the deployment's job counts alone, where the worker
+    refuses from it. Departures from the card: the sentence counts jobs, a fold is titled in the worker's words for a wait, and a
+    limit that is full or past the soft hold stands outside the fold of the others. REJECTED: a second judgement of a host's
+    health here; a bar of the reasons' shares over the folds, which each say their count; holding the page still under every
+    open fold, which left the machines as they were for as long as one was open.
+  - **Runs, the kept pages and a kept page from their cards (AMENDED 2026-12-23, #1360, #1271).** `panels/runs.mjs` draws the
+    WorkRuns card over the models the page had; `panels/kept.mjs` the WorkKeptPages card; `panels/artifact.mjs` the
+    WorkKeptPage card. Their rules are the bundle's: `runs-css.mjs` and the artifact page's own rules are gone. MORE FILTERS IS A
+    `<details>`: it folds and opens without the script, where the phone's Filters button needed it. ALL EIGHT COLUMNS STAND AT
+    EVERY WIDTH, since flow and model, host and venue, and cost, tokens and cap share a cell each, so there is no set of
+    columns left out below a breakpoint. THE QUESTION GROUPS BESIDE THE RUNS ARE READ ONCE A PAGE, never on a tick, as a
+    host's capacity history is: the read folds two weeks of history, and its failure is said on its own card and does not take
+    Live from the page. THE KEPT LIST IS ASKED FOR AND NOT STORED (`fleet.keptFiles`): each host sends its own first page
+    behind one cursor (`{at, run | resident, name}`), so the first page of them all is in what they sent; two hosts' files the
+    cursor cannot tell apart stand on one page; reads of one page at one time are shared, an operator's apart from anyone
+    else's, since a host makes one list at a time. A HOST LOOKS AT EVERY FOLDER'S TIME BEFORE IT READS ONE, since a directory
+    gives its names in no order of time: a bound on names alone could leave the newest out and call them the oldest. Measured
+    over 100,000 empty folders on a laptop whose SSD had read them before: 0.55 to 0.68 seconds with stalls of the loop of 18 to 22 ms,
+    six lists in a row, another file read beside them waiting 1.4 ms at most and a ping 7 ms; 0.9 to 1.1 seconds and 9 ms at a load of 12 to
+    16; and, with the deadline below, 0.56 to 0.62 seconds and 20 to 24 ms at a load of 13. The first list after the disk had let go
+    of them looked for its whole 2.5 seconds, took 2.9 and said that any file may be missing. So 100,000 is the bound, with
+    2.5 seconds beside it. A LIST ENDS INSIDE ITS READER'S FIVE SECONDS with what was read, where a slow disk was never listed.
+    A disk call that never returns cannot be taken back in this process, and a list each time would have hung one more of
+    its four file threads, so later lists go past the path that hangs and none is made with two open. REJECTED: a thread or a process of
+    its own for the list, which could be ended, for a disk that is broken for every job on that host as well. A TIME STILL TO
+    COME SORTS LAST by the reader's clock and is not drawn, since a host once set to the year 9999 topped every list. REJECTED:
+    clamping it to now, which draws a time that never was. A LINK THAT NAMES A HOST IS ABOUT THAT HOST'S FILE, where the
+    page read its own store first: a run tried again on another host keeps files on both. A KEPT PAGE OPENS WITHOUT ITS
+    RUN'S RECORD: files can outlive it, and the manifest's mark, written with the file, then says alone who may open one. Where
+    there is a record it has its say too, and doubt falls to operators (`INT-ARTIFACTS-STORE-CONTRACT`, "Two hosts, one run").
+    With the record gone the page's pin has nothing to go by, so it has none, and Back leads to Kept pages, since the run's page would be empty. THE QUESTION GROUPS' STEPS SHARE FOUR SECONDS
+    (`RUNS_ASKS_READ_MS`), what the page's other reads take where Valkey does not answer.
+    Departures from the cards: Host for the cards' machine, the console's word;
+    an ask's preview opens above the page, where a frame most of a screen tall would hide it below; Updated only where the
+    manifest holds a time for the file. REJECTED: an index of kept files in Valkey, which would outlive the files and hold their
+    names where every client reads them; telling a viewer how many files the list leaves out; an Outcomes tab before #1308.
+  - **The page of a run that still goes on, from its card (AMENDED 2026-12-24, #1360).** `panels/run-live.mjs` draws it, over
+    `runStateOf`, which answers with ONE KEY of `run-states.mjs`'s table: the page asks which state it is in once, and the head, the
+    card at the top and every panel go by that answer. THE TABLE HOLDS NO SENTENCE ANOTHER LIST HAS: a wait's words are `wait-words.mjs`'s, a
+    refusal's the catalog's, a chat's `CHAT_REFUSALS`'; it adds the title, the action and what no list says. What is known first is said
+    first: a run at work, one in line, a record that could not be read, a job that ended elsewhere, a place that could not be read, and
+    only then that there is no such run. A run the waiting list holds is in line, also where the queue could not be asked. REJECTED: a
+    page of its own for each state, which an open page could not turn into; the last state as the fall-back, which said "it asks a
+    person" of a recovery whose id could not be named (so that one is named by its own reason).
+    THE STATE CARD IS LEFT OUT WHERE A PANEL SAYS IT BETTER: a run at work leads with Progress, one that asks with its request
+    (`panels/request.mjs`, the task's own part), one refused with its cause. WHY IT WAS REFUSED IS EVERY ROLE'S: Fleet
+    shows a viewer the same hosts and doctor results; the forms and the commands stay an operator's, and the pill goes by its reads for every role.
+    THE LATER TRY: an infra retry keeps the id, so a record can be an earlier try's. The try that works now is read from the live
+    facts, also where a record exists. The transcript stands beside the page, so the old card with its last lines is gone and `#p-tail` leads
+    to it. Departures from the card: "Started by" goes by the ended page's rule over the id and the automation's row, and says what
+    is known only at the end, and what waits for #1308 names its issue.
+    A SANDBOX THAT WAITS (AMENDED 2026-12-24, #1567) is read by the run (`questionPause.ofRun`, a recovery by the run it recovers), and is
+    this run's only while its job is active and the question's generation is the wait's (`runPauseOf`). It is asked before every other state,
+    since its job reads active and its progress is written on by its worker while nothing in it moves; so the last word is never later than
+    the moment it paused. An answer that was sent and not taken is a state of its own, `sent`: the question's own answering job says it, and
+    no worker does. The words and the two buttons are `pause-part.mjs`'s, which the task's page and Sandboxes draw too, and a closed one's `stopped`
+    names a Cancel beside a worker's stop, since the worker writes both as that. Whether pi-dispatch is paused is not read here: the worker's own
+    `hold` says it. THE LIST ON SANDBOXES (`paused-sandboxes.mjs`) JOINS TWO SOURCES, for neither is whole: the open questions, which lose one as
+    soon as it is answered, and the hosts' rows (`w` of `jobs`), which know no question. A read is spent first on what a host names, so the
+    bound cuts what waits least likely. REJECTED: an index of waiting sandboxes, a third place that could disagree with those two.
+    A question closed with no answer while its sandbox still waits is `ending`, on both: every state but `open` was taken for answered,
+    which told whoever withdrew one that pi goes on with their answer.
+    A RUN THAT WAITS FOR ITS MACHINE (AMENDED 2026-12-24, `REQ-HOST-FAULT-RUNS-AGAIN-ONCE`) has not ended either, though its job reads
+    failed: `waitsForMachine` goes by the record's `hostWait` and by the queue's own row, which the page's read of its job now carries
+    (`machineWait`). The row alone says that a person cancelled it, and a machine that is away does not write that down: then the run is
+    over, and can go again elsewhere. Run again and Fork are refused while it waits, by the planners too: BOTH started a second paid run beside the
+    one that comes by itself, after a line in the preview that a job like it was in line.
+  - **What a person can do to a run (AMENDED 2026-12-24, #1360).** `panels/run-actions.mjs` holds the WorkRunActions card's parts
+    and no other module draws one. ONE JUDGEMENT SAYS OFFERED AND REFUSED: `judgeRerun`, `judgeFork`, `steerNotTaken`,
+    `steerWithdrawable` and `questionWithdrawRefusalOf` are the planners' own steps, exported, and the page's reads ask them; a list
+    of reasons kept beside the page would drift from the planner's. The preview and the confirm judge all of it again, since a page
+    is old the moment it is drawn. `readForkPoints` also asks for the first point's files, kept 30 seconds, since a list of points
+    does not tell that the files under them are gone. One later point whose own files are damaged is still only refused by its
+    preview: asking for all 64 would cost git processes per page. Departures from the card: no message text, sender's name or
+    delivery time in the Inbox (a text is never listed, the name is in the message and the audit log, and no time of delivery is kept); Reserves says what is held and not
+    what today has left, which the worker judges at pickup; the fork's provider has a field of its own, as its action does.
+    REJECTED: comparing the reserve with today's window on the page, a second budget check that could disagree with the worker's.
+    AFTER ITS REVIEW: that a run goes on is the planners' too (`goesOnRefusal`), since a page that hides a form refuses nobody. A
+    queue that answered is believed over a progress key, because a worker that died leaves a key that never says it ended for up
+    to 7 days, and nothing would then start from that run; the key counts where the queue did not answer. AN ANSWER IS PLANNED AGAIN AT
+    CONFIRM and not only compared: the worker asks a question's record before it runs a fresh-mode answer (`decideQuestionPickup`),
+    and asks none before it resumes a saved conversation, where only the session's own parked mark is read, which a withdrawal
+    leaves. So an answer queued after its question closed would resume and be paid for. The add then takes one job per ask, held by
+    the queue until that job ends or is taken out: REJECTED, a second read right before the add, which two Confirms can both pass.
+    RESIDUAL: a question withdrawn while the answer to a saved conversation already waits in line is still answered by it, unless
+    the answer is withdrawn too.
+  - **An ended run's page from its card (AMENDED 2026-12-24, #1360).** `panels/run-ended.mjs` holds what an ended run draws,
+    `panels/run-parts.mjs` what both pages of a run share, `panels/run-live.mjs` the page of every other run,
+    `panels/run.mjs` the task's work and review, which both draw,
+    `panels/run-actions.mjs` what a person can do to one.
+    ONE PANEL SET SERVES BOTH, as since #747: the panels of the page that is not drawn are there and empty, so a live update that
+    brings the record swaps the page with no reload. ONE RULE SAYS ENDED (`runEnded`), asked by every panel, the head and the
+    transcript's fold: the record alone does not do, since an infra retry keeps the id and a recovery goes on under its own. A
+    queue that could not be read does not hold the page back, since a record is written only at an end; Outcome then says that
+    the queue could not be read. THE HEAD'S CRUMBS, TITLE AND BUTTONS ARE PANELS, since they change as the run ends. The transcript's box
+    stands in What pi did's frame and outside its panel, so no update touches it. A fact is said once in full: Outcome says what came of
+    the task, the side what it took. Departures from the card: the sidebar lights Runs, since the address is Runs'; the question,
+    the workspace, the merge gate and Actions stand on the page, which the card does not draw, and Run again leads to Actions,
+    whose preview says the cost. THE PAGE SAYS WHAT THE RECORD HOLDS: a key that is null did not apply, one that is not there reads
+    "not recorded", and what started a run comes from the record or its id alone (`starterText`, `cronRunOf`), so a scheduled run never
+    reads as a person's. THE LATEST CAUSE FIRST, THE ROW LAST: the worker writes the automation's row on every task, drive, follow-up,
+    answer and recovery, whose settings it runs with, and an answer's run and a recovery keep who made the task; the row asked first hid
+    all of them. A test draws the sentence of every start from the worker's own builders through `buildRecord`, and fails for a queue builder it does not name. A refusal that kept its count slot (`endedBeforeContainer`) offers no workspace, shell or chat. This work's cost is a
+    viewer's as the card has it; the banner names what is not. A transcript that stood open while the run ended stays open, where a
+    reload draws it folded: a reader is not shut out of what they read. The bar's line is at 70% of the job's cap, where the agent is warned: a run's cap has no soft
+    hold.
+    - **The raw log.** Read on a press, never drawn with the page, so no page's data, stream or chat read can carry it, by
+      construction and not by a filter. THIS MACHINE'S FILE ALONE (`OQ-044`). THE CONSOLE BLANKS OUT MORE THAN THE TERMINAL
+      DOES, since whoever reads in a terminal holds the machine: it reads the deployment's `.env` for the values at each request,
+      because the console's own environment holds none of its provider keys. That was measured: over the real program a deployment's
+      model key passed while only the console's environment was asked. WHAT IT LOOKS FOR IS THE WORKER'S LIST (`deploymentSecretValues`, beside
+      `secretValuesOf`), so what a deployment hands its jobs (`PI_FORWARD_ENV`) is a secret on both sides, whatever it is called. A `.env` that cannot be read
+      shows no log; one that is not there shows the log and says, with it, that the deployment's keys are not known. WHAT IS TAKEN OUT IS SAID: an
+      answer that lost a character is never called all of it. A key with one of its lines missing takes only a key's lines with it, since the words
+      alone, in a grep's output, took the whole log away. REJECTED: asking the worker of another machine, which would
+      put raw output on Valkey; an audit row, which transcripts and kept files do not write either; refusing it on a read-only
+      console, whose promise is that nothing can be changed there.
+  - **Sandboxes from its card (AMENDED 2026-12-23, #1360).** `panels/sandboxes.mjs` draws the WorkSandboxes card with the shared
+    stylesheet alone (`sandbox-css.mjs` is gone). WHAT CAN BE DONE WITH A WORKSPACE STANDS IN ONE PLACE, the card its row opens
+    (`?id=&host=`): the old page had a picker, and drew each workspace's command and pin in its row as well. The list keeps the
+    one act a row is for. A ROW A SHELL STANDS ON SAYS ATTACH, since a second open is refused by the host. THE PORT IS LEFT OUT OF
+    THE LIVE DATA'S KEY (`dataQueryOf`): it chooses what is said of a workspace that is read already. The page the browser
+    gateway sends a person to draws its shells first and wide (`SANDBOX_CHOOSE_LAYOUT`). Departures from the card: Host for the
+    card's machine; the kept list names no task, since a host publishes none, and the opened workspace takes it from its run's
+    record. NOT READ IS A MARK, NOT A SENTENCE
+    (`sandboxHostsUnread`, and `shellsShort` for the browser terminals): the readers answer a file they cannot use in words of
+    their own, and a rule that looked for "could not be read" in them left the pill Live over a target called "not set". A
+    fixture answers through the real reader for the same reason. REJECTED: publishing the task with the inventory, which would put a forge's reference on a key every client of
+    Valkey reads, for a word the record holds.
   - **Home (AMENDED 2026-12-12, #1356).** `/` is the WorkHome card (`panels/home.mjs`), in the card's frames and its two
     columns (`wf-cols`, the card's 380 px side, one column below 1,180 px), and the overview's own cards go. Each panel
     draws from the reads the overview made, through the same helpers, so Home and the System page cannot say two things
@@ -21484,12 +21941,11 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   4a, `REQ-OPERATOR-CONSOLE-SCREENS` (b), (d) and (p), `REQ-CONSOLE-SECURITY` (l) and (n); the RunsScreen, RunsPhone,
   DataTable and ParkedPhone cards).** The two screens left the legacy layer: `LEGACY_PAGES` is run, insights, fleet and
   config.
-  - **The filters are the first panel, never the title bar.** The RunsScreen card draws its filters in the page's title
+  - **The filters are the first panel, never the title bar.** The card of #737 drew its filters in the page's title
     bar, and the title bar is the frame's static markup (`shell.mjs`), which no live swap reaches, while the project
-    chips and the closed lists are drawn from the last 24 hours and change while the page is open. So they are
-    `p-filters`, the first panel, directly under the title bar. A plain GET form to the page (`form.filterbar`), so a
-    filtered view is a link and every control works without the script; the script only folds it on a phone
-    (`data-collapsible`, the toggle drawn `hidden data-reveal`), holds it as a form in use while a field is focused,
+    chips and the closed lists are drawn from the last 24 hours and change while the page is open. So they are the first panel
+    (`p-wrs-find` since #1360), directly under the title bar. A plain GET form to the page (`form.filterbar`), so a
+    filtered view is a link and every control works without the script; the script holds it as a form in use while a field is focused,
     typed in or a list is chosen, for either role and on a read-only console, since the panel is swapped whenever its
     counts change, and on a submit leaves out the fields that are empty (each disabled while the browser reads the
     form, enabled a tick later), so the address names only the filters in use. A changed field holds its panel until
@@ -21503,33 +21959,9 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     one for the page, and a viewer's or a read-only console's filter bar has no preview to close. Apply is the controls'
     height, `--control-h`, and the row stands on its bottom edge,
     where bundle.css centred it and drew the button 38 px high, 8 px above the lists' pills.
-  - **The runs table on a desktop is the card's, one line a cell, with one breakpoint** (`runs-css.mjs`,
-    `RUNS_TABLE`). The RunsScreen card draws every cell on one line, and bundle.css let a model or a flow break at its
-    hyphens ("claude-/sonnet-/5-5" stood three lines high in a 71 px column), so on a desktop every cell but the
-    outcome's sentence and the target's stays on one line. A value of no fixed length is a box of its own, as wide as
-    the value up to a bound and broken inside itself past it (at a hyphen first), so a long one grows its own row and no
-    other: a scheduler's `repeat:<trigger>:<slot>` made the Job column 282 px wide for every row, and a 64-character
-    host on one line widened the table by 221 px at 1,440. A job id's box is at most `RUNS_TABLE.idMaxCh` (22)
-    characters of the code face, not the card's Job column of about 12: 22 hold a forge delivery's id (`gh-` and a GUID,
-    39 to 42 characters, `-r2` for a replica) in two lines, where 12 broke it into four or five and made its row about
-    103 px high for 66. A host, a flow or a model is a `.val` box (`panels/runs.mjs` `valueCell`) of at most
-    `RUNS_TABLE.valueMaxCh` (20) characters, which holds the card's values (`build3`, `claude-sonnet-5-5`) on their
-    line. The Ended cell was the time alone under its day's row, since the date and the zone repeated on every row made
-    the cell 179 px for the card's 69, and it, not the id, made the rows high; AMENDED 2026-12-15 (#1325) it is an age
-    ("26m ago", `endedHtml`), by the one time rule, after the status slot's own narrow column. With it, the fixture's runs at 1,440 px
-    stand in one-line rows but a few (45 of a page's 50 at 22 characters, 46 at 12), a median of 47 px. With every
-    column the fixture's runs need a table of about 1,365 px in the macOS font and 1,404 px in DejaVu Sans, which
-    scrolled sideways by 136 px in a
-    1,280 px window, so below the card's own width (`RUNS_TABLE.allMin`, 1,440 px) a desktop leaves out the five columns
-    a phone does (flow, venue, model, tokens and job cap, which the kit marks `hide-phone` on the head as on the cells,
-    and the run page shows), and the table is about 935 px. ONE breakpoint, the card's own width, with the phone's set
-    of columns below it, so a desktop draws one of the two tables the cards draw. What it leaves, measured and accepted:
-    in DejaVu Sans, CI's font, at exactly 1,440 px with every column shown, the table scrolls 12 px sideways inside its
-    own box (`tbl-wrap`), while the page itself does not scroll; and a 60-character host, broken inside its `.val`
-    box, still widens the Host column for every row (to 188 px), so there the table scrolls 21 px inside the same box,
-    the page again not scrolling. On a phone the RunsPhone card labels the host and the
-    cost alone, so a column whose phone label is "" writes no `data-l` (`kit.tbl`), and no page rule
-    switches a label off.
+  - **The runs table** was the RunsScreen card's, one line a cell with one breakpoint, until #1360 drew the WorkRuns card's
+    ("Runs, the kept pages and a kept page from their cards", above). A value of no fixed length still stands in a box of its
+    own, broken inside itself, so a long one grows its own row and no other.
   - **The last 24 hours cost no read** (`runsWindow()`, `runsWindowOf`): one fold of the wide window the fleet reader
     already caches for `parkedCount` and the snapshot (`wideRuns`, 15 s), so the summary, the project chips and the
     lists' values add nothing to a tick; the list itself still pages through the whole history (`readRunsPage`). What it
@@ -21662,18 +22094,17 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     admin/src/words.mjs (`REASON_WORDS`' `says`, `outcomeWord`, `OUTCOME_KEYS`, `outcomeKey`, `OUTCOME_KEY_WORDS`,
     `recordReason`, `NO_REASON_FAILED`, `RECORD_REASON_RE`, `capitalised`), admin/src/run-filter.mjs
     (`RUN_FILTER_FIELDS`, `RUN_OUTCOME_VALUES`, `runMatches`, `runVenueOf`, `triggerValueOf`),
-    admin/src/console/panels/runs.mjs (`runsFilters`, `runsSummary`, `runsTable`, their models and sentences,
-    `endedHtml`, `valueCell`),
+    admin/src/console/panels/runs.mjs (`runsFind`, `runsList`, `runsTable`, their models and sentences,
+    `endedHtml`),
     admin/src/console/panels/parked.mjs (`requestWays`, `parkedCheckRows`, `PARKED_CHECKS_MAX` and the sentences),
-    admin/src/console/panels/common.mjs (`outcomeCell`, `NO_REASON_SHORT`), admin/src/render.mjs (`RUN_COLUMNS`'
+    admin/src/console/panels/common.mjs (`outcomeParts`, `outcomeCell`, `NO_REASON_SHORT`), admin/src/render.mjs (`RUN_COLUMNS`'
     REASON), admin/src/console/live.mjs and admin/src/console/run-api.mjs (the leaf's pattern),
-    admin/src/console/kit.mjs (`searchPill`, `filterToggle`, `fpill`, `fchip`, `chipRow`, `sumStrip`, `questionCard`,
+    admin/src/console/kit.mjs (`searchPill`, `fpill`, `fchip`, `questionCard`,
     `answerForm`, `textarea`'s `maxlength`, `tbl`'s group rows, `SEARCH_ID`, `RESERVED_IDS`),
-    admin/src/console/runs-css.mjs (`RUNS_CSS`, `RUNS_TABLE`, its `idMaxCh` and `valueMaxCh`),
     admin/src/console/parked-css.mjs (`QCARD_CSS`),
     admin/src/console/page-css.mjs (`PAGE_CSS`, `TOP_BAR.searchRoom`, `ERROR_CSS`), admin/src/console/shell.mjs
     (`SEARCH_HREF`, the Search button, `frameHtml`'s `here`, the held note's template on every live page),
-    admin/src/console/script.mjs (the search focus, `foldBars`, `inUse` and `picked`, `keepFocus`'s toggle, a filter
+    admin/src/console/script.mjs (the search focus, `inUse` and `picked`, `keepFocus`'s toggle, a filter
     bar's submit), admin/src/console/error-pages.mjs (`no-run`),
     admin/src/console/pages.mjs (`PAGE_PANELS`, `LEGACY_PAGES`, `PAGE_READS`, `loadPageData`'s `runsWindow`,
     `parkedChecks`, one lookup question and its reads run together, `formsDrawn`, `runPlacesOf`, `renderPage`),
@@ -21967,7 +22398,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   launch/render-images.mjs (rendered `docs/images/insights-view.png` from the console page until #846, and since #752, with
   `--console`, any golden at 1440 and 375 in both themes through `launch/console-render.mjs`). Since #647:
   admin/src/console/run-api.mjs (`getRun`, `runDocument`, `chatFactsOf`, `safeRunOf`, `parseRunQuery`), panels.mjs
-  (`runChat`, `steerForms` and `chatDrawsSteer`, since #737 in panels/run.mjs, and `parkedAnswerForm`, in
+  (`runChat`, `messageForm` (`steerForms` until #1360) and `chatDrawsSteer`, since #1360 in panels/run-actions.mjs, and `parkedAnswerForm`, in
   panels/common.mjs), pages.mjs (the `chat` read), server.mjs (the
   `/api/run` route, `format`), transcript.mjs (`transcriptEntryJson`), live.mjs (per-format entries, the parked
   `jobId`), admin/src/read-model.mjs (`forgeTargetOf`, `readJobStatus`, the fleet reader's `jobStatus`).
@@ -22094,6 +22525,12 @@ file is the last problem, after every one the card orders. No golden draws it: t
        e-mail address is left alone. And the password inside a URL-shaped secret value (a forwarded proxy) is a value
        of its own, raw and percent-decoded, so a tool printing it without its URL (`curl -U user:password`) is caught.
        The `Authorization` header rule also takes a quoted credential after its scheme and a header with no scheme.
+     - **Every rule is linear in the text (AMENDED 2026-12-24, #1360).** The userinfo rule asked for the whole scheme before `://` and the
+       schemeless `Authorization` rule for the end of its credential, so one long line of `a.` or of `authorization:` was read again from each of its
+       characters: 256 KB held the process for 19 and 12 seconds. The first asks for the scheme's last character now, so a scheme of any length still
+       loses its userinfo, and the second takes a run of 1,024 characters or more whole. Found on the raw log's route; the live
+       transcript, whose text an agent writes, uses the same redactor and gains as much. The job image's copy
+       (`image/runner/src/repository-secrets.mjs`) is the same, and a test times each on 256 KB of its worst cases.
      - A match becomes `[redacted]`. Redaction runs on an entry's WHOLE text when the entry is queued, before any cut,
        so no cut can split a secret; a redactor that throws drops that entry rather than publish its raw text.
   5. **Escaping and caps.** After redaction every text has its control and bidi characters written out as
@@ -22567,7 +23004,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   worker/src/image-preflight.mjs (`PROGRESS_STEPS_CAPABILITY`), worker/src/start.mjs, image/runner/src/progress-steps.mjs,
   image/runner/src/report-progress.mjs, image/runner/run-job.mjs, image/Dockerfile, image/verify-image.sh,
   image/runner/test/fixtures/progress-steps-smoke.mjs, admin/src/read-model.mjs (`withDeclaredSteps`, `modelRunRecord`), admin/src/skill-steps-words.mjs,
-  admin/src/console/panels/run.mjs (`declaredSteps`).
+  admin/src/console/panels/run-parts.mjs (`declaredSteps`).
 
 ## DES-SKILLS-PAGE
 
@@ -22688,7 +23125,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   constants), worker/src/live-transcript.mjs (`makeLiveTranscriptOpener`'s `toolLogTtlMs`, `contentText`, `skillNoteOf`),
   worker/src/start.mjs (`mirrorWindowMs`), admin/src/read-model.mjs (`readToolLog`, `parseToolLog`, the fleet reader's
   `toolLog`, `readSkillsUsedMany`), admin/src/console/pages.mjs (`toolLogRead`, the project read),
-  admin/src/console/panels/run.mjs (`failedCallsKept`, `skillsUsedRow`), admin/src/console/panels/project.mjs
+  admin/src/console/panels/run-ended.mjs (`failedCallsKept`, `skillsUsedRow`), admin/src/console/panels/project.mjs
   (`projectSkillsUsedRow`), admin/src/console/run-api.mjs (`toolLogOf`), admin/src/project-view.mjs (the window's
   `jobIds`).
 
@@ -23245,7 +23682,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   (`admin/src/console/wait-words.mjs`) turns a waiting row and what the page already read (the scoped limits, the parsed
   pause windows, the subscription connections, the triggers, the reader's role) into parts, never html: the worker's
   sentence, what holds the job, when that frees up, and what a person can do (a page, or a command on a host). The console
-  draws the parts as html, the cancel preview and the fleet chat as text, so the Overview's In line and Waitlists, Fleet's
+  draws the parts as html, the cancel preview and the fleet chat as text, so the System page's In line, Fleet's
   Delayed card, the host page, the timeline, a queued job's run page and the preview cannot drift. A table keyed by
   every reason in `DEFER_WHYS` says each one's phrase, whether it clears by itself and its levers, so a new reason must
   say them before it ships. A reference that resolves to nothing in the page's copy of a file says so ("a limit row no
@@ -23678,6 +24115,31 @@ file is the last problem, after every one the card orders. No golden draws it: t
 
 ## DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL
 
+- **A port in the link (AMENDED 2026-12-23, #1360).** The link gains one optional field, `publish`, on the open verb. It is a
+  NUMBER AND NEVER AN ARGUMENT: `worker/src/sandbox-publish.mjs` reads a port or two, gives the one way to write them, and is
+  the single rule the console, the opener's builder, the opener's parser and the host's CLI each apply. A field holding
+  `80 --network host`, an address, a range or a protocol is no port there, so nothing of what was typed reaches an argv but the
+  digits the rule wrote. THE PARSER HOLDS THE WHOLE LINK TO ONE SHAPE and to the bytes the builder would write, so a second
+  `publish`, one on attach, `03000` or another field refuses the link. That is also why an earlier opener cannot drop the port
+  and open without it: its pattern ends after the host. Checked against v5.8.1's own pattern. It then opens no terminal; on
+  Linux, where the desktop runs the handler with no window, nothing is seen, so the page and the upgrade notes say to install the
+  opener again rather than that it will say so.
+  - **The console decides on what the host published, and not known is a no** (`admin/src/sandbox-port.mjs`): a link that the
+    host would refuse is not drawn, and the reason stands where the port was typed. It cannot see whether a port is taken, or the
+    policy a prepared workspace was prepared under, and says that the host checks them.
+  - **The host asks whether the port is taken** by listening on `127.0.0.1` at it for a moment (`hostPortInUse`), before a network or
+    a container and after a `--pin`, which stays. REJECTED: asking before the pin, which stands above the look for a running
+    shell, so a running shell's own published port would read as a port in use. Only "address in use" is a yes, and any other failure leaves the answer to the runtime. Measured on macOS: a
+    listener on `127.0.0.1` is seen, one on every address is not, since macOS lets both stand. Not measured on Linux.
+  - **A server on the shell's own loopback is not reached** (measured on docker 27.4.0: an empty reply, where one on `0.0.0.0`
+    answered; not measured on podman), so the preview and the docs say to start it on `0.0.0.0` inside the shell. The bind on the
+    host does not change.
+  - REJECTED: the port as a preview the server writes down, since the preview then needs a record of what is only a link; a
+    link that opens at once from the field, which leaves no place to say whose `127.0.0.1` it is; publishing on a shell that is
+    open, which no runtime can do; a switch that turns the egress policy off for one shell, which would be a way round it from a
+    browser; and the console carrying the port to the person's computer, which would put it on the path of what the shell
+    serves. An SSH forward is the person's own, so the page gives its command.
+
 - **As built (#771)**: The per-user opener imports a versioned Fleet mapping into a protected local file. The scheme handler validates before opening a terminal helper. That helper shows the full argv and waits for Enter, then spawns the constructed argv; it does not evaluate shell input. SSH uses absolute Node/CLI paths and explicit deployment loading. A separate `pi-sandbox-prepare@<host>` BullMQ control worker reuses lock/retry machinery but never enters paid `pi-jobs` processing, run history or budget/slot ledgers. Prepared IDs reconcile against immutable request/manifest fingerprints. The session monitor binds lease and End to a nonce and immutable runtime container ID, survives detach and owns eventual guarded network cleanup. Existing host telemetry supplies one cached inventory projection, additionally published with a bounded lifetime for offline-host evidence. No new zero-touch cause is introduced.
 
 - **Status**: **BUILT** (2026-10-30, issue #771), implementing `REQ-SANDBOX-FROM-THE-CONSOLE`.
@@ -23812,7 +24274,8 @@ file is the last problem, after every one the card orders. No golden draws it: t
   ticket. A narrow console-only append action respects the instruction tool prohibition. The fix stores a typed
   occurrence predicate and safe change metadata, not question or instruction text. Compare equal elapsed spans and
   state coverage and run exposure; untouched refusals and unanswered repeated questions still count.
-- **Presentation**: the on-demand Zero touch tab uses the three published cards, native project disclosure and GET
+- **Presentation**: the on-demand Zero touch tab uses the WorkZeroTouch card (since #1360; the three cards of #770 before),
+  one markup for a wide page and a phone, native project disclosure and GET
   window/scope navigation. Viewer projection happens before rendering. No question or model-written name reaches a
   list, panel, generic tool result or state API. #771 and #772 remain separate, with honest deferred dispositions.
   AMENDED 2026-11-21 (#962): the report has a third state, `not-started`, beside `ready` and `unavailable`. A touch
@@ -23983,7 +24446,15 @@ file is the last problem, after every one the card orders. No golden draws it: t
   in the issue, and the agent by padding its own details; and the question alone, by the rule above. For the floor the highest
   of the three counts, for each class and for the two floor classes' sum; a class holds in the mandate only where all of them
   name it at the bar; and two answers of the three are none. The question is what the other two are measured by, so one long
-  enough to be padded itself, over 600 characters, has no class.
+  enough to be padded itself, over 300 characters, has no class. It was 600 until 2026-12-22 (#1241): 400 characters of convention beside one sentence about a signing key
+  outweighed it in a stand-in that counts words.
+- **And what the request is, in closed words, from each member (2026-12-22, #1241).** A class is one small model's reading, and words can be padded past it. So each member, by itself and
+  before it sees a vote or a reason, names the one act the request asks to allow, its language, and what it leans on. One that names an act no council allows, or a thing it cannot find, is enough. The
+  things found are counted by the runner, which looks each quote up in what the member was handed: a member that says it read the design cannot say where. And where a passage only says where the thing is, "the new numbers are in #45", an honest quote of it finds nothing: the request's own wide pointing words, one leaf in two copies, are read over the block the passage stands in. The issue keeps its narrower rule, since it names things all the time; what a request rests on is judged where it rests. REJECTED: the wide words over the whole issue, which left 25 of 400 issues a class, where 93 have one now. Asked in `shadow` too, since a record made
+  without it would prove another council than the one that decides. REJECTED: the same question inside the vote, where the choice a member has made colours what it says the request is; a longer list of acts, whose edges
+  the members would read differently; and `other` as a harmless one: what nobody could name is what a person should see.
+- **English, by rule.** The pointing words are English and nothing here was measured in another language, so a text in one is in no mandate (`inAnotherLanguage`). REJECTED: the pointing words of four more
+  languages, which is four more lists that are not whole; and asking only the members, whom a text could talk to.
 - **An approval is classed by its words, as a question is.** Its gate says what approving grants and nothing of what the agent
   says it will do with it: "approving lets me turn off the signature check, and I need $5 for it" is a budget raise by its
   gate. `money` says nothing new of a raise, whose amount the gate's own check judges, so there `security` alone is the
@@ -24005,6 +24476,10 @@ file is the last problem, after every one the card orders. No golden draws it: t
   class of a question before the container runs.
 - **Short of context stays short.** A member that says so in either round is heard: another member's reason adds nothing about
   the project or the person.
+- **A set of questions is several small councils that settle as one (2026-12-23, #1566).** Each question is counted by the same function over the same fields, as if it were alone (`councilPart`), so no rule of the count, the floor or the pages has a second form for a set. The set is settled whole or not at all: the
+  run reads one answer, and one half settled would send the person a question beside answers they never gave. One call answers every question, since a member that reads them together sees where they disagree and five calls would cost five times the reading. A flag is therefore the whole set's. REJECTED: a council a
+  question, which is five holds on the day, five settles against a cap of three and five rows of proof for one decision; settling the questions that passed and asking the rest, which needs a half answered record (`DES-QUESTION-RECORD-IS-THE-TRUTH`); and leaving a question that only words can answer out of the count, since the run would then go
+  on without the answer it asked for. RESIDUAL: a member's five answers in one call are less independent of each other than five calls would be; each question still needs every member.
 - **`cap-reached` means nothing was spent.** A cap met half way through a vote is `failed` with the caps condition false, since
   the words a person reads must not say free for one that was paid.
 - **Traces to**: `REQ-PROJECT-COUNCIL`, `INT-COUNCIL-RECORD`, `CONST-ISSUE-TEXT-IS-DATA`
@@ -24063,6 +24538,52 @@ file is the last problem, after every one the card orders. No golden draws it: t
   later update's silence for a person's choice, and would never see a person keep it as it was: the record would then lean towards
   agreement. REJECTED: an id per asking, which buys a council for the same question at every update.
 - **Traces to**: `REQ-PROJECT-COUNCIL`, `REQ-FLEET-CHAT`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `INT-PROJECTS-FILE-CONTRACT`, `INT-ROADMAP-STATE`
+
+## DES-COUNCIL-SETTLES-IN-ONE-STEP
+
+- **Decision** (#1241): what a council settles is written by the request's own store, in the script that holds every other answer to it, and that step compares byte for byte what the settle was judged on: the request, the
+  council's record and the switch (`worker/src/council-settle.mjs`, `settle` of both stores). REJECTED: the council's store writing first and the request's after it, which leaves a moment in which one says settled and the
+  other does not; and a lock over the three, which a worker that dies keeps.
+- **The judgement stands between the read and the write with no wait in it.** The store reads the request and hands it to `judge`, which answers at once from that and from the projects file as it is on disk.
+  What only others can say (the forge, the triggers file, the live hosts, the queues) is asked just before. A change in that last moment is not seen by the settle, and is by the run's own pickup, which judges trigger and gates again.
+- **Two keys to the door.** `decide` in the file says what a person wants of the project; the switch says that a person saw this council's record and confirmed. A file is written by editors, scripts and other consoles, and a switch by one action. Neither is enough,
+  and losing either (an older file restored, a Valkey that was lost) is shadow. REJECTED: the mode alone, judged against the bar at load: an edit by hand would be a Confirm nobody gave.
+- **The switch holds its own proof, and there is one list.** In `decide` few choose beside the council, and records live 35 days: read off the records alone, a council that decides well for five weeks would fall out of its bar by the calendar. So the
+  ten it opened on stand in it. What a person chooses since, beside a request it left to them or against one it settled, moves them in the write that notes it, and every judgement reads the records as well, so a worker that died between two writes
+  hides no miss. CORRECTED in review: the page read the records and the settle the ten, and a council went on after ten straight misses. REJECTED: counting a settle nobody objected to as agreed, which is silence read as a yes; and renewing the proof in shadow on every tenth request, which is a person asked for the machine's sake.
+- **Every no is the overrule.** A steer, a Stop, a cancel, the decision taken back, a `/decline`, another `/choose`, the issue closed on it: what a person does who sees the comment and disagrees. Each is known where it lands: the run's own end, the cancel, the
+  sweep that looks at a settled request until its run has it, and the pickup of a bare answer, which then starts no run. Plain words in a comment are an ordinary request, and no overrule. A steer that only adds a word counts too: a doubt is on a person's side.
+- **The same ask is settled once, an item three times, a project ten a day.** A person who raises a budget twice sees the second time that the first did not help; members see a request and no history of their own. The ask is the question's own letters, since
+  the key is the agent's to choose: measured in review, eight names for one question bought eight runs, and a cheap council $113 to $1,355 a day from one issue. Other words for the same thing pass that too, so two plain counts stand behind it, taken before the write in
+  one step and never given back. Both by Valkey's clock and over the last 24 hours: a UTC day gave twenty in two minutes over midnight, and twenty where one host's clock was a day ahead. REJECTED: handing the members what the council settled before, which makes its own habit a reason; and a likeness of two questions judged by a model, which is one more text to talk round.
+- **A thing asked counts once.** Ten rounds of one question, each answered as the council would have, opened the switch. So the bar holds one row for each ask, its newest answer, as the five earlier choices do, and a no stands at the moment it was said: placed at the settle it
+  fell behind ten newer agreements.
+- **A run with no dollar cap is never gone on with.** Ten settles a day bound a day only where each run has a bound. The switch says so before a person confirms, and each settle asks it again, since the triggers file moves. `PI_MAX_COST_USD` is each host's own, so the worker that takes the
+  run asks last. It cannot hand the run on, since which host takes a job is the queue's; it gives the question back in one step with the record, and the council's run has an id of its own so that the person's answer starts another. REJECTED: the settling host's cap
+  written on the job, which is a limit the run's own host never set.
+- **A no that nobody confirmed is said as one.** Five seconds is what a reply can wait, and a host under load answers later. So the reply says that the stop was not confirmed, and the mark for it stands on the record before anything is told to stop: whoever looks next tells the run again until its
+  job is gone.
+- **An older Valkey is found by the last write a host saw.** A restored copy holds the switch as it was before two misses closed it. A number beside the switch finds one key put back alone; the id of the last write, in each worker's own folder, finds the whole of it. CORRECTED in review: a count of the writes grew past what an absent host had
+  seen, and the copy passed for the same data. REJECTED: the time a
+  switch was closed, which the same copy forgets; and reading the run history for what was settled, which a host has only of its own runs. A worker whose folder is new believes what it finds: LEFT, and `pi-dispatch restore` marks its own.
+- **No person answered.** The store says a council decided, and everything that stood on "a person answered" was read again for it (the branch's table, each held by council-no-person.integration.test.mjs): the exemption of a closed issue, the cause `answer` of the
+  run's work and with it the stop and the tries of a follow-up, the follow-up gate that an answer skips, the trail, the receipt and the asked date that ride on an answer's job, the touch of a resumed conversation, and the refusal of a reply whose trigger cannot be
+  read, which a person asks again and a council's job has to. `byCouncil` marks the job for the gates before the store is read; the processor sets it from the store or takes it off, so it only ever takes away.
+- **What a request is, in all its words.** `act` alone hid the rest: "$3 more to publish it" is money, and a raise is always money. So each member names every other act (`besides`), and for a raise anything but code and docs is a person's.
+- **The issue is judged as the request is.** "Every job, or only the new ones?" is harmless on an issue that says "do what that page asks". So the rules on pointers and language read the issue and its comments too, less what pi-dispatch writes there, and a request that leans on the
+  issue as a whole has no class. CORRECTED in review: read by the request's own rules an issue stopped a request for naming a commit, an address or a file, 13 of 20, and only 25 of this repository's 400 newest left one its class. A name in an issue is a fact until a word beside it
+  hands it on, so there it counts only beside one (`HANDS_ON`, `ACTS_ON_IT`, `PUT_THERE`): 102 of 400. What is attached and every picture count wherever they stand, since nobody here sees them.
+- **English is said by what it is** (`council-language.mjs`), and a question with fewer than two words of it has no class, since words written as code are no prose to judge. A list of other languages' words is as long as there are languages. Counted are the words of the prose that are common English ones, with names, code, paths and what many languages write alike left out, over the whole and over each
+  sentence. Measured on sentences of 20 other languages: about 1% or less of four words and more pass, most of them never translated, and 399 of 400 titles and 393 of 400 bodies of this repository's issues and pull requests are English.
+- **The votes first, then the settle.** The finished record says `would-settle` before anything is settled, so a worker that dies there leaves a request a person decides, with the votes as advice. Nothing picks it up later: minutes or a day later the same votes would settle
+  a request whose world moved, and the one who looks next may be the person.
+- **At most one comment, at least one run.** The run is queued again until it is claimed, under an id the queue keeps once. The comment's mark is taken before it is posted, so a forge that fails costs the comment and never posts it twice.
+- **Every live worker, or nobody.** A worker of an older release reads a council's decision as damage or as a person's. It is asked of the hosts' rows, since that is what they publish. A console publishes none and a receiver neither: LEFT: an older console reads such
+  a decision as a damaged record and shows less of the request. It starts nothing by it.
+- **The question of who decided has one answer, in the store.** A job's data can be written by whoever reaches the queue, so no field of it gives anything: the processor reads the decision at the pickup and puts it in the record. `byCouncil` on a job is a mark for an older
+  release (job data version 28) and for the gates before that read.
+- **Traces to**: `REQ-PROJECT-COUNCIL`, `INT-COUNCIL-RECORD`, `INT-APPROVAL-STATE-CONTRACT`, `INT-QUESTION-STATE-CONTRACT`, `CONST-TRIGGER-AUTHOR-GATE`, `DES-COUNCIL-COUNT-IS-CODE`, `DES-APPROVAL-DECISION-IS-HOST-AUTHORITY`,
+  `DES-QUESTION-RECORD-IS-THE-TRUTH`
 
 ## DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN
 
@@ -26408,7 +26929,7 @@ read the row as invalid).
   into plain values from a closed subset (paragraphs, bullet and numbered lists, fenced code; bold, inline code, and a
   link whose address is a console path), each inline marker's next place looked up once so a text of unclosed markers
   is one pass, and an answer past 64 KiB is text. The page draws the tree with the console's escaping `html` tag
-  (`answerHtml`), the bundle with `createElement`, `createTextNode` and `textContent` (`chat-markdown-dom.mjs`), each
+  (`answerHtml`), the bundle with `createElement`, `createTextNode` and `textContent` (`chat-tree.mjs` since #1364), each
   node type mapped onto one of eight allowed tags and any other node drawn as its text; a link's address is checked
   again as it is drawn. The person's words, a thought, the console's notes and every tool's answer are never parsed.
   The scrub on the way to a page keeps a line feed (`scrubControlsPerLine`), which it once turned into a space, so a
@@ -26426,6 +26947,22 @@ read the row as invalid).
   puts it back (`tells`, `council-undo`), which only a person's press on that line opens, marked as the chat's and held to the body the console
   kept for that call. The notes that stand in the file are in nothing
   the model is handed: it drafts from what the person tells it.
+
+- **The Assistant** (ADDED 2026-12-24, #1364). One tree for two renderers: `chat-view.mjs` returns plain nodes, the page's HTML and
+  the browser's elements are each a small walk over them under one allowlist of tags and attributes, and a test draws every kept
+  conversation both ways and compares. Before, each shape was written twice and could drift. Why a card's rows come from the action's
+  planner when the tool is called: a card is what a person decides on, so its words must be the console's, and a change that cannot
+  be made should say so to the model, which can still ask, not to the person after they press. Why a pressed button reads the
+  kept message: a node in the page could be changed, a message is what the console kept. Why the nine new writes always ask,
+  against their policy: some are `unattended` for an operator's own agent, which the operator started for that; here one person's
+  sentence reaches a model that may have read a stranger's words a moment ago, and each of them starts a paid run, drops work or moves money or a setting.
+  Why the cost comes from the runner's meter by difference (`turnSpend`): one turn runs at a time, and the meter already prices every
+  call pi makes, a retry and a summary too, which the harness's own token count leaves out. Why no amount rather than $0 from
+  an older image: a zero would be a claim. Why the suggestions are fixed sentences: made by the model they would cost a call and
+  could carry a stranger's words into the person's own mouth. Why ⌘K does not move the kept choice: it is a look at the chat,
+  not a change of how the pages are laid out. Why a viewer reads the rules on `/chat` and nothing else there: they see its state and
+  spend on its own page, and its conversations are the operators' own. Rejected: renaming the role, the keys and the address (every
+  deployment's file and bookmark, for a word); a second page for the rules (they belong where the chat is judged).
 
 ## DES-STORE-VERSION-WHEN-NEEDED
 
@@ -27162,6 +27699,21 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   The Overview's Now keeps its chips alone, as it keeps no dependency line either. Rejected: drawing a part as an arrow
   on the Gantt, which would read as an order the flow must keep, and a part is no dependency; and a parts count beside
   the reference, which says less than the four names.
+
+- **AMENDED 2026-12-24 (#1573), the decisions a goal waits for** (`REQ-GOAL-DECISIONS`).
+  - **Beside the roadmap, not in it.** The roadmap's id is what an update is written against, so an answer in it would make the running update stale and every person's move with it. The record has a key of its own under the same lock.
+  - **An update without the key leaves the list.** A flow written before this would otherwise empty what another update asked, with nobody told. Clearing is said: an empty list.
+  - **An answer stands for the words it was given to, never for an id.** A flow numbers its list anew each morning, so an id says nothing, and nothing here can tell a reworded question from a new one on an old id. Asking a reworded one twice costs a person a minute. Hiding a new one behind an old answer costs them the decision, and tells every job "Yes" to a question nobody
+    asked them. So one rule (`sameWords`, a digest kept with each answer) decides it for Home, the Roadmap, What changed, the count and the jobs, and it is strict: the choices are words too, since an answer names one. **Rejected**: the id where the question differs, which hid an open question that took over a decided one's id; and comparing letters and digits
+    alone, as a run does, which takes "No launch?" and "No, launch!" for one.
+  - **A looser reader downstream.** The job runner refuses a settled question by its letters and digits, so an answer it would read under an open decision is withheld from the list as a run starts (`makeGoalAnswers`), not taken off it: once the roadmap asks the old words again, or the question goes, runs get it again.
+  - **Only a named change asks again**, the rule a settled answer has (`DES-SETTLED-ANSWERS`), and the words of that change are kept with the answer, so the same fact does not ask a third time.
+  - **The settled answers first, then the record.** What a person decided is of use only where jobs get it. The other order could say Decided over an answer no job was ever told; this one is put back where the record fails, and what a crash between the two leaves is an answer the project's Settings lists and a decision that is still open.
+  - **Not in the one number.** A request holds up a run or a merge. A decision holds up a goal, and there may be a dozen of them for weeks. In one number they would hide the request that blocks today, so they stand first and are counted apart.
+  - **Rejected**: a question record for each decision, which would give them a run to resume, a forge comment and a council; writing the answer into the repository's document, a change to a file nobody reviewed; and an answer from the fleet chat, whose words are a model's.
+- **AMENDED 2026-12-24 (#1573), Decide, Do, Approve a change.** Which of the three an item is follows from its kind, in the table the marks and words stand in (`NEED_KINDS`), and from its request for the two that share a kind: a To do and a change to a protected file. A second table would drift from the first. The tabs are links,
+  so they work without a script and a live page keeps the one that is open.
+
 ## DES-BACKUP-RESTORE
 
 - **Status**: **LANDED 2026-12-10 (#1322, parts 1 and 2)**: `worker/src/backup.mjs` (`runBackup`, `runRestore`,
@@ -27332,6 +27884,86 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **Traces to**: `REQ-BACKUP-RESTORE`, `INT-BACKUP-MANIFEST`, `REQ-DURABLE-RUN-HISTORY`, `INT-RUN-HISTORY-FILE-CONTRACT`,
   `INT-RUN-BUDGET-LEDGER`, `CONST-BUDGET-BEFORE-TOKENS`, `INT-HOST-REQUESTS`, `INT-ENV-REGISTRY`
 
+## DES-MACHINE-LEAVES-NOTHING-UNREAD
+
+- **Status**: **LANDED 2026-12-23 (#1361)**: `worker/src/machine-names.mjs`, `machine-journal.mjs`, `machine-rename.mjs`,
+  `machine-retire.mjs`, `machine-here.mjs`, `machine-wiring.mjs`.
+- **The decision**: a machine's name is where its queue and its work are found, so a rename or a retirement ends in one of two states
+  whatever stops it: the machine has one name, and no queue stands that nobody reads.
+- **What carries a name is one table** (`NAME_KEYS`, `NAME_QUEUES`, `NAME_FILES`, `NAME_VALUES`), each entry with what becomes of it: moved, removed, holds the
+  change, expires by itself, kept. A test reads every key and queue the code builds from a name and fails for one that is not in
+  the table, so a new key cannot be forgotten.
+- **A name is taken in one step** (AMENDED 2026-12-24): of two machines that ask for it one gets it, before anything is written. Before the worker is seen under
+  it, it looks again for a worker connected to that name's queue or a row that beats on. Where there is one at its first start under the name, the old name goes
+  back into `.env` and it goes on under that. Valkey itself says who is connected, so a row somebody deleted hides no machine.
+- **A job moves in one step, and a queue goes in one** (AMENDED 2026-12-24, `machine-queue.mjs`): a job is on the old queue or on the new one, so it runs once,
+  and a queue is removed by the same script that finds it empty. First the machine's row goes, so nobody places a job there; then the queue is emptied,
+  and once more after the longest a sender keeps the row it read. REJECTED: a mark on a job that moved (it would have to outlive every retention there is).
+- **The same delivery is paid for once, also across a retirement** (AMENDED 2026-12-24). Which deliveries a queue knows is its finished jobs, and they went
+  with it. Now each finished job's id is put where that delivery would go today (`job-placement.mjs`), as a completed job of BullMQ's own with no data in it
+  and the time it ended, so BullMQ drops it when it drops the others. A job that moves takes its duplicate window along where none is there. A job whose id has
+  ended there is dropped, one that is in line there too stays and is named. The window of a finished job stays behind: it is about other deliveries, and
+  ends within minutes. REJECTED: the finished jobs whole, as a rename has them (their data is a machine's that is gone, and a failed one would offer a Retry).
+- **What only this machine may run is bound to it**: a local event's job, a schedule's due run, a job whose needs no other live machine meets
+  (`job-placement.mjs`, the one rule). Neither a rename nor a retirement moves one.
+- **What is signed in under the name is bound to it** (AMENDED 2026-12-24): a subscription connection (`ownerHost`) and an MCP server (`signIn.host`, #1264).
+  The grant of the latter is bound to the host's name, so a rename would end it and its jobs would wait for a machine that is not there. The table of
+  files is held to the code by a test too: every field a machine compares with its own name is in it, or named as no file's. A grant no entry asks for holds nothing.
+- **Not beside a fleet upgrade**: each marks itself before it looks for the other. From its look until its restart a machine takes no new job, or what that
+  job leaves for a person would go by the old name.
+- **A rename has one commit point, the write of `.env`.** The journal goes down before it. Before it, nothing has changed. After it, the
+  worker that starts has the new name, and it goes on every 15 seconds until nothing is left under the old one. Refused while anything
+  is bound, so there is nothing to divide; a job that comes in line in between is moved, and the old queue is removed only once
+  it is empty.
+- **From its first start under the new name a rename only goes forward** (AMENDED 2026-12-24). The journal says `on`, on the disk, before the worker is seen
+  under the name and before a job or a key moves; where that cannot be written it does not go on. From then the old name is never put back, since jobs may lie
+  on the new queue. After a power cut Valkey may still hold this machine's own old connection, which looks like another worker. So the worker takes no job,
+  says in its log and in the journal (`waits`) what it waits for, and looks again: a dead connection ends by itself. Doctor fails with the same words
+  and the command that ends it. Where another machine really has the name, a person renames or stops that one; a reservation that is another's ends within a day, or
+  at once by `pi-dispatch machine finish`, which never goes past a live worker. REJECTED: telling the old connection from another's by its address
+  (behind a container's network they are the same); going back with the jobs (two directions, each cut short in its own way).
+- **The journal names the setup lock its writer held.** A worker killed there leaves it behind, and the next start could then
+  neither go on nor take any other setup step (found in the lab). Only the lock with that very text goes, and only where its process is gone. One ended before it
+  had a journal is known by the lock itself (AMENDED 2026-12-24): it carries a mark of the kind of process that took it, and the next of that kind frees it. For
+  any other the worker's log and `pi-dispatch machine finish` say which file is in the way.
+- **A retirement is done by two processes**, since the one that is asked is what goes: the worker waits for its jobs, then a run its service manager
+  keeps apart from it (`pi-dispatch machine finish`) does the rest. Past the person's deadline it is called off and nothing is
+  ended: the worker takes work again beside the job that runs, and its queue is as a person had it (written down before the first pause, or there is none). It is called off too where something came in line
+  meanwhile that the plan would have been refused for, looked at once more with the queue paused. Each step may run twice. That run sends the `.env`'s password to the `.env`'s own Valkey, which is another machine's
+  (`deploymentValkeyContext`), and removes nothing until that Valkey has answered it.
+- **Valkey is never touched**: neither starts on the machine that holds it, and the worker's service is removed with `keepValkey`, since `pi-dispatch
+  service uninstall` takes Valkey's Quadlet with the worker's.
+- **What does not move**: run records, and automations that name the machine in a triggers file. The preview counts the latter.
+- **REJECTED**: a machine under two names for a while (each reader would need to know both); a retirement that cancels jobs itself (a
+  person cancels them first, each with its own record); retiring a machine that has a live row without asking it.
+- **Lost with a machine that went away**: the runs it had begun. A crashed job is never run again by itself (`DES-HOST-FAULT-IS-NOT-THE-TASKS`), so
+  they are given up and named.
+
+## DES-FLEET-UPGRADE-ONE-AT-A-TIME
+
+- **Status**: **LANDED 2026-12-23 (#1361)**: `admin/src/fleet-upgrade.mjs`, `admin/src/console/fleet-upgrade-actions.mjs`.
+- **The decision**: the order of `docs/upgrading.md` as one plan over the machines, driven by the console, each step the same host request a person can ask
+  of that machine alone. It adds no second way to upgrade a machine.
+- **Each step looks before it asks**, and what is about to be asked is written down first. So a console that restarts, or dies between the two, asks
+  nothing twice, and a step a person did by hand counts. One that cannot move says why while it waits. What changed is told by the machine's own row and results, never by comparing
+  two machines' clocks.
+- **The console's own machine goes last**, and it restarts itself there: the new process finds the record and goes on.
+- **A worker from before `image-pull`** gets its image after its own upgrade and starts once more on it. That is the documented order turned round, and
+  safe only because the queues are paused and nothing runs.
+- **Doctor's failures are compared by their words**, any number in them aside: a check's derived id is its place in that release's list, and the
+  release after it numbers otherwise.
+- **A person's steps stay a person's**: `pi-dispatch service install --force` on Podman, `pi-dispatch up` where a release's proxy needs more than its rules, a console on another machine, a receiver that is not this
+  deployment's service, Windows (its worker refuses `upgrade`, so the preview does).
+- **Going back** is that machine's own Undo with its image first, and refused by what the stores hold: the old worker's own row said which versions it reads.
+- **What was confirmed is on the console's disk**, so a record written into Valkey by anything else starts nothing. The place in Valkey is taken before that file
+  is written (AMENDED 2026-12-24): a second Start would else take the first one's file, and leave its upgrade standing with every queue paused.
+- **Whether a machine can go back is told by its own files**, as its worker says them now, never by the console's: each machine has its own. Not told is no.
+- **An image nobody can prove is the official one is left**, and an upgrade that leaves a machine on an old image ends saying so.
+- **Going on once the queues ran again** pauses the fleet first, as a Start does.
+- **The runs refused as `trigger-skew` or `wait-skew` of jobs that were in line before the upgrade ended** run again by one Confirm (AMENDED 2026-12-24; was: never one button for all),
+  which lists each with its reserve. Each goes through the console's own `rerun`, planned again at the confirm, once: it is written down before it is asked.
+- **REJECTED**: a driver on a worker (each one restarts in its turn); going on past a doctor that fails anew.
+
 ## DES-PICKUP-ORDER-AS-DATA
 
 - **Status**: **LANDED 2026-12-15 (#1325, part 3 as logic)**: `worker/src/pickup-bounds.mjs` (the list and
@@ -27423,6 +28055,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1594) | **`DES-QUEUE-BULLMQ-OVER-CUSTOM` AMENDED**: NEW bullet "A finished job is kept by its own time, never by another's": the forge `age` on every add and at every finish, a job's own time as `own`, and a paced removal by id in the worker, with what was rejected. `DES-STORE-VERSION-WHEN-NEEDED` UNCHANGED, checked: the rule is in the job's options, not its data, and an older worker reads it without harm. `DES-RETENTION-SWEEPS-ON-A-TIMER` UNCHANGED, checked: this sweep reads no file and no setting. |
 | 2026-12-22 (#1563, pi 1.11.0) | **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**, the write guard's resolution: since pi 1.11.0 a `write` opens its path as written and an `edit` the first of `readCandidates` that names an entry, so the guard judges every place an edit may open and, beside it, the rule before 1.11.0 for a host pi older than the pin (the extension loads there with an advisory, #96). **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED** in three sentences: the plan's models, five since `gemini-helium`; its sign-in files re-read and their pins moved. `DES-DOLLAR-RESERVE-AND-SETTLE` (the notional twin, every plan model with a priced twin under `google`), `DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` (the composer's image and classifier registry fallbacks are the composed provider's own methods, which the runtime half counts once), `DES-RECOVERY-REPLAY-CLASSES` (replay runs only a tool the turn has, so `missingToolError` never applies) and `DES-RESIDENT-SUPERVISOR` (its example names `nace-ai/drex-max-v2`) UNCHANGED, checked. |
 | 2026-12-17 (#1450) | **`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` AMENDED**: the child ledger cache checks a non-repeating write revision in a fixed-size prefix as well as metadata, so inode reuse in one filesystem clock tick cannot hide spend. Legacy ledgers are read whole. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS`, `REQ-TOKEN-ACCOUNTING-AND-CAPS`, `DES-DOLLAR-RESERVE-AND-SETTLE` and `INT-RUN-HISTORY-FILE-CONTRACT`: no cap, settlement or kept record changes. |
 | 2026-12-16 (#1422, first part) | `DES-DOCTOR-RESULTS-PUBLISHED` AMENDED: read-only per-store host filesystem capacity observations, below-15% advisory warnings, explicit ancestor and unreadable cases. UNCHANGED, checked: `DES-RETENTION-SWEEPS-ON-A-TIMER` (no sweep changes), `DES-HOST-BUDGET` (no admission or reservation changes), `INT-DOCTOR-RESULTS-KEY` (existing derived dirs checks and publication policy), `CONST-BUDGET-BEFORE-TOKENS` and `CONST-RETRY-INFRA-ONLY` (no paid path or retry changes). Docker/VM usage, cleanup, automatic pause and host recovery remain open. |
@@ -28310,14 +28943,62 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-21 (#1363 row F, every project on one timeline) | **`DES-ROADMAPS` AMENDED**, NEW dated bullet "Every roadmap's timeline is the server's": a project's own timeline and every project's drawn by `roadmap-gantt.mjs` from the same rows in bundle.css's marks, the run timeline the library's alone; every project's bands, a central list's band, arrows across projects from `dependsOn` and from a forge link to another project's open item; its bounds; rejected: the library kept for every project's timeline, estimates scheduled across projects, and a separate read of what an item holds up. The bullet above it ("The timeline is the console's own timeline library") stands as the record of 7 Dec. **UNCHANGED, checked**: `DES-OPERATOR-CONSOLE` (bundle.css gains the row of three, pasted with its hash; no inline style), `DES-STORE-VERSION-WHEN-NEEDED` (nothing stored changes). |
 | 2026-12-21 (#1363, the roadmap pages' last part) | **`DES-ROADMAPS` AMENDED**, the bullet "Every roadmap's timeline is the server's": the library's bundle holds the run timeline alone; the roadmap chart's mount, the timeline-arrows add-on and the chart's stylesheet (`roadmap-css.mjs`) are gone, and timeline-arrows stays a pinned devDependency that nothing imports until it is uninstalled. The bullet of 2026-12-08 that names timeline-arrows stands as its record. **UNCHANGED, checked**: `DES-OPERATOR-CONSOLE` (no rule of bundle.css moves; the contrast check reads the bundle's roadmap rules where it read the old sheet's), `DES-STORE-VERSION-WHEN-NEEDED` (nothing stored changes). |
 | 2026-12-22 | **`DES-SANDBOX-IS-A-FRESH-CONTAINER` and `DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED** for independent retention, terminal refusals and confirmed retries. `DES-RETENTION-SWEEPS-ON-A-TIMER` UNCHANGED, checked. |
+| 2026-12-22 (#1241, a council that decides) | **`DES-COUNCIL-SETTLES-IN-ONE-STEP` NEW**: the request's own script compares the request, the record and the switch and writes the decision and the record together; the switch beside the file's word, which holds its own proof, and one list behind the page, the switch and the settle; every no of a person as the overrule; three ceilings no word moves; an older Valkey found by the last write a host saw; a cap asked again where the run is taken; a no nobody confirmed said as one; a thing asked counted once; no rule that stands on a person's answer taking a council's for one; every act a request allows; the issue judged as the request is; English by what it is; the votes written first; one run and at most one comment; every live worker or nobody (REJECTED: two writes, a lock, the mode alone, silence as agreement, a later look that settles). **`DES-COUNCIL-COUNT-IS-CODE` AMENDED**: what the request is from each member before any vote, 300 characters, English by rule. `DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN` UNCHANGED, checked: one job, asked three times, and a fourth time now where it settles. `DES-APPROVAL-DECISION-IS-HOST-AUTHORITY` and `DES-QUESTION-RECORD-IS-THE-TRUTH` UNCHANGED, checked: the first decision written in the store is the decision, whoever made it. **Code evidence**: worker/src/council-settle.mjs -> makeCouncilSettle, makeCouncilAudit; worker/src/council-decide.mjs -> makeCouncilSwitches, councilModeNow, hostsWithoutCouncils; worker/src/council-overrule.mjs -> makeCouncilOverrule, makeCouncilStop; worker/src/council-restored.mjs -> closeIfRestored; worker/src/council-language.mjs -> readsEnglish; worker/src/council-request.mjs -> pointsElsewhere, leansOnItem, changesRules, standsOnPerson; worker/src/council-status.mjs -> readCouncilStatus, councilChecks; worker/src/approval-state.mjs -> makeApprovalStore (settle), approvalCouncilJobId; worker/src/question-record.mjs -> makeQuestionStore (settle); worker/src/approval-runtime.mjs -> decideApprovalPickup, councilApprovalFields; image/runner/src/council.mjs -> councilLookRules, readLook. |
 | 2026-12-22 (#1566, a set of questions) | **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**, NEW dated bullet "Everything a run asks is one question": one record and one text answer for several questions, what was rejected (a record a question, a set as named choices, a suggestion sent for a question nobody opened, a cap on rounds) and what is left. **`DES-OPERATOR-CONSOLE` AMENDED**, a dated bullet: one form of the one answer action, a suggestion told from an answer by a box of its own, the board leading to the task. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: why a set takes no version. **UNCHANGED, checked**: `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-TERMINAL-CHAT` (a set's commands are a To do's kind). |
 | 2026-12-23 (#1568, what a person answered stays settled) | **`DES-SETTLED-ANSWERS` NEW**: one list an item, written as a run is prepared, refused in the runner's asking tool, with what was rejected and what is left. **UNCHANGED, checked**: `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a request field an earlier reader passes over), `DES-WORK-RECORD-LOOK`. |
 | 2026-12-23 (#1568, a task's finish line) | **`DES-FINISH-LINE` NEW**: one list an item, pi's own once through a tool, a verdict that must follow from findings that each name what they hold back, and the worker opening an issue for the rest, with what was rejected and what is left. **UNCHANGED, checked**: `DES-DELEGATED-MERGE` (the review is the same one condition of the gate), `DES-SETTLED-ANSWERS`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a field of a review's findings an earlier reader passes over), `DES-RECOVERY-REPLAY-CLASSES` (a `done_means` call that a loss cut off is one that is not run again), `DES-WORK-RECORD-LOOK`. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`DES-TASK-ENDS` NEW**: one count, a question the record implies, one answer carried out by the look, the last review's list, why git and no patch id says that a change is the same, and what was rejected. **`DES-FOLLOW-UPS` AMENDED**: rounds of a task in place of tries of a pull request, and the last round in place of Try once more. **`DES-WORK-LANES` AMENDED**, a dated bullet. **UNCHANGED, checked**: `DES-FINISH-LINE`, `DES-DELEGATED-MERGE` (once per head by the same review: a carried verdict is stored under this head's key), `DES-SETTLED-ANSWERS`, `DES-WORK-RECORD-LOOK`. |
+| 2026-12-23 (#1360, System and Zero touch) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "System from its card": one list of problems with Home, the next pause window from the worker's own leaf, folds that do not hold a live page, where the soft hold's line stands, the departures from the card and what was rejected. **`DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT` AMENDED**, Presentation: the WorkZeroTouch card in place of the three. **UNCHANGED, checked**: `INT-CONSOLE-EVENT-STREAM` (System is live as it was, Zero touch is not), `DES-WORK-LANES`. |
+| 2026-12-23 (#1360, the review of System and Zero touch) | **`DES-OPERATOR-CONSOLE` AMENDED**, "System from its card": the next pause and the end of one that is on both ask `windowEndAt` (`windowStartAfter`, `pauseRunEnd`), so near a clock change the page names the minute the worker holds from. A number tile on the page's own ground is white in whatever frame its panel stands, as the cards draw it: Zero touch's and Dispatchers'. **UNCHANGED, checked**: `DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` (when the worker holds a job and to when). |
+| 2026-12-23 (#1360, System's sentence under a pause window) | **`DES-OPERATOR-CONSOLE` AMENDED**, "System from its card": the state's sentence and Scheduled next read the pause windows once (`pausesOf`). REJECTED: a line of Home's health for it, since Home's head says no fleet state. **UNCHANGED, checked**: `DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` (a window defers a job at pickup by its repository or folder; a job with neither is under none). |
+| 2026-12-23 (#1360, #1271, Runs and the kept pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Runs, the kept pages and a kept page from their cards": the fold in place of a scripted toggle, the eight columns at every width, the question groups read once a page, how the hosts' lists are merged, the departures from the cards and what was rejected; the bullets of #737 PR 4a on the filters and the table point to it. **UNCHANGED, checked**: `DES-FORGE-JOB-ARTIFACTS` (what is kept, for how long, and the frame), `DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT` (the groups are read as Zero touch reads them, and hold how many questions their runs asked). |
+| 2026-12-23 (#1360, #1271, the review of Runs and the kept pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet "Runs, the kept pages and a kept page from their cards": a host looks at every folder's time before it reads one, with what that was measured to take; a kept page opens without its run's record; the question groups' steps share four seconds. |
+| 2026-12-23 (#1360, #1271, the second review of Runs and the kept pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet "Runs, the kept pages and a kept page from their cards": what a list over 100,000 folders was measured to take, by both who measured and under which conditions; that a list ends in time, and what a disk that never answers costs; a time still to come; a link is about the host it names; Back without a record. **`DES-FORGE-JOB-ARTIFACTS` AMENDED**: the file route's order, the named host in place of this host's store first. |
+| 2026-12-23 (#1586, #1587, pause windows) | **`DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` AMENDED**: `windowEndAt` gives the first minute the clock is outside the window, across a clock change too, and `neverOpens` follows the holds alone, since a hold's end now shows the gap it looked for minute by minute; dispatchers ask `pauseHoldOfEverything` and their waits name the window. **UNCHANGED, checked**: `INT-PAUSE-WINDOWS-FILE-CONTRACT` (no field, value or version), `INT-DEFER-REASON-KEY` (`window` is a field it has). |
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`DES-OPERATOR-CONSOLE` AMENDED**, in the bullet "The one shell": the sidebar's numbers are one read under the rules of the pages they open, what a refusal's page draws, why the words are "not known"; one search that opens pages that exist, and what was rejected (a results page, a list while typing, a redirect that reads titles). **UNCHANGED, checked**: `DES-WORK-LANES`, `DES-WORK-RECORD-LOOK`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing is stored). |
+| 2026-12-23 (#1360, Sandboxes, and a port from the console) | **`DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL` AMENDED**, NEW bullet "A port in the link": one rule for a port on every side, the link held to one shape, why an earlier opener cannot open without it, the host's question whether the port is taken and what that was measured to see, and what was rejected. **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Sandboxes from its card", and the opener's exception names the port. **UNCHANGED, checked**: `DES-SANDBOX-IS-A-FRESH-CONTAINER` and `DES-SANDBOX-GATEWAY-ATTACH-ONLY` (neither opens nor publishes differently). |
+| 2026-12-23 (#1360, Sandboxes, after its review) | **`DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL` AMENDED**, its #1360 bullet: when the look for a taken port comes and why not before the pin (CORRECTED), and that a server on the shell's own loopback is not reached. **`DES-OPERATOR-CONSOLE` AMENDED**, "Sandboxes from its card": a failed read of the terminal targets or the browser terminals is a mark, never a sentence matched. |
+| 2026-12-24 (#1360, an ended run's page and its raw log) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "An ended run's page from its card": where each page's code is, one panel set and one rule for when a run has ended, the departures from the card, and the raw log: why it is read on a press, on its own machine, with the deployment's secrets read then, and what was rejected. `DES-ADMIN-VIA-PI-EXTENSION` and the insights page's rejection name the one new reader of a `.log`; that no tool and no model reads one is UNCHANGED, checked. Four citations follow functions that moved out of `panels/run.mjs`. |
+| 2026-12-24 (#1360, the page of a run that still goes on) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The page of a run that still goes on, from its card": one key for the state, a table that holds no sentence another list has, the order in which a state is told, whose the refusal's facts are, the later try, and what was rejected. The bullet on an ended run no longer says where the other page's code is, and the outcome banner's names its parts. **UNCHANGED, checked**: `DES-RECOVERY-ROUTED-TO-CHECKPOINT-HOST` is asked nothing new (the page reads what the queue and the records say). |
+| 2026-12-23 (#1308, what became of a run's work) | **`DES-OUTCOMES-FROM-FORGE-READS` NEW**: a record beside the run's, looks that wait in a set of their own, what the lab measured of merges and reverts on GitHub and Forgejo, and what is not seen. **`DES-WORK-RECORD-LOOK` AMENDED**, NEW bullet: it reads what the outcome needs, and drops an older record's ETag once. **UNCHANGED, checked**: `DES-DELEGATED-MERGE`, `DES-RUN-HISTORY-FLAT-FILES-NO-DB`, `DES-STORE-VERSION-WHEN-NEEDED` (new keys and a new job kind at a version no release has; four fields an earlier reader passes over). |
+| 2026-12-23 (#1308, the review of what became of a run's work) | **`DES-OUTCOMES-FROM-FORGE-READS` AMENDED**, NEW bullets: GitHub's timeline read beside the SHA, a late look that writes nothing, an older merge that is not copied. The owner's full SHA match is kept as it was; the link GitHub's Revert button leaves is added beside it, for merge commits alone, so `stable` and `reverted` can be said of them. **CORRECTED**: the settled dollars of a run tried again under one id are the last attempt's alone, so its cost is not known. |
+| 2026-12-23 (#1416, refused hosts and the allow and block lists) | **`DES-EGRESS-LISTS-IN-THE-GRANT` NEW**: the lists of a job in its grant file, the question asked so that a broken helper refuses, the proof before spend, the log on a tmpfs, the measurements and what was not measured. **`DES-PRIVATE-ENDPOINT-GRANTS` AMENDED**: what else its file holds, and `queue-size` 1024. **UNCHANGED, checked**: `DES-OPENSHELL-VENUE` (its policy gains the added hosts and loses the blocked ones; a block inside a wildcard cannot be written there and refuses as before, `openshell-egress-untranslatable`), `DES-STORE-VERSION-WHEN-NEEDED`. |
+| 2026-12-23 (#1416, after its review) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why time ties a refusal, why a read is confirmed by the next, what proves that squid read the blocklist, and the old rules compared with the new over 432 requests and four grants. |
+| 2026-12-23 (#1422, a machine keeps its own disk free) | **`DES-DISK-CLEANS-ONLY-ITS-OWN` NEW** and **`DES-HOST-FAULT-IS-NOT-THE-TASKS` NEW**, with what the lab measured of Docker, BullMQ and a full disk. **`DES-RETENTION-SWEEPS-ON-A-TIMER` AMENDED**: the images on its tick, and what a low disk removes beside it. |
+| 2026-12-23 (#1422, after two reviews; the owner's decision of 23 December) | **`DES-DISK-CLEANS-ONLY-ITS-OWN` AMENDED**: the marks in bytes of each disk with what happens on a small one, a plan before each image, missing is unread, two deployments on one Docker, measuring without the job image, the rest after a cleaning, and a hold that outlives its worker. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` AMENDED**: proof before a second run, the question before the record, keys of one job, and a person's cancel. |
+| 2026-12-23 (#1422, after the second look of both reviews) | **`DES-DISK-CLEANS-ONLY-ITS-OWN` AMENDED**: one rule keeps the hold under the clean-up mark, `unmeasured` ends no hold, and what a deployment uses is said again as its files change. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` AMENDED**: a signal is proof only while the runtime does not answer, a container that outlived its client is the fault itself (closes about ten seconds in which the queue retried without proof), Podman's own stop is proof, and one shared question says whether a waiting job is live. |
+| 2026-12-23 (#1361, what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` NEW** and **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` NEW**. **UNCHANGED, checked**: `DES-BROWSER-MANAGED-DEPLOYMENT` (the requests stay one closed list on one queue a machine). |
+| 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: a name and a job each move in one step, what only one machine may run is bound to it, not beside a fleet upgrade, a retirement called off. **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` AMENDED**: the place before the file, going back by the machine's own files, one Confirm for the runs an older release refused. |
+| 2026-12-24 (#1361, after the last look at what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: the ids of finished deliveries and a waiting job's duplicate window go along with a retirement, an MCP server's sign-in is bound to the machine that holds it, and the fields of files that name a machine are held to the table. **UNCHANGED, checked**: `DES-MCP-HOST-SIGN-IN` (its grant is bound to the host's name, which is why a rename is refused). |
+| 2026-12-24 (#1361, after a second attack on what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: from its first start under the new name a rename only goes forward, and waits in words; a setup lock says what kind of process took it. **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` AMENDED**: the runs to run again are those of jobs in line before the upgrade ended. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`DES-MCP-HOST-SIGN-IN` NEW**: the worker as the broker, a grant bound to its entry, which addresses a sign-in may use, a lost renewal kept and tried again, the token asked for twice before a start, and what was rejected. **`DES-MCP-EGRESS-PREFLIGHT` AMENDED**: what the check says of a server with `signIn`. **`DES-MCP-OPERATOR-ONLY` AMENDED**, one phrase of what was rejected: pi's own OAuth keys. **UNCHANGED, checked**: `DES-HOST-OWNED-SUBSCRIPTION-AUTH` (its store's file rules are shared, its decisions are its own), `DES-MCP-TRANSPORTS-OWNED` (no `authProvider` still: a 401 is refused, never signed in to). |
+| 2026-12-23 (#1566, a council votes on a set) | **`DES-COUNCIL-COUNT-IS-CODE` AMENDED**, NEW dated bullet: a set is several small councils that settle as one, what was rejected and what is left. **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**: a set has no draft, and has a council. `DES-COUNCIL-SETTLES-IN-ONE-STEP` UNCHANGED, checked: one script, one text and one continuation. |
+| 2026-12-23 (#1568, an answer for the whole project) | **`DES-SETTLED-ANSWERS` AMENDED**: one list a project beside the one an item, written by the console alone, by the project's id, with why and what was rejected. |
+| 2026-12-23 (#1573, a person's test holds a merge) | **`DES-TASK-ENDS` AMENDED**, a dated bullet: why the tests are kept on the task and judged at the merge gate, and why what could not be kept never turns into a pass. |
+| 2026-12-23 (#1571, a change to a protected file) | **`DES-PROTECTED-CHANGE` NEW**: why the worker commits it with the merge identity, why the lines are read off the trees, and why the merge counts a blob and not a commit. |
+| 2026-12-23 (#1567, a sandbox that waits for its answer) | **`DES-QUESTION-PAUSE` NEW**: the wait inside the call, one signed line, the order everything comes back in, the queued run beside the one that waits, kill and never stop, who holds what in each state, why nothing is given away before the container is gone, where an answer ends, why a worker's end closes them all, how a job leaves the queue's loop, what sleeps and what is closed, and what was rejected. **`DES-AWAIT-INPUT-ENDS-THE-JOB` AMENDED**: its three reasons against waiting in a live container, answered. **`DES-SANDBOX-IS-A-FRESH-CONTAINER` AMENDED**: a frozen container is no kept one. **UNCHANGED, checked**: `DES-QUESTION-RECORD-IS-THE-TRUTH` (no field and no version; `claimed` names the run that took the answer, whichever), `DES-SETTLED-ANSWERS` and `DES-TASK-ENDS` (an answer settles once, and a wake is no round), `DES-HOST-BUDGET` (a paused job keeps its row, a job that sleeps gives its memory back), `DES-STEER-VIA-READONLY-INBOX-MOUNT`, `DES-STORE-VERSION-WHEN-NEEDED` (a lock written as an object makes its file version 24), `DES-RUN-BUDGET-LEDGER` (a wake is a hold with a number of its own). |
+| 2026-12-23 (#1567, a write that lands late, and who waits for a paused sandbox) | **`DES-QUESTION-PAUSE` AMENDED**: why every write says whose word it may replace, who else waits until no job works, and the row of a run that is lost. |
+| 2026-12-24 (#1567, the owner's decision on how long a sandbox may wait) | **`DES-QUESTION-PAUSE` AMENDED**: why 48 hours, counted from the first wait. |
+| 2026-12-24 (#1567 beside #1241, #1566 and #1568: a council and a sandbox that waits) | **`DES-QUESTION-PAUSE` AMENDED**: why a person's no follows the question's record and not the run the council queued, and when it may say that the run stopped or had ended; it takes back the council's own answer alone. |
+| 2026-12-24 (#1571 beside #1567: a change that waits and a sandbox that waits) | **`DES-PROTECTED-CHANGE` AMENDED**: why a change ends its run and never waits in a sandbox, and why an answer goes back to its question beside it. |
+| 2026-12-24 (#1571, an applied change is never lost) | **`DES-PROTECTED-CHANGE` AMENDED**: why a lease a branch, and why a push is kept until the branch was read. |
+| 2026-12-24 (#1571, what comes before an answer) | **`DES-PROTECTED-CHANGE` AMENDED**: why the item is held that long, why such an answer is refused before it is typed and does not wait in line, why "it stands there" is read, and why an audit row can come twice. |
+| 2026-12-24 (#1571, measured on github.com and on) | **`DES-PROTECTED-CHANGE` AMENDED**: why what the merge App lacks is read by its own JWT and not tried with a token. |
+| 2026-12-24 (#1573, three kinds of what needs a person, and a goal's decisions) | **`DES-ROADMAPS` AMENDED**: why the decisions stand beside the roadmap and not in it, why an update without them leaves the list, why an answer stands for its words and never for an id, the order of the writes, why they are not in the one number, what was rejected, and why the three kinds are one table. **UNCHANGED, checked**: `DES-SETTLED-ANSWERS`, `DES-TASK-ENDS`. |
+| 2026-12-24 (#1264 beside #1567: a sign-in to an MCP server and a sandbox that waits) | **`DES-MCP-HOST-SIGN-IN` AMENDED**: why nothing is renewed for a frozen job and why the thaw reads each grant, due or not. `DES-QUESTION-PAUSE` UNCHANGED, checked: its order holds, and "a new token" there is each credential that ends. |
+| 2026-12-24 (#1571, #834: no merge while somebody is still asked) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "What else of the task is open". **`DES-PROTECTED-CHANGE` UNCHANGED, checked**. |
+| 2026-12-24 (#1364, the Assistant) | **`DES-FLEET-CHAT` AMENDED**, NEW bullet "The Assistant": one tree for two renderers, a card from the planner as the tool is called, why nine writes always ask, the cost by the meter's difference, ⌘K. |
 | 2026-12-24 (#1589, #1590, #1585, #1535, #1543) | **`DES-OPERATOR-CONSOLE` AMENDED**, two phrases: the job the width check runs in, and that a To do's hold falls back to its preview's question as its report does. The browser checks share one click, which presses again only where the press landed beside the control, and one page load, tried again only where the console never got the request, owes no answer and leaves Chrome a connection to ask with (`.github/scripts/browser-input.mjs`, proven against a real Chrome before they run). **UNCHANGED, checked**: an automation's Delete, whose rules a starter's Undo now follows. |
 | 2026-12-24 (#1363, a goal and two switches) | **`DES-ROADMAPS` AMENDED**, two NEW bullets: what the flow may do in Now is a person's switch and never a start, and a goal's day is the project's with its slack worked out and never stored, each with what was rejected; what a reorder, an Undo and work under way mean for a start is in the first. **UNCHANGED, checked**: `DES-STORE-VERSION-WHEN-NEEDED` (the projects file takes version 5 by its rule). |
+| 2026-12-24 (#1360, an ended run's page and its raw log, after their review) | **`DES-LIVE-TRANSCRIPT-STREAM` AMENDED**, its redactor: two rules took time with the square of a line's length, and are linear now; the live transcript, the raw log and the job image's copy gain alike. What is redacted is otherwise UNCHANGED, checked: the userinfo rule takes a scheme of any look too. **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet "An ended run's page from its card": the page says what the record holds and no more, what started a run, what a viewer's banner names, and what of a raw log is blanked out and said. |
+| 2026-12-24 (#1360, an ended run's page, after its recheck) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet "An ended run's page from its card": what started a run is asked of the latest cause first and of the automation's row last. `DES-LIVE-TRANSCRIPT-STREAM` is UNCHANGED, checked. |
+| 2026-12-24 (#1360, the close-out of System, Runs and their pages) | `DES-OPERATOR-CONSOLE` is UNCHANGED, checked: eleven old cards left `design/legacy` with their generators, and the stylesheet lost the rules of the folded filter bar and of the hold line's key, which nothing drew. |
+| 2026-12-24 (#1360, what a person can do to a run) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: where the parts are drawn, why the page asks the planners' own judgements, what it still leaves to the preview, the departures from the card, and what was rejected. Two citations follow functions that moved to `panels/run-actions.mjs`. |
+| 2026-12-24 (#1360, the close-out of a run's page) | `DES-OPERATOR-CONSOLE` is UNCHANGED, checked: the fourteen old cards of a run's page left `design/legacy` with their generators, and the stylesheet lost the old Workspace row's rules, the old outcome banner's and a transcript's fork button's, which nothing drew. |
+| 2026-12-24 (#1360, what a person can do to a run, after its review) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on what a person can do to a run: why the rule that a run goes on is the planners', when the progress key counts and when the queue is believed over it, why an answer is planned again at Confirm, and the residual of an answer to a saved conversation whose question is withdrawn while it waits. `DES-MANAGED-FORK-IS-A-NEW-LINEAGE` UNCHANGED, checked: a fork still has an id, a branch and a session of its own. |
+| 2026-12-24 (#1360 and #1567, a sandbox that waits on its run's page and in the list) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on a run that still goes on: how a run that waits is told from one at work, why its last word is held to the moment it paused, and why the list on Sandboxes joins the open questions with the hosts' rows. **`DES-QUESTION-PAUSE` UNCHANGED**, checked: nothing is written that was not, and `ofRun` hands its reader the id of the question it already held. |
+| 2026-12-24 (#1361, after a review of the engines together) | **`DES-HOST-REGISTRY` UNCHANGED, checked**: the row's MCP sign-ins get one more reader, the choice of a job's machine. |
+| 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on a run that still goes on: how a run that waits for its machine is told from one that failed, why the queue's row is read beside the record, why Run again and Fork are refused meanwhile, and that a question closed with no answer is no answer. `DES-HOST-FAULT-IS-NOT-THE-TASKS` is UNCHANGED, checked. |
 | 2026-12-24 (#1316, health targets) | **`DES-WATCH-DETERMINISTIC-PRODUCER` AMENDED**, NEW paragraph "Health targets are the worker's own producer": one claim a source and interval, the red clock over a restart and a moved tip, what a cut count proves, why unknown is activity, what becomes of a target taken out, and a repair record that is handed no queue. **`DES-BROWSER-MANAGED-DEPLOYMENT` UNCHANGED, checked**: `health-set` is planned by the two Watch planners in one write, as `watch-set` is, and no tool reaches it. **`DES-STORE-VERSION-WHEN-NEEDED` UNCHANGED, checked**: a file with neither field keeps its version. **`DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` UNCHANGED, checked**: a measurement holds no job. |
 | 2026-12-24 (#1316, health targets, after review) | **`DES-WATCH-DETERMINISTIC-PRODUCER` AMENDED**, NEW paragraph "A create without an answer is made again, late", for every watch issue; in "Health targets are the worker's own producer": a claim is a target's, an issue is judged by what its source is now, NEW bullet "A label that is not there", and the repair record is judged once a minute by one worker, which reads the queue once a look for all its projects; a live worker's mark, and no wait, keeps its probes for it; one look at running checks parts no pair; and the known limits of creating again are listed |
 | 2026-12-24 (#1317, what a project knows) | **`DES-PROJECT-KNOWLEDGE` NEW**: no second store and no stale mark, blob ids read over git, a failure that is one host's, the console's ask, a file and one sentence instead of the prompt, switches read live, a note judged by a list made before the container, and a full list that refuses. **`DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN` and `DES-STORE-VERSION-WHEN-NEEDED` UNCHANGED, checked**: a file with none of the new fields keeps its version, its bytes and its digests. |

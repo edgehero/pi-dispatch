@@ -6,7 +6,7 @@ A machine's disk: what fills it, what pi-dispatch may remove, and what it does b
 - **How much is free** leads, with one bar to scale: other files, what pi-dispatch keeps, what it may remove, and free.
 - **A table** says for each kind what it uses, what may go, and why the rest stays.
 - **Free space now** opens a preview that names what goes. It has no undo: what is needed again is built or pulled again.
-- **What it does by itself**: the daily sweep, cleaning up at once below 15% free, and no new job below 5%. Jobs start again by themselves. The three numbers can be changed.
+- **What it does by itself**: the daily sweep, cleaning up at once below 15% or 30 GB free, and no new job below 5% or 10 GB, whichever is less for each disk. Jobs start again by themselves a quarter above that, at least 2 GB. The numbers can be changed.
 - **Every state**: cleaning up, no new job starts, nothing left to remove, Docker did not answer, not read, on the other pages, as a viewer.
 
 **Panels.** `p-wdk-now`, `p-wdk-preview`, `p-wdk-alone`, `p-wdk-states`.

@@ -73,11 +73,11 @@ test("an operator's settings as controls: the mode, the limits and what the flow
   assert.ok(goals.includes("Stable exports for the billing launch on 15 Jan.") && goals.includes("Save goals"), "the goals in their box, saved with a Confirm");
   assert.doesNotMatch(goals, /data-at-once/);
   assert.match(panel, /data-action="roadmap-settings" autocomplete="off"><input type="hidden" name="project" value="web"><input type="hidden" name="clearGoals" value="true" data-type="json"><button class="btn btn--sm btn--ghost" type="submit">Clear the goals<\/button>/);
-  assert.doesNotMatch(panel, /Draft them with the fleet chat/, "no fleet chat is declared here");
-  assert.match((await keep(data(), { chat: true })).panel, /data-chat-say="Draft the goals of web&#39;s roadmap\.[^"]*"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"><\/use><\/svg>Draft them with the fleet chat<\/a>/, "drafted with the fleet chat where one is declared");
+  assert.doesNotMatch(panel, /Draft them with the Assistant/, "no Assistant is declared here");
+  assert.match((await keep(data(), { chat: true })).panel, /data-chat-say="Draft the goals of web&#39;s roadmap\.[^"]*"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"><\/use><\/svg>Draft them with the Assistant<\/a>/, "drafted with the Assistant where one is declared");
   // What the fleet chat may do here, as its tools do (a request into Now applied, real starts switched on at the bar), and what
   // never happens, folded.
-  assert.match(panel, /<b>The fleet chat<\/b><span>what it may do here<\/span>/);
+  assert.match(panel, /<b>The Assistant<\/b><span>what it may do here<\/span>/);
   assert.match(panel, /Applies a request that waits, one into Now included, or the whole proposal, or keeps the roadmap as it is: at once, as you would/);
   assert.match(panel, /In drive mode, switches real starts on once the shadow record is at its bar, and off; or stops every project&#39;s drive, which only you resume/);
   for (const words of ROADMAP_NEVER) assert.ok(panel.includes(words.replace(/'/g, "&#39;")), words);
@@ -134,6 +134,10 @@ test("drive, gated by its shadow bar: what it would start or why nothing, its re
   assert.match(stopped, /data-action="roadmap-drive-resume"[^]*?Resume drive/);
   assert.match(stopped, /stopped for every project by bob; a person resumes it/);
   assert.match(stopped, /No start has been compared yet/);
+  // Issue #1321: what was passed over for its machine is named beside what started instead, with how a person frees it.
+  const passed = (await keep(data({ mode: "drive", drive: { journal: journal("next-in-now", { start: "started", passed: [{ ref: R(2), start: "machine-away" }, { ref: R(3), start: "machine-paused" }, { ref: R(4), start: "nonsense" }] }), compared: compared(9, 1) } }))).panel;
+  assert.match(passed, /<dt>Passed over<\/dt><dd><span><span class="code" title="github:acme\/web#2">web#2<\/span>, not started: the machine it was placed on is not running\. It goes once that one is back; to start it on another, take it out of Now and put it back; <span class="code" title="github:acme\/web#3">web#3<\/span>, not started: the queue of the machine it was placed on is paused, and it goes once that is resumed<\/span>/);
+  assert.match((await keep(data({ mode: "drive", drive: { journal: journal("waits-for-machine", { waits: { ref: R(2), on: [] } }), compared: [] } }))).panel, /nothing yet: the first item in Now it could start waits for the machine it was placed on: <span class="code" title="github:acme\/web#2">/);
   // No label automation opts in: said, and drive starts nothing.
   assert.match((await keep(data({ mode: "drive", drive: { journal: [], compared: [] }, triggers: [KEEPER] }))).panel, /no label automation opts in yet \(run\.roadmapDrive with this project\), so drive starts nothing/);
   // A viewer reads the record and has no switch.

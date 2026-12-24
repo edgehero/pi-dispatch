@@ -49,7 +49,7 @@ import { workflowConfigDigest } from "@edgehero/pi-dispatch/dispatcher-workflow-
 import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, WORKFLOWS_STOP_LINE, dispatcherFromForm, watchFromForm } from "./watch-learn-forms.mjs";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { dryRunFs } from "./console/actions.mjs";
-import { TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest } from "./file-form-fields.mjs";
+import { locksGivenBack, locksWritten, TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest } from "./file-form-fields.mjs";
 import { HEALTH_FORM_FIELDS, healthFromForm } from "./health-forms.mjs";
 import { FOLLOW_UP_GOES_ON_TEXT, FOLLOW_UP_NONE_WORDS, followUpCausesText, followUpEachText, followUpItemText, followUpNoneFitsText, followUpTriesText } from "./follow-up-words.mjs";
 import { followUpSettingsOf, followUpsStart } from "./follow-up-view.mjs";
@@ -73,7 +73,7 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const refuse = (refusal, status = 400) => ({ refusal, status });
 const short = (text, max = 120) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const listed = (names) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
-const namesOf = (value) => (plain(value) ? Object.keys(value) : Array.isArray(value) ? value.filter((x) => typeof x === "string") : []);
+const namesOf = (value) => (plain(value) ? Object.keys(value) : Array.isArray(value) ? value.map((x) => (plain(x) ? x.name : x)).filter((x) => typeof x === "string") : []);
 const added = (before, after) => namesOf(after).filter((name) => !namesOf(before).includes(name));
 
 /** A run value as a preview line says it: names only for secrets, a length for prose, else its JSON, cut. */
@@ -105,7 +105,19 @@ const WIDENS = Object.freeze({
   mergeGrant: (b, a) => (plain(a) && !same(a, b) ? `Merging: its grant covers ${Array.isArray(a.paths) ? a.paths.join(", ") : "its paths"}, at most ${a.maxFiles ?? "?"} files and ${a.maxLines ?? "?"} lines${a.allowManifests ? ", manifests and lockfiles included" : ""}.` : null),
   privateEndpoints: (b, a) => (added(b, a).length ? `Private endpoints: its jobs may reach ${listed(added(b, a))}.` : null),
   // Issue #1394: a lock taken away lets its jobs run beside the jobs of every other trigger that names it.
-  locks: (b, a) => (added(a, b).length ? `Overlap: its jobs no longer wait for ${listed(added(a, b))}, so they may run beside another trigger's job that names ${added(a, b).length === 1 ? "it" : "them"}.` : null),
+  // Issue #1567: and one given back while a question waits lets another job change what it guards before this one goes on.
+  locks: (b, a) => {
+    const gives = locksGivenBack(a).filter((name) => !locksGivenBack(b).includes(name));
+    const lines = [
+      ...(added(a, b).length ? [`Overlap: its jobs no longer wait for ${listed(added(a, b))}, so they may run beside another trigger's job that names ${added(a, b).length === 1 ? "it" : "them"}.`] : []),
+      ...(gives.length ? [`Overlap: while a job of it waits for an answer, another job may take ${listed(gives)}. Only for a lock that makes jobs take turns, never for a stack or a device a job may leave half changed.`] : []),
+    ];
+    return lines.length === 0 ? null : lines.join(" ");
+  },
+  pauseHours: (b, a) => (grew(b ?? 0, a) ? `Credentials: a job that asks keeps its container, with its forge token and its keys in it, up to ${a} ${a === 1 ? "hour" : "hours"}, where ${b === undefined ? "it was gone at once" : `it was up to ${b}`}. Nothing runs in it meanwhile.` : null),
+  // Issue #1321: a label no longer required lets its jobs, credentials and all, run on a machine without it. A job in line
+  // keeps the labels it was queued with.
+  requires: (b, a) => (added(a, b).length ? `Where it runs: new jobs may run on a machine without ${listed(added(a, b))}.` : null),
   secrets: (b, a) => (added(b, a).length ? `Credentials: its jobs get ${listed(added(b, a))}.` : null),
   secretFiles: (b, a) => (added(b, a).length ? `Credentials: its jobs get the files ${listed(added(b, a))}.` : null),
   secretsProfile: (b, a) => (!same(a, b) ? `Credentials: its secrets are read by the resolver ${a ?? "named default"}.` : null),
@@ -120,7 +132,8 @@ const WIDENS = Object.freeze({
   replicas: (b, a) => (grew(b ?? 1, a) ? `Spend: each event starts up to ${a} sandboxes.` : null),
   gateBudgetRaiseUsd: (b, a) => (grew(b, a) ? `Spend: an approval may raise a job's cap by up to $${a}.` : null),
   maxMinutes: (b, a) => (a === undefined && b !== undefined ? "Time: its jobs run under the deployment's time limit." : grew(b, a) ? `Time: its jobs may run up to ${a} minutes.` : null),
-  // Issue #1316: `healthRepair` widens nothing: it records what it would start, and starts nothing.
+  // Issue #1316: `healthRepair` widens nothing: it records what it would start, and starts nothing. Nor does `proposeViews` (issue #1328):
+  // what its jobs ask for with it shows nothing until a person adopts it.
   roadmapDrive: (b, a) => (a === true && b !== true ? "Starts: its roadmap's drive may start runs with no label." : null),
   // Issue #1317: what a person adopted reaches its jobs, and its jobs may say something back, which reaches nobody but you.
   knowledge: (b, a) => (a === true && b !== true ? "Reads: its jobs get what the project knows, the answers a person adopted, in a file. No run of a pull request from another repository does." : null),
@@ -449,7 +462,14 @@ const PLANNERS = {
     const run = plain(entry.run) ? entry.run : {};
     const before = run[key];
     // Issue #1394: a lock box left empty, or a list with no name, takes the locks away (the loader refuses an empty list).
-    const after = body.value === null || (key === "locks" && Array.isArray(body.value) && body.value.length === 0) ? undefined : body.value;
+    // Issue #1321: and a labels box, the same way.
+    let after = body.value === null || (["locks", "requires"].includes(key) && Array.isArray(body.value) && body.value.length === 0) ? undefined : body.value;
+    // Issue #1567: a box holds names; what the file says of each while a question waits stays, or is what the box beside it says.
+    if (body.giveBack !== undefined && (key !== "locks" || !Array.isArray(body.giveBack) || body.giveBack.some((name) => typeof name !== "string"))) return refuse("giveBack must be a list of lock names, beside run.locks");
+    if (key === "locks" && Array.isArray(after) && after.every((name) => typeof name === "string")) {
+      after = locksWritten(after, body.giveBack, before);
+      if (after === null) return refuse("Given back while it waits names a lock that is not one of its locks. Nothing was changed");
+    }
     if (typeof after === "string" && after.trim() === "") return refuse(`run.${key} cannot be blank: leave it empty to remove it`);
     // A grant's mode is switched by its own two actions, each with its own Confirm (merge-grant-on is a danger confirm):
     // this form writes the grant's other fields, and a new grant starts in shadow.
@@ -473,7 +493,7 @@ const PLANNERS = {
     const starts = follows ? `Starts: follow-ups are on. A pull request its jobs open that goes red or stops merging goes back to its job by itself, at most ${followUpTriesText(has.maxTries)}, each a paid run. They are turned off under Follow-ups.` : null;
     // An Undo writes the old value back where it was: a key this change removes comes back in its place (`keyOrder`).
     const words = key === "council" ? councilWords(entry, index, before, after) : key === "review" ? reviewWords(entry, index, before, after) : null;
-    const back = SECRET_KEYS.includes(key) ? null : (afterEntry) => ({ index, pageDigest: triggerEntryDigest(afterEntry), key, ...(before === undefined ? {} : { value: before }), ...(before !== undefined && after === undefined ? { keyOrder: Object.keys(run) } : {}) });
+    const back = SECRET_KEYS.includes(key) ? null : (afterEntry) => ({ index, pageDigest: triggerEntryDigest(afterEntry), key, ...(before === undefined ? {} : { value: before }), ...(key === "locks" && before !== undefined ? { giveBack: locksGivenBack(before) } : {}), ...(before !== undefined && after === undefined ? { keyOrder: Object.keys(run) } : {}) });
     return {
       row,
       title: `Change run.${key} of ${row}`,

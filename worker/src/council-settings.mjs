@@ -25,9 +25,10 @@ import { outOfSight } from "./unseen.mjs";
  * asks it, council-roadmap.mjs) and no model has to say, and the gates it may name, today the one pi-dispatch itself
  * enforces, and only up to the cap its trigger declares. An older build refuses a word it does not know and with it the whole
  * file, so a release that adds one gives it that release's version here, and a file holding it is written at that version and
- * refused below it. `decide` (issue #1241) is refused by name: a build that does not know it must not guess.
+ * refused below it. `decide` (issue #1241) is the one mode a file alone does not turn on: without the switch a person presses it is
+ * `shadow` (`council-decide.mjs`).
  */
-export const COUNCIL_MODE_VERSIONS = Object.freeze({ off: 4, advise: 4, shadow: 4 });
+export const COUNCIL_MODE_VERSIONS = Object.freeze({ off: 4, advise: 4, shadow: 4, decide: 5 });
 export const COUNCIL_MANDATE_CLASS_VERSIONS = Object.freeze({ convention: 4, "how-to": 4, decided: 4, scope: 4, product: 4, roadmap: 4 });
 export const COUNCIL_MANDATE_GATE_VERSIONS = Object.freeze({ "budget-raise": 4 });
 export const COUNCIL_MODES = Object.freeze(Object.keys(COUNCIL_MODE_VERSIONS));
@@ -67,7 +68,6 @@ export function parseCouncilSettings(raw, at, path) {
 	};
 	if (!plain(raw)) refuse("must be an object");
 	for (const key of Object.keys(raw)) if (!COUNCIL_FIELDS.includes(key)) refuse(`unknown key ${JSON.stringify(key).slice(0, 40)} (a council takes ${COUNCIL_FIELDS.join(", ")})`);
-	if (raw.mode === "decide") refuse('mode "decide" is not in this release: a council here advises or shadows, and a person decides every request');
 	if (!COUNCIL_MODES.includes(raw.mode)) refuse(`mode must be one of ${COUNCIL_MODES.join(", ")}`);
 	const members = raw.members === undefined && raw.mode === "off" ? [] : parseMembers(raw.members, refuse);
 	const whole = (key, lo, hi) => {
@@ -195,12 +195,29 @@ export const councilOn = (c) => plain(c) && c.mode !== "off" && COUNCIL_MODES.in
 export const councilSettingsDigest = (c) => fingerprintWhole(storedCouncil(c));
 
 /**
- * What makes one council another (issue #1240): its members with their models and what each looks for, its rounds, its mandate,
- * the notes and the decision model. Its caps and its mode are left out, since they change how often it runs and what its
+ * What a council is asked and what its answer has to meet, as a number: raised by a change of the rules its members vote by or of
+ * what the count asks of them, so that a record made under other rules proves nothing about these.
+ */
+export const COUNCIL_RULES_VERSION = 2;
+/**
+ * Who judges, and what they know, as one digest (issue #1240): the members with their models and what each looks for, the rounds, the notes, the
+ * decision model, the rules they vote by, and the project's repositories (`members` of the project, issue #1241): a repository it never
+ * looked at is not what it was right about, and a project made anew under an old name is another one. Its caps and its mode are left out, since they change how often it runs and what its
  * answer is for, never who answers. A record keeps it, so how often a council agreed is counted for one council and never
  * across two (`councilShadowTally`).
  */
-export function councilSetupDigest(c) {
-	const { members, rounds, mandate, notes, decisionModel } = storedCouncil(c) ?? {};
-	return fingerprintWhole({ members, rounds, mandate: { classes: [...(mandate?.classes ?? [])].sort(), gates: [...(mandate?.gates ?? [])].sort() }, notes: notes ?? null, decisionModel: decisionModel ?? null });
+export function councilSetupDigest(c, repositories) {
+	if (!Array.isArray(repositories)) throw new TypeError("a council is its project's: name its repositories");
+	const { members, rounds, notes, decisionModel } = storedCouncil(c) ?? {};
+	return fingerprintWhole({ rules: COUNCIL_RULES_VERSION, members, rounds, notes: notes ?? null, decisionModel: decisionModel ?? null, repositories: [...repositories].map((one) => String(one).toLowerCase()).sort() });
+}
+/**
+ * The council these settings make, as its record is counted (issue #1241): who judges (`setup`) and what it may decide. The mandate is
+ * no part of the digest but stands beside it, since less of it is the same council with less to do, and more of it is another one.
+ */
+export const councilIdentity = (c, repositories) => ({ setup: councilSetupDigest(c, repositories), mandate: { classes: [...(c?.mandate?.classes ?? [])], gates: [...(c?.mandate?.gates ?? [])] } });
+/** Whether everything the mandate `now` holds was in the mandate `then`: what was proved over more says something of less, and never the other way. */
+export function mandateWithin(now, then) {
+	const within = (key) => Array.isArray(now?.[key]) && Array.isArray(then?.[key]) && now[key].every((word) => then[key].includes(word));
+	return within("classes") && within("gates");
 }

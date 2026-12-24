@@ -10,8 +10,8 @@ import { outcomeKey } from "../src/words.mjs";
 import { failedOverlayEntries, heldBackOverlay, recordThroughPipeline } from "./helpers/loaded-pipeline.mjs";
 import { HOST_LOADS, HOSTILE_LOADED, LOADED_SAMPLES as S, SCRIPT, billingRecords, incompleteRecords, loadedField, loadedRecord, source, webRecords } from "./helpers/loaded-samples.mjs";
 
-// Issue #800, the words every surface reads for what a run loaded. The cards draw these lines (RunLoaded, LoadedStates,
-// ProjectLoads), so where a sentence here is the card's it is checked word for word, and where it is not the test says why.
+// Issue #800, the words every surface reads for what a run loaded. The cards drew these lines (RunLoaded and
+// LoadedStates, whose words these tests and the goldens hold since #1360, and ProjectLoads), each checked word for word.
 // What the pages do with them is console-loaded.test.mjs's.
 
 const lineOf = (v) => [v.lead, v.bold, v.rest, ...v.then.flatMap((part) => [part.bold, part.rest])].filter(Boolean).join(" ");
@@ -19,7 +19,7 @@ const fixLabels = (entry) => entry.fixes.map((fix) => fix.label);
 const onlyRecorded = () => loadedRecord({ jobId: "gh-only" });
 const BASE_BUTTON = "Open the base commit a41c0d2";
 
-test("each state of the LoadedStates card, in its words, tone and way to where it is fixed", () => {
+test("each state of what a run loaded, in its words, tone and way to where it is fixed", () => {
   const want = [
     [S.everything(), "everything", "ok", "Everything trigger 3 asks for loaded.", []],
     [S.leftOut(), "left-out", "ok", "Everything trigger 2 asks for loaded. Left out, as it asks: bash, and the staged packages.", []],

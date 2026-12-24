@@ -10,7 +10,8 @@
 import { folderTaskFacts } from "@edgehero/pi-dispatch/folder-tasks";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { LOCAL_ITEM_RE } from "@edgehero/pi-dispatch/local-item";
-import { WORK_CAUSES, WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
+import { WORK_CAUSES, WORK_FORGE_ITEM_RE, WORK_ITEM_RE, YOURS_UNASKED, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
+import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { isTodo, TODO_HOLD_KINDS, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { WORK_LANES, laneOf } from "@edgehero/pi-dispatch/work-lanes";
 import { FOLLOW_UPS_KEPT, FOLLOW_UP_JOB_CAUSES, TASK_ENDS, followUpNumbers, taskEndFacts, taskRounds } from "@edgehero/pi-dispatch/follow-up";
@@ -21,7 +22,7 @@ export const WORK_SUB = "the task, every run on it";
 export const WORK_RUNS_HEADING = "Every run on this task";
 export const WORK_THIS_ATTEMPT = "(this attempt)";
 /** A run's cause in plain words, the record's `cause` word to the card's (WorkRun's README lists them). */
-export const WORK_CAUSE_WORDS = Object.freeze({ start: "the first run", answer: "an answer", expiry: "an approval's deadline", comment: "a comment", "follow-up": "a follow-up", review: "a review", drive: "the roadmap's drive" });
+export const WORK_CAUSE_WORDS = Object.freeze({ start: "the first run", answer: "an answer", expiry: "an approval's deadline", comment: "a comment", "follow-up": "a follow-up", review: "a review", drive: "the roadmap's drive", council: "the project's council", "sent-back": "its change, sent back" });
 /** How a run ended, or that it has not: an attempt the queue retries or a recovery continues is not final. */
 export const WORK_OUTCOME_WORDS = Object.freeze({ completed: "completed", policy: "refused", failed: "failed", open: "not ended yet" });
 export const WORK_REVIEW_WORDS = Object.freeze({ approved: "approved", "changes-requested": "changes requested", none: "none", unknown: "not known" });
@@ -81,7 +82,7 @@ export function workItemOfRun(record) {
  */
 export function workShown(record) {
   if (record === null || typeof record !== "object" || typeof record.item !== "string") return null;
-  const { etags, gen, checks, baseTip, refusedSeen, openedFor, followUps, verdicts, ...rest } = record;
+  const { etags, gen, checks, baseTip, refusedSeen, openedFor, followUps, verdicts, personTests, ...rest } = record;
   return { ...rest, followUps: workFollowUps(followUps, record), rounds: workRounds(record), ...(Array.isArray(verdicts) && { verdicts: workVerdicts(verdicts) }), checks: checks && typeof checks === "object" ? { state: checks.state ?? null, unit: checks.unit ?? null, passed: checks.passed ?? null, failed: checks.failed ?? null, pending: checks.pending ?? null } : null };
 }
 
@@ -90,7 +91,7 @@ export function workShown(record) {
  * the pull request, the run whose head it read and the review's own run, its kind and when. Never the signature, nor a key or a line:
  * what the reviewer wrote is read apart, by an operator's page alone (`findingsOf`).
  */
-export const VERDICT_REASON_WORDS = Object.freeze({ "no-verdict": "it ended without calling its verdict", "not-completed": "it stopped before it gave a verdict", "timed-out": "it never came back within 6 hours", refused: "it was refused before it ran", stopped: "merging was stopped", "grant-changed": "the automation changed before it ran" });
+export const VERDICT_REASON_WORDS = Object.freeze({ "no-verdict": "it ended without calling its verdict", "not-completed": "it stopped before it gave a verdict", "timed-out": "it never came back within 6 hours", "machine-away": "the machine it was placed on was not running, 6 hours later", refused: "it was refused before it ran", stopped: "merging was stopped", "grant-changed": "the automation changed before it ran" });
 export function workVerdicts(verdicts) {
   return (Array.isArray(verdicts) ? verdicts : []).slice(-6).filter((v) => v !== null && typeof v === "object").map((v) => ({
     head: /^[0-9a-f]{40}$/.test(v.head ?? "") ? v.head : null,
@@ -100,6 +101,9 @@ export function workVerdicts(verdicts) {
     verdict: word(v.verdict, ["approve", "reject"]),
     reason: WORD_RE.test(v.reason ?? "") ? v.reason : null,
     count: int(v.count),
+    // Issue #1573: how many of them are a test the pipeline can run, how many more only a person can do, and whether a To do asked for those, or why nobody was asked.
+    ...(int(v.missing) > 0 && { missing: v.missing }),
+    ...(int(v.yours) > 0 && { yours: v.yours, asked: v.asked === true, ...(YOURS_UNASKED.includes(v.unasked) && { unasked: v.unasked }) }),
     by: word(v.by, ["grant", "automation"]),
     at: int(v.at),
   }));
@@ -129,8 +133,8 @@ export function workRounds(record) {
 const roundsSaid = (rounds) => (Array.isArray(rounds) ? rounds : []).slice(-FOLLOW_UPS_KEPT).filter((r) => r !== null && typeof r === "object").map((r) => ({ cause: word(r.cause, FOLLOW_UP_JOB_CAUSES), n: int(r.n), at: int(r.at), runId: RUN_ID_RE.test(r.runId ?? "") ? r.runId : null, micros: int(r.micros), ...(TASK_ENDS.includes(r.end) && { end: r.end }) }));
 /** How a person said the task ends, rebuilt from its closed words, or nothing. */
 const endSaid = (end) => (end === null || typeof end !== "object" || !TASK_ENDS.includes(end.choice) ? {} : { end: { choice: end.choice, at: int(end.at), ...(end.sent === true && { sent: true }), ...(end.done === true && { done: true }), ...(int(end.refused) !== null && { refused: end.refused }) } });
-/** What stands beside the state only where there is something to say: what one task may cost, how many went, that no more may, since when one more is asked for, and how a person said the task ends. */
-const followUpExtras = (f) => ({ ...(int(f.limit) !== null && { limit: f.limit }), ...(int(f.ran) !== null && { ran: f.ran }), ...(f.full === true && { full: true }), ...(int(f.asked) !== null && { asked: f.asked }), ...endSaid(f.end) });
+/** What stands beside the state only where there is something to say: the machine it waits for or that never ran it (issue #1321), what one task may cost, how many went, that no more may, since when one more is asked for, and how a person said the task ends. */
+const followUpExtras = (f) => ({ ...(WORKER_NAME_RE.test(f.machine ?? "") && { machine: f.machine }), ...(int(f.limit) !== null && { limit: f.limit }), ...(int(f.ran) !== null && { ran: f.ran }), ...(f.full === true && { full: true }), ...(int(f.asked) !== null && { asked: f.asked }), ...endSaid(f.end) });
 /** The shown form held to its own shape, for a copy handed on (an agent's). */
 function followUpsSaid(f) {
   if (f === null || typeof f !== "object") return null;

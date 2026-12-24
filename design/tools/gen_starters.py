@@ -367,7 +367,7 @@ README = {
 **How a person uses it.**
 - **Ready**: one line each, ending with the one step left: GitHub events, with why it needs a terminal, the one command, and what runs until then.
 - **What happens next**: when the first runs come, and how to start one now.
-- **Fleet chat**, docked on the right as on every page (FleetChatSidebar): the setup conversation goes on. It answers what a part does, proposes another starter as an approval. A message that looks like a key is held back by the console: *Not sent*, with where keys go; nothing reaches the chat or its model.
+- **Fleet chat**, docked on the right as on every page: the setup conversation goes on. It answers what a part does, proposes another starter as an approval. A message that looks like a key is held back by the console: *Not sent*, with where keys go; nothing reaches the chat or its model.
 
 **Panels.** `p-setup-ready-list`, `p-setup-next`, `p-setup-chat`.
 

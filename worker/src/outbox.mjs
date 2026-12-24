@@ -223,6 +223,10 @@ export function makeCollectChain({ queue, enqueue = enqueueLocalJob, readFlowGat
 					// resolved credential is a capability. The agent cannot choose it any more than it can choose
 					// its child's image: the value comes off `job.data`, never off the request file.
 					backend: job.data?.backend,
+					// Issue #1321: and the labels its machine must hold, by the same rule and off `job.data`: a child continues the
+					// work its parent needed that machine for. It is queued where its parent ran, so it changes nothing there; it
+					// says so to a worker that meets the child after that label was taken away.
+					...(job.data?.requires !== undefined && { requires: job.data.requires }),
 					// The parent's injected skills follow the child, off validated JOB DATA and never off the
 					// request file (REQ-PER-TRIGGER-SKILLS). Same reason `image` does: a chained child runs the
 					// same operator's flows and, without them, would look up a skill that is not there, write a

@@ -8,7 +8,7 @@ import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { makeZeroTouchFixStore } from "@edgehero/pi-dispatch/zero-touch-fixes";
 import { makeZeroTouchService } from "../src/zero-touch-data.mjs";
 import { zeroTouchView } from "../src/zero-touch-view.mjs";
-import { zeroTouchQuestions } from "../src/console/panels/zero-touch.mjs";
+import { zeroTouchAsks } from "../src/console/panels/zero-touch.mjs";
 const base = process.env.VALKEY_TEST_URL;
 if (!base && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("Zero touch data integration requires VALKEY_TEST_URL");
 const NOW = Date.UTC(2026, 9, 30, 12);
@@ -69,7 +69,7 @@ test("the grouping configuration is said in the word of its file's case: absent 
     // a window that has.
     const report = { ...read, state: "ready", coverage: { requestedFromMs: NOW - 30 * 86400_000, fromMs: NOW - 30 * 86400_000, toMs: NOW, partial: false, reasons: [] } };
     const view = { role: "operator", query: { days: 30 }, now: NOW, data: { zeroTouch: report } };
-    return { grouping: read.grouping, shown: zeroTouchView(report, { role: "operator", windowDays: 30, nowMs: NOW }).grouping, said: String(zeroTouchQuestions(view)).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
+    return { grouping: read.grouping, shown: zeroTouchView(report, { role: "operator", windowDays: 30, nowMs: NOW }).grouping, said: String(zeroTouchAsks(view)).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
   };
   const UNREAD = "Grouping configuration could not be read. Check the reviewed triggers file before starting a grouping job.";
   const REFUSED = "The triggers file does not load, so the grouping configuration is not known. Fix the reviewed triggers file before starting a grouping job.";

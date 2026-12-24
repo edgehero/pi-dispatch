@@ -149,7 +149,7 @@ const reasonCell = (inner) => ({ wide: true, html: html`<span class="au-why">${i
  * kinds of the actions with `bulk: true` and `AUDIT_WAITING_KINDS` the resumes', both held to the action table by the
  * test; a count on any other kind is said as it is stored.
  */
-export const AUDIT_BULK_KINDS = Object.freeze(["held-cancel-all", "failed-retry-all", "failed-remove-all"]);
+export const AUDIT_BULK_KINDS = Object.freeze(["held-cancel-all", "failed-retry-all", "failed-remove-all", "fleet-upgrade-rerun"]);
 export const AUDIT_WAITING_KINDS = Object.freeze(["fleet-resume", "queue-resume"]);
 
 /** A row's `count` in words, `alone` when no reason comes before it (see `AUDIT_BULK_KINDS`). */
@@ -165,7 +165,7 @@ function countText(kind, n, alone) {
 export const AUDIT_OUTCOME_UNKNOWN_TEXT = "No outcome follows this write on its ticket: whatever made it stopped before it said, so the change may or may not have been made. Look at what it changes.";
 
 /** Under who made a write the fleet chat asked for, on its card in their conversation (issue #1292). */
-export const AUDIT_THROUGH_CHAT = "through the fleet chat";
+export const AUDIT_THROUGH_CHAT = "through the Assistant";
 
 /** One table row of the log (`kit.tbl`'s `{ cells, mark, id }`). */
 function rowOf({ entry, pos, state, outcome = null }, chain, used) {
@@ -399,6 +399,8 @@ export function auditAbout(view) {
     ...(Number.isFinite(c?.checkedAt) ? [["Checked at", exactTimeHtml(c.checkedAt)]] : []),
     ["Each row keeps", "who, what, target, outcome, reason and a hash of the row before"],
     ["Who sees it", "operators only; viewers do not see this page"],
+    // Issue #1241: what nobody pressed is not here. A worker writes it, in a file of its own beside its run history.
+    ["Not in it", html`what a project's council settles by itself: each worker keeps that in <span class="code">councils/</span> in its logs, and <a class="link" href="${hrefOf("parked")}#p-wrq-settled">Needs you</a> shows it for 7 days`],
   ];
   return ui.card({ title: "About this log", body: ui.facts(pairs, { cols: 1 }) });
 }

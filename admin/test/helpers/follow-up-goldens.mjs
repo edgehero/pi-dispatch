@@ -28,11 +28,11 @@ async function settingsPage(followUps, { role = "operator", readOnly = false } =
 }
 
 /** A project's Overview over the WorkBoard card's own tasks. */
-export async function overviewPage({ id = "api", role = "operator", over = {}, titles = undefined } = {}) {
+export async function overviewPage({ id = "api", role = "operator", over = {}, titles = undefined, councils = undefined } = {}) {
   const snapshot = await tasksSnapshot({ over });
   const data = await loadPageData("project-home", { id }, {
     now: () => TASKS_NOW, env: {},
-    fleet: tasksFleet(snapshot, titles === undefined ? {} : { titles }),
+    fleet: { ...tasksFleet(snapshot, titles === undefined ? {} : { titles }), ...(councils === undefined ? {} : { councils }) },
     projectView: async () => ({ ...consoleProjectFixture(TASKS_NOW), id, project: { id, name: id }, members: [{ label: `github:acme/${id}`, local: false, count: 5, last: null }], recent: [], totalRuns: 0 }),
   }, { role });
   return String((await renderPage("project-home", { session: { name: role === "viewer" ? "watcher" : "ops", role }, query: { id }, data, readOnly: false, theme: null, maxStreams: 4 })).html);

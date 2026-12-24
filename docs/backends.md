@@ -131,7 +131,9 @@ ones adapters get wrong:
   different sentences and doctor prints both.
 - **`abortable`** is the worker's stop: a job limit ([job limits](job-limits.md)), a cancel, a shutdown. Declaring it means `stopContainer` actually ends the container.
 - **`pausable`** is the cgroup freezer (`docker pause`, `podman pause`). It exists so the host can read a job's
-  workspace while nothing in the container runs, and it grants the container nothing. Declaring it means the bundle
+  workspace while nothing in the container runs, and so that a run can wait for a person's answer without running
+  ([a sandbox that waits](questions.md#a-sandbox-that-waits), which also asks that the venue binds its folders and that
+  `kill` ends a frozen container). It grants the container nothing. Declaring it means the bundle
   carries `pause(name)` and `unpause(name)`, each resolving `{ ok: true }` or `{ ok: false, reason }` and never
   throwing. `absent` is an honest word for a venue that cannot freeze: nothing a job needs rests on it. Rootless
   Podman on cgroup v1 cannot freeze, so the `podman` bundle answers no there before spawning anything, from the
@@ -498,6 +500,8 @@ abstains. **The remaining two it cannot reach at all** (they are not container p
 `UNVERIFIED_BY_THIS_HARNESS` names each one and what it would take. Print it beside your findings; nothing prints
 it for you.
 
+**One venue alone:** `pi-dispatch doctor --live --venue=podman` runs the live checks of that venue and no other, and refuses a venue this machine does not have.
+
 **The `local` backend's read-back is `pi-dispatch doctor --live`.** It starts short-lived containers from the job
 builder (no environment, fixture folders, a constant script in place of the entrypoint): one it reads isolation,
 mountSet, nonRoot and localFolders off, a refused absent image for imagePinning, two runs under one name for
@@ -694,7 +698,7 @@ holds nothing a webhook or an issue chose; up to 32 listed and the total counted
 sandbox was given (the job's own, made only when it has a secret and the policy a rule, and one per bundle host) and
 how many keys they bound as placeholders. Counts only for credentials, never a name or a value. The console's run page
 and the panel's run detail show them ([`console.md`](console.md)). Whether an MCP server connected is not in this field: a
-run's page says it in its Loaded card ([`console.md`](console.md#what-a-run-loaded)).
+run's page says it under What it loaded ([`console.md`](console.md#what-a-run-loaded)).
 
 **git push.** The clone's remote carries no token, so a forge job's exec gets a git credential helper (through
 `GIT_CONFIG_COUNT`) that prints the forge token's placeholder as the password, the supervisor rewriting it in a request to

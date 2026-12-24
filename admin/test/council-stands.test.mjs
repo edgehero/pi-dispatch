@@ -262,7 +262,7 @@ test("served over HTTP, a project's list and its waiting requests hold every cou
   const [good, newer, damaged] = [WOULD(), { ...CARD(), record: opened({ name: "newer", item: "github:acme/api#140" }) }, { ...CARD(), record: opened({ name: "damaged", item: "github:acme/api#141" }) }];
   for (const { record, text: words } of [good, newer, damaged]) assert.equal(await store.open(record, words), true);
   const write = (id, record) => redis.strings.set(`council:r:${id}`, JSON.stringify(record));
-  write(newer.record.id, { ...newer.record, v: 2, quorum: 2 });
+  write(newer.record.id, { ...newer.record, v: 3, quorum: 2 });
   write(damaged.record.id, { ...damaged.record, state: "voting", startedAt: NOW, deadlineAt: NOW + MIN, mandate: { classes: "product" } });
   const councils = makeCouncilReads({ redis, now });
   const parked = [good, newer, damaged].map(({ record }) => parkedOf(record));
@@ -324,7 +324,7 @@ test("Decide now's plan says whose worker is gone, and one in a mode this build 
   // The same record, read by a console an hour ahead of its worker: Valkey says it was written a minute ago.
   const hour = votes({ at: NOW - 60 * MIN, startedAt: NOW - 60 * MIN, deadlineAt: NOW - 55 * MIN });
   assert.deepEqual([(await (await at(hour)).plan()).plan.overdue, (await (await at(hour, MIN)).plan()).plan.overdue], [true, false]);
-  const later = votes({ mode: "decide" });
+  const later = votes({ mode: "a-later-mode" });
   const world = await at(later);
   assert.match((await world.plan()).refusal, /^a newer release runs this council in a mode this console does not know, .*answer the request itself\. Nothing was changed$/);
   const plan = { ...(await (await at(votes())).plan()).plan, council: later.id };

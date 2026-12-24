@@ -38,7 +38,7 @@
  * never a transcript), a read-only console, a run whose trigger did not arm steering, and an armed run whose inbox is
  * closed each have their own sentence (`editorAvailability`), so a missing box is never mistaken for a broken one.
  */
-import { parseSetInput, questionSetOf, SET_COMMANDS, setLines } from "./question-set.mjs";
+import { ownWordsIn, parseSetInput, questionSetOf, SET_COMMANDS, setLines } from "./question-set.mjs";
 import { isTodo, parseTodoInput, TODO_COMMANDS, todoDayOf } from "./question-todo.mjs";
 
 /** The most bytes of one entry's text the screen keeps; the rest is cut and the cut is said. */
@@ -730,7 +730,7 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 	};
 	const jobId = typeof info?.run?.jobId === "string" ? info.run.jobId : null;
 	const fresh = info?.question?.mode === "fresh" && info.question.state === "open" ? info.question : null;
-	// Issue #1165: an open choice question, in either mode, is answered with `/choose` and one of its keys.
+	// Issue #1165: an open choice question, in either mode, is answered with `/choose` and one of its keys, or in the person's own words (issue #1566).
 	const choosing = info?.question?.state === "open" && info.question.options === "choice" ? info.question : null;
 	// Issue #1470: an open To do, in either mode, is reported and never answered.
 	const todo = isTodo(info?.question) && info.question.state === "open" ? info.question : null;
@@ -780,15 +780,16 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 				// Judged by the console's planner, which refuses one that is still open by its name; nothing is sent before its preview.
 				got = await client.act(fresh ? "question-answer" : "parked-answer", { ...(fresh ? { questionId: fresh.id, generation: fresh.generation } : { jobId }), answers: typed.send }, { print: (l) => lines.push(l), confirm: () => screen.confirm(lines) });
 			}
-			// Issue #1165: a choice question takes `/choose <key>` alone: on its record in fresh mode, as the parked run's
-			// answer in resume mode, where the console sends the choice and its label as the reply.
+			// Issue #1165: a choice question takes `/choose <key>`, or the person's own words (issue #1566): on its record in fresh mode, as the parked run's
+			// answer in resume mode, where the console sends the choice and its label, or the words, as the reply.
 			else if (choosing) {
 				const chose = /^\/choose[ \t]+([a-z][a-z0-9-]{0,23})$/.exec(String(text).trim());
-				if (!chose || (choiceKeys.length > 0 && !choiceKeys.includes(chose[1]))) {
+				if (chose ? choiceKeys.length > 0 && !choiceKeys.includes(chose[1]) : !ownWordsIn(text)) {
 					keep();
-					return screen.setNotice(`This question takes /choose and one of its keys${choiceKeys.length > 0 ? `: ${choiceKeys.join(", ")}` : ""}.`, "bad");
+					return screen.setNotice(`This question takes /choose and one of its keys${choiceKeys.length > 0 ? ` (${choiceKeys.join(", ")})` : ""}, or your own words.`, "bad");
 				}
-				const ask = fresh ? ["question-answer", { questionId: fresh.id, generation: fresh.generation, decision: "choice", choice: chose[1] }] : ["parked-answer", { jobId, choice: chose[1] }];
+				const said = chose ? { ...(fresh ? { decision: "choice" } : {}), choice: chose[1] } : { text };
+				const ask = fresh ? ["question-answer", { questionId: fresh.id, generation: fresh.generation, ...said }] : ["parked-answer", { jobId, ...said }];
 				got = await client.act(ask[0], ask[1], { print: (l) => lines.push(l), confirm: () => screen.confirm(lines) });
 			} else if (fresh) {
 				// Issue #917: an open fresh-mode question is answered on its record (the console's `question-answer`), with
@@ -824,7 +825,7 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 	else if (question?.question) screen.addBlock("the run asked", question.question, { markdown: true });
 	else screen.addBlock("the run asked", question?.pointer ?? "The question could not be read.");
 	screen.setEditor(editorAvailability({ mode: "reply", who, info }));
-	screen.setNotice(screen.editorShown ? approval ? "Type /approve, /decline [reason], or a question (no approval). Enter previews it; Ctrl+C leaves without deciding." : todo ? `${TODO_COMMANDS.join(". ")}. Enter previews each; Ctrl+C leaves it as it is.` : set ? `${SET_COMMANDS.join(". ")}. Ctrl+C leaves without answering.` : choosing ? `Type /choose and one of the question's keys${choiceKeys.length > 0 ? ` (${choiceKeys.join(", ")})` : ""}: Enter previews it. Ctrl+C leaves without answering.` : fresh?.options === "approve-decline" ? "Type /approve or /decline [reason]: Enter previews it, and the answer starts a new run of the flow that asked. Ctrl+C leaves without deciding." : "Type the answer: Enter previews it, Shift+Enter starts a new line, Ctrl+C leaves without answering." : "Ctrl+C leaves.");
+	screen.setNotice(screen.editorShown ? approval ? "Type /approve, /decline [reason], or a question (no approval). Enter previews it; Ctrl+C leaves without deciding." : todo ? `${TODO_COMMANDS.join(". ")}. Enter previews each; Ctrl+C leaves it as it is.` : set ? `${SET_COMMANDS.join(". ")}. Ctrl+C leaves without answering.` : choosing ? `Type /choose and one of the question's keys${choiceKeys.length > 0 ? ` (${choiceKeys.join(", ")})` : ""}, or your own words: Enter previews it. Ctrl+C leaves without answering.` : fresh?.options === "approve-decline" ? "Type /approve or /decline [reason]: Enter previews it, and the answer starts a new run of the flow that asked. Ctrl+C leaves without deciding." : "Type the answer: Enter previews it, Shift+Enter starts a new line, Ctrl+C leaves without answering." : "Ctrl+C leaves.");
 	screen.start();
 	return result;
 }

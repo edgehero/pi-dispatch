@@ -45,6 +45,7 @@ const NESTED_OPENERS = {
 	"session.reason": '"session": { "resumed":',
 	"plan.reason": '"plan":    { "outcome":',
 	"roadmapUpdate.reason": '"roadmapUpdate"?: { "project":',
+	"viewProposal.reason": '"viewProposal"?: { "project":',
 };
 
 /**

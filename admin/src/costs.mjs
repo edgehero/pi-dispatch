@@ -1019,6 +1019,69 @@ function peakWindow(w, attributed) {
   return { per: w.per, rolling: w.rolling, unit: w.unit, limit: w.limit, peakRuns, peakTokens };
 }
 
+/**
+ * One run's part in a view of a project's spend (issue #1328): `{ record, spend }`, `spend` being the contribution every fold above
+ * is made of, or null for a record no fold counts (one without a time). `readableRecords` has left a newer release's out before.
+ */
+export function runSpendOf(record, { subscriptions, pricing }) {
+  if (!record || typeof record !== "object" || recordMs(record) === null) return null;
+  return { record, spend: runContribution(record, Array.isArray(subscriptions) ? subscriptions : [], pricing) };
+}
+
+/** What the fold says of a call whose model is not known: a run without a ledger and without a model, or the rows past the ledger's eight. */
+const UNNAMED_MODELS = Object.freeze(["unknown", "other"]);
+export const namedModel = (model) => (typeof model === "string" && model !== "" && !UNNAMED_MODELS.includes(model) ? model : null);
+
+/**
+ * Some runs' spend as one figure, `{ runs, cost, unnamed }`: how many runs, each once however many models it used, and their typed
+ * cost. Without `models` that is `provenance.total` of the same runs; with some, the calls of those models alone, combined as the
+ * model table combines a row. `unnamed` is how many of the runs made calls whose model nobody can say, so a figure of some models can say what it
+ * leaves out. `models` may hold null, the calls of no known model, and then a run that measured nothing is one of them.
+ */
+export function combineRunSpend(parts, models = null) {
+  const unnamed = parts.filter(({ spend }) => spend.refused !== true && (spend.rows.length === 0 || spend.rows.some((row) => namedModel(row.model) === null))).length;
+  if (models === null) return { runs: parts.length, cost: combineContributions(parts.map((p) => p.spend)), unnamed };
+  const wanted = parts.map(({ spend }) => ({ spend, rows: spend.rows.filter((row) => models.includes(namedModel(row.model))) }));
+  const own = wanted.filter(({ spend, rows }) => rows.length > 0 || (spend.rows.length === 0 && spend.refused !== true && models.includes(null)));
+  const rows = own.flatMap((w) => w.rows);
+  const dark = own.filter((w) => w.rows.length === 0).map((w) => w.spend);
+  const priced = rows.length === 0 ? null : combineRowCosts(rows);
+  const cost = dark.length === 0 ? priced ?? combineContributions([]) : priced === null ? combineContributions(dark) : addCosts([priced, combineContributions(dark)]);
+  return { runs: own.length, cost, unnamed };
+}
+
+/** The models some runs' calls were made with, each once; null among them where a run's model is not known. */
+export function modelsOfSpend(parts) {
+  const models = new Set();
+  for (const { spend } of parts) {
+    if (spend.refused === true) continue;
+    if (spend.rows.length === 0) models.add(null);
+    for (const row of spend.rows) models.add(namedModel(row.model));
+  }
+  return [...models];
+}
+
+/**
+ * Typed costs of separate runs as one, by the rules a bucket is summed by (`combineContributions`): dollars and notional prices added
+ * apart, a floor anywhere a floor, one class kept where every part with a class has it, and "estimated" where they differ. A plan keeps its name
+ * only where all of it is one plan's. So an estimate beside an actual reads as an estimate, never as the actual.
+ */
+export function addCosts(costs) {
+  const usd = costs.reduce((sum, c) => sum + c.usd, 0);
+  const floor = costs.some((c) => c.floor === true);
+  const notional = notionalSum(costs);
+  const billed = costs.filter((c) => c.class !== "subscription");
+  if (billed.length === 0 && costs.length > 0) return typed(usd, "subscription", { floor, ...notional });
+  // An exact $0 of runs that never reached a model is no class of its own, as a refusal is none in a bucket.
+  const classed = billed.filter((c) => !(c.class === "metered" && c.usd === 0 && c.floor !== true));
+  const classes = [...new Set(classed.map((c) => c.class))];
+  if (classes.length === 0) return typed(usd, "metered", { floor, ...notional });
+  if (classes.length > 1) return typed(usd, "estimated", { floor, ...notional });
+  if (classes[0] !== "plan") return typed(usd, classes[0], { floor, ...notional });
+  const plans = [...new Set(classed.map((c) => c.planId))];
+  return plans.length === 1 && !floor ? typed(usd, "plan", { floor, planId: plans[0], ...notional }) : typed(usd, "estimated", { floor, ...notional });
+}
+
 /** The honesty ledger beside the numbers: how much of the window was actually measured, and whether
  * any of it was priced by a different pi-ai than the one this build pins. */
 function buildProvenance(runs, piAiPin) {

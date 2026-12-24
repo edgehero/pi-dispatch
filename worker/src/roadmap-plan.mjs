@@ -13,7 +13,8 @@
  * `ROADMAP_WHY_MAX` characters; a forecast a date and 1 to 90 days; a dependency an open item, at most 8 an item, none on
  * itself, and none closing a cycle with the others or the forge's own links (`cycle`); a wait (`waitsFor`) an item the
  * update places on Now, Next or Later, whom it waits for and since when; a goals proposal at most 600 characters, never
- * applied. Then `roadmapRefusal`'s ladder: a basis that is not the current roadmap's id is stale, and
+ * applied; a decision a goal waits for held to its bounds, with 2 to 4 choices and only open items to unblock
+ * (`roadmap-decisions.mjs`). Then `roadmapRefusal`'s ladder: a basis that is not the current roadmap's id is stale, and
  * a plan within `ROADMAP_MIN_GAP_MS` of the last is too soon. Nothing a flow writes reaches a refusal's words: a refusal
  * names the field and the rule.
  *
@@ -27,6 +28,7 @@
  */
 import { createHash } from "node:crypto";
 import { canonicalJson } from "./priorities.mjs";
+import { oneLine, parseDecisions } from "./roadmap-decisions.mjs";
 import { outOfSight } from "./unseen.mjs";
 
 export const ROADMAP_VERSION = 1;
@@ -46,16 +48,15 @@ export const ROADMAP_MODES = Object.freeze(["off", "advise", "keep", "drive"]);
 export const ROADMAP_PLAN_INVALID = "plan-invalid";
 export const ROADMAP_PLAN_STALE = "plan-stale";
 export const ROADMAP_PLAN_TOO_SOON = "plan-too-soon";
-export const ROADMAP_RULES = Object.freeze(["json", "too-large", "shape", "unknown-key", "missing", "type", "range", "unknown-ref", "duplicate-ref", "cycle", "text"]);
+export const ROADMAP_RULES = Object.freeze(["json", "too-large", "shape", "unknown-key", "missing", "type", "range", "unknown-ref", "duplicate-ref", "cycle", "text", "duplicate"]);
 
-const REASON_REFUSED = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u;
 const HEX16 = /^[0-9a-f]{16}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /**
  * The keys a plan's top level may hold, in the contract's order; any other is refused (`unknown-key`). Exported so an update's
  * page (issue #1363, the WorkRoadmapRun card) lists the contract from the judge's own list, never a copy of it.
  */
-export const ROADMAP_PLAN_KEYS = Object.freeze(["version", "basis", "lanes", "why", "forecast", "dependsOn", "waitsFor", "goalsProposal", "mirror"]);
+export const ROADMAP_PLAN_KEYS = Object.freeze(["version", "basis", "lanes", "why", "forecast", "dependsOn", "waitsFor", "goalsProposal", "mirror", "decisions"]);
 /** What `applyRoadmapPlan` makes of each change, and the kinds of change it names (issue #1363: the update's page says each). */
 export const ROADMAP_CHANGE_OUTCOMES = Object.freeze(["applied", "clamped", "pinned", "request", "proposed"]);
 export const ROADMAP_CHANGE_KINDS = Object.freeze(["reorder", "next-later", "add-later", "into-now", "out-of-now", "drop"]);
@@ -81,7 +82,6 @@ export const ROADMAP_REF_RE = /^(github|gitlab|forgejo|azure):[^#!\p{Cc}\p{Cf}]{
 
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const refuse = (field, rule) => ({ ok: false, reason: ROADMAP_PLAN_INVALID, field, rule });
-const oneLine = (text, max) => typeof text === "string" && text.trim() !== "" && text.length <= max && !REASON_REFUSED.test(text) && outOfSight(text) === null;
 
 /** Whether `ref` may not be the mirror: the roadmap holds it, a person pinned it, or the update places it. */
 export function mirrorClashes(ref, { current = null, pins = {}, placed = new Set() } = {}) {
@@ -144,7 +144,8 @@ function hasCycle(edges) {
 
 /**
  * Judge a plan's text against the project's open items: `{ ok: true, plan }` (`plan` canonical: `{ basis, roadmap,
- * goalsProposal }`, its roadmap holding every reference the plan placed, in order) or `{ ok: false, reason, field, rule }`.
+ * goalsProposal, mirror, decisions }`, its roadmap holding every reference the plan placed, in order, and `decisions` null where
+ * the update says nothing of them; they are kept beside the roadmap and are no part of its id) or `{ ok: false, reason, field, rule }`.
  * `items` are the project's open items (`readRoadmapItems`' `items`, whose `blockedBy` are the forge's own links).
  */
 export function parseRoadmapPlan(text, { project, items, current = null, pins = {}, now = null }) {
@@ -257,7 +258,9 @@ export function parseRoadmapPlan(text, { project, items, current = null, pins = 
 		if (raw.mirror.ref !== null && mirrorClashes(raw.mirror.ref, { current, pins, placed })) return refuse("mirror.ref", "range");
 		mirror = { ref: raw.mirror.ref, outcome: raw.mirror.outcome };
 	}
-	return { ok: true, plan: { basis: raw.basis, roadmap, goalsProposal, mirror } };
+	const asked = parseDecisions(raw.decisions, open);
+	if (asked.rule !== undefined) return refuse(asked.field, asked.rule);
+	return { ok: true, plan: { basis: raw.basis, roadmap, goalsProposal, mirror, decisions: asked.decisions } };
 }
 
 /**

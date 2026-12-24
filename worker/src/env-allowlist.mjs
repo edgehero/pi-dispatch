@@ -538,7 +538,7 @@ export function buildContainerEnv(args) {
  * written, so the word is what reached this container and no gate's guess. run-container hands it to the processor,
  * which puts it on the run record.
  */
-export function buildContainerEnvAndSource({ mainCredential = null, secondaryCredential = null, size = DEFAULT_JOB_SIZE, provider, secondaryProvider = null, model, maxTurns, maxTokens, maxCostMicros = null, subscriptionAllowanceMicros = null, jobId, githubToken, forgeKind, forgeHosts = {}, hostEnv, allowGlobalExtensions = true, packagePaths = [], packageCanaryPath = undefined, forwardEnv = [], secrets = {}, secretFilePaths = {}, sessionFile = null, flow = null, command = null, excludeTools = [], excludeExtensions = [], excludeExtensionTools = [], excludeToolsStrict = false, mcpServers = [], mcpGrants = [], awaitInput = false, requestForge = null, approvalGates = null, approvalDecision = null, reportProgress = false, proposeNotes = false, doneMeans = false, roadmapEdit = false, roadmapLists = false, recover = false, recovering = false, steer = false, layout = "mounts", allowedModels = null, auxiliaryModels = null, authFromPi = false, egress = false, egressProxy, agentDir, home = null, readFile = readFileSync, modelEndpoints = null, privateEndpoints = [], exitAuth = false, transcriptStderr = false, steerStdin = false, bundleEnvFile = false, observableRunner = false, fork = null, thinkingLevel = null, runThinkingLevel = null, subscriptionAuth = [], idleMs = null, stallMs = null, timeLimitMs = null, timeLeftMs = null, credentialRefresh = false }) {
+export function buildContainerEnvAndSource({ mainCredential = null, secondaryCredential = null, size = DEFAULT_JOB_SIZE, provider, secondaryProvider = null, model, maxTurns, maxTokens, maxCostMicros = null, subscriptionAllowanceMicros = null, jobId, githubToken, forgeKind, forgeHosts = {}, hostEnv, allowGlobalExtensions = true, packagePaths = [], packageCanaryPath = undefined, forwardEnv = [], secrets = {}, secretFilePaths = {}, sessionFile = null, flow = null, command = null, excludeTools = [], excludeExtensions = [], excludeExtensionTools = [], excludeToolsStrict = false, mcpServers = [], mcpGrants = [], awaitInput = false, requestForge = null, approvalGates = null, approvalDecision = null, reportProgress = false, proposeNotes = false, proposeViews = null, doneMeans = false, roadmapEdit = false, roadmapLists = false, recover = false, recovering = false, steer = false, layout = "mounts", allowedModels = null, auxiliaryModels = null, authFromPi = false, egress = false, egressProxy, agentDir, home = null, readFile = readFileSync, modelEndpoints = null, privateEndpoints = [], exitAuth = false, transcriptStderr = false, steerStdin = false, bundleEnvFile = false, observableRunner = false, fork = null, thinkingLevel = null, runThinkingLevel = null, subscriptionAuth = [], idleMs = null, stallMs = null, timeLimitMs = null, timeLeftMs = null, credentialRefresh = false, questionPause = false, waking = false }) {
 	// The provider credential(s), by pi's expected variable name(s) -- from the worker env, or (when
 	// PI_AUTH_FROM_PI is set and the env has none) host-side from pi's auth.json. Throws (config) if
 	// neither source yields one, which the processor turns into a policy refusal that refunds any reserve
@@ -628,6 +628,10 @@ export function buildContainerEnvAndSource({ mainCredential = null, secondaryCre
 		// Issue #888, part 3: "1" tells the runner to apply the credentials the worker renews into the read-only drop folder,
 		// only for an attempt that has one mounted (run-container.mjs). Absent otherwise, never "0".
 		PI_CREDENTIAL_REFRESH: credentialRefresh === true ? "1" : undefined,
+		// Issue #1567: PI_QUESTION_PAUSE, the job's question may wait inside its call for an answer in the read-only drop folder, only
+		// for an attempt that has one mounted. PI_WAKE, THIS container goes on from a conversation that slept in such a call.
+		PI_QUESTION_PAUSE: questionPause === true ? "1" : undefined,
+		PI_WAKE: waking === true ? "1" : undefined,
 		// The optional per-job token budget (issue #25). Absent/null => variable omitted (docker-run skips
 		// undefined), so the runner attaches a pure meter with no cap. Never an empty string.
 		PI_MAX_TOKENS: maxTokens === null || maxTokens === undefined ? undefined : String(maxTokens),
@@ -733,6 +737,9 @@ export function buildContainerEnvAndSource({ mainCredential = null, secondaryCre
 		PI_REPORT_PROGRESS: reportProgress === true ? "1" : undefined,
 		// The trigger's run.proposeNotes (issue #1317): "1" offers the job note_propose. The processor's decision, read live.
 		PI_PROPOSE_NOTES: proposeNotes === true ? "1" : undefined,
+		// Issue #1328: the trigger's run.proposeViews, on a job of a project: "1" offers it view_propose, and "only" says as well that
+		// its outbox is there for that alone (a forge job, which chains nothing).
+		PI_PROPOSE_VIEWS: proposeViews === "1" || proposeViews === "only" ? proposeViews : undefined,
 		// Issue #1568: "1" offers the job `done_means`, on an issue whose finish line nobody wrote (finish-line.mjs), and says that this
 		// worker reads the list it hands over. An older runner ignores it, so no image capability gates it.
 		PI_DONE_MEANS: doneMeans === true ? "1" : undefined,

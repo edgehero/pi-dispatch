@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { imageRefProblem } from "./image-ref.mjs";
 import { FORGE_MCP_SERVER_NAME } from "./mcp-config.mjs";
+import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
 
 /**
@@ -314,6 +315,8 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 	}),
 	Object.freeze({
 		token: "approvalGates",
+		// Issue #1571: a run that proposes a change to protected files needs the runner that reads and hands over its patch.
+		alsoFor: (job) => (job.gates.includes(PROTECTED_CHANGE_GATE) ? ["protectedChange"] : []),
 		needed: (job) => Array.isArray(job?.gates) && job.gates.length > 0,
 		result: "approvalGatesUnsupported",
 		reason: "job-image-approval-gates-unsupported",
@@ -454,7 +457,7 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		result: "residentUnsupported",
 		reason: "image-capability",
 		event: "refused_image_resident_unsupported",
-		comment: (image, declared) => `Refused: the job image "${image}" does not declare resident support, which takes \`resident\` and \`exitAuth\`, \`credentialRefresh\` for a resident that holds a forge credential (with \`secretFiles\` for its file secrets), \`fleetChat\` for the fleet chat, \`desk\` for a starter's desk, \`residentMessages\` for one that declares messages, \`residentForgeRead\` for one whose worker reads items for it, \`notePropose\` for one that may propose notes, and \`residentSubscription\` with \`subscriptionLease\` and \`credentialRefresh\` for one on a subscription (with \`googleAiUltraAuth\` on a Google AI Ultra plan) (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not run this resident without a model, end its segment by itself, or sign the line its segment is settled by. Rebuild the image from a version that has this feature. Not run.`,
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare resident support, which takes \`resident\` and \`exitAuth\`, \`credentialRefresh\` for a resident that holds a forge credential (with \`secretFiles\` for its file secrets), \`fleetChat\` for the Assistant, \`desk\` for a starter's desk, \`residentMessages\` for one that declares messages, \`residentForgeRead\` for one whose worker reads items for it, \`notePropose\` for one that may propose notes, and \`residentSubscription\` with \`subscriptionLease\` and \`credentialRefresh\` for one on a subscription (with \`googleAiUltraAuth\` on a Google AI Ultra plan) (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not run this resident without a model, end its segment by itself, or sign the line its segment is settled by. Rebuild the image from a version that has this feature. Not run.`,
 	}),
 	// Issue #789: a workflow dispatcher's step needs the dispatcher_wait tool and the wait file's digest on the signed line,
 	// with `watch` (its read-only investigation path) and `exitAuth` (the signed line that proves its wait), #1226's read.
@@ -468,15 +471,18 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 	Object.freeze({ token: "runThinkingLevel", needed: (job) => job?.thinkingLevel !== undefined && job?.fork === undefined, result: "runThinkingLevelUnsupported", reason: "job-image-run-thinking-level-unsupported", event: "refused_image_run_thinking_level_unsupported", comment: (image, declared) => `Refused: the job image "${image}" does not declare support for a trigger's thinking level (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would run the job at pi's default level instead of \`run.thinkingLevel\`. Rebuild the image from a version that has this feature. Not run.` }),
 	// Issue #1240: a council's votes, a mode of its own (image/runner/src/council.mjs). An older runner reads no council input
 	// and would run an agent on an empty prompt with the members' models and the council's cap. `also`: `exitAuth`, since the
-	// worker trusts the votes only off the digest on a signed line.
+	// worker trusts the votes only off the digest on a signed line; and `councilLooks` (issue #1241), since a runner from
+	// before the members are first asked what a request is refuses the input as a whole, after its container started. And for a
+	// set of questions (issue #1566) `councilSets`, since an earlier runner knows one request with its choices and refuses the set the same way.
 	Object.freeze({
 		token: "council",
-		also: Object.freeze(["exitAuth"]),
+		also: Object.freeze(["exitAuth", "councilLooks"]),
+		alsoFor: (job) => (job.council.set === true ? ["councilSets"] : []),
 		needed: (job) => Boolean(job?.council),
 		result: "councilUnsupported",
 		reason: "job-image-council-unsupported",
 		event: "refused_image_council_unsupported",
-		comment: (image, declared) => `Refused: the job image "${image}" does not declare councils, which take both \`council\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not ask a council's members for their votes. Rebuild the image from a version that has this feature. Not run.`,
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare councils, which take \`council\`, \`councilLooks\` and \`exitAuth\`, with \`councilSets\` for a set of questions (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not ask a council's members for their votes. Rebuild the image from a version that has this feature. Not run.`,
 	}),
 	// Issue #1264: a server this job's host is signed in to. The fact is the host's, read from its mcp.json (`jobTakesMcpToken`), since
 	// the job names a server and not how it signs in. A runner from before it refuses the token's variable as its own, inside a started
@@ -499,6 +505,16 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		reason: "job-image-notes-unsupported",
 		event: "refused_image_notes_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare support for proposing notes (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would ignore \`run.proposeNotes\`. Rebuild the image from a version that has this feature. Not run.`,
+	}),
+	// Issue #1328: a runner that predates run.proposeViews offers no view_propose, so the trigger's jobs would propose nothing on a
+	// run that reads as fine. Refused for `reportProgress`' reason, before anything is spent.
+	Object.freeze({
+		token: "viewPropose",
+		needed: (job) => job?.proposeViews === true,
+		result: "viewProposeUnsupported",
+		reason: "job-image-view-propose-unsupported",
+		event: "refused_image_view_propose_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare support for proposing a project's view (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would ignore \`run.proposeViews\`. Rebuild the image from a version that has this feature. Not run.`,
 	}),
 ]);
 
@@ -592,6 +608,12 @@ export const IDLE_WATCH_CAPABILITY = "idleWatch";
 export const CREDENTIAL_REFRESH_CAPABILITY = "credentialRefresh";
 /** Issue #1264: the runner sends an MCP server's access token per request, and takes a renewed one from the drop. A gate, by its row. */
 export const MCP_SIGN_IN_CAPABILITY = "mcpSignIn";
+/**
+ * The capability an image declares when its runner can wait inside `await_human_input` for an answer the worker drops into a read-only
+ * folder, and go on from a conversation that slept in such a call (issue #1567, image/runner/src/question-wait.mjs). NOT a gate: a
+ * question on an image without it ends its run as it always did, and the page says why.
+ */
+export const QUESTION_PAUSE_CAPABILITY = "questionPause";
 /** The runner accepts renewable subscription leases with a one-minute expiry floor (#895). */
 export const SUBSCRIPTION_LEASE_CAPABILITY = "subscriptionLease";
 

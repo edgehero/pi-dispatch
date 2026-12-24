@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CHAT_TOOLS, FLEET_CHAT_INSTRUCTIONS, STATUS_COUNT_WORDS } from "../src/chat-service.mjs";
-import { overviewWaiting } from "../src/console/panels/overview.mjs";
+import { systemLine } from "../src/console/panels/system.mjs";
 
 // Issue #1297: the fleet chat said "0 waiting" and guessed "cron" beside an Overview that showed 8 jobs waiting to start,
 // all under Time or check. It now reads the Overview's own waiting read (`dispatch_waiting`), so its numbers are the
@@ -16,7 +16,7 @@ const unsure = { jobId: "gh-p0", queue: "pi-jobs@mini2", state: "waiting", bucke
 const waiting = { at: NOW, rows: held, scheduled: cron, byBucket: { check: 8 }, byQueue: [{ queue: "pi-jobs", inLine: 8, scheduled: 8, truncated: false }], truncated: false, queuesCut: 0 };
 const tool = (name) => CHAT_TOOLS.find((t) => t.name === name);
 
-test("dispatch_waiting reads what the Overview's In line reads: the same total, the same reason, cron schedules apart", async () => {
+test("dispatch_waiting reads what System's In line reads: the same total, the same reason, cron schedules apart", async () => {
 	const fleet = { snapshot: async (opts) => (assert.deepEqual(opts, { waiting: true }), { waiting, queue: {}, triggers: { triggers: [{ index: 2, id: "after-ci", type: "label" }] } }), dispose: async () => assert.fail("a provided reader is the caller's to dispose") };
 	const read = await tool("dispatch_waiting").read({}, { paths: { valkeyUrl: "redis://unused" }, env: {}, fleet });
 	// Issue #1340: the longest wait too, as the card's chip counts it (the oldest queued instant against the clock).
@@ -24,8 +24,8 @@ test("dispatch_waiting reads what the Overview's In line reads: the same total, 
 	// The same counting as the card's: a paused-flag-unread row lands in the card's own bucket, never its raw one.
 	const mixed = await tool("dispatch_waiting").read({}, { paths: { valkeyUrl: "redis://unused" }, env: {}, fleet: { snapshot: async () => ({ waiting: { ...waiting, rows: [...held, unsure] }, queue: {} }) } });
 	assert.deepEqual(mixed.inLine.byBucket.map((b) => [b.bucket, b.count]), [["check", 8], ["slot-or-pause", 1]]);
-	const mixedCard = String(overviewWaiting({ role: "operator", now: NOW, data: { snapshot: { waiting: { ...waiting, rows: [...held, unsure] } } } }));
-	assert.match(mixedCard, /<b>9<\/b><span>jobs waiting to start<\/span>/);
+	const mixedCard = String(systemLine({ role: "operator", now: NOW, data: { snapshot: { waiting: { ...waiting, rows: [...held, unsure] } } } }));
+	assert.match(mixedCard, /<span class="wf-card__sub">9 jobs<\/span>/);
 	assert.equal(read.scheduled, 8, "the eight cron schedules' next runs wait for their time and are not in line");
 	assert.equal(read.jobs.length, 8);
 	for (const job of read.jobs) {
@@ -36,9 +36,9 @@ test("dispatch_waiting reads what the Overview's In line reads: the same total, 
 		assert.equal(job.holds, null, "an agent reads no trigger id where a person would");
 	}
 	// The card draws the same total from the same rows.
-	const card = String(overviewWaiting({ role: "operator", now: NOW, data: { snapshot: { waiting } } }));
-	assert.match(card, /<p class="kpi"><b>8<\/b><span>jobs waiting to start<\/span><\/p>/);
-	assert.match(card, /<span>Time or check<\/span><span class="end"><b>8<\/b><\/span>/);
+	const card = String(systemLine({ role: "operator", now: NOW, data: { snapshot: { waiting } } }));
+	assert.match(card, /<h2>In line<\/h2><span class="wf-card__sub">8 jobs<\/span>/);
+	assert.match(card, /<b>Waiting on a time or a check<\/b><span>8<\/span>/);
 });
 
 test("dispatch_status says what its counts are, and the instructions send a question about waiting to dispatch_waiting", async () => {

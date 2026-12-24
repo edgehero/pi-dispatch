@@ -49,7 +49,7 @@ export const TERMINAL_COMMENTS = {
 	"model-pool-check-refused": "Stopped: the model pool check's model or input could not be used in the job image, before any call. Not retried.",
 	// Issue #1240. Two refusals before any call, so each says that nothing was spent.
 	"council-refused": "Stopped: the council's input or one of its members' models could not be used in the job image, before any call. The request waits for a person. Not retried.",
-	"council-over-cap": "Stopped: one member's vote, beside reading what the request is about, could cost more than this council may, so no member was asked and nothing was spent. The request waits for a person. Not retried.",
+	"council-over-cap": "Stopped: what each member is asked first, beside one vote and reading what the request is about, could cost more than this council may, so no member was asked and nothing was spent. The request waits for a person. Not retried.",
 	"question-group-refused": "Stopped: the reviewed grouping model or private input could not be used. Check Zero touch status. Not retried.",
 	"question-group-unanswered": "Stopped: the classifier returned no confident grouping. Check Zero touch status. Not retried.",
 	"model-roles-invalid": "Stopped: the job image could not read its reviewed model roles and agent definitions. Rebuild the image and check its job inputs. Not retried.",
@@ -131,17 +131,21 @@ export function parkedComment(target, { set = false } = {}) {
 // review that asks again on every push adds no comment). The agent posted its own question; this says how it is
 // answered and what happens then. Fixed and model-free, PARKED_COMMENT's rule: the question never crosses the exit line.
 // One per answer option, since an approve-decline question binds only a decision and any other comment runs as usual.
-// Issue #1165: a choice question binds only `/choose` and one of its keys. The comment names no key and no label: the
+// Issue #1165: a choice question binds `/choose` and one of its keys, and since issue #1566 a person's own words. The comment names no key and no label: the
 // agent's own question names its choices, and a label is model text.
 export const QUESTION_OPEN_COMMENT = "This run asked the question above and ended. Answer it in a comment that starts with this repository's pi-dispatch comment phrase (the next such comment is taken as the answer), or from the operator console. A new run of the same flow then starts with the question and the answer.";
 export const QUESTION_OPEN_DECISION_COMMENT = "This run asked for the decision above and ended. Reply with this repository's pi-dispatch comment phrase followed by /approve, or /decline and an optional reason, or decide from the operator console. A new run of the same flow then starts with the decision. Any other comment runs as usual.";
-export const QUESTION_OPEN_CHOICE_COMMENT = "This run asked the question above and ended. Reply with this repository's pi-dispatch comment phrase followed by /choose and one of the keys the question names, or choose from the operator console. A new run of the same flow then starts with the choice. Any other comment runs as usual.";
+export const QUESTION_OPEN_CHOICE_COMMENT = "This run asked the question above and ended. Reply with this repository's pi-dispatch comment phrase followed by /choose and one of the keys the question names, or by your own words (the next such comment is taken as the answer), or answer from the operator console. A new run of the same flow then starts with the question and the answer.";
 /**
  * Issue #1470: the one comment a To do posts when its record opens, in either mode. It says first that a reply here reports
  * nothing: a forge comment never settles a To do, so a person who answers on the item as they would a question would wait for
  * ever. Fixed and model-free as the others are: what is asked stands in the agent's own comment above.
  */
 export const QUESTION_OPEN_TODO_COMMENT = "This run ended and left the To do above for a person. A reply here does not report it: an operator ticks its steps, says when an ordered thing arrives, and reports it as done or as something that cannot be done, in the operator console or with `pi-dispatch chat` and the address of this page. A new run then goes on with the report. Any other comment runs as usual.";
+/** Issue #1573: the same where the review of the run's change left it, for a test only a person can do. */
+export const REVIEW_TODO_COMMENT = "The review of this change found nothing left for pi to do, and a test that only a person can do. It is a To do on this item, and a reply here does not report it: an operator ticks its steps and reports it as done or as something that cannot be done, in the operator console or with `pi-dispatch chat` and the address of this page. A new run then goes on with the report. No merge grant merges the change while it is open, and where the review rejected the change its merge stays a person's.";
+/** What a person hears whose bare word on a request that a council had settled came too late for it (`council-word-late`, issue #1241): something else was asked there since, or what was settled is no longer kept. */
+export const COUNCIL_LATE_COMMENT = "This reply was about a request that a council had settled. Before it was read something else was asked here, or that request was no longer kept, so it answers nothing and started nothing. Where something on this item waits for you now, reply to that.";
 /**
  * Issue #1470: what stands behind the opening comment of a question whose run should have kept its conversation and could not (too
  * large, locked, a full disk): the run its answer starts knows the question and the answer, and none of what came before.
@@ -152,17 +156,26 @@ export const QUESTION_UNSAVED_COMMENT = "This run's conversation could not be sa
  * refusal says why in its own comment; this says that nothing was lost and what to do, since the item read that an answer came.
  */
 export const QUESTION_GIVEN_BACK_COMMENT = "The run that was to go on with this answer did not start, so the question is open again and can be answered again.";
+/** Issue #1567: the same where the paused run that asked was going on with the answer as its worker was lost: whether it read it is not known. */
+export const QUESTION_LOST_COMMENT = "The worker of the run that was to go on with this answer was lost as it did, so the question is open again and can be answered again. That run may have done a little work already, so look at the branch first.";
 export const TODO_GIVEN_BACK_COMMENT = "The run that was to go on with this report did not start, so the To do is open again. An operator can send the same report again, in the operator console or with `pi-dispatch chat` and the address of this page.";
 /**
  * Issue #1238: the park comment of an approval whose request offers named choices beside Approve and Decline. Like the
  * question's, it names no key and no label (model text): the request's own summary on the forge says them.
  */
 export const APPROVAL_CHOICE_COMMENT = "Approval requested. Reply /approve, /decline followed by an optional reason, /choose and one of the keys the request names, or ask a question. A named choice continues the run with that choice and approves nothing. Only an authorized reply can continue the saved run.";
+/** Issue #1567: `question-answered`, where the run that asked waits paused or has just gone on: which of the two it is is not known yet as this is posted. */
+export const QUESTION_ANSWERED_PAUSED_COMMENT = "Answer received. The run that asked the question still waits in its sandbox and goes on with it, or, where it cannot, a new run of the same flow starts with it. This reply started no other work and spent nothing.";
+/**
+ * Issue #1567: what stands behind the opening comment of a question whose sandbox waits paused. The sentences before it speak of a new
+ * run, which is what the answer starts where the wait is over, so this says when it does not.
+ */
+export const QUESTION_WAITS_COMMENT = "Its sandbox is paused and waits for a while: an answer that comes in time goes to this same run instead of a new one.";
 /** The opening comment for an answer option (`free-text`, `approve-decline`, `choice` or `todo`); `unsaved` for a run whose conversation could not be kept, `set` for one that asked several questions at once (issue #1566). */
-export function questionOpenComment(options, { unsaved = false, set = false } = {}) {
+export function questionOpenComment(options, { unsaved = false, waits = false, set = false } = {}) {
 	const opening = options === QUESTION_TODO_OPTIONS ? QUESTION_OPEN_TODO_COMMENT : options === "approve-decline" ? QUESTION_OPEN_DECISION_COMMENT : options === "choice" ? QUESTION_OPEN_CHOICE_COMMENT : QUESTION_OPEN_COMMENT;
 	const text = set && options === "free-text" ? `${opening} ${QUESTION_SET_COMMENT}` : opening;
-	return unsaved ? `${text} ${QUESTION_UNSAVED_COMMENT}` : text;
+	return unsaved ? `${text} ${QUESTION_UNSAVED_COMMENT}` : waits ? `${text.replace(" and ended.", " and waits.")} ${QUESTION_WAITS_COMMENT}` : text;
 }
 
 /**
@@ -176,6 +189,13 @@ export const QUESTION_COMMENTS = Object.freeze({
 	"question-policy-changed": "Refused: the trigger that asked this question changed or is gone, so the question was withdrawn and nothing was started. Nothing was spent. Not run.",
 	"question-state-unavailable": "The question could not be saved or read on this worker, so it is not shown and no answer can start a run. Ask the operator to check Valkey and the worker log.",
 });
+/** Issue #1241: what a run says that was to go on by a council's word where its worker knows no dollar cap for it: `open` the question is a person's again, `over` there is none to give back. */
+export const COUNCIL_UNCAPPED_COMMENTS = Object.freeze({
+	open: "Not run: the project's council settled this question, and the worker that took the run has no dollar cap for it. A run goes on by a council under a dollar cap alone, so the question is open again and waits for a person: answer it here or in the console. Nothing was spent.",
+	over: "Not run: the project's council let this run go on, and the worker that took it has no dollar cap for it. A run goes on by a council under a dollar cap alone. Nothing more was spent. If the work is still wanted, ask for it on the item.",
+});
+/** The same where the run ended before its container started for any other reason, and nothing it did can be lost: the question is its person's. */
+export const COUNCIL_GIVEN_BACK_COMMENT = "The project's council had settled this question, and the run that was to go on with it did not start. So the question is open again and waits for a person: answer it here or in the console.";
 // Issue #638: the park's comment when a reply that arrived while the run was parking was taken as its answer (the
 // held reply, held-settle.mjs), so the resumed run is already queued and "Reply here" would invite a second answer to
 // a question that has one. One sentence for an issue and a pull request alike: it says how the run continues, never
@@ -235,6 +255,15 @@ export const PRIVATE_ENDPOINT_COMMENTS = Object.freeze({
 	"private-endpoint-unknown": "Refused: this job's trigger grants it a private endpoint that this worker host does not declare. Run `pi-dispatch doctor` on the worker to see which private endpoints it declares. Not run.",
 	"private-endpoint-proxy-outdated": "Refused: this job's trigger grants it a private endpoint, and the egress proxy on this worker host was started before it could carry one. Run `pi-dispatch up` (on rootless Podman, `pi-dispatch service install --force`) on the worker, then re-run the job. Not run.",
 	"private-endpoint-venue-unsupported": "Refused: this job's trigger grants it a private endpoint, and the venue it runs on cannot carry one yet. Run it on the local or podman venue. Not run.",
+});
+
+/**
+ * The public comment of a job whose egress lists the proxy on its host does not hold (issue #1416): a host its project or everyone
+ * blocks would be open there. Fixed text, no host: which hosts a deployment blocks is the operator's.
+ */
+export const EGRESS_LISTS_COMMENTS = Object.freeze({
+	"egress-lists-unenforced": "Refused: hosts are allowed or blocked for this job, and the egress proxy on this worker host does not hold those lists, so a blocked host would be open to it. Run `pi-dispatch up` (on rootless Podman, `pi-dispatch service install --force`) on the worker. If `egress-blocklist.conf` was edited by hand there, reload the proxy instead: `pi-dispatch doctor` gives the command. Then re-run the job. Not run.",
+	"egress-helper-outdated": "Refused: the egress proxy on this worker host runs this release's rules beside an older helper program, and refuses every request until the two match, so the job could not reach its model provider. Run `pi-dispatch up` (on rootless Podman, `pi-dispatch service install --force`) on the worker, which replaces the helper, then re-run the job. Not run.",
 });
 
 /** The public comments of the bundle refusals (issue #704). Fixed text: no bundle id, profile, variable or path. */
@@ -418,6 +447,15 @@ export const PODMAN_RESTART_HOLD_EXPIRED = "podman-service-restart-hold-expired"
 // lands verbatim in the service log through the adapter's stdout fallthrough. The worker log already
 // holds the truncated reason on the job_failed line beside it.
 export const FAILED_COMMENT = "Failed: an error stopped this job and it will not be retried further. Ask the operator to check the worker log.";
+// Issue #1422: the machine's failure, not the task's (host-outage.mjs). No label, no retry and no operator is asked for: it
+// goes again by itself, once, and a second failure is an ordinary one with its own comment.
+export const HOST_FAULT_COMMENT = "Interrupted by the machine it ran on, not by this task: Docker did not answer there, or its disk had no room. When the machine is well again it runs once more by itself, if the machine did cut it short. If that cannot be shown, a comment here says so.";
+/** How a job that waited for its machine ended without another run, by the word for why (host-outage.mjs `HOST_WAIT_ENDS`). */
+export const HOST_WAIT_COMMENTS = Object.freeze({
+	"host-wait-expired": "Failed: the machine this job ran on was not well again within a day, so the job did not run once more. Run the work again when you want it.",
+	"host-cut-unproven": "Failed: the machine this job ran on stopped answering while it worked, and nothing shows whether it finished first. It did not run once more, so that no work is done twice. Look at what it left, then run the work again if it is needed.",
+	"operator-cancel": "Cancelled while it waited for its machine. It does not run once more.",
+});
 // Issue #458 (PR #463 round 2): a job that never started because the podman venue's rootless network keeper did not
 // hold says so, since the generic line sends an operator to a log that only says the job failed. Fixed text keyed by
 // the fixed reason token, never the error's own words: a forge comment carries nothing a host read produced.
@@ -470,9 +508,16 @@ export const CANCELLED_BEFORE_START_COMMENT = "Stopped: the operator cancelled t
  */
 export const REFUSED_UNEXPLAINED_COMMENT = "Refused: this job was stopped before it started, for a reason this worker has no explanation for yet. No container was started and nothing was spent. Ask the operator to check the worker log. Not run.";
 
+// Issue #1571: a proposed change to protected files waits. Its lines are an operator's, so its item hears only that it does, and where.
+export const PROTECTED_CHANGE_COMMENT = "A change to a protected file waits for a person. An operator reads its lines and approves it in the console. A reply here cannot approve it: reply to ask for something else, or /decline with an optional reason.";
+
 // Issue #649: all approval sentences are fixed; human summaries and reasons stay in the private session/store.
 export const APPROVAL_COMMENTS = {
 	"awaiting-approval": "Approval requested. Reply /approve, /decline followed by an optional reason, or ask a question. Only an authorized reply can continue the saved run.",
+	// Issue #1571: a proposed change to protected files that never came to a person, and a reply that tried to approve one.
+	"protected-change-refused": "The run proposed a change to a protected file that could not be put to a person, several times in a row, so nothing was changed. Look at the run, and make the change yourself or ask again.",
+	"approval-target-pending": "Another run on this item already waits for an approval, so the one this run asked for was not saved, and nothing it asked for was done. Decide the first one, then ask pi again.",
+	"approval-change-console": "Refused: a change to a protected file is approved in the console, under its lines. Reply to ask for something else, or /decline. Not run.",
 	"approval-config-invalid": "Stopped: the approval gate configuration is invalid. Check the trigger declarations and rebuild a matching worker and job image. Not retried.",
 	"approval-without-session": "Stopped: approval gates need a persisted session. Check the session store and job image. Not retried.",
 	"approval-shadowed": "Stopped: another extension registered the reserved approval tool. Remove the conflicting registration and run again. Not retried.",

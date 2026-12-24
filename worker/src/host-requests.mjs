@@ -29,7 +29,7 @@ import { assertJudgedConnection, onValkeyError } from "./connection.mjs";
 import { TOKEN_NAME_RE } from "./console-tokens.mjs";
 import { WORKER_NAME_RE, hostRequestsQueueName } from "./worker-name.mjs";
 import { RELEASE_IF_MINE } from "./fleet-lease.mjs";
-import { ELSEWHERE_LIMITS, HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, HOST_REQUESTS_VERSION, hostInputOf, loginAnswerOp, validHostResult } from "./setup-contract.mjs";
+import { ELSEWHERE_LIMITS, HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, HOST_REQUESTS_VERSION, MACHINE_OPERATIONS, hostInputOf, loginAnswerOp, validHostResult } from "./setup-contract.mjs";
 
 export { hostRequestsQueueName } from "./worker-name.mjs";
 
@@ -56,9 +56,10 @@ export const carriesSealed = (request) => (request?.op === "env-set" || loginAns
  * Issue #1359 (row 11): whether a request's job is removed when it ends and its answer kept apart for its two minutes, as a
  * sealed one's: one that carries a value, and the apply of a copy of a triggers file (it carries the file's text) and of a
  * log's read (its answer carries the log's lines). Their plans carry neither, so a worker from before them answers a plan
- * `unsupported` on a job that is kept, which the console reads and says; an apply follows a planned answer alone.
+ * `unsupported` on a job that is kept, which the console reads and says; an apply follows a planned answer alone. Issue #1361:
+ * so is the worker's own log (`service-log`).
  */
-export const keptApart = (request) => carriesSealed(request) || (request?.phase === "apply" && (request?.op === "triggers-copy" || request?.op === "resident-log"));
+export const keptApart = (request) => carriesSealed(request) || (request?.phase === "apply" && (request?.op === "triggers-copy" || request?.op === "resident-log" || request?.op === "service-log"));
 
 /** `metaWrite` is `makeQueue`'s (issue #1036): false for a reader that writes nothing by building its queues. */
 export function makeHostRequestsQueue(connection, { host, metaWrite = true } = {}) {
@@ -82,6 +83,8 @@ export function hostRequestOf(raw) {
 	if (raw.op === "env-set" && input.mode !== undefined && ((raw.phase === "apply") !== (input.sealed !== undefined) || (input.appHook !== undefined && raw.phase !== "apply"))) return { refused: "invalid-request" };
 	// Issue #1293 (PR 6b): a sign-in's answer rides its apply alone, sealed, as a secret's value does.
 	if (loginAnswerOp(raw.op, input) && (raw.phase === "apply") !== (input.sealed !== undefined)) return { refused: "invalid-request" };
+	// Issue #1361: a person's confirm rides the apply of a machine operation alone; one without it is refused by the operations.
+	if (MACHINE_OPERATIONS.includes(raw.op) && raw.phase === "plan" && input.confirm !== undefined) return { refused: "invalid-request" };
 	return { request: { version: HOST_REQUESTS_VERSION, id: raw.id, host: raw.host, by: raw.by, op: raw.op, phase: raw.phase, ...(raw.phase === "apply" ? { expected: raw.expected } : {}), input } };
 }
 
@@ -191,6 +194,38 @@ export async function waitHostRequest(queue, id, { timeoutMs, pollMs = 200, now 
 		if (Number(now()) >= until) return { id, state: "timeout", last: last.state };
 		await sleep(Math.min(pollMs, Math.max(1, until - Number(now()))));
 	}
+}
+
+/** How many of a machine's last requests a page reads. */
+export const REQUESTS_LISTED = 50;
+/** Where a listed request stands. `no-answer`: its two minutes passed, or its host ended while it had it. */
+export const LISTED_STATES = Object.freeze(["sent", "taken", "done", "refused", "no-answer"]);
+
+/**
+ * The last requests a machine was sent, newest first (issue #1361): `{ rows, more }`, each row `{ id, op, phase, by, at, endedAt,
+ * state, result, reason }`, rebuilt from the closed request and the host's answer read through its allowlist. Never an input,
+ * a plan or a line of an answer. A request whose job goes when it ends (`keptApart`: a secret, a sign-in's answer, a log, a copied
+ * file) is here only while it waits or runs; the audit has it. Throws where Valkey did not answer: that is no empty list.
+ */
+export async function listHostRequests(queue, { limit = REQUESTS_LISTED, now = Date.now } = {}) {
+	const most = Math.max(1, Math.min(REQUESTS_LISTED, limit));
+	const groups = await bounded(Promise.all([["completed"], ["failed"], ["active"], ["waiting", "paused", "prioritized", "delayed"]].map(async (types) => ({ types, jobs: await queue.getJobs(types, 0, most) }))));
+	const rows = [];
+	for (const { types, jobs } of groups) for (const job of jobs) {
+		const request = job ? hostRequestOf(job.data).request : null;
+		if (!request || !Number.isSafeInteger(job.data.requestedAt)) continue;
+		const row = { id: request.id, op: request.op, phase: request.phase, by: request.by, at: job.data.requestedAt, endedAt: Number.isSafeInteger(job.finishedOn) ? job.finishedOn : null, state: "sent", result: null, reason: null };
+		if (types[0] === "active") row.state = "taken";
+		else if (types[0] === "failed") row.state = "no-answer";
+		else if (types[0] === "completed") {
+			const result = validHostResult(job.returnvalue) && job.returnvalue.id === request.id ? job.returnvalue : null;
+			row.state = result === null || result.reason === "expired" ? "no-answer" : result.state === "refused" ? "refused" : "done";
+			if (result !== null) Object.assign(row, { result: result.state, reason: result.reason });
+		} else if (Number(now()) - row.at > HOST_LIMITS.requestTtlMs) row.state = "no-answer";
+		rows.push(row);
+	}
+	const sorted = [...new Map(rows.map((r) => [r.id, r])).values()].sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
+	return { rows: sorted.slice(0, most), more: sorted.length > most };
 }
 
 /**

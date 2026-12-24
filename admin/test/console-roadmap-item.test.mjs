@@ -189,15 +189,17 @@ test("a proposal applied whole names no item: its applier put the item there, fr
   assert.deepEqual(itemHistory(log, R(3), { who: "a person" })[1].extra, "proposed, for a person to apply whole", "a viewer reads whom it waits for as a person");
 });
 
-test("the requests a council settles itself wait for #1241: a tile where the project's council has roadmap in its mandate, and none where it could not", async () => {
-  const tile = (council) => {
+test("no council settles a roadmap's request (issue #1241): a tile says so where the project's council has roadmap in its mandate, and none where it could not", async () => {
+  const tile = (council, over = {}) => {
     const d = data();
     if (council !== null) d.snapshot.projects.projects[0].council = council;
-    return page(R(3), d).then((p) => text(panel(p.html, "p-wri-item")));
+    return page(R(3), d, over).then((p) => text(panel(p.html, "p-wri-item")));
   };
-  assert.match(await tile({ mode: "shadow", mandate: { classes: ["roadmap", "question"] } }), /Waits for #1241 web's council has roadmap in its mandate and only records what it would choose; the requests it settles itself come with #1241\./);
-  assert.match(await tile({ mode: "advise", mandate: { classes: ["roadmap"] } }), /and only advises;/);
-  for (const council of [null, { mode: "off", mandate: { classes: ["roadmap"] } }, { mode: "shadow", mandate: { classes: ["question"] } }, { mode: "shadow" }]) assert.doesNotMatch(await tile(council), /#1241/, JSON.stringify(council));
+  assert.match(await tile({ mode: "shadow", mandate: { classes: ["roadmap", "question"] } }), /Yours to settle web's council has roadmap in its mandate and only records what it would choose on a request here\. No council settles one, also where it decides other requests: a person does\./);
+  assert.match(await tile({ mode: "advise", mandate: { classes: ["roadmap"] } }), /and advises on a request here\./);
+  assert.match(await tile({ mode: "decide", mandate: { classes: ["roadmap"] } }), /and only records what it would choose on a request here\. No council settles one/);
+  assert.match(await tile({ mode: "shadow", mandate: { classes: ["roadmap"] } }, { role: "viewer" }), /A person's to settle web's council/);
+  for (const council of [null, { mode: "off", mandate: { classes: ["roadmap"] } }, { mode: "shadow", mandate: { classes: ["question"] } }, { mode: "shadow" }]) assert.doesNotMatch(await tile(council), /No council settles one/, JSON.stringify(council));
 });
 
 test("its history: each change of it the log holds, newest first, by whom, and what the flow only asked for or could not make", async () => {
@@ -238,7 +240,7 @@ test("not on the roadmap: the project's other open items on no lane, each to its
   assert.match(off, /data-action="roadmap-make"/);
   assert.match(off, /<option value="" selected>As the item says<\/option>/, "which repository a bare #n is of");
   assert.match(text(off), /Azure DevOps is not tested yet/);
-  assert.match(text(off), /the fleet chat or an agent only proposes one, which a person confirms/);
+  assert.match(text(off), /the Assistant or an agent only proposes one, which a person confirms/);
   const viewer = panel((await page(R(9), data({ items }), { role: "viewer" })).html, "p-wri-off");
   assert.doesNotMatch(viewer, /data-action=|Add to a lane/, "a viewer reads the list alone");
 });

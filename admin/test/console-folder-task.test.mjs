@@ -122,7 +122,7 @@ test("the one number counts a task whose run is over with no change, on Home, in
     const { data } = await needsData({ snapshot });
     const view = { page: "parked", role: "operator", readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data: { ...data, snapshot } };
     const rows = needsPageOf(view).items;
-    assert.deepEqual([needsCountOf(needsOf(snapshot, { now: TASKS_NOW })), navParkedCount({ snapshot, now: TASKS_NOW }), rows.map((row) => row.kind)], [{ count, atLeast: false }, { count, atLeast: false }, Array(count).fill("folder-ended")], what);
+    assert.deepEqual([needsCountOf(needsOf(snapshot, { now: TASKS_NOW })), navParkedCount({ snapshot, now: TASKS_NOW }), rows.map((row) => row.kind)], [{ count, atLeast: false, kinds: { decide: 0, do: count, change: 0 } }, { count, atLeast: false }, Array(count).fill("folder-ended")], what);
     const lane = (await drawTasks({ snapshot })).split('id="lane-you"')[1].split('id="lane-')[0];
     assert.equal(lane.includes("ops-15"), count === 1, `${what}: the board's Needs you`);
     const home = texts(String(homeYou({ ...view, page: "overview" })));
@@ -189,7 +189,7 @@ test("the lanes hold a task from its first second, where its own record puts it,
   for (const word of PRIVATE) assert.ok(!block.includes(word), `${word}: the lanes are read by every role`);
 });
 
-test("dispatch_work answers one by its reference for an agent and the fleet chat alike: where it stands, in closed words, and nothing of it", async () => {
+test("dispatch_work answers one by its reference for an agent and the Assistant alike: where it stands, in closed words, and nothing of it", async () => {
   const redis = { get: async () => null, mget: async (...keys) => keys.map(() => null), hgetall: async () => ({}) };
   const fleet = { work: makeWorkService({ redis, folderTask: async (item) => (item === ITEM ? task() : null) }) };
   const tool = CHAT_TOOLS.find((t) => t.name === "dispatch_work");

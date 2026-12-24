@@ -13,8 +13,8 @@ const JOINED = ["Arabic", "Syriac", "Devanagari", "Bengali", "Gurmukhi", "Gujara
 const PICTURE = "\\p{Extended_Pictographic}";
 /** What is drawn by what stands beside it: one joiner inside a word of those scripts or inside an emoji, one variation selector after what it picks a form of. */
 const SEEN_BESIDE_RE = new RegExp(`${FLAGS_WHOLE}|(?<=[${PICTURE}\\p{Emoji_Modifier}\\ufe0f])\\u200d(?=${PICTURE})|(?<=[${JOINED}])[\\u200c\\u200d](?![\\u200c\\u200d])|(?<=[${PICTURE}0-9#*])[\\ufe0e\\ufe0f](?!\\p{Variation_Selector})|(?<=\\p{Script=Han})\\p{Variation_Selector}(?!\\p{Variation_Selector})`, "gu");
-/** Everything else a reader does not see, or sees in another order: UNSEEN_RE, the controls, the fillers that draw a blank, private and half characters, and the two separators. */
-const HIDDEN_RE = /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}\p{Cs}\p{Co}\p{Zl}\p{Zp}\ufffc\u05c2\u2800]/u;
+/** Everything else a reader does not see, or sees in another order: UNSEEN_RE, the controls, the fillers that draw a blank, private and half characters, the code points that are no character ever (U+FFFE), and the two separators. */
+const HIDDEN_RE = /[\p{Default_Ignorable_Code_Point}\p{Noncharacter_Code_Point}\p{Cf}\p{Cc}\p{Cs}\p{Co}\p{Zl}\p{Zp}\ufffc\u05c2\u2800]/u;
 
 /**
  * The first character of `text` that a reader does not see, as `U+E0041`, or null where there is none (issue #1242). For words one person

@@ -117,7 +117,8 @@ export async function checkArtifactFrameBrowser({ chrome, sandbox = process.env.
 		// The buttons' page is triage's decisions.html as the console's `/runs/kept` page frames it (`ARTIFACT_DRAW`);
 		// the reaching page answers its own path.
 		let buttons = false;
-		const fleet = { residentPageFile: (resident, name) => (name === "alone.html" ? { bytes: Buffer.from(ALONE_PAGE), type: "text/plain", name } : name === "hop.html" ? { bytes: Buffer.from(HOP_PAGE), type: "text/plain", name } : { bytes: buttons ? Buffer.from(BUTTONS_PAGE) : bytes, type: "text/plain", name: "decisions.html" }) };
+		// The console of the host the page's address names (issue #1271: the route asks that host, whatever another keeps).
+		const fleet = { selfHost: () => "mini2", residentPageFile: (resident, name) => (name === "alone.html" ? { bytes: Buffer.from(ALONE_PAGE), type: "text/plain", name } : name === "hop.html" ? { bytes: Buffer.from(HOP_PAGE), type: "text/plain", name } : { bytes: buttons ? Buffer.from(BUTTONS_PAGE) : bytes, type: "text/plain", name: "decisions.html" }) };
 		// What the frame route answered, by request: its status and the Sec-Fetch-Site the browser sent with it.
 		const frameAnswers = [];
 		const asks = [];

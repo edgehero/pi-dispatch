@@ -1,5 +1,6 @@
 /** #774: the full first-run page. Shared panels hold roles and published facts, never a private result or credential. */
 import { html } from "../html.mjs";
+import { fleetChatForm } from "./chat.mjs";
 import * as ui from "../kit.mjs";
 import { actForm, field } from "./config-ui.mjs";
 import { ageText, canAct, hostOperation, hostSealBlocked, settingHosts, timeHtml } from "./common.mjs";
@@ -103,10 +104,10 @@ export function setupStart(view) {
 /** Issue #1193: the way in, by phase: a model, the fleet chat, a starter, ready. */
 export const SETUP_PHASES = Object.freeze(["login", "chat", "starter", "ready"]);
 export const SETUP_WAY_WORDS = Object.freeze({
-  login: "First, a model to work with: add a provider key below, or sign in with ChatGPT or Claude on Connections. The fleet chat needs one before it can help.",
-  chat: "A model is ready. Switch on the fleet chat and it sets up the rest with you: what this deployment is for, where the work lives and which of your models does what. Or choose a starter yourself.",
-  starter: "The fleet chat is on. Ask it to set you up, or choose a starter yourself and answer three questions on its page.",
-  ready: "Set up. Your starters run on their own from here, and the fleet chat stays beside every page for questions and changes.",
+  login: "First, a model to work with: add a provider key below, or sign in with ChatGPT or Claude on Connections. The Assistant needs one before it can help.",
+  chat: "A model is ready. Switch on the Assistant and it sets up the rest with you: what this deployment is for, where the work lives and which of your models does what. Or choose a starter yourself.",
+  starter: "The Assistant is on. Ask it to set you up, or choose a starter yourself and answer three questions on its page.",
+  ready: "Set up. Your starters run on their own from here, and the Assistant stays beside every page for questions and changes.",
   github: "GitHub events come next: create the GitHub App on this page. GitHub's own form asks you to confirm it, and its key is written on this host after a second Confirm.",
 });
 
@@ -129,17 +130,16 @@ export function setupWay(view) {
   const d = view.data ?? {};
   const phase = setupPhase({ setup: d.setup, fleetChat: d.fleetChat, starters: d.starters });
   if (phase === null) return null;
-  const labels = ["A model", "The fleet chat", "A starter", "Ready"];
+  const labels = ["A model", "The Assistant", "A starter", "Ready"];
   const at = SETUP_PHASES.indexOf(phase);
   const track = html`<ol class="sw-steps">${labels.map((label, i) => html`<li class="${i < at ? "sw-done" : i === at ? "sw-now" : "sw-next"}"${i === at ? html` aria-current="step"` : null}>${label}</li>`)}</ol>`;
   let body;
   if (phase === "login") body = html`<p>${SETUP_WAY_WORDS.login}</p><p><a class="link" href="${hrefOf("connections")}">Sign in with ChatGPT or Claude</a></p>`;
-  else if (phase === "chat" && !canAct(view)) body = html`<p>${SETUP_WAY_WORDS.chat}</p><p class="note">This console takes no changes; switch the fleet chat on from a console that does.</p>`;
+  else if (phase === "chat" && !canAct(view)) body = html`<p>${SETUP_WAY_WORDS.chat}</p><p class="note">This console takes no changes; switch the Assistant on from a console that does.</p>`;
   else if (phase === "chat") {
     const models = heldModelsView({ inventory: d.setup.providerKeys }).roles.cheap ?? [];
-    const options = models.length > 0 ? models.map((m) => html`<option value="${m}">${m}</option>`) : html`<option value="">No model to suggest: add a key first</option>`;
-    body = html`<p>${SETUP_WAY_WORDS.chat}</p><form class="act sw-form" data-action="fleet-chat-declare" autocomplete="off"><fieldset data-config-controls disabled><div class="field"><label for="sw-model">The fleet chat's model</label><select class="select" id="sw-model" name="models" data-type="list" aria-describedby="sw-model-hint">${options}</select><p class="field__hint" id="sw-model-hint">A model you hold; a cheap one answers well. It holds at most $2 a day.</p></div>${ui.btn({ label: "Switch on the fleet chat", type: "submit", kind: "primary" })}</fieldset><p class="field__err" data-form-error hidden role="alert"></p></form><p><a class="link" href="${hrefOf("starters")}">Set up without the chat: choose a starter</a></p>`;
-  } else if (phase === "starter") body = html`<p>${SETUP_WAY_WORDS.starter}</p><p><a class="link" href="/chat">Open the fleet chat</a> · <a class="link" href="${hrefOf("starters")}">Choose a starter</a></p>`;
+    body = html`<p>${SETUP_WAY_WORDS.chat}</p>${fleetChatForm(models)}<p><a class="link" href="${hrefOf("starters")}">Set up without the Assistant: choose a starter</a></p>`;
+  } else if (phase === "starter") body = html`<p>${SETUP_WAY_WORDS.starter}</p><p><a class="link" href="/chat">Open the Assistant</a> · <a class="link" href="${hrefOf("starters")}">Choose a starter</a></p>`;
   else {
     const applied = (d.starters?.applied ?? []).filter((a) => a.state === "applied");
     const label = (n) => (d.starters?.builtins ?? []).find((b) => b.name === n)?.label ?? n;

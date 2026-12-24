@@ -57,7 +57,9 @@ agents read it, so keep anything private out of it.
 What it had begun goes on as if nothing changed: jobs in line run, a job you gave a date runs on that date, questions and
 approvals wait for their answers, a [To do](questions.md#a-to-do) can be held, comes back on its day and is reported, and
 [follow-ups](follow-ups.md) and a merge grant's later looks go on for its pull requests. To stop those too, cancel the runs, or
-stop the follow-ups on their task.
+stop the follow-ups on their task. A question or a raise it left open may also still be settled by a project's
+[council that decides](council.md), with nobody asked, and then its run goes on: **Back to shadow** on that project's
+Settings stops it.
 
 - **Comments while a comment trigger is off** go on with what was begun, on issues and pull requests, under the rules the
   trigger had: one with its phrase still reaches a run that [takes comments](steering.md), whichever trigger started it, and
@@ -84,7 +86,7 @@ stop the follow-ups on their task.
 
 In the console both are on the trigger's page, under What starts it. **Switch off** applies at once, with an Undo.
 **Switch on** and a name show a preview and wait for your Confirm. `dispatch_trigger_off`, `dispatch_trigger_on` and
-`dispatch_trigger_name` do the same from pi, and the [fleet chat](fleet-chat.md#what-it-changes) can switch one off when you
+`dispatch_trigger_name` do the same from pi, and the [Assistant](fleet-chat.md#what-it-changes) can switch one off when you
 ask it and propose the other two. An agent with the write grant may switch one off alone, as it may pause the fleet, and
 never on.
 
@@ -103,10 +105,10 @@ A trigger's page has three editors, and no key has two:
   ([what a trigger's jobs get](console.md#what-a-triggers-jobs-get)).
 - **Edit** changes the venue (`backend`), `maxTurns`, `progress`, `statusComment`, `steer` and `recover`. Cron cannot enable
   statusComment or recover.
-- **Set by a person here** (under What it runs, issue #1293) changes every other key of `run` but `kind`: the job image
+- **Set by a person here** (under What it runs, issue #1293) changes every other key of `run` but `kind` and `egress`: the job image
   (`image`) and the skills folder (`skillsDir`) each in a box of its own, and `secrets`, `secretFiles`, `secretsProfile`,
-  `secretBundle`, `resume`, `awaitInput`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
-  `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `healthRepair`, `gates`, `gateTimeout`,
+  `secretBundle`, `resume`, `awaitInput`, `pauseHours`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
+  `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `healthRepair`, `proposeViews`, `gates`, `gateTimeout`,
   `gateBudgetRaiseUsd`, `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`, `privateEndpoints`, `locks`, `repositoryLock`,
   `thinkingLevel`, `auxiliaryModels`, `retainSandbox`, `review`, `knowledge` and `proposeNotes` in one more, its value as JSON (empty removes the key). Its
   own review is switched on the Edit tab's Its chain too, with its skill and what one may cost. It is `trigger-run-set`,
@@ -681,7 +683,7 @@ needs version 10; `maxSubscriptionUsd` needs version 11; `weights` in a `modelSe
 or `secretsProfile` on an answer rule or on the `zeroTouch` section, need version 12; `"awaitInput": true` without
 `"resume": true` (a fresh-mode question) needs version 13; a `residents` block, even an empty one, needs version 14;
 a resident entry that lists more than four models, or has `pages`, needs version 15; a resident entry with
-`console` (the [fleet chat](fleet-chat.md)) needs version 16; [a cron trigger on a repository](#a-cron-trigger-on-a-repository),
+`console` (the [Assistant](fleet-chat.md)) needs version 16; [a cron trigger on a repository](#a-cron-trigger-on-a-repository),
 a model role that lists `candidates` ([model roles](model-roles.md#candidates-what-each-host-has)), or a resident entry
 with `starter` ([starters](starters.md)), needs version 17; a resident entry with `messages` or `forgeRead`
 ([its messages](residents.md#its-messages)) needs version 18, and one with `proposeNotes`
@@ -691,7 +693,9 @@ version 21. `"off": true` on an entry
 ([switching one off](#a-name-and-switching-one-off)) needs version 21 too, so a release that would pass over the key and go on
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
-`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) version 24.
+`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) or `run.requires` ([which machine runs it](#which-machine-runs-it)) version 24, as do `run.proposeViews`, `run.egress`,
+a lock written as an object ([while a question waits](locks.md#while-a-question-waits)) and the gate `protected-change`
+([changes to protected files](merge-grant.md#changes-to-protected-files)).
 `knowledge`, `proposeNotes`, and `sources`, `adopted`, `reviewAfterDays` or `folder` on a standing answer ([what a project knows](knowledge.md#in-the-triggers-file)) need version 24.
 A file without a field or value
 needing a newer version still needs only version 1. A
@@ -810,6 +814,11 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   re-run them. A cron run queued before the edit runs without it instead, because the worker builds a cron job from
   the file itself and has nothing to compare. The admin's tools cannot set it.
 
+- `"egress": { "allow": ["api.example.com"] }` lets this trigger's jobs reach these hosts beside everyone's and their project's,
+  1 to 32 names ([allow and block a host](egress.md#allow-and-block-a-host)). It makes the file `"version": 24`. A trigger cannot
+  block: a project does. A change reaches the jobs that are queued and, within 30 seconds, the ones that run. The admin's
+  tools cannot set it, and an agent reads only how many hosts it names.
+
 - `repositoryLock` selects one [named lock by repository](locks.md#choose-one-lock-by-repository)
   for a GitHub issue label trigger. A non-empty `byRepo` map names exact `github:owner/name` keys
   and `default` names the lock for all other valid repositories. It needs triggers file version 23.
@@ -824,6 +833,9 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   watch rule takes none. The jobs a trigger queues carry the names, and the worker also reads them from this file, so a
   lock you add reaches the jobs already queued, and a lock you remove still holds them: cancel one, or let it run. A
   job chained after a run takes no lock, and neither does a fork ([named locks](locks.md)).
+
+- `"requires": ["gpu"]` runs the trigger's jobs only on a machine that holds every label it names, one to four
+  ([which machine runs it](#which-machine-runs-it)).
 
 - `"thinkingLevel": "xhigh"` sets how hard the trigger's jobs think: one of `off`, `minimal`, `low`, `medium`, `high`,
   `xhigh` and `max`. Without it a job runs at pi's default, `medium`. Each model a job runs on takes the nearest level
@@ -900,6 +912,10 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   project bundle) the answer starts a new job of this trigger with the question and the answer as data. Fresh mode is
   refused on cron and beside `command` and `replicas`, and needs an image that declares `questions` and `exitAuth`.
 
+- `"pauseHours": 4` beside it keeps the sandbox of a run that asked, paused, for 1 to 24 hours, so the answer goes on in the same
+  conversation ([a sandbox that waits](questions.md#a-sandbox-that-waits)). Its token and keys stay in the container that long. Refused
+  without `awaitInput`, beside `command` and `replicas` and on a watch rule. It needs no version: an earlier release ignores it, and the run ends at its question.
+
 - `"github": true` on a local trigger gets the same per-job GitHub token the webhook path gets. A
   scheduled flow or local event command can use `gh` with this explicit credential setting.
 
@@ -924,6 +940,10 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   envelope, `delegation.enabled` false, or `portfolio-job` not in `delegation.writers`), the job is refused as
   `portfolio-no-envelope` before it costs anything. A chained child never inherits the flag. A working flow to
   copy is in [`docs/portfolio-manager.md`](portfolio-manager.md).
+
+`"proposeViews": true` gives that trigger's jobs the tool `view_propose`, with which the agent leaves one
+[view of its project](project-views.md) for a person to adopt or dismiss. A person sets it, in the file or in
+the console, and any trigger type may have it. The job image must declare the `viewPropose` capability; a job on an older image is refused before it costs anything.
 
 Two more fields change what you see of a run, not what it can do, so the AI tools that add and edit a trigger
 (`dispatch_trigger_add`, `dispatch_trigger_edit`) can set them too, behind the operator's confirm:
@@ -1132,8 +1152,8 @@ Some rules load and can never do anything. The console names them under **Never 
   $4.00 cap under a project's $3.00 a day is refused every time. A cap equal to the window fits. A model on a plan holds no
   dollars, so this is said only where every model a run may draw is paid per run.
 - **No open hour in the week.** Pause windows that together cover every minute leave a repository or folder no moment to start
-  in. One pause window alone only makes a task wait until it ends. Time zones count, and so does the night a clock changes: a
-  window that ends at 02:30 leaves half an hour open on the night there is no 02:30.
+  in. One pause window alone only makes a task wait until it ends. Time zones count, and so does the night a clock changes,
+  when a window [follows what the clock shows](pause-windows.md#how-it-works).
 
 A rule that is switched off is in none of these, and takes no event from another. What it does not say: a rule a
 one-shot (`on.once`) stands before starts once the one-shot is spent; a limit of one repository or project is not held
@@ -1350,6 +1370,58 @@ space, more than 64 characters) now refuses the whole file, in the worker and in
 does a misspelled key such as `modelId`. A `null` value is still accepted on every trigger type and
 means the deployment default, as it did before. Run `pi-dispatch doctor` after upgrading to see any such
 line.
+
+## Which machine runs it
+
+On [more than one machine](multi-host.md), any of them may take a forge trigger's jobs. Two `run` fields narrow that:
+
+```json
+{ "on": { "type": "label", "any": ["pi:bench"] },
+  "run": { "kind": "github", "flow": "bench", "backend": "podman", "requires": ["gpu", "arch:amd64"] } }
+```
+
+- `"backend"` names a [venue](backends.md). Its jobs go to a machine that lists the venue in `PI_BACKENDS`.
+- `"requires"` names one to four labels. Its jobs go to a machine that holds **all** of them.
+
+A machine's labels are in its own settings, not in this file:
+
+- **You give it up to eight**, as `hostLabels` in that machine's `settings.json`: `"hostLabels": ["gpu", "fast-disk"]`. A label
+  is lower-case letters, digits, dot, dash and underscore, at most 32 characters. The worker reads it on its next beat, with
+  no restart. Only a person sets one; no tool and no agent can.
+- **Its architecture it gives itself**: `arch:arm64` or `arch:amd64`, from what the container runtime of its default venue
+  says. You cannot write that one. A machine whose runtime does not say holds neither.
+
+What happens to a job:
+
+- Where some live machines can run it and others cannot, it goes to one that can, on that machine's own queue. That needs a
+  declared `PI_WORKER_NAME` there.
+- Where one of those is the machine that signs in to an MCP server the job names ([sign in](mcp.md#sign-in-to-a-server)), it goes to that one.
+- A job on a machine's own queue goes to no other. pi-dispatch does not know which machine signs in to a subscription, which holds
+  a project's secrets, or which declares a [private endpoint](egress.md#private-endpoints), when it chooses. Where only some machines
+  do, give those a label and require it. Otherwise the job can wait for the subscription, or be refused for the secrets or the
+  endpoint, on a machine that has none.
+- Where every live machine can, it goes on the shared queue, as a trigger without these fields does.
+- Where none can, or a machine without the label takes it from the shared queue, it is refused before it spends anything:
+  `host-requirement-unmet` for a label, `backend-unblessed` for a venue ([reasons](reasons.md)). It is not tried again.
+  One machine must have all of it: a secret on one and the label on another is none, and doctor says so.
+- A schedule and a local command run on a machine of their own, so a label only checks that machine.
+
+`pi-dispatch doctor` warns of each trigger no live machine can run, and the automation's History tab says which machines can.
+Its run page says what a job asked for. A label you add to a trigger also holds for the jobs already in line. One you take
+off does not: they keep the labels they were queued with.
+
+The jobs a worker starts by itself follow the same rule: a [follow-up](follow-ups.md), a roadmap drive's start and a review. The
+machine is chosen once. If it is gone by the time the job should run, the job waits for it and its page says so. It is never
+sent to a second machine, which could run and pay for it twice. When a machine is gone for good:
+
+- A follow-up whose job waits in that machine's queue holds back the next one, for as long as it is there. Cancel that job on the
+  run's page. The task then asks how it should end, and a round you ask for there goes to a machine that runs.
+- A follow-up with no job there yet, because the worker that placed it stopped in between, is given up after an hour. The task then
+  asks the same by itself. If that machine comes back later, it does not run the old one beside yours.
+- The task's card names the machine, and `pi-dispatch doctor` says how many follow-ups wait for it.
+- A roadmap drive's start waits, and the next item in Now goes ahead of it. Take the item out of Now and put it back, and it is
+  placed anew.
+- A review that waits on it ends without a verdict after six hours. The next run of the task asks for another.
 
 ## Thinking level
 
@@ -1753,7 +1825,7 @@ run costs. Give such a schedule a `maxMinutes`, or a cap.
 - an always-on automation, a merge grant's review and a follow-up;
 - a chained job: it keeps its parent's turns where they are a number, and never its parent's `"none"`, since an agent wrote its task;
 - a run an agent starts by itself: `dispatch_run`, or a Fire now or a re-run that no person confirmed, also where the trigger
-  itself says `"none"`. One you confirm, on a page or on the fleet chat's card, is yours and has no turn limit where you said so.
+  itself says `"none"`. One you confirm, on a page or on the Assistant's card, is yours and has no turn limit where you said so.
 
 The run that goes on once you answer a question or report a To do is yours too: it takes its trigger's limits as they are then,
 `"none"` among them, and the page where you answer says so before you confirm. A follow-up that asked goes on with a follow-up's.
@@ -1841,7 +1913,7 @@ trigger sets `quotaReserve` start:
   so new first jobs wait while those still run.
 - It is `true` or `false`; anything else, such as `"true"`, is refused when the file loads. Absent is `false`.
 - Every trigger type takes it but a watch rule, which refuses it when the file loads.
-- Every other job waits, and is never refused: it shows as `subscription-reserve` on the console's waitlists and starts
+- Every other job waits, and is never refused: it shows as `subscription-reserve` in the System page's In line and starts
   when the window drops below the reserve or resets. It asks again at the reset or after five minutes, whichever is
   sooner, or after a minute when a random pool's or a fallback list's choice found every candidate held (the waitlist
   then names the earliest reset any blocked candidate knows, and the first blocked candidate's reason). A job of a

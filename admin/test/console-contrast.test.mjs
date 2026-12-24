@@ -9,7 +9,7 @@ import { MARKS, capsule } from "../src/console/kit.mjs";
 import { PAGE_CSS, SHELL_CSS, cssBlocks, pageCss, splitSelectors } from "../src/console/page-css.mjs";
 import { CONSOLE_CSS } from "../src/console/style.mjs";
 import { QCARD_CSS } from "../src/console/parked-css.mjs";
-import { RUNS_CSS } from "../src/console/runs-css.mjs";
+
 
 // The Pulse tokens (issue #737): the copy is the pinned design file, its two functions keep their contract, and every
 // foreground the design system puts on a ground passes WCAG 2 contrast in both themes.
@@ -451,38 +451,32 @@ test("on the Timeline page (the overview's until #1356) a running pill's host is
 const TONE_INKS = [...new Set(Object.values(TONE_RULES_PINNED).map((rule) => rule.ink))];
 
 /**
- * Where the runs page's own rules and the run page's question card (PR 4: `runs-css.mjs`, `parked-css.mjs`) put a colour, and on what: every
- * declaration that sets a colour, by selector, property and value, with the pairs it draws (the ink on the ground it
- * sits on, or the inks drawn on a ground it sets). A `--tone-ink` ink is each tone's (`TONE_INKS`). The filter bar is on
- * the page's canvas, the strip and the question card on a card's `surface` (the strip's items on `surface-2` when a
- * pointer is over one), a chip on its `surface-2`.
+ * Where the runs page's rules (bundle.css's since issue #1360) and the run page's question card (`parked-css.mjs`) put a colour, and
+ * on what: every declaration that sets a colour, by selector, property and value, with the pairs it draws (the ink on the
+ * ground it sits on, or the inks drawn on a ground it sets). A `--tone-ink` ink is each tone's (`TONE_INKS`). The filter bar
+ * is on the page's canvas, a chip and a day's count on `surface-2`, a named row of a table on the inset it sets.
  */
 const PAGE_COLOURS = Object.freeze({
   runs: [
-    [".filterbar .search:focus-within", "outline", "2px solid var(--focus)", ["focus on canvas"]],
-    [".filterbar .select", "background-color", "var(--surface)", ["ink on surface"]],
-    [".filterbar>.field>.input", "background", "var(--surface)", ["ink on surface", "ink-faint on surface"]],
-    [".filterbar>.field>.input:focus-visible", "outline", "2px solid var(--focus)", ["focus on canvas"]],
+    [".wr-find > .search:focus-within", "outline", "2px solid var(--focus)", ["focus on canvas"]],
     [".chip__x", "color", "var(--ink-muted)", ["ink-muted on surface-2"]],
     [".chip__x:hover", "color", "var(--ink)", ["ink on surface-2"]],
-    ["a.sumstrip__i:hover", "background", "var(--surface-2)", ["ink on surface-2", "ink-muted on surface-2", ...TONE_INKS.map((ink) => `${ink} on surface-2`)]],
-    [".sumstrip__i>b", "color", "var(--tone-ink,var(--ink))", ["ink on surface", "ink on surface-2", ...TONE_INKS.flatMap((ink) => [`${ink} on surface`, `${ink} on surface-2`])]],
-    [".sumstrip__i.tone-idle>b", "color", "var(--ink)", ["ink on surface", "ink on surface-2"]],
-    [".sumstrip__i>b>small", "color", "var(--ink-muted)", ["ink-muted on surface", "ink-muted on surface-2"]],
-    [".sumstrip__i>span", "color", "var(--ink-muted)", ["ink-muted on surface", "ink-muted on surface-2"]],
-    [".sumstrip__i>span>.ic", "color", "var(--tone-ink,var(--ink-muted))", ["ink-muted on surface", "ink-muted on surface-2", ...TONE_INKS.flatMap((ink) => [`${ink} on surface`, `${ink} on surface-2`])]],
-    [".tbl .tbl-group>th", "background", "var(--surface-2)", ["ink-muted on surface-2"]],
-    [".tbl .tbl-group>th", "color", "var(--ink-muted)", ["ink-muted on surface-2"]],
+    [".wr-day .wf-stat", "color", "var(--ink)", ["ink on surface-2"]],
+    [".wr-day .wf-stat[class*=\"tone-\"] b", "color", "var(--tone-ink)", TONE_INKS.map((ink) => `${ink} on surface-2`)],
+    [".wf-card > .wf-stats.wr-day .wf-stat", "background", "var(--surface-2)", ["ink on surface-2", "ink-muted on surface-2"]],
+    [".tbl .tbl-group > th", "background", "var(--surface-2)", ["ink-muted on surface-2"]],
+    [".tbl .tbl-group > th", "color", "var(--ink-muted)", ["ink-muted on surface-2"]],
   ],
-  "question card": [
-    [".qcard__body", "background", "var(--parked-tint)", ["ink on parked-tint"]],
-    [".qcard__body", "color", "var(--ink)", ["ink on parked-tint"]],
-  ],
+  // Its question on the parked tint went with the card that drew it (#1360): a rule that sets a colour here is new.
+  "question card": [],
 });
+
+/** bundle.css's rules for the runs page: its filter row, its chips, its day's counts and its rows. */
+const RUNS_RULES = PULSE_CSS.split("\n").filter((line) => /^\.(?:wr-(?!day a)|chip__x|tbl \.tbl-group|wf-card > \.wf-stats\.wr-day)/.test(line)).join("\n");
 
 test("the runs page's and the question card's own colours are pinned pairs: each colour rule placed, each pair passing in both themes (a placement check)", () => {
   const COLOUR_PROPS = new Set(["color", "background", "background-color", "outline", "fill", "stroke", "box-shadow", "border", "border-color"]);
-  for (const [page, css] of [["runs", RUNS_CSS], ["question card", QCARD_CSS]]) {
+  for (const [page, css] of [["runs", RUNS_RULES], ["question card", QCARD_CSS]]) {
     // Every declaration of the page's rules that names a colour token, as `selector property value`.
     const found = rulesIn(css).flatMap(([sel, body]) => body.split(";").filter((d) => d.includes(":")).map((d) => [sel, d.slice(0, d.indexOf(":")).trim(), d.slice(d.indexOf(":") + 1).trim()]))
       .filter(([, prop, value]) => COLOUR_PROPS.has(prop) && /var\(--(?!space-|radius-|control-h|side-w|font-)/.test(value));
@@ -551,7 +545,7 @@ test("a roadmap's marks are pinned pairs in both themes: each chip's ink on its 
     const ground = /^\.gt-note|^\.rm-legend/.test(sel) ? "surface" : /^\.wl-move\[open\] > summary$/.test(sel) ? (/background: var\(--([a-z0-9-]+)\)/.exec(body)?.[1] ?? null) : null;
     return ground === null ? [] : [...body.matchAll(/(?:^|;)\s*(?:color|fill): var\(--([a-z-]+)\)/g)].map((m) => [sel, m[1], ground]);
   });
-  assert.deepEqual([...new Set(inks.map(([, ink]) => ink))].sort(), ["attention-ink", "ink", "ink-muted", "ok-ink", "parked-ink", "running-ink"]);
+  assert.deepEqual([...new Set(inks.map(([, ink]) => ink))].sort(), ["attention-ink", "failed-ink", "ink", "ink-muted", "ok-ink", "parked-ink", "running-ink"]);
   assert.deepEqual(inks.filter(([sel]) => sel.startsWith(".wl-move")).map(([, ink, ground]) => `${ink} on ${ground}`), ["ink on surface-2"]);
   for (const [sel, ink, ground] of inks) {
     assert.ok(PAIRS.includes(`${ink} on ${ground} 4.5`), `${sel}: ${ink} on ${ground} is a pinned pair`);

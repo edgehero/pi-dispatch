@@ -290,7 +290,7 @@ export function validateResidents(raw, path) {
 	for (const name of Object.keys(out)) checkMessages(name, out, path);
 	// Issue #1191: one fleet chat per deployment, so one entry with the console side per file.
 	const chats = Object.keys(out).filter((name) => out[name].console === true);
-	if (chats.length > 1) throw configError(`triggers file: residents ${chats.map((n) => JSON.stringify(n)).join(" and ")} both have console: true, and a deployment has one fleet chat: ${path}`);
+	if (chats.length > 1) throw configError(`triggers file: residents ${chats.map((n) => JSON.stringify(n)).join(" and ")} both have console: true, and a deployment has one Assistant: ${path}`);
 	return Object.freeze(out);
 }
 
@@ -388,10 +388,10 @@ function normalizeEntry(name, entry, path) {
 	// Issue #1191: the fleet chat. Its console token is its worker's, so the either/or rule above still holds for what is in
 	// the container: a model key, and nothing of the forge. What it may not carry is what it has no use for.
 	if (consoleSide) {
-		if (models === null) throw refuse("console makes the entry the fleet chat, which answers with a model: list its models and their dayHoldUsd");
-		if (command !== RESIDENT_CONSOLE_COMMAND) throw refuse(`console makes the entry the fleet chat, whose command is ${RESIDENT_CONSOLE_COMMAND}, built into the job image`);
-		if (exchange !== null) throw refuse("console cannot be combined with exchange: the fleet chat keeps no partner");
-		if (pages !== null) throw refuse("console cannot be combined with pages: the fleet chat answers in the console's own chat, not on a page");
+		if (models === null) throw refuse("console makes the entry the Assistant, which answers with a model: list its models and their dayHoldUsd");
+		if (command !== RESIDENT_CONSOLE_COMMAND) throw refuse(`console makes the entry the Assistant, whose command is ${RESIDENT_CONSOLE_COMMAND}, built into the job image`);
+		if (exchange !== null) throw refuse("console cannot be combined with exchange: the Assistant keeps no partner");
+		if (pages !== null) throw refuse("console cannot be combined with pages: the Assistant answers in the console's own chat, not on a page");
 	}
 	if (forge !== null) {
 		const at = egress.findIndex(isBuiltinProviderHost);
@@ -401,14 +401,14 @@ function normalizeEntry(name, entry, path) {
 	// it answers through a file in `/pages`, so the entry needs `pages`, the field both mounts come with. The fleet chat
 	// answers people in the console's own chat, never on a resident's thread.
 	const messages = messagesOf(entry.messages, name, refuse);
-	if (messages !== null && consoleSide) throw refuse("console cannot be combined with messages: the fleet chat answers people in the console's own chat");
+	if (messages !== null && consoleSide) throw refuse("console cannot be combined with messages: the Assistant answers people in the console's own chat");
 	if (messages !== null && pages === null) throw refuse("messages needs pages: a message reaches a resident as a file under its /inbox, and it answers through /pages, both mounted only for an entry with pages");
 	// Issue #1263: a desk asks its worker for an item's text. The read is the worker's, with its own forge credential, so
 	// the entry names no token; what it may read is what its feed reads (`reads.repos`), and the text lands in /inbox.
 	if (entry.forgeRead !== undefined && typeof entry.forgeRead !== "boolean") throw refuse("forgeRead must be true, or left out");
 	const forgeRead = entry.forgeRead === true;
 	if (forgeRead) {
-		if (consoleSide) throw refuse("console cannot be combined with forgeRead: the fleet chat reads the console, not a forge");
+		if (consoleSide) throw refuse("console cannot be combined with forgeRead: the Assistant reads the console, not a forge");
 		if (forge !== null) throw refuse("forge cannot be combined with forgeRead: a writer reads its forge with its own token, and the worker's read is for a resident that holds none");
 		if (pages === null) throw refuse("forgeRead needs pages: an item's text reaches a resident as a file under its /inbox, mounted only for an entry with pages");
 		if (reads.repos.length === 0) throw refuse("forgeRead reads items of the repositories reads.repos names, and this entry names none");

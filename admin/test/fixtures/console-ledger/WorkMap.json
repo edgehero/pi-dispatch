@@ -1,7 +1,7 @@
 {
   "card": "WorkMap",
   "pr": 1356,
-  "words": "e454a0f4d5e5b05e219c3fd38781fcc5eabdf90e2378d8ab088fbafcf872544c",
+  "words": "7f74d76a5683d63ee41443050ffd853aad9624be0b4cc8e45d92837d1cf22eca",
   "elements": [
     {"el":"p-wm-loop","kind":"panel","status":"illustrative","reason":"the loop a task follows, which #1309, #1357 and #1358 build"},
     {"el":"p-wm-lanes","kind":"panel","status":"illustrative","reason":"the six lanes, which #1309 builds"},
@@ -17,7 +17,7 @@
     {"el":"One layout: each page replaced where it stands, no old view and no Simple or Full switch","kind":"readme","status":"new","source":"admin/src/console/shell.mjs#shellHtml","holds":"sidebarHtml(","golden":["overview.operator"],"shows":"<div class=\"wf\">"},
     {"el":"The loop: four ways in, then the six lanes","kind":"readme","status":"illustrative","reason":"#1358's ways in and #1309's lanes"},
     {"el":"Every state the worker knows, in six lanes","kind":"readme","status":"illustrative","reason":"#1309's lanes"},
-    {"el":"One status mark per row","kind":"readme","status":"new","panel":"p-runs","source":"admin/src/console/kit.mjs#mark","golden":["runs.operator","runs.viewer"],"shows":["class=\"mk mk--ask\"","class=\"mk mk--ready\"","class=\"mk\""],"reason":"on the lists built so far (#1325): Home, the board, Needs you, a project's Skills and council, the runs list, Fleet's In line, the projects and the triggers; every other page gets its own with its build issue"},
+    {"el":"One status mark per row","kind":"readme","status":"new","panel":"p-wrs-list","source":"admin/src/console/kit.mjs#mark","golden":["runs.operator","runs.viewer"],"shows":["class=\"mk mk--ask\"","class=\"mk mk--ready\"","class=\"mk\""],"reason":"on the lists built so far (#1325): Home, the board, Needs you, a project's Skills and council, the runs list, Fleet's In line, the projects and the triggers; every other page gets its own with its build issue"},
     {"el":"Five reasons Home overwhelms","kind":"readme","status":"illustrative","reason":"the case for the redesign, which Home's pull request of #1356 answers"},
     {"el":"Six rules the other Work first cards follow","kind":"readme","status":"illustrative","reason":"rules for the cards"},
     {"el":"Fewer words: each old word, what it means, the first layer's word and where the exact word stays","kind":"readme","status":"illustrative","reason":"each first-layer word lands with its page's issue, as the card's Planned marks say"},

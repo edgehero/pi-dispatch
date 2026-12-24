@@ -111,6 +111,8 @@ import { parseRunPath, RUN_PATH_PREFIX, RUN_PATH_QUERY_REFUSAL } from "./run-pat
 import { parseRunFilter } from "../run-filter.mjs";
 import { getForkPoints } from "./fork-api.mjs";
 import { getArtifact, getArtifactFrame } from "./artifact-api.mjs";
+import { getRunLog } from "./run-log-api.mjs";
+import { RUN_LOG_PATH } from "./run-log-words.mjs";
 import * as realPages from "./pages.mjs";
 import { OLD_ADDRESSES, PAGE_PATTERNS, TIMELINE_QUERY_KEYS, hrefOf, newAddressOf, pathParamOf, residentMessagesAddressOf, timelineAddressOf } from "./addresses.mjs";
 import { endedReasonOf, PERSON_HEADER, PERSON_PARAM } from "./session-ends.mjs";
@@ -1141,12 +1143,14 @@ async function getState(ctx) {
   let snapshot;
   try {
     // Issue #1309 part 2: with the lanes of work in flight, whose counts every role reads.
-    snapshot = await fleet.snapshot({ work: true });
+    snapshot = await fleet.snapshot({ work: true, refusedHosts: true });
   } catch (e) {
     deps.log(`console: /api/state could not read the fleet (${typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? e.code : "error"})`);
     return sendJson(res, 503, { version: STATE_VERSION, error: STATE_UNREADABLE });
   }
-  return sendJson(res, 200, deps.stateOf(snapshot, session.role, { now: deps.now() }));
+  // Issue #1573: the one number of what needs a person is the reader's kept one, the badge's own: this read holds no lanes' cards to count by.
+  const needs = typeof fleet.parkedCount === "function" ? await Promise.resolve().then(() => fleet.parkedCount()).catch(() => null) : null;
+  return sendJson(res, 200, deps.stateOf(snapshot, session.role, { now: deps.now(), needs }));
 }
 
 /**
@@ -1418,6 +1422,8 @@ export const ROUTES = Object.freeze([
   // Issue #920: one file a forge job kept, to a person (an agent token is refused in the handler), under its own
   // sandboxed policy (artifact-api.mjs). Under /api, clear of the /run/ short-link prefix.
   { method: "GET", path: "/api/artifact", auth: "viewer", write: false, handler: getArtifact },
+  // Issue #1360: the last lines of the raw output this machine captured of one run, an operator's only (run-log-api.mjs).
+  { method: "GET", path: RUN_LOG_PATH, auth: "operator", write: false, handler: getRunLog },
   // Issue #1192: the same file for the console's own frame (the `/runs/kept` page, an Overview pin), the one answer the
   // console lets its pages frame, with a page's scripts sealed where PI_ARTIFACTS_SCRIPTS=1.
   { method: "GET", path: "/api/artifact/frame", auth: "viewer", write: false, handler: getArtifactFrame },

@@ -382,9 +382,44 @@ export function createExitWriter({ key = null, jobId, write, exit, shape = (fiel
 		write(fitExitLine({ compose: (form, over = {}) => compose(form, over, said), forms, message: said?.message, atomic, maxBytes, loadedMaxBytes: Math.min(maxBytes, EXIT_LINE_LOADED_MAX_BYTES), lastResort, smallest }));
 		return true;
 	}
+	/**
+	 * Issue #1567: the line a wait begins with, which says what the exit line would have said had the run ended here
+	 * (question-wait.mjs). Same fields, same bounds and same signature, under its own `event`, which is inside the signed bytes.
+	 * It is not the exit line: a run writes one per wait and its exit line after them. Nothing is written once the run has ended.
+	 */
+	function writeWaiting(event, wait, fields) {
+		if (written) throw new Error("the run has ended");
+		const lineOf = (value) => {
+			const body = exitLineJson(value);
+			return `\n${key ? signExitLine(body, key) : body}\n`;
+		};
+		let used = null;
+		try {
+			used = resources();
+		} catch {
+			used = null;
+		}
+		const usedField = used !== null && typeof used === "object" ? { resources: used } : {};
+		const { loaded, ...notes } = noted;
+		for (const form of loaded === undefined ? [null] : [...loadedForms(loaded), null]) {
+			const cut = loaded !== undefined && form === null ? { loadedCut: true } : {};
+			const line = lineOf({ event, jobId, wait, ...notes, ...(form === null ? cut : { loaded: form }), ...fields, ...usedField });
+			if (Buffer.byteLength(line, "utf8") > (form === null ? maxBytes : Math.min(maxBytes, EXIT_LINE_LOADED_MAX_BYTES))) continue;
+			write(line, { more: true });
+			return;
+		}
+		// Too long to be read whole, so its signature would not verify and the worker would never hear of the wait.
+		throw new Error("the waiting line does not fit");
+	}
+	/** Issue #1567: the line that says the answer to `wait` was read, signed as the others are and with nothing else on it. */
+	function writeAnswered(event, wait) {
+		if (written) throw new Error("the run has ended");
+		const body = exitLineJson({ event, jobId, wait });
+		write(`\n${key ? signExitLine(body, key) : body}\n`, { more: true });
+	}
 	function terminate(fields = {}) {
 		if (!written) writeExit({ code: EXIT_TERMINATED, reason: "terminated", ...fields });
 		exit(writtenCode);
 	}
-	return { writeExit, terminate, written: () => written, exitCode: () => writtenCode, note: (fields) => { noted = { ...noted, ...fields }; } };
+	return { writeExit, writeWaiting, writeAnswered, terminate, written: () => written, exitCode: () => writtenCode, note: (fields) => { noted = { ...noted, ...fields }; } };
 }

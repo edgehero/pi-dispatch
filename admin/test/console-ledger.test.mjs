@@ -8,6 +8,7 @@ import { html } from "../src/console/html.mjs";
 import { cardDocument, cardPanels, cardText, cardWords } from "./helpers/card-structure.mjs";
 import { ROLES as PAGE_ROLES, SHOTS, STATIC_SHOTS } from "./helpers/console-pages-harness.mjs";
 import { SPEND_PANEL_STATES } from "./helpers/spend-goldens.mjs";
+import { PROJECT_VIEW_PANEL_STATES } from "./helpers/project-view-goldens.mjs";
 import { FLEET_PANEL_STATES } from "./helpers/fleet-goldens.mjs";
 import { PANEL_STATES } from "./helpers/panel-goldens.mjs";
 
@@ -45,39 +46,40 @@ const GOLDEN_DIR = new URL("./fixtures/console/", import.meta.url);
 /** The cards whose ledgers are in, each with the pull request of issue #737 that builds it. Each page's pull request adds its own. */
 const IN_SCOPE_CARDS = Object.freeze({
   ModelsScreen: 780,
-  SandboxesScreen: 771,
-  RunWorkspace: 790, RunWorkspaceStates: 790,
-  RunLoaded: 800, LoadedStates: 800, ProjectLoads: 800,
-  ZeroTouchScreen: 777, ZeroTouchViewer: 777, ZeroTouchPhone: 777,
+  ProjectLoads: 800,
   SecretsScreen: 751, ConnectionsScreen: 784, ProjectDetail: 751, UpdatesScreen: 790, DevicesScreen: 849,
   ConfigScreen: 750,
   SpendScreen: 749, SpendBudgetSplit: 749, SpendCapacity: 749, SpendBreakdown: 749, SpendPhone: 749,
   FleetScreen: 6, FleetPartPaused: 6, HostDetail: 6, VenueDetail: 6,
   ModelPoolChecks: 1108,
-  ArtifactPage: 1192,
-  ArtifactButtonPreview: 1192,
-  ArtifactStates: 1192,
-  RunMergeGate: 834,
-  FleetChat: 1191, FleetChatConfirm: 1191, FleetChatStates: 1191, FleetChatEngine: 1191, FleetChatSidebar: 1191, FleetChatOverlay: 1191,
   // Issue #1259: the Projects section and Automation's All.
   ProjectsScreen: 1259, ProjectHome: 1259,
   // Issue #1363: the old roadmap cards (#1254's and the central lists', after #1332) went with their pages; the Work cards'
   // ledgers below account for every part of them.
-  RunLive: 5, RunEnded: 5, RunRefused: 5, RunParked: 5, RunRecovered: 5, RunSandboxed: 5, RunChatStates: 5, RunViewer: 5, Transcript: 5, FactsAndLevels: 5,
+  // Issue #1360: a run's old cards went with their page; WorkRun's ledger accounts for the ended ones and WorkRunLive's for the rest.
+  Transcript: 5, FactsAndLevels: 5,
   // Issue #1356: the one shell every page is drawn in, and the map of the redesign.
   WorkShell: 1356, WorkMap: 1356, WorkConfirm: 1356, WorkLive: 1356, WorkNeedsYou: 1356, WorkRunTimeline: 1356, WorkHome: 1356,
   // Issue #1357: Tasks as a board and a list, with one task open beside it, its Needs you, and a task's own page with the answer rules.
   WorkBoard: 1357, WorkRequests: 1357, WorkTask: 1357,
   // Issue #1566: a set of questions on its task, the first of the WorkQuestions card's parts; #1567 and #1568 build the rest.
   WorkQuestions: 1566,
+  // Issue #1568: where a task is, first on its page.
+  WorkChain: 1568,
+  // Issue #1571: a change to a protected file, on its task's page and in Needs you.
+  WorkApproveChange: 1571,
   // Issue #1358: New task, written by hand.
   WorkNewTask: 1358,
   // Issue #1310: a goal as several tasks, its plan's page and the plan on the Roadmap.
   WorkGoal: 1310,
   // Issue #1359: the Automations list, which replaced Automation's All, the Triggers list and the starters' page.
   WorkAutomations: 1359,
-  // Issue #1309: the run page's This work, the WorkRun card's one built panel until #1360 redraws the page.
-  WorkRun: 1309,
+  // Issue #1360: an ended run's page, the WorkRun card, which took the RunEnded and RunSandboxed cards.
+  WorkRun: 1360,
+  // Issue #1360: what a person can do to a run, on its page.
+  WorkRunActions: 1360,
+  // Issue #1360: the page of a run that has not ended, in each of its states, the WorkRunLive card.
+  WorkRunLive: 1360,
   // Issue #1309 part 3: the follow-up settings of an automation and a project's opt-out, and a project's board, each a built
   // panel of its card until #1359 and #1363 redraw the pages; and issue #1242: a project's council and an automation's switch for it, on the same two.
   WorkProjectSettings: 1309, WorkProject: 1309,
@@ -88,8 +90,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkAutomation: 1359,
   // Issue #1359: an automation's History tab, the WorkAutomationHistory card.
   WorkAutomationHistory: 1359,
-  // Issue #1242: the chat's changes of a council, the card's one built panel until #1364.
-  WorkAssistant: 1242,
+  // Issue #1364: the Assistant beside every page, its own page with its rules, and a card for every change; a council's (#1242) came first.
+  WorkAssistant: 1364, WorkAssistantPage: 1364, WorkAssistantChanges: 1364,
   // Issue #1355: a project's Skills page, with the trigger page's steps it names (`p-trigger-steps`).
   WorkSkills: 1355,
   // Issue #1264: the sign-in to an MCP server that takes only OAuth, on today's Connections page and an automation's Edit tab.
@@ -116,6 +118,11 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkResident: 1359,
   // Issue #1359: an always-on automation's forms, New always-on automation and the Always on list, the WorkResidentEdit card.
   WorkResidentEdit: 1359,
+  // Issue #1360: how the factory runs, the WorkSystem card, which took the Overview's machinery; and Runs > Zero touch, the
+  // WorkZeroTouch card, which took the ZeroTouch cards (#777).
+  WorkSystem: 1360, WorkZeroTouch: 1360,
+  // Issue #1360: Runs, its Kept pages list (#1271) and a kept page, which took the Runs and Artifact cards (#737, #1192).
+  WorkRuns: 1360, WorkSandboxes: 1360, WorkKeptPages: 1360, WorkKeptPage: 1360,
   Status: 1,
   SignIn: 2,
   AccessStates: 2,
@@ -128,14 +135,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   FieldsDiffCommand: 2,
   SetupScreen: 784,
   TimelineAndWaitlists: 3,
-  RunsScreen: 4,
-  RunsPhone: 4,
   DataTable: 4,
-});
-
-/** The cards outside #737, with the issues that build them (decided 2026-10-23): no ledger here. */
-const ISSUE_OWNED_CARDS = Object.freeze({
-  ForkRun: Object.freeze([648]),
 });
 
 /**
@@ -145,7 +145,8 @@ const ISSUE_OWNED_CARDS = Object.freeze({
 const REVERSE_CHECKED = Object.freeze([
   ...SHOTS.flatMap(([shot]) => PAGE_ROLES.map((role) => `${shot}.${role}`)),
   ...STATIC_SHOTS,
-  ...PANEL_STATES.map((state) => `panels/${state}`),
+  // Issue #1328: a project's views are drawn before the page that holds them, so these states have panels of no card until WorkViews has a ledger.
+  ...PANEL_STATES.filter((state) => !PROJECT_VIEW_PANEL_STATES.includes(state) || existsSync(new URL("WorkViews.json", LEDGER_DIR))).map((state) => `panels/${state}`),
 ]);
 
 const KINDS = Object.freeze(["readme", "panel", "provides", "state", "sample"]);
@@ -258,14 +259,6 @@ test("a ledger for every in-scope card, and none for a card outside the list", (
   for (const [name, { file }] of LEDGERS) {
     expect(Object.hasOwn(IN_SCOPE_CARDS, name), `${file}: a ledger for a card in scope (IN_SCOPE_CARDS), or a stray file`);
     expect(file === `${name}.json`, `${file}: a ledger file is <Card>.json`);
-  }
-}));
-
-test("cards outside the console redesign are their issues' (by number) and carry no redesign ledger", () => collect((expect) => {
-  for (const [name, issues] of Object.entries(ISSUE_OWNED_CARDS)) {
-    expect(Array.isArray(issues) && issues.length > 0 && issues.every((n) => Number.isSafeInteger(n) && n > 0), `${name}: built with its issue, named by number`);
-    expect(!Object.hasOwn(IN_SCOPE_CARDS, name), `${name} belongs to its own issue, not the console redesign`);
-    expect(!LEDGERS.has(name), `${name}: no redesign ledger for a screen owned by its own issue`);
   }
 }));
 

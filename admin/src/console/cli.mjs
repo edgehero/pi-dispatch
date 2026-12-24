@@ -51,6 +51,7 @@ import { makeKnowledgeService } from "../knowledge-data.mjs";
 import { readAgentWritesToday } from "../agent-write-count.mjs";
 import { readSandboxGateways } from "../sandbox-gateways.mjs";
 import { operatorLifecycleFeed } from "./lifecycle-api.mjs";
+import { readRunLog, runLogRedactor, runLogSecrets, runLogState } from "../run-log.mjs";
 import { residentsDirPath } from "@edgehero/pi-dispatch/config";
 import { makeResidentsService, readResidentLocal } from "../residents-view.mjs";
 import { projectsRead, readTaskTriggers, taskPlaces, withFolderLook } from "../new-task-view.mjs";
@@ -147,7 +148,12 @@ export async function loadModules() {
   // Issue #1359: Check a whole triggers file, by `pi-dispatch triggers check`'s own judge, and the page's words for its answer.
   const triggersCli = await import("@edgehero/pi-dispatch/triggers-cli");
   const eventCheck = await import("./panels/event-check.mjs");
-  return { triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  // Issue #1361: the fleet upgrade this console drives, and a gone machine it retires itself.
+  const fleetUpgrade = await import("../fleet-upgrade.mjs");
+  const goneMachines = await import("../gone-machines.mjs");
+  // Issue #1328: a project's own view drawn small, beside the lines of the preview that makes or adopts it.
+  const projectViewPages = await import("./project-view-page.mjs");
+  return { fleetUpgrade, goneMachines, projectViewPages, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /**
@@ -707,7 +713,7 @@ async function run(argv, io) {
       if (read.file.tokens.length === 0 && kept.length === 0) io.out(`no tokens in ${config.tokensPath}; add one with pi-dispatch-console token add --name <name> --role operator`);
       for (const t of read.file.tokens) io.out(`${t.name}\t${t.role}\t${t.createdAt}`);
       // Issue #1191: the fleet chat's token, which its worker makes and withdraws, said as such.
-      for (const t of kept) io.out(`${t.name}\t${t.role} (${(m.tokens.WORKER_TOKEN_ROLES ?? []).includes(t.role) ? "the fleet chat's, made and withdrawn by its worker" : "not known to this pi-dispatch-console: signs in nowhere here"})\t${t.createdAt}`);
+      for (const t of kept) io.out(`${t.name}\t${t.role} (${(m.tokens.WORKER_TOKEN_ROLES ?? []).includes(t.role) ? "the Assistant's, made and withdrawn by its worker" : "not known to this pi-dispatch-console: signs in nowhere here"})\t${t.createdAt}`);
       return 0;
     }
     case "sessions end-all": {
@@ -852,6 +858,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
   let lanAddressBound = null;
   let announcer = null;
   let restart = null;
+  let fleetUpgrade = null;
   // Issue #842: the confirms in flight, which a stop waits for before it closes what they write through.
   const writes = makeWritesInFlight();
   try {
@@ -983,6 +990,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const setupEnabled = config.hostSetup && setupPlatform && !config.readOnly && typeof setupEntry?.entry === "string";
     const setupReason = !config.hostSetup ? "host-setup-disabled" : !setupPlatform ? "unsupported" : config.readOnly ? "read-only" : setupEntry?.refusal ?? null;
     if (setupEnabled) setupBroker = m.setupHostClient.makeSetupBroker({ cliPath: setupEntry.entry, deployment: config.dir, env: shellEnv });
+    // Issue #1361: a change of Valkey's listen address this console was cut short in may have left Valkey down. Not waited for.
+    void setupBroker?.finish?.().then((word) => { if (word !== null) log(`a change of Valkey's listen address was cut short; looked at again: ${word === "unguarded" ? "Valkey listens on 127.0.0.1 alone, since VALKEY_PASSWORD in .env is no good password. Run pi-dispatch up here, then choose the address again" : word}`); }, () => {});
     let setupBackends = null;
     const setupProvider = () => setupProviderOf({ m, env: shellEnv, dir: config.dir, fs, platform: io.platform ?? process.platform, uid });
     if (config.hostSetup && typeof m.serviceEnv?.deploymentServiceEnv === "function") {
@@ -1098,6 +1107,10 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       setupGranted: () => setup?.granted?.() === true,
       // Issue #1293: the host requests this console saw applied in the last ten minutes, for a page's "asked" line.
       hostAsks: () => hostRequests?.recent?.() ?? [],
+      // Issue #1361, for the machine's page and Fleet: a machine's last requests, the worker's log a person read, and the fleet's upgrade.
+      hostRequestsOf: async (host) => (await hostRequests?.requests?.(host)) ?? { unreachable: true },
+      serviceLog: (host) => hostRequests?.serviceLog?.(host) ?? null,
+      fleetUpgrade: async () => { try { return fleetUpgrade ? await fleetUpgrade.read() : null; } catch { return { unreachable: true }; } },
       // Issue #1359 (row 11): the requests of work on other machines this console sent, each read again until it is answered.
       elsewhereAsks: async () => (await hostRequests?.elsewhere?.()) ?? [],
       // PR 8: this console's release, the default target of a host's Upgrade.
@@ -1108,6 +1121,16 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       artifactSettings: () => ({ renderHtml: config.renderHtml === true, scripts: config.scripts === true }),
       // This console's own host, by the worker's name rule over the deployment's env, as the fleet reader names it (`doctorSelf`): a run page's fix button only for a run refused here.
       selfHost: () => m.readModel.doctorSelfName?.(side.env) ?? null,
+      // Issue #1360: a run's captured raw log on this machine: whether there is one, for its page, and its last lines, for the
+      // one route that serves them (run-log-api.mjs). What the redactor takes out is read from the deployment then: this console
+      // holds none of its provider keys.
+      runLog: {
+        state: (record) => runLogState({ logsDir: config.logsDir, record, self: m.readModel.doctorSelfName?.(side.env) ?? null, fs }),
+        read: (record) => {
+          const { values, known } = runLogSecrets({ dir: config.dir, env: { ...shellEnv, ...side.env }, fs });
+          return { ...readRunLog({ logsDir: config.logsDir, jobId: record?.jobId, redact: runLogRedactor(values), fs }), keysKnown: known };
+        },
+      },
       // Issue #1136: a resident's page's own reads: the triggers file's block, and on the resident's own host its feed copy
       // and audit rows (files alone; `readResidentLocal` says which host has them when this is not it).
       residentLocal: (name, { operator = false, now: at = now(), logs = false, logSegment = null, items = false } = {}) => readResidentLocal({ name, triggersPath: side.paths.triggersPath, logsDir: config.logsDir, residentsDir: residentsDirPath(side.env), artifactsDir: side.paths.artifactsDir ?? null, selfHost: m.readModel.doctorSelfName?.(side.env) ?? null, operator, logs, logSegment, items, fs, now: at }),
@@ -1195,6 +1218,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       work: fleet.work,
       // Issue #1254: a project\'s Roadmap tab (roadmap-view.mjs).
       roadmap: fleet.roadmap,
+      // Issue #1328: a project's own views (project-views.mjs), and its spend as the Spend page folds it.
+      projectViews: fleet.projectViews,
+      projectSpend: m.insights.makeProjectSpendReader?.({ paths: side.paths, pricing, now }),
       // Issue #1363: a roadmap item's page reads its project's measured item cost, what the last portfolio snapshot kept
       // (`alloc:snapshot`, the reader Budget split's goes through), over the console's held client.
       portfolioEvidence: () => m.readModel.readPortfolioEvidence({ redis }),
@@ -1220,6 +1246,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1355: a project folder's committed skills, off this machine's disk (the repositories' come from the workers).
       folderSkills: m.readModel.makeFolderSkills({ now }),
       zeroTouch: zeroTouch ? (query) => zeroTouch.read(query) : undefined,
+      projects: () => m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs }),
       // The page load's one log line (issue #962): a Zero touch read that threw, by its code, since the page says only that it failed.
       log,
       zeroTouchRuns: zeroTouch ? (query) => zeroTouch.runs(query) : undefined,
@@ -1306,6 +1333,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     mergeGate: fleet.mergeGate,
     // Issue #1254: a person\'s changes to a roadmap (roadmap-actions.mjs).
     roadmap: fleet.roadmap,
+    // Issue #1328: a project's views changed (project-view-actions.mjs), and one drawn small in the preview that makes it.
+    projectViews: fleet.projectViews,
+    drawProjectView: (project, entry) => m.projectViewPages.drawProjectViewPreview(pageDeps, project, entry, { pages: m.pages.PAGES }),
     // Issue #1358: a new task's ask, kept for a worker that serves its repository (new-task-actions.mjs).
     newTask: fleet.newTask,
     taskDrafts: fleet.taskDrafts,
@@ -1389,6 +1419,14 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         const got = consoleConfig({ env: next, dir: config.dir, platform: io.platform ?? process.platform, tokensFilePath: m.tokens.tokensFilePath });
         return got?.refusal ? "with this console's other settings it would not start" : null;
       },
+      // Issue #1361: the machines that are gone, and the fleet upgrade with its driver: none without a Valkey client.
+      goneMachines: redis && m.goneMachines ? m.goneMachines.makeGoneMachines({ redis, url: side.paths.valkeyUrl, triggersPath: side.paths.triggersPath, fs, now }) : null,
+      fleetUpgrade: fleetUpgrade = redis && hostRequests && m.fleetUpgrade ? m.fleetUpgrade.makeFleetUpgradeService({
+        redis, fleet, hostRequests, paths: side.paths, dir: config.dir, version: ownVersion, consoleRestart, readOnly: Boolean(config.readOnly), fs, now, log: (event, facts) => log(`console: ${event} ${JSON.stringify(facts)}`),
+        self: () => m.readModel.doctorSelfName?.(side.env) ?? null,
+        readRows: async () => { const read = await m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false }); return Array.isArray(read?.hosts) && !read.incomplete && !read.unreachable ? m.readModel.hostRowsOf(read.hosts) : null; },
+        doctorOf: async (name) => { const read = await (await import("@edgehero/pi-dispatch/doctor-results")).readDoctorResults(redis, { names: [name], prune: false, now }); return read.hosts?.find((h) => h.name === name && h.unreadable !== true) ?? null; },
+      }) : null,
       // PR 8: an Upgrade's words, this console's release and the versions the live hosts publish.
       upgradeFacts: async () => {
         const read = await m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false });
@@ -1398,8 +1436,10 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #1191: the console's side of the fleet chat, for its routes and its page: none without a Valkey client.
     // Issue #1292: with the pages' own reads and renderers (`pages`, `pageDeps`), so its section reads and the page in view
     // read what each page reads for the person's role, never a read of their own.
-    const chat = redis ? makeChatService({ redis, fleetChat: () => fleetChatState({ residents: actionDeps.residents, now: now() }), deps: { rm: m.readModel, paths: side.paths, env: side.env, residents: actionDeps.residents, applies, pins: actionDeps.pins, lifecycleFeed: actionDeps.lifecycleFeed, audit, fleet, readOnly: () => Boolean(config.readOnly), starters: actionDeps.starters, heldModels: async () => (await import("../held-models.mjs")).readHeldModels({ deploymentDir: config.dir, env: shellEnv, paths: side.paths, fs }), pages: m.pages, pageDeps }, skill: () => readOperateSkill({ fs }), now, log }) : null;
+    const chat = redis ? makeChatService({ redis, fleetChat: () => fleetChatState({ residents: actionDeps.residents, now: now() }), deps: { rm: m.readModel, paths: side.paths, env: side.env, residents: actionDeps.residents, applies, pins: actionDeps.pins, lifecycleFeed: actionDeps.lifecycleFeed, audit, fleet, readOnly: () => Boolean(config.readOnly), starters: actionDeps.starters, plan: (action, body, { person, role, conv }) => m.consoleActions.planForCard({ actionDeps, config, now, fs, log, pageDeps, writePauseWindows: m.readModel.writePauseWindows }, action, body, { id: null, name: person, role }, { text: `fleet-chat:${conv}`, chat: conv }), heldModels: async () => (await import("../held-models.mjs")).readHeldModels({ deploymentDir: config.dir, env: shellEnv, paths: side.paths, fs }), pages: m.pages, pageDeps }, skill: () => readOperateSkill({ fs }), now, log }) : null;
     pageDeps.fleetChat = chat;
+    // Issue #1360: what a paid preview's reserve is judged against, so a run's page names the figure its preview will.
+    if (typeof m.consoleActions?.reserveInputsLive === "function") pageDeps.reserveInputs = () => m.consoleActions.reserveInputsLive({ a: actionDeps, fs, now });
     // Issue #1193: a subscription's sign-in from the browser, on a console with host setup, by the worker's own entry.
     const setupLogins = setupEnabled ? (await import("../setup-login.mjs")).makeSetupLogins({ cliPath: setupEntry.entry, deployment: config.dir, env: shellEnv }) : null;
     pageDeps.browserLogin = () => (setupLogins ? { host: side.env?.PI_WORKER_NAME ?? null } : null);
@@ -1528,6 +1568,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
           lanServer.closeAllConnections?.();
         });
       }
+      await fleetUpgrade?.close();
       restart?.close();
       setup?.close();
       privateInputs?.close();

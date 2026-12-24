@@ -43,6 +43,7 @@ function harness({ entries = [CRON], remote = null, settled = null, stopped = fa
 	const reviews = [];
 	const written = new Map();
 	const steps = [];
+	const placed = new Map();
 	const minted = [];
 	const materialized = [];
 	const remotes = [];
@@ -53,6 +54,7 @@ function harness({ entries = [CRON], remote = null, settled = null, stopped = fa
 		store: {
 			setReview: async (r) => (reviews.push(r), settled === null && !written.has(r.runId) && (written.set(r.runId, r.review), true)),
 			reviewOf: async (key) => settled ?? written.get(key) ?? null,
+			placedOf: async (jobId) => placed.get(jobId) ?? null,
 			markReviewMissed: async (m) => (reviews.push({ runId: `${m.key}:missed`, review: m.review }), settled === null ? markReviewMissedOn(written)(m) : 0),
 		},
 		stopped: typeof stopped === "function" ? stopped : () => stopped,
@@ -63,7 +65,7 @@ function harness({ entries = [CRON], remote = null, settled = null, stopped = fa
 		remoteUrlFor: (repo, kind) => (remotes.push(kind), remote),
 		materialize: async (args) => (materialized.push(args), { written: ["pi/skills/review/SKILL.md"] }),
 	});
-	return { runtime, reviews, steps, minted, materialized, remotes };
+	return { runtime, reviews, steps, placed, minted, materialized, remotes };
 }
 
 const reference = (head, base) => ({ subject: { ...gateSubjectOf(job, record), head }, head, base, pullRequest: 5 });
@@ -111,10 +113,11 @@ test("the review takes the trigger's image, venue, routing and limits, and never
 });
 
 test("the review takes the trigger's thinking level with its model routing (#1409)", async () => {
-	const h = harness({ entries: [{ ...CRON, run: { ...CRON.run, thinkingLevel: "xhigh" } }], version: 20 });
+	const h = harness({ entries: [{ ...CRON, run: { ...CRON.run, thinkingLevel: "xhigh", requires: ["gpu"] } }], version: 24 });
 	const { data } = await h.runtime.resolve({ kind: "merge-review", mergeReview: reference("a".repeat(40), "b".repeat(40)) });
 	assert.equal(data.thinkingLevel, "xhigh");
-	assert.equal(jobDataVersionFor(data), 20, "and is stamped for a worker that reads it");
+	assert.deepEqual(data.requires, ["gpu"], "issue #1321: the change is judged on a machine like the one that made it");
+	assert.equal(jobDataVersionFor(data), 28, "and is stamped for a worker that reads it");
 	const plain = await harness().runtime.resolve({ kind: "merge-review", mergeReview: reference("a".repeat(40), "b".repeat(40)) });
 	assert.equal(Object.hasOwn(plain.data, "thinkingLevel"), false, "a trigger that sets none: the review as before");
 });
@@ -172,12 +175,14 @@ test("issue #1568: a review reads what people settled on the change's task as da
 	const [plainEvent, plainPrompt] = await read();
 	assert.equal("settled" in plainEvent, false);
 	assert.doesNotMatch(plainPrompt, /settled/);
-	const [event, prompt] = await read(async (item) => (asked.push(item), [entry, { ...entry, id: `${"cd".repeat(8)}-1`, flow: "review", key: "merge", question: "May it merge?" }]));
-	assert.deepEqual(asked, ["github:acme/web#5"]);
+	const [event, prompt] = await read(async (item, scope) => (asked.push(item, scope), [entry, { ...entry, id: `${"cd".repeat(8)}-1`, flow: "review", key: "merge", question: "May it merge?" }]));
+	assert.deepEqual(asked, ["github:acme/web#5", { kind: "github", repo: "acme/web" }], "and the repository, whose project keeps answers too");
 	assert.deepEqual(event.settled, [{ question: "Per key or per account?", answer: "Per key", answered: "2026-12-20" }, { question: "May it merge?", answer: "Per key", answered: "2026-12-20", key: "merge" }]);
 	assert.match(prompt, /People settled 2 questions on this task\. What was asked and answered is in \/job\/event\.json under `settled`, as data\./);
 	assert.doesNotMatch(prompt, /Per key/);
-	assert.match(reviewPrompt({ base, head, pullRequest: 5, settled: 1 }), /settled one question on this task/);
+	assert.match(reviewPrompt({ base, head, pullRequest: 5, settled: 1 }), /settled one question on this task\. /);
+	const [wide, says] = await read(async () => [{ ...entry, source: "answer" }]);
+	assert.deepEqual([wide.settled[0].for, /People settled one question on this task or for its whole project\. /.test(says)], ["project", true]);
 });
 
 test("collect accepts one verdict for the head it asked about, and anything else as no verdict", async () => {

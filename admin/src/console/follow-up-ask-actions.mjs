@@ -174,7 +174,7 @@ async function previewRound({ item, record, choice, typed }, ctx) {
       `pi goes back to it once, in the same session, for ${left} at commit ${head.slice(0, 12)}`,
       said.does,
       ...(own === null ? [] : [...own.lines.map((line, i) => `${i + 1}. ${line}`), ...own.before.filter((line) => !own.lines.includes(line)).map((line) => `No longer: ${line}`)]),
-      f.state.why === "follow-up-repeat" ? `${verdict.cause === "conflict" ? "This same conflict was" : verdict.cause === "review" ? "These same findings were" : "These same failures were"} sent before, so nothing sends ${verdict.cause === "conflict" ? "it" : "them"} again by itself` : followUpPastText(f.state, live.policy.maxTries),
+      f.state.why === "follow-up-repeat" && typeof f.state.machine === "string" ? `Its last round was placed on ${f.state.machine}, which did not come back, and never ran. This one goes to a machine that runs` : f.state.why === "follow-up-repeat" ? `${verdict.cause === "conflict" ? "This same conflict was" : verdict.cause === "review" ? "These same findings were" : "These same failures were"} sent before, so nothing sends ${verdict.cause === "conflict" ? "it" : "them"} again by itself` : followUpPastText(f.state, live.policy.maxTries),
       "After it nothing goes back to pi and this task does not ask again: you merge it or close it",
       "The next look at the pull request sends it, with every check any follow-up passes read again: a question that waits, another job of the task or a pause holds it",
       "If anything else is pushed first, if it cannot go, or after an hour, it is dropped and the task asks again how it ends",
@@ -189,7 +189,9 @@ function previewEnd({ item, record, choice }) {
   const { number, head } = record.pr;
   const ref = shortRef(item);
   const forge = FORGE_LABELS[item.slice(0, item.indexOf(":"))] ?? "its forge";
-  const v = (record.verdicts ?? []).findLast((one) => one?.head === head && one.verdict === "reject");
+  const judged = (record.verdicts ?? []).findLast((one) => one?.head === head && one.verdict !== null);
+  const v = judged?.verdict === "reject" ? judged : null;
+  const yours = Number.isSafeInteger(judged?.yours) ? judged.yours : 0;
   const n = Number.isSafeInteger(v?.count) ? v.count : 0;
   const red = record.checks?.state === "failed";
   return {
@@ -204,9 +206,10 @@ function previewEnd({ item, record, choice }) {
           `Merge ${ref} as it is`,
           `You merge PR #${number} on ${forge}: pi-dispatch merges nothing for this`,
           ...(red ? [`${record.checks.failed === 1 ? "A check" : `${record.checks.failed ?? "Some"} checks`} failed on it, so pi-dispatch advises against it`] : []),
-          n > 0 ? `At the next look pi-dispatch opens ${n === 1 ? "an issue for what its last review found" : `an issue for each of the ${n} things its last review found`}, which anyone who reads the repository can read. A security finding gets none and stays on the task's page` : "Its last review left nothing that becomes an issue",
+          n > 0 ? `At the next look pi-dispatch opens ${n === 1 ? "an issue for what its last review found" : `an issue for each of the ${n} things its last review found`}, which anyone who reads the repository can read. A security finding gets none and stays on the task's page` : yours > 0 ? null : "Its last review left nothing that becomes an issue",
+          yours > 0 ? `It opens an issue for ${yours === 1 ? "the open test for a person" : "each open test for a person"}` : null,
           "Nothing goes back to pi and this task does not ask again",
-        ],
+        ].filter((line) => line !== null),
   };
 }
 

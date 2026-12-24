@@ -9,7 +9,11 @@ import { WORKSPACE_DRAW } from "./workspace-goldens.mjs";
 import { RUN_NO_LIMIT_DRAW, LOADED_DRAW } from "./loaded-goldens.mjs";
 import { GETS_CHANGES, GETS_ENTRY, GETS_EXTENSION_OFF, GETS_HOST_ENV, GETS_MCP_JSON, GETS_TOOL_OFF, TRIGGER_GETS_DRAW, asChanged, getsFile, getsHostLoads, triggerGetsPage } from "./trigger-gets-goldens.mjs";
 import { LOADED_SAMPLES } from "./loaded-samples.mjs";
-import { ZERO_TOUCH_DRAW } from "./zero-touch-goldens.mjs";
+import { KEPT_DRAW } from "./kept-goldens.mjs";
+import { RUN_ENDED_DRAW } from "./run-ended-goldens.mjs";
+import { RUN_ACTIONS_DRAW } from "./run-actions-goldens.mjs";
+import { RUN_LIVE_DRAW } from "./run-live-goldens.mjs";
+import { ZERO_TOUCH_DRAW, ZERO_TOUCH_PROJECTS, zeroTouchFixture } from "./zero-touch-goldens.mjs";
 import { CONFIGURATION_DRAW } from "./configuration-goldens.mjs";
 import { TRIGGER_LIST_DRAW } from "./trigger-list-goldens.mjs";
 import { EVENT_CHECK_DRAW } from "./event-check-goldens.mjs";
@@ -33,15 +37,19 @@ import { watchStoreFixture } from "./watch-fixture.mjs";
 import { DISPATCHER_DRAW, drawDispatchers } from "./dispatcher-goldens.mjs";
 import { dispatchersFixture, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
 import { CARD_REASONS, COUNCIL_DRAW } from "./council-goldens.mjs";
-import { CAME, COUNCIL_REQUEST_DRAW } from "./council-requests.mjs";
+import { CAME, COUNCIL_REQUEST_DRAW, WENT_ON, settledBy } from "./council-requests.mjs";
 import { LISTS_DRAW } from "./list-goldens.mjs";
-import { COUNCIL_FIXTURE, COUNCIL_SETTINGS_DRAW, councilOf, councilSettingsPage } from "./council-settings-goldens.mjs";
+import { COUNCIL_FIXTURE, COUNCIL_HOSTS, COUNCIL_REPOSITORIES, COUNCIL_SETTINGS_DRAW, COUNCIL_TRIGGERS, MET, councilOf, councilSettingsPage } from "./council-settings-goldens.mjs";
+import { councilStanding } from "../../src/council-view.mjs";
 import { councilDrawn } from "../../src/council-words.mjs";
 import { parseCouncilSettings } from "@edgehero/pi-dispatch/council-settings";
+import { PROJECT_VIEW_DRAW } from "./project-view-goldens.mjs";
 import { TASKS_DRAW, drawTasks, followedSnapshot } from "./task-goldens.mjs";
 import { HEAD, SIG, memoryAsks, stopped } from "./follow-up-asks-fixture.mjs";
 import { FOLLOW_DRAW, FOLLOW_ENTRY, SHADOW_TOTALS, followEntry, followPage } from "./follow-up-goldens.mjs";
 import { NEEDS_DRAW, drawNeeds } from "./needs-goldens.mjs";
+import { ASKED, DECISIONS_DRAW, decisionWorld } from "./decision-goldens.mjs";
+import { decisionDigest } from "@edgehero/pi-dispatch/roadmap-decisions";
 import { ASK, ASK_TEXT, TASK_DRAW, meanwhileSnapshot } from "./task-page-goldens.mjs";
 import { NEW_TASK_DRAW } from "./new-task-goldens.mjs";
 import { GOAL_BODY, GOAL_DRAW, GOAL_PLAN_OPEN, GOAL_PROJECTS, GOAL_TRIGGERS, roadmapRead as goalRoadmapRead } from "./goal-goldens.mjs";
@@ -53,10 +61,14 @@ import { authoredCron } from "@edgehero/pi-dispatch/schedules";
 import { cronFingerprint } from "@edgehero/pi-dispatch/fingerprint";
 import { STARTERS_DRAW, STARTERS_ROOT, startersWorld } from "./starters-goldens.mjs";
 import { createMergeGrantModeActions } from "../../src/merge-grant-mode.mjs";
+import { COUNCIL_SET_DRAW } from "./council-set-goldens.mjs";
 import { QUESTION_SET_DRAW } from "./question-set-goldens.mjs";
+import { CHANGE_DRAW, CHANGE_PLAN, TAKE_BACK_PLAN } from "./protected-change-goldens.mjs";
 import { FINISH, FINISH_DRAW, FINISH_ITEM, finishGot } from "./finish-goldens.mjs";
+import { PAUSE_DRAW, PAUSE_Q, paused } from "./pause-goldens.mjs";
 import { END_DRAW } from "./end-goldens.mjs";
-import { SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
+import { CHAIN_DRAW } from "./chain-goldens.mjs";
+import { PROJECT_SETTLED, SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
 import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { dirname, join } from "node:path";
@@ -250,8 +262,8 @@ function actionWorld({ watch = null, dispatchers = null, fleet: fleetOver = {}, 
   nodeFs.writeFileSync(paths.settingsFile, `${JSON.stringify(SETTINGS, null, 2)}\n`);
   nodeFs.writeFileSync(paths.pauseWindowsPath, `${JSON.stringify(SNAPSHOT.pauseWindows, null, 2)}\n`);
   if (projects !== null) {
-    Object.assign(paths, { projectsFile: join(dir, "projects.json"), scopedLimitsPath: join(dir, "scoped-limits.json"), triggersPath: null });
-    nodeFs.writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 4, projects }, null, 2)}\n`);
+    Object.assign(paths, { projectsFile: join(dir, "projects.json"), scopedLimitsPath: join(dir, "scoped-limits.json"), triggersPath: pathsOver.triggersPath ?? null });
+    nodeFs.writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 5, projects }, null, 2)}\n`);
   }
   let seq = 43;
   const rm = {
@@ -364,9 +376,9 @@ const GETS_ASK_ENTRY = Object.freeze({ ...GETS_ENTRY, run: { kind: "github", flo
 const GETS_GATED_ENTRY = Object.freeze({ ...GETS_ENTRY, run: { kind: "github", flow: "fix", resume: true, gates: ["deploy:staging"], maxCostUsd: "1.5" } });
 
 /** The pipeline over a projects file that holds billing with the council's fixture (or with none), and a fleet whose council agreed on 8 of 9 and does nothing now. */
-const councilWorld = ({ council = COUNCIL_FIXTURE } = {}) => actionWorld({
-  projects: [{ id: "billing", members: ["github:acme/billing"], ...(council === null ? {} : { council }) }],
-  fleet: { councilRecord: async () => ({ running: 0, tally: { would: 9, agreed: 8 } }) },
+const councilWorld = ({ council = COUNCIL_FIXTURE, stands = null } = {}) => actionWorld({
+  projects: [{ id: "billing", members: ["github:acme/billing"], ...(council === null ? {} : { council }) }], paths: { triggersPath: COUNCIL_TRIGGERS },
+  fleet: { councilRecord: async () => ({ running: 0, tally: { would: 9, agreed: 8 } }), councilSwitch: { standing: async () => stands, hosts: async () => COUNCIL_HOSTS } },
 });
 /** The page's form for the fixture's council as the browser sends it, with `over` changed. */
 function councilForm(over = {}) {
@@ -386,6 +398,14 @@ function once(page, from, to, what) {
   const n = page.split(from).length - 1;
   assert.equal(n, 1, `${what}: the page holds ${JSON.stringify(from.slice(0, 80))} exactly once (it holds it ${n} times)`);
   return page.replace(from, () => to);
+}
+
+/** The preview's slot after the Assistant's card of `key`, where the script places it. */
+function afterCard(page, key, slot) {
+  const at = page.indexOf(`data-chat-key="${key}"`);
+  assert.ok(at > 0, `the card ${key}`);
+  const end = elementEnd(page, page.lastIndexOf("<div", at), "div");
+  return `${page.slice(0, end)}${slot}${page.slice(end)}`;
 }
 
 /** Where the element opening at `at` (a `<section>` unless `tag` says another) ends, counting its own kind nested in it. */
@@ -606,6 +626,14 @@ const RUNS_PAGE_RUNS = Object.freeze([
   record({ jobId: "gh-4a7e", target: "acme/billing#290", project: "billing", host: "build3", outcome: "policy", reason: "operator-cancel", endedAt: new Date(NOW - 27 * HOUR).toISOString(), startedAt: new Date(NOW - 27 * HOUR - 20 * MIN).toISOString() }),
 ]);
 
+/** Issue #1360: rows with all a row may hold: a named automation's run, one short of its flow, a set of questions, long names. */
+const RUNS_FULL = Object.freeze([
+  record({ jobId: "gh-9575", target: "acme/web#490", triggerIndex: 0, triggerType: "label", eventType: "label" }),
+  record({ jobId: "gh-9576", target: "acme/web#491", note: "Completed, without its flow" }),
+  record({ jobId: `gh-${"1b2c3d4e-5f60-4718-9a0b-c1d2e3f4a5b6"}-r2`, target: `acme/${"repository-with-a-long-name-".repeat(3)}x#1234`, project: "project-with-a-long-name", host: "a-host-with-a-name-of-sixty-four-characters-that-has-to-break-ok", flow: "a-flow-with-a-long-name-of-its-own", model: "claude-sonnet-5-5-with-a-long-snapshot-name-20261008" }),
+  record({ jobId: "gh-2f6a", target: "acme/api#131", project: "api", outcome: "completed", reason: "awaiting-input", request: { priority: "high", blocks: 0, choices: 2, details: 0, links: 0, questions: 3 } }),
+]);
+
 /** The last 24 hours as the fleet reader's `runsWindow` answers them for `RUNS_PAGE_RUNS`. */
 const RUNS_WINDOW = Object.freeze({
   at: NOW, floor: false, partial: false,
@@ -620,7 +648,7 @@ const RUNS_WINDOW = Object.freeze({
 });
 
 /** The runs page with the stream open, over a fleet whose runs reads answer `page` and `window`. */
-async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: null }, window = RUNS_WINDOW, session = OPERATOR, query = "" } = {}) {
+async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: null }, window = RUNS_WINDOW, session = OPERATOR, query = "", asks = () => {}, triggers = [], readOnly = false } = {}) {
   const parsed = parsePageQuery("runs", query);
   assert.ok(parsed.query, parsed.refusal);
   const fleet = {
@@ -629,10 +657,18 @@ async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: nul
       return page;
     },
     runsWindow: async () => window,
+    runTriggerNames: () => triggers,
     parkedCount: async () => 1,
   };
-  const data = await loadPageData("runs", parsed.query, { fleet, now: () => NOW });
-  const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly: false, theme: null, flash: null, maxStreams: MAX_STREAMS };
+  // Issue #1360: Zero touch's groups beside the runs, `asks` changing the report's fixture, or null where it threw.
+  const zeroTouch = async () => {
+    if (asks === null) throw new Error("ECONNREFUSED");
+    const report = zeroTouchFixture(NOW);
+    asks(report);
+    return { ...report, windowDays: 7 };
+  };
+  const data = await loadPageData("runs", parsed.query, { fleet, now: () => NOW, zeroTouch, projects: () => ZERO_TOUCH_PROJECTS }, { role: session.role });
+  const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const out = await renderPage("runs", ctx);
   assert.equal(out.status, 200);
   for (const { id, html: inner } of await pagePanels("runs", ctx)) assert.ok(String(out.html).includes(`id="${id}" data-panel>${inner}</`), `runs: panel ${id}`);
@@ -952,19 +988,37 @@ const SETUP_PARTIAL_DOCTOR = Object.freeze([
  * The overview over `snapshot`, as serve draws it for `session` with the stream open (the pill Live): the deployment
  * its folder's last part, as `cli.mjs` passes it.
  */
-async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview" } = {}) {
+async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview", readOnly = false } = {}) {
   const parsed = parsePageQuery(name, query);
   assert.ok(parsed.query, parsed.refusal);
   const data = await loadPageData(name, parsed.query, { fleet: fleet ?? { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" } }, fleet ? { role: session.role } : {});
-  const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly: false, theme: null, flash: null, maxStreams: MAX_STREAMS };
+  const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const page = await renderPage(name, ctx);
   assert.equal(page.status, 200);
   for (const { id, html: inner } of await pagePanels(name, ctx)) assert.ok(String(page.html).includes(`id="${id}" data-panel>${inner}</`), `${name}: panel ${id}`);
   return markLive(String(page.html), "on");
 }
 
-/** Issue #1356: the System page, where the overview's machinery is held (In line, Running, Caps, Waitlists, Hosts). */
-const systemLive = (snapshot, opts = {}) => overviewLive(snapshot, { ...opts, page: "system" });
+/** Issue #1360: what the System page reads beside the overview: the pause windows, and the limits of single scopes with their counters. */
+const SYSTEM_FILES = Object.freeze({
+  pauseWindows: { windows: [
+    { scope: "github:acme/api", from: "18:00", to: "20:00", tz: "UTC", days: null, fromMin: 1080, toMin: 1200 },
+    { scope: "*", from: "02:00", to: "06:00", tz: "Europe/Amsterdam", days: null, fromMin: 120, toMin: 360 },
+  ] },
+  scopedLimits: { limits: [{ scope: "github:acme/api", day: 10, week: 40 }, { scope: "/srv/clients/acme-site", day: 4 }] },
+  scopedBudget: { rows: [{ scope: "github:acme/api", day: 10, week: 22 }, { scope: "/srv/clients/acme-site", day: 1 }] },
+});
+
+/** A pause window as `parsePauseWindows` gives it. */
+const pauseWindow = (scope, from, to, fromMin, toMin) => ({ scope, from, to, tz: "UTC", days: null, fromMin, toMin });
+/** Everything paused through two windows that meet at 16:00, four scopes paused beside it, and one that starts tonight. */
+const PAUSES_ON = Object.freeze({ windows: [
+  pauseWindow("github:acme/api", "15:00", "20:00", 900, 1200), pauseWindow("github:acme/web", "15:00", "19:00", 900, 1140), pauseWindow("github:acme/billing", "15:00", "18:00", 900, 1080),
+  pauseWindow("/srv/clients/acme-site", "15:00", "17:30", 900, 1050), pauseWindow("*", "15:00", "16:00", 900, 960), pauseWindow("*", "16:00", "17:00", 960, 1020), pauseWindow("github:acme/docs", "22:00", "23:00", 1320, 1380),
+] });
+
+/** The System page (issue #1360, the WorkSystem card; #1356 held the overview's machinery there until then). */
+const systemLive = (snapshot, opts = {}) => overviewLive(snapshot === null ? null : { ...SYSTEM_FILES, ...snapshot }, { ...opts, page: "system" });
 
 /**
  * Issue #1356: Needs you with what an operator's load reads of its requests (the WorkNeedsYou card's api#131 and
@@ -1018,6 +1072,13 @@ const NY_FLEET = (snapshot) => ({
   requestTexts: async () => ({ texts: NY_TEXTS }),
 });
 const nySnapshot = () => overviewSnapshot({ parked: NY_PARKED });
+
+/** Every read behind the System page that can fail alone, failed. */
+const SYSTEM_UNREAD = Object.freeze({
+  waiting: { unreachable: true }, active: [], activeUnreachable: true, doctor: { unreachable: "timeout" }, dollars: { rows: [], unreachable: "timeout" }, budget: null, softHoldToday: null,
+  settings: { path: "/srv/pi/settings.json", invalid: "settings file unreadable (EACCES)" }, spendByHour: null,
+  pauseWindows: { windows: [], unreadable: true }, scopedLimits: { limits: [], unreadable: true }, scopedBudget: { rows: [] },
+});
 
 /** The overview's problem state with only bucket `bucket`'s jobs in line. */
 const waitlist = (bucket) => systemLive(overviewSnapshot({
@@ -1217,6 +1278,12 @@ function followUpWorld(entry, projects, fleet = {}) {
   nodeFs.writeFileSync(paths.triggersPath, triggersFileText([entry], { triggers: [entry] }));
   nodeFs.writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 3, projects }, null, 2)}\n`);
   return actionWorld({ paths, fileForms: createFileFormActions({ paths, now: () => NOW }), fleet: { snapshot: async () => ({ recordsWhole: true, recordDetails: new Map(), triggers: RM.readTriggers({ triggersPath: paths.triggersPath }) }), followUpTotals: async () => SHADOW_TOTALS, ...fleet } });
+}
+/** The preview of approving a protected change or of taking one back, over a plan of the planner's own shape. */
+async function changeAnswer(action, plan) {
+  const planned = async () => ({ plan });
+  const body = action === "change-approve" ? { requestId: plan.requestId, digest: plan.digest } : { kind: plan.forge, repo: plan.repo, branch: plan.branch, requestId: plan.requestId, commit: plan.commit };
+  return answerHtml(await actionWorld({ rm: { planChangeApprove: planned, planChangeTakeBack: planned } }).preview(action, body), 200, action);
 }
 /** A starters preview over the goldens' world (`kind`), as the slot shows its answer. */
 async function starterAnswer(op, body, { kind = "start", status = 200 } = {}) {
@@ -1520,6 +1587,9 @@ function longQueuesSnapshot(paused) {
  * closed list: a file under `panels/` that is not one of these fails `console-panel-goldens.test.mjs`.
  */
 /** The run cards' states, rendered through the production panel table without transcript text. */
+const LET_GO = settledBy({ name: "api-118", item: "api#118", hours: 1, runId: WENT_ON }).record;
+const LET_GO_WORKING = Object.freeze({ id: WENT_ON, rec: null, chat: { state: "active", mode: "none", jobState: "active" }, activeRun: { target: "acme/api#118", kind: "github", host: "mini1", project: "api", backend: "podman", flow: "fix", provider: "anthropic", model: "claude-sonnet-5-5", maxTurns: 40, queue: "pi-jobs", startedAt: new Date(NOW - 12 * MIN).toISOString(), queuedAt: new Date(NOW - 14 * MIN).toISOString(), triggerIndex: 0, triggerType: "label" } });
+const letGoOnQueued = () => runCard({ id: WENT_ON, rec: null, chat: { state: "finished", mode: "none", jobState: "waiting" }, waiting: waitingOf([{ ...WAITING_BY_BUCKET.slot[0], jobId: WENT_ON, target: "acme/api#118", project: "api", queue: "pi-jobs", attemptsMade: 0, stalled: 0, recovery: false, schedulerNext: false }]), runCouncil: LET_GO, runCouncilReplies: "all" });
 async function runCard({ role = "operator", rec = record({ jobId: "gh-pulse", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "comment" }), chat = { state: "finished", mode: "fork", jobState: "completed" }, transcript = { exists: false }, id = null, ...extra } = {}) {
   const data = { now: NOW, env: {}, run: rec ? { record: rec, source: "local" } : { missing: true }, chat, transcript, children: [], childrenSearched: 50, ...extra };
   const result = await renderPage("run", { query: { id: id ?? rec?.jobId ?? "gh-pulse" }, session: role === "operator" ? OPERATOR : VIEWER, data });
@@ -1653,6 +1723,9 @@ const RUN_CARD_STATES = {
   "run-review-twice.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ followUps: { word: "stopped", why: "follow-up-repeat", cause: "review", try: 2, of: 3, since: NOW - 3 * MIN, sent: 1, wouldSend: 0, ran: 1 } }), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: REJECT_FINDINGS }] } }),
   // Issue #1568: by the task's Done means, so each finding says for what it holds the change back.
   "run-review-lines.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork(), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: REJECT_FINDINGS, holds: Object.fromEntries(REJECT_FINDINGS.map((f, i) => [f.key, ["2", "breaks", "security"][i % 3]])) }] } }),
+  // Issue #1573: a test nobody ran: one the pipeline can run, on an automation whose follow-ups are off, and one only a person can do.
+  "run-review-tests.operator": () => runCard({ rec: REJECTED_RUN(), trigger: { ...OWN_REVIEW(), followUp: { mode: "off" } }, work: rejectedWork({ verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: "reject", count: 1, missing: 1, yours: 1, asked: false, by: "automation", runId: "gh-a19e" })], followUps: null }), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: REJECT_FINDINGS.slice(0, 1), missing: ["no-test-for-empty"], yours: [{ key: "print-a-label", line: "Print one label on the real printer: nothing here can say whether the <b>paper</b> cuts." }] }] } }),
+  "run-review-yours.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: "reject", count: 0, yours: 1, asked: true, by: "automation", runId: "gh-a19e" })], followUps: null }), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: [], yours: [{ key: "print-a-label", line: "Print one label on the real printer: nothing here can say whether the <b>paper</b> cuts." }] }] } }),
   "run-review-older.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: "reject", count: null, by: "automation", runId: "gh-a19e" })], followUps: null }) }),
   "run-review-not-reviewed.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: null, reason: "not-completed", count: null, by: "automation", runId: "gh-a19e" })], followUps: null }) }),
   "run-review-waiting.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [], followUps: null, checks: { state: "pending", unit: "check", passed: 4, failed: 0, pending: 5 } }) }),
@@ -1690,6 +1763,20 @@ const RUN_CARD_STATES = {
   "run-asks-council.operator": () => runCard({ ...RUN_ASKS, council: SPLIT, councilReasons: { [SPLIT.id]: CARD_REASONS } }),
   "run-asks-council.viewer": () => runCard({ ...RUN_ASKS, role: "viewer", council: SPLIT, requestTexts: undefined, questionChoices: undefined, waiting: undefined, chatAnswer: undefined }),
   "run-council.operator": () => runCard({ rec: record({ jobId: SPLIT.jobId, target: "acme/api#131", project: "api", flow: null, purpose: "council", council: { id: SPLIT.id }, turns: null, maxTurns: null, triggerIndex: 0, triggerType: "label" }), chat: { state: "finished", mode: "none", jobState: "completed" } }),
+  // Issue #1241: a run that went on by what its project's council settled, and one a person said no to.
+  "run-let-go-on.operator": () => runCard({ rec: record({ jobId: WENT_ON, target: "acme/api#118", project: "api", startedBy: "council", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "label" }), runCouncil: settledBy({ name: "api-118", item: "api#118", hours: 1, runId: WENT_ON }).record }),
+  "run-let-go-on.viewer": () => runCard({ role: "viewer", rec: record({ jobId: WENT_ON, target: "acme/api#118", project: "api", startedBy: "council", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "label" }), runCouncil: settledBy({ name: "api-118", item: "api#118", hours: 1, runId: WENT_ON, no: "steered" }).record }),
+  // The same while it works and while it waits in line, which is when a person's no still stops something (#1241).
+  "run-let-go-on-working.operator": () => runCard({ ...LET_GO_WORKING, runCouncil: LET_GO, runCouncilReplies: "all" }),
+  "run-let-go-on-working.viewer": () => runCard({ ...LET_GO_WORKING, role: "viewer", runCouncil: LET_GO, runCouncilReplies: "all" }),
+  "run-let-go-on-queued.operator": () => letGoOnQueued(),
+  // What both cancels say of such a run: that it is a person's no, and what that does to the council.
+  "confirm-cancel-council.operator": async () => {
+    const stands = { afterNo: { requests: 10, agreed: 8, falls: true } };
+    const world = actionWorld({ projects: [{ id: "api", members: ["github:acme/api"], council: { ...COUNCIL_FIXTURE, mode: "decide" } }], rm: { planCancelQueued: async ({ jobId }) => ({ plan: { ...QUEUED_PLAN(jobId), queue: "pi-jobs", target: "acme/api#118" } }) }, fleet: { councils: { ofRun: async () => LET_GO }, councilSwitch: { standing: async () => stands } } });
+    const answer = await world.preview("cancel-queued", { jobId: WENT_ON, queue: "pi-jobs" });
+    return openSlotAfter(await letGoOnQueued(), "p-viewer", { inner: answerHtml(answer, 200, "cancel-queued") });
+  },
   "run-steer-confirm.operator": async () => {
     const planSteer = async ({ jobId, text, mode }) => ({ plan: { jobId, id: "e5f6a7b8", mode, text, bytes: Buffer.byteLength(text), digest: "c".repeat(64) } });
     const answer = await actionWorld({ rm: { planSteer } }).preview("steer", { jobId: "gh-b3d7", mode: "steer", text: STEER_TEXT });
@@ -1709,6 +1796,8 @@ const RUN_CARD_STATES = {
   "run-history-unread.operator": () => runCard({ rec: record({ jobId: "gh-pulse", reason: "awaiting-input", session: { resumed: false, reason: "absent", bytes: 4096 } }), chat: { state: "parked", mode: "reply", jobState: "completed" }, transcript: { unreachable: true, exists: false }, childrenSearched: 0, childrenIncomplete: true }),
   // A refused run's page reads the hosts (its floor line and host card): these two draw over a registry that was read,
   // so "This host has not published a floor." is a read's own sentence. The unread one is the word test's.
+  // Issue #1321: a job no machine that took it could run: what it asked of its host, from its record.
+  "run-refused-labels.operator": () => runCard({ rec: record({ jobId: "gh-pulse", outcome: "policy", reason: "host-requirement-unmet", tokens: null, dollars: null, budgetReserved: false, exitCode: null, needs: ["b:podman", "l:arch:amd64"], lacks: ["l:arch:amd64"] }), snapshot: { queue: {}, hostsReadAt: NOW, hostBudgets: [{ name: "mini1" }] } }),
   "run-refused.operator": () => runCard({ rec: record({ jobId: "gh-pulse", outcome: "policy", reason: "job-image-missing", tokens: null, dollars: null, budgetReserved: false, exitCode: null }), snapshot: { queue: {}, hostsReadAt: NOW, hostBudgets: [{ name: "mini1" }] } }),
   "run-cancelled-before-start.operator": () => runCard({ rec: record({ jobId: "gh-pulse", outcome: "policy", reason: "operator-cancel", tokens: null, dollars: null, budgetReserved: false, exitCode: null }), snapshot: { queue: {}, hostsReadAt: NOW, hostBudgets: [{ name: "mini1" }] } }),
   "run-recovering.operator": () => runCard({ rec: record({ jobId: "gh-pulse", outcome: "failed", reason: "recovery-enqueued", checkpoints: { written: 4, failed: 1, skipped: 2 }, recovered: { from: "gh-before", n: 1, fromAttempt: 1, checkpointSeq: 4, replayed: 2, interrupted: 1, notStarted: 1 } }), chat: { state: "active", mode: "live", activeJobId: "gh-pulse.r1", jobState: "failed" } }),
@@ -1804,6 +1893,10 @@ const DRAW = {
   ...FLEET_DRAW,
   ...RESIDENTS_DRAW,
   ...ARTIFACT_DRAW,
+  ...KEPT_DRAW,
+  ...RUN_ENDED_DRAW,
+  ...RUN_ACTIONS_DRAW,
+  ...RUN_LIVE_DRAW,
   // Issue #1192: a kept page's button asked for a change, and the console opened that action's own preview above the
   // frame, as the script places it (after the page's own ask box), naming the page first; and a viewer's page, whose box
   // says what the page asked for, filled as the script fills it, and that nothing was sent.
@@ -1814,7 +1907,7 @@ const DRAW = {
     const out = once(page, closed, "", "the shell's closed slot");
     const empty = String(confirmSlotHtml({ open: true, inner: html`` }));
     const slot = `${empty.slice(0, -"</div>".length)}${answerHtml(answer, 200, "a page's ask")}</div>`;
-    return once(out, '<div class="ap-frame">', `${slot}<div class="ap-frame">`, "the frame, which the slot goes above");
+    return once(out, '<div class="kp__frame">', `${slot}<div class="kp__frame">`, "the frame, which the slot goes above");
   },
   "artifact-ask-viewer.viewer": async () => {
     const page = String(await ARTIFACT_DRAW["artifact.viewer"]());
@@ -1844,8 +1937,8 @@ const DRAW = {
     const closed = String(confirmSlotHtml());
     const out = once(page, closed, "", "the shell's closed slot");
     const empty = String(confirmSlotHtml({ open: true, inner: html`` }));
-    const slot = `${empty.slice(0, -"</div>".length)}${answerHtml(answer, 200, "the fleet chat's ask")}</div>`;
-    return once(out, '<p class="fc-card__s" data-chat-confirmed hidden></p></div>', `<p class="fc-card__s" data-chat-confirmed hidden></p></div>${slot}`, "the card, which the slot goes after");
+    const slot = `${empty.slice(0, -"</div>".length)}${answerHtml(answer, 200, "the Assistant's ask")}</div>`;
+    return afterCard(out, "a1:call_3", slot);
   },
   // Issue #1292: Review and confirm on the approval's answer card, asked with another answer than the card binds: the
   // console's preview refuses it (a changed answer), and nothing was previewed. The slot after that card.
@@ -1855,12 +1948,7 @@ const DRAW = {
     const out = once(page, String(confirmSlotHtml()), "", "the shell's closed slot");
     const empty = String(confirmSlotHtml({ open: true, inner: html`` }));
     const slot = `${empty.slice(0, -"</div>".length)}${answerHtml(answer, 409, "a changed answer")}</div>`;
-    const at = out.indexOf('data-chat-key="a1:call_3"');
-    assert.ok(at > 0, "the approval's card");
-    const end = '<p class="fc-card__s" data-chat-confirmed hidden></p></div>';
-    const close = out.indexOf(end, at);
-    assert.ok(close > at, "the approval card's end");
-    return `${out.slice(0, close + end.length)}${slot}${out.slice(close + end.length)}`;
+    return afterCard(out, "a1:call_3", slot);
   },
   ...MARKS_DRAW,
   ...ROADMAP_DRAW,
@@ -1878,21 +1966,37 @@ const DRAW = {
   // Central lists: Projects > Lists in the states no seeded deployment holds at once (the RoadmapLists card).
   ...LISTS_DRAW,
   // Issue #1357: the Tasks board's states.
+  // Issue #1328: a project's own views, every layout of every source, before the page that will hold them.
+  ...PROJECT_VIEW_DRAW,
   ...TASKS_DRAW, ...TASK_DRAW, ...FOLLOW_DRAW, ...FOLLOW_CONFIRM,
   // The preview of an answer and of an approval on their task's page, right under the request that asked: the console's own
   // previews, which `console-actions.test.mjs` holds to these bytes.
   "task-question-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-question.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.choice, here: ["form", "Send answer"] }),
-  "task-approval-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-approval.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.approval, here: ["form", "Decide"] }),
+  "task-approval-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-approval.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.approval, here: ["form", "Decide</button>"] }),
   // Issue #1470: a To do on its task, the board, Needs you and Home, in every state, and the preview of a report and of an order.
   ...TODO_ACTS_DRAW,
   "task-todo-report-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-done.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.report, here: ["form", "Tell pi</span></button>"] }),
   "task-todo-order-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-order.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.order, here: ["form", "Wait until that day</span></button>"] }),
   // Issue #1566: a set of questions on its task, the board and in Needs you, in every state, and the preview of its answers.
   ...QUESTION_SET_DRAW,
+  // And what a council that voted on each of them says, on its own page and beside each question.
+  ...COUNCIL_SET_DRAW,
+  // Issue #1568: the same with the box under What stays settled ticked, so the answers are kept for the whole project.
+  "task-set-keep-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()).replace('name="keep"', 'name="keep" checked'), "p-wt-ask", { inner: ANSWER_PREVIEWS.keep, here: ["form", "Send 3 answers"] }),
   "task-set-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.set, here: ["form", "Send 3 answers"] }),
   // Issue #1568: when a task is done, its finish line, and the preview of changing it; what is settled on a task, a question asked again with what changed, and the preview of letting pi ask one again.
+  // Issue #1571: a change to a protected file on its task and in Needs you, and the preview of approving it and of taking it back.
+  ...CHANGE_DRAW,
+  "task-change-preview.operator": async () => openSlotAfter(String(await CHANGE_DRAW["task-change.operator"]()), "p-wt-ask", { inner: await changeAnswer("change-approve", CHANGE_PLAN), here: ["div", "Approve and apply"] }),
+  "task-change-back-preview.operator": async () => openSlotAfter(String(await CHANGE_DRAW["task-change-done.operator"]()), "p-wt-ask", { inner: await changeAnswer("change-take-back", TAKE_BACK_PLAN), here: ["div", "Take it back"] }),
+  ...PAUSE_DRAW,
+  "task-pause-keep-preview.operator": async () => {
+    const answer = await followUpWorld(FOLLOW_ENTRY, [], { questionPause: { read: async () => ({ pause: paused() }) } }).preview("question-keep", { questionId: PAUSE_Q, generation: 1 });
+    return openSlotAfter(String(await PAUSE_DRAW["task-pause.operator"]()), "p-wt-ask", { inner: answerHtml(answer, 200, "it keeps its place a day more"), here: ["form", "Keep a day longer"] });
+  },
   ...FINISH_DRAW,
   ...END_DRAW,
+  ...CHAIN_DRAW,
   "task-finish-preview.operator": async () => {
     const got = finishGot(FINISH);
     const answer = await followUpWorld(FOLLOW_ENTRY, [], { finishLine: { read: async () => got } }).preview("finish-set", { item: FINISH_ITEM, was: got.digest, lines: [...FINISH.lines.slice(0, 2), "The mail to customers went out before it starts"].join("\n") });
@@ -1902,6 +2006,10 @@ const DRAW = {
   "task-settled-preview.operator": async () => {
     const answer = await followUpWorld(FOLLOW_ENTRY, [], { settledAnswers: { read: async () => ({ settled: SETTLED }) } }).preview("settled-drop", { item: SETTLED_ITEM, id: SETTLED[1].id });
     return openSlotAfter(String(await SETTLED_DRAW["task-settled.operator"]()), "p-wt-settled", { inner: answerHtml(answer, 200, "one answer taken off") });
+  },
+  "project-settled-preview.operator": async () => {
+    const answer = await followUpWorld(FOLLOW_ENTRY, [], { settledAnswers: { project: async () => ({ settled: PROJECT_SETTLED }) } }).preview("settled-project-drop", { project: "billing", id: PROJECT_SETTLED[0].id });
+    return openSlotAfter(String(await SETTLED_DRAW["project-settled.operator"]()), "p-proj-settled", { inner: answerHtml(answer, 200, "one answer of the project taken off") });
   },
   // Issue #1359: a paused dispatcher's Resume is a paid preview of what it may spend; a workflow's Cancel is red and says Keep it; a
   // stopped workflow's Resume is paid too, and one whose dispatcher's step changed since it started is refused, nothing changed.
@@ -1925,12 +2033,27 @@ const DRAW = {
     return openSlotAfter(await drawDispatchers(`id=release-watch&wf=${WORKFLOW_ID}`, dispatchersFixture(NOW, stopped)), "p-wwl-steps", { inner: answerHtml(answer, 409, "a workflow whose step changed") });
   },
   ...NEEDS_DRAW,
+  ...DECISIONS_DRAW,
+  // Issue #1573: one decided, before it is: what every later run gets, what it takes the place of, and that it starts nothing.
+  "overview-decisions-preview.operator": async () => {
+    const { roadmap } = await decisionWorld();
+    const settledAnswers = { project: async () => ({ settled: PROJECT_SETTLED }) };
+    const rm = { readProjects: () => ({ projects: [{ id: "billing", roadmap: { mode: "keep" } }] }) };
+    const answer = await actionWorld({ fleet: { settledAnswers }, roadmap, rm }).preview("decision-answer", { project: "billing", decision: "D1", digest: decisionDigest(ASKED[1]), choice: "1" });
+    return openSlotAfter(String(await DECISIONS_DRAW["overview-decisions.operator"]()), "p-wh-goal", { inner: answerHtml(answer, 200, "a goal's decision"), here: ["form", "Decide</button>"] });
+  },
   ...FOLLOW_HOME,
   ...COUNCIL_SETTINGS_DRAW,
   // Issue #1242: the form's one preview, under the form that asked: a wider mandate, a day's cap that narrows, and what each does.
   "project-council-preview.operator": async () => {
     const answer = await councilWorld().preview("council-settings", councilForm({ dayUsd: "2.00", "may-roadmap": true }));
     return openSlotAfter(await COUNCIL_SETTINGS_DRAW["project-council-shadow.operator"](), "p-proj-council", { inner: answerHtml(answer, 200, "a wider mandate and a lower day"), here: ["form", "Preview changes"] });
+  },
+  // Issue #1241: the press that lets it decide, its danger preview right under it.
+  "project-council-decide-preview.operator": async () => {
+    const entry = { id: "billing", council: councilOf(), members: COUNCIL_REPOSITORIES };
+    const answer = await councilWorld({ stands: councilStanding({ entry, records: MET, held: null, lately: 0, now: NOW }) }).preview("council-decide-on", { project: "billing" });
+    return openSlotAfter(await COUNCIL_SETTINGS_DRAW["project-council-open.operator"](), "p-proj-council", { inner: answerHtml(answer, 200, "let it decide"), here: ["div", 'data-action="council-decide-on"'] });
   },
   // A first council, on models the file's caps do not hold: why none starts first and alone, the file's lines folded, the cap that would do it one press.
   "project-council-first-preview.operator": async () => {
@@ -2111,12 +2234,12 @@ const DRAW = {
   "confirm-preview-long-names.operator": async () => {
     const snap = longQueuesSnapshot([LONG_NAMES.host, LONG_NAMES.peer]);
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("fleet-resume");
-    return openSlotAfter(await systemLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "fleet-resume, long names") });
+    return openSlotAfter(await systemLive(snap), "p-ws-pause", { inner: answerHtml(answer, 200, "fleet-resume, long names") });
   },
   "confirm-preview-long-queue.operator": async () => {
     const snap = longQueuesSnapshot([LONG_NAMES.host]);
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("queue-pause", { queue: `pi-jobs@${LONG_NAMES.peer}` });
-    return openSlotAfter(await systemLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "queue-pause, long name") });
+    return openSlotAfter(await systemLive(snap), "p-ws-machines", { lift: true, fold: "Health, queues and pauses", inner: answerHtml(answer, 200, "queue-pause, long name") });
   },
   // The kill switch reached one Valkey and not the other: the one refusal that never says nothing was changed.
   "confirm-refused-partial.operator": async () => {
@@ -2139,12 +2262,12 @@ const DRAW = {
   "confirm-preview-start-now.operator": async () => {
     const plan = { jobId: "gh-77c2", queue: "pi-jobs", why: "wait-hold", skip: "check", recordedAt: NOW, untilAt: NOW + 4 * MIN, target: "acme/web#88", profiles: ["ci-green"], afterAhead: false, waiting: WAITING_BY_BUCKET.check[1] };
     const answer = await actionWorld({ rm: { planStartNow: async () => ({ plan }) } }).preview("start-now", { jobId: "gh-77c2", queue: "pi-jobs" });
-    return openSlotAfter(await waitlist("check"), "p-waitlists", { inner: answerHtml(answer, 200, "start-now") });
+    return openSlotAfter(await waitlist("check"), "p-ws-line", { lift: true, fold: "Waiting on a time or a check", inner: answerHtml(answer, 200, "start-now") });
   },
   // Issue #1337: a model's cooldown cleared from Models: its end and the jobs that wait on it.
   "confirm-preview-cooldown-clear.operator": async () => {
     const answer = await actionWorld({ rm: { planCooldownClear: async ({ model }) => ({ plan: { model, kind: "rate-limited", until: NOW + 25 * MIN } }) }, fleet: { snapshot: async () => ({ waiting: waitingOf(WAITING_BY_BUCKET.check) }) } }).preview("cooldown-clear", { model: "anthropic/claude-sonnet-5-5" });
-    return openSlotAfter(await waitlist("check"), "p-waitlists", { inner: answerHtml(answer, 200, "cooldown-clear") });
+    return openSlotAfter(await waitlist("check"), "p-ws-line", { lift: true, fold: "Waiting on a time or a check", inner: answerHtml(answer, 200, "cooldown-clear") });
   },
   // The same cancel, confirmed after the job started: refused, nothing changed, and a way to look again.
   "confirm-refused-started.operator": async () => {
@@ -2239,6 +2362,19 @@ const DRAW = {
   // Issue #1356: Home's Last 7 days on Today, the day's spend against its cap and its UTC hours as the card's bars.
   "overview-week-today.operator": async () => overviewLive(overviewSnapshot(), { query: "week=today" }),
   // Issue #1356: the same calm deployment on the System page, where In line, the hosts and the calm Waitlists now stand.
+  // Issue #1360: the System page with something wrong, for both roles and on a read-only console; paused; and with the reads
+  // behind it failed: each says so, and none draws a 0 or a calm line.
+  "system-problems.operator": async () => systemLive(overviewSnapshot()),
+  "system-problems.viewer": async () => systemLive(overviewSnapshot(), { session: VIEWER }),
+  "system-readonly.operator": async () => systemLive(overviewSnapshot(), { readOnly: true }),
+  "system-paused.operator": async () => systemLive(overviewSnapshot({ ...CALM, queue: { ...overviewSnapshot().queue, pausedState: true } })),
+  // Issue #1360, Scheduled next: everything paused with four scopes beside it, a schedule nobody ran; and nothing planned at all.
+  "system-pauses-on.operator": async () => systemLive(overviewSnapshot({ pauseWindows: PAUSES_ON, schedulers: [{ key: "hourly-sync", name: "local", pattern: "0 * * * *", next: NOW - 39 * MIN, overdueMs: 39 * MIN }, ...overviewSnapshot().schedulers] })),
+  "system-none-scheduled.viewer": async () => systemLive(overviewSnapshot({ ...CALM, waiting: waitingOf([]), schedulers: [], pauseWindows: { windows: [] } }), { session: VIEWER }),
+  // Issue #1422: every machine holds its new jobs for its own disk, so nothing is paused and nothing starts.
+  "system-disk-held.operator": async () => systemLive(overviewSnapshot({ ...CALM, hostBudgets: overviewSnapshot().hostBudgets.map((h) => ({ ...h, consumerHealth: { state: "held", rows: [], hold: { cause: "disk", text: "Docker's own disk has 3% free" } } })) })),
+  "system-unread.operator": async () => systemLive(overviewSnapshot(SYSTEM_UNREAD)),
+  "system-unread.viewer": async () => systemLive(overviewSnapshot(SYSTEM_UNREAD), { session: VIEWER }),
   "system-all-clear.operator": async () => systemLive(overviewSnapshot(CALM)),
   "system-all-clear.viewer": async () => systemLive(overviewSnapshot(CALM), { session: VIEWER }),
   // Issue #917: the owner decision a review asked, beside the parked run: purple in Needs you with its cue's words and its
@@ -2261,7 +2397,7 @@ const DRAW = {
   // The longest names in running text (`LONG_NAMES`): a host's, its paused queue's, a gone host's queue's and a cron
   // trigger's, in the Hosts card, the Waitlists' sentences, the Queues line and Scheduled, with a long doctor label: the
   // page holds them at 375 px and in the side column, so the width check covers them.
-  "overview-host-long-names.operator": async () => overviewLive(longNamesSnapshot()),
+  "overview-host-long-names.operator": async () => overviewLive(longNamesSnapshot(), { query: "kind=do" }),
   // Issue #1356: and on the System page, where the Hosts card, the Waitlists and Scheduled now stand.
   "system-host-long-names.operator": async () => systemLive(longNamesSnapshot()),
   // Issue #962: the active jobs could not be read. Running, the headline and the timeline say so; no 0, no "nothing is
@@ -2275,9 +2411,20 @@ const DRAW = {
   // Issue #1073: the same page where Valkey ANSWERED the snapshot's read with an error: its code and class, and no
   // "try again" over a cause that waiting does not end.
   "overview-snapshot-error.operator": async () => overviewLive(null, { fleet: noSnapshotFleet({ snapshot: async () => { throw Object.assign(new Error("WRONGTYPE Operation against a key holding the wrong kind of value"), { name: "ReplyError" }); } }, { pinned: false }) }),
-  // RunsScreen's footer, one state each: the fleet's run mirror off or partly read, the history read cut, the history
+  // The runs list's foot, one state each: the fleet's run mirror off or partly read, the history read cut, the history
   // not read at all, nothing matching, and a reason token this console has no words for.
   "runs-mirror-off.operator": async () => runsLive({ page: { runs: RUNS_PAGE_RUNS, mirror: "off", next: null } }),
+  // Issue #1360: the WorkRuns card with everything it may hold: an automation's name, a completed run without its flow, a run
+  // on a plan's subscription, a row's long names, and the groups with one more than is shown; then what the groups say where
+  // no run asked, where tracking has not started, where part was not read and where nothing was; and Zero touch's link here.
+  "runs-full.operator": async () => runsLive({ page: { runs: RUNS_FULL, mirror: "ok", next: Date.parse(RUNS_FULL.at(-1).endedAt), hosts: 3 }, triggers: [{ index: 0, type: "label", name: "Fix frontend issues", forge: "github" }], query: "outcome=completed&host=mini1&trigger=0:github:label", asks: (r) => { r.groups.push({ ...r.groups[2], id: "c".repeat(32), name: "A human-written group name that uses all the available room in a narrow layout", asked: { runs: 9, questions: 21, runIds: ["gh-1", "gh-2", "gh-3", "gh-4", "gh-5"] } }); } }),
+  "runs-full.viewer": async () => runsLive({ page: { runs: RUNS_FULL, mirror: "ok", next: null }, session: VIEWER }),
+  "runs-readonly.operator": async () => runsLive({ readOnly: true }),
+  "runs-asks-none.operator": async () => runsLive({ page: { runs: [], mirror: "ok", next: null }, asks: (r) => { for (const g of r.groups) g.asked = { runs: 0, questions: 0, runIds: [] }; } }),
+  "runs-asks-not-started.operator": async () => runsLive({ asks: (r) => { r.state = "not-started"; } }),
+  "runs-asks-part.operator": async () => runsLive({ asks: (r) => { r.coverage.partial = true; r.groups.length = 1; } }),
+  "runs-asks-unread.operator": async () => runsLive({ asks: null }),
+  "runs-touched.operator": async () => runsLive({ page: { runs: RUNS_PAGE_RUNS.slice(2), mirror: "ok", next: null, touchTotal: 38, touchCoverage: { partial: true } }, query: "project=web&touched=1&days=30" }),
   "runs-mirror-degraded.operator": async () => runsLive({ page: { runs: RUNS_PAGE_RUNS, mirror: "degraded", next: null } }),
   "runs-truncated.operator": async () => runsLive({ page: { runs: RUNS_PAGE_RUNS, mirror: "ok", truncated: true, examined: 2000, next: Date.parse(RUNS_PAGE_RUNS[3].endedAt) } }),
   "runs-unreadable.viewer": async () => runsLive({ page: new Error("ECONNREFUSED"), window: null, session: VIEWER }),
@@ -2302,12 +2449,12 @@ const DRAW = {
   "confirm-preview-resume-incomplete.operator": async () => {
     const snap = { ...longQueuesSnapshot([LONG_NAMES.host]), switchIncomplete: RM.SWITCH_SCAN_INCOMPLETE, switchTotal: 3, switchTruncated: false };
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("fleet-resume");
-    return openSlotAfter(await systemLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "fleet-resume, scan incomplete") });
+    return openSlotAfter(await systemLive(snap), "p-ws-pause", { inner: answerHtml(answer, 200, "fleet-resume, scan incomplete") });
   },
   "confirm-preview-many-queues.operator": async () => {
     const snap = manyPausedSnapshot(24);
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("fleet-resume");
-    return openSlotAfter(await systemLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "fleet-resume, many queues") });
+    return openSlotAfter(await systemLive({ ...snap, pauseWindows: { missing: true } }), "p-ws-pause", { inner: answerHtml(answer, 200, "fleet-resume, many queues") });
   },
   // SignIn: why the last session ended, each reason; each refusal, and one no notice names (the server's sentence, as
   // the script sets it); the console out of reach.

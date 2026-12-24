@@ -181,7 +181,7 @@ test("the Confirm re-checks each file it read, and a refused later write takes b
   assert.deepEqual(await a.apply(fresh, PERSON), { ok: true, applied: ["founder-weekly"] });
 });
 
-test("an outside starter is a person's: a folder is read with its guards, a repository at one commit through a bounded fetch, and the fleet chat proposes neither (#1193)", async () => {
+test("an outside starter is a person's: a folder is read with its guards, a repository at one commit through a bounded fetch, and the Assistant proposes neither (#1193)", async () => {
   assert.match(starterProposalRefusal({ source: "github:a/b@" + "0".repeat(40) }), /yours to add/);
   assert.equal(starterProposalRefusal({}), null);
   assert.deepEqual(parseStarterSource(`github:acme/starters@${"a".repeat(40)}:ops/tiny`), { kind: "github", owner: "acme", repo: "starters", sha: "a".repeat(40), subpath: "ops/tiny", digest: null });

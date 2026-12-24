@@ -67,15 +67,15 @@ test("shellMedia moves a page's breakpoints to its content's windows: a phone's 
   const device = '@media (max-width: 760px){body[data-page="sandboxes"] .sandbox-opener,body[data-page="sandboxes"] .sandbox-browser{display:none !important}}';
   assert.equal(shellMedia(device), device);
   assert.equal(shellMedia('@media (max-width: 760px){.sandbox-opener{display:none}.sx-form{gap:0}}'), "@media (max-width: 988px){.sandbox-opener{display:none}.sx-form{gap:0}}", "a block with anything else in it is the page's");
-  assert.ok(CONSOLE_CSS.includes('@media (max-width: 760px){body[data-page="sandboxes"] .sandbox-opener,body[data-page="sandboxes"] .sandbox-browser{display: none !important;}}'), "as served");
+  // Issue #1360: the shell hides an opener's link on every page, at the device's own width. The gateway's link carries the class too.
+  assert.match(CONSOLE_CSS, /@media \(max-width: ?760px\) ?\{\.sandbox-opener\{display:none!important\}/, "as served");
 });
 
 test("the served stylesheet: tokens, bundle.css and the shell's rules keep the window's breakpoints, every page stylesheet moves", () => {
   for (const css of PAGE_STYLESHEETS) assert.ok(CONSOLE_CSS.includes(shellMedia(css)));
   const widths = (css) => [...css.matchAll(/@media[^{]*\{/g)].flatMap((m) => [...m[0].matchAll(/\((?:max|min)-width:\s*(\d+)px\)/g)].map((w) => Number(w[1])));
   // After the shell's own rules, every page width is a moved one, or one narrower than a phone's widest with the band's.
-  const DEVICE = '@media (max-width: 760px){body[data-page="sandboxes"] .sandbox-opener,body[data-page="sandboxes"] .sandbox-browser{display: none !important;}}';
-  const pages = PAGE_STYLESHEETS.map(shellMedia).join("\n").replace(DEVICE, "");
+  const pages = PAGE_STYLESHEETS.map(shellMedia).join("\n");
   const moved = new Set(PAGE_STYLESHEETS.flatMap(widths).flatMap((w) => (w < SHELL_LAYOUT.phoneMax ? [w, SHELL_LAYOUT.phoneMax + 1, w - PHONE_SIDES + 276] : [windowWas(w), windowWas(w - 1) + 1].filter(Number.isFinite))));
   for (const w of widths(pages)) assert.ok(moved.has(w), `${w}`);
   assert.ok(!/\(max-width: ?760px\)/.test(pages), "no page's phone layout stops at a phone's own width");

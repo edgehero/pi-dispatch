@@ -23,6 +23,7 @@ import { cronRunOf } from "@edgehero/pi-dispatch/bullmq-internals";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { ROADMAP_UPDATE_REASONS } from "@edgehero/pi-dispatch/run-history";
 import { ROADMAP_CHANGE_OUTCOMES, ROADMAP_DEPENDS_MAX, ROADMAP_FORECAST_DAYS_MAX, ROADMAP_GOALS_MAX, ROADMAP_MIN_GAP_MS, ROADMAP_MIRROR_OUTCOMES, ROADMAP_PLAN_KEYS, ROADMAP_PLAN_MAX_BYTES, ROADMAP_WHY_MAX } from "@edgehero/pi-dispatch/roadmap-plan";
+import { DECISIONS_MAX, DECISION_CHOICES } from "@edgehero/pi-dispatch/roadmap-decisions";
 import { councilFlagged } from "../../council-view.mjs";
 import { clockHtml, durText, moneyHtml } from "./common.mjs";
 import { projectSlot } from "./overview.mjs";
@@ -71,6 +72,7 @@ export const ROADMAP_SNAPSHOT_WORDS = Object.freeze([
   ["alone", "what the flow may change alone"],
   ["last", "the last update's time and outcome"],
   ["waitsFor", "the items that wait for a person, and since when"],
+  ["decisions", "the decisions the goal still waits for, by id, and what a person decided: the question, the answer and the day"],
   ["mirror", "the pinned issue the flow writes the roadmap to, so it writes the same one again"],
   ["cut", "whether the forge's read stopped short"],
   ["repos", "each repository and whether it was read"],
@@ -94,6 +96,7 @@ export const ROADMAP_PLAN_WORDS = Object.freeze({
   waitsFor: "whom an item on Now, Next or Later waits for, since a day, and why",
   goalsProposal: `new goals, at most ${ROADMAP_GOALS_MAX} characters, which wait for a person and never apply alone`,
   mirror: `the pinned issue the flow wrote, and whether it was ${ROADMAP_MIRROR_OUTCOMES.join(", ")}`,
+  decisions: `what the goal waits for a person to decide, the whole list, at most ${DECISIONS_MAX}: each with a question, why, ${DECISION_CHOICES.min} to ${DECISION_CHOICES.max} choices, one it suggests and the items it unblocks. A person alone decides one; an update without the key leaves the list as it was`,
 });
 
 /** What a change of a judged plan came to (`ROADMAP_CHANGE_OUTCOMES`), as its Result says it and as the outcome words list it. */

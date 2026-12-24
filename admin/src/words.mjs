@@ -23,6 +23,16 @@ import { REPLY_ERROR_CLASSES, replyErrorClass, replyErrorWords } from "@edgehero
 export { RECORD_REASON_RE };
 
 /**
+ * A count with the words that agree with it, "1 job" or "3 jobs", "1 job waits" or "3 jobs wait", never "job(s)"
+ * (issue #737: the design's copy rules). ONE RULE for every count a bar, a banner or an action's sentence
+ * says: the count and every word whose form follows it (the noun, and a verb after it) are one call, so a sentence
+ * cannot pair "1" with "wait" or "0" with "window". `many` defaults to `one` with an "s", which serves a bare noun; a
+ * phrase with a verb names both forms. The read model's `plural` is the same rule for nouns; the console's modules
+ * share this one (`confirm-view.mjs` and `actions.mjs` re-export it).
+ */
+export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
  * The console's status kinds (issue #737): the closed set a Pulse badge, chip, tile or banner is drawn in. Each is one
  * tone and one icon in the console's kit (`console/kit.mjs` `STATUS`, held to this list by its test), so a status says
  * itself with an icon and a word, never by colour alone. `cancelled` is its own kind with the idle tone: a stopped run

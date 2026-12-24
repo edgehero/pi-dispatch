@@ -35,7 +35,7 @@ are the joiners some scripts spell with.
 
 The console writes who agreed, when, and which run the answer came from. Nobody can type those: whatever a page sends for them is ignored.
 
-No tool can do any of this: no `dispatch_*` tool, no agent token, no fleet chat, no job, no resident and no dispatcher. A page a job
+No tool can do any of this: no `dispatch_*` tool, no agent token, not the Assistant, no job, no resident and no dispatcher. A page a job
 wrote cannot ask you for it either.
 
 ## The files an answer rests on
@@ -142,7 +142,7 @@ its entry:
 "triage": { "project": "web", "pages": {}, "proposeNotes": true }
 ```
 
-It needs `project`, `pages` and the job image of this release, and the fleet chat takes none. A desk is then asked for notes when it writes its page. Another
+It needs `project`, `pages` and the job image of this release, and the Assistant takes none. A desk is then asked for notes when it writes its page. Another
 resident with models has the tool `note_propose`. A command of your own writes the file itself ([the file](residents.md#notes-it-proposes)).
 
 A person reads its notes with the runs' notes and decides on them the same way. They are held to the same size, shape and checks, and a

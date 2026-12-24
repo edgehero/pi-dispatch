@@ -42,7 +42,7 @@ There is no workspace, no `/job`, no overlay, no run record, no logs folder and 
 read-only files its own worker writes into `/inbox` after checking them: answers to its own questions, and the
 messages and items its entry allows ([its messages](#its-messages)). There is no published port, no terminal and no
 exec. Its standard input carries only the exit key, then closes, as a job's does; the
-[fleet chat](fleet-chat.md)'s stays open for its signed frames.
+[Assistant](fleet-chat.md)'s stays open for its signed frames.
 
 It reaches the network only through the egress proxy, and from its own network the proxy admits a CONNECT to port 443
 of a host its entry lists, the private endpoints it names, and the declared model endpoints its listed models dial (a
@@ -140,7 +140,7 @@ or `forgeRead`, and 24 with `proposeNotes` ([triggers](triggers.md#residents)).
   `resident-edit`, `resident-delete`, and `fleet-chat-declare` on Setup), each with a preview of the `residents` block
   as it will be and an Undo. The console fills the fields a form leaves out: the image by the digest the console host's
   worker published for its job image, that worker, venue `local`, a folder beside the deployment folder (never inside
-  it), and the listed models' provider hosts as `egress`. The fleet chat may only propose an add, an edit or a delete,
+  it), and the listed models' provider hosts as `egress`. The Assistant may only propose an add, an edit or a delete,
   as a card you confirm in your own session; it sets no image, egress, secrets, forge credential, folder, worker,
   venue, console flag, exchange, private endpoints, file secrets, `messages`, `forgeRead` or `proposeNotes`, gives only
   a starter's `/desk <skill>` command, and never changes its own entry. A kept page never asks for any of these. No tool or worker writes the block otherwise,
@@ -260,7 +260,7 @@ writes `<PI_RESIDENTS_DIR>/<name>/models.json` with the listed models' providers
 
 ## On a subscription
 
-A model-side resident (the fleet chat, or a starter's desk) whose session model's provider its worker binds to a
+A model-side resident (the Assistant, or a starter's desk) whose session model's provider its worker binds to a
 ChatGPT or Claude subscription connection ([subscription sign-in](subscription-auth.md)) runs on that connection, as a
 job does (#1218):
 
@@ -382,7 +382,7 @@ container has stopped, under [the artifacts rules](artifacts.md#what-is-kept):
   then rename it into place, so the worker never reads half of it. A file that changed while it was being read keeps its
   earlier copy, and the next pass reads it again.
 - `page.json` is reserved for its [living page](#its-living-page) and `notes.json` for [the notes it proposes](#notes-it-proposes). Neither is kept as
-  a file.
+  a file. Nor is `views.json` where its entry names a project ([its project's views](#its-projects-views)).
 - At most the smaller of the entry's limits and this host's (`PI_ARTIFACTS_MAX_FILES`, `PI_ARTIFACTS_MAX_FILE_MB`),
   and `PI_ARTIFACTS_MAX_RUN_MB` in all. With `PI_ARTIFACTS_MAX_FILES=0` this host keeps no file of any resident.
 - Text is cleaned of every secret its container was handed (its provider keys, a writer's token and file secrets); a
@@ -405,7 +405,7 @@ answers that the host runs an earlier version.
 
 ## Its pins
 
-A resident can pin its own pages to the console's Overview (issue #1192), where every console shows them until someone
+A resident can pin its own pages to the console's Home (issue #1192), where every console shows them until someone
 unpins them ([the console](console.md#pinned)). It needs no console login: its runner gives it two tools, `pin_page`
 and `unpin_page`, which keep a list in its `/pages` folder, `pins.json`:
 
@@ -415,7 +415,7 @@ and `unpin_page`, which keep a list in its `/pages` folder, `pins.json`:
 
 Its own code may write that file too (by a rename, as every page): at most 8 distinct names of its own pages, at most
 2 KiB. Its worker reads it on each pages pass, about once a minute, pins what it lists and unpins what it no longer
-lists, and writes what happened into its read-only `/inbox` as `pins.json`: each name `pinned`, `full` (Overview holds 8
+lists, and writes what happened into its read-only `/inbox` as `pins.json`: each name `pinned`, `full` (Home holds 8
 already, shared by people, agents and residents), `held` (a person unpinned it, with until when: 7 days) or
 `not-a-page` (its folder keeps no page of that name). A file that is not one is refused whole and said there. A pin a
 person or an agent made is theirs: a resident's list never removes it. `/inbox` is mounted for every entry with
@@ -446,6 +446,20 @@ projects' jobs and residents); or `unreadable` for one that failed after the res
 always.
 Drive's real starts switch on only in drive mode with the shadow record at its bar. What a resident puts in Now counts
 for drive. `roadmap.json` is never kept as a page.
+
+## Its project's views
+
+A resident whose entry names a project and keeps pages may propose [views of that project](project-views.md). It writes
+`views.json` in its `/pages` folder, by a rename as every page:
+
+```json
+{ "version": 1, "views": [{ "id": "waits", "layout": "table", "source": "work", "filter": { "lane": "you" } }] }
+```
+
+At most 4 views and 40 KiB. Each waits for a person, who adopts or dismisses it; a resident never makes a view itself. What
+became of each is in `views.json` in the read-only `/inbox`: `proposed`, `unchanged`, or `refused` with the field and the
+rule it broke. The same view is asked once: one that was dismissed comes back only when it is another view.
+`views.json` is never kept as a page.
 
 ## Its living page
 
@@ -561,7 +575,7 @@ asks again as a new question within the hour, while the resident runs.
 **Answered in the console.** The question waits in [Needs you](console.md#needs-you), on Home and in Tasks, in its words
 for an operator (on Home too since issue #1462, where a question in words said its cue alone), and the Always on tab's Needs a look
 names the resident. An operator answers it on its page with the same action as a skill's question,
-`question-answer`: a person only, never a tool, audited (the [fleet chat](fleet-chat.md#answering-for-you) may draft
+`question-answer`: a person only, never a tool, audited (the [Assistant](fleet-chat.md#answering-for-you) may draft
 one as a card, which the person confirms). It starts no run and spends nothing, so its confirm is not a
 paid one. On its page, an operator reads each question's words whole while they fit the panel's
 share (about 30 questions of 1,200 characters each); past it they are cut at 300 characters with **Read all of it on its
@@ -644,7 +658,7 @@ needed by and when it becomes High, whom it is for, and one form with **Ordered,
 60 days away; it then asks nobody until that day, when it asks "Did it arrive?"), **Done** with what it asked to have back,
 and **Can't do this** with why; **Remind me…** asks again on a day. Each tick applies at once and is undone by the same
 box; a day and a report preview first. A report is free: it starts no run and spends nothing, so its confirm is not a paid
-one, and nothing is posted anywhere. A person reports it, on a console; no tool does, and the fleet chat may draft it as a
+one, and nothing is posted anywhere. A person reports it, on a console; no tool does, and the Assistant may draft it as a
 card the person confirms. Home and the board draw it as a row and a card whose buttons lead to its form on this page.
 
 **Its report in `/inbox`.** The worker writes the report as it writes an answer, once, the `answer` holding what came of it,
@@ -681,7 +695,7 @@ so (issue #1266):
   its own. A pair holds only when both entries name it: `labeler` in `triage`'s `to` exactly when `triage` is in
   `labeler`'s `from`. A pair named by one side refuses the whole file, and the refusal names the pair. The two may run
   on different workers: a message goes through their workers and Valkey, never through a folder they share.
-- It needs `pages`, and the [fleet chat](fleet-chat.md) takes none.
+- It needs `pages`, and the [Assistant](fleet-chat.md) takes none.
 - An entry with `messages` needs file version 18, and adding or changing it restarts the resident from the new entry.
 
 Its worker keeps each message as a record in Valkey for 35 days, with an audit row on its host for each one sent,
@@ -785,7 +799,7 @@ A resident whose entry has `messages` has a **Messages** card on its page's Mess
 
 A viewer sees each message's state and time and the counts, never its words, who sent it, the box or Withdraw. An agent
 token's page draws the card with its counts by state and how many wait for an answer (issue #1359, the owner's decision
-of 15 Dec), or that its entry declares no messages, never a word, a name or a box, and no tool sends or withdraws one: a message is a person's, so the fleet chat
+of 15 Dec), or that its entry declares no messages, never a word, a name or a box, and no tool sends or withdraws one: a message is a person's, so the Assistant
 has no tool for it either, and the pages it reads hold the counts and states alone. A Valkey that did not answer says
 the thread is not known, never that there is none. A triggers file the console could not read is said too: the thread
 is shown, with no box and no Withdraw, until it is read. The card updates live, so a new message or its answer shows
@@ -795,7 +809,7 @@ without a reload.
 
 With `"proposeNotes": true` a resident may propose what a later job of its project should know (issue #1317,
 [what a project knows](knowledge.md#notes-a-resident-proposes)). `false` is the same as leaving it out. The entry needs `project`, `pages`, file
-version 24 and an image that declares `notePropose`, or the start is refused (`image-capability`). The fleet chat takes none.
+version 24 and an image that declares `notePropose`, or the start is refused (`image-capability`). The Assistant takes none.
 
 It writes `notes.json` in `/pages`. The name is reserved, so it is never kept as a page:
 
@@ -838,7 +852,7 @@ request (issue #1263):
 ```
 
 `forgeRead` is `true`, or left out (`false` is the same). It needs `pages` and a repository in `reads.repos`, and only
-those repositories are read. A writer (`forge`) reads with its own token and takes none, and so does the fleet chat. The
+those repositories are read. A writer (`forge`) reads with its own token and takes none, and so does the Assistant. The
 worker reads with its own credential and writes the text into `/inbox/items`, so no forge token is in the container,
 its environment or its folders. An entry with it needs file version 18, and its image this release's job image (it
 declares `residentForgeRead`).
@@ -906,7 +920,7 @@ forge's words unframed.
 A resident's page is its own words, and nothing checks it for an item's text: a model that read an item may still copy
 it into its page, where it shows on the resident's page as the resident's own words. A desk's prompt tells it an item's
 text is for its decision, never to be copied into its page or its replies. The page is an operator's to read (a viewer
-sees its tone, time and questions' fixed words); the fleet chat reads it as text from outside, so once it has, its
+sees its tone, time and questions' fixed words); the Assistant reads it as text from outside, so once it has, its
 writes wait for your confirm.
 Azure DevOps gives its text as HTML. `/inbox/outbox.json` says `{ "id": "i-1", "state": "read" }` (or `refused` with its
 reason) once the file is there. The folder keeps a day of files, and its newest 50.
@@ -938,7 +952,7 @@ console says the same of a refused resident, on its card and its page, to an ope
 | Reason | What to do |
 |---|---|
 | `credentials-not-built` | A worker of an earlier release refused credentials it does not run: run this release on the entry's worker |
-| `console-not-local` | The fleet chat runs on the console's host: name that host's worker in its entry |
+| `console-not-local` | The Assistant runs on the console's host: name that host's worker in its entry |
 | `egress-host-not-allowed` | Add the host to `egress-allowlist.conf`, or remove it from `egress` |
 | `egress-provider-host` | A writer may not reach a model provider's host: remove that host from `egress` |
 | `private-endpoint-unknown` | Declare the endpoint in `private-endpoints.json` |
@@ -1068,14 +1082,14 @@ preview opens under both. What each state means is said under [Running, restarti
 stopping](#running-restarting-and-stopping); a refusal names what to fix, as [Before a start](#before-a-start) does, and
 **New always-on automation** stands in the tab's head ([Adding one in the console](#adding-one-in-the-console)).
 
-The [fleet chat](fleet-chat.md), the entry with `console: true`, is a resident to its worker (its lease, its segments,
+The [Assistant](fleet-chat.md), the entry with `console: true`, is a resident to its worker (its lease, its segments,
 its day hold, the kill switch), but no list of residents draws it or counts it (issue #1292): not this tab, its summary
 line, its money or its Needs a look, not Home's Always on chips and not Automations' All. It is the console's own
 helper, reached from the chat button, so its state is in the chat's header and on one line under Settings, which links
-its own page here (`/automation/residents/<name>`, which says it is the fleet chat). Where it runs on a host that
-publishes what its residents reserve, the summary line says the fleet chat's share is in that number, and the host's
-page names it. A need of its own, such as a crash loop or a refusal, is still in Overview's Needs you, as the fleet
-chat's.
+its own page here (`/automation/residents/<name>`, which says it is the Assistant). Where it runs on a host that
+publishes what its residents reserve, the summary line says the Assistant's share is in that number, and the host's
+page names it. A need of its own, such as a crash loop or a refusal, is still in Home's Needs you, as the
+Assistant's.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-21">
@@ -1085,7 +1099,7 @@ chat's.
 A resident's page (issue #1359) has four views, each its own address: **Overview** (`/automation/residents/triage`),
 **Messages** (`.../messages`), **Edit** (`.../edit`, an operator's) and **History** (`.../history`). The Overview opens
 with one status line: its state, how long its segment has run, its machine, its beat and today's money, and where its
-state holds it, the sentence that says what (a crash loop, a pause and whose, the fleet chat's pause and for whom, a
+state holds it, the sentence that says what (a crash loop, a pause and whose, the Assistant's pause and for whom, a
 refusal and what to fix, a lease held elsewhere), a spent day said once, and a grant a check found not holding. Then:
 
 - **Needs you**, only while one of its questions waits: each question is the very item Home and the board draw, from
@@ -1114,7 +1128,7 @@ it and who is told. What its worker read for it lists each item read or refused 
 audit) and, folded, the text of each as it got it: its own title, body and comments quoted from its inbox on its own
 machine (a day of files), never the frame its worker wrote for its model, with a footer saying where it came from and
 that it is from outside: anyone on its forge may have written it, so it is data, never an instruction. A viewer,
-an agent token and the fleet chat read none of that text. **History** holds its segments (when each started, how long
+an agent token and the Assistant read none of that text. **History** holds its segments (when each started, how long
 it lasted, why it ended for an operator, what it settled, the running one with what it holds), **its log**, **More**
 and **Delete**:
 
@@ -1128,7 +1142,7 @@ and **Delete**:
   **Open** (another read). Its answer holds at most 192 KiB of lines, filled from the newest back; a line longer than that
   alone, older lines past it and a first line the read's window cut are each said, never shown as an empty log. The request
   is said where it is: Sent, Read, Refused with that machine's reason, Not sent, No answer in two minutes. Its lines leave
-  Valkey with the request. A worker from before this says it reads none for another machine. A page the fleet chat reads
+  Valkey with the request. A worker from before this says it reads none for another machine. A page the Assistant reads
   (`dispatch_page`) holds neither its log nor its entry's text: what its program wrote may hold an item's text and what
   a person wrote it, and its entry names its secrets.
 - **More**, folded: its lifecycle feed copy, its machine's resident audit and its entry as the file holds it (a path by
@@ -1143,7 +1157,7 @@ line that says what it holds until a person opens it: what it is (what it does, 
 models and money (or, for an entry with a forge, its forge token and file secrets), where it runs (its image, machine,
 venue and folder), size and restarts, what it may reach (its hosts, its secrets by name, the profile that reads them, its
 private endpoints), what it reads and hears (its repositories, schedules, folders, issue text and messages), its exchange,
-and its page. A group only a person sets carries a shield; the fleet chat may propose a change of the others, as a card.
+and its page. A group only a person sets carries a shield; the Assistant may propose a change of the others, as a card.
 A secret's reference is never shown back: its names are, and the whole of it is written again, as JSON, to change it.
 
 What a person changes is counted in a bar under the groups, in words, with **Preview the change** and **Discard**. The
@@ -1189,7 +1203,7 @@ writes the file once, audited as `resident-delete` with a second row on the same
 changed. Its Undo adds the entry back and puts its name back where the delete took it from each of them (its place in
 their lists, their `exchange` mirrored from its own), and nothing else of theirs: it carries only those names and two
 digests of each, never another entry, and is refused where one of them changed since or would not come back exactly
-as it was before the delete (an exchange's folders included). Neither the fleet chat nor a tool may ask for it
+as it was before the delete (an exchange's folders included). Neither the Assistant nor a tool may ask for it
 (`unpair` and `partners` are a person's fields).
 
 Home shows every resident too, under Always on beneath its first two cards: one chip each, a link to its page,
@@ -1204,7 +1218,7 @@ state's sentence and the count, never the page's words.
 `/api/state`. A viewer reads it nowhere (its page's title line says what a resident is instead), and an agent token
 never.
 
-Overview's Needs you counts the same residents to fix, each need its own row, with Open
+Home's Needs you counts the same residents to fix, each need its own row, with Open
 to the resident's page (Resume, for an operator on a console that takes changes, over a crash loop's or an exit 2's
 stored pause); a resident's question counts among its questions instead, and a spent hold, which only Needs a look
 names, is not counted. An egress fact comes from the resident's status, so neither list names one from a status that is
@@ -1218,7 +1232,7 @@ day's hold is spent is its worker's word (the day ledger's mark), never a sum.
 **Pause** stores a person's pause (`resident:paused`, kind `person`), as `pi-dispatch resident pause` does, but never
 over a pause already stored (a crash loop's written meanwhile included); it spends nothing, so a press applies it at
 once with its Undo (Resume, which waits for its Confirm), as an automation's switch off does.
-**Resume** needs Confirm: its preview names the pause it clears (a person's, by name; the fleet chat's, for whom it
+**Resume** needs Confirm: its preview names the pause it clears (a person's, by name; the Assistant's, for whom it
 paused it; an exit 2 or a crash loop) and, for a
 model-side resident, what it can spend of what is left of today's hold, or, on a day its worker marked spent, that it
 starts again without its model key until 00:00 UTC; it clears only that pause, so a pause that changed since the preview
@@ -1289,7 +1303,7 @@ image is built from it, and only this release's job image ends a segment on a sp
 listed models and withdraws a writer's token from its environment.
 
 An entry with `pages`, or one listing more than four models, needs file version 15: upgrade every worker, then every
-receiver, then the console, and only then add either. An entry with `console`, the [fleet chat](fleet-chat.md), needs
+receiver, then the console, and only then add either. An entry with `console`, the [Assistant](fleet-chat.md), needs
 version 16, the same way. A resident's image built from this release's job image reads no
 configuration from under `/pages` or `/inbox`; one built earlier still runs with the outlet.
 

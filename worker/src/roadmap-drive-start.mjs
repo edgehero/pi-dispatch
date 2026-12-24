@@ -13,7 +13,9 @@
  *     pull request that closes it), and Now holds fewer items being worked than its limit;
  *   - no start was claimed for it since someone last moved it into Now (`roadmap:<p>:drive:claims`, set before the job is
  *     queued and cleared by the store's write that is such a move: a person's, an agent's, a job's or a resident's, from
- *     another lane or from none; never the flow's own, never an Undo's, never a pin).
+ *     another lane or from none; never the flow's own, never an Undo's, never a pin). The claim names the queue its job goes on where that is a
+ *     machine's own (issue #1321, job-placement.mjs), chosen once: a later try adds there or, while that machine is gone or
+ *     its queue is paused, not at all.
  * Each start is appended to the roadmap's audit file before the job is queued: a start that cannot be recorded does not
  * happen. The job carries `startedBy: "roadmap-drive"` and `roadmapDrive: { project, roadmap }`, its delivery id is the
  * project's, the item's and the claim's (`roadmap-drive-<p>-<n>-<seq>`), kept by the claim across a failed try, so one
@@ -23,6 +25,7 @@
 import { DRIVE_BLOCKERS_MAX, DRIVE_LINKS_UNREAD, DRIVE_STARTED_BY, DRIVE_STOP_KEY, blockersOf, driveRealKey, servedItem, servedMembersOf } from "./roadmap-drive.mjs";
 import { labelDeferredStart } from "./deferred-start.mjs";
 import { mergePolicyDigest } from "./merge-policy.mjs";
+import { forgeDeliveryJobId } from "./job-id.mjs";
 import { jobLockFields } from "./triggers.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
 import { positionsOf } from "./roadmap-plan.mjs";
@@ -32,7 +35,7 @@ import { readIsIncomplete } from "./roadmap-collect.mjs";
 export { DRIVE_STARTED_BY };
 export const driveClaimsKey = (p) => roadmapKeys(p).claims;
 export const driveSeqKey = (p) => `roadmap:${p}:drive:seq`;
-export const DRIVE_START_OUTCOMES = Object.freeze(["started", "off", "stopped", "paused", "no-trigger", "not-open", "not-in-now", "not-a-persons", "blocked", "busy", "now-full", "claimed", "unrecorded", "unread", "refused"]);
+export const DRIVE_START_OUTCOMES = Object.freeze(["started", "off", "stopped", "paused", "no-trigger", "not-open", "not-in-now", "not-a-persons", "blocked", "busy", "now-full", "claimed", "machine-away", "machine-paused", "unrecorded", "unread", "refused"]);
 /** How long one read of the forge before a start may take: past it nothing starts, and the next update asks again. */
 export const DRIVE_READ_TIMEOUT_MS = 15_000;
 
@@ -42,9 +45,9 @@ export const DRIVE_READ_TIMEOUT_MS = 15_000;
  * names the Azure repository); `mayMerge` and its policy digest are added as the receiver adds them. Held equal to the
  * rule's keys by a receiver test.
  */
-export const DRIVE_RUN_FIELDS = Object.freeze(["flow", "packages", "image", "backend", "excludeTools", "excludeExtensions", "excludeExtensionTools", "mcp", "privateEndpoints", "locks", "thinkingLevel", "provider", "model", "maxTurns", "models", "fallbackModels", "modelSelection", "auxiliaryModels", "maxCostUsd", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "skillsDir", "instructions", "resume", "awaitInput", "gates", "gateTimeout", "gateBudgetRaiseUsd", "progress", "statusComment", "recover", "steer", "secrets", "secretFiles", "secretsProfile", "waitFor"]);
+export const DRIVE_RUN_FIELDS = Object.freeze(["flow", "packages", "image", "backend", "excludeTools", "excludeExtensions", "excludeExtensionTools", "mcp", "privateEndpoints", "locks", "thinkingLevel", "requires", "provider", "model", "maxTurns", "models", "fallbackModels", "modelSelection", "auxiliaryModels", "maxCostUsd", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "skillsDir", "instructions", "resume", "awaitInput", "gates", "gateTimeout", "gateBudgetRaiseUsd", "progress", "proposeViews", "statusComment", "recover", "steer", "secrets", "secretFiles", "secretsProfile", "waitFor"]);
 /** Switches a label job carries only when armed (the receiver's `=== true` rule), so an unarmed job's data is unchanged. */
-const ARMED_ONLY = ["awaitInput", "progress", "statusComment", "recover", "steer"];
+const ARMED_ONLY = ["awaitInput", "progress", "proposeViews", "statusComment", "recover", "steer"];
 /** Each forge's label event, as the receiver names it on the job (`trigger.event`). */
 export const LABEL_EVENT = Object.freeze({ github: "issues", gitlab: "issue", forgejo: "issues", azure: "workitem.updated" });
 
@@ -103,14 +106,15 @@ export function driveJobFields({ trigger, index, scope, number, item, project, r
  * The starter. `redis` (`get`, `hgetall`, `hsetnx`, `hdel`, `incr`), `store` the roadmap store, `projects()` the live
  * parsed projects.json, `driveTriggers(project)` the live file's drive triggers, `readItem(scope, number)` the item as the
  * forge has it now (`{ state, title, body, labels }`), `projectIdOf(path)` GitLab's, `enqueue(kind, fields)` the forge
- * job (`enqueueForgeJob`), `queuePaused()`, `audit` the roadmap audit file, `note(scope, number, text)` the item's note.
+ * job on the claim's queue (`enqueue(kind, fields, queue)`), `queuePaused(queue)`, `placement` where a job goes and whether its machine
+ * is gone (`makeOwnPlacement`), `queue` absent for the shared one; `audit` the roadmap audit file, `note(scope, number, text)` the item's note.
  * `planNeeds(project)` what a goal's plan says each item needs (`planNeedsOf`), and `readLinks(member, ref)` one item's facts read
  * alone (`readRoadmapItem`: `{ item }` with its `blockedBy`, `{ closed }`, `{ missing }` or `{ noReader }`), by which the starter
  * reads, before its claim, the item's own links as they are now and every blocker the open items of the read do not hold; links
  * it could not read whole (`linksUnread`) are a wait, named `DRIVE_LINKS_UNREAD`.
  * `start({ project, would, facts })` answers `{ outcome, reason?, jobId?, ref?, on? }`. Never throws.
  */
-export function makeDriveStarter({ redis, store, projects = () => [], driveTriggers = () => [], readItem, projectIdOf, enqueue, busyRefs = async () => new Set(), queuePaused = async () => false, planNeeds = async () => new Map(), readLinks = null, audit, note = async () => {}, now = () => Date.now(), log = () => {}, readTimeoutMs = DRIVE_READ_TIMEOUT_MS }) {
+export function makeDriveStarter({ redis, store, projects = () => [], driveTriggers = () => [], readItem, projectIdOf, enqueue, busyRefs = async () => new Set(), queuePaused = async () => false, placement = { place: async () => ({}), away: async () => false }, planNeeds = async () => new Map(), readLinks = null, audit, note = async () => {}, now = () => Date.now(), log = () => {}, readTimeoutMs = DRIVE_READ_TIMEOUT_MS }) {
 	const parse = (text) => {
 		try {
 			const v = JSON.parse(text);
@@ -223,13 +227,18 @@ export function makeDriveStarter({ redis, store, projects = () => [], driveTrigg
 				// The claim: one delivery id per move into Now by someone. A start whose job was not queued keeps its claim unqueued and
 				// its id, so the next try asks the queue for the same job (its id is the guard), never a second one.
 				const seq = Number(await redis.incr(driveSeqKey(project)));
-				const fresh = { d: `roadmap-drive-${project}-${number}-${seq}`, q: false };
+				const d = `roadmap-drive-${project}-${number}-${seq}`;
+				const fresh = { d, q: false, ...(await placement.place(forgeDeliveryJobId(scope.kind, d), driveRunFields(serving.trigger.run, serving.trigger.on, scope.repo))) };
 				let claim = fresh;
 				if (Number(await redis.hsetnx(driveClaimsKey(project), would, JSON.stringify(fresh))) !== 1) {
 					claim = parse((await redis.hgetall(driveClaimsKey(project)))?.[would]);
 					if (!claim || typeof claim.d !== "string" || claim.q !== false) return says("claimed", { ref: would });
 				}
 				const deliveryId = claim.d;
+				// Its machine's queue may hold the job already, so it is never added to another: it goes once that machine is back.
+				if (await placement.away(claim.queue)) return says("machine-away", { ref: would });
+				// Its own queue's pause holds this item alone, the kill switch every one of Now.
+				if (claim.queue !== undefined && (await queuePaused(claim.queue))) return says((await queuePaused()) ? "paused" : "machine-paused", { ref: would });
 				try {
 					audit.append({ at: new Date(now()).toISOString(), project, outcome: "drive-start", ref: would, deliveryId, roadmap: current.id, trigger: serving.index, writer: { kind: DRIVE_STARTED_BY } });
 				} catch {
@@ -239,7 +248,7 @@ export function makeDriveStarter({ redis, store, projects = () => [], driveTrigg
 				const fields = driveJobFields({ trigger: serving.trigger, index: serving.index, scope, number, item, project, roadmapId: current.id, deliveryId });
 				let queued;
 				try {
-					queued = await enqueue(scope.kind, fields);
+					queued = await enqueue(scope.kind, fields, claim.queue);
 				} catch (error) {
 					try {
 						audit.append({ at: new Date(now()).toISOString(), project, outcome: "drive-start-failed", ref: would, deliveryId, writer: { kind: DRIVE_STARTED_BY } });
@@ -247,7 +256,7 @@ export function makeDriveStarter({ redis, store, projects = () => [], driveTrigg
 					log("roadmap_drive_unqueued", { project, code: typeof error?.code === "string" ? error.code : "error" });
 					return says("unread", { ref: would });
 				}
-				await redis.hset(driveClaimsKey(project), would, JSON.stringify({ d: deliveryId, q: true }));
+				await redis.hset(driveClaimsKey(project), would, JSON.stringify({ ...claim, q: true }));
 				const jobId = typeof queued?.jobId === "string" ? queued.jobId : null;
 				log("roadmap_drive_started", { project, jobId });
 				await Promise.resolve(note(scope, number, `pi-dispatch's roadmap drive started a run on this issue: it is in Now of project ${project}'s roadmap, and drive's real starts are on for that project. A person put it there; drive starts nothing else.`)).catch(() => log("roadmap_drive_note_failed", { project }));

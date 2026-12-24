@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { IMPLICIT_SECRET_PROFILE, ROUTE_FRESH_MS, capabilityTokens, jobNeeds, parseCaps, routeForgeJob, serializeCaps } from "../src/capabilities.mjs";
+import { IMPLICIT_SECRET_PROFILE, ROUTE_FRESH_MS, capabilityTokens, hostsPlacedOn, jobNeeds, parseCaps, routeForgeJob, serializeCaps } from "../src/capabilities.mjs";
+import { placeJob } from "../src/job-placement.mjs";
 import { DEFAULT_SECRETS_PROFILE, secretsArmed } from "../src/secrets.mjs";
 
-const host = (name, caps, { routes = "true", staleMs = 0 } = {}) => ({ name, caps, routes, staleMs });
+const host = (name, caps, { routes = "true", staleMs = 0, mcpSignIns } = {}) => ({ name, caps, routes, staleMs, mcpSignIns });
 
 // --- what a host advertises ------------------------------------------------------------------------------
 
@@ -107,6 +108,22 @@ test("ABSTAIN 4: a capable host with no queue of its own cannot be routed to", (
 test("otherwise the job goes to a host that can actually serve it", () => {
 	assert.equal(routeForgeJob({ hosts: two, needs: ["s:prod"], jobId: "j" }), "mini1");
 	assert.equal(routeForgeJob({ hosts: two, needs: ["s:prod", "w:ci"], jobId: "j" }), "mini1", "ALL needs must be met by ONE host");
+});
+
+test("among the machines that can serve it, a job goes to the one that holds its MCP sign-in", async () => {
+	const signIn = (server, ownerHost, state = "connected") => ({ server, ownerHost, state });
+	const rows = [signIn("files", "b"), signIn("mail", "c")];
+	const fleet = [host("a", "s:prod", { mcpSignIns: rows }), host("b", "s:prod", { mcpSignIns: rows }), host("c", "")];
+	const at = (mcp, hosts = fleet, needs = ["s:prod"]) => new Set(Array.from({ length: 40 }, (_, i) => routeForgeJob({ hosts, needs, mcp, jobId: `j${i}` })));
+	assert.deepEqual(at(["files"]), new Set(["b"]), "a would refuse it, and nobody takes a job off its own queue");
+	assert.deepEqual(at(["other", "files"]), new Set(["b"]));
+	for (const mcp of [undefined, [], ["other"], ["mail"], ["files", "mail"]]) assert.deepEqual(at(mcp), new Set(["a", "b"]), `${mcp}: no one capable machine holds it all`);
+	assert.deepEqual(at(["files"], [host("a", "s:prod", { mcpSignIns: [signIn("files", "b", "left-over")] }), host("b", "s:prod"), host("c", "")]), new Set(["a", "b"]), "one left over is nobody's");
+	assert.deepEqual(at(["files"], fleet.slice(0, 2)), new Set([null]), "every machine can serve it: the shared queue hands it on");
+	assert.deepEqual(at(["files"], fleet, []), new Set([null]));
+	assert.deepEqual(hostsPlacedOn({ hosts: fleet, needs: ["s:prod"], mcp: ["files"] }), ["b"], "and the console says the same");
+	const place = placeJob({ readHosts: () => fleet });
+	assert.deepEqual(new Set(await Promise.all(Array.from({ length: 12 }, (_, i) => place(`j${i}`, { secretsProfile: "prod", mcp: ["files"] })))), new Set(["pi-jobs@b"]), "and a job the worker starts itself");
 });
 
 test("a host must be BEATING to attract work, not merely unexpired", () => {

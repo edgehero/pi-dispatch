@@ -12,6 +12,7 @@ import { SESSION_KEY_PATTERN } from "./session-key.mjs";
 import { DEFAULT_BACKEND, OPENSHELL_BACKENDS, OPENSHELL_BIND_BACKEND, backendRefusals, parseBackendFloor, parseBackendList } from "./backends.mjs";
 import { egressArmed, egressProxyName } from "./egress.mjs";
 import { MINTED_TOKEN_VARS, RECEIVER_ONLY_VARS } from "./forges.mjs";
+import { BUILD_CACHE_KEEP_HOURS, BUILD_CACHE_KEEP_MAX_HOURS, DISK_CRITICAL_GB, DISK_CRITICAL_PERCENT, DISK_GB_MAX, DISK_LOW_GB, DISK_LOW_PERCENT, DISK_PERCENT_MAX } from "./disk-marks.mjs";
 import { SWEEP_INTERVAL_HOURS, SWEEP_INTERVAL_MAX_HOURS } from "./retention-sweep.mjs";
 import { ARTIFACTS_RETENTION_DAYS_DEFAULT, RUN_MIRROR_MAX_RUNS_DEFAULT, RUN_MIRROR_MAX_RUNS_MAX, RUN_MIRROR_MAX_RUNS_MIN } from "./retention.mjs";
 import { DOCTOR_INTERVAL_HOURS, DOCTOR_INTERVAL_MAX_HOURS } from "./doctor-spawner.mjs";
@@ -23,7 +24,7 @@ import { LOCK_WAIT_MAX_DEFAULT_MS } from "./named-locks.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
 import { jobSizeDefaults, parseCpus, parseMemory } from "./job-size.mjs";
 import { hostBudgetSettings } from "./host-budget.mjs";
-import { CONTAINER_ENV_NAMES, KEYLESS_ENV_NAME, RUNNER_ENV_NAMES, isWorkerPrefixedEnvName } from "./reserved-env.mjs";
+import { CONTAINER_ENV_NAMES, KEYLESS_ENV_NAME, RUNNER_ENV_NAMES, forwardedEnvNames, isWorkerPrefixedEnvName } from "./reserved-env.mjs";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_IDLE_MINUTES_MAX, JOB_MINUTES_MAX, JOB_STALL_MINUTES_DEFAULT } from "./job-limits.mjs";
 import { modelIdProblem, modelListProblem, providerIdProblem } from "./model-ref.mjs";
 import { DEFAULT_MAX_TURNS, NO_LIMIT, isNoLimit } from "./no-limit.mjs";
@@ -135,15 +136,6 @@ export function delimitedList(raw) {
 		.filter((s) => s.length > 0);
 }
 
-// A comma-separated list of NAMES (env var names cannot contain commas, so unlike a path list this
-// splits on ",", not the OS path delimiter). Used by PI_FORWARD_ENV.
-function commaList(raw) {
-	return (raw ?? "")
-		.split(",")
-		.map((s) => s.trim())
-		.filter((s) => s.length > 0);
-}
-
 // PI_FORWARD_ENV, with the token names the worker itself owns refused at boot. env-allowlist.mjs sets
 // them from the per-job mint; forwarding one from the host would silently swap which credential every job
 // spends, so this fails loud here rather than per-job.
@@ -196,7 +188,7 @@ const WORKER_ONLY_WHY = Object.freeze({
 export const EGRESS_ENV_VARS = new Set(["HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "NODE_USE_ENV_PROXY"]);
 
 export function forwardEnvList(raw, egressArmed = false) {
-	const names = commaList(raw);
+	const names = forwardedEnvNames(raw);
 	const minted = names.filter((n) => MINTED_TOKEN_VARS.has(n));
 	if (minted.length > 0) {
 		throw configError(
@@ -503,6 +495,17 @@ export function runProgressEnabled(env) {
 }
 
 /**
+ * Does this worker follow what became of its own forge runs' work (issue #1308, `REQ-RUN-OUTCOMES`)? Read by each worker for
+ * its own runs. ON by default. Strict, for `runProgressEnabled`'s reason.
+ */
+export function outcomesEnabled(env) {
+	const raw = env.PI_OUTCOMES;
+	if (raw === undefined || raw === "" || raw === "1") return true;
+	if (raw === "0") return false;
+	throw configError(`invalid PI_OUTCOMES: ${JSON.stringify(raw)} (want "0" to stop following what became of this worker's runs, or leave it unset to follow them)`);
+}
+
+/**
  * Does this process write the job lifecycle feed (issue #1136, `INT-JOB-LIFECYCLE-FEED`)? The worker and the receiver
  * each read it for their own lines, so a host turns the feed off by setting it for both. ON by default. Strict, for
  * `runProgressEnabled`'s reason: any value but unset, empty, "1" or "0" refuses to boot.
@@ -638,6 +641,8 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		residentMax: residentMaxFrom(env),
 		// REQ-RESURRECTABLE-SANDBOX. `||` (not `??`) so an empty string falls back, matching logsDir.
 		sandboxDir: env.PI_SANDBOX_DIR || defaultSandboxDir(env),
+		// Whether an operator chose it: a chosen folder that is not there may be on a disk that is not mounted (`keptRuns`).
+		sandboxDirSet: Boolean(env.PI_SANDBOX_DIR),
 		// Hours a finished run's directory stays re-openable. NOTE THE SENTINEL, which is the OPPOSITE of
 		// logRetentionDays' and sessionsTtlDays': 0 means the feature is OFF (nothing is retained, cleanup
 		// is the `rm` it always was), NOT keep-forever. There is deliberately no keep-forever value -- a
@@ -672,6 +677,7 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		liveTranscripts: liveTranscriptsEnabled(env), // issue #643: the live transcript stream, ON unless PI_LIVE_TRANSCRIPTS=0
 		runProgress: runProgressEnabled(env), // issue #644: run progress (key, record field, status comment), ON unless PI_RUN_PROGRESS=0
 		lifecycleReceipts: receiptMirrorEnabled(env),
+		outcomes: outcomesEnabled(env), // issue #1308: what became of each forge run's work, ON unless PI_OUTCOMES=0
 		lifecycleFeed: lifecycleFeedEnabled(env), // issue #1136: the job lifecycle feed in the logs folder, ON unless PI_LIFECYCLE_FEED=0
 		hostRequests: hostRequestsEnabled(env), // issue #1293: answer the console's host requests, ON unless PI_HOST_REQUESTS=0
 		logRetentionDays,
@@ -693,6 +699,13 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// The ceiling is enforced because setInterval clamps a delay past 2^31-1 ms to 1ms (see
 		// SWEEP_INTERVAL_MAX_HOURS); a hot loop over the filesystem is a worse failure than a slow sweep.
 		sweepIntervalHours: nonNegativeInt(env, "PI_SWEEP_INTERVAL_HOURS", SWEEP_INTERVAL_HOURS, SWEEP_INTERVAL_MAX_HOURS),
+		// Issue #1422: the machine's own disk (disk-guard.mjs). Each mark is off at 0%, and its GB, 0 for none, stand where they
+		// are less; neither waits for the sweep above.
+		diskLowPercent: nonNegativeInt(env, "PI_DISK_LOW_PERCENT", DISK_LOW_PERCENT, DISK_PERCENT_MAX),
+		diskLowGb: nonNegativeInt(env, "PI_DISK_LOW_GB", DISK_LOW_GB, DISK_GB_MAX),
+		diskCriticalPercent: nonNegativeInt(env, "PI_DISK_CRITICAL_PERCENT", DISK_CRITICAL_PERCENT, DISK_PERCENT_MAX),
+		diskCriticalGb: nonNegativeInt(env, "PI_DISK_CRITICAL_GB", DISK_CRITICAL_GB, DISK_GB_MAX),
+		buildCacheKeepHours: boundedInt(env, "PI_BUILD_CACHE_KEEP_HOURS", BUILD_CACHE_KEEP_HOURS, 1, `an integer 1-${BUILD_CACHE_KEEP_MAX_HOURS}`, BUILD_CACHE_KEEP_MAX_HOURS),
 		// Issue #712: how often the worker runs `pi-dispatch doctor --publish` as a child (the first run shortly after boot).
 		// 0 = never, and start.mjs then constructs nothing; capped for the sweep's reason (setInterval's clamp).
 		updatesLook: env.PI_UPDATES_LOOK === "1",

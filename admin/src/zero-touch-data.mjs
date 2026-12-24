@@ -104,6 +104,13 @@ export const causeOf = (err) => {
   return `${name}${code}${mark}${LOGGED_SENTENCES.includes(err?.message) ? `: ${err.message}` : ""}`;
 };
 
+/** The runs of `group` that `records` (by job id) holds and the questions they asked, the newest run first. */
+export function askedIn(group, records) {
+  const runs = [...new Set(group.runIds ?? [])].filter((id) => records.has(id)).map((id) => records.get(id)).sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt) || a.jobId.localeCompare(b.jobId));
+  const asked = (r) => (Number.isSafeInteger(r.request?.questions) && r.request.questions > 0 ? r.request.questions : 1);
+  return { runs: runs.length, questions: runs.reduce((n, r) => n + asked(r), 0), runIds: runs.slice(0, 5).map((r) => r.jobId) };
+}
+
 /** What a read that ran out of time throws: its page says unavailable, its preview that it failed; nothing was written for it. */
 const READ_LATE = Symbol("read-late");
 
@@ -302,7 +309,12 @@ export function makeZeroTouchService({ paths, env = {}, fs = nodeFs, now = Date.
         // how many days such a row lives at most: its record's retention, by the fix store's own rule.
         report.fixesOpen = inspected && changes.state === "ok" && Number.isSafeInteger(changes.pendingCount) ? Math.max(0, changes.pendingCount - settleable - refusedWaiting) : 0;
         report.fixesOpenDays = Math.min(retentionDays > 0 ? retentionDays : 365, 365);
-        report.groups = report.groups.map((group) => {
+        // Issue #1360: how often each group's question was asked in this window, by the records the report read: the runs, and the
+        // questions they asked, each of a set's by itself (a run's record holds how many it asked together, issue #1566). The
+        // group's own `count` is every run it still holds, whatever the window.
+        const windowFrom = report.nowMs - windowDays * 86_400_000;
+        const inWindow = new Map(report.records.filter((r) => Date.parse(r.endedAt) >= windowFrom).map((r) => [r.jobId, r]));
+        report.groups = report.groups.map((group) => ({ ...group, asked: askedIn(group, inWindow) })).map((group) => {
           const fix = report.fixes.filter((f) => f.groupId === group.id && !f.undoneAt).sort((a, b) => b.at - a.at)[0];
           return fix ? { ...group, status: "fixed", fixedAt: fix.at } : group;
         });

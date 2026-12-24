@@ -863,6 +863,43 @@ test("restart --drain names the delayed population it cannot drain, and stays si
 	assert.ok(noisy.text().includes("scope/host deferrals"), "the note names every population, or it is the undercount it replaced");
 });
 
+/** A queue whose active jobs `waits(look)` says of, by id, which state its question's page has: null for a job that waits on none. */
+function pausingQueue(waits, events) {
+	let look = 0;
+	const id = (job) => job.repeat(64).slice(0, 64);
+	const now = () => waits(Math.max(1, look));
+	return {
+		...fakeQueue([0], events),
+		getJobCounts: async () => ((look += 1), { active: Object.keys(now()).length }),
+		getRanges: async () => Object.keys(now()),
+		client: Promise.resolve({ get: async (key) => {
+			const [, job] = /^run:question:pause:run:pi-jobs:(.+)$/.exec(key) ?? [];
+			if (job !== undefined) return now()[job] === null ? null : JSON.stringify({ question: { id: id(job) } });
+			const state = Object.entries(now()).find(([j]) => key === `run:question:pause:${id(j)}`)?.[1];
+			return state === undefined || state === "gone" ? null : JSON.stringify({ v: 1, generation: 1, state });
+		} }),
+	};
+}
+
+test("issue #1567: restart --drain waits for no job that only waits in a paused sandbox, and for every one that works, goes on or can no longer be read", async () => {
+	const run = async (waits) => {
+		const events = [];
+		const h = harness({ platform: "linux", argv: ["restart", "--drain", "--drain-timeout", "8"], plan: { systemctl: 0 }, queues: { "pi-jobs": pausingQueue(waits, events) }, events });
+		return { code: await h.run(), slept: events.filter((e) => e === "sleep").length, text: h.text() };
+	};
+	const idle = await run(() => ({ a: "paused", b: "lock", c: "turn", d: "asleep" }));
+	assert.deepEqual([idle.code, idle.slept], [0, 1], "looked at once more, since one may have been about to go on");
+	assert.match(idle.text, /note: 4 job\(s\) wait in a paused sandbox/);
+	assert.doesNotMatch(idle.text, /active.*waiting/);
+	const wakes = await run((look) => (look === 1 ? { a: "paused" } : look < 4 ? { a: "waking" } : {}));
+	assert.deepEqual([wakes.code, wakes.slept], [0, 3], "it went on as the queue was paused, and is waited for");
+	for (const state of [null, "waking", "gone", "woken"]) {
+		const busy = await run(() => ({ a: state }));
+		assert.equal(busy.code, 1, String(state));
+		assert.match(busy.text, /1 job\(s\) still active: NOT restarting/);
+	}
+});
+
 test("restart --drain timeout: stops WITHOUT restarting, and resume is NOT called — a timed-out drain must not un-pause a queue that still has an active job", async () => {
 	const events = [];
 	const h = harness({

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { issueBranch } from "./branch.mjs";
 
 export const FORK_THINKING_LEVELS = Object.freeze(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
@@ -23,9 +24,26 @@ export function validateFork(value) {
 	return { id, fromJob, fromEntry, position, sourceDigest, rootKey, ...(message !== undefined ? { message } : {}) };
 }
 
+/**
+ * What a fork asks for, as 32 hex digits (issue #1360): the run and the point it goes on from, the message, the model and the
+ * thinking level. Two forks alike in all of it are one request, which the queue's 10-minute window takes once
+ * (`semanticWindowIdOf`), and one with anything different is another. A digest and never the parts: the message is a person's
+ * words, and the window's key is read and listed.
+ */
+export function forkAskOf({ fork, provider, model, thinkingLevel } = {}) {
+	const asked = [fork.fromJob, fork.fromEntry, fork.position, fork.message ?? "", provider ?? "", model ?? "", thinkingLevel ?? ""];
+	return createHash("sha256").update(JSON.stringify(asked)).digest("hex").slice(0, 32);
+}
+
 export function forkBranch(job) {
 	const fork = validateFork(job.fork);
-	return `${issueBranch(job.target.number)}-fork-${fork.id}`;
+	return forkBranchOf(job.target.number, fork.id);
+}
+
+/** A fork's branch from the issue's number and the fork's own id alone (issue #1308): what a look that holds no job has. */
+export function forkBranchOf(number, id) {
+	if (!KEY.test(id ?? "")) throw new TypeError("a fork's id is 32 hex characters");
+	return `${issueBranch(number)}-fork-${id}`;
 }
 
 /** Fixed harness instructions precede operator text, which remains fenced user data. */

@@ -635,7 +635,7 @@ export function createStarterChanges({ paths, fs, now, startersDir, readLedger, 
   async function previewChange(op, body, ctx) {
     const why = checkBody(op, body);
     if (why) return refuse(why);
-    if (op === "starter-rollback" && (typeof ctx.asked?.chat === "string" || ctx.asked?.page)) return refuse("A roll back is yours, on the starter's own page: the fleet chat proposes upgrading a built-in starter only.", 403);
+    if (op === "starter-rollback" && (typeof ctx.asked?.chat === "string" || ctx.asked?.page)) return refuse("A roll back is yours, on the starter's own page: the Assistant proposes upgrading a built-in starter only.", 403);
     const state = readState(body.name);
     if (state.refusal) return state;
     const asked = typeof ctx.asked?.chat === "string" || Boolean(ctx.asked?.page);
@@ -648,7 +648,7 @@ export function createStarterChanges({ paths, fs, now, startersDir, readLedger, 
     // A stopped change's ledger is the one before it, with `next`, what the change was writing: its roll back plans from that, so
     // what the change wrote reads as written and goes back, and what it had not reached reads as the same (issue #1324).
     const ledger = kind === "rollback" && stopped && plain(state.ledger.next) && state.ledger.next.name === body.name ? state.ledger.next : state.ledger;
-    if (op === "starter-upgrade" && asked && ledger.source !== "builtin") return refuse("An outside starter's upgrade is yours, on its own page: the fleet chat proposes upgrading a built-in starter only.", 403);
+    if (op === "starter-upgrade" && asked && ledger.source !== "builtin") return refuse("An outside starter's upgrade is yours, on its own page: the Assistant proposes upgrading a built-in starter only.", 403);
     if (kind === "upgrade" && stopped) return refuse(`A change of ${body.name} stopped half way: what was there before it is kept in starters/${body.name}/${PREVIOUS_NEXT_DIR}. Roll back puts it back; then upgrade it again.`, 409);
     let target;
     if (kind === "rollback") {
@@ -1113,6 +1113,6 @@ function summaryOf({ kind, label, plan, from, to, recorded, ledger, answers, sib
   if (where.length > 0) lines.push(`Uses the answers you gave when you applied it: ${where.join(", ")}${ledger.projectId ? `. It runs in project ${ledger.projectId}${plan.limit?.act === "replace" ? "" : ", whose day cap stays as it is"}` : ""}${siblings.length > 0 ? `, which ${list(siblings)} share${siblings.length === 1 ? "s" : ""}` : ""}`);
   // The console says what the audit log calls it, once, after these lines.
   if (plan.changes) lines.push(`What is there now moves to starters/${ledger.name}/${PREVIOUS_DIR}, for Roll back`);
-  if (typeof asked?.chat === "string") lines.push("Asked by the fleet chat, in your conversation: read it before you confirm.");
+  if (typeof asked?.chat === "string") lines.push("Asked by the Assistant, in your conversation: read it before you confirm.");
   return lines;
 }

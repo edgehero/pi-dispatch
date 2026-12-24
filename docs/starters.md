@@ -38,7 +38,7 @@ What they share, from what works for teams that use agents every day:
 ## Applying one
 
 On the console, **Starters** lists them, and each starter's page shows its README, its files and the form. Or tell the
-fleet chat what you want: it asks what the deployment is for, where the work lives and which of your models does what,
+Assistant what you want: it asks what the deployment is for, where the work lives and which of your models does what,
 then proposes the starters as one card you confirm.
 
 The form asks for:
@@ -54,7 +54,7 @@ The form asks for:
 The preview shows every file each write changes: the triggers and desks added to `triggers.json`, the project in
 `projects.json`, its cap in `scoped-limits.json`, and the starter's files. It refuses, and writes nothing, when:
 
-- a role a part runs on is not mapped to a model you hold (map `strong` and `cheap` on Models, or in the fleet chat);
+- a role a part runs on is not mapped to a model you hold (map `strong` and `cheap` on Models, or in the Assistant);
 - the deployment already answers comments on that forge, or already uses one of the starter's labels (leave that part
   out);
 - the starter is applied already, a schedule or a resident of the same name exists, or the folder is not a git repository;
@@ -137,7 +137,7 @@ preview read, and a refused one puts back the earlier ones.
 A starter from a folder or a repository is upgraded by typing its newer commit (never a branch or a tag; nothing here looks for
 one), on From a folder or GitHub or on its page. Its files are read only at the preview, so you tick **Replace my edits** and
 **Add the parts it offers** for all of them at once. Replace my edits replaces the files its ledger lists; a file you added
-yourself stays. Both are yours to tick: the fleet chat's card proposes an upgrade without them.
+yourself stays. Both are yours to tick: the Assistant's card proposes an upgrade without them.
 
 A starter whose ledger is from before version 2 kept no digest of its files. Of a built-in starter they are known all the same:
 the built-in starters had not changed, and this release keeps a record of their files as they shipped. So its page says A
@@ -255,7 +255,7 @@ The preview says the starter is not part of this release, shows every one of its
 read (`sha256:...`, the [digest a ledger keeps](#each-machines-copy)): the same digest means the same files, so a second
 reader can check they read what you read. Add it to the source, `github:owner/repo@<commit>#sha256:<hex>` (or after a
 folder's path), and a read of any other files is refused, with nothing written. Only a person applies or upgrades one: the
-fleet chat proposes built-in starters only.
+Assistant proposes built-in starters only.
 
 ## Reasons
 

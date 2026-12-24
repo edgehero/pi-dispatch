@@ -94,8 +94,8 @@
       "id": "5eed0000000000000000000000000003",
       "to": "triage",
       "from": {
-        "by": "ops",
-        "kind": "person"
+        "kind": "person",
+        "by": "ops"
       },
       "replyTo": null,
       "at": 1791460808000,
@@ -143,8 +143,8 @@
       "id": "5eed0000000000000000000000000006",
       "to": "triage",
       "from": {
-        "by": "ops",
-        "kind": "person"
+        "kind": "person",
+        "by": "ops"
       },
       "replyTo": null,
       "at": 1791469802000,
@@ -161,8 +161,8 @@
       "v": 1,
       "id": "5eed0000000000000000000000000007",
       "to": {
-        "by": "ops",
-        "kind": "person"
+        "kind": "person",
+        "by": "ops"
       },
       "from": {
         "kind": "resident",
@@ -213,8 +213,8 @@
       "id": "5eed000000000000000000000000000a",
       "to": "triage",
       "from": {
-        "by": "ops",
-        "kind": "person"
+        "kind": "person",
+        "by": "ops"
       },
       "replyTo": null,
       "at": 1791473945000,

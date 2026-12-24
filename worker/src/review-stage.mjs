@@ -24,6 +24,12 @@
  * AGAINST THE FINISH LINE (issue #1568, REQ-FINISH-LINE). Where the task has one, Done means, each finding says which of its lines is not
  * true, or that it breaks something, or touches security or safety; whatever else the review found is `outside`, becomes an issue of its
  * own (found-issues.mjs) and is in no verdict, no signature and no follow-up. So the bar stays where a person left it.
+ *
+ * A TEST NOBODY RAN (issue #1573) is told apart by a closed word of the review's, on an image that declares `reviewMissingTest`, and never
+ * read out of a sentence. One the `pipeline` can run is a finding like any other: it is counted, signed and sent back to the job as a round.
+ * One only a `person` can do is nothing pi can fix: it is in no count, no signature and no follow-up (`yours`), and once nothing else holds
+ * the change back it is asked for as a To do (review-todo.mjs). Until a person says it is done it is open on the task, whatever a later review
+ * says, and no grant merges it (person-tests.mjs).
  */
 import { createHash } from "node:crypto";
 import { GRANT_FORGES, reviewFieldOf } from "./merge-grant.mjs";
@@ -40,6 +46,9 @@ export const REVIEW_FINDING_LINE_MAX = 300;
 export const REVIEW_FINDINGS_CAPABILITY = "reviewFindings";
 /** The job image capability whose runner judges a change against its task's finish line (issue #1568, finish-line.mjs). */
 export const REVIEW_FINISH_CAPABILITY = "reviewFinishLine";
+/** The job image capability whose runner takes a finding's word for a missing test (issue #1573), and those words: the runner's own. */
+export const REVIEW_TESTS_CAPABILITY = "reviewMissingTest";
+export const REVIEW_TESTS = Object.freeze(["pipeline", "person"]);
 /** What a finding may hold a change back for beside a line of Done means, and the word for one that holds nothing back: the runner's own. */
 export const REVIEW_HOLDS = Object.freeze(["breaks", "security", "safety"]);
 export const REVIEW_OUTSIDE = "outside";
@@ -164,6 +173,23 @@ export function reviewJudgedOf(raw, { lines, verdict, redact = undefined }) {
 	const findings = kept.filter((f) => by.get(f.key) !== REVIEW_OUTSIDE);
 	if ((verdict === "reject") !== findings.length > 0) return null;
 	return { findings, holds: Object.fromEntries(findings.map((f) => [f.key, by.get(f.key)])), outside: kept.filter((f) => by.get(f.key) === REVIEW_OUTSIDE) };
+}
+
+/**
+ * The findings of a review that may say a test is missing (issue #1573): `{ findings, missing, yours, holds?, outside? }`, or null where
+ * `raw` is no such list or does not fit its `verdict`. `findings` are what goes back to pi, a test the pipeline can run among them, whose
+ * keys are in `missing`; `yours` are the tests only a person can do. With a finish line (`lines` over 0), `holds` and `outside` as
+ * `reviewJudgedOf` tells them, `holds` over both.
+ */
+export function reviewTestedOf(raw, { lines = 0, verdict, redact = undefined }) {
+	if (!Array.isArray(raw) || !raw.every((f) => f !== null && typeof f === "object" && (f.test === undefined || (REVIEW_TESTS.includes(f.test) && f.holds !== REVIEW_OUTSIDE)))) return null;
+	const said = new Map(raw.filter((f) => f.test !== undefined).map((f) => [f.key, f.test]));
+	const bare = raw.map(({ test, ...f }) => f);
+	const judged = lines > 0 ? reviewJudgedOf(bare, { lines, verdict, redact }) : null;
+	const kept = lines > 0 ? judged?.findings ?? null : reviewFindingsOf(bare, redact);
+	if (kept === null || (verdict !== "reject" && said.size > 0)) return null;
+	const is = (word) => kept.filter((f) => said.get(f.key) === word);
+	return { findings: kept.filter((f) => said.get(f.key) !== "person"), missing: is("pipeline").map((f) => f.key), yours: is("person"), ...(judged !== null ? { holds: judged.holds, outside: judged.outside } : {}) };
 }
 
 /** The signature of a set of findings (issue #1310): the sha256 of its sorted, distinct keys. The same keys twice are one. */

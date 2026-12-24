@@ -115,7 +115,7 @@ test("a trigger's run.followUp needs no job data version: it is the file's word,
 });
 
 test("the job data tables hold the rule", () => {
-	assert.equal(JOB_DATA_VERSION, 28, "a task's last round and one of more than three at 28 (issue #1568), an automation's own review, its looks and a follow-up for what it found at 27 (issue #1310), a job with a limit lifted (issue #1456) and a To do's report (issue #1470) at 26, a run of a task on a folder at 25 (issue #1358), a draft of a task at 24 (issue #1358), a task a person made in the console at 23 (issue #1358), a council at 22 (issue #1240), a follow-up at 21 (issue #1309), a carried thinking level at 20 (issue #1409), a carried lock list at 19 (issue #1394), drive's real starts at 18 (issue #1254), a merge gate step at 17 and a cron run on a repository at 16 (issue #834), a question's answer and continuation at 15 (issue #917), a dated request at 14 (issue #1126), a random pool's weights at 13");
+	assert.equal(JOB_DATA_VERSION, 28, "a task's last round and one of more than three at 28 (issue #1568), and a run a council let go on (issue #1241), an automation's own review, its looks and a follow-up for what it found at 27 (issue #1310), a job with a limit lifted (issue #1456) and a To do's report (issue #1470) at 26, a run of a task on a folder at 25 (issue #1358), a draft of a task at 24 (issue #1358), a task a person made in the console at 23 (issue #1358), a council at 22 (issue #1240), a follow-up at 21 (issue #1309), a carried thinking level at 20 (issue #1409), a carried lock list at 19 (issue #1394), drive's real starts at 18 (issue #1254), a merge gate step at 17 and a cron run on a repository at 16 (issue #834), a question's answer and continuation at 15 (issue #917), a dated request at 14 (issue #1126), a random pool's weights at 13");
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 	const known = jobDataFields();
 	assert.ok(known.includes("waitFor") && known.includes("models"), "the job data fields were found");
@@ -126,7 +126,10 @@ test("the job data tables hold the rule", () => {
 	assert.deepEqual(versionTableProblems(Object.freeze({ ...JOB_DATA_FIELD_VERSIONS, modelSelection: Math.max(JOB_DATA_FIELD_VERSIONS.modelSelection, weightedPool), kind: gateStep, startedBy: JOB_DATA_VALUE_VERSIONS.startedBy("new-task"), maxTurns: JOB_DATA_VALUE_VERSIONS.maxTurns("none"), maxCostUsd: JOB_DATA_VALUE_VERSIONS.maxCostUsd("none"), mergeGate: JOB_DATA_VALUE_VERSIONS.mergeGate({ step: "check-0", subject: { stage: true } }), followUp: Math.max(JOB_DATA_FIELD_VERSIONS.followUp, JOB_DATA_VALUE_VERSIONS.followUp({ cause: "review", of: 3, end: "last" })) }), { known, version: JOB_DATA_VERSION }), []);
 	assert.deepEqual(valueTableProblems(JOB_DATA_VALUE_VERSIONS, { known, version: JOB_DATA_VERSION }), []);
 	// Every value rule, named and probed (issue #996: a weighted pool at 13, one without weights at the field table's 7).
-	assert.deepEqual(Object.keys(JOB_DATA_VALUE_VERSIONS), ["modelSelection", "kind", "startedBy", "maxTurns", "maxCostUsd", "mergeGate", "mergeReview", "followUp"]);
+	assert.deepEqual(Object.keys(JOB_DATA_VALUE_VERSIONS), ["modelSelection", "kind", "gates", "startedBy", "maxTurns", "maxCostUsd", "mergeGate", "mergeReview", "followUp"]);
+	// Issue #1571: a person's step on a protected change, and a run whose gate asks for one, at 28; every other gate keeps its stamp.
+	assert.deepEqual(["protected-change", "merge-gate"].map(JOB_DATA_VALUE_VERSIONS.kind), [28, 17]);
+	assert.deepEqual([["protected-change"], ["deploy", "protected-change"], ["deploy"], [], undefined].map(JOB_DATA_VALUE_VERSIONS.gates), [28, 28, 1, 1, 1]);
 	// Issue #1310: a subject marked `stage` (an automation's own review), and a follow-up of the cause `review`, at 27; a grant's
 	// look, review and every other follow-up keep their stamps.
 	assert.deepEqual([{ step: "check-0", subject: { stage: true } }, { step: "check-0", subject: {} }, null, undefined].map(JOB_DATA_VALUE_VERSIONS.mergeGate), [27, 1, 1, 1]);
@@ -194,11 +197,12 @@ test("with an injected value table, a wider value is stamped, an ordinary one is
 	assert.equal(jobDataVersionFor(wider), 1, "the shipped table stamps nothing");
 });
 
-test("both modules are leaves the receiver and the console can import: no import but the shared rule and the word for no limit", () => {
+test("both modules are leaves the receiver and the console can import: no import but the shared rule, the word for no limit and the list of protected files", () => {
 	const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 	const rule = strip(readFileSync(new URL("../src/store-version.mjs", import.meta.url), "utf8"));
 	assert.doesNotMatch(rule, /\bimport\b|\brequire\(/);
 	const job = strip(readFileSync(new URL("../src/job-data-version.mjs", import.meta.url), "utf8"));
-	assert.deepEqual([...job.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["./no-limit.mjs", "./store-version.mjs"]);
+	assert.deepEqual([...job.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["./no-limit.mjs", "./protected-paths.mjs", "./store-version.mjs"]);
+	assert.doesNotMatch(strip(readFileSync(new URL("../src/protected-paths.mjs", import.meta.url), "utf8")), /\bimport\b|\brequire\(/, "the list is a leaf too");
 	assert.doesNotMatch(strip(readFileSync(new URL("../src/no-limit.mjs", import.meta.url), "utf8")), /\bimport\b|\brequire\(/, "the word's own module is a leaf too");
 });

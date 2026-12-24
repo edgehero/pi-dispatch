@@ -130,6 +130,17 @@ export function hostReasonWords(reason, { host = "the host", version = null, op 
     // The security review of PR 11.
     "backup-dir-unsafe": `${host}'s backup folder is not this account's own: the folder PI_BACKUP_DIR names, or one above it, belongs to another account, can be written by its group or others, or is a link. A backup holds this deployment's secrets and a restore reads its .env back from there, so nothing is backed up into it or restored from it. Choose a folder only this account can change. Nothing was changed.`,
     ...(op === "backup" || op === "restore" ? { "process-failed": `${host}'s check of the ${op} did not answer as it should, so nothing was asked. Its worker's log says more.`, "process-timeout": `${host}'s check of the ${op} did not finish in time, so nothing was asked. Try again.` } : {}),
+    // Issue #1416: everyone's allow and block lists, changed on a machine.
+    ...(op === "egress-lists" ? {
+      unsupported: `${host}'s worker${version ? ` (version ${version})` : ""} is from before the console could change its lists: upgrade it there first. Its lists were not changed.`,
+      "invalid-request": `${host}'s worker did not take these names. Its lists were not changed.`,
+      "egress-off": `${host} runs no egress policy, so it has no list to change.`,
+      "egress-lists-unheld": `The proxy on ${host} is from before the block list, so a block would not hold there and was not written. Run pi-dispatch up on it: that makes the proxy again, once, and ends the connections of the jobs that run then.`,
+      "egress-mount-stale": `The proxy on ${host} does not see the list file its worker writes, so the file was put back as it was. Run pi-dispatch up on it, then preview again.`,
+      "egress-rules-refused": `The proxy on ${host} does not take its rules with this change, so the file was put back as it was. Its egress lists or egress-proxy.conf were edited by hand: pi-dispatch doctor on that machine says where.`,
+      "egress-file-unwritable": `${host}'s worker could not write its list file. Look at egress-allowlist.conf and egress-blocklist.conf in its deployment folder before you try again.`,
+      "egress-reload-failed": `${host}'s list is written, and its proxy did not read it again, so it does not hold there yet. pi-dispatch doctor on that machine says what is wrong; the proxy reads it when it next starts.`,
+    } : {}),
   };
   return own[reason] ?? SETUP_REASON_WORDS[reason] ?? `${host} answered ${reason}; nothing was changed.`;
 }

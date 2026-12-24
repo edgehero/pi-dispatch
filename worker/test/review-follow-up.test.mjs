@@ -6,7 +6,7 @@ import { laneOf } from "../src/work-lanes.mjs";
 import { MIN, followUpWorld } from "./helpers/follow-up-world.mjs";
 import { followUpLines, withFollowUp } from "../src/follow-up-prompt.mjs";
 import { reviewSignature } from "../src/review-stage.mjs";
-import { WORK_FINDINGS_REVIEWS_KEPT, WORK_VERDICTS_KEPT, makeWorkReviewNote, makeWorkStore, workFactsOf, workFindingsKey, workFindingsOf, workRecordKey } from "../src/work-record.mjs";
+import { WORK_FINDINGS_REVIEWS_KEPT, WORK_VERDICTS_KEPT, makeReviewedBefore, makeWorkReviewNote, makeWorkStore, workFactsOf, workFindingsKey, workFindingsOf, workRecordKey } from "../src/work-record.mjs";
 
 // Issue #1310: a review's verdict and what it found on the item's work record, and a rejection with findings sent back to its
 // job as a follow-up of the cause `review`, whose signature is the sha256 of the sorted keys, so the same findings twice stop.
@@ -66,6 +66,35 @@ test("a verdict goes on the record as its word, how many it found and their sign
 	const logged = [];
 	await makeWorkReviewNote({ store: { aliasOf: async () => { throw new Error("down"); } }, log: (event, fields) => logged.push([event, fields.reason]) })({ subject, head: SHA, pullRequest: 5, verdict: "approve", at: AT });
 	assert.deepEqual(logged, [["work_review_skipped", "error"]]);
+});
+
+test("issue #1573: tests nobody ran are counted on the record, whose they are and whether that person was asked; a person's is no finding", async () => {
+	const store = memoryStore();
+	const yours = [{ key: "press-button", line: "Press the reset button." }];
+	const tests = { missing: ["no-test-for-empty"], yours, asked: false };
+	await makeWorkReviewNote({ store })({ subject, head: SHA, pullRequest: 5, verdict: "reject", findings: FOUND, runId: "r-1", at: AT, tests, judged: { holds: { "press-button": "1", "no-test-for-empty": "2" } } });
+	const [v] = store.kept.record.verdicts;
+	assert.deepEqual([v.count, v.missing, v.yours, v.asked, v.sig], [2, 1, 1, false, reviewSignature(FOUND.map((f) => f.key))], "a round goes back for the same findings, whatever a person has to test");
+	assert.deepEqual(store.kept.findings[0], { runId: "r-1", head: SHA, pr: 5, at: AT, findings: FOUND, holds: { "press-button": "1", "no-test-for-empty": "2" }, missing: ["no-test-for-empty"], yours });
+	assert.deepEqual(workFindingsOf(JSON.stringify({ v: 1, reviews: store.kept.findings })), store.kept.findings, "read back whole");
+	const facts = workFactsOf(store.kept.record).verdict;
+	assert.deepEqual([facts.count, facts.missing, facts.yours, facts.asked], [2, 1, 1, false]);
+	assert.ok(!JSON.stringify(store.kept.record).includes("press-button"), "no key and no line of it is on the record");
+	// What a person must do alone sends nothing back, and is kept though nothing else was found.
+	const alone = memoryStore();
+	await makeWorkReviewNote({ store: alone })({ subject, head: SHA, pullRequest: 5, verdict: "reject", findings: [], runId: "r-1", at: AT, tests: { missing: [], yours, asked: true } });
+	assert.deepEqual(alone.kept.findings[0].yours, yours);
+	assert.deepEqual([alone.kept.record.verdicts[0].count, alone.kept.record.verdicts[0].asked], [0, true]);
+	assert.equal(judgeFollowUp(itemRecord({ verdicts: alone.kept.record.verdicts }), policy, { at: AT }), null, "no round");
+	assert.equal(judgeFollowUp(itemRecord({ verdicts: store.kept.record.verdicts }), policy, { at: AT }).word, "send", "a test the pipeline can run is one");
+	const seen = await makeReviewedBefore({ store: { aliasOf: async () => null, read: async () => ({ record: { ...alone.kept.record } }), findingsOf: async () => ({ findings: { [ITEM]: alone.kept.findings } }) } })(ITEM);
+	assert.deepEqual(seen, [{ head: SHA, verdict: "reject", findings: [], yours }]);
+	// Its words gone, the verdict is not taken over as one that found nothing: the change is reviewed again.
+	const gone = await makeReviewedBefore({ store: { aliasOf: async () => null, read: async () => ({ record: { ...alone.kept.record } }), findingsOf: async () => ({ findings: {} }) } })(ITEM);
+	assert.deepEqual(gone, [{ head: SHA, verdict: "reject" }]);
+	// What anything else wrote there is judged again.
+	const odd = workFindingsOf(JSON.stringify({ v: 1, reviews: [{ runId: "r", head: SHA, at: 1, findings: FOUND, missing: ["other", "no-test-for-empty"], yours: [{ key: "BAD KEY", line: "x" }] }] }))[0];
+	assert.deepEqual([odd.missing, odd.yours], [["no-test-for-empty"], undefined]);
 });
 
 const url = process.env.VALKEY_TEST_URL;

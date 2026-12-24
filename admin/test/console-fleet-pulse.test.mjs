@@ -728,6 +728,25 @@ test("a fresh heartbeat cannot hide a failed consumer, and older observations st
   assert.match(draw(host.hostState, view(s)), /health is unknown/);
 });
 
+test("a machine that holds its jobs for its disk says so and why, and Fleet does not call that running (#1422)", () => {
+  const s = base();
+  const hold = { cause: "disk", since: "2026-12-23T12:00:00.000Z", volumes: ["docker"], text: "Docker's own disk has 3% free" };
+  const held = { ...row(), consumerHealth: { state: "held", rows: [], hold } };
+  s.queueCounts = ["pi-jobs", "pi-jobs@build3", "pi-jobs@mini1"].map((queue) => ({ queue, paused: false, counts: {} }));
+  s.queue = { ...s.queue, pausedState: false, pausedPartial: false };
+  s.hostBudgets = [held, { ...row(), name: "mini1" }];
+  for (const role of ["operator", "viewer"]) {
+    assert.match(text(draw(fleet.fleetHosts, view(s, role))), /Starts no new job: Docker's own disk has 3% free\. It cleans up and starts jobs again by itself when there is room\./);
+    assert.match(text(draw(host.hostState, view(s, role))), /This machine starts no new job.*Docker's own disk has 3% free/);
+  }
+  assert.match(text(draw(fleet.fleetBar, view(s))), /The fleet is running.*2 queues accept jobs/, "the other machine starts jobs");
+  s.hostBudgets = [held];
+  assert.match(text(draw(fleet.fleetBar, view(s))), /No machine starts a new job: their disks are nearly full.*none starts a new job/);
+  assert.doesNotMatch(text(draw(fleet.fleetBar, view(s))), /accepts? jobs/);
+  s.queue.fleetDegraded = "registry unreadable";
+  assert.doesNotMatch(text(draw(fleet.fleetBar, view(s))), /No machine starts/, "one that was not read may start jobs");
+});
+
 test("Fleet keeps each manual retry and removal for failures set aside in Needs you", () => {
   const s = base();
   s.failed.rows = ["running", "queued", "duplicate", "off", "follow-up-off"].map((retryAside) => ({

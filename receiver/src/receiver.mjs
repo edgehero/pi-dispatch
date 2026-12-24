@@ -76,8 +76,8 @@ export function parseSubset(payload) {
 		// As with `sender.login` in the Forgejo subset, it exists only to judge that authority and is
 		// never logged (no-pii-in-logs covers everything the resolution path
 		// writes down), and it is never enqueued -- the filter's job literal keeps `trigger.sender` at
-		// `{ id }` alone.
-		sender: { id: payload.sender?.id, login: payload.sender?.login },
+		// `{ id }`, and `bot: true` where GitHub says the account is one (issue #1241): a council settles nothing a machine started.
+		sender: { id: payload.sender?.id, login: payload.sender?.login, ...(payload.sender?.type === "Bot" && { bot: true }) },
 		issue: {
 			number: payload.issue?.number,
 			title: payload.issue?.title,

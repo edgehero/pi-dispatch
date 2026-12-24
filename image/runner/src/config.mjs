@@ -123,6 +123,8 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// report_progress tool. `false` (the default) is byte-identical to every job before the feature.
 		reportProgress: parseReportProgress(env, "PI_REPORT_PROGRESS"),
 		proposeNotes: parseProposeNotes(env),
+		// Issue #1328: whether the job is offered view_propose, `1`, and whether its outbox is there for that alone, `only`.
+		proposeViews: parseProposeViews(env, "PI_PROPOSE_VIEWS"),
 		// Issue #1568: whether this job is offered `done_means`, on an issue whose finish line nobody wrote yet.
 		doneMeans: parseDoneMeans(env, "PI_DONE_MEANS"),
 		roadmapEdit: parseRoadmapEdit(env, "PI_ROADMAP_EDIT"),
@@ -138,6 +140,10 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// (the default) is byte-identical to every job before the feature.
 		// Issue #686: on the stdin frame channel (`steerFrames`) a copying venue's job reads its messages as frames.
 		steer: parseSteerForLayout(parseSteer(env, "PI_STEER"), layout, steerFrames === true),
+		// INT-CONTAINER-JOB-INPUTS (issue #1567): whether a question may wait inside this container (question-wait.mjs), and
+		// whether this container goes on from a transcript that slept in that wait. Both `false` (the default) are
+		// byte-identical to every job before the feature.
+		...parseQuestionPause(env, layout),
 		// Issue #683: which file layout this container uses, `mounts` or `sandbox` (layout.mjs).
 		layout,
 		retry: {
@@ -410,6 +416,15 @@ function parseDoneMeans(env, name) {
 	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer done_means, or leave it unset)`);
 }
 
+// env-internal PI_PROPOSE_VIEWS: the worker's own per-job input (issue #1328): "1", "only" (a forge job, whose outbox exists for
+// the proposal and offers no chaining), or absent. Strict for PI_REPORT_PROGRESS' reason.
+function parseProposeViews(env, name) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return null;
+	if (raw === "1" || raw === "only") return raw;
+	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" or "only" to offer view_propose, or leave it unset)`);
+}
+
 // env-internal PI_REPORT_PROGRESS: the worker's own per-job input (issue #644), "1" or absent. Strict for
 // parseAskMode's reason: a third value is a hand-run container or a worker regression.
 function parseReportProgress(env, name) {
@@ -507,6 +522,20 @@ function parseRecover(env) {
 	if (recovering && !env.PI_SESSION_FILE) throw configError("PI_RECOVERING is set but PI_SESSION_FILE is not: there is no checkpoint to resume");
 	if (recovering && env.PI_COMMAND) throw configError("PI_RECOVERING is set on a command job (PI_COMMAND): a command run has no tool loop to resume");
 	return { recover, recovering };
+}
+
+// env-internal PI_QUESTION_PAUSE, PI_WAKE: the worker's own per-job inputs (issue #1567), "1" or absent. Strict for parseAskMode's
+// reason. A wait needs a question to wait on and the answer's mount, which the sandbox layout has none of; a wake needs a
+// transcript to go on from, and is never a crash's recovery as well: that one answers the same open call with other words.
+function parseQuestionPause(env, layout) {
+	const questionPause = parseRecoverFlag(env, "PI_QUESTION_PAUSE", "let a question wait inside the container");
+	const waking = parseRecoverFlag(env, "PI_WAKE", "go on from a transcript that slept in a question");
+	if (questionPause && !env.PI_AWAIT_INPUT) throw configError("PI_QUESTION_PAUSE is set but PI_AWAIT_INPUT is not: a job not armed to ask has no question to wait on");
+	if (questionPause && layout !== "mounts") throw configError("PI_QUESTION_PAUSE is set on a venue with no answer mount");
+	if (waking && !questionPause) throw configError("PI_WAKE is set but PI_QUESTION_PAUSE is not: only a job that may wait can have slept");
+	if (waking && !env.PI_SESSION_FILE) throw configError("PI_WAKE is set but PI_SESSION_FILE is not: there is no transcript to go on from");
+	if (waking && env.PI_RECOVERING) throw configError("PI_WAKE and PI_RECOVERING are both set: a run goes on from a sleep or from a crash, never both");
+	return { questionPause, waking };
 }
 
 /**

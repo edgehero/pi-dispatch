@@ -27,6 +27,7 @@ import {
   readCapacity,
   readProjects,
   scanRunRecords,
+  scanRunRecordsInSlices,
   readSubscriptions,
   GRAPH_LIMITS,
   cronRunStats,
@@ -42,7 +43,7 @@ import {
 import { buildGraphModel } from "./graph-model.mjs";
 import { readGraphTriggers } from "./graph-triggers.mjs";
 import { INSIGHTS_SPLIT_REFUSALS } from "./insights-html.mjs";
-import { costsSinceMs, foldCosts, foldTriggerCosts, hasLedger, recordInProject, recordInRepo, matchesGlob, meteredRunMicros, recordNotionalMicros, recordNotionalProviders, repoKeyOf, projectKeyOf, refusedBeforeSpend } from "./costs.mjs";
+import { costsSinceMs, foldCosts, foldTriggerCosts, hasLedger, recordInProject, recordInRepo, matchesGlob, meteredRunMicros, recordNotionalMicros, recordNotionalProviders, repoKeyOf, projectKeyOf, runSpendOf, refusedBeforeSpend } from "./costs.mjs";
 import { sizeBits, outsideEdit, expectedOther, historyBehind, splitTotalMicros } from "./render.mjs";
 import { escapeInterpreted } from "./panel.mjs";
 import { deploymentWindowsAt, meteredMicros, reservedInOf, valkeyEndpointTag } from "@edgehero/pi-dispatch/dollar-budget";
@@ -56,6 +57,7 @@ import { DEFAULT_MODEL, DEFAULT_PROVIDER } from "@edgehero/pi-dispatch/config";
 import { parseLiveJobs, parseJobsMore } from "@edgehero/pi-dispatch/live-jobs";
 import { deploymentDollarCaps } from "./dollar-windows.mjs";
 import { fromNewerRelease, readableRecords } from "./newer-release.mjs";
+import { inSlices } from "./in-slices.mjs";
 import { windowState } from "@edgehero/pi-dispatch/budget";
 import { fileCaseOfView } from "./file-case.mjs";
 
@@ -147,6 +149,54 @@ export function assembleCosts(paths, window, { flow, repo, project, pricing, now
   if (newerSkipped > 0) fold.newerSkipped = newerSkipped;
   if (triggerJoin === null) fold.triggersFile = triggersCase;
   return { fold, records: scoped };
+}
+
+/** How long one read of every project's spend stands, for every view, tab and reader of the console. */
+export const PROJECT_SPEND_KEEP_MS = 15_000;
+
+/**
+ * What the projects' own views of their spend are folded from (issue #1328), as `read(project)`: `{ parts, newer }`, `parts` the project's runs of the
+ * last 30 days each with its contribution (`runSpendOf`), `newer` how many a newer pi-dispatch wrote, or the scan's `{ unreachable }`.
+ *
+ * ONE SCAN FOR THEM ALL. The records are one folder whatever the project, so the folder is walked once and split by project, kept
+ * `PROJECT_SPEND_KEEP_MS` and shared while it runs: eight tabs on eight projects cost what one does. The walk and the split give the event loop back
+ * as they go (`inSlices`). A read that failed is not kept. The records are chosen as `assembleCosts` chooses them, and a test holds the two equal.
+ */
+export function makeProjectSpendReader({ paths, pricing, now = () => Date.now(), scanFn = scanRunRecordsInSlices }) {
+  let held = null;
+  function* split(scanned, subscriptions, nowMs) {
+    const projects = new Map();
+    for (const record of scanned) {
+      yield;
+      const id = projectKeyOf(record);
+      if (id === null || !(recordInstant(record) <= nowMs)) continue;
+      if (!projects.has(id)) projects.set(id, { parts: [], newer: 0 });
+      const own = projects.get(id);
+      if (fromNewerRelease(record)) { own.newer += 1; continue; }
+      const part = runSpendOf(record, { subscriptions, pricing });
+      if (part !== null) own.parts.push(part);
+    }
+    return projects;
+  }
+  const readAll = async (nowMs) => {
+    needPricing(pricing);
+    const scanned = await scanFn({ logsDir: paths.logsDir, sinceMs: costsSinceMs("30d", nowMs), nowMs });
+    if (!Array.isArray(scanned)) return scanned;
+    const subs = readSubscriptions({ subscriptionsPath: paths.subscriptionsPath });
+    return inSlices(split(scanned, Array.isArray(subs?.subscriptions) ? subs.subscriptions : [], nowMs));
+  };
+  const none = Object.freeze({ parts: Object.freeze([]), newer: 0 });
+  return async (project) => {
+    const at = now();
+    if (held === null || at < held.at || at >= held.at + PROJECT_SPEND_KEEP_MS) {
+      const entry = { at, promise: readAll(at) };
+      held = entry;
+      const drop = () => { if (held === entry) held = null; };
+      entry.promise.then((got) => { if (!(got instanceof Map)) drop(); }, drop);
+    }
+    const got = await held.promise;
+    return got instanceof Map ? got.get(project) ?? none : got;
+  };
 }
 
 /**

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as nodeFs from "node:fs";
-import { councilSetupDigest, storedCouncil } from "@edgehero/pi-dispatch/council-settings";
+import { storedCouncil } from "@edgehero/pi-dispatch/council-settings";
 import { ACTIONS, actionNamed } from "../src/console/actions.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { projectCouncil } from "../src/console/panels/council-settings.mjs";
@@ -20,7 +20,7 @@ import * as RM from "../src/read-model.mjs";
 import * as WP from "../src/write-plans.mjs";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { NOW } from "../../launch/fixture-deployment.mjs";
-import { COUNCIL_FIXTURE, COUNCIL_RECORDS, councilOf, councilRecord, councilSettingsPage, councilStoreOf, countsOf } from "./helpers/council-settings-goldens.mjs";
+import { COUNCIL_FIXTURE, COUNCIL_RECORDS, COUNCIL_SETTINGS_DRAW, MET, councilOf, councilRecord, councilSettingsPage, councilStoreOf, councilWho, countsOf, switchOf } from "./helpers/council-settings-goldens.mjs";
 import { parseDocument, runConsoleScript } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -43,7 +43,7 @@ test("the form holds every setting and sends back what it shows: an untouched on
   const dir = tempDir("council-page-");
   const projectsFile = join(dir, "projects.json");
   const council = councilOf();
-  writeFileSync(projectsFile, JSON.stringify({ version: 4, projects: [{ id: "billing", members: ["github:acme/billing"], council: storedCouncil(council) }] }));
+  writeFileSync(projectsFile, JSON.stringify({ version: 5, projects: [{ id: "billing", members: ["github:acme/billing"], council: storedCouncil(council) }] }));
   const ctx = { a: { rm: RM, plans: WP, paths: { projectsFile, scopedLimitsPath: join(dir, "l.json"), triggersPath: null, settingsFile: join(dir, "s.json"), globalPiDir: null }, env: {} }, fs: nodeFs, session: { role: "operator", name: "ops" }, config: {} };
   const panel = panelOf(await councilSettingsPage());
   const form = formIn(panel);
@@ -73,7 +73,7 @@ test("each role reads its part: no note and nothing a member looks for reaches a
   const given = councilSettingsView({ project: "billing", council: councilOf(), role: "viewer", acts: false });
   assert.ok(given.members.length === 3 && given.members.every((m) => !("looksFor" in m)) && given.notes === undefined && given.hasNotes === true, "nor is any handed to its page");
   const said = textOf(panelOf(viewer));
-  for (const words of ["Mode Shadow", "risk on anthropic/claude-opus-5-5", "$0.30", "$3.00", "5 minutes", "never security, or money over a cap", "set; an operator reads them", "9 requests it would have settled, 8 agreed", "The miss: billing#122 ."]) assert.ok(said.includes(words), `${words} in ${said}`);
+  for (const words of ["Mode Shadow", "risk on anthropic/claude-opus-5-5", "$0.80", "$3.00", "5 minutes", "never security, or money over a cap", "set; an operator reads them", "9 requests it would have settled, 8 agreed", "The miss: billing#122 ."]) assert.ok(said.includes(words), `${words} in ${said}`);
   const readOnly = panelOf(await councilSettingsPage({ readOnly: true }));
   assert.ok(textOf(readOnly).includes(COUNCIL_FIXTURE.notes), "an operator reads the notes where nothing can be changed");
   assert.ok(textOf(readOnly).includes(`, for ${COUNCIL_FIXTURE.members[0].looksFor}`) && !said.includes(", for "), "and what each member looks for, which a viewer is not given");
@@ -100,44 +100,94 @@ test("a project without a council is offered three roles, no model and nothing i
 });
 
 test("the counts are counts of records: thirty days of councils and their cost, what came to a person and why, and one council's agreement alone", async () => {
-  const read = (records, over = {}) => countsOf(councilStoreOf(records, over), councilOf(), { texts: true });
+  const read = (records, over = {}, held = null) => countsOf(councilStoreOf(records, over), councilWho(), { texts: true, held });
   const got = await read(COUNCIL_RECORDS);
   assert.deepEqual([got.councils, got.sent, got.tally.would, got.tally.agreed, got.decisions], [16, 7, 9, 8, 23]);
   assert.deepEqual(got.why, ["outside-mandate", "split", "thin-context"]);
   assert.deepEqual([got.bar, got.running], [{ requests: 9, agreed: 8, met: false }, 0]);
   assert.equal(got.costMicros, COUNCIL_RECORDS.reduce((sum, r) => sum + (r.costMicros ?? 0), 0));
-  assert.deepEqual(got.tally.misses, [{ id: COUNCIL_RECORDS[8].id, kind: "question", item: "github:acme/billing#122", runId: COUNCIL_RECORDS[8].request.runId, would: "Keep the v1 client", chose: "Drop it" }]);
+  assert.deepEqual(got.tally.misses, [{ id: COUNCIL_RECORDS[8].id, kind: "question", item: "github:acme/billing#122", runId: COUNCIL_RECORDS[8].request.runId, would: "Keep the v1 client", chose: "Drop it", ended: null }]);
   // Past thirty days a council is no part of the counts; another council's is counted as a council and never as agreement.
   const old = councilRecord(40, { outcome: "would-settle", agreed: true, hours: 31 * 24 });
-  const other = councilRecord(41, { outcome: "would-settle", agreed: true, hours: 5, setup: councilSetupDigest(councilOf({ rounds: 1 })) });
+  const other = councilRecord(41, { outcome: "would-settle", agreed: true, hours: 5, setup: councilWho(councilOf({ rounds: 1 })).setup });
   const more = await read([...COUNCIL_RECORDS, old, other]);
   assert.deepEqual([more.councils, more.tally.would], [17, 10], "the tally is over all that is kept of this council");
   // One that still votes is a council and not yet a request sent on, and one nobody decided counts neither way.
   const open = await read([councilRecord(50, { outcome: "would-settle", hours: 1 }), councilRecord(51, { outcome: "split", hours: 1, state: "voting" })]);
   assert.deepEqual([open.councils, open.sent, open.tally.would, open.running], [2, 0, 0, 1]);
+  // What the switch of decide mode keeps counts in the same list, so the page says what a settle is judged by (issue #1241): here two
+  // misses whose records are gone, one that stands in both, and nothing of a switch that other judges were given.
+  const gone = (n, agreed) => ({ id: String(n).repeat(64), at: NOW - n * 1000, agreed });
+  const held = { ...councilWho(), on: true, proof: [gone(1, false), gone(2, false), { id: COUNCIL_RECORDS[8].id, at: COUNCIL_RECORDS[8].at, agreed: false }] };
+  const kept = await read(COUNCIL_RECORDS, {}, held);
+  assert.deepEqual([kept.bar, kept.tally.would, kept.tally.agreed, kept.tally.misses.length, kept.tally.more], [{ requests: 10, agreed: 7, met: false }, 11, 8, 1, 2]);
+  for (const odd of [{ ...held, setup: "f".repeat(64) }, { ...held, older: true }, { newer: true }]) assert.equal((await read(COUNCIL_RECORDS, {}, odd)).tally.would, 9);
   const taken = councilRecord(52, { outcome: "taken-over", hours: 1 });
   assert.equal((await read([taken])).sent, 0, "a person was first: the council sent nothing on");
 });
 
-test("how far the record is from its bar is said over the newest ten, whether the next one may differ with it, and never that this release opens it", async () => {
+test("a council that decides says since when, by whom, how much of what it may it settled, and the way back; one that is back says why, and a file that says decide alone is told from both (issue #1241)", async () => {
+  const flat = (html) => textOf(html).replace(/ ([.,:;])/g, "$1");
+  const draw = async (name) => { const html = panelOf(await COUNCIL_SETTINGS_DRAW[name]()); return { html, said: flat(html) }; };
+  const on = await draw("project-council-deciding.operator");
+  assert.match(on.said, /Deciding Since 4 Oct 11:39 UTC, by ops\. It settled 4 requests in the last 24 hours, of the 10 it may, and sent you 3 this week\. 9 of its newest 10 agreed; at 8 it is back in shadow by itself\. Back to shadow Back to shadow needs no Confirm, and holds for every request it has not settled yet\./);
+  assert.match(on.html, /<form class="act" data-action="council-decide-off" data-at-once autocomplete="off"><input type="hidden" name="project" value="billing">/);
+  assert.ok(!on.html.includes('data-action="council-decide-on"') && on.html.includes('value="decide" checked disabled'), "the mode shows it, and no radio goes there");
+  const viewer = await draw("project-council-deciding.viewer");
+  assert.ok(viewer.said.includes("Since 4 Oct 11:39 UTC. It settled 4 requests") && !viewer.said.includes("ops") && !viewer.html.includes("council-decide"), viewer.said);
+  const back = await draw("project-council-back.operator");
+  assert.match(back.said, /Back in shadow by itself 7 Oct 19:39 UTC: 8 of its newest 10 agreed, and 9 have to\. Every request comes to you again, and you let it decide again once it meets the bar\./);
+  const page = async (over) => flat(panelOf(await councilSettingsPage({ council: councilOf({ mode: "decide" }), store: councilStoreOf([]), ...over })));
+  assert.match(await page({ held: switchOf({ ended: "changed" }) }), /it became another council: its members, their models, the rounds, the notes, the project's repositories or the release's rules changed, or it may decide more/);
+  assert.match(await page({ held: switchOf({ ended: "restored" }) }), /Valkey's data was put back, which does not know what you said since/);
+  // Nobody's switch: never opened, or a person's own way back. Neither is the council's own doing.
+  for (const [held, words] of [[null, "Decide in the file, without your switch projects.json says decide, and you have not let it decide here, so it works as shadow."], [switchOf({ ended: "person" }), "Its switch is off 4 Oct 11:39 UTC: projects.json says decide, and its switch was turned off, so it works as shadow."]]) { const said = await page({ held }); assert.ok(said.includes(words) && !said.includes("by itself"), said.slice(-900)); }
+  assert.ok((await page({ held: null, role: "viewer" })).includes("projects.json says decide, and nobody has let it decide here"));
+  // The switch still on, and nothing that a worker looked at yet: changed by hand, below its bar, or an older copy. A person did let it decide, so nobody says they did not.
+  const changed = await draw("project-council-changed.operator");
+  assert.match(changed.said, /Another council by now It changed since you let it decide, so it is another council now: its members, their models, the rounds, .* are others, or it may decide more\. Every request comes to you again, and you let it decide again once it meets the bar\./);
+  assert.ok(!changed.said.includes("not let it decide") && !changed.said.includes("Deciding"), changed.said);
+  assert.match(await page({ held: switchOf({ agreed: 8 }) }), /Back in shadow by itself 8 of its newest 10 agreed, and 9 have to\./);
+  assert.match(await page({ held: { ...switchOf(), older: true } }), /Back in shadow by itself Valkey's data was put back, which does not know what you said since\./);
+  // A request it settled itself and a person said no to: what it had chosen, and how they said it, in the same list as the others.
+  assert.match(back.said, /The 2 misses: billing#261\. It settled it as "Keep the v1 client"; you stopped its run; billing#262\. It settled it as "Keep the v1 client"; you answered otherwise on the issue\./);
+  assert.match(await page({ store: councilStoreOf([{ ...councilRecord(70, { outcome: "settled", hours: 2 }), mode: "decide", would: "keep", settled: { at: NOW, runId: "gh-x" }, person: { choice: null, by: "person", at: NOW, ended: "steered", agreed: false } }]), role: "viewer" }), /The miss: billing#270\. It settled it; a person steered its run\./);
+  // A switch beside another council, or with a later release's word in it, opens nothing and decides nothing.
+  assert.doesNotMatch(await page({ held: { ...switchOf(), setup: "0".repeat(64) } }), /Deciding/);
+  assert.match(await page({ held: { newer: true } }), /A later pi-dispatch wrote its switch, so this console does not change it/);
+  const way = await draw("project-council-in-the-way.operator");
+  assert.match(way.said, /Closed: build3 runs 5\.7\.0, which would take the run that goes on for one a person answered\. Upgrade every machine to this release first\. Upgrade/);
+  assert.match(way.html, /href="\/[a-z\/]+">Upgrade<\/a>/, "and the way to it");
+  assert.match(way.said, /fix asks questions a council could answer, and its runs have no dollar cap at all\. Give it one, or the deployment, or leave the council out of it\. Open fix/);
+  assert.match(way.html, /<button class="btn btn--sm" type="button" disabled>Let the council decide<\/button>/);
+});
+
+test("how far the record is from its bar is said over the newest ten, whether the next one may differ with it, and the press opens there alone", async () => {
   const page = async (records, over = {}) => textOf(panelOf(await councilSettingsPage({ store: councilStoreOf(records), ...over })));
   const runs = (...of) => of.flatMap(([agreed, n]) => Array.from({ length: n }, () => agreed)).map((agreed, n) => councilRecord(60 + n, { outcome: "would-settle", agreed, hours: 1 + n }));
   for (const [records, small, closed] of [
     [COUNCIL_RECORDS, "9 of 10 requests, 8 agreed", "Closed: 1 more request to go. The next one has to agree."],
-    [runs([true, 9]), "9 of 10 requests, 9 agreed", "Closed: 1 more request to go. A later"],
+    [runs([true, 9]), "9 of 10 requests, 9 agreed", "Closed: 1 more request to go. It opens"],
     [runs([true, 4], [false, 1]), "5 of 10 requests, 4 agreed", "Closed: 5 more requests to go. All of them have to agree."],
     [runs([true, 4], [false, 2]), "6 of 10 requests, 4 agreed", "Closed: 4 more requests to go. Too many differed, so it takes newer ones."],
-    [runs([true, 9], [false, 1]), "its newest 10 requests, 9 agreed", "Closed: its record meets the bar."],
+    [runs([true, 9], [false, 1]), "its newest 10 requests, 9 agreed", "Open: its record meets the bar."],
     [runs([true, 8], [false, 2]), "its newest 10 requests, 8 agreed", "Closed: 8 of its newest 10 agreed, and 9 have to."],
     // Eleven wrong since nine right is no record that meets a bar, however many are counted; and a bad start is left behind.
     [runs([false, 11], [true, 9]), "its newest 10 requests, 0 agreed", "Closed: 0 of its newest 10 agreed, and 9 have to."],
-    [runs([true, 10], [false, 11]), "its newest 10 requests, 10 agreed", "Closed: its record meets the bar."],
+    [runs([true, 10], [false, 11]), "its newest 10 requests, 10 agreed", "Open: its record meets the bar."],
   ]) {
     const said = await page(records);
     assert.ok(said.includes(small) && said.includes(closed), `${small} / ${closed} in ${said.slice(said.indexOf("Let the council decide"), said.indexOf("What it knows"))}`);
     assert.doesNotMatch(said, /\b(?:1[1-9]|[2-9]\d) of 10\b/);
-    assert.match(said, /A later release opens it, once 9 of the newest 10 requests it would have settled are what you chose\./);
+    if (closed.startsWith("Closed")) assert.match(said, /It opens once 9 of the newest 10 requests it would have settled are what you chose\. The same question asked again counts once\./);
+    else assert.match(said, /(?:9|10) of the newest 10 requests it would have settled are what you chose\. Let the council decide/);
   }
+  // The press is there where nothing is in the way, for an operator whose console takes changes, and greyed for every reason else.
+  const press = async (over) => { const html = panelOf(await councilSettingsPage({ store: councilStoreOf(MET), ...over })); return [html.includes('data-action="council-decide-on"'), /<button[^>]* disabled>Let the council decide<\/button>/.test(html)]; };
+  assert.deepEqual(await press({}), [true, false]);
+  for (const [what, over] of [["a viewer", { role: "viewer" }], ["a read-only console", { readOnly: true }]]) assert.deepEqual(await press(over), [false, false], what);
+  for (const [what, over] of [["an older worker", { hosts: [{ name: "old", jobDataVersion: "21" }] }], ["hosts unread", { hosts: null }], ["no automations read", { triggersPath: "/nowhere.json" }], ["below the bar", { store: councilStoreOf(COUNCIL_RECORDS) }]]) assert.deepEqual(await press(over), [false, true], what);
+  assert.match(await page(MET, { store: null }), /How its councils did could not be read \(is Valkey reachable\?\), so nothing is settled, and this cannot be changed now\./);
   const all = await page(runs([false, 11], [true, 9]));
   assert.match(all, /20 requests it would have settled, 9 agreed; \$[\d.]+ in 30 days/, "the fold's own line has all of them, and what they cost");
   assert.match(all, /Agreed counts this council's settings only; the others count 30 days\./);
@@ -162,7 +212,7 @@ test("one press puts the cap that holds every vote in the form and asks its prev
   const { w, form, asked, confirms, answer } = await sendForm((page, f) => page.type(f.querySelector('input[name="looks-1"]'), "what breaks"));
   const slot = w.document.getElementById("confirm-slot");
   await answer([enough("0.91")]);
-  assert.deepEqual([asked().length, asked()[0].maxCostUsd, asked()[0]["looks-1"]], [1, "0.30", "what breaks"]);
+  assert.deepEqual([asked().length, asked()[0].maxCostUsd, asked()[0]["looks-1"]], [1, "0.80", "what breaks"]);
   slot.querySelector("[data-put]").click();
   assert.equal(form.querySelector('input[name="maxCostUsd"]').value, "0.91", "in the field, where the person sees it");
   assert.deepEqual([asked().length, asked()[1].maxCostUsd, asked()[1]["looks-1"], confirms()], [2, "0.91", "what breaks", 0], "previewed as any change is, and nothing written");
@@ -189,21 +239,22 @@ test("that no council starts on these settings stands on the card as long as it 
   const said = async (over, page = {}) => { const text = textOf(panelOf(await councilSettingsPage({ council: councilOf(over), ...page }))); return /No council starts yet: .*? comes to (?:you|a person)\./.exec(text)?.[0] ?? null; };
   assert.equal(await said({}), null);
   assert.equal(await said({ notes: undefined }), "No council starts yet: it has none of your decision notes. Until then every request comes to you.");
-  assert.match(await said({ maxCostUsd: "0.01" }), /^No council starts yet: \$0\.01 is too little for one vote on these models, which takes \$0\.\d\d\. Until then every request comes to you\.$/);
-  assert.match(await said({ maxCostUsd: "0.01", notes: undefined }), /none of your decision notes, and \$0\.01 is too little for one vote/);
+  assert.match(await said({ maxCostUsd: "0.01" }), /^No council starts yet: \$0\.01 is too little to start one on these models, which takes \$0\.\d\d\. Until then every request comes to you\.$/);
+  assert.match(await said({ maxCostUsd: "0.01", notes: undefined }), /none of your decision notes, and \$0\.01 is too little to start one on these models/);
   assert.equal(await said({ notes: undefined }, { role: "viewer" }), "No council starts yet: it has none of a person's decision notes. Until then every request comes to a person.");
   assert.equal(await said({ mode: "off", notes: undefined }), null, "one that is off is not waiting for anything");
 });
 
 test("the chat's line offers an Undo only for the act the console keeps one for, from the tool that makes that change, whatever a stream says", async () => {
   const { partView } = await import("../src/console/chat-parts.mjs");
-  const { doneHtml } = await import("../src/console/panels/chat.mjs");
-  const part = (over = {}, tool = "dispatch_council_narrow") => partView({ type: `tool-${tool}`, toolCallId: "k1", state: "output-available", input: {}, output: { kind: "done", action: "council-narrow", said: ["web's council: done"], undo: { action: "council-undo", body: { project: "web", add: ["scope"] }, note: "Undo." }, ...over } }).done;
+  const { drawMessage } = await import("./helpers/chat-draw.mjs");
+  const raw = (over = {}, tool = "dispatch_council_narrow") => ({ type: `tool-${tool}`, toolCallId: "k1", state: "output-available", input: {}, output: { kind: "done", action: "council-narrow", said: ["web's council: done"], undo: { action: "council-undo", body: { project: "web", add: ["scope"] }, note: "Undo." }, ...over } });
+  const part = (...args) => partView(raw(...args)).done;
   assert.deepEqual(part().undo, { action: "council-undo", body: { project: "web", add: ["scope"] }, note: "Undo." });
   for (const undo of [{ action: "council-settings", body: { project: "web" } }, { action: "setting-set", body: { key: "maxTurns", value: "99" } }, { action: "council-undo", body: "x" }, { action: "council-undo" }, null, "council-undo"]) assert.equal(part({ undo }).undo, null, JSON.stringify(undo));
   for (const tool of ["dispatch_set", "dispatch_council_notes", "read"]) assert.equal(part({}, tool).undo, null, tool);
-  assert.match(String(doneHtml(part(), "m:k1", { asked: "chat=c1d2e3f4&card=k1" })), /data-asked-by="chat=c1d2e3f4&(?:amp;)?card=k1"[^]*data-chat-undo>Undo</);
-  assert.doesNotMatch(String(doneHtml(part(), "m:k1")), /data-chat-undo>/, "a line whose call cannot be named offers no press");
+  assert.match(drawMessage({ id: "m", role: "assistant", parts: [raw()] }, { conv: "c1d2e3f4" }), /data-asked-by="chat=c1d2e3f4&(?:amp;)?card=k1"[^]*data-chat-undo>(?:<svg[^]*?<\/svg>)?Undo</);
+  assert.doesNotMatch(drawMessage({ id: "m", role: "assistant", parts: [raw()] }), /data-chat-undo>/, "a line whose call cannot be named offers no press");
 });
 
 test("the automations that leave it out are named, and what cannot be read is said so", async () => {
@@ -315,7 +366,7 @@ test("the switch off applies at once while a council of any project waits or vot
   const entry = { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix" } };
   writeFileSync(triggersPath, `${JSON.stringify({ triggers: [entry] }, null, 2)}\n`);
   const council = storedCouncil(councilOf());
-  writeFileSync(projectsFile, JSON.stringify({ version: 4, projects: [{ id: "api", members: ["github:acme/api"], council }, { id: "web", members: ["github:acme/web"], council }, { id: "docs", members: ["github:acme/docs"] }] }));
+  writeFileSync(projectsFile, JSON.stringify({ version: 5, projects: [{ id: "api", members: ["github:acme/api"], council }, { id: "web", members: ["github:acme/web"], council }, { id: "docs", members: ["github:acme/docs"] }] }));
   const asked = [];
   const ask = async (of, paths = { triggersPath, projectsFile }) => {
     const fleet = of === undefined ? undefined : { councilRecord: async (id) => { asked.push(id); return of[id] ?? { running: 0, tally: { would: 0, agreed: 0 } }; } };

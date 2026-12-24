@@ -1,4 +1,4 @@
-import { isPrivateEndpointEnvName } from "./reserved-env.mjs";
+import { forwardedEnvNames, isPrivateEndpointEnvName } from "./reserved-env.mjs";
 import { egressEnv } from "./egress.mjs";
 import { FORGE_HOST_VARS } from "./forges.mjs";
 import { KEYLESS_ENV_NAME } from "./reserved-env.mjs";
@@ -73,8 +73,12 @@ export function holdsTokenShape(text) {
 
 /** `Authorization: <scheme> <credential>`, any case, quoted or not; the scheme is kept. */
 const AUTHORIZATION_HEADER = /(authorization["']?\s*[:=]\s*["']?)([A-Za-z][A-Za-z0-9_-]*)(\s+["']?)([^\s"',;]+)/gi;
-/** An `Authorization` header with no scheme: the whole value is the credential (`Authorization: <credential>`). */
-const AUTHORIZATION_BARE = /(authorization["']?\s*[:=]\s*["']?)([^\s"',;]{8,})(?=\s*(?:["',;]|$))/gim;
+/**
+ * An `Authorization` header with no scheme: the whole value is the credential (`Authorization: <credential>`), where a quote, a
+ * separator or the line's end follows it. A run of 1,024 characters or more is taken whatever follows: each `authorization:`
+ * inside one long run would else read the run to its end and back again, and the time grew with its square (issue #1360).
+ */
+const AUTHORIZATION_BARE = /(authorization["']?\s*[:=]\s*["']?)([^\s"',;]{1024,}|[^\s"',;]{8,1023}(?=\s*(?:["',;]|$)))/gim;
 /** A bare `Bearer <credential>`, where no `Authorization` precedes it (a curl `-H` split, a log line). */
 const BEARER = /(\bbearer\s+)([A-Za-z0-9._~+/=-]{8,})/gi;
 
@@ -85,8 +89,12 @@ const BEARER = /(\bbearer\s+)([A-Za-z0-9._~+/=-]{8,})/gi;
  * cost of eating an e-mail address is small, while a transcript is full of addresses and `user@host` prose that
  * carry no credential. The run stops at the first `/`, `?` or `#` (the host's end), so an `@` in a path or a query
  * is never taken, and takes up to the LAST `@` before it, so a password holding a raw `@` goes whole.
+ *
+ * Of the scheme only its last character is asked for: what stands before it is kept either way, so a scheme of any length still
+ * loses its userinfo, and no text makes the rule slow. Asked for whole, one long line of `a.` was read again from each of its
+ * characters: 256 KB took 19 seconds, in which the console, or the worker, did nothing else (issue #1360).
  */
-const URL_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#"'`<>]*@/gi;
+const URL_USERINFO = /([a-z0-9+.-]:\/\/)[^\s/?#"'`<>]*@/gi;
 
 /** The header, bearer and address rules, in the order they are applied: what the job image's copy is held equal to (issue #1358). */
 export const HEADER_SHAPES = Object.freeze([AUTHORIZATION_HEADER, AUTHORIZATION_BARE, BEARER, URL_USERINFO]);
@@ -295,6 +303,7 @@ export const NON_SECRET_ENV_KEYS = new Set([
 	"PI_APPROVAL_DECISION",
 	"PI_REPORT_PROGRESS",
 	"PI_PROPOSE_NOTES",
+	"PI_PROPOSE_VIEWS",
 	// Issue #1568: `1`, never a secret; on openshell it rides the exec's --env as PI_REPORT_PROGRESS does.
 	"PI_DONE_MEANS",
 	"PI_ROADMAP_EDIT",
@@ -303,6 +312,8 @@ export const NON_SECRET_ENV_KEYS = new Set([
 	"PI_RECOVER",
 	"PI_RECOVERING",
 	"PI_STEER",
+	"PI_QUESTION_PAUSE",
+	"PI_WAKE",
 	"PI_ALLOWED_MODELS",
 	"PI_OFFLINE",
 	"PI_EXIT_AUTH",
@@ -365,4 +376,23 @@ export function secretValuesOf(env = {}, extra = [], { workerSet = {} } = {}) {
 		}
 	}
 	return values;
+}
+
+/** The names a deployment's settings hold a secret under. `PWD` and `OLDPWD` alone are a shell's folders. */
+const SECRET_SETTING = /KEY|TOKEN|SECRET|PASS|CREDENTIAL|AUTH|_PAT$|(?<!^(?:OLD)?)PWD|PWD./i;
+
+/**
+ * The secrets a whole deployment holds in its settings, for a text no job's own env is at hand for (issue #1360, the raw log
+ * the console shows): `settings` is a list of `[name, value]`, a name as often as it has a reading. Taken are the values under a
+ * secret's name, a URL with a password (a forge's host as well, though that name is on the list of none), and every variable a `PI_FORWARD_ENV` in the list names, whatever it is called: that is what a
+ * job gets, and `secretValuesOf`, which judges a job's env for the live transcript, takes it for a secret as well. The two
+ * share the names that hold none (`isNonSecretEnvKey`) and the password inside a URL, and a test holds this list to that one.
+ * A value of several lines, written so or with `\n`, is also listed line by line, since a tool prints it that way.
+ */
+export function deploymentSecretValues(settings = []) {
+	const held = settings.filter(([, value]) => typeof value === "string" && value !== "");
+	const forwarded = new Set(held.filter(([name]) => name === "PI_FORWARD_ENV").flatMap(([, value]) => forwardedEnvNames(value)));
+	const secret = ([name, value]) => /^[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i.test(value) || (!isNonSecretEnvKey(name) && (forwarded.has(name) || SECRET_SETTING.test(name)));
+	const values = held.filter(secret).map(([, value]) => value);
+	return [...new Set([...secretValuesOf({}, values), ...secretFileRedactionValues([...values, ...values.map((value) => value.replace(/(?:\\r)?\\n/g, "\n"))])])].filter((value) => value !== "");
 }

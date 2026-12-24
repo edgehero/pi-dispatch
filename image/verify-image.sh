@@ -259,6 +259,19 @@ else
 				[ "$rl_code" = 0 ] && echo "$rl_out" | grep -q '^review finish line capability holds$' \
 					|| fail "the image declares 'reviewFinishLine' but its offline finish line proof failed (exit $rl_code): $rl_out"
 				;;
+			reviewMissingTest)
+				# Issue #1573. The claim is that the baked runner arms merge_verdict from the worker's version 4 input, takes whose a missing
+				# test is, and refuses an approval beside one and a word that is neither.
+				rm_job=$(mktemp -d)
+				chmod a+rx "$rm_job"
+				printf '%s\n' '{"version":4,"head":"0123456789abcdef0123456789abcdef01234567","lines":2}' >"$rm_job/merge-review.json"
+				chmod a+r "$rm_job/merge-review.json"
+				rm_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -v "$rm_job:/job:ro" \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/review-missing-test-smoke.mjs 2>&1) && rm_code=0 || rm_code=$?
+				rm -rf "$rm_job"
+				[ "$rm_code" = 0 ] && echo "$rm_out" | grep -q '^review missing test capability holds$' \
+					|| fail "the image declares 'reviewMissingTest' but its offline missing test proof failed (exit $rm_code): $rm_out"
+				;;
 			taskDraft)
 				# Issue #1358. The claim is the whole job's: at the default model's real price and the five cents a draft ships with, the baked
 				# runner asks which files it wants, reads two and writes one draft with its digest signed, over a repository that tries every
@@ -568,6 +581,30 @@ PROBE
 					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "applyApprovalDecision" /app/image/runner/run-job.mjs 2>/dev/null \
 					|| fail "the image declares approvalGates but lacks its tool or decision replay"
 				;;
+			protectedChange)
+				# Issue #1571. The baked tool takes a patch of a protected file, refuses one of any other, and writes it in the file whose
+				# digest rides the signed exit line.
+				pc_out=$(docker run --rm --network=none --entrypoint node "$IMAGE_REF" --input-type=module -e '
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const { createRequestApproval, writeApprovalFile } = await import("/app/image/runner/src/request-approval.mjs");
+const dir = mkdtempSync("/tmp/pc-");
+const patchOf = (path) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-a\n+b\n`;
+const { state, factories } = createRequestApproval(["protected-change"], { request: "github" });
+let tool;
+factories[0].factory({ registerTool: (t) => { tool = t; }, on() {}, getAllTools: () => [] });
+const ask = async (path) => { const file = join(dir, "x.patch"); writeFileSync(file, patchOf(path)); return tool.execute("call-1", { action: "protected-change", summary: "why", patch: file }); };
+if ((await ask("src/a.js")).isError !== true || state.called) throw new Error("another file was taken");
+const said = await ask(".github/workflows/test.yml");
+if (said.isError === true || !state.called) throw new Error("the patch was not taken");
+writeApprovalFile({ sessionFile: join(dir, "current.jsonl"), state, approval: state.approval });
+if (JSON.parse(readFileSync(join(dir, "approval.json"), "utf8")).patch !== patchOf(".github/workflows/test.yml")) throw new Error("the patch was not handed over");
+console.log("protected change capability holds");
+' 2>&1)
+				pc_code=$?
+				[ "$pc_code" = 0 ] && echo "$pc_out" | grep -q '^protected change capability holds$' \
+					|| fail "the image declares 'protectedChange' but its request_approval hands over no patch: $pc_out"
+				;;
 			reportProgress)
 				# Same evidence style as 'awaitInput': the baked runner must read the variable and carry the tool.
 				docker run --rm --entrypoint grep "$IMAGE_REF" -q "PI_REPORT_PROGRESS" /app/image/runner/src/config.mjs 2>/dev/null \
@@ -585,6 +622,12 @@ PROBE
 					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "createResidentNotes()" /app/image/runner/run-job.mjs 2>/dev/null \
 					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "proposeResidentNote" /app/image/runner/src/desk.mjs 2>/dev/null \
 					|| fail "the image declares 'notePropose' but its baked runner offers a resident none"
+				;;
+			viewPropose)
+				# Same evidence style as 'reportProgress': the baked runner reads the variable and carries the tool.
+				docker run --rm --entrypoint grep "$IMAGE_REF" -q "PI_PROPOSE_VIEWS" /app/image/runner/src/config.mjs 2>/dev/null \
+					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "view_propose" /app/image/runner/src/view-propose.mjs 2>/dev/null \
+					|| fail "the image declares 'viewPropose' but its baked runner never reads PI_PROPOSE_VIEWS or carries the view_propose tool"
 				;;
 			recover)
 				# Same evidence style as 'reportProgress': the baked runner must read both variables and carry the module
@@ -659,14 +702,25 @@ assert.deepEqual(thinkingExitField("xhigh", "high"), { thinkingLevel: "high" });
 			council)
 				# Issue #1240. The claim is about a JOB: the runner reads the council the worker wrote into the job directory and asks
 				# its members, where a runner that ignores the file would run an agent on the prompt, with the same models and cap. So
-				# the baked run-job.mjs itself runs five councils against a provider on the container's own loopback: the three texts are classed
+				# the baked run-job.mjs itself runs six councils against a provider on the container's own loopback: the three texts are classed
 				# and two models vote twice on the whole request, each under its role, with their result's digest on the signed line;
-				# one round asks each once; a flag ends one; the council's own time ends one; and a cap with no room for a vote sends
+				# one round asks each once; a set of two questions gets a vote on both in each call; a flag ends one; the council's own time ends one; and a cap with no room for a vote sends
 				# nothing.
 				co_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
 					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/council-smoke.mjs 2>&1) && co_code=0 || co_code=$?
 				[ "$co_code" = 0 ] && echo "$co_out" | grep -q '^council capability holds$' \
 					|| fail "the image declares 'council' but a job of its baked runner does not hold the council it was given (exit $co_code): $co_out"
+				;;
+			councilLooks)
+				# Issue #1241. The `council` proof above runs a whole job whose members are first asked what the request is, so this only
+				# checks that the label stands beside it, on a runner that reads `look`.
+				docker run --rm --entrypoint grep "$IMAGE_REF" -q "council_look" /app/image/runner/src/council.mjs 2>/dev/null \
+					|| fail "the image declares 'councilLooks' but its baked runner never asks a council's members what a request is"
+				;;
+			councilSets)
+				# Issue #1566. The same: one of the councils of the `council` proof is about a set of questions.
+				docker run --rm --entrypoint grep "$IMAGE_REF" -q "readSetVote" /app/image/runner/src/council.mjs 2>/dev/null \
+					|| fail "the image declares 'councilSets' but its baked runner reads no vote on a set of questions"
 				;;
 			steer)
 				# Same evidence style as 'recover': the baked runner must read the variable and carry the inbox module.
@@ -1517,6 +1571,13 @@ SPMODELS
 				[ "$sh_code" = 2 ] && [ -n "$sh_mac" ] && [ "$sh_mac" = "$sh_want" ] && echo "$sh_exit" | grep -q '"reason":"resident-hold-spent"' \
 					&& echo "$sh_exit" | grep -Eq '"costChargedMicros":300[,}]' && echo "$sh_exit" | grep -Eq '"costRefused":1[,}]' \
 					|| fail "the image declares 'resident' but a model-side resident under a small cap did not end its segment resident-hold-spent, exit 2, on a signed line after one priced answer (exit ${sh_code:-none}: $sh_exit)"
+				;;
+			questionPause)
+				# Issue #1567. The baked runner asks a stand-in model's question and waits inside its call; the container is frozen for
+				# longer than its idle limit, answered and thawed, and goes on. A second one is killed while frozen, and a new container
+				# goes on from the transcript it left. No network, no key, nothing to spend.
+				node "$(dirname "$0")/../.github/scripts/question-pause-smoke.mjs" "$IMAGE_REF" \
+					|| fail "the image declares 'questionPause' but a run of its baked runner did not wait frozen and go on with its answer"
 				;;
 			display)
 				# The worker's own builder and doctor probe, not another hand-written set of isolation flags.

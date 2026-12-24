@@ -20,7 +20,7 @@ const LIGHT_PICKS = Object.freeze([
 	{ name: "console-overview", golden: "overview.operator", height: 1500 },
 	{ name: "console-overview-phone", golden: "overview.operator", width: 375, height: 1500, scale: 2 },
 	{ name: "console-run-live", golden: "panels/run-live-armed.operator", height: 1500, transcript: "gh-b3d7" },
-	{ name: "console-run-loaded", golden: "panels/run-loaded-no-flow.operator", selector: "#p-loaded" },
+	{ name: "console-run-loaded", golden: "panels/run-loaded-no-flow.operator", selector: "#p-wr-props .wf-fold[open]" },
 	{ name: "console-steer-confirm", golden: "panels/run-steer-confirm.operator", selector: "#confirm-slot" },
 	{ name: "console-question", golden: "panels/run-asks.operator", height: 1180, transcript: "gh-2f6a" },
 	{ name: "console-zero-touch", golden: "zero-touch.operator", height: 1000 },

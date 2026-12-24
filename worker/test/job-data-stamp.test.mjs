@@ -46,7 +46,8 @@ const LOCAL = { folder: "/srv/site", flow: "tidy", task: "t", now: new Date("202
 test("the shipped table names what an older worker would misread, and this build reads version 28", () => {
 	// Issue #796: an older worker would run a plain paid job in a canary's place. Issue #800: it would run the job with what its trigger takes away.
 	// Issue #888: it would run the job under its own fixed 30 minutes, past a ceiling the trigger set or short of a long run it allowed.
-	assert.deepEqual(JOB_DATA_FIELD_VERSIONS, { packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25, todoReport: 26 });
+	// Issue #1328: it would run the job without the tool its trigger offers, on a clean record.
+	assert.deepEqual(JOB_DATA_FIELD_VERSIONS, { proposeViews: 28, packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, requires: 28, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25, todoReport: 26, byCouncil: 28, councilWord: 28, byChange: 28 });
 	// Issue #932: it would read a notice that a request was dropped as a forge job and run its flow, the very request refused.
 	// Issue #918: it would start a paid job that cannot reach the device its trigger names.
 	// Explicit auxiliary grants need 11: dropping one changes the models and billing routes a reviewed panel may use.
@@ -75,7 +76,8 @@ test("the shipped table names what an older worker would misread, and this build
 	// Issue #1470: a To do's report needs 26: an older worker would quote the order number and the note it holds on the item.
 	// Issue #1310: an automation's own review, its looks and a follow-up for what it found need 27, by value rules: an older
 	// worker would record a grant's decision for a run no grant covers, or rebuild no follow-up of the cause review.
-	// Issue #1568: a task's last round, and one of more than three rounds, need 28: an older worker would run the one as any follow-up.
+	// Issue #1241: a run that goes on by what a project's council settled needs 28: an older worker would run it as one a person answered.
+	// Issue #1568, in the same release: a task's last round, and one of more than three rounds, need 28: an older worker would run the one as any follow-up.
 	assert.equal(JOB_DATA_VERSION, 28);
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 });

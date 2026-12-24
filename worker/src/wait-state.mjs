@@ -255,8 +255,8 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 				// only while its hash has no `since` (HELD_PRUNE_SCRIPT), so this order is what keeps a hold being written
 				// out of every pruner's reach. A member added first could be pruned before its `since` landed.
 				await redis.hsetnx(key, "since", String(now()));
-				// A dated hold (issue #1126) also says where its date came from, `source` and the date label, for the
-				// Waitlists; the caller passes only values `deferred-start.mjs` produced, and a reader checks them again.
+				// A dated hold (issue #1126) also says where its date came from, `source` and the date label, for
+				// the console's In line; the caller passes only values `deferred-start.mjs` produced, and a reader checks them again.
 				await redis.hset(key, "target", target ?? "", "label", label ?? "", "dedupId", dedupId ?? "", ...(Number.isSafeInteger(afterMs) ? ["after", String(afterMs)] : []), ...(typeof source === "string" ? ["source", source, "dateLabel", dateLabel ?? ""] : []));
 				await redis.pexpire(key, ttl);
 				await redis.sadd(HELD_SET, jobId);

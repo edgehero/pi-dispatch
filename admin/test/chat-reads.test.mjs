@@ -239,7 +239,7 @@ test("dispatch_parked: a read that failed is said, never an empty inbox", async 
   const d = fixture();
   d.pageDeps.fleet = { ...d.fleet, snapshot: async () => ({ ...snapshot(), parked: [], parkedUnreachable: "the runs could not be read" }) };
   assert.deepEqual(await parkedForChat({}, d, { role: "viewer" }), { read: false, unread: "the parked runs could not be read", page: "/parked" });
-  assert.deepEqual(await parkedForChat({}, { ...d, pages: null }, { role: "viewer" }), { unavailable: "this console hands the fleet chat no page reads" });
+  assert.deepEqual(await parkedForChat({}, { ...d, pages: null }, { role: "viewer" }), { unavailable: "this console hands the Assistant no page reads" });
 });
 
 test("issue #1356: the fleet reader's requestTexts, an operator's read of the words Needs you draws: this ask's alone, forty of each kind at most (a lane of the board, drawn whole), kept ten seconds, never thrown", async () => {
@@ -477,7 +477,7 @@ test("dispatch_page: what the page shows the person's role, the page a message i
   assert.equal(holdsOutsideText(operator), true, "a page's text is text from outside");
   assert.deepEqual(await pageForChat({ path: "/nope" }, fixture(), { role: "operator" }), { refusal: "the console has no page at /nope" });
   assert.deepEqual(await pageForChat({ path: "https://example.com/" }, fixture(), { role: "operator" }), { refusal: "a page is an address of this console, starting with one /" });
-  assert.deepEqual(await pageForChat({ path: "/parked?zzz=1" }, fixture(), { role: "operator" }), { refusal: "the parked page takes only part" });
+  assert.deepEqual(await pageForChat({ path: "/parked?zzz=1" }, fixture(), { role: "operator" }), { refusal: "the parked page takes only part, kind" });
   assert.deepEqual(await pageForChat({ path: "/settings/audit" }, fixture(), { role: "viewer" }), { refusal: `Audit log is ${CHAT_OPERATORS_ONLY}` });
   assert.deepEqual(await pageForChat({ path: "/settings/access" }, fixture(), { role: "agent" }), { refusal: "Remembered browsers is a person's page: an agent's session does not open it" });
   assert.match((await pageForChat({}, fixture(), { role: "viewer" })).refusal, /this message is about no page/);
@@ -543,7 +543,7 @@ test("dispatch_page refuses a page the role does not open before the page's own 
   d.pages = { ...d.pages, loadPageData: (...args) => (loads += 1, loadPageData(...args)) };
   assert.match((await pageForChat({ path: "/settings/audit" }, d, { role: "viewer" })).refusal, /operator's page/);
   assert.match((await pageForChat({ path: "/runs/sandboxes" }, d, { role: "agent" })).refusal, /operator's page/);
-  assert.match((await pageForChat({ path: "/settings/access" }, d, { role: "agent" })).refusal, /person's page/);
+  for (const path of ["/settings/access", "/chat", "/runs/kept-pages"]) assert.match((await pageForChat({ path }, d, { role: "agent" })).refusal, /person's page/, path);
   assert.equal(loads, 0, "no page read for a page the role does not open");
   await pageForChat({ path: "/parked" }, d, { role: "viewer" });
   assert.equal(loads, 1);
@@ -776,7 +776,27 @@ test("through the chat service: the turn keeps the person's role and the page in
   assert.deepEqual((await chat.tool({ turn: o.turn, call: "c8", tool: "dispatch_fleet", input: {} })).value.audit, { refused: CHAT_OPERATORS_ONLY });
 });
 
-test("issue #1356: the fleet chat's page read follows the overview's old timeline address to the Timeline page, as a browser's 308 does", async () => {
+test("issue #1321: what a person wrote about a machine is on its page for them, and not in the page the Assistant's model reads", async () => {
+  const d = fixture();
+  const before = d.fleet.snapshot;
+  const said = "Under the stairs at Kerkstraat";
+  const seen = [];
+  d.fleet.snapshot = async (...a) => { const s = { ...(await before(...a)), hostDescriptions: { mini1: said } }; seen.push(s); return s; };
+  const pages = await import("../src/console/pages.mjs");
+  const at = (await import("../src/chat-reads.mjs")).chatPageOf("/fleet/host?name=mini1", pages);
+  const data = await pages.loadPageData(at.name, at.query, d.pageDeps, { role: "operator", name: "rob" });
+  const drawn = await pages.renderPage(at.name, { data, session: { role: "operator", name: "rob" }, query: at.query, readOnly: false, theme: null });
+  assert.ok(String(drawn.html).includes(said), "the person's own page says it");
+  for (const role of ["operator", "viewer", "agent"]) {
+    const got = await pageForChat({ path: "/fleet/host?name=mini1" }, d, { role, person: "rob" });
+    assert.ok(got.text.includes("mini1"), role);
+    assert.doesNotMatch(JSON.stringify(got), /Kerkstraat/, role);
+    assert.doesNotMatch(JSON.stringify(await fleetForChat({}, d, { role, person: "rob" })), /Kerkstraat/, role);
+  }
+  assert.ok(seen.every((s) => s.hostDescriptions.mini1 === said), "the snapshot others read keeps it");
+});
+
+test("issue #1356: the Assistant's page read follows the overview's old timeline address to the Timeline page, as a browser's 308 does", async () => {
   const { chatPageOf } = await import("../src/chat-reads.mjs");
   const pages = await import("../src/console/pages.mjs");
   assert.deepEqual(chatPageOf("/?rows=host&zoom=3h", pages), { name: "timeline", query: { rows: "host", zoom: "3h", project: null }, path: "/timeline?rows=host&zoom=3h" });

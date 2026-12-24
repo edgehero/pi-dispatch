@@ -331,7 +331,7 @@ test("a change of an opted-out project that keeps every member out of them is th
   assert.deepEqual([out.free, out.danger, button("project-delete", out)], [true, true, "Delete project web"]);
 });
 
-test("where no automation sends them, or the triggers file does not load, an opt-out that ends says that; the fleet chat, a kept page and a tool are refused it either way", async () => {
+test("where no automation sends them, or the triggers file does not load, an opt-out that ends says that; the Assistant, a kept page and a tool are refused it either way", async () => {
   const projects = [{ id: "web", members: ["github:acme/web", "github:acme/api"], followUps: false }];
   const off = world(followEntry({}, { mode: "off" }), { projects });
   const none = await actionNamed("project-edit").preview({ id: "web", members: ["github:acme/web"] }, off.ctx);

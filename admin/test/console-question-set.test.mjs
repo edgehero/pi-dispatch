@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { questionSetText } from "@edgehero/pi-dispatch/request-contract";
 import { setAnswerOf } from "@edgehero/pi-dispatch/question-set";
-import { answerTargetForChat } from "../src/chat-reads.mjs";
+import { answerTargetForChat, parkedForChat } from "../src/chat-reads.mjs";
+import { draftAnswer } from "../src/chat-service.mjs";
+import { AGENT_READ_PRIVATE_FIELDS } from "../src/agent-read.mjs";
 import { answerPreviewWords } from "../src/console/actions.mjs";
 import { SET_WORDS } from "../src/console/question-set-part.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
@@ -12,6 +14,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ANSWERS, ANSWER_TEXT, ASKS_BACK, QUESTION_SET_DRAW, SET, drawSet } from "./helpers/question-set-goldens.mjs";
 import { Event, runConsoleScript, shown } from "./helpers/script-dom.mjs";
+import { TASK_DRAW } from "./helpers/task-page-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // A set of questions (issue #1566, the WorkQuestions card): what its form posts, that a suggestion counts only once a person
@@ -168,29 +171,71 @@ test("a set is one item wherever requests are listed: its count and its first qu
   assert.ok(!/data-action="parked-answer"/.test(beside), "no box beside the board would take one answer for three questions");
 });
 
-test("the steps of an answer say that nobody looks at a set first, to each role in its own words, and what else the way it was asked changes", async () => {
+test("the steps of an answer say that a council votes on each question of a set and settles all or none, to each role in its own words, and what else the way it was asked changes", async () => {
   const steps = async (state) => { const html = await QUESTION_SET_DRAW[state](); return text(html.slice(html.indexOf('id="p-wt-journey"'))).slice(0, 1200); };
   const asked = await steps("task-set.operator");
-  assert.match(asked, /Nobody looks first No council votes on a set of questions, and no rule drafts its answers\./);
+  assert.match(asked, /Others look first A project's council votes on each question with named choices, and settles all of them or none\. No rule drafts an answer\./);
   assert.match(asked, /You answer Each question with a choice or your own words, all in one go, or a question back\. You preview it/);
   assert.match(asked, /In the same session, from where it stopped/);
-  assert.match(await steps("task-set-fresh.operator"), /keeps no conversation[^]*Nobody looks first[^]*A new run starts/);
+  assert.match(await steps("task-set-fresh.operator"), /keeps no conversation[^]*Others look first[^]*A new run starts/);
   assert.match(await steps("task-set.viewer"), /A person answers Each question with a choice or their own words, all in one go, or a question back\. An operator previews it/);
+});
+
+test("Why you says on the request itself that a set no council looked at was asked together, in either mode, and a question with named choices does not (issues #1241, #1566)", async () => {
+  const why = "pi asked these questions together, and no rule drafts the answers to a set";
+  for (const state of ["task-set.operator", "task-set-fresh.operator", "task-set-one.operator"]) assert.ok(text(ask(await QUESTION_SET_DRAW[state]())).includes(why), state);
+  assert.ok(!text(ask(await TASK_DRAW["task-question.operator"]())).includes("asked these questions together"));
 });
 
 test("asked again, a set says how many there were, and an answered one what was given", async () => {
   assert.match(text(ask(await QUESTION_SET_DRAW["task-set-again.operator"]())), /Sets asked 2 so far, this one the last: only what is still open should be in it/);
+  // One that was answered in between counts too: the record's own count of asks starts again there, the task's does not.
+  assert.match(text(ask(await drawSet(SET, { asked: { generation: 3, askCount: 1 } }))), /Sets asked 3 so far/);
+  assert.doesNotMatch(text(ask(await drawSet(SET))), /Sets asked/);
   assert.match(text(ask(await QUESTION_SET_DRAW["task-set-answered.operator"]())), /Answered all 3 questions on api#131/);
   assert.match(text(ask(await QUESTION_SET_DRAW["task-set-asked-back.operator"]())), /Asked pi something first on api#131/);
   assert.equal(answeredWords({ item: "acme/api#131", said: { set: { asks: false, questions: 1 } } }), "Answered the question on api#131");
 });
 
-test("the fleet chat drafts no answer to a set, and says where a person answers it", async () => {
+test("the Assistant drafts a set as one card: every answer judged by the set's own rule, a suggestion only as it is named, an open question never sent", async () => {
   const q = { id: "a".repeat(64), state: "open", mode: "resume", cue: "decision", options: "free-text", generation: 1 };
   const parked = (questions) => ({ snapshot: { parked: [{ kind: "github", target: "acme/api#131", jobId: "gh-2f6a", reason: "awaiting-input", question: q, answered: false, pendingScan: { jobId: null } }] }, requestTexts: { texts: { [q.id]: { text: "x", ...(questions ? { request: { questions } } : {}) } } }, parkedChecks: {} });
   const target = (questions) => answerTargetForChat({ jobId: "gh-2f6a" }, { pages: { loadPageData: async () => parked(questions) }, pageDeps: {}, readOnly: () => false }, { role: "operator", person: "alice" });
-  assert.equal((await target(SET)).refusal, "this asks 3 questions at once, answered together on its page (/run?id=gh-2f6a) or with pi-dispatch chat gh-2f6a, so no answer was drafted here");
+  const set = (await target(SET)).target;
+  assert.deepEqual([set.action, set.names, set.takes, set.set.map((q) => q.key)], ["parked-answer", { jobId: "gh-2f6a" }, "set", ["limit", "at-limit", "start"]]);
+  const whole = draftAnswer({ answers: ANSWERS }, set);
+  assert.deepEqual([whole.body, whole.open], [{ jobId: "gh-2f6a", answers: ANSWERS.map((a) => ({ ...a })) }, 0], "the body the task's own form sends");
+  assert.deepEqual(whole.said.set.map((r) => [r.key, r.label ?? null, r.suggested]), [["limit", "Per API key", true], ["at-limit", "Refuse and say when", true], ["start", null, false]]);
+  const part = draftAnswer({ answers: ANSWERS.slice(0, 2) }, set);
+  assert.deepEqual([part.open, part.body.answers.length], [1, 2], "one left out is open, whatever pi suggests");
+  assert.equal(draftAnswer({ answers: ANSWERS.slice(1, 2) }, set).open, 2);
+  assert.equal(draftAnswer({ answers: ASKS_BACK }, set).open, 0, "a question back leaves the rest open on purpose");
+  const no = (input) => draftAnswer(input, set).refusal;
+  // Issue #1364: a question is named by its place in the set, whatever was left out before it.
+  assert.match(no({ answers: [{ key: set.set[1].key, choice: "no-such-choice" }] }), /question 2 /);
+  for (const input of [{}, { answers: [] }]) assert.match(no(input), /^this asks 3 questions at once: answer with answers, .* by the questions' keys: limit, at-limit, start$/);
+  for (const beside of [{ choice: "per-key" }, { decision: "approve" }, { text: "yes" }, { todo: "done" }]) assert.match(no({ answers: ANSWERS, ...beside }), /and nothing beside it$/);
+  assert.match(no({ answers: [{ key: "limit", choice: "per-team" }] }), /question 1 \(Limit\)/);
+  assert.match(no({ answers: [{ key: "other", choice: "x" }] }), /names no question of this set/);
+  assert.match(no({ answers: [{ key: "limit", choice: "per-key", words: "both" }] }), /takes one way/);
+  assert.match(no({ answers: [{ key: "limit", words: "use ghp_abcdefghijklmnopqrstuvwxyz0123456789" }] }), /a key or a token/);
+  for (const refusal of [no({ answers: [{ key: "other", choice: "x" }] }), no({ answers: [{ key: "limit", choice: "per-team" }] })]) assert.doesNotMatch(refusal, /queued/, "nothing was to be queued");
+  assert.match(draftAnswer({ answers: ANSWERS }, { ...set, takes: "text" }).refusal, /this asks one$/);
+  // One asked without a conversation is answered on its record, of the generation read now.
+  Object.assign(q, { mode: "fresh" });
+  assert.deepEqual(await target(SET).then(({ target: t }) => [t.action, t.names, t.takes]), ["question-answer", { questionId: q.id, generation: 1 }, "set"]);
+  Object.assign(q, { mode: "resume" });
   assert.equal((await target(null)).target.takes, "text", "a single question is drafted as before");
+});
+
+test("the Assistant reads a set's questions for an operator alone, marked as the run's words", async () => {
+  const q = { id: "a".repeat(64), state: "open", mode: "resume", cue: "decision", options: "free-text", generation: 1 };
+  const data = { snapshot: { parked: [{ kind: "github", target: "acme/api#131", jobId: "gh-2f6a", reason: "awaiting-input", question: q, answered: false, pendingScan: { jobId: null } }] }, requestTexts: { texts: { [q.id]: { text: "x", request: { questions: SET } } } }, now: 0 };
+  const read = (role) => parkedForChat({}, { pages: { loadPageData: async () => data }, pageDeps: {}, readOnly: () => false }, { role, person: "alice" });
+  const item = (await read("operator")).items[0];
+  assert.deepEqual(item.questions.map((one) => [one.key, one.text, one.choices.map((c) => c.key), one.suggests]), SET.map((one) => [one.key, one.question, one.choices.map((c) => c.key), one.suggested ?? null]));
+  assert.ok(AGENT_READ_PRIVATE_FIELDS.has("text"), "the field its words stand in marks the answer as outside text");
+  assert.doesNotMatch(JSON.stringify(await read("viewer")), /export limit count/);
 });
 
 // ---- the planners ----
@@ -198,7 +243,7 @@ test("the fleet chat drafts no answer to a set, and says where a person answers 
 const T0 = Date.UTC(2026, 11, 22, 12, 0, 0);
 const QID = "c".repeat(64);
 const record = (over = {}) => ({ version: 1, id: QID, state: "open", mode: "fresh", kind: "github", repo: "acme/api", target: { type: "issue", number: 131 }, flow: "triage", key: "limit", cue: "decision", options: "free-text", generation: 2, askCount: 2, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], text: questionSetText(SET), request: { questions: SET, askedRunId: "gh-ask" }, continueJobJson: JSON.stringify({ kind: "github", repo: "acme/api", flow: "triage" }), ...over });
-const reading = (raw) => () => ({ on() {}, disconnect() {}, async get(key) { return key === undefined || String(key).includes(QID) ? raw : null; }, async hgetall() { return {}; }, async smembers() { return []; } });
+const reading = (raw) => () => ({ on() {}, disconnect() {}, async get(key) { return key === undefined || String(key).includes(QID) ? raw : null; }, async hgetall() { return {}; }, async smembers() { return []; }, async eval() { throw new Error("no write"); } });
 const fresh = (over = {}, rec = record()) => planQuestionAnswer({ url: "redis://unused", id: QID, generation: 2, by: "ops", answers: ANSWERS, redisFn: reading(JSON.stringify(rec)), random: () => Buffer.alloc(8, 1), now: () => T0, ...over });
 
 test("a set asked without a conversation is answered as one job whose comment holds every answer", async () => {

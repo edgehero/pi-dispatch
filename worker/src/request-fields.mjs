@@ -231,5 +231,6 @@ export function readApprovalHandoff({ dir, digest, approval, forge = null, redac
 	if (parsed.action !== approval?.action || parsed.toolCallId !== approval?.toolCallId) return { refused: "approval-file-other-call" };
 	const summary = scrubSummary(parsed.summary, { redact });
 	const request = parsed.request ? scrubRequest(parsed.request, { redact, forge, kind: "approval" }) : null;
-	return { ...(summary !== null ? { summary } : {}), ...(request ? { request } : {}) };
+	// Issue #1571: a patch is handed over as it is. The worker refuses one that holds a secret, and never cuts one (protected-change.mjs).
+	return { ...(summary !== null ? { summary } : {}), ...(request ? { request } : {}), ...(parsed.patch !== undefined ? { patch: parsed.patch } : {}) };
 }

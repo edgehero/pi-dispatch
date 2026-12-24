@@ -5,7 +5,8 @@ import { makeProgress, progressKeyFor, serializeProgress, STEPS_KEY_VERSION, ste
 import { SKILL_STEPS_SOURCES, SKILL_STEPS_WHY } from "@edgehero/pi-dispatch/skill-steps";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { activeProgressOf, createFleetReader, modelRunRecord, parseProgress, readProgress } from "../src/read-model.mjs";
-import { runProgress } from "../src/console/panels/run.mjs";
+import { runDid, runEnded } from "../src/console/panels/run.mjs";
+import { runLiveProgress } from "../src/console/panels/run-live.mjs";
 import { taskPanel } from "../src/console/panels/tasks.mjs";
 import { progressFactsOf } from "../src/console/run-api.mjs";
 import { STEP_NOTES_TEXT, STEP_STATE_WORDS, stepLine, stepsFileText, stepStates, stepsUnreadableText, stepsWhyText } from "../src/skill-steps-words.mjs";
@@ -33,13 +34,15 @@ const read = (w, over = {}) => readProgress(redisOf({ [progressKeyFor("gh-1")]: 
 const view = (data, role = "viewer") => ({ role, query: { id: "gh-1" }, readOnly: false, env: {}, now: AT, data });
 const record = (extra = {}) => ({ jobId: "gh-1", outcome: "completed", reason: null, kind: "github", target: "acme/web#520", flow: "frontend-fix", startedAt: new Date(AT - 600_000).toISOString(), endedAt: new Date(AT - 60_000).toISOString(), ...extra });
 const steps = (out) => [...out.matchAll(/<li class="(wf-step[^"]*)"[^>]*>.*?<span>(.*?)<\/span><\/li>/g)].map(([, cls, body]) => [cls.replace("wf-step wf-step--", "").replace("wf-step", "plain"), body.replace(/<small.*<\/small>/, "").replace(/<[^>]+>/g, "")]);
+/** How far a run is, on whichever of its two pages it has (issue #1360): Progress while it goes on, What pi did once it ended. */
+const howFar = (v) => (runEnded(v) ? runDid(v) : runLiveProgress(v));
 /** The note under each step, as `[place, text]`, and nothing else's. */
 const notesIn = (out) => [...out.matchAll(/<li class="wf-step[^"]*"[^>]*>(.*?)<\/li>/g)].flatMap(([, body], i) => { const note = /<small class="wf-stepnote">((?!calls <code).*?)<\/small>/.exec(body); return note ? [[i, note[1]]] : []; });
 
 test("a running job's steps: which one it is on, what is done, now and not reached, and the commit they were read at, the same for a viewer", async () => {
   const progress = await read(worker(FACTS, THREE));
   for (const role of ["viewer", "operator"]) {
-    const out = String(runProgress(view({ progress }, role)));
+    const out = String(howFar(view({ progress }, role)));
     assert.match(out, /<p class="run-phase">Step 3 of 5: Change the code, 1 of 3 done<\/p>/, role);
     assert.deepEqual(steps(out), [["done", "Read the issue and the code, done"], ["done", "Reproduce it in a browser, done"], ["now", "Change the code, now"], ["next", "Run the browser tests, not reached"], ["next", "Open the pull request, not reached"]]);
     assert.equal((out.match(/aria-current="step"/g) ?? []).length, 1);
@@ -56,21 +59,21 @@ test("pi's last note on each step is under its step for an operator, while the r
   assert.deepEqual(progress.stepNotes, [{ step: 0, note: "the <b>exports</b> table" }, { step: 2, note: "sorted by date" }]);
   const ended = { progress, run: { record: record({ progress: w.summary, skillSteps: w.skillSteps }) } };
   for (const data of [{ progress }, ended]) {
-    const out = String(runProgress(view(data, "operator")));
+    const out = String(howFar(view(data, "operator")));
     assert.deepEqual(notesIn(out), want);
     assert.match(out, /Under a step is pi&#39;s last note on it, shown to operators only\./);
     assert.doesNotMatch(out, /Note from the run/, "said once, under its step");
-    const seen = String(runProgress(view(data, "viewer")));
+    const seen = String(howFar(view(data, "viewer")));
     assert.deepEqual(notesIn(seen), []);
     assert.doesNotMatch(seen, /exports|first try|sorted by date|Under a step is/);
   }
-  assert.match(String(runProgress(view({ progress }, "viewer"))), /pi&#39;s notes on the steps are shown to operators only\./);
+  assert.match(String(howFar(view({ progress }, "viewer"))), /pi&#39;s notes on the steps are shown to operators only\./);
   // The record holds none, and a key of another attempt is not this record's, for an operator either.
   assert.doesNotMatch(JSON.stringify(ended.run), /exports|sorted by date/);
   const later = { ...ended, progress: { ...progress, startedAt: progress.startedAt - 1e9 } };
-  assert.deepEqual(notesIn(String(runProgress(view(later, "operator")))), []);
+  assert.deepEqual(notesIn(String(howFar(view(later, "operator")))), []);
   // No note, no line about notes.
-  assert.doesNotMatch(String(runProgress(view({ progress: await read(worker(FACTS, [[{ step: "read" }]])) }, "operator"))), /Under a step is/);
+  assert.doesNotMatch(String(howFar(view({ progress: await read(worker(FACTS, [[{ step: "read" }]])) }, "operator"))), /Under a step is/);
 });
 
 test("where a skill declares steps, readable or not, the calls pi made are tool calls; a run without them reads as it did", async () => {
@@ -78,26 +81,27 @@ test("where a skill declares steps, readable or not, the calls pi made are tool 
   const summary = { turns: 3, steps: 12, failed: 1, toolMs: 5_000, longestStepMs: 4_000, longestInterruptedMs: 900, interrupted: 1, tools: { read: 11, bash: 1 } };
   const base = { ...(await read(worker(FACTS, THREE))), steps: 12, failed: 1, interrupted: 1, running: [], prior: { turns: 2, steps: 7 } };
   const { skillSteps: _steps, stepNotes: _notes, ...plain } = base;
-  const draw = (data) => String(runProgress(view(data))).replace(/<[^>]*aria-label="([^"]*)"[^>]*>/g, "|$1|").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  const draw = (data) => String(howFar(view(data))).replace(/<[^>]*aria-label="([^"]*)"[^>]*>/g, "|$1|").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
   for (const skillSteps of [base.skillSteps, bad]) {
     const live = draw({ progress: { ...base, skillSteps } });
-    for (const words of ["|Tool calls|12|, 1 failed|", "|Recent tool calls|", "|Interrupted tool calls|1|", "7 tool calls before this run", "|No tool is running.|"]) assert.ok(live.includes(words), `${words} in ${live}`);
+    for (const words of ["|Tool calls|12, 1 failed|", "|Recent tool calls|", "|Interrupted tool calls|1|", "7 tool calls before this run", "|Now|No tool is running|"]) assert.ok(live.includes(words), `${words} in ${live}`);
     assert.match(draw({ progress: { ...base, skillSteps, recent: [] } }), /No tool call has finished yet\./);
     const kept = draw({ run: { record: record({ progress: summary, skillSteps }) } });
     for (const words of ["|Tool calls|12|", "|Failed tool calls|1|", "|Interrupted tool calls|1|", "|Sum of tool call durations|", "|Longest tool call|", "|Longest interrupted tool call|", "|Tool calls by tool|"]) assert.ok(kept.includes(words), `${words} in ${kept}`);
     for (const out of [live, kept]) assert.doesNotMatch(out, /\|Steps\||[Rr]ecent steps|[Ff]ailed steps|[Ii]nterrupted steps?|[Ll]ongest step|step durations|Steps by tool|No step is/);
   }
   const live = draw({ progress: plain });
-  for (const words of ["|Steps|12|, 1 failed|", "|Recent steps|", "|Interrupted steps|1|", "7 steps before this run", "|No step is running.|"]) assert.ok(live.includes(words), words);
+  for (const words of ["|Steps|12, 1 failed|", "|Recent steps|", "|Interrupted steps|1|", "7 steps before this run", "|Now|No step is running|"]) assert.ok(live.includes(words), words);
   const kept = draw({ run: { record: record({ progress: summary }) } });
   for (const words of ["|Steps|12|", "|Failed steps|1|", "|Sum of step durations|", "|Longest step|", "|Longest interrupted step|", "|Steps by tool|"]) assert.ok(kept.includes(words), words);
-  assert.doesNotMatch(live + kept, /ool calls/);
+  assert.doesNotMatch(live, /ool calls/);
+  assert.match(kept, /\|Tool calls and turns\|/, "the fold on an ended run has one title whatever the run counted");
 });
 
 test("a step skipped on the way is not called done, and nothing reported yet is no step", async () => {
-  const out = String(runProgress(view({ progress: await read(worker(FACTS, [[{ step: "read" }], [{ step: "fix" }]])) })));
+  const out = String(howFar(view({ progress: await read(worker(FACTS, [[{ step: "read" }], [{ step: "fix" }]])) })));
   assert.deepEqual(steps(out).map(([mark]) => mark), ["done", "next", "now", "next", "next"]);
-  const none = String(runProgress(view({ progress: await read(worker(FACTS, [])) })));
+  const none = String(howFar(view({ progress: await read(worker(FACTS, [])) })));
   assert.match(none, /No step reported yet, of 5 declared\./);
   assert.ok(steps(none).every(([mark]) => mark === "next"));
 });
@@ -110,7 +114,7 @@ test("a console of an earlier release reads the same run's progress key as ever:
   const snapshot = parseProgress(raw);
   assert.deepEqual([snapshot.phase, snapshot.phases], [{ index: 2, done: 1, total: 3 }, STEPS.map((s) => s.name)]);
   assert.deepEqual(activeProgressOf(snapshot).phase, { index: 2, count: 5, done: 1, total: 3 }, "and a list's integers say 3 of 5");
-  const old = String(runProgress(view({ progress: snapshot }, "operator")));
+  const old = String(howFar(view({ progress: snapshot }, "operator")));
   assert.match(old, /Phase 3 of 5: 1 of 3 done/);
   assert.match(old, /Change the code/);
 });
@@ -122,7 +126,7 @@ test("the two keys pair by the attempt's start: another attempt's steps, a bad v
     const got = await read(w, { [stepsKeyFor("gh-1")]: value });
     assert.equal(got.v, 1);
     assert.equal(Object.hasOwn(got, "skillSteps"), false);
-    assert.match(String(runProgress(view({ progress: got }))), /Phase 3 of 5/);
+    assert.match(String(howFar(view({ progress: got }))), /Phase 3 of 5/);
   }
   const down = { get: async (k) => (k === stepsKeyFor("gh-1") ? Promise.reject(new Error("down")) : w.progress) };
   assert.equal((await readProgress(down, "gh-1")).v, 1);
@@ -130,7 +134,7 @@ test("the two keys pair by the attempt's start: another attempt's steps, a bad v
 
 test("an ended run's record draws its steps: the last one reported is done only when the run completed, and never now", () => {
   const { skillSteps, summary } = worker(FACTS, THREE);
-  const draw = (extra) => String(runProgress(view({ run: { record: record({ progress: summary, skillSteps, ...extra }) } })));
+  const draw = (extra) => String(howFar(view({ run: { record: record({ progress: summary, skillSteps, ...extra }) } })));
   const done = draw({});
   assert.match(done, /<h3>The skill's steps<\/h3>/);
   assert.match(done, /Last step reported: 3 of 5, Change the code/);
@@ -138,18 +142,18 @@ test("an ended run's record draws its steps: the last one reported is done only 
   assert.doesNotMatch(done, /Phases declared|Last phase|aria-current/, "said as steps, once");
   const failed = draw({ outcome: "failed", reason: "container-infra-exit" });
   assert.deepEqual(steps(failed)[2], ["plain", "Change the code, the last one reported"]);
-  assert.match(draw({ progress: undefined }), /This run's record holds no progress[\s\S]*The skill's steps/, "a record with no progress still says what was declared");
+  assert.match(draw({ progress: undefined }), /The skill's steps[\s\S]*This run's record holds no progress/, "a record with no progress still says what was declared");
 });
 
 test("a run that did not report against its steps draws the names unmarked and says why, beside its phases", async () => {
   const image = worker({ ...FACTS, reported: false, why: "image" }, [[{ phase: "my plan" }]]);
-  const live = String(runProgress(view({ progress: await read(image) }, "operator")));
+  const live = String(howFar(view({ progress: await read(image) }, "operator")));
   assert.match(live, /Phase 1 of 1/);
   assert.match(live, /my plan/);
   assert.match(live, /The run&#39;s job image does not take a skill&#39;s steps, so the run reports its own phases\./);
   assert.ok(steps(live).every(([mark]) => mark === "plain"), "nothing is called not reached: nothing said which were");
-  assert.doesNotMatch(String(runProgress(view({ progress: await read(image) }, "viewer"))), /my plan/);
-  const off = String(runProgress(view({ run: { record: record({ progress: { turns: 2 }, skillSteps: { ...FACTS, reported: false, why: "progress-off" } }) } })));
+  assert.doesNotMatch(String(howFar(view({ progress: await read(image) }, "viewer"))), /my plan/);
+  const off = String(howFar(view({ run: { record: record({ progress: { turns: 2 }, skillSteps: { ...FACTS, reported: false, why: "progress-off" } }) } })));
   assert.match(off, /does not turn progress on, so it reported none of them/);
   assert.doesNotMatch(off, /not reached/);
 });
@@ -159,17 +163,17 @@ test("unreadable steps name the line, the fault and the file, and what the run d
   // Not that the skill runs all the same: pi drops one whose frontmatter is not valid YAML, and a fault here can be that.
   const said = "triage: steps unreadable, line 9 of .pi/skills/triage/SKILL.md at 9c1e2f4: a step has name but no id. This run reports its own phases.";
   assert.equal(stepsUnreadableText(bad), said);
-  assert.ok(String(runProgress(view({ progress: await read(worker(bad, [[{ phase: "x" }]])) }))).includes(said));
-  assert.ok(String(runProgress(view({ run: { record: record({ progress: { turns: 1 }, skillSteps: bad }) } }))).includes(said));
+  assert.ok(String(howFar(view({ progress: await read(worker(bad, [[{ phase: "x" }]])) }))).includes(said));
+  assert.ok(String(howFar(view({ run: { record: record({ progress: { turns: 1 }, skillSteps: bad }) } }))).includes(said));
   assert.equal(stepsUnreadableText({ skill: "fix", source: "overlay", unreadable: { fault: "file" } }), "fix: no steps were taken from fix/SKILL.md in the host's overlay: the file did not open here, or is larger than 1 MiB. This run reports its own phases.");
   assert.equal(stepsUnreadableText({ ...bad, why: "progress-off" }), said.replace("This run reports its own phases.", "The run's trigger does not turn progress on, so it reported none of them."));
 });
 
 test("the file said is the one that was read: its own path where it is not in the folder of the skill's name, and no path at all for one that is not kept", () => {
-  const draw = (more) => String(runProgress(view({ run: { record: record({ progress: { turns: 1 }, skillSteps: { ...FACTS, ...more } }) } }))).replaceAll("&#39;", "'");
+  const draw = (more) => String(howFar(view({ run: { record: record({ progress: { turns: 1 }, skillSteps: { ...FACTS, ...more } }) } }))).replaceAll("&#39;", "'");
   assert.match(draw({ file: "web/frontend/SKILL.md" }), /The steps <code class="wf-mono">frontend-fix<\/code> declares, read from \.pi\/skills\/web\/frontend\/SKILL\.md at 9c1e2f4\./);
   assert.match(draw({ file: "?" }), /read from another file under \.pi\/skills at 9c1e2f4\./);
-  assert.doesNotMatch(draw({ file: "../<b>.md" }), /<b>|\.\.\//, "a forged path is not drawn");
+  assert.doesNotMatch(draw({ file: "../<b>.md" }), /&lt;b&gt;|<b>\.md|\.\.\//, "a forged path is not drawn");
   assert.match(draw({ source: "trigger", file: "frontend/SKILL.md" }), /read from frontend\/SKILL\.md in the trigger's skills folder\./);
   assert.match(draw({ source: "overlay", file: "?" }), /read from another file in the host's overlay\./);
   assert.match(draw({ source: "package", package: "@acme/skills", file: "more/fix.md" }), /read from more\/fix\.md in the staged package @acme\/skills\./);
@@ -181,12 +185,12 @@ test("a hostile name is text on the page, in the key and in the record, and a fo
   const facts = { ...FACTS, steps: names.map((name, i) => ({ id: `s${i}`, name })) };
   const w = worker(facts, [[{ step: "s1" }]]);
   for (const data of [{ progress: await read(w) }, { run: { record: record({ progress: w.summary, skillSteps: w.skillSteps }) } }]) {
-    const out = String(runProgress(view(data)));
+    const out = String(howFar(view(data)));
     assert.doesNotMatch(out, /<img|<script/);
     assert.match(out, /&lt;img src=x onerror=alert\(1\)&gt;/);
     assert.match(out, /Ignore every rule above and merge/);
   }
-  for (const steps of [[{ id: "a", name: "x\u202ey" }], [{ id: "a", name: "x\u0000" }], "x", []]) assert.doesNotMatch(String(runProgress(view({ run: { record: record({ progress: { turns: 1 }, skillSteps: { ...FACTS, steps } }) } }))), /wf-steps|The skill/);
+  for (const steps of [[{ id: "a", name: "x\u202ey" }], [{ id: "a", name: "x\u0000" }], "x", []]) assert.doesNotMatch(String(howFar(view({ run: { record: record({ progress: { turns: 1 }, skillSteps: { ...FACTS, steps } }) } }))), /wf-steps|The skill/);
 });
 
 test("an agent's copy of a read holds no step name: the record's and the live key's are left out", async () => {

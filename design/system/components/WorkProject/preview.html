@@ -1,4 +1,4 @@
-<!-- @dsCard group="Projects" height=2060 width=1440 subtitle="A project&#x27;s Overview: goal, board, delivered, health, knowledge, council, views" -->
+<!-- @dsCard group="Projects" height=2070 width=1440 subtitle="A project&#x27;s Overview: goal, board, delivered, health, knowledge, council, views" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -47,23 +47,6 @@
 .as-card__h .badge { margin-left: auto; }
 .as-card .wf-props { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
 .as-card__a .muted { font-size: 12px; }
-
-.wf-sysbig { display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--tone-tint); color: var(--ink); font-size: 16px; line-height: 23px; }
-.wf-sysbig .dot { flex: none; width: 11px; height: 11px; margin-top: 6px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 25%, transparent); }
-.wf-row--prob { background: var(--surface); box-shadow: inset 3px 0 0 var(--attention), 0 0 0 1px var(--line); }
-.wf-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
-.wf-machs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wf-mach { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; }
-.wf-mach > .muted { grid-column: 1 / -1; }
-.wf-mach__n { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-width: 0; font-size: 14px; }
-.wf-mach__n small { color: var(--ink-muted); font-size: 12px; }
-.wf-mach .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
-.wf-slots { display: flex; gap: 4px; }
-.wf-slot { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line-strong); }
-.wf-slot--busy { background: var(--running); box-shadow: none; }
-.wf-slot--held { box-shadow: inset 0 0 0 2px var(--attention); }
-.wf-tpls--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 1180px) { .wf-grid3, .wf-tpls--4 { grid-template-columns: minmax(0, 1fr); } }
 
 .wf-setup { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .wf-setup__s { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 14px; border-radius: 14px; background: var(--surface-2); }
@@ -256,7 +239,7 @@
   <p class="wf-q">Stable exports for the billing launch on 15 Jan.</p>
   <div class="tk__prog"><svg class="pbar tone-ok" height="8" role="img" aria-label="14 of 22 tasks merged"><rect class="pbar__bed" width="100%" height="8" rx="4.0"/><rect class="pbar__fill" width="63.6%" height="8" rx="4.0"/></svg><small>14 of 22 merged</small></div>
   <p class="wf-goal"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg><span><b>7 days of slack.</b> On its path: api#131 (waits for you), then api#140 and billing#270.</span></p>
-  <p class="wf-goal"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg><span><b>It waits for 6 decisions,</b> the price of exports first. <a class="link" href="#">Decide</a></span></p>
+  <p class="wf-goal"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"/></svg><span><a class="link" href="#">Its goal waits for 6 decisions</a></span></p>
 </section><section class="wf-card" id="p-wp-board" data-panel>
   <div class="wf-card__h"><h2>Board</h2><span class="wf-card__sub">5 in flight</span><span class="wf-card__end"><a class="link" href="#">Open the board</a></span></div>
   <div class="minis"><div class="mini tone-idle"><b>In line <span>1</span></b><span>Retry exports on HTTP 429</span></div><div class="mini tone-running"><b>Working <span>1</span></b><span>Clear error for expired keys</span></div><div class="mini tone-parked"><b>Needs you <span>1</span></b><span>Export limit: per API key or per account?</span></div><div class="mini tone-attention"><b>In review <span>2</span></b><span>Rotate the staging key</span><span>Export filters (2 parts)</span></div><div class="mini tone-ok"><b>Ready to merge <span>0</span></b></div><div class="mini tone-ok"><b>Done <span>1</span></b><span>Bump the SDK pin</span></div></div>

@@ -104,12 +104,38 @@ export function dollarsDoubled(script) {
 	return script.replaceAll("$", () => "$$");
 }
 
+/** The one address of this machine that Valkey listens on besides 127.0.0.1 (issue #1361, valkey-listen.mjs), from `.env`. */
+export const VALKEY_LISTEN_KEY = "PI_VALKEY_LISTEN";
+
+/** Why `value` is no address Valkey may listen on, or null: one IPv4 address on a private network, never every address and never a public one. */
+export function listenAddressProblem(value) {
+	const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(typeof value === "string" ? value : "");
+	const [a, b, c, d] = m ? m.slice(1).map(Number) : [];
+	if (!m || [a, b, c, d].some((n) => n > 255) || [a, b, c, d].join(".") !== value) return "it is not an IPv4 address";
+	return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) ? null : "it is not on a private network";
+}
+
+/**
+ * Why Valkey may not listen on `listen` with `password`, or null: the one rule of whoever starts Valkey or gives it an address (`up`,
+ * `service install`, the console's change, its undo and its finish), on Docker and on Podman. Open to a network without a password it
+ * would hand every job and every credential in it to whoever reaches the port.
+ */
+export function listenProblem(listen, password) {
+	const address = listenAddressProblem(listen);
+	if (address !== null) return `${VALKEY_LISTEN_KEY}: ${address}`;
+	const problem = valkeyPasswordProblem(password);
+	return problem === null ? null : `${VALKEY_PASSWORD_KEY} in .env: ${problem}`;
+}
+/** Said where an address was asked for and is not given. */
+export const listenClosedWords = (problem) => `Valkey listens on 127.0.0.1 alone, and not on the address in ${VALKEY_LISTEN_KEY} (${problem}). Another machine cannot reach it until that is right; then run \`pi-dispatch up\` and choose the address again in the console, or remove the line`;
+
 /**
  * `deploy/docker-compose.yml`'s Valkey, as one `docker run` (`up`'s docker step and doctor's fix), published on `port`. `-e VALKEY_PASSWORD`
  * names the variable only: the docker CLI takes its value from its OWN environment (the caller's spawn env), so the
- * password is on no argv. Same image, AOF on, loopback only, the named volume, the health check above.
+ * password is on no argv. Same image, AOF on, loopback only but for `listen`, the named volume, the health check above.
+ * `listen` is published only with the good password that container is given (`listenProblem`), which is looked at here and is in no argument.
  */
-export function valkeyDockerRunArgs({ port = 6379, deployment = null } = {}) {
+export function valkeyDockerRunArgs({ port = 6379, deployment = null, listen = null, password = null, image = VALKEY_IMAGE } = {}) {
 	return [
 		"run",
 		"-d",
@@ -123,6 +149,7 @@ export function valkeyDockerRunArgs({ port = 6379, deployment = null } = {}) {
 		"-p",
 		// VALKEY_URL's port on 127.0.0.1 (the container listens on 6379 inside), as the Quadlet unit's PublishPort= is.
 		`127.0.0.1:${port}:6379`,
+		...(listen && listenProblem(listen, password) === null ? ["-p", `${listen}:${port}:6379`] : []),
 		"-v",
 		"pi-dispatch-valkey-data:/data",
 		"-e",
@@ -135,7 +162,7 @@ export function valkeyDockerRunArgs({ port = 6379, deployment = null } = {}) {
 		"3s",
 		"--health-retries",
 		"5",
-		VALKEY_IMAGE,
+		image,
 		"sh",
 		"-c",
 		VALKEY_START_SCRIPT,

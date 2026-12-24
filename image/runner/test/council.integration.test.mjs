@@ -73,13 +73,13 @@ async function members({ votes = () => null, hold = Infinity, category = "conven
 	return { base: `http://127.0.0.1:${server.address().port}/v1`, bodies, held, chats: () => chats, close: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }) };
 }
 
-function council(base, { request = { question: "Per key or per account?" }, notes = null, cost = 1, decisionModel = null, limitMs = 60_000, rounds = 2 } = {}) {
+function council(base, { request = { question: "Per key or per account?" }, notes = null, cost = 1, decisionModel = null, limitMs = 60_000, rounds = 2, look = false } = {}) {
 	const root = jobTree({ base });
 	const model = (id) => ({ id, name: id, api: "openai-completions", reasoning: false, input: ["text"], cost: { input: cost, output: cost, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 4000, compat: { maxTokensField: "max_tokens" } });
 	writeFileSync(join(root, "opt", "pi-global", "models.json"), JSON.stringify({ providers: { [JOB_PROVIDER]: { baseUrl: base, apiKey: "k", api: "openai-completions", models: [model("m1"), model("m2")] }, openrouter: { baseUrl: base, apiKey: "k" } } }));
 	put(root, "/workspace/.pi/extensions/index.js", 'console.log("COUNCIL-EXTENSION-EXECUTED"); export default function () {}');
 	const member = (role, id) => ({ role, looksFor: null, model: { provider: JOB_PROVIDER, id } });
-	put(root, "/job/council.json", JSON.stringify({ version: 1, members: [member("risk", "m1"), member("cost", "m2")], rounds, limitMs, decisionModel, choices: CHOICES, asks: decisionModel === null ? null : ["Per key or per account?", "Per key or per account? It matters.", "Per key or per account? The issue asks for limits."], data: { request: { ...request, choices: CHOICES.map((key) => ({ key, label: key })) }, person: { notes } }, earlier: [] }));
+	put(root, "/job/council.json", JSON.stringify({ version: 1, members: [member("risk", "m1"), member("cost", "m2")], rounds, limitMs, decisionModel, choices: CHOICES, asks: decisionModel === null ? null : ["Per key or per account?", "Per key or per account? It matters.", "Per key or per account? The issue asks for limits."], look, data: { request: { ...request, choices: CHOICES.map((key) => ({ key, label: key })) }, person: { notes } }, earlier: [] }));
 	return root;
 }
 const env = { PI_MAX_COST_MICROS: "300000", PI_MAX_TURNS: "1" };

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { parsePauseWindows, pauseHoldOfEverything, pauseWindowDigest } from "../src/pause-windows.mjs";
 import { test } from "node:test";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -56,7 +57,7 @@ async function engine(t, options = {}) {
 	const file = triggersFile(options.file);
 	const queued = [];
 	const logs = [];
-	const runtime = makeDispatcherRuntime({ store, triggersPath: file.path, now: () => clock, enqueue: async (fields) => queued.push(fields), getSettings: () => ({ provider: "anthropic", model: "claude-haiku-4-5" }), log: (event, fields) => logs.push({ event, fields }) });
+	const runtime = makeDispatcherRuntime({ store, triggersPath: file.path, now: () => clock, ...(options.windows ? { pauseHold: (at) => pauseHoldOfEverything(options.windows, at) } : {}), enqueue: async (fields) => queued.push(fields), getSettings: () => ({ provider: "anthropic", model: "claude-haiku-4-5" }), log: (event, fields) => logs.push({ event, fields }) });
 	const doc = (await import("../src/triggers.mjs")).parseTriggersDocument(readFileSync(file.path, "utf8"), file.path);
 	return { redis, prefix, store, runtime, file, queued, logs, doc, tick: (ms) => { clock += ms; }, at: () => clock };
 }
@@ -143,6 +144,26 @@ test("issue #1097: pickup builds a decision job that carries no event value and 
 	assert.deepEqual(gate.model, { provider: "openrouter", id: "typesafe/jev-1.13" });
 	assert.equal(gate.state.service, "checkout");
 	assert.deepEqual(JSON.parse(readFileSync(join(jobDir, "event.json"), "utf8")), { source: "dispatcher" });
+});
+
+test("issue #1586: a pause window over everything holds a decision until it ends, with nothing held or spent; one over a repository or a folder does not", { skip }, async (t) => {
+	const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
+	const over = (scope) => parsePauseWindows(JSON.stringify({ windows: [{ scope, from: hhmm(T0 - 3_600_000), to: hhmm(T0 + 3_600_000) }] }), "pause-windows.json");
+	const e = await engine(t, { windows: over("*") });
+	await e.runtime.admitEvents({ doc: e.doc, rule, findingId: "a".repeat(64), finding: watched });
+	const [ref] = e.queued;
+	const pick = () => e.runtime.resolve({ kind: "dispatcher-decision", dispatcherDecision: ref }, "job-1");
+	const until = Date.parse(`${new Date(T0 + 3_600_000).toISOString().slice(0, 16)}Z`);
+	assert.deepEqual(await pick(), { deferUntil: until, window: pauseWindowDigest(over("*")[0]) });
+	assert.equal((await e.store.read("infra-dispatch", ref.eventId)).phase, "admitted", "the event waits as it was");
+	assert.equal((await e.store.day("infra-dispatch")).decisions, 0);
+	e.tick(until - T0);
+	assert.equal((await pick()).data?.purpose, "dispatcher-decision", "and is decided once the window ends");
+	for (const scope of ["acme/web", "/srv/site"]) {
+		const other = await engine(t, { windows: over(scope) });
+		await other.runtime.admitEvents({ doc: other.doc, rule, findingId: "b".repeat(64), finding: watched });
+		assert.equal((await other.runtime.resolve({ kind: "dispatcher-decision", dispatcherDecision: other.queued[0] }, "job-2")).data?.purpose, "dispatcher-decision", scope);
+	}
 });
 
 test("issue #1097: an answered decision settles at its metered cost, an unproven one keeps its whole hold, and shadow mode queues nothing after either", { skip }, async (t) => {

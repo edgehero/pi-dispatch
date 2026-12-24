@@ -8,7 +8,7 @@
  *                   where the console's own setup child asks (`origin: "child"`); a `never` key is refused here, and a
  *                   secret unless its value came sealed to this host's key (`secret: true`, `INT-HOST-SEAL-KEY`): a
  *                   sealed value for a key that is no secret is refused too (`key-not-secret`).
- *   settings.json   through `writeOverlay` (its `KNOWN_KEYS`, its refusal of a file it cannot read, the file it read
+ *   settings.json   through `writeOverlay` (`HOST_SET_KEYS`, its refusal of a file it cannot read, the file it read
  *                   re-checked before the rename), applied by the worker at the next job's start with no restart.
  *
  * Each is a plan first: the key's state now (its value, for a key that is not a secret), the value it would get, judged
@@ -18,12 +18,14 @@
  */
 import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { ENV_VALUE_UNWRITABLE, ENV_WRITER_FS, planEnvEdit, updateEnvFile } from "./env-file.mjs";
+import { workerName } from "./config.mjs";
 import { deploymentServiceEnv } from "./service-env.mjs";
 import { envChangeWidens, envKeyOf, envKeyOrSlotOf, envValueProblem } from "./env-registry.mjs";
 import { privateEnv } from "./setup-host.mjs";
-import { KNOWN_KEYS, readOverlayDocument, settingsVersionFor, validateOverlay, writeOverlay } from "./runtime-settings.mjs";
+import { HOST_SET_KEYS, readOverlayDocument, settingsVersionFor, validateOverlay, writeOverlay } from "./runtime-settings.mjs";
+import { HOST_PERSON_KEYS, HOST_PERSON_TEXT_MAX, labelsFromText } from "./host-labels.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 
 const hash = (value) => createHash("sha256").update(typeof value === "string" || Buffer.isBuffer(value) ? value : JSON.stringify(value)).digest("hex");
@@ -32,7 +34,9 @@ const refused = (reason) => ({ refusal: reason });
 /** The overlay keys whose value is a whole number (`maxTurns` or the word that lifts it); the rest are kept as the string a person typed. */
 const OVERLAY_INT_KEYS = Object.freeze(["maxTurns", "dailyCap", "weeklyCap", "monthlyCap", "maxTokens", "dailyTokenCap", "concurrency", "softHoldPct"]);
 /** What an overlay value shown back may be: a short line, nothing else. */
-const shown = (value) => (value === null ? null : String(value));
+const shown = (value) => (value === null ? null : Array.isArray(value) ? value.join(", ") : String(value));
+/** How long a typed value may be: a machine's labels and its description are longer than any other setting (issue #1321). */
+const typedMax = (key) => (HOST_PERSON_KEYS.includes(key) ? HOST_PERSON_TEXT_MAX : 128);
 
 /**
  * The `.env` change a person asked for, planned: `{ refusal }`, or `{ entry, key, before, after, widens, unchanged, read,
@@ -44,7 +48,13 @@ export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.
 	// Issue #1293 (PR 5): a sealed value may name a provider's API key slot too; a plain one only the registry's keys.
 	const entry = secret ? envKeyOrSlotOf(key) : envKeyOf(key);
 	if (!entry) return refused("key-unknown");
-	if (entry.class === "never") return refused("key-never");
+	// Issue #1361: the machine's own name has one door, a rename (`machine-rename.mjs`), which moves what goes by it.
+	const rename = origin === "rename" && key === "PI_WORKER_NAME" && op === "env-set";
+	// And a machine that has no name gets one from its own console alone: the one it already goes by, so nothing moves.
+	const naming = origin === "child" && key === "PI_WORKER_NAME" && op === "env-set";
+	// And where Valkey listens: its own plan (valkey-listen.mjs), in the setup child alone.
+	const listen = origin === "valkey-listen" && key === "PI_VALKEY_LISTEN";
+	if (entry.class === "never" && !rename && !naming && !listen) return refused("key-never");
 	if (entry.class === "local" && origin !== "child") return refused("key-local");
 	if (entry.secret && !secret) return refused("key-secret");
 	if (secret && (!entry.secret || origin !== "queue" || op !== "env-set")) return refused("key-not-secret");
@@ -65,6 +75,8 @@ export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.
 	// A secret's slot is set where it holds a value (whitespace included), as a provider key's is; nothing of it leaves here.
 	if (slotOnly) return { entry, key, secret: true, slotSet: before !== null && before !== "", before: null, after: null, unset: false, widens: entry.widens !== null, unchanged: false, read };
 	const after = unset ? null : value;
+	if (naming && (before || processEnv[key])) return refused("key-never");
+	if (naming && value !== workerName({})) return refused("invalid-value");
 	// The worker's own boot judgement of the environment it would start with: one the change makes it refuse is refused
 	// here, before anything is written, and one it already refused is not blamed on this change.
 	if (typeof bootCheck === "function" && entry.component.includes("worker")) {
@@ -113,6 +125,19 @@ export function writeEnvChange(planned, { dir, fs = nodeFs, uid = process.geteui
 }
 
 /**
+ * The half made copy an edit of the `.env` left beside it when its process ended (`updateEnvFile` refuses every later edit over one),
+ * taken away. Only for a caller that holds the setup lock and has that very edit's journal (issue #1361): nobody else edits then. Only
+ * this account's own file; the `.env` itself still stands whole, since the copy takes its place in one step.
+ */
+export function dropCutEnvEdit({ dir, fs = nodeFs, uid = process.geteuid?.() }) {
+	try {
+		const path = `${fs.realpathSync(join(dir, ".env"))}.tmp`;
+		const st = fs.lstatSync(path);
+		if (st.isFile() && st.uid === uid && st.nlink === 1 && (st.mode & 0o022) === 0) fs.unlinkSync(path);
+	} catch { /* none there, or not ours: the edit itself says so */ }
+}
+
+/**
  * The env facts a plan shows: the key, its value now and after (null for unset), and whether the change widens. A
  * secret's sides are set or not set alone, never a value (`secretFacts`).
  */
@@ -135,16 +160,17 @@ export function envDigestInputs(planned) {
  * candidate }`. A file the reader refuses is never written over (`settings-invalid`), its fix being the file's.
  */
 export function planOverlayChange({ op, key, value, path, fs = nodeFs }) {
-	if (!KNOWN_KEYS.includes(key)) return refused("key-unknown");
+	if (!HOST_SET_KEYS.includes(key)) return refused("key-unknown");
 	const unset = op === "overlay-unset";
 	let typed = null;
 	if (!unset) {
-		if (typeof value !== "string" || value === "" || value.trim() !== value || value.length > 128 || /[\u0000-\u001f\u007f]/.test(value)) return refused("invalid-value");
+		if (typeof value !== "string" || value === "" || value.trim() !== value || value.length > typedMax(key) || /[\u0000-\u001f\u007f]/.test(value)) return refused("invalid-value");
 		if (key === "maxTurns" && isNoLimit(value)) typed = value;
 		else if (OVERLAY_INT_KEYS.includes(key)) {
 			if (!/^[0-9]{1,12}$/.test(value)) return refused("invalid-value");
 			typed = Number(value);
-		} else typed = value;
+		} else if (key === "hostLabels") typed = labelsFromText(value);
+		else typed = value;
 	}
 	const read = readOverlayDocument(path, { fs });
 	if (read.invalid) return refused("settings-invalid");

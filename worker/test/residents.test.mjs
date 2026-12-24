@@ -433,7 +433,7 @@ test("residentPaths and residentDirectories: the host layout from an admitted na
 	assert.deepEqual(residentDirectories(undefined), []);
 });
 
-test("console: true makes the entry the fleet chat: a model side with /fleet-chat, no partner and no page, one per file, kept only when set, and the file needs 16 (#1191)", () => {
+test("console: true makes the entry the Assistant: a model side with /fleet-chat, no partner and no page, one per file, kept only when set, and the file needs 16 (#1191)", () => {
 	const chat = (over = {}) => base({ command: "/fleet-chat", models: ["anthropic/claude-sonnet-5-5"], secrets: { ANTHROPIC_API_KEY: "op://vault/anthropic" }, dayHoldUsd: "3", console: true, ...over });
 	const e = block({ chat: chat() }).chat;
 	assert.deepEqual([e.console, e.side], [true, "model"], "its keys are a model side's; the console side is its worker's");
@@ -443,7 +443,7 @@ test("console: true makes the entry the fleet chat: a model side with /fleet-cha
 	refuses({ chat: chat({ command: "/triage" }) }, /whose command is \/fleet-chat/);
 	refuses({ chat: chat({ forge: { profile: "acme", host: "github.com" }, models: undefined, secrets: undefined, dayHoldUsd: undefined }) }, /list its models|models and forge cannot be combined/);
 	refuses({ chat: chat({ pages: {} }) }, /console cannot be combined with pages/);
-	refuses({ chat: chat(), other: chat({ folder: "/srv/other" }) }, /both have console: true, and a deployment has one fleet chat/);
+	refuses({ chat: chat(), other: chat({ folder: "/srv/other" }) }, /both have console: true, and a deployment has one Assistant/);
 	assert.equal(residentsBlockVersion({ chat: chat() }), 16);
 	assert.equal(triggersFileVersionFor({ triggers: [], residents: { chat: chat() } }), 16);
 	assert.throws(() => parseTriggersDocument(doc({ chat: chat() }, 15), "/t.json"), /16|newer/, "a file stamped 15 holding it is refused");
@@ -527,7 +527,7 @@ test("messages: strict keys, at least one of people, to and from, each list 1 to
 	assert.equal(RESIDENT_MESSAGES_PEERS_MAX, 8);
 });
 
-test("messages needs pages, and the fleet chat takes none; a file holding it needs 18, even written false (#1266)", () => {
+test("messages needs pages, and the Assistant takes none; a file holding it needs 18, even written false (#1266)", () => {
 	refusesOne({ messages: { people: true } }, /messages needs pages: a message reaches a resident as a file under its \/inbox/);
 	const chat = base({ command: "/fleet-chat", models: ["anthropic/claude-sonnet-5-5"], secrets: { ANTHROPIC_API_KEY: "op://vault/anthropic" }, dayHoldUsd: "3", console: true });
 	refuses({ chat: { ...chat, messages: { people: true } } }, /console cannot be combined with messages/);
@@ -556,7 +556,7 @@ test("a message pair is declared by both entries: B in A's to exactly when A in 
 	assert.deepEqual(twoWay.labeler.messages, { to: ["triage"], from: ["triage"] });
 });
 
-test("forgeRead: true or left out, kept only as true; it needs pages and reads.repos, and a writer or the fleet chat takes none; the file needs 18 (#1263)", () => {
+test("forgeRead: true or left out, kept only as true; it needs pages and reads.repos, and a writer or the Assistant takes none; the file needs 18 (#1263)", () => {
 	const reads = { repos: ["github:acme/app"] };
 	assert.equal(one({ pages: {}, reads, forgeRead: true }).forgeRead, true);
 	assert.equal(Object.hasOwn(one({ pages: {}, reads }), "forgeRead"), false);

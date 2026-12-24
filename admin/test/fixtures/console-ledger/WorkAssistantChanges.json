@@ -1,0 +1,28 @@
+{
+  "card": "WorkAssistantChanges",
+  "pr": 1364,
+  "words": "1108b717439298119862d4fa7854d576c2e804118389a591cf8f3bfc528e0d9f",
+  "elements": [
+    {"el":"p-wac-marks","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatMarks","golden":["panels/chat.operator","panels/chat.viewer"]},
+    {"el":"p-wac-steps","kind":"panel","status":"illustrative","reason":"The card, the console's own preview and the audit row side by side; on the page the preview opens after the card (panels/chat-ask-preview.operator)."},
+    {"el":"p-wac-kinds","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/chat-cards.mjs#cardFor","golden":["panels/chat-cards.operator","panels/chat-starters.operator"],"reason":"Each kind of card stands in the conversation where it was proposed."},
+    {"el":"p-wac-ends","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/console/chat-parts.mjs#settledCards","golden":["panels/chat-cards.operator"],"reason":"How a card ends is said on the card: confirmed, sent, not now, taken back. A refusal is said by the preview it happened in and on the card until the page is loaded again, with Ask again; console-chat-browser.mjs refuses one."},
+    {"el":"p-wac-answer","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/console/chat-parts.mjs#answerViewOf","golden":["panels/chat-answer.operator","panels/chat-answer-refused.operator"],"reason":"An answer's card stands in the conversation. It says where the item stands, and links the page with the question; the card draws the question itself."},
+    {"el":"p-wac-set","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/console/chat-view.mjs#messageTree","golden":["panels/chat-set.operator"],"reason":"A set's card stands in the conversation."},
+    {"el":"p-wac-plan","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/goal-view.mjs#planCardOf","golden":["panels/chat-plan.operator"],"reason":"A goal's card stands in the conversation."},
+    {"el":"p-wac-asks","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/console/chat-parts.mjs#askStates","golden":["panels/chat-ask-cards.operator","panels/chat-ask-answered.operator"],"reason":"A question with buttons stands in the conversation."},
+    {"el":"p-wac-only","kind":"panel","status":"new","as":"p-wap-chat","source":"admin/src/console/chat-next.mjs#answerLinks","golden":["panels/chat-only-you.operator"],"shows":["Open web#421","Open billing's decisions"],"reason":"Said in the answer, with a button that only opens each one's own page. The Assistant drafts nothing for either (#1571, #1573)."},
+    {"el":"p-wac-audit","kind":"panel","status":"illustrative","reason":"The audit log's own rows (the AuditScreen ledger), which name the person and the conversation."},
+    {"el":"p-wac-all","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatEvery","golden":["panels/chat.operator","panels/chat.viewer"]},
+    {"el":"The four marks, each with a sentence that asks for it, and that words from outside turn at once into you confirm","kind":"readme","status":"new","panel":"p-wac-marks","source":"admin/src/chat-changes.mjs#CHAT_MARKS","golden":["panels/chat.viewer"],"shows":["at once","you confirm","you confirm its words","only you"]},
+    {"el":"**A card** names one change with its facts, worked out by the console, with **Review and confirm**","kind":"readme","status":"new","panel":"p-wap-chat","source":"admin/src/chat-cards.mjs#cardFor","golden":["panels/chat-cards.operator"],"shows":["Delete labeler","Writes","Review and confirm"]},
+    {"el":"**Change** puts the card's words in the box; **Not now** folds it","kind":"readme","status":"new","panel":"p-wap-chat","source":"admin/src/console/chat-view.mjs#CHAT_CHANGEABLE","golden":["panels/chat-cards.operator"],"shows":["Change","Not now","not now"]},
+    {"el":"Confirmed, and when","kind":"readme","status":"new","panel":"p-wap-chat","source":"admin/src/console/chat-parts.mjs#settledCards","golden":["panels/chat-cards.operator"],"shows":["confirmed","Confirmed by you at"]},
+    {"el":"**At once** says so in a line, with Undo where there is one","kind":"readme","status":"new","panel":"p-wap-chat","source":"admin/src/console/chat-view.mjs#messageTree","golden":["panels/chat-alone.operator","panels/chat-council.operator"],"shows":"as-done"},
+    {"el":"**An answer** is sent exactly as its card shows it","kind":"readme","status":"new","panel":"p-wap-chat","source":"admin/src/console/chat-parts.mjs#answerViewOf","golden":["panels/chat-answer.operator"],"shows":["draft","before anyone picks it up."]},
+    {"el":"**A set of questions** is one card, with one Confirm. A suggestion pi made counts only once you confirm it; an open one holds Confirm back","kind":"readme","status":"new","panel":"p-wap-chat","source":"admin/src/console/chat-parts.mjs#setOpen","golden":["panels/chat-set.operator"],"shows":["Answer the 3 questions of api#131","pi suggests this","Yours to decide","1 question is still open. A suggestion counts once you confirm."]},
+    {"el":"Every change it can bring, each with its mark","kind":"readme","status":"new","panel":"p-wac-all","source":"admin/src/chat-changes.mjs#CHAT_CHANGE_GROUPS","golden":["panels/chat.viewer"],"shows":["63 changes","New automation"]},
+    {"el":"**The server provides.** For each proposal its facts from the action's own planner, each action's mark, the preview and its ticket, and the audit rows","kind":"provides","status":"new","source":"admin/src/chat-changes.mjs#changeMarkOf"},
+    {"el":"The December story, the amounts and the times","kind":"sample","status":"illustrative","reason":"sample data"}
+  ]
+}

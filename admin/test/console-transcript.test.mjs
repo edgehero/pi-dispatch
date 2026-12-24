@@ -696,7 +696,7 @@ test("end to end: the producer's stream reaches the operator's /api/transcript i
   // The run page: no record yet (it is running), a stream: the operator's section opens it, 200 not 404.
   const page = await c.send({ path: `/run?id=${jobId}`, headers: { cookie: op } });
   assert.equal(page.status, 200);
-  assert.match(page.text, /<div id="transcript" class="run-transcript">/);
+  assert.match(page.text, /<details id="transcript" class="wf-fold run-transcript" open>/);
   assert.match(page.text, /<div class="tx transcript" data-transcript data-job="job-live" tabindex="0" aria-label="Run transcript"><\/div>/);
   assert.ok(!page.text.includes(MARK), "the run page itself carries no transcript text");
   const vpage = await c.send({ path: `/run?id=${jobId}`, headers: { cookie: viewer } });
@@ -748,7 +748,7 @@ test("end to end: the producer's stream reaches the operator's /api/transcript i
   }
   assert.ok(!JSON.stringify(runData).includes(MARK), "the run page's data holds no text, only the stream's facts");
   const ended = await c.send({ path: `/run?id=${jobId}`, headers: { cookie: op } });
-  assert.match(ended.text, /Ended \(completed\)/);
+  assert.match(ended.text, /It has ended \(completed\); kept 24 hours after the end\./);
   panels.destroy();
   await panels.done;
 });

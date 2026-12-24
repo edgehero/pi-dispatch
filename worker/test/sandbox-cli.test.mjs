@@ -54,6 +54,8 @@ function capture(over = {}) {
 			resolveJobUser: async () => ({ user: null, home: null }),
 			// Issue #452 gate round 2: the keeper holds, never read from a real Podman here.
 			keeperCheck: async () => null,
+			// Issue #1360: no published host port is taken, never looked for on the computer the suite runs on.
+			portInUse: async () => false,
 			monitorSession: async () => ({ ownsNetwork: false, finish() {} }),
 			...over,
 		},
@@ -247,6 +249,26 @@ test("with the policy off, --publish is the feature it always was (#362)", async
 	assert.ok(args.includes("127.0.0.1:8080:3000"), "published, and still bound to loopback");
 	assert.ok(!args.some((a) => String(a).startsWith("--network=")), "and there is no internal network to contradict it");
 	assert.match(c.text(), /published: 127\.0\.0\.1:8080:3000/, "and the line is true when it is printed");
+});
+
+test("a host port already in use is a refusal in words, before the banner says it is published (#1360)", async () => {
+	const { root } = retained();
+	let launched = false;
+	const c = capture({ portInUse: async (port) => port === 8080, launch: async () => ((launched = true), { code: 0 }) });
+	assert.equal(await runSandbox(["gh-1", "--publish", "8080:3000"], { env: envWith(root, { PI_EGRESS: "0" }), deps: c.deps }), 1);
+	assert.equal(launched, false);
+	assert.equal(c.text(), "", "no `opening` and no `published:` line");
+	assert.match(c.errText(), /port 8080 is already in use on 127\.0\.0\.1 of this host, so nothing was opened/);
+});
+
+test("the opener's command keeps its port through the re-exec in the deployment's own settings (#1360)", async () => {
+	let ran = null;
+	const c = capture({ deploymentEnv: async () => ({ env: { PI_EGRESS: "0" } }), runDeployment: async (argv, env, dir) => ((ran = { argv, env, dir }), 0) });
+	assert.equal(await runSandbox(["gh-1", "--publish", "8080:3000", "--deployment", "/srv/pi", "--expected-host", "mini1"], { env: {}, deps: c.deps }), 0);
+	assert.deepEqual(ran, { argv: ["gh-1", "--publish", "8080:3000"], env: { PI_EGRESS: "0" }, dir: "/srv/pi" });
+	const attach = capture();
+	assert.equal(await runSandbox(["gh-1", "--attach", "--publish", "3000"], { env: envWith(retained().root), deps: attach.deps }), 1);
+	assert.match(attach.errText(), /--attach does not take --publish/);
 });
 
 test("the CLI hands the run's manifest to the job-user seam and launches as the user it answers (#341)", async () => {

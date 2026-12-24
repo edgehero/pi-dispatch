@@ -18,7 +18,7 @@ import {
 import * as tables from "../src/comment-tables.mjs";
 import { MCP_REFUSAL_COMMENT, mcpRefusalComment } from "../src/mcp-preflight.mjs";
 import { OPENSHELL_BIND_LINGERING } from "../src/backends.mjs";
-import { BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, PLAN_RECORD_REASONS, RECOVER_SKIPPED_REASONS, ROADMAP_UPDATE_REASONS, SESSION_REASONS, STEER_SKIPPED_REASONS } from "../src/run-history.mjs";
+import { BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, PLAN_RECORD_REASONS, RECOVER_SKIPPED_REASONS, ROADMAP_UPDATE_REASONS, SESSION_REASONS, STEER_SKIPPED_REASONS, VIEW_PROPOSAL_REASONS } from "../src/run-history.mjs";
 import { recordNestedEnum, recordReasonEnum } from "./helpers/spec-enum.mjs";
 import { CONTAINER_EXIT_UNKNOWN, CONTAINER_INFRA_EXIT, WORKER_ERROR } from "../src/record-reason.mjs";
 
@@ -43,6 +43,7 @@ const AMBIGUOUS = new Map([
 	["operator-cancel", { posts: [tables.TERMINAL_COMMENTS["operator-cancel"], tables.CANCELLED_BEFORE_START_COMMENT], because: "index.mjs records operator-cancel for a cancel before the start too, and posts the before-start comment there" }],
 	["awaiting-input", { posts: [tables.PARKED_COMMENT, tables.PARKED_COMMENT_PR, tables.HELD_TAKEN_COMMENT], because: "an issue's park, a pull request's (the reply keeps the comment phrase), and a held reply already taken" }],
 	["job-user-unmappable", { posts: Object.values(tables.JOB_USER_COMMENTS), because: "JOB_USER_COMMENTS is keyed by the cause, which the record does not carry" }],
+	["council-uncapped", { posts: Object.values(tables.COUNCIL_UNCAPPED_COMMENTS), because: "a question that is open again, and a recovered run that has none to give back" }],
 	["envelope-mismatch", { posts: Object.values(tables.ENVELOPE_MISMATCH_COMMENTS), because: "ENVELOPE_MISMATCH_COMMENTS is keyed by the cause (no envelope, or a different one), which the record does not carry" }],
 	["podman-conf-widens-job", { posts: Object.values(tables.PODMAN_CONF_COMMENTS), because: "PODMAN_CONF_COMMENTS is keyed by the source and the finding, which the record does not carry" }],
 	["container-infra-exit", { posts: [tables.FAILED_COMMENT, ...Object.values(tables.FAILED_COMMENT_BY_PROVIDER_FAILURE)], because: "a terminal attempt posts FAILED_COMMENT, or a row of FAILED_COMMENT_BY_PROVIDER_FAILURE keyed by the signed providerFailure kind (issue #960), which no why carries" }],
@@ -61,6 +62,7 @@ const isPlainTable = (value) => value !== null && typeof value === "object" && O
 const CAUSE_KEYED = new Map([
 	["JOB_USER_COMMENTS", { reason: "job-user-unmappable", keys: "the cause (default, runtime-unreadable)" }],
 	["MODEL_NOT_ALLOWED_COMMENTS", { reason: "model-not-allowed", keys: "the pre-start path: main (no why) or the why fallback-unlisted", whyKeys: ["fallback-unlisted"] }],
+	["COUNCIL_UNCAPPED_COMMENTS", { reason: "council-uncapped", keys: "whether the question is open again (open) or there is none to give back (over)" }],
 	["ENVELOPE_MISMATCH_COMMENTS", { reason: "envelope-mismatch", keys: "the cause (no-envelope, mismatch)" }],
 	["PODMAN_CONF_COMMENTS", { reason: "podman-conf-widens-job", keys: "the source and finding (rootful-*, live-*, widens, unread)" }],
 	["FAILED_COMMENT_BY_PROVIDER_FAILURE", { reason: "container-infra-exit", keys: "the signed providerFailure kind (quota-exhausted)" }],
@@ -70,7 +72,9 @@ const CAUSE_KEYED = new Map([
  * A table whose keys COLLIDE with reason tokens but mean something else, so its rows are not those reasons' sentences.
  * Empty today; an entry needs a comment saying what its keys are, and the test holds that it really collides.
  */
-const COLLIDING_NOT_REASONS = new Map([]);
+const COLLIDING_NOT_REASONS = new Map([
+	["HOST_WAIT_COMMENTS", "how a wait for the machine ended (issue #1422): a cancel's record says operator-cancel for every other cancel too"],
+]);
 
 /** Every plain-object export of comment-tables.mjs keyed by reason tokens: wherever one has a row, that row IS the catalog's sentence. */
 const KEYED = Object.fromEntries(Object.entries(tables).filter(([name, value]) => isPlainTable(value) && !CAUSE_KEYED.has(name) && !COLLIDING_NOT_REASONS.has(name)));
@@ -98,7 +102,7 @@ test("every reason the record can carry has a catalog entry, and every entry is 
 });
 
 test("the nested reasons are the spec's nested enums, both ways (INT-RUN-HISTORY-FILE-CONTRACT's record shape)", () => {
-	for (const field of ["session.reason", "recoverSkipped", "plan.reason", "roadmapUpdate.reason"]) {
+	for (const field of ["session.reason", "recoverSkipped", "plan.reason", "roadmapUpdate.reason", "viewProposal.reason"]) {
 		const spec = recordNestedEnum(field);
 		assert.ok(spec.length >= 4, `${field}: ${spec.length} tokens`);
 		assert.equal(new Set(spec).size, spec.length, `${field}: no token twice`);
@@ -131,6 +135,7 @@ test("the nested reasons, both ways: session.reason, recoverSkipped and plan.rea
 		[RECOVER_SKIPPED_TEXT, [...RECOVER_SKIPPED_REASONS], "recoverSkipped"],
 		[PLAN_REASON_TEXT, [...PLAN_RECORD_REASONS], "plan.reason"],
 		[ROADMAP_UPDATE_REASON_TEXT, [...ROADMAP_UPDATE_REASONS], "roadmapUpdate.reason"],
+		[NESTED_REASONS["viewProposal.reason"], [...VIEW_PROPOSAL_REASONS], "viewProposal.reason"],
 	]) {
 		assert.deepEqual(Object.keys(table).sort(), vocabulary.sort(), label);
 		assert.equal(NESTED_REASONS[label], table, `${label} is reachable through explainReason's field`);
@@ -139,7 +144,7 @@ test("the nested reasons, both ways: session.reason, recoverSkipped and plan.rea
 			assert.match(entry.anchor, /^docs\/reasons\.md#[a-z-]+$/, `${label} ${token}`);
 		}
 	}
-	assert.deepEqual(Object.keys(NESTED_REASONS).sort(), ["plan.reason", "recoverSkipped", "roadmapUpdate.reason", "session.reason"]);
+	assert.deepEqual(Object.keys(NESTED_REASONS).sort(), ["plan.reason", "recoverSkipped", "roadmapUpdate.reason", "session.reason", "viewProposal.reason"]);
 });
 
 test("the three skip clauses moved from the admin are their enums, both ways", () => {
@@ -230,7 +235,7 @@ test("each ambiguous reason really has two or more different comments, and the c
 		assert.ok(posts.length + (templated ? 1 : 0) >= 2, `${reason} (${because}): two or more paths, or it is not ambiguous and must be derived`);
 		for (const post of posts) assert.notEqual(REASONS[reason].sentence, post, `${reason}: ${because}, so the catalog's sentence is general`);
 	}
-	assert.equal(AMBIGUOUS.size, 9, "the list stays tight: a new entry is a reviewed decision");
+	assert.equal(AMBIGUOUS.size, 10, "the list stays tight: a new entry is a reviewed decision");
 });
 
 test("why picks the comment that was posted, where the table is keyed by it", () => {
@@ -315,6 +320,7 @@ test("docs/reasons.md's nested tables name exactly their enums, under the headin
 		[RECOVER_SKIPPED_TEXT, [...RECOVER_SKIPPED_REASONS]],
 		[PLAN_REASON_TEXT, [...PLAN_RECORD_REASONS]],
 		[ROADMAP_UPDATE_REASON_TEXT, [...ROADMAP_UPDATE_REASONS]],
+		[NESTED_REASONS["viewProposal.reason"], [...VIEW_PROPOSAL_REASONS]],
 	]) {
 		const anchors = new Set(Object.values(table).map((e) => e.anchor));
 		assert.equal(anchors.size, 1, "one section per nested enum");

@@ -128,6 +128,37 @@ Now slot (a pull request waiting for your review has no question in Needs you to
   worker of an earlier release refuses an update that holds `waitsFor` whole, as `plan-invalid` (`plan`,
   `unknown-key`), and applies nothing of it. The example flow writes waits only when the snapshot has the key.
 
+### What a goal waits for
+
+An update may name the decisions its project's goal waits for (issue #1573). They stand first on Home, and a person decides them:
+
+```json
+"decisions": [{
+  "id": "price", "question": "Do we launch with a free plan?", "why": "The price page and the sign-up both wait for it.",
+  "choices": [{ "label": "Yes, a small one", "effect": "The sign-up needs no card." }, "No"],
+  "suggested": "No", "unblocks": ["github:acme/web#12", "github:acme/web#14"]
+}]
+```
+
+- **At most 20.** `id` is 1 to 24 letters, digits, dots, underscores or hyphens. `question` is one line of at most 200 characters and `why` one of at most 280. There are 2 to 4 `choices`, each a label of at most 80
+  characters, with an `effect` of at most 140 where it helps. `suggested` is one of the labels. `unblocks` names up to 20 of the project's open items. A decision that breaks a rule refuses the update as `plan-invalid`, with its field and the rule.
+- **The list is the whole list.** One an update leaves out is asked no more, and **What changed** on the Roadmap tab says so. An update without `decisions` leaves the list as it was. An empty list clears it.
+- **They are kept in every mode**, advise too: a decision moves nothing on the roadmap.
+- **The one that holds up the most stands first**, counted in items that are still open. Then comes the one asked longest ago.
+- **Keep the exact words of a question.** What a person decided is decided for its question and its choices, whatever the `id`. Capitals and white space may differ and nothing else. In other words or with other choices it is a new question: it is open, and the page shows what was decided before beside it.
+- **In the same words it is not asked again**, unless the update says in `changed`, one line of at most 280 characters, which fact changed since.
+- **The whole update stays under 64 KiB.** 20 decisions with every field full do not fit in it in every script.
+
+**To answer**, pick a choice or write your own words on Home or on the Roadmap tab, and confirm the preview. The answer is kept with your name and the time. Every later run of the project gets it
+as [settled](questions.md#an-answer-for-the-whole-project), and so does the next update. It starts no run and costs nothing. **Undo** takes it back, but not another answer of the project that yours replaced: the preview says when there was one. Only a signed-in operator can answer: no council, answer rule, job,
+tool or Assistant can. A viewer reads how many are open and since when, and none of the words.
+
+**How long runs get an answer.** The project's list of settled answers holds 25 answers and 48 KB, and it is gone 35 days after the last run that read it. The Roadmap tab says at a decision when runs no longer get its answer. The next update still gets it.
+Runs also do not get an answer while the roadmap asks that question with other choices or other marks: they could take the old answer for one to the new question.
+
+pi-dispatch does not write the answer into your repository's own document. `/job/roadmap.json` holds `decisions`: what is open with its choices, so a flow can keep their exact words, and what was decided with its day and no name. A flow reads that and may update the
+document. Its presence says the worker takes the key: a worker of an earlier release refuses an update that holds `decisions` whole, as `plan-invalid` (`plan`, `unknown-key`). The example flow writes them only when the snapshot has the key.
+
 ## When it updates
 
 Beside its trigger's own schedule, a project's roadmap updates on its own:
@@ -207,10 +238,10 @@ Timeline and Lists; a link to one of the old pages' panels by its anchor (`#p-ro
   shows its preview and waits for your Confirm. Then, each folded: when and how it runs (its automation, its schedule,
   the daily hour, and 15 minutes after an event; its flow, folder and model; its pinned issue), and your goals in a box
   of their own, with **Save goals** (always a preview and a Confirm), **Clear the goals**, and **Draft them with the
-  fleet chat** where one is declared (**Change these words** under the goals opens it; **Edit goals** beside the goal's heading
+  Assistant** where one is declared (**Change these words** under the goals opens it; **Edit goals** beside the goal's heading
   opens the form with its name and day). **Last update** at its head opens the newest
   update's own page ([an update's own page](#an-updates-own-page)). In drive mode, [drive's shadow record](#drives-shadow) as a bar with what it would start and its
-  switches, and its record folded; what the fleet chat may do here (read and say what is next; move, add or pin an item;
+  switches, and its record folded; what the Assistant may do here (read and say what is next; move, add or pin an item;
   apply a request, one into Now included, or a proposal, or keep the roadmap as it is; switch drive's real starts on at
   the bar, or off, or stop every project's drive; propose a new issue, which you confirm; draft the goals); and what
   never happens, in any mode.
@@ -299,8 +330,8 @@ Each item has a page of its own, at `/projects/<id>/roadmap/<item>`, its referen
   operator's), who put it in its lane and when (from the roadmap's log: a proposal applied whole is the person's who applied
   it; for an item in Now the log no longer names, who placed it), whether it is pinned, what holds it, when it starts, and a
   request on it that waits for you, with what the project's council made of it and the way to answer it on the tab. Where
-  the project's council has roadmap in its mandate, a tile says that the requests it settles itself come with #1241: until
-  then it advises, or records what it would choose, and a person settles each. **Pin here** (or **Unpin**) and **Move** (to the top,
+  the project's council has roadmap in its mandate, a tile says that it advises, or records what it would choose, and that a
+  person settles each request here, also where the [council decides](council.md#let-it-decide) others. **Pin here** (or **Unpin**) and **Move** (to the top,
   to the bottom, or to another lane) are the tab's own actions: on this page each opens its preview, and **Confirm**
   makes it, with its **Undo** in the line that says it. An item that closed in the last 14 days says how and when; one
   that is open on the forge and on no lane has **Add to Now**, **Add to Next** and **Add to Later**; one the last read
@@ -324,7 +355,7 @@ Each item has a page of its own, at `/projects/<id>/roadmap/<item>`, its referen
 - **Not on the roadmap**: the project's other open items that no lane holds, each with when it last changed and **Add
   to a lane**, which opens that item's own page; then **Add by reference** and **Make a new item**, the tab's own forms
   (see [Adding and making items](#adding-and-making-items)), and what was asked of the host that keeps the roadmap. A
-  new item is made by an operator here, after its preview; the fleet chat or an agent only proposes one, which a person
+  new item is made by an operator here, after its preview; the Assistant or an agent only proposes one, which a person
   confirms. While something asked of the host waits, the page reads itself again every few seconds, never while you have
   written in one of its boxes or have a preview open.
 
@@ -333,8 +364,8 @@ console that takes no changes draws no form either.
 
 ### A plan from a goal
 
-A goal of up to 8 tasks for this project, written in [New task](console.md#a-goal-as-several-tasks) or drafted by the fleet
-chat, becomes a **plan** once a person confirms it (issue #1310, [the delivery chain](workflows.md#the-delivery-chain)). The
+A goal of up to 8 tasks for this project, written in [New task](console.md#a-goal-as-several-tasks) or drafted by the
+Assistant, becomes a **plan** once a person confirms it (issue #1310, [the delivery chain](workflows.md#the-delivery-chain)). The
 host that keeps the roadmap takes it on its next tick, as it takes an add or a make: it opens each issue with pi-dispatch's own
 identity, says what waits on what ("blocked by" on Forgejo and within one GitHub repository, "Needs #12" in the text on GitLab
 and Azure DevOps, between two GitHub repositories and between two forges),
@@ -431,7 +462,7 @@ On a project's own timeline an operator drags a row by its label up or down with
 as a drag on the lanes does, with its Undo; its bar's dates stay the flow's forecast. A line shows where it will land,
 and Escape puts it back. A move to another lane is made on the lanes or from the item's Move.
 
-The tab opens with the lanes first, unless you (or an agent, the fleet chat included: `dispatch_roadmap_view`) made the
+The tab opens with the lanes first, unless you (or an agent, the Assistant included: `dispatch_roadmap_view`) made the
 timeline the project's default with **Open it on the timeline first** under it. An address that names a view
 (`?view=lanes` or `?view=timeline`) opens that one first.
 
@@ -477,11 +508,11 @@ A repository whose closed lists do not answer keeps what the last read found for
 and the page says that repository did not answer (it is not called cut); its open items are read as before. What a read keeps is
 in the facts below ([Where it is kept](#where-it-is-kept)), with when the roadmap first held each item.
 
-### Elsewhere in the console, and in the fleet chat
+### Elsewhere in the console, and in the Assistant
 
 - A project's Overview shows its Now and its goals, with the way to its roadmap; Home and Projects show each project's
   Now.
-- The fleet chat reads a roadmap and says what is next (`dispatch_roadmap`); with no project named it reads every
+- The Assistant reads a roadmap and says what is next (`dispatch_roadmap`); with no project named it reads every
   roadmap and every central list at once, so "what is next across the fleet" needs no project id. It edits the roadmap as you do, at once:
   it moves items (Now included), pins and unpins them, and applies or keeps as is what waits (`dispatch_roadmap_move`,
   `dispatch_roadmap_pin`, `dispatch_roadmap_unpin`, `dispatch_roadmap_apply`, `dispatch_roadmap_dismiss`). A move
@@ -564,10 +595,12 @@ resident (or pinned there).
   if the flow took an item out of Now and you put it back with Undo, its run is not paid for twice. The same goes for a pin, for
   an order you change inside Now, and for an issue that closed and was opened again. Only once 200 other items have left Now after
   a closed issue does pi-dispatch forget its start: opened again then, it is a new item, and a pin may start it.
+- An item placed on [a machine of its own](triggers.md#which-machine-runs-it) that is gone, or whose queue is paused, is passed over,
+  and the next one in Now goes. **Passed over**, beside what drive would start, names it. Moving it out of Now and back yourself places it anew.
 - Every start is written to the roadmap's audit file before the job is queued, the issue gets a note that drive started
   the run, and the run's record says so.
 - **Switch real starts off** stops one project's starts. **Stop every project's drive** stops them all; an agent may
-  do either, the fleet chat included (`dispatch_roadmap_drive_off`, `dispatch_roadmap_drive_stop`), and a job or a
+  do either, the Assistant included (`dispatch_roadmap_drive_off`, `dispatch_roadmap_drive_stop`), and a job or a
   resident may switch its project's off. Only a person resumes drive, and setting the project's mode to anything but
   drive switches real starts off. A run drive queued that is
   not running yet is refused when it is picked up (`roadmap-drive-off`) once drive may no longer start it, and
@@ -615,7 +648,7 @@ A central list is a roadmap that is no one project's: "Launch" across the web, a
 four lanes, Now, Next, Later and Not planned, and its items are the open items of the projects it names, as each
 project's own last read holds them, so a list reads no forge of its own. The console's Lists tab (Projects, Lists,
 `/projects/lists`) declares, draws and moves lists, the Projects section's Timeline draws each list as a header row of
-its own, and jobs and residents edit it as below. The fleet chat reads every list with every roadmap (`dispatch_roadmap`
+its own, and jobs and residents edit it as below. The Assistant reads every list with every roadmap (`dispatch_roadmap`
 with no project named) and moves, pins and unpins a list's items at once (`dispatch_list_move`, `dispatch_list_pin`,
 `dispatch_list_unpin`, [fleet-chat.md](fleet-chat.md)); declaring, changing and deleting a list stay a person's.
 
@@ -666,7 +699,7 @@ with no project named) and moves, pins and unpins a list's items at once (`dispa
   offer no `list` for it, and a move or a pin that names it anyway, a resident's `"list"` among them, is refused
   (`no-project-edits`). A project whose own roadmap is off or in advise mode, and that no other list lets its jobs
   edit, is offered no roadmap tool at all, as before central lists. People on the Lists tab, operators' agents and the
-  fleet chat still move and pin its items. The switch is on the list, not on a project: the list's declaration is
+  Assistant still move and pin its items. The switch is on the list, not on a project: the list's declaration is
   where the grant is made, only the console writes it, and a new key in a project's `roadmap` settings would make an
   older worker refuse the whole `projects.json`. Who may move its items says which it is, and the list's row in the table
   of every list notes a list that is off. The console and the worker go together for it ([upgrading.md](upgrading.md)).
@@ -693,4 +726,5 @@ was closed in the last 14 days) are in Valkey under `roadmap:<project>`
 `PI_LOGS_DIR/roadmaps/YYYY-MM.jsonl`; a change that cannot be written there does not apply. Back up that folder with
 the rest of the logs ([backup.md](backup.md)). What you ask of the host that keeps the roadmap (an add it reads, an
 issue it makes) is in `roadmap:<project>:asks` until 30 minutes after its last change; an issue made is in the audit
-file (`make`, then `made` with its reference), never its words.
+file (`make`, then `made` with its reference), never its words. What a goal waits for, and what was decided, is in
+`roadmap:<project>:decisions`, which does not expire; the audit file names the decision and never its words.

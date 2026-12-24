@@ -157,7 +157,8 @@ function store({ live = [], channel = hostChannel(), slotWaitMs, now, imagesWait
   };
   // No connection is ever dialled: this host's store is its disk, and another host's channel is `channel`.
   const queue = { name: "pi-jobs", getJob: async () => null, close: async () => {} };
-  const redis = { on() {}, disconnect() {}, quit: async () => {} };
+  // The mirror holds each run's record, of a run that asked nothing (console-kept-hosts.test.mjs has the ones that did).
+  const redis = { on() {}, disconnect() {}, quit: async () => {}, get: async (key) => JSON.stringify({ v: 1, jobId: key.split(":").at(-1), host: "mini2", outcome: "completed" }) };
   const waits = [];
   const reader = createFleetReader({ artifactsDir: dir, logsDir: join(root, "logs"), valkeyUrl: "redis://unused" }, {
     makeQueueFn: () => queue, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: registry ?? (async () => ({ hosts: live.map((name) => ({ name })) })),
@@ -369,12 +370,17 @@ test("the host a request names: a worker's name, given once, live, and never thi
   await getArtifact(agent);
   assert.equal(agent.replies[0].status, 403);
   assert.deepEqual(f.channel.calls, []);
-  // This host's store first: a file it holds is never asked of the host the request names.
+  // Issue #1271: the host the request names is the one asked, though this one holds a file of that name; its own name, or none, is its store.
   f.s.put("gh-3", [["big.bin", "local", "text/plain"]]);
-  const local = ctx("id=gh-3&name=big.bin&host=mini2", f.s.reader);
-  await getArtifact(local);
-  assert.deepEqual([local.res.status, String(local.res.body)], [200, "local"]);
+  for (const query of ["id=gh-3&name=big.bin&host=mini1", "id=gh-3&name=big.bin"]) {
+    const local = ctx(query, f.s.reader);
+    await getArtifact(local);
+    assert.deepEqual([local.res.status, String(local.res.body)], [200, "local"], query);
+  }
   assert.deepEqual(f.channel.calls, []);
+  const named = ctx("id=gh-3&name=big.bin&host=mini2", f.s.reader, "operator");
+  await getArtifact(named);
+  assert.ok(sent(named.res).equals(f.bytes));
 });
 
 /** Let the requests run until `ready()`, for a bounded number of turns, so a route that stops early fails rather than waits. */
@@ -549,7 +555,7 @@ test("a live tick never asks another host for the card: the page keeps the card 
   const livePanels = await pagePanels("run", { query: { id: "gh-9" }, data: live, session: { role: "viewer" } });
   assert.ok(drawnPanels.some((panel) => panel.id === "p-artifacts"));
   assert.ok(!livePanels.some((panel) => panel.id === "p-artifacts"), "the card is left as it was drawn");
-  assert.ok(livePanels.some((panel) => panel.id === "p-run"), "the other panels are swapped as before");
+  assert.ok(livePanels.some((panel) => panel.id === "p-wr-props"), "the other panels are swapped as before");
 });
 
 test("the run page waits for the artifacts read under its deadline, handing it the deadline, and draws none for a read that fails (issue #942)", { timeout: 30_000 }, async () => {

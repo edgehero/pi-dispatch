@@ -523,5 +523,11 @@
     ],
     "last": 1
   },
+  "needs": [
+    "b:openshell",
+    "l:arch:arm64",
+    "l:gpu",
+    "s:prod"
+  ],
   "v": 1
 }

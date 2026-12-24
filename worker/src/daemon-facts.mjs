@@ -82,6 +82,8 @@ export function parseDaemonFacts(output) {
 				hostCpus: cpuCount(body.host.cpus),
 				// Issue #596, phase 2: the memory the runtime's host has, in MiB, for the host budget's `auto` (`host-budget.mjs`).
 				memTotalMiB: memoryMiB(body.host.memTotal),
+				// Issue #1321: what the runtime's machine runs, for the host's own `arch:` label (`archOf`).
+				arch: archOf(body.host.arch),
 				// Issue #596, phase 2: how this runtime manages cgroups, which decides how the jobs' parent cgroup gets its
 				// quota (`cpu-reserve.mjs` `reservePlan`). Podman's own words: `host.cgroupManager`, `host.cgroupVersion`.
 				cgroupDriver: cgroupWord(body.host.cgroupManager),
@@ -113,6 +115,9 @@ export function parseDaemonFacts(output) {
 				// Issue #596, phase 2: the daemon's memory (`MemTotal`, bytes; the VM's on Docker Desktop), in MiB, for the host
 				// budget's `auto` (`host-budget.mjs`). The worker's own `os.totalmem()` is never used in its place, for NCPU's reason.
 				memTotalMiB: memoryMiB(body.MemTotal),
+				// Issue #1321: what the daemon's machine runs, for the host's own `arch:` label (`archOf`). The daemon's, not this
+				// process's: a worker may drive a runtime on another machine, and an emulated node says its own.
+				arch: archOf(body.Architecture),
 				// Issue #596: whether the daemon can bound swap (`SwapLimit`). Where it is false, `--memory-swap` cannot be
 				// enforced and a job may swap past its memory; doctor warns. null on Podman (its compat value is not read,
 				// for `bounds`' reason) and when the key is absent.
@@ -170,6 +175,20 @@ function isUnixSocketPath(path) {
 }
 
 
+/**
+ * The architecture a container runtime names, as the two words a machine's `arch:` label uses (issue #1321), or null for
+ * any other and for none. They do not agree on the word: `docker info` gives the kernel's (`Architecture`: `aarch64` on
+ * Docker 27.4.0 on Apple silicon, measured; `x86_64` on Intel and AMD), while `docker version` on the same daemon gives
+ * Go's (`arm64`), and `podman info` gives Go's too (`host.arch`: `arm64` on Podman 5.3.2 where `uname -m` says `aarch64`,
+ * measured). OpenShell names none of
+ * its own: it runs its sandboxes on one of these two engines, whose word is read. A 32-bit or another processor is no
+ * fact, so such a host has no `arch:` label rather than one that promises an image nobody built.
+ */
+export function archOf(value) {
+	return typeof value === "string" ? (ARCH_WORDS.get(value.toLowerCase()) ?? null) : null;
+}
+const ARCH_WORDS = new Map([["aarch64", "arm64"], ["arm64", "arm64"], ["x86_64", "amd64"], ["amd64", "amd64"]]);
+
 /** The one facts read. JSON, not a template: a template field one Podman lacks is an error, a missing key is `null`. */
 export const PODMAN_INFO_ARGS = Object.freeze(["info", "--format", "json"]);
 
@@ -224,5 +243,7 @@ export function parsePodmanInfo(stdout) {
 		// Issue #596, phase 2: the host's memory as Podman reports it (`host.memTotal`, bytes), in MiB, for the host budget's
 		// `auto`. A rootless account's own `memory.max` may be lower; `host-budget.mjs` reads that beside it.
 		memTotalMiB: memoryMiB(host.memTotal),
+		// Issue #1321: what this host runs (`host.arch`), for the host's own `arch:` label.
+		arch: archOf(host.arch),
 	};
 }

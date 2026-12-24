@@ -19,7 +19,8 @@
  *   - after the harness, doctor's own stale canary sweep (`sweepStaleCanaryNetworks`, issue #452) over two leftovers
  *     this script makes as a killed `doctor --live` leaves them, which the harness has no probe for.
  *
- * AND TWO CASES OF ITS OWN, run before the harness. Issue #458: two egress-armed jobs in sequence through the same
+ * AND THREE CASES OF ITS OWN, run before the harness. Issue #1416: a job's own allowed and blocked hosts against everyone's
+ * two lists, in the order the shipped rules give, and what the proxy's refusal log then holds (`egressLists`). Issue #458: two egress-armed jobs in sequence through the same
  * bundle built with egress on, so each one's network is made and torn down by the worker's own `createJobNetwork` and
  * `removeJobNetwork`, and after EACH teardown doctor's canary reads the proxy's route to the provider again. On Podman
  * 4.9 the teardown's `network disconnect` of the proxy kills this account's rootless network helper whenever no other
@@ -31,6 +32,10 @@
  * helper as no live network, so a Podman release that moved its record (the 5.x pid file under runRoot, or the 4.x
  * slirp4netns argv) would make that check blind with every unit test still green; this is the one place a real Podman
  * says so.
+ *
+ * Issue #1567: the job image's own runner, as a job's user with its mounts, waits for an answer inside its call while its
+ * container is frozen, goes on when it is thawed, is killed while frozen, and goes on in a new container
+ * (question-pause-smoke.mjs, which verify-image.sh runs on Docker). An image without `questionPause` FAILS it.
  *
  * Run it AS THE WORKER'S ACCOUNT, with the job image in that account's own store, and with the worker STOPPED: the
  * harness calls the bundle's real `reap`, which removes every `pi-job-` container in this account's store, so this
@@ -73,7 +78,7 @@ const { READ_BACK_BY_A_LIVE_PROBE, UNVERIFIED_BY_THIS_HARNESS, runBackendConform
 const { SHIPPED_IMAGE_UID } = await load("worker/src/container-spec.mjs");
 const { CANARY_PROBE_SLUGS, liveRunVia, runEgressCanary, sweepStaleCanaryNetworks } = await load("worker/src/doctor.mjs");
 const { buildPodmanRunArgs } = await load("worker/src/docker-run.mjs");
-const { egressArmed, egressCanaryNetwork, egressCanaryProbe, egressProxyName, networkNameFor, removeNetworkOrSay } = await load("worker/src/egress.mjs");
+const { createJobNetwork, egressArmed, egressCanaryNetwork, egressCanaryProbe, egressProxyName, networkNameFor, removeJobNetwork, removeNetworkOrSay } = await load("worker/src/egress.mjs");
 const { makeDetachGate } = await load("worker/src/netns-keeper.mjs");
 const { NETNS_KEEPER, NETNS_KEEPER_FORMAT, judgeNetnsKeeper } = await load("worker/src/podman-stack.mjs");
 const { runLiveProbes } = await load("worker/src/live-probes.mjs");
@@ -82,8 +87,11 @@ const { computeHostBudget, hostBudgetSettings, readUserServiceLimits } = await l
 const { jobSizeDefaults } = await load("worker/src/job-size.mjs");
 const { grantOnAttach, grantsDirOf, removeGrantsOf } = await load("worker/src/endpoint-grants.mjs");
 const { loadPrivateEndpoints } = await load("worker/src/private-endpoints.mjs");
+const { proxyHoldsLists } = await load("worker/src/egress-held.mjs");
+const { makeRefusalBook, parseRefusalRead, readRefusalsArgs, START_MARGIN_MS, tieRefusals } = await load("worker/src/egress-refusals.mjs");
 const { makeLogSink } = await load("worker/src/run-history.mjs");
 const { SECRET_FILE_FIXTURES, SECRET_FILES_PROBE_SOURCE, judgeSecretFilesProbe } = await load(".github/scripts/secret-files-conformance.mjs");
+const { questionPauseCase } = await load(".github/scripts/question-pause-smoke.mjs");
 
 const refuse = (why) => {
 	console.error(`podman-conformance: ${why}`);
@@ -329,6 +337,74 @@ async function egressAcrossTeardowns() {
 	return { ran: true, ok: true, detail: `${steps.join("; ")} (${keeper})` };
 }
 
+/**
+ * Issue #1416: the lists of one job on this Podman, through the worker's own network, grant and log reads. The workflow puts
+ * `everyone-blocked.example.com` on BOTH of everyone's lists before the proxy starts. Every name here is one squid must judge
+ * by its lists alone: a refused one answers 403, and one that is let through answers anything else (200 where it is reached, a
+ * 5xx where the name does not resolve), so no case needs the target to answer.
+ */
+const LISTS_PROBE = `const http = require("node:http");
+const [proxy, ...asks] = process.argv.slice(1);
+const ask = (target) => new Promise((done) => {
+	const req = http.request({ host: proxy, port: 3128, method: "CONNECT", path: target, timeout: 40000 });
+	const end = (code) => { req.destroy(); done(target + " " + code); };
+	req.on("connect", (res) => end(res.statusCode)).on("response", (res) => end(res.statusCode)).on("timeout", () => end("timeout")).on("error", (err) => end(err.code ?? "error"));
+	req.end();
+});
+(async () => { for (const target of asks) console.log(await ask(target)); })();`;
+async function egressLists() {
+	const deployment = process.env.PI_CONFORMANCE_DEPLOYMENT;
+	if (armed !== true || !deployment) return { ran: false, ok: armed !== true, detail: armed === true ? "PI_CONFORMANCE_DEPLOYMENT is not set" : "PI_EGRESS is off" };
+	const fail = (why) => ({ ran: true, ok: false, detail: why });
+	const blocklist = join(deployment, "egress-blocklist.conf");
+	const held = await proxyHoldsLists({ spawnFn: spawn, bin: "podman", proxy, blocklist: nodeFs.readFileSync(blocklist, "utf8"), changedAt: nodeFs.statSync(blocklist).mtimeMs });
+	if (held.held !== true) return fail(`${proxy} does not hold the lists (${held.why ?? "it did not answer"})`);
+	const readLog = async (confirm = null) => {
+		const began = Date.now();
+		const answer = await podman(readRefusalsArgs(proxy, confirm), { timeoutMs: 30_000 });
+		const read = answer.code === 0 ? parseRefusalRead(answer.stdout) : null;
+		return read === null ? null : { ...read, clock: { at: read.at, began, ended: Date.now() } };
+	};
+	const before = await readLog();
+	if (before?.recorded !== true) return fail("the refusal log could not be read");
+	const network = networkNameFor(`pi-job-conformance-lists-${nonce}`);
+	const dir = grantsDirOf(deployment, "podman");
+	const lists = { allow: ["job-allowed.example.com", "everyone-blocked.example.com"], block: ["api.anthropic.com"] };
+	const refused = ["everyone-blocked.example.com:443", "api.anthropic.com:443", "API.Anthropic.com.:443", "unlisted.example.com:443", "job-allowed.example.com:8443"];
+	const passed = ["job-allowed.example.com:443"];
+	try {
+		if ((await createJobNetwork(spawn, { network, proxy, bin: "podman" })) === false) return fail(`could not make ${network}`);
+		const granted = await grantOnAttach({ spawnFn: spawn, bin: "podman", proxy, network, dir, ids: [], lists });
+		if (!granted.ok) return fail(`the lists were not written and read back (${granted.why})`);
+		// Tied as the worker ties them: by the address this job's proxy was seen at, and when.
+		const book = makeRefusalBook();
+		book.open({ bin: "podman", network, job: {}, jobId: "conformance" }).at(granted.addresses);
+		await new Promise((resolve) => setTimeout(resolve, START_MARGIN_MS + 100));
+		const asked = await podman(["run", "--rm", "--pull=never", `--network=${network}`, "--entrypoint", "node", image, "-e", LISTS_PROBE, proxy, ...refused, ...passed]);
+		const codes = new Map(asked.stdout.trim().split("\n").map((line) => line.split(" ")));
+		const problems = [];
+		for (const target of refused) if (codes.get(target) !== "403") problems.push(`${target} answered ${codes.get(target) ?? "nothing"} instead of 403`);
+		for (const target of passed) if (!/^\d{3}$/.test(codes.get(target) ?? "") || codes.get(target) === "403") problems.push(`${target} answered ${codes.get(target) ?? "nothing"}, so the job's own host is not open to it`);
+		const mine = new Set(granted.addresses.map(({ address }) => address));
+		const log = await readLog(before.place);
+		const hosts = (log?.lines ?? []).filter((line) => mine.has(line.address)).map((line) => `${line.host.toLowerCase().replace(/\.$/, "")}:${line.port}`);
+		const wanted = refused.map((target) => target.toLowerCase().replace(/\.(?=:)/, ""));
+		if (hosts.slice().sort().join() !== wanted.slice().sort().join()) problems.push(`the refusal log holds ${hosts.join(", ") || "nothing"} for this job, not ${wanted.join(", ")}`);
+		const tied = tieRefusals((log?.lines ?? []).filter((line) => mine.has(line.address)), { bin: "podman", book, clock: log?.steady ? log.clock : null, everyone: { allow: [], block: [] } });
+		// The two spellings of one host are one row.
+		const named = new Set(tied.rows.map(({ row }) => row.host));
+		const names = new Set(wanted.map((target) => target.replace(/:\d+$/, "")));
+		if (tied.untied !== 0 || [...names].some((name) => !named.has(name))) problems.push(`${[...named].join(", ") || "no host"} tied to this job, and ${tied.untied} refusals to none, not ${[...names].join(", ")}`);
+		const again = await readLog(log?.place);
+		if (again?.emptied !== true) problems.push("the refusal log could not be emptied in place");
+		if (again?.lines.some((line) => mine.has(line.address))) problems.push("a second read gave the same refusals again");
+		return problems.length > 0 ? fail(problems.join("; ")) : { ran: true, ok: true, detail: `${refused.length} refused (everyone's block over both allows, the job's block over everyone's allow in any case, an unlisted host, another port), the job's own host let through, and the log held those ${refused.length} and nothing else, once` };
+	} finally {
+		removeGrantsOf({ dir, network });
+		await removeJobNetwork(spawn, { network, proxy, bin: "podman" });
+	}
+}
+
 /** Issue #450: the worker's rootless network scan, against this account's real helper while the proxy runs. */
 async function liveNetnsSeen() {
 	if (armed !== true) return { ran: false, ok: true, detail: "PI_EGRESS is off, so no bridge container is sure to be running" };
@@ -534,15 +610,22 @@ async function staleCanarySweep() {
 
 let report;
 let teardowns;
+let listsCase;
 let sweepCase;
 let netns;
 let secretFilesCase;
+let pauseCase;
 try {
 	// Before the harness, so its own egress read-back is also one taken after job teardowns rather than on a fresh proxy.
 	try {
 		teardowns = await egressAcrossTeardowns();
 	} catch (err) {
 		teardowns = { ran: false, ok: false, detail: `did not finish: ${err?.message ?? err}` };
+	}
+	try {
+		listsCase = await egressLists();
+	} catch (err) {
+		listsCase = { ran: false, ok: false, detail: `did not finish: ${err?.message ?? err}` };
 	}
 	try {
 		netns = await liveNetnsSeen();
@@ -552,6 +635,7 @@ try {
 	await applyReserve();
 	report = await runBackendConformance(backend, { probe, withBrokenEnumeration, readBack });
 	if (!venueRefused) secretFilesCase = await fileSecretCase();
+	if (!venueRefused) pauseCase = await questionPauseCase({ image, bin: "podman", user: ["--userns=keep-id", "--user", decision.user], mount: decision.relabel ? "Z" : "" });
 	// LAST, see `staleCanarySweep`.
 	sweepCase = venueRefused ? null : await staleCanarySweep();
 } finally {
@@ -572,6 +656,8 @@ const failures = [];
 console.log(`\npodman conformance, ${PODMAN_BACKEND} venue, Podman ${read.info.version ?? "(version not reported)"}, as uid:gid ${decision.user}${decision.relabel ? ", SELinux relabel on" : ""}`);
 console.log(`  ${(secretFilesCase?.ok ? "PASS" : "FAIL").padEnd(8)} file secrets: ${secretFilesCase?.detail ?? "not measured"}`);
 if (!secretFilesCase?.ok) failures.push("file secrets did not hold their byte, ownership, read-only, redaction or cleanup contract");
+console.log(`  ${(pauseCase?.ok ? "PASS" : "FAIL").padEnd(8)} question pause: ${pauseCase?.detail ?? "not measured"}`);
+if (!pauseCase?.ok) failures.push(`a job's question did not wait in a paused container: ${pauseCase?.detail ?? "not measured"}`);
 for (const f of report.findings) {
 	const mark = !f.ok ? "FAIL" : f.unverifiable ? "NOT READ" : "PASS";
 	console.log(`  ${mark.padEnd(8)} ${f.check}: ${f.detail}`);
@@ -607,6 +693,9 @@ if (privateCase && !privateCase.ok) failures.push(`private endpoint binding: ${p
 // Issue #458. Egress off is a skip, not a pass: there is then no teardown under a proxy to read.
 console.log(`  ${(!teardowns.ok ? "FAIL" : teardowns.ran ? "PASS" : "SKIP").padEnd(8)} egress after ${TEARDOWN_RUNS} job teardowns: ${teardowns.detail}`);
 if (!teardowns.ok) failures.push(`egress after ${TEARDOWN_RUNS} job teardowns: ${teardowns.detail}`);
+// Issue #1416: the order of the lists and the refusal log on this Podman.
+console.log(`  ${(!listsCase.ok ? "FAIL" : listsCase.ran ? "PASS" : "SKIP").padEnd(8)} allow and block lists: ${listsCase.detail}`);
+if (!listsCase.ok) failures.push(`allow and block lists: ${listsCase.detail}`);
 // Issue #450. Egress off is a skip: no bridge container is then sure to be running.
 console.log(`  ${(!netns.ok ? "FAIL" : netns.ran ? "PASS" : "SKIP").padEnd(8)} the live rootless network, as the worker reads it: ${netns.detail}`);
 if (!netns.ok) failures.push(`the live rootless network: ${netns.detail}`);
