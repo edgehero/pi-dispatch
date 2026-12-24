@@ -857,7 +857,7 @@ function driveHtml(m) {
   const toGo = bar.met ? "met: real starts may be switched on" : `real starts open at ${DRIVE_BAR.same} of the last ${DRIVE_BAR.compared} the same${left > 0 ? `; ${left} more start${left === 1 ? "" : "s"} to compare` : `; ${DRIVE_BAR.same - same} more the same to go`}`;
   // Issue #1363: the bar, its two facts and the switches stand open; the record behind them is folded, so the side column
   // stays about as long as the lanes beside it.
-  const record = html`${props([lastStart ? ["Last start", lastStart] : null, ["Shadow record", `${same} of the last ${compared.length} the same; ${toGo}`], ["Starts with", driveWith(m)]])}${rows}${note("Drive starts an item a person, an agent, a job or a resident put in Now, or one pinned there; one only the flow put there waits for a pin, or for somebody to move it into Now from another lane.")}`;
+  const record = html`${props([lastStart ? ["Last start", lastStart] : null, ["Shadow record", `${same} of the last ${compared.length} the same; ${toGo}`], ["Starts with", driveWith(m)]])}${rows}${note("Drive starts an item a person, an agent, a job or a resident moved into Now, or one pinned there; one only the flow put there waits for either.")}`;
   return html`<h3 class="wf-h4">Drive</h3>${progress}${props([["Real starts", state], ["Would start now", would]])}${note("Anyone of the project, an agent included, may switch real starts on at the bar, or off.")}${acts}${fold("Drive's record", `${same} of the last ${compared.length} the same`, record)}`;
 }
 
