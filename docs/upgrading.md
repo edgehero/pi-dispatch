@@ -72,6 +72,10 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
    dropped, and the worker, the receiver and the poller do not start on such a file. Then decide whether a review's findings
    may go back to their job: where an automation's follow-ups are on, each is a paid job
    ([what to do first](#580-the-automations-section-and-the-roadmap-pages-in-the-one-layout-a-goal-as-several-tasks-a-review-after-the-checks-and-starters-that-upgrade)).
+18. **Before the next release**, look at each machine's free disk: with less than 5% or 10 GB free, whichever is less, its worker
+   starts no job. Run `pi-dispatch triggers check` with that release on your triggers file, which refuses a near miss of
+   `run.requires` and of `run.egress`. And plan to pause once, since each egress proxy is recreated
+   ([what to do first](#next-release-a-run-asks-all-its-questions-in-one-set)).
 
 ## The order
 
