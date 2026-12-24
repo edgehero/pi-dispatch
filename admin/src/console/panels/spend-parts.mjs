@@ -133,22 +133,26 @@ export function daysChart(days, { capMicros = null, held = true, label = "Paid b
     const [x, mid, h, up] = [((i + 0.18) / n) * 100, ((i + 0.5) / n) * 100, tall(d.paidMicros ?? 0), held && d.today ? tall(d.heldMicros ?? 0) : 0];
     const words = dayWords(d, { held });
     const shown = !dense || (n - 1 - i) % every === 0;
-    return html`<g><title>${d.date}: ${words}</title>${d.paidMicros === null ? html`<text class="sp-gap" x="${at(mid)}" y="170" text-anchor="middle">?</text>` : html`<rect class="${d.estimated ? "sp-bar sp-bar--estimated" : "sp-bar"}" x="${at(x)}" y="${178 - Math.max(1, h)}" width="${at(64 / n)}" height="${Math.max(1, h)}" rx="${dense ? 2 : 7}"></rect>`}${up > 0 ? html`<rect class="sp-held" x="${at(x)}" y="${178 - h - up}" width="${at(64 / n)}" height="${up}" rx="${dense ? 2 : 7}"></rect>` : null}${dense || d.paidMicros === null ? null : html`<text class="sp-v" x="${at(mid)}" y="${170 - h - up}" text-anchor="middle">${marked(d.paidMicros, d)}</text>`}${shown ? html`<text class="sp-d" x="${at(mid)}" y="196" text-anchor="middle">${dayName(d.date)}</text>` : null}${merged && !dense ? html`<text class="sp-d sp-d--ok" x="${at(mid)}" y="211" text-anchor="middle">${d.merged} <tspan class="sp-w">merged</tspan></text>` : null}</g>`;
+    return html`<g><title>${d.date}: ${words}</title>${d.paidMicros === null ? html`<text class="sp-gap" x="${at(mid)}" y="170" text-anchor="middle">?</text>` : html`<rect class="${d.estimated ? "sp-bar sp-bar--estimated" : "sp-bar"}" x="${at(x)}" y="${178 - Math.max(1, h)}" width="${at(64 / n)}" height="${Math.max(1, h)}" rx="${dense ? 2 : 7}"></rect>`}${up > 0 ? html`<rect class="sp-held" x="${at(x)}" y="${178 - h - up}" width="${at(64 / n)}" height="${up}" rx="${dense ? 2 : 7}"></rect>` : null}${dense || d.paidMicros === null ? null : html`<text class="sp-v" x="${at(mid)}" y="${170 - h - up}" text-anchor="middle">${marked(d.paidMicros, d)}</text>`}${shown ? html`<text class="sp-d" x="${at(mid)}" y="196" text-anchor="middle">${dayName(d.date)}</text>` : null}${!merged || dense ? null : d.merged === null ? html`<text class="sp-d" x="${at(mid)}" y="211" text-anchor="middle"><tspan class="sp-w">not known</tspan></text>` : html`<text class="sp-d sp-d--ok" x="${at(mid)}" y="211" text-anchor="middle">${mergedOf(d)} <tspan class="sp-w">merged</tspan></text>`}</g>`;
   })}</svg>`;
 }
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "17 Dec", a UTC day: the counters' own day. */
 export const dayName = (date) => `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
-export const dayWords = (d, { held = true } = {}) => [marked(d.paidMicros, d), ...(d.notPriced > 0 && d.paidMicros !== null ? [`${plural(d.notPriced, "run")} not priced`] : []), ...(held && d.today ? [d.heldMicros === null ? "held money not known" : `${usd(d.heldMicros)} held`] : []), ...(d.planListMicros > 0 ? [`${usd(d.planListMicros)} at list price on plans`] : []), ...(d.merged === null ? [] : [`${d.merged} merged`])].join(", ");
+export const dayWords = (d, { held = true } = {}) => [marked(d.paidMicros, d), ...(d.notPriced > 0 && d.paidMicros !== null ? [`${plural(d.notPriced, "run")} not priced`] : []), ...(held && d.today ? [d.heldMicros === null ? "held money not known" : `${usd(d.heldMicros)} held`] : []), ...(d.planListMicros > 0 ? [`${usd(d.planListMicros)} at list price on plans`] : []), ...(d.mergedNotFollowed ? ["merges not followed yet"] : d.merged === null ? [] : [`${mergedOf(d)} merged`])].join(", ");
+const mergedOf = (d) => `${d.mergedAtLeast ? "≥" : ""}${d.merged}`;
+/** Since when what runs delivered is followed, where that is inside the range; a day before it has no count of merges. */
+export const followedNote = (d) => (d?.state === "ready" && d.followedFromMs !== null ? note(`What runs delivered is followed since ${dayName(new Date(d.followedFromMs).toISOString().slice(0, 10))}, so what was merged before that is not known.`) : null);
 /** A model's id as its two halves: `provider/model`. */
 export const modelParts = (id) => { const at = String(id ?? "").indexOf("/"); return at < 1 ? { model: id ?? "no model on record", provider: null } : { provider: id.slice(0, at), model: id.slice(at + 1) }; };
 
 /** What the last portfolio snapshot gave of a project (#1318), a cell each; "not known" where it had none. */
 export function evidenceCells(got) {
+  // The mean of the merged ones it could price is no floor of the others', so an incomplete one is "in part" and never "≥".
   const { roadmap: r = null, itemCost: c = null, outcomes30d: o = null } = got ?? {};
   return {
     merged: o === null ? NOT_KNOWN : `${o.complete ? "" : "≥"}${o.merged}`,
-    each: o === null ? NOT_KNOWN : o.costPerMergedMicros === null ? (o.merged === 0 ? "" : NOT_KNOWN) : marked(o.costPerMergedMicros, { atLeast: !o.complete }),
+    each: o === null ? NOT_KNOWN : o.costPerMergedMicros === null ? (o.merged === 0 ? "" : NOT_KNOWN) : `${usd(o.costPerMergedMicros)}${o.complete ? "" : ", in part"}`,
     lanes: r === null ? NOT_KNOWN : `${whole(r.now) ?? NOT_KNOWN} now, ${whole(r.next) ?? NOT_KNOWN} next`,
     cost: c === null ? NOT_KNOWN : `${usd(c.medianMicros)} median, ${usd(c.p80Micros)} p80${c.complete ? "" : ", in part"}`,
   };

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { pageOfPath, parsePageQuery, pageQueryString, PAGES, loadPageData, renderPage } from "../src/console/pages.mjs";
 import { assembleInsightsView, spendSummaryOf, spendChartsOf } from "../src/insights-assembly.mjs";
-import { BILLED_ONLY_TEXT, HELD_PART_TEXT, RANGE_WORDS, SPEND_PANELS, SPEND_VIEWS, SPLIT_EVIDENCE_WHY_WORDS, spendTabs } from "../src/console/panels/spend.mjs";
+import { BILLED_ONLY_TEXT, HELD_PART_TEXT, METRICS_HELD, RANGE_WORDS, SPEND_LAYOUTS, SPEND_PANELS, SPEND_VIEWS, SPLIT_EVIDENCE_WHY_WORDS, perMergedText, spendTabs } from "../src/console/panels/spend.mjs";
 import { ENVELOPE_WORDS, HISTORY_ROWS, SPLIT_OUTCOME_WORDS, SPLIT_UNSET_TEXT, SPLIT_WRITER_WORDS, planLeft, planTotals } from "../src/console/panels/spend-split.mjs";
 import { capacityCoverage, capacityHosts, capacityKey } from "../src/console/panels/capacity-pulse.mjs";
 import { verdictText } from "../src/console/panels/spend-breakdown.mjs";
@@ -12,7 +12,9 @@ import { deploymentWindowsAt, valkeyEndpointTag } from "@edgehero/pi-dispatch/do
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { SPEND_DRAW, drawSpend, spendFixture } from "./helpers/spend-goldens.mjs";
 import { cardDocument, cardText } from "./helpers/card-structure.mjs";
-import { fleetBudget, fleetPayload } from "./helpers/spend-fleet.mjs";
+import { evidenceCells } from "../src/console/panels/spend-parts.mjs";
+import { metricsOf } from "../../worker/src/metrics.mjs";
+import { fleetBudget, fleetDelivered, fleetPayload, fleetRecords } from "./helpers/spend-fleet.mjs";
 
 /** A panel's markup, and its words, out of a whole drawn page. */
 const markup = (page, id) => { const doc = cardDocument(page); assert.ok(doc.byId.get(id), id); return doc.within(doc.byId.get(id)); };
@@ -364,6 +366,62 @@ test("issue #1318: a project's row says its lanes, an item's cost and what one m
   const newer = await row({ roadmap: null, roadmapWhy: "constructor", itemCost: null, itemCostWhy: "a word from a newer worker" });
   assert.ok(!newer.includes("constructor") && !newer.includes("newer worker"), "a word this console does not know is not drawn");
   for (const why of [...new Set([...ROADMAP_NULL_WHYS, ...ITEM_COST_NULL_WHYS, ...OUTCOMES_30D_NULL_WHYS])].filter((w) => w !== "not-a-project")) assert.ok(Object.hasOwn(SPLIT_EVIDENCE_WHY_WORDS, why), why);
+});
+
+test("what one merged change cost says how many had no known cost, and is no floor of theirs", () => {
+  const d = { state: "ready", merged: 5, priced: 4, costUnknown: 1, costPerMergedMicros: 1_300_000, costAtLeast: false };
+  assert.equal(perMergedText(d), "$1.30 each, 1 of 5 with no known cost");
+  assert.equal(perMergedText({ ...d, priced: 5, costUnknown: 0 }), "$1.30 each");
+  assert.equal(perMergedText({ ...d, costAtLeast: true }), "≥$1.30 each, 1 of 5 with no known cost", "runs of the range are missing");
+  assert.equal(perMergedText({ ...d, priced: 0, costUnknown: 5, costPerMergedMicros: null }), "cost not known");
+  const block = { merged: 5, costPerMergedMicros: 1_300_000, complete: true };
+  assert.equal(evidenceCells({ outcomes30d: block }).each, "$1.30");
+  assert.deepEqual([evidenceCells({ outcomes30d: { ...block, complete: false } }).merged, evidenceCells({ outcomes30d: { ...block, complete: false } }).each], ["≥5", "$1.30, in part"]);
+});
+
+test("a day before the outcomes begin reads as not followed yet, in the chart and in the list, on Spend and on Breakdown", async () => {
+  const records = fleetRecords();
+  const d = fleetDelivered(records);
+  const delivered = { ...d, coverage: { ...d.coverage, fromMs: NOW - 3 * 86_400_000 } };
+  for (const [page, name, id] of [["insights", "spend", "p-wsp-days"], ["insights-breakdown", "breakdown", "p-daily"]]) {
+    const text = words(await drawSpend(page, { payload: await fleetPayload(name, { records, delivered }) }), id);
+    saysAll(text, ["2 Oct not known", "merges not followed yet", "2 merged"]);
+    assert.ok(!/(1|2|3|4) Oct 0 merged/.test(text), text);
+    assert.ok(!words(await drawSpend(page, { payload: await fleetPayload(name, { records }) }), id).includes("not followed"));
+  }
+  saysAll(words(await drawSpend("insights", { payload: await fleetPayload("spend", { records, delivered }) }), "p-wsp-top"), ["What runs delivered is followed since 5 Oct"]);
+  saysAll(words(await drawSpend("insights-breakdown", { payload: await fleetPayload("breakdown", { records, delivered }) }), "p-daily"), ["What runs delivered is followed since 5 Oct"]);
+});
+
+test("Breakdown's days have the deployment's daily cap over them, a project's days none, and a cap nobody could read is said", async () => {
+  const drawn = async (o) => words(await drawSpend("insights-breakdown", { payload: await fleetPayload("breakdown", o) }), "p-daily");
+  assert.ok((await drawn({})).includes("day cap $25.00"));
+  assert.ok(!(await drawn({ project: "web" })).includes("day cap"));
+  assert.ok((await drawn({ over: { settings: () => ({ overlay: { dailyCostUsd: "7.5" } }) } })).includes("day cap $7.50"), "the settings file is over the environment");
+  for (const settings of [() => ({ invalid: "torn" }), () => ({ overlay: { dailyCostUsd: "much" } })]) saysAll(await drawn({ over: { settings } }), ["The daily cap could not be read, so it is not drawn."]);
+});
+
+test("what the page says the metrics file holds is what the file holds: every metric it can print, and none it cannot", () => {
+  const printed = metricsOf({ nowMs: NOW, hosts: [], read: { records: [], mirrorState: "off", mirror: null, localAbsent: null, coverage: { local: { fromMs: 0 }, mirror: null, localHosts: [], skipped: 0, newerSkipped: 0 } } }).metrics.map((m) => m.name.replace(/^pidispatch_/, ""));
+  assert.ok(printed.length > 10);
+  // The page says the last one in a sentence of its own.
+  assert.deepEqual([...METRICS_HELD.flatMap(([, , names]) => names), "evidence_complete"].sort(), [...printed].sort());
+});
+
+test("what each project got for its money stands right under the first chart", () => {
+  const [top, missing, first, next] = SPEND_LAYOUTS.insights;
+  assert.deepEqual([top, missing, first.items[0].items, next], ["p-wsp-top", "p-wsp-missing", ["p-wsp-days"], "p-wsp-projects"]);
+});
+
+test("the capacity chart writes its slots and its now above the line, and its hours can be said in the reader's own zone", () => {
+  const text = String(capacityHosts(seen(spendFixture())));
+  for (const chart of text.split("<svg").slice(1)) {
+    const line = Number(/class="cp-slots"[^>]*y1="([\d.]+)"/.exec(chart)[1]);
+    for (const cls of ["cp-ll", "cp-ll cp-ll--now"]) assert.ok(Number(new RegExp(`class="${cls}"[^>]* y="(-?[\\d.]+)"`).exec(chart)[1]) <= line - 4, cls);
+  }
+  const ticks = [...text.matchAll(/<tspan[^>]* data-axis-at="(\d+)" data-axis="(hour|day)">([^<]*)</g)];
+  assert.ok(ticks.length > 0 && ticks.every(([, at, form, said]) => form === "day" || new Date(Number(at)).toISOString().slice(11, 16) === said));
+  assert.match(String(capacityKey()), /data-axis-zone>The hours under a chart are UTC\./, "what the page says without the script names its zone");
 });
 
 test("whether a plan is worth its price: a saving that may be larger, a loss that may be smaller, and no verdict where nothing compares", () => {

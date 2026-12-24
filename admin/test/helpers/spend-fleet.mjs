@@ -90,7 +90,7 @@ export function fleetPayload(view = "spend", { range = "7d", role = "operator", 
     budget: async () => budget, hosts: async () => ({ hosts: HOSTS }), allocation: async () => allocationOf(), projects: () => ({ projects: PROJECTS.map((p) => ({ ...p, members: p.id === "docs" ? ["/srv/work/portfolio"] : [`acme/${p.id}`] })) }), subscriptions: () => ({ subscriptions: FLEET_PLANS }),
     settings: () => ({ overlay: { maxCostMicros: 4_000_000 } }), scan: () => records, triggers: () => ({ triggers }), capacity: async () => structuredClone(spendFixture().capacity), ...over,
   };
-  return assembleInsightsView({ valkeyUrl: URL_, logsDir: "/nowhere" }, range, { view, project, role, fullPaths, pricing: FLEET_PRICING, nowMs: NOW, envFn: () => ({ PI_MAX_COST_USD: "4" }), reads });
+  return assembleInsightsView({ valkeyUrl: URL_, logsDir: "/nowhere" }, range, { view, project, role, fullPaths, pricing: FLEET_PRICING, nowMs: NOW, envFn: () => ({ PI_MAX_COST_USD: "4", PI_DAILY_COST_USD: "25" }), reads });
 }
 const quota = (windows, minutes = 6) => ({ observedAt: NOW - minutes * 60_000, freshUntil: NOW + HOUR, fresh: true, state: "available", windows });
 /** Two plans as the workers publish them: Claude over its reserve in five hours, and an OpenAI plan that only says when it is used up. */

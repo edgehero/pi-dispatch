@@ -4937,18 +4937,21 @@ writes retain their existing interactive confirmation. This adds no unattended p
       be missing has no amount and no empty bar. Each table's paid column (by automation, repository, model, skill, project
       and day) shall add up to the range's own amount. **Merged changes**: the pull requests merged in the range by the day
       of their merge (`INT-RUN-OUTCOME`), and what one cost: all that was billed for the runs on it, the mean over the merged
-      ones with a known cost. One whose outcome was not read is said apart, never counted as merged nor as not merged.
+      ones with a known cost, beside how many have none; "≥" only where runs of the range are missing, since a change of
+      unknown cost may have cost less than the mean. One whose outcome was not read is said apart, never counted as merged nor
+      as not merged. A day that began before the outcomes do has no number of merges ("not followed yet"), never 0, and one
+      seen merged on it is "≥". Spend and Breakdown draw both, and the deployment's daily cap over days of every project.
       **A counter Valkey lost**: Caps says for every role which of the deployment's dollar counters holds less than the
       machines' runs settled in it, and gives an operator `dollar-counter-restore` (`REQ-OPERATOR-CONSOLE-ACTIONS`), which
-      raises only. **Budget split's rows** say, as the last portfolio snapshot gave them, what each project merged in 30 days
-      and what one merged change cost ("≥" for a block that is a floor), beside its lanes and its item cost (#1318).
+      raises only; a card at the top says it too. **By project** stands right under the first chart. **Budget split's rows** say, as the last portfolio snapshot gave them, what each project merged in 30 days
+      and what one merged change cost (a block that is not whole has "≥" on the count and "in part" on the cost), beside its lanes and its item cost (#1318).
       **Plans** are added, changed and removed on Breakdown and **the portfolio manager** set up, stopped and removed on
       Budget split, each an operator's action with its preview. **For your dashboards** says where `/api/spend`,
       `/api/zero-touch` (`INT-CONSOLE-STATE-API`) and the metrics file (`INT-METRICS-FILE`) are, whether that file is written
-      here, and holds its switch (`host-metrics-timer`). An automation's row opens its page. A viewer sees each of these
+      here, what it holds (the metrics `metricsOf` prints, no more and no fewer), and holds its switch (`host-metrics-timer`). An automation's row opens its page. A viewer sees each of these
       without its buttons, a full path, a plan's reasons or an actor. Every address stays; an old panel's anchor lands on
-      what took its part (`OLD_SPEND_ANCHORS`), as the roadmap pages' do. The old layout's five Spend cards, their ledgers
-      and `spend-css.mjs` are gone. Tests: `admin/test/console-spend.test.mjs`, `spend-view.test.mjs` and
+      what took its part (`OLD_SPEND_ANCHORS`), as the roadmap pages' do. No page is drawn from the
+      old layout's five Spend cards any more, they have no ledger, and `spend-css.mjs` is gone. Tests: `admin/test/console-spend.test.mjs`, `spend-view.test.mjs` and
       `spend-data.test.mjs` (every sum added up again from the runs), `console-spend-goldens.test.mjs`,
       `console-server.test.mjs`, `console-addresses.test.mjs` and the six ledgers.
     Their server-rendered tab links keep supported range, project and paths choices; tabs and chips scroll inside
@@ -15830,6 +15833,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | Date | Change |
 |---|---|
 | 2026-12-24 (#1361, Spend's pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` (e) AMENDED**: Spend's four views from their Work cards, five ranges with 7 days as the default, every machine's runs, merged changes and what one cost, a lost dollar counter, plans, the portfolio manager and where a dashboard reads the same numbers. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: no route takes a bearer header, the two new JSON reads (#1312) included. `REQ-INSIGHTS-HTML-EXPORT` CORRECTED: the default range it named is no longer 30 days. |
+| 2026-12-24 (#1361, #1312, #1318, after a review of Spend) | **`REQ-OPERATOR-CONSOLE-SCREENS` (e) AMENDED**: what one merged change cost says how many had no known cost in place of "≥", a day before the outcomes begin has no number of merges, By project stands under the first chart, a lost counter is said at the top, Breakdown has the daily cap and the merges, and what the metrics file holds is held against what it prints. `REQ-CONSOLE-SECURITY` UNCHANGED, checked. |
 | 2026-12-24 (#1361, plans, the portfolio manager and the split) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `plan-save`, `plan-remove`, `portfolio-manager-setup` and `split-remove`, a person's alone. `REQ-DELEGATED-ALLOCATION` UNCHANGED, checked: the set-up writes through the envelope's one writer, and the split is only removed where no machine is governed by one. |
 | 2026-12-24 (#1361, after a review of the lost spend counter) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: nothing is written where a run settled or was refunded, Valkey was flushed or another console did the same between the machines' answers and the write; and each run counts once, in the counters it was taken in |
 | 2026-12-24 (#1361, a lost spend counter) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `dollar-counter-restore`, a person's button that raises a counter Valkey lost to what every machine's own runs counted in it, never down, and refuses by name where a machine is missing |

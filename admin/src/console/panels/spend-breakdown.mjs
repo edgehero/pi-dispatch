@@ -10,7 +10,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canAct, changesOffered, noChangeText, plural } from "./common.mjs";
-import { NOT_KNOWN, acts, box, card, coverageNote, dayName, dayWords, daysChart, facts, field, fold, key, link, listText, marked, modelParts, note, numbersOf, paidText, payload, pctOf, pick, ptag, rangeOf, rangeSaid, runsWord, say, send, stateTiles, stats, table, tick, usd, wholeTime } from "./spend-parts.mjs";
+import { NOT_KNOWN, acts, box, card, coverageNote, dayName, dayWords, daysChart, facts, field, fold, followedNote, key, link, listText, marked, modelParts, note, numbersOf, paidText, payload, pctOf, pick, ptag, rangeOf, rangeSaid, runsWord, say, send, stateTiles, stats, table, tick, usd, wholeTime } from "./spend-parts.mjs";
 
 const RECORDS_UNREAD = "The run records could not be read, so no money is drawn.";
 export const foldOf = (v) => normFold(payload(v).fold);
@@ -55,9 +55,9 @@ function sumLine(days) {
   return html`<svg class="sp-chart" height="80" role="img" aria-label="Paid, added up day by day, to ${said}"><line class="sp-base" x1="0" x2="100%" y1="76" y2="76"></line>${pts.slice(1).map((m, i) => html`<line class="sp-line" x1="${at(i)}" y1="${y(pts[i])}" x2="${at(i + 1)}" y2="${y(m)}"></line>`)}${n > 31 ? null : pts.map((m, i) => html`<circle class="sp-dot" cx="${at(i)}" cy="${y(m)}" r="3"></circle>`)}<text class="sp-v" x="100%" y="14" text-anchor="end">${said}</text></svg>`;
 }
 export function breakdownDaily(v) {
-  const { days } = numbersOf(v);
+  const { days, delivered } = numbersOf(v);
   if (days === null) return card("Paid by day", say(RECORDS_UNREAD));
-  return card("Paid by day", html`${daysChart(days, { held: false })}${sumLine(days)}${key(["sp-k", "Paid that day"], ["sp-k sp-k--line", "Added up"])}${fold("Each day in numbers", facts([...days].reverse().map((d) => [dayName(d.date), dayWords(d, { held: false })])))}`);
+  return card("Paid by day", html`${daysChart(days, { capMicros: payload(v).dayCapMicros ?? null, held: false })}${sumLine(days)}${key(["sp-k", "Paid that day"], ["sp-k sp-k--line", "Added up"])}${followedNote(delivered)}${payload(v).dayCapUnread ? note("The daily cap could not be read, so it is not drawn.") : null}${fold("Each day in numbers", facts([...days].reverse().map((d) => [dayName(d.date), dayWords(d, { held: false })])))}`);
 }
 const SKILLS_DRAWN = 4;
 export function breakdownBySkill(v) {

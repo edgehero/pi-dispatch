@@ -51,7 +51,12 @@ export function spendNumbers(p, { fullPaths = false } = {}) {
   // A day whose runs may be missing and that shows none is not known: "nothing was paid" is what nobody can say of it.
   const dayMoney = (day) => { const m = moneyOf(day, missing(day.date)); return m.runs === 0 && m.atLeast ? { ...m, paidMicros: null } : m; };
   const heldToday = amount((p?.spend?.daily ?? []).find((day) => day.today === true)?.heldMicros);
-  const merged = d?.byDay ?? null;
+  // A day that began before the outcomes do: what was merged on it is known only as far as it was seen, and none seen is not known.
+  const mergedOn = (date) => {
+    if (!d?.byDay) return { merged: null };
+    const [seen, before] = [d.byDay[date] ?? 0, Number.isFinite(d.followedFromMs) && Date.parse(`${date}T00:00:00Z`) < d.followedFromMs];
+    return !before ? { merged: seen } : seen === 0 ? { merged: null, mergedNotFollowed: true } : { merged: seen, mergedAtLeast: true };
+  };
   const evidence = p?.allocation?.snapshot ?? null;
   const evidenceRead = evidence !== null && !evidence.newer && !evidence.corrupt;
   return {
@@ -67,8 +72,8 @@ export function spendNumbers(p, { fullPaths = false } = {}) {
       endedMicros: amount(today.settledMicros), endedAtLeast: today.settledFloor === true || (today.unpriced ?? 0) > 0, heldMicros: amount(today.heldMicros), heldJobs: count(today.heldJobs), ofProject: typeof today.basis === "string" && today.basis.startsWith("project:"),
     },
     week: week === null ? null : { usedMicros: amount(week.usedMicros), capMicros: amount(week.capMicros), ofProject: week.projectFallback !== true && typeof week.basis === "string" && week.basis.startsWith("project:") },
-    days: Array.isArray(p?.paidDays?.days) ? p.paidDays.days.map((day) => ({ date: day.date, today: day.today === true, ...dayMoney(day), heldMicros: !day.today ? 0 : heldToday, merged: merged === null ? null : merged[day.date] ?? 0 })) : null,
-    delivered: d === null ? null : { state: d.state, merged: count(d.merged), priced: count(d.priced), costUnknown: count(d.costUnknown), costPerMergedMicros: amount(d.costPerMergedMicros), costAtLeast: (d.costUnknown ?? 0) > 0 || short, notKnown: count(d.notKnown), undated: count(d.undated), partial: d.partial === true, reasons: d.reasons ?? [] },
+    days: Array.isArray(p?.paidDays?.days) ? p.paidDays.days.map((day) => ({ date: day.date, today: day.today === true, ...dayMoney(day), heldMicros: !day.today ? 0 : heldToday, ...mergedOn(day.date) })) : null,
+    delivered: d === null ? null : { state: d.state, merged: count(d.merged), priced: count(d.priced), costUnknown: count(d.costUnknown), costPerMergedMicros: amount(d.costPerMergedMicros), followedFromMs: d.followedFromMs ?? null, costAtLeast: short, notKnown: count(d.notKnown), undated: count(d.undated), partial: d.partial === true, reasons: d.reasons ?? [] },
     byAutomation: rows(paid?.trigger, (r) => ({ row: Number.isSafeInteger(r.index) ? r.index + 1 : null, kind: r.key === "manual" || r.type === null ? r.key : r.type, key: r.key, label: r.label ?? null })),
     byRepository: rows(paid?.repository, (r) => { const at = placeOf(r.key, fullPaths); return { name: at.name, folder: at.folder, projects: (p?.repoProjects?.[r.key ?? "(no target)"] ?? []).filter((id) => typeof id === "string" && ID.test(id)) }; }),
     byModel: rows(paid?.model, (r) => ({ model: r.key })),

@@ -19,7 +19,7 @@ import { WHATIF_FLOW_RE, insightsFullPaths } from "./insights.mjs";
 import * as breakdown from "./spend-breakdown.mjs";
 import * as split from "./spend-split.mjs";
 import {
-  NOT_KNOWN, RANGE_WORDS, SPEND_VIEWS, acts, box, card, compact, coverageNote, daysChart, dayName, dayWords, evidenceCells, facts, field, fold, key, link, listText, marked, modelParts, moneyRows, note, numbersOf, paidText, payload, pick, ptag, rangeOf,
+  NOT_KNOWN, RANGE_WORDS, SPEND_VIEWS, acts, box, card, compact, coverageNote, daysChart, dayName, dayWords, evidenceCells, facts, field, fold, followedNote, key, link, listText, marked, modelParts, moneyRows, note, numbersOf, paidText, payload, pick, ptag, rangeOf,
   rangeSaid, rangeShort, runsWord, say, send, stateTiles, stats, table, usd, when, whole, wholeTime,
 } from "./spend-parts.mjs";
 
@@ -42,11 +42,11 @@ export const BILLED_ONLY_TEXT = "Limits count what is billed. A run on a plan is
 
 // ---- the numbers at the top ---------------------------------------------------------------------------------------------------
 
-/** What one merged change cost, in words: the mean over those with a known cost, at least so much where another's is not known. */
+/** What one merged change cost, in words: the mean over those with a known cost, and how many have none. Never "≥" for those: one that is not known may have cost less than the mean. */
 export function perMergedText(d) {
   if (d === null || d.state !== "ready") return NOT_KNOWN;
   if (d.costPerMergedMicros === null) return d.merged === 0 ? "nothing merged" : "cost not known";
-  return `${marked(d.costPerMergedMicros, { atLeast: d.costAtLeast })} each`;
+  return `${marked(d.costPerMergedMicros, { atLeast: d.costAtLeast })} each${d.costUnknown > 0 ? `, ${d.costUnknown} of ${d.merged} with no known cost` : ""}`;
 }
 const DELIVERED_WHY = Object.freeze({ off: "no run's work is followed here (PI_OUTCOMES=0)", "not-started": "no worker follows its runs' work yet", unavailable: "could not be read", unread: "could not be read" });
 const mergedCount = (d) => (d === null || d.state !== "ready" ? NOT_KNOWN : `${d.partial ? "≥" : ""}${d.merged}`);
@@ -69,9 +69,8 @@ function deliveredNote(d) {
   const said = [
     d.notKnown > 0 ? `Whether ${d.notKnown} more ${d.notKnown === 1 ? "was" : "were"} merged is not known, so ${d.notKnown === 1 ? "it is" : "they are"} not counted.` : null,
     d.undated > 0 ? `${d.undated} merged with no date ${d.undated === 1 ? "is" : "are"} left out.` : null,
-    d.costUnknown > 0 && d.priced > 0 ? `The cost of ${d.costUnknown} is not known; the price of one is over the other ${d.priced}.` : null,
   ].filter(Boolean);
-  return said.length === 0 ? null : note(said.join(" "));
+  return html`${followedNote(d)}${said.length === 0 ? null : note(said.join(" "))}`;
 }
 
 export function spendDays(v) {
@@ -165,9 +164,17 @@ export function spendPlans(v) {
   return card("Plans", html`${rows}${lines.map((l) => note(l))}${part}${note("Each plan in its own unit, never added to what was paid.")}`, { end });
 }
 
-const METRICS_HELD = Object.freeze([
-  ["Runs", "by automation's skill, project, model, outcome and reason, over 24 hours and 7 days"], ["Money", "paid, and what plans carried at list price; the caps and what is held"], ["Merged", "changes, and what one cost, over 7 and 30 days"],
-  ["Queues", "what waits, runs, is delayed or failed"], ["Machines", "slots, memory and processor in use, and when each was last seen"], ["Zero touch", "the share, over 7 and 30 days"],
+/**
+ * What the metrics file holds, a line of words for the metrics it stands for. The names are here for the test that holds them against
+ * what `metricsOf` prints: a line of words nobody prints, or a metric no line names, is a page that says something untrue of a file.
+ */
+export const METRICS_HELD = Object.freeze([
+  ["Runs", "how many ended, by skill, project and outcome, and by reason, and how long they took, over 24 hours and 7 days", ["runs", "runs_by_reason", "run_seconds"]],
+  ["Money", "settled today, this week and this month, by project and model; the list price of what plans carried; the caps", ["settled_usd", "notional_usd", "cap_usd"]],
+  ["Merged", "pull requests merged, closed and open, and what one merged change cost, over 7 and 30 days", ["pull_requests", "cost_per_merged_pr_usd"]],
+  ["Queues", "what waits, runs, is delayed, failed or paused, and how long a first attempt waited for a slot", ["queue_jobs", "queue_wait_seconds"]],
+  ["Machines", "how many are online, and how long ago each was last seen", ["hosts_online", "host_beat_age_seconds"]],
+  ["Zero touch", "the share a person had to touch, the runs that wait for a person and the hours they waited, over 7 and 30 days", ["touch_rate", "parked_runs", "waiting_hours"]],
 ]);
 export function spendExport(v) {
   const m = v.data?.metricsFile ?? null;
@@ -180,9 +187,9 @@ export function spendExport(v) {
           : m.state === "late" ? html`The metrics file could not be written: ${m.host} writes it ${every}, and it was last written ${wholeTime(m.writtenMs)}.`
             : html`The metrics file for Prometheus is written on ${m.host} ${every}, last ${when(m.writtenMs)}.`;
   const address = `/api/spend?range=${rangeOf(v)}${v.query?.project ? `&project=${v.query.project}` : ""}`;
-  return card("For your dashboards", html`${say("Spend and Zero touch as JSON, for a browser that is signed in. No agent token reads them.")}<div class="cmd"><code>${address}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy the address</button></div>${m?.state === "late" ? ui.banner({ status: "attention", sm: true, title: "The metrics file is old", body: state }) : say(state)}${operator && m !== null && !m.foreign ? acts(ui.switchHtml({ action: "host-metrics-timer", hidden: m.on ? [["host", m.host], ["on", "0"]] : [["host", m.host], ["on", "1"], ["everyMin", "1"]], on: m.on, label: "Write the metrics file" })) : null}${fold("What they hold", html`${facts([
-    ["/api/spend", "range=24h, 7d, 30d, 90d or mtd, and project"], ["/api/zero-touch", "range=7, 30 or 90, and project"], ["For a viewer", "the same numbers, without question groups"],
-  ])}${operator ? note(html`The metrics file is <span class="code">metrics/pi-dispatch.prom</span> in the deployment's folder. These are in it.`) : note("These are in the metrics file.")}${facts(METRICS_HELD)}${note(html`Where something could not be read, its numbers are left out and <span class="code">pidispatch_evidence_complete</span> is 0, never a zero in their place.`)}`)}`);
+  return card("For your dashboards", html`${say("Spend and Zero touch as JSON, for a browser that is signed in. No route takes a token in a header.")}<div class="cmd"><code>${address}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy the address</button></div>${m?.state === "late" ? ui.banner({ status: "attention", sm: true, title: "The metrics file is old", body: state }) : say(state)}${operator && m !== null && !m.foreign ? acts(ui.switchHtml({ action: "host-metrics-timer", hidden: m.on ? [["host", m.host], ["on", "0"]] : [["host", m.host], ["on", "1"], ["everyMin", "1"]], on: m.on, label: "Write the metrics file" })) : null}${fold("What they hold", html`${facts([
+    ["/api/spend", "range=24h, 7d, 30d, 90d or mtd, and project"], ["/api/zero-touch", "range=7, 30 or 90, and project"], ["For a viewer or an agent token's sign-in", "the same numbers, without question groups"],
+  ])}${operator ? note(html`The metrics file is <span class="code">metrics/pi-dispatch.prom</span> in the deployment's folder. These are in it.`) : note("These are in the metrics file.")}${facts(METRICS_HELD.map(([name, words]) => [name, words]))}${note(html`Where something could not be read, its numbers are left out and <span class="code">pidispatch_evidence_complete</span> is 0, never a zero in their place.`)}`)}`);
 }
 
 // ---- what each project got for it ------------------------------------------------------------------------------------------------
@@ -203,7 +210,7 @@ export function spendProjects(v) {
   });
   const window = { day: "a day", week: "a week", month: "a month" }[a.window] ?? null;
   const from = n.snapshot === null ? "What was merged, the roadmap and an item's cost come from the portfolio job's last snapshot, and there is none this console can read." : html`What was merged, the roadmap and an item's cost are what the last snapshot gave the portfolio job, ${when(n.snapshot.at)}.`;
-  return card("By project", html`${table("Spend by project", ["Project", [`Paid, ${rangeShort(v)}`, "num"], [`Allocated${window === null ? "" : ` ${window}`}`, "num"], ["Merged, 30 days", "num"], ["Paid per merged change", "num"], "On the roadmap", "Its cost, measured"], rows)}${note(from)}`, { sub: "what the budget split saw", end });
+  return card("By project", html`${table("Spend by project", ["Project", [`Paid, ${rangeShort(v)}`, "num"], [`Allocated${window === null ? "" : ` ${window}`}`, "num"], ["Merged, 30 days", "num"], ["Paid for each", "num"], "On the roadmap", "Its cost, measured"], rows)}${note(from)}`, { sub: "what the budget split saw", end });
 }
 
 // ---- today, sizes, skills and models ------------------------------------------------------------------------------------------------
@@ -300,6 +307,8 @@ export const spendWhatif = (v) => whatIf(v, false);
 export function spendStates(v) {
   const n = numbersOf(v);
   const tiles = [
+    // Said at the top as well as in Caps, which stands further down: a cap that lets too much start costs money while nobody looks.
+    ...n.lostCounters.map((l) => ["fix", `${capitalised(WINDOW_WORDS[l.window].its)} spend counter was lost`, html`The ${WINDOW_WORDS[l.window].cap} cap lets too much start until it is put back, in <a class="link" href="#p-caps">Caps</a>.`]),
     ...(n.paid === null ? [["fix", "The run records were not read", "Every number that needs them is not known, never $0.00. Reload to try again."]] : []),
     ...(payload(v).hostsUnreadable ? [["fix", "The machines were not read", "What running jobs hold is not known. Reload to try again."]] : []),
     ...(payload(v).projectsUnreadable ? [["fix", "The projects file does not load", "Its projects cannot be named or picked. Correct it on Projects."]] : []),
@@ -321,7 +330,8 @@ export const SPEND_PANELS = Object.freeze({
 const stack = (...items) => ({ cls: "wf-stack", items: items.map((id) => `p-${id}`) });
 const cols = (...stacks) => ({ cls: "wf-cols", items: stacks });
 export const SPEND_LAYOUTS = Object.freeze({
-  insights: ["p-wsp-top", "p-wsp-missing", cols(stack("wsp-days", "wsp-today", "byflow", "plan"), stack("caps", "wsp-plans", "wsp-export")), "p-wsp-projects", cols(stack("sizes", "bymodel"), stack("whatif"))],
+  // What each project got for it stands right under the first chart (WorkSpend), and all WorkSpendDetail adds below that.
+  insights: ["p-wsp-top", "p-wsp-missing", cols(stack("wsp-days"), stack("wsp-plans")), "p-wsp-projects", cols(stack("wsp-today", "byflow", "sizes", "bymodel", "plan"), stack("caps", "wsp-export", "whatif"))],
   "insights-budget-split": ["p-wsv-split", "p-split-states", cols(stack("wsv-manager", "split-history", "plan-reasons"), stack("priorities", "envelope", "split-counts"))],
   "insights-capacity": ["p-wsv-capacity", "p-cap-states", cols(stack("cap-hosts"), stack("cap-key", "cap-coverage"))],
   "insights-breakdown": ["p-wsv-breakdown", "p-bk-states", cols(stack("daily"), stack("daily-flow")), "p-breakdown", cols(stack("plans"), stack("whatif-flow", "money-legend", "provenance"))],

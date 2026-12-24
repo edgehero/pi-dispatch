@@ -19480,7 +19480,9 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     shown through `textContent`, where no `<time>` can live), day labels and daily buckets, the receiver's counts an hour,
     the split's short `MM-DD HH:MM` outside-edit notice (the panel's own words, held equal to `render.mjs` by a test), the
     count and dollar windows, the runs table's day rows, and the timeline's axis, now cap, pill titles and pill times (SVG
-    `<text>` and `<title>`). No inline script or style: the CSP is unchanged. REJECTED: formatting a zone on the server (it
+    `<text>` and `<title>`). AMENDED 2026-12-24 (#1361): the axis of Capacity's charts does not stay UTC, since the instants
+    beside it are the reader's: a `<tspan data-axis-at="<ms>" data-axis="hour|day">` is written again by the same
+    `timeWords`, and `[data-axis-zone]` says in words which zone it is. No inline script or style: the CSP is unchanged. REJECTED: formatting a zone on the server (it
     does not know the reader's, and a cookie carrying it would make a page differ per reader); `Intl.RelativeTimeFormat` and
     `Intl` zone names (no unit is "a weekday and a clock", and engines differ); a second function in the script, which is
     what each of eight files had for its own ages, each with its own words (`data-ago`, gone with `data-day`); leaving an
@@ -27817,6 +27819,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1361, after a review of Spend) | **`DES-OPERATOR-CONSOLE` AMENDED**: the axis of Capacity's charts is in the reader's zone, by the one time rule (`data-axis-at`). `DES-COST-FOLD-BY-SCAN` UNCHANGED, checked. |
 | 2026-12-24 (#1361, after a review of the lost spend counter) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: the raise goes under a token of its own, which every settlement and give-back that moves money deletes (`settle_key`), since a counter that is missing or clamped reads the same after a run settled into it |
 | 2026-12-24 (#1361, a lost spend counter) | **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: a deployment window that lost its history is raised by one compare-and-raise script (`raiseWindowCounter`), to what the machines settled in it and their running jobs still hold. The reserve script UNCHANGED, checked |
 | 2026-12-24 (#1312) | **`DES-COST-FOLD-BY-SCAN` AMENDED**: the cost fold and Spend's sums live in the worker, so the metrics file and Spend add money up with one function; what was paid is a sum apart from what plans carried; from when on the records hold every machine's runs is one rule (`recordsWholeFrom`). `DES-SUBSCRIPTIONS-ARE-COUNTERFACTUAL-ONLY` UNCHANGED, checked: no plan's price is billed or capped by this. |

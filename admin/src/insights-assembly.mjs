@@ -717,7 +717,7 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
     ? Promise.all([
       typeof reads.records === "function" ? reads.records({ sinceMs: Math.min(sinceMs, costsSinceMs("week", nowMs), costsSinceMs("mtd", nowMs), nowMs - INSIGHTS_DAY_MS), nowMs, ...bound(INSIGHTS_READ_MS) }).catch(() => ({ records: null, unread: true })) : null,
       view === "breakdown" && typeof reads.records === "function" ? registryRead() : null,
-      view === "spend" && typeof reads.delivered === "function" ? reads.delivered({ nowMs, ...bound(INSIGHTS_READ_MS) }).catch(() => null) : undefined,
+      typeof reads.delivered === "function" ? reads.delivered({ nowMs, ...bound(INSIGHTS_READ_MS) }).catch(() => null) : undefined,
     ])
     : Promise.resolve([null, null, undefined]);
   // Awaited before the folds below hold the event loop (see above); each read handles its own failure, so none rejects.
@@ -771,6 +771,14 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
     if (declared?.invalid || declared?.unreadable) out.plansUnread = true;
     paidWith(declared?.subscriptions ?? []);
     // What the plans form opens with: an operator's alone, null for a plan with more limits than the form holds.
+    if (delivered !== undefined) out.delivered = deliveredIn(delivered, { sinceMs, nowMs, project: project || null });
+    // The deployment's daily limit, which the bars of its own days are read against; a project's days are not held to it.
+    if (!project) {
+      const settings = io.settings({ settingsFile: paths.settingsFile });
+      const { caps, invalid } = deploymentDollarCaps(settings?.overlay ?? {}, envFn());
+      out.dayCapMicros = caps.day > 0 ? caps.day : null;
+      if (settings?.invalid || invalid.includes("dailyCostUsd")) out.dayCapUnread = true;
+    }
     if (role === "operator" && !out.plansUnread) out.planForms = (declared?.subscriptions ?? []).map((plan) => ({ id: plan.id, fields: planFieldsOf(plan) }));
     return out;
   }

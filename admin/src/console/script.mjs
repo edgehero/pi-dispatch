@@ -694,6 +694,16 @@ export const CONSOLE_SCRIPT = `"use strict";
     if (!root || !root.querySelectorAll) return;
     var els = root.querySelectorAll("time[datetime]");
     for (var i = 0; i < els.length; i++) if (!skip || !skip(els[i])) sayTime(els[i]);
+    // A chart's axis is text in a drawing, which holds no <time>: its hour or its day, by the same rule and in the same zone.
+    var ticks = root.querySelectorAll("[data-axis-at]");
+    for (var j = 0; j < ticks.length; j++) {
+      var at = Number(ticks[j].getAttribute("data-axis-at"));
+      if (!isFinite(new Date(at).getTime())) continue;
+      var tick = ticks[j].getAttribute("data-axis") === "day" ? /^\\d+ \\w+/.exec(timeWords("clock", at, at + 172800000, false))[0] : timeWords("clock", at, at, false);
+      if (ticks[j].textContent !== tick) ticks[j].textContent = tick;
+    }
+    var zones = root.querySelectorAll("[data-axis-zone]");
+    for (var k = 0; k < zones.length; k++) zones[k].textContent = "The hours under a chart are in your own time zone.";
   }
   try { localTimes(document); } catch (e) { /* the times stay UTC */ }
   // An age goes on being true on a page left open, the ones in a panel the stream does not send again included (live.mjs

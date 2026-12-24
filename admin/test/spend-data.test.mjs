@@ -98,6 +98,7 @@ test("merged is counted on the day it was merged, and what is not known is neith
   assert.equal(deliveredIn(null, { sinceMs: T(7), nowMs: NOW }).state, "unavailable");
   const young = { ...report, coverage: { ...report.coverage, fromMs: T(4) } };
   assert.ok(deliveredIn(young, { sinceMs: T(7), nowMs: NOW }).reasons.includes("window-cut"));
+  assert.deepEqual([deliveredIn(young, { sinceMs: T(7), nowMs: NOW }).followedFromMs, deliveredIn(young, { sinceMs: T(4), nowMs: NOW }).followedFromMs, deliveredIn({ ...report, state: "off" }, { sinceMs: T(7), nowMs: NOW }).followedFromMs], [T(4), null, null], "since when, only where the window begins before it");
 });
 
 /** The assembly over files on disk and an injected fleet. */

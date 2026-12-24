@@ -7,7 +7,7 @@ import { VENUE_LABEL } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { HOSTS_UNREAD, HOSTS_UNREAD_TEXT, plural } from "./common.mjs";
-import { NOT_KNOWN, card, facts, note, say, stateTiles, stats, table, wholeTime } from "./spend-parts.mjs";
+import { NOT_KNOWN, card, dayName, facts, note, say, stateTiles, stats, table, wholeTime } from "./spend-parts.mjs";
 
 const payload = (v) => v.data?.insights?.capacity;
 const valid = (n) => Number.isFinite(n) && n >= 0;
@@ -72,9 +72,12 @@ function chart(host, c, now) {
   const step = span <= 86_400_000 ? 4 * 3_600_000 : Math.ceil(span / 86_400_000 / 7) * 86_400_000;
   for (let at = Math.ceil(c.window.fromMs / step) * step; at < c.window.toMs; at += step) {
     const date = new Date(at);
-    labels.push({ x: lay.plot.x + (at - c.window.fromMs) / (c.window.toMs - c.window.fromMs) * lay.plot.w, text: span <= 86_400_000 ? `${String(date.getUTCHours()).padStart(2, "0")}:00` : date.toISOString().slice(5, 10) });
+    const clock = date.toISOString().slice(11, 16);
+    // The browser writes both again in the reader's own zone (`data-axis-at`, script.mjs), as it does every time beside the chart.
+    const hour = (cls) => html`<tspan${cls ? html` class="${cls}"` : null} data-axis-at="${at}" data-axis="hour">${clock}</tspan>`;
+    labels.push({ x: lay.plot.x + (at - c.window.fromMs) / (c.window.toMs - c.window.fromMs) * lay.plot.w, text: span <= 86_400_000 ? hour(null) : html`<tspan data-axis-at="${at}" data-axis="day">${dayName(date.toISOString().slice(0, 10))}</tspan><tspan class="sp-w"> </tspan>${hour("sp-w")}` });
   }
-  return html`<svg class="cp-chart" height="144" role="img" aria-label="Jobs at once on ${host.name}">
+  return html`<svg class="cp-chart" height="${lay.height + CHART_WORDS}" role="img" aria-label="Jobs at once on ${host.name}"><g transform="translate(0 ${CHART_WORDS})">
     ${labels.map((l) => html`<line class="cp-grid" x1="${x(l.x)}" x2="${x(l.x)}" y1="${lay.plot.y}" y2="${bottom}"></line>`)}
     ${lay.gaps.map((gap) => {
       const lines = [];
@@ -85,14 +88,16 @@ function chart(host, c, now) {
       return html`<g><title>${when(gap.fromMs)} to ${when(gap.toMs)}: no data, neither busy nor idle</title><rect class="cp-nd-bg" x="${x(gap.x)}" y="${lay.plot.y}" width="${x(gap.w)}" height="${lay.plot.h}"></rect>${lines}</g>`;
     })}
     ${lay.bars.map((bar) => html`<g><title>${when(bar.bucket.fromMs)}: average ${(bar.bucket.avgMilli ?? 0) / 1000}, at most ${plural(bar.bucket.peak ?? 0, "job")}${bar.partial ? "; part has no data" : ""}</title><rect x="${x(bar.x)}" y="${lay.plot.y}" width="${x(bar.w)}" height="${lay.plot.h}" fill="transparent"></rect>${bar.h > 0 ? html`<rect class="cp-bar" x="${x(bar.x)}" y="${number(bar.y)}" width="${x(Math.max(0.5, bar.w - 0.5))}" height="${number(bar.h)}"></rect>` : null}${bar.peakY !== null ? html`<rect class="cp-peak" x="${x(bar.x)}" y="${number(bar.peakY - 1)}" width="${x(Math.max(0.5, bar.w - 0.5))}" height="2"></rect>` : null}</g>`)}
-    ${lay.limit ? html`<line class="cp-slots" x1="${x(lay.plot.x)}" x2="${x(lay.plot.x + lay.plot.w)}" y1="${number(lay.limit.y)}" y2="${number(lay.limit.y)}"></line><text class="cp-ll" x="${x(lay.plot.x)}" y="${Math.max(9, lay.limit.y - 4)}">${lay.limit.label}</text>` : null}
+    ${lay.limit ? html`<line class="cp-slots" x1="${x(lay.plot.x)}" x2="${x(lay.plot.x + lay.plot.w)}" y1="${number(lay.limit.y)}" y2="${number(lay.limit.y)}"></line><text class="cp-ll" x="${x(lay.plot.x)}" y="${number(lay.limit.y - 5)}">${lay.limit.label}</text>` : null}
     <line class="cp-base" x1="${x(lay.plot.x)}" x2="${x(lay.plot.x + lay.plot.w)}" y1="${bottom}" y2="${bottom}"></line>
     <line class="cp-now" x1="${x(lay.plot.x + lay.plot.w)}" x2="${x(lay.plot.x + lay.plot.w)}" y1="${lay.plot.y}" y2="${bottom}"></line>
-    <text class="cp-ll cp-ll--now" x="${x(lay.plot.x + lay.plot.w)}" y="9" text-anchor="end">now</text>
+    <text class="cp-ll cp-ll--now" x="${x(lay.plot.x + lay.plot.w)}" y="${lay.plot.y - 5}" text-anchor="end">now</text>
     ${labels.map((l) => html`<text class="cp-d" x="${x(l.x)}" y="${lay.height - 2}" text-anchor="middle">${l.text}</text>`)}
-  </svg>`;
+  </g></svg>`;
 }
 
+/** The room over the plot for "2 slots" and "now", so the line of a machine with every slot busy runs under them and not through. */
+const CHART_WORDS = 14;
 const PANEL_IDS = new Set(["hosts", "key", "coverage", "states"]);
 export function capacityHosts(v) {
   const raw = payload(v);
@@ -124,7 +129,7 @@ export const capacityKey = () => card("How to read the chart", html`<ul class="c
   [html`<rect class="cp-bar" x="4" y="1" width="12" height="14" rx="2"></rect>`, "Jobs at once, on average"], [html`<rect class="cp-peak" x="4" y="7" width="12" height="2"></rect>`, "The most at once"],
   [html`<line class="cp-slots" x1="0" x2="22" y1="8" y2="8"></line>`, "Its slots"], [html`<rect class="cp-nd-bg" width="22" height="16"></rect><line class="cp-hatch" x1="2" x2="14" y1="16" y2="0"></line>`, "No data: neither busy nor idle"],
   [html`<line class="cp-base" x1="0" x2="22" y1="15" y2="15"></line>`, "Empty: idle, no job had a slot"],
-].map(([mark, words]) => html`<li><svg width="22" height="16" aria-hidden="true">${mark}</svg><span>${words}</span></li>`)}</ul>`);
+].map(([mark, words]) => html`<li><svg width="22" height="16" aria-hidden="true">${mark}</svg><span>${words}</span></li>`)}</ul><p class="wf-sys__l" data-axis-zone>The hours under a chart are UTC.</p>`);
 export function capacityCoverage(v) {
   const c = payload(v);
   if (!c || c.unreachable || c.noTime) return html``;

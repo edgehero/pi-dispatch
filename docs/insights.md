@@ -4,8 +4,8 @@ Spend has four views on the [operator console](console.md), all readable by oper
 
 - `/spend`: what was paid today and in the range, how many changes were merged and what one cost, and what the plans carried; each day's paid dollars with what running jobs hold on today's; today's money, tokens and holds; the caps; paid and plan runs by skill, model and project; job sizes; the plans in short; the what-if; and where a dashboard of your own reads the same numbers.
 - `/spend/budget-split`: the envelope, what is allocated and paid, the plan in force, and a row for each project with its floor, its share, what it merged in 30 days and what one merged change cost (issue #1318), its roadmap's Now and Next, and what a finished item cost and took. The last four are what the last portfolio snapshot gave the portfolio job, with "not known" and why where it had none. Operators preview and confirm priorities, the envelope, a way back to an earlier plan, and [the portfolio manager](portfolio-manager.md) here.
-- `/spend/capacity`: how busy the machines are, the most jobs at once, the wait for a slot and the memory promised, a row for each machine, then each machine's own chart, numbers and what is missing from them.
-- `/spend/breakdown`: the money of the range by automation, repository, model, plan and skill, each day in a chart and in numbers, each plan against its price, and the what-if for one skill.
+- `/spend/capacity`: how busy the machines are, the most jobs at once, the wait for a slot and the memory promised, a row for each machine, then each machine's own chart, numbers and what is missing from them. The hours are in your own time zone.
+- `/spend/breakdown`: the money of the range by automation, repository, model, plan and skill, each day in a chart with the daily cap and what was merged, and in numbers, each plan against its price, and the what-if for one skill.
 
 The Flows map was a fifth view until #1359. It is [Automations > Map](console.md#the-map) now, at `/automation/map`, and `/spend/flows` answers with it: it answers what starts what, and counts its runs and its money over one window, the last 30 days of run records.
 
@@ -19,7 +19,7 @@ A run record a newer pi-dispatch wrote (issue #761) is left out of every total, 
 
 ## Merged changes and what one cost
 
-Spend counts the pull requests merged in the range that runs worked on, on the day each was merged, from [what became of the work](outcomes.md). What one cost is everything billed for the runs that worked on it, over the merged ones whose cost is known. One whose outcome could not be read is said apart and counted neither as merged nor as not merged; a merged one whose cost is not known is counted and is not in the average. Where some of the days were not read, both numbers are marked ≥.
+Spend counts the pull requests merged in the range that runs worked on, on the day each was merged, from [what became of the work](outcomes.md). What one cost is everything billed for the runs that worked on it, over the merged ones whose cost is known. One whose outcome could not be read is said apart and counted neither as merged nor as not merged; a merged one whose cost is not known is counted, is not in the average, and is said beside it ("$1.30 each, 1 of 5 with no known cost"). Where some of the days were not read, both numbers are marked ≥. A day from before pi-dispatch followed what its runs delivered has no number of merges ("merges not followed yet" in its line), never 0.
 
 ## A dollar counter that Valkey lost
 

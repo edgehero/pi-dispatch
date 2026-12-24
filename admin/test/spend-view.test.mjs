@@ -11,7 +11,7 @@ import { METRICS_FILE, metricsFileState } from "../src/metrics-file.mjs";
 import { lostCounters } from "../src/spend-data.mjs";
 import { placeOf, spendApi, spendNumbers, zeroTouchApi } from "../src/spend-view.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
-import { FLEET_PLANS, FLEET_PRICING, fleetBudget, fleetPayload, fleetRecords } from "./helpers/spend-fleet.mjs";
+import { FLEET_PLANS, FLEET_PRICING, fleetBudget, fleetDelivered, fleetPayload, fleetRecords } from "./helpers/spend-fleet.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const DAY = 86_400_000;
@@ -53,6 +53,40 @@ test("a sum over a range some of whose runs may be missing is at least so much, 
   assert.ok(part.days.every((d) => d.atLeast), "records read in part leave no day whole");
   const none = spendNumbers({ nowMs: NOW, window: "7d", records: { fromMs: NOW, partial: true, short: true } });
   assert.deepEqual([none.paid, none.days, none.byModel, none.today, none.delivered, none.snapshot], [null, null, null, null, null, null], "nothing read is null, never a zero");
+});
+
+test("a day before the outcomes begin has no number of merges, never 0, on both views and in the JSON; one seen on it is at least so many", async () => {
+  const records = fleetRecords();
+  const from = (fromMs) => { const d = fleetDelivered(records); return { ...d, coverage: { ...d.coverage, fromMs } }; };
+  const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const since = NOW - 3 * DAY;
+  for (const view of ["spend", "breakdown"]) {
+    const n = spendApi(await fleetPayload(view, { records, delivered: from(since) }));
+    assert.equal(n.delivered.followedFromMs, since);
+    // The day the outcomes begin on was followed for a part of it, so it is no whole day either.
+    for (const d of n.days) {
+      const mergedThen = fleetDelivered(records).pulls.filter((p) => p.mergedAt !== null && day(p.mergedAt) === d.date).length;
+      if (d.date > day(since)) assert.deepEqual([d.merged, d.mergedAtLeast, d.mergedNotFollowed], [mergedThen, undefined, undefined], d.date);
+      else if (mergedThen > 0) assert.deepEqual([d.merged, d.mergedAtLeast], [mergedThen, true], d.date);
+      else assert.deepEqual([d.merged, d.mergedNotFollowed], [null, true], `${d.date}: nobody followed it`);
+    }
+    assert.ok(n.days.filter((d) => d.merged === null).length >= 3 && n.days.some((d) => d.merged === 0 || d.merged > 0));
+    // Followed from before the range: a day with none is 0, the first one of the range too.
+    const whole = spendApi(await fleetPayload(view, { records }));
+    assert.deepEqual([whole.delivered.followedFromMs, whole.days[0].merged], [null, 0]);
+    assert.equal(whole.days.reduce((sum, d) => sum + d.merged, 0), whole.delivered.merged);
+  }
+  // Ninety days, all the outcomes reach back to: the first day counts from the hour the range begins, like its money.
+  const ninety = spendApi(await fleetPayload("spend", { range: "90d", records }));
+  assert.equal(ninety.days[0].merged, 0);
+});
+
+test("what one merged change cost is at least so much only where runs are missing, not where another's cost is not known", async () => {
+  const whole = spendApi(await fleetPayload("spend"));
+  assert.deepEqual([whole.delivered.merged, whole.delivered.priced, whole.delivered.costUnknown, whole.delivered.costAtLeast], [5, 4, 1, false]);
+  const pulls = fleetDelivered(fleetRecords()).pulls.filter((p) => p.mergedAt !== null && p.billedMicros !== null);
+  assert.equal(whole.delivered.costPerMergedMicros, Math.round(pulls.reduce((sum, p) => sum + p.billedMicros, 0) / pulls.length));
+  assert.equal(spendApi(await fleetPayload("spend", { short: true })).delivered.costAtLeast, true, "a run nobody read may have worked on one of them");
 });
 
 test("a run on a plan the plans file names is that plan's, also where the record says a subscription carried it", async () => {

@@ -4334,7 +4334,7 @@ which gets exactly the viewer's body. A token in a header is a `401` here as eve
 [the metrics file](metrics.md).
 
 Each body has a `version`, 1, that only gains fields. Money is whole millionths of a US dollar. A sum that may be too low
-has `atLeast` true, `coverage` says whether every run was read, and a number nobody knows is null, never 0. Numbers that
+has `atLeast` true, `coverage` says whether every run was read, and a number nobody knows is null, never 0: `merged` of a day before `delivered.followedFromMs`, for one. Numbers that
 could not be put together are a `503`; Zero touch says it in `state` (`ready`, or `unavailable`, `not-started` or `waiting` with
 no totals), as its page does. An automation is its row and its kind, never the name you gave it; a folder is its last
 part. Zero touch's question groups are in an operator's body alone, by id and without their names.

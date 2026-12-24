@@ -77,6 +77,15 @@ test("a run whose cost is not known leaves the settled sum there, marks spend, a
 	assert.equal(evidence(lines).spend, 0);
 });
 
+test("a run whose settled amount is only the least it cost says so in the evidence, beside a sum that is printed", () => {
+	const spend = (basis) => {
+		const lines = linesOf(metricsText(metricsOf({ nowMs: NOW, hosts: [ADA], localHost: "ada", read: readOf([run("a", 1, 0.5), run("b", 2, 0.25, { dollars: { basis, settledMicros: 250_000 } })]) })));
+		return [total(pick(lines, "settled_usd", { window: "day" })), evidence(lines).spend];
+	};
+	assert.deepEqual(spend("metered"), [0.75, 1], "the control: every run settled whole");
+	assert.deepEqual(spend("floor"), [0.75, 0], "one of them cost at least that");
+});
+
 test("100 flows, 200 models and 90 projects stay inside the bounds, and nothing is lost in other", () => {
 	const records = Array.from({ length: 400 }, (_, i) => run(`r${i}`, 1 + (i % 9), 0.01, { flow: `flow-${i % 100}`, project: `p-${i % 90}`, model: `m${i % 200}`, reason: i % 2 ? `reason-${i % 50}` : null, usage: { models: [row("openrouter", `m${i % 200}`, 0.01)], truncated: 0 } }));
 	const made = metricsOf({ nowMs: NOW, hosts: [ADA], localHost: "ada", read: readOf(records) });
