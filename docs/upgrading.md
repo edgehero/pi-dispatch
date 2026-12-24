@@ -444,6 +444,19 @@ entry in `mcp.json` says `signIn`.
   does not know, so a job it takes that names the server is refused as `mcp-server-unknown`. An earlier image is refused as
   `job-image-mcp-sign-in-unsupported`.
 
+**Health targets** ([watch.md](watch.md#health-targets), #1316) measure a project from its triggers file: a red default branch, open
+items with a label, or a number from a script of yours. Nothing is measured until a source says `health`.
+
+- **Add a health source, or `run.healthRepair`, only once every worker, every receiver and every console runs this release.** Such a
+  file has version 24. An earlier receiver keeps the rules it had, an earlier worker holds the jobs it takes, and an earlier
+  console does not read the file.
+- **Then set `PI_HEALTH_PROBES`** on the machines that hold your scripts, and restart their workers.
+
+**Issues that watch rules keep** ([watch.md](watch.md#issue-escalation-and-quiet-closure), #1316): when the forge refused to create one,
+or its answer was lost, no issue was ever made for that finding. Now a later finding makes it, an hour or more after the attempt and
+only when a search of the forge found none. An issue that waits like this from before the upgrade can appear about an hour after its
+next finding.
+
 ## 5.8.1: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
 
 5.8.1 ships everything since 5.8.0: pull requests #1563 and #1565. Jobs, the worker and the console move from pi 1.10.0
@@ -1472,6 +1485,18 @@ Release numbers come from the git tags.
 | Triggers file, job data, run records | No version moves. A run record may carry one of the new reasons, `mcp-sign-in-*` and `job-image-mcp-sign-in-unsupported`. |
 | Audit log | Two new actions, `host-mcp-login` and `host-mcp-logout`. What a person pastes or types is in neither. |
 | Rolling back | Take `signIn` entries out of `mcp.json` first, and sign out where you want the access ended. An earlier release never reads `mcp-auth/`; it does not guard the folder from a local job either, so sign out or move it away if a local job's folder is above it. |
+
+#### Health targets (#1316)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | NEW `watchSources.<name>.health` and, on a label trigger, `run.healthRepair`. Either makes the file version 24, which an earlier release refuses whole. A file with neither stays byte for byte what it was. |
+| Valkey | NEW keys `health:*` ([backup](backup.md)): each target's last answer, one mark an interval, and the repair record. They end by themselves after 35 days. |
+| `watch:issue:*` | An issue's row gains `health`, the target it is for, only for a health source's rule. While its create has no answer it has `askedAt` and `firstAskedAt`, the times of the last and the first attempt. An earlier release ignores all three. |
+| The host's registry row | `caps` gains the names of that worker's probes (`h:<name>`), never a path. An earlier release skips them. |
+| Environment | NEW `PI_HEALTH_PROBES`, on a worker's own machine. |
+| Audit log | One new kind of `write` row, `health-set`. |
+| Rolling back | Take the health sources, the rules on them and `run.healthRepair` out of the triggers file first. Issues they opened stay open. |
 
 #### Projects, problems and one search in the console (#1449)
 

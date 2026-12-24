@@ -17,6 +17,7 @@
  *                     action (`file-form-actions.mjs`), which reads this deployment's limit.
  *   watch-set         a watch source and the rule on it in one write (issue #1359), from New automation's watch form or a rule's
  *                     Edit tab, its boxes laid over what the page drew (`watch-learn-forms.mjs`); `source` and `rule` are an Undo's.
+ *   health-set        one health target, its source and the rule that keeps its issue, in one write (issue #1316)
  *   dispatcher-set    a learning automation, a dispatcher of the `dispatchers` block (issue #1359), from New automation's learning
  *                     form the same way; `dispatcher` is an Undo's.
  *
@@ -42,13 +43,14 @@ import { FOLLOW_UP_CAUSES, FOLLOW_UP_MODES, FOLLOW_UP_TRIES, FOLLOW_UP_TRIES_MAX
 import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
-import { WATCH_ID_RE } from "@edgehero/pi-dispatch/watch-contract";
+import { WATCH_ID_RE, isHealthSource } from "@edgehero/pi-dispatch/watch-contract";
 import { DISPATCHER_ID_RE, validateDispatchers } from "@edgehero/pi-dispatch/dispatcher-contract";
 import { workflowConfigDigest } from "@edgehero/pi-dispatch/dispatcher-workflow-runtime";
 import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, WORKFLOWS_STOP_LINE, dispatcherFromForm, watchFromForm } from "./watch-learn-forms.mjs";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { dryRunFs } from "./console/actions.mjs";
 import { TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest } from "./file-form-fields.mjs";
+import { HEALTH_FORM_FIELDS, healthFromForm } from "./health-forms.mjs";
 import { FOLLOW_UP_GOES_ON_TEXT, FOLLOW_UP_NONE_WORDS, followUpCausesText, followUpEachText, followUpItemText, followUpNoneFitsText, followUpTriesText } from "./follow-up-words.mjs";
 import { followUpSettingsOf, followUpsStart } from "./follow-up-view.mjs";
 import { normalizeTriggerForDisplay, writeInputs } from "./read-model.mjs";
@@ -57,7 +59,7 @@ import { automationName } from "@edgehero/pi-dispatch/automation-name";
 
 /** The triggers-file actions this module plans. `envelope-rebase` is the other of issue #1293's forms, a Valkey write. */
 export { TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest };
-export const FILE_FORM_ACTIONS = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "watch-set", "dispatcher-set"]);
+export const FILE_FORM_ACTIONS = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "watch-set", "dispatcher-set", "health-set"]);
 
 /** The keys whose values are secret references: said by name, never shown, never carried by an Undo. */
 const SECRET_KEYS = Object.freeze(["secrets", "secretFiles"]);
@@ -118,6 +120,7 @@ const WIDENS = Object.freeze({
   replicas: (b, a) => (grew(b ?? 1, a) ? `Spend: each event starts up to ${a} sandboxes.` : null),
   gateBudgetRaiseUsd: (b, a) => (grew(b, a) ? `Spend: an approval may raise a job's cap by up to $${a}.` : null),
   maxMinutes: (b, a) => (a === undefined && b !== undefined ? "Time: its jobs run under the deployment's time limit." : grew(b, a) ? `Time: its jobs may run up to ${a} minutes.` : null),
+  // Issue #1316: `healthRepair` widens nothing: it records what it would start, and starts nothing.
   roadmapDrive: (b, a) => (a === true && b !== true ? "Starts: its roadmap's drive may start runs with no label." : null),
   // Issue #1310: a review bought on every head once its checks passed, with nobody asking, or one that may now cost more.
   review: (b, a) => (plain(a) && (!plain(b) || grew(b.maxCostUsd ?? null, a.maxCostUsd ?? null) || (b.maxCostUsd !== undefined && a.maxCostUsd === undefined)) ? `Spend: a second agent reviews each head of its pull requests once the checks passed, with the skill ${a.flow}, up to ${a.maxCostUsd === undefined ? "this automation's own cap" : `$${a.maxCostUsd}`} each, on its model, with nobody asking.` : null),
@@ -261,6 +264,7 @@ const raised = (before, after) => num(after) !== null && num(before) !== null &&
  * own): the receiver takes deliveries from outside, and a read reaches a file, a journal or an address from the receiver's host.
  */
 function sourceWidenings(id, current, next) {
+  if (isHealthSource(next)) return healthWidenings(id, current, next);
   const perDay = (s) => s?.maxPerDay ?? 1000;
   const bytes = (s) => s?.maxBodyBytes ?? 65536;
   return [
@@ -271,11 +275,52 @@ function sourceWidenings(id, current, next) {
   ];
 }
 
+/** What a health source's change starts reading (issue #1316): each target's forge read or script, new or another than it was. */
+function healthWidenings(id, current, next) {
+  const read = (t) => (t?.measure === "probe" ? `the probe ${t.probe}, a script on a machine that declares it` : `${t?.repo} on its forge`);
+  const list = (s) => (Array.isArray(s?.health?.targets) ? s.health.targets : []);
+  const had = new Set(list(current).map(read));
+  const fresh = [...new Set(list(next).map(read))].filter((r) => !had.has(r));
+  const [was, is] = [current?.health?.intervalMinutes, next.health.intervalMinutes];
+  return [
+    ...(fresh.length ? [`A read: a worker measures ${listed(fresh)} for ${id}, every ${is} minutes, with no model and no spend.`] : []),
+    ...(was !== undefined && is < was ? [`More often: ${id} is measured every ${is} minutes, where it was every ${was}.`] : []),
+  ];
+}
+
+/** What a health source's change says it does: each target added, changed or gone, and what happens to the issue of one that goes. */
+function healthLines(id, current, next) {
+  const list = (s) => (Array.isArray(s?.health?.targets) ? s.health.targets : []);
+  const says = (t) => `${t.id} (${t.measure}, ${t.max !== undefined ? `at most ${t.max}` : `at least ${t.min}`})`;
+  const [before, after] = [new Map(list(current).map((t) => [t.id, t])), new Map(list(next).map((t) => [t.id, t]))];
+  const gone = [...before.keys()].filter((k) => !after.has(k));
+  const put = [...after.values()].filter((t) => !same(before.get(t.id), t));
+  return [
+    ...(put.length ? [`Health source ${id} measures ${listed(put.map(says))}`] : [`Health source ${id} is changed`]),
+    ...(gone.length ? [`${listed(gone)} ${gone.length === 1 ? "is" : "are"} measured no more. An issue open for ${gone.length === 1 ? "it" : "them"} stays open for a person to close: nothing measures it well again`] : []),
+  ];
+}
+
 /** A form's boxes out of a body, its digests left to the planner. */
 const boxesOf = (body, fields) => Object.fromEntries(fields.filter((k) => !["sourceDigest", "ruleDigest", "expectedDigest"].includes(k) && body[k] !== undefined).map((k) => [k, body[k]]));
 
 /** The first letter of a sentence made a clause's, to join two plans' words in one. */
 const clause = (text) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+
+/** Why a form is refused before a box is read: the source or the rule its page drew is gone or changed since. Null for none. */
+function drawnRefusal(body, doc, form) {
+  const sources = plain(doc.watchSources) ? doc.watchSources : {};
+  const triggers = Array.isArray(doc.triggers) ? doc.triggers : [];
+  const sourceId = typeof form.sourceId === "string" ? form.sourceId.trim() : "";
+  const ruleId = typeof form.ruleId === "string" ? form.ruleId.trim() : "";
+  for (const [digest, what, id, value] of [[body.sourceDigest, "watch source", sourceId, Object.hasOwn(sources, sourceId) ? sources[sourceId] : undefined], [body.ruleDigest, "watch rule", ruleId, triggers.find((t) => t?.on?.type === "watch" && t.on.id === ruleId)]]) {
+    if (digest === undefined) continue;
+    if (typeof digest !== "string" || !DIGEST_RE.test(digest)) return refuse("this form carries no digest of what its page drew; reload the page and try again");
+    if (value === undefined) return refuse(`${what} ${id} is gone since its page was drawn; reload the page and look again. Nothing was changed`, 409);
+    if (fileFormValueDigest(value) !== digest) return refuse(`${what} ${id} changed since its page was drawn; reload the page and look again. Nothing was changed`, 409);
+  }
+  return null;
+}
 
 /**
  * Issue #1359: what the watch form (`p-wae-watch`) changes, a source and the rule on it in one write, or what its Undo puts back,
@@ -625,7 +670,7 @@ const PLANNERS = {
       row: `watch source ${id}`,
       title: next === undefined ? `Delete watch source ${id}` : current === undefined ? `Add watch source ${id}` : `Change watch source ${id}`,
       edit,
-      lines: next === undefined ? [`Watch source ${id} is removed: the receiver refuses its deliveries from its next start`] : [`Watch source ${id} checks each delivery's hmac-sha256 signature with the secret named ${next.secretEnv ?? "?"}, from the receiver's next start`],
+      lines: next === undefined && isHealthSource(current) ? [`Health source ${id} is removed: nothing measures its targets any more, and an issue open for one stays open for a person to close`] : isHealthSource(next) ? healthLines(id, current, next) : next === undefined ? [`Watch source ${id} is removed: the receiver refuses its deliveries from its next start`] : [`Watch source ${id} checks each delivery's hmac-sha256 signature with the secret named ${next.secretEnv ?? "?"}, from the receiver's next start`],
       widenings: next === undefined ? [] : sourceWidenings(id, current, next),
       inverseOf: (afterDoc) => (next === undefined ? { id, source: structuredClone(current) } : current === undefined ? { id, source: null, expectedDigest: fileFormValueDigest(afterDoc.watchSources?.[id]) } : { id, source: structuredClone(current), expectedDigest: fileFormValueDigest(afterDoc.watchSources?.[id]) }),
       undoWords: next === undefined ? `Add watch source ${id} back` : current === undefined ? `Delete watch source ${id} again` : `Put watch source ${id} back as it was`,
@@ -682,18 +727,27 @@ const PLANNERS = {
   "watch-set"(body, doc) {
     if (body.source !== undefined || body.rule !== undefined) return watchSetPlan(body, doc);
     const form = plain(body.form) ? body.form : boxesOf(body, WATCH_FORM_FIELDS);
-    const sources = plain(doc.watchSources) ? doc.watchSources : {};
-    const triggers = Array.isArray(doc.triggers) ? doc.triggers : [];
-    const sourceId = typeof form.sourceId === "string" ? form.sourceId.trim() : "";
-    const ruleId = typeof form.ruleId === "string" ? form.ruleId.trim() : "";
-    // What the page drew must still be what the file holds: a source or a rule changed since is refused before a box is read.
-    for (const [digest, what, id, value] of [[body.sourceDigest, "watch source", sourceId, Object.hasOwn(sources, sourceId) ? sources[sourceId] : undefined], [body.ruleDigest, "watch rule", ruleId, triggers.find((t) => t?.on?.type === "watch" && t.on.id === ruleId)]]) {
-      if (digest === undefined) continue;
-      if (typeof digest !== "string" || !DIGEST_RE.test(digest)) return refuse("this form carries no digest of what its page drew; reload the page and try again");
-      if (value === undefined) return refuse(`${what} ${id} is gone since its page was drawn; reload the page and look again. Nothing was changed`, 409);
-      if (fileFormValueDigest(value) !== digest) return refuse(`${what} ${id} changed since its page was drawn; reload the page and look again. Nothing was changed`, 409);
-    }
+    const stale = drawnRefusal(body, doc, form);
+    if (stale) return stale;
     const got = watchFromForm(form, doc, { sourceDrawn: body.sourceDigest !== undefined, ruleDrawn: body.ruleDigest !== undefined });
+    if (got.refusal) return { refusal: got.refusal, field: got.field, status: 400 };
+    if (got.source === undefined && got.rule === undefined) return { unchanged: "the form says what the file holds already; nothing was changed" };
+    return watchSetPlan({
+      sourceId: got.sourceId, ...(got.source === undefined ? {} : { source: got.source, ...(body.sourceDigest === undefined ? {} : { sourceDigest: body.sourceDigest }) }),
+      ruleId: got.ruleId, ...(got.rule === undefined ? {} : { rule: got.rule, ...(body.ruleDigest === undefined ? {} : { ruleDigest: body.ruleDigest }) }),
+    }, doc);
+  },
+
+  /**
+   * Issue #1316: one health target, its source and the rule that keeps its issue, from its form (the boxes, with the digests of what the
+   * page drew), or as its Undo puts them back, as `watch-set` does. One write, by the same two planners.
+   */
+  "health-set"(body, doc) {
+    if (body.source !== undefined || body.rule !== undefined) return watchSetPlan(body, doc);
+    const form = boxesOf(body, HEALTH_FORM_FIELDS);
+    const stale = drawnRefusal(body, doc, form);
+    if (stale) return stale;
+    const got = healthFromForm(form, doc, { sourceDrawn: body.sourceDigest !== undefined, ruleDrawn: body.ruleDigest !== undefined });
     if (got.refusal) return { refusal: got.refusal, field: got.field, status: 400 };
     if (got.source === undefined && got.rule === undefined) return { unchanged: "the form says what the file holds already; nothing was changed" };
     return watchSetPlan({

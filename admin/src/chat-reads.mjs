@@ -626,7 +626,7 @@ const WATCH_ISSUE_REASONS = ["watch-issue-close-uncertain", "watch-issue-close-r
 function watchFacts(w) {
   const rules = list(w.rules).filter((r) => id(r?.id));
   return {
-    sources: sourceSummaries({ rules, sources: list(w.sources).filter((x) => id(x?.id)) }).map((x) => ({ id: id(x.id), verify: id(x.verify), maxPerDay: count(x.maxPerDay), lastDeliveryAt: ms(x.lastDeliveryAt), suppressed: count(x.suppressed) ?? 0, capped: count(x.capped) ?? 0 })),
+    sources: sourceSummaries({ rules, sources: list(w.sources).filter((x) => id(x?.id)) }).map((x) => ({ id: id(x.id), verify: id(x.verify), ...(x.health ? { measuredHere: true } : {}), maxPerDay: count(x.maxPerDay), lastDeliveryAt: ms(x.lastDeliveryAt), suppressed: count(x.suppressed) ?? 0, capped: count(x.capped) ?? 0 })),
     rules: rules.map((r) => ({ id: r.id, source: id(r.source), maxPerDay: count(r.maxPerDay), flow: id(r.flow), mode: id(r.mode), lastIssue: word(WATCH_ISSUE_STATUSES, r.summary?.lastIssueStatus), lastIssueReason: word(WATCH_ISSUE_REASONS, r.summary?.lastIssueReason), page: `/automation/watch/board?rule=${encodeURIComponent(r.id)}` })),
     selectedRule: id(w.selectedRule),
     findings: list(w.findings).map((f) => ({ id: id(f?.id) ?? id(f?.fingerprint), severity: id(f?.severity), count: count(f?.count), outcome: id(f?.verdict) ?? id(f?.status), run: id(f?.runId) })),
@@ -664,7 +664,9 @@ async function automationSection(section, input, d, who, load) {
     if (unreadOf(data)) return { unread: unreadOf(data), page: "/automation/watch" };
     const w = data.watch ?? null;
     if (w === null || w.unavailable) return { unread: w?.triggersFile ?? "the watch rules could not be read", page: "/automation/watch" };
-    return { ...watchFacts(w), page: "/automation/watch" };
+    // Issue #1316: the health targets with their states, for everyone the same: a model reads no probe's path, an operator's included.
+    const health = typeof d.fleet?.health === "function" ? await settled(dl, () => d.fleet.health({ role: "agent" })) : null;
+    return { ...watchFacts(w), ...(health === null ? {} : { health: unreadOf(health) ? { unread: unreadOf(health) } : health }), page: "/automation/watch" };
   }
   if (section === "dispatchers") {
     const data = await load("dispatchers", typeof input?.dispatcher === "string" ? { id: input.dispatcher } : {});

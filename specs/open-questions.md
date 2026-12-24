@@ -1813,6 +1813,11 @@ adversarial passes did.
   denials. It is a degradation rather than a hang — a starved job stamps its hold clock on the first denial
   and terminates at the maximum wait naming the deployment's capacity rather than the condition — which is
   why this is a risk row and not a defect.
+- **A health target's probe is the third script of this kind (AMENDED 2026-12-24, #1316).** It answers a number and not a code, so
+  no answer of it can be read as another: `{"value": n}` and exit 0, or the target is unknown. What cannot be enforced is that the
+  number is true. A probe that prints 0 when its own source is down says that a target is met, and closes its issue after
+  `closeAfter`; `docs/watch.md` says to fail instead. Its cost is bounded and unmetered as a check's is: 30 seconds a target, four at
+  once, 16 a source, once an interval of at least 15 minutes.
 - **What would close it**: nothing this project can do alone, for `OQ-027`'s stated reason — the
   alternative is interpreting the check's stderr, which `image-preflight.mjs` refuses for its own reasons
   and which this contract refuses more strongly still, since a check's output is a third party's text. The
@@ -3544,3 +3549,4 @@ adversarial passes did.
 | 2026-12-13 (#1357, a task's page) | **`OQ-051` AMENDED**, words only, still OPEN: the card that shows the locked step is `WorkTask` now, and the rules' page draws it. |
 | 2026-12-19 (#1397, Google AI Ultra card) | `OQ-064` AMENDED, still OPEN: compare the card's weekly estimate with the grant lifetime on a real account. |
 | 2026-12-20 (#1359 row 11, work on other machines) | **`OQ-063` AMENDED**, still OPEN: the four host requests of work on other machines and what a writer of Valkey can ask with each: a triggers file written over a host's own (bound by a plan's digest, the lock and the host's loader, the replaced file kept), a kept file put back (only over the copy), a run started (held to every gate of a Fire now on the host's own console, its hourly allowance included) and a log read (its lines in Valkey for two minutes, never in the events stream). |
+| 2026-12-24 (#1316, health targets) | **`OQ-030` AMENDED**, NEW bullet, stays ACCEPTED RISK: a health target's probe answers one number, whose truth nobody can check, and what bounds its cost. |

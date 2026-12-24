@@ -6709,6 +6709,12 @@ does not resume, and `run.mayMerge` as on any cron entry.
 trigger takes a task), so a file holding one is stamped 17 and `TRIGGERS_FILE_VERSION` is 17; a file without one keeps its
 version. Its jobs carry `cron: true` (`JOB_DATA_FIELD_VERSIONS.cron`, 16, so `JOB_DATA_VERSION` is 16).
 
+**Health targets (ADDED 2026-12-24, #1316).** `watchSources.<name>.health` (`INT-HEALTH-TARGETS`) and a label entry's
+`run.healthRepair: { "project": "<id>" }` need version 24: `TRIGGERS_BLOCK_VALUE_VERSIONS.watchSources` answers 24 for a source that
+holds `health`, and `TRIGGER_RUN_FIELD_VERSIONS.healthRepair` is 24. An older loader would refuse the source as one with no signature
+and drop the other without a word, so it refuses the file by its version instead. `run.healthRepair` is refused on every entry but a
+label's on a forge, beside a command and beside replicas above one, as `run.roadmapDrive` is. A reviewed-file field: no tool writes it.
+
 **Version 24 (ADDED 2026-12-23, #1568).** `TRIGGER_RUN_VALUE_VERSIONS.followUp` answers 24 for `maxTries` above 3 and 1 for any other value: an older loader refuses the
 number, and with it the whole file. Stamped, a worker holds and a receiver keeps the file it had. A file with 1 to 3 keeps its version.
 
@@ -21807,6 +21813,57 @@ Active state has no expiry. Queue terminal acknowledgement sets `MODEL_ATTEMPT_F
 
 The finding schema is source (optional, must match route), fields (structured strings), severity, count, firstSeen, lastSeen and samples. At most eight samples of 2048 bytes each are accepted. Fingerprints hash a length-delimited source/rule/field tuple; identity alone does not bypass source/rule/cardinality caps. Replay/digest/cooldown/cap admission is atomic in Valkey. Delayed queue entries carry the finding reference only. Private evidence and histories of findings have bounded retention; ordinary run records never contain samples or structured field values. Optional `run.issue.closeAfter` enables quiet closure, disabled by default. A durable per-source issue index is capped at 4096 identities before forge calls. Suppressed matched deliveries still advance activity; a bounded sweep closes only a matching activity version and reopens if activity raced the remote close. Uncertain remote results are explicit. Issue identity excludes quiet policy and recurrence reopens the same issue.
 
+## INT-HEALTH-TARGETS
+
+**Triggers file to worker to Valkey to the console.** Issue #1316, `REQ-HEALTH-TARGETS`.
+
+- **A health source** is an entry of `watchSources` with `health` in place of `verify`: `project` (required), an optional `maxPerDay`
+  (1000, or as many as every target off at every look of a day comes to where that is more) and `health: { intervalMinutes, targets }`,
+  15 to 1440 minutes and 1 to 16 targets. It has no secret, no body limit and no pull, and any of them refuses the file.
+  `watchSecretsMissing` skips it, a push to its name is answered 404 as an unknown source's is, and no puller reads it. It needs
+  file version 24.
+- **A target** is `{ id, measure, max | min }`, exactly one limit, a finite number that itself is met, and its measure's own keys:
+
+  | `measure` | Its keys | The number |
+  |---|---|---|
+  | `ci-red-hours` | `repo` | hours since the default branch's tip was first seen with a failed check; 0 while it is green |
+  | `open-items` | `repo`, `label` | open issues and pull requests with the label |
+  | `oldest-open-days` | `repo`, `label` | whole and hundredth days since the oldest of them was opened; 0 with none |
+  | `probe` | `probe` | what the script answers |
+
+  `repo` is `<forge>:<path>`, a member of the source's project. GitHub, GitLab and Forgejo are read. Azure DevOps is refused at load by
+  name: its checks are read on a pull request and not on a branch, and its tags are its whole project's.
+- **A rule on it** has the fingerprint `["target"]` exactly, matches by `target` alone among the labels, names targets the source has,
+  leaves the severity `warning` in, and asks for no more findings than its window can hold. The finding is `{ target, value, bound }`,
+  its value `>=n` for a count that was cut.
+- **Bounds**: a list is read for 10 pages (100 a page, 50 on Forgejo). A probe is `<path> <project> <target>`, an executable file named
+  in `PI_HEALTH_PROBES` (`name:/absolute/path,...`) of the host that runs it, with no shell and no credential of the worker, for 30
+  seconds and 64 KiB, its whole process group ended after it. Its output is `{"value": <finite number>}` and nothing else.
+- **`unknown`'s reasons** (`HEALTH_UNKNOWN_REASONS`): `forge-unreadable`, `probe-timeout`, `probe-invalid`, `probe-unknown` (no worker that
+  looked could run it), `no-label` (nothing found, and the repository, or its group or organization, has no such label), `label-unread` (nothing found, and more labels or items than are read stand between that and an answer), `count-cut` (a cut count under its `max`), `checks-pending` and `no-checks` (neither red nor green),
+  `not-in-project`, `not-measured`.
+- **Keys**, each 35 days after its last write unless said: `health:state:<source>`, a hash of a target's id to its last answer, its time,
+  since when it is off or unknown, how long it was measured as met (`metMs`), its reason and its red clock; `health:claim:<digest>`,
+  one target's one interval, two intervals long; `health:able:<digest>`, a live worker that can run this target's probe, 3 minutes and
+  said again every minute; `health:repair:<project>` and `health:repair:<project>:compared`, the newest 200
+  verdicts and 50 comparisons; `health:repair:<project>:pulls`, what the last read of open pull requests said of those issues (5
+  minutes), and `health:repair:<project>:look:<minute>`, one worker's one look (2 minutes). Ids,
+  references, numbers, times and closed words only. A target that leaves the file loses its state at the next look.
+- **`run.healthRepair`** (a label entry on a forge, `{ "project": "<id>" }`, version 24): `validateHealthRepair`. A verdict is
+  `would-start`, `no-trigger`, `being-worked`, `open-pull-request`, `day-cap` or `unread`. `day-cap` is the project row's `day` of jobs, or a
+  `dayUsd` with less left than the job's own cap (`makeProjectDayCap`). Residual, named: a job on a subscription that bills nothing,
+  or on an endpoint whose prices are all zero, holds no dollars at its pickup, and the record judges it as if it did, since its
+  connection is settled only there. For such a job the record can say `day-cap` where a start would have been let through.
+- **The issue's mapping** (`watch:issue:<identity>`, every watch issue's): while `state` is `pending` it holds `askedAt`, the last attempt
+  to create the issue, and `firstAskedAt`, from a day before which the forge is searched for the marker. A mapping without them, an
+  earlier release's, starts its hour at the first look. A health source's mapping has `health`, the target's id; one a signed source
+  wrote gets it at the first measurement that met the target.
+- **The host registry** row's `caps` gain `h:<probe>`, a name and never a path. Nothing is routed on it.
+- **Readers**: `readHealth` (worker/src/health-view.mjs) and the console's `fleet.health({ project, role })` over it, which adds the
+  hosts that declare each probe, and this host's own probe paths where `role` is `operator`; `dispatch_automation`'s Watch section, which
+  never has a path. **Writers**: the worker alone; the file is a person's (`health-set`, `trigger-run-set`, or by hand).
+- **Location**: worker/src/watch-contract.mjs, worker/src/health-*.mjs, admin/src/health-forms.mjs, admin/src/health-view.mjs.
+
 ## INT-WATCH-FINDINGS-FILE
 
 **Worker to fresh watch container, extending `INT-CONTAINER-JOB-INPUTS`.** `/job/watch.json` is exactly `{ "version": 1, "mode": "investigate" }` on the existing read-only job mount. Malformed, linked or oversized markers refuse rather than falling back to writable ordinary behavior. `/job/event.json` contains the bounded watch metadata; `/job/findings.json` contains capped host-redacted evidence as data, never executable settings. The workspace is read-only and a watch job has no forge-mint or outbox-chain authority. `/job/board.json`, when staged, is adopted board data only.
@@ -23909,3 +23966,5 @@ is said before a run draws it.
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`INT-WORK-RECORD` AMENDED**: `followUps.end`, `n` and `end` on an entry of `sent`, the state's why `ended`, the lane facts' `end` and the shown record's `rounds`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp.maxTries` 1 to 5, NEW paragraph "Version 24"; job data version 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a follow-up's `end`. **`INT-MERGE-GATE-STATE` AMENDED**: a stored review's `base` and `by`, and a review that ends `merge-review-same-change` (**`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its reason). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW kind `task-end`, in place of `follow-up-again`. **UNCHANGED, checked**: `/job/merge-review.json` (a last round's review is version 3 with lines, as any); the backup's key families (no new key). |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`INT-MCP-SIGN-IN-STORE` NEW**: where a host keeps its sign-ins, a file's keys, who writes and who reads. **`INT-OVERLAY-MCP-CONFIG` AMENDED**: `signIn` and the header it becomes. **`INT-CREDENTIAL-DROP` AMENDED**: `mcp`, only for a job that holds such a token. **`INT-HOST-REQUESTS` AMENDED**: `mcp-login` and `mcp-logout`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `mcpSignIns`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `mcpSignIn`. **`INT-DEFER-REASON-KEY` AMENDED**: `mcp-sign-in-host`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: nine reasons, the seven `mcp-sign-in-*`, `job-image-mcp-sign-in-unsupported` and `local-folder-holds-mcp-sign-ins`. No version of the triggers file, the job data or a run record moves. |
 | 2026-12-24 (#1363, a goal and two switches) | **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `goal`, `into-now` with `out-of-now` and `drop` in `roadmap.alone`, file version 5. **`INT-ROADMAP-CONTRACT` AMENDED**: which bound covers each move an update may now make, work under way among them (`in-work`, `work-unread`), `goal` in the snapshot, NEW "The path to a goal". **`INT-ROADMAP-STATE` AMENDED**: `_id` and `_b:` in the placed hash, `noted` on the record, the placer `unrecorded`, what an Undo gives back; two sentences CORRECTED, on a roadmap with no hash and on a reorder inside Now, which makes nothing anybody's. **`INT-ROADMAP-DRIVE` AMENDED**: an item the flow put in Now is never started, and what counts as a new start; its claim CORRECTED, freed as someone moves the item into Now and no longer as it leaves; what is being worked CORRECTED, read on every host's queue and whole or not at all. **UNCHANGED, checked**: `INT-ROADMAP-EDIT` (the switches do not reach an agent's, a job's or a resident's edit), `INT-TRIGGERS-FILE-CONTRACT` and queued job data (no version moves), `INT-RUN-HISTORY-FILE-CONTRACT`. |
+| 2026-12-24 (#1316, health targets) | **`INT-HEALTH-TARGETS` NEW**: the source, its targets, what a probe answers, the reasons of `unknown`, the `health:*` keys and who reads them. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**, NEW paragraph "Health targets": `watchSources.<name>.health` and `run.healthRepair`, both version 24. **`INT-WATCH-EVENT-CONTRACT` UNCHANGED, checked**: a source that is sent keeps its signature, its route and its limits, and a health source has none of them. **`INT-WAIT-PROFILES-CONTRACT` UNCHANGED, checked**: a probe is run the same way and answers in words of its own. |
+| 2026-12-24 (#1316, health targets, after review) | **`INT-HEALTH-TARGETS` AMENDED**: the reasons `no-label` and `label-unread`, NEW key `health:able:*`, the claim is a target's and no longer a source's, `metMs` in the kept state, two short-lived repair keys, what `day-cap` judges, and NEW bullet "The issue's mapping" (`askedAt`, `firstAskedAt`, when `health` is written). Triggers file and job data versions **UNCHANGED** |

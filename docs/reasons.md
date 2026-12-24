@@ -2280,9 +2280,9 @@ What to do: Inspect existing issue mappings and reduce fingerprint cardinality.
 
 ### watch-issue-uncertain
 
-An earlier issue creation has an uncertain result; another issue was not created.
+An earlier attempt to create this issue got no answer, and a search of the forge did not find it; no other was created.
 
-What to do: Reconcile its stable marker on the forge before retrying or changing the mapping.
+What to do: Nothing is needed: the next finding looks for it again, and creates it once an hour has passed since that attempt and the forge says it is not there. If it stays, check that the worker may create issues in that repository.
 
 ### watch-issue-close-policy-changed
 
