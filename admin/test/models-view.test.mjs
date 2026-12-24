@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { collectModelPolicies, modelsViewOf, readModelsView, modelsForAgent, readModelsHistory, canaryComparisonLines, MODELS_LIMITS } from "../src/models-view.mjs";
-import { modelsPools } from "../src/console/panels/models.mjs";
+import { modelsCooldowns, modelsPools } from "../src/console/panels/models.mjs";
 import { dayKey } from "@edgehero/pi-dispatch/budget";
 import { modelDollarKeyPrefix } from "@edgehero/pi-dispatch/scoped-limits";
 
@@ -58,6 +58,21 @@ test("refused triggers retain their physical literal, allowed and fallback model
   assert.deepEqual(new Set(inherited.models.map(row => row.ref)), new Set(["p/main", "p/backup"]));
   const radius = view({ entries: [entry({ model: "role:missing", models: ["radius/model"], fallbackModels: ["radius/model"] })] });
   assert.deepEqual(radius.banners.map(row => row.kind), ["radius-cost-cap", "role-conflict"]);
+});
+
+test("a cooldown on a login counts where that login pays for work that chose none, and is listed by its id everywhere (#1605)", () => {
+  const roles = { default: { editor: { model: "p/main", fallbackModels: ["p/backup"] } } };
+  const cools = (...logins) => logins.map((login) => ({ ref: "p/main", kind: "rate-limited", until: NOW + 1, ...(login && { login }) }));
+  const auth = (...ids) => ({ state: "ready", connections: ids.map((id) => ({ id, provider: "p", active: true })).concat({ id: "spare", provider: "p", active: false }) });
+  const next = (subscriptionAuth, ...logins) => { const got = view({ modelRoles: roles, cooldowns: cools(...logins), subscriptionAuth }); return [got.roles[0].next.model ?? got.roles[0].next.kind, got.cooldowns.map((row) => row.login ?? null)]; };
+  assert.deepEqual(next(auth("main"), "main"), ["p/backup", ["main"]]);
+  assert.deepEqual(next(auth("main"), "spare", null), ["p/main", ["spare", null]], "neither another login's nor an API key's");
+  assert.deepEqual(next(auth(), null), ["p/backup", [null]]);
+  assert.deepEqual(next(auth(), "spare"), ["p/main", ["spare"]]);
+  assert.deepEqual(next({ state: "unavailable", connections: [] }, "spare"), ["p/backup", ["spare"]], "a status nobody read leaves each standing");
+  const agent = modelsForAgent(view({ modelRoles: roles, cooldowns: cools("spare", "not an id"), subscriptionAuth: auth("main") }));
+  assert.deepEqual(agent.cooldowns.map((row) => row.login ?? null), ["spare", null]);
+  assert.match(String(modelsCooldowns({ data: { models: view({ modelRoles: roles, cooldowns: cools("spare"), subscriptionAuth: auth("main") }) } })), /spare/);
 });
 
 test("cooldowns expire under the caller clock, only failover skips them, and unknown routing stays unknown", () => {

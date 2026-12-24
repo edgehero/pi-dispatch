@@ -19,9 +19,9 @@
  * whatever the step would have said without it.
  */
 import { dayKey, monthKey, weekKey } from "./budget.mjs";
-import { MODEL_COOLDOWN_MAX_MS, modelCooldownKey } from "./model-cooldowns.mjs";
+import { MODEL_COOLDOWN_MAX_MS, loginCooldownsKey, modelCooldownKey } from "./model-cooldowns.mjs";
 import { builtinModel as catalogModel, checkModelsKnown, isTransientOverlayRead, pickupModelGates } from "./model-catalog.mjs";
-import { loginOf, withLogins } from "./job-logins.mjs";
+import { loginOf, loginsAtPickup, withLogins } from "./job-logins.mjs";
 import { mainModelEndpoints } from "./model-endpoints.mjs";
 import { checkFailoverCandidate, selectFailoverJob } from "./model-failover.mjs";
 import { modelPickedLater, pickupModelPrecheck, pickupModelRoles, roleEntriesFor, roleRefsOf, scopeHasCandidates } from "./model-roles.mjs";
@@ -34,7 +34,7 @@ import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
 import { modelDollarRows } from "./scoped-limits.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 import { makeSubscriptionRuntime } from "./subscription-runtime.mjs";
-import { publishedConnection, publishedSubscriptions } from "./subscription-status.mjs";
+import { publishedConnection, publishedDefaults, publishedSubscriptions } from "./subscription-status.mjs";
 
 /** What an answer can turn on, in the order a page names them. */
 export const PICKUP_OPEN = Object.freeze(["repository", "machine", "model", "server"]);
@@ -57,15 +57,16 @@ export function pickupCooldownRefs(data, { settings = null, modelRoles = {}, pro
 }
 
 /** The step's store over the facts: GETs alone, and the one script a pool draw runs is answered and kept nowhere. */
-function storeOf({ now, limits, cooldowns, spentOf }, unread) {
+function storeOf({ now, limits, cooldowns, loginCooldowns, spentOf }, unread) {
 	const at = new Date(now);
 	const answers = new Map([[modelSelectionKey(READ_ID), () => null]]);
-	for (const [ref, until] of cooldowns ?? []) {
-		answers.set(modelCooldownKey(ref), () => {
-			if (until !== null && !(Number.isSafeInteger(until) && until <= now + 2 * MODEL_COOLDOWN_MAX_MS)) return unread("cooldowns");
-			return until === null ? null : JSON.stringify({ kind: "rate-limited", until });
-		});
-	}
+	const cooling = (until) => {
+		if (until !== null && !(Number.isSafeInteger(until) && until <= now + 2 * MODEL_COOLDOWN_MAX_MS)) return unread("cooldowns");
+		return until === null ? null : JSON.stringify({ kind: "rate-limited", until });
+	};
+	for (const [ref, until] of cooldowns ?? []) answers.set(modelCooldownKey(ref), () => cooling(until));
+	// Issue #1605: a login's own, by its id.
+	const byLogin = new Map([...(loginCooldowns ?? [])].map(([ref, rows]) => [loginCooldownsKey(ref), rows]));
 	for (const row of modelDollarRows(limits, null)) {
 		for (const [window, keyOf] of [["day", dayKey], ["week", weekKey], ["month", monthKey]]) {
 			answers.set(keyOf(at, row.keyPrefix), () => {
@@ -74,7 +75,11 @@ function storeOf({ now, limits, cooldowns, spentOf }, unread) {
 			});
 		}
 	}
-	return { get: async (key) => (answers.get(key) ?? (() => unread("cooldowns")))(), eval: async () => 1 };
+	return {
+		get: async (key) => (answers.get(key) ?? (() => unread("cooldowns")))(),
+		hget: async (key, login) => (byLogin.has(key) ? cooling(byLogin.get(key).get(login) ?? null) : unread("cooldowns")),
+		eval: async () => 1,
+	};
 }
 
 /**
@@ -84,7 +89,8 @@ function storeOf({ now, limits, cooldowns, spentOf }, unread) {
  *   - `now`, `settings` (effective), `allowedModels`, `modelRoles`, `limits` (null when unread), `quotaReserve`
  *     (`run.quotaReserve`);
  *   - `endpoints`, and `overlay()`, the overlay models.json (a throw is its own answer, as at a pickup);
- *   - `status`, the published subscriptions; `cooldowns`, ref to its end or null, null when unread; `spentOf(ref, window)`,
+ *   - `status`, the published subscriptions; `cooldowns`, ref to its end or null, null when unread, for an API key, and
+ *     `loginCooldowns`, ref to a map of a login's id to its end (issue #1605); `spentOf(ref, window)`,
  *     a model window's micro-dollars, undefined when unread; `lookup`, the builtin catalog;
  *   - `jobLogins(data, { project })` (issue #1605), the logins the job uses, as the pickup asks for them (index.mjs), null
  *     for each host's default, awaited. Never `data`'s own.
@@ -99,7 +105,8 @@ export async function readModelStep(data, facts, at) {
 	const { now, settings, allowedModels = null, modelRoles = {}, endpoints = [], lookup = catalogModel, status = null, quotaReserve = false } = facts;
 	const limits = facts.limits ?? [];
 	const { host } = at;
-	const logins = (await facts.jobLogins?.(data, { project: at.project })) ?? null;
+	// As the pickup resolves them: the ones it chose, and for every other provider the host's default by its id.
+	const logins = loginsAtPickup((await facts.jobLogins?.(data, { project: at.project })) ?? null, publishedDefaults(status, host.name));
 	const missing = new Set();
 	const left = new Map();
 	const servers = new Set();
@@ -147,7 +154,7 @@ export async function readModelStep(data, facts, at) {
 		const roles = await pickupModelRoles(data, {
 			settings, allowedModels, readRoles: () => modelRoles, project: at.project, log,
 			holds: makeRoleHolds({ job: withLogins(data, logins), models: overlay, endpoints, credential, subscriptionCheck, lookup }),
-			limited: makeRoleLimited({ redis, limits, now: clock, endpoints, overlay, builtinModel: lookup }),
+			limited: makeRoleLimited({ redis, limits, now: clock, logins, endpoints, overlay, builtinModel: lookup }),
 		});
 		if (roles.refused) return answer({ state: "refuses", reason: roles.refused });
 		let job = withLogins(roles.job, logins);

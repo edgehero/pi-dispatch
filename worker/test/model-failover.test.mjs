@@ -28,6 +28,7 @@ function fakeRedis() {
 	return {
 		store, writes,
 		get: async (key) => store.get(key) ?? null,
+		hgetall: async () => ({}),
 		set: async (key, value, ...args) => { writes.push({ key, value, args }); store.set(key, value); return "OK"; },
 		incr: async (key) => { const n = Number(store.get(key) ?? 0) + 1; store.set(key, String(n)); return n; },
 		decr: async (key) => { const n = Number(store.get(key) ?? 0) - 1; store.set(key, String(n)); return n; },

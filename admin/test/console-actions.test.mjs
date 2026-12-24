@@ -2908,10 +2908,13 @@ test("cooldown-clear: the preview names the model, when its cooldown would end a
   assert.equal((await c.act("cooldown-clear", { model: "openai/gpt-a" })).json().summary[2], "How many jobs wait on it could not be read.");
   const ok = await c.both("cooldown-clear", { model: "openai/gpt-a" });
   assert.equal(ok.confirm.status, 200, ok.confirm.text);
-  assert.deepEqual([cleared.at(-1).model, cleared.at(-1).expect], ["openai/gpt-a", { until: UNTIL }]);
+  assert.deepEqual([cleared.at(-1).model, cleared.at(-1).expect], ["openai/gpt-a", { until: UNTIL, rows: [{ login: null, until: UNTIL }] }]);
   assert.deepEqual([ok.confirm.json().model, ok.confirm.json().woken, ok.confirm.json().change.summary], ["openai/gpt-a", 2, "Cleared the cooldown of openai/gpt-a"]);
   const row = lastWrite(c);
   assert.deepEqual([row.kind, row.target, row.outcome], ["cooldown-clear", "openai/gpt-a", "ok"]);
+  // Issue #1605: a login's own is said by its id, an API key's beside it.
+  plan = { plan: { ...plan.plan, rows: [{ login: null, kind: "rate-limited", until: UNTIL }, { login: "claude-b", kind: "overloaded", until: UNTIL }] } };
+  assert.deepEqual((await c.act("cooldown-clear", { model: "openai/gpt-a" })).json().summary.slice(1, 3), ["For an API key it would end at 2026-10-15 12:12 UTC.", "On the login claude-b it would end at 2026-10-15 12:12 UTC."]);
   // A newer failure set a new cooldown since the preview: refused, a failed row.
   result = { invalid: "openai/gpt-a failed again since the preview and has a new cooldown; preview again; nothing was changed" };
   const again = await c.both("cooldown-clear", { model: "openai/gpt-a" });

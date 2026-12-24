@@ -42,7 +42,7 @@ import { admit, neverFits, publishedBudget, projectBudgetRow } from "@edgehero/p
 import { jobDataVersionFor } from "@edgehero/pi-dispatch/job-data-version";
 import { resolveJobSize } from "@edgehero/pi-dispatch/job-size";
 import { builtinModel as catalogModel } from "@edgehero/pi-dispatch/model-catalog";
-import { modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
+import { loginCooldownsKey, modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
 import { modelOnList, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { roleEntriesFor, roleRefsOf } from "@edgehero/pi-dispatch/model-roles";
 import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
@@ -289,7 +289,7 @@ export function appliesNeeds(facts, { index, event = null, place = null } = {}) 
  */
 export async function readAppliesNow(redis, { refs = [], locks = [], windows = [] } = {}, { timeoutMs = 2000 } = {}) {
   const windowKeys = windows.map((id) => semanticWindowKeyOf({ name: QUEUE }, id));
-  const commands = [CANARY_LOCK_KEY, ...refs.map(modelCooldownKey)].map((key) => ["get", key]).concat(locks.flatMap((name) => [["get", lockClaimKey(name)], ["zrange", lockQueueKey(name), "0", String(LOCK_LINE_SCAN_MAX - 1)], ["hgetall", lockFactsKey(name)]]), locks.length > 0 ? [["time"]] : [], windowKeys.flatMap((key) => [["get", key], ["pttl", key]]));
+  const commands = [CANARY_LOCK_KEY, ...refs.map(modelCooldownKey)].map((key) => ["get", key]).concat(refs.map((ref) => ["hgetall", loginCooldownsKey(ref)]), locks.flatMap((name) => [["get", lockClaimKey(name)], ["zrange", lockQueueKey(name), "0", String(LOCK_LINE_SCAN_MAX - 1)], ["hgetall", lockFactsKey(name)]]), locks.length > 0 ? [["time"]] : [], windowKeys.flatMap((key) => [["get", key], ["pttl", key]]));
   let timer;
   try {
     const late = new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs, null); timer.unref?.(); });
@@ -300,12 +300,14 @@ export async function readAppliesNow(redis, { refs = [], locks = [], windows = [
     const next = () => values[at++];
     const canary = next() !== null;
     const cooldowns = new Map(refs.map((ref) => [ref, cooldownOf(next())]));
+    // Issue #1605: and each login's own.
+    const loginCooldowns = new Map(refs.map((ref) => [ref, new Map(Object.entries(next() ?? {}).map(([login, raw]) => [login, cooldownOf(raw)]))]));
     const lines = locks.map((name) => ({ name, claim: next(), line: next(), facts: next() }));
     // The worker stamps a waiter by Valkey's own clock and takes it out of the line by that clock (`LOCK_TAKE`), so a line is
     // aged by it here too: a console whose clock runs a minute ahead would read a line of live waiters as gone.
     const clock = locks.length > 0 ? serverMs(next()) : null;
     return {
-      canary, cooldowns,
+      canary, cooldowns, loginCooldowns,
       locks: new Map(lines.map(({ name, claim, line, facts }) => [name, { held: claim !== null, jobId: holderOf(claim)?.jobId ?? null, asked: agesOf(line, facts, clock) }])),
       windows: windows.map(() => { const held = next(), left = Number(next()); return { jobId: typeof held === "string" ? held : null, leftMs: left }; }),
     };
@@ -485,7 +487,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
     now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, limits: facts.limits, quotaReserve: subject.quotaReserve,
     endpoints: facts.modelEndpoints?.endpoints ?? [], overlay: facts.modelEndpointsUnread ? () => { throw Object.assign(new Error("model endpoints not read"), { code: "EAGAIN" }); } : facts.overlay,
     jobLogins: (_data, { project }) => loginsFor(facts, subject, project),
-    status: s?.subscriptionAuth ?? null, lookup: facts.builtinModel, cooldowns: reads?.cooldowns ?? null,
+    status: s?.subscriptionAuth ?? null, lookup: facts.builtinModel, cooldowns: reads?.cooldowns ?? null, loginCooldowns: reads?.loginCooldowns ?? null,
     spentOf: (ref, window) => dollarsUsed(facts, (d) => d.ledger === "model" && d.name.toLowerCase() === ref, window) ?? undefined,
   }, { hosts: pickupHostsOf(facts, machines), projects: projectsOf(facts, subject) });
   // The rows speak of the machines that may take it. What each machine answers to all of it together is `standing`.

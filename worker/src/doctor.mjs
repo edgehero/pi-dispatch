@@ -80,6 +80,7 @@ import { COMMUNITY_AUTH_ADAPTERS } from "./community-auth-metadata.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
 import { connectionRowFields } from "./auth-policy.mjs";
 import { subscriptionCatalogChecks } from "./subscription-catalog-doctor.mjs";
+import { LOGIN_ID_RE } from "./login-choice.mjs";
 import { resolveConfiguredModelRuns as resolveDoctorModelRuns, cooldownModelRefs, RADIUS_COST_CAP_LABEL, RADIUS_COST_CAP_FIX } from "./model-observation.mjs";
 import { ignoredOutputCapModels, outputCapView, outputUnboundable } from "./output-cap.mjs";
 import { GRANT_HELPER_TARGET, PRIVATE_DIR_TARGET, PRIVATE_ENDPOINTS_FILE_NAME, PRIVATE_INCLUDE_TARGET, endpointsOverlap, loadPrivateEndpoints, privateFolderInsideJobPathSentence, privateFoldersInsideJobPaths, renderPrivateInclude } from "./private-endpoints.mjs";
@@ -6828,8 +6829,8 @@ export function modelCooldownChecks(rows) {
 	return rows.filter((row) => splitModelEntry(row?.ref) && ["rate-limited", "quota-exhausted", "overloaded"].includes(row.kind) && Number.isSafeInteger(row.until) && row.until >= 0 && row.until <= 253402300799999).map((row) => ({
 		ok: false,
 		warn: true,
-		label: `Model ${row.ref} is cooling down until ${new Date(row.until).toISOString()} (${row.kind})`,
-		fix: "new failover jobs skip this model until then and use only the reviewed fallback list; recovery keeps its checkpoint model",
+		label: `Model ${row.ref} is cooling down${typeof row.login === "string" && LOGIN_ID_RE.test(row.login) ? ` on the login ${row.login}` : ""} until ${new Date(row.until).toISOString()} (${row.kind})`,
+		fix: `new failover jobs${row.login === undefined ? "" : " on that login"} skip this model until then and use only the reviewed fallback list; recovery keeps its checkpoint model`,
 	}));
 }
 

@@ -2455,13 +2455,17 @@ const jobActions = [
       const p = res?.plan;
       if (!p || !Number.isSafeInteger(p.until)) return { refusal: "the change could not be planned" };
       const waiting = await cooldownWaitingLine(ctx, p.model);
-      const ends = { text: `Its cooldown would end at ${utcText(p.until)}.`, bar: html`Its cooldown would end at ${exactTimeHtml(p.until)}.` };
+      // Issue #1605: a cooldown is one payer's, so where a login has one each is said with whose it is.
+      const rows = Array.isArray(p.rows) ? p.rows : [{ login: null, until: p.until }];
+      const ends = rows.every((row) => row.login === null)
+        ? [{ text: `Its cooldown would end at ${utcText(p.until)}.`, bar: html`Its cooldown would end at ${exactTimeHtml(p.until)}.` }]
+        : rows.map(({ login, until }) => { const whose = login === null ? "For an API key" : `On the login ${login}`; return { text: `${whose} it would end at ${utcText(until)}.`, bar: html`${whose} it would end at ${exactTimeHtml(until)}.` }; });
       return {
         target: p.model,
         payload: { model: p.model },
-        expect: { until: p.until },
-        summary: [`Clear the cooldown of ${p.model}`, ends.text, waiting, COOLDOWN_CLEAR_LINE],
-        barLines: [ends.bar, waiting, COOLDOWN_CLEAR_LINE],
+        expect: { until: p.until, rows: rows.map(({ login, until }) => ({ login, until })) },
+        summary: [`Clear the cooldown of ${p.model}`, ...ends.map((end) => end.text), waiting, COOLDOWN_CLEAR_LINE],
+        barLines: [...ends.map((end) => end.bar), waiting, COOLDOWN_CLEAR_LINE],
       };
     },
     async apply(entry, ctx) {

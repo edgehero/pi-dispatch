@@ -1,50 +1,15 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import { serializeCaps, capabilityTokens } from "../src/capabilities.mjs";
 import { LOGIN_PIN_FINISHED_TTL_MS, LOGIN_PIN_TTL_MS, dropLoginPin, finishLoginPin, keepLoginPin, loginPinKey, parseLoginPin, readLoginPin, writeLoginPin } from "../src/login-pins.mjs";
 import { LOGIN_MISSING_MS } from "../src/login-place.mjs";
 import { NO_LOGINS, makeLoginDeps, makeSourceOf } from "../src/login-runs.mjs";
 import { InfraRetry } from "../src/processor.mjs";
 import { recordedLogins } from "../src/run-history.mjs";
-import { CHATGPT, DEFAULTS, NOW, ROWS, TWO, refOf, run, world } from "./helpers/login-world.mjs";
-import { tempDir } from "./helpers/temp-dir.mjs";
+import { at, boom, delivery, done, entry, host, inProject, refusedBy, waits } from "./helpers/login-host.mjs";
+import { CHATGPT, DEFAULTS, NOW, ROWS, TWO, refOf } from "./helpers/login-world.mjs";
 
 // Issue #1605, REQ-WORK-LOGINS: which login a job runs on, who chose it, what holds a later attempt to it and where it runs. The
 // worker's own processor and stores over this host's own triggers file; the provider, Valkey and the container are fakes.
-
-const LABEL = { any: ["pi"] };
-const entry = (run = {}, on = { type: "label", ...LABEL }) => ({ on, run: { kind: "github", flow: "fix", ...run } });
-/** A delivery's job of row 0 of the triggers file. */
-const delivery = (more = {}) => ({ flow: "fix", trigger: { deliveryId: "d1", receivedAt: new Date(NOW).toISOString(), matched: { index: 0, type: "label", label: "pi" } }, ...more });
-const boom = async () => { throw new InfraRetry("the machine", { reason: "container-never-started", budgetReserved: false }); };
-const done = async () => ({ code: 0, exitLineCode: 0, exitAuth: "verified", aborted: false });
-
-/** A host with a triggers file, projects and the pickup's own login parts. `file` null for none. */
-async function host({ triggers = [entry()], file = undefined, projects = [], fleet = [], approvals = {}, questions = null, parked = null, auth, ...rest } = {}) {
-	const w = await world(rest);
-	w.redis.pexpire = async (key, ms) => (w.redis.store.has(key) ? (w.redis.ttls.set(key, ms), 1) : 0);
-	const set = w.redis.set;
-	w.redis.set = async (key, value, px, ms) => { await set(key, value); if (px === "PX") w.redis.ttls.set(key, ms); return "OK"; };
-	w.triggersPath = join(tempDir("login-choice-"), "triggers.json");
-	w.write = (list, version = 24) => writeFileSync(w.triggersPath, typeof list === "string" ? list : JSON.stringify({ version, triggers: list }));
-	if (file !== null) w.write(file ?? triggers);
-	w.projects = projects;
-	w.fleet = fleet;
-	const deps = makeLoginDeps({
-		redis: w.redis, host: "h", auth: auth ?? w.auth, triggersPath: w.triggersPath, projects: () => w.projects, now: () => w.clock.at, log: () => {},
-		approvals: () => approvals, questions, readParkedInfo: () => parked, readFleet: async () => (w.fleet === null ? { unreachable: true } : { hosts: w.fleet }),
-	});
-	w.pickup = (provider, { data, deps: more, ...options } = {}) => run(w, provider, { data: delivery(data), deps: { ...deps, ...more }, ...options, options: { projects: () => w.projects, ...options.options } });
-	w.pin = async (runId, logins, extra = {}) => writeLoginPin(w.redis, { runId, queuedAt: NOW, logins, ...extra });
-	w.pinned = async (runId = "gh-1") => readLoginPin(w.redis, runId);
-	return w;
-}
-const inProject = (logins, member = "org/repo") => ({ id: "shop", name: null, members: [`github:${member}`], ...(logins && { logins }) });
-const at = (name, caps = [], staleMs = 1_000) => ({ name, staleMs, caps: serializeCaps(capabilityTokens({ backends: ["local"], ...caps })) });
-const refusedBy = (out, reason) => { assert.deepEqual([out.end?.outcome, out.end?.reason, out.handed.length, out.minted], ["policy", reason, 0, 0], JSON.stringify([out.end, out.logs])); };
-const waits = (out) => { assert.equal(out.end?.name, "DelayedError", JSON.stringify(out.end)); assert.deepEqual([out.handed.length, out.minted, out.job.attemptsMade], [0, 0, 0], "no container, no token, no attempt"); };
 
 test("the automation's login, else its project's, else the host's default, provider by provider", async () => {
 	for (const [provider, first, second] of TWO) {

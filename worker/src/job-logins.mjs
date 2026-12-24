@@ -30,6 +30,9 @@ export function loginOf(job, provider) {
 	return typeof logins[provider] === "string" || logins[provider] === null ? logins[provider] : NO_SUCH_LOGIN;
 }
 
+/** The id of the login `job` is on for `provider`, or null for none: the payer a cooldown is kept by (model-cooldowns.mjs). */
+export const heldLogin = (job, provider) => { const login = loginOf(job, provider); return typeof login === "string" ? login : null; };
+
 /** The login a private snapshot was taken of. One that names none is a login no host has, never the default. */
 export const snapshotLogin = (snapshot) => (typeof snapshot?.connectionId === "string" ? snapshot.connectionId : NO_SUCH_LOGIN);
 

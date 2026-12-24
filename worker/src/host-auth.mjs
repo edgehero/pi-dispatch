@@ -425,9 +425,8 @@ export function makeAuthOperations({ host, auth = null, mcp = null, mcpChanged =
 			return plan.state === "disconnected" ? { state: "unchanged", reason: "ready", plan } : { row, plan, digest };
 		}
 		if (op === "auth-usage") return { row, plan: { ...base, state: stateOf(row) }, digest: hash({ op, host, connection: binding(row) }) };
-		// auth-trial: the provider's selected connection alone, exhausted with an unknown reset and no trial waiting, as
-		// `grantOneTrial` itself requires.
-		if (row.active !== true) return refused("auth-connection-inactive");
+		// auth-trial: any login this host keeps (issue #1605: a job may run on one that is not the default), exhausted with an unknown
+		// reset and no trial waiting, as `grantOneTrial` itself requires.
 		let quota;
 		try { quota = await bounded(auth.quota(row), callMs); } catch { return refused("unavailable"); }
 		const windows = Array.isArray(quota?.windows) ? quota.windows : [];

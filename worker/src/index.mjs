@@ -2,7 +2,7 @@ import { modelPickedLater, pickupModelPrecheck, pickupModelRoles } from "./model
 import { folderTaskOfJob } from "./local-item.mjs";
 import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
-import { loginsAtPickup, pinLogins, withLogins } from "./job-logins.mjs";
+import { heldLogin, loginsAtPickup, pinLogins, withLogins } from "./job-logins.mjs";
 import { recordedLoginsOf, wholeLogins } from "./login-source.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
 import { limitMayRepeatTools } from "./subscription-limit.mjs";
@@ -1859,7 +1859,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					subscriptionCheck: deps?.subscriptionRuntime ? (candidate) => deps.subscriptionRuntime.check(candidate) : null,
 					lookup: deps?.builtinModel,
 				});
-				const roleLimited = makeRoleLimited({ redis, limits, now, endpoints: modelEndpoints?.() ?? [], overlay: overlayModels, builtinModel: deps?.builtinModel });
+				const roleLimited = makeRoleLimited({ redis, limits, now, logins, endpoints: modelEndpoints?.() ?? [], overlay: overlayModels, builtinModel: deps?.builtinModel });
 				const roleStep = await pickupModelRoles(job.data, { settings, allowedModels: deps?.allowedModels ?? null, readRoles: readModelRoles, project, holds: roleHolds, limited: roleLimited, log: (event, fields) => deps?.log?.(event, { jobId: job.id, ...fields }) });
 				if (roleStep.refused) { const error = new Error("the model role step refused the job"); error.modelSelectionReason = roleStep.refused; throw error; }
 				if (roleStep.moved?.length) deps?.log?.("model_roles_moved", { jobId: job.id, moved: roleStep.moved });
@@ -2971,7 +2971,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 									if (allowed?.ok) randomSelection = allowed.state;
 								}
 								// Issue #1108: a model pool check informs and never takes its candidate out of a pool, so its failure cools nothing.
-								if (r.providerFailure && !effectiveJob.modelPoolCheck) await step(() => markModelCooldown(redis, `${effectiveJob.provider}/${effectiveJob.model}`, r.providerFailure, { now }));
+								if (r.providerFailure && !effectiveJob.modelPoolCheck) await step(() => markModelCooldown(redis, `${effectiveJob.provider}/${effectiveJob.model}`, r.providerFailure, { now, login: heldLogin(effectiveJob, effectiveJob.provider) }));
 								if (fault !== null && !limitAfterTools) throw fault;
 								if (fault !== null) deps.log?.("provider_failure_unrecorded", { jobId: job.id, reason: typeof fault?.code === "string" && RECORD_REASON_RE.test(fault.code) ? fault.code : "error" });
 							} catch (cause) {

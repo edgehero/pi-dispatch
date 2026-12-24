@@ -2,6 +2,7 @@ import { randomInt as cryptoRandomInt } from "node:crypto";
 import { drawnModels, modelSelectionProblem, modelSelectionWeight, modelListProblem, modelOnList, splitModelEntry } from "./model-ref.mjs";
 import { modelWindowHasRoom } from "./model-failover.mjs";
 import { modelDollarRows } from "./scoped-limits.mjs";
+import { heldLogin } from "./job-logins.mjs";
 import { MODEL_RECHECK_MS, readModelCooldown } from "./model-cooldowns.mjs";
 import { LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH } from "./private-store-boundary.mjs";
 import { effectiveCostCapMicros } from "./money.mjs";
@@ -207,7 +208,7 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 				if (!subscription.ok) {
 					if (subscription.wait) {
 						const resetAt = subscription.status?.until ?? subscription.resetAt ?? null;
-						const cooldown = await readModelCooldown(redis, ref, { now });
+						const cooldown = await readModelCooldown(redis, ref, { now, login: heldLogin(candidate, candidate.provider) });
 						blockers.push({ wait: subscription.wait, resetAt: resetAt === null ? null : Math.max(resetAt, cooldown?.until ?? 0), connection: subscription.connection ?? null });
 						held(ref, subscription.wait, resetAt === null ? null : Math.max(resetAt, cooldown?.until ?? 0));
 					} else held(ref, "unavailable");
@@ -226,7 +227,7 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 			if (pinned === "subscription" && !(typeof candidate.modelSelectionBinding === "string" && /^[a-f0-9]{64}$/.test(candidate.modelSelectionBinding))) return { refused: "auth-binding-changed" };
 			const bad = await checkCandidate(candidate);
 			if (bad) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: bad }); continue; }
-			const cooldown = await readModelCooldown(redis, ref, { now });
+			const cooldown = await readModelCooldown(redis, ref, { now, login: heldLogin(candidate, candidate.provider) });
 			if (cooldown) { blockers.push({ wait: "model-cooldown", resetAt: cooldown.until }); held(ref, "cooldown", cooldown.until); log("model_candidate_skipped", { model: ref, reason: "cooldown" }); continue; }
 			const reservationJob = { ...candidate, maxCostMicros: reservationFor(candidate, checked) };
 			if (modelDollarRows(limits, [ref]).length > 0 && !Number.isSafeInteger(reservationJob.maxCostMicros)) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: "model-cost-cap-missing" }); continue; }

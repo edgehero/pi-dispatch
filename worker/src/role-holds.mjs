@@ -25,6 +25,7 @@
  * asked once and only when a candidate needs it; `lookup` the builtin catalog. The answer for each ref is kept, so one
  * pickup asks each candidate once.
  */
+import { heldLogin } from "./job-logins.mjs";
 import { readModelCooldown } from "./model-cooldowns.mjs";
 import { checkFailoverCandidate, modelWindowHasRoom } from "./model-failover.mjs";
 import { zeroRatedVerdict } from "./model-endpoints.mjs";
@@ -86,11 +87,12 @@ export function makeRoleHolds({ job, models = null, endpoints = [], credential =
  * Issue #1298: a role candidate's own limit, a cooldown or a full dollar window (`{ why, freeAt }`, null for none), so the
  * role takes the next one of its class (`resolveRoleCandidates`); a used-up subscription is the holds' own mark. A read that
  * fails says nothing is limited, so the role takes the candidate it always took. `overlay` reads the overlay models.json.
+ * `logins` are the job's own (issue #1605), as the pickup resolved them: never the ones its data names, which `base` may hold.
  */
-export function makeRoleLimited({ redis, limits, now, endpoints = [], overlay = () => null, builtinModel = undefined }) {
+export function makeRoleLimited({ redis, limits, now, logins = null, endpoints = [], overlay = () => null, builtinModel = undefined }) {
 	return async (ref, base) => {
 		try {
-			const cooldown = await readModelCooldown(redis, ref, { now });
+			const cooldown = await readModelCooldown(redis, ref, { now, login: heldLogin({ logins }, splitModelEntry(ref)?.provider) });
 			if (cooldown) return { why: "cooldown", freeAt: cooldown.until };
 			if (modelDollarRows(limits, [ref]).length === 0) return null;
 			const split = splitModelEntry(ref);

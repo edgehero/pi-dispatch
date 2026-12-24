@@ -53,8 +53,8 @@ uses one connection a provider for its whole attempt, and an unavailable subscri
 
 A connection is a login, and a host may hold more than one of a provider, each with its own `id`, its own sign-in and
 its own usage. `bindings` names the default, which work uses that chose no other
-([which work uses which login](#which-work-uses-which-login)). `pi-dispatch auth login`, `auth logout` and `auth usage` take the id of any of them;
-`auth trial` takes a default only.
+([which work uses which login](#which-work-uses-which-login)). `pi-dispatch auth login`, `auth logout`, `auth usage` and
+`auth trial` take the id of any of them.
 
 A job is decided for one login a provider before it starts, and keeps it:
 

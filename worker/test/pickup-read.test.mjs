@@ -14,7 +14,8 @@ const on = (ref) => ({ provider: ref.slice(0, ref.indexOf("/")), model: ref.slic
 const HOST = { name: "mini1", venue: "local", credProviders: ["openrouter"], reservePercent: null };
 const SETTINGS = { provider: "openrouter", model: "qwen/qwen3-coder", maxTurns: 30, maxCostUsd: "8.00" };
 const FREE = new Map([KEY, OTHER, PLAN].map((ref) => [ref, null]));
-const facts = (more = {}) => ({ now: NOW, settings: SETTINGS, limits: [], cooldowns: FREE, spentOf: () => 0, status: { state: "ready", connections: [], hosts: { mini1: { bound: {} } } }, ...more });
+const NONE = new Map([...FREE.keys()].map((ref) => [ref, new Map()]));
+const facts = (more = {}) => ({ now: NOW, settings: SETTINGS, limits: [], cooldowns: FREE, loginCooldowns: NONE, spentOf: () => 0, status: { state: "ready", connections: [], hosts: { mini1: { bound: {} } } }, ...more });
 const at = (more = {}) => ({ host: HOST, project: null, first: null, slots: true, ...more });
 const job = (run = {}) => ({ kind: "github", repo: "acme/web", flow: "fix", maxCostUsd: "2.00", ...run });
 const pool = (candidates, more = {}) => job({ models: candidates, modelSelection: { strategy: "random", candidates }, ...more });
@@ -133,6 +134,12 @@ test("the step is read for the login the job uses, machine by machine, and never
 	// A role goes on to its next plan by the login: the default has room, the job's own login has none.
 	const LUNA = "openai/gpt-5.6-luna";
 	const both = { ...status, connections: [...status.connections, row("codex", { provider: "openai", adapter: "openai-chatgpt", active: true })], hosts: { mini1: { bound: { ...status.hosts.mini1.bound, openai: { id: "codex", ownerHost: "mini1" } }, logins: { ...status.hosts.mini1.logins, codex: { provider: "openai", ownerHost: "mini1" } } } } };
-	const role = async (login) => (await readModelStep(job({ model: "role:worker" }), facts({ status: both, cooldowns: new Map([...FREE, [LUNA, null]]), modelRoles: { default: { worker: { candidates: [PLAN, LUNA] } } }, jobLogins: () => login }), at())).ref;
+	let cooling = new Map([PLAN, LUNA].map((ref) => [ref, new Map()]));
+	const role = async (login) => (await readModelStep(job({ model: "role:worker" }), facts({ status: both, cooldowns: new Map([...FREE, [LUNA, null]]), loginCooldowns: cooling, modelRoles: { default: { worker: { candidates: [PLAN, LUNA] } } }, jobLogins: () => login }), at())).ref;
 	assert.deepEqual([await role(null), await role({ anthropic: "two" })], [PLAN, LUNA]);
+	// A cooldown is of the login too: the default's holds the work that chose none, and no other login's does.
+	cooling = new Map([[PLAN, new Map([["max", NOW + HOUR]])], [LUNA, new Map()]]);
+	assert.deepEqual([await role(null), await role({ anthropic: "max" })], [LUNA, LUNA]);
+	cooling = new Map([[PLAN, new Map([["two", NOW + HOUR], ["codex", NOW + HOUR]])], [LUNA, new Map()]]);
+	assert.equal(await role(null), PLAN);
 });

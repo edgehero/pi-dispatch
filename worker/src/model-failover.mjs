@@ -14,7 +14,8 @@ export function failoverEgressRequired(job, { egress = false, defaultBackend = "
 	return egress || ["openshell", "openshell-bind"].includes(resolveBackendName(job, defaultBackend));
 }
 
-import { MODEL_COOLDOWN_MAX_MS, MODEL_RECHECK_MS, modelCooldownKey, readModelCooldown, readModelCooldowns } from "./model-cooldowns.mjs";
+import { MODEL_COOLDOWN_MAX_MS, MODEL_RECHECK_MS, loginCooldownsKey, modelCooldownKey, readModelCooldown, readModelCooldowns } from "./model-cooldowns.mjs";
+import { heldLogin } from "./job-logins.mjs";
 import { FAILOVER_PRICED_APIS, failoverModelView, failoverPriceEligible } from "./model-status.mjs";
 export { MODEL_COOLDOWN_MAX_MS, MODEL_RECHECK_MS, modelCooldownKey, readModelCooldown, readModelCooldowns };
 export { FAILOVER_PRICED_APIS, failoverModelView };
@@ -22,13 +23,21 @@ export { FAILOVER_PRICED_APIS, failoverModelView };
 import { modelAttemptKey } from "./model-attempts.mjs";
 export { modelAttemptKey };
 
-export async function markModelCooldown(redis, ref, failure, { now = () => Date.now() } = {}) {
+/** A login's: the later end wins as for a key, what has passed is taken out, and the hash lives as long as its last field. */
+const LOGIN_COOLDOWN_LUA = `local at = tonumber(ARGV[5]); for _, id in ipairs(redis.call('HKEYS', KEYS[1])) do local ok, row = pcall(cjson.decode, redis.call('HGET', KEYS[1], id)); if ok and type(row) == 'table' and type(row['until']) == 'number' then if id == ARGV[4] and row['until'] > tonumber(ARGV[1]) then return 0 end; if row['until'] <= at then redis.call('HDEL', KEYS[1], id) end end end; redis.call('HSET', KEYS[1], ARGV[4], ARGV[2]); if redis.call('PTTL', KEYS[1]) < tonumber(ARGV[3]) then redis.call('PEXPIRE', KEYS[1], ARGV[3]) end; return 1`;
+
+/** Say that the provider refused `ref` for the payer: `login` the id of the login the call ran on, null for an API key (issue #1605). */
+export async function markModelCooldown(redis, ref, failure, { now = () => Date.now(), login = null } = {}) {
 	const signal = providerFailureOf(failure);
 	if (!signal || signal.kind === "context-overflow") return null;
 	const at = now();
 	const delay = signal.resetAt === undefined ? (signal.kind === "quota-exhausted" ? MODEL_COOLDOWN_MAX_MS : MODEL_RECHECK_MS) : Math.max(1000, signal.resetAt - at);
 	const ttl = Math.min(MODEL_COOLDOWN_MAX_MS, delay);
 	const row = { kind: signal.kind, until: at + ttl };
+	if (login !== null) {
+		await redis.eval(LOGIN_COOLDOWN_LUA, 1, loginCooldownsKey(ref), row.until, JSON.stringify(row), ttl, login, at);
+		return { ref, ...row, login };
+	}
 	// Concurrent observations must never shorten an already published provider reset. One atomic script also
 	// prevents two workers from both reading an old reset and then overwriting the longer one in reverse order.
 	await redis.eval(`local old = redis.call('GET', KEYS[1]); if old then local ok, row = pcall(cjson.decode, old); if ok and type(row['until']) == 'number' and row['until'] > tonumber(ARGV[1]) then return 0 end end; redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3]); return 1`, 1, modelCooldownKey(ref), row.until, JSON.stringify(row), ttl);
@@ -138,7 +147,7 @@ export async function selectFailoverJob(job, { redis, id, retry = false, recover
 		if (bad) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: bad }); continue; }
 		if (needsLarger && (!Number.isFinite(largerThan) || !(modelView(ref)?.contextWindow > largerThan))) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: "context-too-small" }); continue; }
 		if (!locked) {
-			const cooldown = await readModelCooldown(redis, ref, { now });
+			const cooldown = await readModelCooldown(redis, ref, { now, login: heldLogin(candidate, split.provider) });
 			const failedHere = previous?.safe === true && previous.ref === ref && previous.failure?.kind !== "context-overflow";
 			if (cooldown || failedHere) { if (ref === primary) why = "fallback-cooldown"; if (!failedHere) wait ??= "model-cooldown"; held(ref, cooldown ? "cooldown" : "unavailable", cooldown?.until ?? null); log("model_candidate_skipped", { model: ref, reason: failedHere ? "previous-attempt" : "cooldown" }); continue; }
 		}

@@ -73,7 +73,7 @@ import { keepModelAttempt, modelAttemptIdOf } from "@edgehero/pi-dispatch/model-
 import { jobKey, START_NOW_TTL_MS, startNowKey, startNowValue } from "@edgehero/pi-dispatch/wait-state";
 import { afterMs, waitProfileNames } from "@edgehero/pi-dispatch/wait-for";
 import { DEFER_MODEL_REF_RE } from "@edgehero/pi-dispatch/defer-reasons";
-import { modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
+import { loginCooldownsKey, modelCooldownKey, readCooldownRows } from "@edgehero/pi-dispatch/model-cooldowns";
 import { releaseCooldownJobs } from "@edgehero/pi-dispatch/pause-release";
 import { MANUAL_JOB_PREFIX, QUEUE_KEY, SCHEDULER_ID_RE, SCHEDULER_JOB_PREFIX, cronRunOf, isSchedulerNext, queueKeyOf } from "@edgehero/pi-dispatch/bullmq-internals";
 import { councilAhead, councilStands } from "./council-view.mjs";
@@ -1835,6 +1835,9 @@ const START_NOW_CAD_LUA = "if redis.call('GET', KEYS[1]) == ARGV[1] then return 
 
 // ── Clear a model's cooldown (issue #1337) ───────────────────────────────────────────────────────────────────────────
 
+/** Delete a model's cooldowns, its key's and its logins', only while each still holds the value read here: all of them or none. */
+const COOLDOWN_CAD_LUA = `if ARGV[1] ~= '' and redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end; for i = 2, #ARGV, 2 do if redis.call('HGET', KEYS[2], ARGV[i]) ~= ARGV[i + 1] then return 0 end end; if ARGV[1] ~= '' then redis.call('DEL', KEYS[1]) end; for i = 2, #ARGV, 2 do redis.call('HDEL', KEYS[2], ARGV[i]) end; return 1`;
+
 /** The cooldown row as the failover writes it, `{ kind, until }`, from the key's raw value, or null for anything else. */
 function cooldownRowOf(raw) {
   if (typeof raw !== "string" || raw.length > 4096) return null;
@@ -1850,7 +1853,9 @@ function cooldownRowOf(raw) {
 
 /**
  * Plan clearing one model's cooldown (issue #1337): free and writes nothing. One GET of the model's cooldown key
- * (`modelCooldownKey`, the failover's). Returns `{ plan: { model, kind, until } }`, `{ refusal, status }` (a reference
+ * (`modelCooldownKey`, the failover's) and one of its logins' (issue #1605: a cooldown is one payer's, and a person clears the
+ * model's, every payer's of them, each named). Returns `{ plan: { model, kind, until, rows: [{ login, kind, until }] } }`, `until` the
+ * last of them and `login` null for an API key, `{ refusal, status }` (a reference
  * that is not one, a model not cooling down, a cooldown whose row this console cannot read) or `{ unreachable }`.
  */
 export async function planCooldownClear({ url, model, redisFn = makeRedisClient, timeoutMs = 2500, now = Date.now } = {}) {
@@ -1859,12 +1864,14 @@ export async function planCooldownClear({ url, model, redisFn = makeRedisClient,
   const release = releaseOf(() => null, () => redis);
   const work = (async () => {
     redis = boundedClient(redisFn, url);
-    const raw = await redis.get(modelCooldownKey(model));
-    if (raw === null || raw === undefined) return { refusal: `${model} is not cooling down; nothing to clear`, status: 409 };
-    const row = cooldownRowOf(raw);
-    if (row === null) return { refusal: `${model}'s cooldown is not one this console can read; nothing was changed`, status: 409 };
-    if (row.until <= now()) return { refusal: `${model}'s cooldown has ended; nothing to clear`, status: 409 };
-    return { plan: { model, kind: row.kind, until: row.until } };
+    const read = await readCooldownRows(redis, model);
+    if (read.length === 0) return { refusal: `${model} is not cooling down; nothing to clear`, status: 409 };
+    const rows = read.map(({ login, raw }) => ({ login, ...cooldownRowOf(raw) }));
+    if (rows.some((row) => row.until === undefined)) return { refusal: `${model}'s cooldown is not one this console can read; nothing was changed`, status: 409 };
+    const cooling = rows.filter((row) => row.until > now());
+    if (cooling.length === 0) return { refusal: `${model}'s cooldown has ended; nothing to clear`, status: 409 };
+    const last = cooling.reduce((a, b) => (b.until > a.until ? b : a));
+    return { plan: { model, kind: last.kind, until: last.until, rows: cooling } };
   })();
   try {
     return await within(work, timeoutMs, () => ({ unreachable: "timed out reaching Valkey" }));
@@ -1894,21 +1901,20 @@ export async function clearModelCooldown({ url, model, expect, redisFn = makeRed
   let fleet = null;
   let redis = null;
   const release = releaseOf(() => fleet, () => redis);
-  const key = modelCooldownKey(model);
+  const asked = JSON.stringify((expect.rows ?? [{ login: null, until: expect.until }]).map(({ login, until }) => [login, until]));
   // Whether the delete was sent: past that, a bound that fires cannot say it did not land.
   let sent = false;
   const unknown = () => ({ invalid: `${model}'s cooldown may or may not have been cleared (Valkey did not answer in time); look at Models`, partial: true });
   try {
     const deleted = await within((async () => {
       redis = boundedClient(redisFn, url);
-      const raw = await redis.get(key);
-      const row = cooldownRowOf(raw);
-      if (raw === null || raw === undefined || row === null || row.until <= now()) return { invalid: `${model}'s cooldown ended or was cleared since the preview; nothing to clear` };
-      if (row.until !== expect.until) return { invalid: `${model} failed again since the preview and has a new cooldown; preview again; nothing was changed` };
+      const rows = (await readCooldownRows(redis, model)).map((row) => ({ ...row, until: cooldownRowOf(row.raw)?.until ?? 0 })).filter((row) => row.until > now());
+      if (rows.length === 0) return { invalid: `${model}'s cooldown ended or was cleared since the preview; nothing to clear` };
+      if (JSON.stringify(rows.map(({ login, until }) => [login, until])) !== asked) return { invalid: `${model} failed again since the preview and has a new cooldown; preview again; nothing was changed` };
       let gone;
       sent = true;
       try {
-        gone = await redis.eval(START_NOW_CAD_LUA, 1, key, raw);
+        gone = await redis.eval(COOLDOWN_CAD_LUA, 2, modelCooldownKey(model), loginCooldownsKey(model), rows.find((row) => row.login === null)?.raw ?? "", ...rows.filter((row) => row.login !== null).flatMap((row) => [row.login, row.raw]));
       } catch {
         // The delete was sent and not answered: it may have landed.
         return unknown();

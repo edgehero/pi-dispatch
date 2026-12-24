@@ -4004,7 +4004,9 @@ confirm refuses, with nothing changed, a cooldown that ended or was cleared sinc
 set again; then it deletes the cooldown, only while it is the one the preview read, and moves every job held by it to
 be picked up now, each of which asks for its model again (a job another model still holds waits again as it did). Each
 such job also asks again within a minute by itself. The next failure of that model sets a new cooldown as usual. The
-audit log's line has the kind `cooldown-clear` and names the model. It is a person's (agent policy `person`); an agent
+audit log's line has the kind `cooldown-clear` and names the model. A cooldown belongs to who paid for the refused call:
+a [login](subscription-auth.md#which-work-uses-which-login) or an API key. Where a login has one, the card and the
+preview name it by its id, and Clear ends all of that model's cooldowns together. It is a person's (agent policy `person`); an agent
 names Models' Cooling down card.
 
 ### Steering a running job

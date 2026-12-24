@@ -87,6 +87,8 @@ export function publishedConnection(status, host, provider, { login, ...requeste
 		if (status.hosts[host] === null) return null;
 		const bound = status.hosts[host].bound?.[provider];
 		if (login === undefined && bound === undefined) return { ok: true, managed: false };
+		// Its default by id is its default, also where an earlier release published no list of its logins.
+		if (login !== undefined && login === bound?.id) return publishedConnection(status, host, provider, requested);
 		const named = login !== undefined && Object.hasOwn(status.hosts[host].logins ?? {}, login) ? status.hosts[host].logins[login] : undefined;
 		if (login !== undefined && named?.provider !== provider) return refused("auth-connection-missing");
 		const at = login === undefined ? bound : { id: login, ownerHost: named.ownerHost };
@@ -108,6 +110,12 @@ export function publishedConnection(status, host, provider, { login, ...requeste
 	if (row.state !== "connected") return null;
 	// The account is published nowhere: one word stands for it, so two reads of one binding agree and no more is claimed.
 	return { ...row, ok: true, managed: true, connectionId: row.id, accountGroup: "not published", generation: 0, bindingSignature: null, extraUsageCreditMicros: row.extraUsageCreditMicros ?? null };
+}
+
+/** Each provider's default login on `host` by id, as its connections file binds it (`bindings`), off the published status (issue #1605). */
+export function publishedDefaults(status, host) {
+	if (status?.hosts && Object.hasOwn(status.hosts, host)) return Object.fromEntries(Object.entries(status.hosts[host]?.bound ?? {}).map(([provider, { id }]) => [provider, id]));
+	return Object.fromEntries((Array.isArray(status?.connections) ? status.connections : []).filter((row) => row?.active === true).map((row) => [row.provider, row.id]));
 }
 
 /**

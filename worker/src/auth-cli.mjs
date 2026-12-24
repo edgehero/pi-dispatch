@@ -140,8 +140,9 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 		else if (command === "logout") result = await service.auth.logout(id);
 		else if (command === "usage") result = await service.runtime.usage(id);
 		else if (command === "trial") {
-			const row = (await service.auth.status()).find((entry) => entry.id === id && entry.active && entry.ownerHost === config.workerName);
-			if (!row) throw Object.assign(new Error("connection inactive"), { code: "auth-connection-inactive" });
+			const row = (await service.auth.status()).find((entry) => entry.id === id && entry.ownerHost === config.workerName);
+			// Issue #1605: any login this host keeps, the default or not. Another host's is asked there.
+			if (!row) throw Object.assign(new Error("connection not kept here"), { code: "auth-connection-missing" });
 			const identity = subscriptionIdentity(row);
 			const current = await service.quota.read(identity);
 			result = await service.quota.grantOneTrial(identity, { expectedVersion: current.version, actorKind: "person" });

@@ -119,7 +119,7 @@ export const LEFTOVER_OUTCOMES = Object.freeze(["removed", "running", "held", "u
  * (`{ session }`). The session's frames (the provider's link, a device code, the question, the outcome; never an answer)
  * are published at `host:login:<host>:<session>` (`hostLoginKey`, `host-auth.mjs`) for the console to read. Reasons:
  * `auth-unconfigured` (this host has no subscription connections), `auth-connection-unknown`, `auth-other-host` (another
- * host owns it), `auth-connection-inactive` (not its provider's selected connection, which a trial needs),
+ * host owns it), `auth-connection-inactive` (an earlier release's answer for a trial of a login that is no default),
  * `auth-usage-unsupported`, `usage-unavailable` (the provider's usage read gave nothing just now), `trial-not-needed` (the
  * quota is not exhausted with an unknown reset, or a trial waits already), `login-busy` (a sign-in is under way on this
  * host), `login-gone` (no such session runs here now), `login-not-asking` (the session asks nothing now, or another

@@ -5,7 +5,7 @@ import { clearModelCooldown, planCooldownClear, planStartNow, startNowJob, start
 import { makeQueue } from "@edgehero/pi-dispatch/queue";
 import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
 import { deferHsetArgs, deferKey } from "@edgehero/pi-dispatch/defer-reasons";
-import { modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
+import { loginCooldownsKey, modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
 import { parseStartNow, startNowKey } from "@edgehero/pi-dispatch/wait-state";
 
 /**
@@ -142,6 +142,35 @@ test("Start now refuses a job whose wait moved since the preview, and a job that
   }
 });
 
+test("Clear cooldown clears every payer's of the model, each named, and none where one moved since the preview (#1605)", live, async () => {
+  const v = await setup();
+  const ref = `openai/gpt-wl-${tail()}`;
+  const [key, logins] = [v.key(modelCooldownKey(ref)), v.key(loginCooldownsKey(ref))];
+  const until = Date.now() + 3_600_000;
+  const row = (at) => JSON.stringify({ kind: "rate-limited", until: at });
+  try {
+    await v.redis.hset(logins, "two", row(until), "old", row(Date.now() - 1_000));
+    assert.deepEqual(await planCooldownClear({ url: URL_, model: ref }), { plan: { model: ref, kind: "rate-limited", until, rows: [{ login: "two", kind: "rate-limited", until }] } });
+    await v.redis.set(key, row(until - 5), "PX", 3_600_000);
+    await v.redis.hset(logins, "one", row(until - 9));
+    const { plan } = await planCooldownClear({ url: URL_, model: ref });
+    assert.deepEqual([plan.until, plan.rows.map(({ login }) => login)], [until, [null, "one", "two"]]);
+    await v.redis.hset(logins, "one", row(until + 1));
+    assert.match((await clearModelCooldown({ url: URL_, model: ref, expect: plan })).invalid, /failed again since the preview/);
+    assert.deepEqual([await v.redis.exists(key), await v.redis.hlen(logins)], [1, 3], "nothing was cleared");
+    const again = (await planCooldownClear({ url: URL_, model: ref })).plan;
+    // A failure that lands between the confirm's own read and its delete: the script compares each value it read.
+    const racing = (...args) => { const client = makeRedisClient(...args); const send = client.eval.bind(client); client.eval = async (...rest) => { await v.redis.hset(logins, "two", row(until + 2)); return send(...rest); }; return client; };
+    assert.match((await clearModelCooldown({ url: URL_, model: ref, expect: again, redisFn: racing })).invalid, /changed while it was being cleared/);
+    assert.deepEqual([await v.redis.exists(key), await v.redis.hlen(logins)], [1, 3], "nothing was cleared");
+    await v.redis.hset(logins, "two", row(until));
+    assert.equal((await clearModelCooldown({ url: URL_, model: ref, expect: { until: again.until, rows: again.rows } })).ok, true);
+    assert.deepEqual([await v.redis.exists(key), await v.redis.hkeys(logins)], [0, ["old"]]);
+  } finally {
+    await v.done();
+  }
+});
+
 test("Clear cooldown: the plan reads the cooldown; the confirm deletes it only as read, and wakes the jobs it held", live, async () => {
   const v = await setup();
   const ref = `openai/gpt-wl-${tail()}`;
@@ -151,7 +180,7 @@ test("Clear cooldown: the plan reads the cooldown; the confirm deletes it only a
     const until = Date.now() + 3_600_000;
     await v.redis.set(key, JSON.stringify({ kind: "rate-limited", until }), "PX", 3_600_000);
     const planned = await planCooldownClear({ url: URL_, model: ref });
-    assert.deepEqual(planned, { plan: { model: ref, kind: "rate-limited", until } });
+    assert.deepEqual(planned, { plan: { model: ref, kind: "rate-limited", until, rows: [{ login: null, kind: "rate-limited", until }] } });
     // Two jobs wait on models: one held by this model's cooldown, one by another's.
     const held = v.id("cooling");
     const elsewhere = v.id("elsewhere");
