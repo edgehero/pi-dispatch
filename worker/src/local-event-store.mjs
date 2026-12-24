@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { buildLocalEventJob, localEventIdentity, localEventJobId, LOCAL_EVENT_MAX_AGE_MS, validLocalEvent } from "./local-event.mjs";
-import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S } from "./retention.mjs";
+import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S, finishedJobKept } from "./retention.mjs";
 
 export const LOCAL_EVENT_STATE_PREFIX = "local:event:state:";
 export const LOCAL_EVENT_RECEIPT_PREFIX = "local:event:receipt:";
@@ -179,7 +179,7 @@ export function makeLocalEventStore({ redis, now = null, nonce = randomUUID }) {
 				await queue.add("local", current.data, {
 					jobId: id, delay: Math.max(0, current.dueAt - (now ?? Date.now)()), attempts: 2,
 					backoff: { type: "exponential", delay: 5000 },
-					removeOnComplete: { age: LOCAL_JOB_KEPT_COMPLETED_S }, removeOnFail: { age: LOCAL_JOB_KEPT_FAILED_S },
+					removeOnComplete: finishedJobKept(LOCAL_JOB_KEPT_COMPLETED_S), removeOnFail: finishedJobKept(LOCAL_JOB_KEPT_FAILED_S),
 				});
 				published++;
 			}

@@ -1857,8 +1857,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * How long the queue keeps a finished job's data, by kind, at the LONGEST it can, from the queue's own values
- * (`@edgehero/pi-dispatch/retention`, issue #761): a local job's `removeOnComplete` is `LOCAL_JOB_KEPT_COMPLETED_S` and
- * its `removeOnFail` `LOCAL_JOB_KEPT_FAILED_S`; a forge job's, and a recovery job's, `FORGE_JOB_RETENTION_*` either way.
+ * (`@edgehero/pi-dispatch/retention`, issue #761): a local job's own time is `LOCAL_JOB_KEPT_COMPLETED_S` once it
+ * completed and `LOCAL_JOB_KEPT_FAILED_S` once it failed; a forge job's, and a recovery job's, `FORGE_JOB_RETENTION_*` either way.
  * The record does not say which of BullMQ's two ends a local job met (a policy refusal or a failure the worker returned
  * is BullMQ's "completed", a thrown one its "failed"), so a record alone may only infer the data gone past the longer.
  * A recovery job (a record with `recoveryOf`, `<runId>.r<n>`) is kept the forge retention whatever its kind
@@ -1883,8 +1883,8 @@ export const RERUN_DATA_KEPT_TEXT = Object.freeze({
 /**
  * The slack past `RERUN_DATA_KEPT_MS` before a record alone says the data is gone. The window runs from BullMQ's
  * `finishedOn`, and the record's `endedAt` can be earlier: the record of an attempt a later attempt retried without
- * writing its own (last-write-wins), or another host's clock. BullMQ also removes by age only when a later job finishes,
- * so data can outlive its window on a quiet queue; a day is room for both. Too little slack would hide a re-run that
+ * writing its own (last-write-wins), or another host's clock. The worker also removes a local job in its own time (finished-jobs.mjs), and a
+ * forge job only as a later job finishes, so data can outlive its window; a day is room for both. Too little slack would hide a re-run that
  * works; too much only shows a form whose click refuses, which the planner then says.
  */
 export const RERUN_KEPT_SLACK_MS = DAY_MS;
