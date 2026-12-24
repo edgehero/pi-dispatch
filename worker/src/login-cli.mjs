@@ -9,10 +9,9 @@ import { makeRedisClient, VALKEY_COMMAND_TIMEOUT_MS, parseConnection } from "./c
 import { EXIT_POLICY } from "./exit-code.mjs";
 import { readLiveHosts } from "./host-registry.mjs";
 import { HOST_LOGIN_OPERATIONS, loginInputOf } from "./login-contract.mjs";
-import { wireLoginOperations } from "./login-wiring.mjs";
+import { lockFileOf, wireLoginOperations } from "./login-wiring.mjs";
 import { loginPlanLines, loginReasonWords } from "./login-words.mjs";
 import { discoverHostQueuesReporting, makeQueue } from "./queue.mjs";
-import { acquireSetupLockNamingStale } from "./setup-lock.mjs";
 import { configuredSubscriptions } from "./subscription-config.mjs";
 
 export const LOGIN_VERBS = Object.freeze(HOST_LOGIN_OPERATIONS.map((op) => op.slice("auth-".length)));
@@ -57,7 +56,7 @@ async function sourceOf(job) {
 	return ["approvalRequestId", "questionAnswer", "questionContinuation", "parkedReply", "resume"].some((key) => data[key] !== undefined) ? { newer: true } : null;
 }
 
-export async function runLoginEdit(args, { env = process.env, cwd = process.cwd(), write = (value) => process.stdout.write(value), writeErr = (value) => process.stderr.write(value), configFn = loadConfig, redisFn = makeRedisClient, queueFn = makeQueue, input = process.stdin, output = process.stdout, createPrompt = createInterface, now = Date.now, wire = wireLoginOperations } = {}) {
+export async function runLoginEdit(args, { env = process.env, write = (value) => process.stdout.write(value), writeErr = (value) => process.stderr.write(value), configFn = loadConfig, redisFn = makeRedisClient, queueFn = makeQueue, input = process.stdin, output = process.stdout, createPrompt = createInterface, now = Date.now, wire = wireLoginOperations } = {}) {
 	const ask = loginAskOf(args);
 	if (ask === null) { writeErr(`${LOGIN_USAGE}\n`); return EXIT_POLICY; }
 	let redis;
@@ -78,14 +77,13 @@ export async function runLoginEdit(args, { env = process.env, cwd = process.cwd(
 				return [undefined, ...found.names].map(open);
 			},
 			fleet: () => readLiveHosts(redis, { now: () => new Date(now()), prune: false }),
-			lock: () => acquireSetupLockNamingStale(cwd),
 			// The worker reads the file at each use and publishes what it keeps at its next beat.
 			changed: async () => {},
 		});
 		const host = config.workerName;
 		const connection = ask.input.connection ?? null;
 		const said = (got) => {
-			writeErr(`${loginReasonWords(got.reason, { host, connection, plan: got.plan }) ?? ({ "setup-busy": "Something else changes this deployment now. Try again when it is done.", "setup-lock-stale": "A setup step that was cut short left its lock. pi-dispatch doctor names the file to remove.", "plan-stale": "The connections file changed meanwhile, so nothing was written. Look at it and ask again.", "invalid-value": "A name is 1 to 60 characters on one line, a plan 1 to 40, and a list holds 2 to 16 different logins.", "unsafe-deployment": "This folder is not one this account alone can write, so nothing was changed." }[got.reason] ?? `Nothing was changed (${got.reason}).`)}\n`);
+			writeErr(`${loginReasonWords(got.reason, { host, connection, plan: got.plan }) ?? ({ "setup-busy": "Something else changes this deployment now. Try again when it is done.", "setup-lock-stale": `A setup step or a change that was cut short left its lock. Remove ${lockFileOf(config.authConnectionsFile)}, then ask again.`, "plan-stale": "The connections file changed meanwhile, so nothing was written. Look at it and ask again.", "invalid-value": "A name is 1 to 60 characters on one line, a plan 1 to 40, and a list holds 2 to 16 different logins.", "unsafe-deployment": "The folder of the connections file is not one this account alone can write, so nothing was changed." }[got.reason] ?? `Nothing was changed (${got.reason}).`)}\n`);
 			return EXIT_POLICY;
 		};
 		const got = await operations.plan(ask.op, ask.input);

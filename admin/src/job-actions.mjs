@@ -86,7 +86,7 @@ import { FORGE_JOB_RETENTION_DAYS, FORGE_JOB_RETENTION_MS, LOCAL_JOB_KEPT_COMPLE
 import { basename } from "node:path";
 import { FILE_WORDS, fileCaseOfError, fileErrnoOf } from "./file-case.mjs";
 import { neverInContainer } from "./loaded-words.mjs";
-import { askedLogins } from "@edgehero/pi-dispatch/login-choice";
+import { askedLogins, loginsAskedOf } from "@edgehero/pi-dispatch/login-choice";
 import { keepLoginPin } from "@edgehero/pi-dispatch/login-pins";
 
 /** The most jobs one bulk action names, and so the most one preview lists (issue #642). */
@@ -1993,6 +1993,7 @@ export const RERUN_KEPT_SLACK_MS = DAY_MS;
  *     record alone can make;
  *   - a `/command` run, and a forge run that answered a parked run (both facts of the data, which the record does not
  *     carry: unread data refuses neither);
+ *   - a folder run whose login was chosen for the automation or the run it came from (issue #1605);
  *   - a kind the console cannot re-run (judged on the data's kind, the planner's, so only with the data read).
  * Everything after (a local folder's rule, the cron trigger, the forge trigger now, a replica) is the planner's alone.
  */
@@ -2027,7 +2028,8 @@ export function rerunRefusalOf(record, now, data) {
   }
   if (data === undefined || data === null || typeof data !== "object") return null;
   if (data.command !== undefined) return `${jobId} ran the command /${data.command}, and a /command run is not re-run from the console; it runs from its reviewed trigger`;
-  if (kind === "local") return null;
+  // Issue #1605: a folder run is started again from its own data, which chooses no login: another plan or a key would pay for it unasked.
+  if (kind === "local") return loginsAskedOf(data) === null ? null : `${jobId} ran on a login that was chosen for the work it came from, and a folder run started again would not carry that choice, so it is not re-run from here; start it again where it began, from its automation or the run that chained it`;
   // Issue #1359: a comment that came while its automation was off is a reply and nothing waited for it, so it holds no start.
   if (forge && data.parkedReply === true && record.reason === "automation-off") return `${jobId} is a comment that came while its automation was switched off, and nothing waited for it; comment again once the automation is on`;
   if (forge) return data.parkedReply === true ? `${jobId} answered a parked run; answer the parked run again from the parked inbox instead of re-running the answer` : null;

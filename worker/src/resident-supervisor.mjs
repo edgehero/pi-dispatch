@@ -128,6 +128,7 @@ import { judgeResidentPage, RESIDENT_PAGE_TOO_BIG, residentPageQuestions } from 
 import { RESIDENT_PAGES_READ_MS } from "./resident-pages.mjs";
 import { RESIDENT_HOLD_SPENT_REASON, residentDayOf } from "./resident-segments.mjs";
 import { residentEntryDigest, residentPaths } from "./residents.mjs";
+import { LOGIN_SIGNED_OUT_WAIT } from "./subscription-wait.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 
 /** How often the supervisor ticks. */
@@ -1295,6 +1296,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	/** A subscription runtime's answer as the supervisor acts on it: a wait, the owner host's refusal, or its own refusal. */
 	const subscriptionAnswer = (answer) => {
 		if (answer?.wait === "subscription-owner") return { refused: "auth-owner-host" };
+		// Issue #1605: a job waits for a person's sign-in. A resident says that it cannot start, as ever, and starts again by itself.
+		if (answer?.wait === LOGIN_SIGNED_OUT_WAIT) return { refused: answer.reason };
 		if (typeof answer?.wait === "string") return { wait: answer.wait, until: answer.until ?? null };
 		return { refused: typeof answer?.reason === "string" ? answer.reason : "auth-store-unavailable" };
 	};

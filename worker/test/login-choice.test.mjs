@@ -116,5 +116,7 @@ test("the worker's start wires every part, over the same stores as the pickup", 
 });
 
 test("nothing that queues or resolves a job reads what it carries as a choice", () => {
-	for (const file of ["index.mjs", "processor.mjs", "subscription-runtime.mjs", "effective-job.mjs", "login-source.mjs", "job-logins.mjs"]) assert.doesNotMatch(readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ""), /loginsAsked/, file);
+	for (const file of ["index.mjs", "processor.mjs", "subscription-runtime.mjs", "effective-job.mjs", "job-logins.mjs"]) assert.doesNotMatch(readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ""), /loginsAsked/, file);
+	// A child or a run that goes on, where the note it needs is gone, is refused by it, and it is read for nothing else there.
+	assert.deepEqual(readFileSync(new URL("../src/login-source.mjs", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, "").match(/loginsAskedOf\(.*?null/g), Array(2).fill("loginsAskedOf(data) !== null"));
 });

@@ -9,7 +9,9 @@
  *   - `chosen`: what its automation or project had named, for a job it chains;
  *   - `queuedAt`: when the job was queued (BullMQ's own timestamp, which a move between queues keeps), so a later job that got the
  *     same id is not taken for it;
- *   - `host`: the machine that wrote it, which kept those logins then.
+ *   - `host`: the machine that wrote it, which kept those logins then;
+ *   - `moved`: only until its first container is asked for, for each provider whose login that machine's list of next logins chose:
+ *     `{ from, why }`, the login it would have been and who had chosen that one. While it stands the list may still take it back.
  *
  * A STORE OF ITS OWN, not the model choice's. That one is written for a random pool alone, names the queue in its key, so a job
  * that moves to another machine's queue loses it, and its shape is closed, so an older worker would refuse a field more. A
@@ -50,8 +52,9 @@ export function parseLoginPin(raw) {
 		|| !mapOf(row.logins, (id) => id === null || (typeof id === "string" && LOGIN_ID_RE.test(id)))
 		|| !mapOf(row.why, (why) => LOGIN_WHYS.includes(why))
 		|| !mapOf(row.chosen, (id) => typeof id === "string" && LOGIN_ID_RE.test(id))
+		|| !(row.moved === undefined || mapOf(row.moved, (one) => object(one) && typeof one.from === "string" && LOGIN_ID_RE.test(one.from) && LOGIN_WHYS.includes(one.why)))
 		|| !(row.host === null || (typeof row.host === "string" && HOST.test(row.host)))) return { invalid: true };
-	return { runId: row.runId, queuedAt: row.queuedAt, logins: row.logins, why: row.why, chosen: row.chosen, host: row.host };
+	return { runId: row.runId, queuedAt: row.queuedAt, logins: row.logins, why: row.why, chosen: row.chosen, host: row.host, moved: row.moved !== undefined && Object.keys(row.moved).length > 0 ? row.moved : null };
 }
 
 /**
@@ -68,8 +71,8 @@ export async function readLoginPin(redis, runId, { queuedAt = null } = {}) {
 }
 
 /** Write `runId`'s pin, for its whole life again. Rejects as the client does: the caller starts no container then. */
-export async function writeLoginPin(redis, { runId, queuedAt, logins, why = {}, chosen = {}, host = null }) {
-	const raw = JSON.stringify({ v: LOGIN_PIN_VERSION, runId: String(runId), queuedAt, logins, why, chosen, host });
+export async function writeLoginPin(redis, { runId, queuedAt, logins, why = {}, chosen = {}, host = null, moved = null }) {
+	const raw = JSON.stringify({ v: LOGIN_PIN_VERSION, runId: String(runId), queuedAt, logins, why, chosen, host, ...(moved === null ? {} : { moved }) });
 	if (parseLoginPin(raw).invalid) throw new Error("invalid login pin");
 	await redis.set(loginPinKey(runId), raw, "PX", LOGIN_PIN_TTL_MS);
 }

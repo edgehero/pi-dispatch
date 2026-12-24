@@ -48,15 +48,19 @@ export function loginsAtPickup(named, defaults) {
 	return Object.keys(logins).length === 0 ? null : logins;
 }
 
-/** `job` with the worker's own `logins`, and without any it carried. With none it has no such field, as before there were any. */
-export function withLogins(job, logins = null) {
-	if (logins === null || logins === undefined) {
-		if (job === null || typeof job !== "object" || !Object.hasOwn(job, "logins")) return job;
-		const { logins: _queued, ...rest } = job;
-		return rest;
-	}
-	return { ...job, logins };
+/**
+ * `job` with the worker's own `logins`, and without any it carried. With none it has no such field, as before there were any.
+ * `planOnly` names the providers whose login the list of next logins chose (login-next.mjs): such a job runs inside the plan alone.
+ */
+export function withLogins(job, logins = null, { planOnly = [] } = {}) {
+	if (job === null || typeof job !== "object") return logins === null || logins === undefined ? job : { logins };
+	const { logins: _queued, planOnly: _too, ...rest } = job;
+	if (logins === null || logins === undefined) return Object.hasOwn(job, "logins") || Object.hasOwn(job, "planOnly") ? rest : job;
+	return { ...rest, logins, ...(planOnly.length > 0 ? { planOnly: [...planOnly] } : {}) };
 }
+
+/** Whether `job` may use no more than the plan of its login for `provider`: a next login, which spends no paid extra usage of its owner's. */
+export const onPlanOnly = (job, provider) => Array.isArray(job?.planOnly) && job.planOnly.includes(provider);
 
 /**
  * `job` held to the logins it was admitted on: `managed` is the admission's own list, one row a provider. A provider that

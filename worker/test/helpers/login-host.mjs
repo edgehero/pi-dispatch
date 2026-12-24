@@ -40,7 +40,11 @@ export async function host({ triggers = [entry()], file = undefined, projects = 
 	return w;
 }
 export const inProject = (logins, member = "org/repo") => ({ id: "shop", name: null, members: [`github:${member}`], ...(logins && { logins }) });
-export const at = (name, caps = [], staleMs = 1_000) => ({ name, staleMs, caps: serializeCaps(capabilityTokens({ backends: ["local"], ...caps })) });
+export const at = (name, caps = [], staleMs = 1_000) => ({ name, staleMs, caps: serializeCaps(capabilityTokens({ backends: ["local"], labels: ["arch:arm64"], ...caps })) });
+/** The same of a worker of a release that shows no logins: it says nothing of them. */
+export const older = (name) => ({ name, staleMs: 1_000, caps: serializeCaps(capabilityTokens({ backends: ["local"] })) });
 export const refusedBy = (out, reason) => { assert.deepEqual([out.end?.outcome, out.end?.reason, out.handed.length, out.minted], ["policy", reason, 0, 0], JSON.stringify([out.end, out.logs])); };
+/** Signed out: it waits for a person, names the login, and nothing was started, spent or counted. */
+export const signedOut = (out, id) => { waits(out); assert.deepEqual([out.deferred.why, out.deferred.connection], ["login-signed-out", id]); };
 export const waits = (out) => { assert.equal(out.end?.name, "DelayedError", JSON.stringify(out.end)); assert.deepEqual([out.handed.length, out.minted, out.job.attemptsMade], [0, 0, 0], "no container, no token, no attempt"); };
 

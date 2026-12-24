@@ -6,7 +6,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { makeLoginOperations } from "../src/host-logins.mjs";
 import { makeHostOperations } from "../src/host-operations.mjs";
 import { NEXT_LOGINS_MAX, parseAuthConnections } from "../src/auth-policy.mjs";
-import { HOST_LOGIN_OPERATIONS, LOGIN_LIST_MAX, LOGIN_REASONS, LOGIN_UNREAD, LOGIN_USE_KINDS } from "../src/login-contract.mjs";
+import { HOST_LOGIN_OPERATIONS, LOGIN_LIST_MAX, LOGIN_REASONS, LOGIN_UNREAD, LOGIN_USE_KINDS, loginPlanOk } from "../src/login-contract.mjs";
 import { LOGIN_USAGE, loginAskOf, runLoginEdit } from "../src/login-cli.mjs";
 import { editLogins, readLoginFile, writeLoginFile } from "../src/login-file.mjs";
 import { loginPinKey, writeLoginPin } from "../src/login-pins.mjs";
@@ -15,7 +15,7 @@ import { loginPlanLines, loginReasonWords } from "../src/login-words.mjs";
 import { stagedLoginPackages, wireLoginOperations } from "../src/login-wiring.mjs";
 import { loginToken } from "../src/capabilities.mjs";
 import { PACKAGES_SUBDIR, STAGE_MANIFEST, readStageManifest } from "../src/packages.mjs";
-import { acquireSetupLock } from "../src/setup-lock.mjs";
+import { SETUP_LOCK_FILE, acquireSetupLock } from "../src/setup-lock.mjs";
 import { hostInputOf, validHostResult } from "../src/setup-contract.mjs";
 
 // Issue #1605, section 5: a person's changes to a host's logins, over a real file, the real lock and the worker's own parser.
@@ -146,6 +146,8 @@ test("a login that something names, or that something unread could name, is not 
 	w.uses = { uses: Array.from({ length: 14 }, (_, i) => ({ kind: "job", name: `job-${i}` })), unread: ["projects"] };
 	const used = await w.ask("auth-remove", { connection: "gpt-c" });
 	assert.deepEqual([used.reason, used.plan.uses.length, used.plan.usesMore, used.plan.unread], ["login-in-use", 12, 2, ["projects"]]);
+	assert.equal(used.plan.only, false);
+	assert.equal(loginPlanOk("auth-remove", used.plan, []), true, "and the console takes that answer");
 	w.uses = { uses: [], unread: ["jobs"] };
 	assert.equal((await w.ask("auth-remove", { connection: "gpt-c" })).reason, "login-use-unread");
 	w.uses = NONE;
@@ -201,7 +203,7 @@ test("nothing is written over a file that changed, that is another writer's now,
 const AT = 1_800_000_000_000;
 const LOGIN = { provider: "openai", id: "gpt-b" };
 /** The readers of what names a login, over real files and one queue. */
-async function usesWorld({ projects = null, triggers = null, waiting = [], active = [], machines = [], pins = {}, over = {} } = {}) {
+async function usesWorld({ projects = null, triggers = null, waiting = [], active = [], machines = [], pins = {}, asked = [], approvals = [], over = {} } = {}) {
 	const dir = tempDir("login-uses-");
 	const write = (name, value) => { if (value === null) return null; const path = join(dir, name); fs.writeFileSync(path, typeof value === "string" ? value : JSON.stringify(value)); return path; };
 	const kept = new Map();
@@ -209,7 +211,9 @@ async function usesWorld({ projects = null, triggers = null, waiting = [], activ
 	for (const [runId, logins] of Object.entries(pins)) await writeLoginPin(redis, { runId, queuedAt: AT, logins });
 	const job = (one) => ({ timestamp: AT, data: {}, ...one });
 	const queue = { getJobs: async (states) => (states.includes("active") ? active : states.includes("delayed") ? [] : waiting).map(job) };
-	const read = makeLoginUses({ redis, queues: async () => [queue], projectsFile: write("projects.json", projects), triggersFile: write("triggers.json", triggers), machines: async () => machines, now: () => AT, callMs: 200, ...over });
+	const read = makeLoginUses({ redis, queues: async () => [queue], projectsFile: write("projects.json", projects), triggersFile: write("triggers.json", triggers), machines: async () => machines, now: () => AT, callMs: 200,
+		questions: () => ({ openIds: async () => ({ ok: true, ids: asked.map((_, i) => String(i)), total: asked.length }), readMany: async () => ({ ok: true, records: new Map(asked.map((askedRunId, i) => [String(i), { askedRunId }])) }) }),
+		approvals: () => ({ open: async () => ({ ok: true, requestIds: approvals, more: 0 }), read: async (id) => ({ ok: true, request: { runId: id } }) }), ...over });
 	return Object.assign(async (login = LOGIN, file = { bindings: {} }) => { const { uses, unread } = await read(login, file); return [...uses.map(({ kind, name }) => `${kind} ${name}`), ...unread.map((word) => `? ${word}`)]; }, { kept });
 }
 const automation = (logins, more = {}) => ({ name: "Nightly", on: { type: "label", any: ["fix"] }, run: { kind: "github", flow: "fix", logins }, ...more });
@@ -242,6 +246,23 @@ test("what names a login is found wherever it can stand, and what cannot be read
 	assert.deepEqual(await (await usesWorld({ over: { queues: () => new Promise(() => {}), machines: () => new Promise(() => {}) } }))(), ["? jobs", "? machines"]);
 });
 
+test("a run that sleeps on an answer or an approval is use, on no queue as it is, and what cannot be read of them refuses", async () => {
+	const pins = { "gh-asked": { openai: "gpt-b" }, "gh-other": { openai: "gpt-a" }, "gh-gate": { openai: "gpt-b" } };
+	assert.deepEqual(await (await usesWorld({ pins, asked: ["gh-asked", "gh-other", "gh-asked", undefined], approvals: ["gh-gate", "gh-other", "gh-old"] }))(), ["run gh-asked", "run gh-gate"]);
+	const none = { openIds: async () => ({ ok: true, ids: [], total: 0 }), readMany: async () => ({ ok: true, records: new Map() }) };
+	for (const [what, over] of [
+		["Valkey did not answer", { questions: () => ({ openIds: async () => ({ unavailable: true }) }) }],
+		["more questions than one read takes", { questions: () => ({ ...none, openIds: async () => ({ ok: true, ids: [], total: 1 }) }) }],
+		["a question of a later release", { questions: () => ({ openIds: async () => ({ ok: true, ids: ["q"], total: 1 }), readMany: async () => ({ ok: true, records: new Map([["q", { newer: true }]]) }) }) }],
+		["the approvals were not listed", { approvals: () => ({ open: async () => ({ unavailable: true }) }) }],
+		["more approvals than one read takes", { approvals: () => ({ open: async () => ({ ok: true, requestIds: [], more: 1 }) }) }],
+		["one approval was not read", { approvals: () => ({ open: async () => ({ ok: true, requestIds: ["r"], more: 0 }), read: async () => ({ refused: "state-invalid" }) }) }],
+	]) assert.deepEqual(await (await usesWorld({ over }))(), ["? runs"], what);
+	const damaged = await usesWorld({ asked: ["gh-asked"] });
+	damaged.kept.set(loginPinKey("gh-asked"), "{");
+	assert.deepEqual(await damaged(), ["? runs"]);
+});
+
 test("a resident that names a login is found", async () => {
 	const resident = { purpose: "Watches.", venue: "local", command: "/watch", image: `r@sha256:${"a".repeat(64)}`, folder: "/work/watcher", worker: "h", models: ["openai/gpt-6.1-sol"], dayHoldUsd: "4", logins: { openai: "gpt-b" } };
 	const said = await (await usesWorld({ triggers: { version: 24, triggers: [], residents: { watcher: resident } } }))();
@@ -265,7 +286,7 @@ test("the wiring reads this machine's real files, and a machine list that is not
 	const w = world({ version: 1, connections: [gpt("gpt-a"), gpt("gpt-b")], bindings: { openai: "gpt-a" } });
 	const row = (name, caps = "") => ({ name, caps, staleMs: 0 });
 	const make = (fleet) => wireLoginOperations({
-		config: { workerName: "h", authConnectionsFile: w.path, globalPiDir: null, projectsFile: null, triggersFile: null }, redis: { get: async () => null }, queues: async () => [], sourceOf: async () => null, lock: () => null, changed: async () => {},
+		config: { workerName: "h", authConnectionsFile: w.path, globalPiDir: null, projectsFile: null, triggersFile: null }, redis: { get: async () => null, eval: async () => null, zrevrange: async () => [], zcard: async () => 0 }, queues: async () => [], sourceOf: async () => null, lock: () => null, changed: async () => {},
 		auth: { status: async ({ only }) => [{ id: only, state: "disconnected" }] }, fleet: async () => fleet,
 	});
 	assert.equal((await make({ hosts: [row("h")] }).plan("auth-remove", { connection: "gpt-b" })).state, "planned");
@@ -282,6 +303,12 @@ test("every refusal has words for a person, and every plan says who pays", () =>
 		assert.doesNotMatch(said, /undefined|null/, reason);
 	}
 	assert.equal(loginReasonWords("plan-stale", { host: "h" }), null);
+	// No command takes a default away or reaches into another machine's file: the words say the edit by hand, and who pays then.
+	const inUse = (list, more = {}) => loginReasonWords("login-in-use", { host: "h", connection: "gpt-b", plan: { provider: "openai", uses: list.map(([kind, name]) => ({ kind, name })), usesMore: 0, unread: [], ...more } });
+	assert.match(inUse([["default", "openai"]], { only: true }), /only login of that provider[\s\S]*remove "openai" from "bindings"[\s\S]*uses the provider's API key/);
+	assert.match(inUse([["default", "openai"]], { only: false }), /Make another login of that provider the default first\.$/);
+	assert.match(inUse([["machine", "h2"]]), /On h2, take gpt-b out of "bindings" and "next"[\s\S]*API key on that machine\.$/);
+	assert.match(inUse([["project", "shop"], ["run", "gh-1"]]), /run gh-1, which waits for a person\. Give the work that names it another login/);
 	const said = (plan) => loginPlanLines("auth-default", { connection: "gpt-b", provider: "openai", state: "connected", rewrites: false, ...plan }, { host: "h" }).join("\n");
 	assert.match(said({ defaultNow: null }), /An API key pays for that work today/);
 	assert.match(said({ defaultNow: "gpt-a" }), /not on gpt-a/);
@@ -305,8 +332,8 @@ test("the command line: its words, no change without a yes, and the same file af
 		let out = "";
 		const say = (text) => { out += text; };
 		const code = await runLoginEdit(line.split(" "), {
-			cwd: w.dir, write: say, writeErr: say, configFn: () => ({ authConnectionsFile: w.path, authStoreDir: join(w.dir, "store"), settingsFile: join(w.dir, "s.json"), workerName: "h", projectsFile: null, triggersFile: null, valkeyUrl: "redis://127.0.0.1:1" }),
-			redisFn: () => ({ smembers: async () => [], disconnect() {} }), input: { isTTY: answer !== null }, createPrompt: () => ({ question: async () => answer, close() {} }),
+			write: say, writeErr: say, configFn: () => ({ authConnectionsFile: w.path, authStoreDir: join(w.dir, "store"), settingsFile: join(w.dir, "s.json"), workerName: "h", projectsFile: null, triggersFile: null, valkeyUrl: "redis://127.0.0.1:1" }),
+			redisFn: () => ({ smembers: async () => [], eval: async () => null, zrevrange: async () => [], zcard: async () => 0, disconnect() {} }), input: { isTTY: answer !== null }, createPrompt: () => ({ question: async () => answer, close() {} }),
 		});
 		return [code, out];
 	};
@@ -319,6 +346,14 @@ test("the command line: its words, no change without a yes, and the same file af
 	assert.deepEqual(w.file().bindings, { openai: "gpt-a" });
 	assert.match((await run("add gpt-b openai --yes"))[1], /pi-dispatch auth login gpt-b/);
 	assert.match((await run("remove gpt-a --yes"))[1], /used by the default/);
+	// Its lock is the one beside the file, whatever folder the command is run in, and a dead holder's is named by its path.
+	const lock = join(w.dir, SETUP_LOCK_FILE);
+	fs.writeFileSync(lock, `${process.pid}:${"a".repeat(32)}`, { mode: 0o600 });
+	assert.match((await run("edit gpt-a --name Home --yes"))[1], /Something else changes this deployment now/);
+	fs.writeFileSync(lock, `999999999:${"a".repeat(32)}`, { mode: 0o600 });
+	assert.ok((await run("edit gpt-a --name Home --yes"))[1].includes(`Remove ${lock}`));
+	fs.unlinkSync(lock);
+	assert.equal((await run("edit gpt-a --name Home --yes"))[0], 0);
 	assert.deepEqual([(await run("default"))[0], (await run("default"))[1]], [2, `${LOGIN_USAGE}\n`]);
 	assert.deepEqual(w.files().filter((name) => name !== "store"), ["auth-connections.json"]);
 });

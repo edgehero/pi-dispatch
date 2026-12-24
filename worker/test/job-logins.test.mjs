@@ -202,7 +202,7 @@ test("a login taken away, changed or signed out while a job works ends its renew
 
 test("a named login that cannot be used refuses the job by its own reason: never the default, never a key", async () => {
 	const elsewhere = { ...ROWS[3], id: "chatgpt-far", ownerHost: "other" };
-	for (const [named, reason] of [["gone", "auth-connection-missing"], ["claude-a", "auth-connection-missing"], ["", "auth-connection-missing"], [7, "auth-connection-missing"], ["__proto__", "auth-connection-missing"], ["chatgpt-b", "auth-reauth-required"]]) {
+	for (const [named, reason] of [["gone", "auth-connection-missing"], ["claude-a", "auth-connection-missing"], ["", "auth-connection-missing"], [7, "auth-connection-missing"], ["__proto__", "auth-connection-missing"]]) {
 		const w = await world({ rows: [...ROWS, elsewhere], signIn: ["claude-a", "claude-b", "chatgpt-a"] });
 		const { answer, ids } = await w.touched(() => run(w, "openai", { logins: { openai: named } }));
 		assert.deepEqual([answer.end.outcome, answer.end.reason], ["policy", reason], String(named));

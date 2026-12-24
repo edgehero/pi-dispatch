@@ -787,7 +787,7 @@ function leftWords(reason, plan, facts) {
   const named = plan === null ? "its plan" : `its plan, ${plan.id},`;
   const reserve = facts.snapshot?.subscriptionAuth?.connections?.find((row) => row.id === plan?.id)?.reservePercent;
   return ({
-    "subscription-quota": `${named} is used up`, "subscription-reserve": `${named} is at the ${Number.isInteger(reserve) ? `${reserve}%` : "share"} this deployment keeps back`, "subscription-owner": `${named} belongs to another machine`,
+    "subscription-quota": `${named} is used up`, "subscription-reserve": `${named} is at the ${Number.isInteger(reserve) ? `${reserve}%` : "share"} this deployment keeps back`, "subscription-owner": `${named} belongs to another machine`, "login-signed-out": `${named} must be signed in to again by a person`,
     "auth-reauth-required": `${named} must be signed in to again by a person`, "auth-connection-missing": "its login is not on that machine", "auth-refresh-uncertain": `the renewal of ${plan === null ? "its plan" : plan.id}'s sign-in is uncertain`,
     "auth-credit-cap-required": "what a run may cost is above the credit its plan allows", "auth-mixed-billing": "a plan and an API key are never mixed in one run", "auth-route-unbounded": "a plan needs a list of the models it may call, and a pool of plans and keys its own limit a run",
     "auth-model-not-offered": `${named} does not offer it`, "auth-venue-unsupported": "its plan does not run on this venue", "auth-adapter-unavailable": "its plan's package is not on its machine", "auth-adapter-disabled": "this rule leaves its plan's package out", "subscription-extra-usage": "its plan may bill extra",

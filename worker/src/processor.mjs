@@ -1,6 +1,7 @@
 import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
 import { FOLDER_TASK_MOVED_REASON, folderTaskOfJob } from "./local-item.mjs";
-import { SubscriptionWait } from "./subscription-wait.mjs";
+import { loginOf } from "./job-logins.mjs";
+import { SIGN_IN_NEEDED, SubscriptionWait } from "./subscription-wait.mjs";
 import { mergePolicyJobProblem } from "./merge-policy.mjs";
 import { COUNCIL_LATE_COMMENT, MERGE_POLICY_COMMENTS, EGRESS_LISTS_COMMENTS, PRIVATE_ENDPOINT_COMMENTS, THINKING_LEVEL_INVALID_COMMENT } from "./comment-tables.mjs";
 import { readQuestionContext } from "./question-context.mjs";
@@ -923,6 +924,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		checkProviderCredential = () => ({ ok: true }),
 		prepareSubscriptionAuth = null,
 		validateSubscriptionAuth = null,
+		// Issue #1605: of those logins, the one a person must sign in to again by now, or null.
+		subscriptionSignedOut = async () => null,
 		// (refs) => { ok } | { unknown: { provider, id }, why } | { unavailable: code } (issue #502). Is each of this
 		// job's models, its main one and every listed one, a model pi knows (model-catalog.mjs `checkModelsKnown`,
 		// the builtin catalog plus the overlay models.json)? Admit-everything by default, like the credential probe
@@ -2011,6 +2014,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				log("provider_credential_unavailable", { provider: credentialJob.provider ?? null, reason: credential.unavailable });
 				throw new InfraRetry("the provider credential could not be decided", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
 			}
+			// Issue #1605: signed out since the pickup looked. It waits for the sign-in, and no key is asked for in its place.
+			signedOutOrGoOn(credential, credentialJob);
 			if (!credential.ok) {
 				// The PROVIDER is named and the message is not. The provider is operator-authored config, already
 				// on the record and the mirror, and named freely by the sibling refusals (`backend-unblessed` names
@@ -2728,6 +2733,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				log("refused_secret_name_reserved", { kind: job.kind ?? null, name: declared });
 				return { outcome: "policy", reason: "secret-name-reserved", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
 			}
+			signedOutOrGoOn(credential, { ...job, provider, model });
 			if (!credential.ok) {
 				await comment(job, `Refused: the auxiliary provider ${provider} has no usable credentials. Configure its host authentication or a declared run secret. Not run.`);
 				return { outcome: "policy", reason: "provider-unconfigured", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
@@ -3697,7 +3703,11 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			checkpointArgs = { runId, attempt: durable.seq, baseSha, branch: null, secretValues, meta: { piVersion, imageDigest: img.imageDigest ?? null, venue: resolveBackendName(job, blessedBackends[0]), provider: job.provider ?? null, model: job.model ?? null, ...(job.modelSelection ? { modelSelection: { ref: `${job.provider}/${job.model}`, billing: job.modelSelectionBilling ?? null, binding: job.modelSelectionBinding ?? null } } : {}) } };
 		}
 		if (job.watch?.stage === "decision") await deps.watchRuntime?.started(job);
-		if (subscriptionAuth.length > 0 && !(await validateSubscriptionAuth(subscriptionAuth))) throw new InfraRetry("subscription binding changed before container start", { reason: "container-never-started", budgetReserved: true });
+		if (subscriptionAuth.length > 0 && !(await validateSubscriptionAuth(subscriptionAuth))) {
+			const signedOut = await subscriptionSignedOut(subscriptionAuth);
+			if (signedOut !== null) throw new LoginSignedOutHold("its subscription login was signed out before the container start", { connection: signedOut, provider: job.provider ?? null, model: job.model ?? null });
+			throw new InfraRetry("subscription binding changed before container start", { reason: "container-never-started", budgetReserved: true });
+		}
 		// Issue #800: the commit the repository's part of this run came from, beside the image's facts. Noted here, the last
 		// thing before the container, and not at the prepare above: a refusal between the two loaded nothing, so it has nothing
 		// to point at, and its record stays byte-identical to what it was. Every way out from here keeps it, a retried attempt's too.
@@ -4140,8 +4150,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// Issue #834: a merge review writes only its verdict; a request it left in the outbox queues nothing.
 				// Issue #1409: and the thinking level the parent RAN with, which the pickup may have read from its live trigger: the collector
 				// is handed the stored queue job, whose data has no level then. Not a fork's chosen level (outbox.mjs says why).
+				// Issue #1605: and the logins a person chose for the parent, which its data need not say.
 				// Issue #1358: nor does a folder's task, whose outbox holds its words for a person and starts nothing.
-				const chain = job.answerDraft || job.council || job.purpose === "merge-review" || job.taskDraft || folderTaskOfJob(job) !== null ? { enqueued: 0, refused: 0 } : await collectChain({ job, prepared, ...(typeof job.thinkingLevel === "string" && job.fork === undefined ? { parentThinkingLevel: job.thinkingLevel } : {}) });
+				const chain = job.answerDraft || job.council || job.purpose === "merge-review" || job.taskDraft || folderTaskOfJob(job) !== null ? { enqueued: 0, refused: 0 } : await collectChain({ job, prepared, ...(typeof job.thinkingLevel === "string" && job.fork === undefined ? { parentThinkingLevel: job.thinkingLevel } : {}), ...(deps.chosenLogins ? { parentLogins: deps.chosenLogins } : {}) });
 				// Issue #505: the plan, after the chain and on this branch only, for the reason the chain is here: a policy or
 				// infra exit collects nothing, and a retried job must not apply what its failed attempt wrote. `portfolio` is
 				// the pickup's decision; the collector asks the live file again, and both must agree. Never throws.
@@ -4785,6 +4796,26 @@ export class SecretBundleProfileHold extends InfraRetry {
 		this.name = "SecretBundleProfileHold";
 		this.bundleProfileHold = true;
 	}
+}
+
+/**
+ * Issue #1605: a login signed out between its token and the container, after the reservation. An `InfraRetry` that never started, so what
+ * was reserved goes back as it does for any other; `makeProcessor` knows it, and the job waits for the sign-in without an attempt.
+ * `budgetReserved: false` where it is found before that.
+ */
+export class LoginSignedOutHold extends InfraRetry {
+	constructor(message, { connection = null, ...fields } = {}) {
+		super(message, { budgetReserved: true, ...fields, reason: "container-never-started" });
+		this.name = "LoginSignedOutHold";
+		this.signedOutHold = true;
+		this.connection = connection;
+	}
+}
+
+/** Throws that hold where the credential of `job`'s provider is a login a person must sign in to again; says nothing of any other answer. */
+function signedOutOrGoOn(credential, job) {
+	if (credential.ok === true || credential.managed !== true || !SIGN_IN_NEEDED.includes(credential.reason)) return;
+	throw new LoginSignedOutHold("its subscription login was signed out before its start", { connection: loginOf(job, job.provider) ?? null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
 }
 
 /** Issue #1605: a run that resumes a conversation starts on that conversation's login, written down for its next pickup. */

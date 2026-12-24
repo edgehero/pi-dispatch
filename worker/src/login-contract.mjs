@@ -24,8 +24,8 @@ export const LOGIN_REASONS = Object.freeze(["login-exists", "login-name-taken", 
 export const LOGIN_USES_LISTED = 12;
 export const LOGIN_LIST_MAX = 16;
 /** What can name a login, and what could not be read when one was to be taken away (login-uses.mjs). */
-export const LOGIN_USE_KINDS = Object.freeze(["default", "next", "project", "automation", "resident", "job", "machine"]);
-export const LOGIN_UNREAD = Object.freeze(["projects", "automations", "jobs", "machines"]);
+export const LOGIN_USE_KINDS = Object.freeze(["default", "next", "project", "automation", "resident", "job", "run", "machine"]);
+export const LOGIN_UNREAD = Object.freeze(["projects", "automations", "jobs", "runs", "machines"]);
 
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const keys = (value, allowed) => object(value) && Object.keys(value).every((key) => allowed.includes(key));
@@ -69,6 +69,6 @@ export function loginPlanOk(op, plan, states) {
 	if (op === "auth-add") return with_("adapter", "from", "after", "defaultNow", "alsoOn") && short(plan.adapter, 128) && ["built-in", "login", "staged"].includes(plan.from) && texts(plan.after) && orNull(id)(plan.defaultNow) && orNull((hosts) => list(hosts, id, 16))(plan.alsoOn);
 	if (op === "auth-edit") return with_("before", "after") && texts(plan.before) && texts(plan.after);
 	if (op === "auth-default") return with_("defaultNow", "state") && orNull(id)(plan.defaultNow) && states.includes(plan.state);
-	if (op === "auth-remove") return with_("uses", "usesMore", "unread") && Array.isArray(plan.uses) && plan.uses.length <= LOGIN_USES_LISTED && plan.uses.every((use) => keys(use, ["kind", "name"]) && LOGIN_USE_KINDS.includes(use.kind) && short(use.name, 300)) && Number.isSafeInteger(plan.usesMore) && plan.usesMore >= 0 && list(plan.unread, (word) => LOGIN_UNREAD.includes(word), LOGIN_UNREAD.length);
+	if (op === "auth-remove") return with_("uses", "usesMore", "unread", "only") && orNone(bool)(plan.only) && Array.isArray(plan.uses) && plan.uses.length <= LOGIN_USES_LISTED && plan.uses.every((use) => keys(use, ["kind", "name"]) && LOGIN_USE_KINDS.includes(use.kind) && short(use.name, 300)) && Number.isSafeInteger(plan.usesMore) && plan.usesMore >= 0 && list(plan.unread, (word) => LOGIN_UNREAD.includes(word), LOGIN_UNREAD.length);
 	return false;
 }

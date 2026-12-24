@@ -131,6 +131,7 @@ const MODEL_LIMIT_WORDS = Object.freeze({
 	"subscription-auth": "sign-in renewing",
 	"subscription-owner": "its subscription's host is away",
 	"subscription-usage": "the worker could not read its plan's usage",
+	"login-signed-out": "its login is signed out",
 	"other-class": "another billing kind, never moved to",
 	unavailable: "cannot run on this host",
 });
@@ -296,7 +297,7 @@ function blockerOf(row, ctx) {
 	// Issue #1340: a subscription wait names its subscription first, and its state, since #1304 writes the models it held
 	// on every such wait too: a sign-in only a person can renew must never read as one renewing itself. A pool's or a
 	// list's other models follow, where there are others.
-	if ((why === "subscription-quota" || why === "subscription-reserve" || why === "subscription-auth" || why === "subscription-usage") && typeof row.connection === "string") {
+	if ((why === "subscription-quota" || why === "subscription-reserve" || why === "subscription-auth" || why === "subscription-usage" || why === "login-signed-out") && typeof row.connection === "string") {
 		const c = connectionOf(row, ctx);
 		const signInByPerson = c?.state === "reauth-required" || c?.state === "refresh-uncertain";
 		const state = c?.state === "reauth-required" ? ", which needs signing in again" : c?.state === "refresh-uncertain" ? ", whose renewal is uncertain" : "";
@@ -399,6 +400,8 @@ export const WAIT_REASONS = Object.freeze({
 	"private-endpoint": { short: "on a busy private endpoint", selfClears: true, levers: () => [page("See the private endpoints", "connections", null, "p-private-endpoints")] },
 	"subscription-quota": { short: "on a used-up subscription", selfClears: true, levers: (row) => [subscriptions, models, ...(typeof row.connection === "string" ? [cli("Let one job try it now", `pi-dispatch auth trial ${row.connection}`)] : []), ...editTrigger(row)] },
 	"login-choice": { short: "waiting until their login is known", selfClears: true, levers: () => [subscriptions] },
+	// Issue #1605: only a person ends it, and then it goes on by itself.
+	"login-signed-out": { short: "on a login that is signed out", selfClears: false, levers: (row) => [subscriptions, ...(typeof row.connection === "string" ? [cli("Sign it in there", `pi-dispatch auth login ${row.connection}`)] : [])] },
 	"subscription-owner": { short: "waiting for their subscription's host", selfClears: false, levers: () => [subscriptions] },
 	"subscription-auth": { short: "on a sign-in that is renewing", selfClears: true, levers: () => [subscriptions] },
 	"subscription-reserve": { short: "on a subscription at its reserve", selfClears: true, levers: (row) => [subscriptions, ...editTrigger(row)] },
@@ -468,7 +471,8 @@ const PERSON_SHORT = Object.freeze({ "subscription-sign-in": "on a sign-in a per
  * Issue #1298 (the owner's decision of 8 Dec): whether a waiting row is one only a person can clear, and which kind, else
  * null. ONE rule for Needs you, In line's words and the chat:
  *   - `subscription-sign-in`: its subscription's sign-in must be renewed by a person (`reauth-required`) or its renewal is
- *     uncertain (`refresh-uncertain`);
+ *     uncertain (`refresh-uncertain`), or the worker itself waits for that (`login-signed-out`, issue #1605) and nothing read since
+ *     says it was signed in;
  *   - `subscription-used`: its subscription is used up with no known reset and no trial a person has granted, and has
  *     been so for the automatic retest's six hours or longer (the status's `exhaustedSince`, issue #1340) with no trial
  *     claimed in them, so its retest, where it has one, did not clear it;
@@ -477,6 +481,7 @@ const PERSON_SHORT = Object.freeze({ "subscription-sign-in": "on a sign-in a per
  */
 export function waitNeedsPerson(row, ctx = {}) {
 	if (row?.why === "wait-unclear") return Number.isSafeInteger(row.streak) && row.streak >= WAIT_UNCLEAR_NEEDS_STREAK ? "wait-unclear" : null;
+	if (row?.why === "login-signed-out") return typeof row.connection === "string" && connectionOf(row, ctx)?.state !== "connected" ? "subscription-sign-in" : null;
 	if (typeof row?.connection !== "string" || typeof row.why !== "string" || !row.why.startsWith("subscription-")) return null;
 	const c = connectionOf(row, ctx);
 	if (c === null) return null;

@@ -7,6 +7,8 @@ import { LOGIN_MOVES_REASON, evaluateAgentAction } from "../src/action-policy.mj
 import { RESIDENT_ENTRY_FIELDS, RESIDENT_PERSON_ONLY_FIELDS } from "../src/resident-plans.mjs";
 import { readTriggers, writeProjects, writeTriggers } from "../src/read-model.mjs";
 import { notionalBoundProviders } from "../src/subscription-auth-view.mjs";
+import { rerunRefusalOf } from "../src/job-actions.mjs";
+import { planTriggerLogin } from "../src/login-plans.mjs";
 import { PERSON_GRANT_KEYS } from "../src/trigger-environment-plans.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { modelRunRecord } from "../src/read-model.mjs";
@@ -53,6 +55,19 @@ test("an edit of an automation keeps its logins, and no tool sets them, at any d
   for (const bad of [{ logins: LOGINS }, { login: LOGINS }, { run: { logins: LOGINS } }, { a: [{ logIns: {} }] }]) {
     for (const plan of [plans.planTriggerEdit({ params: { index: 0, flow: "x", ...bad }, paths, env: {} }), plans.planTriggerAdd({ params: { type: "label", labels: ["x"], flow: "x", ...bad }, paths, env: {} })]) assert.match(plan.refusal ?? "", /cannot set logins/, JSON.stringify(bad));
   }
+});
+
+test("a job size and a login on one automation: an edit of either keeps the other, at version 24 (#1610)", () => {
+  const { paths, triggers } = deployment();
+  const write = (made) => { assert.ok(made.plan, made.refusal); assert.ok(writeTriggers({ triggersPath: paths.triggersPath, mutate: made.plan.mutate }).ok); return triggers(); };
+  const run = () => triggers().triggers[0].run;
+  assert.equal(write(plans.planTriggerEdit({ params: { index: 0, memory: "2g", cpus: "1.5" }, paths, env: {} })).version, 24);
+  assert.deepEqual([run().memory, run().cpus, run().logins], ["2g", 1.5, LOGINS]);
+  write(planTriggerLogin({ params: { index: 0, provider: "openai", login: "chatgpt-one" }, paths }));
+  assert.deepEqual([run().memory, run().cpus, run().logins], ["2g", 1.5, { anthropic: "claude-one", openai: "chatgpt-one" }]);
+  for (const provider of ["openai", "anthropic"]) write(planTriggerLogin({ params: { index: 0, provider, login: null }, paths }));
+  assert.deepEqual([run().memory, run().logins, triggers().version], ["2g", undefined, 24], "a size alone needs 24 too");
+  assert.ok(PERSON_GRANT_KEYS.includes("logins"), "a pasted automation says both");
 });
 
 test("a change of the members of a project that chose logins is a person's, and says whose plan pays then", () => {
@@ -103,4 +118,13 @@ test("the trigger read says which logins an automation chose, and nothing for on
   assert.deepEqual(row.logins, { anthropic: "claude-one", openai: "chatgpt-two" });
   writeFileSync(paths.triggersPath, JSON.stringify({ version: 24, triggers: [{ on: { type: "label", any: ["bug"] }, run: { kind: "github", flow: "fix" } }] }));
   assert.equal(Object.hasOwn(readTriggers({ triggersPath: paths.triggersPath }).triggers[0], "logins"), false);
+});
+
+test("a folder run whose login was chosen for the work it came from is not started again without that choice", () => {
+  const record = { jobId: "local-1", kind: "local", endedAt: "2026-12-24T09:00:00Z" };
+  const now = Date.parse("2026-12-24T10:00:00Z");
+  const data = { kind: "local", folder: "/work/shop", flow: "tidy", task: "tidy up" };
+  assert.equal(rerunRefusalOf(record, now, data), null);
+  assert.match(rerunRefusalOf(record, now, { ...data, parentJobId: "gh-1", loginsAsked: { openai: "chatgpt-two" } }), /ran on a login that was chosen for the work it came from[\s\S]*start it again where it began/);
+  assert.equal(rerunRefusalOf({ ...record, jobId: "repeat:nightly:1" }, now, { ...data, loginsAsked: { openai: "chatgpt-two" } }), null, "a schedule is fired from its automation, which says it");
 });

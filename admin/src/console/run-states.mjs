@@ -88,6 +88,7 @@ export const WAIT_STATES = Object.freeze({
   "private-endpoint": wait("Its private endpoint is busy", "connections"),
   "subscription-quota": wait("Its subscription is used up", "connections"),
   "login-choice": wait("Waiting until its login is known", "connections"),
+  "login-signed-out": wait("Its login is signed out", "connections"),
   "subscription-owner": wait("Waiting for the host of its subscription", "connections"),
   "subscription-auth": wait("Its subscription's sign-in is being renewed", "connections"),
   "subscription-reserve": wait("Its subscription is at its reserve", "connections"),

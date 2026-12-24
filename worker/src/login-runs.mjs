@@ -55,28 +55,45 @@ export function makeElsewhere({ redis, readFleet = async () => null, reserveGran
 	};
 }
 
+/**
+ * The lists of next logins of `machine`, `{ provider: [id] }`, as its file says them now: this host's own, another one's from what it
+ * publishes. Null where that cannot be told. A machine that publishes nothing has no connections file while it is there, and no list
+ * with it; one that is away says nothing.
+ */
+export function makeListsOf({ redis, host, auth, readFleet = async () => null }) {
+	const ids = (lists) => Object.fromEntries(Object.entries(lists ?? {}).map(([provider, list]) => [provider, list.logins]));
+	return async function listsOf(machine) {
+		if (machine === host || machine === null) return ids(await auth.next?.());
+		const said = (await readSubscriptionStatus(redis, [machine]).catch(() => null))?.hosts?.[machine] ?? null;
+		if (said === null || Object.keys(said.logins).length > 0) return said === null ? null : said.next ?? {};
+		const fleet = await Promise.resolve().then(readFleet).catch(() => null);
+		return (fleet?.hosts ?? []).some((one) => one?.name === machine && Number(one.staleMs) <= ROUTE_FRESH_MS) ? {} : null;
+	};
+}
+
 /** A host with no connections file: it has no login and no default, and a job one was chosen for does not run here on a key. */
 export const NO_LOGINS = Object.freeze({ defaults: async () => null, kept: async () => [], ownerOf: async () => null, next: async () => ({}) });
 
 export function makeLoginDeps({ redis, host, auth = NO_LOGINS, triggersPath, projects, approvals, questions, readParkedInfo, readFleet, runtime = null, reserveGranted, now = Date.now, log = () => {} }) {
 	const loginSource = makeLoginSource({
-		redis, projects, now,
+		redis, projects, now, host,
+		listsOf: makeListsOf({ redis, host, auth, readFleet }),
 		findLogins: makeFindLogins({ triggersPath, log }),
 		sourceOf: makeSourceOf({ approvals, questions, readParkedInfo }),
 		defaults: () => auth.defaults(),
 	});
 	const keeps = async (provider, id) => (await auth.ownerOf(provider, id)) === host;
-	const write = (job, source) => writeLoginPin(redis, pinOfSource(job, source, host));
+	const write = (job, source, more) => writeLoginPin(redis, pinOfSource(job, source, host, more));
 	return {
 		loginSource,
 		loginPlace: makeLoginPlace({ host, now, readFleet, ownerOf: auth.ownerOf, keeps }),
-		writeLoginPin: write,
+		writeLoginPin: (job, source) => write(job, source),
 		nextLogins: runtime === null || typeof auth.next !== "function" ? null : makeNextLogins({
 			keeps, ownerOf: auth.ownerOf, lists: () => auth.next(), check: (job) => runtime.check(job), log,
 			readUsage: async (id) => (await runtime.usage(id, { signal: AbortSignal.timeout(USAGE_READ_MS) }).catch(() => null))?.kind === "observation",
 			elsewhere: makeElsewhere({ redis, readFleet, reserveGranted, now }),
 			drawn: async (job) => job.data?.modelSelection !== undefined && (await readModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName }))) !== null,
-			write: (job, source) => write(job, { ...source, logins: wholeLogins(source.logins) }),
+			write: (job, source) => write(job, { ...source, logins: wholeLogins(source.logins) }, { moved: source.moved }),
 		}),
 		settleLogins: makeSettleLogins({ redis, loginsOf: loginSource, host }),
 	};

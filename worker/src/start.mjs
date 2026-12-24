@@ -5782,7 +5782,7 @@ export async function startWorker(
 					config, redis, auth: subscriptions?.auth ?? null, queues: everyJobQueue, now: () => Number(now()),
 					sourceOf: makeSourceOf({ approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo }),
 					fleet: () => readLiveHosts(redis, { now, prune: false }),
-					lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }),
+					by: "worker",
 					// What this machine keeps is on its row and in its published status, for the machines that place work by it.
 					changed: async () => { await keptLogins.read(); await Promise.all([registry.publish(), publishSubscriptionStatus(redis, config.workerName, subscriptions.runtime)]); },
 				}),

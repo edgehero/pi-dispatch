@@ -110,6 +110,9 @@ sets it: the tools, the Assistant, starters and a repository's own files cannot.
   ([`auth-connection-missing`](reasons.md#auth-connection-missing)). Give a login the same id on two machines, each signed in there, and
   either may run the job.
 - **An API key** pays for a job only where nothing was chosen and there is no default.
+- **Signed out.** A job whose login is signed out waits, at no cost and with no attempt used, and the console names the login. It goes on by
+  itself within a minute of the sign-in. That is so for the default login too, and for a renewal that was cut short. There is no
+  time limit; cancel the job if it should not wait. A sign-in that ends while the job runs ends the job, as before.
 
 ### Changing the logins of a machine
 
@@ -132,7 +135,10 @@ Each says what it would change and asks; `--yes` answers for you. The worker rea
 - A Google login (`google-ai-ultra`) needs `--client pi`, or the id of a login here whose client it takes, and `--accept-terms`
   ([its terms](#googles-unpaid-services-terms)).
 - A login that is a default, on a list, chosen by a project, an automation or a resident, or used by a job in line or at work is not
-  removed, and the command names what uses it. Sign it out first too (`pi-dispatch auth logout`).
+  removed, and the command names what uses it. So is one that a run waiting for your answer or approval was on. Sign it out first too
+  (`pi-dispatch auth logout`).
+- No command takes a default away. To do it, remove the provider from `bindings` in the connections file by hand. Work that chose no
+  login then uses the provider's API key, which is billed by use. Another machine's file you change on that machine.
 
 ### Going on with the next login
 
@@ -149,10 +155,16 @@ When a login is at its plan's limit, its jobs wait. You can let new jobs go on w
 `next` stands beside `bindings` and needs `"version": 2`. It is off when you leave it out. No tool, chat or agent can set it.
 
 - **Which jobs.** New work, when it is picked up. A later attempt, a recovery and a run that goes on after an answer stay on their login.
+  So does a job that resumes any conversation, with `run.resume` too: it waits for its own login.
+- **Until it starts.** The list is asked again at each look until the job's container starts. Take the list or a login off it and the job is
+  back on its own login.
 - **When.** The job's own login is on the list, and its plan's limit is reached for every model the job could start on. A login that is
   signed out, kept back by [the quota reserve](#quota-reserve) or whose usage cannot be read keeps its jobs waiting as before.
 - **Which login.** The first of the list with room. Each login's own reserve counts. Where none has room, the job waits for the one that
   comes free first, and says which.
+- **No paid extra usage.** The job runs inside the next login's plan. A used-up plan counts as full there, also where
+  `extraUsageCreditMicros` lets that login's own work spend past it. A plan that fills up during the run can still bill extra, up to
+  the job's own cost cap.
 - **On another machine.** Put the login's row in this file too, with its own `ownerHost`. The job then goes to that machine and stays with it.
 - The run's record says the login, and that it was the next one.
 
@@ -507,8 +519,9 @@ attempt and spends nothing. The console says that the plan's usage could not be 
 - A job that goes on from a [checkpoint](durable-runs.md) does not end this way. It keeps waiting, with its checkpoint,
   until the deadline every such job has.
 - A job that waits can be cancelled as any other.
-- A sign-in that was refused or has expired, and a connection that changed, do not pass by themselves. For those the job
-  is tried again as for any other start that failed, and then ends.
+- A login that is signed out by then keeps the job waiting for a person's sign-in, with no six hours.
+- A connection that changed, and a refusal of the provider's while the sign-in still stands, do not pass by themselves. For those
+  the job is tried again as for any other start that failed, and then ends.
 
 When upgrading an existing connection, upgrade both the worker and job image before selecting 0.3.11,
 then stage it and update the connection’s adapter, active root and digest together. The credential store

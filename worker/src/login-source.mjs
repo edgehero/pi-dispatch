@@ -4,7 +4,8 @@
  *
  *   1. THE RUN IT ALREADY IS, or goes on with (login-pins.mjs). A later attempt has its own pin; a recovery, a run after an answer
  *      or an approval and a reply to a parked conversation have the pin of the run they go on with (`sourceOf`). No choice, no
- *      default and no list of next logins is asked then.
+ *      default and no list of next logins is asked then. One exception: a pin the list of next logins wrote, of a job that never had
+ *      a container, stands only while everything it was made of does (`movedOf`).
  *   2. THE CHOICE, for work that never started: the automation's `run.logins`, then its project's `logins`, provider by provider,
  *      then this host's defaults. For a chained child what its parent's choice was, since its own data names no automation.
  *
@@ -16,6 +17,7 @@
  *   - `{ newer: true }`: a newer pi-dispatch wrote the pin.
  * A read of Valkey that fails is thrown, for the pickup's own retry: nothing was spent.
  */
+import { loginsAskedOf } from "./login-choice.mjs";
 import { LOGIN_PIN_FINISHED_TTL_MS, LOGIN_PIN_TTL_MS, readLoginPin, writeLoginPin } from "./login-pins.mjs";
 import { subscriptionRoutes } from "./model-ref.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
@@ -34,9 +36,12 @@ const over = (under, map) => ({ ...under, ...(map ?? {}) });
  * Answers `{ logins, why, chosen, pinned, from }`: `logins` for `withLogins` (a provider to an id, or to null where the pin says an
  * API key paid), null for nothing to say; `why` who chose each; `chosen` what a child of this job inherits; `pinned` whether a run
  * decided it; `own` where that is this very job, `from` the other run it is, `parked` where a conversation says so, `host` the machine
- * that wrote it. `goesOnWith` in place of `sourceOf`, null for new work (`makeSettleLogins`).
+ * that wrote it, `moved` what the list of next logins took it from while no container was asked for. `goesOnWith` in place of
+ * `sourceOf`, null for new work, for a job whose conversation is known now (`makeSettleLogins`): its own pin is not asked then.
+ *
+ * `listsOf(host)` the lists of next logins of a machine, `{ provider: [id] }`, null where they cannot be read.
  */
-export function makeLoginSource({ redis, findLogins, projects = () => [], sourceOf = async () => null, defaults = async () => null, now = Date.now }) {
+export function makeLoginSource({ redis, findLogins, projects = () => [], sourceOf = async () => null, defaults = async () => null, host = null, listsOf = async () => ({}), now = Date.now }) {
 	/** The pin of `runId`, its three bad answers turned into the pickup's. */
 	const pinOf = async (runId, options) => {
 		const pin = await readLoginPin(redis, runId, options);
@@ -44,13 +49,42 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 	};
 	const held = (pin, more = {}) => ({ logins: { ...pin.logins }, why: { ...pin.why }, chosen: { ...pin.chosen }, pinned: true, from: null, host: pin.host, ...more });
 
-	return async function loginsOf(job, { project = null, priorRecord = null, goesOnWith } = {}) {
-		const data = job.data ?? {};
-		const own = await pinOf(job.id, { queuedAt: job.timestamp });
+	// A connections file the worker refuses whole refuses the job by the file's own reason, as its check would, and costs no attempt.
+	return async function loginsOf(job, options) {
+		try { return await sourceOfLogins(job, options); } catch (error) {
+			if (error?.transient === false && /^auth-policy-[a-z-]+$/.test(error.code ?? "") && error.code !== "auth-policy-unavailable") return { refused: error.code };
+			throw error;
+		}
+	};
+
+	async function sourceOfLogins(job, { project = null, priorRecord = null, goesOnWith } = {}) {
+		const own = goesOnWith === undefined ? await pinOf(job.id, { queuedAt: job.timestamp }) : null;
 		if (own?.newer || own?.refused) return own;
-		if (own) return held(own, { own: true });
+		if (own && own.moved === null) return held(own, { own: true });
 		// The attempt before this one says it ran on a login, and what holds this one to it is gone.
-		if (Array.isArray(priorRecord?.logins) && priorRecord.logins.length > 0) return { refused: "login-pin-missing" };
+		if (own === null && Array.isArray(priorRecord?.logins) && priorRecord.logins.length > 0) return { refused: "login-pin-missing" };
+		const decided = await decide(job, { project, goesOnWith });
+		return own === null || decided.newer || decided.refused || decided.wait ? decided : await movedOf(own, decided);
+	}
+
+	/**
+	 * What becomes of a move to a next login (login-next.mjs) while its job had no container: it stands where the job, asked again,
+	 * would start on the login it was moved from, and the list of the machine that moved it still holds both. Else the job is what
+	 * it is without it. Another machine's default is its own, so a move away from a default is compared there by that word alone.
+	 */
+	async function movedOf(pin, decided) {
+		if (decided.pinned || decided.goesOn) return decided;
+		const lists = await listsOf(pin.host);
+		if (lists === null) return { wait: "login-choice" };
+		const stands = Object.entries(pin.moved).every(([provider, { from, why }]) => (lists[provider] ?? []).includes(from) && lists[provider].includes(pin.logins[provider])
+			&& (why === "default" && pin.host !== host ? (decided.why[provider] ?? "default") === "default" : decided.logins?.[provider] === from));
+		if (!stands) return decided;
+		const over_ = (map, value) => ({ ...map, ...Object.fromEntries(Object.keys(pin.moved).map((provider) => [provider, value(provider)])) });
+		return { ...decided, logins: over_(decided.logins, (provider) => pin.logins[provider]), why: over_(decided.why, () => "next"), pinned: true, own: true, host: pin.host, moved: pin.moved };
+	}
+
+	async function decide(job, { project, goesOnWith }) {
+		const data = job.data ?? {};
 		const source = goesOnWith === undefined ? await sourceOf(job) : goesOnWith;
 		if (source?.newer) return { newer: true };
 		if (source) {
@@ -60,6 +94,9 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 			// None there: that run is of a release before this one, and this goes on as it did then. Unless it ended so long ago that a
 			// pin would be gone by now, and nobody can tell.
 			if (Number.isSafeInteger(source.at) && now() - source.at >= LOGIN_PIN_TTL_MS) return { refused: "login-pin-missing" };
+			// Or its own data, a copy of that run's, says a login was chosen for it: only a release that writes one down ran that. A reply is a
+			// new delivery, whose data says nothing of the run it answers.
+			if (source.parked !== true && loginsAskedOf(data) !== null) return { refused: "login-pin-missing" };
 		}
 
 		const automation = await automationLogins(data, job.timestamp);
@@ -72,7 +109,7 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 		const why = Object.fromEntries(Object.keys(logins).map((provider) => [provider, Object.hasOwn(automation.logins ?? {}, provider) ? "automation" : Object.hasOwn(chosen, provider) ? "project" : "default"]));
 		// A run of a release before this one, gone on with: no list of next logins is asked for it (login-next.mjs).
 		return { logins: Object.keys(logins).length === 0 ? null : logins, why, chosen, pinned: false, from: null, ...(source ? { goesOn: true } : {}) };
-	};
+	}
 
 	async function automationLogins(data, queuedAt) {
 		// A chained child carries its parent's work on, on what a person chose for it. Its data names no automation to ask.
@@ -80,7 +117,8 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 			const parent = await pinOf(data.parentJobId);
 			if (parent?.newer || parent?.refused) return parent;
 			// Queued as its parent ended. After this long the parent's own is gone, and what was chosen for it cannot be told.
-			if (parent === null && Number.isSafeInteger(queuedAt) && now() - queuedAt >= LOGIN_PIN_FINISHED_TTL_MS) return { refused: "login-pin-missing" };
+			// Nor where its own data says something was (`loginsAsked`, outbox.mjs), however short ago.
+			if (parent === null && (loginsAskedOf(data) !== null || (Number.isSafeInteger(queuedAt) && now() - queuedAt >= LOGIN_PIN_FINISHED_TTL_MS))) return { refused: "login-pin-missing" };
 			return { logins: parent?.chosen };
 		}
 		const found = findLogins(data);
@@ -108,12 +146,16 @@ export const sameLogins = (a, b) => JSON.stringify(wholeLogins(a)) === JSON.stri
  * the one its logins were taken from. A pull request's is known only after its branch was read; one that was parked may turn out too
  * old to resume, and the run starts afresh, which is new work and chooses again. `true` where they were written down anew, as this
  * job's own pin, for it to be taken up again (`LoginsMovedHold`): the login a container starts on is never changed on the way.
+ *
+ * A job the list of next logins moved, and that resumes any conversation, was moved in error: a run that resumes keeps its login. It
+ * goes back to the one of the run that parked, or else to its own, and that is written without `moved`, so nothing moves it again.
  */
 export function makeSettleLogins({ redis, loginsOf, host = null }) {
 	return async function settleLogins(job, source, session, { project = null } = {}) {
 		const parked = session?.resume === true && session.parkedSource?.todo !== true ? session.parkedSource?.runId ?? null : null;
 		// An approval and an answer name the run that asked themselves, whatever the conversation says of itself.
-		if (source.own === true || (source.from !== null && source.parked !== true) || parked === source.from || (parked === null && source.parked !== true)) return false;
+		const back = Boolean(source.moved) && session?.resume === true;
+		if (!back && (source.own === true || (source.from !== null && source.parked !== true) || parked === source.from || (parked === null && source.parked !== true))) return false;
 		const right = await loginsOf(job, { project, goesOnWith: parked === null ? null : { runId: parked, at: session.parkedSource.at } });
 		if (right.newer || right.refused || right.wait) return right;
 		if (sameLogins(right.logins, source.logins)) return false;
@@ -123,4 +165,7 @@ export function makeSettleLogins({ redis, loginsOf, host = null }) {
 }
 
 /** The pin of `job` on what its pickup decided. */
-export const pinOfSource = (job, source, host = null) => ({ runId: job.id, queuedAt: job.timestamp, logins: source.logins, why: source.why ?? {}, chosen: source.chosen ?? {}, host });
+export const pinOfSource = (job, source, host = null, { moved = null } = {}) => ({ runId: job.id, queuedAt: job.timestamp, logins: source.logins, why: source.why ?? {}, chosen: source.chosen ?? {}, host, moved });
+
+/** The providers whose login a list of next logins chose, by who chose each: what `withLogins` holds inside its plan. */
+export const nextOnes = (source) => Object.entries(source?.why ?? {}).filter(([provider, why]) => why === "next" && typeof source.logins?.[provider] === "string").map(([provider]) => provider);

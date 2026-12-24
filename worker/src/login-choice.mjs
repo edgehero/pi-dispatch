@@ -55,4 +55,4 @@ export function loginsAskedOf(job) {
 }
 
 /** The field a producer puts on a job of `run` (an automation's), and nothing where it chooses no login. */
-export const askedLogins = (run) => (run?.logins === undefined ? {} : { [LOGINS_ASKED]: { ...run.logins } });
+export const askedLogins = (run) => (storedLogins(run?.logins) === undefined ? {} : { [LOGINS_ASKED]: { ...run.logins } });

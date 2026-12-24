@@ -2,13 +2,14 @@
  * `host-logins.mjs` put together from a host's own configuration (issue #1605), the same for its worker and for `pi-dispatch auth`
  * on that machine: which file, which reviewed packages are staged, what names a login, and what the other machines say of theirs.
  */
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { verifyCommunityAuthAdapter, communityPackageDigest } from "./community-auth-adapters.mjs";
 import { COMMUNITY_AUTH_ADAPTERS } from "./community-auth-metadata.mjs";
 import { loginToken, parseCaps } from "./capabilities.mjs";
 import { makeLoginOperations } from "./host-logins.mjs";
 import { makeLoginUses, otherMachines } from "./login-uses.mjs";
 import { PACKAGES_SUBDIR, readStageManifest } from "./packages.mjs";
+import { SETUP_LOCK_FILE, acquireSetupLockNamingStale } from "./setup-lock.mjs";
 import { readSubscriptionStatus } from "./subscription-status.mjs";
 
 /**
@@ -24,8 +25,14 @@ export function stagedLoginPackages(globalPiDir) {
 	});
 }
 
-/** `fleet()` is `readLiveHosts`' answer; one that is not whole is no answer. `queues()` every queue a job can be on. */
-export function wireLoginOperations({ config, redis, auth, queues, sourceOf, fleet, lock, changed, now = Date.now }) {
+/**
+ * The lock a change of the file is written under: its own folder's, whatever folder the worker or a command was started in, so both
+ * always take the same one. For most deployments that is the deployment's own setup lock. `lockFileOf` is its path, for a person.
+ */
+export const lockFileOf = (path) => join(dirname(path), SETUP_LOCK_FILE);
+
+/** `by` says who takes that lock (setup-lock.mjs). `fleet()` is `readLiveHosts`' answer; one that is not whole is no answer. `queues()` every queue a job can be on. */
+export function wireLoginOperations({ config, redis, auth, queues, sourceOf, fleet, by = null, lock = () => acquireSetupLockNamingStale(dirname(config.authConnectionsFile), { by }), changed, now = Date.now }) {
 	const host = config.workerName;
 	const others = async () => {
 		const read = await fleet();

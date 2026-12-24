@@ -27,7 +27,7 @@ export function loginPlanLines(op, plan, { host }) {
 		case "auth-default": return [
 			`Make ${about} the default on ${host}`,
 			plan.defaultNow === null ? `Work that chose no login runs on it from now on. An API key pays for that work today` : `Work that chose no login runs on it from now on, and not on ${plan.defaultNow}`,
-			...(plan.state === "connected" ? [] : ["It is not signed in, so that work waits or is refused until it is"]),
+			...(plan.state === "connected" ? [] : ["It is not signed in, so that work waits until it is"]),
 			JOBS_STAY, ...more,
 		];
 		case "auth-next": return [
@@ -42,11 +42,26 @@ export function loginPlanLines(op, plan, { host }) {
 	}
 }
 
-const USE = { default: () => "the default", next: () => "the list of next logins", project: (name) => `project ${name}`, automation: (name) => name, resident: (name) => `resident ${name}`, job: (name) => `job ${name}`, machine: (name) => `the default or the list on ${name}` };
-const UNREAD = { projects: "the projects file", automations: "the triggers file", jobs: "the jobs in line", machines: "the other machines" };
+const USE = { default: () => "the default", next: () => "the list of next logins", project: (name) => `project ${name}`, automation: (name) => name, resident: (name) => `resident ${name}`, job: (name) => `job ${name}`, run: (name) => `run ${name}, which waits for a person`, machine: (name) => `the default or the list on ${name}` };
+const UNREAD = { projects: "the projects file", automations: "the triggers file", jobs: "the jobs in line", runs: "the runs that wait for a person", machines: "the other machines" };
 
 /** What uses a login, in one sentence, from a refused removal's plan. */
 export const loginUsesLine = (plan) => listed([...(plan?.uses ?? []).map(({ kind, name }) => USE[kind]?.(name) ?? name), ...(plan?.usesMore > 0 ? [`${plan.usesMore} more`] : [])]);
+
+/**
+ * What to do about each use. No operation takes a default away, and none reaches into another machine's file: those are an edit by hand,
+ * said here with what it changes, since an API key pays for work that chose no login where there is no default.
+ */
+function giveUp({ uses = [], usesMore = 0, only = false, provider }, it, host) {
+	const has = (kind) => uses.some((use) => use.kind === kind);
+	const lines = [];
+	if (has("default")) lines.push(only
+		? `It is ${host}'s only login of that provider, and no command takes a default away: remove "${provider}" from "bindings" in the connections file there by hand. Work that chose no login then uses the provider's API key, which is billed by use.`
+		: "Make another login of that provider the default first.");
+	for (const { name } of uses.filter((use) => use.kind === "machine")) lines.push(`On ${name}, take ${it} out of "bindings" and "next" in the connections file there by hand. Without a default there, work that chose no login uses the provider's API key on that machine.`);
+	if (usesMore > 0 || uses.some((use) => !["default", "machine"].includes(use.kind))) lines.push("Give the work that names it another login, and let the jobs and runs on it end first.");
+	return lines.join(" ");
+}
 
 /** Why a change was refused, or null for a reason that is not one of these. */
 export function loginReasonWords(reason, { host, connection = null, plan = null } = {}) {
@@ -61,7 +76,7 @@ export function loginReasonWords(reason, { host, connection = null, plan = null 
 		"login-package-unclear": `${host} has more than one reviewed Claude package, so which one is meant is not known. Keep one, or write the login in the file by hand.`,
 		"login-client-missing": "Say which Google client signs it in: pi, or a login of this machine whose client it takes. A client of your own that no login uses yet is written in the file by hand.",
 		"login-terms-missing": "Read the terms first, and say that you did and that they allow it.",
-		"login-in-use": plan ? `${it} is used by ${loginUsesLine(plan)}. Give that work another login first.` : `${it} is used.`,
+		"login-in-use": plan ? `${it} is used by ${loginUsesLine(plan)}. ${giveUp(plan, it, host)}` : `${it} is used.`,
 		"login-use-unread": `Whether ${it} is still used is not known: ${listed((plan?.unread ?? []).map((word) => UNREAD[word])) || "something"} could not be read. Nothing was removed.`,
 		"login-signed-in": `${it} is not signed out on ${host}. Sign it out first, so that its credentials go too.`,
 		"auth-connection-unknown": `${host}'s connections file has no such login.`,

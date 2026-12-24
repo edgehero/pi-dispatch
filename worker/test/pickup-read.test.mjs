@@ -117,7 +117,7 @@ test("the step is read for the login the job uses, machine by machine, and never
 	const read = async (login, project = null) => (await readModelWorlds(claude, facts({ status, jobLogins: (_data, { project: of }) => (login === null || of === "plain" ? null : { anthropic: login }) }), { hosts: [HOST, { ...HOST, name: "mini2", credProviders: ["anthropic"] }], projects: [project] })).map((w) => [w.at.host.names.join(), w.state, w.why ?? w.reason ?? w.plans.map((p) => p.id).join()]);
 	assert.deepEqual(await read(null), [["mini1", "go", "max"], ["mini2", "go", ""]], "each machine's default, and a key where it has none");
 	assert.deepEqual(await read("two"), [["mini1", "holds", "subscription-quota"], ["mini2", "refuses", "auth-connection-missing"]], "a machine without the login does not run it on its key");
-	assert.deepEqual(await read("out"), [["mini1", "refuses", "auth-reauth-required"], ["mini2", "refuses", "auth-connection-missing"]]);
+	assert.deepEqual(await read("out"), [["mini1", "holds", "login-signed-out"], ["mini2", "refuses", "auth-connection-missing"]]);
 	assert.deepEqual(await read("two", "plain"), [["mini1", "go", "max"], ["mini2", "go", ""]], "and it is asked for each project");
 	// A source that answers later is waited for, as the pickup waits for it: in what each machine answers and in which are alike.
 	const later = async (hosts) => (await readModelWorlds(claude, facts({ status, jobLogins: async () => ({ anthropic: "two" }) }), { hosts })).map((w) => w.why ?? w.reason ?? w.state);

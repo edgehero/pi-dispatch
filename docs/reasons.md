@@ -2877,9 +2877,9 @@ What to do: Name a model the connection offers (`pi-dispatch doctor` lists them 
 
 ### auth-reauth-required
 
-Stopped before starting: the configured subscription connection cannot authorize this job (auth-reauth-required). No container was started and nothing was spent.
+Stopped: the login this run uses was no longer accepted by its provider, or needs a person's sign-in again (auth-reauth-required). No other login and no API key took its place. A job whose login is signed out before it starts does not end: it waits, at no cost, until a person signs in.
 
-What to do: Run `pi-dispatch auth status` on the connection owner host, check its adapter, quota and finite model policy, then reconnect or authorize one ordinary trial when appropriate.
+What to do: Sign in on the machine that has the login (the console's sign-in, or `pi-dispatch auth login <connection>`; `pi-dispatch auth status` lists them), then start the work again.
 
 ### auth-connection-missing
 
@@ -2907,9 +2907,9 @@ What to do: Start the work again as a new run, which chooses its login anew. Aft
 
 ### auth-refresh-uncertain
 
-Stopped before starting: the configured subscription connection cannot authorize this job (auth-refresh-uncertain). No container was started and nothing was spent.
+Stopped: the renewal of the login this run uses was cut short, and repeating it could end the sign-in, so a person must sign in again (auth-refresh-uncertain). No other login and no API key took its place. A job whose login is in this state before it starts does not end: it waits, at no cost, until a person signs in.
 
-What to do: Run `pi-dispatch auth status` on the connection owner host, check its adapter, quota and finite model policy, then reconnect or authorize one ordinary trial when appropriate.
+What to do: Sign in on the machine that has the login (the console's sign-in, or `pi-dispatch auth login <connection>`; `pi-dispatch auth status` lists them), then start the work again.
 
 ### auth-store-unavailable
 

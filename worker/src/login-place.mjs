@@ -11,15 +11,22 @@
  *     profile or an MCP sign-in, and names the machine. Nothing is moved from here: a claim on a machine's own queue says which
  *     queue its job is on (machine-claims.mjs), so a job moved while its claims stand is added a second time and paid for twice.
  *     So two hosts cannot send one back and forth either: each only leaves it, and only the one that keeps the login starts it;
- *   - its host is known and not there (this host's own file names it, or the run's pin does): the same, for as long as it takes;
+ *   - its host is known and not there (this host's own file names it, or the run's pin does): the same, for as long as it takes. A host
+ *     that is there and shows its logins without this one is named for nothing: it keeps it no longer;
  *   - the machines could not be read: `{ wait }`;
  *   - nobody keeps it: `{ refused: "auth-connection-missing" }`. On a fleet after `LOGIN_MISSING_MS`, since the row of a machine that
  *     restarts is gone for a moment; with no other machine, at once.
  */
-import { ROUTE_FRESH_MS, loginToken, parseCaps } from "./capabilities.mjs";
+import { ROUTE_FRESH_MS, loginToken, parseCaps, saysLogins } from "./capabilities.mjs";
 
-/** How long a login no live machine keeps is waited for before its job is refused: a restart, an upgrade or a reboot. */
+/**
+ * How long a login no live machine keeps is waited for before its job is refused: a restart, an upgrade or a reboot. Counted in looks,
+ * as the wait for a plan's usage is (subscription-usage-wait.mjs): each adds the time since the last one, at most `LOGIN_MISSING_STEP_MS`
+ * of it. So a fleet that was off for a night adds two minutes and not the night: the first machine back does not refuse the job of a
+ * login whose machine is still starting.
+ */
 export const LOGIN_MISSING_MS = 10 * 60_000;
+export const LOGIN_MISSING_STEP_MS = 2 * 60_000;
 
 /**
  * The logins a job must have on its machine: of its model and its auxiliary models, or where a random pool has not drawn yet of its
@@ -43,7 +50,7 @@ export function loginNeedsOf(job, { logins, why, pinned }) {
  * names for it, null for none: both throw where the file cannot be read, which the pickup tries again. `readFleet` `readLiveHosts`' answer.
  */
 export function makeLoginPlace({ host = null, keeps, ownerOf, readFleet = async () => null, now = Date.now }) {
-	return async function loginPlace(job, source, { missingSince = null, multiHost = false } = {}) {
+	return async function loginPlace(job, source, { missingSince = null, missingLast = null, multiHost = false } = {}) {
 		const { must, any } = loginNeedsOf(job, source);
 		const lacking = [];
 		for (const login of must) if (!(await keeps(login.provider, login.id))) lacking.push(login);
@@ -63,10 +70,12 @@ export function makeLoginPlace({ host = null, keeps, ownerOf, readFleet = async 
 		if (keeper !== undefined) return { wait: true, owner: keeper, connection };
 		// A machine that is off: this host's file or the run's own pin says which.
 		const named = (await ownerOf(lacking[0].provider, connection)) ?? (source.pinned && source.host !== host ? source.host : null);
-		if (typeof named === "string" && named !== host) return { wait: true, owner: named, connection };
+		if (typeof named === "string" && named !== host && !live.some((row) => row.name === named && saysLogins(row.caps))) return { wait: true, owner: named, connection };
 		if (!read) return { wait: true, owner: null, connection };
 		if (!multiHost && live.length === 0) return { refused: "auth-connection-missing" };
-		const since = Number.isSafeInteger(missingSince) ? missingSince : now();
-		return now() - since >= LOGIN_MISSING_MS ? { refused: "auth-connection-missing" } : { wait: true, owner: null, connection, missingSince: since };
+		const at = now();
+		const counted = Number.isSafeInteger(missingSince) && Number.isSafeInteger(missingLast) && missingSince <= missingLast;
+		const missed = counted ? missingLast - missingSince + Math.min(LOGIN_MISSING_STEP_MS, Math.max(0, at - missingLast)) : 0;
+		return missed >= LOGIN_MISSING_MS ? { refused: "auth-connection-missing" } : { wait: true, owner: null, connection, missingSince: at - missed, missingLast: at };
 	};
 }

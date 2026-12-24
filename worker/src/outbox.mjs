@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { readFlowGate as realReadFlowGate } from "./flow-gate.mjs";
 import { chainedJobId } from "./job-id.mjs";
 import { isNoLimit } from "./no-limit.mjs";
+import { askedLogins } from "./login-choice.mjs";
 import { enqueueLocalJob } from "./queue.mjs";
 import { withoutMcpExclusions } from "./triggers.mjs";
 
@@ -39,7 +40,7 @@ const REQUEST_RE = /^request-(\d+)\.json$/;
 const MAX_REQUEST_BYTES = 4096;
 
 export function makeCollectChain({ queue, enqueue = enqueueLocalJob, readFlowGate = realReadFlowGate, config, fs = nodeFs, log = () => {} }) {
-	return async function collectChain({ job, prepared, parentThinkingLevel }) {
+	return async function collectChain({ job, prepared, parentThinkingLevel, parentLogins }) {
 		let enqueued = 0;
 		let refused = 0;
 		const refuse = (reason, index) => {
@@ -227,6 +228,9 @@ export function makeCollectChain({ queue, enqueue = enqueueLocalJob, readFlowGat
 					// work its parent needed that machine for. It is queued where its parent ran, so it changes nothing there; it
 					// says so to a worker that meets the child after that label was taken away.
 					...(job.data?.requires !== undefined && { requires: job.data.requires }),
+					// Issue #1605: and the logins a person chose for its parent, its automation's and its project's. They hold the child back from a
+					// worker of an earlier release, and from any that finds its parent's own record of them gone (login-source.mjs). They never choose.
+					...askedLogins({ logins: parentLogins }),
 					// The parent's injected skills follow the child, off validated JOB DATA and never off the
 					// request file (REQ-PER-TRIGGER-SKILLS). Same reason `image` does: a chained child runs the
 					// same operator's flows and, without them, would look up a skill that is not there, write a

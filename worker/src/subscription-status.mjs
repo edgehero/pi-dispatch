@@ -131,7 +131,7 @@ export function publishedSubscriptions(status, host, { now, unread }) {
 		quota: { admit: async ({ connectionId }, options) => {
 			const row = status.connections.find((entry) => entry.id === connectionId && entry.ownerHost === host);
 			if (row?.quota === undefined || row.quota === null) return unread("plans");
-			return publishedAdmission(row.quota, { provider: row.provider, at: now(), modelRef: options.modelRef, allowExtraUsage: options.allowExtraUsage, maxCreditMicros: options.maxCreditMicros, requireExtraUsageKnownDisabled: options.requireExtraUsageKnownDisabled });
+			return publishedAdmission(row.quota, { provider: row.provider, at: now(), modelRef: options.modelRef, allowExtraUsage: options.allowExtraUsage, extraUsagePastLimit: options.extraUsagePastLimit, maxCreditMicros: options.maxCreditMicros, requireExtraUsageKnownDisabled: options.requireExtraUsageKnownDisabled });
 		} },
 	};
 }

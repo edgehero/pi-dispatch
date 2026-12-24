@@ -99,6 +99,20 @@ test("issue #1593: a wait for a plan's usage says that the worker could not read
 	assert.ok(!JSON.stringify(agent).includes("claude-main"));
 });
 
+test("issue #1605: a job whose login is signed out waits for a person, says which login, and says so no more once somebody signed in", () => {
+	const r = row({ why: "login-signed-out", bucket: "check", connection: "chatgpt-two", strategy: "fixed", models: [{ ref: "openai/gpt-6.1-sol", blocker: "login-signed-out", freeAt: null }] });
+	assert.match(partsText(waitWhy(r)), /signed out\. It goes on by itself once a person signs in again/);
+	const out = { connections: [{ id: "chatgpt-two", state: "reauth-required" }], now: NOW };
+	const said = explainWait(r, { ...out, role: "operator" });
+	assert.equal(partsText(said.blocker), "Subscription chatgpt-two, which needs signing in again");
+	assert.deepEqual([said.selfClears, said.levers.map((lever) => lever.command ?? lever.page)], [false, ["connections", "pi-dispatch auth login chatgpt-two"]]);
+	assert.deepEqual([waitNeedsPerson(r, out), waitNeedsPerson(r, {}), waitNeedsPerson({ ...r, connection: undefined }, out)], ["subscription-sign-in", "subscription-sign-in", null], "the worker looked, so no status is needed");
+	assert.equal(waitNeedsPerson(r, { connections: [{ id: "chatgpt-two", state: "connected" }] }), null, "signed in since: the next look starts it");
+	const agent = waitForAgent(r, out);
+	assert.equal(agent.needsPerson, "subscription-sign-in");
+	assert.ok(!JSON.stringify(agent).includes("chatgpt-two"));
+});
+
 test("levers: pages as links where the reader can open them, a command for an operator only, the row's own button never twice", () => {
 	const levers = [{ kind: "page", label: "Change the limit", page: "config", anchor: "cf-scoped-limits" }, { kind: "page", label: "Gone", page: "no-such-page" }, { kind: "cli", label: "Let one job try it now", command: "pi-dispatch auth trial c" }];
 	const operator = String(leversHtml(levers, { href, operator: true }));

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LOGIN_PIN_FINISHED_TTL_MS, LOGIN_PIN_TTL_MS, dropLoginPin, finishLoginPin, keepLoginPin, loginPinKey, parseLoginPin, readLoginPin, writeLoginPin } from "../src/login-pins.mjs";
-import { LOGIN_MISSING_MS } from "../src/login-place.mjs";
+import { LOGIN_MISSING_MS, LOGIN_MISSING_STEP_MS } from "../src/login-place.mjs";
 import { NO_LOGINS, makeLoginDeps, makeSourceOf } from "../src/login-runs.mjs";
 import { InfraRetry } from "../src/processor.mjs";
+import { makeFindTriggerSize } from "../src/triggers-file.mjs";
 import { recordedLogins } from "../src/run-history.mjs";
-import { at, boom, delivery, done, entry, host, inProject, refusedBy, waits } from "./helpers/login-host.mjs";
+import { at, boom, delivery, done, entry, host, inProject, older, refusedBy, signedOut, waits } from "./helpers/login-host.mjs";
 import { CHATGPT, DEFAULTS, NOW, ROWS, TWO, refOf } from "./helpers/login-world.mjs";
 
 // Issue #1605, REQ-WORK-LOGINS: which login a job runs on, who chose it, what holds a later attempt to it and where it runs. The
@@ -111,6 +112,16 @@ test("a chained child takes what its parent's work was chosen for, and its own p
 	damaged.redis.store.set(loginPinKey("parent"), "{");
 	refusedBy(await damaged.pickup("openai", { data: child }), "login-pin-missing");
 	assert.deepEqual((await (await host()).pickup("openai", { data: child })).logins, [["chatgpt-a"]], "a parent of an earlier release");
+	// Its own data says that somebody chose for its parent: then a parent's note that is gone is no parent of an earlier release.
+	refusedBy(await (await host()).pickup("openai", { data: { ...child, loginsAsked: { openai: "chatgpt-b" } } }), "login-pin-missing");
+	assert.deepEqual((await chosen.pickup("openai", { data: { ...child, loginsAsked: { openai: "chatgpt-a" } } })).logins, [["chatgpt-b"]], "what it says chooses nothing");
+	// The parent's half: what was chosen for it is handed to whatever queues its child, and a default is no choice.
+	for (const [logins, want] of [[{ openai: "chatgpt-b" }, { openai: "chatgpt-b" }], [undefined, undefined]]) {
+		const parent = await host({ triggers: [entry(logins && { logins })] });
+		const handed = [];
+		await parent.pickup("openai", { deps: { collectChain: async (given) => { handed.push(given); return { enqueued: 1, refused: 0 }; } } });
+		assert.deepEqual(handed.map((given) => given.parentLogins), [want]);
+	}
 	const late = await host();
 	const deps = makeLoginDeps({ redis: late.redis, host: "h", auth: late.auth, triggersPath: late.triggersPath, projects: () => [], now: () => late.clock.at, log: () => {}, questions: null });
 	const asked = (age) => deps.loginSource({ id: "kid", timestamp: NOW - age, data: delivery({ kind: "github", repo: "org/repo", ...child }) });
@@ -138,6 +149,8 @@ test("a run that goes on is on the login of the run it goes on with, whatever wa
 		assert.deepEqual((await goesOn(how, { raw: "{}" })).got, { refused: "login-pin-missing" }, `${what}: a damaged note`);
 		assert.deepEqual((await goesOn(how, { raw: JSON.stringify({ v: 2 }) })).got, { newer: true }, `${what}: a later release's`);
 		assert.equal((await goesOn(how, { pin: null })).got.why.openai, "automation", `${what}: of a release before this one, as it was`);
+		const said = await goesOn({ ...how, data: { ...how.data, loginsAsked: { openai: "chatgpt-a" } } }, { pin: null });
+		if (how.data.parkedReply) assert.equal(said.got.why.openai, "automation", what); else assert.deepEqual(said.got, { refused: "login-pin-missing" }, `${what}: a login was chosen for it, and the note is gone`);
 	}
 	// New work names nobody to go on with.
 	for (const data of [{}, { resume: true }, { fork: { from: "first" } }, { followUp: { round: 1 } }]) assert.equal((await goesOn({ data })).got.pinned, false, JSON.stringify(data));
@@ -179,14 +192,71 @@ test("the conversation a run turns out to resume settles its logins before anyth
 	assert.deepEqual(again.logins, [["chatgpt-b"]]);
 });
 
-test("a held login that is gone, signed out or full ends or holds the job by its own name, never on another", async () => {
+test("a row above the job's own that is deleted or added leaves the job on its own automation's login", async () => {
+	const top = entry({ flow: "triage" }, { type: "label", any: ["triage"] });
+	const [two, one, none] = [entry({ logins: { openai: "chatgpt-b" } }), entry({ logins: { openai: "chatgpt-a" } }), entry()];
+	const at_ = (index, asked) => ({ trigger: { ...delivery().trigger, matched: { index, type: "label", label: "pi" } }, ...(asked && { loginsAsked: { openai: asked } }) });
+	const ran = async (rows, data) => (await (await host({ triggers: rows })).pickup("openai", { data }));
+	// The first row was deleted, so each job's place holds the row behind its own.
+	assert.deepEqual((await ran([two, one], at_(1, "chatgpt-b"))).logins, [["chatgpt-b"]]);
+	assert.deepEqual((await ran([two, one], at_(2, "chatgpt-a"))).logins, [["chatgpt-a"]]);
+	assert.deepEqual((await ran([two, none], at_(1))).logins, [["chatgpt-a"]], "a row that names none is found by a job that says none, and the default pays");
+	assert.deepEqual((await ran([top, top, two, one], at_(1, "chatgpt-b"))).logins, [["chatgpt-b"]], "one was added");
+	// A person changed the choice of the one row there is: the job takes it as it is now.
+	assert.deepEqual((await ran([top, one], at_(1, "chatgpt-b"))).logins, [["chatgpt-a"]]);
+	// Two rows, neither of which says what the job says: nobody can tell which was its own.
+	refusedBy(await ran([one, none], at_(1, "chatgpt-b")), "login-automation-changed");
+	refusedBy(await ran([two, one], at_(1)), "login-automation-changed");
+});
+
+test("a login that is signed out holds its job at no cost, the default too, and it goes on by itself after a sign-in", async () => {
+	for (const [provider, first] of TWO) {
+		const w = await host();
+		await w.auth.logout(first);
+		for (let i = 0; i < 3; i++) { const out = await w.pickup(provider); signedOut(out, first); assert.equal(out.moved.at(-1), w.clock.at + 60_000); w.clock.at += 24 * 3_600_000; }
+		assert.equal(await w.pinned(), null, "it is held to nothing by waiting");
+		await w.auth.login(first);
+		assert.deepEqual((await w.pickup(provider)).logins, [[first]]);
+	}
+	// Found just before the start: at the token, and once the token was there, after the reservation.
+	const w = await host();
+	const late = await w.pickup("openai", { deps: { imagePreflight: async () => { await w.auth.logout("chatgpt-a"); return { ok: true, capabilities: ["exitAuth", "modelPolicy", "subscriptionAuth"] }; } } });
+	signedOut(late, "chatgpt-a");
+	await w.auth.login("chatgpt-a");
+	const validate = w.runtime.validate;
+	w.runtime.validate = async (snapshots) => { await w.auth.logout("chatgpt-a"); return validate(snapshots); };
+	const last = await w.pickup("openai");
+	assert.deepEqual([last.end.name, last.handed.length, last.job.attemptsMade, last.deferred.why, last.deferred.connection], ["DelayedError", 0, 0, "login-signed-out", "chatgpt-a"], JSON.stringify([last.end, last.logs]));
+	assert.deepEqual(last.logs.filter(([event]) => event === "budget_released").length, last.logs.filter(([event]) => event === "budget_reserved").length);
+	w.runtime.validate = validate;
+	await w.auth.login("chatgpt-a");
+	assert.deepEqual((await w.pickup("openai")).logins, [["chatgpt-a"]]);
+	// A retest this job claimed is given back, at the token and at the last check, so it goes on right after the sign-in.
+	for (const [of, name] of [["auth", "prepareSnapshot"], ["runtime", "validate"]]) {
+		const trial = await host();
+		await trial.blocked("chatgpt-a");
+		const real = trial[of][name];
+		let claimed = null;
+		trial[of][name] = async (...args) => { claimed = await trial.trialOf("chatgpt-a"); await trial.auth.logout("chatgpt-a"); return real(...args); };
+		assert.equal((await trial.pickup("openai")).deferred.why, "login-signed-out");
+		assert.notEqual(claimed?.usedBy ?? null, null, "it was claimed");
+		assert.equal(await trial.trialOf("chatgpt-a"), null, name);
+		trial[of][name] = real;
+		await trial.auth.login("chatgpt-a");
+		assert.deepEqual((await trial.pickup("openai")).logins, [["chatgpt-a"]], name);
+	}
+	// A key pays where nothing was chosen and there is no default: no sign-in is waited for.
+	assert.deepEqual((await (await host({ bindings: {}, signIn: [] })).pickup("openai")).logins, [[]]);
+});
+
+test("a held login that is gone or signed out ends or holds the job by its own name, never on another", async () => {
 	const gone = await host({ rows: ROWS.filter((row) => row.id !== "chatgpt-b") });
 	await gone.pin("gh-1", { openai: "chatgpt-b" });
 	refusedBy(await gone.pickup("openai"), "auth-connection-missing");
 	const out = await host();
 	await out.auth.logout("chatgpt-b");
 	await out.pin("gh-1", { openai: "chatgpt-b" });
-	refusedBy(await out.pickup("openai"), "auth-reauth-required");
+	signedOut(await out.pickup("openai"), "chatgpt-b");
 	// A key paid for its first attempt, and a default was set since.
 	const key = await host();
 	await key.pin("gh-1", { openai: null });
@@ -222,14 +292,14 @@ test("a job goes to the machine that keeps its login, at no cost, and no two mac
 	const chosen = [entry({ logins: { openai: "chatgpt-far" } })];
 	const placed = async (setup, { queue = "pi-jobs", minutes = [0], provider = "openai", data = {} } = {}) => {
 		const w = await host({ triggers: chosen, ...setup });
-		let missing;
+		let missing = {};
 		const answers = [];
 		for (const minute of minutes) {
 			w.clock.at = NOW + minute * 60_000;
 			const deps = makeLoginDeps({ redis: w.redis, host: "h", auth: setup.auth ?? w.auth, triggersPath: w.triggersPath, projects: () => [], now: () => w.clock.at, log: () => {}, readFleet: async () => setup.fleet });
 			const job = { id: "j", timestamp: NOW, data: delivery({ kind: "github", repo: "org/repo", provider, model: "m", ...data }) };
-			const got = await deps.loginPlace(job.data, await deps.loginSource(job), { missingSince: missing, multiHost: queue !== null });
-			missing = got.missingSince;
+			const got = await deps.loginPlace(job.data, await deps.loginSource(job), { missingSince: missing.missingSince, missingLast: missing.missingLast, multiHost: queue !== null });
+			missing = got;
 			answers.push(got);
 		}
 		return minutes.length === 1 ? answers[0] : answers;
@@ -246,9 +316,22 @@ test("a job goes to the machine that keeps its login, at no cost, and no two mac
 	const held = makeLoginDeps({ redis: run2.redis, host: "h", auth: run2.auth, triggersPath: run2.triggersPath, projects: () => [], now: () => NOW, log: () => {}, readFleet: async () => fleet([other]) });
 	const attempt = { id: "gh-1", timestamp: NOW, data: delivery({ kind: "github", repo: "org/repo", provider: "openai", model: "m" }) };
 	assert.deepEqual(await held.loginPlace(attempt.data, await held.loginSource(attempt), { multiHost: true }), { wait: true, owner: "mini3", connection: "chatgpt-far" });
-	const [first, later, last] = await placed({ fleet: fleet([other]) }, { minutes: [0, 9, 10] });
-	assert.deepEqual([first.wait, first.missingSince, later.wait, last], [true, NOW, true, { refused: "auth-connection-missing" }]);
-	assert.equal(LOGIN_MISSING_MS, 600_000);
+	// That machine is there and shows its logins without this one: it is named for nothing. Another that keeps it takes the job, and
+	// where none does the job ends as any other whose login nobody has. One of an earlier release says nothing of its logins.
+	const without = async (hosts, options = { multiHost: true }) => {
+		const deps = makeLoginDeps({ redis: run2.redis, host: "h", auth: run2.auth, triggersPath: run2.triggersPath, projects: () => [], now: () => NOW, log: () => {}, readFleet: async () => fleet(hosts) });
+		return deps.loginPlace(attempt.data, await deps.loginSource(attempt), options);
+	};
+	assert.deepEqual(await without([at("mini3"), { ...keeper, name: "mini9" }]), { wait: true, owner: "mini9", connection: "chatgpt-far" });
+	assert.deepEqual(await without([at("mini3")]), { wait: true, owner: null, connection: "chatgpt-far", missingSince: NOW, missingLast: NOW });
+	assert.deepEqual(await without([at("mini3")], { multiHost: true, missingSince: NOW - LOGIN_MISSING_MS, missingLast: NOW }), { refused: "auth-connection-missing" });
+	for (const hosts of [[older("mini3")], [at("mini3", {}, 60_000)]]) assert.equal((await without(hosts)).owner, "mini3");
+	const looks = await placed({ fleet: fleet([other]) }, { minutes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] });
+	assert.deepEqual([looks[0].missingSince, looks.slice(0, 10).every((look) => look.wait), looks[10]], [NOW, true, { refused: "auth-connection-missing" }]);
+	assert.deepEqual([LOGIN_MISSING_MS, LOGIN_MISSING_STEP_MS], [600_000, 120_000]);
+	// The whole fleet was off for a night: the first machine back does not refuse the job of a login whose machine still starts.
+	const [, night, after] = await placed({ fleet: fleet([other]) }, { minutes: [0, 600, 601] });
+	assert.deepEqual([night.wait, night.missingLast - night.missingSince, after.wait], [true, LOGIN_MISSING_STEP_MS, true]);
 	assert.deepEqual(await placed({ fleet: fleet([]) }, { queue: null }), { refused: "auth-connection-missing" }, "one machine alone need not wait for another");
 	assert.deepEqual(await placed({ fleet: fleet([other]) }, { provider: "anthropic" }), { here: true }, "a job that never calls the provider needs none of its logins");
 	assert.deepEqual(await placed({ triggers: [entry()], bindings: {}, fleet: fleet([]) }), { here: true }, "nothing chosen: as today");
@@ -266,6 +349,29 @@ test("a job goes to the machine that keeps its login, at no cost, and no two mac
 	const w = await host({ triggers: chosen, fleet: [keeper] });
 	for (let i = 0; i < 10; i++) waits(await w.pickup("openai", { options: { multiHost: true } }));
 	assert.equal(await w.pinned(), null, "and it is held to nothing yet");
+	// And the count of a login nobody keeps goes from one pickup to the next on the job, and ends it.
+	const lost = await host({ triggers: chosen, fleet: [other] });
+	let data = {};
+	for (let minute = 0; minute < 10; minute++) {
+		lost.clock.at = NOW + minute * 60_000;
+		const out = await lost.pickup("openai", { data, options: { multiHost: true } });
+		waits(out);
+		data = { loginMissingSinceMs: out.job.data.loginMissingSinceMs, loginMissingLastMs: out.job.data.loginMissingLastMs };
+		assert.deepEqual(data, { loginMissingSinceMs: NOW, loginMissingLastMs: lost.clock.at });
+	}
+	lost.clock.at = NOW + LOGIN_MISSING_MS;
+	refusedBy(await lost.pickup("openai", { data, options: { multiHost: true } }), "auth-connection-missing");
+});
+
+test("an automation with a job size of its own and a login keeps both: neither read changes the other (#1610)", async () => {
+	const w = await host({ triggers: [entry({ logins: { openai: "chatgpt-b" }, memory: "2g", cpus: "1.5" })], projects: [inProject({ openai: "chatgpt-a" })] });
+	const options = { findTriggerSize: makeFindTriggerSize({ triggersPath: w.triggersPath }) };
+	const out = await w.pickup("openai", { options });
+	assert.deepEqual(out.logins, [["chatgpt-b"]], JSON.stringify([out.end, out.logs]));
+	assert.deepEqual([out.records.at(-1).size, out.records.at(-1).result.logins], [{ memMiB: 2048, cpuCenti: 150, source: "trigger" }, [{ provider: "openai", id: "chatgpt-b", why: "automation" }]]);
+	// The automation is another one now: its size falls back to the project's, and who pays never falls back.
+	const gone = await host({ triggers: [entry({ flow: "other", logins: { openai: "chatgpt-b" }, memory: "2g" })] });
+	refusedBy(await gone.pickup("openai", { options: { findTriggerSize: makeFindTriggerSize({ triggersPath: gone.triggersPath }) } }), "login-automation-changed");
 });
 
 test("the note's life: whole for anything that can go on, a month for what ended, whole again for a retry, gone with a cancel", async () => {

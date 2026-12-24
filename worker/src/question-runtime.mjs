@@ -247,7 +247,7 @@ export function withTriggerNow(job, entry) {
  */
 export function continuationFields(record, found = null) {
 	let base = { ...(record.continueJob ?? {}) };
-	for (const field of ["id", "maxCostMicros", "logins", "questionAnswer", "questionContinuation", "byCouncil", "todoReport", "dataVersion", "approvalDecision", "approvalRequestId", "replyReceivedAt", "commentAt", "parkedReply", "console", "deferredStart", "deferredStartWake", "agentStart", ...RECOVERY_FIELDS]) delete base[field];
+	for (const field of ["id", "maxCostMicros", "logins", "planOnly", "questionAnswer", "questionContinuation", "byCouncil", "todoReport", "dataVersion", "approvalDecision", "approvalRequestId", "replyReceivedAt", "commentAt", "parkedReply", "console", "deferredStart", "deferredStartWake", "agentStart", ...RECOVERY_FIELDS]) delete base[field];
 	if (found !== null) base = withTriggerNow(base, found.entry);
 	const trigger = { ...(base.trigger ?? {}) };
 	delete trigger.comment;
@@ -788,7 +788,7 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 				out.failed = "question-state-unavailable";
 			} else if (parked && ask) {
 				const matched = job.trigger?.matched;
-				const continueJob = mode === "fresh" || todo ? (() => { const data = { ...rawJob }; delete data.id; delete data.maxCostMicros; delete data.logins; return data; })() : undefined;
+				const continueJob = mode === "fresh" || todo ? (() => { const data = { ...rawJob }; delete data.id; delete data.maxCostMicros; delete data.logins; delete data.planOnly; return data; })() : undefined;
 				// Issue #1359: the run the question is asked under, so that no look-alike of its trigger is ever taken for it.
 				const run = Number.isSafeInteger(matched?.index) ? await askedUnder({ kind: job.kind, target: job.target, mode, triggerIndex: matched.index, askedRunId: runId, asker: { flow: laneFlowOf(job), matched, askedRunId: runId } }, rawJob) : undefined;
 				const published = await store.publish({

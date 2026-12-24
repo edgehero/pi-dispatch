@@ -113,6 +113,12 @@ function loginNeeds(job) {
 }
 
 /**
+ * Whether a peer's row says which logins it keeps, none among them (issue #1605). A worker that shows a label of its architecture
+ * (issue #1321) is of the release that shows its logins too; an earlier one shows neither, and says nothing by it.
+ */
+export const saysLogins = (raw) => [...parseCaps(raw)].some((t) => t.startsWith(`${CAP_LABEL}:arch:`) || t.startsWith(`${CAP_LOGIN}:`));
+
+/**
  * What THIS host can serve, from its own config, as a sorted token list. `backends` is the venues it blesses and
  * `labels` the labels it holds, its architecture's among them (issue #1321). `logins` the logins it owns (issue #1605), `[{ provider, id }]`.
  *

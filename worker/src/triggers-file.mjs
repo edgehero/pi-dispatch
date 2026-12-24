@@ -1573,7 +1573,13 @@ export const NO_AUTOMATION_FIELDS = Object.freeze(["purpose", "watch", "council"
  * THIS LOOKUP DOES NOT ANSWER NULL FOR A DOUBT, as `makeCheckQuotaReserve` may: there a doubt withholds something, here the default
  * would pay. An automation that is gone from a file where nobody chooses a login chose none, so every deployment that never used
  * the field runs as it did. Never throws.
+ *
+ * A FORGE JOB NAMES ITS AUTOMATION BY PLACE, and a place moves when a row above it is added or deleted: the row found there may be
+ * another automation of the same label and flow, on another login. So every row that could have queued the job is looked at, and of
+ * several the one that says of the logins what the job says (`loginsAsked`, or none). One alone is taken as it is now: a person
+ * changed its choice. Several with none that agrees are `changed`: nobody can say which was the job's.
  */
+const sameLoginsAs = (asked) => (logins) => asked !== undefined && JSON.stringify(Object.entries(asked ?? {}).sort()) === JSON.stringify(Object.entries(logins ?? {}).sort());
 export function makeFindLogins({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
 	const read = makeLiveEntriesRead({ triggersPath, fs, log, event: "logins_last_good" });
 	return function findLogins(job) {
@@ -1582,7 +1588,9 @@ export function makeFindLogins({ triggersPath, fs = nodeFs, log = () => {} } = {
 		const doc = read();
 		if (doc.unreadable !== undefined) return { unreadable: doc.unreadable };
 		if (doc.missing === true) return said ? { unreadable: "missing" } : {};
-		const entry = rawEntryOfJob(doc.entries, job);
+		const rows = triggerIdentityOf(job) === "forge" ? doc.entries.filter((one) => isForgeTriggerOf(doc.entries, one, job)) : [rawEntryOfJob(doc.entries, job)].filter((one) => one !== null);
+		const asked = sameLoginsAs(loginsAskedOf(job));
+		const entry = rows.find((one) => asked(one?.run?.logins)) ?? (rows.length === 1 ? rows[0] : null);
 		if (entry !== null) return { logins: entry.run?.logins };
 		return said || doc.entries.some((one) => one?.run?.logins !== undefined) ? { changed: true } : {};
 	};

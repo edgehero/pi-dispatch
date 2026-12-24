@@ -4,7 +4,7 @@
  * whose file it is, or by `pi-dispatch auth` on that machine: the same plan and the same apply for both.
  *
  * Each is a plan and an apply bound to the plan's digest, which holds every byte of the file, so what a person confirms is what is
- * written. An apply plans again under the deployment's setup lock. The worker reads the file at each use, so it needs no restart.
+ * written. An apply plans again under the lock of the file's own folder (login-wiring.mjs). The worker reads the file at each use, so it needs no restart.
  *
  * THESE DECIDE WHO PAYS, so none happens by itself: adding a login makes it nobody's default, and taking one away is refused while
  * anything names it, or while something that could was not read. No credential is in an input, a plan, a result or a log line: a
@@ -74,7 +74,7 @@ export function makeLoginOperations({ host, path = null, stagedAdapters = () => 
 		if (op === "auth-default") return { edit: { op: "default", id: row.id }, plan: { ...base, defaultNow: read.parsed.bindings[row.provider] ?? null, state: await signIn(row.id) } };
 		// auth-remove
 		const { uses, unread } = await usesOf({ provider: row.provider, id: row.id }, read.parsed);
-		if (uses.length > 0 || unread.length > 0) return refused(uses.length > 0 ? "login-in-use" : "login-use-unread", { plan: { ...base, uses: uses.slice(0, LOGIN_USES_LISTED), usesMore: Math.max(0, uses.length - LOGIN_USES_LISTED), unread } });
+		if (uses.length > 0 || unread.length > 0) return refused(uses.length > 0 ? "login-in-use" : "login-use-unread", { plan: { ...base, uses: uses.slice(0, LOGIN_USES_LISTED), usesMore: Math.max(0, uses.length - LOGIN_USES_LISTED), unread, only: !rows.some((one) => one !== row && one.provider === row.provider) } });
 		// Its credential goes with its sign-out, which tells the provider too: a row taken away over it would leave it lying here.
 		const state = await signIn(row.id);
 		if (state !== "disconnected") return refused("login-signed-in");

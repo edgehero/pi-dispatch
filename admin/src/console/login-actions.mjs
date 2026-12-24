@@ -50,6 +50,7 @@ const words = (got, { host, input, op }) => loginReasonWords(got?.reason, { host
   ?? (got?.reason === "plan-stale" ? `The connections file on ${host} changed meanwhile. ${NOTHING} Preview it again.`
     : got?.reason === "invalid-value" ? `A name is 1 to 60 characters on one line, a plan 1 to 40, and a list holds 2 to 16 different logins. ${NOTHING}`
       : got?.reason === "auth-unconfigured" ? `${host} has no connections file: set PI_AUTH_CONNECTIONS_FILE there first. ${NOTHING}`
+        : got?.reason === "setup-lock-stale" ? `The lock beside the connections file on ${host} is held by a process that is gone. Remove the file .pi-dispatch-setup.lock from that file's folder there, then try again. ${NOTHING}`
         : got?.reason === "unsupported" ? `${host}'s worker${got.version ? ` (version ${got.version})` : ""} is from before logins could be changed from here. Upgrade that machine first. ${NOTHING}`
           : hostReasonWords(got?.reason ?? "unavailable", { host, version: got?.version ?? null, op }));
 

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseAuthConnections } from "../src/auth-policy.mjs";
-import { loginStands, mayTakeNext, modelsAsked } from "../src/login-next.mjs";
+import { loginStands, makeNextLogins, mayTakeNext, modelsAsked } from "../src/login-next.mjs";
 import { recordedLogins } from "../src/run-history.mjs";
 import { normalizeSubscriptionQuotaError } from "../src/subscription-quota.mjs";
-import { publishSubscriptionStatus, readSubscriptionStatus } from "../src/subscription-status.mjs";
-import { at, boom, done, entry, host, inProject, waits } from "./helpers/login-host.mjs";
+import { publishSubscriptionStatus, readSubscriptionStatus, subscriptionStatusKey } from "../src/subscription-status.mjs";
+import { at, boom, done, entry, host, inProject, signedOut, waits } from "./helpers/login-host.mjs";
 import { CHATGPT, CLAUDE, DEFAULTS, HOUR, NOW, ROWS, refOf } from "./helpers/login-world.mjs";
 
 // Issue #1605, REQ-WORK-LOGINS: a job whose own login is at its limit goes on with the next one of a person's list. The worker's own
@@ -70,7 +70,8 @@ test("only a plan's own limit is full: not what is kept back, not a sign-in, not
 	await held(kept, reserve);
 	const out = await listed();
 	await out.auth.logout("chatgpt-a");
-	assert.equal((await out.pickup("openai")).end.reason, "auth-reauth-required");
+	signedOut(await out.pickup("openai"), "chatgpt-a");
+	assert.equal(await out.pinned(), null, "signed out is not full: it opens no next login");
 	const unread = await listed();
 	unread.auth.usage = async () => ({ kind: "unavailable", reason: "auth-usage-unsupported" });
 	const blind = await unread.pickup("anthropic");
@@ -202,6 +203,7 @@ async function twoMachines({ publish = true, row = {} } = {}) {
 	const fleet = [at("h", { logins: [{ provider: "openai", id: "chatgpt-a" }] }), { ...at("h2", { logins: [{ provider: "openai", id: "chatgpt-b" }] }), ...row }];
 	one.fleet = two.fleet = fleet;
 	if (publish) await publishSubscriptionStatus(one.redis, "h2", two.runtime);
+	await publishSubscriptionStatus(one.redis, "h", one.runtime);
 	return { one, two };
 }
 const shared = { queueName: "pi-jobs", options: { multiHost: true } };
@@ -226,6 +228,111 @@ test("the next login may be another machine's: written down, handed over once, a
 	await late.two.full("chatgpt-b");
 	const stays = await late.two.pickup("openai", shared);
 	assert.deepEqual([stays.end.name, stays.deferred.connection, (await late.two.pinned()).logins.openai], ["DelayedError", "chatgpt-b", "chatgpt-b"]);
+});
+
+test("the list is asked again until a container starts: off, without its terms or without the login, the job is back on its own", async () => {
+	const hold = { deps: { imagePreflight: async () => { throw new Error("not now"); } }, attempts: 1 };
+	for (const [what, change, want] of [
+		["nothing changed", () => {}, "chatgpt-b"],
+		["the list was taken away", (w) => { delete w.policy.next; }, null],
+		["its terms were withdrawn", (w) => { w.policy.next = { openai: { ...LIST, acceptsNextLoginTerms: false } }; }, null],
+		["the login it was moved to left the list", (w) => { w.policy.next = { openai: { ...LIST, logins: ["chatgpt-a", "chatgpt-c"] } }; }, "chatgpt-c"],
+		["its own login left the list", (w) => { w.policy.next = { openai: { ...LIST, logins: ["chatgpt-b", "chatgpt-c"] } }; }, null],
+		["a person chose a login for it since", (w) => { w.projects = [inProject({ openai: "chatgpt-c" })]; }, "chatgpt-c"],
+		["the default is another one now", (w) => { w.policy.bindings = { ...DEFAULTS, openai: "chatgpt-c" }; }, "chatgpt-c"],
+	]) {
+		const w = await listed();
+		await w.full("chatgpt-a");
+		await w.pickup("openai", hold);
+		assert.deepEqual([(await w.pinned()).logins.openai, (await w.pinned()).moved], ["chatgpt-b", { openai: { from: "chatgpt-a", why: "default" } }], what);
+		change(w);
+		const out = await w.pickup("openai");
+		assert.deepEqual(out.logins, want === null ? [] : [[want]], `${what}: ${JSON.stringify([out.end, out.logs])}`);
+		if (what === "its terms were withdrawn") assert.deepEqual([out.end.outcome, out.end.reason, out.job.attemptsMade], ["policy", "auth-policy-next-terms", 0], "the whole file is refused, by its own reason and at no attempt");
+		if (want !== null) assert.equal((await w.pinned()).moved, null, "and once it had a container it is held to its login");
+	}
+	// On the other machine the list of the one that moved it counts, as that one says it now.
+	for (const [what, change, want] of [
+		["still there", async () => {}, "chatgpt-b"],
+		["taken away there", async ({ one }) => { delete one.policy.next; await publishSubscriptionStatus(one.redis, "h", one.runtime); }, null],
+		["that machine has no logins any more", async ({ one }) => { one.redis.store.delete(subscriptionStatusKey("h")); }, null],
+		["what that machine says cannot be read", async ({ one }) => { one.redis.store.set(subscriptionStatusKey("h"), "{"); }, "wait"],
+		["that machine is away", async ({ one, two }) => { one.redis.store.delete(subscriptionStatusKey("h")); two.fleet = two.fleet.filter((row) => row.name !== "h"); }, "wait"],
+	]) {
+		const both = await twoMachines();
+		await both.one.full("chatgpt-a");
+		await both.one.pickup("openai", shared);
+		await change(both);
+		const out = await both.two.pickup("openai", shared);
+		if (want === "chatgpt-b") assert.deepEqual(out.logins, [["chatgpt-b"]], JSON.stringify([out.end, out.logs]));
+		else { waits(out); assert.deepEqual([out.deferred.why, out.deferred.owner ?? null], [want === null ? "subscription-owner" : "login-choice", null], what); }
+	}
+});
+
+test("a run that turns out to resume goes back to its own login, whoever resumes it and whatever the list says", async () => {
+	const deps = (session) => ({ isParked: () => true, sessionsDir: "/s", prepareWorkspace: async () => ({ workspaceDir: "/w", jobDir: "/j", session }) });
+	const data = { resume: true };
+	for (const [what, session, own] of [
+		["a conversation that was parked on its own login", { resume: true, parkedSource: { runId: "gh-0", at: NOW } }, "chatgpt-a"],
+		["one that ended, of a run nobody names", { resume: true, parkedSource: null }, "chatgpt-a"],
+		["one that was parked on another login than the default", { resume: true, parkedSource: { runId: "gh-c", at: NOW } }, "chatgpt-c"],
+	]) {
+		const w = await listed();
+		await w.pin("gh-0", { openai: "chatgpt-a", anthropic: null });
+		await w.pin("gh-c", { openai: "chatgpt-c", anthropic: null });
+		await w.full(own);
+		if (own !== "chatgpt-a") await w.full("chatgpt-a");
+		const first = await w.pickup("openai", { data, deps: deps(session) });
+		waits({ ...first, minted: 0 });
+		assert.deepEqual([(await w.pinned()).logins.openai, (await w.pinned()).moved], [own, null], what);
+		const again = await w.pickup("openai", { data, deps: deps(session) });
+		waits(again);
+		assert.equal(again.deferred.connection, own, `${what}: it waits for that one`);
+		w.clock.at += 6 * HOUR;
+		assert.deepEqual((await w.pickup("openai", { data, deps: deps(session) })).logins, [[own]], what);
+	}
+	// Nothing to resume: new work, on the login the list gave it.
+	const w = await listed();
+	await w.full("chatgpt-a");
+	assert.deepEqual((await w.pickup("openai", { data, deps: deps({ resume: false }) })).logins, [["chatgpt-b"]]);
+	// What goes on with a run is never moved, also where nothing says any more which run that was.
+	for (const more of [{ recoveryOf: "gh-9" }, { approvalRequestId: "ap" }, { parkedReply: true }, { questionContinuation: { id: "q", generation: 1 } }, { questionAnswer: {} }]) assert.equal(mayTakeNext({ data: { target: { type: "issue" }, ...more } }, { pinned: false }), false, JSON.stringify(more));
+});
+
+test("the next login spends no paid extra usage: a used-up plan is full there, and one with room behind it is taken", async () => {
+	const paying = { extraUsageCreditMicros: 5_000_000 };
+	const rows = [ROWS[0], { ...ROWS[1], ...paying }, { id: "claude-c", ...CLAUDE, root: "/opt/claude-c", digest: "c".repeat(64) }, ROWS[2], ROWS[3]];
+	const world = async (used, logins = ["claude-a", "claude-b", "claude-c"], more = {}) => {
+		const w = await listed({ anthropic: { ...CLAUDES, logins } }, { rows, ...more });
+		const usage = w.auth.usage;
+		w.auth.usage = async (id, options) => { const read = await usage(id, options); return { ...read, payload: { ...read.payload, extra_usage: id === "claude-b" ? { is_enabled: true, monthly_limit: 5_000, used_credits: 0, utilization: 0 } : { is_enabled: false } } }; };
+		Object.assign(w.used, used);
+		for (const id of ["claude-a", "claude-b", "claude-c"]) await w.runtime.usage(id);
+		return w;
+	};
+	const data = { maxCostUsd: 1 };
+	const skipped = await world({ "claude-a": 100, "claude-b": 100 });
+	assert.deepEqual((await skipped.pickup("anthropic", { data })).logins, [["claude-c"]]);
+	const none = await world({ "claude-a": 100, "claude-b": 100 }, ["claude-a", "claude-b"]);
+	await held(await none.pickup("anthropic", { data }), none);
+	// With room on its plan it is a next login like any other.
+	const room = await world({ "claude-a": 100 });
+	const ran = await room.pickup("anthropic", { data, container: async (_args, start) => { if (start > 1) return done(); room.used["claude-b"] = 100; await room.runtime.usage("claude-b"); return boom(); } });
+	assert.deepEqual([ran.logins, ran.end?.name, ran.deferred.why], [[["claude-b"]], "DelayedError", "subscription-quota"], "and used up by its second attempt it waits there, and pays nothing");
+	// Its owner's own work goes past the limit as its row says, as before.
+	const own = await world({ "claude-a": 100, "claude-b": 100 }, ["claude-a", "claude-b"], { bindings: { ...DEFAULTS, anthropic: "claude-b" } });
+	assert.deepEqual((await own.pickup("anthropic", { data })).logins, [["claude-b"]]);
+});
+
+test("a login signed in anew since its limit was read is not full, and a job whose draw was made waits for its own", async () => {
+	// The refusal kept is of the sign-in before: `bindingValid` false, so nobody knows whether this one has room.
+	const full = { ok: false, wait: "subscription-quota", status: { state: "exhausted", until: 5 } };
+	const one = (answer) => loginStands({}, "openai", "x", { mains: new Map([["openai", ["openai/a"]]]), aux: new Map([["openai", []]]), check: async () => answer });
+	assert.equal((await one(full)).state, "full");
+	assert.equal((await one({ ...full, status: { ...full.status, bindingValid: false } })).state, "unknown");
+	// Asked where a limit was first read at the start: may the next pickup, at once, take another login?
+	const stands = (drawn) => makeNextLogins({ lists: async () => ({ openai: LIST }), keeps: async () => true, ownerOf: async () => null, check: async () => full, drawn: async () => drawn, write: async () => {} }).stands({ data: {} }, { pinned: false, logins: { openai: "chatgpt-a" } }, "chatgpt-a");
+	assert.deepEqual([await stands(false), await stands(true)], [true, false], "a random pool that drew its model is held to the login it drew it on");
 });
 
 test("another machine's login is taken only where that machine says it can, and never from a queue it does not read", async () => {

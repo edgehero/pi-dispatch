@@ -76,6 +76,8 @@ export const DEFER_WHYS = Object.freeze({
 	// Issue #1605: which login pays for it is a person's choice this worker cannot read just now, or has just written down for a run
 	// that resumes a conversation. Never the host's default instead.
 	"login-choice": Object.freeze({ bucket: "check", sentence: "The worker cannot say yet which login this job runs on, so it does not start. Asks again at {until}" }),
+	// Issue #1605: only a person's sign-in ends it, for the login the record names; the job then goes on by itself.
+	"login-signed-out": Object.freeze({ bucket: "check", sentence: "The login it runs on is signed out. It goes on by itself once a person signs in again. Asks again at {until}" }),
 	"subscription-auth": Object.freeze({ bucket: "check", sentence: "Waits until the subscription credential can be renewed at {until}" }),
 	// Issue #1008: the deployment's quota reserve, which only triggers marked run.quotaReserve may use.
 	"subscription-reserve": Object.freeze({ bucket: "check", sentence: "The subscription account is at or above its quota reserve, which only triggers marked run.quotaReserve may use. Asks again at {until}" }),
@@ -132,7 +134,7 @@ export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "hos
  *     on the processor's own pause gate's `pause-window`.
  *   - `connection`: the subscription connection's id, for `subscription-quota`, `subscription-reserve` and
  *     `subscription-auth`, where one connection's check made the job wait, and for `subscription-usage`, whose reading
- *     failed (absent where the reading named none).
+ *     failed (absent where the reading named none), and for `login-signed-out`, the login to sign in to.
  *   - `owner`: the machine that keeps the login a job was given (issue #1605), for `subscription-owner`, where it is known.
  *   - `streak`: how many wait checks in a row answered in a way the worker cannot read, for `wait-unclear`.
  *   - `dispatcher`: the dispatcher's id, for `dispatcher-paused`.
@@ -190,10 +192,10 @@ export const DEFER_MODEL_STRATEGIES = Object.freeze(["fixed", "role", "failover"
 /**
  * What held one model a wait looked at (issue #1298): a cooldown after a provider's refusal, its full dollar window, every
  * slot of its endpoint taken, its subscription used up, at its quota reserve, renewing its sign-in, owned by another
- * host or its plan's usage not read (issue #1593), a candidate of another billing class this job may not move to, or one this host cannot run at all (unknown,
+ * host or its plan's usage not read (issue #1593), its login signed out (issue #1605), a candidate of another billing class this job may not move to, or one this host cannot run at all (unknown,
  * unpriced, no credential, its host not on the egress list, no cost cap for its window).
  */
-export const DEFER_MODEL_BLOCKERS = Object.freeze(["cooldown", "window", "endpoint", "subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "subscription-usage", "other-class", "unavailable"]);
+export const DEFER_MODEL_BLOCKERS = Object.freeze(["cooldown", "window", "endpoint", "subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "subscription-usage", "login-signed-out", "other-class", "unavailable"]);
 
 /** The most models a record names: a pool or a fallback list holds at most 16. */
 export const DEFER_MODELS_MAX = 16;
