@@ -532,7 +532,7 @@ def views_page():
                  "</ul>" + note("A proposal is a spec only, drawn by the console. 20 are kept, for 30 days."), sub="2 wait", id_="p-wv-proposed")
     own = vcard("Support desk", "made by triage, adopted by sam, 3 Dec", f"""<section class="vw-own" aria-label="triage's own words and numbers"><p class="vw-own__h">{ic("comment", "ic ic--sm")}<span><b>triage</b>&#39;s own words and numbers. pi-dispatch did not check them.</span>{link("Its own page")}</p>
   {say("Two support issues wait. The rest is sorted.")}{stats([("Issues sorted today", "14", "", "ok"), ("Wait for an owner", "2", "", "attention")])}</section>""", "p-wv-resident", "An always-on automation&#39;s page, as it wrote it.", agent=True)
-    repo = wcard("Views from the repository", note(f'acme/api at commit {code("4e1a9c2")}, looked at 4m ago.') + nexts([
+    repo = wcard("Views from the repository", note(f'acme/api at commit {code("4e1a9c2")}. Looked at 4m ago.') + nexts([
         ("eye", link("release-week"), "a table of tasks, merged by sam on 1 Dec: a merged file counts as adopted"),
         ("info", "Its lag is not shown", "the project adopted a view of that name, which stands"),
         ("attention", "team.json is no view", "its filter names &#34;milestone&#34;, which Tasks has no field for")]) +
