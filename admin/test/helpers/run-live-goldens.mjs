@@ -70,10 +70,10 @@ const recovered = () => endedRecord({ jobId: `${LIVE_ID}.r1`, target: TARGET, re
 export const refusedRecord = (over = {}) => stopped({
   outcome: "policy", reason: "egress-proxy-missing", host: "build3", backend: "podman", budgetReserved: false, exitCode: null, startedAt: iso(NOW - 9 * MIN), endedAt: iso(NOW - 9 * MIN + 400), turns: null, tokens: null, usage: null, dollars: null, mainCredential: null, roleChoice: null, loaded: null, progress: null, skillSteps: null, resources: null, session: null, bundle: null, limits: null, size: null, ...over,
 });
-const SNAPSHOT = () => ({
-  queue: {}, hostsReadAt: NOW, queueCounts: [{ queue: "pi-jobs@build3", counts: { waiting: 2, active: 1 } }], registryAt: NOW,
-  hostBudgets: [{ name: "build3", queue: "pi-jobs@build3", ttlAgeMs: 20_000, backends: { floor: { egress: "required" } } }],
-  doctor: { hosts: [{ name: "build3", queue: "pi-jobs@build3", at: NOW - 6 * MIN, ageMs: 6 * MIN, checks: [{ id: "egress.proxy", level: "fail", label: "The egress proxy is not running" }], counts: { ok: 30, warn: 0, fail: 1, note: 0 } }] },
+const SNAPSHOT = (host = "build3") => ({
+  queue: {}, hostsReadAt: NOW, queueCounts: [{ queue: `pi-jobs@${host}`, counts: { waiting: 2, active: 1 } }], registryAt: NOW,
+  hostBudgets: [{ name: host, queue: `pi-jobs@${host}`, ttlAgeMs: 20_000, backends: { floor: { egress: "required" } } }],
+  doctor: { hosts: [{ name: host, queue: `pi-jobs@${host}`, at: NOW - 6 * MIN, ageMs: 6 * MIN, checks: [{ id: "egress.proxy", level: "fail", label: "The egress proxy is not running" }], counts: { ok: 30, warn: 0, fail: 1, note: 0 } }] },
 });
 export const refused = ({ record = refusedRecord(), fleet = {}, ...over } = {}) => ({
   id: LIVE_ID, record, state: { found: true, state: "failed" }, work: { record: WORK() }, ...over,
@@ -154,6 +154,7 @@ export const RUN_LIVE_DRAW = Object.freeze({
   "run-live-approval.operator": draw(LIVE_WORLDS["asks-approval"]),
   "run-live-queue-unread.operator": draw(LIVE_WORLDS["queue-unread"]),
   "run-live-refused.operator": draw(LIVE_WORLDS.refused),
+  "run-live-refused-long-names.operator": draw(() => refused({ record: refusedRecord({ host: LONG.host }), fleet: { snapshot: async () => SNAPSHOT(LONG.host) } })),
   "run-live-refused.viewer": draw(LIVE_WORLDS.refused, "viewer"),
   "run-live-refused-readonly.operator": draw(LIVE_WORLDS.refused, "operator", { readOnly: true }),
   // Issue #1264: refused for a sign-in no host has; and one whose re-run the planner refuses.

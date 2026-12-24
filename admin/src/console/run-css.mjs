@@ -103,5 +103,8 @@ export const RUN_CSS = `${QCARD_CSS}${WORKSPACE_CSS}
 .run-did > .run-transcript > .card { padding: 2px 12px 12px; background: none; box-shadow: none; }
 .ld-items li > span { min-width: 0; overflow-wrap: anywhere; }
 .run-note { white-space: pre-wrap; }
+/* Issue #1360: a machine's name may be 64 letters, and a button that names it wraps inside its card, as any long word does. */
+.wf-card p { overflow-wrap: anywhere; }
+.wf-card .btn { max-width: 100%; height: auto; min-height: 30px; padding-block: 5px; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .wf-head h1 { font-size: 20px; } .wf-head h1.run-t { font-size: 28px; } .card th, .card td { padding: 5px; } }
 `;
