@@ -25657,7 +25657,8 @@ read the row as invalid).
   machine must find the decision made. The price is that a job which then waits for something else stays on that login, also when
   the first has room again. It does not outlive the list: until a container is asked for the pin says where the job came from
   (`moved`), and each pickup asks the list of the machine that moved it, its own file or what it publishes, and decides afresh where that no
-  longer holds. Where that machine cannot be read the job waits. REJECTED: holding to it once written, which kept a job on a login
+  longer holds. What it says cannot be read: the job waits. It says nothing any more, being away, retired or renamed: the job is back on its own
+  login, since nobody would answer to that name again. REJECTED: holding to it once written, which kept a job on a login
   a person had withdrawn.
   **A job that resumes** is found only once its workspace is there. A pull request with `resume` is not moved to begin with, since its
   branch has nearly always had a run. An issue is, and `settleLogins` puts it back, at the cost of one preparation and at no attempt.
