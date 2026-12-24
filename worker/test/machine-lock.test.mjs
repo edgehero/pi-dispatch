@@ -33,6 +33,18 @@ test("a worker ended while it wrote the name: the next start frees its lock and 
 	assert.deepEqual([(await start(retire, "old")).got, existsSync(retire.lock)], ["none", false]);
 });
 
+test("a rename that is dropped gives the name back, and the machine's mark; without Valkey the worker goes on all the same", async () => {
+	const gone = [];
+	const redis = { del: async (...keys) => gone.push(...keys), eval: async (_script, _n, key, token) => gone.push(`${key} ${token}`) };
+	const token = "b".repeat(32);
+	const go = async (w, connect) => renameBeforeStart({ env: { PI_WORKER_NAME: "old", VALKEY_URL: "redis://127.0.0.1:1" }, dir: w.dir, connect });
+	const tried = { ...rename, tried: true, token };
+	const w = site({ journal: tried });
+	assert.deepEqual([await go(w, () => redis), gone.sort(), readJournal(w.dir).journal], ["dropped", ["host:changing:old", `host:name:new ${token}`], null]);
+	const away = site({ journal: tried });
+	assert.deepEqual([await go(away, null), readJournal(away.dir).journal], ["dropped", null]);
+});
+
 test("a lock the journal does not name, or whose holder runs, stays, and the start says why it waits", async () => {
 	const other = site();
 	writeJournal(other.dir, rename);

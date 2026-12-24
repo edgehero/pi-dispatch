@@ -23,7 +23,7 @@ import { freeJournalLock, readJournal, writeJournal } from "./machine-journal.mj
 import { automationsOn, claimName, freeName, boundHere, boundInValkey, failedOn, fleetUpgrading, hostChangingKey, markChanging, mergeBound, nameTaken } from "./machine-names.mjs";
 import { makeImagePull, makeMetricsTimer, makeServiceLog, makeVenueCheck, metricsTimerNow } from "./machine-ops.mjs";
 import { makeProxyOperations } from "./machine-proxy.mjs";
-import { finishRename, finishRenameOnce, makeRename, ownName, renameAtStart } from "./machine-rename.mjs";
+import { finishRename, finishRenameOnce, letGo, makeRename, ownName, renameAtStart } from "./machine-rename.mjs";
 import { drainForRetire, finishRetire, launchFinish, makeRetire, retireAtStart } from "./machine-retire.mjs";
 import { hostQueueName, makeQueue } from "./queue.mjs";
 import { SETUP_LOCK_FILE, acquireSetupLockNamingStale } from "./setup-lock.mjs";
@@ -164,10 +164,11 @@ export async function machineBeforeWorker({ config, deployDir, connection, fs = 
  */
 export async function renameBeforeStart({ env, dir = process.cwd(), fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, log = () => {}, connect = null, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
 	if (freeJournalLock(dir, { fs, uid })) log("machine_lock_freed", {});
-	if (readJournal(dir, { fs }).journal?.op !== "rename") return "none";
+	const { journal } = readJournal(dir, { fs });
+	if (journal?.op !== "rename") return "none";
 	const files = { dir, env: { dir, fs, uid, platform, processEnv: env, bootCheck: () => {} }, fs, lock: () => acquireSetupLockNamingStale(dir), log };
 	const said = renameAtStart({ ...files, workerName: env.PI_WORKER_NAME ?? "" });
-	if (said !== "go-on") return said;
+	if (said !== "go-on" && said !== "dropped") return said;
 	const url = env.VALKEY_URL ?? DEFAULT_VALKEY_URL;
 	for (let first = true; ; first = false) {
 		const context = deploymentValkeyContext({ env, cwd: dir, platform });
@@ -176,7 +177,8 @@ export async function renameBeforeStart({ env, dir = process.cwd(), fs = nodeFs,
 		const open = (name) => { const q = makeQueue(parseConnection(url, { failFast: true, context }), { name, metaWrite: false }); q.on("error", () => {}); return q; };
 		try {
 			if (!connect) await redis.connect();
-			return await ownName({ ...files, redis, open });
+			if (said === "dropped") await letGo(redis, journal);
+			return said === "dropped" ? said : await ownName({ ...files, redis, open });
 		} catch (error) {
 			if (first) log("machine_rename_waits", { why: "valkey", code: typeof error?.code === "string" ? error.code : "error" });
 		} finally { if (!connect) redis.disconnect?.(); }
@@ -184,6 +186,7 @@ export async function renameBeforeStart({ env, dir = process.cwd(), fs = nodeFs,
 	}
 }
 
+			if (said === "dropped") return said; // the name is free by itself within a day, and this worker goes on
 /**
  * `pi-dispatch machine finish`: the rest of a retirement or a rename, in the deployment folder. `env` is the deployment's own, resolved by
  * the caller. Answers the exit code: 0 done, 1 not all of it (the same command goes on), 2 nothing to finish here.

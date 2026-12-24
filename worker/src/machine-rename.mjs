@@ -25,7 +25,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { dropCutEnvEdit, envDigestInputs, planEnvChange, writeEnvChange } from "./host-env-ops.mjs";
 import { readJournal, removeJournal, writeJournal } from "./machine-journal.mjs";
 import { moveClaims } from "./machine-claims.mjs";
-import { AGAIN_MS, claimName, clearNameKeys, emptyName, freeName, moveJobs, nameInUse } from "./machine-names.mjs";
+import { AGAIN_MS, claimName, clearNameKeys, emptyName, freeName, hostChangingKey, moveJobs, nameInUse } from "./machine-names.mjs";
 import { carryFinished } from "./machine-queue.mjs";
 import { hostQueueName } from "./queue.mjs";
 
@@ -142,6 +142,11 @@ export function renameAtStart({ dir, workerName, env, fs, lock = () => ({ releas
 	}
 }
 
+/** A rename that is not to be: nobody holds the new name, and the machine changes no more. Both end by themselves within a day. */
+export async function letGo(redis, journal) {
+	await Promise.all([redis.del(hostChangingKey(journal.from)), ...(journal.token === undefined ? [] : [freeName(redis, journal.to, journal.token)])]).catch(() => {});
+}
+
 /**
  * Step 3's look, before this worker is seen under its new name: `"go-on"`, or `"restart"` where another has the name and the old one
  * is in the file again. Nothing under the old name was moved before the first start that went on, so it is whole.
@@ -157,7 +162,7 @@ export async function ownName({ dir, redis, open, env, fs, lock = () => ({ relea
 		const planned = planNameChange(env, journal.from);
 		if (planned.refusal || (!planned.unchanged && writeEnvChange(planned, env).state !== "applied")) { log("machine_rename_waits", { from: journal.from, to: journal.to, why: planned.refusal ?? "env" }); return "restart"; }
 		removeJournal(dir, { fs });
-		await freeName(redis, journal.to, journal.token).catch(() => {});
+		await letGo(redis, journal);
 		log("machine_rename_dropped", { from: journal.from, to: journal.to, why: "name-taken" });
 		return "restart";
 	} finally { locked?.release?.(); }
@@ -178,12 +183,12 @@ export async function finishRenameOnce({ dir, redis, open, fs, again, dropClaims
 			// A job that names this machine names it by its new name there.
 			const got = await moveJobs(redis, from, () => to, { dataOf: ({ data }) => (data?.worker === journal.from && data.localEvent === undefined ? { ...data, worker: journal.to } : data) });
 			moved += got.moved.length;
+			if (got.taken.length > 0) log("machine_rename_waits", { from: journal.from, to: journal.to, why: "job-id-taken", jobs: got.taken.slice(0, 5) });
 			await moveClaims(redis, journal.from, () => hostQueueName(journal.to), { to: journal.to });
 			await carryFinished(redis, from, to);
 			return got.stayed.length === 0;
 		} finally {
 			await Promise.all([from.close().catch(() => {}), to.close().catch(() => {})]);
-			if (got.taken.length > 0) log("machine_rename_waits", { from: journal.from, to: journal.to, why: "job-id-taken", jobs: got.taken.slice(0, 5) });
 		}
 	};
 	if (!(await emptyName(redis, journal.from, { open, settle, ...(again ? { again } : {}) }))) return false;
