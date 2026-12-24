@@ -41,17 +41,30 @@ export const LOGIN_NOTICES = Object.freeze({
 		label: "Google's Unpaid Services terms",
 		url: "https://ai.google.dev/gemini-api/terms#unpaid-services",
 	}),
+	// Issue #1264: an MCP server whose vendor registers no client by itself (`mcp-auth.mjs`), before the two questions.
+	"mcp-own-client": Object.freeze({
+		text: "This server's vendor takes only an OAuth app you create there. Give it the return address http://127.0.0.1:47264/callback, then enter its client id and secret here.",
+		label: "How to make one",
+		url: "https://github.com/edgehero/pi-dispatch/blob/main/docs/mcp.md#sign-in-to-a-server",
+	}),
 });
 export const LOGIN_ASKS_MAX = 4;
 export const LOGIN_ANSWER_MAX = 4096;
 const CODE_RE = /^[A-Z0-9-]{4,16}$/;
 const clean = (text) => String(text ?? "").replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
 
-/** The frame a login event becomes, or null for one this channel never relays. */
-export function loginFrameOf(event) {
+/** What a text question may ask for by its own id; any other is read from its words. */
+export const LOGIN_ASK_HINTS = Object.freeze(["callback-url", "code", "client-id", "client-secret"]);
+
+/**
+ * The frame a login event becomes, or null for one this channel never relays. `originOk` judges a link's origin: the
+ * providers' fixed list, or, for an MCP server's sign-in (issue #1264), whatever site the person's preview named, which
+ * the host holds the frame to again (`host-auth.mjs`).
+ */
+export function loginFrameOf(event, { originOk = (origin) => LOGIN_LINK_ORIGINS.includes(origin) } = {}) {
 	if (event?.type === "auth_url" && typeof event.url === "string" && event.url.length <= 2048 && URL.canParse(event.url)) {
 		const url = new URL(event.url);
-		if (url.protocol === "https:" && LOGIN_LINK_ORIGINS.includes(url.origin)) return { t: "link", url: event.url };
+		if (url.protocol === "https:" && originOk(url.origin)) return { t: "link", url: event.url };
 		return null;
 	}
 	if (event?.type === "device_code") {
@@ -65,6 +78,7 @@ export function loginFrameOf(event) {
 /** The question a provider asks, in the console's words: a select's options numbered, a text's hint judged. */
 export function loginAskOf(question) {
 	if (question?.type === "select" && Array.isArray(question.options)) return { t: "ask", kind: "select", options: question.options.slice(0, 8).map((o, i) => ({ n: i + 1, label: clean(o?.label ?? o?.value ?? o?.id) || `Choice ${i + 1}` })) };
+	if (LOGIN_ASK_HINTS.includes(question?.id)) return { t: "ask", kind: "text", hint: question.id };
 	return { t: "ask", kind: "text", hint: /callback|redirect|url|address/i.test(String(question?.message ?? "")) ? "callback-url" : "code" };
 }
 
@@ -112,11 +126,11 @@ export function lineAnswers(input, { onEnd = null } = {}) {
 }
 
 /** The login's interaction over frames: `send(frame)` writes one line; `answers` is `lineAnswers`. */
-export function framesInteraction({ send, answers, select }) {
+export function framesInteraction({ send, answers, select, originOk }) {
 	let asks = 0;
 	return {
 		async notify(event) {
-			const frame = loginFrameOf(event);
+			const frame = loginFrameOf(event, originOk ? { originOk } : {});
 			if (frame) send(frame);
 		},
 		async prompt(question) {

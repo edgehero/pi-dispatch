@@ -6163,6 +6163,17 @@ writes retain their existing interactive confirmation. This adds no unattended p
   refused to any sign-in but the one that started it. The setup page draws the App's panel by its step; each first-run
   step there is a button where the console runs on its host, with its command in the closed fold below it, and a line
   that says why where no button can be (no grant, read-only, another host). A viewer's invitation is made on Access.
+- **AMENDED 2026-12-23 (#1264), an MCP server that takes only OAuth is signed in to and out of on the host its entry names, from
+  Connections.** Two more person-only actions (no tool, no agent token, no fleet chat card, no kept page), each with the fields
+  `host` and `server`, previewed from that host's own plan, confirmed and audited under its own name with `<host>/<server>` as the
+  row's target: `host-mcp-login`, whose preview names the one site a person will sign in at, the page linking to no other, and
+  whether the vendor needs a client of the person's own; `host-mcp-logout`, behind a danger confirm that says what a running job
+  keeps, its answer saying whether the vendor took the access back or what is left to do there. The sign-in runs in the box a
+  subscription's does, over the same three routes, each held to the operator who started it and to the connection and site it was
+  started for (a record of another is a 409). Connections lists each such server with its state, its host, how long a token lasts,
+  when it was last renewed and the triggers that name it; a viewer reads the same with no button; a host whose worker publishes no
+  `mcpSignIns` is said to need an upgrade first; and an automation's Edit tab says which server a token is for. Tests:
+  `admin/test/mcp-sign-ins.test.mjs`, `admin/test/console-actions.test.mjs`, `admin/test/console-client-states.test.mjs`.
 - **AMENDED 2026-12-10 (#1293, PR 6b), a subscription is signed in, signed out, read and trialled on the host that owns
   it, from its page.** Four more person-only actions (no tool, no agent token, no fleet chat card, no kept page,
   `PAGE_UNASKABLE`), each with the fields `host` and `connection`, previewed from the owner host's own plan, confirmed and
@@ -7034,7 +7045,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
     `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-delete`, `trigger-delete`, `automation-delete`, `pause-window-delete`, `limit-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
-    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`), and for `host-restart` where its preview
+    `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-mcp-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`), and for `host-restart` where its preview
     is a restart now (issue #1293), for `host-backup` where its preview interrupts running jobs (issue #1322), for `project-delete` unless it ends an opt-out of follow-ups (paid then, issue #1309), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
@@ -10073,7 +10084,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   deploy-time config, and the repo, its extensions and the job's own processes are not the operator. The overlay
   carries no credential: a credential is a `${NAME}` reference, resolved in the job from the variables its trigger
   already passes (`run.secrets`, `PI_FORWARD_ENV`), in a header, an env value, a url's path or query, or an argument;
-  never a literal header, env or query value, never a `!command`, never an OAuth sign-in or pi's `mcp-auth.json`. A
+  never a literal header, env or query value, never a `!command`, never pi's `auth`, `oauth` or `mcp-auth.json`. A server
+  that takes only OAuth names the host that signs in to it (`signIn`, AMENDED 2026-12-23, #1264, `REQ-MCP-HOST-SIGN-IN`). A
   literal argument or url path is written as is, and the docs say so. A server the job cannot use is refused before anything is spent: one the overlay
   does not offer, a reference the job will not hold, a reference to a variable this deployment keeps for the job
   itself (a credential the job spends with, the minted forge token), and, with the egress policy on, a streamable HTTP server the
@@ -10141,6 +10153,51 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   worker/src/import-pi.mjs -> stageMcp; worker/src/doctor.mjs -> overlayMcpChecks;
   worker/src/egress-allowlist.mjs -> egressRefusalFor; image/runner/src/mcp.mjs -> readJobMcp, createJobMcp,
   mcpShadow; image/runner/run-job.mjs.
+
+## REQ-MCP-HOST-SIGN-IN
+
+- **Statement**: A job shall be able to use an MCP server that takes only an OAuth sign-in, without ever holding the sign-in. An
+  entry of the overlay's `mcp.json` may name the one host that signs in to it (`signIn`, `INT-OVERLAY-MCP-CONFIG`). A PERSON signs
+  in once, on that host's terminal or from the console; the host keeps the grant, renews it and ends it; and a job whose trigger
+  names the server is handed its current access token, for that server alone, renewed while the job runs. The refresh token, a
+  client secret and the client's registration never enter a container, Valkey, a log, an audit row, a run record or a page. No
+  agent, tool or fleet chat signs in or out. A job that cannot be handed a usable token is refused before anything is spent, each
+  cause by its own reason, or waits for the host that holds the sign-in where another host's worker may take it; a job whose token
+  can no longer be renewed is stopped as `credential-expired` before the token ends.
+- **Why**: many vendors offer their MCP server with a browser sign-in and nothing else, and a job has no browser. Handing a job the
+  grant itself would let whatever it reads use the account for months; an access token is the least that works. One host per
+  sign-in, because vendors replace the refresh token at each renewal and two hosts renewing one would end it.
+- **Acceptance**: Given a server whose entry has `signIn` and a job whose trigger names it, when nobody is signed in, the vendor
+  ended it, or the entry's url, host or scopes changed since, then the job is refused `mcp-sign-in-needed`, `mcp-sign-in-ended` or
+  `mcp-sign-in-changed` before the secrets resolver, the mint, the clone and the budget. Given a vendor that does not answer a
+  renewal, then a token with more than 4 minutes left is still handed over; without one the job is retried, and refused
+  `mcp-sign-in-unconfirmed` on its last try. Given another host's sign-in, then on a shared queue the job goes back for that host
+  (`mcp-sign-in-host`), and on a host's own queue it is refused `mcp-sign-in-other-host`; given two servers kept on two hosts,
+  `mcp-sign-in-split`; given a venue other than `local` or `podman`, `mcp-sign-in-venue`; given an image without `mcpSignIn`,
+  `job-image-mcp-sign-in-unsupported`. Given a sign-out or a change while the workspace is prepared, then the container never
+  starts and what was reserved is given back. Given a token that ends while the job runs, then the job's next request to that
+  server carries the renewed one with no reconnect, and every other job on the sign-in gets it too. Given a sign-out during a run,
+  then the job keeps its token and is stopped two minutes before it ends. Given a server that points its sign-in at an address
+  that is not public `https`, or answers with a redirect, then nothing is sent there. Given a server that names another site
+  between the preview and the confirm, then the sign-in ends. Given a server whose revocation address is on a site the preview
+  does not name, then a sign-out sends it nothing and says what is left to do. Given a crashed run's recovery and a vendor that
+  does not answer, then the recovery is held and tried again, never refused. Given a client the vendor no longer takes, then the
+  next sign-in brings another.
+- **Residuals**: the agent can use the server with everything the person allowed, and code it runs in the container can read the
+  token there; a copied token works until the vendor ends it, and how long that is, is the vendor's choice. A job that needs a
+  subscription kept on one host and a sign-in kept on another waits for ever: neither host can take it, and nothing says so but
+  its wait. A new sign-in with another account reaches a job that is running, and does not end the first account's access. A vendor
+  that ends the access before the token is due for renewal is noticed only then, and not at all for a token that names no end: a job
+  that starts in between ends as `mcp-unavailable`. A job already running in a folder that holds the store's place when `mcp.json`
+  first asks its host for a sign-in is not stopped, so the docs ask for it to end first. No real vendor was signed in to for this
+  release.
+- **Traces to**: `REQ-MCP-OPERATOR-SERVERS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `CONST-TOKEN-SCOPED-PER-JOB`,
+  `CONST-BUDGET-BEFORE-TOKENS`, `CONST-RETRY-INFRA-ONLY`, `DES-MCP-HOST-SIGN-IN`, `INT-MCP-SIGN-IN-STORE`,
+  `INT-OVERLAY-MCP-CONFIG`, `INT-CREDENTIAL-DROP`, `INT-HOST-REQUESTS`.
+- **Code evidence**: worker/src/mcp-auth.mjs -> createMcpAuthService; worker/src/mcp-grants.mjs -> mcpGrantsFor;
+  worker/src/mcp-preflight.mjs -> makeMcpCheck; worker/src/processor.mjs -> McpSignInHold; worker/src/mcp-sign-in-doctor.mjs;
+  image/runner/src/mcp.mjs -> takeMcpTokens; admin/src/console/host-mcp.mjs. Tests: worker/test/mcp-auth.test.mjs,
+  worker/test/mcp-grants.test.mjs, worker/test/credential-refresh.test.mjs, image/runner/test/mcp-sign-in.test.mjs.
 
 ## REQ-EGRESS-ALLOWLIST
 
@@ -16053,3 +16110,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1360, Sandboxes, and a port from the console) | **`REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**, NEW top bullet "Sandboxes from its card, and a port from the console", with its acceptance: five panels, a workspace is of an id and a host, a port typed and previewed before its link, what refuses it, and that the console, the opener and the host each refuse by themselves; "The opener" says the link may carry one port. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one bullet that points to it, and the pill where the terminal targets could not be read. **UNCHANGED, checked**: `REQ-RESURRECTABLE-SANDBOX` (a port was always bound to `127.0.0.1` and refused under an armed policy; both are as they were), `REQ-SANDBOX-BROWSER-GATEWAY` (its links, its chooser and who may use them), `REQ-CONSOLE-SECURITY` (nothing is written, and the page stays an operator's). |
 | 2026-12-23 (#1360, Sandboxes, after its review) | **`REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**, its #1360 bullet: a port in use refuses before a network or a container, not before a pin, which was wrong; NEW what the preview also says (`0.0.0.0` inside the shell, an open shell that cannot be told) and "Not read is never "not set"" (the terminal targets, the browser terminals, a record of another host's attempt). **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the pill goes by the mark of those reads. |
 | 2026-12-24 (#1360, an ended run's page and its raw log) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet: an ended run's page from the WorkRun card, when a run counts as ended, the swap by a live update, and what waits for #1308 and #1311. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW top bullet: who may read a run's raw log on the console, what is taken out of it, what is not, and why a read-only console serves it and no audit row names it. `REQ-LIVE-TRANSCRIPT` and the admin extension's requirement name the new reader, words only; no tool gained anything. |
+| 2026-12-23 (#1264, a sign-in to an MCP server) | **`REQ-MCP-HOST-SIGN-IN` NEW**: a person signs in once, one host keeps and renews it, a job gets one server's access token, and what each cause that stops a job is called. **`REQ-MCP-OPERATOR-SERVERS` AMENDED**, its statement: pi's own OAuth keys stay refused and `signIn` is the way. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet for `host-mcp-login` and `host-mcp-logout`; `host-mcp-logout` joins its list of danger confirms. **UNCHANGED, checked**: `REQ-SUBSCRIPTION-AUTHENTICATION` (its store, its connections and its refusal to replay a refresh token), `REQ-TRIGGER-SECRETS` (a binding may not take the token's variable, by the reserved names it already asks). |

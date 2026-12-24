@@ -2,12 +2,13 @@
 import { createHash } from "node:crypto";
 import { automationNameProblem } from "./automation-name.mjs";
 import { isForgeKind } from "./forges.mjs";
+import { MCP_SIGN_IN_STATES } from "./mcp-sign-in-view.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 export const SETUP_VERSION = 1;
 export const SETUP_LIMITS = Object.freeze({ inputBytes: 64 * 1024, outputBytes: 256 * 1024, keyBytes: 4096, serviceMs: 60_000, doctorMs: 120_000, killGraceMs: 2000, readinessMs: 90_000 });
 export const SETUP_OPERATIONS = Object.freeze(["setup-worker-install", "setup-worker-start", "setup-worker-stop", "setup-worker-restart", "setup-receiver-install", "setup-receiver-start", "setup-receiver-stop", "setup-receiver-restart", "setup-egress-start", "setup-doctor", "setup-provider-key", "setup-provider-key-replace", "setup-env-set", "setup-env-unset"]);
 export const SETUP_STATES = Object.freeze(["planned", "unchanged", "applied", "refused", "partial", "unknown"]);
-export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "worker-stopping", "not-npm-install", "not-published", "not-newer", "foreign-package", "upgrading", "npm-unavailable", "no-lockfile", "no-own-pi", "canary-venue", "canary-model", "canary-no-sources", "canary-busy", "no-backup-dir", "no-detached-run", "backup-running", "backup-unknown", "backup-newer", "backup-unreadable", "checksum-mismatch", "valkey-absent", "valkey-unknown", "writer-system-unit", "writer-unknown", "folder-in-store", "backup-dir-unsafe", "setup-lock-stale", "entry-unsafe", "key-path-refused", "tokens-unreadable", "manifest-changed", "cron-unknown", "cron-off", "cron-elsewhere", "cron-kind", "cron-entry-differs", "cron-fired-already", "folder-not-repo", "folder-dirty", "folder-unknown", "triggers-unset", "triggers-unreadable", "triggers-invalid", "triggers-newer", "triggers-locked", "triggers-changed", "resident-no-logs", "segment-unknown", "logs-unreadable", "run-roots", "run-allowance", "flow-not-allowed", "kept-missing"]);
+export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "mcp-auth-server-unknown", "mcp-auth-discovery-failed", "mcp-auth-address-refused", "worker-stopping", "not-npm-install", "not-published", "not-newer", "foreign-package", "upgrading", "npm-unavailable", "no-lockfile", "no-own-pi", "canary-venue", "canary-model", "canary-no-sources", "canary-busy", "no-backup-dir", "no-detached-run", "backup-running", "backup-unknown", "backup-newer", "backup-unreadable", "checksum-mismatch", "valkey-absent", "valkey-unknown", "writer-system-unit", "writer-unknown", "folder-in-store", "backup-dir-unsafe", "setup-lock-stale", "entry-unsafe", "key-path-refused", "tokens-unreadable", "manifest-changed", "cron-unknown", "cron-off", "cron-elsewhere", "cron-kind", "cron-entry-differs", "cron-fired-already", "folder-not-repo", "folder-dirty", "folder-unknown", "triggers-unset", "triggers-unreadable", "triggers-invalid", "triggers-newer", "triggers-locked", "triggers-changed", "resident-no-logs", "segment-unknown", "logs-unreadable", "run-roots", "run-allowance", "flow-not-allowed", "kept-missing"]);
 export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial", "start-upgrade", "start-pi-update", "start-canary", "start-backup", "start-restore", "queue-run", "write-triggers", "read-log", "count-start"]);
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const keys = (value, allowed) => object(value) && Object.keys(value).every((key) => allowed.includes(key));
@@ -71,7 +72,7 @@ export { validSetupRequest as validateSetupRequest, validSetupResult as validate
  * worker installs beside itself and then restarts.
  */
 export const HOST_REQUESTS_VERSION = 1;
-export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary", "backup", "restore", "cron-fire", "triggers-copy", "resident-log", "triggers-restore"]);
+export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "mcp-login", "mcp-logout", "upgrade", "pi-update", "canary", "backup", "restore", "cron-fire", "triggers-copy", "resident-log", "triggers-restore"]);
 /**
  * Issue #1293 (PR 6c): updating the host's own pi, and a model canary run by the host's worker.
  *
@@ -122,11 +123,24 @@ export const LEFTOVER_OUTCOMES = Object.freeze(["removed", "running", "held", "u
  * question) and `worker-stopping` (the worker is stopping, so no sign-in starts: its child would outlive it). Effects: `start-login`, `send-login-answer`, `stop-login`, `sign-out`, `read-usage` and `grant-trial`.
  */
 export const HOST_AUTH_OPERATIONS = Object.freeze(["auth-login", "auth-logout", "auth-usage", "auth-trial"]);
+/**
+ * Issue #1264: this host's sign-in to an MCP server (`signIn` in the overlay's mcp.json), and its end, done by the worker
+ * the entry names. `mcp-login` is `auth-login`'s bounded session with the same three steps, limits and sealing, whose
+ * child is `mcp login <server> --frames`; `connection` is the server's name. Its start plan reads who signs people in for
+ * that server NOW: `site`, the one origin the session's link may have, `tokenSite`, and `client`, whether the vendor
+ * registers pi-dispatch by itself (`automatic`), did before (`known`) or needs an app the person made (`own`). Reasons of
+ * their own: `mcp-auth-server-unknown` (no such entry with a `signIn` here), `mcp-auth-discovery-failed` (the server did
+ * not say where to sign in) and `mcp-auth-address-refused` (it named an address that is not a public https one);
+ * `auth-other-host` as above. A console asks for them only of a host that publishes `mcpSignIns` on its row.
+ */
+export const HOST_MCP_OPERATIONS = Object.freeze(["mcp-login", "mcp-logout"]);
+export const MCP_CLIENT_WAYS = Object.freeze(["automatic", "known", "own"]);
 export const AUTH_LOGIN_STEPS = Object.freeze(["start", "answer", "cancel"]);
 /** A connection's credential state as the host's safe status says it (`auth-connections.mjs` `safe`), `unknown` past it. */
 export const AUTH_STATES = Object.freeze(["connected", "disconnected", "reauth-required", "refresh-uncertain", "adapter-unavailable", "unknown"]);
 /** Whether a request is a sign-in's answer: the one auth request that carries a sealed value, at its apply alone. */
-export const loginAnswerOp = (op, input) => op === "auth-login" && input?.step === "answer";
+export const loginOp = (op) => op === "auth-login" || op === "mcp-login";
+export const loginAnswerOp = (op, input) => loginOp(op) && input?.step === "answer";
 /** Issue #1293 (PR 4): the operations that change a host's settings, the `.env` and the settings overlay. */
 export const HOST_ENV_OPERATIONS = Object.freeze(["env-set", "env-unset"]);
 export const HOST_OVERLAY_OPERATIONS = Object.freeze(["overlay-set", "overlay-unset"]);
@@ -217,9 +231,13 @@ export const INSTANT_MAX_MS = 8_640_000_000_000_000;
 const usageWindow = (w) => keys(w, ["window", "scope", "usedPercent", "resetAt", "state"]) && ["five-hour", "seven-day", "other"].includes(w.window) && ["account", "scoped", "unknown"].includes(w.scope) && (w.usedPercent === null || count(w.usedPercent, 10_000)) && (w.resetAt === null || count(w.resetAt, INSTANT_MAX_MS)) && ["available", "exhausted", "unknown"].includes(w.state);
 
 /** What an auth operation's plan says it saw: the connection, its provider and state, and each step's own facts. */
+/** An https origin and nothing after it. */
+const httpsSite = (v) => short(v, 300) && URL.canParse(v) && new URL(v).protocol === "https:" && new URL(v).origin === v;
 function authPlanOk(op, plan) {
 	if (!object(plan) || !connectionName(plan.connection)) return false;
-	if (op === "auth-login") {
+	if (op === "mcp-login" && plan.step === "start") return keys(plan, ["step", "connection", "where", "state", "site", "tokenSite", "client", "revocable", "scopes", "boundSec", "busy", "session"]) && short(plan.where, 300) && MCP_SIGN_IN_STATES.includes(plan.state) && httpsSite(plan.site) && httpsSite(plan.tokenSite) && MCP_CLIENT_WAYS.includes(plan.client) && bool(plan.revocable) && (plan.scopes === null || count(plan.scopes, 32)) && count(plan.boundSec, 3600) && bool(plan.busy) && (plan.session === undefined || sessionId(plan.session));
+	if (op === "mcp-logout") return keys(plan, ["connection", "where", "state", "revocable", "revoked"]) && short(plan.where, 300) && MCP_SIGN_IN_STATES.includes(plan.state) && (plan.revocable === null || bool(plan.revocable)) && (plan.revoked === undefined || plan.revoked === null || bool(plan.revoked));
+	if (loginOp(op)) {
 		if (plan.step === "start") return keys(plan, ["step", "connection", "provider", "state", "boundSec", "busy", "session"]) && authProvider(plan.provider) && AUTH_STATES.includes(plan.state) && count(plan.boundSec, 3600) && bool(plan.busy) && (plan.session === undefined || sessionId(plan.session));
 		if (plan.step === "answer") return keys(plan, ["step", "connection", "session", "ask", "kind"]) && sessionId(plan.session) && askNumber(plan.ask) && ["text", "select"].includes(plan.kind);
 		if (plan.step === "cancel") return keys(plan, ["step", "connection", "session", "running"]) && sessionId(plan.session) && bool(plan.running);
@@ -276,8 +294,8 @@ export function hostInputOf(op, input) {
 		return input.all === true ? { all: true } : null;
 	}
 	// Issue #1293 (PR 6b): one connection by its id; a sign-in by its step, its answer sealed at the apply alone.
-	if (op === "auth-login") return loginInputOf(input);
-	if (HOST_AUTH_OPERATIONS.includes(op)) return keys(input, ["connection"]) && connectionName(input.connection) ? { connection: input.connection } : null;
+	if (loginOp(op)) return loginInputOf(input);
+	if (HOST_AUTH_OPERATIONS.includes(op) || HOST_MCP_OPERATIONS.includes(op)) return keys(input, ["connection"]) && connectionName(input.connection) ? { connection: input.connection } : null;
 	// Issue #1293 (PR 6c): a canary's five options, each its own closed shape; nothing else.
 	if (op === "canary") {
 		if (!keys(input, ["role", "model", "flow", "count", "capUsd"]) || !canaryRole(input.role) || !canaryModel(input.model) || !canaryFlow(input.flow) || !usdText(input.capUsd)) return null;
@@ -322,7 +340,7 @@ function hostPlanOk(op, plan) {
 		return keys(plan, ["boundSec", "running", "models", "skills", "append", "mcp", "extensions", "extensionsMore", "blocked", "disabled", "packages", "packagesMore"]) && count(plan.boundSec, 3600) && bool(plan.running) && bool(plan.models) && count(plan.skills) && bool(plan.append) && bool(plan.mcp)
 			&& names(plan.extensions, entryName, HOST_LIMITS.importNamesListed) && count(plan.extensionsMore) && count(plan.blocked) && count(plan.disabled) && names(plan.packages, packageName, HOST_LIMITS.importNamesListed) && count(plan.packagesMore);
 	}
-	if (HOST_AUTH_OPERATIONS.includes(op)) return authPlanOk(op, plan);
+	if (HOST_AUTH_OPERATIONS.includes(op) || HOST_MCP_OPERATIONS.includes(op)) return authPlanOk(op, plan);
 	if (op === "pi-update") {
 		return keys(plan, ["boundSec", "running", "installed", "tested", "newest", "checks", "lookAt", "last"]) && count(plan.boundSec, 3600) && bool(plan.running) && orNull(versionText)(plan.installed) && orNull(versionText)(plan.tested) && orNull(versionText)(plan.newest)
 			&& (plan.checks === null || ["passing", "failing", "pending", "unknown"].includes(plan.checks)) && at(plan.lookAt) && piUpdateLast(plan.last);
@@ -401,7 +419,7 @@ export const BACKUP_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /** The writers a backup or a restore stops, by the controller's id (`defaultWriters` in backup.mjs). */
 export const BACKUP_WRITERS = Object.freeze(["worker", "receiver", "receiver-container", "console", "sandbox-gateway"]);
 /** The stores whose entries hold secrets (`BACKUP_STORES`' `secret`), by id: a preview names these, never a path. */
-export const BACKUP_SECRET_STORES = Object.freeze(["env", "subscription-auth", "host-seal-key", "console-tokens", "forge-keys", "valkey-env"]);
+export const BACKUP_SECRET_STORES = Object.freeze(["env", "subscription-auth", "mcp-auth", "host-seal-key", "console-tokens", "forge-keys", "valkey-env"]);
 /** Where a detached run is: asked (its record written, its run not seen yet), running, or how it ended. */
 export const BACKUP_RUN_STATES = Object.freeze(["starting", "running", "completed", "refused", "failed", "unknown"]);
 /**

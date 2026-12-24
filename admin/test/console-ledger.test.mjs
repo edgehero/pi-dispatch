@@ -88,6 +88,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkAssistant: 1242,
   // Issue #1355: a project's Skills page, with the trigger page's steps it names (`p-trigger-steps`).
   WorkSkills: 1355,
+  // Issue #1264: the sign-in to an MCP server that takes only OAuth, on today's Connections page and an automation's Edit tab.
+  WorkMcpSignIn: 1264,
   // Issue #1240: a project's council and its latest ones.
   WorkCouncil: 1240,
   // Issue #1363: a project's Roadmap tab, the WorkRoadmap card, with How this roadmap is kept as controls.

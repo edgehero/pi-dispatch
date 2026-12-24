@@ -29,7 +29,7 @@
  * ten minutes (`recent()`), so a page can say a doctor run was asked until its result is published.
  */
 import { randomBytes } from "node:crypto";
-import { BACKUP_LIMITS, ELSEWHERE_OPERATIONS, HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, UPGRADE_LIMITS, hostInputOf } from "@edgehero/pi-dispatch/setup-contract";
+import { BACKUP_LIMITS, ELSEWHERE_OPERATIONS, HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_MCP_OPERATIONS, HOST_OPERATIONS, HOST_PHASES, UPGRADE_LIMITS, hostInputOf, loginOp } from "@edgehero/pi-dispatch/setup-contract";
 import { enqueueHostRequest, keptApart, readHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
 import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
 import { sealForHost, sealedShape } from "@edgehero/pi-dispatch/host-seal";
@@ -37,8 +37,8 @@ import { hostLoginKey, loginSealKey, parseLoginRecord } from "@edgehero/pi-dispa
 
 /** Whether a host operation is a secret's set (`mode` Add or Replace), whose value travels sealed and only by the queue. */
 export const secretOp = (op, input) => op === "env-set" && (input?.mode === "add" || input?.mode === "replace");
-/** Whether a host operation is a sign-in's answer (issue #1293 PR 6b), which travels sealed as a secret's value does. */
-export const loginAnswer = (op, input) => op === "auth-login" && input?.step === "answer";
+/** Whether a host operation is a sign-in's answer (issue #1293 PR 6b, an MCP server's by #1264), which travels sealed as a secret's value does. */
+export const loginAnswer = (op, input) => loginOp(op) && input?.step === "answer";
 /** Whether a host operation carries a value sealed to the host's key at its apply. */
 export const sealedOp = (op, input) => secretOp(op, input) || loginAnswer(op, input);
 /** The key name a sealed value is bound to: a secret's own name, a sign-in answer's connection, session and question. */
@@ -88,10 +88,12 @@ export function rowOfRead(read, host) {
  * what lets the child serve, and an unread row says nothing of that (security review of #1293).
  */
 export function hostTransport({ host, op, input = {}, row, rowUnread = false, selfHost = null, childGranted = false, childOperations = [], local = false }) {
+  // Issue #1264: a worker that publishes no sign-ins to MCP servers knows neither operation, so it is asked nothing.
+  if (HOST_MCP_OPERATIONS.includes(op) && rowUnread !== true && row && !Array.isArray(row.mcpSignIns)) return { refused: "host-older-for-mcp", version: typeof row.version === "string" && /^[0-9A-Za-z.+-]{1,32}$/.test(row.version) ? row.version : null };
   // A secret's set: the queue alone, where the row says its worker answers and publishes its seal key; never the child.
   // A sign-in too (issue #1293 PR 6b), every step: what the provider asks is answered sealed, so a host that publishes no
   // seal key is refused before its session starts rather than at its first question.
-  if (secretOp(op, input) || op === "auth-login") {
+  if (secretOp(op, input) || loginOp(op)) {
     if (rowUnread === true) return { refused: "registry-unread" };
     if (!row) return { refused: "host-not-live" };
     if (!(Number.isSafeInteger(row.hostRequests) && row.hostRequests >= 1)) return { refused: "host-takes-no-requests", version: typeof row.version === "string" && /^[0-9A-Za-z.+-]{1,32}$/.test(row.version) ? row.version : null };
@@ -166,7 +168,7 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
   async function askHost({ host, op, phase, input = {}, expected, by, secret = null }) {
     const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra });
     const sealing = sealedOp(op, input);
-    const keyed = sealing || op === "auth-login";
+    const keyed = sealing || loginOp(op);
     if (typeof host !== "string" || !WORKER_NAME_RE.test(host) || !HOST_OPERATIONS.includes(op) || !HOST_PHASES.includes(phase) || hostInputOf(op, input) === null || input?.sealed !== undefined) { secret?.value?.fill?.(0); return refused("invalid-request"); }
     // A sealed value rides its apply alone, and only for a secret's set or a sign-in's answer.
     // Issue #1265: or a sealer in its place (`seal`), for a value this process never holds: the GitHub App's key, which

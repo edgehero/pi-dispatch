@@ -4,8 +4,8 @@ pi can call tools on MCP servers. In pi-dispatch a job connects only the servers
 its trigger names. A repo's own `.pi/mcp.json` is never read for a job, and a server an extension registers is never
 connected.
 
-This page covers the overlay file, `import-pi`, `doctor`, naming servers in a trigger (`run.mcp`) and what happens in
-the job. The job image must declare the `mcp` capability (this repository's image does); on one that does not, every
+This page covers the overlay file, `import-pi`, `doctor`, [signing in to a server](#sign-in-to-a-server), naming servers
+in a trigger (`run.mcp`) and what happens in the job. The job image must declare the `mcp` capability (this repository's image does); on one that does not, every
 job that names a server is refused before it costs anything.
 
 ## The overlay file
@@ -98,8 +98,8 @@ reference, and check what you stage: `import-pi` prints each server it staged.
 
 ### What else is refused
 
-- `auth` and `oauth`: a job cannot finish a sign-in in a browser, and must not hold pi's `mcp-auth.json`. Give the
-  server a token in a header instead.
+- `auth` and `oauth`, pi's own sign-in keys: a job cannot finish a sign-in in a browser, and must not hold pi's
+  `mcp-auth.json`. Use [`signIn`](#sign-in-to-a-server), or give the server a token in a header.
 - `cwd`: a job runs its servers in the checkout.
 - `protocol`: pi 1.8.0 can speak MCP's newer stateless revision (2026-07-28) to a server. A job connects with the
   handshake only, and a server pi would speak that revision to is refused when the job starts, as if it had refused
@@ -108,6 +108,88 @@ reference, and check what you stage: `import-pi` prints each server it staged.
 - Any other key. A key a newer pi adds is refused until pi-dispatch knows what it does in a job.
 
 A top-level `"$schema"` (the schema pi 1.8.0 publishes for editors) is accepted and left out of the overlay.
+
+## Sign in to a server
+
+Many vendors offer their MCP server with a sign-in in a browser and nothing else. A job has no browser, so a person signs
+in once and one of your machines keeps the sign-in. It renews it by itself, and a job gets one short-lived access token,
+only for the servers its trigger names. The job never holds the sign-in itself.
+
+Say in `mcp.json` which machine does this, by its worker's name (`PI_WORKER_NAME`, else its hostname):
+
+```json
+{
+  "mcpServers": {
+    "notion": {
+      "url": "https://mcp.notion.com/mcp",
+      "signIn": { "host": "mini1" },
+      "description": "Search and edit our Notion pages"
+    }
+  }
+}
+```
+
+- The url is `https` with no reference in it, and the entry has no `Authorization` header of its own.
+- `scopes`, optional, is the list of permissions to ask for: `"signIn": { "host": "mini1", "scopes": ["read"] }`. Without
+  it the vendor's own default is asked for.
+- Every machine whose worker takes these jobs needs the same entry, as with any server.
+- If you change the url, the host or the scopes, the old sign-in is no longer used and a person signs in again.
+
+### Sign in
+
+On the console's **Connections** page, under MCP servers, press **Sign in**. The preview names the site you will sign in at,
+and the page links to no other. If your browser is on the machine that keeps the sign-in, the page finishes by itself. If it is
+on another machine, the sign-in ends on an address there that does not open: copy that whole address and paste it into the page. You can do the same in a terminal on the machine that keeps it:
+
+```bash
+pi-dispatch mcp login notion
+pi-dispatch mcp status
+pi-dispatch mcp logout notion
+```
+
+Only a person can sign in or out. No agent can, and neither can the fleet chat.
+
+**An app of your own.** Some vendors register nobody by themselves. The sign-in then asks for a client id and secret: create
+an OAuth app at the vendor, give it the return address `http://127.0.0.1:47264/callback`, and enter its id and secret when
+asked. Both stay on that machine.
+
+If the vendor's page says it does not know the app any more, your own or not, press **Sign out** and sign in again.
+
+What these vendors' public pages said on 23 December 2026. No sign-in to a real vendor was tested for this release:
+
+| Server | What signing in takes | Worth knowing |
+|---|---|---|
+| Notion, Linear, Sentry, Atlassian, Intercom | nothing to prepare | they say how access can be taken back, so signing out can do it |
+| HubSpot | an app of your own | HubSpot says its server is not designed for use without a signed-in user, and points such use to its REST API with a service key |
+| Gmail | a Google client of your own | its setup page works with test users you list. Google asks for permissions by name, so name them in `scopes` |
+
+### What a job gets
+
+- **The token is for one server.** The runner sends it to that server alone and keeps it out of the environment its tools
+  inherit. An agent that runs code in the job's container could still find it there, so name a server only in a trigger
+  whose jobs may use everything you allowed at the sign-in.
+- **It is renewed while the job runs**, from 10 minutes before it ends ([limits](job-limits.md#credentials-that-expire-while-a-job-runs)).
+  How long one token lasts is the vendor's choice; the Connections page shows it after the sign-in. A vendor whose tokens
+  last under 10 minutes is refused at the sign-in.
+- **The job runs where the sign-in is kept.** On a queue that several machines share, a job waits for that machine.
+- **Two servers, one machine.** Keep the sign-ins of the servers one trigger names on one machine. The same goes for a model
+  subscription those jobs use: a job that needs two machines at once waits for ever.
+- **Venues.** This works in the `local` and `podman` venues. `openshell` has no way to renew a token, so such a job is refused.
+- **With the egress policy on**, the server's host has to be in `egress-allowlist.conf`, as for any server.
+
+### Signing out
+
+**Sign out** deletes the sign-in from that machine and asks the vendor to take the access back. The page says whether the
+vendor did; if not, remove pi-dispatch in your account at the vendor. A job that is running keeps the token it has until
+that ends, and is then stopped. Signing in again with another account reaches a running job too, at its next token, and does
+not end the first account's access: sign out before it, or remove pi-dispatch there.
+
+**When the vendor ends the access early**, for example because you removed pi-dispatch in your account there, this host only
+learns it at the next renewal. A job that starts before that ends as `mcp-unavailable`: sign in again.
+
+The sign-ins are in `mcp-auth/` beside the settings file, or beside `PI_AUTH_STORE_DIR` where that is set. From the moment
+`mcp.json` asks a machine for a sign-in, no local job can start there in a folder that holds that place. A job that already
+runs in such a folder, a home folder for example, is not stopped: let it finish before you sign in for the first time. See [backup](backup.md).
 
 ## Naming servers in a trigger
 
@@ -134,6 +216,13 @@ job when:
 | `mcp-egress-unreachable` | with the egress policy on, the proxy would not let the job reach the server (an `http://` url on port 443 included), or `egress-allowlist.conf` cannot be read; for `forge`, its API host is not allowlisted |
 | `mcp-package-runner` | with the egress policy on, the registry a package runner fetches from is not allowlisted |
 | `mcp-excluded` | the trigger's `run.excludeTools` leaves the server no way in ([exclude-tools.md](exclude-tools.md)) |
+| `mcp-sign-in-needed`, `mcp-sign-in-ended` | the server needs a [sign-in](#sign-in-to-a-server) and nobody is signed in, or the vendor ended it |
+| `mcp-sign-in-changed` | the server's entry changed after a person signed in |
+| `mcp-sign-in-unconfirmed` | the vendor did not answer when the token was due for renewal, on the job's last try |
+| `mcp-sign-in-other-host` | another machine keeps the sign-in, and only this one takes the job. On a shared queue the job waits instead |
+| `mcp-sign-in-split` | the trigger names servers whose sign-ins are kept on different machines |
+| `mcp-sign-in-venue` | the job's venue cannot renew a token |
+| `job-image-mcp-sign-in-unsupported` | the job image does not declare the `mcpSignIn` capability |
 | `job-image-mcp-unsupported` | the job image does not declare the `mcp` capability |
 | `job-image-forge-mcp-unsupported` | the trigger names `forge` and the job image does not declare the `forgeMcp` capability |
 | `trigger-skew` | the trigger names servers but the job arrived without them: the trigger changed after the job was queued, or the receiver is older than the worker |

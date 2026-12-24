@@ -46,6 +46,10 @@ const subscriptionShaped = (row) => SUBSCRIPTION_ROUTE_PROVIDERS.includes(row?.p
 	&& [row.generation, row.expiresAt, row.deadlineAt].every((value) => Number.isSafeInteger(value) && value >= 0)
 	&& row.expiresAt > row.deadlineAt && credentialDropTokenAllowed(row.token)
 	&& subscriptionTokenShaped(row.provider, row.token);
+/** Issue #1264: one MCP server's access token as the drop carries it. `expiresAt` null is a vendor's token without an end. */
+const MCP_SERVER_RE = /^(?=[a-z0-9-]{1,32}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const mcpShaped = (row) => typeof row?.server === "string" && MCP_SERVER_RE.test(row.server) && (row.expiresAt === null || (Number.isSafeInteger(row.expiresAt) && row.expiresAt > 0)) && credentialDropTokenAllowed(row.token);
+const mcpRow = (grant) => ({ server: grant.server, expiresAt: grant.expiresAt, token: grant.token });
 const subscriptionRow = (snapshot) => ({ provider: snapshot.provider, connectionId: snapshot.connectionId, generation: snapshot.generation, expiresAt: snapshot.expiresAt, deadlineAt: snapshot.deadlineAt, token: SUBSCRIPTION_ROUTE_PROVIDERS.includes(snapshot.provider) ? snapshot.env?.[subscriptionRoute(snapshot.provider).env] : undefined });
 
 /**
@@ -90,18 +94,22 @@ export function writeCredentialDrop(dir, payload, { fs = nodeFs } = {}) {
  *     token, never the auth library's cache) or throws.
  *   - `subscriptions`: the snapshots the job started with; `extend(snapshot, { deadlineAt })` resolves the renewed
  *     snapshot for the same connection, { wait: true, until } for expected eligibility waiting, or null.
+ *   - `mcp` (issue #1264): the grants the job started with (`mcp-grants.mjs`); `mcpCurrent(grant, { renew, signal })` resolves
+ *     that server's grant as the host holds it now, renewed first where `renew` is true and it is due, or null. A sibling job's renewal and
+ *     a new sign-in reach this job the same way: a higher `generation` is delivered, at the watch's word or the next check.
  *   - `check()` renews what is due, publishes each independent renewal, and asks for a stop (`onExpired()`, once)
  *     when a credential that could not be renewed is CREDENTIAL_STOP_BEFORE_MS from running out.
  * Logs `credential_renewed { forge, subscriptions, seq }` and `credential_renew_failed { kind }`, never a value.
  */
-export function makeCredentialRefresher({ dir, forge = null, subscriptions = [], extend = async () => null, current = null, watch = null, now = () => Date.now(), timers = { setInterval, clearInterval }, onExpired = () => {}, onCredentials = () => {}, log = () => {}, renewalTimeout = () => AbortSignal.timeout(CREDENTIAL_RENEW_TIMEOUT_MS), write = (payload) => writeCredentialDrop(dir, payload), checkMs = CREDENTIAL_CHECK_MS }) {
+export function makeCredentialRefresher({ dir, forge = null, subscriptions = [], extend = async () => null, current = null, watch = null, mcp = [], mcpCurrent = async () => null, mcpWatch = null, now = () => Date.now(), timers = { setInterval, clearInterval }, onExpired = () => {}, onCredentials = () => {}, log = () => {}, renewalTimeout = () => AbortSignal.timeout(CREDENTIAL_RENEW_TIMEOUT_MS), write = (payload) => writeCredentialDrop(dir, payload), checkMs = CREDENTIAL_CHECK_MS }) {
 	const state = {
 		seq: 0,
 		forge: forge ? { expiresAt: forge.expiresAt, token: null } : null,
 		subscriptions: subscriptions.map((s) => ({ ...s })),
+		mcp: mcp.map((grant) => ({ ...grant })),
 		// What the RUNNER holds: the expiries of the values last written (or handed at the start). The stop rule reads these,
 		// never the renewed values a failed write left only here.
-		delivered: { forge: forge ? forge.expiresAt : null, subscriptions: subscriptions.map((s) => s.deadlineAt) },
+		delivered: { forge: forge ? forge.expiresAt : null, subscriptions: subscriptions.map((s) => s.deadlineAt), mcp: mcp.map((grant) => grant.expiresAt) },
 		dirty: false,
 		renewals: 0,
 		failures: 0,
@@ -113,6 +121,7 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 	const controllers = new Set();
 	const nextChecks = subscriptions.map(() => 0);
 	const syncWanted = new Set();
+	const mcpSyncWanted = new Set();
 	const unwatch = [];
 	const say = (event, fields) => { try { log(event, fields); } catch {} };
 
@@ -121,6 +130,8 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 		seq: state.seq,
 		forge: state.forge?.token ? { token: state.forge.token } : null,
 		subscriptions: state.subscriptions.map(subscriptionRow),
+		// Absent for a job without one, so every other job's drop is the bytes it was.
+		...(state.mcp.length > 0 ? { mcp: state.mcp.map(mcpRow) } : {}),
 	});
 
 	const expire = (kind) => {
@@ -138,7 +149,8 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 		if (stopped || state.expired) return;
 		const at = now();
 		if (state.delivered.forge !== null && at >= state.delivered.forge - CREDENTIAL_STOP_BEFORE_MS) return expire("forge-token");
-		if (state.delivered.subscriptions.some((deadline) => at >= deadline - CREDENTIAL_STOP_BEFORE_MS)) expire("subscription");
+		if (state.delivered.subscriptions.some((deadline) => at >= deadline - CREDENTIAL_STOP_BEFORE_MS)) return expire("subscription");
+		if (state.delivered.mcp.some((ends) => ends !== null && at >= ends - CREDENTIAL_STOP_BEFORE_MS)) expire("mcp-sign-in");
 	}
 	function failed(kind, provider) {
 		state.failures += 1;
@@ -148,15 +160,15 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 		if (!state.dirty || stopped || state.expired) return;
 		try {
 			const drop = payload();
-			if (!Number.isSafeInteger(drop.seq) || drop.seq < 1 || (drop.forge !== null && !credentialDropTokenAllowed(drop.forge.token)) || drop.subscriptions.length > SUBSCRIPTION_ROUTE_LIMIT || !drop.subscriptions.every(subscriptionShaped)) throw new Error("unusable credential drop");
+			if (!Number.isSafeInteger(drop.seq) || drop.seq < 1 || (drop.forge !== null && !credentialDropTokenAllowed(drop.forge.token)) || drop.subscriptions.length > SUBSCRIPTION_ROUTE_LIMIT || !drop.subscriptions.every(subscriptionShaped) || !(drop.mcp ?? []).every(mcpShaped)) throw new Error("unusable credential drop");
 			// Register new literal secrets before a tool can print one. A failed collector
 			// prevents publication, just like a failed disk write.
 			onCredentials(drop);
 			write(drop);
 			state.dirty = false;
 			state.renewals += 1;
-			state.delivered = { forge: state.forge ? state.forge.expiresAt : null, subscriptions: state.subscriptions.map((s) => s.deadlineAt) };
-			say("credential_renewed", { seq: state.seq, forge: Boolean(drop.forge), subscriptions: drop.subscriptions.length });
+			state.delivered = { forge: state.forge ? state.forge.expiresAt : null, subscriptions: state.subscriptions.map((s) => s.deadlineAt), mcp: state.mcp.map((grant) => grant.expiresAt) };
+			say("credential_renewed", { seq: state.seq, forge: Boolean(drop.forge), subscriptions: drop.subscriptions.length, ...(drop.mcp ? { mcp: drop.mcp.length } : {}) });
 		} catch { failed("drop"); }
 	}
 	async function renew(key, call, accept, kind, provider) {
@@ -190,6 +202,7 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 			void work.catch(() => {}).finally(() => {
 				pending.delete(key); controllers.delete(controller);
 				for (const i of syncWanted) if (key === `subscription:${i}`) { syncWanted.delete(i); void synchronize(i); }
+				if (mcpSyncWanted.delete(key)) void synchronizeMcp(Number(key.slice("mcp:".length)));
 			});
 		}
 	}
@@ -205,6 +218,25 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 			state.subscriptions[i] = { ...present, ...next };
 			return true;
 		}, "subscription", before.provider);
+	}
+	/**
+	 * Issue #1264: one server's token as the host holds it now. `renew` asks the host to renew one that is due; without it, this only picks up
+	 * what a sibling's renewal or a new sign-in left there. Nothing newer changes nothing, and a renewal that failed is tried at the next
+	 * check: the token in the job serves until it ends, which `checkExpiry` holds the job to.
+	 */
+	async function synchronizeMcp(i, { due = false } = {}) {
+		if (stopped || state.expired) return;
+		const key = `mcp:${i}`;
+		if (pending.has(key)) { mcpSyncWanted.add(key); return; }
+		const before = state.mcp[i];
+		await renew(key, (signal) => mcpCurrent(before, { renew: due, signal }), (next) => {
+			// Signed out, or an entry that is another server by now: nothing more is handed over, and only a renewal that was due is a failure.
+			if (!next) { if (due) throw new Error("no usable grant"); return false; }
+			if (next.generation <= before.generation) return false;
+			if (next.server !== before.server || next.binding !== before.binding || !mcpShaped(mcpRow(next)) || (next.expiresAt !== null && next.expiresAt <= now() + CREDENTIAL_STOP_BEFORE_MS)) throw new Error("no usable grant");
+			state.mcp[i] = { ...next };
+			return true;
+		}, "mcp-sign-in");
 	}
 	async function check() {
 		checkExpiry();
@@ -235,6 +267,7 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 				return true;
 			}, "subscription", current.provider));
 		}
+		for (let i = 0; i < state.mcp.length; i++) work.push(synchronizeMcp(i, { due: state.mcp[i].renewAt !== null && at >= state.mcp[i].renewAt }));
 		await Promise.all(work);
 		checkExpiry();
 	}
@@ -257,6 +290,13 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 				// Subscribe before reading: a rotation between admission and start cannot be lost.
 				void synchronize(i);
 			}
+			for (let i = 0; i < state.mcp.length; i++) {
+				try {
+					const stop = mcpWatch?.(state.mcp[i], () => void synchronizeMcp(i));
+					if (typeof stop === "function") unwatch.push(stop);
+				} catch { say("credential_watch_unavailable", { kind: "mcp-sign-in" }); }
+				void synchronizeMcp(i);
+			}
 			timer = timers.setInterval(() => void check(), checkMs);
 			timer?.unref?.();
 		},
@@ -264,6 +304,7 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 			stopped = true;
 			for (const stop of unwatch.splice(0)) { try { stop(); } catch {} }
 			syncWanted.clear();
+			mcpSyncWanted.clear();
 			for (const controller of controllers) controller.abort();
 			if (timer !== null) timers.clearInterval(timer);
 			timer = null;

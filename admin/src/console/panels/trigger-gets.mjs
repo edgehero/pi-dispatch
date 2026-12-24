@@ -7,6 +7,7 @@
 import { TRIGGER_GETS_WORDS as W, triggerGetsOf } from "../../trigger-gets-view.mjs";
 import { triggerSandboxHosts } from "../trigger-sandbox.mjs";
 import { hostsUnread } from "./common.mjs";
+import { mcpSignInsIn } from "../../mcp-sign-ins.mjs";
 
 const detail = (v) => v.data?.triggerDetail ?? {};
 const fileTrigger = (v) => v.data?.triggerGets?.trigger ?? detail(v).trigger ?? null;
@@ -45,6 +46,7 @@ export function getsOf(v) {
     editor: v.data?.triggerEditor ?? null,
     modelChoices: v.data?.modelChoices ?? [],
     overlayServers: snapshot.overlayMcp?.servers ?? [],
+    mcpSignIns: mcpSignInsIn(snapshot),
     fileRefused: (v.data?.triggerGets?.fileRefused ?? snapshot.triggers?.doesNotLoad) === true,
     ...(Number.isSafeInteger(v.data?.triggerGets?.fileVersion) ? { fileVersion: v.data.triggerGets.fileVersion } : {}),
   }) };

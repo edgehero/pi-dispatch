@@ -77,6 +77,12 @@ const TOP_KEYS = ["version", "autoEnableCodemode", "codemodeModels", "servers", 
 export const SERVER_NAME_RE = /^(?=[a-z0-9-]{1,32}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** pi's exposures (core/mcp-servers.js MCP_EXPOSURES), the overlay's accepted set. */
 const MCP_EXPOSURES = Object.freeze(["codemode", "deferred", "direct", "hidden"]);
+/**
+ * Issue #1264: the variable a server's access token arrives in, where the worker's host is signed in to it, and the one header that
+ * carries it (the worker's `mcpTokenEnvName` and `jobMcpDocument`, held equal by mcp.test.mjs).
+ */
+export const mcpTokenVar = (name) => `PI_DISPATCH_MCP_TOKEN_${name.toUpperCase().replaceAll("-", "_")}`;
+export const mcpTokenHeader = (name) => `Bearer \${${mcpTokenVar(name)}}`;
 const REF_NAME = "[A-Z_][A-Z0-9_]*";
 const REF_RE = new RegExp(`\\$\\{(${REF_NAME})\\}`, "g");
 
@@ -203,7 +209,10 @@ export function readJobMcp({ path = JOB_MCP_PATH, env = process.env, read = read
 		const allowed = new Set(refs);
 		// The runner's own variables are never a server's (the worker refuses these and the job's credentials; this is
 		// the line a hand-run container or a worker at another version meets).
-		for (const ref of refs) if (ref.startsWith("PI_") || PINNED_ENV.has(ref)) throw invalid(`${where} references ${ref}, which the runner keeps for itself`);
+		// One is let through: this server's own access token, and only in its Authorization header to an https address.
+		const token = kind === "http" && refs.includes(mcpTokenVar(name));
+		if (token && (server.headers?.Authorization !== mcpTokenHeader(name) || refs.length !== 1 || !String(server.url).startsWith("https://"))) throw invalid(`${where}'s access token is not where the worker writes it`);
+		for (const ref of refs) if ((ref.startsWith("PI_") && !(token && ref === mcpTokenVar(name))) || PINNED_ENV.has(ref)) throw invalid(`${where} references ${ref}, which the runner keeps for itself`);
 		if (server.enabled !== undefined && typeof server.enabled !== "boolean") throw invalid(`${where}'s enabled is not a boolean`);
 		if (server.exposure !== undefined && !MCP_EXPOSURES.includes(server.exposure)) throw invalid(`${where}'s exposure is not one of ${MCP_EXPOSURES.join(", ")}`);
 		if (server.timeout !== undefined && !(Number.isFinite(server.timeout) && server.timeout > 0 && server.timeout <= 600)) throw invalid(`${where}'s timeout is not a number of seconds from 1 to 600`);
@@ -241,6 +250,22 @@ export function readJobMcp({ path = JOB_MCP_PATH, env = process.env, read = read
 		}
 	}
 	return doc;
+}
+
+/**
+ * Issue #1264: the access tokens of the servers the worker's host is signed in to, by server name, taken OUT of the environment: a
+ * tool the agent starts has no use for one, and a renewed token would leave the old one standing there. Each request reads the map,
+ * so a token the drop replaces (`credential-refresh.mjs`) is used from the next request on, with no reconnect.
+ */
+export function takeMcpTokens(doc, env = process.env) {
+	const tokens = new Map();
+	for (const name of Object.keys(doc?.servers ?? {})) {
+		const variable = mcpTokenVar(name);
+		if (!(doc.refs[name] ?? []).includes(variable)) continue;
+		tokens.set(name, headerValue(env[variable]));
+		delete env[variable];
+	}
+	return tokens;
 }
 
 /** A transport failure worth another attempt, pi's own rule (extensions/mcp/runtime.js `isTransientError`). */
@@ -521,7 +546,7 @@ export function guardedApi(pi, captured) {
  * The three factories for `buildLoadedResourceLoader` and the lifecycle `run-job.mjs` drives, for a document
  * `readJobMcp` returned. `pi` is the pi-coding-agent module (its three create* factories); `env` resolves references.
  */
-export function createJobMcp(doc, { pi, env = process.env, cwd = LAYOUT.workspace, log = () => {}, now = Date.now, transports = { StdioTransport, StreamableHttpTransport } } = {}) {
+export function createJobMcp(doc, { pi, env = process.env, tokens = takeMcpTokens(doc, env), cwd = LAYOUT.workspace, log = () => {}, now = Date.now, transports = { StdioTransport, StreamableHttpTransport } } = {}) {
 	const names = Object.keys(doc.servers);
 	// A server the operator turned off is never connected by pi, so it is not waited for.
 	const track = readiness(names.filter((name) => doc.servers[name].enabled !== false));
@@ -550,11 +575,18 @@ export function createJobMcp(doc, { pi, env = process.env, cwd = LAYOUT.workspac
 		if (!config) throw new Error(`MCP server ${JSON.stringify(entry.name)} is not this job's`);
 		if (config.type === "http") {
 			const url = resolveRefs(config.url, env);
-			const headers = Object.fromEntries(Object.entries(config.headers ?? {}).map(([key, value]) => [key, headerValue(resolveRefs(value, env))]));
+			const signedIn = tokens.has(entry.name);
+			const headers = Object.fromEntries(Object.entries(config.headers ?? {}).filter(([key]) => !(signedIn && key === "Authorization")).map(([key, value]) => [key, headerValue(resolveRefs(value, env))]));
 			// A secret's value is the container's, not the document's: one fetch would refuse is refused here.
 			if (Object.values(headers).includes(null)) throw new Error("a header's resolved value is not one HTTP can send");
 			// No authProvider: a server that answers 401 is refused, never signed in to.
-			return new http[entry.name]({ url, headers, fetch: guardedFetch(new URL(url).origin) });
+			const guarded = guardedFetch(new URL(url).origin);
+			const fetch = !signedIn ? guarded : (input, init = {}) => {
+				const withToken = new Headers(init.headers);
+				withToken.set("Authorization", `Bearer ${tokens.get(entry.name)}`);
+				return guarded(input, { ...init, headers: withToken });
+			};
+			return new http[entry.name]({ url, headers, fetch });
 		}
 		const base = Object.fromEntries(MCP_STDIO_BASE_ENV.filter((key) => typeof env[key] === "string").map((key) => [key, env[key]]));
 		const own = Object.fromEntries(Object.entries(config.env ?? {}).map(([key, value]) => [key, resolveRefs(value, env)]));

@@ -474,6 +474,16 @@ terminal there. No viewer and no agent token can, and the deployment's own secre
 a secret that only the job held may still stand in it ([the raw log](console.md#the-raw-log)). There is no switch for the page
 apart from the capture: a machine that captures none shows none.
 
+### MCP servers that need a sign-in
+
+**MCP servers that take only an OAuth sign-in** ([mcp.md](mcp.md#sign-in-to-a-server), #1264) work from this release: a person
+signs in once from Connections, one machine keeps the sign-in, and a job gets a short-lived token. Nothing changes until an
+entry in `mcp.json` says `signIn`.
+
+- **Add `signIn` only once every worker and the job image run this release.** An earlier worker refuses an entry with a key it
+  does not know, so a job it takes that names the server is refused as `mcp-server-unknown`. An earlier image is refused as
+  `job-image-mcp-sign-in-unsupported`.
+
 ## 5.8.1: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
 
 5.8.1 ships everything since 5.8.0: pull requests #1563 and #1565. Jobs, the worker and the console move from pi 1.10.0
@@ -1475,6 +1485,19 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 Release numbers come from the git tags.
 
 ### Next release
+
+#### Sign in to an MCP server (#1264)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `mcp-auth/` | NEW private folder beside the settings file, or beside `PI_AUTH_STORE_DIR` ([backup](backup.md)): one file a server, made at the first sign-in. It holds a refresh token and, for an app of your own, its client secret. `pi-dispatch backup` takes it with the other secrets. |
+| `mcp.json` | A server may say `signIn`. A file without it reads as it did. |
+| The host's registry row | New field `mcpSignIns`: names, states and times, never a token. A worker of an earlier release writes none, and the console says to upgrade that machine first. |
+| `/run/pi-dispatch/credentials/current.json` | Gains `mcp`, only for a job that holds such a token. Every other job's file is byte for byte what it was. |
+| Job environment | New `PI_DISPATCH_MCP_TOKEN_<SERVER>`, only for such a job. A name with that start is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`. |
+| Triggers file, job data, run records | No version moves. A run record may carry one of the new reasons, `mcp-sign-in-*` and `job-image-mcp-sign-in-unsupported`. |
+| Audit log | Two new actions, `host-mcp-login` and `host-mcp-logout`. What a person pastes or types is in neither. |
+| Rolling back | Take `signIn` entries out of `mcp.json` first, and sign out where you want the access ended. An earlier release never reads `mcp-auth/`; it does not guard the folder from a local job either, so sign out or move it away if a local job's folder is above it. |
 
 #### Projects, problems and one search in the console (#1449)
 

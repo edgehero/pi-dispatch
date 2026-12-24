@@ -101,6 +101,20 @@ function laterDocs() {
   return { name: "docs", doc: got.doc, files: got.files };
 }
 
+/**
+ * The built-ins with founder-weekly as 5.6.0 shipped it: the one whose version 1 ledger is current and offers its Record. #1264
+ * changed every built-in's README, so its own README of then is kept as a fixture.
+ */
+function builtinsOfThen() {
+  const readme = fs.readFileSync(new URL("../fixtures/starters/founder-weekly-5.6.0/README.md", import.meta.url), "utf8");
+  return builtinStarters().map((s) => {
+    if (s.name !== "founder-weekly") return s;
+    const got = starterFromFiles(readStarterFolder(join(BUILTIN_STARTERS_DIR, s.name)).files.map((f) => (f.path === "README.md" ? { ...f, text: readme } : f)));
+    assert.ok(got.doc, got.refused);
+    return { ...s, doc: got.doc, files: got.files };
+  });
+}
+
 const worlds = new Map();
 /**
  * The deployment, made once per `kind`: `start` as above; `upgraded`, the same after dev-light's upgrade to 5.8.0 (its `.previous/`
@@ -132,7 +146,7 @@ export async function startersWorld(kind = "start") {
     const res = await a.apply(out, person);
     assert.ok(res.ok, res.invalid);
   };
-  const before = createStarterActions({ ...base, release: "5.7.9" });
+  const before = createStarterActions({ ...base, release: "5.7.9", builtins: builtinsOfThen });
   // founder-weekly first, by the writer 5.6.0 shipped: its ledger is rewritten as version 1, its fields alone.
   await confirm(before, "starter-apply", { starters: [{ name: "founder-weekly" }], folder: `${STARTERS_ROOT}/notes` });
   const ledgerPath = `${STARTERS_ROOT}/deploy/starters/founder-weekly/applied.json`;
@@ -159,7 +173,7 @@ export async function startersWorld(kind = "start") {
   if (kind === "desk") file.residents["docs-steward"].purpose = DOCS_DESK_WORDS;
   rooted.writeFileSync(paths.triggersPath, `${JSON.stringify(file, null, 2)}\n`);
   const later = kind === "desk" ? ["dev-light", "docs"] : ["dev-light"];
-  const shipped = () => [...builtinStarters().filter((s) => !later.includes(s.name)), laterDevLight(), ...(kind === "desk" ? [laterDocs()] : [])];
+  const shipped = () => [...builtinsOfThen().filter((s) => !later.includes(s.name)), laterDevLight(), ...(kind === "desk" ? [laterDocs()] : [])];
   t = NOW - 2 * HOUR;
   const actions = createStarterActions({ ...base, release: "5.8.0", builtins: shipped, fetchFn: oncallFetch });
   if (kind === "upgraded") await confirm(actions, "starter-upgrade", { name: "dev-light" });
