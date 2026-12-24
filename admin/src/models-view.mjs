@@ -165,7 +165,9 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
       triggers, next: nextOf(model, refs, observedCooldowns, status, cooldowns === null, overlayUnknown || configUnknown) };
   }));
   const resolvedRefs = new Set(roles.flatMap(row => [row.model, ...row.candidates.map(item => item.ref), ...row.fallbackModels.map(item => item.ref)]));
-  for (const run of facts.runs) for (const ref of [`${run.provider}/${run.model}`, ...(run.models ?? []), ...(run.fallbackModels ?? []), ...(run.modelSelection?.candidates ?? [])]) if (splitModelEntry(ref)) resolvedRefs.add(ref);
+  // A pool's run has no one model, so it adds its candidates and its list alone.
+  const mainOf = run => run.modelSelection ? [] : [`${run.provider}/${run.model}`];
+  for (const run of facts.runs) for (const ref of [...mainOf(run), ...(run.models ?? []), ...(run.fallbackModels ?? []), ...(run.modelSelection?.candidates ?? [])]) if (splitModelEntry(ref)) resolvedRefs.add(ref);
   const namedRefs = new Set(resolvedRefs);
   for (const entry of entries) for (const ref of authoredRefs(entry, deployment, envList)) namedRefs.add(ref);
   const refusedRows = new Set(facts.checks.map(check => check.sourceIndex));
@@ -174,7 +176,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   for (const run of facts.runs) {
     let cap = null; try { cap = effectiveCostCapMicros(run.maxCostUsd, deployment.maxCostUsd); } catch { /* Config warning already names invalid settings. */ }
     if (cap === null) continue;
-    for (const ref of [`${run.provider}/${run.model}`, ...(run.models ?? [])]) if (status(ref).api === "pi-messages") radius.add(ref);
+    for (const ref of [...mainOf(run), ...(run.models ?? []), ...(run.modelSelection?.candidates ?? [])]) if (status(ref).api === "pi-messages") radius.add(ref);
   }
   for (const entry of entries) {
     let cap = null; try { cap = effectiveCostCapMicros(entry?.run?.maxCostUsd, deployment.maxCostUsd); } catch {}

@@ -274,6 +274,25 @@ test("an edit opened from pi's advice reads the comparison again at the preview 
   assert.ok(/could not be read/.test(out.refusal) && !/PRIVATE/.test(out.refusal));
 });
 
+test("an automation with a pool stops no role edit: it has no one model to ask, and each model it may draw is still asked (issue #1313)", async () => {
+  const pool = (...candidates) => ({ on: { type: "label", any: ["triage"] }, run: { kind: "github", flow: "triage", modelSelection: { strategy: "random", candidates }, models: candidates } });
+  const doc = (...triggers) => ({ version: 24, modelRoles: { default: { editor: "openai/old" } }, triggers: [trigger(), ...triggers] });
+  const f = fixture({ doc: doc(pool("anthropic/new", "openai/backup")) });
+  const p = await preview(f);
+  assert.deepEqual(p.plan.affected, [0], "the pool's row draws its own models, so this role moves nothing there");
+  assert.deepEqual(await f.service.apply(p, operator), { ok: true });
+  assert.equal(f.read().modelRoles.default.editor, "openai/new");
+  const asked = [];
+  const listening = fixture({ doc: doc(pool("anthropic/new", "openai/backup")), checkModelsKnown: (refs, reads) => { asked.push(...refs); return knownCheck(refs, reads); } });
+  await preview(listening);
+  assert.ok(asked.every((ref) => typeof ref.provider === "string" && typeof ref.id === "string"), "nothing is asked of a model with no name");
+  assert.deepEqual(asked.filter((ref) => ref.id === "backup"), [{ provider: "openai", id: "backup", main: true }, { provider: "openai", id: "backup" }], "as a model a run may start on, and as one it may call");
+  const list = pool("anthropic/new", "openai/backup"), draw = structuredClone(list);
+  list.run.models = [...list.run.models, "openai/unheard"];
+  draw.run.modelSelection.candidates = ["anthropic/new", "openai/unheard"]; draw.run.models = ["anthropic/new", "openai/unheard"];
+  for (const row of [list, draw]) assert.match((await fixture({ doc: doc(row) }).service.preview(body, operator)).refusal, /unknown to the pinned catalog/);
+});
+
 test("person-only checks happen before private reads for direct planners and action entry points", async () => {
   let reads = 0;
   const service = createModelRoleActions({ paths: { triggersPath: "/must-not-read" }, fs: { lstatSync() { reads++; assert.fail("private read"); } } });

@@ -154,8 +154,11 @@ function checkPolicy({ loaded, raw, projects, deployment, envList, models, fs, c
     return `${row} ${descriptions[check.reason] ?? "cannot resolve under the proposed role policy"}; correct it before confirming.`;
   }
   for (const run of collected.runs) {
-    if (!splitModelEntry(`${run.provider}/${run.model}`)) return "An effective trigger model cannot be resolved; correct the deployment's provider and model.";
-    const refs = [{ provider: run.provider, id: run.model, main: true }, ...(run.models ?? []).map(ref => { const split = splitModelEntry(ref); return { provider: split.provider, id: split.model }; })];
+    // A pool's jobs have no one model: each draws its own. So none is asked as the main one, and every model it may draw is.
+    const pool = run.modelSelection;
+    if (!pool && !splitModelEntry(`${run.provider}/${run.model}`)) return "An effective trigger model cannot be resolved; correct the deployment's provider and model.";
+    const listed = (items, more = {}) => (items ?? []).map(ref => { const split = splitModelEntry(ref); return { provider: split.provider, id: split.model, ...more }; });
+    const refs = [...(pool ? listed(pool.candidates, { main: true }) : [{ provider: run.provider, id: run.model, main: true }]), ...listed(run.models)];
     const problem = knownProblem(refs, checkKnown, models);
     if (problem) return problem;
   }

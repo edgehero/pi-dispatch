@@ -285,7 +285,7 @@ test("random pools show observed blockers without a default primary or predicted
   const strip = (pools) => pools.map(({ candidates, capMicros, planCapUsd, weights, pageDigest, ...rest }) => ({ ...rest, candidates: candidates.map(({ check, planOrKey, shareNow, stoppedBy, stoppedCode, stoppedUntil, drawsToday, ...candidate }) => candidate) }));
   assert.deepEqual(strip(view.randomPools), [{ index: 0, number: 1, flow: "fix", candidates: [{ ref: pool.candidates[0], state: "cooling-down" }, { ref: pool.candidates[1], state: "available" }] }]);
   assert.deepEqual(view.randomPools[0].candidates.map(c => c.check.state), ["not-checked", "not-checked"], "neither provider has a free read, and no paid check ran");
-  assert.ok(!view.models.some(row => row.ref === "fake/default"));
+  assert.deepEqual(view.models.map(row => row.ref), pool.candidates, "a pool's jobs have no one model, so neither the deployment's nor a nameless one is in use");
   assert.ok(!Object.hasOwn(view.randomPools[0], "next"));
   assert.equal(view.recentRandom[0].model, "gpt-5");
   const agent = modelsForAgent(view);
