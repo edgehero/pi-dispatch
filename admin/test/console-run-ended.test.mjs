@@ -429,3 +429,17 @@ test("a viewer's banner names what is held back, and each of it is: this attempt
   assert.match(viewer["p-artifacts"], /exports-newest-first\.png/);
   assert.doesNotMatch(rest(viewer), /\$0\.71/);
 });
+
+test("the head offers Run again only where its form stands, and a lost run that recovered asks nothing more of a person", async () => {
+  const again = /href="#p-actions"/;
+  const offered = await endedPanels({ record: endedRecord(), fleet: { rerunCheck: async () => ({ ok: true }) } });
+  assert.match(offered["p-wr-acts"], again);
+  assert.match(offered["p-actions"], /data-action="rerun"/);
+  // Another id: a check is kept a few seconds by its run.
+  const refused = await endedPanels({ id: "gh-0ff1", record: endedRecord({ jobId: "gh-0ff1" }), fleet: { rerunCheck: async () => ({ refusal: "its job is no longer kept, so there is nothing to run again" }) } });
+  assert.doesNotMatch(refused["p-wr-acts"], again);
+  assert.match(refused["p-actions"], /Its job is no longer kept/);
+  const lost = Object.values(await endedPanels({ record: endedRecord({ outcome: "failed", reason: "recovery-enqueued", exitCode: null }) })).join("\n");
+  assert.doesNotMatch(lost, /Nothing to do yet|What happens next/);
+  assert.match(lost, /This run continues as/);
+});

@@ -41,6 +41,7 @@ import { NO_LIMIT_WORDS, isNoLimit } from "../../no-limit-words.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RUN_ID_RE, ageText, bannerCut, canAct, cell, clockHtml, count, capMicrosOf, costText, exactTimeHtml, msOf, outcomeText, plural, runCost, runLink, table, targetLink, timeHtml, usdText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { rerunRefusal } from "./run-actions.mjs";
 import { COUNCIL_VOTES, SANDBOX_KEPT_TEXT, TRANSCRIPT_UNREAD_TEXT, command, councilHrefOf, councilLink, facts, fixActions, hiddenRecord, kindLabel, nestedText, phaseBody, possibleCalls, queuedChildrenHtml, reasonHtml, recordOf, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, titled, withRun, workPull } from "./run-parts.mjs";
 
 /**
@@ -552,7 +553,7 @@ export function endedProgress(view) {
 }
 
 /**
- * The Loaded card (issue #800, the RunLoaded and LoadedStates cards): what the job had when it started, from its record, one
+ * The Loaded fold (issue #800): what the job had when it started, from its record, one
  * line per kind with the details folded. Its top line says whether everything the trigger asks for loaded, or names what
  * did not, with a way to where each thing is fixed. Both roles read the same words, names, versions, counts and states and
  * never content; a viewer has no button. A running job's line says when the card arrives: the record is written from the
@@ -892,13 +893,13 @@ export function runEndedTitle(view) {
   return item === null ? null : titleOf(view, item) ?? shortRef(item);
 }
 
-/** The head's buttons of an ended run: its task, and Run again, which leads to the form that previews it. */
+/** The head's buttons of an ended run: its task, and Run again, which leads to the form that previews it, only where that form stands. */
 export function runEndedActs(view) {
   if (!runEnded(view) || fromNewerRelease(recordOf(view))) return html``;
   const r = recordOf(view);
   const item = workItemOfRun(r);
   const task = item === null ? null : hrefTo(view, "task", { item });
-  const again = canAct(view) && runIdOf(view) !== null && r.purpose !== "council" && localShort(r.target) === null;
+  const again = canAct(view) && runIdOf(view) !== null && r.purpose !== "council" && localShort(r.target) === null && rerunRefusal(r, view) === null;
   return html`${task === null ? null : ui.btn({ href: task, label: "Open the task", icon: "issue" })}${again ? ui.btn({ href: "#p-actions", label: "Run again", icon: "rerun" }) : null}`;
 }
 
@@ -929,7 +930,8 @@ export function runEndedOutcome(view) {
   const said = token ? explainReason(token, { why: r.why }) : null;
   const lacked = outcomeBanner(r);
   const clean = r.outcome === "completed" && token === null && lacked === null;
-  const next = said?.known ? html`<p><strong>What to do:</strong> ${ui.withCode(said.next)}</p>${docsHref(said.anchor) ? html`<p>${ui.outLink({ href: docsHref(said.anchor), label: "Read more in the reasons docs" })}</p>` : null}` : null;
+  // Of a run that went on as a recovery and is over, the catalog's "Follow the recovery job" is done: the line above leads to it.
+  const next = said?.known && token !== "recovery-enqueued" ? html`<p><strong>What to do:</strong> ${ui.withCode(said.next)}</p>${docsHref(said.anchor) ? html`<p>${ui.outLink({ href: docsHref(said.anchor), label: "Read more in the reasons docs" })}</p>` : null}` : null;
   const work = workOf(view);
   const pull = work.state === "read" ? work.pull : null;
   const known = pull !== null && pull.pr.state !== null;

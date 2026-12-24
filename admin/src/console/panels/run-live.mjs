@@ -582,7 +582,7 @@ export function runRefused(view) {
   const proxy = token === "egress-proxy-missing" && typeof r.host === "string" && r.host !== "" && canAct(view) ? hostOperation(view, { action: "egress-start", host: r.host, label: `Start the proxy on ${r.host}`, icon: "play", argv: ["pi-dispatch", "up"], kind: ["sm", "primary"], cls: "wf-sys__l" }) : null;
   const lead = !operator || proxy !== null ? null : fix !== null ? ui.btn({ href: fix.href, label: fix.label, kind: ["sm", "primary"], icon: fix.icon }) : link !== null ? ui.btn({ href: link.href, label: link.label, kind: ["sm", "primary"] }) : null;
   const config = operator && s.id === "refused" && /^[a-f0-9]{64}$/.test(r.touchScopeId ?? "") ? ui.btn({ href: `${hrefOf("config")}?becauseRun=${encodeURIComponent(r.jobId)}`, label: "Fix configuration", kind: ["sm"], icon: "config" }) : null;
-  const again = canAct(view) && runIdOf(view) !== null && r.purpose !== "council" && localShort(r.target) === null ? ui.btn({ href: "#p-actions", label: "Run again", kind: ["sm", "ghost"], icon: "rerun" }) : null;
+  const again = canAct(view) && runIdOf(view) !== null && r.purpose !== "council" && localShort(r.target) === null && rerunRefusal(r, view) === null ? ui.btn({ href: "#p-actions", label: "Run again", kind: ["sm", "ghost"], icon: "rerun" }) : null;
   const doctorAsk = s.id !== "refused" ? null : operator ? hostOperation(view, { action: "host-doctor", host: r.host ?? null, label: `Run doctor on ${r.host ?? "its host"}`, icon: "doctor", argv: ["pi-dispatch", "doctor"], cls: "wf-sys__l" }) : small("Ask an operator to run the host's doctor checks.");
   // A run a person cancelled was refused by no rule: its host's state had no part in it.
   const facts = s.id === "cancelled" ? props([["Reason", token === null ? "its record names none" : html`<span class="code">${bannerCut(token)}</span>`], ["Its machine", cell(r.host)]]) : props([
@@ -605,11 +605,12 @@ export function runRefused(view) {
 /**
  * What happens next (`p-wrl-journey`), for a run that was refused or failed: what stopped it, the cause, putting it right and running
  * it again, and who moves each on. On the ended run's page too. Only what is held: a cause its record names, a page the cause has,
- * and whether the planner takes a re-run. A run pi-dispatch made for itself (a council, a review) is nobody's to move on.
+ * and whether the planner takes a re-run. A run pi-dispatch made for itself (a council, a review) is nobody's to move on, and one that
+ * went on as a recovery has moved on by itself.
  */
 export function runJourney(view) {
   const r = recordOf(view);
-  if (r === null || typeof r !== "object" || fromNewerRelease(r) || typeof r.purpose === "string") return html``;
+  if (r === null || typeof r !== "object" || fromNewerRelease(r) || typeof r.purpose === "string" || recordReason(r) === "recovery-enqueued") return html``;
   const s = runStateOf(view), word = outcomeWord(r.outcome, recordReason(r)).word;
   if (s === null ? word !== "failed" && word !== "refused" : s.id !== "refused") return html``;
   const operator = operatorOf(view), token = recordReason(r), family = familyOf(token), link = familyLink(view, family, r);
