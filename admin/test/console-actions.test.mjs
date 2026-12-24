@@ -15109,6 +15109,14 @@ test("a re-run confirm whose re-plan went unanswered says Valkey could not be re
   assert.deepEqual(lastTwo(c), [["write", "ok", null], ["write", "failed", "Valkey could not be reached"]]);
   assert.equal(unread.queued(), 0);
   assert.deepEqual(unread.looks, [undefined, false], "the preview looks for a run like it; the confirm's re-plan does not");
+  // Issue #1360: whether the run still goes on was not read at the confirm. The preview did not warn of a second run beside it, so none starts;
+  // where the preview said so and the person confirmed it, that stands.
+  const blind = second({ plan, goesOnUnread: true });
+  const b = await (await start({ paths, a: { rm: blind.rm } })).both("rerun", { jobId: "local-r" });
+  assert.deepEqual([b.confirm.status, b.confirm.json().error, blind.queued()], [503, VALKEY_UNREACHABLE, 0]);
+  const warned = second({ plan, goesOnUnread: true });
+  const w = await (await start({ paths, a: { rm: { ...warned.rm, planRerun: async () => ({ plan, goesOnUnread: true }) } } })).both("rerun", { jobId: "local-r" });
+  assert.deepEqual([w.confirm.status, warned.queued()], [200, 1], w.confirm.text);
   // A read that answered, with another plan or with a refusal of its own: that is a change.
   // Issue #1360: a refusal is the planner's own sentence, the one a new preview would give.
   const changed = "The re-run source or current trigger changed; preview the run again before enqueueing.";

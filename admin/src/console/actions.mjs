@@ -2460,7 +2460,7 @@ const jobActions = [
       if (!got.plan) return got;
       const p = got.plan;
       const already = alreadyLine(ctx, `a run of flow ${String(p.job.flow)} on this item`, read.already, false, true);
-      return { target: jobId, payload: { plan: p }, reserve: p.reserve ?? null,
+      return { target: jobId, payload: { plan: p, ...(read.goesOnUnread === true ? { goesOnUnread: true } : {}) }, reserve: p.reserve ?? null,
         afterDigest: sha256(JSON.stringify(request)),
         summary: [`Fork ${jobId} ${p.job.fork.position} entry ${p.job.fork.fromEntry}`, `Branch ${p.branch}: a separate pull request on queue ${p.queue}; the original run is preserved`, ...(p.job.thinkingLevel ? [`Thinking level: ${p.job.thinkingLevel}`] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), ...(already ? [already] : []), ...goesOnUnread(ctx, jobId, read)],
         // What was typed, to the person who typed it alone: the audit row holds the request's digest (`afterDigest`).
@@ -2468,7 +2468,7 @@ const jobActions = [
     },
     async apply(entry, ctx) {
       const { rm, paths } = ctx.a;
-      const res = await rm.enqueueRunFork(entry.payload.plan, { url: paths.valkeyUrl, logsDir: paths.logsDir, triggersPath: paths.triggersPath ?? null, ...reserveInputs(ctx), fs: ctx.fs, now: ctx.now });
+      const res = await rm.enqueueRunFork(entry.payload.plan, { goesOnUnread: entry.payload.goesOnUnread === true, url: paths.valkeyUrl, logsDir: paths.logsDir, triggersPath: paths.triggersPath ?? null, ...reserveInputs(ctx), fs: ctx.fs, now: ctx.now });
       return funnelResult(res, { jobId: res?.jobId ?? null, queue: res?.queue ?? null });
     },
   },
@@ -2556,7 +2556,7 @@ const jobActions = [
       return {
         target: jobId,
         expect: { rerunAuthority: rerunAuthorityDigest(p) },
-        payload: { plan: p },
+        payload: { plan: p, ...(read?.goesOnUnread === true ? { goesOnUnread: true } : {}) },
         reserve: p.reserve ?? null,
         ...(read?.already ? { already: true } : {}),
         summary: [`Re-run ${jobId}: a ${what}`, `On queue ${p.queue}${typeof p.job?.flow === "string" ? `, flow ${p.job.flow}` : ""}`, ...(p.kind === "local" ? runFieldsLines(p.runFields, "It runs with", deploymentLimits(ctx)) : runFieldsLines(p.runFields, "It runs as its trigger says now")), ...(after.at !== null ? [`Held until ${new Date(after.at).toISOString()}: at that moment the worker reads ${p.kind === "cron" ? "the trigger" : "the item"} again and starts against it as it is then`] : []), ...(already ? [already] : []), ...goesOnUnread(ctx, jobId, read)],
@@ -2577,6 +2577,8 @@ const jobActions = [
       const fresh = await rm.planRerun({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId: entry.target, triggersPath: paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), ...replay, fs: ctx.fs, now: ctx.now, lookAlready: false, ...(Number.isSafeInteger(datedAt) ? { after: datedAt } : {}) });
       // A re-plan whose reads went unanswered (issue #961) showed no change: nothing was sent, and Valkey is why.
       if (fresh?.unread === true) return { unreachable: true };
+      // Whether it still goes on was read at the preview and is not now: the person was not told that this may be a second run beside it.
+      if (fresh?.goesOnUnread === true && entry.payload.goesOnUnread !== true) return { unreachable: true };
       // Issue #1360: what the planner refuses now it refuses in its own words, a run that is at work again among them.
       if (typeof fresh?.refusal === "string") return { invalid: fresh.refusal };
       if (!fresh?.plan || rerunAuthorityDigest(fresh.plan) !== entry.expect?.rerunAuthority) return { invalid: "The re-run source or current trigger changed; preview the run again before enqueueing." };

@@ -171,4 +171,8 @@ test("a confirm that could not read its source says so, and a run that may still
   assert.deepEqual(await enqueueRunFork(plan, deps({ planRerunFn: async () => ({ refusal: "gh-1 is at work again" }), enqueueFn: never })), { refusal: "gh-1 is at work again" });
   const base = await deps().planRerunFn();
   assert.equal((await planRunFork({ ...request, ...deps({ planRerunFn: async () => ({ ...base, goesOnUnread: true }) }) })).goesOnUnread, true);
+  // Not read at the confirm: no fork starts beside a run that may go on, but for one whose preview said that it may.
+  const blind = { planRerunFn: async () => ({ ...base, goesOnUnread: true }) };
+  assert.deepEqual(await enqueueRunFork(plan, deps({ ...blind, enqueueFn: never })), { unreachable: true });
+  assert.deepEqual(await enqueueRunFork(plan, { ...deps({ ...blind, enqueueFn: async () => ({ ok: true }) }), goesOnUnread: true }), { ok: true });
 });

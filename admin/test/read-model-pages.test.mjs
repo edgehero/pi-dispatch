@@ -2616,7 +2616,8 @@ test("createFleetReader: a page's planner checks share one queue discovery and o
 
 test("a job on a queue made after the kept discovery is found, never called absent: a miss is asked again over a scan started after the question (#737)", async () => {
   const { loadPageData, renderPage } = await import("../src/console/pages.mjs");
-  const { runDocument } = await import("../src/console/run-api.mjs");
+  const { chatFactsOf, runDocument } = await import("../src/console/run-api.mjs");
+  const { waitsForMachine } = await import("../src/console/panels/common.mjs");
   const clock = { now: AT };
   const counts = {};
   const held = { "pi-jobs": {} };
@@ -2664,7 +2665,12 @@ test("a job on a queue made after the kept discovery is found, never called abse
     // A caller that does not need an absence is answered not whole, and nothing is scanned for it.
     const quiet = counts.scan;
     assert.equal((await reader.jobStatus("gh-n1", { tellAbsent: false })).found, null);
+    assert.equal((await chatFactsOf(reader, "gh-n1", { jobId: "gh-n1", outcome: "failed" }, { searchNewer: "none" })).found, null);
     assert.equal(counts.scan, quiet);
+    // Issue #1360: a record that says its run waits for its machine is one of before once the job is gone, which takes the absence.
+    const lost = { jobId: "gh-n1", outcome: "failed", reason: "container-detached", hostWait: "disk-full" };
+    const chat = await chatFactsOf(reader, "gh-n1", lost, { searchNewer: "none" });
+    assert.deepEqual([chat.found, waitsForMachine({ run: { record: lost }, chat })], [false, false]);
   } finally {
     await reader.dispose();
   }

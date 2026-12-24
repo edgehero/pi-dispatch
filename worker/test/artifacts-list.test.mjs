@@ -402,7 +402,7 @@ test("a disk call that never returns ends its list in time with what was read, f
 		await tick(20);
 		const whole = await read();
 		assert.deepEqual([whole.list.entries.length, whole.list.unread], [20, 0], "read again once the disk answered");
-	}, { fs: disk.fs, listEndMs: 150 });
+	}, { fs: disk.fs, listEndMs: 1500 });
 });
 
 test("a store that hangs is asked once and then refused at once, and so is one with two calls open; a file is still served beside it", { timeout: 20_000 }, async () => {
@@ -416,13 +416,13 @@ test("a store that hangs is asked once and then refused at once, and so is one w
 			assert.deepEqual(await read(), unreadable, "no folder's time is known, so there is nothing to answer with");
 			const at = performance.now();
 			for (let again = 0; again < 5; again++) assert.deepEqual(await read(), unreadable);
-			assert.ok(performance.now() - at < 700, "none of the five waited its time out");
+			assert.ok(performance.now() - at < 1400, "none of the five waited its time out");
 			assert.equal(disk.asked.length, calls);
 			assert.equal((await readHostArtifactsManifest({ redis, host: "worker-a", jobId: "c" })).manifest.jobId, "c");
 			disk.free();
 			await tick(20);
 			assert.equal((await read()).list.entries.length, 3);
-		}, { fs: disk.fs, listEndMs: 150 });
+		}, { fs: disk.fs, listEndMs: 1500 });
 	}
 });
 

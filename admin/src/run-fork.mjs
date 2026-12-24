@@ -148,10 +148,13 @@ function policyDigest(job, reserve) {
   return createHash("sha256").update(canonicalJson({ ...policy, trigger: { ...trigger, deliveryId: null }, reserve })).digest("hex");
 }
 
-export async function enqueueRunFork(plan, deps = {}) {
+/** `goesOnUnread` is whether the preview said that it could not read whether the run still goes on. */
+export async function enqueueRunFork(plan, { goesOnUnread = false, ...deps } = {}) {
   if (!plan?.request || !plan?.job?.fork) return { refusal: "not a fork plan" };
   const checked = await (deps.planForkFn ?? planRunFork)({ ...deps, ...plan.request, lookAlready: false });
   if (checked.unread === true) return { unreachable: checked.refusal };
+  // It was read at the preview and is not now: the person was not told that this may be a second run beside it.
+  if (checked.goesOnUnread === true && goesOnUnread !== true) return { unreachable: true };
   if (!checked.plan) return checked;
   if (checked.plan.policyDigest !== plan.policyDigest || checked.plan.queue !== plan.queue) return { refusal: "the trigger or fork destination changed since the preview; preview again" };
   return (deps.enqueueFn ?? enqueueRerun)(plan, deps);

@@ -419,9 +419,10 @@ export async function sandboxCheckOf(fleet, id, record, { now = Date.now } = {})
 /**
  * The chat facts of run `id` with `record` (its run record or null), read through `fleet`: `{ unreachable: true }` when
  * the queue cannot be read, else `{ found, jobState, activeJobId, queuedJobId, newer, answeringJobId, state, mode,
- * says }` (`found` true, false, or null for a lookup whose set of queues was not whole). Only a run with no record asks
- * the lookup to tell an absence (`tellAbsent`): a record shows the run whatever the queue says, so `found` is then null
- * for a miss over a set read before the question. `lookup` is the question the lookup is asked with (`{ live }` or
+ * says }` (`found` true, false, or null for a lookup whose set of queues was not whole). A run with no record asks
+ * the lookup to tell an absence (`tellAbsent`), and so does one whose record says that it waits for its machine (`hostWait`), which a
+ * removed job no longer does: any other record shows the run whatever the queue says, so `found` is then null for a miss over a set
+ * read before the question. `lookup` is the question the lookup is asked with (`{ live }` or
  * `{ asked }`, pages.mjs `loadPageData`; none for `/api/run`, a request asked now): a request's miss costs at most one
  * keyspace scan, shared by its load's other lookups, and a live load's costs none (the reader's `lookUp`).
  * The newer-run search is a runs-page read, so the run page's live loop asks for it only when the mode depends on it
@@ -438,7 +439,7 @@ export async function chatFactsOf(fleet, id, record, { searchNewer = "always", n
   if (typeof fleet?.jobStatus !== "function") return null;
   let status;
   try {
-    status = await fleet.jobStatus(id, { ...lookup, tellAbsent: !record });
+    status = await fleet.jobStatus(id, { ...lookup, tellAbsent: !record || record.hostWait !== undefined });
   } catch {
     status = { unreachable: true };
   }
