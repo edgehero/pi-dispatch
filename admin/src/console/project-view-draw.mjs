@@ -168,7 +168,7 @@ function counts(m) {
 /** An always-on automation's own page inside a frame that says whose words and numbers these are; a viewer reads its state alone. */
 function residentFrame(m, view) {
   const name = m.spec.filter.resident;
-  const own = hrefTo(view, "resident", { name, tab: "page" }) ?? hrefTo(view, "resident", { name });
+  const own = hrefTo(view, "resident", { name });
   const link = own === null || m.resident === null ? null : html`<a class="link" href="${own}">Its own page</a>`;
   const frame = (body) => html`<section class="vw-own" aria-label="${`${name}'s own words and numbers`}"><p class="vw-own__h">${ui.icon("comment", { size: "sm" })}<span><b>${name}</b>'s own words and numbers. pi-dispatch did not check them.</span>${link}</p>${body}</section>`;
   if (m.state === "read" && m.page) return frame(html`${m.said ? note(m.said) : null}${residentBlocksHtml(m.page, view, { only: m.spec.layout === "counts" ? "numbers" : null })}`);
@@ -293,7 +293,7 @@ export function projectViewFilesHtml(state, view, { href = () => null } = {}) {
   const repo = state.repository.slice(state.repository.indexOf(":") + 1);
   if (f === null || f === undefined) return card(note(`${repo} has not been read yet. A worker with a credential for it reads .pi/views/ within a few minutes.`));
   const own = (state.views ?? []).filter((v) => v.by?.kind === "repository");
-  const read = f.commit === null || f.commit === undefined ? null : html`${repo} at commit <span class="code">${f.commit.slice(0, 7)}</span>${f.at ? html`, looked at ${timeHtml(Date.parse(f.at), view.now)}` : null}.`;
+  const read = f.commit === null || f.commit === undefined ? null : html`${repo} at commit <span class="code">${f.commit.slice(0, 7)}</span>.${f.at ? html` Looked at ${timeHtml(Date.parse(f.at), view.now)}.` : null}`;
   const said = [
     f.state === "unread" ? `${repo} could not be read: ${READ_WHY[f.why] ?? "why is not known"}. Whether it holds a view is not known.` : f.state === "over" ? "Its folder holds more than one read takes, so none of its views is drawn." : f.state === "empty" ? "The repository has no commit yet." : f.views.length === 0 && f.refused.length === 0 && own.length === 0 && (state.covered ?? []).length === 0 ? "It holds no view under .pi/views/." : null,
     f.lastTry ? `The last try, since then, failed: ${READ_WHY[f.lastTry.why] ?? "why is not known"}.` : null,

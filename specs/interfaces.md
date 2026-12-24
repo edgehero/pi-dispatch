@@ -14875,7 +14875,8 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   `INT-OUTBOX-CONTRACT`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-RESIDENT-RUNTIME-CONTRACT`, `INT-TRIGGERS-FILE-CONTRACT`.
 - **Verified by**: `worker/test/project-view.test.mjs`, `project-view-store.integration.test.mjs`, `project-view-files.test.mjs`,
   `project-view-proposals.test.mjs`, `project-view-opt-in.test.mjs`, `project-view-doc.test.mjs`; `image/runner/test/view-propose.test.mjs`;
-  `admin/test/project-view-draw.test.mjs`, `project-view-page.test.mjs`, `console-actions.test.mjs`.
+  `admin/test/project-view.test.mjs`, `project-view-draw.test.mjs`, `project-view-page.test.mjs`, `project-view-trigger-form.test.mjs`,
+  `console-actions.test.mjs`.
 
 ## INT-PRIORITIES-PLAN-CONTRACT
 

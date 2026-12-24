@@ -168,7 +168,7 @@ export const HAND_FIELDS = Object.freeze([
   "repository",
   "command",
   "portfolio",
-  "roadmap", "roadmapDrive", "healthRepair",
+  "roadmap", "roadmapDrive", "healthRepair", "proposeViews",
   "github",
   "secretsProfile",
   "gates",

@@ -106,7 +106,7 @@ A trigger's page has three editors, and no key has two:
 - **Set by a person here** (under What it runs, issue #1293) changes every other key of `run` but `kind`: the job image
   (`image`) and the skills folder (`skillsDir`) each in a box of its own, and `secrets`, `secretFiles`, `secretsProfile`,
   `secretBundle`, `resume`, `awaitInput`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
-  `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `healthRepair`, `gates`, `gateTimeout`,
+  `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `healthRepair`, `proposeViews`, `gates`, `gateTimeout`,
   `gateBudgetRaiseUsd`, `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`, `privateEndpoints`, `locks`, `repositoryLock`,
   `thinkingLevel`, `auxiliaryModels`, `retainSandbox` and `review` in one more, its value as JSON (empty removes the key). Its
   own review is switched on the Edit tab's Its chain too, with its skill and what one may cost. It is `trigger-run-set`,
@@ -917,8 +917,8 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   copy is in [`docs/portfolio-manager.md`](portfolio-manager.md).
 
 `"proposeViews": true` gives that trigger's jobs the tool `view_propose`, with which the agent leaves one
-[view of its project](project-views.md) for a person to adopt or dismiss. It is set in the file, and any trigger type may have
-it. The job image must declare the `viewPropose` capability; a job on an older image is refused before it costs anything.
+[view of its project](project-views.md) for a person to adopt or dismiss. A person sets it, in the file or in
+the console, and any trigger type may have it. The job image must declare the `viewPropose` capability; a job on an older image is refused before it costs anything.
 
 Two more fields change what you see of a run, not what it can do, so the AI tools that add and edit a trigger
 (`dispatch_trigger_add`, `dispatch_trigger_edit`) can set them too, behind the operator's confirm:

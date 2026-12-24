@@ -8,6 +8,7 @@ import { html } from "../src/console/html.mjs";
 import { cardDocument, cardPanels, cardText, cardWords } from "./helpers/card-structure.mjs";
 import { ROLES as PAGE_ROLES, SHOTS, STATIC_SHOTS } from "./helpers/console-pages-harness.mjs";
 import { SPEND_PANEL_STATES } from "./helpers/spend-goldens.mjs";
+import { PROJECT_VIEW_PANEL_STATES } from "./helpers/project-view-goldens.mjs";
 import { FLEET_PANEL_STATES } from "./helpers/fleet-goldens.mjs";
 import { PANEL_STATES } from "./helpers/panel-goldens.mjs";
 
@@ -145,7 +146,8 @@ const ISSUE_OWNED_CARDS = Object.freeze({
 const REVERSE_CHECKED = Object.freeze([
   ...SHOTS.flatMap(([shot]) => PAGE_ROLES.map((role) => `${shot}.${role}`)),
   ...STATIC_SHOTS,
-  ...PANEL_STATES.map((state) => `panels/${state}`),
+  // Issue #1328: a project's views are drawn before the page that holds them, so these states have panels of no card until WorkViews has a ledger.
+  ...PANEL_STATES.filter((state) => !PROJECT_VIEW_PANEL_STATES.includes(state) || existsSync(new URL("WorkViews.json", LEDGER_DIR))).map((state) => `panels/${state}`),
 ]);
 
 const KINDS = Object.freeze(["readme", "panel", "provides", "state", "sample"]);

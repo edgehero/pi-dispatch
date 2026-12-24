@@ -8,7 +8,7 @@
  * whose row cannot be written is never made.
  */
 import { PROJECT_VIEW_FILTER_VALUES, PROJECT_VIEW_LAYOUTS, PROJECT_VIEW_LIMIT_MAX, PROJECT_VIEW_SOURCES } from "@edgehero/pi-dispatch/project-view";
-import { projectViewFilesOf, projectViewsInForce } from "@edgehero/pi-dispatch/project-view-files";
+import { projectViewFilesOf, projectViewsInForce } from "@edgehero/pi-dispatch/project-view-read";
 import { makeProjectViewAudit, makeProjectViewStore } from "@edgehero/pi-dispatch/project-view-store";
 
 const codeOf = (error) => (typeof error?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(error.code) ? error.code : "error");

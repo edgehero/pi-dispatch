@@ -120,7 +120,8 @@ const WIDENS = Object.freeze({
   replicas: (b, a) => (grew(b ?? 1, a) ? `Spend: each event starts up to ${a} sandboxes.` : null),
   gateBudgetRaiseUsd: (b, a) => (grew(b, a) ? `Spend: an approval may raise a job's cap by up to $${a}.` : null),
   maxMinutes: (b, a) => (a === undefined && b !== undefined ? "Time: its jobs run under the deployment's time limit." : grew(b, a) ? `Time: its jobs may run up to ${a} minutes.` : null),
-  // Issue #1316: `healthRepair` widens nothing: it records what it would start, and starts nothing.
+  // Issue #1316: `healthRepair` widens nothing: it records what it would start, and starts nothing. Nor does `proposeViews` (issue #1328):
+  // what its jobs ask for with it shows nothing until a person adopts it.
   roadmapDrive: (b, a) => (a === true && b !== true ? "Starts: its roadmap's drive may start runs with no label." : null),
   // Issue #1310: a review bought on every head once its checks passed, with nobody asking, or one that may now cost more.
   review: (b, a) => (plain(a) && (!plain(b) || grew(b.maxCostUsd ?? null, a.maxCostUsd ?? null) || (b.maxCostUsd !== undefined && a.maxCostUsd === undefined)) ? `Spend: a second agent reviews each head of its pull requests once the checks passed, with the skill ${a.flow}, up to ${a.maxCostUsd === undefined ? "this automation's own cap" : `$${a.maxCostUsd}`} each, on its model, with nobody asking.` : null),

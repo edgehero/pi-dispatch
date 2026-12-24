@@ -4,7 +4,8 @@ import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { PROJECT_VIEWS_MAX, PROJECT_VIEW_MAX_BYTES } from "../src/project-view.mjs";
-import { projectViewFilesOf, readRepositoryViews } from "../src/project-view-files.mjs";
+import { readRepositoryViews } from "../src/project-view-files.mjs";
+import { projectViewFilesOf } from "../src/project-view-read.mjs";
 import { serveGit } from "./helpers/git-http.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 

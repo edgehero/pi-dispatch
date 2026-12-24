@@ -3,7 +3,8 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { PROJECT_VIEWS_MAX, PROJECT_VIEW_DEFAULT_ID, PROJECT_VIEW_PROPOSALS_MAX, PROJECT_VIEW_PROPOSAL_MS, judgeProjectView } from "../src/project-view.mjs";
-import { PROJECT_VIEWS_GONE_MS, makeProjectViewFiles, projectViewFilesOf, projectViewsInForce } from "../src/project-view-files.mjs";
+import { PROJECT_VIEWS_GONE_MS, makeProjectViewFiles } from "../src/project-view-files.mjs";
+import { projectViewFilesOf, projectViewsInForce } from "../src/project-view-read.mjs";
 import { PROJECT_VIEWS_PROJECTS_KEY, makeProjectViewAudit, makeProjectViewStore, projectViewDigest, projectViewKeys } from "../src/project-view-store.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
