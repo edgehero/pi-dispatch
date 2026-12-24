@@ -30,6 +30,8 @@
 /** Class letters. Open enum: `g:` is reserved for forge credentials, the highest-value follow-on. */
 export const CAP_SECRET = "s";
 export const CAP_WAIT = "w";
+/** A health target's probe (issue #1316): which hosts can measure it. Nothing is routed on it, since a measurement is no job. */
+export const CAP_PROBE = "h";
 
 /**
  * The name charset, duplicated from `secret-profiles.mjs` and `wait-for.mjs` deliberately: this module
@@ -62,7 +64,7 @@ function token(cls, name) {
  * Sorted so the published string is stable: an unstable one would make the row differ every beat and any
  * future fingerprint over it useless.
  */
-export function capabilityTokens({ secretProfiles, waitProfiles } = {}) {
+export function capabilityTokens({ secretProfiles, waitProfiles, healthProbes } = {}) {
 	const out = new Set();
 	for (const name of Object.keys(secretProfiles ?? {})) {
 		const t = token(CAP_SECRET, name);
@@ -70,6 +72,10 @@ export function capabilityTokens({ secretProfiles, waitProfiles } = {}) {
 	}
 	for (const name of Object.keys(waitProfiles ?? {})) {
 		const t = token(CAP_WAIT, name);
+		if (t) out.add(t);
+	}
+	for (const name of Object.keys(healthProbes ?? {})) {
+		const t = token(CAP_PROBE, name);
 		if (t) out.add(t);
 	}
 	return [...out].sort();
@@ -91,7 +97,7 @@ export function parseCaps(raw) {
 		if (at <= 0) continue;
 		const cls = part.slice(0, at);
 		const name = part.slice(at + 1);
-		if ((cls === CAP_SECRET || cls === CAP_WAIT) && PROFILE_NAME.test(name)) out.add(part);
+		if ((cls === CAP_SECRET || cls === CAP_WAIT || cls === CAP_PROBE) && PROFILE_NAME.test(name)) out.add(part);
 	}
 	return out;
 }

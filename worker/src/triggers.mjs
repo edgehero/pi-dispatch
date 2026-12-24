@@ -457,13 +457,16 @@ export const TRIGGERS_FILE_VERSION = 24;
  * `medium`, on a run that records as clean. Stamped, every older worker holds every job, an older receiver keeps its last
  * good file (whose jobs take the level at a current worker's pickup), and the level is never lost on the way.
  *
+ * `healthRepair` (issue #1316), at 24: an older loader drops it and records nothing, while the file reads as a repair being
+ * compared, and the record a person decides on would have holes nobody could see.
+ *
  * NOT here: `followUp` (issue #1309 part 3). Every older loader drops it and has no follow-ups to send, so the absence it
  * reads is the truth for it, and every writer carries an entry's raw `run` keys whole. What an older worker must not touch
  * is the JOB a follow-up queues, and that one is stamped (`JOB_DATA_FIELD_VERSIONS`). Nor `council` (issue #1242): an older
  * worker has no council to leave out, and the worker that has one asks the file itself (`makeCheckCouncilOff`), so a receiver
  * of any age drops nothing that counts.
  */
-export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11, locks: 19, thinkingLevel: 20, repositoryLock: 23 });
+export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11, locks: 19, thinkingLevel: 20, repositoryLock: 23, healthRepair: 24 });
 
 /**
  * Each top-level block (beside `triggers`) whose absence an older build would misread, as above.
@@ -541,6 +544,10 @@ export const TRIGGERS_BLOCK_VALUE_VERSIONS = Object.freeze({
 	residents: (block) => residentsBlockVersion(block),
 	// Issue #789: a workflow dispatcher, which a loader of #1097 refuses by its mode.
 	dispatchers: (block) => dispatchersBlockVersion(block),
+	// Issue #1316: a source this deployment measures itself, which a loader before it refuses as a source with no secret, the
+	// whole file with it; stamped 24, that loader keeps what it had and says it waits for an upgrade. A file of signed
+	// sources keeps its version.
+	watchSources: (sources) => sources !== null && typeof sources === "object" && Object.values(sources).some((source) => source !== null && typeof source === "object" && Object.hasOwn(source, "health")) ? 24 : 1,
 	// Issue #1193: a role listing `candidates`, which a loader before it refuses as a role it cannot read, so the whole file
 	// with it; stamped 17, that loader holds and waits for an upgrade instead. A role map without one keeps its version.
 	modelRoles: (roles) => roles !== null && typeof roles === "object" && Object.values(roles).some((scope) => scope !== null && typeof scope === "object" && Object.values(scope).some((entry) => entry !== null && typeof entry === "object" && Object.hasOwn(entry, "candidates"))) ? 17 : 1,
@@ -845,6 +852,8 @@ function normalizeKind(entry, index, path, state) {
 	// Issue #1254: a roadmap's drive starts an issue's job as a label on that issue would, so only a label trigger may opt
 	// in to it; every other type refuses the field, whatever its value.
 	if (run?.roadmapDrive !== undefined && on.type !== "label") throw configError(`${at}: run.roadmapDrive is only available on a label trigger: a roadmap's drive starts an issue's job as its label would: ${path}`);
+	// Issue #1316: likewise the record of a health target's repair, which is of runs a label starts on its issue.
+	if (run?.healthRepair !== undefined && on.type !== "label") throw configError(`${at}: run.healthRepair is only available on a label trigger: it records what would be started on a health target's issue as its label starts it: ${path}`);
 	if (on.type === "watch") return normalizeWatch(entry, index, path, state);
 	if (on.type === "cron") {
 		// Issue #834: a cron trigger may name a repository on any forge instead of a folder. It still carries no webhook
@@ -895,7 +904,7 @@ function normalizeLocalEvent(on, run, index, path, state) {
 	state.seenLocalEventIds.add(on.id);
 	const worker = validateWorker(run, at, path, true);
 	if (run.command === undefined) throw configError(`${at}: a forge event may start a local run.command only, not a local flow: ${path}`);
-	for (const key of ["portfolio", "roadmap", "roadmapDrive", "repository"]) {
+	for (const key of ["portfolio", "roadmap", "roadmapDrive", "healthRepair", "repository"]) {
 		if (run[key] !== undefined) throw configError(`${at}: run.${key} is not available on a local event command: ${path}`);
 	}
 	const debounceSeconds = on.debounceSeconds === undefined ? LOCAL_EVENT_DEBOUNCE_DEFAULT : on.debounceSeconds;
@@ -1248,6 +1257,21 @@ function validateRoadmapDrive(run, command, mergeGrant, at, path) {
 	if (command !== undefined) throw configError(`${at}: run.roadmapDrive cannot be set beside run.command: drive starts a flow's job: ${path}`);
 	if (run.replicas !== undefined && run.replicas !== 1) throw configError(`${at}: run.roadmapDrive cannot be set beside run.replicas: drive starts one run for one item: ${path}`);
 	return { project: drive.project };
+}
+
+/**
+ * `run.healthRepair` on a label trigger (issue #1316): `{ project }`, the project whose health targets' issues this trigger's
+ * job would repair, or undefined. A record only (`health-repair.mjs`): nothing reads it to start a run. The shape and the
+ * refusals are `run.roadmapDrive`'s, so what is compared now is what a later release could start.
+ */
+function validateHealthRepair(run, command, at, path) {
+	const repair = run.healthRepair;
+	if (repair === undefined) return undefined;
+	if (repair === null || typeof repair !== "object" || Array.isArray(repair) || Object.keys(repair).some((k) => k !== "project")) throw configError(`${at}: run.healthRepair must be { "project": "<id>" }: ${path}`);
+	if (typeof repair.project !== "string" || !PROJECT_ID_RE.test(repair.project)) throw configError(`${at}: run.healthRepair.project must be a project id (lowercase letters, digits and '-', at most 32 characters): ${path}`);
+	if (command !== undefined) throw configError(`${at}: run.healthRepair cannot be set beside run.command: a repair is a flow's job: ${path}`);
+	if (run.replicas !== undefined && run.replicas !== 1) throw configError(`${at}: run.healthRepair cannot be set beside run.replicas: a repair is one run for one issue: ${path}`);
+	return { project: repair.project };
 }
 
 /**
@@ -3469,9 +3493,10 @@ function normalizeLabel(on, run, index, path) {
 	const followUp = validateFollowUp(run, "label");
 	const review = validateReview(run, "label");
 	const roadmapDrive = validateRoadmapDrive(run, command, mergeGrant, at, path);
+	const healthRepair = validateHealthRepair(run, command, at, path);
 	return {
 		on: { type: "label", any: predicate.any, all: predicate.all, none: predicate.none },
-		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), ...(review !== undefined && { review }), ...(followUp !== undefined && { followUp }), ...(roadmapDrive !== undefined && { roadmapDrive }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...ref },
+		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), ...(review !== undefined && { review }), ...(followUp !== undefined && { followUp }), ...(roadmapDrive !== undefined && { roadmapDrive }), ...(healthRepair !== undefined && { healthRepair }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...ref },
 	};
 }
 

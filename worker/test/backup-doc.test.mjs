@@ -203,6 +203,7 @@ const KEY_FAMILIES = new Map([
 	// lease and its counter ephemeral, the status and segments derived.
 	["resident:paused", [["worker/src/resident-state.mjs", 'RESIDENT_PAUSED_KEY = "resident:paused"']]],
 	// Issue #1254: every project's drive stopped, a person's or an agent's word that only a person takes back.
+	["health:*", [["worker/src/health-state.mjs", "`health:state:"], ["worker/src/health-state.mjs", "`health:claim:"], ["worker/src/health-repair.mjs", "`health:repair:"]]],
 	["roadmap-drive:stop", [["worker/src/roadmap-drive.mjs", 'DRIVE_STOP_KEY = "roadmap-drive:stop"']]],
 	// Issue #1254's cadence, and issue #1359's mark of when a roadmap's automation was last seen switched off.
 	["roadmap-due", [["worker/src/roadmap-cadence.mjs", 'ROADMAP_DUE_KEY = "roadmap-due"']]],

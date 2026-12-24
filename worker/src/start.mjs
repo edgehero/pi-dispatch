@@ -34,6 +34,12 @@ import { MANUAL_JOB_PREFIX, SCHEDULER_JOB_PREFIX, cronRunOf, cronRunPrefixes } f
 import { makeWatchRuntime } from "./watch-runtime.mjs";
 import { makeWatchDrainer } from "./watch-drainer.mjs";
 import { makeWatchClosePolicy, makeWatchIssuePublisher } from "./watch-issue.mjs";
+import { makeHealthIssues } from "./health-issue.mjs";
+import { makeHealthMeasurer } from "./health-measurer.mjs";
+import { makeProbeRunner } from "./health-probe.mjs";
+import { makeHealthRepair, makeHealthRepairStore } from "./health-repair.mjs";
+import { makeHealthStore } from "./health-state.mjs";
+import { dayKey } from "./budget.mjs";
 import { makeWatchIssueAdapter } from "./watch-issue-adapter.mjs";
 import { checkFailoverCandidate, failoverEgressRequired, providerFailureOf } from "./model-failover.mjs";
 import { entriesAsWritten, parseTriggers, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "./triggers.mjs";
@@ -194,7 +200,7 @@ import { makeBundleResolver } from "./secret-bundles.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseUntilMs } from "./pause-windows.mjs";
 import { PAUSE_RELEASE_AGAIN_MS, releasePausedJobs } from "./pause-release.mjs";
-import { checkProjectRows, danglingProjectRows, dollarCapsFor, dollarRowsWithoutCap, makeInFlight, loadScopedLimits, modelDollarRows, projectDollarCapsFor, SCOPED_LIMITS_VERSION, scopeClaimRows } from "./scoped-limits.mjs";
+import { checkProjectRows, danglingProjectRows, dollarCapsFor, dollarRowsWithoutCap, makeInFlight, loadScopedLimits, modelDollarRows, projectDollarCapsFor, projectRowFor, SCOPED_LIMITS_VERSION, scopeClaimRows, scopeKeyPrefix } from "./scoped-limits.mjs";
 import { escapeControls, followUpsOptedOut, loadProjects, projectOf, projectsFingerprint } from "./projects.mjs";
 import { envelopeDigest, envelopeInsideJobPaths, loadEnvelopeChecked } from "./envelope.mjs";
 import { NO_ENVELOPE_FINGERPRINT, makeAllocationAudit, makeAllocationLogReaper, makeAllocationState } from "./allocation.mjs";
@@ -2493,6 +2499,8 @@ export async function startWorker(
 	// Issue #1254, drive's shadow: a person's start with a project's drive trigger, compared with what drive would have
 	// started just before it (roadmap-drive.mjs), built with the roadmap store below.
 	let noteDriveStart = null;
+	// Issue #1316: the same for a person's start on a health target's issue (health-repair.mjs), built beside it.
+	let healthRepair = null;
 	const recordRun = ({ job, result, error, startedAt, endedAt, project, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, startedNow = null }) => {
 		// The project (issue #499) was resolved at the pickup gate and rides here as `project` (an id or null), so a live
 		// edit of projects.json mid-run cannot make the record disagree with what the job was counted against. A record
@@ -2522,6 +2530,7 @@ export async function startWorker(
 			// (`dollars.settledMicros`, which a floor can make more than the metered cost), each null when the record has none.
 			if (!retrying) {
 				if (projectId && noteDriveStart && isForgeKind(job?.data?.kind)) void noteDriveStart(job, projectId);
+				if (projectId && healthRepair && isForgeKind(job?.data?.kind)) void healthRepair.noteStart(job, projectId);
 				// A roadmap job's own end is never an event of its roadmap: it would make every update the cause of the next. Nor is
 				// a council's (issue #1240): the run that asked already ended parked, which is the event. A draft of a task (issue
 				// #1358) is a person's text being written, and nothing happened to the project.
@@ -2664,7 +2673,10 @@ export async function startWorker(
 		const token = await auth.mintToken({ kind: target.kind, repo: target.repo, permissions: { issues: "write", metadata: "read" } });
 		return { apiUrl: target.kind === "github" ? "https://api.github.com" : config[target.kind]?.apiUrl, token };
 	} });
+	// Issue #1316: what the workers keep of each health target, which the publisher closes a target's issue on.
+	const healthStore = makeHealthStore(redis);
 	const watchPublisher = makeWatchIssuePublisher({ redis, adapter: watchIssueAdapter, now,
+		health: makeHealthIssues({ triggersPath: onceTriggersFile, store: healthStore, now }),
 		...makeWatchClosePolicy({ triggersPath: onceTriggersFile }),
 		reportClose: async (outcome, mapping) => { if (mapping?.ruleId) await watchStore.recordIssueOutcome(mapping.ruleId, outcome); },
 	});
@@ -3037,6 +3049,23 @@ export async function startWorker(
 		for (const record of parked?.records instanceof Map ? parked.records.values() : []) { const ref = record && !record.newer ? jobIssueRefOf(record) : null; if (ref) busy.add(ref); }
 		return busy;
 	};
+	// Issue #1316: the health targets, measured by one worker an interval, and the record of what a repair would start. The
+	// forge is read with the merge gate's read-only request; the record is handed what is being worked and never a queue.
+	const projectDayCapReached = async (project) => {
+		const row = projectRowFor(scopedLimits.current, project);
+		if (!Number.isSafeInteger(row?.day)) return false;
+		return Number(await redis.get(dayKey(new Date(now()), scopeKeyPrefix(row.scope))) ?? 0) >= row.day;
+	};
+	healthRepair = makeHealthRepair({ redis, store: makeHealthRepairStore(redis), healthStates: (source) => healthStore.read(source), triggersPath: onceTriggersFile, readItems: readRoadmapItemsNow, busyRefs, dayCapReached: projectDayCapReached, runIdOf, now, log });
+	const healthMeasurer = makeHealthMeasurer({
+		redis, store: healthStore, watchStore, triggersPath: onceTriggersFile, projects: () => projects.current ?? [],
+		enqueue: (fields) => enqueueWatchJob(runtimeQueue, fields, { now }),
+		requestFor: async (kind, repo) => {
+			if (!Object.hasOwn(gateForges, kind)) throw new Error("no credential for this forge");
+			return (await gateForges[kind].reads(repo)).request;
+		},
+		probes: config.healthProbes, runProbe: makeProbeRunner({ probes: config.healthProbes }), repair: healthRepair, now, log,
+	});
 	// Issue #1254, drive's real starts: every check again before a start, the claim, the audit row first, the drive
 	// trigger's label job queued as the receiver queues one, and the item's note (roadmap-drive-start.mjs).
 	const driveSwitch = makeDriveSwitch({ redis });
@@ -3509,7 +3538,7 @@ export async function startWorker(
 			// settings-overlay-invalid, by its own validation or by the merged dollar rule, contributes no profile.
 			const settings = resolveSettings(config, readOverlay(settingsFile));
 			const served = servableSecretProfiles({ envProfiles: config.secretProfiles, overlayProfiles: settings.invalid ? {} : (settings.secretProfiles ?? {}), roots: config.secretResolverRoots, realExecutablePath: realExecutable });
-			return serializeCaps(capabilityTokens({ secretProfiles: served.ambiguous ? {} : served.profiles, waitProfiles: config.waitProfiles }));
+			return serializeCaps(capabilityTokens({ secretProfiles: served.ambiguous ? {} : served.profiles, waitProfiles: config.waitProfiles, healthProbes: config.healthProbes }));
 		},
 		// Issue #1155: the image's capability tokens and the credentialed providers, names only (`hostNamesField`), "" while
 		// unknown. Thunks, so a re-read image or a key added to the environment shows within a beat (a minute for the keys).
@@ -3932,6 +3961,7 @@ export async function startWorker(
 	// A first source can arrive through live configuration after boot. Recovery and quiet-close
 	// draining must already exist then, even when the initial source registry was empty.
 	extraClosers.push(makeWatchDrainer({ runtime: watchRuntime, log }));
+	extraClosers.push(healthMeasurer.start());
 	extraClosers.push(makeWatchDrainer({ runtime: answerDraftRuntime, log: () => log("answer_handoff_unavailable", {}) }));
 
 	// HOISTED out of the deps literal (issue #288): the terminal failed listener below needs the same

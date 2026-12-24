@@ -39,6 +39,24 @@ export async function readWatchIssue(redis, { target, source, ruleId, fingerprin
 		lastEventAt: Number.isSafeInteger(activity?.at) && activity.at > 0 ? activity.at : null,
 	};
 }
+/**
+ * The quiet close of a health target's issue, put right by a measurement that met it (issue #1316): its spell as the rule has it
+ * now, and its place among those to look at. A closed or a missing issue is left as it is. A finding does both for itself, and a
+ * met target makes none, so a spell a person changed, or a source taken out of the file and put back, would wait for the next fault.
+ */
+const KEEP_QUIET = `-- watch-issue-keep-quiet
+local raw=redis.call('GET',KEYS[1]); if not raw then return 0 end
+local m=cjson.decode(raw); if m.state~='mapped' then return 0 end
+local spell=tonumber(ARGV[1])
+if m.closeAfterMs~=spell then m.closeAfterMs=spell; redis.call('SET',KEYS[1],cjson.encode(m)) end
+if not redis.call('ZSCORE',KEYS[2],ARGV[2]) then redis.call('ZADD',KEYS[2],ARGV[3],ARGV[2]) end
+return 1`;
+export async function keepWatchIssueQuiet(redis, { target, source, ruleId, fingerprint }, { prefix = "watch:issue", now = () => Date.now() } = {}) {
+	if (target.closeAfter === undefined) return false;
+	const identity = issueIdentity(target, source, ruleId, fingerprint);
+	const spell = watchDurationMs(target.closeAfter);
+	return await redis.eval(KEEP_QUIET, 2, `${prefix}:${identity}`, `${prefix}:quiet`, spell, identity, now() + spell) === 1;
+}
 const RESERVE = `-- watch-issue-reserve
 local existing=redis.call('GET',KEYS[1]); if existing then return cjson.encode({owner=false,mapping=cjson.decode(existing)}) end
 if redis.call('ZCARD',KEYS[2])>=tonumber(ARGV[1]) then return cjson.encode({capped=true}) end
@@ -67,7 +85,11 @@ export function makeWatchClosePolicy({ triggersPath, readFile = readFileSync }) 
 			const doc = document();
 			const rule = doc.triggers.find((t) => t.on.type === "watch" && t.on.id === mapping.ruleId && t.on.source === mapping.source);
 			const target = rule?.run.issue;
-			return Boolean(doc.watchSources?.[mapping.source] && target?.closeAfter && target.kind === mapping.target.kind && target.repo === mapping.target.repo && watchDurationMs(target.closeAfter) === mapping.closeAfterMs);
+			// Issue #1316: an issue of a health target the file no longer has, or whose source now sends its findings, is a person's to
+			// close: nothing measures it any more, and what nobody measures is not met.
+			const source = doc.watchSources?.[mapping.source];
+			if (mapping.health !== undefined && !source?.health?.targets.some((t) => t.id === mapping.health)) return false;
+			return Boolean(source && target?.closeAfter && target.kind === mapping.target.kind && target.repo === mapping.target.repo && watchDurationMs(target.closeAfter) === mapping.closeAfterMs);
 		},
 		resting: () => document().triggers.filter(isOff).map(asWritten).filter((t) => t.on.type === "watch").map((t) => t.on.id),
 	};
@@ -77,8 +99,13 @@ export function makeWatchClosePolicy({ triggersPath, readFile = readFileSync }) 
  * Forge adapters own transport. Pending writes reconcile by marker, never blind-create again. `resting()` the watch
  * rules that are off: when each was last seen so is kept (`<prefix>:rested`), and a quiet spell counts from there at the earliest,
  * so an issue waits while its rule is off and its whole spell starts again once the rule is on.
+ *
+ * `health` (issue #1316) is what a health source's issue adds, null where nothing measures: `describe({ source, finding })` its
+ * target and its words (`{ target, title, body }`, or null for a source that is no health source), and `quietFrom(mapping)`, the
+ * moment its unbroken run of met measurements counts from. For such an issue no finding is not quiet: a forge nobody could read
+ * makes none either, so it closes on what was measured and never on silence.
  */
-export function makeWatchIssuePublisher({ redis, adapter, prefix = "watch:issue", now = () => Date.now(), maxPerSource = WATCH_ISSUES_PER_SOURCE_MAX, canClose = async () => false, resting = () => [], reportClose = async () => {} }) {
+export function makeWatchIssuePublisher({ redis, adapter, prefix = "watch:issue", now = () => Date.now(), maxPerSource = WATCH_ISSUES_PER_SOURCE_MAX, canClose = async () => false, resting = () => [], reportClose = async () => {}, health = null }) {
 	for (const method of ["findIssue", "createIssue", "updateIssue"]) if (typeof adapter?.[method] !== "function") throw new Error("watch issue adapter is incomplete");
 	if (!Number.isSafeInteger(maxPerSource) || maxPerSource < 1 || maxPerSource > WATCH_ISSUES_PER_SOURCE_MAX) throw new Error("invalid watch issue index bound");
 	const activityKey = id => `${prefix}:activity:${id}`;
@@ -89,15 +116,17 @@ export function makeWatchIssuePublisher({ redis, adapter, prefix = "watch:issue"
 		const closeAfterMs = target.closeAfter === undefined ? undefined : watchDurationMs(target.closeAfter);
 		if (closeAfterMs && typeof adapter.closeIssue !== "function") throw new Error("watch issue quiet closure unsupported");
 		const key = `${prefix}:${identity}`; const marker = `pi-dispatch-watch:${identity}`;
-		const pending = { state: "pending", marker, source, ruleId, fingerprint, target: { kind: target.kind, repo: target.repo }, ...(closeAfterMs ? { closeAfterMs } : {}) };
+		const described = health === null ? null : await health.describe({ source, finding });
+		const pending = { state: "pending", marker, source, ruleId, fingerprint, target: { kind: target.kind, repo: target.repo }, ...(closeAfterMs ? { closeAfterMs } : {}), ...(described !== null && { health: described.target }) };
 		const reserved = JSON.parse(await redis.eval(RESERVE, 2, key, `${prefix}:source:${source}`, maxPerSource, now(), identity, JSON.stringify(pending)));
 		if (reserved.capped) return { status: "capped", reason: "watch-issue-cap" };
 		await noteActivity({ source, ruleId, fingerprint, target });
 		let mapping = reserved.mapping;
-		const title = `[watch] ${ruleId} ${fingerprint.slice(0, 12)}`;
+		const title = described === null ? `[watch] ${ruleId} ${fingerprint.slice(0, 12)}` : described.title;
 		const count = Number.isSafeInteger(finding.count) && finding.count >= 0 ? finding.count : 0;
 		const severity = ["debug", "info", "warning", "error", "critical"].includes(finding.severity) ? finding.severity : "unknown";
-		const body = `<!-- ${marker} -->\nWatch rule: ${ruleId}\nSource: ${source}\nFingerprint: ${fingerprint}\nSeverity: ${severity}\nEvents: ${count}\n\nA person with repository write access must apply the configured label before code work starts.`;
+		const said = described === null ? `Fingerprint: ${fingerprint}\nSeverity: ${severity}\nEvents: ${count}` : described.body;
+		const body = `<!-- ${marker} -->\nWatch rule: ${ruleId}\nSource: ${source}\n${said}\n\nA person with repository write access must apply the configured label before code work starts.`;
 		if (!reserved.owner && mapping.state === "pending") {
 			let found; try { found = await adapter.findIssue({ target, marker }); } catch { throw new Error("watch issue reconciliation unavailable"); }
 			if (!found) return { status: "uncertain", reason: "watch-issue-uncertain" };
@@ -133,7 +162,10 @@ export function makeWatchIssuePublisher({ redis, adapter, prefix = "watch:issue"
 			let mapping; let activity;
 			try { mapping = JSON.parse(raw); activity = JSON.parse(activityRaw); } catch { await report({ identity, status: "uncertain", reason: "watch-issue-close-uncertain" }, null); continue; }
 			if (!mapping?.closeAfterMs || mapping.state !== "mapped") { await redis.zrem(`${prefix}:quiet`, identity); continue; }
-			const quietUntil = activity ? Math.max(activity.at, Number(await redis.hget(restedKey, mapping.ruleId)) || 0) + mapping.closeAfterMs : null;
+			// A state that could not be read is no measurement: the whole spell from now.
+			let measured = 0;
+			if (mapping.health !== undefined) { try { measured = health === null ? now() : await health.quietFrom(mapping); } catch { measured = now(); } }
+			const quietUntil = activity ? Math.max(activity.at, Number(await redis.hget(restedKey, mapping.ruleId)) || 0, measured) + mapping.closeAfterMs : null;
 			if (quietUntil === null || quietUntil > now()) { if (activity) await redis.zadd(`${prefix}:quiet`, quietUntil, identity); continue; }
 			let allowed = false; try { allowed = await canClose(mapping); } catch {}
 			if (!allowed) { await redis.zrem(`${prefix}:quiet`, identity); await report({ identity, status: "suppressed", reason: "watch-issue-close-policy-changed" }, mapping); continue; }
