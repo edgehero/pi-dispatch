@@ -626,8 +626,9 @@ The bar's other states:
   it and did not answer (2026-11-23, #987): dropping an answer draft ("The draft may or may not have been dropped"),
   a sandbox prepare or pin ("The sandbox request may or may not have been made"), and the accounting of a
   configuration fix or a zero touch instruction ("The fix's accounting row may or may not have been staged", with
-  the file itself not changed). Each could land when Valkey answers again, and each said before that nothing was
-  changed, or that it was done. The bar never says nothing was changed here: it says some of it may have been done, and Look again
+  the file itself not changed). The same holds for the answer to an always-on automation's question, a tick, a day or
+  its release on a To do, the withdrawal of a question and the end of an approval request (2026-12-24, #1608). Each
+  could land when Valkey answers again, and each said before that nothing was changed, or that it was done. The bar never says nothing was changed here: it says some of it may have been done, and Look again
   reloads the page so you see what did. The audit log has no outcome for a change that partly landed, so such a
   write's line reads `failed` (for the kill switch, its reason says what it reached). An Undo of a zero touch
   instruction whose file was written and whose fix could not then be marked undone is one of these too: "The

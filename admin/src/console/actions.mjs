@@ -5327,9 +5327,9 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
   // Issue #1293 (PR 5): a value only this answer carries (Generate secret's, where the write may have landed) goes back to
   // the confirm that made it on a partial refusal too, never to the audit row, the flash or a log.
   const once = action.answersOnce === true && result?.partial === true && result?.secretShown && typeof result.secretShown === "object" ? { secretShown: result.secretShown } : null;
-  // Issue #1175: every outcome but a clean refusal drops the question reads: one that answered and one whose answer is
-  // not known ("whether the answer was taken is not known"), which may have landed; a partial refusal is one too, as where
-  // a cancel ended the question or the approval its run carried and its own removal is not known (issue #1357).
+  // Issue #1175: every outcome but a clean refusal drops the question reads: one that answered, and a partial refusal, which
+  // may have landed: an answer Valkey took and did not confirm (issue #1608), or a cancel that ended the question or the
+  // approval its run carried and whose own removal is not known (issue #1357). A Valkey that did not answer drops them too.
   if (action.forgetsQuestions === true && (typeof result?.invalid !== "string" || result.partial === true)) forgetKept(deps, "forgetQuestions");
   if (typeof result?.invalid === "string") return refuse(ctx, "confirm", 409, result.invalid, result.partial === true ? "partial" : "changed", null, false, once);
   if (result?.unreachable || !result?.ok) return refuse(ctx, "confirm", 503, VALKEY_UNREACHABLE, "valkey");

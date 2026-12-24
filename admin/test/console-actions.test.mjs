@@ -1954,6 +1954,40 @@ test("a confirm whose write was sent and not answered names what is known and wh
   assert.equal(c.sessions.flashes.length, 0, "no banner over a write that is not known to have been made");
 });
 
+// Issue #1608: the four writes that go through a store which keeps its client's error to itself.
+test("a resident's answer, a To do's change, a question's withdrawal and an approval request's end that Valkey took and did not answer: the bar never says nothing was changed, Look again is offered and the audit row keeps the sentence; one that never left says nothing was changed (#1608)", async () => {
+  const { paths } = deployment();
+  const qid = "c".repeat(64);
+  const plans = {
+    "question-answer": { kind: "question-answer", resident: "triage", id: qid, generation: 2, decisionId: "console-0202020202020202", cue: "owner-decision", options: "approve-decline", decision: "approved", text: "", by: "alice", target: null, free: true },
+    "question-withdraw": { kind: "question-withdraw", id: qid, generation: 2, forge: "github", target: "acme/web#1360", askedRunId: "gh-ask", cue: "owner-decision" },
+    "todo-tick": { kind: "todo-tick", change: "tick", id: qid, generation: 2, forge: "github", target: "acme/ops#16", askedRunId: "gh-ups", steps: [1], done: true, words: ["Buy it"], of: 2 },
+    "approval-end": { kind: "approval-end", requestId: qid, jobId: "gh-7b21", forge: "github", target: "acme/web#415", action: "budget-raise" },
+  };
+  const bodies = { "question-answer": { questionId: qid, generation: 2, decision: "approve" }, "question-withdraw": { questionId: qid, generation: 2 }, "todo-tick": { questionId: qid, generation: 2, steps: [1], done: true }, "approval-end": { requestId: qid } };
+  let answer = null;
+  const forgot = [];
+  const rm = {
+    ...RM,
+    planQuestionAnswer: async () => ({ ask: "Queue it?", item: null, plan: plans["question-answer"] }), planQuestionWithdraw: async () => ({ plan: plans["question-withdraw"] }), planTodoChange: async () => ({ plan: plans["todo-tick"] }), planApprovalEnd: async () => ({ plan: plans["approval-end"] }),
+    enqueueQuestionAnswer: async () => answer, withdrawQuestion: async () => answer, changeTodo: async () => answer, endApproval: async () => answer,
+  };
+  const c = await start({ paths, a: { rm, fleet: { snapshot: async () => ({}), forgetQuestions: () => forgot.push("questions"), forgetLanes: () => {} } } });
+  for (const [name, body] of Object.entries(bodies)) {
+    answer = { invalid: `${name} may or may not have been made: it was asked for and Valkey did not answer. Look again.`, partial: true };
+    forgot.length = 0;
+    const lost = (await c.both(name, body)).confirm;
+    const bar = lost.json().html;
+    assert.deepEqual([lost.status, lost.json().error], [409, answer.invalid], name);
+    assert.ok(!/nothing was changed/i.test(bar) && bar.includes(` ${PARTIAL_NOTE}</p>`) && bar.includes("data-reload>Look again</button>"), `${name}: ${bar}`);
+    assert.equal(lastWrite(c).reason, answer.invalid, name);
+    assert.deepEqual(forgot, ["questions"], `${name}: what is kept of the questions goes, since it may have landed`);
+    answer = { unreachable: "Valkey did not answer; nothing was changed" };
+    const none = (await c.both(name, body)).confirm;
+    assert.deepEqual([none.status, none.json().error], [503, VALKEY_UNREACHABLE], name);
+  }
+});
+
 // Issue #842: a stop of the console waits for the confirms in flight, and one it has to cut gets its outcome row.
 test("a confirm is a write in flight until it has answered: a stop that cuts it appends its outcome row, one per job for a bulk action, and a confirm that answered leaves nothing (#842)", async () => {
   const { paths } = deployment();
