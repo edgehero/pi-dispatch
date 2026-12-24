@@ -462,29 +462,94 @@ def knowledge_page():
 
 
 # ---------------------------------------------------------------- WorkViews (#1328)
+AGENT_MARK = '<span class="chip">Made by an agent</span>'
+BACK = '<span class="wf-card__end"><a class="link" href="#">Back to the default view</a></span>'
+VW_SRC = {"work": "Tasks: what pi-dispatch records for each.", "roadmap": "The project's roadmap and its last read of the forge."}
+
+
+def vcard(title, by, body, id_, src="", agent=False, back=True):
+    """A project's own view as every page draws it: its name, who made it, the way back, its drawing and what it is drawn from."""
+    return (f'<section class="wf-card vw-card" id="{id_}" data-panel><div class="wf-card__h"><h2>{title}</h2><span class="wf-card__sub">{by}</span>{AGENT_MARK if agent else ""}{BACK if back else ""}</div>'
+            f'{body}{note(src) if src else ""}</section>')
+
+
+def vw_matrix(rows, label="Repository by where it stands"):
+    heads = ["In line", "Working", "Needs you", "In review", "Ready to merge", "Done"]
+    th = "".join(f'<th scope="col" class="num">{h}</th>' for h in heads)
+
+    def cell(c):
+        if isinstance(c, tuple):
+            n, kind, words = c
+            return f'<td class="num vw-worst"><b>{n}</b><small class="wt__s">{mark(kind)} {words}</small></td>'
+        return f'<td class="num"><span class="muted">0</span></td>' if c == 0 else f'<td class="num"><b>{c}</b></td>'
+    body = "".join(f'<tr><th scope="row">{name}</th>{"".join(cell(c) for c in cells)}</tr>' for name, *cells in rows)
+    return f'<div class="wt-wrap" role="region" aria-label="{label}" tabindex="0"><table class="wt wt--top"><thead><tr><th scope="col">Repository</th>{th}</tr></thead><tbody>{body}</tbody></table></div>'
+
+
+VW_LAG = [("acme/api", 0, 1, (2, "ask", "1 waits for an answer"), 1, 1, 6), ("acme/web", 1, (3, "fix", "1 failed check"), 0, 0, 2, 4), ("acme/billing", 5, 1, 0, 0, 0, 1)]
+
+
+def vw_lane(name, tone, icon, n, cards, more=0):
+    tk = "".join(f'<article class="tk"><div class="tk__top">{mark(k)}<a class="tk__ref" href="#">{ref}</a></div><b class="tk__t">{title}</b><div class="tk__meta">{"".join(f"<span>{f}</span>" for f in facts)}</div></article>' for k, ref, title, facts in cards)
+    return f'<section class="ln" aria-label="{name}, {n}"><div class="ln__h tone-{tone}">{ic(icon, "ic ic--sm") if icon else ""}<h3>{name}</h3><span class="ln__n">{n}</span></div><div class="ln__cards">{tk}</div>{f"""<p class="ln__hint">And {more} more</p>""" if more else ""}</section>'
+
+
 def views_page():
-    rows = [["api", '<a class="link" href="#">api#160</a> Export filters', badge("attention", "In review"), "PR #168", "3 of 3"],
-            ["web", '<a class="link" href="#">web#527</a> Filter controls', badge("running", "Working"), "", ""],
-            ["web", '<a class="link" href="#">web#520</a> Date format', badge("running", "Working"), "", ""],
-            ["billing", '<a class="link" href="#">billing#261</a> Usage metering', badge("running", "Working"), "", ""],
-            ["docs", '<a class="link" href="#">docs#91</a> Document export filters', badge("held", "In line"), "", ""]]
-    view = wcard("Exports migration", wt([("Repository", False), ("Task", False), ("Lane", False), ("Pull request", False), ("Checks", False)], rows),
-                 sub="made by sam, 2 Dec", id_="p-wv-view", end='<a class="link" href="#">Back to the default view</a>')
+    link = '<a class="link" href="#">{}</a>'.format
+    table = wt([('<span class="sr">What waits</span>', False), ("Which task", False), ("Title", False), ("Where it stands", False), ("Pull request", False), ("Checks", False), ("Since", False)], [
+        [mark("decide"), link("web#527"), "Filter controls", "Needs you", "PR #531", "9 of 9 checks passed", "3h ago"],
+        [mark(None), link("api#160"), "Export filters", "In review", "PR #168", "3 of 3 checks passed", "1h ago"],
+        [mark(None), link("web#520"), "Date format", "Working", "none yet", "No checks", "14m ago"],
+        [mark(None), link("billing#261"), "Usage metering", "Working", "none yet", "No checks", "9m ago"],
+        [mark(None), link("docs#91"), "Document export filters", "In line", "none yet", "No checks", "2m ago"]], "wt--slot")
+    view = vcard("Exports migration", "made by sam, 2 Dec", table + f'<p class="wf-sys__l">18 more match this view. {link("All of them, on Tasks")}</p>', "p-wv-view", VW_SRC["work"])
+    board_ = vcard("Work by repository", "made by sam, 2 Dec", '<div class="vw-lanes" role="region" aria-label="Tasks by repository" tabindex="0">' +
+                   vw_lane("acme/web", "idle", None, 4, [("fix", "web#525", "Sort exports by date", ["1 failed check", "$0.71", "52m ago"]), (None, "web#520", "Date format", ["Working", "14m ago"])], more=2) +
+                   vw_lane("acme/api", "idle", None, 1, [(None, "api#160", "Export filters", ["3 of 3 checks passed", "$1.90", "1h ago"])]) +
+                   vw_lane("acme/billing", "idle", None, 1, [(None, "billing#261", "Usage metering", ["Working", "9m ago"])]) + "</div>", "p-wv-board", VW_SRC["work"])
+    line = vcard("The way to the launch", "made by run " + code("gh-77c1") + ", adopted by sam, 4 Dec", work_gantt(WORK_API_ROWS, "wv-gt", "Timeline of items") +
+                 fold("The same as a table", wt([('<span class="sr">What waits</span>', False), ("Reference", False), ("Forecast start", False), ("Forecast end", False), ("State", False)], [
+                     [mark(None), link("api#160"), "2026-12-01", "2026-12-07", "Being worked"], [mark(None), link("api#163"), "2026-12-08", "2026-12-12", "Blocked"], [mark(None), link("api#171"), "no date", "no date", "Open"]], "wt--slot"), sub="3 items") +
+                 note("1 item with no known day is in the table alone."), "p-wv-timeline", VW_SRC["roadmap"], agent=True)
+    lag = vcard("Which part lags", "made through the fleet chat, adopted by sam, 5 Dec", vw_matrix(VW_LAG), "p-wv-matrix", VW_SRC["work"], agent=True)
+    nums = vcard("Where the work stands", "made by sam, 2 Dec", stats([("In line", "6", ""), ("Working", "5", "", "running"), ("Needs you", "2", "", "parked"), ("In review", "1", "", "attention"), ("Ready to merge", "3", "", "ok"), ("Done", "11", "")]), "p-wv-counts", VW_SRC["work"])
     shape = f"""<aside class="wf-card wf-side2" id="p-wv-shape" data-panel aria-label="This view's shape">
   <div class="wf-panel__top"><b>Shape</b></div>
   <div class="seg" role="group" aria-label="Shape"><button aria-pressed="false">Board</button><button aria-pressed="true">Table</button><button aria-pressed="false">Timeline</button><button aria-pressed="false">Matrix</button><button aria-pressed="false">Counts</button></div>
-  {props([("Source", "work: what pi-dispatch records for each task"), ("Filter", "trigger is " + code("migrate-exports")), ("Columns", "repository, task, lane, pull request, checks"), ("Sorted by", "since, newest first"), ("Limit", "100; the rest behind More"), ("Seen by", "operators; viewers see the layout without titles")])}
+  {props([("Source", "Tasks"), ("Filter", "Automation: " + code("migrate-exports")), ("Columns", "Which task, Title, Where it stands, Pull request, Checks, Since"), ("Sorted by", "Since, ascending"), ("Limit", "5; how many more is said"), ("Seen by", "operators; anyone else sees the same rows without titles")])}
   <p class="wf-hint">Only fields the source declares. A label or milestone is refused at save, with its name.</p>
   <p class="wf-hint">Drawn from pi-dispatch&#39;s own records. No outside query runs.</p>
-  <div class="tk__acts">{btn("Save view", "primary")}</div>
+  <div class="tk__acts">{btn("Save view", "primary")}{btn("Open the project with it")}{btn("Delete", "ghost")}</div>
+  <p class="wf-hint">The work board is built in: it can be neither changed nor deleted, and a project opens with it until another is chosen.</p>
 </aside>"""
-    prop = wcard("pi proposes a view", f"""{say("A matrix of repositories by lane, to see which part of the migration lags. From run gh-77c1.")}
-  <div class="vw-frame" role="img" aria-label="The proposed matrix, drawn from its spec"><span>api</span><i class="vw-c vw-c--3"></i><i class="vw-c vw-c--3"></i><i class="vw-c vw-c--2"></i><span>web</span><i class="vw-c vw-c--2"></i><i class="vw-c vw-c--1"></i><i class="vw-c"></i><span>billing</span><i class="vw-c vw-c--1"></i><i class="vw-c"></i><i class="vw-c"></i></div>
-  <p class="wf-sys__l">A proposal is a spec only, drawn with the console&#39;s own kit. No agent markup is rendered. 20 kept, for 30 days.</p>
-  <div class="tk__acts">{btn("Adopt", "")}{btn("Dismiss", "ghost")}</div>""", id_="p-wv-proposed")
+
+    def waits(title, by, what, body, replace="", viewer=False):
+        do = "" if viewer else acts(btn(f"Replace {replace}" if replace else "Adopt"), btn("Dismiss", "ghost"))
+        return f'<li class="vw-prop"><div class="tk__top">{mark("decide")}<b>{title}</b>{AGENT_MARK}</div><p class="wf-sys__l">{by}. {what}</p>{body}{do}</li>'
+    prop = wcard("Proposed views", '<ul class="vw-props">' +
+                 waits("What billing still needs", "made by run " + code("gh-8d14") + ", 2h ago", "Matrix of tasks.", vw_matrix(VW_LAG[2:])) +
+                 waits("Which part lags", "made through an agent&#39;s token, 20m ago", "Counts of tasks. The project has a view called lag: adopting this one replaces it.", stats([("In line", "6", ""), ("Working", "5", "", "running"), ("Needs you", "2", "", "parked")]), replace="lag") +
+                 "</ul>" + note("A proposal is a spec only, drawn by the console. 20 are kept, for 30 days."), sub="2 wait", id_="p-wv-proposed")
+    own = vcard("Support desk", "made by triage, adopted by sam, 3 Dec", f"""<section class="vw-own" aria-label="triage's own words and numbers"><p class="vw-own__h">{ic("comment", "ic ic--sm")}<span><b>triage</b>&#39;s own words and numbers. pi-dispatch did not check them.</span>{link("Its own page")}</p>
+  {say("Two support issues wait. The rest is sorted.")}{stats([("Issues sorted today", "14", "", "ok"), ("Wait for an owner", "2", "", "attention")])}</section>""", "p-wv-resident", "An always-on automation&#39;s page, as it wrote it.", agent=True)
+    repo = wcard("Views from the repository", note(f'acme/api at commit {code("4e1a9c2")}, looked at 4m ago.') + nexts([
+        ("eye", link("release-week"), "a table of tasks, merged by sam on 1 Dec: a merged file counts as adopted"),
+        ("info", "Its lag is not shown", "the project adopted a view of that name, which stands"),
+        ("attention", "team.json is no view", "its filter names &#34;milestone&#34;, which Tasks has no field for")]) +
+        note("It never becomes the view the project opens with by itself: a person, or an agent among the views that stand, chooses it."), id_="p-wv-repository")
+    states = wcard("Its other states", '<div class="stts">' + "".join([
+        state_tile(None, "Nothing to show", "No task matches the view&#39;s filter now."),
+        state_tile(None, "Not read", "The tasks could not be read, so this view has nothing to show. The next refresh tries again. Never a zero."),
+        state_tile(None, "Read in part", "Counts say at least, and a cell of a matrix with none says none read."),
+        state_tile(None, "A field nobody knows", "2 runs are left out because their model is not known."),
+        state_tile(None, "The chosen view is gone", "The view this project opens with, lag, is no longer there, so this is the built-in board."),
+        state_tile(None, "Another release&#39;s view", "This release cannot draw this view: its layout must be one of the five. A person can change or delete it."),
+        state_tile(None, "No proposals", "An agent, a job or an always-on automation may propose one. It is kept 30 days and shows nothing until a person adopts it."),
+        state_tile(None, "A viewer reads", "The same rows by reference, without titles, a view&#39;s own words or an automation&#39;s; no Adopt, no Dismiss."),
+        state_tile(None, "The repository was not read", "acme/api could not be read: the forge refused the credential. Whether it holds a view is not known.")]) + "</div>", id_="p-wv-states")
     tabs = views(PROJECT_VIEWS, "Exports migration", "Project views")
     inner = (head("api", f'{ptag("api")} a view the project made', end=btn("New view", "", "plus")) + tabs +
-             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{view}{prop}</div>{shape}</div>')
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{view}{lag}{line}{board_}{nums}</div><div class="wf-stack">{shape}{prop}{own}{repo}</div></div>{states}')
     return wshell("Projects", ["Projects", "api", "Exports migration"], inner)
 
 
@@ -858,11 +923,11 @@ README3 = {
                         ["p-wk-answers", "p-wk-proposed", "p-wk-reconfirm"],
                         "Standing answers and their sources at the default branch, proposals from attempts, use counts (#1317).",
                         "Answers that name their source can go stale visibly, so jobs are never told something the repository no longer says.", "**Planned (#1317).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
-    "WorkViews": rd("Project > a view it made: a table drawn from pi-dispatch's records, its shape on declared fields, and a view pi proposes as a spec the console draws.",
-                    "- **The view**: here a table of the tasks from the automation migrate-exports; who made it; Back to the default view.\n- **Shape**: board, table, timeline, matrix or counts; its source, a filter on fields the source declares, columns, sort, limit, who sees it; Save view. A label or milestone is refused at save.\n- **pi proposes a view**: a spec only, drawn with the console's kit, no agent markup; Adopt or Dismiss.",
-                    ["p-wv-view", "p-wv-shape", "p-wv-proposed"],
-                    "Work records, lanes and outcomes (#1309, #1308); view specs and their closed fields, proposals (#1328).",
-                    "A project shapes its own view from data pi-dispatch already holds, without an outside query.", "**Planned (#1328).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
+    "WorkViews": rd("Project > a view it made: the five ways one is drawn from pi-dispatch's records (table, matrix, timeline, board, counts), its shape on declared fields, the proposed ones, an always-on automation's and the repository's.",
+                    "- **A view**: its name, who made it and when, the mark of one an agent made, Back to the default view, its drawing, and what it is drawn from. Each row and card has the status slot and opens its own page; what is past the limit is counted.\n- **Shape**: board, table, timeline, matrix or counts; its source, a filter on fields the source declares, columns, sort, limit, who sees it; Save view, Open the project with it, Delete. A label or milestone is refused at save.\n- **Matrix**: a cell is a count, and the worst among it in words and a mark, never a colour alone.\n- **Proposed views**: a spec only, drawn with the console's kit, no agent markup; Adopt, Replace where the name is taken, or Dismiss.\n- **An always-on automation's**: inside a frame that says they are its own words and numbers.\n- **From the repository**: merged files under .pi/views/, by commit; one that is no view, and one an adopted view stands over, are said.",
+                    ["p-wv-view", "p-wv-matrix", "p-wv-timeline", "p-wv-board", "p-wv-counts", "p-wv-shape", "p-wv-proposed", "p-wv-resident", "p-wv-repository", "p-wv-states"],
+                    "The lanes and work records, runs, the roadmap, spend and always-on automations' pages, each through its own page's reader; view specs and their closed fields, proposals, the repository's files (#1328).",
+                    "A project shapes its own view from data pi-dispatch already holds, without an outside query.", "**Planned (#1328).** The drawings and what they read are built; the tab and its form are not. Drawn in the one layout #1352 decided on 9 Dec."),
     "WorkIntegrations": rd("Settings > Integrations > Add Linear: a known outside tool in one Confirm: what it reads and writes, its two server names, the egress it widens, the tokens to make and where to bind them.",
                            "- **What it adds**: what it reads and writes; `linear` reads, `linear-write` also writes; no package is installed.\n- **Tokens**: a read token and a write token, and where to bind each. Values never pass through the page.\n- **The change**: two entries in mcp.integrations.json and the egress line, a widening for every host; no automation uses it until turned on on its page; Undo.",
                            ["p-wi2-dialog"],
@@ -912,7 +977,7 @@ CARDS3 = [
     ("WorkSecurity", 1300, 1440, "Settings: secrets, access, updates, audit log", "Secrets and access", security_page),
     ("WorkZeroTouch", 1100, 1440, "Zero touch: how often an attempt needed a person, and the fix", "Zero touch", zerotouch_page),
     ("WorkKnowledge", 900, 1440, "Project knowledge: standing answers, their sources, proposals", "Project api, Knowledge", knowledge_page),
-    ("WorkViews", 1000, 1440, "A project's own view, its shape, and a view pi proposes", "Exports migration", views_page),
+    ("WorkViews", 2100, 1440, "A project's own views: five drawings, their shape, the proposed ones", "Exports migration", views_page),
     ("WorkIntegrations", 900, 1440, "Add a known outside tool in one Confirm", "Add Linear", integrations_page),
     ("WorkCredentials", 1100, 1440, "What jobs hold: relay, forge tokens, revocations", "What jobs hold", credentials_page),
     ("WorkGoal", 1000, 1440, "A goal as several tasks of one project: the form, its preview, what became of each, the plan", "New task, a goal", goal_page),

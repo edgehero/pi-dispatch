@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "82c2bd22145e1c2c69e6b78c7b9831c8fc12c9b06a981bf306fe98d6e774dd22";
+export const PULSE_CSS_SHA256 = "5f26ed62ff19be8f4d395ab6fe0fa4757bdcc698abc12702157499b240956653";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1719,4 +1719,18 @@ input.cst-n { width: 76px; }
 .wq-q { scroll-margin-block: 12px 220px; }  /* a step that opens brings the questions across the top and its heading into the window, its first choice in sight and clear of a phone's tab bar */
 .wq-q:focus { outline: none; }  /* a question's heading takes the focus as its step opens, for a screen reader; it is no control */
 @media (max-width: 760px) { .wq-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wq-why dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+/* A project's own view (issue #1328): lanes of any field's values, a matrix's worst state under its count, the proposals, and the
+   frame that says an always-on automation's words and numbers are its own. */
+.vw-lanes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(230px, 1fr); gap: 12px; align-items: start; overflow-x: auto; padding-bottom: 6px; }
+.vw-card .vw-lanes > .ln, .vw-props .vw-lanes > .ln { background: var(--surface-2); }
+.vw-lanes .tk__meta, .vw-lanes .tk__t { min-width: 0; overflow-wrap: anywhere; }
+.vw-worst .wt__s { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+.vw-props { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; }
+.vw-prop { display: grid; gap: 10px; min-width: 0; }
+.vw-prop + .vw-prop { padding-top: 18px; border-top: 1px solid var(--line); }
+.vw-prop .tk__top { flex-wrap: wrap; }
+.vw-prop .wt-wrap, .vw-card .wt-wrap { min-width: 0; }
+.vw-own { display: grid; gap: 12px; min-width: 0; padding: 14px 16px; border: 1.5px dashed var(--line-strong); border-radius: var(--radius-md); }
+.vw-own__h { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 8px; margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.vw-own__h > span { flex: 1 1 200px; min-width: 0; }
 `;
