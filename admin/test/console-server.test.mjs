@@ -1994,7 +1994,7 @@ test("a viewer's /audit is the operators-only page with the viewer's nav; a 400 
   const bad = await c.send({ path: `/spend?range=${MARK}`, headers: { cookie: op.cookie, accept: HTML_ACCEPT } });
   assert.equal(bad.status, 400);
   assertSecurityHeaders(bad, "400 page");
-  assert.match(panelText(bad.text, "p-error"), /<span class="code">range<\/span> must be one of 7d, 30d, mtd/);
+  assert.match(panelText(bad.text, "p-error"), /<span class="code">range<\/span> must be one of 24h, 7d, 30d, 90d, mtd/);
   assert.ok(!bad.text.includes(MARK), "the value is not echoed");
   assert.match(panelText(bad.text, "p-error"), /href="\/spend"/, "back to the page, without its query");
   assert.match(panelText(bad.text, "p-error"), /href="\/"/);

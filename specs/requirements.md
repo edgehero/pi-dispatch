@@ -4926,6 +4926,31 @@ writes retain their existing interactive confirmation. This adds no unattended p
     an unreadable one as long as a good one").
   - (e) **Spend, four views** (#749; AMENDED 2026-12-20 by #1359: its Flows map is Automations > Map, (g5)). `/spend`,
     `/spend/budget-split`, `/spend/capacity` and `/spend/breakdown` are viewer-readable, non-live Pulse pages, all titled Spend.
+    - **AMENDED 2026-12-24 (#1361), drawn from their Work cards**: WorkSpend, and WorkSpendViews with WorkSpendSplit,
+      WorkSpendCapacity, WorkSpendBreakdown and WorkSpendDetail for what stands below it. Where a line under this one says
+      otherwise, this one holds.
+      **Ranges**: 24h, 7d (the default), 30d, 90d and mtd on Spend, Capacity and Breakdown; Budget split has none, its
+      envelope has its own window. **Whose runs**: every machine's, this host's records and the run mirror. Where they are
+      one machine's alone, where a machine was not read or where the mirror began after the range, the page says so and every
+      sum over them is "≥". **The sums**: paid is what was billed; what plans carried is a list price in a column of its own,
+      never added to it; a run whose cost is not known is counted and makes its sum "≥", never a zero; a day whose runs may
+      be missing has no amount and no empty bar. Each table's paid column (by automation, repository, model, skill, project
+      and day) shall add up to the range's own amount. **Merged changes**: the pull requests merged in the range by the day
+      of their merge (`INT-RUN-OUTCOME`), and what one cost: all that was billed for the runs on it, the mean over the merged
+      ones with a known cost. One whose outcome was not read is said apart, never counted as merged nor as not merged.
+      **A counter Valkey lost**: Caps says for every role which of the deployment's dollar counters holds less than the
+      machines' runs settled in it, and gives an operator `dollar-counter-restore` (`REQ-OPERATOR-CONSOLE-ACTIONS`), which
+      raises only. **Budget split's rows** say, as the last portfolio snapshot gave them, what each project merged in 30 days
+      and what one merged change cost ("≥" for a block that is a floor), beside its lanes and its item cost (#1318).
+      **Plans** are added, changed and removed on Breakdown and **the portfolio manager** set up, stopped and removed on
+      Budget split, each an operator's action with its preview. **For your dashboards** says where `/api/spend`,
+      `/api/zero-touch` (`INT-CONSOLE-STATE-API`) and the metrics file (`INT-METRICS-FILE`) are, whether that file is written
+      here, and holds its switch (`host-metrics-timer`). An automation's row opens its page. A viewer sees each of these
+      without its buttons, a full path, a plan's reasons or an actor. Every address stays; an old panel's anchor lands on
+      what took its part (`OLD_SPEND_ANCHORS`), as the roadmap pages' do. The old layout's five Spend cards, their ledgers
+      and `spend-css.mjs` are gone. Tests: `admin/test/console-spend.test.mjs`, `spend-view.test.mjs` and
+      `spend-data.test.mjs` (every sum added up again from the runs), `console-spend-goldens.test.mjs`,
+      `console-server.test.mjs`, `console-addresses.test.mjs` and the six ledgers.
     Their server-rendered tab links keep supported range, project and paths choices; tabs and chips scroll inside
     themselves at 375 px. Range is 7d, 30d (default), mtd, with 24h additionally on Capacity. Unknown keys and invalid
     values refuse by field name. Each view reads only its own slices, cached for 30 seconds by view, window, project,
@@ -7188,7 +7213,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `danger`, `confirmLabel`, `undo` and `html`, the escaped bar the page shows, which replaced `diffHtml`; a no-change
     answer and every refusal carry `html` too, a refusal beside its `error`. `danger` is true for the destructive
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
-    `council-decide-on`, `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-delete`, `trigger-delete`, `automation-delete`, `pause-window-delete`, `limit-delete`,
+    `council-decide-on`, `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-delete`, `trigger-delete`, `automation-delete`, `pause-window-delete`, `plan-remove`, `split-remove`, `limit-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
     `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-mcp-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`,
     `host-rename`, `host-retire`, `host-retire-gone`, `host-proxy-rules`, `valkey-listen`, `fleet-upgrade-start`, `fleet-upgrade-back`), and for `host-restart` where its preview
@@ -9111,7 +9136,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   in the budget panel, dashed estimated segments with series named in text); the total degrades (an unreachable scan
   or budget read is a banner, junk input a valid page); and the KPI tiles, budget panel, budget split, plan cards,
   daily and cumulative charts, per-flow small multiples, the five breakdowns, the job sizes and the capacity section
-  (`REQ-SIZE-SUGGESTIONS`, `REQ-CAPACITY-INSIGHTS`). The default window stays **30d**, now on the console too. The
+  (`REQ-SIZE-SUGGESTIONS`, `REQ-CAPACITY-INSIGHTS`). The default window stayed **30d**, on the console too, until 2026-12-24 (#1361: 7d). The
   what-if is the console page's what-if form (`REQ-COST-ANALYTICS`), and `seeded` dollars still never render outside
   its panel's labelled band. Why it went: the file was kept beside the console as an offline copy, and a second
   renderer (its own page chrome, script and window default) drifted from the console's; one served page under one
@@ -15799,6 +15824,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1361, Spend's pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` (e) AMENDED**: Spend's four views from their Work cards, five ranges with 7 days as the default, every machine's runs, merged changes and what one cost, a lost dollar counter, plans, the portfolio manager and where a dashboard reads the same numbers. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: no route takes a bearer header, the two new JSON reads (#1312) included. `REQ-INSIGHTS-HTML-EXPORT` CORRECTED: the default range it named is no longer 30 days. |
 | 2026-12-24 (#1361, plans, the portfolio manager and the split) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `plan-save`, `plan-remove`, `portfolio-manager-setup` and `split-remove`, a person's alone. `REQ-DELEGATED-ALLOCATION` UNCHANGED, checked: the set-up writes through the envelope's one writer, and the split is only removed where no machine is governed by one. |
 | 2026-12-24 (#1361, a lost spend counter) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `dollar-counter-restore`, a person's button that raises a counter Valkey lost to what every machine's own runs counted in it, never down, and refuses by name where a machine is missing |
 | 2026-12-24 (#1594) | **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: no job that finishes shortens how long another is kept. Until now a finished local, scheduled or watch job removed every delivery's job older than its own day or week, and a job with a count all but the newest 5,000 (a watch's, 10,000), so a delivery sent again after that ran and was paid again. The 31 days, a local job's day and week, the semantic window, the ids and `REQ-QUEUE-BURST-NO-DROP` are UNCHANGED, checked. |

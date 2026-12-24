@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BECAUSE_RUN_PAGES, BECAUSE_RUN_PATH_SOURCE, OLD_ADDRESSES, OLD_PANEL_ANCHORS, PAGE_PATHS, PROJECT_HOME_ALIAS, RESERVED_PROJECT_IDS, hrefOf, matchPagePath, newAddressOf, pathParamOf, residentMessagesAddressOf } from "../src/console/addresses.mjs";
+import { BECAUSE_RUN_PAGES, BECAUSE_RUN_PATH_SOURCE, OLD_ADDRESSES, OLD_PANEL_ANCHORS, OLD_SPEND_ANCHORS, PAGE_PATHS, PROJECT_HOME_ALIAS, RESERVED_PROJECT_IDS, hrefOf, matchPagePath, newAddressOf, pathParamOf, residentMessagesAddressOf } from "../src/console/addresses.mjs";
 import { AUTOMATION_ADDRESSES_BEFORE_1534 } from "./helpers/automation-addresses.mjs";
 import { OLD_ROADMAP_PANELS, ROADMAP_ADDRESSES_BEFORE_1556, anchorOf, sentOf } from "./helpers/roadmap-addresses.mjs";
 import { RESERVED_PROJECT_IDS as WORKER_RESERVED_PROJECT_IDS } from "@edgehero/pi-dispatch/projects";
@@ -237,6 +237,29 @@ test("every address the roadmap pages had before #1556, with its old queries and
   assert.deepEqual(Object.entries(OLD_ADDRESSES).filter(([, page]) => ROADMAP_PAGES.includes(page)), []);
   // The old Roadmap tab's views both open the page, each its own way (the timeline first or the lanes), never a refusal.
   for (const view of ["lanes", "timeline"]) assert.deepEqual(parsePageQuery("project-roadmap", new URLSearchParams(`id=web&view=${view}`)).query, { id: "web", view });
+});
+
+// Issue #1361: the panels Spend's four pages had before their cards, by the page that drew each.
+const OLD_SPEND_PANELS = Object.freeze({
+  insights: ["p-week", "p-today", "p-tokens", "p-avg", "p-over", "p-byflow", "p-bymodel", "p-byproject", "p-sizes", "p-caps", "p-whatif", "p-plan", "p-split"],
+  "insights-budget-split": ["p-env-kpi", "p-alloc-kpi", "p-spent-kpi", "p-plan-kpi", "p-split", "p-split-history", "p-priorities", "p-envelope", "p-plan-reasons", "p-split-counts", "p-split-states"],
+  "insights-capacity": ["p-cap-busy", "p-cap-peak", "p-cap-wait", "p-cap-mem", "p-cap-window", "p-cap-hosts", "p-cap-key", "p-cap-coverage", "p-cap-states"],
+  "insights-breakdown": ["p-bk-spend", "p-bk-runs", "p-bk-plans", "p-bk-top", "p-daily", "p-daily-flow", "p-breakdown", "p-whatif-flow", "p-plans", "p-money-legend", "p-provenance", "p-bk-states"],
+});
+test("every panel Spend's pages had before their cards is still reached by its anchor: drawn under its own id, or swapped for what took its part", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { runConsoleScript } = await import("./helpers/script-dom.mjs");
+  const moved = new Set();
+  for (const [page, ids] of Object.entries(OLD_SPEND_PANELS)) for (const role of ["operator", "viewer"]) {
+    const markup = readFileSync(new URL(`./fixtures/console/${page}.${role}.html`, import.meta.url), "utf8");
+    for (const id of ids) {
+      const hash = runConsoleScript(CONSOLE_SCRIPT, markup, { url: `${PAGE_PATHS[page]}?range=7d#${id}` }).location.hash;
+      assert.ok(markup.includes(` id="${hash.slice(1)}"`), `${page}#${id}, ${role}: ${hash} is drawn`);
+      if (hash !== `#${id}`) { moved.add(id); assert.ok(OLD_SPEND_ANCHORS[id].split(" ").includes(hash.slice(1)), `${id}: ${hash}`); }
+    }
+  }
+  assert.deepEqual([...moved].sort(), Object.keys(OLD_SPEND_ANCHORS).sort(), "each anchor of the table is one of those, and moves");
+  assert.deepEqual(Object.keys(OLD_SPEND_ANCHORS).filter((id) => Object.hasOwn(OLD_PANEL_ANCHORS, id)), []);
 });
 
 // Issue #1363, its last part: a link or a bookmark to an old roadmap panel by its anchor lands on what took its part, swapped in

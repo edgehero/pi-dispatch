@@ -18909,7 +18909,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   without a hand list (one route since #882 is matched by its prefix, a run's short link, which is a redirect and no
   page: "A run's short link", below). `/` is the overview (since #737 PR 3b with the timeline's `rows`, `zoom` and `project`),
   `/runs` the run history (the run filters and a `before` cursor), `/run?id=` one run, `/parked` the parked inbox (Tasks' Needs you since 2026-12-13, #1357),
-  `/spend?range=7d|30d|mtd` the spend and insights sections (since
+  `/spend?range=24h|7d|30d|90d|mtd` the spend and insights sections (24h and 90d since 2026-12-24, #1361; since
   2026-10-18 also `whatif=` with `flow=`, and `paths=full`), `/fleet` the
   queues, hosts, schedules and failed jobs, `/settings` the configuration and `/settings/audit` the audit log (operator only).
   Beside them: `GET /api/state` (`INT-CONSOLE-STATE-API`), `GET /api/events?page=` (`INT-CONSOLE-EVENT-STREAM`) and

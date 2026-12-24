@@ -331,6 +331,33 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-list-changes": "p-wl-changed",
 });
 
+/**
+ * Issue #1361: the panels of Spend's four pages before they were drawn from their cards, the same way. Two pages had a panel
+ * `p-split`: the first of its two the page draws is where it lands.
+ */
+export const OLD_SPEND_ANCHORS = Object.freeze({
+  "p-week": "p-wsp-today",
+  "p-today": "p-wsp-today",
+  "p-tokens": "p-wsp-today",
+  "p-avg": "p-wsp-today",
+  "p-over": "p-wsp-days",
+  "p-byproject": "p-wsp-projects",
+  "p-split": "p-wsv-split p-wsp-projects",
+  "p-env-kpi": "p-wsv-split",
+  "p-alloc-kpi": "p-wsv-split",
+  "p-spent-kpi": "p-wsv-split",
+  "p-plan-kpi": "p-wsv-split",
+  "p-cap-busy": "p-wsv-capacity",
+  "p-cap-peak": "p-wsv-capacity",
+  "p-cap-wait": "p-wsv-capacity",
+  "p-cap-mem": "p-wsv-capacity",
+  "p-cap-window": "p-wsv-capacity",
+  "p-bk-spend": "p-wsv-breakdown",
+  "p-bk-runs": "p-wsv-breakdown",
+  "p-bk-plans": "p-wsv-breakdown",
+  "p-bk-top": "p-wsv-breakdown",
+});
+
 /** What an old Flows map address keeps on its way to the map (issue #1359): the map page's own parameters. */
 const MAP_KEPT_KEYS = Object.freeze(["view", "select", "paths", "project"]);
 

@@ -51,7 +51,6 @@ const IN_SCOPE_CARDS = Object.freeze({
   ZeroTouchScreen: 777, ZeroTouchViewer: 777, ZeroTouchPhone: 777,
   SecretsScreen: 751, ConnectionsScreen: 784, ProjectDetail: 751, UpdatesScreen: 790, DevicesScreen: 849,
   ConfigScreen: 750,
-  SpendScreen: 749, SpendBudgetSplit: 749, SpendCapacity: 749, SpendBreakdown: 749, SpendPhone: 749,
   FleetScreen: 6, FleetPartPaused: 6, HostDetail: 6, VenueDetail: 6,
   ModelPoolChecks: 1108,
   ArtifactPage: 1192,
@@ -120,6 +119,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkResident: 1359,
   // Issue #1359: an always-on automation's forms, New always-on automation and the Always on list, the WorkResidentEdit card.
   WorkResidentEdit: 1359,
+  // Issue #1361: Spend and its views.
+  WorkSpend: 1361, WorkSpendViews: 1361, WorkSpendDetail: 1361, WorkSpendSplit: 1361, WorkSpendCapacity: 1361, WorkSpendBreakdown: 1361,
   Status: 1,
   SignIn: 2,
   AccessStates: 2,
@@ -430,12 +431,12 @@ test("the reverse check: every panel the screens of the ledgered cards draw is n
 // in its own panel, so an unrelated heading elsewhere on the page cannot make a missing element look complete.
 test("Fleet redesign ledger claims carry visible evidence in the panel they describe", () => collect((expect) => {
   const documents = new Map();
-  for (const { card, e } of ELEMENTS.filter(({ card, e }) => ["FleetScreen", "FleetPartPaused", "HostDetail", "VenueDetail", "SpendScreen", "SpendPhone", "SpendBudgetSplit", "SpendCapacity", "SpendBreakdown"].includes(card) && ["new", "real"].includes(e.status))) {
+  for (const { card, e } of ELEMENTS.filter(({ card, e }) => ["FleetScreen", "FleetPartPaused", "HostDetail", "VenueDetail", "WorkSpend", "WorkSpendViews", "WorkSpendDetail", "WorkSpendSplit", "WorkSpendCapacity", "WorkSpendBreakdown"].includes(card) && ["new", "real"].includes(e.status))) {
     const w = where(card, e);
     expect(Array.isArray(e.golden) && e.golden.length > 0, `${w}: cite a rendered state, not only an export`);
     expect("shows" in e, `${w}: name the actual visible output proving this claim`);
     // Spend tabs and controls live in the title bar, outside every data-panel section.
-    const titleBar = ["admin/src/console/panels/spend.mjs#spendTabs", "admin/src/console/panels/spend.mjs#spendControls"].includes(e.source);
+    const titleBar = e.source === "admin/src/console/panels/spend-parts.mjs#spendTabs";
     if (e.kind !== "panel" && e.source?.includes("/panels/") && !titleBar) expect("panel" in e, `${w}: scope renderer evidence to its panel`);
     for (const key of e.golden ?? []) {
       if (!documents.has(key)) { const raw = goldenText(key); documents.set(key, raw === null ? null : cardDocument(raw)); }
@@ -456,7 +457,7 @@ test("every Fleet redesign state is evidenced by its card ledger, beyond merely 
 });
 
 test("every Spend state is evidenced by its card ledger with visible state-specific facts", () => {
-  const cards = ["SpendScreen", "SpendBudgetSplit", "SpendCapacity", "SpendBreakdown", "SpendPhone"];
+  const cards = ["WorkSpend", "WorkSpendDetail", "WorkSpendSplit", "WorkSpendCapacity", "WorkSpendBreakdown"];
   const represented = new Set(ELEMENTS.filter(({ card, e }) => cards.includes(card) && e.kind === "state" && e.shows).flatMap(({ e }) => e.golden ?? []));
   assert.deepEqual(SPEND_PANEL_STATES.filter((key) => !represented.has(`panels/${key}`)), []);
 });

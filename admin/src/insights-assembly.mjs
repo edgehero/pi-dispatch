@@ -11,7 +11,8 @@
  * (`envFn`): the extension reads it through the deployment pointer, which is its own process state.
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
-import { deliveredIn, paidTables } from "./spend-data.mjs";
+import { deliveredIn, lostCounters, paidByDay, paidTables } from "./spend-data.mjs";
+import { planFieldsOf } from "./subscription-plans.mjs";
 import { recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 import { basename } from "node:path";
 import {
@@ -596,6 +597,19 @@ export function residentsShareOf(rows, { readInPart = false } = {}) {
 }
 
 /**
+ * The automation that writes the budget split, as Budget split's card draws it (issue #1361): `{ state, index, id, pattern, tz, off,
+ * folder, project }`. `state` is `on`, `off` (no automation does) or `unread` (the triggers file did not read, so nobody knows). The
+ * folder is an operator's.
+ */
+export function managerOf(view, { projects = null, operator = false } = {}) {
+  if (!Array.isArray(view?.triggers)) return { state: "unread" };
+  const t = view.triggers.find((row) => row.portfolio === true);
+  if (!t) return { state: "off" };
+  const project = Array.isArray(projects) ? projects.find((p) => (p.members ?? []).includes(t.folder))?.id ?? null : null;
+  return { state: "on", index: t.index, id: t.id, pattern: t.pattern, tz: t.tz ?? null, off: t.off === true, project, ...(operator ? { folder: t.folder } : {}) };
+}
+
+/**
  * Console-only assemblies (#749). Each route reads its own slices, so an unavailable capacity report cannot spoil
  * Breakdown and an operator's plan text is never even read for a viewer. The old static export stays unchanged.
  * `reads` injects the I/O boundaries for tests; every fallback names its failed slice instead of inventing zero.
@@ -615,7 +629,7 @@ export function residentsShareOf(rows, { readInPart = false } = {}) {
  */
 export async function assembleInsightsView(paths, window, { view = "spend", project = null, role = "viewer", fullPaths = false, pricing, nowMs = Date.now(), envFn = processEnv, reads = {}, within } = {}) {
   needPricing(pricing);
-  const io = { costs: assembleCosts, graph: assembleGraph, budget: assembleBudgetView, allocation: assembleAllocationView, capacity: assembleCapacityView, sizing: assembleSizingView, hosts: readHosts, projects: readProjects, scan: scanRunRecords, subscriptions: readSubscriptions, settings: readSettingsView, schedulers: readSchedulers, ...reads };
+  const io = { costs: assembleCosts, graph: assembleGraph, budget: assembleBudgetView, allocation: assembleAllocationView, capacity: assembleCapacityView, sizing: assembleSizingView, hosts: readHosts, projects: readProjects, scan: scanRunRecords, subscriptions: readSubscriptions, settings: readSettingsView, schedulers: readSchedulers, triggers: readTriggers, ...reads };
   const opts = { pricing, project, nowMs, envFn, fullPaths: role === "operator" && fullPaths };
   const out = { window, view, project, nowMs };
   const bound = (ownMs) => (typeof within === "function" ? { timeoutMs: within(ownMs) } : {});
@@ -668,9 +682,12 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
     const records = io.scan({ logsDir: paths.logsDir, sinceMs: start, nowMs });
     if (!Array.isArray(records)) unread();
     out.allocation.counts = splitCounts(records);
+    // Beside the split's own refusals, those of any dollar limit (issue #1361): which of the two stopped a project's work.
+    if (out.allocation.counts) out.allocation.counts.dollarCap = readableRecords(records).records.filter((r) => r?.reason === "dollar-cap").length;
     const writer = Array.isArray(records) && records.find((r) => r.jobId === out.allocation.state?.jobId);
     if (writer && out.allocation.state) Object.assign(out.allocation.state, { provider: writer.provider ?? null, model: writer.model ?? null });
     out.allocation.hosts = out.hosts.map((h) => ({ name: h.name, fpEnvelope: h.fpEnvelope ?? null }));
+    out.manager = managerOf(io.triggers({ triggersPath: paths.triggersPath }), { projects: pv?.projects, operator: role === "operator" });
     return out;
   }
   // The flows' schedulers, the one Valkey read of that view, through a seam that notes one that was not read: the graph
@@ -698,7 +715,7 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   const sinceMs = costsSinceMs(window, nowMs);
   const fleetReads = view === "spend" || view === "breakdown"
     ? Promise.all([
-      typeof reads.records === "function" ? reads.records({ sinceMs: Math.min(sinceMs, costsSinceMs("week", nowMs), nowMs - INSIGHTS_DAY_MS), nowMs, ...bound(INSIGHTS_READ_MS) }).catch(() => ({ records: null, unread: true })) : null,
+      typeof reads.records === "function" ? reads.records({ sinceMs: Math.min(sinceMs, costsSinceMs("week", nowMs), costsSinceMs("mtd", nowMs), nowMs - INSIGHTS_DAY_MS), nowMs, ...bound(INSIGHTS_READ_MS) }).catch(() => ({ records: null, unread: true })) : null,
       view === "breakdown" && typeof reads.records === "function" ? registryRead() : null,
       view === "spend" && typeof reads.delivered === "function" ? reads.delivered({ nowMs, ...bound(INSIGHTS_READ_MS) }).catch(() => null) : undefined,
     ])
@@ -736,18 +753,25 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   const paidWith = (subscriptions) => {
     if (!Array.isArray(costs?.records)) return;
     out.paid = { window: paidOf(costs.records, { subscriptions, pricing }), ...paidTables(costs.records, { subscriptions, pricing, join: costs.triggerJoin ?? null }) };
+    // By the name every page calls it (issue #1359): the skill and its row where the file gives none.
+    const rows = io.triggers({ triggersPath: paths.triggersPath })?.triggers ?? [];
+    for (const row of out.paid.trigger ?? []) if (Number.isInteger(row.index)) row.label = automationName(rows.find((t) => t.index === row.index), row.index);
+    out.paidDays = paidByDay(costs.records, { sinceMs, nowMs, subscriptions, pricing });
   };
+  // The projects each repository's runs were paid for, beside its row on Breakdown and in the dashboards' JSON.
+  const groups = new Map();
+  for (const record of costs?.records ?? []) {
+    const key = repoKeyOf(record) ?? "(no target)";
+    if (!groups.has(key)) groups.set(key, new Set());
+    groups.get(key).add(projectKeyOf(record));
+  }
+  out.repoProjects = Object.fromEntries([...groups].map(([key, ids]) => [key, [...ids].sort((a, b) => String(a).localeCompare(String(b)))]));
   if (view === "breakdown") {
-    const groups = new Map();
-    for (const record of costs?.records ?? []) {
-      const key = repoKeyOf(record) ?? "(no target)";
-      if (!groups.has(key)) groups.set(key, new Set());
-      groups.get(key).add(projectKeyOf(record));
-    }
     const declared = io.subscriptions({ subscriptionsPath: paths.subscriptionsPath });
     if (declared?.invalid || declared?.unreadable) out.plansUnread = true;
     paidWith(declared?.subscriptions ?? []);
-    out.repoProjects = Object.fromEntries([...groups].map(([key, ids]) => [key, [...ids].sort((a, b) => String(a).localeCompare(String(b)))]));
+    // What the plans form opens with: an operator's alone, null for a plan with more limits than the form holds.
+    if (role === "operator" && !out.plansUnread) out.planForms = (declared?.subscriptions ?? []).map((plan) => ({ id: plan.id, fields: planFieldsOf(plan) }));
     return out;
   }
   const [budget, hosts, allocation] = spend;
@@ -757,6 +781,8 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   paidWith(subscriptions);
   if (delivered !== undefined) out.delivered = deliveredIn(delivered, { sinceMs, nowMs, project: project || null });
   out.budget = budget;
+  // Every machine's runs beside the counters: one that holds less lost what it had (issue #1361). Never by a project: it is the deployment's.
+  if (given !== null) out.lostCounters = lostCounters({ records: given, windows: budget?.dollars?.windows, valkey: valkeyEndpointTag(paths.valkeyUrl), nowMs });
   if (budget?.unreachable || budget?.scopedUnreachable || budget?.dollars?.countersUnreachable || budget?.dollars?.recordsUnreachable) unread();
   hostsUnread(hosts);
   out.hosts = Array.isArray(hosts?.hosts) ? hosts.hosts : [];
@@ -798,6 +824,8 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   }
   const recent = Array.isArray(scanned) ? inProject(scanned.filter((r) => recordInstant(r) >= nowMs - INSIGHTS_DAY_MS && recordInstant(r) <= nowMs), project) : [];
   out.recent24h = Array.isArray(scanned) ? foldCosts({ records: recent, subscriptions: subs?.subscriptions ?? [], pricing, nowMs, piAiPin: pricing.piAiVersion(), sinceMs: nowMs - INSIGHTS_DAY_MS }) : null;
+  // The last day's money by model, with what plans carried beside it (issue #1361).
+  if (Array.isArray(scanned)) out.paid24h = paidTables(recent, { subscriptions, pricing }).model;
   // The chart follows the project filter even when the headline falls back to deployment windows.
   const chartHeld = hosts?.unreachable || hosts?.incomplete ? null : heldMoneyOf(out.hosts, { nowMs, project }).heldMicros;
   Object.assign(out.spend, spendChartsOf({ records: costs?.records, sinceMs: costsSinceMs(window, nowMs), nowMs, jobCapMicros, subscriptions, pricing, heldMicros: chartHeld }));

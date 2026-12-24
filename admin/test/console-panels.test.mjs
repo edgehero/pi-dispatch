@@ -1260,16 +1260,15 @@ const FOLD = () => ({
 });
 const PAYLOAD = () => ({ graph: buildGraphModel(GRAPH_INPUTS()), fold: FOLD(), window: "30d", costsUnreachable: null, costByTrigger: { "trigger:0": { cost: usd(1.5), runs: 2 } } });
 
-test("Spend opens on 30d, draws no map, and Breakdown selects a rule on the map by its stable index", async () => {
+test("Spend opens on 7d, draws no map, and Breakdown links an automation by its stable index", async () => {
   const q = parsePageQuery("insights", "").query;
-  assert.equal(q.range, "30d");
+  assert.equal(q.range, "7d");
   const page = String((await renderPage("insights", ctxOf("viewer", { insights: PAYLOAD(), pricedModels: [] }, q))).html);
-  assert.match(page, /Spend window: last 30d/);
-  assert.match(page, /92-day scan cap/);
   assert.doesNotMatch(page, /id="graph-nodes"|data-node=/, "Spend does not load or draw a topology");
   // Issue #1359: the map is Automations > Map now, its runs and its money of one window (`automation-map.test.mjs`).
-  const breakdown = String((await renderPage("insights-breakdown", ctxOf("viewer", { insights: PAYLOAD() }, q))).html);
-  assert.match(breakdown, /href="\/automation\/map\?select=0"/, "a trigger row links by its stable triggers-file index");
+  const row = { key: "0", index: 0, label: "nightly", runs: 2, planRuns: 0, paidMicros: 1_500_000, paidUnpriced: 0, planListMicros: 0, planListUnknown: 0 };
+  const breakdown = String((await renderPage("insights-breakdown", ctxOf("viewer", { insights: { ...PAYLOAD(), paid: { window: row, trigger: [row], repository: [], model: [], flow: [], project: [], plan: [] } } }, q))).html);
+  assert.match(breakdown, /href="\/automation\/triggers\/1"/, "an automation's row links by its stable triggers-file index");
   assert.doesNotMatch(breakdown, /data-node=/);
 });
 
@@ -1296,9 +1295,9 @@ test("full local paths are an operator's opt-in (?paths=full); a viewer always g
     assert.ok(!out.includes(SECRET_FOLDER), `${role} ${q.paths}: no full path`);
     assert.ok(out.includes("secret-site"), `${role} ${q.paths}: the folder's name`);
   }
-  assert.match(String(insightsRange({ query: plain, role: "operator" })), /<a href="\/spend\?range=30d&amp;paths=full">Show full local paths<\/a>/);
-  assert.match(String(insightsRange({ query: full, role: "operator" })), /<a href="\/spend\?range=30d">Show folder names only<\/a>/);
-  assert.match(String(insightsRange({ query: full, role: "operator" })), /<a href="\/spend\?range=7d&amp;paths=full">last 7d<\/a>/, "a range link keeps an operator's full paths");
+  assert.match(String(insightsRange({ query: plain, role: "operator" })), /<a href="\/spend\?range=7d&amp;paths=full">Show full local paths<\/a>/);
+  assert.match(String(insightsRange({ query: full, role: "operator" })), /<a href="\/spend\?range=7d">Show folder names only<\/a>/);
+  assert.match(String(insightsRange({ query: full, role: "operator" })), /<a href="\/spend\?range=30d&amp;paths=full">last 30d<\/a>/, "a range link keeps an operator's full paths");
   assert.match(String(insightsRange({ query: full, role: "viewer" })), /Full local paths are shown to operators only/);
   assert.doesNotMatch(String(insightsRange({ query: plain, role: "viewer" })), /paths/i, "a viewer is offered no toggle");
   // The read: only an operator's request asks the assembly for full paths, so a viewer's page data never holds them.
@@ -1307,7 +1306,7 @@ test("full local paths are an operator's opt-in (?paths=full); a viewer always g
     const asked = [];
     // The load's deadline rides beside the boundaries (issue #1073): a function, held apart from them here.
     await loadPageData("insights", full, { insights: async (w, { within, ...o }) => (assert.equal(typeof within, "function"), asked.push([w, o]), {}), now: NOW }, { role });
-    assert.deepEqual(asked, [["30d", { fullPaths: want, project: null, role: role ?? "viewer", view: "spend" }]], String(role));
+    assert.deepEqual(asked, [["7d", { fullPaths: want, project: null, role: role ?? "viewer", view: "spend" }]], String(role));
   }
   const asked = [];
   await loadPageData("insights", plain, { insights: async (w, { within, ...o }) => (asked.push(o), {}), now: NOW }, { role: "operator" });
@@ -1332,7 +1331,7 @@ test("the what-if panel: a GET form for every role with the priced ids and the w
   assert.match(seeded, /unmeasured \(OQ-002\)/);
   const unknown = view({ model: "acme/nope", flow: "tidy", unknown: true, near: ["acme/nope-2", "other/nope"] }, { whatif: "acme/nope", flow: "tidy" });
   assert.match(unknown, /Unknown model: <span class="mono">acme\/nope<\/span>/);
-  assert.match(unknown, /<a class="mono" href="\/spend\?range=30d&amp;whatif=acme%2Fnope-2&amp;flow=tidy">acme\/nope-2<\/a>/, "each closest id asks again");
+  assert.match(unknown, /<a class="mono" href="\/spend\?range=7d&amp;whatif=acme%2Fnope-2&amp;flow=tidy">acme\/nope-2<\/a>/, "each closest id asks again");
   assert.match(view({ model: "acme/nope", flow: "tidy", unknown: true, near: [] }, {}), /No priced id resembles it/);
   const down = view({ model: "acme/m-1", flow: "tidy", unreachable: "logs dir unreadable (EACCES)" }, {});
   assert.match(down, /The run records could not be read/);
@@ -1350,7 +1349,7 @@ test("loadPageData asks the what-if reader only for a whatif query, and a reader
   const none = await loadPageData("insights", parsePageQuery("insights", "").query, deps);
   assert.deepEqual([asked, none.whatIf, none.pricedModels], [[], undefined, ["a/b"]]);
   const one = await loadPageData("insights", parsePageQuery("insights", "whatif=a%2Fb&flow=tidy").query, deps);
-  assert.deepEqual(asked, [{ model: "a/b", flow: "tidy", range: "30d", project: null, runs: "24h" }]);
+  assert.deepEqual(asked, [{ model: "a/b", flow: "tidy", range: "7d", project: null, runs: "24h" }]);
   assert.equal(one.whatIf.result.class, "seeded");
   const broken = await loadPageData("insights", parsePageQuery("insights", "whatif=a%2Fb&flow=tidy").query, { ...deps, whatIf: async () => { throw new Error("x"); }, pricedModels: () => { throw new Error("y"); } });
   assert.deepEqual(broken.whatIf, { model: "a/b", flow: "tidy", unreachable: "the what-if estimate failed" });

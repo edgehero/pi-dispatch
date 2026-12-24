@@ -269,7 +269,8 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   assert.match(first["runs.viewer"].html, /<a class="btn btn--sm" href="\/runs\?before=\d+">Older<\/a>/, "the runs page pages by a cursor");
   assert.match(first["runs-filtered.viewer"].html, /value="web"/, "the filter form shows the query's values");
   assert.match(first["runs-filtered.viewer"].html, /<a class="btn btn--sm" href="\/runs\?project=web&amp;outcome=completed&amp;before=\d+">Older<\/a>/, "and paging keeps the filter");
-  assert.match(first["insights.viewer"].html, /<ol id="insights-tips"[^>]*hidden>/, "the chart tooltips are listed");
+  assert.match(first["insights.viewer"].html, /<title>2026-10-08: [^<]*<\/title>/, "a bar of the days says its day and amount");
+  assert.match(first["insights.viewer"].html, /<summary>[^]{0,200}Each day in numbers/, "and every day is written out for a keyboard and a phone");
   // Each view is assembled independently; the graph and flow estimate moved off Spend.
   assert.doesNotMatch(first["insights.viewer"].html, /id="graph-nodes"/);
   // Issue #1359: the map is Automations > Map, drawn in the design system's marks with no hidden list of chips.

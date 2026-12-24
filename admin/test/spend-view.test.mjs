@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { NOW } from "../../launch/fixture-deployment.mjs";
+import { metricsTimerFiles } from "@edgehero/pi-dispatch/machine-ops";
+import { recordInstant, recordPaidOf } from "@edgehero/pi-dispatch/spend-money";
+import { deploymentWindowsAt, valkeyEndpointTag } from "@edgehero/pi-dispatch/dollar-budget";
+import { managerOf } from "../src/insights-assembly.mjs";
+import { METRICS_FILE, metricsFileState } from "../src/metrics-file.mjs";
+import { lostCounters } from "../src/spend-data.mjs";
+import { placeOf, spendApi, spendNumbers, zeroTouchApi } from "../src/spend-view.mjs";
+import { agentReadProjection } from "../src/agent-read.mjs";
+import { FLEET_PLANS, FLEET_PRICING, fleetBudget, fleetPayload, fleetRecords } from "./helpers/spend-fleet.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+const DAY = 86_400_000;
+const paidSum = (rows) => rows.reduce((n, r) => n + (r.paidMicros ?? 0), 0);
+const listSum = (rows) => rows.reduce((n, r) => n + r.planListMicros, 0);
+
+test("the range's money is its days', its automations', repositories', models', skills' and projects', and the runs' own one by one", async () => {
+  for (const view of ["spend", "breakdown"]) {
+    const n = spendNumbers(await fleetPayload(view));
+    // Added up a second way, off the records alone.
+    const own = fleetRecords().filter((r) => recordInstant(r) >= NOW - 7 * DAY).map((r) => recordPaidOf(r, { subscriptions: FLEET_PLANS, pricing: FLEET_PRICING }));
+    assert.equal(n.paid.runs, own.length);
+    assert.equal(n.paid.paidMicros, own.reduce((sum, r) => sum + (r.paidMicros ?? 0), 0), view);
+    assert.ok(n.paid.paidMicros > 40_000_000 && n.paid.planListMicros > 20_000_000, "the fixture has both kinds");
+    for (const rows of ["days", "byAutomation", "byRepository", "byModel", "bySkill", "byProject"]) {
+      assert.equal(paidSum(n[rows]), n.paid.paidMicros, `${view}: ${rows}, paid`);
+      assert.equal(listSum(n[rows]), n.paid.planListMicros, `${view}: ${rows}, on plans`);
+    }
+    assert.equal(listSum(n.byPlan), n.paid.planListMicros);
+    assert.ok(n.byPlan.every((r) => !("paidMicros" in r)), "a plan's calls are paid to nobody, so its row has no paid number");
+    for (const s of n.skillDays) assert.equal(paidSum(s.days), n.bySkill.find((r) => r.skill === s.skill).paidMicros ?? 0, `${s.skill} by day`);
+    assert.deepEqual([n.paid.notPriced, n.paid.atLeast], [own.filter((r) => r.paidMicros === null).length, true], "a run nobody could price makes the sum too low, and is counted");
+    assert.equal(n.paid.estimated, false, "and does not make it estimated: it added nothing");
+    assert.equal(n.byModel.find((r) => r.model === "ollama/qwen3").paidMicros, null, "a model nobody can price has no amount, never $0.00");
+  }
+});
+
+test("a sum over a range some of whose runs may be missing is at least so much, a day before that with no run is not known, and a whole day stays as it is", async () => {
+  const whole = spendNumbers(await fleetPayload("spend"));
+  assert.equal(whole.coverage.short, false);
+  assert.ok(whole.days.some((d) => !d.atLeast), "the control: a day whose runs are all here");
+  const cut = spendNumbers(await fleetPayload("spend", { wholeFromMs: NOW - 3 * DAY }));
+  assert.ok(cut.coverage.short && cut.paid.atLeast && cut.byModel.every((r) => r.atLeast) && cut.byPlan.every((r) => r.planListAtLeast));
+  assert.deepEqual([cut.days[0].runs, cut.days[0].paidMicros], [0, null], "no run and nobody knows: not $0.00");
+  assert.deepEqual([whole.days[0].runs, whole.days[0].paidMicros], [0, 0], "no run and every machine's runs read: nothing was paid");
+  const since = new Date(NOW - 3 * DAY).toISOString().slice(0, 10);
+  assert.ok(cut.days.filter((d) => d.date <= since).every((d) => d.atLeast) && cut.days.filter((d) => d.date > since && d.notPriced === 0).every((d) => !d.atLeast));
+  const part = spendNumbers(await fleetPayload("spend", { short: true }));
+  assert.ok(part.days.every((d) => d.atLeast), "records read in part leave no day whole");
+  const none = spendNumbers({ nowMs: NOW, window: "7d", records: { fromMs: NOW, partial: true, short: true } });
+  assert.deepEqual([none.paid, none.days, none.byModel, none.today, none.delivered, none.snapshot], [null, null, null, null, null, null], "nothing read is null, never a zero");
+});
+
+test("a run on a plan the plans file names is that plan's, also where the record says a subscription carried it", async () => {
+  const n = spendNumbers(await fleetPayload("breakdown"));
+  assert.deepEqual(n.byPlan.map((r) => r.plan).sort(), ["claude-max", "kimi"]);
+});
+
+test("a counter below what the machines' own runs were charged is lost; the deployment's alone, a minute after the last run, and never by a guess", () => {
+  const valkey = valkeyEndpointTag("redis://fixture.invalid/0");
+  const at = deploymentWindowsAt(NOW - 3_600_000);
+  const run = (host, settledMicros, minutesAgo = 60, over = {}) => ({ jobId: `${host}-${settledMicros}`, host, endedAt: new Date(NOW - minutesAgo * 60_000).toISOString(), dollars: { settledMicros, reservedIn: { day: at.day.bucket, week: at.week.bucket, month: at.month.bucket, valkey, ...over } } });
+  const window = (name, counterMicros, ledger = "deployment") => ({ ledger, window: name, counterMicros, capMicros: 100 });
+  const records = [run("ada", 30), run("bo", 12)];
+  const ask = (windows, rows = records, tag = valkey) => lostCounters({ records: rows, windows, valkey: tag, nowMs: NOW });
+  assert.deepEqual(ask([window("week", 10)]), [{ window: "week", holdsMicros: 10, atLeastMicros: 42, capMicros: 100 }], "two machines' runs are added");
+  assert.deepEqual(ask([window("week", 42)]), [], "as much is not lost");
+  assert.deepEqual(ask([window("week", 40)], [...records, run("ada", 5, 0.5)]).map((l) => l.atLeastMicros), [42], "a run that ended this minute may not be counted yet");
+  assert.deepEqual(ask([window("week", 42)], [...records, run("ada", 5, 0.5)]), []);
+  assert.deepEqual(ask([window("week", 0, "scope")]), [], "a project's own limit is not the deployment's counter");
+  assert.deepEqual(ask([window("week", null)]), [], "a counter nobody could read is not one that was lost");
+  assert.deepEqual(ask([window("week", 10)], records, valkeyEndpointTag("redis://other.invalid/0")), [], "runs another Valkey counted are not this one's");
+  assert.deepEqual(ask([window("week", 10)], records, null), []);
+});
+
+test("a lost counter reaches Spend from the assembly, and one that holds enough does not", async () => {
+  const week = (counterMicros) => fleetBudget({ dollars: { windows: [{ ledger: "deployment", name: "Deployment", window: "week", counterMicros, capMicros: 100_000_000 }] } });
+  const lost = spendNumbers(await fleetPayload("spend", { budget: week(4_100_000) })).lostCounters;
+  assert.equal(lost.length, 1);
+  assert.deepEqual([lost[0].window, lost[0].holdsMicros], ["week", 4_100_000]);
+  assert.deepEqual(spendNumbers(await fleetPayload("spend", { budget: week(lost[0].atLeastMicros) })).lostCounters, []);
+});
+
+test("the automation that writes the split: on, off, or not known where the triggers file did not read; its folder for an operator alone", () => {
+  const triggers = [{ index: 0, type: "label" }, { index: 3, type: "cron", id: "pm", pattern: "0 6 * * 1", folder: "/srv/pm", portfolio: true }];
+  const projects = [{ id: "ops", members: ["/srv/pm"] }];
+  assert.deepEqual(managerOf({ triggers }, { projects, operator: true }), { state: "on", index: 3, id: "pm", pattern: "0 6 * * 1", tz: null, off: false, project: "ops", folder: "/srv/pm" });
+  assert.equal("folder" in managerOf({ triggers }, { projects }), false);
+  assert.deepEqual(managerOf({ triggers: triggers.slice(0, 1) }), { state: "off" });
+  assert.deepEqual(managerOf({ invalid: "not json" }), { state: "unread" });
+});
+
+test("the metrics file's switch: off, waiting for its first write, written, and late once three turns were missed", async () => {
+  const home = tempDir("metrics-state-");
+  const dir = join(home, "deployment");
+  const ask = (now = NOW) => metricsFileState({ dir, env: { PI_WORKER_NAME: "ada" }, home, platform: "linux", now: () => now });
+  assert.deepEqual(await ask(), { host: "ada", on: false, everyMin: null, foreign: false, writtenMs: null, state: "off" });
+  for (const { path, text } of metricsTimerFiles({ platform: "linux", home, dir, execPath: "/usr/bin/node", cliPath: "/w/cli.mjs", everyMin: 5 })) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  }
+  assert.deepEqual([(await ask()).state, (await ask()).everyMin], ["waiting", 5]);
+  const file = join(dir, METRICS_FILE);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, "x");
+  utimesSync(file, NOW / 1000, NOW / 1000);
+  assert.deepEqual([(await ask(NOW + 15 * 60_000)).state, (await ask(NOW + 15 * 60_000 + 1000)).state], ["written", "late"]);
+});
+
+test("a repository goes by its name and a folder by its last part, whole only where the page asks for it", () => {
+  assert.deepEqual(placeOf("github:acme/web"), { name: "acme/web", folder: false });
+  assert.deepEqual(placeOf("gitlab:acme/web"), { name: "gitlab:acme/web", folder: false }, "another forge keeps its name, so two repositories never read as one");
+  assert.deepEqual([placeOf("local:/srv/work/site").name, placeOf("local:/srv/work/site", true).name, placeOf("/srv/x").folder], ["site", "/srv/work/site", true]);
+  assert.equal(placeOf(null).name, null);
+});
+
+test("GET /api/spend's body is the page's numbers without a person's words: no automation's name, no folder but its last part, for either role", async () => {
+  const p = await fleetPayload("spend", { fullPaths: true });
+  const body = spendApi(p);
+  const n = spendNumbers(p);
+  assert.deepEqual([body.version, body.range, body.project, body.asOf], [1, "7d", null, new Date(NOW).toISOString()]);
+  for (const key of ["coverage", "paid", "today", "week", "days", "delivered", "byRepository", "byModel", "byPlan", "bySkill", "byProject", "snapshot"]) assert.deepEqual(body[key], n[key], key);
+  assert.deepEqual(body.byAutomation.map((r) => [r.row, r.paidMicros]), n.byAutomation.map((r) => [r.row, r.paidMicros]));
+  const said = JSON.stringify(body);
+  assert.ok(n.byAutomation.some((r) => r.label === "Fix frontend issues") && !said.includes("Fix frontend issues"));
+  assert.ok(!said.includes("/srv/work"), "no path");
+  assert.ok(!said.includes("cost the least"), "no reason a plan gave");
+});
+
+test("GET /api/zero-touch's body holds no name a person gave a question group", () => {
+  const body = zeroTouchApi({ state: "ready", nowMs: NOW, totals: { runs: 4 }, groups: [{ id: "g1", name: "Which colour?", count: 2 }] }, { role: "operator" });
+  assert.deepEqual(body, { version: 1, asOf: new Date(NOW).toISOString(), state: "ready", totals: { runs: 4 }, groups: [{ id: "g1", count: 2 }], ungroupedRunIds: [] });
+  assert.equal(zeroTouchApi({ state: "unavailable" }).asOf, null);
+});
+
+test("an agent's copy of Spend carries no plan's form, no folder of the portfolio manager and no automation's own words", async () => {
+  const split = agentReadProjection({ insights: await fleetPayload("budget-split", { role: "agent", manager: true }) });
+  assert.ok(!JSON.stringify(split).includes("/srv/work"));
+  const breakdown = await fleetPayload("breakdown", { role: "agent" });
+  assert.equal(breakdown.planForms, undefined);
+});

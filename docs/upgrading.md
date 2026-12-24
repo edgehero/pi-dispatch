@@ -1585,6 +1585,8 @@ Release numbers come from the git tags.
 | `subscriptions.json`, `projects.json`, `envelope.json`, triggers file | UNCHANGED in format, checked. The console can now write a plan, and sets up the portfolio manager in the other three. |
 | `portfolio-manager/` beside the triggers file | NEW folder, only where the console set the manager up: its flow and your priorities. A set-up you made by hand stays as it is, and the console finds it. |
 | `alloc:plan`, `alloc:envelope:expected` | UNCHANGED in format, checked. A button can delete them once no machine names an envelope. |
+| `/api/spend`, `/api/zero-touch` | NEW, each with a `version`, 1, that only gains fields. For a signed-in person alone. |
+| Spend's addresses | UNCHANGED, and an old link to a panel lands on what took its part. With no `range`, Spend and Breakdown show 7 days, no longer 30: a saved link that names one keeps it. |
 | Audit log | Five new action names: `dollar-counter-restore`, `plan-save`, `plan-remove`, `portfolio-manager-setup` and `split-remove`. An earlier release shows a row under its bare name. |
 | Job data, run records, triggers file, `.env` | UNCHANGED, checked. |
 

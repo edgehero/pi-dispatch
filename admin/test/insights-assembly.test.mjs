@@ -101,12 +101,14 @@ test("a triggers file that could not be read leaves the spend by trigger not com
   assert.equal(failed.costByTrigger, null);
   assert.equal(failed.fold.provenance.runsTotal, read.fold.provenance.runsTotal, "the rest of the fold stands");
   // The console's Breakdown says so where its table would stand empty, and still draws the table for a file it read.
-  const breakdown = async (insights) => {
+  const breakdown = async () => {
+    const insights = await assembleInsightsView(paths, "7d", { view: "breakdown", role: "operator", nowMs, pricing: PRICING, envFn: () => env });
     const parsed = parsePageQuery("insights-breakdown", "");
     return String((await renderPage("insights-breakdown", { query: parsed.query, session: { name: "ops", role: "operator" }, data: { now: nowMs, env: {}, insights }, readOnly: false })).html).replace(/\s+/g, " ");
   };
-  const NOT_SPLIT = "The triggers file could not be read, so this spend is not split by trigger.";
-  const without = await breakdown(failed);
+  const NOT_SPLIT = "The triggers file could not be read, so what each automation paid is not known.";
+  const rowsOf = (page) => page.slice(page.indexOf(">By automation<"), page.indexOf(">By repository<"));
+  const without = await breakdown();
   assert.ok(without.includes(NOT_SPLIT));
   assert.equal(failed.fold.triggersFile, "unreadable");
   // One word per case (issue #988): a file that was read and is refused does not load. It was split as if it held no
@@ -115,19 +117,18 @@ test("a triggers file that could not be read leaves the spend by trigger not com
   writeFileSync(paths.triggersPath, "{ not json");
   const refused = await assembleInsights(paths, "7d", { pricing: PRICING, nowMs, envFn: () => env });
   assert.deepEqual([refused.fold.byTrigger, refused.fold.triggersFile], [null, "refused"]);
-  const unsplit = await breakdown(refused);
-  assert.ok(unsplit.includes("The triggers file does not load, so this spend is not split by trigger.") && !unsplit.includes(NOT_SPLIT));
-  assert.ok(unsplit.slice(unsplit.indexOf("By trigger"), unsplit.indexOf("By repository")).indexOf("<table") < 0, "no empty table");
+  const unsplit = await breakdown();
+  assert.ok(unsplit.includes("The triggers file does not load, so what each automation paid is not known.") && !unsplit.includes(NOT_SPLIT));
+  assert.ok(!rowsOf(unsplit).includes("<table"), "no empty table");
   // A file that is not there holds no trigger: split, with nothing said of the file.
   rmSync(paths.triggersPath, { force: true });
   const absent = await assembleInsights(paths, "7d", { pricing: PRICING, nowMs, envFn: () => env });
   assert.ok(Array.isArray(absent.fold.byTrigger) && !Object.hasOwn(absent.fold, "triggersFile"));
+  const withTable = await breakdown();
+  assert.ok(!withTable.includes(NOT_SPLIT) && rowsOf(withTable).includes("<table"), "a table, with the runs no automation is known for");
   // Back to the file nobody could read, for what follows.
   mkdirSync(paths.triggersPath, { recursive: true });
-  assert.ok(without.includes("By trigger") && without.slice(without.indexOf("By trigger"), without.indexOf("By repository")).indexOf("<table") < 0, "no empty table");
-  const withTable = await breakdown(read);
-  assert.ok(!withTable.includes(NOT_SPLIT));
-  assert.ok(withTable.slice(withTable.indexOf("By trigger"), withTable.indexOf("By repository")).includes("<table"));
+  assert.ok(rowsOf(without) !== "" && !rowsOf(without).includes("<table"), "no empty table");
   // The insights page's own words hold for this shape as for a caller that wired no join.
   const REASON = "not computed (no list of triggers to join its runs to)";
   assert.ok(html.breakdownHtml(html.normFold(failed.fold), new Map(), []).includes(REASON));

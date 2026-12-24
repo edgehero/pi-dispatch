@@ -2,20 +2,32 @@
 
 Spend has four views on the [operator console](console.md), all readable by operators and viewers. Each is drawn once per load. The tabs preserve the range, project and path choices the destination supports.
 
-- `/spend`: weekly and daily money, tokens today, average metered cost over 24 hours, settled daily spend with today's actual running-job holds, cost by flow/model/project, job-cost histogram, caps, run-set what-if, metered and plan runs, and a budget split summary.
-- `/spend/budget-split`: the envelope, allocation, spent amount, current plan, project rows, history and host envelope digests. The amounts and refusal counts use the envelope's window; the range is carried for navigation. Operators can preview and confirm priorities, envelope changes and history reverts here. Each project row also says its roadmap's Now and Next and what a finished item cost and took (the median), as the last portfolio snapshot gave them (issue #1318), with "not known" and why where the snapshot had none, and when that snapshot was made. Merged pull requests in 30 days and their cost come with #1308.
-- `/spend/capacity`: fleet utilization, simultaneous peak, wait percentiles and promised memory, followed by each host's charts and coverage. Choose 24 hours, 7 days or 30 days; a carried `mtd` link is supported too. Project memory/CPU sizing remains here until the project page replaces it.
-- `/spend/breakdown`: settled window spend, ledger coverage, plan comparisons, daily charts, trigger/repository/model breakdowns and per-flow what-if estimates.
+- `/spend`: what was paid today and in the range, how many changes were merged and what one cost, and what the plans carried; each day's paid dollars with what running jobs hold on today's; today's money, tokens and holds; the caps; paid and plan runs by skill, model and project; job sizes; the plans in short; the what-if; and where a dashboard of your own reads the same numbers.
+- `/spend/budget-split`: the envelope, what is allocated and paid, the plan in force, and a row for each project with its floor, its share, what it merged in 30 days and what one merged change cost (issue #1318), its roadmap's Now and Next, and what a finished item cost and took. The last four are what the last portfolio snapshot gave the portfolio job, with "not known" and why where it had none. Operators preview and confirm priorities, the envelope, a way back to an earlier plan, and [the portfolio manager](portfolio-manager.md) here.
+- `/spend/capacity`: how busy the machines are, the most jobs at once, the wait for a slot and the memory promised, a row for each machine, then each machine's own chart, numbers and what is missing from them.
+- `/spend/breakdown`: the money of the range by automation, repository, model, plan and skill, each day in a chart and in numbers, each plan against its price, and the what-if for one skill.
 
 The Flows map was a fifth view until #1359. It is [Automations > Map](console.md#the-map) now, at `/automation/map`, and `/spend/flows` answers with it: it answers what starts what, and counts its runs and its money over one window, the last 30 days of run records.
 
 ## Ranges and projects
 
-Spend and Breakdown offer 7 days, 30 days (the default) and month to date. Project chips filter the records and charts. Headline cards explicitly name their own week, today or 24-hour windows. Project money uses its own configured dollar windows where available, otherwise the deployment's, identified on the page. Budget split's project filter narrows rows; its headline totals and history remain for the whole envelope. Capacity always covers the fleet.
+Spend, Breakdown and Capacity offer 24 hours, 7 days (the default), 30 days, 90 days and month to date. Project chips narrow Spend and Breakdown to one project, and Budget split's rows; Budget split's totals stay the whole envelope's, and it has no range, since the envelope has its own window. Capacity always covers every machine. What names its own time (Today, "last 24 hours", a cap's window) keeps it whatever the range is.
 
-History is bounded by log retention and the 92-day scan cap. A missing read, truncated history or unknown amount is named rather than shown as zero. Reload to refresh.
+The sums are over every machine's runs, from this machine's run records and [the run mirror](multi-host.md). Where they are one machine's alone, or some could not be read, or the mirror began after the range did, the page says so and marks the sums ≥, at least this much. Raise `PI_LOG_RETENTION_DAYS` (30 as it comes) for 90 whole days. History is bounded by the 92-day scan cap too. A day nobody could read is a "?", never an empty bar. Reload to refresh.
 
-A run record a newer pi-dispatch wrote (issue #761) is left out of every total, chart and count on these pages. Spend, its what-if and Breakdown say how many they left out ("2 records from a newer pi-dispatch not read: the totals leave them out."; on Spend, only records up to now, and only the selected project's when one is selected), and the capacity view names them among its coverage reasons; the job sizes section leaves them out without saying how many yet. The runs list and the run's own page still show which run it was, how it ended and when ([console.md](console.md#the-run-pages-outcome)).
+A run record a newer pi-dispatch wrote (issue #761) is left out of every total, chart and count on these pages. Each view says how many it left out ("2 records from a newer pi-dispatch not read: the totals leave them out."), of the selected project alone when one is selected. The runs list and the run's own page still show which run it was, how it ended and when ([console.md](console.md#the-run-pages-outcome)).
+
+## Merged changes and what one cost
+
+Spend counts the pull requests merged in the range that runs worked on, on the day each was merged, from [what became of the work](outcomes.md). What one cost is everything billed for the runs that worked on it, over the merged ones whose cost is known. One whose outcome could not be read is said apart and counted neither as merged nor as not merged; a merged one whose cost is not known is counted and is not in the average. Where some of the days were not read, both numbers are marked ≥.
+
+## A dollar counter that Valkey lost
+
+Every dollar cap is a counter in Valkey. A Valkey that lost its keys starts it at zero, and the cap then lets more through than it says. Caps on Spend compares the deployment's counters with what every machine's runs put into them. Where a counter holds less, an operator sees **Put it back**: it asks each machine what its own runs counted, shows the sum, and after the confirm raises the counter to it. It never lowers one. It refuses, and says which machine, where one is off, was renamed or removed in that window, or runs an earlier release: a sum with a machine missing is not a total. The sum leaves out what an always-on automation spent and a run's earlier attempts, which the preview says. Jobs that run keep their holds.
+
+## The numbers for a dashboard of your own
+
+`pi-dispatch metrics` writes a file for Prometheus ([metrics](metrics.md)), and `/api/spend` and `/api/zero-touch` give the two pages' numbers as JSON to a signed-in browser ([the console](console.md#spend-and-zero-touch-as-json)).
 
 ## Settled, held and caps
 
@@ -43,9 +55,15 @@ History row numbers start at 1. Revert previews the target weights and writer `o
 
 Changing the envelope writes this host's file and re-bases the split without a step. Other hosts must receive the same file or their governed jobs refuse with `envelope-mismatch`.
 
+**Set up the portfolio manager** writes its skill, its priorities file and its weekly trigger, and adds the project it is paid from and its floor in the envelope where there is none, in one preview. **Stop it** deletes its schedule, and the split it wrote stays until it ends. **Stop plans** takes the default weights back and refuses every later plan, yours too. **Remove** takes the split out of Valkey once no machine names an envelope.
+
+## Plans
+
+A plan is an entry of `subscriptions.json`: what a subscription costs a month and what its runs would have cost otherwise. Operators add, change and remove one on Breakdown, with the same preview and confirm. It changes what the pages say, and no cap ([plans](costs.md)).
+
 ## Breakdown's rules and paths
 
-A Breakdown trigger opens the map (`/automation/map?select=<index>`) with that rule selected by its stable trigger index.
+An automation's row opens that automation's own page; a run no automation of now started is in the row Not known which.
 
 Charts fit the phone viewport. Tabs and project chips scroll inside their own containers. Both themes retain readable labels and keyboard focus.
 

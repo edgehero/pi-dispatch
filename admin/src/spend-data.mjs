@@ -6,7 +6,8 @@
  * whose cost is not known is counted (`paidUnpriced`) and makes its sum a floor; it is never a zero. Each table's paid column adds
  * up to the window's own `paidOf`, which `spend-data.test.mjs` holds.
  */
-import { paidOf, paidPartsOf } from "@edgehero/pi-dispatch/spend-money";
+import { DEPLOYMENT_WINDOWS, deploymentWindowsAt, dollarWindowFloors } from "@edgehero/pi-dispatch/dollar-budget";
+import { paidOf, paidPartsOf, recordInstant } from "@edgehero/pi-dispatch/spend-money";
 import { projectKeyOf, repoKeyOf } from "./costs.mjs";
 import { readableRecords } from "./newer-release.mjs";
 
@@ -69,6 +70,26 @@ export function paidTables(records, { subscriptions = [], pricing, join = null }
   };
 }
 
+/**
+ * The window's money by UTC day, and each skill's: `{ days: [{ date, today, ...paidOf }], skills: [{ key, days }] }`, every day of the
+ * window in both, one with no run as nothing paid. A run counts on the day it ended, as in `paidOf`'s window.
+ */
+export function paidByDay(records, { sinceMs, nowMs, subscriptions = [], pricing }) {
+  const opts = { subscriptions, pricing };
+  const { records: own } = readableRecords(records);
+  const dates = [];
+  for (let at = Math.floor(sinceMs / DAY_MS) * DAY_MS; at <= nowMs; at += DAY_MS) dates.push(utcDay(at));
+  const daysOf = (list) => {
+    const by = new Map(dates.map((date) => [date, []]));
+    for (const r of list) by.get(utcDay(recordInstant(r)))?.push(r);
+    return dates.map((date) => ({ date, today: date === utcDay(nowMs), ...paidOf(by.get(date), opts) }));
+  };
+  const skills = new Map();
+  for (const r of own) { const key = typeof r.flow === "string" && r.flow !== "" ? r.flow : null; if (!skills.has(key)) skills.set(key, []); skills.get(key).push(r); }
+  return { days: daysOf(own), skills: [...skills].map(([key, list]) => ({ key, days: daysOf(list) })) };
+}
+
+const DAY_MS = 86_400_000;
 const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 /**
@@ -96,4 +117,28 @@ export function deliveredIn(report, { sinceMs, nowMs, project = null }) {
     state: "ready", merged: merged.length, priced: priced.length, billedMicros: priced.length > 0 ? billedMicros : null, costPerMergedMicros: priced.length > 0 ? Math.round(billedMicros / priced.length) : null,
     costUnknown: merged.length - priced.length, notKnown, undated, byDay, partial: reasons.length > 0 || notKnown > 0 || undated > 0, reasons,
   };
+}
+
+/** A run that ended this recently is left out: the counter and the records are two reads, and its money may be in only one. */
+const LOST_MARGIN_MS = 60_000;
+
+/**
+ * The deployment's counters that hold less than the readable runs settled in them: `[{ window, holdsMicros, atLeastMicros,
+ * capMicros }]`. Only lost history explains one (doctor's `dollars.window-reset`, over every machine's runs in place of one's).
+ * `atLeastMicros` is a floor whatever is missing from `records`, so a window is never named wrongly, and may be missed. `valkey` is
+ * the tag of the Valkey the counters were read from: a run that another one counted says nothing of these.
+ */
+export function lostCounters({ records, windows, valkey, nowMs }) {
+  const { records: own } = readableRecords(records);
+  const seen = own.filter((r) => recordInstant(r) <= nowMs - LOST_MARGIN_MS);
+  if (seen.length === 0 || typeof valkey !== "string") return [];
+  const at = deploymentWindowsAt(nowMs);
+  const buckets = Object.fromEntries(DEPLOYMENT_WINDOWS.map((w) => [w, at[w].bucket]));
+  const floors = [...new Set(seen.map((r) => r.host))].map((host) => dollarWindowFloors(seen, { host, valkey, buckets }));
+  return DEPLOYMENT_WINDOWS.flatMap((window) => {
+    const row = (windows ?? []).find((r) => r.ledger === "deployment" && r.window === window);
+    if (!row || !Number.isSafeInteger(row.counterMicros)) return [];
+    const atLeastMicros = floors.reduce((n, f) => n + f[window], 0);
+    return atLeastMicros > row.counterMicros ? [{ window, holdsMicros: row.counterMicros, atLeastMicros, capMicros: row.capMicros ?? null }] : [];
+  });
 }

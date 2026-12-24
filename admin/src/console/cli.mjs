@@ -60,6 +60,7 @@ import { makePinsService } from "../pins-view.mjs";
 import { makeGatewayBroker } from "./gateway-broker.mjs";
 import { dialogRunnerFor, makeApprovals } from "./approve-dialog.mjs";
 import { LAN_HOSTNAME, announceCommandFor, lanAddressOf, lanBindsFor, lanUrlOf, superviseAnnouncer } from "./lan.mjs";
+import { metricsFileState } from "../metrics-file.mjs";
 import { fleetChatState, makeChatService, readOperateSkill } from "../chat-service.mjs";
 
 export const USAGE = `usage: pi-dispatch-console <command> [--deployment <dir>]
@@ -1241,6 +1242,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
           delivered: ({ timeoutMs }) => m.readModel.readDelivered({ url: side.paths.valkeyUrl, env: side.env, now, fs, ...(timeoutMs ? { timeoutMs } : {}) }),
         },
       }), { now, failed: (got) => got?.partsUnread === true, failedMs }),
+      // Issue #1312: whether this machine writes the metrics file, off its own disk.
+      metricsFile: () => metricsFileState({ dir: config.dir, env: side.env, fs, now }),
       // The what-if (REQ-COST-ANALYTICS): one shared record scan at the scan's 92-day ceiling per 30 s, the answers
       // bounded and cached per (model, flow, scan window) (`whatif.mjs`).
       ...(m.whatif ? { whatIf: m.whatif.makeWhatIfReader({ pricing, scan: () => m.readModel.scanRunRecords({ logsDir: side.paths.logsDir, nowMs: now(), fs }), subscriptions: () => m.readModel.readSubscriptions({ subscriptionsPath: side.paths.subscriptionsPath, fs })?.subscriptions ?? [], now }), pricedModels: memoOnce(() => m.whatif.pricedModelIds(pricing)) } : {}),

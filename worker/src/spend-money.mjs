@@ -181,7 +181,7 @@ export function paidPartsOf(record, { subscriptions = [], pricing } = {}) {
 	const own = { provider: record?.provider, model: record?.model, cost: record?.tokens?.cost };
 	const rows = (hasLedger(record) ? record.usage.models.filter((row) => row !== null && typeof row === "object" && !Array.isArray(row)) : [own]).map((row) => {
 		const sub = owned.find((s) => s.provider === row.provider && s.models?.some((glob) => matchesGlob(row.model, glob)));
-		return { key: nameOf(row.provider, row.model), micros: meteredMicros(row.cost) ?? 0, plan: named?.has(row.provider) ? row.provider : sub?.id ?? null };
+		return { key: nameOf(row.provider, row.model), micros: meteredMicros(row.cost) ?? 0, plan: sub?.id ?? (named?.has(row.provider) ? row.provider : null) };
 	});
 	const split = (total, among, keyOf, rest) => {
 		const parts = new Map();
@@ -213,7 +213,8 @@ function addPaid(sum, record, opts) {
 	if (paid.paidMicros === null) sum.paidUnpriced++;
 	else sum.paidMicros += paid.paidMicros;
 	sum.paidFloor ||= paid.floor || paid.paidMicros === null;
-	sum.paidEstimated ||= paid.estimated;
+	// Of a known amount alone: a run nobody could price adds nothing, so it makes the sum too low, not estimated.
+	sum.paidEstimated ||= paid.estimated && paid.paidMicros !== null;
 	if (paid.onPlan) sum.planRuns++;
 	sum.planListMicros += paid.listMicros;
 	if (paid.listUnknown) sum.planListUnknown++;

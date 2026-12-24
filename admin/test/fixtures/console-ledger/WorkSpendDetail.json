@@ -1,0 +1,33 @@
+{
+  "card": "WorkSpendDetail",
+  "pr": 1361,
+  "words": "c3c9b5c2e8c3400409422e9baf07d2b61c9ace51c146a84e62ceadfb23b71110",
+  "elements": [
+    {"el":"p-wsp-days","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendDays","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":"Held for jobs that run now"},
+    {"el":"p-caps","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendCaps","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["new starts stop at 80%","its own limit"]},
+    {"el":"p-wsd-restore","kind":"panel","status":"new","as":"p-caps","source":"admin/src/console/panels/spend.mjs#spendCaps","golden":["panels/spend-lost-counter.operator"],"shows":["This week's spend counter was lost","Put it back"],"reason":"the lost counter stands in Caps, above the cap it makes too loose; the preview is the action's own, drawn in the confirm bar"},
+    {"el":"p-wsp-today","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendToday","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["Held for 1 running job","Charged to the limits"]},
+    {"el":"p-sizes","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendSizes","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":"Job sizes"},
+    {"el":"p-byflow","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendByFlow","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":"Dashed: what plans carried, at list price."},
+    {"el":"p-bymodel","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendByModel","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":"By model"},
+    {"el":"p-plan","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendHow","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["Paid and on plans","At list price"]},
+    {"el":"p-whatif","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendWhatif","golden":["panels/spend-whatif-runs.viewer"],"shows":"The same 3 runs"},
+    {"el":"p-wsd-states","kind":"panel","status":"illustrative","reason":"the card draws every state in one place; the page draws one only while it is true, in p-wsp-missing or in the card it is about"},
+    {"el":"A range and a project scope the whole page. The address keeps both.","kind":"readme","status":"new","source":"admin/src/console/panels/spend-parts.mjs#spendTabs","golden":["panels/spend-populated.operator"],"shows":["Month to date","All projects"]},
+    {"el":"Every cap has its own line, the deployment's and each project's. New job starts stop at the tick.","kind":"readme","status":"new","panel":"p-caps","source":"admin/src/console/panels/spend.mjs#spendCaps","golden":["panels/spend-populated.operator"],"shows":["this deployment","its own limit, this week","new starts stop at 80%"]},
+    {"el":"Put it back raises a spend counter that Valkey lost to what the machines' own runs come to. Its preview names each machine.","kind":"readme","status":"new","panel":"p-caps","source":"admin/src/console/panels/spend.mjs#spendCaps","golden":["panels/spend-lost-counter.operator"],"shows":["Put it back","at least $28.42"]},
+    {"el":"Held money is dashed on top of today's bar, and comes from the jobs themselves.","kind":"readme","status":"new","panel":"p-wsp-days","source":"admin/src/console/panels/spend-parts.mjs#daysChart","golden":["panels/spend-populated.operator"],"shows":"Held for jobs that run now"},
+    {"el":"What if prices the same runs on another model, and says how many it could price.","kind":"readme","status":"new","panel":"p-whatif","source":"admin/src/console/panels/spend.mjs#whatIf","golden":["panels/spend-whatif-runs.viewer"],"shows":["Runs it could price","instead of $0.60"]},
+    {"el":"The fleet's run records, the caps and their counters, the jobs' own reserves, pi's list prices, and each machine's sum for a lost counter.","kind":"provides","status":"new","panel":"p-caps","source":"admin/src/spend-data.mjs#lostCounters","golden":["panels/spend-lost-counter.operator"],"shows":"Valkey holds $4.10"},
+    {"el":"lost counter","kind":"state","status":"new","panel":"p-caps","source":"admin/src/console/panels/spend.mjs#spendCaps","golden":["panels/spend-lost-counter.operator"],"shows":"Put it back"},
+    {"el":"lost counter, for a viewer","kind":"state","status":"new","panel":"p-caps","source":"admin/src/console/panels/spend.mjs#spendCaps","golden":["panels/spend-lost-counter.viewer"],"shows":"so the weekly cap lets too much start"},
+    {"el":"no dollar window, for a viewer","kind":"state","status":"new","panel":"p-wsp-today","source":"admin/src/console/panels/spend.mjs#spendToday","golden":["panels/spend-no-dollar-window.viewer"],"shows":"There is no daily limit"},
+    {"el":"partial money, for a viewer","kind":"state","status":"new","panel":"p-wsp-top","source":"admin/src/console/panels/spend.mjs#spendTop","golden":["panels/spend-partial-money.viewer"],"shows":"1 run could not be priced"},
+    {"el":"unknown money, for a viewer","kind":"state","status":"new","panel":"p-byflow","source":"admin/src/console/panels/spend.mjs#spendByFlow","golden":["panels/spend-unknown-money.viewer"],"shows":"not known"},
+    {"el":"plan model, for a viewer","kind":"state","status":"new","panel":"p-plan","source":"admin/src/console/panels/spend.mjs#spendHow","golden":["panels/spend-plan-model.viewer"],"shows":["plan-model","on a plan"]},
+    {"el":"whatif runs, for a viewer","kind":"state","status":"new","panel":"p-whatif","source":"admin/src/console/panels/spend.mjs#whatIf","golden":["panels/spend-whatif-runs.viewer"],"shows":"The same 3 runs"},
+    {"el":"unknown holds","kind":"state","status":"new","panel":"p-wsp-today","source":"admin/src/console/panels/spend.mjs#spendToday","golden":["panels/spend-unknown-holds.operator"],"shows":"old-worker does not say what its jobs hold"},
+    {"el":"midnight run","kind":"state","status":"new","panel":"p-wsp-today","source":"admin/src/console/panels/spend.mjs#spendToday","golden":["panels/spend-midnight-run.operator"],"shows":"In the counter and in neither"},
+    {"el":"counters unreadable","kind":"state","status":"new","panel":"p-caps","source":"admin/src/console/panels/spend.mjs#spendCaps","golden":["panels/spend-counters-unreadable.operator"],"shows":"An amount that is not known is not zero."}
+  ]
+}
