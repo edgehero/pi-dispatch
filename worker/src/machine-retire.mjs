@@ -21,7 +21,7 @@ import { childEnvOf, detachedManagerOf, launchDetached } from "./host-backup.mjs
 import { hostKey } from "./host-registry.mjs";
 import { MACHINE_BOUND } from "./machine-contract.mjs";
 import { readJournal, removeJournal, writeJournal, writeRetired } from "./machine-journal.mjs";
-import { boundHere, boundInValkey, clearNameKeys, cutShort, emptyName, failedOn, fleetUpgrading, giveJobsAway, hostChangingKey, jobsOn, mergeBound } from "./machine-names.mjs";
+import { boundHere, boundInValkey, clearNameKeys, cutShort, emptyName, failedOn, fleetUpgrading, giveJobsAway, hostChangingKey, jobsOn, markChanging, mergeBound } from "./machine-names.mjs";
 import { hostQueueName } from "./queue.mjs";
 
 const hash = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
@@ -231,7 +231,7 @@ async function settleJobs(redis, host, { open }) {
 }
 
 /** The queues go once nothing comes on them any more (`emptyName`). */
-const settleQueue = async (redis, host, { open, again, stuck = () => {} }) => ((await emptyName(redis, host, { open, settle: async () => { const { stayed } = await giveJobsAway(redis, host, { open }); stuck(stayed); return stayed.length === 0; }, ...(again ? { again } : {}) })) ? "done" : "failed");
+const settleQueue = async (redis, host, { open, again, stuck = () => {}, still = async () => true }) => ((await emptyName(redis, host, { open, settle: async () => { if (!(await still())) return false; const { stayed } = await giveJobsAway(redis, host, { open }); stuck(stayed); return stayed.length === 0; }, ...(again ? { again } : {}) })) ? "done" : "failed");
 
 /**
  * A machine that went away, retired from a console with nothing of that machine: planned by `goneFacts`, done by `retireGone`.
@@ -253,14 +253,21 @@ export function goneRefusal(facts, jobs) {
 	return facts.bound.some((r) => r.what !== "queued" && r.what !== "recovery") || (jobs !== "move" && facts.bound.some((r) => r.what === "queued")) ? "machine-bound" : null;
 }
 export async function retireGone({ redis, host, jobs, by, open, questions, tasks, automations, again, now = Date.now }) {
-	if (await fleetUpgrading(redis)) return refused("fleet-upgrading");
-	const facts = await goneFacts(redis, host, { open, questions, tasks, automations });
-	const why = goneRefusal(facts, jobs);
-	if (why !== null) return refused(why, { facts });
-	const steps = [{ step: "jobs", state: (await settleJobs(redis, host, { open })).state }];
-	const queue = steps[0].state !== "failed" && (await settleQueue(redis, host, { open, again })) === "done";
-	steps.push({ step: "queue", state: queue ? "done" : "failed" });
-	if (queue) { await clearNameKeys(redis, host); steps.push({ step: "keys", state: "done" }); }
-	await writeRetired(redis, { v: 1, host, at: Number(now()), by, from: "console", done: queue, steps });
-	return queue ? { state: "applied", reason: "ready", steps, facts } : { state: "partial", reason: "machine-bound", steps, facts };
+	// Marked before anything is looked at, as a machine that retires itself is: no fleet upgrade begins in between.
+	if (!(await markChanging(redis, host, "retire"))) return refused("fleet-upgrading");
+	try {
+		const facts = await goneFacts(redis, host, { open, questions, tasks, automations });
+		const why = goneRefusal(facts, jobs);
+		if (why !== null) return refused(why, { facts });
+		// One that comes back meanwhile writes its row again, and keeps its queue and its keys.
+		const still = async () => Number(await redis.exists(hostKey(host))) === 0;
+		const steps = [{ step: "jobs", state: (await settleJobs(redis, host, { open })).state }];
+		const queue = steps[0].state !== "failed" && (await still()) && (await settleQueue(redis, host, { open, again, still })) === "done" && (await still());
+		steps.push({ step: "queue", state: queue ? "done" : "failed" });
+		if (queue) { await clearNameKeys(redis, host); steps.push({ step: "keys", state: "done" }); }
+		await writeRetired(redis, { v: 1, host, at: Number(now()), by, from: "console", done: queue, steps });
+		return queue ? { state: "applied", reason: "ready", steps, facts } : { state: "partial", reason: (await still()) ? "machine-bound" : "machine-changing", steps, facts };
+	} finally {
+		await redis.del(hostChangingKey(host)).catch(() => {}); // it ends by itself within a day
+	}
 }

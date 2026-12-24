@@ -295,6 +295,7 @@ const goneAction = {
       got = await ctx.a.goneMachines.retire({ host, jobs, by: byOf(ctx) });
     } catch { return { invalid: `Valkey did not answer while ${host} was being retired, so it may be done in part. Confirm it once more: it goes on where it was.`, partial: true }; }
     if (got.state === "applied") { moveTarget(ctx, host, null); return { ok: true, state: "applied", host }; }
+    if (got.state === "partial" && got.reason === "machine-changing") return { invalid: `${host} reports again, so it is not gone: its retirement stopped there. Jobs that went to other machines stay there. Retire it from its own page.`, partial: true };
     if (got.state === "partial") return { invalid: `${host} is retired in part: a job came into line for it meanwhile. Confirm it once more.`, partial: true };
     return { invalid: goneWords(host, got.reason, got.facts) };
   },

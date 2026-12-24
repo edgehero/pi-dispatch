@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { makeRedisClient, parseConnection } from "../src/connection.mjs";
 import { STALLED_FAILED_REASON, jobLockKeyOf } from "../src/bullmq-internals.mjs";
 import { hostRetryKey } from "../src/host-lost.mjs";
-import { hostKey } from "../src/host-registry.mjs";
+import { HOST_SET, hostKey } from "../src/host-registry.mjs";
 import { MACHINE_JOURNAL_FILE, hostRetiredKey, readJournal, readRetired, writeJournal } from "../src/machine-journal.mjs";
-import { NAME_KEYS, NAME_QUEUES, boundInValkey, jobsOn, moveJobs } from "../src/machine-names.mjs";
+import { NAME_KEYS, NAME_QUEUES, boundInValkey, hostChangingKey, jobsOn, moveJobs } from "../src/machine-names.mjs";
 import { drainForRetire, finishRetire, makeRetire, retireAtStart, retireGone, goneRefusal } from "../src/machine-retire.mjs";
 import { QUEUE, hostQueueName, makeQueue } from "../src/queue.mjs";
 import { validHostResult } from "../src/setup-contract.mjs";
@@ -268,6 +268,21 @@ test("a machine that went away: only while its row is gone, its jobs moved, noth
 	assert.equal((await readRetired(redis, m.host)).from, "console");
 	assert.equal((await retireGone({ again, redis, host: m.host, jobs: "move", by: "alice", open, now: () => at })).state, "applied");
 	await redis.del(hostRetiredKey(m.host));
+});
+
+test("a gone machine that comes back while it is retired keeps its queue, and no fleet upgrade begins beside it", { skip }, async () => {
+	const m = await machine({ jobs: ["a"] });
+	await redis.del(hostKey(m.host));
+	const seen = [];
+	const back = async () => { seen.push(await redis.get(hostChangingKey(m.host))); await redis.hset(hostKey(m.host), "beatAt", "9"); await m.own.add("job", { n: 7 }, { jobId: `${m.host}-new` }); };
+	const got = await retireGone({ again: back, redis, host: m.host, jobs: "move", by: "alice", open, now: () => at });
+	assert.deepEqual([got.state, got.reason, seen], ["partial", "machine-changing", ["retire"]]);
+	assert.ok(await m.own.getJob(`${m.host}-new`), "its job is where it reads");
+	assert.deepEqual([await redis.exists(hostKey(m.host)), await redis.exists(hostChangingKey(m.host))], [1, 0]);
+	await m.own.obliterate({ force: true });
+	await m.own.close();
+	await redis.del(hostKey(m.host), hostRetiredKey(m.host));
+	await redis.srem(HOST_SET, m.host);
 });
 
 test("the named command goes the whole way over the real Valkey, by the deployment's own .env", { skip }, async () => {
