@@ -194,6 +194,7 @@ export const NEWER_KINDS_BY_WHAT = Object.freeze({
 	"the previous attempt's run record": "run-record",
 	"the random model policy": "model-policy",
 	"a council's record": "council",
+	"the run's logins": "logins",
 });
 
 /** The newer-release record's `newer` field for a gate's `what`, or nothing for a `what` the table does not name. */
@@ -754,6 +755,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// redacted and bounded it, for the record's `providerMessage`. Null before any container.
 		let providerMessageRan = null;
 		let modelRolesRan = null;
+		// Issue #1605: what the run record says of the job's logins, once a container starts on them or where an earlier attempt did.
+		// Up here because `carryLiveSkip` reads it at every end, one before any login was looked at too.
+		let loginsRan = null;
 		const carryLiveSkip = (target) => {
 			if (target === null || typeof target !== "object") return;
 			try {
@@ -1797,8 +1801,6 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		let loginSource = null;
 		// Of a provider none of whose logins has room, the one that comes free first (login-next.mjs).
 		let loginFrees = {};
-		// What the run record says of them, once a container starts on them or where an earlier attempt did.
-		let loginsRan = null;
 		// Issue #1593: a usage that was read ends the count of an earlier wait for one. A write that fails leaves the count as it
 		// was, which can only end a later wait sooner, and never fails the pickup.
 		const endUsageHold = async (answer) => {

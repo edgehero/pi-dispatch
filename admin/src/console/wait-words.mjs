@@ -226,6 +226,7 @@ const NEWER_WORDS = Object.freeze({
 	checkpoint: "Its run's checkpoint",
 	"run-record": "Its previous attempt's run record",
 	"model-policy": "The random model policy",
+	logins: "The record of which logins the run uses",
 	"local-event": "Its local event's record",
 	council: "Its council's record",
 });
