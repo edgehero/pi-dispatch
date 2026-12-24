@@ -34,6 +34,9 @@
  *   - `roadmap:<p>:answers`  what was chosen for each request that no longer waits (issue #1242), by when: its digest
  *                            (`roadmapRequestId`), `apply` or `keep`, and a role, for 35 days. No name and no text. Its project's
  *                            council reads there what the person chose;
+ *   - `roadmap:<p>:decisions` the decisions the project's goal waits for (issue #1573, roadmap-decisions.mjs), one JSON record: the
+ *                            last update's list, the ones it left out, and what a person decided of each, with their name and when.
+ *                            The flow's words and a person's, which an operator alone reads. Beside the roadmap, so its id stays;
  *   - `roadmap-lock:<p>`     one write at a time (SET NX PX), released only while it is still the writer's. Outside the
  *                            `roadmap:` prefix: a project id holds no colon, so no project's keys can be another's, and
  *                            `roadmap:lock:id` would be project `lock`'s id key.
@@ -63,6 +66,7 @@ import { randomUUID } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { COUNCIL_KEPT_MS } from "./council-record.mjs";
+import { answerOf, askedNow, decidedNow, decisionDigest, decisionsOf, decisionsText, settledBefore, settledOfDecision, undecidedNow } from "./roadmap-decisions.mjs";
 import { roadmapId } from "./roadmap-plan.mjs";
 import { ROADMAP_ANSWERS, settledRequests } from "./roadmap-request.mjs";
 
@@ -122,7 +126,7 @@ export const ROADMAP_ANSWERS_MAX = 200;
 /** How long one write may hold the lock. */
 export const ROADMAP_LOCK_MS = 10_000;
 
-export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, items: `roadmap:${p}:items`, answers: `roadmap:${p}:answers`, placed: `roadmap:${p}:placed`, view: `roadmap:${p}:view`, asks: `roadmap:${p}:asks`, plans: `roadmap:${p}:plans`, claims: `roadmap:${p}:drive:claims`, lock: `roadmap-lock:${p}` });
+export const roadmapKeys = (p) => ({ roadmap: `roadmap:${p}`, id: `roadmap:${p}:id`, proposal: `roadmap:${p}:proposal`, pins: `roadmap:${p}:pins`, last: `roadmap:${p}:last`, log: `roadmap:${p}:log`, items: `roadmap:${p}:items`, answers: `roadmap:${p}:answers`, decisions: `roadmap:${p}:decisions`, placed: `roadmap:${p}:placed`, view: `roadmap:${p}:view`, asks: `roadmap:${p}:asks`, plans: `roadmap:${p}:plans`, claims: `roadmap:${p}:drive:claims`, lock: `roadmap-lock:${p}` });
 /** The set of every central list's id. */
 export const ROADMAP_LISTS_KEY = "roadmap-lists";
 /** A central list's keys (`l` a list id): a project's record, pins, log and placed hash under the list's own prefix, and no drive claims. */
@@ -209,6 +213,27 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 		await redis.zadd(keys(p).answers, ...ids.flatMap((id) => [at, JSON.stringify({ id, choice, by: by === "person" ? "person" : "agent", at })]));
 		await redis.zremrangebyscore(keys(p).answers, "-inf", at - COUNCIL_KEPT_MS);
 		await redis.pexpire(keys(p).answers, COUNCIL_KEPT_MS);
+	}
+	/** One change of the decisions' record under the roadmap's lock: `change(held)` answers `{ next, undo? }` to write, or an outcome that writes nothing. */
+	async function changeDecisions(p, change) {
+		const mine = await takeLock(p);
+		if (mine === null) return { outcome: "busy" };
+		try {
+			const held = decisionsOf(await redis.get(keys(p).decisions));
+			// A later release's record is never written over, nor one that holds decisions this one cannot read.
+			if (held.newer || held.corrupt) return { outcome: held.newer ? "newer" : "unreadable" };
+			const { next, undo, ...said } = await change(held);
+			if (next === undefined) return said;
+			try {
+				await redis.set(keys(p).decisions, decisionsText(next));
+			} catch (error) {
+				await undo?.();
+				throw error;
+			}
+			return { outcome: "applied", ...said };
+		} finally {
+			await releaseLock(p, mine);
+		}
 	}
 	async function readCurrent(p) {
 		const [raw, hash] = await Promise.all([redis.get(keys(p).roadmap), redis.hgetall(keys(p).placed)]);
@@ -297,6 +322,49 @@ export function makeRoadmapStore({ redis, audit, host = "worker", token = random
 		 */
 		async answers(p) {
 			return ((await redis.zrevrange(keys(p).answers, 0, ROADMAP_ANSWERS_MAX - 1)) ?? []).map(parse).filter((row) => row && !row.corrupt && typeof row.id === "string");
+		},
+		/** The decisions the project's goal waits for (`decisionsOf`): the record, `{ newer: true }` or `{ corrupt: true }`. */
+		async decisions(p) {
+			return decisionsOf(await redis.get(keys(p).decisions));
+		},
+		/**
+		 * Keep the decisions an update asks (issue #1573), the whole list: `{ outcome: "applied" | "busy" | "newer" | "unreadable" }`. What a
+		 * person decided stays as it is, whatever the update says.
+		 */
+		async askDecisions(p, list, { jobId = null, now = Date.now() } = {}) {
+			return changeDecisions(p, async (held) => ({ next: askedNow(held, list, { at: now, jobId }) }));
+		},
+		/**
+		 * A person's decision (issue #1573): `id` as they saw it (`decisionDigest`), the answer, whether it is one of the choices, and who. `settle({ add, drop })` puts
+		 * it in the project's settled answers first, in place of what stood before it, and is called the other way round where the record could not be written. `{ outcome: "applied", entry }`,
+		 * `moved` where the update asks it otherwise by now or no more, `decided` where somebody was first, `unkept` with the settled answers' own error.
+		 */
+		async decide(p, { id, digest, answer, way, by, now = Date.now(), settle }) {
+			return changeDecisions(p, async (held) => {
+				const d = held.list.find((e) => e.id === id);
+				if (d === undefined || decisionDigest(d) !== digest) return { outcome: "moved" };
+				if (answerOf(held, d) !== null) return { outcome: "decided" };
+				const next = decidedNow(held, d, { answer, way, at: now, by });
+				const [entry] = next.decided;
+				audit.append({ at: new Date(now).toISOString(), [field]: p, outcome: "decided", decision: id, writer: { kind: "person", by } });
+				const change = { add: settledOfDecision(entry), drop: settledBefore(entry) };
+				const kept = await settle(change);
+				return kept?.error !== undefined ? { outcome: "unkept", error: kept.error } : { next, entry, undo: () => settle({ add: change.drop, drop: change.add }) };
+			});
+		},
+		/**
+		 * A person takes a decision back, the one given at `at`: `settle` as in `decide`, with the one before it
+		 * to put back in its place. `{ outcome: "applied", entry, before }`, or `gone`.
+		 */
+		async undecide(p, { id, at, by, now = Date.now(), settle }) {
+			return changeDecisions(p, async (held) => {
+				const entry = held.decided.find((e) => e.id === id && e.at === at);
+				if (entry === undefined) return { outcome: "gone" };
+				audit.append({ at: new Date(now).toISOString(), [field]: p, outcome: "undecided", decision: id, writer: { kind: "person", by } });
+				const change = { add: settledBefore(entry), drop: settledOfDecision(entry) };
+				const kept = await settle(change);
+				return kept?.error !== undefined ? { outcome: "unkept", error: kept.error } : { next: undecidedNow(held, entry), entry, before: entry.before ?? null, undo: () => settle({ add: change.drop, drop: change.add }) };
+			});
 		},
 		/** Append one row to the roadmap's audit file (a switch an edit changes); throws when it cannot be written. */
 		record(row) {

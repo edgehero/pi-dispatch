@@ -21,7 +21,11 @@ You change nothing on the forge, except the one pinned roadmap issue when you ar
      it yet), `pinned` (a lane a person fixed, which you keep), `draft`, `updatedAt`, and its forge links (`blockedBy`,
      `blocks`, `parent`, `children`, `closes`);
    - `waitsFor`: the items the roadmap says wait for a person, each with the day it began (`since`). When the snapshot
-     has no `waitsFor` at all, the worker is older and refuses an update that has one: leave it out of yours.
+     has no `waitsFor` at all, the worker is older and refuses an update that has one: leave it out of yours;
+   - `decisions`: what the goal waits for the person to decide. `open` holds the id of each one that still waits, and
+     since when. `decided` holds what the person decided, newest first: the question, the answer and the day. A decided
+     one is settled: plan by it, and do not ask it again. When the snapshot has no `decisions` at all, or it is null,
+     leave `decisions` out of your update: an older worker refuses the key, and null says the list could not be read.
 2. Read each item's title and description from the forge with `ROADMAP_READ_TOKEN`, for example on GitHub
    (`github:acme/web#12` is issue or pull request 12 of `acme/web`):
 
@@ -53,7 +57,20 @@ You change nothing on the forge, except the one pinned roadmap issue when you ar
      "forecast": { "github:acme/web#12": { "start": "2026-12-08", "days": 3 } },
      "dependsOn": { "github:acme/web#9": ["github:acme/web#15"] },
      "waitsFor": { "github:acme/web#12": { "who": "owner", "since": "2026-12-03", "why": "Its pull request waits for the owner's review." } },
-     "goalsProposal": null
+     "goalsProposal": null,
+     "decisions": [
+       {
+         "id": "D1",
+         "question": "Is the export free after the launch?",
+         "why": "The price page cannot go out before this is known.",
+         "choices": [
+           { "label": "Free until March", "effect": "the price page goes out now" },
+           { "label": "Paid from day one", "effect": "billing has to be ready first" }
+         ],
+         "suggested": "Free until March",
+         "unblocks": ["github:acme/web#15"]
+       }
+     ]
    }
    ```
 
@@ -64,6 +81,13 @@ You change nothing on the forge, except the one pinned roadmap issue when you ar
      the owner, a pull request waiting for his review), with `who` (`owner`, `person`, or a short name of at most 40
      characters), `since` (the day it began waiting: keep the snapshot's day while it still waits) and a one line
      `why`. Name every item that still waits, each update: an item you place without one no longer waits.
+   - `decisions` is what the goal waits for the person to decide, and nobody else can: a price, a date, a promise to a
+     customer. Do not ask what you, a run or the person's goals can answer. At most 20, each one line a field:
+     `question` (200 characters), `why` it is asked (280), 2 to 4 `choices` (`label` 80, `effect` 140), `suggested` the
+     label of the one you would pick, or leave it out, and `unblocks` the open items that wait for it. Use your own words.
+     - The list is the whole list, each update. One you leave out is asked no more. `[]` asks nothing.
+     - Keep an `id` for the same question for good, and never give it to another.
+     - Leave a decided one out. Ask it again only when a fact changed, with that fact in one line as `changed`.
 5. Only when `ROADMAP_MIRROR_TOKEN` is set: keep a copy of the roadmap in one pinned issue. Use the issue the snapshot's
    `mirror` names; when it is null, open one titled "Roadmap" and pin it. Write the lanes as your update has them, each
    item with its reason, and nothing else: no labels, no milestones, no comments on other issues. Then add to your

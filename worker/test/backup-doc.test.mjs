@@ -209,6 +209,7 @@ const KEY_FAMILIES = new Map([
 	["roadmap-daily", [["worker/src/roadmap-cadence.mjs", 'ROADMAP_DAILY_KEY = "roadmap-daily"']]],
 	["roadmap-rested", [["worker/src/roadmap-cadence.mjs", 'ROADMAP_RESTED_KEY = "roadmap-rested"']]],
 	// Issue #1294: a person's asks of the host that keeps a roadmap, short-lived.
+	["roadmap:*:decisions", [["worker/src/roadmap-store.mjs", "decisions: `roadmap:${p}:decisions`"]]],
 	["roadmap:*:asks", [["worker/src/roadmap-store.mjs", "asks: `roadmap:${p}:asks`"]]],
 	// Issue #1310: a person's goals as several tasks, each a plan the host that keeps the roadmap takes.
 	["roadmap:*:plans", [["worker/src/roadmap-store.mjs", "plans: `roadmap:${p}:plans`"]]],

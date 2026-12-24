@@ -218,6 +218,7 @@
     "./portfolio-evidence": "./src/portfolio-evidence.mjs",
     "./roadmap-asks": "./src/roadmap-asks.mjs",
     "./goal-plan": "./src/goal-plan.mjs",
+    "./roadmap-decisions": "./src/roadmap-decisions.mjs",
     "./roadmap-drive": "./src/roadmap-drive.mjs",
     "./roadmap-items": "./src/roadmap-items.mjs",
     "./roadmap-lists": "./src/roadmap-lists.mjs",

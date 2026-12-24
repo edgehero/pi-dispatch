@@ -144,13 +144,13 @@ export function settledEntries(record, { words = "", decision = null, choice = n
 const asksOf = (e) => (e.covers !== undefined ? e.covers : [{ ...(e.key !== undefined ? { key: e.key } : {}), question: e.question }]);
 
 /** A question as its words alone, as the job image's runner compares two (image/runner/src/settled.mjs): capitals and marks make no other question. */
-const wordsOf = (line) => line.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() || line;
+export const questionWords = (line) => line.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() || line;
 
 /**
  * Whether one of `entries` answers what `kept` answered: by its id, its key within the same flow, or the same words. Where either is a project's, a key says
  * nothing: the two may be of two tasks.
  */
-const answeredBy = (kept, entries) => entries.some((e) => e.id === kept.id || (kept.covers === undefined && asksOf(e).some((a) => (kept.source === undefined && e.source === undefined && kept.flow !== undefined && kept.flow === e.flow && kept.key !== undefined && kept.key === a.key) || wordsOf(kept.question) === wordsOf(a.question))));
+const answeredBy = (kept, entries) => entries.some((e) => e.id === kept.id || (kept.covers === undefined && asksOf(e).some((a) => (kept.source === undefined && e.source === undefined && kept.flow !== undefined && kept.flow === e.flow && kept.key !== undefined && kept.key === a.key) || questionWords(kept.question) === questionWords(a.question))));
 
 /**
  * `list` with `entries` added: the newest answer to a question is the one that stands, so an older one to the same question goes,
