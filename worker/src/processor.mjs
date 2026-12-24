@@ -68,6 +68,7 @@ import { requestHandoffDir, settleRequestImages } from "./request-images.mjs";
 import { lifecycleJobFields } from "./lifecycle-feed.mjs";
 import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_CHOICE_COMMENT, APPROVAL_COMMENTS, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, DOLLAR_WINDOW_UNCAPPED_COMMENT, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
 import { ROADMAP_LANES_FILE, editMovesOf, ownPrefixOf } from "./roadmap-edit.mjs";
+import { mayProposeView } from "./project-view-collect.mjs";
 
 /**
  * The forge comment's reason for each observation a floor refusal missed (issues #278 and #345), keyed like
@@ -3223,7 +3224,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Issue #1328: a job whose trigger lets it propose a view, of a project alone, and none of the decisions above. Its one file is
 		// read from `/outbox`, which a forge job has none of: it is given one, for that alone (PI_PROPOSE_VIEWS=only).
 		let viewsProject = null;
-		if (job.proposeViews === true && typeof pickupProject === "string" && !job.answerDraft && job.purpose !== "merge-review" && !job.council && !job.taskDraft && !job.watch && typeof prepared?.jobDir === "string") {
+		if (mayProposeView(job) && typeof pickupProject === "string" && typeof prepared?.jobDir === "string") {
 			try {
 				if (typeof prepared.outboxDir !== "string") {
 					const outboxDir = join(prepared.jobDir, "outbox");
@@ -3878,7 +3879,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					log("roadmap_edit", { project: roadmapEditProject, outcome: edit?.outcome ?? "unreadable", asked: roadmapMovesOfRun.length, applied: (edit?.results ?? []).filter((r) => r.outcome === "applied").length });
 				}
 				// Issue #1328: the view this job proposed of its project, the same branch for the same reason. Never throws.
-				const viewProposal = viewsProject !== null ? await collectView({ prepared, project: viewsProject, jobId: sourceRunId }) : null;
+				const viewProposal = viewsProject !== null ? await collectView({ prepared, project: viewsProject, jobId: sourceRunId, job }) : null;
 				// COMPLETED-ONLY PROMOTION, and the exclusivity is the point rather than an optimisation.
 				// A policy or infra exit leaves the canonical transcript byte-identical to what it was
 				// before this run, so a retry starts from exactly what the first attempt did -- promote on

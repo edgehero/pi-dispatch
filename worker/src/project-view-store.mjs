@@ -18,7 +18,9 @@
  * appended is not made. A row holds ids, digests, who and when, and none of a view's title or labels.
  *
  * WHAT COULD NOT BE READ IS SAID. A value that does not decode is `{ corrupt: true }` and one of a newer release `{ newer: true }`:
- * neither is ever taken for "no view", and no change is made over either.
+ * neither is ever taken for "no view", and no change is made over either. One view or proposal among others that this release cannot
+ * read is an entry without a spec, which a person may delete or dismiss, and one that has no name here is counted (`more`); a change beside them
+ * writes them back as they were.
  *
  * EVERY CHANGE IS BOUND TO WHAT ITS WRITER SAW: `expect`, the digest of the view it replaces, removes or adopts (null: there is
  * none), so a preview that was confirmed after somebody else's change is refused (`stale`) and never overwrites it.
@@ -26,10 +28,16 @@
 import { createHash, randomUUID } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
+import { FORGE_KINDS } from "./forges.mjs";
 import { PROJECT_VIEWS_MAX, PROJECT_VIEW_DEFAULT_ID, PROJECT_VIEW_PROPOSALS_MAX, PROJECT_VIEW_PROPOSAL_MS, isProjectViewId, judgeProjectView } from "./project-view.mjs";
 
 export const PROJECT_VIEWS_VERSION = 1;
 export const PROJECT_VIEWS_LOCK_MS = 10_000;
+/**
+ * How long a proposal waits for its turn, at least: past the lock's own life, so not even a writer that died with it makes a paid run's proposal lost.
+ * It asks often at first, since a change takes a few milliseconds, and then twice a second.
+ */
+export const PROJECT_VIEW_PROPOSE_WAIT_MS = 12_000;
 /** Who may have made a view: a person, the fleet chat, an agent's token, a job's run, an always-on automation, a repository's file. */
 export const PROJECT_VIEW_AUTHORS = Object.freeze(["person", "chat", "agent", "job", "resident", "repository"]);
 /** Who proposes and never adopts: everybody but a person. */
@@ -66,18 +74,23 @@ const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 export const projectViewDigest = (spec) => createHash("sha256").update(JSON.stringify(spec)).digest("hex").slice(0, 16);
 
 const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._:@/+#-]{0,199}$/u;
-/** An author as it is kept: a closed kind, and a name of plain characters or none. */
+/**
+ * An author as it is kept: a closed kind, a name of plain characters or none, and for a job which automation started it (`automation`,
+ * `proposingAutomation`'s 16 hex), since its name is its run's and each run has another.
+ */
 export function projectViewAuthor(by) {
 	const kind = PROJECT_VIEW_AUTHORS.includes(by?.kind) ? by.kind : null;
 	if (kind === null) throw Object.assign(new Error("no such author"), { code: "invalid" });
-	return { kind, ...(typeof by.name === "string" && NAME_RE.test(by.name) ? { name: by.name } : {}) };
+	return { kind, ...(typeof by.name === "string" && NAME_RE.test(by.name) ? { name: by.name } : {}), ...(kind === "job" && /^[0-9a-f]{16}$/.test(by.automation ?? "") ? { automation: by.automation } : {}) };
 }
+/** Whether two asks are the same author's: a job's by the automation that started it, and one of no known automation is nobody else's. */
+const sameAuthor = (a, b) => a?.kind === b.kind && (b.kind === "job" ? b.automation !== undefined && a.automation === b.automation : a.name === b.name);
 const authorOf = (by) => { try { return projectViewAuthor(by); } catch { return null; } };
 const at = (v) => (typeof v === "string" && Number.isFinite(Date.parse(v)) ? v : null);
 
-/** A stored entry, its spec judged again: what an earlier release or a hand kept that this one would refuse is `broken`, never drawn. */
+/** A stored entry, its spec judged again: what another release or a hand kept that this one would refuse is `broken`, never drawn. `id` null is one of no name here. */
 function entryOf(id, raw) {
-	const judged = judgeProjectView(raw?.spec, { id });
+	const judged = id === null ? { ok: false, field: "id", rule: "is no view's name in this release" } : judgeProjectView(raw?.spec, { id });
 	const base = { id, by: authorOf(raw?.by), at: at(raw?.at), ...(raw?.adoptedBy ? { adoptedBy: authorOf(raw.adoptedBy) } : {}) };
 	return judged.ok ? { ...base, spec: judged.view, digest: projectViewDigest(judged.view) } : { ...base, spec: null, digest: projectViewDigest(raw?.spec ?? null), broken: { field: judged.field, rule: judged.rule } };
 }
@@ -91,26 +104,36 @@ function decode(text) {
 	return value.v === PROJECT_VIEWS_VERSION ? { value } : { corrupt: true };
 }
 
-/** `{ views, default, repository }` from the stored text, or `{ corrupt }` or `{ newer }`. Its views in the order they were made. */
+/** `{ views, default, repository, more? }` from the stored text, or `{ corrupt }` or `{ newer }`. Its views in the order they were made; `more` how many this release cannot name. */
 export function projectViewsOf(text) {
 	const got = decode(text);
 	if (got.value === undefined) return got;
 	if (got.value === null) return { views: [], default: null, repository: null };
 	if (!plain(got.value.views)) return { corrupt: true };
-	const views = Object.keys(got.value.views).filter(isProjectViewId).slice(0, PROJECT_VIEWS_MAX).map((id) => entryOf(id, got.value.views[id]));
+	const ids = Object.keys(got.value.views);
+	const views = ids.filter(isProjectViewId).slice(0, PROJECT_VIEWS_MAX).map((id) => entryOf(id, got.value.views[id]));
 	const r = got.value.repository;
 	const repository = plain(r) && typeof r.repository === "string" && r.repository.length <= 220 ? { repository: r.repository, by: authorOf(r.by), at: at(r.at) } : null;
-	return { views, default: isProjectViewId(got.value.default) ? got.value.default : null, repository };
+	return { views, default: isProjectViewId(got.value.default) ? got.value.default : null, repository, ...(ids.length > views.length ? { more: ids.length - views.length } : {}) };
 }
 
-/** The proposals still standing at `now`, the newest first, or `{ corrupt }` or `{ newer }`. */
+/** Every proposal kept at `now` with its row as it is stored: `[{ raw, entry }]`, `entry` null for one with no key to call it by. One whose time cannot be read stays until a person takes it off. */
+function proposalRows(value, now) {
+	return (value?.list ?? []).filter((r) => !(now - Date.parse(r?.at) >= PROJECT_VIEW_PROPOSAL_MS)).map((raw) => {
+		if (!plain(raw) || !/^[0-9a-f]{16}$/.test(raw.key ?? "")) return { raw, entry: null };
+		const made = Date.parse(raw.at);
+		return { raw, entry: { key: raw.key, ...entryOf(isProjectViewId(raw.spec?.id) ? raw.spec.id : null, raw), until: Number.isFinite(made) ? new Date(made + PROJECT_VIEW_PROPOSAL_MS).toISOString() : null } };
+	});
+}
+
+/** The proposals still standing at `now`, the newest first, `{ list, more? }`, or `{ corrupt }` or `{ newer }`. */
 export function projectViewProposalsOf(text, now) {
 	const got = decode(text);
 	if (got.value === undefined) return got;
 	if (got.value !== null && !Array.isArray(got.value.list)) return { corrupt: true };
-	const list = (got.value?.list ?? []).filter((r) => plain(r) && /^[0-9a-f]{16}$/.test(r.key ?? "") && isProjectViewId(r.spec?.id) && now - Date.parse(r.at) < PROJECT_VIEW_PROPOSAL_MS)
-		.map((r) => ({ key: r.key, ...entryOf(r.spec.id, r), until: new Date(Date.parse(r.at) + PROJECT_VIEW_PROPOSAL_MS).toISOString() }));
-	return { list: list.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, PROJECT_VIEW_PROPOSALS_MAX) };
+	const rows = proposalRows(got.value, now);
+	const list = rows.map((r) => r.entry).filter((e) => e !== null).sort((x, y) => (Date.parse(y.at) || 0) - (Date.parse(x.at) || 0)).slice(0, PROJECT_VIEW_PROPOSALS_MAX);
+	return { list, ...(rows.length > list.length ? { more: rows.length - list.length } : {}) };
 }
 
 const stored = (e) => ({ spec: e.spec, by: e.by, at: e.at, ...(e.adoptedBy ? { adoptedBy: e.adoptedBy } : {}) });
@@ -120,8 +143,19 @@ const stored = (e) => ({ spec: e.spec, by: e.by, at: e.at, ...(e.adoptedBy ? { a
  * throws only on infrastructure; a change answers `{ outcome }`: `applied`, `unchanged`, `stale`, `busy`, `full`, `taken`,
  * `missing`, `corrupt` or `newer`.
  */
-export function makeProjectViewStore({ redis, audit, host = "worker", token = randomUUID, now = () => Date.now(), log = () => {} }) {
+export function makeProjectViewStore({ redis, audit, host = "worker", token = randomUUID, now = () => Date.now(), log = () => {}, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), random = Math.random }) {
 	const keys = projectViewKeys;
+	/** A change asked again while another one is being written, for `PROJECT_VIEW_PROPOSE_WAIT_MS` and no longer: then its `busy` or `stale` is the answer. */
+	async function inTurn(ask) {
+		let waited = 0;
+		for (let n = 0; ; n++) {
+			const got = await ask();
+			if (!["busy", "stale"].includes(got.outcome) || waited >= PROJECT_VIEW_PROPOSE_WAIT_MS) return got;
+			const ms = Math.round((n < 20 ? 50 : 500) * (0.5 + random()));
+			await sleep(ms);
+			waited += ms;
+		}
+	}
 	/** Change the value at `key` under the lock: `change(text)` answers `{ outcome }` to stop, or `{ next, row, px?, more? }` to write. */
 	async function changeAt(p, key, change) {
 		const mine = `${host}#${token()}`;
@@ -151,9 +185,12 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 		const got = change(state);
 		if (got.outcome !== undefined) return got;
 		const s = { ...state, ...got.state };
-		// The text's own entries for what this release calls broken, so a change beside one never rewrites it.
-		const raw = decode(text).value?.views ?? {};
-		return { next: { v: PROJECT_VIEWS_VERSION, views: Object.fromEntries(s.views.map((e) => [e.id, e.spec === null ? raw[e.id] : stored(e)])), default: s.default, repository: s.repository }, row: got.row, more: got.more };
+		// The text's own entries for what this release calls broken or has no name for, so a change beside one never rewrites it or loses it.
+		const was = decode(text).value ?? { views: {} };
+		const [seen, stands] = [new Set(state.views.map((v) => v.id)), new Map(s.views.map((e) => [e.id, e]))];
+		const kept = Object.entries(was.views).filter(([id]) => !seen.has(id) || stands.has(id)).map(([id, raw]) => { const e = stands.get(id); return [id, e === undefined || e.spec === null ? raw : stored(e)]; });
+		const made = s.views.filter((e) => !Object.hasOwn(was.views, e.id)).map((e) => [e.id, stored(e)]);
+		return { next: { v: PROJECT_VIEWS_VERSION, views: Object.fromEntries([...kept, ...made]), default: Object.hasOwn(got.state, "default") ? s.default : was.default ?? null, repository: Object.hasOwn(got.state, "repository") ? s.repository : was.repository ?? null }, row: got.row, more: got.more };
 	});
 	const writer = (by) => { const a = projectViewAuthor(by); return { kind: a.kind, by: a.name ?? null }; };
 	const put = (state, entry) => (state.views.some((v) => v.id === entry.id) ? state.views.map((v) => (v.id === entry.id ? entry : v)) : [...state.views, entry]);
@@ -174,17 +211,18 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 				if ((held?.digest ?? null) !== expect) return { outcome: "stale" };
 				const digest = projectViewDigest(judged.view);
 				if (held?.digest === digest) return { outcome: "unchanged" };
-				if (held === null && state.views.length >= PROJECT_VIEWS_MAX) return { outcome: "full" };
+				if (held === null && state.views.length + (state.more ?? 0) >= PROJECT_VIEWS_MAX) return { outcome: "full" };
 				return { state: { views: put(state, { id: judged.view.id, spec: judged.view, by: author, at: new Date(now()).toISOString() }) }, row: { outcome: "set", view: judged.view.id, digest, from: expect, writer: writer(by) }, more: { id: judged.view.id, digest } };
 			});
 		},
-		/** Delete a view. The project opens with the built-in board again where it was the one it opened with. */
+		/** Delete a view: a person's act alone. The project opens with the built-in board again where it was the one it opened with. */
 		async remove(p, id, { by, expect }) {
+			if (projectViewAuthor(by).kind !== "person") return { outcome: "refused" };
 			return changeViews(p, (state) => {
 				const held = state.views.find((v) => v.id === id);
 				if (held === undefined) return { outcome: "missing" };
 				if (held.digest !== expect) return { outcome: "stale" };
-				return { state: { views: state.views.filter((v) => v.id !== id), default: state.default === id ? null : state.default }, row: { outcome: "deleted", view: id, digest: held.digest, writer: writer(by) }, more: { wasDefault: state.default === id, held } };
+				return { state: { views: state.views.filter((v) => v.id !== id), ...(state.default === id ? { default: null } : {}) }, row: { outcome: "deleted", view: id, digest: held.digest, writer: writer(by) }, more: { wasDefault: state.default === id, held } };
 			});
 		},
 		/**
@@ -203,6 +241,8 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 		/** Whose `.pi/views/` files are read, `<forge>:<path>` of one of the project's own repositories, or null for none: a person's choice. */
 		async setRepository(p, repository, { by, expect }) {
 			if (projectViewAuthor(by).kind !== "person") return { outcome: "refused" };
+			// A folder is no repository: nothing reads views from one, and its path is this machine's own.
+			if (repository !== null && !(typeof repository === "string" && FORGE_KINDS.includes(repository.slice(0, Math.max(0, repository.indexOf(":")))) && repository.length <= 220)) return { outcome: "invalid", field: "repository", rule: "must be one on a forge, as github:acme/web" };
 			const done = await changeViews(p, (state) => {
 				const held = state.repository?.repository ?? null;
 				if (expect !== undefined && held !== expect) return { outcome: "stale" };
@@ -215,7 +255,8 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 		},
 		/**
 		 * Ask for a view: `{ outcome: "applied", key }`. The same author's proposal of the same id is replaced by its new one, so a
-		 * job that runs every day asks once; the same spec asked again changes nothing. It writes the proposals' key alone.
+		 * job that runs every day asks once, and another automation's of that id stays; the same spec asked again changes nothing. It writes the proposals' key
+		 * alone, and waits its turn (`inTurn`), so runs that end together all leave theirs.
 		 */
 		async propose(p, spec, { by }) {
 			const author = projectViewAuthor(by);
@@ -223,19 +264,19 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 			const judged = judgeProjectView(spec);
 			if (!judged.ok) return { outcome: "invalid", field: judged.field, rule: judged.rule };
 			const digest = projectViewDigest(judged.view);
-			return changeAt(p, keys(p).proposals, (text) => {
+			return inTurn(() => changeAt(p, keys(p).proposals, (text) => {
 				const got = projectViewProposalsOf(text, now());
 				if (got.corrupt || got.newer) return { outcome: got.corrupt ? "corrupt" : "newer" };
-				const same = got.list.find((r) => r.digest === digest);
-				if (same) return { outcome: "unchanged", key: same.key };
-				// A job's name is its run, a new one each time: what one job's runs ask for of one id is one ask.
-				const mine = (r) => r.id === judged.view.id && r.by?.kind === author.kind && (author.kind === "job" || r.by?.name === author.name);
-				const rest = got.list.filter((r) => !mine(r) && r.spec !== null);
+				const rows = proposalRows(decode(text).value, now());
+				const same = rows.find((r) => r.entry?.spec && r.entry.digest === digest);
+				if (same) return { outcome: "unchanged", key: same.entry.key };
+				// What this release cannot read is never taken for the same ask: it stays for a person to look at.
+				const rest = rows.filter(({ entry }) => !(entry?.spec && entry.id === judged.view.id && sameAuthor(entry.by, author)));
 				if (rest.length >= PROJECT_VIEW_PROPOSALS_MAX) return { outcome: "full" };
 				const key = createHash("sha256").update(`${digest}\0${token()}`).digest("hex").slice(0, 16);
-				const next = [{ key, spec: judged.view, by: author, at: new Date(now()).toISOString() }, ...rest.map((r) => ({ key: r.key, ...stored(r) }))];
+				const next = [{ key, spec: judged.view, by: author, at: new Date(now()).toISOString() }, ...rest.map((r) => r.raw)];
 				return { next: { v: PROJECT_VIEWS_VERSION, list: next }, px: PROJECT_VIEW_PROPOSAL_MS, row: { outcome: "proposed", view: judged.view.id, digest, key, writer: writer(by) }, more: { key, digest } };
-			});
+			}));
 		},
 		/**
 		 * Make a proposal the project's own: a person's act alone. `as` gives it another id; `replace` is the digest of the view it
@@ -246,8 +287,9 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 			if (projectViewAuthor(by).kind !== "person") return { outcome: "refused" };
 			const asked = projectViewProposalsOf(await redis.get(keys(p).proposals), now());
 			if (asked.corrupt || asked.newer) return { outcome: asked.corrupt ? "corrupt" : "newer" };
-			const proposal = asked.list.find((r) => r.key === key && r.spec !== null);
+			const proposal = asked.list.find((r) => r.key === key);
 			if (proposal === undefined) return { outcome: "missing" };
+			if (proposal.spec === null) return { outcome: "invalid", field: proposal.broken.field, rule: proposal.broken.rule };
 			if (proposal.digest !== digest) return { outcome: "stale" };
 			const judged = judgeProjectView({ ...proposal.spec, id: as ?? proposal.id });
 			if (!judged.ok) return { outcome: "invalid", field: judged.field, rule: judged.rule };
@@ -256,7 +298,7 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 				if (held !== null && replace === null) return { outcome: "taken" };
 				if (held !== null && held.digest !== replace) return { outcome: "stale" };
 				if (held === null && replace !== null) return { outcome: "stale" };
-				if (held === null && state.views.length >= PROJECT_VIEWS_MAX) return { outcome: "full" };
+				if (held === null && state.views.length + (state.more ?? 0) >= PROJECT_VIEWS_MAX) return { outcome: "full" };
 				return { state: { views: put(state, { id: judged.view.id, spec: judged.view, by: proposal.by, adoptedBy: projectViewAuthor(by), at: new Date(now()).toISOString() }) }, row: { outcome: "adopted", view: judged.view.id, digest: projectViewDigest(judged.view), from: replace, key, author: proposal.by, writer: writer(by) }, more: { id: judged.view.id, digest: projectViewDigest(judged.view) } };
 			});
 			// The view stands from here; a proposal that could not be taken off the list is asked again and changes nothing.
@@ -271,8 +313,8 @@ export function makeProjectViewStore({ redis, audit, host = "worker", token = ra
 				if (got.corrupt || got.newer) return { outcome: got.corrupt ? "corrupt" : "newer" };
 				const held = got.list.find((r) => r.key === key);
 				if (held === undefined) return { outcome: "missing" };
-				const rest = got.list.filter((r) => r.key !== key && r.spec !== null);
-				return { next: rest.length === 0 ? null : { v: PROJECT_VIEWS_VERSION, list: rest.map((r) => ({ key: r.key, ...stored(r) })) }, px: PROJECT_VIEW_PROPOSAL_MS, row: { outcome, view: held.id, digest: held.digest, key, writer: writer(by) }, more: { id: held.id } };
+				const rest = proposalRows(decode(text).value, now()).filter((r) => r.entry?.key !== key).map((r) => r.raw);
+				return { next: rest.length === 0 ? null : { v: PROJECT_VIEWS_VERSION, list: rest }, px: PROJECT_VIEW_PROPOSAL_MS, row: { outcome, view: held.id, digest: held.digest, key, writer: writer(by) }, more: { id: held.id } };
 			});
 		},
 		/** The last read of the repository's files as the worker kept it, or null. */

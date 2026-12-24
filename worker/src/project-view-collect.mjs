@@ -8,10 +8,13 @@
  * Both files are written by a model: a regular file and never a link, bounded before it is read whole, and what is wrong is said
  * by closed words. Nothing here throws, since the run they come from is paid for (CONST-RETRY-INFRA-ONLY).
  */
+import { createHash } from "node:crypto";
 import nodeFs from "node:fs";
 import { join } from "node:path";
+import { laneFlowOf } from "./new-task-job.mjs";
 import { readOutboxFile } from "./outbox-plan.mjs";
 import { PROJECT_VIEW_MAX_BYTES, judgeProjectView } from "./project-view.mjs";
+import { matchedEventType } from "./trigger-identity.mjs";
 
 export const VIEW_FILE = "view.json";
 
@@ -30,9 +33,27 @@ export async function proposeProjectView({ store, project, spec, by }) {
 	}
 }
 
-/** `collectView({ prepared, project, jobId })` -> the record's `viewProposal`, or null where the job proposed none. */
+/** The jobs whose answer the worker acts on itself: a review before a merge, a council's vote, a draft, a watch's look, a dispatcher's choice. */
+const DECIDES = Object.freeze(["answerDraft", "council", "taskDraft", "watch", "questionGrouping", "modelPoolCheck", "dispatcherDecision"]);
+const DECIDING_PURPOSES = Object.freeze(["merge-review", "answer-draft", "council", "task-draft", "zero-touch-grouping", "model-pool-check", "dispatcher-decision"]);
+/** Whether a job may propose a view: one its trigger lets, and never one that decides something. What it reads to decide is a stranger's, and what it leaves is that decision alone. */
+export const mayProposeView = (job) => job?.proposeViews === true && !DECIDES.some((field) => job[field]) && !DECIDING_PURPOSES.includes(job.purpose);
+
+/**
+ * Which automation started a job, as its proposals are told apart by (`projectViewAuthor`'s `automation`), 16 hex, or null where the job does not say. A
+ * schedule and a listener have an id. A forge automation has none: it is its row with its forge, its event and its own skill, so one that moved to another's row
+ * is not taken for it, and a proposal is at worst left beside its newer one, never lost to a stranger's.
+ */
+export function proposingAutomation(job) {
+	const row = job?.trigger?.matched?.index;
+	const id = job?.trigger?.id;
+	const who = Number.isSafeInteger(row) && row >= 0 ? ["row", row, job.kind ?? null, matchedEventType(job) ?? null, laneFlowOf(job) ?? null] : typeof id === "string" && id !== "" ? ["id", job.kind ?? null, id] : null;
+	return who === null ? null : createHash("sha256").update(JSON.stringify(who)).digest("hex").slice(0, 16);
+}
+
+/** `collectView({ prepared, project, jobId, job })` -> the record's `viewProposal`, or null where the job proposed none. */
 export function makeCollectView({ store, fs = nodeFs, log = () => {} }) {
-	return async function collectView({ prepared, project, jobId }) {
+	return async function collectView({ prepared, project, jobId, job = null }) {
 		const said = (got) => {
 			log("view_proposal", { jobId, project, outcome: got.outcome, reason: got.reason ?? null });
 			return { project, ...got };
@@ -44,6 +65,6 @@ export function makeCollectView({ store, fs = nodeFs, log = () => {} }) {
 			if (error?.code === "ENOENT" || error?.code === "ENOTDIR") return null;
 			return said({ outcome: "refused", reason: error?.reason === "plan-oversize" ? "view-oversize" : error?.reason === "plan-not-regular-file" ? "view-not-regular-file" : "view-unreadable" });
 		}
-		return said(await proposeProjectView({ store, project, spec: text, by: { kind: "job", name: jobId } }));
+		return said(await proposeProjectView({ store, project, spec: text, by: { kind: "job", name: jobId, automation: proposingAutomation(job) } }));
 	};
 }

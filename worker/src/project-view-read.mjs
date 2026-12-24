@@ -3,7 +3,7 @@
  * judged again, and the one list of what stands. Pure, and apart from the reader (project-view-files.mjs): that one clones through the
  * forge hosts, whose imports reach pi's model code, and the console's bundle holds none of it (`console-bundle.test.mjs`).
  */
-import { PROJECT_VIEWS_MAX, judgeProjectView } from "./project-view.mjs";
+import { PROJECT_VIEWS_MAX, isProjectViewId, judgeProjectView } from "./project-view.mjs";
 import { projectViewDigest } from "./project-view-store.mjs";
 
 /** Why a file under the folder is no view, for the words the console gives each. */
@@ -17,13 +17,17 @@ export function projectViewFilesOf(doc, repository) {
 	if (doc.corrupt || doc.newer || typeof doc.state !== "string") return { state: "unread", why: "failed", views: [], refused: [], more: 0 };
 	// Of another repository than the one chosen now: nothing is known of this one yet.
 	if (doc.repository !== repository) return null;
-	const views = (Array.isArray(doc.views) ? doc.views : []).slice(0, PROJECT_VIEWS_MAX).flatMap((v) => { const judged = judgeProjectView(v?.spec, { id: v?.id }); return judged.ok ? [{ id: judged.view.id, spec: judged.view, digest: projectViewDigest(judged.view) }] : []; });
+	const kept = Array.isArray(doc.views) ? doc.views : [];
+	const judged = kept.slice(0, PROJECT_VIEWS_MAX).map((v) => ({ v, got: isProjectViewId(v?.id) ? judgeProjectView(v?.spec, { id: v.id }) : { ok: false, field: "id", rule: "is no view's name in this release" } }));
+	const views = judged.filter((j) => j.got.ok).map(({ got }) => ({ id: got.view.id, spec: got.view, digest: projectViewDigest(got.view) }));
+	// A file another release took for a view and this one does not is said beside the others that are none, never left out.
+	const not = judged.filter((j) => !j.got.ok).map(({ v, got }) => ({ file: isProjectViewId(v?.id) ? `${v.id}.json` : null, why: "invalid", field: got.field, rule: got.rule }));
 	const word = (v, re) => (typeof v === "string" && re.test(v) ? v : null);
-	const refused = (Array.isArray(doc.refused) ? doc.refused : []).slice(0, PROJECT_VIEWS_MAX * 2).filter((r) => PROJECT_VIEW_FILE_WHYS.includes(r?.why)).map((r) => ({ file: typeof r.file === "string" ? projectViewFileNameShown(r.file) : null, why: r.why, ...(typeof r.field === "string" && typeof r.rule === "string" ? { field: r.field, rule: r.rule } : {}) }));
+	const refused = (Array.isArray(doc.refused) ? doc.refused : []).slice(0, PROJECT_VIEWS_MAX * 2).map((r) => ({ file: typeof r?.file === "string" ? projectViewFileNameShown(r.file) : null, why: PROJECT_VIEW_FILE_WHYS.includes(r?.why) ? r.why : null, ...(typeof r?.field === "string" && typeof r.rule === "string" ? { field: r.field, rule: r.rule } : {}) }));
 	return {
 		state: ["read", "over", "empty", "unread"].includes(doc.state) ? doc.state : "unread",
 		commit: word(doc.commit, /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/), branch: word(doc.branch, /^[A-Za-z0-9][A-Za-z0-9._/+@-]{0,99}$/), author: typeof doc.author === "string" ? doc.author.slice(0, 64) : null, committedAt: typeof doc.committedAt === "string" ? doc.committedAt : null,
-		at: typeof doc.at === "string" ? doc.at : null, views, refused, more: Number.isSafeInteger(doc.more) && doc.more > 0 ? doc.more : 0,
+		at: typeof doc.at === "string" ? doc.at : null, views, refused: [...not, ...refused], more: (Number.isSafeInteger(doc.more) && doc.more > 0 ? doc.more : 0) + Math.max(0, kept.length - PROJECT_VIEWS_MAX),
 		why: word(doc.why, /^[a-z-]{1,32}$/), lastTry: doc.lastTry && typeof doc.lastTry.at === "string" ? { at: doc.lastTry.at, why: word(doc.lastTry.why, /^[a-z-]{1,32}$/) } : null,
 	};
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { makeCollectView } from "../src/project-view-collect.mjs";
+import { proposingAutomation, makeCollectView } from "../src/project-view-collect.mjs";
 import { PROJECT_VIEW_MAX_BYTES } from "../src/project-view.mjs";
 import { RESIDENT_VIEWS_BYTES, RESIDENT_VIEWS_MAX, makeResidentViewsSync, readResidentViewsFile, residentViewsKey } from "../src/resident-views.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -19,12 +19,13 @@ test("a completed job's file becomes one proposal in the run's name", async () =
 	const outboxDir = tempDir("vp-");
 	const store = fakeStore();
 	const collect = makeCollectView({ store });
-	const ask = { prepared: { outboxDir }, project: "pay", jobId: "gh-1" };
+	const job = { kind: "local", trigger: { id: "nightly" } };
+	const ask = { prepared: { outboxDir }, project: "pay", jobId: "gh-1", job };
 	assert.equal(await collect(ask), null, "no file, nothing said");
 	assert.equal(await collect({ ...ask, prepared: { outboxDir: join(outboxDir, "none") } }), null);
 	writeFileSync(join(outboxDir, "view.json"), JSON.stringify(spec("lanes", { title: "By lane" })));
 	assert.deepEqual(await collect(ask), { project: "pay", outcome: "proposed", reason: null, view: "lanes" });
-	assert.deepEqual([store.asked[0].project, store.asked[0].by, store.asked[0].view.title], ["pay", { kind: "job", name: "gh-1" }, "By lane"]);
+	assert.deepEqual([store.asked[0].project, store.asked[0].by, store.asked[0].view.title], ["pay", { kind: "job", name: "gh-1", automation: proposingAutomation(job) }, "By lane"]);
 });
 
 test("a job's file that is no view is refused by a closed word, and a store that fails is no throw", async () => {

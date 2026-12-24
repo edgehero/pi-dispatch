@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { PROJECT_VIEWS_MAX, PROJECT_VIEW_DEFAULT_ID, PROJECT_VIEW_PROPOSALS_MAX, PROJECT_VIEW_PROPOSAL_MS, judgeProjectView } from "../src/project-view.mjs";
+import { makeCollectView } from "../src/project-view-collect.mjs";
 import { PROJECT_VIEWS_GONE_MS, makeProjectViewFiles } from "../src/project-view-files.mjs";
 import { projectViewFilesOf, projectViewsInForce } from "../src/project-view-read.mjs";
-import { PROJECT_VIEWS_PROJECTS_KEY, makeProjectViewAudit, makeProjectViewStore, projectViewDigest, projectViewKeys } from "../src/project-view-store.mjs";
+import { PROJECT_VIEWS_LOCK_MS, PROJECT_VIEWS_PROJECTS_KEY, PROJECT_VIEW_PROPOSE_WAIT_MS, makeProjectViewAudit, makeProjectViewStore, projectViewDigest, projectViewKeys } from "../src/project-view-store.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1328: a project's views against a real Valkey: who may write what, over what, and what a proposal can never do.
@@ -29,9 +30,10 @@ async function bench(t) {
 	const logsDir = tempDir("pviews-");
 	const clock = { now: Date.parse("2026-12-20T10:00:00Z") };
 	const audit = makeProjectViewAudit({ logsDir });
-	const store = makeProjectViewStore({ redis, audit, now: () => clock.now });
+	const make = (over = {}) => makeProjectViewStore({ redis, audit, now: () => clock.now, ...over });
+	const store = make();
 	const rows = () => (existsSync(audit.dir) ? readdirSync(audit.dir).flatMap((f) => readFileSync(join(audit.dir, f), "utf8").trim().split("\n").map((l) => JSON.parse(l))) : []);
-	return { redis, store, clock, audit, rows };
+	return { redis, store, make, clock, audit, rows };
 }
 
 test("a view is made, changed over what was seen, and deleted, each with its row first", { skip }, async (t) => {
@@ -58,11 +60,13 @@ test("a change whose row cannot be written is not made", { skip }, async (t) => 
 	assert.equal((await redis.exists(projectViewKeys(P).lock)), 0, "and the lock is given back");
 });
 
-test("an agent proposes and never adopts: not through set, adopt, dismiss or the repository", { skip }, async (t) => {
+test("an agent proposes and never adopts: not through set, delete, adopt, dismiss or the repository", { skip }, async (t) => {
 	const { store } = await bench(t);
+	await store.set(P, spec("kept"), { by: SAM });
 	for (const by of [BOT, { kind: "chat", name: "sam" }, { kind: "job", name: "gh-1" }, { kind: "resident", name: "watcher" }]) {
 		assert.equal((await store.set(P, spec("a"), { by })).outcome, "refused");
 		assert.equal((await store.setRepository(P, "github:acme/web", { by })).outcome, "refused");
+		assert.equal((await store.remove(P, "kept", { by, expect: digest(spec("kept")) })).outcome, "refused");
 		const got = await store.propose(P, spec(`by-${by.kind}`), { by });
 		assert.equal(got.outcome, "applied");
 		assert.equal((await store.adopt(P, got.key, { by, digest: got.digest })).outcome, "refused");
@@ -72,7 +76,8 @@ test("an agent proposes and never adopts: not through set, adopt, dismiss or the
 	assert.equal((await store.propose(P, spec("a"), { by: SAM })).outcome, "refused", "a person makes a view, and proposes none");
 	await assert.rejects(store.propose(P, spec("a"), { by: { kind: "root" } }), { code: "invalid" });
 	const now = await store.read(P);
-	assert.deepEqual([now.views, now.default, now.proposals.list.length], [[], null, 4]);
+	assert.deepEqual([now.views.map((v) => v.id), now.default, now.proposals.list.length], [["kept"], null, 4]);
+	assert.equal((await store.remove(P, "kept", { by: { kind: "repository" }, expect: digest(spec("kept")) })).outcome, "refused");
 });
 
 test("a person adopts a proposal in one step, and it says who made it", { skip }, async (t) => {
@@ -113,11 +118,57 @@ test("twelve views and twenty proposals, one more of either refused, and one aut
 	const { list } = (await store.read(P)).proposals;
 	assert.deepEqual([list.length, list[0].id, list[0].spec.limit], [PROJECT_VIEW_PROPOSALS_MAX, "p3", 4]);
 	assert.equal((await store.adopt(P, list[0].key, { by: SAM, digest: list[0].digest })).outcome, "full");
-	// A job's runs of every day ask once.
-	assert.equal((await store.dismiss(P, list[1].key, { by: SAM })).outcome, "applied");
-	await store.propose(P, spec("daily"), { by: { kind: "job", name: "gh-1" } });
-	assert.equal((await store.propose(P, spec("daily", { limit: 2 }), { by: { kind: "job", name: "gh-2" } })).outcome, "applied");
-	assert.equal((await store.read(P)).proposals.list.filter((r) => r.id === "daily").length, 1);
+});
+
+test("an automation's runs of every day ask once, and another automation's proposal of the same name stays", { skip }, async (t) => {
+	const { store } = await bench(t);
+	const by = (name, automation) => ({ kind: "job", name, ...(automation ? { automation } : {}) });
+	const [A, B] = ["a".repeat(16), "b".repeat(16)];
+	await store.propose(P, spec("daily"), { by: by("gh-1", A) });
+	assert.equal((await store.propose(P, spec("daily", { limit: 2 }), { by: by("gh-2", A) })).outcome, "applied");
+	const kept = async () => (await store.read(P)).proposals.list.map((r) => [r.by.name, r.spec.limit]).sort();
+	assert.deepEqual(await kept(), [["gh-2", 2]]);
+	await store.propose(P, spec("daily", { limit: 3 }), { by: by("gh-3", B) });
+	assert.deepEqual(await kept(), [["gh-2", 2], ["gh-3", 3]], "two automations are two authors");
+	// Which automation it was is not always known: such a run takes nobody's place, not another such run's either.
+	await store.propose(P, spec("daily", { limit: 4 }), { by: by("gh-4") });
+	await store.propose(P, spec("daily", { limit: 5 }), { by: by("gh-5") });
+	await store.propose(P, spec("daily", { limit: 6 }), { by: { ...BOT, automation: A } });
+	assert.deepEqual(await kept(), [["gh-2", 2], ["gh-3", 3], ["gh-4", 4], ["gh-5", 5], ["planner", 6]]);
+	assert.deepEqual((await store.read(P)).proposals.list.find((r) => r.by.name === "planner").by, BOT, "and an automation is a job's to name");
+	await store.propose(P, spec("daily", { limit: 7 }), { by: by("gh-6", A) });
+	assert.deepEqual((await kept())[0], ["gh-3", 3]);
+});
+
+test("proposals that come at the same time all get their turn: twenty are kept, and the rest are told the list is full", { skip }, async (t) => {
+	const { store, make, rows } = await bench(t);
+	const stores = [store, make(), make()];
+	const done = await Promise.all(Array.from({ length: PROJECT_VIEW_PROPOSALS_MAX + 5 }, (_, i) => stores[i % 3].propose(P, spec(`p${i}`), { by: { kind: "job", name: `gh-${i}`, automation: i.toString(16).padStart(16, "0") } })));
+	const by = (word) => done.filter((d) => d.outcome === word).length;
+	assert.deepEqual([by("applied"), by("full"), by("busy"), by("stale")], [PROJECT_VIEW_PROPOSALS_MAX, 5, 0, 0]);
+	assert.equal((await store.read(P)).proposals.list.length, PROJECT_VIEW_PROPOSALS_MAX);
+	assert.equal(rows().filter((r) => r.outcome === "proposed").length, PROJECT_VIEW_PROPOSALS_MAX);
+});
+
+test("a proposal waits longer than a dead writer's lock and not for ever, and then says it was not kept", { skip }, async (t) => {
+	const { redis, make } = await bench(t);
+	const waits = [];
+	const lock = projectViewKeys(P).lock;
+	await redis.set(lock, "another");
+	const store = make({ random: () => 0.5, sleep: async (ms) => { waits.push(ms); } });
+	assert.equal((await store.propose(P, spec("a"), { by: BOT })).outcome, "busy");
+	const waited = waits.reduce((n, ms) => n + ms, 0);
+	assert.ok(waited >= PROJECT_VIEW_PROPOSE_WAIT_MS && waited < PROJECT_VIEW_PROPOSE_WAIT_MS + 1000, `${waited}`);
+	assert.ok(PROJECT_VIEW_PROPOSE_WAIT_MS > PROJECT_VIEWS_LOCK_MS);
+	const freed = make({ random: () => 0.5, sleep: async () => { await redis.del(lock); } });
+	assert.equal((await freed.propose(P, spec("a"), { by: BOT })).outcome, "applied");
+	// The run that proposed it says so on its record.
+	const jobDir = tempDir("pviews-out-");
+	writeFileSync(join(jobDir, "view.json"), JSON.stringify(spec("late")));
+	await redis.set(lock, "another");
+	const said = [];
+	const got = await makeCollectView({ store, log: (event, fields) => said.push([event, fields.reason]) })({ prepared: { outboxDir: jobDir }, project: P, jobId: "gh-9", job: { kind: "github", trigger: { matched: { index: 0, type: "label" } }, flow: "fix" } });
+	assert.deepEqual([got.outcome, got.reason, got.view, said], ["refused", "view-busy", "late", [["view_proposal", "view-busy"]]]);
 });
 
 test("a proposal stands for thirty days", { skip }, async (t) => {
@@ -161,13 +212,49 @@ test("what does not decode, or is a newer release's, is said and written over by
 	}
 	// One view this release would refuse is named as broken, and a change beside it keeps it as it was.
 	const odd = { spec: { id: "odd", layout: "hologram", source: "work" }, by: SAM, at: "2026-12-01T00:00:00.000Z" };
-	await redis.set(k.views, JSON.stringify({ v: 1, views: { odd, __proto__x: odd }, default: "odd", repository: null }));
+	const later = { ...odd, more: { of: "a later release" } };
+	await redis.set(k.views, JSON.stringify({ v: 1, views: { odd: later, "Its Name": odd, new: odd }, default: "odd", repository: null }));
 	const now = await store.read(P);
-	assert.deepEqual([now.views.length, now.views[0].spec, now.views[0].broken.field], [1, null, "layout"]);
+	assert.deepEqual([now.views.length, now.views[0].spec, now.views[0].broken.field, now.more], [1, null, "layout", 2], "and one it cannot name is counted");
 	assert.equal(projectViewsInForce(now, null).default, null);
 	assert.equal(projectViewsInForce(now, null).missingDefault, "odd");
 	await store.set(P, spec("a"), { by: SAM });
-	assert.deepEqual(JSON.parse(await redis.get(k.views)).views.odd, odd);
+	assert.deepEqual(JSON.parse(await redis.get(k.views)).views, { odd: later, "Its Name": odd, new: odd, a: { spec: judgeProjectView(spec("a")).view, by: SAM, at: "2026-12-20T10:00:00.000Z" } });
+	const { digest: seen } = (await store.read(P)).views.find((v) => v.id === "odd");
+	assert.equal((await store.remove(P, "odd", { by: SAM, expect: seen })).outcome, "applied", "a person can delete what cannot be read");
+	assert.deepEqual(Object.keys(JSON.parse(await redis.get(k.views)).views), ["Its Name", "new", "a"]);
+	// A choice another release wrote, which this one cannot name, is not taken away by a change beside it.
+	await redis.set(k.views, JSON.stringify({ v: 1, views: {}, default: "Its Name", repository: { at: "x", repo: "of a later release" } }));
+	await store.set(P, spec("b"), { by: SAM });
+	assert.deepEqual((({ default: d, repository }) => [d, repository])(JSON.parse(await redis.get(k.views))), ["Its Name", { at: "x", repo: "of a later release" }]);
+});
+
+test("a proposal this release cannot read stays until a person takes it off, whatever is proposed or dismissed beside it", { skip }, async (t) => {
+	const { store, redis, clock } = await bench(t);
+	const k = projectViewKeys(P);
+	const at = new Date(clock.now - 1000).toISOString();
+	const row = (key, over = {}) => ({ key: key.repeat(16), spec: { id: "odd", layout: "hologram", source: "work" }, by: BOT, at, ...over });
+	const rows = [row("a"), row("b", { spec: { id: "Its Name", layout: "table" } }), row("c", { spec: 5 }), row("d", { at: "yesterday" }), { key: "no key", at }, "text"];
+	await redis.set(k.proposals, JSON.stringify({ v: 1, list: rows }));
+	const { proposals } = await store.read(P);
+	assert.deepEqual(proposals.list.map((r) => [r.key[0], r.id, r.spec, r.broken.field]), [["a", "odd", null, "layout"], ["b", null, null, "id"], ["c", null, null, "id"], ["d", "odd", null, "layout"]]);
+	assert.equal(proposals.more, 2, "and what has no key to call it by is counted");
+	const listed = async () => JSON.parse(await redis.get(k.proposals)).list;
+	const { key } = await store.propose(P, spec("odd"), { by: BOT });
+	assert.deepEqual((await listed()).slice(1), rows, "the same author's own ask of that name takes no place it cannot read");
+	assert.equal((await store.adopt(P, rows[0].key, { by: SAM, digest: proposals.list[0].digest })).outcome, "invalid");
+	assert.equal((await store.dismiss(P, key, { by: SAM })).outcome, "applied");
+	assert.deepEqual(await listed(), rows);
+	for (const r of rows.slice(0, 4)) assert.equal((await store.dismiss(P, r.key, { by: SAM })).outcome, "applied", r.key);
+	assert.deepEqual(await listed(), rows.slice(4));
+	for (let i = 0; i < PROJECT_VIEW_PROPOSALS_MAX - 2; i++) assert.equal((await store.propose(P, spec(`p${i}`), { by: BOT })).outcome, "applied");
+	assert.equal((await store.propose(P, spec("over"), { by: BOT })).outcome, "full", "they count among the twenty");
+});
+
+test("the views come from a repository on a forge, never from a folder of this machine", { skip }, async (t) => {
+	const { store } = await bench(t);
+	for (const other of ["/Users/sam/Secret/web", "local:web", "nowhere:acme/web", "acme/web", 5]) assert.equal((await store.setRepository(P, other, { by: SAM })).outcome, "invalid", String(other));
+	assert.equal((await store.read(P)).repository, null);
 });
 
 test("two changes at once: one is made, and the other is told to come back", { skip }, async (t) => {

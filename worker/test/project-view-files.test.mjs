@@ -70,7 +70,8 @@ test("a folder that is a link, one with no views and one with too many", async (
 test("what was kept of a read is judged again before it is drawn", () => {
 	const doc = { v: 1, repository: "github:acme/web", state: "read", commit: "z", branch: "<b>", at: "2026-12-10T08:00:00.000Z", views: [{ id: "a", spec: { layout: "table", source: "work" } }, { id: "b", spec: { layout: "x" } }, { id: "constructor", spec: { layout: "table", source: "work" } }], refused: [{ file: "<img>", why: "name" }, { file: "x", why: "made-up" }], more: -3 };
 	const got = projectViewFilesOf(doc, "github:acme/web");
-	assert.deepEqual([got.commit, got.branch, got.views.map((v) => v.id), got.refused, got.more], [null, null, ["a"], [{ file: null, why: "name" }], 0]);
+	assert.deepEqual([got.commit, got.branch, got.views.map((v) => v.id), got.refused.map((r) => [r.file, r.why, r.field]), got.more], [null, null, ["a"], [["b.json", "invalid", "layout"], [null, "invalid", "id"], [null, "name", undefined], ["x", null, undefined]], 0], "what this release does not take for a view is said, never left out");
+	assert.equal(projectViewFilesOf({ ...doc, views: Array.from({ length: PROJECT_VIEWS_MAX + 3 }, (_, i) => ({ id: `v${i}`, spec: { layout: "table", source: "work" } })), more: 2 }, "github:acme/web").more, 5);
 	assert.equal(projectViewFilesOf({ corrupt: true }, "github:acme/web").state, "unread");
 	assert.equal(projectViewFilesOf(null, "github:acme/web"), null);
 });
