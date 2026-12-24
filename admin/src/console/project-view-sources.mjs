@@ -4,7 +4,7 @@
  *
  * NO SECOND READER. Each source is what its own page reads: the lanes' cards (`allCards`), a project's runs (`fleet.runsPage` under
  * the Runs filter), its roadmap (`roadmap.read`, drawn from by `roadmapModel`), the Spend page's records and fold
- * (`assembleProjectSpend`), an always-on automation's living page (`residentPageView`). What those pages keep from a role is kept
+ * (`makeProjectSpendReader`), an always-on automation's living page (`residentPageView`). What those pages keep from a role is kept
  * here because it is never asked for: a title is read for an operator's own load alone, a living page's words are cut by the page's
  * own projection, and an agent's copy is each source's own (`agentViewReads` in agent-read.mjs).
  *
@@ -13,8 +13,12 @@
  * rows, the groups and what could not be read. A live tick loads once for every role and draws once for each.
  *
  * WHAT IT COSTS. The lanes and the roadmap are reads a project's page makes anyway. A project's runs are at most `VIEW_RUNS_MAX` of the
- * last `VIEW_DAYS` days and its spend one scan of that window, each kept `VIEW_KEEP_MS` and shared by every view and every reader of
- * the project, so a redraw every two seconds reads neither again. A failed read is not kept.
+ * last `VIEW_DAYS` days, kept `VIEW_KEEP_MS` for every view and every reader of the project; every project's spend is one scan of that window
+ * (`makeProjectSpendReader`), kept as long; and a view's figures are folded once for each read. So a redraw every two seconds reads nothing
+ * again, and what is long is done in slices that leave the console answering (`inSlices`). A failed read is not kept.
+ *
+ * A FIGURE IS FOLDED FROM RUNS, NEVER PICKED FROM ROWS. Money is combined by the Spend page's own rules (`combineRunSpend`) over the runs of a group, so
+ * an estimate beside an actual says it is an estimate, a run of two models is one run, and what no group can show is said.
  *
  * WHAT IS NOT KNOWN IS SAID. A source that was not read has `state: "unread"` and no rows, one read in part "partial"; a field a row
  * has no answer for is `NOT_KNOWN`, never "none"; and the rows a filter leaves out because its field is not known are counted.
@@ -24,7 +28,8 @@ import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { agentRoadmap } from "../agent-read.mjs";
 import { followUpFactText } from "../follow-up-words.mjs";
-import { repoKeyOf } from "../costs.mjs";
+import { addCosts, combineRunSpend, modelsOfSpend, recordInRepo, repoKeyOf } from "../costs.mjs";
+import { inSlices } from "../in-slices.mjs";
 import { mirrorUnread } from "../mirror-words.mjs";
 import { fromNewerRelease } from "../newer-release.mjs";
 import { residentPageView } from "../residents-view.mjs";
@@ -53,7 +58,9 @@ const KEPT_PROJECTS = 64;
 const said = (key, words, more = {}) => ({ key, words, ...more });
 /** A field nobody could read, and one that has nothing: never the same. */
 export const NOT_KNOWN = Object.freeze({ key: null, words: "not known" });
-const none = (words = "none") => ({ key: "none", words });
+/** Nothing there. Its key is no name anyone could give, so a skill called "none" is a skill and a run without one is not it. */
+export const NOTHING = "";
+const none = (words = "none") => ({ key: NOTHING, words });
 const yesNo = (is, yes, no) => (is === null ? NOT_KNOWN : said(is ? "yes" : "no", is ? yes : no));
 
 // ---- the load ---------------------------------------------------------------------------------------------------------------
@@ -108,44 +115,61 @@ function spendAt(record, dim) {
 /** A cost of the fold as plain data: its amount, its class and whether it is a floor. */
 const costOf = (cost) => ({ usd: cost.usd, class: cost.class, floor: cost.floor === true, ...(cost.notional === undefined ? {} : { notional: cost.notional }), ...(cost.planId === undefined ? {} : { planId: cost.planId }) });
 
-/** One view's figures from the project's records: a row per value of its dimensions, each folded as the Spend page folds. */
-export function spendRowsOf(read, spec, triggers = []) {
+/**
+ * One view's figures from a project's spend (`makeProjectSpendReader`): `{ rows, total, unnamed, refused }`. `rows` has one row for each place on the
+ * spec's dimensions, `{ at, runs, cost }`; `total` is all of them as one figure, folded from the runs themselves, since a run of two models stands in two rows;
+ * `unnamed` how many of the runs made calls whose model is not known, and `refused` how many never reached a model. A filter by model
+ * counts those models' calls and no others.
+ */
+export function* spendFigures(read, spec, triggers = []) {
   const dims = spendDims(spec);
-  const models = [spec.filter?.model ?? []].flat();
-  const others = { ...(spec.filter ?? {}) };
-  delete others.model;
-  const matched = read.records.filter((r) => Object.entries(others).every(([field, v]) => spendMatches(r, field, [v].flat(), triggers)));
+  const models = spec.filter?.model === undefined ? null : [spec.filter.model].flat();
+  const others = Object.entries(spec.filter ?? {}).filter(([field]) => field !== "model");
   const outer = dims.filter((d) => d !== "model");
+  const matched = [];
   const groups = new Map();
-  for (const r of matched) {
-    const at = outer.map((d) => spendAt(r, d));
+  for (const part of read.parts) {
+    yield;
+    if (!others.every(([field, v]) => spendMatches(part.record, field, [v].flat(), triggers))) continue;
+    matched.push(part);
+    const at = outer.map((d) => spendAt(part.record, d));
     const key = JSON.stringify(at.map(([k]) => k));
-    if (!groups.has(key)) groups.set(key, { at, records: [] });
-    groups.get(key).records.push(r);
+    if (!groups.has(key)) groups.set(key, { at, parts: [] });
+    groups.get(key).parts.push(part);
   }
   const rows = [];
-  for (const { at, records } of groups.values()) {
-    const fold = read.fold(records);
-    // A model's part of a run is the fold's own row of it, so a filter by model prices that model's calls and no other's.
-    const parts = dims.includes("model") || models.length > 0
-      ? fold.byModel.filter((m) => models.length === 0 || models.includes(m.model)).map((m) => ({ model: m.model, runs: m.runs, cost: costOf(m.cost) }))
-      : [{ model: null, runs: records.length, cost: costOf(fold.provenance.total) }];
-    for (const part of parts) rows.push({ at: dims.map((d) => (d === "model" ? [part.model] : at[outer.indexOf(d)])), runs: part.runs, cost: part.cost });
+  for (const { at, parts } of groups.values()) {
+    const split = !dims.includes("model") ? [models] : modelsOfSpend(parts).filter((m) => models === null || models.includes(m)).map((m) => [m]);
+    for (const of of split) {
+      yield;
+      const { runs, cost } = combineRunSpend(parts, of);
+      if (runs > 0) rows.push({ at: dims.map((d) => (d === "model" ? of : at[outer.indexOf(d)])), runs, cost: costOf(cost) });
+    }
   }
-  return { rows, runs: matched.length };
+  const all = combineRunSpend(matched, models);
+  return { rows, total: { runs: all.runs, cost: costOf(all.cost) }, unnamed: all.unnamed, refused: matched.filter((p) => p.spend.refused === true).length };
 }
 
-/** Whether a record has one of `values` in a field of the spend filter: a repository with or without its forge, an automation by its name, id or the filter's own value. */
+const foldedOf = new WeakMap();
+/** `spendFigures`, folded once for each read of the spend, whoever asks: a tick draws the same figures until the records are read again. */
+async function spendOf(read, spec, triggers) {
+  if (!foldedOf.has(read)) foldedOf.set(read, new Map());
+  const held = foldedOf.get(read);
+  const key = JSON.stringify([spendKey(spec), spec.filter?.trigger === undefined ? null : triggers.map((t) => [t?.index, t?.id, t?.name])]);
+  if (!held.has(key)) held.set(key, inSlices(spendFigures(read, spec, triggers)));
+  return held.get(key);
+}
+
+/** Whether a record has one of `values` in a field of the spend filter: a repository as Spend's own filter reads one, an automation by its name, id or the filter's own value. */
 function spendMatches(record, field, values, triggers) {
   if (field === "flow") return values.includes(record.flow);
-  if (field === "repository") return values.some((v) => sameRepository(repoKeyOf(record), v));
+  if (field === "repository") return values.some((v) => recordInRepo(record, v));
   const t = triggers.find((row) => row?.index === record.triggerIndex) ?? null;
   return automationKeys(triggerFilterValueOf(record), t).some((k) => values.includes(k));
 }
 
 /** What an automation may be named by in a filter: the runs filter's value, its schedule or listener id, its name. */
 const automationKeys = (value, row) => [value, row?.id, row?.name].filter((v) => typeof v === "string" && v !== "");
-const sameRepository = (key, wanted) => typeof key === "string" && [key, key.slice(key.indexOf(":") + 1)].some((k) => k.toLowerCase() === wanted.toLowerCase());
 
 /**
  * What a page reads for `specs`, the views it draws of `project`: `{ runs?, spend?, roadmap?, roadmapTitles?, residents?, titles? }`,
@@ -166,9 +190,10 @@ export async function readProjectViews(deps, { project, specs, who = {}, now, sn
   }
   if (of("spend").length > 0) {
     jobs.push(async () => {
-      const read = typeof deps.projectSpend !== "function" ? { unreachable: true } : await ask(() => kept(deps.projectSpend, `spend:${project}`, now, () => deps.projectSpend(project), (got) => !Array.isArray(got?.records)), { unreachable: true });
+      const read = typeof deps.projectSpend !== "function" ? { unreachable: true } : await ask(() => deps.projectSpend(project), { unreachable: true });
       const triggers = Array.isArray(snapshot?.triggers?.triggers) ? snapshot.triggers.triggers : [];
-      out.spend = [...new Map(of("spend").map((s) => [spendKey(s), s]))].map(([key, spec]) => (Array.isArray(read.records) ? { key, state: read.newerSkipped > 0 ? "partial" : "read", newer: read.newerSkipped ?? 0, ...spendRowsOf(read, spec, triggers) } : { key, state: "unread", newer: 0, rows: [], runs: 0 }));
+      out.spend = [];
+      for (const [key, spec] of new Map(of("spend").map((s) => [spendKey(s), s]))) out.spend.push(Array.isArray(read?.parts) ? { key, state: read.newer > 0 ? "partial" : "read", newer: read.newer, ...await spendOf(read, spec, triggers) } : { key, state: "unread", newer: 0, rows: [], total: null, unnamed: 0, refused: 0 });
     });
   }
   if (of("roadmap").length > 0) {
@@ -291,6 +316,8 @@ const work = {
   },
 };
 
+/** The tone of a run's note on the timeline, by its outcome's own status: the done green is a completed run's alone. */
+const RUN_NOTE = Object.freeze({ ok: "fin", failed: "blocked", parked: "parked" });
 const atOf = (r) => Date.parse(r?.endedAt ?? r?.startedAt ?? "");
 const runs = {
   read(spec, view) {
@@ -335,7 +362,7 @@ const runs = {
     const end = Date.parse(r.endedAt ?? r.startedAt ?? "");
     if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
     const k = outcomeKey(r.outcome, r.reason);
-    return { start, end, done: true, reason: k === "completed" ? "completed" : "not-planned", status: null, blocked: false, closed: false, estimated: false, note: [`${k === null ? "not known" : OUTCOME_KEY_WORDS[k].word} ${dayText(end, view.now)}`, "fin"] };
+    return { start, end, done: true, reason: k === "completed" ? "completed" : "not-planned", status: null, blocked: false, closed: false, estimated: false, note: [`${k === null ? "not known" : OUTCOME_KEY_WORDS[k].word} ${dayText(end, view.now)}`, k === null ? "plan" : RUN_NOTE[OUTCOME_KEY_WORDS[k].status] ?? "plan"] };
   },
 };
 
@@ -387,9 +414,13 @@ function spendValue(dim, [key, index = null], view) {
 const spend = {
   read(spec, view) {
     const got = (view.data?.viewReads?.spend ?? []).find((r) => r.key === spendKey(spec)) ?? null;
-    if (got === null || got.state === "unread") return { state: "unread", items: [], said: "The project's spend could not be read, so this view has nothing to show. The next refresh tries again." };
+    if (got === null || got.state === "unread" || !got.total) return { state: "unread", items: [], said: "The project's spend could not be read, so this view has nothing to show. The next refresh tries again." };
     const dims = spendDims(spec);
-    return { state: got.state, items: got.rows.map((r) => ({ ...r, dims })), said: got.newer > 0 ? `${count(got.newer)} ${got.newer === 1 ? "run" : "runs"} written by a newer pi-dispatch ${got.newer === 1 ? "is" : "are"} left out.` : null };
+    const parts = [
+      got.newer > 0 ? `${count(got.newer)} ${got.newer === 1 ? "run" : "runs"} written by a newer pi-dispatch ${got.newer === 1 ? "is" : "are"} left out.` : null,
+      spec.filter?.model !== undefined && got.unnamed > 0 ? `${count(got.unnamed)} ${got.unnamed === 1 ? "run" : "runs"} made calls whose model is not known: what those cost is not in these amounts.` : null,
+    ].filter((p) => p !== null);
+    return { state: got.state, items: got.rows.map((r) => ({ ...r, dims })), said: parts.length > 0 ? parts.join(" ") : null, sum: { ...got.total, byModel: dims.includes("model"), refused: got.refused } };
   },
   context: () => ({}),
   key: (r) => JSON.stringify(r.at.map(([k]) => k)),
@@ -424,6 +455,9 @@ const resident = {
   },
 };
 
+/** Several rows of spend as one figure: rows whose places are drawn as one, such as a repository two records spell apart. Their runs are not the same runs. */
+export const spendSum = (rows) => (rows.length === 1 ? { runs: rows[0].item.runs, cost: rows[0].item.cost } : { runs: rows.reduce((n, r) => n + r.item.runs, 0), cost: addCosts(rows.map((r) => r.item.cost)) });
+
 const cap = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /** One reader per source of the spec's own table (a test holds the two together). */
 export const PROJECT_VIEW_READERS = Object.freeze({ work, runs, roadmap, spend, resident });
@@ -440,7 +474,7 @@ export const SOURCE_SAID = Object.freeze({
 const orderOf = (a, b) => (a.sort !== undefined && b.sort !== undefined ? a.sort - b.sort : String(a.words) < String(b.words) ? -1 : String(a.words) > String(b.words) ? 1 : 0);
 
 /**
- * A view's rows as its reader may see them: `{ spec, state, said, total, shown, more, moreLink, groups?, unknown, fields, page? }`. `shown` is
+ * A view's rows as its reader may see them: `{ spec, state, said, total, shown, more, moreLink, groups?, unknown, sum?, page? }`. `sum` is a view of spend's whole figure. `shown` is
  * at most the spec's `limit` rows, each `{ key, item, mark, href, of(field) }`; `groups` every group of the matched rows in its order,
  * `{ of, rows, total }`; `unknown` the filter's fields whose value some row has no answer for, with how many rows that left out.
  * `spec` keeps its author's title and column labels: `project-view-draw.mjs` draws them for an operator alone, and an agent's copy of the page's data has none.
@@ -449,7 +483,7 @@ export function projectViewModel(spec, view) {
   const src = PROJECT_VIEW_READERS[spec.source];
   const s = snapshotOf(view);
   const got = src.read(spec, view, s);
-  const base = { spec, source: spec.source, state: got.state, said: got.said ?? null, page: got.page ?? null, resident: got.row ?? null, total: 0, shown: [], groups: [], more: 0, moreLink: null, unknown: [], reader: src };
+  const base = { spec, source: spec.source, state: got.state, said: got.said ?? null, page: got.page ?? null, resident: got.row ?? null, sum: got.sum ?? null, total: 0, shown: [], groups: [], more: 0, moreLink: null, unknown: [], reader: src };
   if (spec.source === "resident" || got.state === "unread" || got.state === "withheld") return base;
   const context = src.context(view, s);
   const make = (item) => {

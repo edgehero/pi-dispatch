@@ -1425,6 +1425,7 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { nextRunOf, ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
 import { fileCaseOfError } from "./file-case.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
+import { inSlices, turn, whole } from "./in-slices.mjs";
 import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
 export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
 export { enqueueModelPoolChecks } from "./pool-check-data.mjs";
@@ -3621,7 +3622,16 @@ const SCAN_WINDOW_MAX_DAYS = 92;
  * pi-dispatch wrote comes back cut to its stable core (`shownRecord`, issue #761), as every read here hands one out, and
  * every fold leaves it out by its `v` (`readableRecords`) and says how many.
  */
-export function scanRunRecords({ logsDir, sinceMs, nowMs = Date.now(), fs = nodeFs }) {
+export function scanRunRecords(opts) {
+  return whole(runRecordsWalk(opts));
+}
+
+/** `scanRunRecords`, with the event loop given back between slices (issue #1328, `inSlices`): what a page's load asks for. */
+export function scanRunRecordsInSlices(opts) {
+  return inSlices(runRecordsWalk(opts));
+}
+
+function* runRecordsWalk({ logsDir, sinceMs, nowMs = Date.now(), fs = nodeFs }) {
   const oldestMs = nowMs - SCAN_WINDOW_MAX_DAYS * 24 * 60 * 60 * 1000;
   const cutoffMs = Math.max(Number.isFinite(sinceMs) ? sinceMs : oldestMs, oldestMs);
   let names;
@@ -3634,6 +3644,7 @@ export function scanRunRecords({ logsDir, sinceMs, nowMs = Date.now(), fs = node
 
   const records = [];
   for (const name of names) {
+    yield;
     if (!name.endsWith(".json")) continue;
     const record = readJsonFile(join(logsDir, name), fs);
     if (!record || typeof record !== "object") continue;
@@ -6398,6 +6409,7 @@ export function createFleetReader(
     if (wide && at >= wide.at && at < wideUntil) return wide;
     if (wideRead !== null) return wideRead;
     const read = (async () => {
+      await localIndex.ready();
       const local = localIndex.records();
       const got = wideOf(at, local, await readMirroredRuns(redis, { limit: WIDE_RUNS, prune: false, timeoutMs: FLEET_READ_TIMEOUT_MS }));
       wideUntil = got.partial === null ? at + DOLLAR_RECORDS_TTL_MS : Math.min(at + DOLLAR_RECORDS_TTL_MS, nowFn() + FAILED_READ_KEEP_MS);
@@ -9580,33 +9592,43 @@ export async function readWaitingRow(redis, { q, jobId, state, now = () => Date.
  * is an empty history). At most `max` records are kept, the mirror's own cap (`RUNS_INDEX_MAX` by default; the fleet
  * reader passes the deployment's PI_RUN_MIRROR_MAX_RUNS), so the index costs what the fleet view already does; `capped`
  * says older ones exist on disk that no page reaches.
+ *
+ * `ready()` (issue #1328) makes the same read ahead of `records()` in slices, shared by everyone who asks while it runs, so
+ * thousands of files do not hold the console. A caller that cannot wait asks `records()` alone and reads at once.
  */
 export function makeLocalRunIndex({ logsDir, fs = nodeFs, now = () => Date.now(), ttlMs = DOLLAR_RECORDS_TTL_MS, max = RUNS_INDEX_MAX } = {}) {
   let cache = null;
+  let reading = null;
+  const fresh = (at) => cache !== null && at >= cache.at && at - cache.at < ttlMs;
+  function* walk() {
+    let names;
+    try {
+      names = fs.readdirSync(logsDir);
+    } catch (err) {
+      return err?.code === "ENOENT" ? { records: [], capped: false } : { unreachable: `logs dir unreadable (${err?.code ?? "read-error"})` };
+    }
+    const records = [];
+    for (const name of names) {
+      yield;
+      if (!name.endsWith(".json")) continue;
+      const record = readJsonFile(join(logsDir, name), fs);
+      if (record && typeof record === "object" && !Array.isArray(record)) records.push(shownRecord(record));
+    }
+    yield;
+    records.sort(byRunAtDesc);
+    return { records: records.slice(0, max), capped: records.length > max };
+  }
   return {
     records() {
       const at = now();
-      if (cache && at >= cache.at && at - cache.at < ttlMs) return cache.value;
-      let names;
-      let value;
-      try {
-        names = fs.readdirSync(logsDir);
-      } catch (err) {
-        names = null;
-        value = err?.code === "ENOENT" ? { records: [], capped: false } : { unreachable: `logs dir unreadable (${err?.code ?? "read-error"})` };
-      }
-      if (names !== null) {
-        const records = [];
-        for (const name of names) {
-          if (!name.endsWith(".json")) continue;
-          const record = readJsonFile(join(logsDir, name), fs);
-          if (record && typeof record === "object" && !Array.isArray(record)) records.push(shownRecord(record));
-        }
-        records.sort(byRunAtDesc);
-        value = { records: records.slice(0, max), capped: records.length > max };
-      }
-      cache = { at, value };
-      return value;
+      if (!fresh(at)) cache = { at, value: whole(walk()) };
+      return cache.value;
+    },
+    async ready() {
+      const at = now();
+      if (fresh(at)) return;
+      reading ??= inSlices(walk()).then((value) => { if (cache === null || cache.at < at || !fresh(at)) cache = { at, value }; }).finally(() => { reading = null; });
+      await reading;
     },
   };
 }
@@ -9669,6 +9691,9 @@ export async function readRunsPage(redis, { logsDir, before = null, limit = 50, 
   if (before !== null && before !== undefined && !(Number.isSafeInteger(before) && before >= 0)) return { refusal: "before must be a non-negative whole number of milliseconds" };
   const bound = before === null || before === undefined ? null : before;
   const index = localIndex ?? makeLocalRunIndex({ logsDir, fs, now });
+  await index.ready?.();
+  // A page filters and merges up to thousands of records in one go (issue #1328): several asked for at once take turns.
+  await turn();
   const read = index.records();
   // This host's files unreadable (issue #1073): the mirror is still asked, and the page is what it holds, with the
   // reader's `unreachable` beside it so a caller says this host's part is missing. It answered no run and a mirror it

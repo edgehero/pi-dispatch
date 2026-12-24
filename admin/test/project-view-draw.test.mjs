@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PROJECT_VIEW_DEFAULT, PROJECT_VIEW_SOURCES } from "@edgehero/pi-dispatch/project-view";
-import { foldCosts } from "../src/costs.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { html } from "../src/console/html.mjs";
 import { RUN_FILTER_FIELDS } from "../src/run-filter.mjs";
@@ -181,28 +180,24 @@ test("a view's drawing changes only when what it draws changes", async () => {
   for (const e of [...VIEW_SPECS.runs.filter((x) => x.id !== "runs-table"), ...VIEW_SPECS.spend]) assert.notEqual(still(projectViewCard(e, first, { id: "v" })), still(projectViewCard(e, moved, { id: "v" })), e.id);
 });
 
-test("redraws within fifteen seconds read a project's runs and spend once, whoever reads and however many views there are; a failed read is tried again", async () => {
+test("redraws within fifteen seconds read a project's runs once and fold its spend once, whoever reads and however many views there are; a failed read is tried again", async () => {
   const deps = await viewDeps();
   const n = { runs: 0, spend: 0 };
   const asked = [];
   let fail = false;
-  const own = { ...deps, projectSpend: async (p) => { n.spend += 1; return deps.projectSpend(p); }, fleet: { ...deps.fleet, runsPage: async (q) => { n.runs += 1; asked.push(q); return fail ? { runs: [], unreachable: "down", mirror: "unreachable" } : deps.fleet.runsPage(q); } } };
+  const held = await deps.projectSpend("web");
+  // The read of the spend is its reader's to keep (project-view-spend.test.mjs); what is kept here is the figures folded from it.
+  const parts = new Proxy(held.parts, { get: (t, k) => { if (k === Symbol.iterator) n.spend += 1; return Reflect.get(t, k); } });
+  const kept = { ...held, parts };
+  const own = { ...deps, projectSpend: async () => kept, fleet: { ...deps.fleet, runsPage: async (q) => { n.runs += 1; asked.push(q); return fail ? { runs: [], unreachable: "down", mirror: "unreachable" } : deps.fleet.runsPage(q); } } };
   const load = (now, who = { live: true }) => readProjectViews(own, { project: "web", specs, who, now, snapshot: deps.snapshot });
   for (let i = 0; i < 7; i += 1) await load(VIEWS_NOW + i * 2000, i % 2 ? { live: true } : { role: "viewer" });
-  assert.deepEqual(n, { runs: 1, spend: 1 });
+  assert.deepEqual(n, { runs: 1, spend: VIEW_SPECS.spend.length });
   assert.ok(asked[0].limit <= VIEW_RUNS_MAX, "and the runs asked for are bounded");
   fail = true;
   await load(VIEWS_NOW + VIEW_KEEP_MS + 1000);
   await load(VIEWS_NOW + VIEW_KEEP_MS + 2000);
   assert.equal(n.runs, 3, "a read that failed is not kept");
-});
-
-test("a spend view's amounts are the Spend page's own fold of the project's runs", async () => {
-  const deps = await viewDeps();
-  const fold = foldCosts({ records: [...RUNS], subscriptions: [], pricing: { getPricedModel: () => null, isZeroRated: () => false, reprice: () => null, piAiVersion: () => "1", listPricedModels: () => [] }, nowMs: VIEWS_NOW, sinceMs: VIEWS_NOW - 30 * 86_400_000 });
-  const s = spec("by-flow", { layout: "counts", source: "spend", groupBy: "flow" });
-  const got = projectViewModel(s, await viewOf("viewer", [s], { deps })).groups.map((g) => [g.of.words, g.rows[0].item.runs]).sort();
-  assert.deepEqual(got, fold.byFlow.map((r) => [r.flow, r.runs]).sort());
 });
 
 test("another project's automation is neither read nor drawn by a view that names it, and one that is gone is said", async () => {
@@ -275,4 +270,22 @@ test("a project with no roadmap is told so in every layout, and is drawn no empt
 
 test("no cell is itself one of the kit's blocks: a table cell drawn as a block leaves its column, and the row falls apart", async () => {
   for (const e of ENTRIES) assert.doesNotMatch(String(projectViewBody(e.spec, await viewOf("operator", [e.spec]))), /<t[dh][^>]*class="[^"]*wt__/, e.id);
+});
+
+test("runs of which one side did not answer are a part, never the whole: the fleet's mirror unread or cut, or this machine's own files", async () => {
+  const s = spec("r", { layout: "counts", source: "runs" });
+  const deps = await viewDeps();
+  const drawn = async (over) => { const own = { ...deps, fleet: { ...deps.fleet, runsPage: async () => ({ runs: [...RUNS], next: null, mirror: "ok", ...over }) } }; return text(projectViewBody(s, await viewOf("operator", [s], { deps: own }))); };
+  assert.doesNotMatch(await drawn({}), /at least|Not every machine/);
+  assert.doesNotMatch(await drawn({ mirror: "off" }), /at least|Not every machine/, "one machine has no mirror, and is whole");
+  for (const over of [{ mirror: "unreachable (no answer in time)" }, { mirror: "truncated" }, { unreachable: "the logs folder could not be read" }]) assert.match(await drawn(over), /Not every machine&#39;s runs could be read, so there may be more than these\.[\s\S]*at least \d/, JSON.stringify(over));
+});
+
+test("the timeline writes the end of a run in the done green for a completed one alone", async () => {
+  const s = spec("t", { layout: "timeline", source: "runs" });
+  const ends = [["completed", "completed", "fin"], ["failed", "timeout", "blocked"], ["policy", "budget-exceeded", "plan"], ["completed", "awaiting-input", "parked"]];
+  const runs = ends.map(([outcome, reason], i) => run(i + 1, { outcome, reason }));
+  const drawn = String(projectViewBody(s, await viewOf("operator", [s], { deps: await viewDeps({ runs }) })));
+  const notes = [...drawn.matchAll(/gt-note--([a-z]+)"[^>]*>([^<]*)</g)].map((m) => [m[2].replace(/ \d.*$/, ""), m[1]]);
+  assert.deepEqual(notes.sort(), [["awaiting input", "parked"], ["completed", "fin"], ["failed", "blocked"], ["refused", "plan"]]);
 });

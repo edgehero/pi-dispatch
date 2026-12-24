@@ -1195,7 +1195,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       roadmap: fleet.roadmap,
       // Issue #1328: a project's own views (project-views.mjs), and its spend as the Spend page folds it.
       projectViews: fleet.projectViews,
-      projectSpend: (project) => m.insights.assembleProjectSpend(side.paths, { project, pricing, nowMs: now() }),
+      projectSpend: m.insights.makeProjectSpendReader?.({ paths: side.paths, pricing, now }),
       // Issue #1363: a roadmap item's page reads its project's measured item cost, what the last portfolio snapshot kept
       // (`alloc:snapshot`, the reader Budget split's goes through), over the console's held client.
       portfolioEvidence: () => m.readModel.readPortfolioEvidence({ redis }),

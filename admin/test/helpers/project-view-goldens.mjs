@@ -1,7 +1,7 @@
 import { judgeProjectView } from "@edgehero/pi-dispatch/project-view";
 import { projectViewDigest } from "@edgehero/pi-dispatch/project-view-store";
 import { agentReadProjection } from "../../src/agent-read.mjs";
-import { foldCosts } from "../../src/costs.mjs";
+import { runSpendOf } from "../../src/costs.mjs";
 import { html, page as wholePage } from "../../src/console/html.mjs";
 import { PAGES } from "../../src/console/pages.mjs";
 import { DEFAULT_VIEW_ENTRY, projectViewCard, projectViewFilesHtml, projectViewProposals, projectViewsSaid, viewShapeHtml } from "../../src/console/project-view-draw.mjs";
@@ -22,7 +22,7 @@ const gh = (repo, n) => `github:acme/${repo}#${n}`;
 export const spec = (id, over) => { const got = judgeProjectView({ id, ...over }); if (!got.ok) throw new Error(`${id}: ${got.field} ${got.rule}`); return got.view; };
 export const entry = (id, over, more = {}) => { const s = spec(id, over); return { id, spec: s, by: { kind: "person", name: "sam" }, at: iso(3 * DAY), digest: projectViewDigest(s), ...more }; };
 
-const pricing = { getPricedModel: () => null, isZeroRated: () => false, reprice: () => null, piAiVersion: () => "1.0.0", listPricedModels: () => [] };
+export const pricing = { getPricedModel: () => null, isZeroRated: () => false, reprice: () => null, piAiVersion: () => "1.0.0", listPricedModels: () => [] };
 const usage = (provider, model, cost) => ({ models: [{ provider, model, calls: 3, input: 1200, output: 300, cacheRead: 0, cacheWrite: 0, total: 1500, cost }] });
 /** One run's record as the reader hands it. */
 export const run = (n, over = {}) => ({ v: 1, jobId: `gh-v${n}`, kind: "github", target: `acme/web#${500 + n}`, project: "web", flow: n % 2 === 0 ? "fix" : "triage", host: n % 3 === 0 ? "mini2" : "mini1", backend: "local", provider: "anthropic", model: n % 4 === 0 ? "claude-opus-5" : "claude-sonnet-5-5", outcome: "completed", reason: "completed", triggerIndex: 1, triggerType: "label", startedAt: iso(n * 9 * HOUR + 20 * MIN), endedAt: iso(n * 9 * HOUR), tokens: { total: 1500, cost: 0.42, metered: true }, usage: usage("anthropic", n % 4 === 0 ? "claude-opus-5" : "claude-sonnet-5-5", 0.42), ...over });
@@ -61,7 +61,7 @@ export async function viewDeps({ snapshot = {}, runs = RUNS, roadmap = VIEW_ROAD
       residentLivingPage: async () => ({ read: page === null ? { unreadable: "timeout" } : page === "none" ? { absent: true } : { page, sha: "a", readAt: iso(MIN) }, questions: null }),
     },
     roadmap: { read: async () => (roadmap === null ? { unreadable: "timeout" } : roadmap) },
-    projectSpend: async () => (spend === null ? { unreachable: true } : { records: [...spend], newerSkipped: 0, fold: (records) => foldCosts({ records, subscriptions: [], pricing, nowMs: VIEWS_NOW, sinceMs: VIEWS_NOW - 30 * DAY }) }),
+    projectSpend: async () => (spend === null ? { unreachable: true } : { parts: spend.map((record) => runSpendOf(record, { subscriptions: [], pricing })), newer: 0 }),
   };
 }
 
