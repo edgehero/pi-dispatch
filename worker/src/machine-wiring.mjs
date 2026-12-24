@@ -63,8 +63,9 @@ export function wireMachine({ config, env, redis, connection, deployDir, cliPath
 		const planned = await receiver.plan();
 		return ["missing-service", "missing-receiver"].includes(planned?.refusal) ? "none" : !planned || planned.refusal ? "not-ours" : "restart";
 	};
-	/** The switched-on automations of this machine's triggers file that name it (`run.worker`). Throws where the file does not read; none is none. */
+	/** The switched-on automations of this machine's triggers file that name it (`run.worker`). Throws where the file does not read; none is none, and a worker without PI_TRIGGERS_FILE has none. */
 	const automations = () => {
+		if (!config.triggersFile) return [];
 		let text;
 		try { text = fs.readFileSync(config.triggersFile, "utf8"); } catch (error) { if (error?.code === "ENOENT") return []; throw error; }
 		return automationsOn(parseTriggersDocument(text, config.triggersFile).triggers, host);
