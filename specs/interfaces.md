@@ -18127,7 +18127,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   again on the same volume and image, and puts the old address back where it does not answer in 25 seconds. Before anything, it writes
   **`.pi-dispatch-valkey-listen.json`** (0600): `{ v: 1, lock, carrier, port, from, to, image }`. The console's next start there, `pi-dispatch up` and
   `pi-dispatch setup-host --finish` each finish what it names: a Valkey that runs stays as it is and the rest is written after it, else the new address, else
-  the old one. The file goes last. Reasons `valkey-by-hand`, `valkey-no-password`,
+  the old one. The file goes last. Behind a dead process's setup lock that the journal does not name, the finish answers `locked` and names the file to
+  remove. Reasons `valkey-by-hand`, `valkey-no-password`,
   `valkey-not-back`; effect `restart-valkey`.
 - **Status**: **IMPLEMENTED** (issue #774), after prerequisite specs PR #783. This is a local setup
   protocol and private action-state contract, not an additional listener, shell API or public snapshot format.

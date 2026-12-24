@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as nodeFs from "node:fs";
@@ -6,6 +7,7 @@ import { join } from "node:path";
 import { QUADLET_FILES, withValkeyListen } from "../src/podman-stack.mjs";
 import { validSetupResult } from "../src/setup-contract.mjs";
 import { runSetupHost } from "../src/setup-host.mjs";
+import { UP_FS } from "../src/up.mjs";
 import { VALKEY_LISTEN_JOURNAL, finishValkeyListen, finishedListenWords } from "../src/valkey-listen.mjs";
 import { DEPLOYMENT_LABEL, VALKEY_IMAGE, listenAddressProblem, valkeyDockerRunArgs } from "../src/valkey-auth.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -55,7 +57,7 @@ function world({ env = `VALKEY_URL=redis://127.0.0.1:6400\nVALKEY_PASSWORD=${PAS
 		assert.equal(validSetupResult(got), true, JSON.stringify(got));
 		return got;
 	};
-	w.finish = () => { left = Infinity; return finishValkeyListen({ dir, fs: nodeFs, uid: process.getuid(), platform, env: {}, home: dir, runValkey, readyMs: 20, pollMs: 1 }); };
+	w.finish = (fs = nodeFs) => { left = Infinity; return finishValkeyListen({ dir, fs, uid: process.getuid(), platform, env: {}, home: dir, runValkey, readyMs: 20, pollMs: 1 }); };
 	w.deps = deps;
 	w.ask = ask;
 	w.change = async (value) => { const plan = await ask("plan", value); assert.equal(plan.state, "planned", plan.reason); return ask("apply", value, plan.plan.digest); };
@@ -110,7 +112,8 @@ test("where Valkey does not come up on it, the one before is back and so is the 
 
 test("cut short at any step, it is finished or put back from there: Valkey runs, and the .env says where", async () => {
 	const unit = template.replace("127.0.0.1:6379:6379", "127.0.0.1:6400:6379");
-	for (const over of [{}, { busy: [LAN] }, { platform: "linux", unit }]) {
+	// By the console with all of node:fs, and by `pi-dispatch up` with the few functions that has.
+	for (const [fs, over] of [nodeFs, UP_FS].flatMap((f) => [{}, { busy: [LAN] }, { platform: "linux", unit }].map((o) => [f, o]))) {
 		let kills = 0;
 		for (let n = 1; ; n += 1) {
 			const w = world(over);
@@ -118,7 +121,7 @@ test("cut short at any step, it is finished or put back from there: Valkey runs,
 			w.killAt(n);
 			await runSetupHostQuietly(w, plan.plan.digest);
 			const cut = existsSync(join(w.dir, ".pi-dispatch-setup.lock"));
-			const got = await w.finish();
+			const got = await w.finish(fs);
 			if (!cut) { assert.equal(got, null); break; }
 			kills += 1;
 			assert.equal(existsSync(join(w.dir, VALKEY_LISTEN_JOURNAL)), false, `${n}: ${got?.state}`);
@@ -144,6 +147,10 @@ test("what a finish leaves alone: a change that still runs, a Valkey a person st
 	const mine = readFileSync(lock, "utf8");
 	writeFileSync(lock, `1:${"a".repeat(32)}`);
 	assert.deepEqual([(await w.finish()).state, existsSync(journal)], ["busy", true]);
+	// A finish that was itself ended before the journal had its lock: the file in the way is named, not a change that runs.
+	writeFileSync(lock, `${spawnSync(process.execPath, ["-e", ""]).pid}:${"a".repeat(32)}`);
+	assert.deepEqual([(await w.finish()).state, existsSync(journal)], ["locked", true]);
+	assert.match(finishedListenWords({ state: "locked", listen: null }), /\.pi-dispatch-setup\.lock in this folder is in the way/);
 	writeFileSync(lock, mine);
 	// Somebody ran `docker start`, or up, on the address before: that is not closed or opened again behind their back.
 	w.valkey = { image: "docker.io/valkey/valkey:8.0", labels: { [DEPLOYMENT_LABEL]: w.dir }, binds: [["127.0.0.1", "6400"]], running: true, id: "c5" };
@@ -153,7 +160,7 @@ test("what a finish leaves alone: a change that still runs, a Valkey a person st
 	assert.doesNotMatch(w.env(), /^PI_VALKEY_LISTEN=/m);
 	writeFileSync(journal, JSON.stringify({ v: 1, carrier: "docker", port: 6400, from: null, to: "0.0.0.0", image: "x", lock: "" }), { mode: 0o600 });
 	assert.equal((await w.finish()).state, "unreadable");
-	for (const state of ["applied", "back", "busy", "down", "unreadable"]) assert.match(finishedListenWords({ state, listen: LAN }), /^[✓⚠✗] .+\n$/);
+	for (const state of ["applied", "back", "busy", "locked", "down", "unreadable"]) assert.match(finishedListenWords({ state, listen: LAN }), /^[✓⚠✗] .+\n$/);
 });
 
 test("a plan made over another container, or another .env, changes nothing", async () => {

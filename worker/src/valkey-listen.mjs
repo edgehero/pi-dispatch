@@ -24,7 +24,7 @@ import { runWithInput } from "./endpoint-grants.mjs";
 import { dropCutEnvEdit, envDigestInputs, planEnvChange, writeEnvChange } from "./host-env-ops.mjs";
 import { DEFAULT_VALKEY_PORT, QUADLET_FILES, valkeyTarget, withValkeyListen } from "./podman-stack.mjs";
 import { deploymentServiceEnv } from "./service-env.mjs";
-import { acquireSetupLock, removeDeadSetupLock } from "./setup-lock.mjs";
+import { acquireSetupLockNamingStale, removeDeadSetupLock, SETUP_LOCK_FILE } from "./setup-lock.mjs";
 import { DEPLOYMENT_LABEL, VALKEY_HEALTH_SCRIPT, VALKEY_LISTEN_KEY, VALKEY_PASSWORD_KEY, isLoopbackHost, listenAddressProblem, valkeyContainerIsOurs, valkeyDockerRunArgs, valkeyPasswordProblem } from "./valkey-auth.mjs";
 
 const NAME = "pi-dispatch-valkey";
@@ -97,7 +97,10 @@ function writeJournal(dir, record, fs) {
 	try { fs.writeFileSync(fd, `${JSON.stringify(record)}\n`); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
 	fs.renameSync(tmp, journalPath(dir));
 }
-const dropJournal = (dir, fs) => fs.rmSync(journalPath(dir), { force: true });
+/** With `unlinkSync`, which every caller's file functions have (`UP_FS` has no `rmSync`). */
+function dropJournal(dir, fs) {
+	try { fs.unlinkSync(journalPath(dir)); } catch (error) { if (error?.code !== "ENOENT") throw error; }
+}
 /** The change that was begun here: null for none, false for a file this does not take for one. */
 function readJournal(dir, { fs, uid }) {
 	let text;
@@ -204,7 +207,7 @@ export async function applyValkeyListen(plan, ctx) {
 
 /**
  * A change that was cut short, finished: null where none was, else `{ state, listen }` with `applied` or `back` and where Valkey listens
- * now, `busy` while the one that makes it still runs, `down` where Valkey came up neither way, `unreadable` for a journal that is not one.
+ * now, `busy` while the one that makes it still runs, `locked` behind a dead process's lock this journal does not name, `down` where Valkey came up neither way, `unreadable` for a journal that is not one.
  */
 export async function finishValkeyListen({ dir, fs, uid = process.geteuid?.(), platform = process.platform, env = process.env, ...rest }) {
 	const j = readJournal(dir, { fs, uid });
@@ -212,8 +215,8 @@ export async function finishValkeyListen({ dir, fs, uid = process.geteuid?.(), p
 	if (j === false) return { state: "unreadable", listen: null };
 	const ctx = { dir, fs, uid, platform, env, ...rest };
 	removeDeadSetupLock(dir, j.lock, { fs, uid });
-	const lock = acquireSetupLock(dir, { fs, uid });
-	if (lock.refusal) return { state: "busy", listen: null };
+	const lock = acquireSetupLockNamingStale(dir, { fs, uid });
+	if (lock.refusal) return { state: lock.refusal === "setup-lock-stale" ? "locked" : "busy", listen: null };
 	try {
 		// Its own words again: another start may have finished it before the lock was ours.
 		const now = readJournal(dir, { fs, uid });
@@ -240,6 +243,7 @@ export function finishedListenWords(got) {
 		applied: `✓ finished the change of Valkey's listen address that was cut short: it runs, on ${at}\n`,
 		back: `⚠ the change of Valkey's listen address that was cut short could not be finished, so the address before it is back: it runs, on ${at}\n`,
 		busy: "⚠ Valkey's listen address is being changed right now, so Valkey may be away for a moment\n",
+		locked: `✗ a change of Valkey's listen address was cut short, and ${SETUP_LOCK_FILE} in this folder is in the way: the process that took it is gone. Remove that file, then run \`pi-dispatch up\` again\n`,
 		down: `✗ a change of Valkey's listen address was cut short, and Valkey did not start with either address. Its data is in its volume. Look at \`docker logs ${NAME}\` or \`systemctl --user status ${UNIT}\`, then run \`pi-dispatch up\` again\n`,
 		unreadable: `✗ ${VALKEY_LISTEN_JOURNAL} in this folder is not a record this release wrote: see where Valkey listens (PI_VALKEY_LISTEN in .env), then remove the file\n`,
 	}[got.state] ?? null;
