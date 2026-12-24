@@ -424,7 +424,13 @@ without asking.
 - **Nothing changes until a person sets a goal or turns a switch on.** Until then an update still asks for each such move.
 - **Upgrade every worker and console first.** Either one makes `projects.json` a version 5 file, which an earlier release refuses.
 - **Drive still starts nothing the flow put in Now.** Once you let the flow fill Now, an item that stood in Now since before
-  pi-dispatch recorded who put it there waits too, until you pin it to Now or move it yourself.
+  pi-dispatch recorded who put it there waits too, until you pin it to Now, or take it out and move it in again.
+- **Ordering Now no longer says who put an item there.** Until now, moving an item up or down inside Now made it yours, and drive
+  could start it. Now only a move into Now from another lane, or a pin, does. This holds with both switches off too.
+- **Drive pays once for one move into Now.** Until now an item that left Now and came back by an Undo could be started again. Now
+  only someone's own move into Now lets it start once more ([real starts](roadmaps.md#real-starts)).
+- **A page a job wrote can no longer ask you to change a roadmap's settings**, its switches among them. Change them on the
+  Roadmap tab.
 - **If you copied the example flow**, copy its `SKILL.md` again: it reads the goal and the new switches.
 
 **MCP servers that take only an OAuth sign-in** ([mcp.md](mcp.md#sign-in-to-a-server), #1264) work from this release: a person
@@ -1444,6 +1450,7 @@ Release numbers come from the git tags.
 | `projects.json` | Version 5, only for a file where a project has the new `goal` (`{ name, date }`) or whose `roadmap.alone` holds `into-now` with `out-of-now`, or `drop`. Every other file keeps the version it has. `alone` left out still means the first three. |
 | `roadmap:<p>` in Valkey | New field `noted`, true once the roadmap was written with who put each item in Now. A roadmap from before has none until its next write. |
 | `roadmap:<p>:placed` in Valkey | New fields `_id` (the roadmap it was written with) and `_b:<ref>` (who had put an item in Now before it left, for Undo, the newest 200), and the new word `unrecorded` for an item that stood in Now before this was kept. The key is the same. |
+| `roadmap:<p>:drive:claims` in Valkey | The key and its shape are the same. A claim now stays after its item leaves Now, and goes when someone moves the item into Now again, or once the item is out of Now and who had placed it is forgotten. An earlier worker still drops it as the item leaves. |
 | `roadmap:<p>:items` in Valkey | An item may say `linksUnread`, where the forge did not give its links whole. Its goal's slack is then not known. |
 | `/job/roadmap.json` | New field `goal`, the project's or null. A flow that does not read it works as before. |
 | Triggers file, job data, run records, settings | No version moves. |

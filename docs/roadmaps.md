@@ -67,11 +67,15 @@ on, with a Confirm; no agent, job, resident, chat or council can. A file that ho
 | Switch | In `alone` | Off | On |
 |---|---|---|---|
 | Move items into or out of Now | `into-now` and `out-of-now`, always both | each such move is a request for you | the update makes them |
-| Drop an item to Not planned | `drop` | each drop is a request for you | the update drops it, with its one line reason |
+| Drop an item to Not planned | `drop` | each drop is a request for you | the update drops it, with its one line reason, also one you placed yourself |
 
 What still holds with them on:
 
-- **Pins.** An item you pinned stays in its lane, whatever the update says.
+- **Pins.** An item you pinned stays in its lane, whatever the update says. One you placed and did not pin may be dropped or
+  moved like any other, since that is what these switches allow. Pin what must stay.
+- **Work under way.** An item with a job queued or running, or with a question open to a person, is neither dropped nor taken out
+  of Now by an update: it stays, and the change is a request for you that says so. Where pi-dispatch cannot read what is being
+  worked, the item stays too, and the request says that.
 - **The Now limit.** An update never fills Now past `nowLimit`. What leaves Now goes first, so a swap fits a full Now; a move
   that does not fit is a request for you, which says that Now is full.
 - **The moves of an update.** Every item that changes lanes counts toward `movesPerUpdate`: into Now, out of Now, dropped, or
@@ -80,11 +84,12 @@ What still holds with them on:
 - **A fresh roadmap.** An update written against a roadmap that moved since is refused whole, and so is one within 10 minutes of
   the last.
 - **Undo.** Every change is on What changed, and its Undo puts the item back. An item the flow put into Now, which you then take
-  out and put back with Undo, is still the flow's.
+  out and put back with Undo, is still the flow's. An Undo starts no run a second time either ([real starts](#real-starts)).
 - **Drive starts nothing the flow put in Now.** Only an item that you, an agent, a job of the project or a resident put there, or
-  that is pinned there, is one drive may start. This is so with the switch on and off. To let drive take one, pin it to Now.
-  While the switch is on, an item that stood in Now before pi-dispatch recorded who put it there does not count either; pin it,
-  or move it yourself.
+  that is pinned there, is one drive may start. This is so with the switch on and off. To let drive take one, pin it to Now, or
+  move it out of Now and in again. Moving it up or down inside Now does not count, whoever does it: that says what comes first,
+  not that a run may start. While the switch is on, an item that stood in Now before pi-dispatch recorded who put it there does
+  not count either, and the same two ways let drive take it.
 
 In keep and drive mode a project's [council](council.md#the-roadmaps-requests) can look at what waits for you first, where its
 settings name the roadmap. Each request then says what the council came to, and you still settle it here. One a member flagged says so, and leaves out the
@@ -202,7 +207,8 @@ Timeline and Lists; a link to one of the old pages' panels by its anchor (`#p-ro
   shows its preview and waits for your Confirm. Then, each folded: when and how it runs (its automation, its schedule,
   the daily hour, and 15 minutes after an event; its flow, folder and model; its pinned issue), and your goals in a box
   of their own, with **Save goals** (always a preview and a Confirm), **Clear the goals**, and **Draft them with the
-  fleet chat** where one is declared (**Edit goals** on the goals opens it). **Last update** at its head opens the newest
+  fleet chat** where one is declared (**Change these words** under the goals opens it; **Edit goals** beside the goal's heading
+  opens the form with its name and day). **Last update** at its head opens the newest
   update's own page ([an update's own page](#an-updates-own-page)). In drive mode, [drive's shadow record](#drives-shadow) as a bar with what it would start and its
   switches, and its record folded; what the fleet chat may do here (read and say what is next; move, add or pin an item;
   apply a request, one into Now included, or a proposal, or keep the roadmap as it is; switch drive's real starts on at
@@ -233,8 +239,9 @@ them. If they give two days for one name, the page says both and counts no slack
 for by the forge's "blocked by" links, wherever it stands. Later and Not planned are left out unless something on Now or Next waits
 for them.
 
-**The slack** is the number of days between the end of the last forecast on the path and the goal's day. Work that is forecast to
-the 7th, with a goal on the 15th, leaves 7 days. Days are calendar days (UTC), so a clock change does not matter. pi-dispatch counts
+**The slack** is the number of days from the last day of the last forecast on the path to the goal's day. Work whose last day is
+the 8th, with a goal on the 15th, leaves 7 days. Work that ends on the goal's own day is in time, with no slack left. Days are
+calendar days (UTC), so neither a clock change nor your time zone matters. pi-dispatch counts
 only forecasts the flow wrote. The three days a timeline draws for an item without a forecast are a drawing, and are never
 counted.
 
@@ -242,8 +249,9 @@ counted.
 |---|---|
 | 7 days of slack, or no slack left | every item on the path has a forecast, and the last one ends in time |
 | 3 days late | the last forecast ends after the goal's day, or the day went by with an item still open |
-| The slack is not known | something is missing, and the page names it: an item without a forecast, one whose forecast went by while it is still open, one whose links were not read whole, or a project of the goal without a roadmap |
-| Nothing left to do | every item the goal needs is closed |
+| The slack is not known | something is missing, and the page names it: an item without a forecast, one whose forecast went by while it is still open, one whose links were not read whole, a project of the goal without a roadmap, or a repository whose items were not read whole |
+| Nothing in Now or Next | the goal needs nothing right now, but items are open elsewhere in its projects, and the page says how many; the goal counts one once it stands in Now or Next |
+| Nothing left to do | every item of its projects was read, and none is open |
 
 The goal is a diamond on the project's timeline and on **Projects, Timeline**, with the bars and links of its path outlined.
 A viewer sees the day, the slack and the path, and never the goal's name.
@@ -530,7 +538,7 @@ Drive will start the runs of the items in Now. Before it may, it keeps a record 
    and that nothing works on (no queued or running job, no question parked on it, no open pull request that closes
    it), in a repository the trigger serves, while Now holds fewer items being worked than its limit. "You" here is you,
    an agent, a job of the project or one of its residents; an item only the flow's own update put into Now waits
-   until someone pins it to Now, also where the flow [may fill Now alone](#what-the-flow-may-do-in-now).
+   until someone pins it to Now or moves it into Now from another lane, also where the flow [may fill Now alone](#what-the-flow-may-do-in-now).
 4. Each time a person starts that trigger's job on an issue (by applying its label), the start is compared with what
    drive would have started just before it.
 
@@ -551,8 +559,10 @@ everything again: the mode is drive, real starts are on, nothing stopped drive, 
 is still in the triggers file, and the issue is open and still in Now, put there by a person, an agent, a job or a
 resident (or pinned there).
 
-- Each item starts once per time it enters Now. A run that ends with the item still in Now is not started again; move
-  it out and back, or start it with its label.
+- Each item starts once for each time someone moves it into Now. A run that ends with the item still in Now is not started
+  again. To start it once more, take it out of Now and move it in again, or start it with its label. An Undo is not such a move:
+  if the flow took an item out of Now and you put it back with Undo, its run is not paid for twice. The same goes for a pin, for
+  an order you change inside Now, and for an issue that closed and was opened again.
 - Every start is written to the roadmap's audit file before the job is queued, the issue gets a note that drive started
   the run, and the run's record says so.
 - **Switch real starts off** stops one project's starts. **Stop every project's drive** stops them all; an agent may

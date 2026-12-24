@@ -5876,7 +5876,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   days differ. It is a person's alone (`action-policy.mjs`: no agent's token, tool, fleet chat card or kept page), and every other
   writer of the file keeps the goal. `roadmap-settings` shall take `into-now` with `out-of-now` as one switch and `drop` as
   another; turning either on widens what the flow may do, so it waits for a person's Confirm, and turning it off applies at once,
-  as the bullet below says of every narrowing. An Undo of a move gives an item of Now back the placer it had
+  as the bullet below says of every narrowing. No kept page may ask for `roadmap-settings` (`PAGE_UNASKABLE`), whichever way it
+  goes: a page is a job's own words. An Undo of a move gives an item of Now back the placer it had
   (`INT-ROADMAP-STATE`).
 - **AMENDED 2026-12-21 (#1363 row C), a roadmap's settings narrow at once.** `roadmap-settings`' preview shall say that it
   applies at once (`atOnce`) where its plan only narrows what the flow may do (`narrows`): a mode no higher (off, advise,
@@ -6486,7 +6487,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   resident for 7 days. Tests: `admin/test/console-actions.test.mjs`.
 
 - **AMENDED 2026-12-03 (#1192), a kept page's ask**: a kept page in the console's frame (`REQ-FORGE-JOB-ARTIFACTS`)
-  may ask for any action's preview but a setup one (`PAGE_ASKABLE_ACTIONS`), by posting a message the console's own
+  may ask for any action's preview but a setup one and those `PAGE_UNASKABLE` names (`PAGE_ASKABLE_ACTIONS`), by posting a message the console's own
   script takes; the page never confirms. The preview shall be the action's own, under every rule it has (role, agent
   mark, fields, ticket), and shall name the page that asked as its first line, in the attention colour; the ticket
   shall keep the page, and the confirm's `write` rows shall carry it as `asked` (`INT-CONSOLE-AUDIT-LOG`). A request
@@ -14973,12 +14974,17 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   - The Roadmap tab and Projects > Timeline shall draw each goal at its day with its slack and its path (`INT-ROADMAP-CONTRACT`
     "The path to a goal"). The slack shall come from forecasts alone. A goal that is late says by how many days; one whose slack
     is not known says so in other words, and names each item or project that keeps it unknown. An item without a forecast never
-    counts as the three days a timeline draws it with.
+    counts as the three days a timeline draws it with. Work whose last day is the goal's own day is in time. That nothing is left
+    is said only where everything was read and nothing is open: what is open elsewhere in its projects is counted beside it, and what
+    was not read is not known.
   - A person may let an update move items into and out of Now, and drop items to Not planned, by two switches that are off by
     default and that nothing but a person's Confirm turns on. The Now limit, the moves of an update, a pin, a drop's reason, the
     freshness of an update and Undo each hold for these moves (`INT-ROADMAP-CONTRACT` says how), and what is not allowed or does
-    not fit is a request. The goals stay a person's in every mode.
-  - Drive shall never start an item only the flow put in Now, with the switch on or off (`INT-ROADMAP-DRIVE`).
+    not fit is a request. So is a drop, or a move out of Now, of an item that is being worked (a job queued or running, or a question
+    open to a person), or whose work could not be read. An item a person placed and did not pin may be dropped: the switch, its
+    preview and the documentation shall say so, and that a pin prevents it. The goals stay a person's in every mode.
+  - Drive shall never start an item only the flow put in Now, with the switch on or off, nor one somebody only ordered inside Now;
+    and it shall start an item once for each time someone moves it into Now, never again for an Undo (`INT-ROADMAP-DRIVE`).
   - **Superseded where they differ**: "Decided" below (into or out of Now and a drop as always a person's), and the tab's
     acceptance that draws them as never alone.
 - **Status**: **LANDED in part** (2026-12-06, issue #1254). LANDED: the open items and their links on every forge
@@ -16040,4 +16046,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`REQ-MCP-HOST-SIGN-IN` NEW**: a person signs in once, one host keeps and renews it, a job gets one server's access token, and what each cause that stops a job is called. **`REQ-MCP-OPERATOR-SERVERS` AMENDED**, its statement: pi's own OAuth keys stay refused and `signIn` is the way. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet for `host-mcp-login` and `host-mcp-logout`; `host-mcp-logout` joins its list of danger confirms. **UNCHANGED, checked**: `REQ-SUBSCRIPTION-AUTHENTICATION` (its store, its connections and its refusal to replay a refresh token), `REQ-TRIGGER-SECRETS` (a binding may not take the token's variable, by the reserved names it already asks). |
 | 2026-12-24 (#1589, the long check in two jobs) | **`REQ-UPSTREAM-CONTRACT-TESTS` AMENDED**, the bullet "When the long checks run": the required check is the suite's job and the browsers' side by side and a third over them, and the suite runs once, its own totals compared with what arrived. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one phrase: the job the width check is a step of. Nothing is checked less: every test, page, width and control stays. |
 | 2026-12-24 (#1585, #1535, #1543, three small fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line: Home and Needs you are Not live where a job waits on a subscription whose state was not read. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** ("One report at a time"): a confirm that cannot read the To do again looks in the line for the ask its preview showed. **`REQ-STARTERS` AMENDED**, NEW bullet "Undo and what waits in line", and its acceptance. An automation's Delete asks the fleet's reader for the line, as this bullet always said: it never had, so each Delete that had a line to read was refused. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE`. |
-| 2026-12-24 (#1363, a goal and two switches) | **`REQ-ROADMAPS` AMENDED**, NEW bullet "a goal with a day, and what the flow may do in Now", and the two acceptances that said a goal is not drawn and that Now is never the flow's. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two phrases: `p-wrm-goal` and `p-wtl-path` draw a goal. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `project-goal`, and the two switches of `roadmap-settings`. **`REQ-CONSOLE-SECURITY` AMENDED**: who reads a goal's name. **`REQ-PROJECT-COUNCIL` AMENDED**, one phrase. **UNCHANGED, checked**: `REQ-FLEET-CHAT` (its tools set neither). |
+| 2026-12-24 (#1363, a goal and two switches) | **`REQ-ROADMAPS` AMENDED**, NEW bullet "a goal with a day, and what the flow may do in Now", and the two acceptances that said a goal is not drawn and that Now is never the flow's. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two phrases: `p-wrm-goal` and `p-wtl-path` draw a goal. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `project-goal`, and the two switches of `roadmap-settings`. **`REQ-CONSOLE-SECURITY` AMENDED**: who reads a goal's name. Work under way is not dropped, a reorder inside Now is no say-so, one move into Now is one start, and no kept page may ask for `roadmap-settings`. **`REQ-PROJECT-COUNCIL` AMENDED**, one phrase. **UNCHANGED, checked**: `REQ-FLEET-CHAT` (its tools set neither). |
