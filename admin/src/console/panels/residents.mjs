@@ -708,7 +708,7 @@ export function hostResidentsLine(h, view = null) {
   if (r === null || r.count === 0) return null;
   const chat = view === null ? null : (residentsOf(view)?.rows?.find(isFleetChat) ?? null);
   const counted = chat !== null && (chat.elsewhere?.host ?? chat.host) === h?.name && RESIDENT_KEEPING_STATES.includes(chat.state);
-  return html`<span>Residents: ${r.count} ${r.count === 1 ? "reserves" : "reserve"} ${gib(r.memMiB)} and ${cores(r.cpuCenti)}, outside the slots${counted ? (r.count === 1 ? ": the fleet chat" : ", the fleet chat among them") : null}</span>`;
+  return html`<span>${plural(r.count, "always-on automation")} ${r.count === 1 ? "keeps" : "keep"} ${gib(r.memMiB)} and ${cores(r.cpuCenti)}, outside the slots${counted ? (r.count === 1 ? ": the fleet chat" : ", the fleet chat among them") : null}</span>`;
 }
 
 /**

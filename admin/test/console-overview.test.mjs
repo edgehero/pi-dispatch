@@ -361,7 +361,7 @@ test("Needs you: the failed jobs past the list's bound count to fix and in the r
   const view = viewOf(snap);
   const need = needsOf(snap, { now: NOW });
   const items = needsItemsOf(need, view, new Map());
-  assert.match(String(needsNotes(snap, view, need, items, items.length, { whole: true })), /The failed jobs past these are on <a class="link" href="\/fleet">Fleet<\/a>\./);
+  assert.match(String(needsNotes(snap, view, need, items, items.length, { whole: true })), /The failed jobs past these are on <a class="link" href="\/fleet\/jobs#p-wj-failed">Fleet, Jobs<\/a>\./);
 });
 
 test("Needs you: a failed job whose work a later run has since done is not to fix, not a row and not in the headline; the card says how many it left out (issue #897)", () => {
@@ -371,7 +371,7 @@ test("Needs you: a failed job whose work a later run has since done is not to fi
   assert.equal(String(overviewHeadline(viewOf(snap))), "Needs you: 1 to fix. 4 jobs running.");
   const out = draw(homeYou, snap);
   assert.ok(out.includes("gh-f1") && !out.includes("repeat:nightly:1794691800000") && !out.includes("manual:nightly:1794691140000"), "only the open one is a row");
-  assert.ok(out.includes(`<a class="link" href="/fleet">${esc(supersededText(2))}</a>`), "the left-out ones are said once, linked to Fleet");
+  assert.ok(out.includes(`<a class="link" href="/fleet/jobs#p-wj-failed">${esc(supersededText(2))}</a>`), "the left-out ones are said once, linked to Fleet's failed jobs");
   assert.equal(supersededText(1), "1 failed job is not counted: the same work ran again later and completed. Fleet still lists it.");
   // Every failed job superseded, and a quiet day: nothing needs the person, and the card can be All clear.
   const quiet = snapshot({ ...CALM, failed: { rows: [done], more: 0 } });
@@ -948,7 +948,7 @@ test("Waitlists: Cancel only for a job cancel-queued would plan, Edit only where
   const calm = draw(overviewWaitlists, snapshot({ waiting: waitingOf(many) }));
   assert.ok(calm.includes(`<b>${WAITLISTS_CALM}</b>`));
   assert.ok(!draw(overviewWaitlists, snapshot({ waiting: waitingOf([held]) })).includes(WAITLISTS_CALM), "a job held on a check is no calm");
-  assert.ok(calm.includes(`And 2 more waiting for this, not listed: this card lists the first ${WAITLIST_ROWS_MAX} of each reason; <a class="link" href="/fleet#p-delayed">every one is on Fleet</a>.`), "#748's promise: the rest link to Fleet's Delayed card (#1298)");
+  assert.ok(calm.includes(`And 2 more waiting for this, not listed: this card lists the first ${WAITLIST_ROWS_MAX} of each reason; <a class="link" href="/fleet/jobs#p-wj-held">every one is on Jobs</a>.`), "#748's promise: the rest link to Held and delayed (#1298)");
   const lost = draw(overviewWaitlists, snapshot({ waiting: { unreachable: true } }));
   assert.ok(lost.includes("The waiting jobs could not be read.") && lost.includes('class="qrow"'));
 });

@@ -1,0 +1,23 @@
+{
+  "card": "WorkLocks",
+  "pr": 1361,
+  "words": "6577b59ab4267cd53195ba56a7e6fb7c5b7f047092ef9141830843f299971379",
+  "elements": [
+    {"el":"p-wlk-list","kind":"panel","status":"new","source":"admin/src/console/panels/locks.mjs#locksList","golden":["panels/locks-one.operator"],"shows":["Named by","web-test-stack","held by gh-578"]},
+    {"el":"p-wlk-line","kind":"panel","status":"new","source":"admin/src/console/panels/locks.mjs#locksLine","golden":["panels/locks-one.operator"],"shows":["web-test-stack: who waits","Gives up"]},
+    {"el":"p-wlk-held","kind":"panel","status":"new","source":"admin/src/console/panels/locks.mjs#locksHeld","golden":["panels/locks-one.operator"],"shows":["Held now","the whole job, until its container is gone"]},
+    {"el":"p-wlk-how","kind":"panel","status":"new","source":"admin/src/console/panels/locks.mjs#locksHow","golden":["panels/locks-one.operator"],"shows":["How a lock is set","PI_LOCK_WAIT_MAX_MS"]},
+    {"el":"p-wlk-states","kind":"panel","status":"new","source":"admin/src/console/panels/locks.mjs#locksStates","golden":["panels/locks-one.operator"],"shows":["A lock in every state","lock-wait-expired"]},
+    {"el":"**Locks**: name, the automations that name it, the holder, how many wait.","kind":"readme","status":"new","panel":"p-wlk-list","source":"admin/src/console/panels/locks.mjs#locksList","golden":["panels/locks-one.operator"],"shows":["billing","(label)","free","on build3"]},
+    {"el":"**Who waits**: oldest first by when the job was made, how long, when it gives up; Cancel. A waiting job holds no project slot.","kind":"readme","status":"new","panel":"p-wlk-line","source":"admin/src/console/panels/locks.mjs#locksLine","golden":["panels/locks-one.operator"],"shows":["gh-580","gh-581","Oldest first, by when the job was made","holds no project slot"]},
+    {"el":"**Held now**: the holder, its machine, what the hold covers, its claim.","kind":"readme","status":"new","panel":"p-wlk-held","source":"admin/src/console/panels/locks.mjs#locksHeld","golden":["panels/locks-one.operator"],"shows":["By","gh-578","On","build3","renewed every 5 minutes","31m left now"]},
+    {"el":"**How a lock is set**: One at a time with, in an automation's form (`run.locks`, up to 4 names); the wait limit, 2h by default and changeable in Settings.","kind":"readme","status":"new","panel":"p-wlk-how","source":"admin/src/console/panels/locks.mjs#locksHow","golden":["panels/locks-one.operator"],"shows":["One at a time with: up to 4 lock names","2h unless set"]},
+    {"el":"**Every state**: free, held, its machine stopped, container not confirmed gone, gave up waiting (`lock-wait-expired`), holder not known, an older worker.","kind":"readme","status":"new","panel":"p-wlk-states","source":"admin/src/console/panels/locks.mjs#locksStates","golden":["panels/locks-one.operator"],"shows":["Free","Held","Its machine stopped","Container not confirmed gone","Gave up waiting","Holder not know"]},
+    {"el":"`run.locks` on the trigger, the scope gate at pickup with the scope lease (`slot:s:<hash>`), an ordered waiter set per lock, the `lock-busy` deferral with its holder, `lock-wait-expired`.","kind":"provides","status":"new","panel":"p-wlk-line","source":"admin/src/console/panels/locks.mjs#locksLine","golden":["panels/locks-one.operator"],"shows":["at its next ask"]},
+    {"el":"locks-one.viewer","kind":"state","status":"new","panel":"p-wlk-line","source":"admin/src/console/panels/locks.mjs#locksLine","golden":["panels/locks-one.viewer"],"shows":["gh-580"]},
+    {"el":"locks-none.operator","kind":"state","status":"new","panel":"p-wlk-list","source":"admin/src/console/panels/locks.mjs#locksList","golden":["panels/locks-none.operator"],"shows":["No automation names a lock."]},
+    {"el":"locks-unreachable.operator","kind":"state","status":"new","panel":"p-wlk-list","source":"admin/src/console/panels/locks.mjs#locksList","golden":["panels/locks-unreachable.operator"],"shows":["Valkey did not answer","none starts on a guess"]},
+    {"el":"locks-unread.operator","kind":"state","status":"new","panel":"p-wlk-list","source":"admin/src/console/panels/locks.mjs#locksList","golden":["panels/locks-unread.operator"],"shows":["The triggers file could not be read"]},
+    {"el":"locks-long.operator","kind":"state","status":"new","panel":"p-wlk-list","source":"admin/src/console/panels/locks.mjs#locksList","golden":["panels/locks-long.operator"],"shows":["a-lock-with-the-longest-name-39"]}
+  ]
+}

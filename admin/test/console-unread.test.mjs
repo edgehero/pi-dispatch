@@ -167,16 +167,17 @@ test("/fleet/host says gone, no record and no result only of a read that showed 
   for (const said of ["Host has gone", "This host has no live registry row", "No retained run record names this host", "No doctor result published by this host", "No live registry row for unknown"]) assert.ok(read.includes(said), `host-unknown: ${said}`);
 });
 
-test("/fleet/venue with no snapshot, and with a registry never read, says not known where it names hosts", async () => {
-  const none = wordsOf(await FLEET_DRAW["venue-no-snapshot.operator"]());
-  assert.equal(none.split("not known: the hosts could not be read").length - 1, 4);
-  assert.ok(!none.includes("no live host") && !none.includes("No live host"));
-  const parsed = parsePageQuery("venue", new URLSearchParams({ name: "openshell" }));
-  const draw = async (snapshot) => wordsOf((await renderPage("venue", { query: parsed.query, session: { name: "ops", role: "operator" }, data: { now: NOW, snapshot }, theme: null })).html);
+test("/fleet/venues with no snapshot, and with a registry never read, says not known where it names hosts", async () => {
+  const none = wordsOf(await FLEET_DRAW["venues-no-snapshot.operator"]());
+  assert.ok(none.split("not known: the machines could not be read").length - 1 >= 1, none);
+  const allowed = (words) => /(?:none|not known: the machines could not be read) (?:none|not known: the machines could not be read) the job's container/.exec(words)?.[0];
+  assert.ok(none.includes("so where each venue runs is not known") && !allowed(none).includes("none"), none);
+  const parsed = parsePageQuery("venues", new URLSearchParams({ name: "openshell" }));
+  const draw = async (snapshot) => wordsOf((await renderPage("venues", { query: parsed.query, session: { name: "ops", role: "operator" }, data: { now: NOW, snapshot }, theme: null })).html);
   const never = await draw({ queue: { fleetDegraded: "registry" }, hostsReadAt: null, hostBudgets: [] });
-  assert.ok(never.includes("not known: the hosts could not be read") && !never.includes("no live host"));
+  assert.ok(never.includes("not known: the machines could not be read") && !allowed(never).includes("none"));
   const empty = await draw({ queue: {}, hostsReadAt: NOW, hostBudgets: [] });
-  assert.ok(empty.includes("no live host") && !empty.includes("not known: the hosts could not be read"), "the control: a read that showed none");
+  assert.ok(allowed(empty).startsWith("none none") && !empty.includes("not known: the machines could not be read"), "the control: a read that showed none");
 });
 
 test("/setup with no snapshot: the worker, egress, provider and forge steps are not known, the trigger step is the file's", async () => {

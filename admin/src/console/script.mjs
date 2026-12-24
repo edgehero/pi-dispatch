@@ -208,7 +208,7 @@ import { RESIDENT_NAME_RE } from "@edgehero/pi-dispatch/container-names";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { RUN_ID_RE } from "../read-model.mjs";
 import { SET_WORDS } from "./question-set-part.mjs";
-import { BECAUSE_RUN_PATH_SOURCE, OLD_PANEL_ANCHORS, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
+import { BECAUSE_RUN_PATH_SOURCE, OLD_PAGE_ANCHORS, OLD_PANEL_ANCHORS, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
 import { FIT_JS } from "../graph-html.mjs";
 import { AT_ONCE_WAITS, CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID } from "./confirm-view.mjs";
 import { PAGES } from "./pages.mjs";
@@ -990,9 +990,15 @@ export const CONSOLE_SCRIPT = `"use strict";
   // and brings that panel into view, only where the page draws it and nothing of the old id; a fold of the new id would then
   // open below, as for any link to one.
   var OLD_PANEL_ANCHORS = ${JSON.stringify(OLD_PANEL_ANCHORS)};
+  // Issue #1361: and one of Fleet's old page, whose cards are pages of their own now: to the page that has it.
+  var OLD_PAGE_ANCHORS = ${JSON.stringify(OLD_PAGE_ANCHORS)};
   function moveOldAnchor() {
     var id = location.hash.length > 1 ? location.hash.slice(1) : "";
-    var to = id && own(OLD_PANEL_ANCHORS, id) && !document.getElementById(id) ? OLD_PANEL_ANCHORS[id] : null;
+    if (!id || document.getElementById(id)) return;
+    var here = own(OLD_PAGE_ANCHORS, location.pathname) ? OLD_PAGE_ANCHORS[location.pathname] : null;
+    var to = here && own(here, id) ? here[id] : own(OLD_PANEL_ANCHORS, id) ? OLD_PANEL_ANCHORS[id] : null;
+    if (to && to.charAt(0) === "/") { location.replace(to); return; }
+    if (to && to.charAt(0) === "#") to = to.slice(1);
     var target = to ? document.getElementById(to) : null;
     if (!target) return;
     history.replaceState(history.state, "", location.pathname + location.search + "#" + to);
@@ -2326,7 +2332,9 @@ ${FIT_JS}
   function inUse(panel) {
     if (panel.id === "p-wrt-chart" && historyUi && historyUi.held()) return true;
     if (slot && (!slot.hidden || slotQuiet) && slotOwner === panel) return true;
-    if (panel.querySelector("details[open] form[data-action]")) return true;
+    // A fold marked data-live-fold holds buttons and nothing a person types (issue #1360, the System page's): the swap keeps
+    // it open (foldsIn), so an open one holds nothing back.
+    if (panel.querySelector("details[open]:not([data-live-fold]) form[data-action]")) return true;
     // Issue #1356: a Needs you item's More from pi, opened to read: a swap would fold it shut under the reader. The fold
     // itself, never a detail inside it, whose first one is drawn open while More from pi is shut.
     if (panel.querySelector(".ny__more > details[open]")) return true;
@@ -2431,7 +2439,7 @@ ${FIT_JS}
   // page draws the same one). There alone: elsewhere a fold's state can be the server's to say.
   function foldsIn(el) {
     var out = [];
-    if (typeof el.closest !== "function" || !(el.closest(".wf-panel") || String(el.id).indexOf("p-wt-") === 0 || el.querySelector(".ny__acc"))) return out;
+    if (typeof el.closest !== "function" || !(el.closest(".wf-panel") || String(el.id).indexOf("p-wt-") === 0 || el.querySelector(".ny__acc") || el.querySelector("[data-live-fold]"))) return out;
     var folds = el.querySelectorAll("details.wf-fold");
     var seen = Object.create(null);
     for (var i = 0; i < folds.length; i++) {

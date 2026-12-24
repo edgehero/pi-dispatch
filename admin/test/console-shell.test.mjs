@@ -398,7 +398,7 @@ test("the Parked count: Tasks' badge, from the snapshot or the reader's count, d
     assert.equal(left.length, name === "zero-touch" ? 7 : 0, name);
     for (const p of panels) {
       // A title bar's own panel (issue #1357: a task's Open on its forge and Message pi) stands in it, before any banner.
-      const tag = SHELL_PANEL_IDS.includes(p.id) && p.id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head"].includes(p.id) ? "div" : "section";
+      const tag = SHELL_PANEL_IDS.includes(p.id) && p.id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wf-head", "p-wj-head"].includes(p.id) ? "div" : "section";
       assert.equal(page.includes(`<${tag} id="${p.id}" data-panel>${p.html}</${tag}>`), !left.includes(p), `${name}: ${p.id} is the page's own`);
     }
   }

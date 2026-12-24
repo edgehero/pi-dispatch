@@ -1116,7 +1116,7 @@ function notReads(commands, named) {
 }
 
 /** The query a page needs to draw its subject; a page not listed is opened at its path alone. */
-const WIRE_PAGE_QUERY = Object.freeze({ run: "?id=local-wire-done", host: "?name=wirehost", venue: "?name=local", trigger: "?index=1", project: "?id=shop" });
+const WIRE_PAGE_QUERY = Object.freeze({ run: "?id=local-wire-done", host: "?name=wirehost", venues: "?name=local", trigger: "?index=1", project: "?id=shop" });
 
 /**
  * The body an action's preview needs to get past its input checks and reach its reads, over the seeded fleet; an

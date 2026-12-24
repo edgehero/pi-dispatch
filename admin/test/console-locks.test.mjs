@@ -41,11 +41,11 @@ const text = (html) => html.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").repl
 test("the page: each lock, the triggers naming it, its holder and claim, and who waits oldest first, for a viewer too", async () => {
   for (const role of ["operator", "viewer"]) {
     const page = text(await draw({ role }));
-    assert.match(page, /billing row 4 \(label\) free none 0/, role);
-    assert.match(page, /web-test-stack row 5 \(label\), row 13 \(cron\) held gh-578 on build3 , claim 31m left 2/, role);
-    assert.match(page, /Who waits .* 1 gh-580 .* 2 gh-581/, role);
+    assert.match(page, /billing row 4 \(label\) free 0/, role);
+    assert.match(page, /web-test-stack row 5 \(label\), row 13 \(cron\) held by gh-578 , on build3 2 /, role);
+    assert.match(page, /web-test-stack: who waits .* 1 gh-580 .* 2 gh-581 .* Held now web-test-stack By gh-578 On build3 .* 31m left now/, role);
     assert.match(page, /How a lock is set .*One at a time with/, role);
-    assert.match(page, /Every state .*its host stopped/, role);
+    assert.match(page, /A lock in every state .*Its machine stopped/, role);
   }
   const html = await draw();
   assert.match(html, /href="\/run\?id=gh-578"/);
@@ -67,7 +67,7 @@ test("the states: free, held, its host stopped, kept by a container not confirme
 test("the page says what it could not read, and a file that names no lock says how one is set", async () => {
   assert.match(text(await draw({ locks: { ...LOCKS, unreachable: true } })), /Valkey did not answer .* none starts on a guess/);
   assert.match(text(await draw({ locks: { locks: [], unread: true, unreachable: false } })), /The triggers file could not be read/);
-  assert.match(text(await draw({ locks: { locks: [], unread: false, unreachable: false } })), /No trigger names a lock\. One at a time with/);
+  assert.match(text(await draw({ locks: { locks: [], unread: false, unreachable: false } })), /No automation names a lock\. One at a time with/);
   assert.match(text(await draw({ locks: null })), /The locks were not read for this page/);
 });
 

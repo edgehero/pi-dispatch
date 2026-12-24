@@ -509,7 +509,8 @@ async function screen(name, { session = OPERATOR, readOnly = false, flash = null
 }
 
 /** The fleet page as an operator sees it with the stream open. */
-const fleetLive = async (opts) => markLive(await screen("fleet", opts), "on");
+/** The Jobs page, where the queues' lists and Pause everything stand (issue #1361). */
+const jobsLive = async (opts) => markLive(await screen("jobs", opts), "on");
 
 /** A slot answer's `html`, from a `{ status, body }` the pipeline answered with the status expected. */
 /**
@@ -2053,14 +2054,14 @@ const DRAW = {
   ...ELSEWHERE_CONFIRM,
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.
-  "confirm-previewing.operator": async () => openSlotAfter(await fleetLive(), "p-fleetbar", { label: "Pause the fleet" }),
+  "confirm-previewing.operator": async () => openSlotAfter(await jobsLive(), "p-wj-state", { label: "Pause everything" }),
   "confirm-preview.operator": async () => {
     const answer = await actionWorld().preview("setting-set", { key: "maxTurns", value: "40" });
     return openSlotAfter(await screen("config"), "cf-settings", { inner: answerHtml(answer, 200, "setting-set") });
   },
   "confirm-preview-paid.operator": async () => {
     const answer = await actionWorld().preview("retry-failed", { jobId: "gh-5d10", queue: "pi-jobs" });
-    return openSlotAfter(await fleetLive(), "p-failed", { inner: answerHtml(answer, 200, "retry-failed") });
+    return openSlotAfter(await jobsLive(), "p-wj-failed", { inner: answerHtml(answer, 200, "retry-failed") });
   },
   // Issue #1293 (PR 4): a host's .env change that widens what jobs may do: its own line, and a danger confirm.
   "confirm-preview-widening.operator": async () => {
@@ -2072,7 +2073,7 @@ const DRAW = {
   },
   "confirm-preview-danger.operator": async () => {
     const answer = await actionWorld().preview("fleet-pause");
-    return openSlotAfter(await fleetLive(), "p-fleetbar", { inner: answerHtml(answer, 200, "fleet-pause") });
+    return openSlotAfter(await jobsLive(), "p-wj-state", { inner: answerHtml(answer, 200, "fleet-pause") });
   },
   "confirm-unchanged.operator": async () => {
     const answer = await actionWorld().preview("setting-set", { key: "maxTurns", value: "30" });
@@ -2081,12 +2082,12 @@ const DRAW = {
   },
   "confirm-bulk-preview.operator": async () => {
     const answer = await actionWorld().preview("retry-all-failed", { queue: "pi-jobs" });
-    return openSlotAfter(await fleetLive(), "p-failed", { inner: answerHtml(answer, 200, "retry-all-failed") });
+    return openSlotAfter(await jobsLive(), "p-wj-failed", { inner: answerHtml(answer, 200, "retry-all-failed") });
   },
   "confirm-bulk-results.operator": async () => {
     const answer = await actionWorld().both("retry-all-failed", { queue: "pi-jobs" });
     assert.ok(answer.body.results.some((r) => !r.ok), "one job refused: the results stay in the slot");
-    return openSlotAfter(await fleetLive(), "p-failed", { inner: answerHtml(answer, 200, "retry-all-failed confirm") });
+    return openSlotAfter(await jobsLive(), "p-wj-failed", { inner: answerHtml(answer, 200, "retry-all-failed confirm") });
   },
   "confirm-refused-preview.operator": async () => {
     const answer = await actionWorld().preview("setting-set", { key: "maxTurns", value: "lots" });
@@ -2098,7 +2099,7 @@ const DRAW = {
     // The ticket's five minutes, and a second, pass before Confirm is pressed.
     world.advance(5 * MIN + 1000);
     const answer = await world.confirm("retry-failed", preview.body.ticket);
-    return openSlotAfter(await fleetLive(), "p-failed", { inner: answerHtml(answer, 409, "retry-failed, expired") });
+    return openSlotAfter(await jobsLive(), "p-wj-failed", { inner: answerHtml(answer, 409, "retry-failed, expired") });
   },
   // A line with no space in it (the new window as JSON), which the bar must wrap at 375 px.
   "confirm-preview-long-line.operator": async () => {
@@ -2124,18 +2125,18 @@ const DRAW = {
   "confirm-refused-partial.operator": async () => {
     const world = actionWorld({ fleet: { pause: async () => ({ results: [{ shown: "redis://valkey:6379", res: { ok: true, queues: ["pi-jobs"] } }, { shown: "redis://valkey-b:6379", res: null }] }) } });
     const answer = await world.both("fleet-pause");
-    return openSlotAfter(await fleetLive(), "p-fleetbar", { inner: answerHtml(answer, 409, "fleet-pause, partial") });
+    return openSlotAfter(await jobsLive(), "p-wj-state", { inner: answerHtml(answer, 409, "fleet-pause, partial") });
   },
   // A page drawn for one person after another signed this browser in: the bar the server answers such a preview with
   // (`server.mjs`, the person check, which answers before any action runs).
   "confirm-refused-person.operator": async () => {
     const bar = String(refusalHtml({ where: "preview", sentence: PERSON_CHANGED, status: 409, state: "changed" }));
-    return openSlotAfter(await fleetLive(), "p-queues", { inner: bar });
+    return openSlotAfter(await jobsLive(), "p-wj-queues", { inner: bar });
   },
   // A job that never started, held behind a busy host slot: its cancel, with the worker's own reason for the wait.
   "confirm-preview-cancel-queued.operator": async () => {
     const answer = await actionWorld({ rm: { planCancelQueued: async ({ jobId }) => ({ plan: QUEUED_PLAN(jobId) }) } }).preview("cancel-queued", { jobId: "gh-q9a1", queue: "pi-jobs@build3" });
-    return openSlotAfter(await fleetLive(), "p-queues", { inner: answerHtml(answer, 200, "cancel-queued") });
+    return openSlotAfter(await jobsLive(), "p-wj-queues", { inner: answerHtml(answer, 200, "cancel-queued") });
   },
   // Issue #1336: a job held on its wait check, started now: what is skipped and what still applies, paid.
   "confirm-preview-start-now.operator": async () => {
@@ -2157,7 +2158,7 @@ const DRAW = {
       },
     });
     const answer = await world.both("cancel-queued", { jobId: "gh-q9a1", queue: "pi-jobs@build3" });
-    return openSlotAfter(await fleetLive(), "p-queues", { inner: answerHtml(answer, 409, "cancel-queued, started") });
+    return openSlotAfter(await jobsLive(), "p-wj-queues", { inner: answerHtml(answer, 409, "cancel-queued, started") });
   },
   // Issue #1293 (PR 5): Generate secret's answer where the host holds no App to set it in: the value shown once in the
   // slot, with Copy, as the console's own script draws it (run here over the page, the confirm answered as the server
@@ -2180,7 +2181,7 @@ const DRAW = {
     const answer = await actionWorld().both("fleet-pause");
     assert.equal(answer.status, 200);
     assert.equal(answer.body.change.inverse?.action, "fleet-resume", "a pause's way back is a resume");
-    return fleetLive({ flash: answer.body.change });
+    return jobsLive({ flash: answer.body.change });
   },
   // A re-run's Undo is decided at the confirm: the banner offers the cancel of the job it queued.
   "confirm-done-rerun.operator": async () => {
@@ -2193,30 +2194,30 @@ const DRAW = {
     const answer = await world.both("rerun", { jobId: "cron:nightly:1760000000000" });
     assert.equal(answer.status, 200);
     assert.deepEqual(answer.body.change.inverse, { action: "cancel-queued", body: { jobId: "cron:nightly:1760010000000", queue: "pi-jobs" } }, "the way back is the cancel of the queued run");
-    return fleetLive({ flash: answer.body.change });
+    return jobsLive({ flash: answer.body.change });
   },
   "confirm-done-no-undo.operator": async () => {
     const answer = await actionWorld().both("cancel-held", { jobId: "gh-h41c" });
     assert.equal(answer.status, 200);
     assert.equal(answer.body.change.inverse, null, "a cancelled hold has no way back");
-    return fleetLive({ flash: answer.body.change });
+    return jobsLive({ flash: answer.body.change });
   },
   // LiveStates: the pill and the one note each state shows.
   "live-reconnecting.operator": async () => showNote(markLive(await screen("fleet"), "retry"), "retry"),
   "live-not-live.operator": async () => showNote(markLive(await screen("fleet"), "off"), "limit"),
   "live-signed-out.operator": async () => showNote(markLive(await screen("fleet"), "out"), "out"),
-  "live-stale.operator": async () => showStale(await fleetLive(), NOW - 2 * MIN),
-  "live-kept-still.operator": async () => holdPanel(await fleetLive(), "p-failed"),
+  "live-stale.operator": async () => showStale(await jobsLive(), NOW - 2 * MIN),
+  "live-kept-still.operator": async () => holdPanel(await jobsLive(), "p-wj-failed"),
   // AccessStates: a console started read-only, for each role.
-  "read-only.operator": async () => fleetLive({ readOnly: true }),
-  "read-only.viewer": async () => fleetLive({ session: VIEWER, readOnly: true }),
+  "read-only.operator": async () => jobsLive({ readOnly: true }),
+  "read-only.viewer": async () => jobsLive({ session: VIEWER, readOnly: true }),
   // AccessStates (issue #845): a console whose .env has a new VALKEY_URL since it started, and whose held clients were
   // refused the database the old one named, for each role. The notice is the restart watch's own, from canned readings.
-  "restart-needed.operator": async () => fleetLive({ restart: RESTART_NOTICE }),
-  "restart-needed.viewer": async () => fleetLive({ session: VIEWER, restart: RESTART_NOTICE }),
+  "restart-needed.operator": async () => jobsLive({ restart: RESTART_NOTICE }),
+  "restart-needed.viewer": async () => jobsLive({ session: VIEWER, restart: RESTART_NOTICE }),
   // Issue #1293 (PR 4): where a service manager runs the console, the banner's Restart the console button; the state
   // above is a console none runs, whose banner says so and folds the command.
-  "restart-needed-managed.operator": async () => fleetLive({ restart: { ...RESTART_NOTICE, managed: true } }),
+  "restart-needed-managed.operator": async () => jobsLive({ restart: { ...RESTART_NOTICE, managed: true } }),
   // AuditScreen: the newest row's link to the one before does not hold; then a damaged row with two written after it;
   // then an intact chain a newer console wrote into.
   "audit-damaged.operator": async () => auditPage(auditDeps({ rows: 5, tamper: (lines) => relink(lines, 4) })),
@@ -2299,7 +2300,7 @@ const DRAW = {
   // finish; and over more paused queues than a sentence names.
   "confirm-refused-timeout.operator": async () => {
     const bar = String(refusalHtml({ where: "preview", status: 503, sentence: SNAPSHOT_TIMEOUT_SENTENCE, state: "timeout" }));
-    return openSlotAfter(await fleetLive(), "p-queues", { inner: bar });
+    return openSlotAfter(await jobsLive(), "p-wj-queues", { inner: bar });
   },
   "confirm-preview-resume-incomplete.operator": async () => {
     const snap = { ...longQueuesSnapshot([LONG_NAMES.host]), switchIncomplete: RM.SWITCH_SCAN_INCOMPLETE, switchTotal: 3, switchTruncated: false };

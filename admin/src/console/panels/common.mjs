@@ -189,7 +189,6 @@ export const hostsAsLastRead = (snapshot) => Boolean(snapshot?.queue?.fleetDegra
 
 /** A list of hosts' names over such a read, or none, with the words that say so (issue #1073). */
 export const HOSTS_AS_LAST_READ = "as the registry was last read";
-export const NO_HOST_AS_LAST_READ = "no host when the registry was last read";
 
 /** Whether the snapshot's registry was read in part (issue #1062): it answered, some hosts' rows did not in time. */
 export const registryReadInPart = (snapshot) => Boolean(snapshot?.queue?.fleetDegraded) && snapshot?.queue?.registryReadInPart === true;
@@ -657,10 +656,11 @@ const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "wh
  *   - system (issue #1356, the overview's machinery): the waiting jobs and the doctor results, which In line, Waitlists
  *     and the Hosts card draw, the waiting set's marks below, and the settings overlay where nobody could read it,
  *     which its Caps card draws.
- *   - overview, fleet: the waiting jobs, the failed jobs and the doctor results, which their cards draw; on the
- *     overview the day's fold
+ *   - overview: the waiting jobs, the failed jobs and the doctor results, which its cards draw, and the day's fold
  *     (`dayUnread`), which its other unread sentences come from (the day's failures, the run history, the spend
- *     per hour); on Fleet the held jobs, which its Held card and its header draw.
+ *     per hour).
+ *   - fleet, jobs (issue #1361): the waiting jobs on both; on Machines the doctor results, on Jobs the held and the
+ *     failed jobs.
  *   - setup: the doctor results, which four of its steps are told from, and a triggers file that could not be read
  *     (one that does not load, or does not exist, is read and says so).
  *   - parked: the answer rules' results (any state but "ok", drawn as one banner where the parked runs were read), the
@@ -680,8 +680,8 @@ const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "wh
  *     read it.
  *   - host: the run records of a host that has no row, the waiting jobs and the doctor results; and, since issues
  *     #1037 and #1064, the waiting set's marks and an errored queue this host's jobs can be in.
- *   - overview, fleet, since the same issues and #986: the waiting set's marks (a list or a paused flag not read, a
- *     set of queues that may be short), a queue Valkey answered with an error, and a schedule list read in part.
+ *   - overview, fleet, jobs, since the same issues and #986: the waiting set's marks (a list or a paused flag not read, a
+ *     set of queues that may be short), a queue Valkey answered with an error, and, on Jobs, a schedule list read in part.
  *
  *   - project-skills (issue #1355): the projects file where it could not be read, what the workers kept of the
  *     repositories, the triggers file, which says what starts each skill, and the registry, which says whose overlay and
@@ -729,8 +729,10 @@ const PAGE_UNREAD = Object.freeze({
   // Issue #1356: the timeline's notes: the day's runs (unread or read in part), the waiting jobs and their floor.
   timeline: (d) => partUnread(d.snapshot, ["waiting"]) || waitingFloorMarked(d.snapshot) || d.snapshot?.runsDay === null || d.snapshot?.runsDay?.partial === true,
   system: (d) => partUnread(d.snapshot, ["waiting", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || overlayUnread(d.snapshot),
-  // The held jobs too: Fleet's own card says "The held jobs could not be read." and its header "held jobs unreadable".
-  fleet: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor", "held"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot),
+  // Issue #1361: Machines draws the line and doctor's counts; Jobs the queues, the held, delayed and failed jobs and the
+  // schedules, and says of each that it was not read ("The held jobs could not be read.").
+  fleet: (d) => partUnread(d.snapshot, ["waiting", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0,
+  jobs: (d) => partUnread(d.snapshot, ["waiting", "failed", "held"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot),
   setup: (d) => partUnread(d.snapshot, ["doctor"]) || Boolean(d.snapshot?.triggers?.unreadable),
   // Issue #1136: the residents' Valkey reads (a row they did not answer is drawn "Not known"), and on a resident's own
   // page its files on its host where they were there and could not be read; issue #1167: its living page and its
@@ -818,7 +820,7 @@ const PAGE_UNREAD = Object.freeze({
  * active list or over the run history, Fleet and a host over the parked runs.
  *
  *   - overview: all three (its Hosts and Running cards, its Needs you card and the day beside it).
- *   - fleet, host: the registry and the active jobs. Neither draws a parked run. A host's page lacks a running job
+ *   - jobs, host: the registry and the active jobs; fleet: the registry. None draws a parked run. A host's page lacks a running job
  *     only where its own row names one that is not drawn, or cannot say (`hostActiveGap`).
  *   - setup: the registry, which its "Start a worker" step is told from.
  *   - parked (Tasks' Needs you): the parked runs, and the registry, since its list holds a machine whose doctor fails and an
@@ -849,7 +851,9 @@ const PAGE_PARTS = Object.freeze({
   tasks: [],
   task: [],
   "task-new": [],
-  fleet: ["registry", "active"],
+  // Issue #1361: Machines draws no running job, Jobs all of them.
+  fleet: ["registry"],
+  jobs: ["registry", "active"],
   host: ["registry", "active"],
   setup: ["registry"],
   parked: ["parked", "registry"],
@@ -876,7 +880,7 @@ const refusedRunOf = (data) => {
  * page that draws the hosts. One READ IN PART (issue #1062) is where the page draws a row that read did not reach, or
  * says what it could not tell for want of one:
  *
- *   - overview, fleet: always. Their cards list the hosts and say which rows were not read.
+ *   - overview, fleet, jobs: always. Their cards list the hosts and say which rows were not read.
  *   - setup: where no row that was read beats, so its "Start a worker" step says whether a worker runs is not known;
  *     with one beating the step is done and says nothing of the registry (`firstRunState`'s rule).
  *   - host: where its row is one that read did not reach, or it has no row and that read did not read it or may
@@ -886,7 +890,7 @@ const refusedRunOf = (data) => {
  */
 function registryUnreadOn(page, data, s) {
   if (!s.queue?.fleetDegraded) return false;
-  if (s.queue.registryReadInPart !== true || page === "overview" || page === "fleet") return true;
+  if (s.queue.registryReadInPart !== true || ["overview", "fleet", "jobs"].includes(page)) return true;
   const rows = Array.isArray(s.hostBudgets) ? s.hostBudgets : [];
   const reached = (name) => rows.some((h) => h?.name === name && h.notRead !== true);
   if (page === "setup") return !rows.some((h) => h?.notRead !== true && beatFresh(h));

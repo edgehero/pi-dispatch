@@ -421,11 +421,11 @@ export const WAIT_REASONS = Object.freeze({
  */
 const BUCKET_REASONS = Object.freeze({
 	slot: { short: "waiting for a free slot", selfClears: true, levers: () => [page("Open Fleet", "fleet")] },
-	paused: { short: "in a paused queue", selfClears: false, levers: () => [page("Resume it on Fleet", "fleet")] },
+	paused: { short: "in a paused queue", selfClears: false, levers: () => [page("Resume it on Jobs", "jobs", null, "p-wj-queues")] },
 	due: { short: "due and not taken", selfClears: false, levers: () => [page("Open Fleet", "fleet")] },
 	unknown: { short: "for a reason this console does not know", selfClears: null, levers: () => [] },
 	// A row whose queue's paused flag was not read (issue #1036): no reason is unknown, the flag is.
-	"slot-or-pause": { short: "on a queue whose pause could not be read", selfClears: null, levers: () => [page("Open Fleet", "fleet")] },
+	"slot-or-pause": { short: "on a queue whose pause could not be read", selfClears: null, levers: () => [page("Open Jobs", "jobs", null, "p-wj-queues")] },
 	none: { short: "with no reason recorded", selfClears: null, levers: () => [] },
 });
 

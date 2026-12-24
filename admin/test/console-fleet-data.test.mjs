@@ -9,19 +9,20 @@ const AT = Date.UTC(2026, 9, 28, 12);
 test("host and venue queries are strict closed routes and round trip without echoing rejected values", () => {
   assert.equal(PAGES.host.path, "/fleet/host");
   assert.equal(PAGES.host.live, true);
-  assert.equal(PAGES.venue.path, "/fleet/venue");
-  assert.equal(PAGES.venue.live, false);
-  for (const [page, name] of [["host", "build3"], ["venue", "openshell-bind"]]) {
+  assert.equal(PAGES.venues.path, "/fleet/venues");
+  assert.equal(PAGES.venues.live, false);
+  for (const [page, name] of [["host", "build3"], ["venues", "openshell-bind"]]) {
     const result = parsePageQuery(page, new URLSearchParams({ name }));
     assert.deepEqual(result.query, { name });
     assert.equal(pageQueryString(page, result.query), `name=${name}`);
-    for (const query of ["", "name=", `name=${name}&name=${name}`, `name=${name}&extra=1`, "name=%3Ccanary-secret%3E"]) {
+    for (const query of [...(page === "host" ? ["", "name="] : []), `name=${name}&name=${name}`, `name=${name}&extra=1`, "name=%3Ccanary-secret%3E"]) {
       const refusal = parsePageQuery(page, new URLSearchParams(query)).refusal;
       assert.ok(refusal, `${page}: ${query}`);
       assert.ok(!refusal.includes("canary-secret"));
     }
   }
-  assert.ok(parsePageQuery("venue", new URLSearchParams("name=new-venue")).refusal);
+  for (const none of ["", "name="]) assert.deepEqual(parsePageQuery("venues", new URLSearchParams(none)).query, {}, "with no name the view compares them all");
+  assert.ok(parsePageQuery("venues", new URLSearchParams("name=new-venue")).refusal);
 });
 
 test("Fleet asks for waiting jobs and rechecks the kill-switch plan on every load without carrying connection credentials", async () => {
@@ -69,7 +70,7 @@ test("the pause preview names queues and says which work keeps running and which
   assert.match(lines, /3 running jobs keep running/);
   assert.match(lines, /7 delayed jobs and 1 held job waits until a resume/);
   assert.match(lines, /Audited as fleet-pause/);
-  assert.doesNotMatch(lines, /Undo:/, "the bar draws the undo line, once");
+  assert.doesNotMatch(lines, /Undo:/, "the confirm draws the undo line, once");
 });
 
 
@@ -105,7 +106,9 @@ test("a two-Valkey resume refusal renders a copy control in its preview without 
   assert.match(response.body.html, /Nothing was changed/);
   for (const role of ["viewer", "operator"]) {
     const panels = await pagePanels("fleet", { session: { role }, data: { now: AT, snapshot: { queueCounts: [] }, killSwitch: { disagreement: "Two Valkeys", resumeArgv } } });
-    assert.equal(panels.find((p) => p.id === "p-fleetbar").html.includes("data-copy"), role === "operator");
+    assert.equal(panels.find((p) => p.id === "p-wf-state").html.includes("data-copy"), role === "operator");
+    const jobs = await pagePanels("jobs", { session: { role }, data: { now: AT, snapshot: { queueCounts: [] }, killSwitch: { disagreement: "Two Valkeys", resumeArgv } } });
+    assert.equal(jobs.find((p) => p.id === "p-wj-pause").html.includes("data-copy"), role === "operator");
   }
 });
 

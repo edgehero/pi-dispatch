@@ -102,7 +102,9 @@ export const SHOTS = Object.freeze([
   ["insights-breakdown", "insights-breakdown", "range=7d"],
   ["fleet", "fleet", ""],
   ["host", "host", "name=build3"],
-  ["venue", "venue", "name=podman"],
+  // Issue #1361: Fleet's Jobs and Venues tabs.
+  ["jobs", "jobs", ""],
+  ["venues", "venues", "name=podman"],
   // Issue #1394: Fleet's Locks tab, over canned locks (`LOCKS_SHOT`).
   ["locks", "locks", ""],
   // Issue #1136: the Residents tab of Fleet and a resident's page, over the fixture's two residents.
@@ -971,7 +973,7 @@ export function assertPanelsMatch(key, page) {
   for (const { id, html } of page.panels) {
     // A card's ids may hold a digit (WorkAutomation's `p-wa1-`, issue #1359), as the card names them.
     assert.match(id, /^(?:p|cf)-[a-z0-9-]+$/, `${key}: panel id ${id}`);
-    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head"].includes(id) ? "div" : "section";
+    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wf-head", "p-wj-head"].includes(id) ? "div" : "section";
     assert.ok(page.html.includes(`<${tag} id="${id}" data-panel>${html}</${tag}>`), `${key}: panel ${id} is the page's ${tag}, byte for byte`);
   }
 }

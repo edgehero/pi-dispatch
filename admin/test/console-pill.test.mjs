@@ -113,7 +113,7 @@ test("a waiting read cut only by its own bound leaves the pill Live: the page sa
   const line = Array.from({ length: WAITING_PER_LIST_MAX + 1 }, (_, i) => `gh-${1000 + i}`);
   const cut = () => ({ redis: healthy({ ...HOST, "bull:pi-jobs:wait": line }), records: [RUN] });
   // Issue #1356: In line and the timeline, which say it, are the System page's and the Timeline page's.
-  for (const [page, qs] of [["system", ""], ["timeline", ""], ["fleet", ""], ["host", "name=build3"]]) {
+  for (const [page, qs] of [["system", ""], ["timeline", ""], ["fleet", ""], ["jobs", ""], ["host", "name=build3"]]) {
     for (const role of rolesOf(page)) {
       const what = `/${page}?${qs} for ${role}`;
       const got = await drawn(page, qs, consoleOn(cut()), role);
@@ -184,7 +184,7 @@ test("Home and Needs you are Not live where a job waits on a subscription whose 
 });
 
 /** Every live page, as the real loader draws it here: `[page, query]`. */
-const LIVE_PAGES = [["overview", ""], ["system", ""], ["timeline", ""], ["timeline", "rows=host"], ["fleet", ""], ["setup", ""], ["parked", ""], ["runs", ""], ["run", "id=gh-1"], ["run", "id=gh-2"], ["sandboxes", ""], ["sandboxes", "id=gh-1"], ["host", "name=build3"], ["host", "name=build9"], ["project-skills", "id=web"], ["tasks", ""], ["tasks", "view=list"], ["tasks", "project=web"], ["tasks", "who=pi"], ["tasks", "q=web"], ["task-new", ""]];
+const LIVE_PAGES = [["overview", ""], ["system", ""], ["timeline", ""], ["timeline", "rows=host"], ["fleet", ""], ["jobs", ""], ["setup", ""], ["parked", ""], ["runs", ""], ["run", "id=gh-1"], ["run", "id=gh-2"], ["sandboxes", ""], ["sandboxes", "id=gh-1"], ["host", "name=build3"], ["host", "name=build9"], ["project-skills", "id=web"], ["tasks", ""], ["tasks", "view=list"], ["tasks", "project=web"], ["tasks", "who=pi"], ["tasks", "q=web"], ["task-new", ""]];
 
 /**
  * Where the rule does not hold yet on the real reader, each with why and what ends it. An entry is `state | page for
@@ -267,15 +267,15 @@ test("the words of a failed read and the sentences that are never the pill's are
   assert.equal(saysUnread("The triggers file does not load, so its answer rules and standing answers are not shown. No live registry row for build9."), false);
 });
 
-test("Fleet's held jobs that could not be read are said by its card, its header and the pill, with every other read answering", async () => {
+test("the held jobs that could not be read are said by the Jobs view's card and the pill, with every other read answering", async () => {
   const held = READS.find(([what]) => what === "the held jobs")[1];
-  for (const role of rolesOf("fleet")) {
-    const got = await drawn("fleet", "", consoleOn({ redis: failingKey(healthy(HOST), held), records: [RUN] }), role);
-    assert.ok(got.words.includes("The held jobs could not be read.") && got.words.includes("held jobs unreadable"), role);
+  for (const role of rolesOf("jobs")) {
+    const got = await drawn("jobs", "", consoleOn({ redis: failingKey(healthy(HOST), held), records: [RUN] }), role);
+    assert.ok(got.words.includes("The held jobs could not be read."), role);
     assert.deepEqual([got.data.snapshot.held.unreachable !== undefined, got.pill, got.marked], [true, true, true], role);
     // Nothing else is unread: the hosts, the waiting jobs and the doctor results answered.
     assert.ok(!got.data.snapshot.queue.fleetDegraded && !got.data.snapshot.activeUnreachable && !got.data.snapshot.parkedUnreachable, role);
-    const well = await drawn("fleet", "", consoleOn({ redis: healthy(HOST), records: [RUN] }), role);
+    const well = await drawn("jobs", "", consoleOn({ redis: healthy(HOST), records: [RUN] }), role);
     assert.deepEqual([well.pill, well.marked, saysUnread(well.words)], [false, false, false], role);
   }
 });

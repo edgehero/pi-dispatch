@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BECAUSE_RUN_PAGES, BECAUSE_RUN_PATH_SOURCE, OLD_ADDRESSES, OLD_PANEL_ANCHORS, PAGE_PATHS, PROJECT_HOME_ALIAS, RESERVED_PROJECT_IDS, hrefOf, matchPagePath, newAddressOf, pathParamOf, residentMessagesAddressOf } from "../src/console/addresses.mjs";
+import { BECAUSE_RUN_PAGES, BECAUSE_RUN_PATH_SOURCE, OLD_ADDRESSES, OLD_PAGE_ANCHORS, OLD_PANEL_ANCHORS, PAGE_PATHS, PROJECT_HOME_ALIAS, RESERVED_PROJECT_IDS, hrefOf, matchPagePath, newAddressOf, pathParamOf, residentMessagesAddressOf } from "../src/console/addresses.mjs";
 import { AUTOMATION_ADDRESSES_BEFORE_1534 } from "./helpers/automation-addresses.mjs";
 import { OLD_ROADMAP_PANELS, ROADMAP_ADDRESSES_BEFORE_1556, anchorOf, sentOf } from "./helpers/roadmap-addresses.mjs";
 import { RESERVED_PROJECT_IDS as WORKER_RESERVED_PROJECT_IDS } from "@edgehero/pi-dispatch/projects";
@@ -258,6 +258,39 @@ test("an old roadmap panel's anchor is swapped by the page's script for what too
     const left = runConsoleScript(CONSOLE_SCRIPT, markup, { url });
     assert.equal(left.location.hash, new URL(url, "http://x").hash, url);
     assert.deepEqual(left.history.states, [], `${url}: the address is left as it is`);
+  }
+});
+
+// Issue #1361: Fleet's one page is four, and a venue's own page is a part of Venues. Every panel the two old pages drew, written out
+// here so a later change of the table cannot drop one, and what its anchor opens.
+const OLD_FLEET_ANCHORS = Object.freeze({
+  "/fleet": { "p-fleetbar": "/fleet/jobs#p-wj-pause", "p-queues": "/fleet/jobs#p-wj-queues", "p-active": "/fleet/jobs#p-wj-active", "p-held": "/fleet/jobs#p-wj-held", "p-failed": "/fleet/jobs#p-wj-failed", "p-delayed": "/fleet/jobs#p-wj-held", "p-schedules": "/fleet/jobs#p-wj-sched", "p-hosts": "/fleet#p-wf-machines", "p-doctor": "/fleet#p-wf-machines", "p-venues": "/fleet/venues#p-wvn-list" },
+  "/fleet/venue?name=podman": { "p-venue": "/fleet/venues?name=podman#p-wvn-list", "p-venue-serves": "/fleet/venues?name=podman#p-wvn-serves", "p-venue-hosts": "/fleet/venues?name=podman#p-wvn-gateway", "p-venue-props": "/fleet/venues?name=podman#p-wvn-one", "p-venue-fix": "/fleet/venues?name=podman#p-wvn-one", "p-venue-compare": "/fleet/venues?name=podman#p-wvn-compare" },
+});
+
+test("every anchor of the old Fleet and venue pages opens what took its part, on its own page or another (#1361)", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { runConsoleScript } = await import("./helpers/script-dom.mjs");
+  const drawn = Object.fromEntries(["fleet", "jobs", "venues"].map((shot) => [`/${shot === "fleet" ? "fleet" : `fleet/${shot}`}`, readFileSync(new URL(`./fixtures/console/${shot}.operator.html`, import.meta.url), "utf8")]));
+  assert.deepEqual(OLD_PAGE_ANCHORS, Object.fromEntries(Object.entries(OLD_FLEET_ANCHORS).map(([from, anchors]) => {
+    const at = new URL(landOf(from).at, "http://x").pathname;
+    return [at, Object.fromEntries(Object.entries(anchors).map(([id, to]) => { const url = new URL(to, "http://x"); return [id, url.pathname === at ? url.hash : to]; }))];
+  })));
+  for (const [from, anchors] of Object.entries(OLD_FLEET_ANCHORS)) {
+    const at = landOf(from).at;
+    for (const [id, to] of Object.entries(anchors)) {
+      const want = new URL(to, "http://x");
+      assert.ok(drawn[want.pathname].includes(`id="${want.hash.slice(1)}" data-panel`), `${to} is drawn`);
+      assert.ok(!drawn[new URL(at, "http://x").pathname].includes(`id="${id}"`), `${id} is drawn no more`);
+      const w = runConsoleScript(CONSOLE_SCRIPT, drawn[new URL(at, "http://x").pathname], { url: `${at}#${id}` });
+      const went = w.location.replaced[0] ?? w.history.states.at(-1);
+      assert.equal(went, to, `${from}#${id}`);
+    }
+  }
+  // Another page's panel of the same name, and one no old page had, stay as they are.
+  for (const url of ["/fleet/jobs#p-failed", "/fleet#p-nothing"]) {
+    const w = runConsoleScript(CONSOLE_SCRIPT, drawn[new URL(url, "http://x").pathname], { url });
+    assert.deepEqual([w.location.hash, w.location.replaced, w.history.states], [new URL(url, "http://x").hash, [], []], url);
   }
 });
 

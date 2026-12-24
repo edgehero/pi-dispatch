@@ -4,8 +4,7 @@
  * section does not.
  *
  * A tab whose page is an operator's (Sandboxes, the audit log) is left out of a viewer's row, as the sidebar leaves out
- * a page a role may not open. A tab may point at a panel of its section's own page (`fleet#p-venues`: the venues are a
- * card on Fleet). A page that is one subject of a tab's list (a watch board, a starter) draws the row with that tab
+ * a page a role may not open. A page that is one subject of a tab's list (a watch board, a starter) draws the row with that tab
  * current, as the list's; a resident's page draws Automation's row with none current (`residentTabs`).
  */
 import * as ui from "../kit.mjs";

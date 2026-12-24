@@ -369,7 +369,7 @@ const CASES = [
   // Issue #1358: the same board behind New task, with its form, and with what became of one.
   { page: "task-new" }, { page: "task-new", qs: "ask=0123456789abcdef", label: "what became of one" },
   { page: "insights" }, { page: "insights-budget-split" }, { page: "insights-capacity" }, { page: "insights-breakdown" }, { page: "automation-map" },
-  { page: "fleet" }, { page: "host", qs: "name=build3" }, { page: "venue", qs: "name=local" }, { page: "locks" },
+  { page: "fleet" }, { page: "host", qs: "name=build3" }, { page: "jobs" }, { page: "venues", qs: "name=local" }, { page: "locks" },
   // A resident's run checks follow its living page (and its pages from another host its files, as `STARTS` says).
   { page: "residents" }, { page: "resident", qs: "name=triage", starts: { "fleet.runById": [1] } },
   // Issue #1359: its other views, each reading its own part beside the snapshot and its files.

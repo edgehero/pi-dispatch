@@ -45,8 +45,10 @@ export const PAGE_PATHS = Object.freeze({
   models: "/spend/models",
   fleet: "/fleet",
   host: "/fleet/host",
-  venue: "/fleet/venue",
+  // Issue #1361: Fleet's other views, each a page of its own (the WorkJobs, WorkLocks and WorkVenues cards).
+  jobs: "/fleet/jobs",
   locks: "/fleet/locks",
+  venues: "/fleet/venues",
   trigger: "/automation/triggers/:index",
   // Issue #1359: one automation's other tabs (the WorkAutomation card), each under its row.
   "trigger-tasks": "/automation/triggers/:index/tasks",
@@ -260,6 +262,8 @@ export const OLD_ADDRESSES = Object.freeze({
   // Issue #1359: the Flows map moved from Spend to Automations, Map.
   "/insights/flows": "automation-map",
   "/spend/flows": "automation-map",
+  // Issue #1361: a venue's own page is Venues now, with that venue in full (`?name=`, kept).
+  "/fleet/venue": "venues",
   "/fleet/residents": "residents",
   "/fleet/resident": "resident",
   // Issue #1359: the Triggers list is the Automations list now, a rule's page still under it.
@@ -329,6 +333,34 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-list-lanes": "p-wl-board",
   "p-list-about": "p-wl-board",
   "p-list-changes": "p-wl-changed",
+});
+
+/**
+ * Issue #1361: the panels that stood on Fleet's one page, and on a venue's own, by the address a link to one opens now: where that
+ * address draws no panel of the old id, the page's script goes to what took its part (`script.mjs`). A value of its own page is
+ * `#<panel>`; another page's is its whole address. `/fleet/venue` answers with `/fleet/venues`, and a browser keeps the fragment.
+ */
+export const OLD_PAGE_ANCHORS = Object.freeze({
+  [PAGE_PATHS.fleet]: Object.freeze({
+    "p-fleetbar": `${PAGE_PATHS.jobs}#p-wj-pause`,
+    "p-queues": `${PAGE_PATHS.jobs}#p-wj-queues`,
+    "p-active": `${PAGE_PATHS.jobs}#p-wj-active`,
+    "p-held": `${PAGE_PATHS.jobs}#p-wj-held`,
+    "p-delayed": `${PAGE_PATHS.jobs}#p-wj-held`,
+    "p-failed": `${PAGE_PATHS.jobs}#p-wj-failed`,
+    "p-schedules": `${PAGE_PATHS.jobs}#p-wj-sched`,
+    "p-hosts": "#p-wf-machines",
+    "p-doctor": "#p-wf-machines",
+    "p-venues": `${PAGE_PATHS.venues}#p-wvn-list`,
+  }),
+  [PAGE_PATHS.venues]: Object.freeze({
+    "p-venue": "#p-wvn-list",
+    "p-venue-serves": "#p-wvn-serves",
+    "p-venue-hosts": "#p-wvn-gateway",
+    "p-venue-props": "#p-wvn-one",
+    "p-venue-fix": "#p-wvn-one",
+    "p-venue-compare": "#p-wvn-compare",
+  }),
 });
 
 /** What an old Flows map address keeps on its way to the map (issue #1359): the map page's own parameters. */

@@ -151,7 +151,7 @@ test("Clear cooldown: the plan reads the cooldown; the confirm deletes it only a
   try {
     const until = Date.now() + 3_600_000;
     await v.redis.set(key, JSON.stringify({ kind: "rate-limited", until }), "PX", 3_600_000);
-    const planned = await planCooldownClear({ url: URL_, model: ref });
+    const planned = await planCooldownClear({ url: URL_, model: ref, now: Date.now });
     assert.deepEqual(planned, { plan: { model: ref, kind: "rate-limited", until } });
     // Two jobs wait on models: one held by this model's cooldown, one by another's.
     const held = v.id("cooling");
@@ -163,10 +163,10 @@ test("Clear cooldown: the plan reads the cooldown; the confirm deletes it only a
     }
     // A newer failure since the preview: another end, refused with the key untouched.
     await v.redis.set(key, JSON.stringify({ kind: "rate-limited", until: until + 1 }), "PX", 3_600_000);
-    const again = await clearModelCooldown({ url: URL_, model: ref, expect: { until } });
+    const again = await clearModelCooldown({ url: URL_, model: ref, expect: { until }, now: Date.now });
     assert.match(again.invalid, /failed again since the preview/);
     assert.equal(await v.redis.exists(key), 1);
-    const cleared = await clearModelCooldown({ url: URL_, model: ref, expect: { until: until + 1 } });
+    const cleared = await clearModelCooldown({ url: URL_, model: ref, expect: { until: until + 1 }, now: Date.now });
     assert.equal(cleared.ok, true, JSON.stringify(cleared));
     assert.equal(cleared.woken, 1);
     assert.equal(await v.redis.exists(key), 0, "the cooldown is gone");
@@ -174,15 +174,15 @@ test("Clear cooldown: the plan reads the cooldown; the confirm deletes it only a
     assert.equal(await (await v.queue.getJob(elsewhere)).getState(), "delayed", "a job another model holds sleeps on");
     // A row whose end has passed (its key outlived it): nothing to clear, as for one that is gone.
     await v.redis.set(key, JSON.stringify({ kind: "rate-limited", until: Date.now() - 1000 }), "PX", 60_000);
-    const ended = await planCooldownClear({ url: URL_, model: ref });
+    const ended = await planCooldownClear({ url: URL_, model: ref, now: Date.now });
     assert.deepEqual([ended.status, ended.refusal], [409, `${ref}'s cooldown has ended; nothing to clear`]);
     await v.redis.set(key, "not json", "PX", 60_000);
-    assert.match((await planCooldownClear({ url: URL_, model: ref })).refusal, /is not one this console can read/);
+    assert.match((await planCooldownClear({ url: URL_, model: ref, now: Date.now })).refusal, /is not one this console can read/);
     await v.redis.del(key);
     // Gone now: nothing to clear.
-    const gone = await planCooldownClear({ url: URL_, model: ref });
+    const gone = await planCooldownClear({ url: URL_, model: ref, now: Date.now });
     assert.deepEqual([gone.status, gone.refusal], [409, `${ref} is not cooling down; nothing to clear`]);
-    assert.match((await clearModelCooldown({ url: URL_, model: ref, expect: { until } })).invalid, /ended or was cleared since the preview/);
+    assert.match((await clearModelCooldown({ url: URL_, model: ref, expect: { until }, now: Date.now })).invalid, /ended or was cleared since the preview/);
   } finally {
     await v.done();
   }

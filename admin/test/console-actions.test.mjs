@@ -48,7 +48,8 @@ import { FLASH_MAX_BYTES, makeSessionStore } from "../src/console/sessions.mjs";
 import { makeLoginLimiter } from "../src/console/guards.mjs";
 import { readJobsData } from "../src/console/job-data.mjs";
 import { openRequest } from "./helpers/open-request.mjs";
-import { fleetActive, fleetFailed, fleetHeld, fleetQueues, configTriggers, runSummary, runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
+import { configTriggers, runSummary, runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
+import { jobsActive, jobsFailed, jobsHeld, jobsQueues } from "../src/console/panels/jobs.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 // After the action table, which the host modules' own imports reach back into (issue #1293 PR 5).
 import { makePrivateInputs } from "../src/private-inputs.mjs";
@@ -3505,8 +3506,9 @@ test("a queue whose paused flag was read and whose counts alone Valkey answers w
     const LINE = "Not read, so not in these counts: pi-jobs@hostb (Valkey answered ERR for its counts; it is paused), pi-jobs@hostc (Valkey answered WRONGTYPE), pi-jobs@hostd (Valkey answered WRONGTYPE for its counts; it is running); whether the other is paused is not known";
     assert.equal(queueErrorsLine(queueErrorsOf(s)), LINE);
     // The page's bar and the status line say the same sentence, off the snapshot and off the status read.
-    const { fleetBar } = await import("../src/console/panels/fleet.mjs");
-    assert.ok(String(fleetBar({ data: { snapshot: s }, session: { role: "operator" } })).includes(LINE), String(fleetBar({ data: { snapshot: s }, session: { role: "operator" } })));
+    const { jobsPause } = await import("../src/console/panels/jobs.mjs");
+    const said = String(jobsPause({ data: { snapshot: s }, session: { role: "operator" } }));
+    assert.ok(said.includes(LINE), said);
     const state = await RM.readQueueState({ url: "redis://unused", ...seams });
     assert.deepEqual([state.queueErrors, state.queueErrorsPaused, state.pausedState], [s.queueErrors, s.queueErrorsPaused, false]);
     const { renderStatus } = await import("../src/render.mjs");
@@ -4446,7 +4448,7 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
     assert.equal(await both(name, body), 200, name);
     assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete", "starter-undo", "project-add", "project-edit", "project-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, ends what it waits for, or says whose project it is");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "held-change", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete", "starter-undo", "project-add", "project-edit", "project-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, ends what it waits for, or says whose project it is");
 });
 
 test("issue #1470: a To do's report says the limit of the run it starts, what pi misses and what the item will read; a tick and a hold say who sees them, and a person alone does any of them", async () => {
@@ -5199,7 +5201,7 @@ test("the controls: drawn for an operator, never for a viewer or on a read-only 
     parked: [{ jobId: "gh-4", kind: "github", target: "o/r#2", parkedAt: 1, ageMs: 1, pendingScan: { jobId: null } }],
     triggers: { triggers: [] },
   };
-  const panels = [fleetQueues, fleetActive, fleetHeld, fleetFailed, (v) => openRequest(snapshot.parked, { role: v.role, readOnly: v.readOnly, now: 10, data: { parkedChecks: v.data.parkedChecks } })];
+  const panels = [jobsQueues, jobsActive, jobsHeld, jobsFailed, (v) => openRequest(snapshot.parked, { role: v.role, readOnly: v.readOnly, now: 10, data: { parkedChecks: v.data.parkedChecks } })];
   // The open request's answer form follows the planner's check the page read for the row (issue #737), as the page hands it.
   const view = (role, readOnly = false) => ({ data: { snapshot, now: 10, parkedChecks: { "gh-4": { ok: true } } }, role, readOnly, env: {}, now: 10, query: {} });
   assert.match(String(configTriggers(view("operator"))), /href="\/automation\/triggers\/new"/, "an empty trigger list offers its editor");

@@ -52,7 +52,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   SecretsScreen: 751, ConnectionsScreen: 784, ProjectDetail: 751, UpdatesScreen: 790, DevicesScreen: 849,
   ConfigScreen: 750,
   SpendScreen: 749, SpendBudgetSplit: 749, SpendCapacity: 749, SpendBreakdown: 749, SpendPhone: 749,
-  FleetScreen: 6, FleetPartPaused: 6, HostDetail: 6, VenueDetail: 6,
+  HostDetail: 6, WorkFleet: 1361, WorkJobs: 1361, WorkLocks: 1361, WorkVenues: 1361,
   ModelPoolChecks: 1108,
   ArtifactPage: 1192,
   ArtifactButtonPreview: 1192,
@@ -426,7 +426,7 @@ test("the reverse check: every panel the screens of the ledgered cards draw is n
 // in its own panel, so an unrelated heading elsewhere on the page cannot make a missing element look complete.
 test("Fleet redesign ledger claims carry visible evidence in the panel they describe", () => collect((expect) => {
   const documents = new Map();
-  for (const { card, e } of ELEMENTS.filter(({ card, e }) => ["FleetScreen", "FleetPartPaused", "HostDetail", "VenueDetail", "SpendScreen", "SpendPhone", "SpendBudgetSplit", "SpendCapacity", "SpendBreakdown"].includes(card) && ["new", "real"].includes(e.status))) {
+  for (const { card, e } of ELEMENTS.filter(({ card, e }) => ["WorkFleet", "WorkJobs", "WorkLocks", "WorkVenues", "HostDetail", "SpendScreen", "SpendPhone", "SpendBudgetSplit", "SpendCapacity", "SpendBreakdown"].includes(card) && ["new", "real"].includes(e.status))) {
     const w = where(card, e);
     expect(Array.isArray(e.golden) && e.golden.length > 0, `${w}: cite a rendered state, not only an export`);
     expect("shows" in e, `${w}: name the actual visible output proving this claim`);
@@ -447,7 +447,7 @@ test("Fleet redesign ledger claims carry visible evidence in the panel they desc
 }));
 
 test("every Fleet redesign state is evidenced by its card ledger, beyond merely naming its panels", () => {
-  const represented = new Set(ELEMENTS.filter(({ card }) => ["FleetScreen", "FleetPartPaused", "HostDetail", "VenueDetail"].includes(card)).flatMap(({ e }) => e.shows ? e.golden ?? [] : []));
+  const represented = new Set(ELEMENTS.filter(({ card }) => ["WorkFleet", "WorkJobs", "WorkLocks", "WorkVenues", "HostDetail"].includes(card)).flatMap(({ e }) => e.shows ? e.golden ?? [] : []));
   assert.deepEqual(FLEET_PANEL_STATES.filter((key) => !represented.has(`panels/${key}`)), [], "each rendered state must prove a visible piece in a card ledger");
 });
 

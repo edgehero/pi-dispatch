@@ -279,6 +279,7 @@ export const OVERVIEW_LINKS = Object.freeze({
   task: Object.freeze({ path: "/tasks/:item" }),
   insights: Object.freeze({ path: hrefOf("insights") }),
   fleet: Object.freeze({ path: "/fleet" }),
+  jobs: Object.freeze({ path: "/fleet/jobs" }),
   config: Object.freeze({ path: hrefOf("config") }),
 });
 
@@ -293,7 +294,7 @@ export function hrefTo(view, name, query = null, fallback = null) {
 /** A run's page, for an id `/run?id=` takes (`RUN_ID_RE`); null for any other. */
 const runHref = (view, jobId) => (typeof jobId === "string" && RUN_ID_RE.test(jobId) ? hrefTo(view, "run", { id: jobId }) : null);
 
-const failedJobsHref = (view) => `${hrefTo(view, "fleet", null, "fleet")}#p-failed`;
+const failedJobsHref = (view) => `${hrefTo(view, "jobs", null, "jobs")}#p-wj-failed`;
 
 // ---- small words ----------------------------------------------------------------------------------------------------------
 
@@ -1133,7 +1134,7 @@ export function needsNotes(s, view, need, items, shownCount, { whole = false } =
   const unreadText = (key) => (key === "registry" ? UNREAD[`${part ? "registryPart" : "registry"}${need.workerKnown ? "" : "NoWorker"}`] : key === "lanes" && s.work?.read === "partial" ? UNREAD.lanesPart : UNREAD[key]);
   const notes = [
     // Past the rows shown here, everything is on Needs you; past the failed jobs the reader reads, only Fleet holds the rest.
-    ...(fixHidden ? [note(whole ? html`The failed jobs past these are on <a class="link" href="${hrefTo(view, "fleet")}">Fleet</a>.` : html`What is to fix past these is in <a class="link" href="${hrefTo(view, "parked")}">Needs you</a>.`)] : []),
+    ...(fixHidden ? [note(whole ? html`The failed jobs past these are on <a class="link" href="${failedJobsHref(view)}">Fleet, Jobs</a>.` : html`What is to fix past these is in <a class="link" href="${hrefTo(view, "parked")}">Needs you</a>.`)] : []),
     ...(need.questionsMore > 0 ? [note(whole ? questionsNotShownText(need.questionsMore) : html`<a class="link" href="${hrefTo(view, "parked")}">${questionsNotShownText(need.questionsMore)}</a>`)] : []),
     ...(need.answering > 0 && !whole ? [note(`${plural(need.answering, "more question is", "more questions are")} being answered now.`)] : []),
     ...(need.reported > 0 && !whole ? [note(`${plural(need.reported, "To do was", "To dos were")} reported: ${need.reported === 1 ? "its run is" : "their runs are"} in line.`)] : []),
@@ -1142,7 +1143,7 @@ export function needsNotes(s, view, need, items, shownCount, { whole = false } =
     // Issue #1240: what a council has is said and not counted, and what was not read of one is never taken for none.
     ...(need.withCouncil.length > 0 && !whole ? [note(html`<a class="link" href="${`${hrefTo(view, "parked")}#p-wrq-council`}">${plural(need.withCouncil.length, "more request is", "more requests are")} with a council</a>, and not a person's yet.`)] : []),
     ...(need.councilsUnread ? [note(COUNCILS_UNREAD_TEXT)] : []),
-    ...(need.superseded > 0 ? [note(html`<a class="link" href="${hrefTo(view, "fleet")}">${supersededText(need.superseded)}</a>`)] : []),
+    ...(need.superseded > 0 ? [note(html`<a class="link" href="${failedJobsHref(view)}">${supersededText(need.superseded)}</a>`)] : []),
     ...[...(need.retriesAside ?? [])].map(([why, n]) => note(html`<a class="link" href="${failedJobsHref(view)}">${plural(n, "failed job")} on Fleet</a>. ${why}`)),
     ...(need.noWorker ? [note(NO_WORKER_TEXT)] : []),
     ...need.unread.map((key) => note(unreadText(key))),
@@ -1782,9 +1783,9 @@ export const overviewWaitlists = overviewPanel("Waitlists", (s, view) => {
       const job = runHref(view, r.jobId);
       return html`<li>${project === null ? null : ui.ptag(project)}${job === null ? jobIdHtml(r.jobId) : html`<a href="${job}">${jobIdHtml(r.jobId)}</a>`}<span class="wl__t">${waitText(r, view, orphans, operator, s)}</span>${action}</li>`;
     });
-    // Issue #1298 (and #748's promise): the rest are on Fleet's Delayed card, every row.
-    const fleet = hrefTo(view, "fleet");
-    const more = rows.length > WAITLIST_ROWS_MAX ? html`<p class="card__sub">And ${count(rows.length - WAITLIST_ROWS_MAX)} more waiting for this, not listed: this card lists the first ${count(WAITLIST_ROWS_MAX)} of each reason${fleet === null ? "." : html`; <a class="link" href="${fleet}#p-delayed">every one is on Fleet</a>.`}</p>` : null;
+    // Issue #1298 (and #748's promise): the rest are on Jobs, in Held and delayed, every row.
+    const fleet = hrefTo(view, "jobs");
+    const more = rows.length > WAITLIST_ROWS_MAX ? html`<p class="card__sub">And ${count(rows.length - WAITLIST_ROWS_MAX)} more waiting for this, not listed: this card lists the first ${count(WAITLIST_ROWS_MAX)} of each reason${fleet === null ? "." : html`; <a class="link" href="${fleet}#p-wj-held">every one is on Jobs</a>.`}</p>` : null;
     const slotNote = b === "slot" && freeSlot ? html`<p class="card__sub">${FREE_SLOT_TEXT}</p>` : null;
     return html`<div class="wl__g" id="wl-${b}"><p class="wl__h">${ui.tile("idle", { icon: bucketIcon(b), sm: true, iconSm: true })}<b>${WAIT_BUCKET_WORDS[b].title}</b>${ui.count(by[b])}</p><ul class="wl__l">${items}</ul>${more}${slotNote}</div>`;
   });

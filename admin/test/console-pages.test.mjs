@@ -164,8 +164,8 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   // The role rule: the failure reason is the operator's, in a details element, and in no viewer page.
   const failed = "clone failed: remote rejected the token (403)";
   for (const [key, page] of Object.entries(first)) if (key.endsWith(".viewer")) assert.ok(!page.html.includes(failed), `${key} carries no failure reason`);
-  assert.match(first["fleet.operator"].html.replace(/>\s+</g, "><"), new RegExp(`<details><summary class="code">gh-5d10</summary><p class="code">${failed.replace(/[()]/g, "\\$&")}</p></details>`), "the operator's fleet page has the reason in a details element");
-  assert.ok([...first["fleet.operator"].html.matchAll(/<tr(?:\s[^>]*)?>[^]*?<\/tr>/g)].every(([row]) => !row.includes(failed)), "and never in a table row (a row cannot cross a table boundary)");
+  assert.match(first["jobs.operator"].html.replace(/>\s+</g, "><"), new RegExp(`<details[^>]*><summary[^]*?gh-5d10[^]*?${failed.replace(/[()]/g, "\\$&")}[^]*?</details>`), "the operator's Jobs has the reason in a details element");
+  assert.ok([...first["jobs.operator"].html.matchAll(/<tr(?:\s[^>]*)?>[^]*?<\/tr>/g)].every(([row]) => !row.includes(failed)), "and never in a table row (a row cannot cross a table boundary)");
   assert.doesNotMatch(first["audit.viewer"].html, /serve-started|login-failed/, "a viewer's audit page shows no row");
   // What the screens show, spot-checked against the fixture.
   const overview = first["overview.operator"].html;
@@ -239,9 +239,9 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   // Issue #644: the active tables carry each job's progress as integers and a tool name, the remote host's job too; the
   // running job's detail shows its counters to everyone and its phase names, bar and note to the operator alone.
   // Since issue #737 the overview counts the running jobs in each host's slots, and the table with their progress is
-  // Fleet's alone, for both roles.
-  for (const key of ["fleet.viewer", "fleet.operator"]) {
-    assert.match(first[key].html, /<th scope="col">Progress<\/th>/, key);
+  // Fleet's Jobs' alone, for both roles.
+  for (const key of ["jobs.viewer", "jobs.operator"]) {
+    assert.match(first[key].html, /<th scope="col">How far<\/th>/, key);
     assert.match(first[key].html, /turn 7, 12 steps \(1 failed\), bash running 40s, phase 2\/4/, `${key}: the phased run`);
     assert.match(first[key].html, /turn 31, 58 steps/, `${key}: the remote host's job`);
   }
@@ -317,11 +317,11 @@ test("console pages: hostile values are escaped or refused, and a viewer never s
   for (const id of runLinks) assert.equal(parseQuery("run", new URLSearchParams({ id })).refusal, undefined, `every run link is one /run accepts: ${id}`);
   assert.match(runs, /<td class="tgt">javascript:alert\(3\)\/x#5<\/td>/, "a javascript: repository is shown as text, never linked");
   assert.match(pages["parked.viewer"].html, /acme\/web&quot;&gt;&lt;script&gt;alert\(2\)&lt;\/script&gt; ?#7/, "a hostile parked target is text");
-  assert.match(pages["fleet.viewer"].html, /gh-&lt;b onmouseover=alert\(5\)&gt;/, "a hostile active job id is text");
+  assert.match(pages["jobs.viewer"].html, /gh-&lt;b onmouseover=alert\(5\)&gt;/, "a hostile active job id is text");
   // The operator sees the reason, escaped and scrubbed, in its details element only.
-  const fleet = pages["fleet.operator"].html;
-  assert.match(fleet.replace(/>\s+</g, "><"), /<details><summary class="code">gh-&lt;script&gt;[^<]*<\/summary><p class="code">SECRET-FAILURE-TEXT &lt;img src=x onerror=alert\(4\)&gt; ?\[0m<\/p><\/details>/);
-  assert.ok(!/<td[^>]*>[^<]*SECRET-FAILURE-TEXT/.test(fleet), "never in a list cell");
+  const jobs = pages["jobs.operator"].html;
+  assert.match(jobs.replace(/>\s+</g, "><"), /<details[^>]*><summary[^]*?gh-&lt;script&gt;[^]*?SECRET-FAILURE-TEXT &lt;img src=x onerror=alert\(4\)&gt; ?\[0m[^]*?<\/details>/);
+  assert.ok(![...jobs.matchAll(/<tr(?:\s[^>]*)?>[^]*?<\/tr>/g)].some(([row]) => row.includes("SECRET-FAILURE-TEXT")), "never in a list row");
   assert.ok(pages.hostileRunQuery.refusal, "the hostile run id is refused as a query before any read");
 });
 
@@ -332,13 +332,13 @@ test("console pages: hostile values are escaped or refused, and a viewer never s
 test("parsePageQuery: each screen takes only its own parameters, bounded and charset-checked, and refuses without echoing", async () => {
   const { PAGES, QUERY_LIMITS, pageQueryString, parsePageQuery } = await import("../src/console/pages.mjs");
   const q = (name, qs) => parsePageQuery(name, new URLSearchParams(qs));
-  assert.deepEqual(Object.keys(PAGES), ["setup", "models", "overview", "system", "timeline", "runs", "sandboxes", "zero-touch", "run", "artifact", "tasks", "task", "task-new", "parked", "answer-rules", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "fleet", "host", "venue", "locks", "residents", "resident-new", "resident", "resident-messages", "resident-history", "resident-edit", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "trigger-check", "automation-map", "trigger-add", "config", "secrets", "connections", "updates", "devices", "project", "watch", "watch-board", "dispatchers", "audit", "chat", "starters", "starter", "projects", "projects-timeline", "projects-lists", "project-home", "project-runs", "project-roadmap", "project-roadmap-update", "project-roadmap-item", "project-skills", "council", "automation"]);
+  assert.deepEqual(Object.keys(PAGES), ["setup", "models", "overview", "system", "timeline", "runs", "sandboxes", "zero-touch", "run", "artifact", "tasks", "task", "task-new", "parked", "answer-rules", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "fleet", "host", "jobs", "locks", "venues", "residents", "resident-new", "resident", "resident-messages", "resident-history", "resident-edit", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "trigger-check", "automation-map", "trigger-add", "config", "secrets", "connections", "updates", "devices", "project", "watch", "watch-board", "dispatchers", "audit", "chat", "starters", "starter", "projects", "projects-timeline", "projects-lists", "project-home", "project-runs", "project-roadmap", "project-roadmap-update", "project-roadmap-item", "project-skills", "council", "automation"]);
   assert.ok(Object.isFrozen(PAGES) && Object.values(PAGES).every(Object.isFrozen));
   assert.equal(PAGES.audit.auth, "operator");
   assert.ok(Object.values(PAGES).filter((p) => p.auth !== "operator").every((p) => p.auth === "viewer"));
   assert.match(q("nope", "").refusal, /no such page/);
   assert.match(q("__proto__", "").refusal, /no such page/);
-  for (const name of ["answer-rules", "fleet", "config", "secrets", "updates", "devices", "trigger-check"]) {
+  for (const name of ["answer-rules", "jobs", "config", "secrets", "updates", "devices", "trigger-check"]) {
     assert.deepEqual(q(name, "").query, {});
     assert.match(q(name, "x=1").refusal, /takes no query parameters/);
   }
@@ -534,7 +534,7 @@ test("loadPageData reads only what a screen shows, the snapshot at most once, an
       env: { GITLAB_URL: "https://gl.example", GITHUB_TOKEN: "ghp_secret", VALKEY_URL: "redis://x" },
       now: () => 1234,
     };
-    const query = parsePageQuery(name, ["project", "project-home", "project-runs", "project-roadmap", "project-roadmap-update", "project-skills", "council"].includes(name) ? "id=billing" : name === "project-roadmap-item" ? "id=billing&item=github%3Aacme%2Fbilling%2344" : name === "run" ? "id=gh-1" : name === "host" ? "name=build3" : name === "venue" ? "name=local" : name.startsWith("resident-") || name === "resident" ? "name=triage" : name === "trigger" || name.startsWith("trigger-") && name !== "trigger-add" && name !== "trigger-check" ? "index=0" : name === "artifact" ? "id=gh-1&name=report.html" : name === "starter" ? "name=dev-team" : "").query;
+    const query = parsePageQuery(name, ["project", "project-home", "project-runs", "project-roadmap", "project-roadmap-update", "project-skills", "council"].includes(name) ? "id=billing" : name === "project-roadmap-item" ? "id=billing&item=github%3Aacme%2Fbilling%2344" : name === "run" ? "id=gh-1" : name === "host" ? "name=build3" : name === "venues" ? "name=local" : name.startsWith("resident-") || name === "resident" ? "name=triage" : name === "trigger" || name.startsWith("trigger-") && name !== "trigger-add" && name !== "trigger-check" ? "index=0" : name === "artifact" ? "id=gh-1&name=report.html" : name === "starter" ? "name=dev-team" : "").query;
     const data = await loadPageData(name, query, deps, name === "chat" ? { role: "operator", person: "alice" } : {});
     assert.equal(data.now, 1234, `${name}: the clock is read once, into the data`);
     assert.deepEqual(data.env, { GITLAB_URL: "https://gl.example" }, `${name}: only forge host variables are kept`);
@@ -544,7 +544,7 @@ test("loadPageData reads only what a screen shows, the snapshot at most once, an
     // Issue #1359: an automation's Overview and Tasks tab read the lanes' cards for its Needs you and its tasks.
     // Issue #1363: and a project's Roadmap tab, for each item's lane badge and what it cost so far.
     const cards = ["overview", "tasks", "task", "task-new", "parked", "project-home", "project-roadmap", "project-roadmap-item", "trigger", "trigger-tasks"].includes(name);
-    const shown = name.startsWith("insights") || name === "automation-map" ? ["insights", "parkedCount"] : { setup: ["snapshot", "setup", "starters"], models: ["snapshot", "waiting", "models"], sandboxes: ["parkedCount"], "zero-touch": ["zeroTouch", "parkedCount"], overview: ["snapshot", "waiting", "insights"], task: ["snapshot", "waiting"], system: ["snapshot", "waiting"], timeline: ["snapshot", "waiting"], runs: ["runsPage", "subscriptions", "parkedCount"], run: ["runById", "runsPage", "subscriptions", "transcriptMeta", "parkedCount"], "task-new": ["snapshot", "waiting", "newTask"], parked: ["snapshot", "waiting"], "answer-rules": ["snapshot", "parkedCount"], insights: ["insights", "parkedCount"], fleet: ["snapshot", "waiting"], host: ["snapshot", "waiting", "runsPage"], venue: ["snapshot"], locks: ["snapshot", "waiting", "locks"], trigger: ["snapshot", "waiting"], "trigger-tasks": ["snapshot", "waiting"], "trigger-edit": ["snapshot", "waiting"], "trigger-merging": ["snapshot"], "trigger-history": ["snapshot", "waiting"], "trigger-check": ["snapshot"], "trigger-add": ["snapshot"], config: ["snapshot"], secrets: ["snapshot"], connections: ["snapshot", "setup"], updates: ["snapshot", "starters"], devices: ["parkedCount"], project: ["snapshot", "waiting"], watch: ["parkedCount"], "watch-board": ["parkedCount"], dispatchers: ["parkedCount"], audit: ["audit", "parkedCount"], chat: ["fleetChat", "parkedCount"], starters: ["starters", "parkedCount"], starter: ["starters", "parkedCount"], residents: ["snapshot"], resident: ["snapshot"], "resident-messages": ["snapshot"], "resident-history": ["snapshot"], "resident-edit": ["snapshot"], "resident-new": ["snapshot"], artifact: ["parkedCount"], tasks: ["snapshot", "waiting"], projects: ["snapshot", "waiting"], "projects-timeline": ["snapshot", "lists"], "projects-lists": ["snapshot", "lists"], "project-home": ["snapshot", "waiting", "roadmap"], "project-runs": ["snapshot", "runsPage", "subscriptions"], "project-roadmap": ["snapshot", "waiting", "roadmap"], "project-roadmap-update": ["snapshot", "roadmap"], "project-roadmap-item": ["snapshot", "waiting", "roadmap", "portfolioEvidence"], "project-skills": ["snapshot"], council: ["snapshot"], automation: ["snapshot", "waiting", "starters"] }[name];
+    const shown = name.startsWith("insights") || name === "automation-map" ? ["insights", "parkedCount"] : { setup: ["snapshot", "setup", "starters"], models: ["snapshot", "waiting", "models"], sandboxes: ["parkedCount"], "zero-touch": ["zeroTouch", "parkedCount"], overview: ["snapshot", "waiting", "insights"], task: ["snapshot", "waiting"], system: ["snapshot", "waiting"], timeline: ["snapshot", "waiting"], runs: ["runsPage", "subscriptions", "parkedCount"], run: ["runById", "runsPage", "subscriptions", "transcriptMeta", "parkedCount"], "task-new": ["snapshot", "waiting", "newTask"], parked: ["snapshot", "waiting"], "answer-rules": ["snapshot", "parkedCount"], insights: ["insights", "parkedCount"], fleet: ["snapshot", "waiting"], jobs: ["snapshot", "waiting"], host: ["snapshot", "waiting", "runsPage"], venues: ["snapshot"], locks: ["snapshot", "waiting", "locks"], trigger: ["snapshot", "waiting"], "trigger-tasks": ["snapshot", "waiting"], "trigger-edit": ["snapshot", "waiting"], "trigger-merging": ["snapshot"], "trigger-history": ["snapshot", "waiting"], "trigger-check": ["snapshot"], "trigger-add": ["snapshot"], config: ["snapshot"], secrets: ["snapshot"], connections: ["snapshot", "setup"], updates: ["snapshot", "starters"], devices: ["parkedCount"], project: ["snapshot", "waiting"], watch: ["parkedCount"], "watch-board": ["parkedCount"], dispatchers: ["parkedCount"], audit: ["audit", "parkedCount"], chat: ["fleetChat", "parkedCount"], starters: ["starters", "parkedCount"], starter: ["starters", "parkedCount"], residents: ["snapshot"], resident: ["snapshot"], "resident-messages": ["snapshot"], "resident-history": ["snapshot"], "resident-edit": ["snapshot"], "resident-new": ["snapshot"], artifact: ["parkedCount"], tasks: ["snapshot", "waiting"], projects: ["snapshot", "waiting"], "projects-timeline": ["snapshot", "lists"], "projects-lists": ["snapshot", "lists"], "project-home": ["snapshot", "waiting", "roadmap"], "project-runs": ["snapshot", "runsPage", "subscriptions"], "project-roadmap": ["snapshot", "waiting", "roadmap"], "project-roadmap-update": ["snapshot", "roadmap"], "project-roadmap-item": ["snapshot", "waiting", "roadmap", "portfolioEvidence"], "project-skills": ["snapshot"], council: ["snapshot"], automation: ["snapshot", "waiting", "starters"] }[name];
     const expected = [...new Set([...shown, ...(cards ? [] : ["parkedCount"])])];
     assert.deepEqual(Object.keys(calls).filter((k) => calls[k] > 0).sort(), [...expected].sort(), `${name} reads ${expected.join(", ")}`);
     assert.ok(calls.parkedCount <= 1, `${name}: the count at most once`);

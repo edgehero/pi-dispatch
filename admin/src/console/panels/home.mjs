@@ -131,7 +131,7 @@ function homePanel(title, render) {
  * A project's tag in the card's colour (`projectSlot`). `cut` is for a column of tags (the runs in short): there an id past
  * the column's width is cut with an ellipsis (`rsum__name`), with the whole id in the tag's title.
  */
-function ptagHtml(project, s, { cut = false } = {}) {
+export function ptagHtml(project, s, { cut = false } = {}) {
   if (typeof project !== "string") return null;
   const slot = projectSlot(project, s);
   const cls = `wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}`;

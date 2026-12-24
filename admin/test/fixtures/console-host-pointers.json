@@ -28,6 +28,7 @@
         "panels/dock-read-only",
         "panels/event-check-readonly",
         "panels/fleet-read-only",
+        "panels/jobs-read-only",
         "panels/lists-read-only",
         "panels/models-readonly",
         "panels/needs-council-read-only",
@@ -188,22 +189,6 @@
         "panels/login-refused-tokens",
         "panels/login-refused-wrong",
         "panels/login-unreachable"
-      ]
-    },
-    {
-      "kind": "command",
-      "snippet": "openshell gateway add <arg> --local",
-      "until": "D",
-      "reason": "Host setup a venue needs (an OpenShell gateway registered for the worker's account, as root may need) is done on the host by a person, and doctor names it (section D).",
-      "pages": [
-        "panels/venue-gateway-local",
-        "panels/venue-gateway-remote",
-        "panels/venue-gateway-unknown",
-        "panels/venue-no-snapshot",
-        "panels/venue-openshell",
-        "panels/venue-openshell-bind",
-        "panels/venue-registry-unreadable",
-        "panels/venue-unpublished"
       ]
     },
     {

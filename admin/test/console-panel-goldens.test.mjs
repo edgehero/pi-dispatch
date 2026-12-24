@@ -134,20 +134,20 @@ const notesShown = (page) => [...page.matchAll(/<div data-live-note="([a-z]+)">/
 test("the confirm states: the slot open right after the wrapper of the card that asked, never inside a panel, holding that state's bar", async () => {
   const pages = await rendered;
   const want = {
-    "confirm-previewing": ["p-fleetbar", '<span data-slot-title>Previewing: Pause the fleet</span>'],
+    "confirm-previewing": ["p-wj-state", '<span data-slot-title>Previewing: Pause everything</span>'],
     "confirm-preview": ["cf-settings", '<p class="confirm__undo">'],
-    "confirm-preview-paid": ["p-failed", '<div class="confirm confirm--paid">'],
-    "confirm-preview-danger": ["p-fleetbar", '<div class="confirm confirm--danger">'],
+    "confirm-preview-paid": ["p-wj-failed", '<div class="confirm confirm--paid">'],
+    "confirm-preview-danger": ["p-wj-state", '<div class="confirm confirm--danger">'],
     "confirm-unchanged": ["cf-settings", '<div class="confirm confirm--none">'],
-    "confirm-bulk-preview": ["p-failed", '<div class="confirm confirm--paid">'],
-    "confirm-bulk-results": ["p-failed", '<ul class="confirm__results">'],
+    "confirm-bulk-preview": ["p-wj-failed", '<div class="confirm confirm--paid">'],
+    "confirm-bulk-results": ["p-wj-failed", '<ul class="confirm__results">'],
     "confirm-refused-preview": ["cf-settings", "The change was refused"],
-    "confirm-refused-confirm": ["p-failed", "This confirmation cannot be used"],
+    "confirm-refused-confirm": ["p-wj-failed", "This confirmation cannot be used"],
     "confirm-preview-long-line": ["cf-pause-windows", '<ul class="confirm__list">'],
-    "confirm-refused-partial": ["p-fleetbar", "The change did not finish"],
-    "confirm-refused-person": ["p-queues", "This browser is now signed in as someone else"],
-    "confirm-preview-cancel-queued": ["p-queues", "build3 has no free job slot"],
-    "confirm-refused-started": ["p-queues", "started since the preview; nothing was changed"],
+    "confirm-refused-partial": ["p-wj-state", "The change did not finish"],
+    "confirm-refused-person": ["p-wj-queues", "This browser is now signed in as someone else"],
+    "confirm-preview-cancel-queued": ["p-wj-queues", "build3 has no free job slot"],
+    "confirm-refused-started": ["p-wj-queues", "started since the preview; nothing was changed"],
     // Issue #1293 (PR 5): a generated webhook secret, shown once with Copy, as the script draws it.
     "confirm-secret-shown": ["p-connection-problems", '<div data-secret-shown="" role="status"><div class="cmd"><code>'],
   };
@@ -225,7 +225,7 @@ test("the live states: the pill and exactly one note each, the page dimmed when 
   assert.ok(stale.includes('<main id="main" class="wf-main stale" tabindex="-1">') && stale.includes('<time data-since data-time="exact" datetime="2026-10-08T15:37:08.000Z">2026-10-08 15:37 UTC</time>'), "dimmed, with when it was last seen");
   assert.ok(pages["live-not-live.operator"].includes("One token may hold 4 live tabs"), "the token's limit, as serve passes it");
   const held = pages["live-kept-still.operator"];
-  assert.ok(held.includes('<section id="p-failed" data-panel><div class="held"><p class="wf-say" role="status">'), "the note leads the held panel, its sentence the live region");
+  assert.ok(held.includes('<section id="p-wj-failed" data-panel><div class="held"><p class="wf-say" role="status">'), "the note leads the held panel, its sentence the live region");
   assert.equal(held.split('<div class="held">').length, 3, "once in the panel, once in the shell's template");
 });
 
@@ -243,7 +243,7 @@ test("the read-only banner for both roles, with no form and no slot; the damaged
     const page = pages[`restart-needed.${role}`];
     assert.ok(page.includes(`<p class="banner__t">${RESTART_TITLE}</p>`), `${role}: the banner`);
     assert.ok(page.includes('<span class="code">VALKEY_URL</span> has changed in the deployment&#39;s .env since this console started') && page.includes("Valkey refused database 16, the one"), `${role}: what changed, by name`);
-    assert.ok(page.indexOf(`<p class="banner__t">${RESTART_TITLE}</p>`) < page.indexOf('id="p-fleetbar"'), `${role}: under the title bar, above the panels`);
+    assert.ok(page.indexOf(`<p class="banner__t">${RESTART_TITLE}</p>`) < page.search(/<section id="p-[a-z-]*" data-panel/), `${role}: under the title bar, above the panels`);
     for (const value of ["redis://", "127.0.0.1", "/srv/pi-dispatch"]) assert.ok(!page.includes(value), `${role}: no value (${value})`);
   }
   // Row 5's prev was rewritten: row 5 is the damaged place, and row 4, the other end of the broken link, is not vouched

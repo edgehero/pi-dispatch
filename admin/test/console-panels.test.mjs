@@ -86,26 +86,25 @@ function snapshot() {
 const ctxOf = (role, data, query = {}) => ({ query, session: { name: role, role }, data: { now: NOW, env: {}, ...data }, readOnly: false });
 
 test("the Schedules table names a scheduler by its key, the trigger's id, and reads its stalls under it (BullMQ's name is the job's)", async () => {
-  const fleet = (await pagePanels("fleet", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.html).join("");
-  assert.match(parseDocument(`<html><body>${fleet}</body></html>`).querySelector('[data-l="Schedule"]').textContent, /nightly/);
-  assert.match(parseDocument(`<html><body>${fleet}</body></html>`).querySelector('[data-l="Pattern"]').textContent, /0 3 \* \* \*/);
-  assert.equal(parseDocument(`<html><body>${fleet}</body></html>`).querySelector('[data-l="Stalls"]').textContent, "1 of 2", "the stall count is kept under the trigger id");
-  assert.ok(!fleet.includes('<td class="mono">local</td>'));
-  // A scheduler whose key the reader refused has no stall count under it: "-", never a whole "0 / 2".
+  const fleet = (await pagePanels("jobs", ctxOf("viewer", { snapshot: snapshot() }))).filter((p) => p.id === "p-wj-sched").map((p) => p.html).join("");
+  assert.match(fleet, /<b>nightly<\/b><small><span class="code">0 3 \* \* \*<\/span>/);
+  assert.match(fleet, /stalls 1 of 2</, "the stall count is kept under the trigger id");
+  assert.ok(!fleet.includes("local"));
+  // A scheduler whose key the reader refused has no stall count under it: "not known", never a whole "0 of 2".
   const refused = { ...snapshot(), schedulers: [{ key: null, name: "local", pattern: "0 4 * * *", next: NOW + 5000, overdueMs: null }], schedulerStalls: { nightly: 1, null: 3 } };
-  const row = (await pagePanels("fleet", ctxOf("viewer", { snapshot: refused }))).map((p) => p.html).join("");
-  assert.match(parseDocument(`<html><body>${row}</body></html>`).querySelector('[data-l="Schedule"]').textContent, /not recorded/);
-  assert.match(row, /data-l="Stalls">unknown/);
-  assert.doesNotMatch(row, /\d \/ 2<\/td>/);
+  const row = (await pagePanels("jobs", ctxOf("viewer", { snapshot: refused }))).filter((p) => p.id === "p-wj-sched").map((p) => p.html).join("");
+  assert.match(row, /<b>a schedule with no name<\/b>/);
+  assert.match(row, /stalls not known</);
+  assert.doesNotMatch(row, /\d of 2/);
 });
 
 test("the role rule: a failure reason is the operator's, in a details element, and never in a list row", async () => {
   const data = { snapshot: snapshot() };
-  const viewer = (await pagePanels("fleet", ctxOf("viewer", data))).map((p) => p.html).join("");
-  const operator = (await pagePanels("fleet", ctxOf("operator", data))).map((p) => p.html).join("");
+  const viewer = (await pagePanels("jobs", ctxOf("viewer", data))).map((p) => p.html).join("");
+  const operator = (await pagePanels("jobs", ctxOf("operator", data))).map((p) => p.html).join("");
   assert.ok(!viewer.includes("REASON-TEXT"), "a viewer sees no reason");
   assert.match(viewer, /shown to operators only/);
-  assert.match(operator, /<details>\s*<summary class="code">gh-f<\/summary>\s*<p class="code">REASON-TEXT &lt;b&gt;<\/p>\s*<\/details>/);
+  assert.match(operator, /<details class="wf-fold" data-live-fold><summary>.*?in the queue's own words<\/b>.*?<p><span class="code">gh-f<\/span> REASON-TEXT &lt;b&gt;<\/p><\/div><\/details>/s);
   assert.ok([...operator.matchAll(/<tr(?:\s[^>]*)?>[^]*?<\/tr>/g)].every(([row]) => !row.includes("REASON-TEXT")), "the escaped failure text remains outside every table row");
   // The audit log: a viewer is refused it with none of its panels drawn (the refusal is a card of its own).
   const row = { seq: 1, at: "2026-10-08T00:00:00Z", actor: { name: "ops", role: "operator" }, action: "login", outcome: "ok" };
@@ -1737,9 +1736,9 @@ test("the run summary and the chain say the panel's words; the nav, the spend pa
   assert.match(run, /<a class="mono" href="\/run\?id=gh-2">gh-2<\/a> awaiting input<\/li>/);
   assert.equal(PAGES.insights.nav, "Spend");
   assert.equal(PAGES.insights.title, "Spend");
-  const fleet = (await pagePanels("fleet", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.html).join("");
-  assert.match(fleet, /<h2>Held<\/h2>/);
-  assert.ok(!fleet.includes("Held on a wait"));
+  const jobs = (await pagePanels("jobs", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.html).join("");
+  assert.match(jobs, /<h2>Held and delayed/);
+  assert.ok(!jobs.includes("Held on a wait"));
 });
 
 test("the chain's children carry their reason through loadPageData, so a waiting or cancelled child says so (issue #710)", async () => {
@@ -1801,8 +1800,8 @@ test("no worker online: the hosts panel warns first, by the hosts' beats, and th
   assert.ok(stale.includes(NO_WORKER_TEXT) && stale.indexOf(NO_WORKER_TEXT) < stale.indexOf("hostrow"), stale);
   assert.ok(!stale.includes(STALE_BEATS_TEXT));
   assert.match(stale, /<span class="card__sub">2 registered, 0 beating<\/span>/);
-  const fleetQueuesHtml = new Map((await pagePanels("fleet", ctxOf("viewer", { snapshot: { ...snapshot(), queue: { ...queue, workers: "unknown" }, queueCounts: [{ queue: "pi-jobs", paused: false, counts: { waiting: 4 } }], hostBudgets: [host("h1", BEAT_FRESH_MS + 1)] } }))).map((p) => [p.id, p.html])).get("p-fleetbar");
-  assert.ok(fleetQueuesHtml.includes(NO_WORKER_TEXT), "the fleet bar says the same");
+  const fleetQueuesHtml = new Map((await pagePanels("jobs", ctxOf("viewer", { snapshot: { ...snapshot(), queue: { ...queue, workers: "unknown" }, queueCounts: [{ queue: "pi-jobs", paused: false, counts: { waiting: 4 } }], hostBudgets: [host("h1", BEAT_FRESH_MS + 1)] } }))).map((p) => [p.id, p.html])).get("p-wj-pause");
+  assert.ok(fleetQueuesHtml.includes(NO_WORKER_TEXT), "Fleet's Jobs says the same");
   // No registry row and no BullMQ worker either.
   const empty = await hostsOf({ queue: { ...queue, workers: "unknown" }, hostBudgets: [] });
   assert.ok(empty.includes(NO_WORKER_TEXT));
@@ -1837,8 +1836,8 @@ test("clock skew: a host whose beats look stale while BullMQ sees its worker is 
   const page = await hostsOf({ queue: { ...queue, workers: 1 }, hostBudgets: [host("h1", 61_000)] });
   assert.ok(!page.includes(NO_WORKER_TEXT), page);
   assert.ok(page.includes(STALE_BEATS_TEXT), "the softer note, not the warning");
-  const fleet = new Map((await pagePanels("fleet", ctxOf("viewer", { snapshot: { ...snapshot(), queue: { ...queue, workers: 1 }, hostBudgets: [host("h1", 61_000)] } }))).map((p) => [p.id, p.html])).get("p-fleetbar");
-  assert.ok(fleet.includes(STALE_BEATS_TEXT) && !fleet.includes(NO_WORKER_TEXT), "the fleet bar agrees");
+  const fleet = new Map((await pagePanels("jobs", ctxOf("viewer", { snapshot: { ...snapshot(), queue: { ...queue, workers: 1 }, hostBudgets: [host("h1", 61_000)] } }))).map((p) => [p.id, p.html])).get("p-wj-pause");
+  assert.ok(fleet.includes(STALE_BEATS_TEXT) && !fleet.includes(NO_WORKER_TEXT), "Fleet's Jobs agrees");
   // A fresh registry with BullMQ blind (no CLIENT SETNAME): online, no note, no warning.
   const blind = await hostsOf({ queue: { ...queue, workers: "unknown" }, hostBudgets: [host("h1", 1000)] });
   assert.ok(!blind.includes(NO_WORKER_TEXT) && !blind.includes(STALE_BEATS_TEXT));
@@ -1884,14 +1883,12 @@ test("readable numbers: money in one fixed form with the exact amount on hover, 
     { name: "h3", concurrency: "1", jobs: [], staleMs: 1000, budgetCpuCenti: "off" },
     { name: "h4", concurrency: "1", jobs: [], staleMs: 1000, budgetCpuCenti: "lots", usedCpuCenti: "1" },
   ];
-  const fleet = new Map((await pagePanels("fleet", ctxOf("viewer", { snapshot: { ...snapshot(), hostBudgets: hosts } }))).map((p) => [p.id, p.html])).get("p-hosts");
-  assert.match(fleet, /class="fl-res"/);
-  assert.match(fleet, /class="hostrow/);
+  const fleet = new Map((await pagePanels("fleet", ctxOf("viewer", { snapshot: { ...snapshot(), hostBudgets: hosts } }))).map((p) => [p.id, p.html])).get("p-wf-machines");
   assert.ok(!fleet.includes("centi"));
   assert.ok(fleet.replace(/\s+/g, " ").includes("2 of 8 GiB") && fleet.replace(/\s+/g, " ").includes("1.5 of 8 cores"), "human units, not raw MiB or hundredths");
-  assert.ok(fleet.replace(/\s+/g, " ").includes("unknown of 1 cores"), "an unread use is not zero");
-  assert.ok([...parseDocument(`<html><body>${fleet}</body></html>`).querySelectorAll(".fl-res")].some((resource) => resource.querySelector(".fl-res__l")?.textContent === "CPU" && resource.textContent.includes("budget off")), "CPU off is a named state, never a zero budget");
-  assert.ok(fleet.includes("CPU budget unreadable."));
+  assert.ok(fleet.replace(/\s+/g, " ").includes("CPU use not read, of 1 core"), "an unread use is not zero");
+  assert.ok(fleet.includes("CPU budget off"), "CPU off is a named state, never a zero budget");
+  assert.ok(fleet.includes("CPU budget not readable"));
   // The run page's Resources: the size in cores.
   const record = { jobId: "gh-1", kind: "github", target: "acme/web#1", outcome: "completed", size: { memMiB: 4096, cpuCenti: 250, source: "trigger" } };
   const run = (await pagePanels("run", ctxOf("operator", { run: { record, source: "local" } }, parsePageQuery("run", "id=gh-1").query))).map((p) => p.html).join("");
@@ -1911,13 +1908,13 @@ test("failed jobs: each id links to its run, with its record's reason and short 
     more: 0,
   };
   for (const role of ["viewer", "operator"]) {
-    const html = new Map((await pagePanels("fleet", ctxOf(role, { snapshot: { ...snapshot(), failed } }))).map((p) => [p.id, p.html])).get("p-failed");
+    const html = new Map((await pagePanels("jobs", ctxOf(role, { snapshot: { ...snapshot(), failed } }))).map((p) => [p.id, p.html])).get("p-wj-failed");
     const sentence = REASONS["container-never-started"].sentence.replace(/'/g, "&#39;");
-    assert.match(html, /data-l="Job"><a class="code" href="\/run\?id=gh-f">gh-f<\/a>/);
-    assert.ok(html.replace(/\s+/g, " ").includes(`Its run record says: ${sentence}`), "record sentence stays inline in the job cell");
-    assert.ok(html.includes('<span class="note">no record</span>'));
-    assert.ok(html.replace(/\s+/g, " ").includes('<span class="code">brand-new-reason</span>, this console has no explanation for this reason.'));
-    const invalidCell = [...parseDocument(`<html><body>${html}</body></html>`).querySelectorAll('[data-l="Job"]')].find((cell) => cell.textContent.includes("<bad id>"));
+    assert.match(html, /<td><a class="code" href="\/run\?id=gh-f">gh-f<\/a>/);
+    assert.ok(html.replace(/\s+/g, " ").includes(sentence), "the record's sentence stands in its row");
+    assert.ok(html.includes("No run record, so why is not known here."));
+    assert.ok(html.replace(/\s+/g, " ").includes('<span class="code">brand-new-reason</span>, a reason this console has no explanation for.'));
+    const invalidCell = [...parseDocument(`<html><body>${html}</body></html>`).querySelectorAll("td")].find((cell) => cell.textContent.includes("<bad id>"));
     assert.ok(invalidCell && invalidCell.querySelector("a") === null, "an id outside the run-id charset is text, not a link");
     assert.ok([...html.matchAll(/<tr(?:\s[^>]*)?>[^]*?<\/tr>/g)].every(([row]) => !row.includes("REASON-TEXT")), "BullMQ's free text is never in a row, including inside markup (REQ-CONSOLE-SECURITY (l))");
     assert.equal(html.includes("REASON-TEXT"), role === "operator", "the operator's details only");

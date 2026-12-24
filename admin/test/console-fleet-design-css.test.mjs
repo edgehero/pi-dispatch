@@ -1,17 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { FLEET_DESIGN_CSS } from "../src/console/fleet-css.mjs";
-import { HOST_DETAIL_CSS, VENUE_DETAIL_CSS } from "../src/console/host-venue-css.mjs";
+import { HOST_DETAIL_CSS } from "../src/console/host-venue-css.mjs";
 import { PAGE_CSS, pageCss } from "../src/console/page-css.mjs";
 
 // The reference's local card rules are part of the design, just like the shared bundle. Export existence alone
 // missed the whole fleet-bar, checklist, host-resource and capacity treatment in the first implementation.
 for (const [card, css, page] of [
-  ["FleetScreen", FLEET_DESIGN_CSS, "fleet"],
-  ["FleetPartPaused", FLEET_DESIGN_CSS, "fleet"],
+  // Issue #1361: Fleet, its Jobs and its Venues draw with bundle.css alone, their old cards' sheets went with their pages.
   ["HostDetail", HOST_DETAIL_CSS, "host"],
-  ["VenueDetail", VENUE_DETAIL_CSS, "venue"],
   // Issue #1359: the residents' old cards and the sheets pasted from them went with their pages; WorkResident and WorkResidentEdit
   // draw an always-on automation with bundle.css alone.
 ]) {
