@@ -5483,7 +5483,7 @@ export async function startWorker(
 				managed: env.PI_SERVICE_MANAGED === "1",
 				receiver: hostReceiver,
 				egress: setupPlatform ? egressOps({ ctx: { dir: deployDir, fs: nodeFs, uid, platform: process.platform, env, serviceDeps }, planEgress: async (ctx) => (await egressSetup()).planSetupEgress(ctx), applyEgress: async (plan, ctx) => (await egressSetup()).applySetupEgress(plan, ctx) }) : null,
-				// The PR 11 lab: a lock a process that is gone holds is said as such (`setup-lock-stale`), never removed here.
+				// The PR 11 lab: a lock a process that is gone holds is said as such (`setup-lock-stale`); only a worker's own is freed (#1361).
 				lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }),
 				// Issue #1293 (PR 4, INT-ENV-REGISTRY): this host's `.env` and settings overlay, changed when a person asks. The
 				// boot check is this worker's own loadConfig, asked of the environment it would start with.

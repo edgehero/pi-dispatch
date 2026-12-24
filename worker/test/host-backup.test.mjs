@@ -686,9 +686,12 @@ test("a second apply while a run holds the lock is refused backup-running, not s
 
 test("the worker's host operations take the stale-aware lock, and their backup module resumes only its drain's two queues (wiring, the lab)", () => {
 	// No wiring harness runs a host operation's lock, so the source is held to it: the one lock every host operation takes
-	// says a gone holder as such (`setup-lock-stale`), and the bare `acquireSetupLock` is not called beside it.
+	// says a gone holder as such (`setup-lock-stale`), and the bare `acquireSetupLock` is not called beside it. It says it is the
+	// worker's (issue #1361), so the next worker frees one of its own; a backup's or restore's run takes its lock with no such
+	// mark, since it outlives the worker.
 	const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	assert.ok(src.includes("lock: () => acquireSetupLockNamingStale(deployDir),"), "the host operations' lock");
+	assert.ok(src.includes('lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }),'), "the host operations' lock");
+	assert.match(readFileSync(new URL("../src/backup.mjs", import.meta.url), "utf8"), /acquireSetupLock\(dir, \{ fs \}\)/, "the run's own lock has no worker's mark");
 	assert.doesNotMatch(src, /\bacquireSetupLock\(/, "no bare lock beside it");
 	assert.ok(src.includes("queues: [QUEUE, hostQueueName(config.workerName)],"), "the two queues a drain of this host pauses");
 });
