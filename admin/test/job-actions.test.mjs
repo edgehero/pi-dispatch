@@ -2843,13 +2843,13 @@ test("planRerun refuses a run that still goes on, by the queue or by its progres
   const ENDED = NOW_1360 - 5 * 60_000;
   const record = { jobId: "local-goes", kind: "local", outcome: "failed", reason: "exit-1", startedAt: new Date(ENDED - 60_000).toISOString(), endedAt: new Date(ENDED).toISOString() };
   const snapshot = (over) => JSON.stringify({ ...makeProgress({ jobId: "local-goes", now: () => ENDED + 60_000 }).snapshot(), ...over });
-  const plan = async ({ over = {}, states, progress = null }) => {
+  const plan = async ({ id: jobId = "local-goes", over = {}, states, progress = null }) => {
     const logsDir = tempDir("pd-1360-goes-on-");
-    writeRecord(logsDir, { ...record, ...over });
+    writeRecord(logsDir, { ...record, jobId, ...over });
     const read = [];
     const redisFn = () => ({ on() {}, async get(key) { read.push(key); return key === "run:progress:local-goes" ? progress : null; }, smembers: async () => [], scan: async () => ["0", []], disconnect() {}, quit() {} });
     const queueFn = (_connection, { name }) => ({ name, getJob: async (id) => (Object.hasOwn(states, id) ? { id, data: { kind: "local", folder: "/srv/site", flow: "tidy", task: "t" }, getState: async () => states[id] } : null), getJobs: async () => [], close: async () => {} });
-    const got = await planRerun({ url: "redis://unused", logsDir, jobId: "local-goes", redisFn, queueFn, parseConnectionFn: () => ({}), timeoutMs: 200, localRepoProblemFn: () => null, gitDirtyFn: async () => false, now: () => NOW_1360 });
+    const got = await planRerun({ url: "redis://unused", logsDir, jobId, redisFn, queueFn, parseConnectionFn: () => ({}), timeoutMs: 200, localRepoProblemFn: () => null, gitDirtyFn: async () => false, now: () => NOW_1360 });
     return { ...got, asked: read.includes("run:progress:local-goes") };
   };
   const rest = "so nothing new starts from it now: it can be run again or forked once that has ended";
@@ -2859,6 +2859,8 @@ test("planRerun refuses a run that still goes on, by the queue or by its progres
     [{ states: { "local-goes": "delayed" } }, `local-goes is in line again, ${rest}`],
     [{ over: recovering, states: { "local-goes": "failed", "local-goes.r2": "active" } }, `local-goes goes on as local-goes.r2, which is at work, ${rest}`],
     [{ over: recovering, states: { "local-goes": "failed", "local-goes.r1": "waiting" } }, `local-goes goes on as local-goes.r1, which is in line, ${rest}`],
+    // The first recovery failed too, and the second is under the first run's id, not under its own.
+    [{ id: "local-goes.r1", over: { ...recovering, recoveryOf: "local-goes" }, states: { "local-goes": "failed", "local-goes.r1": "failed", "local-goes.r2": "waiting" } }, `local-goes.r1 goes on as local-goes.r2, which is in line, ${rest}`],
     [{ states: { "local-goes": "unknown" }, progress: snapshot() }, `a later try of local-goes began and has not said that it ended, ${rest}`],
     [{ over: recovering, states: { "local-goes": "failed", "local-goes.r1": "unknown" }, progress: snapshot() }, `a later try of local-goes began and has not said that it ended, ${rest}`],
   ];
@@ -2873,4 +2875,22 @@ test("planRerun refuses a run that still goes on, by the queue or by its progres
     const got = await plan({ states: { "local-goes": "unknown" }, progress });
     assert.deepEqual([got.refusal, got.plan?.kind, got.goesOnUnread], [undefined, "local", true], `${progress}`);
   }
+});
+
+test("an answer is planned again at its confirm: what it starts must be what was previewed, its next run's cap and model as well (issue #1360)", async () => {
+  const id = "a".repeat(64);
+  const plan = (over = {}) => ({ kind: "question-answer", id, generation: 1, forge: "github", queue: "pi-jobs", askedRunId: "gh-asked", target: { type: "issue", number: 7 }, deliveryId: "console-0123456789abcdef", reserve: null,
+    job: { repo: "o/r", target: { type: "issue", number: 7 }, questionAnswer: { id, generation: 1 }, replyReceivedAt: 1, trigger: { type: "comment", deliveryId: "console-0123456789abcdef" } }, runFields: { flow: "fix", model: "openai/gpt-x", maxCostUsd: 1.5 }, ...over });
+  const added = [];
+  const confirm = (fresh) => enqueueQuestionAnswer(plan(), { url: "redis://unused", again: async () => fresh, parseConnectionFn: () => ({}), queueFn: () => { added.push(1); throw new Error("reached the queue"); } }).catch((error) => ({ reached: error.message }));
+  for (const runFields of [{ flow: "fix", model: "openai/gpt-x", maxCostUsd: 50 }, { flow: "fix", model: "openai/gpt-y", maxCostUsd: 1.5 }, undefined]) {
+    assert.match((await confirm({ plan: plan({ runFields }) })).invalid, /^what this answer starts changed since the preview/, JSON.stringify(runFields));
+  }
+  assert.match((await confirm({ plan: plan({ job: { ...plan().job, repo: "o/other" } }) })).invalid, /changed since the preview/);
+  assert.equal((await confirm({ refusal: "this question was withdrawn" })).invalid, "this question was withdrawn");
+  assert.deepEqual(added, [], "none of these reached the queue");
+  // The same start under a delivery id and a moment of its own goes on.
+  const same = await confirm({ plan: plan({ deliveryId: "console-fedcba9876543210", job: { ...plan().job, replyReceivedAt: 9, trigger: { type: "comment", deliveryId: "console-fedcba9876543210" } } }) });
+  assert.equal(same.invalid, undefined, JSON.stringify(same));
+  assert.equal(added.length, 1);
 });

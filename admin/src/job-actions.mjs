@@ -2825,10 +2825,14 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
   }
 }
 
-/** What an answer would start, without what each plan mints anew (its delivery id and the moment it was planned). */
+/**
+ * What an answer would start, without what each plan mints anew (its delivery id and the moment it was planned). `runFields` are the
+ * settings of its next run as the preview said them: an answer to a question with no saved conversation carries none in its job, and
+ * the run takes its automation's as they then stand, so a raised cap or another model has to be shown before it is confirmed.
+ */
 const answerFingerprint = (plan) => {
   const { replyReceivedAt: _at, trigger, ...job } = plan?.job ?? {};
-  return canonicalJson({ queue: plan?.queue ?? null, forge: plan?.forge ?? null, job: { ...job, trigger: { ...trigger, deliveryId: null } } });
+  return canonicalJson({ queue: plan?.queue ?? null, forge: plan?.forge ?? null, job: { ...job, trigger: { ...trigger, deliveryId: null } }, runFields: plan?.runFields ?? null });
 };
 
 /**
