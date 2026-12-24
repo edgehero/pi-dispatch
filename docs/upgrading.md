@@ -536,7 +536,7 @@ The files do not change.
 ### A machine's page, and its Settings (#1361)
 
 A machine's page (`/fleet/host?name=build3`) is laid out anew: what keeps it from work now comes first, its disk stands on it, and
-every setting moved to a page of its own, **Settings** beside **Now** ([a machine](console.md#machine-and-venue)).
+every setting moved to a page of its own, its **Settings** tab beside **Overview** ([a machine](console.md#machine-and-venue)).
 
 - **Links to the old cards still work.** One to Host operations opens the machine's Settings.
 - **New on Settings**: Free space now and the images pi-dispatch may remove, Reload the rules and Take the new rules, Pull the job

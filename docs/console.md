@@ -1046,7 +1046,7 @@ machine serves, whose Fire now its History asks of that machine's worker.
 
 #### Machine and venue
 
-Open a machine from Fleet or the System page. It has two tabs: **Now**, for every role, and **Settings**, an operator's. **Run
+Open a machine from Fleet or the System page. It has two tabs: **Overview**, for every role, and **Settings**, an operator's. **Run
 doctor** and **Pause its own queue** stand beside its name.
 
 - **Now**: what keeps it from work, the most pressing first, each with the one button for it. A machine with nothing wrong says
