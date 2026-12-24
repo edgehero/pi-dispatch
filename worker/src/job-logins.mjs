@@ -18,7 +18,8 @@ const plainMap = (value) => value !== null && typeof value === "object" && [Obje
 
 /**
  * THE one answer to "which login does this job use for this provider": the id its map names, or undefined where the job says
- * nothing of the provider, which is the host's default (`bindings`). A map or an id that is not one names a login no host
+ * nothing of the provider, which is the host's default (`bindings`), or null where it is held to having NONE: an API key paid for its
+ * first attempt (login-pins.mjs), and a default set since pays for nothing of it. Any other map or id that is not one names a login no host
  * has. It is never read as "the job said nothing": that would let the default, or an API key, pay for it.
  */
 export function loginOf(job, provider) {
@@ -26,7 +27,7 @@ export function loginOf(job, provider) {
 	if (logins === undefined || logins === null) return undefined;
 	if (!plainMap(logins)) return NO_SUCH_LOGIN;
 	if (!Object.hasOwn(logins, provider)) return undefined;
-	return typeof logins[provider] === "string" ? logins[provider] : NO_SUCH_LOGIN;
+	return typeof logins[provider] === "string" || logins[provider] === null ? logins[provider] : NO_SUCH_LOGIN;
 }
 
 /** The login a private snapshot was taken of. One that names none is a login no host has, never the default. */

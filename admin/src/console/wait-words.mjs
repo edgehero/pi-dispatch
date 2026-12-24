@@ -397,6 +397,7 @@ export const WAIT_REASONS = Object.freeze({
 	endpoint: { short: "on a busy model endpoint", selfClears: true, levers: () => [page("See the endpoints", "connections", null, "p-endpoints")] },
 	"private-endpoint": { short: "on a busy private endpoint", selfClears: true, levers: () => [page("See the private endpoints", "connections", null, "p-private-endpoints")] },
 	"subscription-quota": { short: "on a used-up subscription", selfClears: true, levers: (row) => [subscriptions, models, ...(typeof row.connection === "string" ? [cli("Let one job try it now", `pi-dispatch auth trial ${row.connection}`)] : []), ...editTrigger(row)] },
+	"login-choice": { short: "waiting until their login is known", selfClears: true, levers: () => [subscriptions] },
 	"subscription-owner": { short: "waiting for their subscription's host", selfClears: false, levers: () => [subscriptions] },
 	"subscription-auth": { short: "on a sign-in that is renewing", selfClears: true, levers: () => [subscriptions] },
 	"subscription-reserve": { short: "on a subscription at its reserve", selfClears: true, levers: (row) => [subscriptions, ...editTrigger(row)] },

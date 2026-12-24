@@ -67,8 +67,8 @@ export const PICKUP_BOUNDS = Object.freeze([
 		refuses: ["auth-route-unbounded", "model-selection-policy-changed", "model-role-unknown", "model-role-provider-conflict", "model-role-unheld", "model-roles-invalid", "model-selection-no-candidate", "model-failover-no-candidate"],
 		refusalAfter: "host-room",
 	}),
-	row("subscription", "models", "auth-connections", { holds: ["subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "subscription-usage"], refuses: [
-		"auth-mixed-billing", "auth-binding-changed", "auth-reauth-required", "auth-connection-missing", "auth-credit-cap-required", "auth-refresh-uncertain", "auth-model-not-offered", "auth-model-unverified", "auth-venue-unsupported", "auth-capability-unsupported", "auth-endpoint-unsupported",
+	row("subscription", "models", "auth-connections", { holds: ["subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "subscription-usage", "login-choice"], refuses: [
+		"auth-mixed-billing", "auth-binding-changed", "auth-reauth-required", "auth-connection-missing", "login-automation-changed", "login-project-unknown", "login-pin-missing", "auth-credit-cap-required", "auth-refresh-uncertain", "auth-model-not-offered", "auth-model-unverified", "auth-venue-unsupported", "auth-capability-unsupported", "auth-endpoint-unsupported",
 		"auth-adapter-unavailable", "auth-adapter-disabled", "auth-adapter-unsupported", "auth-adapter-unapproved", "auth-adapter-conflicting", "auth-policy-invalid", "auth-policy-google-client", "auth-policy-unpaid-terms", "auth-store-unavailable", "auth-snapshot-too-short", "auth-usage-unavailable", "subscription-usage-unread", "auth-owner-host",
 		"subscription-extra-usage", "subscription-stale-binding", "subscription-observation-required", "local-folder-holds-subscription-auth",
 	], refusalAfter: "host-room" }),

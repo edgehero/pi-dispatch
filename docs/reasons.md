@@ -2881,6 +2881,24 @@ Stopped before starting: the login this job uses is not one this host has for th
 
 What to do: Run `pi-dispatch auth status` on the host: its logins are the rows of its subscription connections file. Add the login there and sign it in, or let the job use one that is there.
 
+### login-automation-changed
+
+Stopped before starting: the automation that asked for this run is gone or was changed since, and it may have chosen the login that pays for it. No other login and no API key took its place. No container was started and nothing was spent.
+
+What to do: Look at the automation as it is now. When it should still do this work, start it again: a new run takes the login the automation names today.
+
+### login-project-unknown
+
+Stopped before starting: this machine does not know the project whose council this is, so it cannot tell which login pays for it. No container was started and nothing was spent.
+
+What to do: Put the project back in projects.json on this machine, or copy the file from the machine that has it, and ask the council again.
+
+### login-pin-missing
+
+Stopped before starting: this run was started on a login before, and the note of which one is gone or damaged. It does not go on with another one. No container was started and nothing was spent.
+
+What to do: Start the work again as a new run, which chooses its login anew. After a restore of Valkey, check that the `dispatch:job-logins:*` keys came back with the queue.
+
 ### auth-refresh-uncertain
 
 Stopped before starting: the configured subscription connection cannot authorize this job (auth-refresh-uncertain). No container was started and nothing was spent.

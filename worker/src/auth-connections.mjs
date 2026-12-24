@@ -93,6 +93,10 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 	}
 	/** Each provider's default login on this host, by id (`bindings`), as the file says it now. Throws where it cannot be read. */
 	const defaults = async () => ({ ...(await read()).bindings });
+	/** Issue #1605: every login this host owns, signed in or not, `{ provider, id }`: where a job on one has to run. */
+	const kept = async () => (await read()).connections.filter((row) => row.ownerHost === host).map(({ provider, id }) => ({ provider, id }));
+	/** The machine this host's file names as the owner of a login, null where it does not hold it. */
+	const ownerOf = async (provider, id) => (await read()).connections.find((row) => row.id === id && row.provider === provider)?.ownerHost ?? null;
 	/** Every login of this host's file, or the one named `only`, whose store alone is then read. */
 	async function status({ only = null } = {}) {
 		const config = await read();
@@ -125,6 +129,8 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 		try { config = await read(); } catch (error) { return authFailure(error, "auth-policy-unavailable"); }
 		const id = login === undefined ? config.bindings[provider] : login;
 		if (login === undefined && !id) return { ok: true, managed: false };
+		// Issue #1605: a run an API key paid for goes on with one, never on a login that became the default since.
+		if (login === null) return config.bindings[provider] ? { ok: false, managed: true, reason: "auth-binding-changed", unavailable: false } : { ok: true, managed: false };
 		const row = config.connections.find((entry) => entry.id === id && entry.provider === provider);
 		try {
 			if (!row) throw authError("auth-connection-missing");
@@ -242,7 +248,7 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 		return { kind: "observation", observedAt: now(), connectionId: id, provider: row.provider, ownerHost: row.ownerHost, accountGroup: prepared.snapshot.accountGroup, generation: prepared.snapshot.generation, payload: await adapter.usage({ access: Object.values(prepared.snapshot.env)[0], signal }) };
 	}
 	return {
-		status, defaults, check, login, logout, prepareSnapshot, validateSnapshot, usage,
+		status, defaults, kept, ownerOf, check, login, logout, prepareSnapshot, validateSnapshot, usage,
 		// Reading a sibling's committed replacement must never rotate a provider grant itself.
 		readSnapshot: (provider, options) => prepareSnapshot(provider, { ...options, refresh: false }),
 		watch: (id, changed) => store.watch?.(id, changed),

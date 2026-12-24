@@ -622,6 +622,8 @@ The `artifacts:request:` and `artifacts:reply:` names are transient Valkey pub/s
 
 Random-pool runs (#922) add `dispatch:model-selection:v1:*`, within the `dispatch:*` family. Preserve it with BullMQ: a missing choice after possible execution refuses safely. Active/deferred state has no expiry; completed state uses the existing finished model-state retention. Parked random sessions add the host-written `model-selection` sidecar beside the canonical transcript, bound to its identity. Copy that entire session directory with the approval store, never just the transcript. There is no older format of either store.
 
+Which [logins](subscription-auth.md#which-work-uses-which-login) each run was started on is in `dispatch:job-logins:*` (issue #1605), in the same family: 400 days, or 32 after a job that nothing goes on with. Keep it with the queue. A run whose record names a login and whose note is gone is refused as `login-pin-missing`.
+
 Random recovery also keeps `cp-N/model-selection.json` with each checkpoint snapshot. Its version-1 annotation binds the exact model and billing identity to the manifest hash. Copy the complete checkpoint directory; its manifest and pointer formats are unchanged.
 
 Session roots, their per-key `forks/` directories, and `.fork-sources` may hold

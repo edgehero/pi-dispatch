@@ -39,6 +39,8 @@ import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
 import { DETACH_STAYED_STATES, REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
 import { isModelPoolCheck, modelPoolCheckRefOf } from "./model-pool-checks.mjs";
 import { TASK_DRAFT_KIND, isTaskDraft } from "./task-draft-ref.mjs";
+import { LOGIN_ID_RE } from "./login-choice.mjs";
+import { LOGIN_WHYS } from "./login-pins.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 import { recordedSkillSteps } from "./skill-steps.mjs";
 import { NEW_TASK_STARTED_BY, newTaskOfJob } from "./new-task-job.mjs";
@@ -419,6 +421,21 @@ export function modelRolesTelemetryOf(value) {
 	}
 	return { refusals };
 }
+/**
+ * The logins a run was started on (issue #1605), `[{ provider, id, why }]`: the ids and who chose each (`LOGIN_WHYS`), rebuilt. An id
+ * names a login in a host's own file; its name, its plan and its account are never here. Null for anything else.
+ */
+export function recordedLogins(value) {
+	if (!Array.isArray(value) || value.length === 0 || value.length > SUBSCRIPTION_ROUTE_PROVIDERS.length) return null;
+	const out = [];
+	for (const row of value) {
+		if (row === null || typeof row !== "object" || !SUBSCRIPTION_ROUTE_PROVIDERS.includes(row.provider) || typeof row.id !== "string" || !LOGIN_ID_RE.test(row.id) || !LOGIN_WHYS.includes(row.why)) return null;
+		if (out.some((one) => one.provider === row.provider)) return null;
+		out.push({ provider: row.provider, id: row.id, why: row.why });
+	}
+	return out;
+}
+
 /**
  * Issue #1233: which candidate each model role took on the host that ran the job (`resolveRoleCandidates`, issue #1193),
  * REBUILT, never copied: `main` the job's own model (`provider/model`, the requested role's pick or the model it named,
@@ -1562,6 +1579,7 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		...(modelRolesTelemetryOf(source.modelRoles) ? { modelRoles: modelRolesTelemetryOf(source.modelRoles) } : {}),
 		// Issue #1233: which candidate each role took on this host, the class it settled on and the roles left out.
 		...(roleChoiceOf(source.roleChoice) ? { roleChoice: roleChoiceOf(source.roleChoice) } : {}),
+		...(recordedLogins(source.logins) ? { logins: recordedLogins(source.logins) } : {}),
 		budgetReserved: source.budgetReserved ?? null,
 		// The ATTEMPT NUMBER, 1-based: the first run of a job is 1, its retry 2 (ledger item, issue #464 round). Every
 		// record is written while the job is still processing, where BullMQ's `attemptsMade` counts the attempts FINISHED

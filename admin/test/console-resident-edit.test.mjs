@@ -41,9 +41,9 @@ test("its Edit tab draws every field of its entry in the card's eight groups, ea
   assert.deepEqual(parts.map((p) => textOf(p.querySelector("summary b"))), ["What it is", "Models, money", "Where it runs", "Size, restarts", "May reach", "Reads, hears", "Exchange", "Its page"]);
   assert.ok(parts.every((p) => !p.hasAttribute("open")), "only the group a person opens is open");
   assert.deepEqual(parts.filter((p) => textOf(p.querySelector("summary")).includes("a person only")).map((p) => p.getAttribute("data-entry-part")), ["where", "reach", "reads", "exchange"]);
-  // Every field a person's form changes has a control, but the name (fixed), a writer's, and what other pages set.
+  // Every field a person's form changes has a control, but the name (fixed), its logins (issue #1605, their own page), a writer's, and what other pages set.
   const drawn = new Set(form.querySelectorAll("[data-entry]").map((el) => el.getAttribute("data-entry").split(".")[0]));
-  const offered = RESIDENT_ENTRY_FIELDS.filter((f) => !["name", "starter", "console", "forge", "secretFiles", "expectedDigest", "unset", "unpair", "partners"].includes(f));
+  const offered = RESIDENT_ENTRY_FIELDS.filter((f) => !["name", "logins", "starter", "console", "forge", "secretFiles", "expectedDigest", "unset", "unpair", "partners"].includes(f));
   assert.deepEqual(offered.filter((f) => !drawn.has(f)), [], "a model side's every field");
   assert.ok(RESIDENT_EDIT_GROUPS.flatMap((g) => g.fields).every((f) => RESIDENT_ENTRY_FIELDS.includes(f)), "the groups hold the planner's own fields");
   assert.match(form.querySelector('input[name="expectedDigest"]').getAttribute("value"), /^[0-9a-f]{64}$/);

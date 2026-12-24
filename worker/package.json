@@ -99,6 +99,8 @@
     "./private-endpoints": "./src/private-endpoints.mjs",
     "./egress-allowlist": "./src/egress-allowlist.mjs",
     "./egress-names": "./src/egress-names.mjs",
+    "./login-choice": "./src/login-choice.mjs",
+    "./login-pins": "./src/login-pins.mjs",
     "./egress-refusals": "./src/egress-refusals.mjs",
     "./egress": "./src/egress.mjs",
     "./openshell-policy": "./src/openshell-policy.mjs",

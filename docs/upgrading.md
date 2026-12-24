@@ -1723,6 +1723,22 @@ Nothing to do. A deployment with one login a provider works as before, and its c
 | Valkey `dispatch:subscription-status:<host>` | A login's row may carry `name`, `plan` and `sameAccount`. An older console shows none of them. |
 | Run records | A new reason, [`auth-connection-missing`](reasons.md#auth-connection-missing). Additive, no version. |
 
+#### Which work runs on which login (#1605)
+
+Nothing to do. Work that names no login runs on the default, where it did before. Upgrade every worker before you use `logins`.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `projects.json`, a project's `logins` | Needs `"version": 5`. An older worker or console refuses the file: a running worker keeps the last one it read, so it goes on with **no** login chosen. Upgrade all of them first. |
+| `triggers.json`, `run.logins` and a resident's `logins` | Needs `"version": 24`. An older worker holds the file's jobs as it does for every field of 24, and an older receiver does not start. |
+| Job data | A job whose automation names a login carries it (`loginsAsked`, version 28). An older worker leaves such a job in line. It does not know a login that only the project chose. |
+| Valkey `dispatch:job-logins:<hash>` | New: which logins each run was started on. Written by the workers, and in a backup of Valkey. A run an older worker started has none, and goes on as before. |
+| The second attempt of a job | Stays on the login, or the API key, of the first. Until now it took the default of that moment. On a fleet where one machine has a key and another a default login, a job that began on the key now ends as [`auth-binding-changed`](reasons.md#auth-binding-changed) on the other machine. |
+| A job of a random pool | Goes on when you move the default between two attempts. Until now it ended as `auth-binding-changed`. |
+| Valkey `host:h:<name>`, `caps` | Each machine says which logins it keeps, by id. An older worker says none, so no job is sent to it for a login. |
+| Run records | `logins` on a run that used one, and the reasons [`login-automation-changed`](reasons.md#login-automation-changed), [`login-project-unknown`](reasons.md#login-project-unknown) and [`login-pin-missing`](reasons.md#login-pin-missing). Additive, no version. |
+| Rolling back | Take `logins` out of the files and lower their versions first. |
+
 #### Allow and block lists, and refused hosts (#1416)
 
 | Stored state | What changes and how to move it |

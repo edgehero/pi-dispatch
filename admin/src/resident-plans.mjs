@@ -36,13 +36,13 @@ export const RESIDENT_ENTRY_ACTIONS = Object.freeze(["resident-add", "resident-e
 // through as the file holds them; the loader judges them.
 // Issue #1359: `unpair`, a delete that also takes the resident out of every entry that names it, and `partners`, the entries
 // its Undo puts back as they were beside it; neither is a field of the entry.
-export const RESIDENT_ENTRY_FIELDS = Object.freeze(["name", "purpose", "command", "models", "dayHoldUsd", "reads", "pages", "heartbeat", "restart", "memory", "cpus", "project", "starter", "image", "folder", "worker", "venue", "egress", "secrets", "secretsProfile", "privateEndpoints", "exchange", "forge", "secretFiles", "console", "messages", "forgeRead", "expectedDigest", "unset", "unpair", "partners"]);
+export const RESIDENT_ENTRY_FIELDS = Object.freeze(["name", "purpose", "command", "models", "dayHoldUsd", "reads", "pages", "heartbeat", "restart", "memory", "cpus", "project", "starter", "image", "folder", "worker", "venue", "egress", "logins", "secrets", "secretsProfile", "privateEndpoints", "exchange", "forge", "secretFiles", "console", "messages", "forgeRead", "expectedDigest", "unset", "unpair", "partners"]);
 /** What only a person's own form may set: a chat proposal setting any of them, at any depth, is refused. */
 // `reads` widens which repositories', folders' and triggers' job lines its feed holds; `unset` removes fields (#1226's read).
 // `messages` (issue #1266) opens a channel between two residents' populations, or from people, and `forgeRead` (issue
 // #1263) has the worker read a forge for it: each crosses a population as an exchange does. `unpair` and `partners`
 // (issue #1359) change other entries' exchange and messages, which are a person's to change.
-export const RESIDENT_PERSON_ONLY_FIELDS = Object.freeze(["image", "egress", "secrets", "secretsProfile", "forge", "folder", "worker", "venue", "console", "exchange", "privateEndpoints", "secretFiles", "reads", "messages", "forgeRead", "unset", "unpair", "partners"]);
+export const RESIDENT_PERSON_ONLY_FIELDS = Object.freeze(["image", "egress", "logins", "secrets", "secretsProfile", "forge", "folder", "worker", "venue", "console", "exchange", "privateEndpoints", "secretFiles", "reads", "messages", "forgeRead", "unset", "unpair", "partners"]);
 const NAME_RE = /^[a-z][a-z0-9-]{0,22}[a-z0-9]$/;
 /** Issue #1359: the name the console's own page of adding one holds (`PAGE_PATHS["resident-new"]`), refused to an added entry. */
 export const RESIDENT_NEW_PAGE_NAME = "new";

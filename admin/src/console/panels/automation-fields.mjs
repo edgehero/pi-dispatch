@@ -73,6 +73,7 @@ function valueOf(view, t, k) {
   if (k === "followUp" && t.followUp && typeof t.followUp === "object") return `${t.followUp.mode ?? "on"}${Number.isSafeInteger(t.followUp.maxTries) ? `, ${count(t.followUp.maxTries)} ${t.followUp.maxTries === 1 ? "try" : "tries"}` : ""}`;
   if (k === "modelSelection" && t.modelSelection && typeof t.modelSelection === "object") { const n = (t.modelSelection.candidates ?? t.modelSelection.models ?? []).length; return `${t.modelSelection.strategy ?? t.modelSelection.kind ?? "a pool"} from ${count(n)}`; }
   if (k === "egress") return Number.isSafeInteger(t.egress?.allow) && t.egress.allow > 0 ? `${count(t.egress.allow)} ${t.egress.allow === 1 ? "host" : "hosts"} of its own` : "none";
+  if (k === "logins") return t.logins && typeof t.logins === "object" ? Object.entries(t.logins).map(([provider, id]) => `${id} for ${provider}`).join(", ") : "the project's or the default";
   if (k === "waitFor" && Array.isArray(t.waitFor)) return t.waitFor.length === 0 ? "nothing" : `${count(t.waitFor.length)} ${t.waitFor.length === 1 ? "condition" : "conditions"}`;
   return said(t[k]);
 }

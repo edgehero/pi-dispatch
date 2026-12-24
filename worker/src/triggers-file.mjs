@@ -62,6 +62,7 @@ import { expectRefusal } from "./file-expect.mjs";
 import { createHash } from "node:crypto";
 import { automationNameProblem } from "./automation-name.mjs";
 import { ELSEWHERE_LIMITS } from "./setup-contract.mjs";
+import { loginsAskedOf } from "./login-choice.mjs";
 
 /**
  * A lock older than this is a crashed writer's, not a live one's: every write under it is a read,
@@ -1551,6 +1552,39 @@ export function makeFindTriggerSize({ triggersPath, fs = nodeFs, log = () => {},
 	};
 	return function findTriggerSize(job) {
 		return typeof job?.approvalRequestId === "string" && readApproval !== null ? sizeOfAsker(job.approvalRequestId) : sizeOf(job);
+	};
+}
+
+/**
+ * What makes a job no automation's own work, whatever trigger its data still names (issue #1605): a watch rule's, a council's, a
+ * merge gate's or review's, a draft's, and everything the worker resolves into a job of a `purpose`. Its project chooses its logins.
+ */
+export const NO_AUTOMATION_FIELDS = Object.freeze(["purpose", "watch", "council", "mergeGate", "mergeReview", "taskDraft", "answerDraft", "modelPoolCheck", "questionGrouping"]);
+
+/**
+ * Issue #1605: `(job) => answer`, the logins the job's automation chooses (`run.logins`, login-choice.mjs), read at pickup from this
+ * host's LIVE triggers file by the identity every live read shares (`rawEntryOfJob`), from the last version that validated:
+ *
+ *   - `{ logins }`: the automation as it is now, undefined where it names none. Also `{}` for a job that is no automation's.
+ *   - `{ changed: true }`: the file no longer holds the automation as it was, and a login may have been chosen: some automation in
+ *     it names one, or the job says its own did when it was queued. Refused, since who should pay is a person's to say again.
+ *   - `{ unreadable }`: the file was never read well in this process, or this host has none while the job says its automation chose.
+ *
+ * THIS LOOKUP DOES NOT ANSWER NULL FOR A DOUBT, as `makeCheckQuotaReserve` may: there a doubt withholds something, here the default
+ * would pay. An automation that is gone from a file where nobody chooses a login chose none, so every deployment that never used
+ * the field runs as it did. Never throws.
+ */
+export function makeFindLogins({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
+	const read = makeLiveEntriesRead({ triggersPath, fs, log, event: "logins_last_good" });
+	return function findLogins(job) {
+		if (NO_AUTOMATION_FIELDS.some((key) => job?.[key] !== undefined) || triggerIdentityOf(job) === null) return {};
+		const said = loginsAskedOf(job) !== null;
+		const doc = read();
+		if (doc.unreadable !== undefined) return { unreadable: doc.unreadable };
+		if (doc.missing === true) return said ? { unreadable: "missing" } : {};
+		const entry = rawEntryOfJob(doc.entries, job);
+		if (entry !== null) return { logins: entry.run?.logins };
+		return said || doc.entries.some((one) => one?.run?.logins !== undefined) ? { changed: true } : {};
 	};
 }
 

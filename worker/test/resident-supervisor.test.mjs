@@ -38,7 +38,7 @@ function fakeHandle() {
  * Everything the supervisor asks, as fakes writing one ordered log. `pauses` and `kill` are mutable: the test changes
  * them between ticks. `leaseHeld` false makes the lease answer `elsewhere`; `fenceAfter` makes `heldFor` false.
  */
-function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false, questions = false, messages = false, chat = false, subscriptions = null } = {}) {
+function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false, questions = false, messages = false, chat = false, subscriptions = null, projectLogins = undefined } = {}) {
 	const calls = [];
 	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], auditRows: [], logs: [], reattachAnswer: null, holder: null, notes: [], noteFails: false, segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null, pageWrites: [], pageRefusals: [], restarts: {}, restartsUnreadable: false, takeFenced: false };
 	const lease = {
@@ -217,7 +217,7 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 			},
 		},
 	};
-	const sup = makeResidentSupervisor({
+	const sup = makeResidentSupervisor({ ...(projectLogins && { projectLogins }),
 		...(money ? moneySeams : {}),
 		// Issue #1218: a subscription runtime's seam, as the test hands it.
 		...(subscriptions ? { subscriptions: subscriptions(h) } : {}),
@@ -2528,6 +2528,27 @@ test("a resident's lease is taken of the login its check admitted, whatever its 
 	await h.sup.boot();
 	assert.equal(h.sup.snapshot()[0].state, "running");
 	assert.deepEqual(asked, [["check", null], ["prepare", { anthropic: "work" }]]);
+});
+
+test("a resident runs on the logins its entry names, then its project's, and never on a key where it was given one (issue #1605)", async () => {
+	const seen = [];
+	const seam = subscriptionSeam({ check: (job) => { seen.push(job.logins ?? null); return { ok: true, managed: [{ provider: "anthropic", connectionId: "two", extraUsageCreditMicros: 0 }] }; } });
+	const projectLogins = (id) => (id === "shop" ? { anthropic: "shops", openai: "shops-openai" } : null);
+	for (const [over, want] of [[{}, null], [{ project: "shop" }, { anthropic: "shops", openai: "shops-openai" }], [{ project: "shop", logins: { anthropic: "own" } }, { anthropic: "own", openai: "shops-openai" }], [{ project: "gone", logins: { anthropic: "own" } }, { anthropic: "own" }]]) {
+		const h = harness({ entries: modelBlock({ heartbeat: false, ...over }), money: true, credentials: modelCredentials, subscriptions: seam, projectLogins });
+		await h.sup.boot();
+		assert.deepEqual(seen.pop(), want, JSON.stringify(over));
+	}
+	// A host with no logins at all: its key pays only where nobody chose one.
+	const bare = async (over) => {
+		const h = harness({ entries: modelBlock({ heartbeat: false, ...over }), money: true, credentials: modelCredentials, projectLogins });
+		await h.sup.boot();
+		return [h.runArgs.length, h.sup.snapshot()[0].reason ?? null];
+	};
+	assert.equal((await bare({}))[0], 1);
+	assert.deepEqual(await bare({ logins: { anthropic: "own" } }), [0, "auth-connection-missing"]);
+	assert.deepEqual(await bare({ project: "shop" }), [0, "auth-connection-missing"]);
+	assert.equal((await bare({ logins: { openai: "x" } }))[0], 1, "a login of a provider it does not call");
 });
 
 test("#1226's read: a check that found no paid extra usage, then a lease that bills (extra usage came on between them), holds the day again through the dollar windows before it runs (#1218)", async () => {

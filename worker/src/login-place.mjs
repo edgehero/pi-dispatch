@@ -1,0 +1,72 @@
+/**
+ * Whether this machine may run a job on the logins chosen for it (issue #1605, `REQ-WORK-LOGINS`). A login lives on the host that
+ * signed in to it and is never copied, so the job goes to the login and not the other way round. The receiver and every start of
+ * this deployment place a job by what its automation names (capabilities.mjs `loginToken`); a project's choice, and one changed
+ * since, are met here, at the pickup.
+ *
+ * Only for a login somebody CHOSE or a run is held to. A job on the host's default is asked nothing here and goes as it always did.
+ *
+ *   - this host keeps every one: `{ here: true }`;
+ *   - another host does: `{ wait, owner }`. The pickup hands the job back without an attempt, as it does for a secret bundle's
+ *     profile or an MCP sign-in, and names the machine. Nothing is moved from here: a claim on a machine's own queue says which
+ *     queue its job is on (machine-claims.mjs), so a job moved while its claims stand is added a second time and paid for twice.
+ *     So two hosts cannot send one back and forth either: each only leaves it, and only the one that keeps the login starts it;
+ *   - its host is known and not there (this host's own file names it, or the run's pin does): the same, for as long as it takes;
+ *   - the machines could not be read: `{ wait }`;
+ *   - nobody keeps it: `{ refused: "auth-connection-missing" }`. On a fleet after `LOGIN_MISSING_MS`, since the row of a machine that
+ *     restarts is gone for a moment; with no other machine, at once.
+ */
+import { ROUTE_FRESH_MS, loginToken, parseCaps } from "./capabilities.mjs";
+
+/** How long a login no live machine keeps is waited for before its job is refused: a restart, an upgrade or a reboot. */
+export const LOGIN_MISSING_MS = 10 * 60_000;
+
+/**
+ * The logins a job must have on its machine: of its model and its auxiliary models, or where a random pool has not drawn yet of its
+ * candidates (`any`: one is enough, a candidate whose login is elsewhere leaves this draw). A fallback's is not asked: it is only
+ * for a primary that failed, and the walk passes over one that is not here. Only what was chosen or is held to; never a default.
+ */
+export function loginNeedsOf(job, { logins, why, pinned }) {
+	const held = (provider) => typeof logins?.[provider] === "string" && (pinned === true || (why?.[provider] ?? "default") !== "default");
+	const provider = (ref) => String(ref).slice(0, String(ref).indexOf("/"));
+	const drawn = typeof job.provider === "string" && job.provider !== "";
+	const pool = drawn ? [] : [...new Set((job.modelSelection?.candidates ?? []).map(provider))];
+	const must = [...new Set([...(drawn ? [job.provider] : []), ...(job.auxiliaryModels ?? []).map(provider)])].filter(held);
+	return {
+		must: must.map((one) => ({ provider: one, id: logins[one] })),
+		any: pool.length > 0 && pool.every(held) ? pool.map((one) => ({ provider: one, id: logins[one] })) : [],
+	};
+}
+
+/**
+ * `keeps(provider, id)` whether this host's own connections file has the login as its own, `ownerOf(provider, id)` the machine that file
+ * names for it, null for none: both throw where the file cannot be read, which the pickup tries again. `readFleet` `readLiveHosts`' answer.
+ */
+export function makeLoginPlace({ host = null, keeps, ownerOf, readFleet = async () => null, now = Date.now }) {
+	return async function loginPlace(job, source, { missingSince = null, multiHost = false } = {}) {
+		const { must, any } = loginNeedsOf(job, source);
+		const lacking = [];
+		for (const login of must) if (!(await keeps(login.provider, login.id))) lacking.push(login);
+		if (lacking.length === 0 && any.length > 0) {
+			const kept = [];
+			for (const login of any) kept.push(await keeps(login.provider, login.id));
+			if (!kept.includes(true)) lacking.push(any[0]);
+		}
+		if (lacking.length === 0) return { here: true };
+
+		const connection = lacking[0].id;
+		const fleet = await Promise.resolve().then(readFleet).catch(() => null);
+		const read = Array.isArray(fleet?.hosts) && !fleet.unreachable && !fleet.incomplete;
+		const live = (read ? fleet.hosts : []).filter((row) => row?.name !== host && Number.isFinite(Number(row?.staleMs)) && Number(row.staleMs) <= ROUTE_FRESH_MS);
+		const tokens = lacking.map((login) => loginToken(login.provider, login.id));
+		const keeper = live.filter((row) => { const caps = parseCaps(row.caps); return tokens.every((token) => caps.has(token)); }).map((row) => row.name).sort()[0];
+		if (keeper !== undefined) return { wait: true, owner: keeper, connection };
+		// A machine that is off: this host's file or the run's own pin says which.
+		const named = (await ownerOf(lacking[0].provider, connection)) ?? (source.pinned && source.host !== host ? source.host : null);
+		if (typeof named === "string" && named !== host) return { wait: true, owner: named, connection };
+		if (!read) return { wait: true, owner: null, connection };
+		if (!multiHost && live.length === 0) return { refused: "auth-connection-missing" };
+		const since = Number.isSafeInteger(missingSince) ? missingSince : now();
+		return now() - since >= LOGIN_MISSING_MS ? { refused: "auth-connection-missing" } : { wait: true, owner: null, connection, missingSince: since };
+	};
+}

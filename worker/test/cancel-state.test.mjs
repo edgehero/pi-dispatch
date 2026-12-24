@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ReplyError } from "ioredis";
 import { CANCEL_ACK_TTL_MS, CANCEL_REQ_TTL_MS, QUEUED_STATES, agentCancelAckKey, agentCancelReqKey, cancelAckKey, cancelReqKey, removeHeldJob, removeQueuedJob, requestCancel, withdrawCancel } from "../src/cancel-state.mjs";
+import { loginPinKey } from "../src/login-pins.mjs";
 import { modelAttemptKey } from "../src/model-attempts.mjs";
+
+/** Issue #1605: the note of its logins goes with a removed job, last. */
+const PIN = ["del", loginPinKey("j1")];
 
 test("the cancel keyspace is exactly cancel:req:/cancel:ack: -- the CLI, the panel and the worker meet on these strings", () => {
 	assert.equal(cancelReqKey("j1"), "cancel:req:j1");
@@ -199,6 +203,7 @@ test("removeHeldJob deletes the hold keys BEFORE the job, and takes the lease on
 		["get", "wait:key:d1"],
 		["del", "wait:key:d1"],
 		["remove"],
+		PIN,
 	]);
 });
 
@@ -410,6 +415,7 @@ test("removeQueuedJob: a held job goes through removeHeldJob's exact sequence, t
 		["del", "wait:key:d1"],
 		["remove"],
 		["del", "defer:job:j1"],
+		PIN,
 	]);
 });
 
@@ -420,7 +426,7 @@ test("issue #1136: a removal that succeeded writes the job's lifecycle lines thr
 	const plain = queuedWorld();
 	dressed(plain, 0);
 	assert.equal((await removeQueuedJob({ redis: plain.redis, queue: plain.queue, job: plain.job, jobId: "j1", feed: feedOf(plain.ops) })).ok, true);
-	assert.deepEqual(plain.ops, [["hgetall", "wait:job:j1"], ["getState"], ["remove"], ["feed", "admitted", "j1", null], ["feed", "ended", "j1", "removed"], ["del", "defer:job:j1"]]);
+	assert.deepEqual(plain.ops, [["hgetall", "wait:job:j1"], ["getState"], ["remove"], ["feed", "admitted", "j1", null], ["feed", "ended", "j1", "removed"], ["del", "defer:job:j1"], PIN]);
 	// A held job was picked up once (its hold is a gate's), so it was admitted then: ended alone, right after its remove.
 	const held = queuedWorld({ hash: { since: "1" } });
 	dressed(held, 1);
@@ -466,7 +472,7 @@ test("removeQueuedJob: a guard is asked right before the removal is sent, and it
 	// A waiting job: after the state check, before the remove.
 	const plain = queuedWorld();
 	assert.deepEqual(await removeQueuedJob({ redis: plain.redis, queue: plain.queue, job: plain.job, jobId: "j1", guard: asked(plain.ops) }), { ok: true, held: false, jobId: "j1", state: "delayed", attemptsMade: 0 });
-	assert.deepEqual(plain.ops, [["hgetall", "wait:job:j1"], ["getState"], ["guard", "job"], ["remove"], ["del", "defer:job:j1"]]);
+	assert.deepEqual(plain.ops, [["hgetall", "wait:job:j1"], ["getState"], ["guard", "job"], ["remove"], ["del", "defer:job:j1"], PIN]);
 	// A held job: before removeHeldJob's sequence, which is unchanged after it.
 	const held = queuedWorld({ hash: { since: "1" } });
 	assert.equal((await removeQueuedJob({ redis: held.redis, queue: held.queue, job: held.job, jobId: "j1", guard: asked(held.ops) })).ok, true);
@@ -492,7 +498,7 @@ test("removeQueuedJob: a job in each waiting state is removed, then its defer re
 		const { ops, redis, queue, job } = queuedWorld({ hash: { throttles: "2" }, state });
 		const res = await removeQueuedJob({ redis, queue, job, jobId: "j1" });
 		assert.deepEqual(res, { ok: true, held: false, jobId: "j1", state, attemptsMade: 0 }, state);
-		assert.deepEqual(ops, [["hgetall", "wait:job:j1"], ["getState"], ["remove"], ["del", "defer:job:j1"]], state);
+		assert.deepEqual(ops, [["hgetall", "wait:job:j1"], ["getState"], ["remove"], ["del", "defer:job:j1"], PIN], state);
 	}
 	// The attempts it had made, for the caller's sentence; anything but a positive whole number is none.
 	const ran = queuedWorld({ attemptsMade: 2 });
@@ -577,16 +583,16 @@ test("a cancel deletes the removed job's model attempt key, named by its queue a
 	const plain = queuedWorld();
 	named(plain);
 	assert.deepEqual(await removeQueuedJob({ redis: plain.redis, queue: plain.queue, job: plain.job, jobId: "j1" }), { ok: true, held: false, jobId: "j1", state: "delayed", attemptsMade: 0 });
-	assert.deepEqual(plain.ops, [["hgetall", "wait:job:j1"], ["getState"], ["remove"], ["del", "defer:job:j1"], ["del", attempt]]);
+	assert.deepEqual(plain.ops, [["hgetall", "wait:job:j1"], ["getState"], ["remove"], ["del", "defer:job:j1"], PIN, ["del", attempt]]);
 	// A held job, through either entry: the key right after the job's removal; through removeQueuedJob, beside its record.
 	const held = heldWorld({ hash: { since: "1" } });
 	named(held);
 	assert.deepEqual(await removeHeldJob({ redis: held.redis, queue: held.queue, jobId: "j1" }), { ok: true, jobId: "j1", attemptsMade: 0 });
-	assert.deepEqual(held.ops.slice(-2), [["remove"], ["del", attempt]]);
+	assert.deepEqual(held.ops.slice(-3), [["remove"], PIN, ["del", attempt]]);
 	const queuedHeld = queuedWorld({ hash: { since: "1" } });
 	named(queuedHeld);
 	assert.equal((await removeQueuedJob({ redis: queuedHeld.redis, queue: queuedHeld.queue, job: queuedHeld.job, jobId: "j1" })).held, true);
-	assert.deepEqual(queuedHeld.ops.slice(-3), [["remove"], ["del", "defer:job:j1"], ["del", attempt]]);
+	assert.deepEqual(queuedHeld.ops.slice(-4), [["remove"], ["del", "defer:job:j1"], PIN, ["del", attempt]]);
 	// The removal raced (a worker took the job, or BullMQ refused it): the job is still there, so its key stays.
 	for (const world of [queuedWorld({ state: ["delayed", "active"], removeThrows: true }), queuedWorld({ hash: { since: "1" }, removeThrows: true })]) {
 		named(world);
@@ -603,7 +609,7 @@ test("a cancel deletes the removed job's model attempt key, named by its queue a
 		hung.redis.del = (key) => (key === attempt ? (hung.ops.push(["del", key]), new Promise(() => {})) : del(key));
 		const pending = removeQueuedJob({ redis: hung.redis, queue: hung.queue, job: hung.job, jobId: "j1", timeoutMs: 50 });
 		for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
-		assert.deepEqual(hung.ops.filter((op) => op[0] === "del" && op[1] !== "wait:job:j1"), [["del", "defer:job:j1"], ["del", attempt]], JSON.stringify(hash));
+		assert.deepEqual(hung.ops.filter((op) => op[0] === "del" && op[1] !== "wait:job:j1"), [["del", "defer:job:j1"], PIN, ["del", attempt]], JSON.stringify(hash));
 		assert.equal((await pending).ok, true);
 	}
 });

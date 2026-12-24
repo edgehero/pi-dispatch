@@ -39,6 +39,7 @@ import { makeWatchStore } from "@edgehero/pi-dispatch/watch-store";
 import { enqueueWatchJob } from "@edgehero/pi-dispatch/queue";
 import { localEventsWantCloserAuthority, makeLocalEventAdmission } from "./local-event-listeners.mjs";
 import { lifecycleJobFields } from "@edgehero/pi-dispatch/lifecycle-feed";
+import { withAskedLogins } from "./trigger-groups.mjs";
 
 /** Write a small JSON body with an explicit status; a 204 carries no body. verify's `respond` is private. */
 const responseResults = new WeakMap();
@@ -597,7 +598,7 @@ function makeGitHubHandler({ queue, routeTo, selfId, cfg, log, resolveAuthority,
 		// Fanout (REQ-REPLICA-RUNS) lives in `fanout` above; the 202/503 decision stays here, where it always was.
 		let outcome;
 		try {
-			outcome = await fanout(job, async (j) => await enqueueGitHubJob(await routeTo("github", j), j, dropNotice(steer)), { feed, kind: "github" });
+			outcome = await fanout(withAskedLogins(cfg.triggers, job), async (j) => await enqueueGitHubJob(await routeTo("github", j), j, dropNotice(steer)), { feed, kind: "github" });
 			if (result.wakes) await addWakes({ routeTo, kind: "github", log, delivery, wakes: result.wakes, targetOf: hashTarget });
 		} catch (err) {
 			// Lost unless redelivered by hand within 3 days; the redelivery keeps the GUID (WHAT A 503 MEANS).
@@ -671,7 +672,7 @@ function makeGitLabHandler({ routeTo, queue, cfg, log, mode, secret, selfId, res
 
 		let outcome;
 		try {
-			outcome = await fanout(job, async (j) => await enqueueGitLabJob(await routeTo("gitlab", j), j, dropNotice(steer)), { feed, kind: "gitlab" });
+			outcome = await fanout(withAskedLogins(cfg.triggers, job), async (j) => await enqueueGitLabJob(await routeTo("gitlab", j), j, dropNotice(steer)), { feed, kind: "gitlab" });
 			if (result.wakes) await addWakes({ routeTo, kind: "gitlab", log, delivery, wakes: result.wakes, targetOf: sepTarget });
 		} catch (err) {
 			// Lost unless resent by hand within 2 days; the resend keeps the webhook-id (WHAT A 503 MEANS).
@@ -741,7 +742,7 @@ function makeForgejoHandler({ routeTo, queue, cfg, log, secret, selfId, resolveA
 
 		let outcome;
 		try {
-			outcome = await fanout(job, async (j) => await enqueueForgeJob(await routeTo("forgejo", j), "forgejo", j, dropNotice(steer)), { feed, kind: "forgejo" });
+			outcome = await fanout(withAskedLogins(cfg.triggers, job), async (j) => await enqueueForgeJob(await routeTo("forgejo", j), "forgejo", j, dropNotice(steer)), { feed, kind: "forgejo" });
 			if (result.wakes) await addWakes({ routeTo, kind: "forgejo", log, delivery, wakes: result.wakes, targetOf: hashTarget });
 		} catch (err) {
 			// Lost unless replayed by hand, and a replay is a new GUID: only the semantic window coalesces it.
@@ -823,7 +824,7 @@ function makeAzureHandler({ routeTo, queue, cfg, log, mode, secret, headerName, 
 
 		let outcome;
 		try {
-			outcome = await fanout(job, async (j) => await enqueueForgeJob(await routeTo("azure", j), "azure", j, dropNotice(steer)), { feed, kind: "azure" });
+			outcome = await fanout(withAskedLogins(cfg.triggers, job), async (j) => await enqueueForgeJob(await routeTo("azure", j), "azure", j, dropNotice(steer)), { feed, kind: "azure" });
 			if (result.wakes) await addWakes({ routeTo, kind: "azure", log, delivery, wakes: result.wakes, targetOf: sepTarget });
 		} catch (err) {
 			// Azure resends the same notification, so the same `id`, for about 3 minutes, then on probation

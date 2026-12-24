@@ -3,6 +3,7 @@ import { folderTaskOfJob } from "./local-item.mjs";
 import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
 import { loginsAtPickup, pinLogins, withLogins } from "./job-logins.mjs";
+import { recordedLoginsOf, wholeLogins } from "./login-source.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
 import { limitMayRepeatTools } from "./subscription-limit.mjs";
 import { SUBSCRIPTION_USAGE_RECHECK_MS, SUBSCRIPTION_USAGE_WAIT, passingUsageAnswer, passingUsageError, usageHold, usageRead } from "./subscription-usage-wait.mjs";
@@ -766,6 +767,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				if (selectedEffective?.modelWhy) { target.modelWhy = selectedEffective.modelWhy; target.provider = selectedEffective.provider; target.model = selectedEffective.model; }
 				if (selectedEffective?.modelSelectionInfo) target.modelSelectionInfo = selectedEffective.modelSelectionInfo;
 				if (randomSelection) job[MODEL_SELECTION_FINISH] = { attempt: randomSelection.attempt, revision: randomSelection.revision };
+				if (loginsRan?.length) target.logins = loginsRan;
 				if (providerFailureRan) target.providerFailure = providerFailureRan;
 				if (providerMessageRan) target.providerMessage = providerMessageRan;
 				if (modelRolesRan) target.modelRoles = modelRolesRan;
@@ -1790,6 +1792,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		let selectionError = null;
 		let selectionRefused = null;
 		let selectionWait = null;
+		// Issue #1605: which logins this job runs on and who chose them, as decided at this pickup (login-source.mjs).
+		let loginSource = null;
+		// What the run record says of them, once a container starts on them or where an earlier attempt did.
+		let loginsRan = null;
 		// Issue #1593: a usage that was read ends the count of an earlier wait for one. A write that fails leaves the count as it
 		// was, which can only end a later wait sooner, and never fails the pickup.
 		const endUsageHold = async (answer) => {
@@ -1829,7 +1835,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1605: which login the job uses for each provider (job-logins.mjs), from this worker's own files and never from
 				// the job's data. A provider the source says nothing of, or all of them where none is wired, takes the host's default
 				// as it is now. Resolved here once, so every step of this attempt has the one answer when a default moves meanwhile.
-				const logins = loginsAtPickup(await deps?.jobLogins?.(job.data, { queueJobId: job.id, project }), await deps?.subscriptionRuntime?.defaults?.());
+				loginSource = (await deps?.loginSource?.(job, { project, priorRecord: recordReadable(priorAttemptRecord) ? priorAttemptRecord : null })) ?? null;
+				if (loginSource?.pinned) loginsRan = recordedLoginsOf(job.data, loginSource);
+				if (loginSource?.newer) throw new NewerReleaseHold("the run's logins");
+				if (loginSource?.refused) { const error = new Error("the job's logins cannot be known"); error.modelSelectionReason = loginSource.refused; throw error; }
+				if (loginSource?.wait) throw Object.assign(new Error("the job's logins cannot be read yet"), { loginWait: { wait: loginSource.wait } });
+				const logins = loginSource === null ? loginsAtPickup(null, await deps?.subscriptionRuntime?.defaults?.()) : loginSource.logins;
 				// The model role step (issue #1145): one export, which the console's model role edit preview asks about every job in
 				// line, so a role edit names the jobs this refuses by the reason this records.
 				// Issue #1193: a role of candidates takes the first one this host holds (role-holds.mjs), asked only when the
@@ -1853,6 +1864,14 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				if (roleStep.refused) { const error = new Error("the model role step refused the job"); error.modelSelectionReason = roleStep.refused; throw error; }
 				if (roleStep.moved?.length) deps?.log?.("model_roles_moved", { jobId: job.id, moved: roleStep.moved });
 				let effective = withLogins(roleStep.job, logins);
+				// Issue #1605: a login lives on one machine. Asked once the job's model is known and before any is drawn or any key is
+				// judged: elsewhere the job is handed back at no cost, and only the machine that keeps the login starts it.
+				if (loginSource !== null && deps?.loginPlace) {
+					const placed = await deps.loginPlace(effective, loginSource, { missingSince: job.data?.loginMissingSinceMs, multiHost });
+					if (placed.refused) { const error = new Error("no machine keeps the job's login"); error.modelSelectionReason = placed.refused; throw error; }
+					if (placed.missingSince !== job.data?.loginMissingSinceMs) await job.updateData({ ...job.data, loginMissingSinceMs: placed.missingSince });
+					if (placed.wait) throw Object.assign(new Error("another machine keeps the job's login"), { loginWait: { wait: "subscription-owner", connection: placed.connection, owner: placed.owner } });
+				}
 				// Issue #1193: which candidate each role took on this host, and which roles this job left out (its class).
 				if (effective.roleChoice) deps?.log?.("model_roles_chosen", { jobId: job.id, ...effective.roleChoice });
 				selectedEffective = effective;
@@ -1994,6 +2013,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				}
 			} catch (error) {
 				if (error instanceof NewerReleaseHold) { priorRecordNewer = true; newerModelState = error.what; }
+				else if (error?.loginWait) selectionWait = { ...error.loginWait, until: now() + NEVER_FITS_RECHECK_MS };
 				else if (error?.modelSelectionReason) selectionRefused = error.modelSelectionReason;
 				else if (error?.modelSelectionRefused) selectionRefused = job.data.modelSelection ? "model-selection-no-candidate" : "model-failover-no-candidate";
 				else selectionError = error instanceof InfraRetry ? error : new InfraRetry("the model candidates could not be read", { cause: error, reason: "container-never-started", budgetReserved: false });
@@ -2009,8 +2029,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { project, ...newerOf(newerModelState) });
 			}
 			// Issue #1298: a selection walk names every candidate it looked at; a subscription check on one model names that one.
-			const named = selectionWait.models ? { strategy: selectionWait.strategy, models: selectionWait.models } : modelWaitOf(selectedEffective ?? job.data, selectionWait.wait, selectionWait.resetAt ?? selectionWait.status?.until, chosenModel);
-			await deferTo(job, token, selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt, connection: selectionWait.connection, ...named });
+			const named = selectionWait.wait === "login-choice" ? {} : selectionWait.models ? { strategy: selectionWait.strategy, models: selectionWait.models } : modelWaitOf(selectedEffective ?? job.data, selectionWait.wait, selectionWait.resetAt ?? selectionWait.status?.until, chosenModel);
+			await deferTo(job, token, selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt, connection: selectionWait.connection, ...(selectionWait.owner ? { owner: selectionWait.owner } : {}), ...named });
 		}
 
 		// THE MODEL ENDPOINT GATE (issue #503, INT-MODEL-ENDPOINTS-FILE-CONTRACT). A declared local model server
@@ -2811,6 +2831,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					...(typeof deps.subscriptionRuntime.extend === "function" ? { extendSubscriptionAuth: (snapshot, { deadlineAt, signal: renewalSignal }) => deps.subscriptionRuntime.extend(snapshot, { deadlineAt, signal: renewalSignal ? AbortSignal.any([signal, renewalSignal]) : signal }) } : {}),
 					...(typeof deps.subscriptionRuntime.current === "function" ? { currentSubscriptionAuth: (snapshot, { signal: syncSignal }) => deps.subscriptionRuntime.current(snapshot, { signal: syncSignal ? AbortSignal.any([signal, syncSignal]) : signal }), watchSubscriptionAuth: (snapshot, changed) => deps.subscriptionRuntime.watch?.(snapshot, changed) } : {}),
 				} : {}),
+				// Issue #1605: whether the logins above are still the right ones now that the conversation this run resumes is known, which a
+				// pull request's is only after the mint. Else they are written down as they should be and the job is taken up again.
+				...(loginSource !== null && deps?.settleLogins ? { settleLogins: (session) => deps.settleLogins(job, loginSource, session, { project }) } : {}),
 				// Issue #1309 part 4: the closed item check with the two facts only this pickup holds: when the job was asked for
 				// (its queue time, or a later Start now), and whether an attempt of it was made already. Deps, never job fields.
 				...(deps?.checkItemClosed ? { checkItemClosed: (j, facts) => deps.checkItemClosed(j, { ...facts, askedAt, attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
@@ -2866,6 +2889,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				runContainer: async (ctx) => {
 					// Issue #1567: the container a slept job goes on in is the same attempt: its model was armed and its folder staged at its start.
 					const goesOn = ctx.waking !== null && ctx.waking !== undefined;
+					// Issue #1605: what every later attempt and every run that goes on with this one is held to, before anything is paid for.
+					if (loginSource !== null && deps?.writeLoginPin && !goesOn) {
+						try { await deps.writeLoginPin(job, { ...loginSource, logins: wholeLogins(loginSource.logins, selectedEffective?.logins) }); }
+						catch (cause) { throw new InfraRetry("the run's logins could not be written down", { cause, reason: "container-never-started", budgetReserved: false }); }
+						loginsRan = recordedLoginsOf(selectedEffective ?? job.data, { ...loginSource, logins: selectedEffective?.logins ?? loginSource.logins });
+					}
 					if (randomSelection && !goesOn) {
 						const armed = await armModelSelection(redis, randomSelectionId, randomSelection, { attempt: attemptsBefore + 1, now });
 						if (!armed.ok) throw new InfraRetry("the selected model could not be armed", { reason: "container-never-started" });
@@ -3270,6 +3299,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				deps?.log?.("private_endpoint_hold", { jobId: job.id, delayMs: NEVER_FITS_RECHECK_MS, slot: false });
 				await deferTo(job, token, now() + NEVER_FITS_RECHECK_MS, "private-endpoint-host", { project, ...(typeof error.endpoint === "string" ? { endpoint: error.endpoint } : {}) });
 			}
+			// Issue #1605: the run it goes on with was on another login (`LoginsMovedHold`): written down, so the next pickup starts on it.
+			if (error?.loginsMovedHold === true) await deferTo(job, token, now() + (error.unread ? NEVER_FITS_RECHECK_MS : 1_000), "login-choice", { project });
 			// Issue #1264: another host is signed in to an MCP server this job names (`McpSignInHold`): handed back for it, like a bundle's.
 			if (error?.mcpSignInHold === true) {
 				deps?.log?.("mcp_sign_in_hold", { jobId: job.id, delayMs: NEVER_FITS_RECHECK_MS });

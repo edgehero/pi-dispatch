@@ -1,0 +1,64 @@
+/**
+ * What the worker's start hands the pickup for a job's logins (issue #1605): the parts of login-source.mjs, login-place.mjs and
+ * login-pins.mjs over this process's own stores. Here rather than in start.mjs, which has enough of its own.
+ *
+ * `sourceOf(data)` is the run a job goes on with, whose logins it keeps, asked of the store that says so and never of the job:
+ *   - a recovery: the run it recovers;
+ *   - a run after an approval: the run that asked;
+ *   - a run after an answer, in a new conversation or the old one: the run whose question it was;
+ *   - a reply to a conversation that waits: the run that parked it (`parked`, looked at again once the workspace is there).
+ * null for new work: a follow-up, a re-run, a chained job, a fork.
+ */
+import { carriedQuestion } from "./cancel-state.mjs";
+import { writeLoginPin } from "./login-pins.mjs";
+import { makeLoginPlace } from "./login-place.mjs";
+import { makeLoginSource, makeSettleLogins, pinOfSource } from "./login-source.mjs";
+import { makeFindLogins } from "./triggers-file.mjs";
+
+export function makeSourceOf({ approvals = () => null, questions = null, readParkedInfo = () => null }) {
+	return async function sourceOf(job) {
+		const data = job.data ?? {};
+		if (typeof data.recoveryOf === "string" && data.recoveryOf !== "") return { runId: data.recoveryOf };
+		if (data.approvalRequestId !== undefined) {
+			const context = await approvals()?.modelSelectionContext?.({ ...data, id: job.id });
+			// Refused: the approval gate ends this job by its own name before it starts anything, so nothing is decided here.
+			return context?.newer ? { newer: true } : context?.sourceRunId ? { runId: context.sourceRunId } : null;
+		}
+		if (questions !== null) {
+			const asked = await carriedQuestion(questions, data, job.id, { queuedAt: job.timestamp });
+			if (asked.refused === "question-newer") return { newer: true };
+			if (typeof asked.record?.askedRunId === "string") return { runId: asked.record.askedRunId };
+		}
+		if (data.parkedReply !== true && data.resume !== true) return null;
+		const parked = readParkedInfo({ ...data, id: job.id });
+		return parked ? { ...parked, parked: true } : null;
+	};
+}
+
+/** A host with no connections file: it has no login and no default, and a job one was chosen for does not run here on a key. */
+export const NO_LOGINS = Object.freeze({ defaults: async () => null, kept: async () => [], ownerOf: async () => null });
+
+export function makeLoginDeps({ redis, host, auth = NO_LOGINS, triggersPath, projects, approvals, questions, readParkedInfo, readFleet, now = Date.now, log }) {
+	const loginSource = makeLoginSource({
+		redis, projects, now,
+		findLogins: makeFindLogins({ triggersPath, log }),
+		sourceOf: makeSourceOf({ approvals, questions, readParkedInfo }),
+		defaults: () => auth.defaults(),
+	});
+	return {
+		loginSource,
+		loginPlace: makeLoginPlace({ host, now, readFleet, ownerOf: auth.ownerOf, keeps: async (provider, id) => (await auth.ownerOf(provider, id)) === host }),
+		writeLoginPin: (job, source) => writeLoginPin(redis, pinOfSource(job, source, host)),
+		settleLogins: makeSettleLogins({ redis, loginsOf: loginSource, host }),
+	};
+}
+
+/**
+ * `{ provider, id }` of every login this host keeps, for its capability row: ids alone, and none where its file cannot be read, so
+ * no work is sent to a host that could not run it. `look()` answers what was last read and reads again for the next beat.
+ */
+export function makeKeptLogins(auth = NO_LOGINS) {
+	let kept = [];
+	const read = async () => { try { kept = await auth.kept(); } catch { kept = []; } };
+	return { read, look: () => { void read(); return kept; } };
+}

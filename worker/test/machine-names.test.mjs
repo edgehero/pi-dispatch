@@ -96,7 +96,7 @@ test("every queue of one machine is in the table", () => {
 const COMPARED = {
 	"auth-connections.json ownerHost": ["entry.ownerHost", "row.ownerHost"], "mcp.json mcpServers.*.signIn.host": ["server.signIn.host", "signIn.host"],
 	"triggers.json residents.*.worker": ["entry.worker"], "triggers.json run.worker": ["run.worker", "t.run.worker"], "backup manifests": ["manifest.host"],
-	"a row, a request or a lease in Valkey, or a job's data": ["answer.holder.host", "ask.host", "draft.host", "found.request.host", "h.name", "holder.host", "job.data.worker", "known.host", "m.host", "opened.host", "prior.request.host", "q.host", "r.host", "read.request.host", "record.host", "record.worker", "request.host", "row.draft.host", "status.host", "task.change.host", "task.host", "v.host"],
+	"a row, a request or a lease in Valkey, or a job's data": ["answer.holder.host", "ask.host", "draft.host", "found.request.host", "h.name", "holder.host", "row.name", "source.host", "job.data.worker", "known.host", "m.host", "opened.host", "prior.request.host", "q.host", "r.host", "read.request.host", "record.host", "record.worker", "request.host", "row.draft.host", "status.host", "task.change.host", "task.host", "v.host"],
 	"the journal of the change itself, or its Confirm": ["journal.from", "journal.host", "journal.to", "planned.before", "confirm.name"],
 	"another host altogether: a proxy's list": ["b.allow", "b.block"], "the name itself": ["config.workerName"],
 };

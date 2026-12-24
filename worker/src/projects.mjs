@@ -22,6 +22,7 @@ import { isAbsolute, resolve } from "node:path";
 import { configError } from "./config.mjs";
 import { councilOn, councilSettingsDigest, councilVersionFor, parseCouncilSettings } from "./council-settings.mjs";
 import { isEgressNearMiss, parseEgressBlock } from "./egress-names.mjs";
+import { isLoginsNearMiss, parseLogins } from "./login-choice.mjs";
 import { fingerprint } from "./fingerprint.mjs";
 import { hash16 } from "./fleet-lease.mjs";
 import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, isProjectId } from "./project-id.mjs";
@@ -45,9 +46,11 @@ export const PROJECTS_VERSION = 5;
  * mandate and the person's notes with it, and an older worker would run none, so every request would reach a person with no word why.
  * `egress` (issue #1416), at 5: an older admin would drop a project's lists on its next write, and an older worker would run its jobs
  * without them, so a host the project blocks would open again with no word.
+ * `logins` (issue #1605), at 5: an older admin would drop which login pays for a project's work on its next write, and an older worker
+ * would run that work on its host's default login, on another person's plan, on a record that reads as clean.
  * 5 is a word inside that block, `mode: "decide"` (issue #1241, `COUNCIL_MODE_VERSIONS`), which an older build refuses and the whole file with it.
  */
-export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, egress: 5 });
+export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, egress: 5, logins: 5 });
 
 /** A project's roadmap settings (issue #1254): the modes, and what keep mode may change alone by default. */
 export const ROADMAP_SETTING_MODES = Object.freeze(["off", "advise", "keep", "drive"]);
@@ -56,7 +59,7 @@ export const ROADMAP_GOALS_MAX = 600;
 export const ROADMAP_DEFAULTS = Object.freeze({ mode: "off", goals: null, hour: null, nowLimit: 2, movesPerUpdate: 3, alone: ROADMAP_SETTING_ALONE });
 
 /**
- * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, egress? }`) needs: the LOWEST that expresses
+ * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, egress?, logins? }`) needs: the LOWEST that expresses
  * them, 1 while no field needs more, and never above `PROJECTS_VERSION` (a table above this build's version is its own
  * bug, held by the table test). `version` is required in this file, so the writer always writes the number this
  * returns; it is a function rather than the constant so the file keeps the lowest version when the constant rises.
@@ -75,6 +78,8 @@ export function projectsVersionFor(rows, { table = PROJECTS_FIELD_VERSIONS, supp
 export { storedCouncil } from "./council-settings.mjs";
 // Issue #1416: and of a project's own egress lists.
 export { storedEgress } from "./egress-names.mjs";
+// Issue #1605: and of the logins it chose.
+export { storedLogins } from "./login-choice.mjs";
 
 // The id rule lives in an import-free module, so the run record can check an id without this module's graph.
 export { PROJECT_ID_RE, RESERVED_PROJECT_IDS, isProjectId };
@@ -185,6 +190,9 @@ function parseProjectsText(text, path, write) {
 	// Issue #1416: the same for a project's egress lists: a block an older build does not know is a host that opens again.
 	const listed = projects.findIndex((project) => project.egress !== undefined);
 	if (listed !== -1 && version < PROJECTS_FIELD_VERSIONS.egress) throw configError(`project at index ${listed} ("${projects[listed].id}"): egress needs "version": ${PROJECTS_FIELD_VERSIONS.egress} in this file, so that an older release refuses the file rather than run its jobs without the lists: ${path}`);
+	// Issue #1605: and for the logins a project chose: a build that does not know the field has another person's plan pay.
+	const chose = projects.findIndex((project) => project.logins !== undefined);
+	if (chose !== -1 && version < PROJECTS_FIELD_VERSIONS.logins) throw configError(`project at index ${chose} ("${projects[chose].id}"): logins needs "version": ${PROJECTS_FIELD_VERSIONS.logins} in this file, so that an older release refuses the file rather than run its jobs on another login: ${path}`);
 	const ids = new Map();
 	const owners = new Map();
 	projects.forEach((project, index) => {
@@ -233,7 +241,14 @@ function normalizeProject(entry, index, path, write) {
 	const followUps = parseFollowUpsOptOut(entry, `${at} ("${id}")`, path);
 	const council = parseCouncil(entry, `${at} ("${id}")`, path);
 	const egress = parseEgress(entry, `${at} ("${id}")`, path);
-	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(egress !== null && { egress }) };
+	const logins = parseProjectLogins(entry, `${at} ("${id}")`, path);
+	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(egress !== null && { egress }), ...(logins !== null && { logins }) };
+}
+
+/** The logins a project's work runs on (issue #1605, login-choice.mjs), or null where it chooses none and each host's default pays. */
+function parseProjectLogins(entry, at, path) {
+	for (const key of Object.keys(entry)) if (isLoginsNearMiss(key)) throw configError(`${at}: ${key} is not a field: did you mean "logins", with a provider and the id of its login in it? A choice this file's readers drop has another login pay, so a near miss is refused: ${path}`);
+	return entry.logins === undefined ? null : parseLogins(entry.logins, `${at} logins`, path);
 }
 
 /**
@@ -417,11 +432,12 @@ export function memberScopeOf(job) {
  * (issue #1240) is in it the same way, as its settings' digest: a council asked on one host and picked up on another with other
  * settings ends as `request-changed`, and doctor then names why. Its notes are a person's words, and only their digest leaves.
  * A project's egress lists (issue #1416) are in it as a digest: two hosts whose lists differ open different hosts to the same job.
+ * So are the logins it chose (issue #1605): two hosts that differ in them have different people pay for the same job.
  */
 export function projectsFingerprintInput(projects) {
 	return (Array.isArray(projects) ? projects : [])
 		.filter((p) => isProjectId(p?.id))
-		.map((p) => ({ id: p.id, members: (Array.isArray(p.members) ? p.members : []).map((m) => hash16(String(m))).sort(), ...(p.followUps === false && { followUps: false }), ...(councilOn(p.council) && { council: councilSettingsDigest(p.council) }), ...(p.egress !== undefined && { egress: hash16(JSON.stringify([[...(p.egress.allow ?? [])].sort(), [...(p.egress.block ?? [])].sort()])) }) }))
+		.map((p) => ({ id: p.id, members: (Array.isArray(p.members) ? p.members : []).map((m) => hash16(String(m))).sort(), ...(p.followUps === false && { followUps: false }), ...(councilOn(p.council) && { council: councilSettingsDigest(p.council) }), ...(p.egress !== undefined && { egress: hash16(JSON.stringify([[...(p.egress.allow ?? [])].sort(), [...(p.egress.block ?? [])].sort()])) }), ...(p.logins !== undefined && { logins: hash16(JSON.stringify(Object.entries(p.logins).sort())) }) }))
 		.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 

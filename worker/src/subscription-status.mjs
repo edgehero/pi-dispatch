@@ -76,6 +76,11 @@ export async function readSubscriptionStatus(redis, hosts, { timeoutMs = 2500, t
 export function publishedConnection(status, host, provider, { login, ...requested } = {}) {
 	const refused = (reason) => ({ ok: false, managed: true, reason, unavailable: false });
 	if (login === undefined && !SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider)) return { ok: true, managed: false };
+	// Held to no login (job-logins.mjs `loginOf`): as `check` answers it, by whether this host has a default.
+	if (login === null) {
+		const now = publishedConnection(status, host, provider, requested);
+		return now === null ? null : now.managed ? refused("auth-binding-changed") : now;
+	}
 	const rows = Array.isArray(status?.connections) ? status.connections : [];
 	let row;
 	if (status?.hosts && Object.hasOwn(status.hosts, host)) {

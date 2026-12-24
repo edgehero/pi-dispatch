@@ -191,6 +191,8 @@ export function caseInput(name) {
 					modelRoles: { refusals: [{ agentHash: hex(64, "d"), reason: "unknown-role" }] },
 					// Issue #1233: which candidate each role took on this host.
 					roleChoice: { main: "openai/gpt-5.6-luna", cls: "subscription", chosen: { fast: "openai/gpt-5.6-luna", cheap: "ollama/qwen3:8b" }, omitted: ["explorer"] },
+					// Issue #1605: the login each provider's calls ran on, and who chose it.
+					logins: [{ provider: "anthropic", id: "claude-two", why: "project" }],
 					budgetReserved: true,
 					chainRefused: 1,
 					session: { resumed: true, reason: "resumed", bytes: 48_213 },

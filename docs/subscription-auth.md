@@ -52,17 +52,14 @@ uses one connection a provider for its whole attempt, and an unavailable subscri
 ### Several logins of one provider
 
 A connection is a login, and a host may hold more than one of a provider, each with its own `id`, its own sign-in and
-its own usage. `bindings` names the default, and today every job uses it: there is no way yet to choose another login
-for a project or an automation. `pi-dispatch auth login`, `auth logout` and `auth usage` take the id of any of them;
+its own usage. `bindings` names the default, which work uses that chose no other
+([which work uses which login](#which-work-uses-which-login)). `pi-dispatch auth login`, `auth logout` and `auth usage` take the id of any of them;
 `auth trial` takes a default only.
 
 A job is decided for one login a provider before it starts, and keeps it:
 
 - When you change `bindings` while a job works, the job goes on, and is renewed and measured, on the login it started
-  with. The next job, and the next attempt of the same job, takes the new default.
-- One exception: a job that draws its model from a random pool is held to the login it drew on. If you move that
-  default before its next attempt, or while it waits, the job ends as
-  [`auth-binding-changed`](reasons.md#auth-binding-changed).
+  with. Its next attempts do too. The next job takes the new default.
 - When you remove the login's row, change what signs it in, or sign it out, the job's access is not renewed any more.
 - A login that belongs to another host leaves the job waiting for that host's worker. One that cannot be used for another
   cause stops the job with [its own reason](reasons.md#auth-connection-missing). No other login and
@@ -89,6 +86,30 @@ With two logins of one provider on a host, `pi-dispatch auth status` there adds 
 that both are signed in to the same ChatGPT account, so they very likely share its limits. `unknown` means that it cannot
 be told, and is what every Claude and Google login says. It never says that two accounts are different, because the
 provider does not promise that it can be seen.
+
+### Which work uses which login
+
+Name a login by its id on a project, on an automation or on a resident:
+
+```json
+"logins": { "openai": "chatgpt-two" }
+```
+
+It stands on the project in [projects.json](projects.md), under `run` of an automation in [triggers.json](triggers.md), or on the
+resident's entry beside `models`. The automation's wins over its project's, and that over the default in `bindings`, for each
+provider on its own. A council, a draft, a merge review and other work that is no automation's uses its project's. Only a person
+sets it: the tools, the Assistant, starters and a repository's own files cannot.
+
+- **When.** The worker reads the choice when the job starts, so a job in line takes a change.
+- **It stays.** The logins are written down before the job's first container. Its later attempts, a recovery and the run that goes on
+  after an answer or an approval use them, whatever you changed since. A follow-up and a re-run are new work and choose again.
+- **It cannot be known.** Where the automation is gone or changed and may have named a login, the job is refused
+  ([`login-automation-changed`](reasons.md#login-automation-changed)). It never takes the default instead.
+- **Where.** The job runs on a machine that has the login. Another machine hands it back, at no cost, and the job says which machine it
+  waits for. When no machine has the login for ten minutes, the job is refused
+  ([`auth-connection-missing`](reasons.md#auth-connection-missing)). Give a login the same id on two machines, each signed in there, and
+  either may run the job.
+- **An API key** pays for a job only where nothing was chosen and there is no default.
 
 A random pool's candidates may hold both classes. Each draw is one attempt in its own candidate's class: a bound
 provider's model, also one whose connection cannot sign in now, is a subscription candidate, and any other model an

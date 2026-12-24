@@ -329,6 +329,8 @@ import { isRecoveryArmed, makeHostLostSweep, makeRecoveryEnqueuer, makeSalvager,
 import { finishModelAttempt, keepModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
 import { finishModelSelection, identityForModelSelection, keepModelSelection } from "./model-selection-state.mjs";
+import { finishLoginPin, keepLoginPin } from "./login-pins.mjs";
+import { makeKeptLogins, makeLoginDeps } from "./login-runs.mjs";
 
 
 /** How long boot will wait for `docker image inspect` before shipping without a digest. */
@@ -2112,6 +2114,9 @@ export async function startWorker(
 	const startersDir = startersDirOf(onceTriggersFile);
 	// Issue #1008: the quota reserve's trigger flag is read from that same file, by the owner host that holds the job.
 	const subscriptions = configuredSubscriptions({ config, redis, now: () => Number(now()), reserveGranted: makeCheckQuotaReserve({ triggersPath: onceTriggersFile }) });
+	// Issue #1605: the logins this host keeps, ids only, for its capability row: work on one of them is sent here.
+	const keptLogins = makeKeptLogins(subscriptions?.auth);
+	await keptLogins.read();
 	// Issue #1264: this host's sign-ins to MCP servers, read from its overlay's mcp.json at each use; null without an overlay.
 	const mcpAuth = configuredMcpAuth({ config, now: () => Number(now()) });
 	// Its errors as one message-only line (PR #475's review, round 2), like every Queue and Worker's: without a listener
@@ -3707,7 +3712,7 @@ export async function startWorker(
 			const read = readOverlay(settingsFile);
 			const settings = resolveSettings(config, read);
 			const served = servableSecretProfiles({ envProfiles: config.secretProfiles, overlayProfiles: settings.invalid ? {} : (settings.secretProfiles ?? {}), roots: config.secretResolverRoots, realExecutablePath: realExecutable });
-			return serializeCaps(capabilityTokens({ secretProfiles: served.ambiguous ? {} : served.profiles, waitProfiles: config.waitProfiles, backends: config.backends, labels: heldLabels({ labels: read.overlay?.hostLabels, arch: hostArch.current() }) }));
+			return serializeCaps(capabilityTokens({ secretProfiles: served.ambiguous ? {} : served.profiles, waitProfiles: config.waitProfiles, backends: config.backends, labels: heldLabels({ labels: read.overlay?.hostLabels, arch: hostArch.current() }), logins: keptLogins.look() }));
 		},
 		// Issue #1321: the line a person wrote about this machine, "" for none: the one operator text the content rule admits.
 		description: () => readOverlay(settingsFile).overlay?.hostDescription ?? "",
@@ -4882,6 +4887,8 @@ export async function startWorker(
 		spend: residentSegments,
 		models: residentModels,
 		credentials: residentCredentials,
+		// Issue #1605: the logins of a resident's project, for a provider its entry names none for.
+		projectLogins: (id) => (projects.current ?? []).find((row) => row.id === id)?.logins ?? null,
 		// Issue #1218: a model side on a subscription, through the jobs' own subscription runtime, and each Claude adapter's
 		// staged folder found on this host from the container path the snapshot names.
 		subscriptions: subscriptions?.runtime ? {
@@ -4942,7 +4949,7 @@ export async function startWorker(
 		notice: ({ volumes }) => { for (const id of volumes) onFailure?.({ jobId: `host-disk-${id}`, outcome: "failed", reason: DISK_HOLD_REASON }); },
 		tell: (job) => comment({ ...job.data, id: job.id }, HOST_FAULT_COMMENT),
 		giveUp: (job, _entry, why) => failLost(job, why),
-		afterRetry: (job) => (job.data?.modelSelection ? keepModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName })) : keepModelAttempt(redis, modelAttemptIdOf(job.queueName, job.id))),
+		afterRetry: (job) => (void keepLoginPin(redis, job.id), job.data?.modelSelection ? keepModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName })) : keepModelAttempt(redis, modelAttemptIdOf(job.queueName, job.id))),
 	});
 	await diskKeeping.guard.first();
 	// Issue #1361: a machine that is being retired takes no job from its first moment on.
@@ -5178,6 +5185,9 @@ export async function startWorker(
 			// was, inside buildContainerEnv, so no live key is ever in scope in the processor.
 			// Issue #503: `modelEndpoints` is the pickup's snapshot, the same one runContainer hands buildContainerEnv.
 			subscriptionRuntime: subscriptions?.runtime ?? null,
+			// Issue #1605: which login a job runs on, whether this machine keeps it, and the note that holds its later attempts to it.
+			// Wired on a host with no connections file too, where a job somebody chose a login for must not run on a key instead.
+			...makeLoginDeps({ redis, host: config.workerName ?? null, auth: subscriptions?.auth, triggersPath: onceTriggersFile, projects: () => projects.current, approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo, readFleet: () => readLiveHosts(redis, { now, prune: false }), now: () => Number(now()), log }),
 			// Issue #1397: both from one reader of the bindings (`boundSubscriptionProviders`): whether any of the job's routes
 			// is bound, and which, for the image capability a route's token mode needs (a Google AI Ultra plan's).
 			subscriptionAuthRequired: async (job) => (subscriptions ? (await boundSubscriptionProviders(job, subscriptions.auth.check)).length > 0 : false),
@@ -5858,6 +5868,8 @@ export async function startWorker(
 		// bodies: an expiry that fails leaves the key as it was, without one, and the fixed line says so. The id is the
 		// processor's (index.mjs `modelAttemptId`); a job with no queue name to read names no key, so nothing is sent.
 		const finishAttempt = (w, job) => {
+			// Issue #1605: the run's logins with it, on the same word.
+			if (job?.id !== undefined && job?.id !== null) void Promise.resolve().then(() => finishLoginPin(redis, job)).catch(() => log("login_pin_finish_failed", { jobId: String(job.id) }));
 			const selectionFinish = job?.[MODEL_SELECTION_FINISH];
 			if (job?.data?.modelSelection && !selectionFinish) return;
 			const queueName = job?.queueName ?? w.name;

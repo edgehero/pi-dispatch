@@ -296,7 +296,7 @@ test("the blocker fields' rules are the owners' rules: a connection id is AUTH_I
 	assert.equal(DEFER_CONNECTION_RE.source, AUTH_ID_RE.source);
 	assert.equal(DEFER_DISPATCHER_RE.source, DISPATCHER_ID_RE.source);
 	assert.equal(DEFER_DIGEST_RE.source, "^[0-9a-f]{16}$");
-	assert.deepEqual([...DEFER_BLOCKER_FIELDS], ["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt"]);
+	assert.deepEqual([...DEFER_BLOCKER_FIELDS], ["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "owner"]);
 	// Issue #1394: a lock's name is the trigger loader's rule.
 	assert.equal(DEFER_LOCK_RE.source, LOCK_NAME_RE.source);
 	for (const field of DEFER_BLOCKER_FIELDS) assert.ok(DEFER_FIELDS.includes(field), `${field} is a record field`);

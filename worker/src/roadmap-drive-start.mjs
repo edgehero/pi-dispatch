@@ -29,6 +29,7 @@ import { jobLockFields } from "./triggers.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
 import { personsNow, roadmapKeys } from "./roadmap-store.mjs";
 import { readIsIncomplete } from "./roadmap-collect.mjs";
+import { askedLogins } from "./login-choice.mjs";
 
 export { DRIVE_STARTED_BY };
 export const driveClaimsKey = (p) => roadmapKeys(p).claims;
@@ -53,6 +54,7 @@ export const LABEL_EVENT = Object.freeze({ github: "issues", gitlab: "issue", fo
 export function driveRunFields(run, on = undefined, repo = undefined) {
 	const out = jobLockFields(run, repo);
 	for (const key of DRIVE_RUN_FIELDS) if (run?.[key] !== undefined) out[key] = run[key];
+	Object.assign(out, askedLogins(run));
 	for (const key of ARMED_ONLY) if (out[key] !== true) delete out[key];
 	if (out.gates === undefined) {
 		delete out.gateTimeout;

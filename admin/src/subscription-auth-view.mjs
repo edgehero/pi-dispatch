@@ -112,15 +112,22 @@ export function subscriptionAuthView(value, { now = Date.now() } = {}) {
  * so a preview read from this set can say less than such a host does (docs/upgrading.md, mixed versions). A Set; empty
  * for a status that is missing or names none, so a doubt keeps every model under the cap. `value` is raw published
  * status, normalized here.
+ *
+ * Issue #1605: a job may run on a login that is not the default, and nothing here knows which job is asked about. So a provider with
+ * any login that may bill extra is left out too, which keeps its models under the cap. `any` turns the doubt round, for a reader
+ * that must not say a cap never counts for what it may count for: every provider with a login that bills none, default or not.
  */
-export function notionalBoundProviders(value, { now = Date.now() } = {}) {
+export function notionalBoundProviders(value, { now = Date.now(), any = false } = {}) {
   let view;
   try {
     view = subscriptionAuthView(value, { now });
   } catch {
     return new Set();
   }
-  return new Set(view.connections.filter((row) => row.active === true && row.provider !== null && notionalConnection(row)).map((row) => row.provider));
+  const rows = view.connections.filter((row) => row.provider !== null);
+  if (any) return new Set(rows.filter(notionalConnection).map((row) => row.provider));
+  const paid = new Set(rows.filter((row) => !notionalConnection(row)).map((row) => row.provider));
+  return new Set(rows.filter((row) => row.active === true && !paid.has(row.provider)).map((row) => row.provider));
 }
 
 /** Optional reader seam: the console observes published safe status and never opens a host credential file. */

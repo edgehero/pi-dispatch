@@ -73,6 +73,9 @@ export const DEFER_WHYS = Object.freeze({
 	"private-endpoint": Object.freeze({ bucket: "slot", sentence: "Every slot of the private endpoint {endpoint} is taken" }),
 	"subscription-quota": Object.freeze({ bucket: "check", sentence: "The subscription account is exhausted; waits for newer evidence, a known reset, an operator trial or, for a refusal that named no reset, the automatic retest six hours on. Asks again at {until}" }),
 	"subscription-owner": Object.freeze({ bucket: "ready", sentence: "Waits for the host that owns its subscription connection" }),
+	// Issue #1605: which login pays for it is a person's choice this worker cannot read just now, or has just written down for a run
+	// that resumes a conversation. Never the host's default instead.
+	"login-choice": Object.freeze({ bucket: "check", sentence: "The worker cannot say yet which login this job runs on, so it does not start. Asks again at {until}" }),
 	"subscription-auth": Object.freeze({ bucket: "check", sentence: "Waits until the subscription credential can be renewed at {until}" }),
 	// Issue #1008: the deployment's quota reserve, which only triggers marked run.quotaReserve may use.
 	"subscription-reserve": Object.freeze({ bucket: "check", sentence: "The subscription account is at or above its quota reserve, which only triggers marked run.quotaReserve may use. Asks again at {until}" }),
@@ -115,7 +118,7 @@ export const DEFER_WHYS = Object.freeze({
 });
 
 /** The hash's fields, in the order a reader's HMGET asks for them. `n` is the writer's own nonce, never shown. */
-export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "n"]);
+export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "owner", "n"]);
 
 /**
  * What blocks the job, beside its reason (issue #1298), so a page can name the blocker and what changes it. A reader
@@ -130,6 +133,7 @@ export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "hos
  *   - `connection`: the subscription connection's id, for `subscription-quota`, `subscription-reserve` and
  *     `subscription-auth`, where one connection's check made the job wait, and for `subscription-usage`, whose reading
  *     failed (absent where the reading named none).
+ *   - `owner`: the machine that keeps the login a job was given (issue #1605), for `subscription-owner`, where it is known.
  *   - `streak`: how many wait checks in a row answered in a way the worker cannot read, for `wait-unclear`.
  *   - `dispatcher`: the dispatcher's id, for `dispatcher-paused`.
  *   - `strategy`: how the job's model is chosen (`DEFER_MODEL_STRATEGIES`): a fixed model, a role's candidate, a fallback
@@ -154,7 +158,7 @@ export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "hos
  *   - `place`: the job's place in the lock's line, 1 for the first;
  *   - `giveUpAt`: the instant it gives up waiting (`PI_LOCK_WAIT_MAX_MS` after it first met the lock).
  */
-export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt"]);
+export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "owner"]);
 
 /** The dimension of a job's size that does not fit (issue #1338). */
 export const DEFER_FIT_DIMS = Object.freeze(["memory", "cpu"]);
@@ -290,6 +294,7 @@ const FIELD_RULES = Object.freeze({
 	limit: (v) => intIn(v, 1, 10000),
 	window: (v) => textOf(v, DEFER_DIGEST_RE),
 	connection: (v) => textOf(v, DEFER_CONNECTION_RE),
+	owner: (v) => textOf(v, DEFER_HOST_RE),
 	streak: (v) => intIn(v, 1, 1000),
 	dispatcher: (v) => textOf(v, DEFER_DISPATCHER_RE),
 	strategy: (v) => (typeof v === "string" && DEFER_MODEL_STRATEGIES.includes(v) ? v : null),

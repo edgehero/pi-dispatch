@@ -693,7 +693,7 @@ version 21. `"off": true` on an entry
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
 `run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) or `run.requires` ([which machine runs it](#which-machine-runs-it)) version 24, as do `run.memory` and `run.cpus`
-([its own job size](#its-own-job-size)), `run.egress`,
+([its own job size](#its-own-job-size)), `run.egress`, `run.logins`,
 a lock written as an object ([while a question waits](locks.md#while-a-question-waits)) and the gate `protected-change`
 ([changes to protected files](merge-grant.md#changes-to-protected-files)).
 A file without a field or value
@@ -818,6 +818,10 @@ how much room each job gets.
   1 to 32 names ([allow and block a host](egress.md#allow-and-block-a-host)). It makes the file `"version": 24`. A trigger cannot
   block: a project does. A change reaches the jobs that are queued and, within 30 seconds, the ones that run. The admin's
   tools cannot set it, and an agent reads only how many hosts it names.
+
+- `"logins": { "openai": "chatgpt-two" }` has this trigger's jobs run on that login of the provider, before their project's and the
+  default ([which work uses which login](subscription-auth.md#which-work-uses-which-login)). It makes the file `"version": 24`. A watch
+  rule takes its project's. The worker reads it when a job starts, and the admin's tools cannot set it.
 
 - `repositoryLock` selects one [named lock by repository](locks.md#choose-one-lock-by-repository)
   for a GitHub issue label trigger. A non-empty `byRepo` map names exact `github:owner/name` keys

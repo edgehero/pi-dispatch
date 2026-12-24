@@ -238,6 +238,24 @@ test("a fallback list says which model runs, and who it walked past", async () =
   assert.equal(rowOf(await judge(list, { reads: { ...READS, cooldowns: new Map([["openrouter/z-ai/glm-5", NOW + HOUR]]) } }), "drawn").says, "openrouter/qwen/qwen3-coder, the first that can run of 2. openrouter/z-ai/glm-5 is left out: cooling down after its provider refused it");
 });
 
+test("a run is judged by the login its automation or its project chose, not by the default (#1605)", async () => {
+  const row = plan().connections[0];
+  const two = { ...plan(), connections: [{ ...row, quota: EXHAUSTED }, { ...row, id: "two", active: false }] };
+  const claude = (logins) => ({ ...LABEL, run: { ...LABEL.run, provider: "anthropic", model: "claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5"], ...(logins && { logins }) } });
+  const at = (trigger, projects) => judge(trigger, { version: 24, snapshot: { hostBudgets: [{ ...HOST, caps: [...HOST.caps, "a:anthropic:max", "a:anthropic:two"], triggersVersion: "24", jobDataVersion: "28" }], subscriptionAuth: two, ...(projects && { projects }) } });
+  const byDefault = await at(claude());
+  assert.deepEqual([byDefault.verdict, byDefault.plans.map((p) => p.id)], ["holds", ["max"]]);
+  const own = await at(claude({ anthropic: "two" }));
+  assert.deepEqual([own.verdict, own.plans.map((p) => p.id)], ["clear", ["two"]]);
+  const chose = { ...PROJECTS, projects: PROJECTS.projects.map((p) => (p.id === "web" ? { ...p, logins: { anthropic: "two" } } : p)) };
+  const projects = await at(claude(), chose);
+  assert.deepEqual([projects.verdict, projects.plans.map((p) => p.id)], ["clear", ["two"]]);
+  assert.deepEqual((await at(claude({ anthropic: "max" }), chose)).plans.map((p) => p.id), ["max"], "the automation's before its project's");
+  const gone = await at(claude({ anthropic: "gone" }));
+  assert.notEqual(gone.verdict, "clear", "a login no machine keeps never reads as the default's");
+  assert.deepEqual(gone.plans, []);
+});
+
 test("the quota this deployment keeps back holds a job, but not one that may use it", async () => {
   const near = { subscriptionAuth: plan({ reservePercent: 80, quota: { ...USAGE, windows: [{ id: "w", observedAt: NOW, window: "five-hour", scope: "account", usedPercent: 86, resetAt: NOW + HOUR, state: "available" }] } }) };
   const claude = { ...LABEL, run: { ...LABEL.run, provider: "anthropic", model: "claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5"] } };

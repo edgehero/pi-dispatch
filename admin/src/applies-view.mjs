@@ -50,6 +50,7 @@ import { LOCK_LINE_SCAN_MAX, LOCK_PRUNE_MS, holderOf, lockClaimKey, lockFactsKey
 import { automationScope, neverTakesEffect, neverWords } from "@edgehero/pi-dispatch/never-takes-effect";
 import { pauseHoldOf, pauseHolds, pauseWindowApplies, pauseWindowsVersionFor } from "@edgehero/pi-dispatch/pause-windows";
 import { PICKUP_BOUNDS, PICKUP_BOUND_GROUPS, firstPickupBound } from "@edgehero/pi-dispatch/pickup-bounds";
+import { askedLogins } from "@edgehero/pi-dispatch/login-choice";
 import { PICKUP_OPEN, dependsOnOf, handedOver, pickupCooldownRefs, readModelWorlds } from "@edgehero/pi-dispatch/pickup-read";
 import { projectOf } from "@edgehero/pi-dispatch/projects";
 import { QUEUE, SEMANTIC_WINDOW_MS, defaultRepeatStrategy, hostQueueName, semanticWindowIdOf } from "@edgehero/pi-dispatch/queue";
@@ -172,7 +173,7 @@ export function neverOf(facts) {
   return neverTakesEffect({
     triggers: facts.triggers, windows: facts.windows, limits: facts.limits, projects: facts.projects, settings: facts.settings,
     allowedModels: facts.allowedModels, modelEndpoints: facts.modelEndpoints, modelEndpointsUnread: facts.modelEndpointsUnread, builtinModel: facts.builtinModel,
-    planProviders: status?.state === "ready" ? notionalBoundProviders(status, { now: facts.now }) : new Set(SUBSCRIPTION_ROUTE_PROVIDERS),
+    planProviders: status?.state === "ready" ? notionalBoundProviders(status, { now: facts.now, any: true }) : new Set(SUBSCRIPTION_ROUTE_PROVIDERS),
     nextRunOf: (pattern) => defaultRepeatStrategy(facts.now, { pattern }), now: facts.now,
   });
 }
@@ -195,8 +196,17 @@ function subjectOf(facts, { index, event = null, place = null }) {
   return { entry, index, off: isOff(loaded) && differ === null, offHere: isOff(loaded), differ, name: automationName(loaded, index, () => null), on: entry.on, run: entry.run, quotaReserve: facts.reserves?.[index] === true, size: facts.sizes?.[index] ?? {}, scope, repository, event, project: scope === null || facts.projects === null ? null : projectOf(scope, facts.projects) };
 }
 
+/** Its run as a job carries it: the logins it chose (issue #1605) under the name a producer puts them. */
+const askedRun = ({ logins, ...run }) => ({ ...run, ...askedLogins({ logins }) });
+
+/** The logins a job of `subject` runs on for the providers a person chose one for, its project's behind its own (issue #1605), as the pickup takes them; null for none. */
+function loginsFor(facts, subject, project) {
+  const chosen = { ...(facts.projects ?? []).find((row) => row.id === project)?.logins, ...subject.run.logins };
+  return Object.keys(chosen).length === 0 ? null : chosen;
+}
+
 /** A new job's data as this trigger makes it: its run fields, by the names every producer carries them under, and its place. */
-const dataOf = ({ run, scope }) => ({ ...run, ...(scope === null ? {} : scope.kind === "local" ? { folder: scope.folder } : { repo: scope.repo }) });
+const dataOf = ({ run, scope }) => ({ ...askedRun(run), ...(scope === null ? {} : scope.kind === "local" ? { folder: scope.folder } : { repo: scope.repo }) });
 
 /** The projects its repository may be in: its own, or with no repository yet every one whose roles could choose its model. */
 const projectsOf = (facts, subject) => (subject.scope !== null && facts.projects !== null ? [subject.project] : [null, ...Object.keys(facts.modelRoles).filter((id) => id !== "default")]);
@@ -215,7 +225,7 @@ function placeOf(facts, { on, run, event }) {
     const each = [...new Set([...rows.filter(routes).map((h) => hostQueueName(h.name)), ...queues.filter((name) => name.startsWith(hostQueueName("")))])];
     return each.length === 0 ? { queues: [QUEUE], hosts: rows, own: false } : { queues: each, hosts: rows, own: true };
   }
-  const needs = jobNeeds(event === null ? run : { ...run, deferredStart: event.deferredStart });
+  const needs = jobNeeds(event === null ? askedRun(run) : { ...askedRun(run), deferredStart: event.deferredStart });
   const sent = hostsPlacedOn({ hosts: placementRows(rows), needs, mcp: run.mcp });
   return sent.length === 0 ? { queues: [QUEUE], hosts: rows, own: false } : { queues: sent.map(hostQueueName), hosts: rows.filter((h) => sent.includes(h.name)), own: true };
 }
@@ -225,7 +235,7 @@ const routes = (host) => host.routes === true || host.routes === "true";
 
 /** What a machine's release makes of this job (issue #761): it `reads` every store the job meets, is `older`, or is `silent` about one. */
 function releaseOf(host, { versions }, { run, event, scope }) {
-  const needs = { ...versions, jobDataVersion: jobDataVersionFor({ ...run, ...(run.repositoryLock && { locks: selectedLocks(run, scope?.repo) ?? [run.repositoryLock.default] }), ...(event?.deferredStart !== undefined ? { deferredStart: event.deferredStart } : {}) }) };
+  const needs = { ...versions, jobDataVersion: jobDataVersionFor({ ...askedRun(run), ...(run.repositoryLock && { locks: selectedLocks(run, scope?.repo) ?? [run.repositoryLock.default] }), ...(event?.deferredStart !== undefined ? { deferredStart: event.deferredStart } : {}) }) };
   const asked = Object.entries(needs).filter(([, version]) => version > 1);
   if (asked.some(([field, version]) => /^\d+$/.test(host[field] ?? "") && Number(host[field]) < version)) return "older";
   return asked.some(([field]) => !/^\d+$/.test(host[field] ?? "")) ? "silent" : "reads";
@@ -474,6 +484,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
   const asked = await readModelWorlds(dataOf(subject), {
     now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, limits: facts.limits, quotaReserve: subject.quotaReserve,
     endpoints: facts.modelEndpoints?.endpoints ?? [], overlay: facts.modelEndpointsUnread ? () => { throw Object.assign(new Error("model endpoints not read"), { code: "EAGAIN" }); } : facts.overlay,
+    jobLogins: (_data, { project }) => loginsFor(facts, subject, project),
     status: s?.subscriptionAuth ?? null, lookup: facts.builtinModel, cooldowns: reads?.cooldowns ?? null,
     spentOf: (ref, window) => dollarsUsed(facts, (d) => d.ledger === "model" && d.name.toLowerCase() === ref, window) ?? undefined,
   }, { hosts: pickupHostsOf(facts, machines), projects: projectsOf(facts, subject) });
@@ -765,7 +776,8 @@ const projectAt = (project) => ({ label: `${project} > Settings`, page: "project
 function plansOf(facts, subject, worlds) {
   const view = subscriptionAuthView(facts.snapshot?.subscriptionAuth ?? null, { now: facts.now });
   const asked = new Set([...worlds.flatMap((w) => [...(w.ref ? [w.ref] : []), ...w.left.map((l) => l.ref)]), ...(subject.run.modelSelection?.candidates ?? [])].map((ref) => splitModelEntry(ref)?.provider));
-  return view.connections.filter((row) => row.active === true && asked.has(row.provider)).map((row) => ({ id: row.id, provider: row.provider, state: row.state, until: row.quota.until }));
+  const logins = [...new Set(worlds.map((w) => w.at.project ?? null))].map((project) => loginsFor(facts, subject, project));
+  return view.connections.filter((row) => asked.has(row.provider) && (logins.length === 0 ? [null] : logins).some((chosen) => (Object.hasOwn(chosen ?? {}, row.provider) ? chosen[row.provider] === row.id : row.active === true))).map((row) => ({ id: row.id, provider: row.provider, state: row.state, until: row.quota.until }));
 }
 
 /** Why the worker passed a model over, in words: its own reason codes, with the plan a reason speaks of. */

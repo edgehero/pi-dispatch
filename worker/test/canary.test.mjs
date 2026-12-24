@@ -31,6 +31,10 @@ test("a bound subscription canary refuses before reading an available API key or
 	await assert.rejects(createCanaryRuntime({ env, options: { ...options, model: "openai/gpt-4o" }, now, execCommand: async () => { resources++; }, redisFactory: () => { resources++; }, queueFactory: () => { resources++; }, containerFactory: () => { resources++; } }), /bound subscription connection/);
 	assert.equal(credentials, 0);
 	assert.equal(resources, 0);
+	// Issue #1605: a login that is no default refuses it too, since work may be on it.
+	writeFileSync(path, JSON.stringify({ version: 1, connections: [{ id: "chatgpt", provider: "openai", adapter: "openai-chatgpt", ownerHost: "owner" }], bindings: {} }));
+	await assert.rejects(createCanaryRuntime({ env, options: { ...options, model: "openai/gpt-4o" }, now }), /bound subscription connection/);
+	assert.equal(credentials, 0);
 	writeFileSync(path, "invalid");
 	await assert.rejects(createCanaryRuntime({ env, options: { ...options, model: "openai/gpt-4o" }, now }), /cannot validate the subscription connection policy/);
 	assert.equal(credentials, 0, "a broken policy cannot restore an API-key fallback");

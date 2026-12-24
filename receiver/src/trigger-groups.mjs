@@ -3,6 +3,7 @@ import { mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
 import { FORGE_KINDS, PR_CLOSE_ACTIONS, asWritten, isOff, sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { routableFlows } from "@edgehero/pi-dispatch/trigger-identity";
+import { askedLogins } from "@edgehero/pi-dispatch/login-choice";
 
 export function groupTriggers(parsed, { watchSources = {} } = {}) {
 	// Every forge gets a group whether or not the file names it, so the filter can read
@@ -70,7 +71,10 @@ export function groupTriggers(parsed, { watchSources = {} } = {}) {
 		}
 	}
 
-	return { ...groups, knownFlows, ...(Object.keys(watchSources).length ? { watchSources, watch: parsed.filter(t => t.on.type === "watch") } : {}) };
+	// Issue #1605: the logins each automation names, by its place in the file, for the receiver to put on its jobs in one place
+	// (`withAskedLogins`). None at all where none names any, so every other deployment's groups are what they were.
+	const logins = parsed.map(asWritten).flatMap(({ run }, index) => (run?.logins === undefined ? [] : [[index, run.logins]]));
+	return { ...groups, knownFlows, ...(logins.length > 0 && { logins: Object.fromEntries(logins) }), ...(Object.keys(watchSources).length ? { watchSources, watch: parsed.filter(t => t.on.type === "watch") } : {}) };
 }
 
 /** A forge's one comment rule as its filter reads it. */
@@ -81,4 +85,14 @@ function commentRule(index, on, run) {
 
 function emptyGroup() {
 	return { label: [], comment: null, pullRequest: [], issue: [], prClose: [] };
+}
+
+/**
+ * `job` with the logins its automation names (issue #1605, `LOGINS_ASKED`), which place it on a machine that keeps them and make a
+ * worker of an earlier release leave it alone. One step for every way in, by the automation's place in the file, so no filter has
+ * to carry it. The same object where the automation names none.
+ */
+export function withAskedLogins(triggers, job) {
+	const logins = triggers?.logins?.[job?.trigger?.matched?.index];
+	return logins === undefined ? job : { ...job, ...askedLogins({ logins }) };
 }

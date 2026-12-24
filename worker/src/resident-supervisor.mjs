@@ -326,7 +326,7 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *
  * Returns `{ boot, tick, stop, snapshot, reservations }`.
  */
-export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, subscriptions = null, pages = null, questions = null, messages = null, pins = null, roadmap = null, chat = null, forgeHosts = {}, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
+export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, subscriptions = null, projectLogins = () => null, pages = null, questions = null, messages = null, pins = null, roadmap = null, chat = null, forgeHosts = {}, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
 	const entriesNow = typeof entries === "function" ? entries : () => entries ?? {};
 	/**
 	 * The withdrawal that leads every stop: the caller's, else the credentials seam's for the slot's name, with the
@@ -1298,11 +1298,16 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		if (typeof answer?.wait === "string") return { wait: answer.wait, until: answer.until ?? null };
 		return { refused: typeof answer?.reason === "string" ? answer.reason : "auth-store-unavailable" };
 	};
+	/** The logins a person chose for `entry` (issue #1605): its own, and its project's for a provider it names none for. */
+	const chosenLogins = (entry) => {
+		const chosen = { ...(entry.project ? projectLogins(entry.project) : null), ...entry.logins };
+		return Object.keys(chosen).length === 0 ? null : chosen;
+	};
 	/**
 	 * The job-like request a resident's session is judged by, its day hold the bound of a paid connection's credit. `logins`
 	 * (issue #1605) are the ones it uses, as a job's are: its entry's, and behind the hold the ones its check admitted.
 	 */
-	const subscriptionJob = (entry, sessionModel, maxCostMicros, logins = entry.logins) => withLogins({ kind: "resident", provider: sessionModel.provider, model: sessionModel.model, models: [...(entry.models ?? [])], maxCostMicros, backend: entry.venue }, logins);
+	const subscriptionJob = (entry, sessionModel, maxCostMicros, logins = chosenLogins(entry)) => withLogins({ kind: "resident", provider: sessionModel.provider, model: sessionModel.model, models: [...(entry.models ?? [])], maxCostMicros, backend: entry.venue }, logins);
 
 	/**
 	 * Issue #1218, before the hold: whether the session model's provider is bound to a subscription here, judged as a job's
@@ -1312,7 +1317,11 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	 * or a refusal.
 	 */
 	const checkSubscription = async (slot, entry, sessionModel) => {
-		if (subscriptions === null || typeof subscriptions.check !== "function") return null;
+		if (subscriptions === null || typeof subscriptions.check !== "function") {
+			// A host with no logins: a session a login was chosen for does not run on its key instead.
+			const chosen = chosenLogins(entry) ?? {};
+			return [`${sessionModel.provider}/`, ...(entry.models ?? [])].some((ref) => Object.hasOwn(chosen, ref.slice(0, ref.indexOf("/")))) ? { refused: "auth-connection-missing" } : null;
+		}
 		const asked = subscriptionJob(entry, sessionModel, entry.dayHoldMicros ?? 0);
 		let checked;
 		try {

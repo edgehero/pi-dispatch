@@ -3028,6 +3028,16 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (prepared?.outcome === "policy") {
 			return { ...prepared, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
 		}
+		// Issue #1605: the conversation it resumes, known for certain now, was on other logins than this pickup took: nothing is
+		// spent on them. A doubt ends or holds the job by its own name, never on the login it happens to have.
+		if (deps.settleLogins) {
+			let settled;
+			try { settled = await deps.settleLogins(prepared?.session ?? null); }
+			catch (cause) { throw new InfraRetry("the run's logins could not be read", { cause, reason: "container-never-started", budgetReserved: false }); }
+			if (settled?.newer) throw new NewerReleaseHold("the run's logins");
+			if (settled?.refused) return { outcome: "policy", reason: settled.refused, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
+			if (settled) throw new LoginsMovedHold("the conversation this run resumes was on another login", { provider: job.provider ?? null, model: job.model ?? null, unread: settled.wait !== undefined });
+		}
 		if (job.modelSelectionContinuation && prepared?.session?.modelSelectionBound !== true) {
 			return { outcome: "policy", reason: "model-selection-continuation-unavailable", provider: job.provider, model: job.model, budgetReserved: false };
 		}
@@ -4774,6 +4784,16 @@ export class SecretBundleProfileHold extends InfraRetry {
 		super(message, options);
 		this.name = "SecretBundleProfileHold";
 		this.bundleProfileHold = true;
+	}
+}
+
+/** Issue #1605: a run that resumes a conversation starts on that conversation's login, written down for its next pickup. */
+export class LoginsMovedHold extends InfraRetry {
+	constructor(message, fields = {}) {
+		super(message, { ...fields, reason: "container-never-started", budgetReserved: false });
+		this.name = "LoginsMovedHold";
+		this.loginsMovedHold = true;
+		this.unread = fields.unread === true;
 	}
 }
 

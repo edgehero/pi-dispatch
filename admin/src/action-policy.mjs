@@ -381,6 +381,9 @@ export const OPT_OUT_END_REASON = "It turns follow-ups on again where a project 
 /** Why a tool and the Assistant are refused a change of the members of a project with egress lists (issue #1416). */
 export const EGRESS_MOVES_REASON = "The project allows or blocks hosts, so a change of its members changes what their jobs may reach; only a person does that, on the project's own page.";
 
+/** And of one that chose logins (issue #1605). */
+export const LOGIN_MOVES_REASON = "The project chose the logins its jobs run on, so a change of its members changes which plan pays for them; only a person does that, on the project's own page.";
+
 /**
  * Whether the projects file changes in one project's council alone, and the worker's own judgement says that it narrows (issue #1242).
  * Both sides as the worker reads them, so that the file being written in its stored spelling is no change.
@@ -423,6 +426,7 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
   // runs nobody asks for one by one, a person's alone, as the switch itself is (`project-follow-ups`).
   // Issue #1416: nor one that moves a repository in or out of a project's egress lists, which changes what its jobs reach.
   if ((name === "project-edit" || name === "project-delete") && plan?.egressMoves === true) return { ...base, mode: "person", reason: EGRESS_MOVES_REASON };
+  if ((name === "project-edit" || name === "project-delete") && plan?.loginMoves === true) return { ...base, mode: "person", reason: LOGIN_MOVES_REASON };
   if ((name === "project-edit" || name === "project-delete") && Array.isArray(plan?.optOutEnds) && plan.optOutEnds.length > 0) return { ...base, mode: "person", reason: OPT_OUT_END_REASON };
   // Issue #1126: a dated Fire now or Re-run carries a wait instant, and OQ-029 and CONST-TRIGGER-AUTHOR-GATE say no
   // model-callable tool writes one: person-only, whatever else the planned start would be allowed.

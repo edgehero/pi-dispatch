@@ -86,6 +86,8 @@ import { FORGE_JOB_RETENTION_DAYS, FORGE_JOB_RETENTION_MS, LOCAL_JOB_KEPT_COMPLE
 import { basename } from "node:path";
 import { FILE_WORDS, fileCaseOfError, fileErrnoOf } from "./file-case.mjs";
 import { neverInContainer } from "./loaded-words.mjs";
+import { askedLogins } from "@edgehero/pi-dispatch/login-choice";
+import { keepLoginPin } from "@edgehero/pi-dispatch/login-pins";
 
 /** The most jobs one bulk action names, and so the most one preview lists (issue #642). */
 export const BULK_MAX = 100;
@@ -290,6 +292,8 @@ export const LOCAL_EVENT_RETRY_REFUSAL = "A finished local event generation cann
 
 async function retryKeepingAttempt(job, redis, timeoutMs) {
   await job.retry("failed");
+  // Issue #1605: the logins it ran on are kept with it, so the retry goes on with them.
+  await keepLoginPin(redis, job.id, timeoutMs);
   if (typeof job?.queueName !== "string" || job.queueName === "") return;
   await keepModelAttempt(redis, modelAttemptIdOf(job.queueName, job.id), timeoutMs);
   const selectionId = identityForModelSelection(job, { queueName: job.queueName });
@@ -633,6 +637,8 @@ function runFieldsOf(entry, flow, repo) {
     ...(run.thinkingLevel !== undefined ? { thinkingLevel: run.thinkingLevel } : {}),
     // Issue #1321: the labels its machine must hold, which `forgeQueueName` places the job by, as the receiver would.
     ...(run.requires !== undefined ? { requires: run.requires } : {}),
+    // Issue #1605: and the logins it chose, which place it on the machine that keeps them. The worker reads the choice itself.
+    ...askedLogins(run),
     ...(run.provider !== undefined ? { provider: run.provider } : {}),
     ...(run.model !== undefined ? { model: run.model } : {}),
     ...(run.maxTurns !== undefined ? { maxTurns: run.maxTurns } : {}),

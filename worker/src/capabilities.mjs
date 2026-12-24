@@ -38,6 +38,8 @@ export const CAP_WAIT = "w";
 /** Issue #1321: a venue this host blesses (`PI_BACKENDS`), and a label it holds. */
 export const CAP_VENUE = "b";
 export const CAP_LABEL = "l";
+/** Issue #1605: a login this host keeps, `a:<provider>:<id>`. An id alone, never what a person called it or whose account it is. */
+export const CAP_LOGIN = "a";
 
 /**
  * The name charset, duplicated from `secret-profiles.mjs` and `wait-for.mjs` deliberately: this module
@@ -88,13 +90,36 @@ function labelToken(name) {
 }
 
 /**
+ * A login's token, or null. A provider and an id by their own charsets, which hold no comma and no colon, so the name splits at its
+ * one colon. The ids are `login-choice.mjs`'s `LOGIN_ID_RE`, spelled again for this module's reason (it imports nothing) and pinned.
+ */
+const LOGIN = /^[a-z0-9][a-z0-9-]{0,63}:[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+export function loginToken(provider, id) {
+	const name = `${provider}:${id}`;
+	return typeof provider === "string" && typeof id === "string" && LOGIN.test(name) ? `${CAP_LOGIN}:${name}` : null;
+}
+
+/**
+ * The logins a job needs of its machine (issue #1605): what its automation named when it was queued (`loginsAsked`), for the
+ * providers the job may call. A job that names no model yet runs on its host's default one, of a provider nobody here knows, so
+ * all of them count. What it says never chooses a login: it only places the job, and the pickup reads the files (login-source.mjs).
+ */
+function loginNeeds(job) {
+	const asked = job?.loginsAsked;
+	if (asked === null || typeof asked !== "object" || Array.isArray(asked)) return [];
+	const refs = [job.fallbackModels, job.auxiliaryModels, job.modelSelection?.candidates].flatMap((list) => (Array.isArray(list) ? list : [])).map((ref) => String(ref).split("/")[0]);
+	const named = typeof job.provider === "string" && job.provider !== "" ? [job.provider, ...refs] : job.modelSelection !== undefined ? refs : null;
+	return Object.entries(asked).filter(([provider]) => named === null || named.includes(provider)).map(([provider, id]) => loginToken(provider, id)).filter((t) => t !== null);
+}
+
+/**
  * What THIS host can serve, from its own config, as a sorted token list. `backends` is the venues it blesses and
- * `labels` the labels it holds, its architecture's among them (issue #1321).
+ * `labels` the labels it holds, its architecture's among them (issue #1321). `logins` the logins it owns (issue #1605), `[{ provider, id }]`.
  *
  * Sorted so the published string is stable: an unstable one would make the row differ every beat and any
  * future fingerprint over it useless.
  */
-export function capabilityTokens({ secretProfiles, waitProfiles, backends, labels } = {}) {
+export function capabilityTokens({ secretProfiles, waitProfiles, backends, labels, logins } = {}) {
 	const out = new Set();
 	for (const name of Object.keys(secretProfiles ?? {})) {
 		const t = token(CAP_SECRET, name);
@@ -110,6 +135,10 @@ export function capabilityTokens({ secretProfiles, waitProfiles, backends, label
 	}
 	for (const name of labels ?? []) {
 		const t = labelToken(name);
+		if (t) out.add(t);
+	}
+	for (const login of logins ?? []) {
+		const t = loginToken(login?.provider, login?.id);
 		if (t) out.add(t);
 	}
 	return [...out].sort();
@@ -133,6 +162,7 @@ export function parseCaps(raw) {
 		const name = part.slice(at + 1);
 		if ((cls === CAP_SECRET || cls === CAP_WAIT || cls === CAP_VENUE) && PROFILE_NAME.test(name)) out.add(part);
 		else if (cls === CAP_LABEL && isRequirableLabel(name)) out.add(part);
+		else if (cls === CAP_LOGIN && LOGIN.test(name)) out.add(part);
 	}
 	return out;
 }
@@ -200,6 +230,7 @@ export function jobNeeds(job) {
 			if (label) needs.add(label);
 		}
 	}
+	for (const login of loginNeeds(job)) needs.add(login);
 	return [...needs].sort();
 }
 
@@ -261,6 +292,9 @@ export function hostsForNeeds({ hosts, needs, freshMs = ROUTE_FRESH_MS } = {}) {
  *      refusal (`secret-profile-unknown` / `wait-profile-unknown`), which is the honest answer and already
  *      names what to fix. Inventing a new terminal state here would be worse than the one that exists.
  *   4. No CAPABLE host has a queue of its own, or the registry could not be read. Nothing to route to.
+ *
+ * A LOGIN (issue #1605) needs no rule of its own: a host that shows none keeps none for this purpose, an older one too, which
+ * leaves such a job alone by its data version. With nobody showing it the job goes on the shared queue, and the pickup says why.
  *
  * A FLEET MID-UPGRADE (issue #1321). A worker from before that release blesses its venues and publishes no `b:`, so by
  * the rule above every upgraded host would look like the only one that can serve a job naming a venue, and would be
