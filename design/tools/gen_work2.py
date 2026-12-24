@@ -202,7 +202,7 @@ RUNS_W = [
     ("fix", "gh-22d0", "openshell", "api", "acme/api#160", "Failed", "<code class=\"code\">quota-odd</code>, no explanation yet", "Fix api issues", "gpt-6.2-sol", "mini2", "6m", "$0.31", "20,118 tokens, cap $5.00", "2h ago"),
     ("ready", "gh-a40b", "openshell", "api", "acme/api#155", "Completed, without its flow", "", "Fix api issues", "gpt-6.2-sol", "mini2", "22m", "$0.54", "48,902 tokens, cap $5.00", "3h ago"),
     ("DAY", "2026-12-08 UTC"),
-    ("ready", "gh-91c3", "local", "api", "acme/api#157", "Completed", "", "Fix api issues", "gpt-6.2-sol", "mini1", "9m", "$0.22", "19,377 tokens, cap $5.00", "8 Dec 11:10"),
+    ("ready", "gh-91c3", "local", "api", "acme/api#157", "Completed, no change", "", "Fix api issues", "gpt-6.2-sol", "mini1", "9m", "$0.22", "19,377 tokens, cap $5.00", "8 Dec 11:10"),
 ]
 RUNS_FOOT = "6 runs, read from 3 hosts through the fleet&#39;s run mirror."
 
@@ -246,7 +246,8 @@ def runs_page():
                   f'<div class="wr-foot"><p class="wf-sys__l">{RUNS_FOOT}</p><span class="pager">{btn("Newest", "ghost")}{btn("Older", "")}</span></div>',
                   sub="newest first", id_="p-wrs-list", end=seg("All"))
     later = lambda t, x: f'<article class="stt">{mark(None)}<div><b>{t}</b><p>{x}</p></div></article>'
-    delivered = wcard("Delivered, last 7 days", later("Waits for #1308", "Pull requests opened and merged, how many passed the first time and what a merged change cost. Until then a task&#39;s own page says what became of its pull request."), id_="p-wrs-delivered")
+    delivered = wcard("Delivered, last 7 days", props([("Merged", "24 of 27 decided, 4 open"), ("First pass", "79%, 19 of 24 merged"), ("Paid, each merged", "$1.31, in part"), ("Reverted", "1")]) +
+                      note("Of the 31 pull requests that runs of these days worked on. 4 runs were not followed, so each count is at least (&ge;) what it says."), id_="p-wrs-delivered", end='<a class="link" href="#">Outcomes</a>')
     ask = lambda n, small, runs: f'<li><div class="wzt-q__h"><span><b>{n}</b><small>{small}</small></span></div><p>{" ".join(f"<a class={chr(34)}link code{chr(34)} href={chr(34)}#{chr(34)}>{r}</a>" for r in runs)}</p></li>'
     asks = wcard("Questions runs keep asking", '<ol class="wzt-qs">' + ask("Export tests command", "api · 4 runs, 6 questions", ["gh-2f6a", "gh-e911", "gh-77aa"]) + ask("Which package manager", "web · 2 runs, 2 questions", ["gh-1b9d", "gh-0c4e"]) + "</ol>" +
                  later("Waits for #1314", "pi drafts the sentence that answers a group, and tries it on kept runs before you add it.") +
@@ -270,9 +271,9 @@ def runs_page():
 
 # ---------------------------------------------------------------- WorkRun (one attempt)
 def run_page():
-    outcome = wcard("Outcome", f"""{props([("Change", "pushed, 3 files · head 3f2a1c9"), ("Pull request", '<a class="link" href="#">#523</a> open, not a draft'),
+    outcome = wcard("Outcome", f"""{props([("Change", "pushed, its head is 3f2a1c9"), ("Pull request", '<a class="link" href="#">#523</a> open, not a draft'),
                                               ("Checks", mark("ready") + " 9 of 9 passed at the head"), ("Review", "the reviewer approved it, then sam did"),
-                                              ("Delivery", "waits for a person to merge"), ("First pass", "yes, so far")])}
+                                              ("Delivery", "open, not merged"), ("First pass", "not yet: it is told at the merge"), ("After the merge", "not merged yet")])}
   <div class="tk__acts">{btn("Merge #523 on GitHub", "primary", "pr")}<span class="tk__note">merging is yours, on the forge: this automation&#39;s merge grant is in shadow for this change, so it merges nothing</span></div>""", id_="p-wr-outcome")
     # #1309's This work: the task's pull request, its checks, review and whether it merges, and every run on the task with
     # why it started, how it ended and what it cost. A cause is drawn in the words the README lists for the record's word.
@@ -352,7 +353,10 @@ def run_page():
     run_states = wcard("The page in its other states", f"""<div class="stts">{"".join([
         state_tile("fix", "It failed, or was refused as it ran", "Outcome opens with why and what to do, and a button to where it is fixed. The rest of the page stays."),
         state_tile("fix", "Completed, without its flow", "The head and Outcome say it, and What it loaded names each thing that did not load, with the way to where it is fixed."),
-        state_tile(None, "It only read", "No pull request, no checks: Outcome says so, and no change is claimed."),
+        state_tile(None, "Completed, no change", "Its own word, in the head and in every list. No pull request, no checks: Outcome says so, and no change is claimed."),
+        state_tile("ready", "Merged, and followed after it", "Delivery: merged by the merge grant, 7 Dec 14:20. First pass: yes, merged as this run left it. After the merge: stable, 7 days with no revert and no failed check; or watched until 14 Dec, reverted 7 Dec, its checks failed, or not known."),
+        state_tile("fix", "It changed CI or review files", "Beside Checks: this change touched CI or review files, so its checks are not independent of it."),
+        state_tile(None, "Not read yet, or could not be read", "A row whose look is still to come says not read yet; one that was asked for and not told says could not be read. A run from before outcomes, one on GitLab or Azure DevOps and one on a machine with outcomes off each say why nothing is followed."),
         state_tile("fix", "A part could not be read", "That part says so and what would bring it back. It never reads as empty."),
         state_tile(None, "It ran on another machine", "Kept files come from there while it runs. Its raw log does not: the page names the machine to read it on."),
         state_tile(None, "No raw log", "Its machine captured none: capture is off unless PI_CAPTURE_JOB_LOGS=1 is set there."),
@@ -535,7 +539,7 @@ ISSUES = [
     (1324, "Starters: upgrade and roll back", "WorkAutomations (Applied here, the upgrade&#39;s preview, Roll back, From a folder or GitHub)"),
     (1325, "Show less until it is needed", "WorkShell (marks, the ? popover, rules) and every card; WorkAutomation (What applies to its jobs), WorkEventCheck (What it would meet now), WorkAutomations (Never takes effect); one layout, so no Simple or Full"),
     (1326, "Notifications to a phone", "WorkSettings (Notifications)"),
-    (1327, "Delivered work, the loop", "WorkOutcomes (What it learned), WorkSpend, WorkProject"),
+    (1327, "Delivered work, the loop", "WorkWeek (What it learned), WorkSpend, WorkProject"),
     (1328, "Project views: board, table, timeline, matrix", "WorkViews, WorkProject (Views, its tabs)"),
     (1329, "A custom view an agent draws, sealed", "WorkProject (Retry storm map)"),
     (1336, "Start now for a dated or held job", "WorkBoard (Tidy the site folder), WorkFleet"),
@@ -571,7 +575,7 @@ ISSUES = [
     (1568, "A task gets a finish line, settled answers and three rounds", "WorkChain, WorkQuestions (How should this task end, Done means)"),
     (1569, "Follow-ups for an automation that holds a secret", "WorkChain (An automation that holds a secret)"),
     (1571, "Approve a change to a protected file, and pi-dispatch adds it to the branch", "WorkApproveChange"),
-    (1572, "The week: finished tasks by what they were for, and what each product task cost", "WorkOutcomes (The week), WorkProject (Delivered), WorkProjectSettings (What each task was for)"),
+    (1572, "The week: finished tasks by what they were for, and what each product task cost", "WorkWeek (The week), WorkProject (Delivered), WorkProjectSettings (What each task was for)"),
     (1573, "Needs you in three kinds, and the decisions a goal waits for first", "WorkHome (What a goal waits for, Needs you), WorkRequests, WorkNeedsYou (What a person does with it), WorkRoadmap (Decisions), WorkProject (Goal)"),
     (1580, "One fault, one request: hold the jobs that would hit it, and start those tasks again after the fix", "WorkFault"),
     (1581, "After a merge: prove that main still works, hold merges while it fails, and fix that first", "WorkAfterMerge"),
@@ -710,7 +714,7 @@ README2 = {
 """,
 "WorkRuns": f"""System > Runs: every attempt with one status mark, what was delivered, and the questions runs keep asking.
 
-**Built by #1360, part of #1352.** Delivered waits for #1308 and the drafted sentence for #1314: the page draws one tile for each, naming its issue, and no number stands in for one. The Outcomes tab comes with #1308.
+**Built by #1360, part of #1352.** Delivered and the Outcomes tab by #1308. The drafted sentence waits for #1314: a tile names it, and no number stands in for it.
 
 **How a person uses it.**
 - **Tabs**: Runs, Outcomes (#1308), Zero touch, Kept pages (WorkKeptPages), Sandboxes for an operator.
@@ -718,12 +722,12 @@ README2 = {
 - **The last 24 hours**: how many runs ended each way, each a link to them, and what they settled. A count that is not whole says *at least*.
 - **Every attempt**: one status mark (#1325), the run, its task with how it ended and why, what started it and its model, the machine and its venue, how long, what was paid or the plan it ran on with its tokens and cap, and when. A row for each day. A reason this release does not know is shown as itself, *no explanation yet*. All, Awaiting input, Failed, Only problems (everything that did not complete). Newest and Older go by time.
 - **The foot** says where the list was read from and what may be missing.
-- **Delivered, last 7 days** waits for #1308.
+- **Delivered, last 7 days** (#1308): merged of those decided, first pass, what one merged cost and reverted, off the same reader as Outcomes, which it opens. Not read, not followed yet and switched off each say so, with no number. A run that ended well and changed nothing reads *Completed, no change* in every list.
 - **Questions runs keep asking**: the groups of Zero touch with the most questions this week, for operators. Each question of a set (#1566) counts on its own.
 
 **Panels.** `p-wrs-find`, `p-wrs-list`, `p-wrs-delivered`, `p-wrs-asks`.
 
-**The server provides.** The run history of this host and the fleet's mirror, the last 24 hours by outcome and project, each run's place in Needs you, Zero touch's question groups. Later: outcome records (#1308) and a drafted sentence (#1314).
+**The server provides.** The run history of this host and the fleet's mirror, the last 24 hours by outcome and project, each run's place in Needs you, Zero touch's question groups, the outcome records (#1308). Later: a drafted sentence (#1314).
 
 **Why it works this way.** Runs is the log for when you want it. Each task's own story is where its attempts usually get read.
 
@@ -731,10 +735,10 @@ README2 = {
 """,
 "WorkRun": f"""One attempt on a task: its outcome, what pi did, what the agent could read, and the machinery folded.
 
-**Built by #1360, part of #1352**, at a run's one address (`/run?id=`, and `/run/<repository>/<number>` for the newest), for an attempt that has ended. One still at work, one that waits for a person and one refused before it started are WorkRunLive's, at the same address. The console lights Runs in the sidebar where the card lights Tasks. Between Outcome and This work it keeps the question, the workspace and the merge gate where a run has them, and Actions after the kept files; Run again leads there. The bar's line stands at 70% of the job's cap, where the agent is warned. The change and the first pass wait for #1308, the forge token's reach and an automation's own secrets for #1311, and the page says so.
+**Built by #1360, part of #1352**, at a run's one address (`/run?id=`, and `/run/<repository>/<number>` for the newest), for an attempt that has ended. One still at work, one that waits for a person and one refused before it started are WorkRunLive's, at the same address. The console lights Runs in the sidebar where the card lights Tasks. Between Outcome and This work it keeps the question, the workspace and the merge gate where a run has them, and Actions after the kept files; Run again leads there. The bar's line stands at 70% of the job's cap, where the agent is warned. The change, the first pass and what followed the merge by #1308. The forge token's reach and an automation's own secrets for #1311, and the page says so.
 
 **How a person uses it.**
-- **Outcome** (#1308): the change, the pull request, checks at the head, review, delivery and first pass, each with "not read yet" where that is the truth. Merge is a person's.
+- **Outcome** (#1308): the change with its head commit, the pull request, checks at the head with a word where the run changed CI or review files, review, delivery, first pass and what followed the merge, each with "not read yet" or "could not be read" where that is the truth. A run that ended well and changed nothing is *Completed, no change*. Merge is a person's.
 - **The review** (`p-wr-review`, #1310), on an automation that has one: a second agent read the change once its checks had passed, once for each head, so a red build costs no review. Its verdict and the head it was given for; when; its run and its cost against its own cap; and what it found, 10 at most, a key and one line each, which can stand under an approval too. Nothing of it is posted on the forge, and an approval merges nothing. Where the automation holds a merge grant, the grant's review and this one are the same review, once a head: here the skill `review`, at most $0.30, on the Merging tab as WorkMerging draws it.
 - **The review in its other states** (`p-wr-review-states`): rejected, where the findings go back to the job as a follow-up with the cause review, counting toward the same 3 rounds; the same keys twice, where the task asks how it should end; a job image from before findings, whose verdict stands alone and sends nothing back; waiting for its checks, or for two looks at the same head where a repository has none; not reviewed, which is no rejection; follow-ups off; a viewer, who reads the word and how many; no review, with the way to add one.
 - **This work** (#1309): the task's pull request (open, a draft, merged or closed, and whether it is the job's own), its head's checks, its review (approved, changes requested, none, or not known), whether it merges cleanly (clean, a conflict, or not known yet), what every run on the task cost, and each run with why it started and how it ended. A run's cause reads: the first run, an answer, an approval's deadline, a comment, a follow-up, a review (#1310 takes it past the merge grant; today it reads a merge review), the roadmap's drive, the project's council. Under it, when the task was last looked at, or what stands instead, each saying what brings it back: not looked at yet, its forge refused the last look, not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing moved on it for 7 days). Review and merging read not known on this forge yet where a forge's reads were not measured. A work record the console could not read, or one a newer release wrote, says so and marks the page. A viewer sees it as an operator does; the checks' names are never shown. When the attempt's own pull request is the task's, Outcome says the same of it; This work is the task's across every run and pull request.

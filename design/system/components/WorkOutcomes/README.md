@@ -1,20 +1,23 @@
-System > Runs > Outcomes: what each attempt delivered, from pull request to merge and after, by project, repository, automation, skill or model, progress toward goals, and what it learned.
+System > Runs > Outcomes: what the runs of 7, 30 or 90 days delivered, split six ways, with the runs behind each number and what the numbers miss.
 
-**Planned (#1308, #1327, #1572).** Not built. Drawn in the one layout #1352 decided on 9 Dec.
+**Built (#1308).** In the console at System > Runs > Outcomes, light and dark, as this card draws it. It reads and changes nothing, but for one setting: whether a machine follows what its runs deliver, with its preview and Confirm.
 
 **How a person uses it.**
-- **The week** (#1572) stands first, for one project and one week, Monday to Sunday: one sentence, the product tasks finished, what each one cost in paid dollars and in plan use, never as one sum, the pipeline's own tasks, and how far the goal moved. Then the last four weeks as bars by what the tasks were for, and at most two things to change, each with a button. Worker code picks those from the counts. A task no rule covers is not sorted, and is never counted as product.
-- **Window and by**: 7, 30 or 90 days; by project, repository, automation, skill or model (#1308).
-- **The numbers**, as #1308 counts them: opened; merged, closed unmerged, still open; merge share; first pass; time to merge; cost a merged pull request; merged with no touch; completed with no change; reverted and checks failed after the merge. The covered interval is named; a partial number is never zero. Viewers see every number.
-- **By project**: the same numbers per row.
-- **Each attempt, to its end**: task, attempt, pull request, checks, review, outcome, cost.
-- **Toward goals**: merged work moves its roadmap item to Done.
-- **What it learned**: a pattern and the change pi proposes, previewed first.
+- **What the runs delivered**: pull requests, merged with closed and open beside it, merge share, first pass, time to merge, what one merged cost; then what plans carried for it at list price, never in one sum with what was paid; merged with no touch; completed with no change; reverted; checks failed after the merge; stable. Each share says how many it is of.
+- **A number is a link** to the runs behind it (`?show=`), in the list under it.
+- **What these numbers miss**: the forges nobody follows, the runs nobody followed and since when, a record that was lost, and the states with no number at all: could not be read, not followed yet, switched off, and nothing in these days. Nothing is a zero that nobody can vouch for: it says not known.
+- **Split** by project, repository, automation, skill, model or forge (`?by=`). A name narrows the whole page to it.
+- **The runs behind them**: the task, the run and how it ended, its pull request and how that ended, checks at the head with a word where the run changed CI or review files, the review, what followed the merge, and what it paid. 25 a page.
+- **The week** (#1572) and **What it learned** (#1327): a tile each. WorkWeek draws both.
 
-**Panels.** `p-wo-week`, `p-wo-numbers`, `p-wo-by`, `p-wo-list`, `p-wo-goals`, `p-wo-learn`, `p-wo-week-states`.
+**Panels.** `p-wo-numbers`, `p-wo-states`, `p-wo-by`, `p-wo-list`, `p-wo-week`, `p-wo-learn`.
 
-**The server provides.** Outcome records per attempt (#1308), the week's record with each finished task's kind (#1572), goals and roadmap items (#1254), the learning loop (#1327).
+**The server provides.** The outcome records joined with every machine's run records (docs/outcomes.md), by the one reader Spend, Models and the portfolio snapshot use.
 
-**Why it works this way.** Delivered work is the measure; the loop closes when a lesson becomes a previewed change. The week leads, since it is the one number a person can act on.
+**Why it works this way.** Delivered work is the measure, and a measure nobody can check is not one: so each number opens its runs, and what is missing stands above the split, not in a footnote.
+
+**Changed for #1308.** Opened is Pull requests: a run may work on one an earlier run opened. The split comes before the list and across the page, since eight columns do not fit beside it. New are the forge split, plan use apart, Stable, What these numbers miss and every state. Toward goals is gone: Projects > Timeline and a project's Roadmap draw goals since #1363. The week and What it learned moved whole to WorkWeek.
+
+A viewer reads every number: the records hold no text. An agent token reads the numbers and the runs, and no repository or task.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

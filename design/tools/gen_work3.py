@@ -10,7 +10,7 @@ Cards:
 - WorkSignIn: signing in, access and error pages (replaces SignIn, AccessStates, ErrorPage, DevicesScreen).
 - WorkSecurity: Settings > Secrets, Access, Updates, Audit log (replaces SecretsScreen, UpdatesScreen, AuditScreen).
 - WorkZeroTouch (#1314), WorkKnowledge (#1317), WorkViews (#1328), WorkIntegrations (#1323), WorkCredentials (#1311),
-  WorkOutcomes (#1308, #1327), WorkGoal (#1310): the open epics, each on its own page."""
+  WorkGoal (#1310): the open epics, each on its own page."""
 from gen_work2 import *
 import datetime as _dt
 import gen_roadmaps as _rm
@@ -697,36 +697,6 @@ def credentials_page():
     return wshell("Settings", ["System", "Settings", "What jobs hold"], inner)
 
 
-# ---------------------------------------------------------------- WorkOutcomes (#1308, #1327)
-def outcomes_page(week="", week_states=""):
-    """`week` is the week's result (#1572), which gen_work15.py draws and writes this card with."""
-    ctl = ('<div class="oc-ctl"><div class="seg" role="group" aria-label="Window"><button aria-pressed="true">7 days</button><button aria-pressed="false">30 days</button><button aria-pressed="false">90 days</button></div>'
-           '<div class="seg" role="group" aria-label="By"><button aria-pressed="true">Project</button><button aria-pressed="false">Repository</button><button aria-pressed="false">Automation</button><button aria-pressed="false">Skill</button><button aria-pressed="false">Model</button></div></div>')
-    nums = stats([("Pull requests opened", "31", ""), ("Merged", "24", "3 closed unmerged, 4 open"), ("Merge share", "89%", "24 of 27 decided", "ok"),
-                  ("First pass", "79%", "19 of 24 merged"), ("Time to merge", "3h", "median"), ("Cost a merged PR", "$1.31", "every run that names it")], id_="p-wo-numbers")
-    nums2 = stats([("Merged with no touch", "17", "of 24: no person in any of its runs"), ("Completed with no change", "6", "4 from triage, as expected"),
-                   ("Reverted", "1", "api#152", "attention"), ("Checks failed after merge", "0", "on main")])
-    cover = '<p class="wf-sys__l oc-cover">Covers 2 Dec 14:00 to 9 Dec 14:00. 2 pull requests have runs past retention, so their numbers are partial, never zero. Viewers see every number: the records hold no text.</p>'
-    by = wcard("By project", wt([("Project", False), ("Opened", True), ("Merged", True), ("Merge share", True), ("First pass", True), ("To merge", True), ("Cost a merged PR", True)], [
-        [ptag("api"), "11", "8", "89%", "75%", "4h", "$1.20"], [ptag("web"), "12", "10", "91%", "80%", "2h", "$1.10"], [ptag("billing"), "5", "3", "75%", "67%", "6h", "$2.40"],
-        [ptag("docs"), "3", "3", "100%", "100%", "1h", "$0.22"], [ptag("ops"), "0", "0", "none", "none", "", ""]]), id_="p-wo-by")
-    rows = [[mark("ready"), '<a class="link" href="#">web#516</a> Sort exports by date', code("gh-4c2e"), "#523", "9 of 9 passed at the head", "approved", badge("ok", "Ready to merge"), "", "Claude Max"],
-            [mark("ready"), '<a class="link" href="#">api#160</a> Export filters', code("gh-c7e5"), "#168", "3 of 3 passed at the head", "approved", badge("ok", "Ready to merge"), "", "$1.90"],
-            [mark("fix"), '<a class="link" href="#">api#152</a> Index for exports', code("gh-91aa"), "#159", "3 of 3 passed at the head", "approved", badge("failed", "Merged"), "reverted 7 Dec", "$0.80"],
-            [mark(None), '<a class="link" href="#">web#521</a> Empty state for exports', code("gh-4d71"), "#529", "4 of 9 done", "none yet", badge("attention", "Open"), "", "$0.49"],
-            [mark(None), '<a class="link" href="#">docs#86</a> Export guide', code("gh-a2d8"), "#40", "could not be read", "none needed", badge("ok", "Merged"), "stable", "$0.22"]]
-    lst = wcard("Each attempt, to its end", wt([("", False), ("Task", False), ("Attempt", False), ("Pull request", False), ("Checks", False), ("Review", False), ("Delivery", False), ("After the merge", False), ("Cost", True)], rows) +
-                '<p class="wf-sys__l">&#34;Passed at the head&#34;, never &#34;verified&#34;: the tests are the repository&#39;s. Stable is 7 days after the merge with no revert and no failed checks on the merge commit.</p>', id_="p-wo-list")
-    goals = wcard("Toward goals", f"""<div class="tk__prog">{pbar(14 / 22, "ok", "14 of 22 tasks merged", h=8)}<small>14 of 22 merged</small></div>
-  <p class="wf-sys__l"><b>Billing launch, 15 Jan.</b> A merged task moves its roadmap item to Done by itself.</p>""", id_="p-wo-goals")
-    learn = wcard("What it learned", f"""{say("Pull requests from Fix api issues that touched <code class='wf-mono'>db/migrations</code> were reverted twice this month.")}
-  <p class="wf-sys__l">pi proposes: changes under db/migrations need a person&#39;s review before the merge gate. It applies to Fix api issues only.</p>
-  <div class="tk__acts">{btn("Preview the change", "primary")}{btn("Not now", "ghost")}</div>""", id_="p-wo-learn")
-    inner = (head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Outcomes", "Runs views") + week + ctl + nums + nums2 + cover + lst +
-             f'<div class="wf-cols"><div class="wf-stack">{by}{goals}</div><div class="wf-stack">{learn}</div></div>' + week_states)
-    return wshell("Runs", ["System", "Runs", "Outcomes"], inner)
-
-
 # ---------------------------------------------------------------- WorkGoal (#1310)
 def plan_row(i, t, open_=False):
     """One task of the goal as a form: its place, its title, its repository, what it needs, and its text folded."""
@@ -1038,11 +1008,6 @@ README3 = {
                           ["p-wcr-relay", "p-wcr-forge", "p-wcr-autos", "p-wcr-log"],
                           "The host relay, job tokens, forge token issue and revoke records (#1311).",
                           "A person can see at a glance that no job holds a key longer than it runs.", "**Planned (#1311).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
-    "WorkOutcomes": rd("System > Runs > Outcomes: what each attempt delivered, from pull request to merge and after, by project, repository, automation, skill or model, progress toward goals, and what it learned.",
-                       "- **The week** (#1572) stands first, for one project and one week, Monday to Sunday: one sentence, the product tasks finished, what each one cost in paid dollars and in plan use, never as one sum, the pipeline's own tasks, and how far the goal moved. Then the last four weeks as bars by what the tasks were for, and at most two things to change, each with a button. Worker code picks those from the counts. A task no rule covers is not sorted, and is never counted as product.\n- **Window and by**: 7, 30 or 90 days; by project, repository, automation, skill or model (#1308).\n- **The numbers**, as #1308 counts them: opened; merged, closed unmerged, still open; merge share; first pass; time to merge; cost a merged pull request; merged with no touch; completed with no change; reverted and checks failed after the merge. The covered interval is named; a partial number is never zero. Viewers see every number.\n- **By project**: the same numbers per row.\n- **Each attempt, to its end**: task, attempt, pull request, checks, review, outcome, cost.\n- **Toward goals**: merged work moves its roadmap item to Done.\n- **What it learned**: a pattern and the change pi proposes, previewed first.",
-                       ["p-wo-week", "p-wo-numbers", "p-wo-by", "p-wo-list", "p-wo-goals", "p-wo-learn", "p-wo-week-states"],
-                       "Outcome records per attempt (#1308), the week's record with each finished task's kind (#1572), goals and roadmap items (#1254), the learning loop (#1327).",
-                       "Delivered work is the measure; the loop closes when a lesson becomes a previewed change. The week leads, since it is the one number a person can act on.", "**Planned (#1308, #1327, #1572).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
     "WorkGoal": rd("New task, as a goal: the goal in a person's words for one project, its tasks in order with each text to read, where each goes on the roadmap, the preview, what became of each, and the plan's record.",
                    "- **Where**: `/tasks/new?goal=1`, the second tab of New task (WorkNewTask). `?project=` opens it on a project, and after Confirm the address keeps the plan, so a reload and a link show what became of it.\n"
                    "- **The goal**: the person's words, up to 600 characters, and one project with a roadmap. **By** is a date, if it has one: Home's Coming up names the open plan with the nearest. The form says \"goal\" because that is what a person writes; what comes of it is a plan, on every card, since a project has goals of its own (a setting of its roadmap: here the billing launch, with its path and its slack). The preview says that those stay as they are. **Draft its tasks with the Assistant** opens the chat with these words; it answers with a card of its own, the same plan with each task's text, which a person confirms in their own session. There is no paid draft button, and writing the tasks by hand is free.\n"

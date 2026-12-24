@@ -3,7 +3,8 @@ here, stand in WorkHome, WorkRequests, WorkNeedsYou and WorkRoadmap since #1573 
 
 Cards:
 - WorkApproveChange (#1571): a change to a protected file: what it is for, what it can reach, its lines, and Approve and apply.
-- WorkOutcomes (#1308, #1327, #1572), moved here from gen_work3.py: the week's result stands first on it."""
+- WorkWeek (#1572, #1327): the week's result and what it learned, two panels of Runs > Outcomes that wait for their issues. The page
+  itself is WorkOutcomes (gen_work_outcomes.py)."""
 from gen_work14 import *
 
 PCHG = ("**Built by #1571**, on a task's page and in Needs you (`admin/src/console/protected-change-part.mjs`), measured on github.com on 24 Dec. "
@@ -83,7 +84,7 @@ def cols2_(a, b):
     return f'<div class="wf-cols wf-cols--even"><div class="wf-stack">{a}</div><div class="wf-stack">{b}</div></div>'
 
 
-# ---------------------------------------------------------------- WorkOutcomes: the week's result (#1572)
+# ---------------------------------------------------------------- WorkWeek: the week's result (#1572)
 WEEKS = [
     # a week's Monday, product, upkeep, the pipeline itself, not sorted, paid dollars a product task, plan use at list price a product task
     ("9 Nov", 2, 1, 0, 0, "$2.40", "$3.30"), ("16 Nov", 4, 1, 0, 0, "$1.90", "$2.80"), ("23 Nov", 4, 1, 1, 0, "$2.20", "$3.10"), ("30 Nov", 3, 1, 3, 1, "$3.70", "$4.80"),
@@ -125,6 +126,25 @@ def week_states():
         state_tile(None, "This week", "Not over yet: it says so far, and compares nothing.", ""),
         state_tile(None, "As a viewer", "Every number and the bars. What to change and its buttons are an operator&#39;s.", "")), id_="p-wo-week-states")
 
+
+def learn_panel():
+    return wcard("What it learned", f"""{say("Pull requests from Fix api issues that touched <code class='wf-mono'>db/migrations</code> were reverted twice this month.")}
+  <p class="wf-sys__l">pi proposes: changes under db/migrations need a person&#39;s review before the merge gate. It applies to Fix api issues only.</p>
+  <div class="tk__acts">{btn("Preview the change", "primary")}{btn("Not now", "ghost")}</div>""", id_="p-wo-learn")
+
+
+def week_page():
+    """Two panels of Outcomes, each in the place its tile keeps there."""
+    return wshell("Runs", ["System", "Runs", "Outcomes"], head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Outcomes", "Runs views") + week_panel() + learn_panel() + week_states())
+
+
+README_WEEK = rd("Two panels of System > Runs > Outcomes that are not built yet: the week's result, and what the runs taught.",
+                 "- **The week** (#1572), for one project and one week, Monday to Sunday: one sentence, the product tasks finished, what each one cost in paid dollars and in plan use, never as one sum, the pipeline's own tasks, and how far the goal moved. Then the last four weeks as bars by what the tasks were for, and at most two things to change, each with a button. Worker code picks those from the counts. A task no rule covers is not sorted, and is never counted as product.\n"
+                 "- **What it learned** (#1327): a pattern and the change pi proposes, previewed first.",
+                 ["p-wo-week", "p-wo-learn", "p-wo-week-states"],
+                 "The week's record with each finished task's kind (#1572), the learning loop over the outcome records (#1327).",
+                 "The loop closes when a lesson becomes a previewed change. The week is the one number a person can act on.\n\n"
+                 "**Moved out of WorkOutcomes on 24 Dec, unchanged**, when #1308 built that page: there each is a tile that names its issue.", "**Planned (#1572, #1327).** Not built. Drawn in the one layout #1352 decided on 9 Dec.")
 
 CSS15 = """
 .wkr { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 24px; margin: 8px 0 4px; }
@@ -171,7 +191,7 @@ README15 = {
 
 CARDS15 = [
     ("WorkApproveChange", 2600, 1440, "A change to a protected file, approved and applied in one press", "Approve a change", approve_page, README15["WorkApproveChange"]),
-    ("WorkOutcomes", 1700, 1440, "Outcomes: the week's result, what each attempt delivered, goals, what it learned", "Outcomes", lambda: outcomes_page(week_panel(), week_states()), README3["WorkOutcomes"]),
+    ("WorkWeek", 1100, 1440, "Outcomes: the week's result, and what it learned", "Outcomes", week_page, README_WEEK),
 ]
 
 if __name__ == "__main__":
