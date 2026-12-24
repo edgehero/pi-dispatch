@@ -20148,13 +20148,21 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     stands in What pi did's frame and outside its panel, so no update touches it. A fact is said once in full: Outcome says what came of
     the task, the side what it took. Departures from the card: the sidebar lights Runs, since the address is Runs'; the question,
     the workspace, the merge gate and Actions stand on the page, which the card does not draw, and Run again leads to Actions,
-    whose preview says the cost. The bar's line is at 70% of the job's cap, where the agent is warned: a run's cap has no soft
+    whose preview says the cost. THE PAGE SAYS WHAT THE RECORD HOLDS: a key that is null did not apply, one that is not there reads
+    "not recorded", and what started a run comes from the record or its id alone (`starterText`, `cronRunOf`), so a scheduled run never
+    reads as a person's. A refusal that kept its count slot (`endedBeforeContainer`) offers no workspace, shell or chat. This work's cost is a
+    viewer's as the card has it; the banner names what is not. A transcript that stood open while the run ended stays open, where a
+    reload draws it folded: a reader is not shut out of what they read. The bar's line is at 70% of the job's cap, where the agent is warned: a run's cap has no soft
     hold.
     - **The raw log.** Read on a press, never drawn with the page, so no page's data, stream or chat read can carry it, by
       construction and not by a filter. THIS MACHINE'S FILE ALONE (`OQ-044`). THE CONSOLE BLANKS OUT MORE THAN THE TERMINAL
       DOES, since whoever reads in a terminal holds the machine: it reads the deployment's `.env` for the values at each request,
       because the console's own environment holds none of its provider keys. That was measured: over the real program a deployment's
-      model key passed while only the console's environment was asked. A `.env` that cannot be read shows no log. REJECTED: asking the worker of another machine, which would
+      model key passed while only the console's environment was asked. WHAT IT LOOKS FOR IS THE WORKER'S LIST (`deploymentSecretValues`, beside
+      `secretValuesOf`), so what a deployment hands its jobs (`PI_FORWARD_ENV`) is a secret on both sides, whatever it is called. A `.env` that cannot be read
+      shows no log; one that is not there shows the log and says, with it, that the deployment's keys are not known. WHAT IS TAKEN OUT IS SAID: an
+      answer that lost a character is never called all of it. A key with one of its lines missing takes only a key's lines with it, since the words
+      alone, in a grep's output, took the whole log away. REJECTED: asking the worker of another machine, which would
       put raw output on Valkey; an audit row, which transcripts and kept files do not write either; refusing it on a read-only
       console, whose promise is that nothing can be changed there.
   - **Sandboxes from its card (AMENDED 2026-12-23, #1360).** `panels/sandboxes.mjs` draws the WorkSandboxes card with the shared
@@ -22105,6 +22113,12 @@ file is the last problem, after every one the card orders. No golden draws it: t
        e-mail address is left alone. And the password inside a URL-shaped secret value (a forwarded proxy) is a value
        of its own, raw and percent-decoded, so a tool printing it without its URL (`curl -U user:password`) is caught.
        The `Authorization` header rule also takes a quoted credential after its scheme and a header with no scheme.
+     - **Every rule is linear in the text (AMENDED 2026-12-24, #1360).** The userinfo rule asked for the whole scheme before `://` and the
+       schemeless `Authorization` rule for the end of its credential, so one long line of `a.` or of `authorization:` was read again from each of its
+       characters: 256 KB held the process for 19 and 12 seconds. The first asks for the scheme's last character now, so a scheme of any length still
+       loses its userinfo, and the second takes a run of 1,024 characters or more whole. Found on the raw log's route; the live
+       transcript, whose text an agent writes, uses the same redactor and gains as much. The job image's copy
+       (`image/runner/src/repository-secrets.mjs`) is the same, and a test times each on 256 KB of its worst cases.
      - A match becomes `[redacted]`. Redaction runs on an entry's WHOLE text when the entry is queued, before any cut,
        so no cut can split a secret; a redactor that throws drops that entry rather than publish its raw text.
   5. **Escaping and caps.** After redaction every text has its control and bidi characters written out as
@@ -28280,3 +28294,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1360, Sandboxes, and a port from the console) | **`DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL` AMENDED**, NEW bullet "A port in the link": one rule for a port on every side, the link held to one shape, why an earlier opener cannot open without it, the host's question whether the port is taken and what that was measured to see, and what was rejected. **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Sandboxes from its card", and the opener's exception names the port. **UNCHANGED, checked**: `DES-SANDBOX-IS-A-FRESH-CONTAINER` and `DES-SANDBOX-GATEWAY-ATTACH-ONLY` (neither opens nor publishes differently). |
 | 2026-12-23 (#1360, Sandboxes, after its review) | **`DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL` AMENDED**, its #1360 bullet: when the look for a taken port comes and why not before the pin (CORRECTED), and that a server on the shell's own loopback is not reached. **`DES-OPERATOR-CONSOLE` AMENDED**, "Sandboxes from its card": a failed read of the terminal targets or the browser terminals is a mark, never a sentence matched. |
 | 2026-12-24 (#1360, an ended run's page and its raw log) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "An ended run's page from its card": where each page's code is, one panel set and one rule for when a run has ended, the departures from the card, and the raw log: why it is read on a press, on its own machine, with the deployment's secrets read then, and what was rejected. `DES-ADMIN-VIA-PI-EXTENSION` and the insights page's rejection name the one new reader of a `.log`; that no tool and no model reads one is UNCHANGED, checked. Four citations follow functions that moved out of `panels/run.mjs`. |
+| 2026-12-24 (#1360, an ended run's page and its raw log, after their review) | **`DES-LIVE-TRANSCRIPT-STREAM` AMENDED**, its redactor: two rules took time with the square of a line's length, and are linear now; the live transcript, the raw log and the job image's copy gain alike. What is redacted is otherwise UNCHANGED, checked: the userinfo rule takes a scheme of any look too. **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet "An ended run's page from its card": the page says what the record holds and no more, what started a run, what a viewer's banner names, and what of a raw log is blanked out and said. |

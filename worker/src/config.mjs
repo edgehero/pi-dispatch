@@ -22,7 +22,7 @@ import { LOCK_WAIT_MAX_DEFAULT_MS } from "./named-locks.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
 import { jobSizeDefaults, parseCpus, parseMemory } from "./job-size.mjs";
 import { hostBudgetSettings } from "./host-budget.mjs";
-import { CONTAINER_ENV_NAMES, KEYLESS_ENV_NAME, RUNNER_ENV_NAMES, isPrivateEndpointEnvName } from "./reserved-env.mjs";
+import { CONTAINER_ENV_NAMES, KEYLESS_ENV_NAME, RUNNER_ENV_NAMES, forwardedEnvNames, isPrivateEndpointEnvName } from "./reserved-env.mjs";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_IDLE_MINUTES_MAX, JOB_MINUTES_MAX, JOB_STALL_MINUTES_DEFAULT } from "./job-limits.mjs";
 import { modelIdProblem, modelListProblem, providerIdProblem } from "./model-ref.mjs";
 import { DEFAULT_MAX_TURNS, NO_LIMIT, isNoLimit } from "./no-limit.mjs";
@@ -134,15 +134,6 @@ export function delimitedList(raw) {
 		.filter((s) => s.length > 0);
 }
 
-// A comma-separated list of NAMES (env var names cannot contain commas, so unlike a path list this
-// splits on ",", not the OS path delimiter). Used by PI_FORWARD_ENV.
-function commaList(raw) {
-	return (raw ?? "")
-		.split(",")
-		.map((s) => s.trim())
-		.filter((s) => s.length > 0);
-}
-
 // PI_FORWARD_ENV, with the token names the worker itself owns refused at boot. env-allowlist.mjs sets
 // them from the per-job mint; forwarding one from the host would silently swap which credential every job
 // spends, so this fails loud here rather than per-job.
@@ -195,7 +186,7 @@ const WORKER_ONLY_WHY = Object.freeze({
 export const EGRESS_ENV_VARS = new Set(["HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "NODE_USE_ENV_PROXY"]);
 
 export function forwardEnvList(raw, egressArmed = false) {
-	const names = commaList(raw);
+	const names = forwardedEnvNames(raw);
 	const minted = names.filter((n) => MINTED_TOKEN_VARS.has(n));
 	if (minted.length > 0) {
 		throw configError(

@@ -52,9 +52,9 @@ export const TOKEN_SHAPES = Object.freeze([
 /** The worker's header, bearer and address rules, each with what stays of a match. */
 export const HEADER_SHAPES = Object.freeze([
 	[/(authorization["']?\s*[:=]\s*["']?)([A-Za-z][A-Za-z0-9_-]*)(\s+["']?)([^\s"',;]+)/gi, (_, head, scheme, gap) => `${head}${scheme}${gap}${REDACTED}`],
-	[/(authorization["']?\s*[:=]\s*["']?)([^\s"',;]{8,})(?=\s*(?:["',;]|$))/gim, (_, head) => `${head}${REDACTED}`],
+	[/(authorization["']?\s*[:=]\s*["']?)([^\s"',;]{1024,}|[^\s"',;]{8,1023}(?=\s*(?:["',;]|$)))/gim, (_, head) => `${head}${REDACTED}`],
 	[/(\bbearer\s+)([A-Za-z0-9._~+/=-]{8,})/gi, (_, head) => `${head}${REDACTED}`],
-	[/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#"'`<>]*@/gi, (_, scheme) => `${scheme}${REDACTED}@`],
+	[/([a-z0-9+.-]:\/\/)[^\s/?#"'`<>]*@/gi, (_, scheme) => `${scheme}${REDACTED}@`],
 ]);
 /** A private key's block, to its end or, where that is cut off, to the text's. */
 const PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----|$)/g;
