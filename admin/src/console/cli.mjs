@@ -197,6 +197,8 @@ const READS_COMMAND_TIMEOUT_MS = 5_000;
  */
 export const SCHEDULE_ZONES_TIMEOUT_MS = 2_000;
 export const HOST_CAPACITY_TIMEOUT_MS = 2_000;
+/** Issue #1308: the most the outcomes' read may take of a page: a fold of the whole history, as the spend's is. */
+export const OUTCOMES_READ_MS = 2_500;
 
 /**
  * `reading`'s answer, or `late()` once `ms` have passed without it: the wait ends, the read goes on (a cached read's
@@ -1054,6 +1056,12 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // this host's scan that could not list the run files, a side of the fleet's records not read (a mirror cut at its
     // bound is no failure, and is kept), and the hosts' doctor runs not read.
     const failedMs = m.readModel.FAILED_READ_KEEP_MS;
+    // Issue #1308: the one report by its days, what it is narrowed to and whether this machine follows its runs, so the page after a
+    // Confirm of that setting reads again. One that could not be read is kept the floor.
+    const outcomesOf = cachedPerWindow((asked, { env, within }) => {
+      const [windowDays, filters] = JSON.parse(asked);
+      return m.readModel.readDelivered({ url: side.paths.valkeyUrl, env, windowDays, filters, triggersPath: side.paths.triggersPath, now, fs, ...(within ? { timeoutMs: within(OUTCOMES_READ_MS) } : {}) });
+    }, { now, failed: (got) => got === null || got.state === "unavailable", failedMs });
     const triggerHistory = cachedFor(() => m.readModel.scanRunRecords({ logsDir: side.paths.logsDir, sinceMs: now() - 30 * 86400_000, nowMs: now(), fs }), { now, ttlMs: INSIGHTS_CACHE_MS, failed: (got) => !Array.isArray(got), failedMs });
     // The fleet's records and not this host's: a canary runs on whichever host took the job, and Adopt's gate reads its record.
     const updatesHistory = cachedFor(() => m.readModel.scanFleetRunRecords({ redis, logsDir: side.paths.logsDir, sinceMs: now() - 30 * 86400_000, nowMs: now(), fs }), { now, ttlMs: INSIGHTS_CACHE_MS, failed: (got) => got?.unread === true, failedMs });
@@ -1254,6 +1262,11 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       folderTasks: fleet.folderTasks,
       // Issue #1355: a project folder's committed skills, off this machine's disk (the repositories' come from the workers).
       folderSkills: m.readModel.makeFolderSkills({ now }),
+      // Issue #1308: what the runs of some days delivered, and what the triggers file calls each automation now.
+      outcomes: async ({ days, filters = {}, within } = {}) => {
+        const env = outcomesEnv();
+        return { report: await outcomesOf(JSON.stringify([days, filters, env.PI_OUTCOMES ?? null]), { env, within }), names: m.readModel.automationNamesOf({ triggersPath: side.paths.triggersPath, fs }) };
+      },
       zeroTouch: zeroTouch ? (query) => zeroTouch.read(query) : undefined,
       projects: () => m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs }),
       // The page load's one log line (issue #962): a Zero touch read that threw, by its code, since the page says only that it failed.

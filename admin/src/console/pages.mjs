@@ -1,4 +1,5 @@
 import * as nodeFs from "node:fs";
+import { spendNumbers } from "../spend-view.mjs";
 import { QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { basename } from "node:path";
 import { repoOfTarget } from "../costs.mjs";
@@ -17,6 +18,9 @@ import { PORT_TEXT_MAX } from "../sandbox-port.mjs";
 import { SANDBOX_PANELS, SANDBOX_WORDS } from "./panels/sandboxes.mjs";
 import { ZERO_TOUCH_PANELS, zeroTouchTabs } from "./panels/zero-touch.mjs";
 import { zeroTouchView } from "../zero-touch-view.mjs";
+import { outcomeFactOf } from "../outcome-view.mjs";
+import { OUTCOME_DAYS, OUTCOME_SHOWS, OUTCOME_SPLITS, outcomesView } from "../outcomes-view.mjs";
+import { OUTCOMES_DESCRIPTION, OUTCOME_PANELS } from "./panels/outcomes.mjs";
 /**
  * The console's screens (issue #641, REQ-OPERATOR-CONSOLE-SCREENS): which screens exist, what each one's query may say,
  * what each one reads, and how each one is drawn from its panels.
@@ -44,8 +48,9 @@ import { zeroTouchView } from "../zero-touch-view.mjs";
 import { triggerOn, triggerRun, triggerEdit, triggerAdd, triggerKindHelp, triggerForgeWords, triggerRefusals } from "./panels/trigger.mjs";
 import { workItemOfRun } from "../work-view.mjs";
 import { workItemOf } from "@edgehero/pi-dispatch/work-record";
+import { OUTCOME_KINDS, OUTCOME_REPO_RE } from "@edgehero/pi-dispatch/outcome-record";
 import { automationHistoryForAgent, historyBefore, historyDay, historyDelete, historyElsewhere, historyFireNow, historyGets, historyLine, historyOther, historyRuns, historySchedule, historyStart } from "./panels/automation-history.mjs";
-import { automationApplies, automationBranch, automationChain, automationClasses, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, automationRunsOf, automationRowMissing, noRowCard, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
+import { opensNoPullRequest, outcomeKeyOf, automationApplies, automationBranch, automationChain, automationClasses, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, automationRunsOf, automationRowMissing, noRowCard, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
 import { automationSettings, automationTrust } from "./panels/automation-fields.mjs";
 import { DRAFT_FIELDS, draftOf, EDIT_CHANGE_AT, editChange, editParts, editWho, NEW_CHANGE_AT, newChange, newLabels, newParts, newPaste, newReach, newSentence, newSentenceOff, newTitleLine, NEW_KINDS } from "./panels/automation-edit.mjs";
 import { editWatch, newLearn, newWatch } from "./panels/automation-watch-learn.mjs";
@@ -250,6 +255,7 @@ export const PAGES = Object.freeze({
   timeline: Object.freeze({ path: PAGE_PATHS["timeline"], auth: "viewer", live: true, title: "Timeline", nav: null, icon: "runs", section: "home" }),
   runs: Object.freeze({ path: PAGE_PATHS["runs"], auth: "viewer", live: true, title: "Runs", nav: "Runs", icon: "runs", section: "runs" }),
   sandboxes: Object.freeze({ path: PAGE_PATHS["sandboxes"], auth: "operator", live: true, title: "Sandboxes", nav: null, icon: "box", section: "runs" }),
+  outcomes: Object.freeze({ path: PAGE_PATHS["outcomes"], auth: "viewer", live: false, title: "Outcomes", nav: null, icon: "done", section: "runs" }),
   "zero-touch": Object.freeze({ path: PAGE_PATHS["zero-touch"], auth: "viewer", live: false, title: "Zero touch", nav: null, icon: "flag", section: "runs" }),
   run: Object.freeze({ path: PAGE_PATHS["run"], auth: "viewer", live: true, title: "Run", nav: null, icon: "runs", section: "runs" }),
   // Issue #1271: every kept file, newest first, whichever host keeps it (the WorkKeptPages card). Not live: each load asks every host.
@@ -363,7 +369,7 @@ function projectAbsent(snapshot, id) {
 function tabRowOf(name, view) {
   if (name === "tasks") return tasksTools(view);
   if (name === "parked" || name === "answer-rules") return sectionTabs(view, "tasks");
-  if (["runs", "zero-touch", "kept-pages", "sandboxes"].includes(name)) return zeroTouchTabs(view);
+  if (["runs", "outcomes", "zero-touch", "kept-pages", "sandboxes"].includes(name)) return zeroTouchTabs(view);
   if (name.startsWith("insights")) return spendTabs(view);
   if (name === "models" || name === "models-edit") return spendTabsRow(view);
   if (Object.hasOwn(FLEET_VIEWS, name)) return fleetSectionTabs(view);
@@ -385,6 +391,7 @@ const PAGE_PANELS = Object.freeze({
   models: MODELS_PANELS,
   "models-edit": MODELS_EDIT_PANELS,
   sandboxes: SANDBOX_PANELS,
+  outcomes: OUTCOME_PANELS,
   "zero-touch": ZERO_TOUCH_PANELS,
   secrets: [["p-secret-problems", secretsProblems], ["p-secret-profiles", secretsProfiles], ["p-secret-bundles", secretsBundles], ["p-secret-add", secretsAdd], ["p-secret-help", secretsHelp]],
   // Issue #1322 (#1293 PR 11): the Backup card, the WorkSettings card's Backup section on today's Settings > Updates.
@@ -554,6 +561,8 @@ const PAGE_LAYOUT = Object.freeze({
   artifact: [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wkp-page", "p-wkp-ask"] }, "p-wkp-side"] }, "p-wkp-states"],
   // Issue #1360, #1271: the WorkKeptPages card.
   "kept-pages": [{ cls: "wf-cols wf-cols--list", items: [{ cls: "wf-stack", items: ["p-wkl-list"] }, { cls: "wf-stack", items: ["p-wkl-hosts"] }] }],
+  // Issue #1308: the WorkOutcomes card.
+  outcomes: [{ cls: "wf-stack", items: ["p-wo-numbers", "p-wo-states", "p-wo-by", "p-wo-list", { cls: "cards-2", items: ["p-wo-week", "p-wo-learn"] }] }],
   "zero-touch": [{ cls: "wf-stack", items: ["p-wzt-numbers"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wzt-asks", "p-wzt-projects"] }, { cls: "wf-stack", items: ["p-wzt-fixed", "p-wzt-rules"] }] }],
   updates: [{ cls: "stack", items: ["p-up-problems"] }, { cls: "cols updates-layout", items: [{ cls: "stack", items: ["p-up-jobs", "p-up-hosts", "p-up-backup"] }, { cls: "stack", items: ["p-up-how", "p-up-recent"] }] }],
   connections: [{ cls: "stack", items: ["p-connection-problems"] }, { cls: "cols connections-layout", items: [{ cls: "stack", items: ["p-provider-keys", "p-forges", "p-egress", "p-endpoints", "p-private-endpoints", "p-subscription-auth"] }, { cls: "stack", items: ["p-notify", "p-mcp", "p-env", "p-packages"] }] }],
@@ -669,6 +678,17 @@ function neverOfPage(deps, snapshot, who) {
 /** The panel ids a layout places, in the order it draws them. */
 const layoutIds = (items) => items.flatMap((it) => (typeof it === "string" ? [it] : layoutIds(it.items)));
 
+/** What each of the Outcomes page's names may be: a test of the value, and what it says it takes. */
+const plainName = (v) => /^[^\p{Cc}\p{Cf}]{1,200}$/u.test(v);
+const OUTCOME_VALUES = Object.freeze({
+  project: [(v) => v === "~" || PROJECT_ID_RE.test(v), "a project id, or ~ for no project"],
+  repository: [(v) => OUTCOME_REPO_RE.test(v), "github: or forgejo: and a repository, owner/name"],
+  trigger: [(v) => /^rule:[0-9]{1,6}$/.test(v) || (v.startsWith("cron:") && v.length > 5 && plainName(v)), "rule: and an automation's place in the file, or cron: and its schedule"],
+  flow: [plainName, "a skill's name"],
+  model: [plainName, "a model's name"],
+  forge: [(v) => OUTCOME_KINDS.includes(v), OUTCOME_KINDS.join(" or ")],
+});
+
 /** The state the Zero touch cards draw, judged as each of them judges it (`zeroTouchView`, which reads its own result unchanged). */
 const zeroTouchStateOf = (view) => zeroTouchView(view?.data?.zeroTouch, { role: view?.role, windowDays: view?.query?.days ?? 30, nowMs: view?.now ?? 0 }).state;
 function zeroTouchLayout(state) {
@@ -716,6 +736,7 @@ const PAGE_PARAMS = Object.freeze({
   system: [],
   timeline: [...TIMELINE_QUERY_KEYS],
   runs: [...RUN_FILTER_FIELDS, "before", "touched", "days", "scope"],
+  outcomes: ["days", "by", "show", "part", ...OUTCOME_SPLITS.map(([key]) => key)],
   "zero-touch": ["days", "project", "scope"],
   run: ["id", "historyHost"],
   // Issue #1271: the last entry of the page before, which the list goes on from: all of it, or nothing.
@@ -1026,6 +1047,26 @@ export function parsePageQuery(name, searchParams) {
       if (wf !== null && (id === null || !/^[a-f0-9]{32}$/.test(wf))) return { refusal: "wf must be a workflow id, beside its dispatcher's id" };
       return { query: Object.freeze({ id, wf }) };
     }
+    case "outcomes": {
+      // Issue #1308: the window, the split, the number whose runs are listed, a page of them, and what the page is narrowed to. Each
+      // a closed form, and a refusal names what is taken, never what was sent.
+      const days = one("days");
+      if (days !== null && !OUTCOME_DAYS.map(String).includes(days)) return { refusal: `days must be one of ${OUTCOME_DAYS.join(", ")}` };
+      const by = one("by");
+      if (by !== null && !OUTCOME_SPLITS.some(([key]) => key === by)) return { refusal: `by must be one of ${OUTCOME_SPLITS.map(([key]) => key).join(", ")}` };
+      const show = one("show");
+      if (show !== null && !Object.hasOwn(OUTCOME_SHOWS, show)) return { refusal: `show must be one of ${Object.keys(OUTCOME_SHOWS).join(", ")}` };
+      const part = one("part");
+      if (part !== null && !/^[1-9][0-9]{0,4}$/.test(part)) return { refusal: "part must be a page of the list, from 1" };
+      const narrowed = {};
+      for (const [key] of OUTCOME_SPLITS) {
+        const value = one(key);
+        if (value === null) continue;
+        if (!OUTCOME_VALUES[key][0](value)) return { refusal: `${key} must be ${OUTCOME_VALUES[key][1]}` };
+        narrowed[key] = value;
+      }
+      return { query: Object.freeze({ days: Number(days ?? OUTCOME_DAYS[0]), ...(by === null ? {} : { by }), ...(show === null ? {} : { show }), ...(part === null || part === "1" ? {} : { part: Number(part) }), ...narrowed }) };
+    }
     case "zero-touch": {
       const days = one("days") ?? "30";
       if (!["7", "30", "90"].includes(days)) return { refusal: "days must be one of 7, 30, 90" };
@@ -1327,6 +1368,7 @@ export function parsePageQuery(name, searchParams) {
 export function pageQueryString(name, query) {
   const p = new URLSearchParams();
   const q = query ?? {};
+  if (name === "outcomes") for (const k of PAGE_PARAMS.outcomes) if (q[k] !== undefined && q[k] !== null) p.set(k, String(q[k]));
   if (name === "zero-touch") {
     p.set("days", String(q.days ?? 30));
     if (q.project) p.set("project", q.project);
@@ -1550,11 +1592,13 @@ export const PAGE_READS = Object.freeze({
   models: ["snapshot", "waiting", "models"],
   "models-edit": ["snapshot", "models", "modelChecks"],
   sandboxes: ["parkedCount", "hostLoads"],
+  // Issue #1308: the snapshot for the projects' colours and the machines the setting's form may name.
+  outcomes: ["snapshot", "outcomes"],
   "zero-touch": ["parkedCount"],
   overview: ["snapshot", "waiting", "workCards", "workTitles", "activeHolds", "weekSpend", "pins", "roadmapNow", "roadmapWaiting", "goalDecisions", "parkedChecks", "questionChoices", "requestTexts"],
   system: ["snapshot", "waiting"],
   timeline: ["snapshot", "waiting"],
-  runs: ["runsPage", "subscriptions", "runsWindow", "projectColours", "questionGroups", "parkedCount"],
+  runs: ["runsPage", "subscriptions", "runsWindow", "projectColours", "questionGroups", "outcomes", "parkedCount"],
   // Issue #1298: a queued job's page says why it waits, from the same waiting read the overview draws.
   run: ["run", "subscriptions", "transcriptMeta", "progress", "inbox", "chat", "actions", "parkedCount", "hostLoads", "artifacts", "toolLog", "pins", "approvalChoices", "waiting"],
   "kept-pages": ["keptFiles", "parkedCount"],
@@ -2012,6 +2056,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     : null;
   // Its rejection is taken where the page awaits it; until then it must not be one nobody handles.
   insightsStarted?.catch(() => {});
+  // Issue #1308: what an automation's runs cost is Spend's Breakdown of 30 days, which needs nothing of the snapshot either.
+  const automationSpendStarted = name === "trigger" && typeof deps.insights === "function" ? (async () => deps.insights("30d", { role: who?.role ?? "viewer", view: "breakdown", within }))() : null;
+  automationSpendStarted?.catch(() => {});
   const drawn = async (read) => {
     const got = await deadline.settle(read, passed, { grace: true });
     if (shortened && deadline.spent()) cut();
@@ -2036,6 +2083,18 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // reader is handed, so past the deadline the reader still answers, with this host's part and the mirror not reached.
   const mirrorBound = () => ({ timeoutMs: within(RUN_MIRROR_READ_MS) });
   const runsPageOf = (opts) => drawn(() => deps.fleet.runsPage({ ...opts, ...mirrorBound() }));
+  // Issue #1308: a list's rows, each that completed and left its branch as it was marked `noChange`, so a list says "Completed, no
+  // change". One read for all of a list; one that failed, and a run nobody followed, leave the word as it was. An agent token's lists
+  // stay as they are: it reads a run's own `outcome`.
+  const idOfRow = (r) => r?.jobId ?? r?.runId;
+  const withUnchanged = async (rows) => {
+    if (!Array.isArray(rows) || who?.role === "agent" || typeof deps.fleet?.outcome?.unchanged !== "function") return rows;
+    const ids = rows.filter((r) => r?.outcome === "completed" && typeof idOfRow(r) === "string").map(idOfRow).slice(0, 200);
+    if (ids.length === 0) return rows;
+    const left = await askedOr(() => Promise.resolve().then(() => deps.fleet.outcome.unchanged(ids)).catch(() => null), null);
+    return left instanceof Set && left.size > 0 ? rows.map((r) => (left.has(idOfRow(r)) ? { ...r, noChange: true } : r)) : rows;
+  };
+  const withUnchangedWork = async (got) => (Array.isArray(got?.record?.runs) ? { ...got, record: { ...got.record, runs: await withUnchanged(got.record.runs) } } : got);
   // A run opened with the host that holds it is asked of that host after the mirror: the reader takes each of those
   // reads' bounds from `within` as it makes them, so it ends in its own words and not in the page's.
   const runByIdOf = (id, opts = {}) => drawn(() => deps.fleet.runById(id, { ...opts, ...mirrorBound(), within }));
@@ -2227,6 +2286,33 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     let got = null;
     try { got = typeof deps.zeroTouch === "function" ? await drawn(() => deps.zeroTouch({ windowDays: 7, project: null, scopeId: null, role: "operator", within: asksWithin })) : null; } catch { got = null; }
     data.zeroTouch = zeroTouchView(got, { role: "operator", windowDays: 7, nowMs: now });
+  };
+  // Issue #1308: what the runs of `days` delivered, by the one reader Spend and Models use, as this role may read it. A read that
+  // failed, or that the page's deadline cut, is `unavailable`: never a zero. The log gets a failure's code alone.
+  const outcomesAsk = async ({ days, filters = {}, query = {} }) => {
+    let got = null;
+    try { got = typeof deps.outcomes === "function" ? await drawn(() => deps.outcomes({ days, filters, within })) : null; }
+    catch (err) {
+      const kind = [err?.code, err?.name].find((v) => typeof v === "string" && /^[A-Za-z0-9_]{1,40}$/.test(v)) ?? "error";
+      if (!(err instanceof PageDeadlinePassed)) try { deps.log?.(`console: the outcomes read failed (${kind})`); } catch { /* a log that cannot be written fails no page */ }
+    }
+    return outcomesView(got?.report, { query: { ...query, days }, role: who?.role, names: got?.names ?? [] });
+  };
+  const outcomesRead = async () => {
+    if (!reads.includes("outcomes")) return;
+    if (name === "runs") {
+      // A side card's: it folds the whole history, so a live tick keeps the panel the page was opened with.
+      if (who?.live === true) { data.deliveredKept = true; return; }
+      const project = typeof q.filter?.project === "string" ? q.filter.project : null;
+      const got = await outcomesAsk({ days: OUTCOME_DAYS[0], filters: project === null ? {} : { project } });
+      data.delivered = { ...got, by: null, list: null, names: [] };
+      return;
+    }
+    data.outcomes = await outcomesAsk({ days: q.days, query: q, filters: Object.fromEntries(OUTCOME_SPLITS.filter(([key]) => typeof q[key] === "string").map(([key]) => [key, q[key]])) });
+    // The tasks the list draws, by name: a stranger's text, so an operator's own load alone.
+    if (who?.role !== "operator" || who?.chat === true || typeof deps.fleet?.workTitles !== "function") return;
+    const items = [...new Set((data.outcomes.list?.rows ?? []).map((r) => workItemOfRun(r)).filter((item) => typeof item === "string"))];
+    if (items.length > 0) data.workTitles = await askedOr(() => titlesInParts(deps.fleet, items), { unreachable: true });
   };
   const zeroTouchRead = async () => {
     if (reads.includes("projectColours")) projectColoursRead();
@@ -2602,10 +2688,24 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
           if (name !== "trigger" || typeof deps.chainPlans !== "function") return;
           data.chainPlans = await askedOr(() => Promise.resolve().then(() => deps.chainPlans(q.index)).catch(() => null), null);
         },
+        // Issue #1308: what its runs of 30 days delivered, off the Outcomes page's reader, and what all of them cost, as Spend has it.
+        async () => {
+          const t = data.triggerDetail?.trigger ?? null;
+          if (name !== "trigger" || t === null || opensNoPullRequest(t)) return;
+          const got = await outcomesAsk({ days: 30, filters: { trigger: outcomeKeyOf(t) } });
+          data.delivered = { ...got, by: null, list: null, names: [] };
+        },
+        async () => {
+          if (name !== "trigger" || data.triggerDetail === null || automationSpendStarted === null) return;
+          let got = null;
+          try { got = spendNumbers(await drawn(() => automationSpendStarted)); } catch { got = null; }
+          data.automationSpend = got === null || got.byAutomation === null ? { unread: true } : { row: got.byAutomation.find((r) => r.row === q.index + 1) ?? null, short: got.coverage.short };
+        },
         // The reader's own round trip to Valkey ends by its own bound; one that throws is not read, never a table of free rows.
         async () => { if (name === "trigger" && data.snapshot && granted) data.applies = typeof deps.applies?.of === "function" ? await askedOr(() => Promise.resolve().then(() => deps.applies.of(q.index, data.snapshot, { role: who?.role ?? "viewer", ...(place === null ? {} : { place }) })).catch(() => ({ unavailable: true })), { unavailable: true }) : { unavailable: true }; },
         // The schedule's machines' zone, started above.
         async () => { if (zoneRead !== null) await zoneRead; },
+        async () => { if (name === "trigger-history" && data.triggerDetail !== null) data.triggerDetail = { ...data.triggerDetail, history: await withUnchanged(data.triggerDetail.history) }; },
         // Issue #1359: the titles of the tasks History names (its runs and what waits), an operator's alone, read once its rows are known.
         async () => {
           if (name !== "trigger-history" || who?.chat === true || who?.role !== "operator" || data.triggerDetail === null || typeof deps.fleet?.workTitles !== "function") return;
@@ -2638,7 +2738,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   };
   const hostHistoryRead = async () => {
     if (name === "host") {
-      try { const history = await runsPageOf({ filter: { host: q.name }, limit: RUNS_PER_PAGE }); data.hostHistory = { ...history, records: history?.runs ?? [] }; } catch { data.hostHistory = null; }
+      try { const history = await runsPageOf({ filter: { host: q.name }, limit: RUNS_PER_PAGE }); data.hostHistory = { ...history, records: await withUnchanged(history?.runs ?? []) }; } catch { data.hostHistory = null; }
     }
   };
   const hostCapacityRead = async () => {
@@ -2664,6 +2764,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (reads.includes("runsPage")) {
       try {
         data.runsPage = q.filter?.touched === "1" ? await drawn(() => deps.zeroTouchRuns({ before: q.before ?? null, limit: RUNS_PER_PAGE, filter: q.filter, windowDays: Number(q.filter.days), scopeId: q.filter.scope ?? null, within })) : await runsPageOf({ before: q.before ?? null, limit: RUNS_PER_PAGE, filter: q.filter ?? null });
+        if (Array.isArray(data.runsPage?.runs)) data.runsPage = { ...data.runsPage, runs: await withUnchanged(data.runsPage.runs) };
       } catch {
         data.runsPage = null;
         data.readFailed = true;
@@ -3312,7 +3413,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       job !== null && typeof deps.fleet?.runLiveFacts === "function" ? askedOr(() => deps.fleet.runLiveFacts(job, lookup), null) : last !== null && typeof deps.fleet?.runById === "function" ? runByIdOf(last).then((got) => runFactsOf(got?.record)).catch(() => null) : null,
       planned && typeof deps.roadmap?.placeOf === "function" ? askedOr(() => deps.roadmap.placeOf(project, open), { unreadable: "timeout" }) : null,
     ]);
-    data.task = { item: open, work, run: run ?? null, roadmap: place !== null && place?.lane !== undefined ? { project, lane: place.lane } : null };
+    data.task = { item: open, work: await withUnchangedWork(work), run: run ?? null, roadmap: place !== null && place?.lane !== undefined ? { project, lane: place.lane } : null };
     // Issue #1568: what each review found that sent it back, for the rounds on its own page: an operator's, as on the board, and read
     // here where its newest review found nothing any more.
     // Issue #1571: what became of the changes to protected files a person approved on it, an operator's.
@@ -3482,8 +3583,14 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const got = await askedOr(() => deps.work.ofRun(record), { unread: true });
       // The run the page is about, as the work record names it (a recovery's own record is listed under the run it
       // continues), carried with the read so every copy of the page, an agent token's too, marks the same run.
-      data.work = got !== null && typeof got === "object" ? { ...got, runId: record.recoveryOf ?? record.jobId ?? null } : got;
+      data.work = got !== null && typeof got === "object" ? { ...(await withUnchangedWork(got)), runId: record.recoveryOf ?? record.jobId ?? null } : got;
     }
+  };
+  // Issue #1308: what became of the run's own work, as a worker followed it on the forge. The same for every role: it holds no text.
+  const outcomeRead = async () => {
+    const record = data.run?.record;
+    if (name !== "run" || !record || fromNewerRelease(record) || typeof deps.fleet?.outcome?.run !== "function") return;
+    data.outcome = outcomeFactOf(await askedOr(() => Promise.resolve().then(() => deps.fleet.outcome.run(record.jobId ?? q.id)).catch(() => null), null));
   };
   // Issue #1310: what a review found, a second agent's words, for an operator's page alone, once the record says there are some.
   const findingsRead = async () => {
@@ -3520,7 +3627,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     await runRead();
     await together([
       endedRead,
-      childrenRead, runCouncilRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, mergeGateRead, async () => { await workRead(); await findingsRead(); }, approvalChoicesRead, chatAnsweredRead,
+      childrenRead, runCouncilRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, mergeGateRead, outcomeRead, async () => { await workRead(); await findingsRead(); }, approvalChoicesRead, chatAnsweredRead,
       async () => {
         await together([runChatRead, relatedRead]);
         await possibleCallsRead();
@@ -3664,11 +3771,18 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // An agent's load reads them too: its page names each pin and where it points (`agentReadProjection`), never a file.
   // Issue #1356: Home's Last 7 days, the settled spend of each of the 7 UTC days, the days Spend draws (its own cached
   // read for the 7-day window). Not on Today, which draws the day's hours from the snapshot.
+  // Issue #1308: what was merged on each of those days, by the rule Spend's own bars hold (`spendNumbers`), and how many at the first pass.
+  const weekMergedOf = (got) => {
+    const d = got.delivered ?? null;
+    if (d?.state !== "ready") return { state: d?.state ?? "unavailable" };
+    const days = Object.fromEntries((spendNumbers(got).days ?? []).map((day) => [day.date, { merged: day.merged, atLeast: day.mergedAtLeast === true, passed: d.passByDay?.[day.date]?.yes ?? 0, passUnknown: d.passByDay?.[day.date]?.unknown ?? 0 }]));
+    return { state: "ready", days, partial: d.partial === true, notKnown: d.notKnown, undated: d.undated, missedFromMs: d.missedFromMs, followedFromMs: d.followedFromMs, followedHere: d.followedHere };
+  };
   const weekSpendRead = async () => {
     if (!reads.includes("weekSpend") || q.week === "today" || typeof deps.insights !== "function") return;
     try {
       const got = await drawn(() => deps.insights("7d", { role: who?.role ?? "viewer", view: "spend", within }));
-      data.weekSpend = Array.isArray(got?.spend?.daily) ? { days: got.spend.daily, partial: got?.partsUnread === true } : { unread: true };
+      data.weekSpend = Array.isArray(got?.spend?.daily) ? { days: got.spend.daily, partial: got?.partsUnread === true, merged: weekMergedOf(got) } : { unread: true };
     } catch {
       data.weekSpend = { unread: true };
     }
@@ -3869,7 +3983,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     }
   };
   await together([
-    councilsRead, watchRead, dispatchersRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, pausedSandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, questionGroupsRead, snapshotReads,
+    councilsRead, watchRead, dispatchersRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, pausedSandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, outcomesRead, questionGroupsRead, snapshotReads,
     updatesRead, fireCheckRead, mergeStopRead, editorRead, hostHistoryRead, hostCapacityRead, locksRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
     transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, keptFilesRead, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead, newTaskRead, draftCardRead,
   ]);
@@ -3882,7 +3996,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1359: what applies on an automation's Overview is already the agent's (`appliesForRole`), the same view
   // `dispatch_automation` hands an agent, so it is kept whole beside the copy, which keeps only the names it knows; and which of
   // the runs and tasks it names are this automation's, judged here over the records the copy does not keep (`automationRunsOf`).
-  return who?.role === "agent" ? { ...agentPageData(data, now), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(name === "host" && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(data.needsUnread === true ? { needsUnread: true } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "trigger" && Object.hasOwn(data, "applies") ? { applies: data.applies } : {}), ...(["trigger", "trigger-tasks"].includes(name) && data.snapshot && data.triggerDetail ? automationRunsOf({ query: q, now, data }, data.triggerDetail.trigger ?? null) : {}), ...(name === "trigger-history" && data.triggerDetail ? { automationHistory: automationHistoryForAgent(data.triggerDetail) } : {}), ...(name === "models" || name === "models-edit" ? { models: modelsForAgent(data.models) } : {}), ...(name === "models-edit" ? { modelChecks: data.modelChecks } : {}), ...(name === "connections" ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}), ...(Object.hasOwn(data, "projectSkills") ? { projectSkills: skillsForAgent(data.projectSkills) } : {}), ...Object.fromEntries(["councils", "councilsSettled"].filter((key) => Object.hasOwn(data, key)).map((key) => [key, councilsForAgent(data[key])])) } : data;
+  return who?.role === "agent" ? { ...agentPageData(data, now), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(name === "host" && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(data.needsUnread === true ? { needsUnread: true } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "trigger" && Object.hasOwn(data, "applies") ? { applies: data.applies } : {}), ...(["trigger", "trigger-tasks"].includes(name) && data.snapshot && data.triggerDetail ? automationRunsOf({ query: q, now, data }, data.triggerDetail.trigger ?? null) : {}), ...(name === "trigger-history" && data.triggerDetail ? { automationHistory: automationHistoryForAgent(data.triggerDetail) } : {}), ...(name === "models" || name === "models-edit" ? { models: modelsForAgent(data.models) } : {}), ...(data.outcomes ? { outcomes: data.outcomes } : {}), ...(name === "run" && Object.hasOwn(data, "outcome") ? { outcome: data.outcome } : {}), ...(data.delivered ? { delivered: data.delivered } : {}), ...(name === "models-edit" ? { modelChecks: data.modelChecks } : {}), ...(name === "connections" ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}), ...(Object.hasOwn(data, "projectSkills") ? { projectSkills: skillsForAgent(data.projectSkills) } : {}), ...Object.fromEntries(["councils", "councilsSettled"].filter((key) => Object.hasOwn(data, key)).map((key) => [key, councilsForAgent(data[key])])) } : data;
 }
 
 /** An agent's copy of a page's data, its snapshot with what the one number stands on and the copy would lose (`needsForAgent`). */
@@ -3951,7 +4065,7 @@ function panelFragments(name, ctx) {
   const newer = name === "run" && fromNewerRelease(ctx?.data?.run?.record);
   const ended = name === "run" && runEnded(view);
   const hidden = (id) => name === "run" && ((ended && RUN_ENDED_AWAY.includes(id)) || (id === "p-chat" && chatSaidByState(view)) || (view.role !== "operator" && !RUN_VIEWER_PANELS.includes(id)) || (newer && !RUN_NEWER_PANELS.includes(id)));
-  const kept = (id) => (name === "host" && ctx?.data?.live === true && id === "p-hostcap") || (name === "run" && ctx?.data?.artifactsKept === true && id === "p-artifacts") || (name === "resident" && ctx?.data?.residentPagesKept === true && id === "p-wrs2-pages") || (name === "resident-history" && ctx?.data?.residentLogHeld === true && id === "p-wrs2-log") || (name === "runs" && ctx?.data?.asksKept === true && id === "p-wrs-asks");
+  const kept = (id) => (name === "host" && ctx?.data?.live === true && id === "p-hostcap") || (name === "run" && ctx?.data?.artifactsKept === true && id === "p-artifacts") || (name === "resident" && ctx?.data?.residentPagesKept === true && id === "p-wrs2-pages") || (name === "resident-history" && ctx?.data?.residentLogHeld === true && id === "p-wrs2-log") || (name === "runs" && ctx?.data?.asksKept === true && id === "p-wrs-asks") || (name === "runs" && ctx?.data?.deliveredKept === true && id === "p-wrs-delivered");
   return PAGE_PANELS[name].filter(([id]) => !kept(id)).map(([id, render]) => ({ id, fragment: hidden(id) ? html`` : render(view) }));
 }
 
@@ -4208,7 +4322,7 @@ export async function renderPage(name, ctx) {
   // Issue #1359: Watch and a rule's board under the Automations head, as the WorkWatchLearn card draws them.
   // Issue #1359: Watch and the dispatchers are one card's pages, under its one head.
   const watchOptions = name === "watch" || name === "watch-board" || name === "dispatchers" ? { title: WATCH_WORDS.title, crumb: WATCH_WORDS.crumb, description: WATCH_WORDS.sub } : null;
-  const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model does what, and which delivers." } : name === "models-edit" ? { description: "A role, a pool's weights, and what tells you a model should change." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? SANDBOX_WORDS.subChoose : SANDBOX_WORDS.sub, end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<div class="wf-head__end"><a class="btn btn--sm" href="/runs/sandboxes#p-wsb-fresh">New sandbox</a></div>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : Object.hasOwn(FLEET_VIEWS, name) ? { title: PAGES.fleet.title, crumb: PAGES[name].title, description: FLEET_VIEWS[name], end: headEnd } : name === "residents" ? { description: "Services that run beside the jobs, each with an image, a folder and a day's money of its own.", end: residentsNewButton(viewOf(name, ctx)) } : name === "trigger-add" ? { ...(changeTitleOf(ctx?.query) === null ? {} : { title: changeTitleOf(ctx.query) }), description: newTitleLine(viewOf(name, ctx)) } : name === "resident-new" ? { description: "A service that runs all the time beside the jobs, with an image, a folder and a day's money of its own. Its preview says what it starts and may spend." } : RESIDENT_PAGES.includes(name) ? { title: ctx?.query?.name ?? meta.title, description: residentDescription(viewOf(name, ctx)), end: residentHeadEnd(viewOf(name, ctx), name) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
+  const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model does what, and which delivers." } : name === "models-edit" ? { description: "A role, a pool's weights, and what tells you a model should change." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? SANDBOX_WORDS.subChoose : SANDBOX_WORDS.sub, end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<div class="wf-head__end"><a class="btn btn--sm" href="/runs/sandboxes#p-wsb-fresh">New sandbox</a></div>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : Object.hasOwn(FLEET_VIEWS, name) ? { title: PAGES.fleet.title, crumb: PAGES[name].title, description: FLEET_VIEWS[name], end: headEnd } : name === "outcomes" ? { title: PAGES.runs.title, crumb: PAGES.outcomes.title, description: OUTCOMES_DESCRIPTION } : name === "residents" ? { description: "Services that run beside the jobs, each with an image, a folder and a day's money of its own.", end: residentsNewButton(viewOf(name, ctx)) } : name === "trigger-add" ? { ...(changeTitleOf(ctx?.query) === null ? {} : { title: changeTitleOf(ctx.query) }), description: newTitleLine(viewOf(name, ctx)) } : name === "resident-new" ? { description: "A service that runs all the time beside the jobs, with an image, a folder and a day's money of its own. Its preview says what it starts and may spend." } : RESIDENT_PAGES.includes(name) ? { title: ctx?.query?.name ?? meta.title, description: residentDescription(viewOf(name, ctx)), end: residentHeadEnd(viewOf(name, ctx), name) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
   // Issue #1358: New task is a dialog over the board, which stands in the head's place behind it.
   const over = name === "task-new" ? { under: newTaskUnder(viewOf(name, ctx)), dialog: (said) => newTaskDialog(viewOf(name, ctx), sections.get("p-wn-next"), sections.get("p-wn-pi"), said) } : null;
   const body = over !== null ? shellHtml(name, ctx, over.dialog, { under: over.under }) : shellHtml(name, ctx, html`${tabRowOf(name, viewOf(name, ctx))}${ctx?.query?.becauseRun ? html`<p class="note">Settings fix started from <a href="${`/run?id=${encodeURIComponent(ctx.query.becauseRun)}`}">${ctx.query.becauseRun}</a>. Confirmed changes on this page will be linked to that refusal.</p>` : null}${inner}`, { ...titleOptions, ...headParts, ...(name === "tasks" && canAct(viewOf(name, ctx)) ? { end: html`<div class="wf-head__end"><a class="btn btn--primary" href="${PAGES["task-new"].path}">${icon("plus", { size: "sm" })}New task</a></div>` } : {}), ...(name === "system" ? { description: SYSTEM_WORDS.description } : {}), ...(name === "runs" ? { description: "Every attempt pi made, on every task. Open a task to see its attempts in its story." } : {}), ...(name === "kept-pages" ? { description: KEPT_WORDS.sub } : {}), ...(name === "zero-touch" ? { description: "How often a run needed a person, per project and repository. The goal is zero." } : {}), ...(name.startsWith("insights") ? { description: spendDescription(name) } : {}), ...(headline === null ? {} : { headline }), ...(aside === null ? {} : { aside }) });

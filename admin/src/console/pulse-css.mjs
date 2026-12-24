@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "c000a6f35d2df65f45e688e1b90bd4661630213fa751ff35e3486ae44cb0e9fb";
+export const PULSE_CSS_SHA256 = "731a4199b0c0462d76a14e61375a75eaecae6fef129b905a16a63ec82da144fe";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1993,6 +1993,10 @@ input.cst-n { width: 76px; }
 #p-wrs-list .wf-card__end .seg { min-width: 0; overflow-x: auto; scrollbar-width: none; }  /* four choices on a phone scroll in their pill */
 #p-wo-by .wf-card__end { min-width: 0; max-width: 100%; }
 #p-wo-by .wf-card__end .seg { flex-wrap: wrap; }  /* six splits: a phone shows them all */
+/* Its list: a long repository breaks in its own cell, and a short run id stands on one line. */
+#p-wo-by th { white-space: normal; }
+#p-wo-list td:nth-child(2) { min-width: 160px; overflow-wrap: anywhere; }
+#p-wo-list td:nth-child(3) { min-width: 92px; }
 .wr-find { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .wr-find > .search { flex: 1 1 260px; }
 .wr-find > .search:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }  /* the field in it draws no ring of its own */

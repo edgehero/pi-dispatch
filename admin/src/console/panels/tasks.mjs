@@ -25,7 +25,7 @@ import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { STOP_FOLLOWING_DOES, followUpAsksEnd, followUpDoingText, followUpEndLeft, followUpFactText, followUpLeftText, followUpMachineText, followUpProblemText, followUpSpentText, followUpStartsText, followUpStoppedText, followUpTryText, followUpWaitText, followUpWhyText, followUpWhyYouText, isAsked, isFollowUpJobId, meanwhileText } from "../../follow-up-words.mjs";
 import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-words.mjs";
-import { startedAgain, WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
+import { startedAgain, workAskedWord, workEndedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { findingsCount, foundCount, keptFindings, rejectionShort, reviewOfAutomation } from "../review-part.mjs";
@@ -928,7 +928,7 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
   const add = (ms, text, icon = "info") => { if (Number.isSafeInteger(ms) && ms > 0) lines.push({ at: ms, text, icon }); };
   for (const run of Array.isArray(record?.runs) ? record.runs : []) {
     const spent = Number.isSafeInteger(run.settledMicros) && run.settledMicros > 0 ? html`, ${moneyHtml(run.settledMicros, { spent: true })}` : null;
-    add(run.endedAt, html`${startedAgain(run, record.runs) ? "Another run" : CAUSE_SUBJECTS[run.cause] ?? "A run"} ${run.final === true ? workAskedWord(run) ?? WORK_OUTCOME_WORDS[run.outcome] ?? "ended" : "ended an attempt"}${spent}`, run.final === true && run.outcome === "failed" ? "failed" : run.final === true && run.outcome === "policy" ? "refused" : workAskedWord(run) !== null ? "parked" : "done");
+    add(run.endedAt, html`${startedAgain(run, record.runs) ? "Another run" : CAUSE_SUBJECTS[run.cause] ?? "A run"} ${run.final === true ? workEndedWord(run) : "ended an attempt"}${spent}`, run.final === true && run.outcome === "failed" ? "failed" : run.final === true && run.outcome === "policy" ? "refused" : workAskedWord(run) !== null ? "parked" : "done");
   }
   const pr = card === null ? record?.pr ?? null : card.pr;
   const label = pr === null || (card ?? record) === null ? null : pullRequestOf({ item: (card ?? record).item, type: (card ?? record).type, pr }, view)?.label ?? "Its pull request";

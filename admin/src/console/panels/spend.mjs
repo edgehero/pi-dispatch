@@ -19,7 +19,7 @@ import { WHATIF_FLOW_RE, insightsFullPaths } from "./insights.mjs";
 import * as breakdown from "./spend-breakdown.mjs";
 import * as split from "./spend-split.mjs";
 import {
-  NOT_KNOWN, RANGE_WORDS, SPEND_VIEWS, acts, box, card, compact, coverageNote, daysChart, dayName, dayWords, evidenceCells, facts, field, fold, followedNote, key, link, listText, marked, mergedKey, modelParts, moneyRows, note, numbersOf, paidText, payload, pick, ptag, rangeOf,
+  NOT_KNOWN, RANGE_WORDS, SPEND_VIEWS, acts, box, card, compact, coverageNote, daysChart, dayName, dayWords, evidenceCells, facts, field, fold, deliveredNote, key, link, listText, marked, mergedKey, modelParts, moneyRows, note, numbersOf, paidText, payload, pick, ptag, rangeOf,
   rangeSaid, rangeShort, runsWord, say, send, stateTiles, stats, table, usd, when, whole, wholeTime,
 } from "./spend-parts.mjs";
 
@@ -51,6 +51,10 @@ export function perMergedText(d) {
 const DELIVERED_WHY = Object.freeze({ off: "no run's work is followed here (PI_OUTCOMES=0)", "not-started": "no worker follows its runs' work yet", unavailable: "could not be read", unread: "could not be read" });
 const mergedCount = (d) => (d === null || d.state !== "ready" ? NOT_KNOWN : `${d.partial ? "≥" : ""}${d.merged}`);
 
+/** The number, opening the runs behind what was delivered: Outcomes over the same days where it has them, else the next longer it has. */
+const OUTCOMES_DAYS_OF = Object.freeze({ "24h": "7", "7d": "7", "30d": "30", "90d": "90", mtd: "30" });
+const outcomesLink = (v, d) => (d?.state !== "ready" ? mergedCount(d) : html`<a class="link" href="${hrefOf("outcomes", { days: OUTCOMES_DAYS_OF[rangeOf(v)], ...(typeof v.query?.project === "string" ? { project: v.query.project } : {}) })}">${mergedCount(d)}</a>`);
+
 export function spendTop(v) {
   const n = numbersOf(v);
   const { today, week, delivered: d, paid } = n;
@@ -60,19 +64,10 @@ export function spendTop(v) {
   return html`<div class="wf-stack">${stats([
     ["Paid today", marked(today?.usedMicros ?? null, today ?? {}), cap],
     [`Paid, ${short}`, paid === null ? NOT_KNOWN : paidText(paid), paid === null ? "the run records could not be read" : paid.notPriced > 0 ? `${plural(paid.notPriced, "run")} could not be priced` : weekly ?? runsWord(paid.runs)],
-    [`Merged, ${short}`, mergedCount(d), d === null || d.state !== "ready" ? DELIVERED_WHY[d?.state] ?? DELIVERED_WHY.unread : perMergedText(d), d?.state === "ready" && d.merged > 0 ? "ok" : null],
+    [`Merged, ${short}`, outcomesLink(v, d), d === null || d.state !== "ready" ? DELIVERED_WHY[d?.state] ?? DELIVERED_WHY.unread : perMergedText(d), d?.state === "ready" && d.merged > 0 ? "ok" : null],
     [`On plans, ${short}`, paid === null ? NOT_KNOWN : runsWord(paid.planRuns), paid === null ? "the run records could not be read" : paid.runs === 0 ? null : paid.planRuns === 0 ? "every run was paid" : `${listText(paid)} at list price, not paid`],
   ])}${coverageNote(v)}${d?.state === "ready" ? deliveredNote(d) : null}</div>`;
 }
-/** What the merged number does not say: changes whose end nobody could read are counted neither way. */
-function deliveredNote(d) {
-  const said = [
-    d.notKnown > 0 ? `Whether ${d.notKnown} more ${d.notKnown === 1 ? "was" : "were"} merged is not known, so ${d.notKnown === 1 ? "it is" : "they are"} not counted.` : null,
-    d.undated > 0 ? `${d.undated} merged with no date ${d.undated === 1 ? "is" : "are"} left out.` : null,
-  ].filter(Boolean);
-  return html`${followedNote(d)}${said.length === 0 ? null : note(said.join(" "))}`;
-}
-
 export function spendDays(v) {
   const n = numbersOf(v);
   const title = `Paid in ${rangeSaid(v)}, by day`;

@@ -6,6 +6,7 @@
  * action controls and the PATHS rule) are stated once, in `../panels.mjs`'s header. The names exported at the end of
  * this module are shared between the screens' modules only; `../panels.mjs` does not re-export them.
  */
+import { NO_CHANGE_WORD } from "../outcome-words.mjs";
 import { CHAT_REFUSALS, QUEUED_STATES, parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { DEFER_BUCKETS, DEFER_BUCKET_WORDS } from "@edgehero/pi-dispatch/defer-reasons";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
@@ -1645,6 +1646,7 @@ export const NO_REASON_SHORT = shortSentence(NO_REASON_FAILED);
  * A run's outcome as a list cell (issue #737, the DataTable card): the outcome's badge, then for a run
  * that did not complete why, in one short sentence (`<span class="reason">`). The run page's chain and an automation's
  * History draw this one cell; the runs table says the same in words (`outcomeParts`).
+ *   - A completed run that left its branch as it was says so (`noChange`, which the page's load puts on a list's rows, #1308).
  *   - A completed run is quiet: the badge in the idle tone with its check, and nothing more, so the runs that need a
  *     person stand out of a list that is mostly completed ones.
  *   - A word that says why (awaiting input, cancelled: `outcomeWord(...).says`) draws the badge alone.
@@ -1681,7 +1683,7 @@ export function outcomeParts(record, { link = true } = {}) {
   const word = w.known ? String(named).charAt(0).toUpperCase() + String(named).slice(1) : String(named);
   const note = key === "completed" ? outcomeNote(record) : null;
   if (note !== null) return { word: note, quiet: false, note: true, why: null };
-  if (key === "completed") return { word, quiet: true, note: false, why: null };
+  if (key === "completed") return { word: record.noChange === true ? NO_CHANGE_WORD : word, quiet: true, note: false, why: null };
   if (w.says) return { word, quiet: false, note: false, why: null };
   const token = recordReason(record);
   if (token === null) return { word, quiet: false, note: false, why: NO_REASON_SHORT };

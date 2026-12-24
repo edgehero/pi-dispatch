@@ -146,6 +146,14 @@ export const dayWords = (d, { held = true } = {}) => [marked(d.paidMicros, d), .
 /** On a phone the numbers under the bars have no room for their word, so the key says it there (`.sp-nw`); null where none is drawn. */
 export const mergedKey = (days) => (days.length <= DENSE_DAYS && days.some((d) => d.merged !== null) ? [null, "Under each day: how many were merged"] : null);
 const mergedOf = (d) => `${d.mergedAtLeast ? "≥" : ""}${d.merged}`;
+/** What the merged number does not say: changes whose end nobody could read are counted neither way. */
+export function deliveredNote(d) {
+  const said = [
+    d.notKnown > 0 ? `Whether ${d.notKnown} more ${d.notKnown === 1 ? "was" : "were"} merged is not known, so ${d.notKnown === 1 ? "it is" : "they are"} not counted.` : null,
+    d.undated > 0 ? `${d.undated} merged with no date ${d.undated === 1 ? "is" : "are"} left out.` : null,
+  ].filter(Boolean);
+  return html`${followedNote(d)}${said.length === 0 ? null : note(said.join(" "))}`;
+}
 /** What the merge counts miss: a day before runs were followed has none, and a run nobody followed may have opened what was merged since. */
 export function followedNote(d) {
   if (d?.state !== "ready") return null;

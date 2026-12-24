@@ -32,6 +32,7 @@ export const CHAT_TRY = Object.freeze({
   tasks: Object.freeze(["What is pi working on now?", "Which tasks are stuck, and why?", "What can be merged?"]),
   task: Object.freeze(["Where does this task stand?", "What does it wait for?", "What did it cost so far?"]),
   runs: Object.freeze(["Which runs failed today, and why?", "What runs now?", "Which run cost the most?"]),
+  outcomes: Object.freeze(["What was merged this week?", "What did a merged change cost?", "What waits for a merge?"]),
   run: ITS_RUN,
   artifact: ITS_RUN,
   automation: AUTOMATIONS,

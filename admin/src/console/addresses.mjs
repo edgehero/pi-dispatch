@@ -27,6 +27,8 @@ export const PAGE_PATHS = Object.freeze({
   timeline: "/timeline",
   runs: "/runs",
   sandboxes: "/runs/sandboxes",
+  // Issue #1308: what the runs delivered.
+  outcomes: "/runs/outcomes",
   "zero-touch": "/runs/zero-touch",
   run: "/run",
   // Issue #1271: every kept file, whichever host keeps it; `/runs/kept` is one of them.

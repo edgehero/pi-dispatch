@@ -12,7 +12,7 @@
  *   p-wa1-applies    what applies to its jobs (#1325), in the order the worker checks them, the first that stops a job marked;
  *   p-wa1-follow     its follow-ups (#1309), `trigger-follow.mjs`;
  *   p-wa1-merge      its merging in short, with the Merging tab;
- *   p-wa1-delivered  a tile until #1308;   p-wa1-hold  a tile until #1311 and #1320;
+ *   p-wa1-delivered  what its runs of 30 days delivered, beside what they paid (#1308);   p-wa1-hold  a tile until #1311 and #1320;
  *   p-wa1-tasks      the Tasks tab: the board's lanes, its tasks alone;
  *   p-wa1-grant, p-wa1-decisions, p-wa1-stop, p-wa1-branch, p-wa1-floor, p-wa1-classes   the Merging tab.
  *
@@ -21,6 +21,8 @@
  * said as not known, never as none. A viewer reads every field and number with no button; an agent token reads ids, counts
  * and closed words, may stop all merging, and cannot set a grant or resume merging.
  */
+import { outcomeCardBody } from "./outcome-parts.mjs";
+import { NOT_KNOWN, facts, listText, paidText } from "./spend-parts.mjs";
 import { followUpTriesText } from "../../follow-up-words.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { chainBuildOf } from "../../chain-view.mjs";
@@ -69,8 +71,7 @@ export const AUTOMATION_WORDS = Object.freeze({
   mergeTitle: "Merging",
   mergeTab: "Merging tab",
   deliveredTitle: "Delivered, 30 days",
-  deliveredTile: "Waits for #1308",
-  deliveredText: "Merged, first pass and paid per merged change show here once outcomes land. How many ran and what they cost is under History.",
+  deliveredFolder: "Its runs work in a folder, not on a forge, so what they delivered is on each task and is not counted here.",
   holdTitle: "What its jobs hold",
   holdTile: "Waits for #1311 and #1320",
   holdText: "Which keys a job holds and until when, and what its agent guarantees, show here once those land. What its jobs get is under History.",
@@ -578,7 +579,7 @@ export function automationApplies(view) {
 }
 
 /** Whether an automation's jobs open no pull request of their own: a schedule in a folder, or a command a forge event starts. */
-const opensNoPullRequest = (t) => t.runKind === "local" || (t.type === "cron" && typeof t.repository !== "string");
+export const opensNoPullRequest = (t) => t.runKind === "local" || (t.type === "cron" && typeof t.repository !== "string");
 
 /** `p-wa1-merge`: its merging in short, with the Merging tab: the grant's mode, and how often a person agreed with the gate. */
 export function automationMergeShort(view) {
@@ -601,10 +602,27 @@ export function automationMergeShort(view) {
   return wfCard({ title: AUTOMATION_WORDS.mergeTitle, end, body: html`<ul class="wf-next">${lines}</ul>` });
 }
 
-/** `p-wa1-delivered`: a tile until outcomes land (#1308). */
+/** The automation's key in the outcome report: a schedule by its id, any other by its row. */
+export const outcomeKeyOf = (t) => (t.type === "cron" && typeof t.id === "string" ? `cron:${t.id}` : `rule:${t.index}`);
+/** What all of its runs cost over the same 30 days, as Spend's Breakdown has it: every run, followed or not. */
+function deliveredSpend(view) {
+  const got = view.data?.automationSpend ?? null;
+  if (got === null || got.unread) return [["Paid, all its runs", "could not be read"]];
+  if (got.row === null) return [["Paid, all its runs", got.short ? NOT_KNOWN : "nothing ran"]];
+  const plans = listText(got.row);
+  return [["Paid, all its runs", `${paidText(got.row)}, ${plural(got.row.runs, "run")}${got.row.notPriced > 0 ? `, ${got.row.notPriced} not priced` : ""}`], plans === "" ? null : ["On plans, all its runs", plans === NOT_KNOWN ? plans : `${plans} at list price, not paid`]];
+}
+/** `p-wa1-delivered`: what its runs of 30 days delivered, off the reader Outcomes draws, beside what they cost (issue #1308). */
 export function automationDelivered(view) {
-  if (automationOf(view) === null) return null;
-  return wfCard({ title: AUTOMATION_WORDS.deliveredTitle, body: tile(AUTOMATION_WORDS.deliveredTile, AUTOMATION_WORDS.deliveredText) });
+  const t = automationOf(view);
+  if (t === null) return null;
+  const o = view.data?.delivered;
+  const end = html`<a class="link" href="${hrefOf("outcomes", { days: "30", trigger: outcomeKeyOf(t) })}">The runs behind them</a>`;
+  const about = (n, one) => `Of the ${n} pull request${one === 1 ? "" : "s"} its runs worked on. What it paid is every run of these 30 days; what one merged cost is every run on it, of any automation.`;
+  const more = deliveredSpend(view);
+  // A run in a folder is on no forge, so nothing follows it: its spend alone, and why.
+  if (opensNoPullRequest(t)) return wfCard({ title: AUTOMATION_WORDS.deliveredTitle, body: html`${facts(more)}<p class="wf-sys__l">${AUTOMATION_WORDS.deliveredFolder}</p>` });
+  return wfCard({ title: AUTOMATION_WORDS.deliveredTitle, end, body: outcomeCardBody(o, ["merged", "pass", "touch", "reverted", "none", "paid", "plans"], { about, more }) });
 }
 
 /** `p-wa1-hold`: a tile until a job's keys and its agent's guarantees land (#1311, #1320). */

@@ -198,7 +198,7 @@ export function historyRuns(view) {
   const subs = Array.isArray(view?.data?.subscriptions) ? view.data.subscriptions : [];
   const rows = runs.slice(0, 10).map((r) => {
     const mark = marks === null ? ui.mark() : slotOf(view, runMark(r, marks));
-    const outcome = operatorOf(view) ? outcomeCell(r) : agentOf(view) ? (typeof r.key === "string" ? r.key : "-") : ui.outcomeBadge(r?.outcome, recordReason(r));
+    const outcome = operatorOf(view) ? outcomeCell(r) : agentOf(view) ? (typeof r.key === "string" ? r.key : "-") : r?.noChange === true ? outcomeCell(r) : ui.outcomeBadge(r?.outcome, recordReason(r));
     const paid = agentOf(view) ? "-" : costText(runCost(r, subs));
     return html`<tr><td>${mark}</td><td>${runIdHtml(r.jobId)}</td><td>${agentOf(view) ? "-" : taskCell(view, r)}</td><td>${outcome}</td><td>${startedAt(r) === null ? "-" : timeHtml(startedAt(r), view.now)}</td><td class="num">${paid}</td></tr>`;
   });
