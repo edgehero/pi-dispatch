@@ -32,20 +32,21 @@ windows. Two files in this repo to know apart: `pi-dispatch init` scaffolds an *
 `./pause-windows.json` (`{ "windows": [] }`) in the deployment folder, and `pause-windows.example.json` at
 the repo root is the **populated** example to copy windows out of.
 
-### Set the variable, even though two other things behave as if you had
+### Set the variable, even though the console and the panel work without it
 
-Four parts of the system decide on this path independently, and only one of them treats unset as off:
+Five parts of the system decide on this path independently, and only the worker treats unset as off:
 
 | Who | What it uses when `PI_PAUSE_WINDOWS_FILE` is unset |
 |---|---|
 | **The worker**, the only thing that actually defers a job | nothing: **the feature is off**, no windows are loaded |
 | `pi-dispatch init` | **scaffolds** `./pause-windows.json` and leaves the variable **commented out** in `.env` |
 | **The `/dispatch` panel** (and the `dispatch_pause_*` tools) | defaults to `./pause-windows.json` in **the panel's own cwd**, so it works from a deployment folder with no env wiring |
+| **The console** (Settings, its pause windows) | uses `pause-windows.json` in the **deployment folder** it serves, so a window added there shows and is saved |
 | `pi-dispatch up` | **sets the variable** in `.env` to the `pause-windows.json` in the folder it runs in, if `.env` does not already give it a value |
 
 Each is defensible alone. Together they compose into one silent trap: run `init`, then manage quiet hours
-through the panel, and you are editing a file **the worker never reads**. The panel answers
-`pause window added (live)`, the JSON on disk is correct, and nothing ever pauses.
+through the console or the panel, and you are editing a file **the worker never reads**. The panel answers
+`pause window added (live)`, the console lists the window, the JSON on disk is correct, and nothing ever pauses.
 
 So set the variable, to an **absolute** path, in the worker's own environment, and make sure the panel
 resolves the same file (export it there too, or let `/dispatch setup` write a **deployment pointer**:

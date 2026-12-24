@@ -42,14 +42,14 @@ export const SANDBOX_WORDS = Object.freeze({
   noneReadable: "No readable shell is in this bounded view. The incomplete registrations above prevent an exact empty count.",
   shellsUnread: "Open shells could not be read. Reload to try again.",
   venue: "Its venue has no sandbox shell, so it cannot be reopened here.",
-  oneShell: "One shell per workspace at a time. End asks the terminal that opened it to close that exact shell and keeps the workspace. What you type is not recorded.",
+  oneShell: "One shell per workspace at a time. End asks the terminal that opened it to close that exact shell and keeps the workspace. pi-dispatch keeps no record of what you type.",
   terminal: "Your terminal opens with the command typed in and waits for Enter. The link carries no command and no secret. On a phone, copy the command.",
   gateway: "For a shell that is already open, on an enrolled host. Each opening needs your current operator token again; one driver, who can turn on Let operators watch for up to 3 others. In a window wider than 760 pixels.",
   // Issue #1293 (PR 6c, section D): why no switch here. Enabling the gateway needs its own HTTPS address and certificate
   // on the host, and its enrollment names the origins this console takes a sign-in from, so no browser may switch it on
   // (REQ-SANDBOX-BROWSER-GATEWAY).
   browser: "It is off by default and enabled by hand per host. Enabling it needs its own HTTPS address and certificate on that host, and changes the addresses this console takes a sign-in from, so no browser can switch it on.",
-  browserStart: "The browser never starts a container: first open a kept or prepared workspace in your own terminal. Only one browser window drives a shell at a time. Closing it keeps the sandbox, and what you type there is not recorded.",
+  browserStart: "The browser never starts a container: first open a kept or prepared workspace in your own terminal. Only one browser window drives a shell at a time. Closing it keeps the sandbox. pi-dispatch keeps no record of what you type there.",
   port: "To reach a server you start in the shell.",
   noScript: "Preparing, pinning, ending a shell and saving terminal targets require JavaScript for Preview and Confirm. Commands remain selectable and the settings form works without JavaScript.",
 });
