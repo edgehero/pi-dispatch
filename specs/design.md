@@ -18059,6 +18059,13 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   problems are Fleet's `machineProblems`, with the action that ends each here. `OLD_PAGE_ANCHORS` may name another page and keeps the
   query, so an old link to Host operations opens the Settings of the same machine. REJECTED: a field for another machine's folders,
   which no machine publishes; and one Preview for the whole form, since each setting has a plan, a danger and an Undo of its own.
+- **AMENDED 2026-12-24 (#1361), the pages that change the fleet.** `/fleet/host/retire`, `/fleet/add` and `/fleet/upgrade` are drawn by
+  `panels/host-retire.mjs`, `host-add.mjs` and `fleet-upgrade.mjs`. `fleet-changes-read.mjs` reads what the snapshot does not hold: what is bound in Valkey and in this
+  console's own triggers file (`boundInValkey`, the worker's rule), kept five seconds; who changes and how a retirement ended; where Valkey listens; and the upgrade's
+  record. A machine that left has no row, so its record is found by name: the names this console saw, and one scan at most once a minute, on a
+  person's own load and never on a live tick. The pages keep nothing. The buttons stand while something is bound, since the page is seconds old and the worker judges
+  it anew. REJECTED: the password in the step, since a page is kept, copied and photographed; asking the machine for its own files at each load, a
+  request a tick; and hiding Rename and Retire while something is bound, which hides them for a job that ended a second ago.
 - **AMENDED 2026-12-06 (#1259), eight sections.** `admin/src/console/sections.mjs` is a leaf holding `SECTIONS`
   (`{ id, label, icon, page, tabs }` in the bar's order; a tab `[page, label, role?]`, `operator` on a tab whose page is
   an operator's) and `PROJECT_TABS`. Each `PAGES` entry names its `section` (the fleet chat none), and the shell lights
@@ -28942,3 +28949,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1361, after a review of the engines together) | **`DES-HOST-REGISTRY` UNCHANGED, checked**: the row's MCP sign-ins get one more reader, the choice of a job's machine. |
 | 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on a run that still goes on: how a run that waits for its machine is told from one that failed, why the queue's row is read beside the record, why Run again and Fork are refused meanwhile, and that a question closed with no answer is no answer. `DES-HOST-FAULT-IS-NOT-THE-TASKS` is UNCHANGED, checked. |
 | 2026-12-24 (#1361 with #1422 and #1321, a machine's page and its Settings) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: which module draws and which reads a machine's two pages, how its disk is split, whose problems it names, and an old anchor that leads to another page. **`DES-DISK-CLEANS-ONLY-ITS-OWN` UNCHANGED, checked**: the pages read its record and ask its requests. |
+| 2026-12-24 (#1361, the pages that change the fleet) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: which module reads and which draws, no scan on a live tick, no password in the step. **UNCHANGED, checked**: `DES-MACHINE-LEAVES-NOTHING-UNREAD` and `DES-FLEET-UPGRADE-ONE-AT-A-TIME`, whose actions and records the pages use as they are. |

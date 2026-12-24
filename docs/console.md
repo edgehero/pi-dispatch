@@ -945,6 +945,9 @@ opens the page it pointed at.
 | `/automation/residents/<name>/edit` | Its entry as a form (issue #1359, the WorkResidentEdit card; [residents](residents.md#changing-one-in-the-console)), operators only: every field in eight groups (what it is, models and money or a writer's forge, where it runs, size and restarts, what it may reach, what it reads and hears, its exchange, its page), each closed on a line that says what it holds, a shield on those only a person sets; a bar that counts the changes not written yet, with Preview the change and Discard; the change beside the groups, each in words and each widening on its own line, its lines in the file folded and its Undo; a refusal under the field it names; a model its host's sign-in does not offer said, Confirm still working. A secret's reference is never drawn: its names are, written again to change it. The Assistant's own entry, and a page read for the Assistant, hold no form. |
 | `/fleet/host?name=build3` | One machine ([A machine](#machine-and-venue)): what keeps it from work now with its action, its jobs and who takes them, its disk, where its jobs run, the sandboxes it keeps, its slots and budget, its last seven days, its labels and versions, and doctor in full. Live, but for the disk, the seven days and the pinned sandboxes, which are read when the page opens. |
 | `/fleet/host/settings?name=build3` | A machine's Settings ([A machine's Settings](#a-machines-settings)): its name, labels and limits, what it does by itself to its disk, the requests to its worker and how each ended, its services, proxy, image and images, and on this console's own machine Valkey's address and the console itself. Operator only, not live. |
+| `/fleet/host/retire?name=build3` | Retire or rename a machine ([below](#retire-or-rename-a-machine)): how it is now, what is still bound to it with where each is settled, the steps of its retirement with their button, and its new name. Operator only, live. |
+| `/fleet/add` | Add a machine ([below](#add-a-machine)): Valkey's address, the one step typed on the new machine, its first beat, and how it compares with the others. `?name=` is the new machine's name. Operator only, live. |
+| `/fleet/upgrade` | Upgrade the fleet ([below](#upgrade-the-fleet)): the release and the machines, the order with where each machine is, what is left after it, and the way back. Operator only, live. |
 | `/fleet/locks` | The named locks ([Locks](#locks)): each lock the triggers file names with the triggers naming it, its state and holder, who waits oldest first and when each gives up, how a lock is set, and every state a lock can be in. Read once, no change made here. |
 | `/fleet/venues` | Fleet's Venues: where a job's container may run, the machines that allow each and use it by default, the four compared in all fourteen promises and what each can do, and one venue in full (`?name=podman`; `/fleet/venue?name=podman` opens it too): who makes each promise true, what each machine asks of a venue and whether it meets that, and OpenShell on each machine. Read once, never by asking a machine now. |
 | `/automation` | Automations ([below](#the-automations-list)): everything that makes pi start on its own, each as one sentence, grouped by what starts it (on the forge, a group per forge; on a schedule; always on; watching; learning), with how many need a person and the most urgent one's mark, the week's schedules and pause windows, what can never take effect and three starters. `/automation/triggers`, the Triggers list it replaced, opens it. |
@@ -1089,7 +1092,7 @@ Every field stands beside its value of now with a Preview of its own. The machin
 Undo writes the old value back. Change what you want, then restart once, under Services: most settings hold only from the
 worker's next start, and the page names the ones it does not run yet.
 
-- **Identity**: its name, with **Rename it** ([rename or retire a machine](multi-host.md#rename-or-retire-a-machine)), one line of
+- **Identity**: its name, with a link to [rename or retire it](#retire-or-rename-a-machine), one line of
   description that only people read, and its [labels](multi-host.md). Emptying the description or the labels takes them away.
 - **Room**, **Venues** with **Check for real**, **What it keeps**, and **Open its sandboxes from here** (its [terminal
   target](#opening-a-sandbox)).
@@ -1110,6 +1113,40 @@ worker's next start, and the page names the ones it does not run yet.
 
 A machine whose worker is from an earlier release says which of these it does not publish or cannot do; those are "not known",
 never empty. A link to a card of the old host page lands on what took its part.
+
+#### Retire or rename a machine
+
+For an operator, from a machine's Settings, and from the page of a machine that is gone. What a rename and a retirement do is in
+[multi-host.md](multi-host.md#rename-or-retire-a-machine).
+
+- **Still bound to it** lists what keeps it here, each with its ids and the page that settles it. What this page cannot read is said: a machine's own
+  triggers file is on that machine, so only the preview knows it. What was not read is never "nothing".
+- **Retire** and **Rename** each have a preview, which the machine's own worker answers. The buttons stay while something is bound, because the page
+  is some seconds old and the worker looks again; the preview then refuses and names what holds it. They are gone on the machine that holds
+  Valkey, while an upgrade of the fleet is open, and while a rename or a retirement runs there.
+- **How it is now** says whether it is live, late, gone or retired. A machine without a beat for 90 seconds is retired by the console itself, without its worker.
+
+#### Add a machine
+
+For an operator, from Fleet's head. The four steps are in [multi-host.md](multi-host.md#add-a-machine). Valkey's address is a button only in a console on
+Valkey's own machine that was started with `--host-setup`; elsewhere the page says where to go. The step to type shows no password. A machine that is here
+gets its labels on its Settings.
+
+#### Upgrade the fleet
+
+For an operator, from Fleet's head. **Start an upgrade** takes one exact release, this console's by default, and the machines that go. What the upgrade does is
+[the order](upgrading.md#the-order); the preview names what stops, what restarts and how many sandboxes that wait for an answer it closes.
+
+- **The order** shows the four steps and a line for each machine. Any operator's console shows the same, and one that restarts in the middle comes back to it.
+- **Stop it** ends no job. It stands still at its next step, and by itself where a step fails or doctor finds something new. **Go on** tries that step again.
+  **End it and resume** leaves the machines as they are and starts the queues, and the jobs in them spend.
+- **After it** lists the jobs that were refused for want of a field, to run again at once (each spends), and what is left to do by hand.
+- **Roll back** puts one machine back to what it had, once the upgrade stands still or is over. The machine refuses it where a file was written that the old
+  release cannot read.
+- **What stays yours** is always on the page: Podman's units, a console on another machine, a receiver that is not this deployment's service, Windows, and a
+  proxy that needs more than its rules.
+
+**Changes to the fleet**, on Fleet itself, says when one of these is going on, and for a day how a retirement ended.
 
 Open a venue for the full declaration table. A declaration is the build's table; host observations were read when
 that worker started. A conditional enforced word becomes asserted where its observation does not hold, which can

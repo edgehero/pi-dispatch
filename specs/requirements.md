@@ -5127,6 +5127,21 @@ writes retain their existing interactive confirmation. This adds no unattended p
       no row publishes is "not known" for another machine, never empty and never this console's own value. A console on a computer with
       no worker has its own part alone.
       Neither page's disk, log, images, requests or own settings are read for an agent's token or the Assistant.
+    - **Pages that change the fleet itself** (the WorkHostRetire, WorkHostAdd and WorkUpgrade cards, #1361): operator-only and live, read for no
+      agent's token and not for the Assistant.
+      - **Retire** (`/fleet/host/retire?name=`): what is bound to the machine by kind, each with its ids and the way to settle it; its retirement and its
+        rename, each through a preview; and how it is now. What is in the machine's own files alone, or was not read, shall be named as not known, never
+        as nothing bound. No form shall be drawn on the machine that holds Valkey where this console knows it, while the machine is being renamed or retired,
+        while an upgrade of the fleet is open or could not be read, or where what is bound was not read. A machine with no live row, over a whole read,
+        gets the console's own retirement (`host-retire-gone`).
+      - **Add** (`/fleet/add`, `?name=` the new machine's): where Valkey can be reached, with `valkey-listen` only in a console on Valkey's own machine started
+        with `--host-setup`; the step to type on the new machine, which names this console's release, the address and the name and shall never hold the
+        password, only where it stands; its first beat; and its release, image, clock, triggers file, projects, caps and keys beside the others'. That a worker
+        is refused or cannot reach Valkey cannot be seen from here, and the page shall say how to tell on the machine.
+      - **Upgrade** (`/fleet/upgrade`): the driver's record (`INT-FLEET-UPGRADE`) as the page, with the buttons of its state alone; a record a newer console
+        wrote, one not read and none are three things. The five things that stay a person's stand on it always.
+      - **Fleet** says that a machine is being renamed or leaves, how a retirement of the last 24 hours ended, and that an upgrade is open; to a viewer
+        without a reason, a link or a way out. A live tick shall not scan the keyspace for them.
     - **Venues** (`/fleet/venues`, one in full with `?name=` in `BACKEND_NAMES`; `/fleet/venue?name=` answers with it):
       viewer-readable, not live. The machines that allow each venue and use it by default, who holds a job's credentials, the four
       compared in all fourteen promises and what each can do, and of the one in full who makes each promise true, its conditional
@@ -6111,7 +6126,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `host-image-list` (`host`), a read that its press confirms itself, the answer kept ten minutes by this console and on no disk; and
     `host-image-adopt` (`host`, `ids`, `was`), the ticks a person changed since they were drawn and no other, with an Undo. A change of which one half
     landed shall say which half.
-  - **What a stop of the worker closes (AMENDED 2026-12-24, #1567)**: the preview of a restart, an upgrade (one machine's and the fleet's), a rename, a retirement,
+  - **What a stop of the worker closes (AMENDED 2026-12-24, #1567)**: the preview of a restart, an upgrade (one machine's and the fleet's, its Go on and its Put it back), a rename, a retirement,
     a backup, a restore, and a setting or a secret of its `.env` whose write restarts it shall say how many sandboxes that wait for an answer it closes, and that their questions stay open; where the machine's row
     was not read it shall say so, never that none waits. Tests: `admin/test/disk-actions.test.mjs`.
   - `fleet-upgrade-start` (`version`, `hosts`) and `fleet-upgrade-back` (`host`), destructive; `fleet-upgrade-stop`, `fleet-upgrade-go-on`, and
@@ -16838,3 +16853,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1361 with #1422 and #1567, a machine's disk, and what a stop closes) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `host-disk-clean`, `host-image-list` and `host-image-adopt`, a person's, and the line on sandboxes that wait in the preview of every action that stops a worker. **UNCHANGED, checked**: `REQ-QUESTION-PAUSE`, whose worker closes them as before. |
 | 2026-12-24 (#1361 with #1422, #1321 and #1567, a machine's page and its Settings) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): Machine replaces Host, and Machine settings is NEW. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a machine's description, its labels and what it asks of a venue sent empty are taken away, and three places name the page a button stands on now. **UNCHANGED, checked**: `REQ-MACHINE-LABELS` (who may write a label or a description), `REQ-QUESTION-PAUSE`, `REQ-CONSOLE-SECURITY` (a viewer has no form, no command, no path and no name of a held check). |
 | 2026-12-24 (#1361 with #1422 and #1567, after a review of a machine's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): which image is pulled for a machine that cannot measure its disk, a held disk that did not read for another cause, and a leftover, which is a job that ended and never a cancelled one. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: what a clean-up says on a machine that starts no job, and the line on sandboxes that wait for a setting or a secret whose write restarts the worker. **UNCHANGED, checked**: `REQ-QUESTION-PAUSE`, whose worker closes them as before. |
+| 2026-12-24 (#1361 with #1567, the pages that change the fleet) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): NEW line, the pages to retire or rename a machine, to add one and to upgrade the fleet, and what Fleet says while it changes. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: Go on and Put it back of a fleet upgrade say which sandboxes that wait they close. |

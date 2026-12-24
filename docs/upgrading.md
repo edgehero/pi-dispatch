@@ -101,7 +101,8 @@ restarts and a doctor run. The machine the console runs on goes last. It stops b
 queues stay paused until you go on or end it. Five things stay yours, and it names each: `service install --force` on Podman, a
 console on another machine, a receiver that is not this deployment's service, Windows, and an egress proxy that needs more than this
 release's rules: doctor then stops the upgrade there, and `pi-dispatch up` on that machine settles it before you go on. A machine can go back to the
-release it had until something new was written that release cannot read. **Back up first.** The console's page for this is not there yet: until it is, use the commands below.
+release it had until something new was written that release cannot read. **Back up first.** The page is **Fleet > Upgrade**
+([what it shows](console.md#upgrade-the-fleet)). The commands below do the same by hand.
 
 1. **Pause.** `pi-dispatch pause` stops every worker from taking a job. It is stored in the queue, so it holds for the
    whole fleet and across restarts. Deliveries still queue up and wait.
@@ -540,11 +541,23 @@ every setting moved to a page of its own, its **Settings** tab beside **Overview
 
 - **Links to the old cards still work.** One to Host operations opens the machine's Settings.
 - **New on Settings**: Free space now and the images pi-dispatch may remove, Reload the rules and Take the new rules, Pull the job
-  image, Check for real, Rename it, the worker's log, and on Valkey's own machine the address other machines reach it by.
+  image, Check for real, the worker's log, and on Valkey's own machine the address other machines reach it by.
 - **The console and the workers in any order.** A worker of an earlier release takes only the requests it knows. The page says
   so for the others and gives the command.
 - **Emptying the description, the labels or what a machine asks of a venue takes the setting away** and no longer writes an
   empty value.
+
+### Pages to add, retire and rename a machine, and to upgrade the fleet (#1361)
+
+- **Fleet > Add a machine** (`/fleet/add`) takes a new machine from Valkey's address to its first beat, and compares it with the others
+  ([how](multi-host.md#add-a-machine)).
+- **Retire or rename a machine** (`/fleet/host/retire`) is a page of the machine, linked from its Settings and from the page of a machine that is
+  gone. It lists what is still bound to the machine, with where to settle each ([how](multi-host.md#rename-or-retire-a-machine)).
+- **Fleet > Upgrade** (`/fleet/upgrade`) runs [the order](#the-order) for the whole fleet, one machine at a time, and puts a machine back.
+- **Fleet says when it changes itself**: a machine that is being renamed or leaves, how a retirement of the last day ended, and an open upgrade.
+- **There is nothing to do.** A machine can be renamed, retired or upgraded from here once its worker runs a release that takes the request. The page
+  says so where it does not. The first upgrade to this release goes by the commands, since the page comes with it.
+- **Go on and Put it back now say how many sandboxes that wait for an answer they close** (#1567).
 
 ### System and Zero touch in the one layout
 
@@ -1696,6 +1709,13 @@ Release numbers come from the git tags.
 | `PI_VALKEY_LISTEN` | NEW setting, unset: Valkey listens on 127.0.0.1 alone, as before. An earlier release's `up` and `service install` ignore it and leave that address out again. |
 | Mixed versions | A fleet upgrade takes workers from 5.6.2 on. One from before this release gets its job image after its own upgrade, while the queues are paused. |
 | Rolling back | Finish or end an open rename, retirement or fleet upgrade first. An older worker does not read the journal, and an older console does not go on with the upgrade: the queues would stay paused until `pi-dispatch resume`. |
+
+#### The pages that change the fleet (#1361)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Everything | UNCHANGED, checked: the pages read and ask what the row above lists, and write nothing of their own. |
+| Rolling back | Nothing to undo. An earlier console has no page for an open upgrade: finish or end it first. |
 
 #### Machine labels, and a job placed by its venue (#1321)
 

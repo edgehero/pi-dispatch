@@ -221,13 +221,30 @@ A cron trigger whose folder is on another machine is **unserved** here: this wor
 install a scheduler for it, and boots and drains everything else. Before, a single missing folder
 refused the whole worker, taking every unrelated trigger down with it.
 
+## Add a machine
+
+**Fleet > Add a machine** in the console ([the page](console.md#add-a-machine)) takes you through it and watches for the new machine:
+
+1. **Valkey gets an address the new machine can reach** ([below](#let-another-machine-reach-valkey)).
+2. **You type one step on the new machine**, which has nothing of pi-dispatch yet. The page prints it with the release this console runs. It
+   makes a folder, installs the package and writes a `.env`, in which you then set the name, the address and the password. The page never
+   shows the password: it says which file holds it.
+3. **It joins with its first beat**, within about 15 seconds of its worker's start. A worker that Valkey refuses, or that cannot reach it, writes
+   nothing the console can see, so the page says what to look at on the machine itself. In a terminal there, give the command the folder's `.env`:
+   `node --env-file=.env node_modules/.bin/pi-dispatch doctor`. Without it doctor says that no password is set, because a terminal's command never
+   sends the password of the `.env` to a Valkey on another machine ([secrets.md](secrets.md)). The worker's service does.
+4. **The page then compares it with the others**: release, job image, clock, triggers file, projects, caps and model keys, with what fixes a
+   difference. While its clock or its triggers file differs, no schedule is added or changed.
+
+Give each machine a name of its own. Two workers with one name are one machine to the fleet, and nothing here can tell them apart.
+
 ## Let another machine reach Valkey
 
 The Valkey that `pi-dispatch up` or `service install` started listens on 127.0.0.1 alone. A console on that machine, started with
 `--host-setup`, can add one address of the machine on a private network (`PI_VALKEY_LISTEN`), and take it off again. Valkey starts again for it,
 which takes a few seconds, and keeps its queue. It has to have a good password (16 characters or more). If `VALKEY_PASSWORD` is gone from `.env` or no good one
 the next time Valkey is started, it listens on 127.0.0.1 alone, and `pi-dispatch up` says why.
-You find it on that machine's [Settings](console.md#a-machines-settings), under Valkey's address.
+You find it on Add a machine, and on that machine's [Settings](console.md#a-machines-settings), under Valkey's address.
 
 Whoever reaches that address with the password can read every job, start jobs that cost money and change the fleet, and nothing on the way is
 encrypted. Use a network you trust, or a VPN. Give the machine a fixed address: Valkey does not start on one that is gone. A Valkey that docker
@@ -240,7 +257,7 @@ If the change is cut short (a power cut, a killed console), the console's next s
 pi-dispatch setup-host --finish
 ```
 
-On the other machine, set `VALKEY_URL=redis://<address>:6379` and the same `VALKEY_PASSWORD`.
+On the other machine, set `VALKEY_URL=redis://<address>:6379` and the same `VALKEY_PASSWORD` ([Add a machine](#add-a-machine)).
 
 ## Rename or retire a machine
 
@@ -250,7 +267,8 @@ always-on automation, a kept sandbox, a run that can recover, a signed-in plan, 
 (the sign-in belongs to the name, so give the entry another machine and sign in there), or a question or approval that waits there. The
 refusal names each with what settles it. A job in line that only this machine may run (a local event's, one whose venue, labels or secrets no other
 live machine has) is named too: cancel it, or change what it asks for. Neither starts while a fleet upgrade is open.
-Rename stands on the machine's [Settings](console.md#a-machines-settings), under Identity. The console's page to retire a machine is not there yet.
+Both stand on one page of the machine, **Rename or retire it** on its [Settings](console.md#a-machines-settings). It lists what is still bound to the
+machine and where each is settled ([the page](console.md#retire-or-rename-a-machine)).
 
 **A rename** writes the new name into the machine's `.env`, restarts its worker, and moves its queue, with its pause, to the new name. The name must be free: where
 another machine turns out to have it when the worker first starts, the old name is put back and the worker goes on under that. After that first start the
@@ -265,7 +283,7 @@ give it the name it already goes by.
 
 **A retirement** lets the worker finish its jobs, moves the ones in line to the machines that can run them if you say so, and removes the worker's
 service, its egress proxy, its metrics timer and its queue with the failed jobs on it (the preview counts them). An automation that is on and names the machine
-(`run.worker`) refuses it: switch it off or give it another machine first. It never ends a job: past your deadline it is called off, and the worker takes
+(`run.worker`) refuses it: switch it off, or change its machine on its page first. It never ends a job: past your deadline it is called off, and the worker takes
 work again. So it is where a job came in line meanwhile that you did not say to move. Of a delivery whose job ended there only the id
 goes along, so the same delivery sent again starts nothing for as long as finished jobs are kept. It leaves the
 receiver, the console, the deployment folder, images and logs. It never touches Valkey. It cannot be taken back.
@@ -277,7 +295,7 @@ the deployment folder on that machine:
 pi-dispatch machine finish
 ```
 
-**A machine that is gone** cannot be asked. Once its worker has not reported for 90 seconds, the console retires its name without it. The runs
+**A machine that is gone** cannot be asked. Once its worker has not reported for 90 seconds, the console retires its name without it, from **Retire it** on its page. The runs
 it had begun are given up and named: look at what they did before you start them again. Do not do this for a machine that is only
 switched off, since it comes back under its old name. If it reports again while you do it, it stops there and keeps its queue.
 
