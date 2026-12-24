@@ -4,7 +4,7 @@ and a page for each open epic that only had a panel elsewhere.
 Cards:
 - WorkShell: the one shell and the parts every page is built from (replaces the Components group's Shell).
 - WorkRunLive: an attempt while it runs, and the same page in its other states (replaces RunLive and the Run* states).
-- WorkHost: one machine in full (replaces HostDetail and VenueDetail).
+- WorkHost moved to gen_work21.py on 24 Dec, with a machine's settings.
 - WorkAutomationEdit moved to gen_work12.py on 15 Dec, with an automation's other pages.
 - WorkRoadmap: a project's roadmap, timeline and how it is kept (replaces the Roadmap* cards).
 - WorkSignIn: signing in, access and error pages (replaces SignIn, AccessStates, ErrorPage, DevicesScreen).
@@ -343,33 +343,6 @@ def runlive_page():
                   end=btn("Cancel", "ghost", "cancel")) +
              f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{prog}{live}{steer}</div>{live_side()}</div>' + answer + states + live_journey() + more)
     return wshell("Runs", ["System", "Runs", "gh-8d14"], inner)
-
-
-# ---------------------------------------------------------------- WorkHost
-def host_page():
-    state = wcard("Now", say("<b>Its network proxy has been down since 14:02.</b> Jobs that need the network are refused before they spend, and not retried: billing#260 was refused.", "attention", "fix") +
-                  f"""<div class="tk__acts">{btn("Start the proxy", "primary", "play")}{btn("Check again", "", "doctor")}<a class="link" href="#">What the doctor saw</a></div>
-  <p class="wf-sys__l">Start the proxy goes to build3&#39;s worker as a request: sent, taken, done, or refused with its reason (#1293). Once it answers, Run again on billing#260.</p>
-  {fold("Or on build3 itself", f'<p class="wf-sys__l">{code("systemctl --user restart pi-dispatch-egress-proxy.service")} A restart cuts the tunnels of running jobs.</p>', sub="")}""", id_="p-who-now")
-    jobs = wcard("Jobs on build3", wt([("", False), ("Task", False), ("Attempt", False), ("State", False), ("For", True)], [
-        [mark(None), '<a class="link" href="#">billing#261</a> Usage metering for exports', code("gh-3c90"), badge("running", "Working"), "41m"],
-        [mark("fix"), '<a class="link" href="#">billing#260</a> Round refunds to the cent', code("gh-e9a0"), badge("refused", "Refused: proxy down"), "9m"],
-        [mark(None), '<a class="link" href="#">api#163</a> Retry exports on HTTP 429', "", badge("held", "In line"), "4m"]]), id_="p-who-jobs")
-    slots = wcard("Room", stats([("Slots", "1 of 3", "busy; 1 held by a cancelled run"), ("Memory", "9 GiB", "promised of a 24 GiB budget"), ("CPU", "5 cores", "promised of 12")]), id_="p-who-room")
-    venues = wcard("Where jobs run here", wt([("Venue", False), ("Declares", False), ("Serves", False), ("Checked", False)], [
-        ["<b>podman</b>, rootless", "no host network, a fresh container a job", "forge jobs", "2m ago"],
-        ["<b>local</b>", "the host itself", "nothing: off on build3", ""],
-        ["<b>openshell</b>", "a sandbox with its own policy", "not installed here; on mini2", ""]]) +
-                    '<p class="wf-sys__l">What a venue declares is checked, not promised. Compare all venues under Fleet.</p>', id_="p-who-venues")
-    week = wcard("Last 7 days", stats([("Attempts", "61", ""), ("Failed", "3", "2 on the proxy today", "attention"), ("Refused here", "2", "the proxy, today"), ("Wait for a slot", "40s", "median")]), id_="p-who-week")
-    labels = wcard("Labels and versions", props([("Labels", '<span class="lbl">arch:amd64</span> <span class="lbl">big-disk</span> <a class="link" href="#">Edit</a>'),
-                                                 ("pi-dispatch", "5.6.1"), ("pi", "1.8.0, pinned"), ("Job image", code("pi-job 5.6.1"))]), id_="p-who-labels")
-    doc = wcard("Doctor", f'<ul class="wf-next">{"".join(f"<li>{mark(m)}<span><b>{t}</b><small>{d}</small></span></li>" for m, t, d in [("fix", "Network proxy", "no answer on 127.0.0.1:3128 since 14:02"), (None, "podman", "5.2, rootless, ok"), (None, "Time zone", "Europe/Amsterdam, as the others"), (None, "Clock", "in sync")])}</ul>',
-                sub="ran 2m ago", id_="p-who-doctor")
-    inner = (head("build3", "Linux build box, 12 cores, 24 GiB · podman · pi-dispatch 5.6.1",
-                  end=btn("Run the doctor", "", "doctor") + btn("Pause its own queue", "", "pause")) + views(["Overview", "Settings"], "Overview", "Machine views") +
-             f'<div class="wf-cols"><div class="wf-stack">{state}{jobs}{venues}</div><div class="wf-stack">{slots}{week}{labels}{doc}</div></div>')
-    return wshell("Fleet", ["System", "Fleet", "build3"], inner)
 
 
 # ---------------------------------------------------------------- WorkRoadmap
@@ -991,11 +964,6 @@ README3 = {
                       "The run's place in its queue and why it waits, its progress (#644, #1355), the live transcript, its host's row, the request it asks, the recovery track, the kept workspace and the merge gate (#834), and what its worker last said of a sandbox that waits for an answer (#1567).",
                       "It replaces RunLive and the Run* state cards with one page whose top line changes with the state, so a person learns one page.\n\n**Added for #1357.** The request on its run's page and the answer's preview, from the carry-over list: Send answer went straight through before.\n\n**Changed by #1360.** Three things the card drew are not on the page, since nothing holds them: how long the last run of a skill took, how many of a machine's slots are busy, and a terminal on an attempt that still works. A shell opens on the workspace a run leaves.",
                       "**Built (#1360), part of #1352**, at a run's one address (`/run?id=`, and `/run/<repository>/<number>` for the newest). When it ends the page becomes WorkRun's, open in front of you."),
-    "WorkHost": rd("One machine in full: what is wrong now and how to fix it, its jobs, its room, where jobs run on it, its week, labels, versions and the doctor.",
-                   "- **Now** leads: the problem in a sentence, the fix as a button the machine's worker carries out (#1293), Check again; the command folded.\n- **Jobs on build3**: what runs, waits and why.\n- **Room**: slots, memory and CPU promised against the machine's budget. **Where jobs run here**: each venue, what it declares and serves, when it was checked.\n- **Last 7 days**, **Labels and versions** (#1321), **Doctor**.\n- **Pause its own queue** (shared jobs still come), **Run the doctor**, each with a preview; the **Settings** tab is WorkHostSettings.",
-                   ["p-who-now", "p-who-jobs", "p-who-room", "p-who-venues", "p-who-week", "p-who-labels", "p-who-doctor"],
-                   "The host registry row, its queue consumers, slots and budget, venues and their checks, the doctor's results, labels (#1321).",
-                   "It replaces HostDetail and VenueDetail: a person opens a machine because something is wrong, so the fix comes first."),
     "WorkRoadmap": rd("A project's roadmap: the goal and its path, Now, Next and Later, the timeline to the goal, what changed this morning and why, what waits for you, and how it is kept.",
                       "- **Goal**: how much is merged, the slack, what is on its path.\n- **Decisions** (`p-wrm-decisions`, #1573): what the goal waits for a person to decide, as Home draws it, then what was decided, by whom and when, with Undo, and where runs no longer get an answer its row says so. An answer stands for the words it was given to: in other words the question is open. The roadmap's flow reads them from the repository's own document and names them in its update as `decisions`; that list is the whole list, and one it leaves out goes, with a line under What changed. A banner names the answer once it is confirmed, with Undo. Not drawn where none was asked. Where they come from (`p-wrm-source`) shows one in an update; the console draws no such panel, its guide says it.\n- **Now, Next, Later**: each task with its lane badge, and how full Now is. An item that a plan placed (#1310) carries the mark **from a plan**, for every role.\n- **A plan** (`p-wrm-plan`, #1310), made in New task: its words, how many of its tasks are done, its state (open, done or closed), who confirmed it and when, its date, until when it keeps moving, which of its tasks stand in Now, which the plan moves there next by itself, and how one is started. **Open the plan** opens the whole record (WorkGoal). **Close plan** shows its preview first: it moves nothing back, closes no issue and stops no run, and has no undo. Two open plans are two of these, the newest first; with none, nothing is drawn. A viewer reads the state, the counts and the references, never the plan's words or its date. It is called a plan here, never a goal: the goals on this page are the project's own, a setting of its roadmap, with their path and slack, and a plan leaves them as they are.\n- **Timeline**: forecasts to the goal date, dependencies (solid from the forge, dashed from the flow), blocked hatched, parked stalled, the path and its slack, and other projects that wait on this one; 2 weeks or to the goal.\n- **Waiting for you** and **What changed this morning**, each move with its reason and Undo. A request the project's council looked at (#1242) says what it came to, with the way to its votes. One a member flagged says Flagged by the council beside the triangle, leaves out the flow's reason, and recommends neither answer. One whose council's record cannot be read says that.\n- **How this roadmap is kept**: the mode (off, advise, keep, drive), what it may change alone, its limits, when it runs, its pinned issue, and drive's shadow record. Last update opens WorkRoadmapRun.",
                       ["p-wrm-goal", "p-wrm-decisions", "p-wrm-lanes", "p-wrm-plan", "p-wrm-timeline", "p-wrm-waiting", "p-wrm-changed", "p-wrm-keep", "p-wrm-source"],
@@ -1071,7 +1039,6 @@ README3 = {
 CARDS3 = [
     ("WorkShell", 1400, 1440, "The one shell and the parts every page is built from", "The one shell", shell_page),
     ("WorkRunLive", 1500, 1440, "An attempt while it runs, and the page in its other states", "Attempt gh-8d14, live", runlive_page),
-    ("WorkHost", 1200, 1440, "One machine: what is wrong and the fix, jobs, room, venues, doctor", "build3", host_page),
     ("WorkRoadmap", 1200, 1440, "A project's roadmap: goal, Now Next Later, timeline, how it is kept", "Project api, Roadmap", roadmap_page),
     ("WorkSignIn", 1000, 1440, "Signing in, access and error pages, remembered browsers", "Sign in", signin_page),
     ("WorkSecurity", 1300, 1440, "Settings: secrets, access, updates, audit log", "Secrets and access", security_page),

@@ -4,8 +4,7 @@ joins, what a person sets per machine, how one is retired or renamed, or how the
 Cards:
 - WorkHostAdd: Fleet > Add a machine: Valkey reachable, the one thing typed on the new machine, its first heartbeat,
   and the checks after it joins (docs/multi-host.md, docs/podman.md).
-- WorkHostSettings: a machine's Settings: identity, room, venues, folders, image and keys, the proxy, doctor, services
-  and its log; each change is a request its worker carries out (#1293, #1321).
+- WorkHostSettings moved to gen_work21.py on 24 Dec, beside WorkHost.
 - WorkHostRetire: retire or rename a machine: what is still bound to it, move or cancel each, its services and queue;
   a machine that went away (docs/multi-host.md, panels/host.mjs).
 - WorkConnectionsEdit: Settings > Connections as forms: a forge, keys, endpoints, an MCP server, subscriptions, the
@@ -48,37 +47,6 @@ def hostadd_page():
     inner = (head("Add a machine", "Four steps. Only the second is typed on the new machine, because pi-dispatch is not on it yet.") + views(FLEET_VIEWS, "Machines", "Fleet views") +
              f'<div class="wf-cols"><div class="wf-stack">{valkey}{install}</div><div class="wf-stack">{wait}{checks}</div></div>')
     return wshell("Fleet", ["System", "Fleet", "Add a machine"], inner)
-
-
-# ---------------------------------------------------------------- WorkHostSettings
-def hostsettings_page():
-    ident = wcard("Identity", props([("Name", "build3 " + btn("Rename", "ghost", "edit")), ("Description", '<span class="wf-box wf-box--sm">Linux build box in the office</span>'),
-                                     ("Labels", '<span class="lbl">arch:amd64</span> <span class="lbl">big-disk</span> ' + btn("Change", "ghost", "edit")),
-                                     ("Time zone", "Europe/Amsterdam, as the others")]), id_="p-whs-ident")
-    room = wcard("Room", wt([("", False), ("Now", False), ("", False)], [
-        ["Slots", "3", btn("Change", "ghost", "edit")], ["Memory budget", "24 GiB, set by hand", btn("Change", "ghost", "edit")],
-        ["CPU budget", "auto: 12 cores", btn("Change", "ghost", "edit")], ["Kept for always-on", "off", btn("Change", "ghost", "edit")]]) +
-        note("Doctor says how to cap a job&#39;s CPU with root on the host, as a step on the host."), id_="p-whs-room")
-    venues = wcard("Venues", props([("Serves", "podman, rootless"), ("Default", '<span class="wf-box wf-box--sm">podman</span>'), ("Floor", "egress enforced: a venue below it is refused at start")]) +
-                   acts(btn("Check for real", "", "doctor")) + note("Check for real starts short-lived containers to test each venue; openshell is checked before it is switched on."), id_="p-whs-venues")
-    folders = wcard("Folders and retention", wt([("Folder", False), ("Path", False), ("Shared", False)], [
-        ["Logs", code("/srv/pi/logs"), "no"], ["Jobs", code("/srv/pi/jobs"), "no"], ["Sandboxes", code("/srv/pi/sandbox"), "no"], ["Settings", code("/srv/pi/settings.json"), "no"]]) +
-        props([("Keep logs", "30 days; the lowest across machines wins"), ("Keep run mirror", "500 runs")]) +
-        note("A shared sandbox folder destroys workspaces; a shared settings file makes one cap apply everywhere. Each says so here."), id_="p-whs-folders")
-    image = wcard("Image and keys", props([("Job image", code("pi-job 5.6.1") + " " + btn("Pull 5.6.2", "ghost", "rerun")), ("Model keys here", "anthropic; a job on openai here is refused"),
-                                           ("Subscriptions it owns", "none: the Claude sign-in is mini1&#39;s"), ("Always-on here", "none")]) + acts(btn("Add a key here", "", "key")), id_="p-whs-image")
-    proxy = wcard("Network proxy", props([("State", "down since 14:02"), ("Rules", "the shipped ones and yours, 12 hosts"), ("After an upgrade", "take the new shipped rules, keep yours")]) +
-                  acts(btn("Start", "primary", "play"), btn("Reload the rules", "", "rerun"), btn("Take the new rules", "ghost", "rerun")) +
-                  note("A restart cuts the tunnels of running jobs; the preview names them."), id_="p-whs-proxy")
-    services = wcard("Services", wt([("Service", False), ("State", False), ("", False)], [
-        ["Worker", "running 5.6.1", btn("Restart", "ghost", "rerun") + btn("Stop", "ghost", "pause")], ["Receiver", "not here", ""],
-        ["Network proxy", "down", btn("Start", "", "play")], ["Leftover containers", "2, from jobs that ended", btn("Remove", "ghost", "cancel")], ["Doctor", "every 24h, last 2m ago", btn("Run now", "ghost", "doctor")]]) +
-        acts(btn("The worker&#39;s log", "ghost", "runs")) + note("Uninstall is under Retire."), id_="p-whs-services")
-    reqs = wcard("Requests to build3&#39;s worker", f'<ul class="wf-next">{rq(None, ("Start the proxy", "sent 14:20, taken 14:20, running"))}{rq("done", ("Labels: add big-disk", "done 13:02"))}{rq("refused", ("Memory budget 32 GiB", "refused: the machine has 24 GiB"))}{rq("noanswer", ("Pull 5.6.2", "no answer in 60s: is the worker running?"))}</ul>' +
-                 note("The console asks; the machine&#39;s own worker does it and reports back. A worker before 5.7 says it cannot take requests."), id_="p-whs-requests")
-    inner = (head("build3", "Its settings. Each change goes to build3&#39;s worker as a request, after a preview.") + views(["Overview", "Settings"], "Settings", "Machine views") +
-             f'<div class="wf-cols"><div class="wf-stack">{ident}{room}{venues}{folders}</div><div class="wf-stack">{reqs}{services}{proxy}{image}</div></div>')
-    return wshell("Fleet", ["System", "Fleet", "build3", "Settings"], inner)
 
 
 # ---------------------------------------------------------------- WorkHostRetire
@@ -161,11 +129,6 @@ README7 = {
                       ["p-wha-valkey", "p-wha-install", "p-wha-wait", "p-wha-checks"],
                       "Valkey's listen address, the host registry and heartbeats, doctor on the new machine (docs/multi-host.md).",
                       "It draws how a fleet grows, which no card showed.", P7),
-    "WorkHostSettings": rd("A machine's Settings: identity, room, venues, folders, image and keys, the network proxy, services and the requests its worker carries out.",
-                           "- **Identity**: name with Rename, description, labels (#1321), time zone.\n- **Room**: slots, memory and CPU budget, what is kept for always-on automations.\n- **Venues**: default and floor; Check for real.\n- **Folders and retention**, and whether a folder is shared.\n- **Image and keys**: pull an image, model keys on this machine, subscriptions it owns.\n- **Network proxy**: Start, Reload the rules, Take the new rules.\n- **Services**: worker, receiver, proxy, doctor; the worker's log.\n- **Requests**: sent, taken, done, refused, no answer.",
-                           ["p-whs-ident", "p-whs-room", "p-whs-venues", "p-whs-folders", "p-whs-requests", "p-whs-services", "p-whs-proxy", "p-whs-image"],
-                           "Each machine's own settings and .env, read and written by its worker on request (#1293, #1321), the registry, doctor.",
-                           "Per-machine settings live with the machine, so a person changes build3 without a terminal on build3.", P7),
     "WorkHostRetire": rd("Retire or rename a machine: what is still bound to it with a choice each, the steps of retiring, a rename, and a machine that went away.",
                          "- **Still bound**: jobs on its own queue, recoveries, always-on automations, kept workspaces, automations that name it, subscriptions it owns; move or cancel each.\n- **Retire**: pause, wait, stop and uninstall services, remove its queue and paused flag.\n- **Rename**: what moves and what keeps the old name.\n- **Went away**: late beat, gone, row not read, two machines with one name.",
                          ["p-whr-bound", "p-whr-gone", "p-whr-steps", "p-whr-rename"],
@@ -185,7 +148,6 @@ README7 = {
 
 CARDS7 = [
     ("WorkHostAdd", 1000, 1440, "Add a machine to the fleet", "Add a machine", hostadd_page),
-    ("WorkHostSettings", 1200, 1440, "A machine's settings, carried out by its worker", "build3, Settings", hostsettings_page),
     ("WorkHostRetire", 1000, 1440, "Retire or rename a machine", "mini2, Retire", hostretire_page),
     ("WorkUpgrade", 1000, 1440, "Upgrade the fleet in order", "Upgrade", upgrade_page),
     ("WorkConnectionsEdit", 1200, 1440, "Connections as forms", "Settings, Connections", connectionsedit_page),
