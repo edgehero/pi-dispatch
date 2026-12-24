@@ -7,7 +7,7 @@ import { DEFAULT_MODEL, DEFAULT_PROVIDER } from "@edgehero/pi-dispatch/config";
 import { canonicalJson } from "@edgehero/pi-dispatch/priorities";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
-import { ALREADY_MATCH, planRerun, enqueueRerun, queuedAlreadyOn } from "./job-actions.mjs";
+import { ALREADY_MATCH, planRerun, enqueueRerun, queuedAlreadyOn, waitsForConditions } from "./job-actions.mjs";
 
 const JOB_RE = /^[A-Za-z0-9._:-]{1,200}$/;
 const ENTRY_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -90,9 +90,13 @@ async function forkAlready(job, kind, names, deps) {
   const like = ALREADY_MATCH.forge({ kind, repo: job.repo, target: job.target, flow: job.flow });
   const ask = forkAskOf(job);
   let same = null;
-  const got = await (deps.alreadyFn ?? queuedAlreadyOn)({ url: deps.url, names, ...(deps.queueFn ? { queueFn: deps.queueFn } : {}), ...(deps.parseConnectionFn ? { parseConnectionFn: deps.parseConnectionFn } : {}), match: (queued) => {
+  const got = await (deps.alreadyFn ?? queuedAlreadyOn)({ url: deps.url, names, ...(deps.queueFn ? { queueFn: deps.queueFn } : {}), ...(deps.parseConnectionFn ? { parseConnectionFn: deps.parseConnectionFn } : {}), match: (queued, state) => {
     if (!like(queued)) return false;
-    if (queued.data.fork && forkAskOf(queued.data) === ask) same ??= { jobId: String(queued.id), queuedAt: Number.isFinite(queued.timestamp) ? queued.timestamp : null, same: true };
+    if (queued.data.fork && forkAskOf(queued.data) === ask) {
+      same ??= { jobId: String(queued.id), queuedAt: Number.isFinite(queued.timestamp) ? queued.timestamp : null, same: true };
+      // Issue #1602: the worker ends a second one that meets it there.
+      if (waitsForConditions(queued, state)) same.waits = true;
+    }
     return true;
   } });
   return same ?? got;
