@@ -825,7 +825,7 @@ export function tasksBoard(view) {
 // ---- a project's board in short ----------------------------------------------------------------------------------------------------
 
 /**
- * `p-project-board`, a project's Overview (issue #1309, the WorkProject card's `p-wp-board`): the five lanes and Done, each with how
+ * `p-wp-board`, a project's Overview (issue #1309, the WorkProject card): the five lanes and Done, each with how
  * many of the project's tasks stand in it and the first ones, from the same cards as the Tasks board. A task opens beside that
  * board, a lane's name opens the lane. An operator reads titles, anyone else the references. No lane is left out for being
  * empty: 0 there is what was read, and where the lanes were not read no number is drawn.
