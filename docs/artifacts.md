@@ -45,7 +45,7 @@ A run that left nothing records nothing. A retry of the same job replaces its ea
 
 ## On the console
 
-The run page's **Artifacts** card lists what a run kept: each name opens the file, an image is drawn small under its
+The run page's **Kept files** card lists what a run kept: each name opens the file, an image is drawn small under its
 name, text opens inside the console (below), anything else downloads, and a file that was not kept is one line with its reason. **Viewers
 see the card and can open the files too**, because the evidence is for the person reviewing the pull request; an agent
 token cannot. Each file is served under a policy that lets it run, load and send nothing, and only images and plain text

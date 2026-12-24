@@ -18987,7 +18987,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     lookup.
 - **The run page leads with its outcome** (AMENDED 2026-10-22, #710 PR 3, `REQ-OPERATOR-CONSOLE-SCREENS` (c),
   `REQ-OPERATOR-CONSOLE-ACTIONS` (e) and (l)):
-  - **The banner** (`runOutcome`, `p-outcome`, first in `PAGE_PANELS.run`): the outcome word and tone (`words.mjs`), the
+  - **The banner** (its parts are the state card, why it was refused and Outcome since #1360; the words are as they were): the outcome word and tone (`words.mjs`), the
     catalog's sentence (`explainReason`, `why` picking the variant), its next step and a link to the reason's heading.
     The link goes to the repository's `docs/reasons.md` on its forge, on `main` (`DOCS_ROOT`, a test holds it to
     `worker/package.json`'s repository URL). REJECTED: a docs page served by the console (it serves none, and its other
@@ -20186,8 +20186,23 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     an ask's preview opens above the page, where a frame most of a screen tall would hide it below; Updated only where the
     manifest holds a time for the file. REJECTED: an index of kept files in Valkey, which would outlive the files and hold their
     names where every client reads them; telling a viewer how many files the list leaves out; an Outcomes tab before #1308.
+  - **The page of a run that still goes on, from its card (AMENDED 2026-12-24, #1360).** `panels/run-live.mjs` draws it, over
+    `runStateOf`, which answers with ONE KEY of `run-states.mjs`'s table: the page asks which state it is in once, and the head, the
+    card at the top and every panel go by that answer. THE TABLE HOLDS NO SENTENCE ANOTHER LIST HAS: a wait's words are `wait-words.mjs`'s, a
+    refusal's the catalog's, a chat's `CHAT_REFUSALS`'; it adds the title, the action and what no list says. What is known first is said
+    first: a run at work, one in line, a record that could not be read, a job that ended elsewhere, a place that could not be read, and
+    only then that there is no such run. A run the waiting list holds is in line, also where the queue could not be asked. REJECTED: a
+    page of its own for each state, which an open page could not turn into; the last state as the fall-back, which said "it asks a
+    person" of a recovery whose id could not be named (so that one is named by its own reason).
+    THE STATE CARD IS LEFT OUT WHERE A PANEL SAYS IT BETTER: a run at work leads with Progress, one that asks with its request
+    (`panels/request.mjs`, the task's own part), one refused with its cause. WHY IT WAS REFUSED IS EVERY ROLE'S: Fleet
+    shows a viewer the same hosts and doctor results; the forms and the commands stay an operator's, and the pill goes by its reads for every role.
+    THE LATER TRY: an infra retry keeps the id, so a record can be an earlier try's. The try that works now is read from the live
+    facts, also where a record exists. The transcript stands beside the page, so the old card with its last lines is gone and `#p-tail` leads
+    to it. Departures from the card: "Started by" says that it is not known until the end where the live facts hold no
+    automation, and what waits for #1308 or #1567 names its issue.
   - **An ended run's page from its card (AMENDED 2026-12-24, #1360).** `panels/run-ended.mjs` holds what an ended run draws,
-    `panels/run-parts.mjs` what both pages of a run share, `panels/run.mjs` the page of a run at work, one that waits and one refused.
+    `panels/run-parts.mjs` what both pages of a run share.
     ONE PANEL SET SERVES BOTH, as since #747: the panels of the page that is not drawn are there and empty, so a live update that
     brings the record swaps the page with no reload. ONE RULE SAYS ENDED (`runEnded`), asked by every panel, the head and the
     transcript's fold: the record alone does not do, since an infra retry keeps the id and a recovery goes on under its own. A
@@ -28328,4 +28343,5 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1360, Sandboxes, and a port from the console) | **`DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL` AMENDED**, NEW bullet "A port in the link": one rule for a port on every side, the link held to one shape, why an earlier opener cannot open without it, the host's question whether the port is taken and what that was measured to see, and what was rejected. **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Sandboxes from its card", and the opener's exception names the port. **UNCHANGED, checked**: `DES-SANDBOX-IS-A-FRESH-CONTAINER` and `DES-SANDBOX-GATEWAY-ATTACH-ONLY` (neither opens nor publishes differently). |
 | 2026-12-23 (#1360, Sandboxes, after its review) | **`DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL` AMENDED**, its #1360 bullet: when the look for a taken port comes and why not before the pin (CORRECTED), and that a server on the shell's own loopback is not reached. **`DES-OPERATOR-CONSOLE` AMENDED**, "Sandboxes from its card": a failed read of the terminal targets or the browser terminals is a mark, never a sentence matched. |
 | 2026-12-24 (#1360, an ended run's page and its raw log) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "An ended run's page from its card": where each page's code is, one panel set and one rule for when a run has ended, the departures from the card, and the raw log: why it is read on a press, on its own machine, with the deployment's secrets read then, and what was rejected. `DES-ADMIN-VIA-PI-EXTENSION` and the insights page's rejection name the one new reader of a `.log`; that no tool and no model reads one is UNCHANGED, checked. Four citations follow functions that moved out of `panels/run.mjs`. |
+| 2026-12-24 (#1360, the page of a run that still goes on) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The page of a run that still goes on, from its card": one key for the state, a table that holds no sentence another list has, the order in which a state is told, whose the refusal's facts are, the later try, and what was rejected. The bullet on an ended run no longer says where the other page's code is, and the outcome banner's names its parts. **UNCHANGED, checked**: `DES-RECOVERY-ROUTED-TO-CHECKPOINT-HOST` is asked nothing new (the page reads what the queue and the records say). |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`DES-MCP-HOST-SIGN-IN` NEW**: the worker as the broker, a grant bound to its entry, which addresses a sign-in may use, a lost renewal kept and tried again, the token asked for twice before a start, and what was rejected. **`DES-MCP-EGRESS-PREFLIGHT` AMENDED**: what the check says of a server with `signIn`. **`DES-MCP-OPERATOR-ONLY` AMENDED**, one phrase of what was rejected: pi's own OAuth keys. **UNCHANGED, checked**: `DES-HOST-OWNED-SUBSCRIPTION-AUTH` (its store's file rules are shared, its decisions are its own), `DES-MCP-TRANSPORTS-OWNED` (no `authProvider` still: a 401 is refused, never signed in to). |

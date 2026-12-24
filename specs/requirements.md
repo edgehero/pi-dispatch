@@ -2944,6 +2944,23 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-24 (#1360), the page of a run that still goes on, from its card.** At a run's one address, a run that has not
+  ended (`runEnded`) shall be drawn as the WorkRunLive card draws it. IT OPENS WITH ITS STATE: one title, one sentence and the one
+  thing that moves it on (`p-wrl-state`), from ONE TABLE (`run-states.mjs`) that holds every state the page can be in, every
+  reason a job waits for in the worker's list, and every family of refusal, each with its sentence and its action; a test
+  fails when the worker, the queue or the catalog gains one the table does not have. A run at work leads with Progress
+  (`p-wrl-progress`), one that asks with its request, one refused before it started with why (`p-wrl-refused`: the reason, the
+  rule, how often it refused in a day, its machine, queue, doctor and venue floor, for every role) and with who moves each step on
+  (`p-wrl-journey`). About this attempt is `p-wrl-facts` while no record is written, and the ended page's own once an earlier try left one. No state
+  shall show two solid buttons. NOTHING IS SAID THAT IS NOT HELD: what is only written at an end says so, an earlier try's facts are said
+  to be that try's, the machine a try works on is the live facts' and never an earlier record's, and a later try that ended without its record
+  yet does not leave the earlier one standing as the run's end. A VIEWER READS states, steps, counts and times, and no word pi or a
+  person wrote, on the page, in its live updates and in `/api/run`. The raw log is offered of an ended run alone. A recovery's attempts
+  each keep their own cost, and no sum is made. An old panel's anchor lands on what took its part in the state the run is in. The state
+  "paused" is in the table and drawn by nothing until #1567. Acceptance: `admin/test/console-run-states.test.mjs`,
+  `console-run-live.test.mjs`, `console-run-ended.test.mjs` (the swap from every live state, for both roles),
+  `console-pill.test.mjs`, `console-absent.test.mjs`, `console-addresses.test.mjs`, the goldens `run-live*` and the WorkRunLive card's ledger.
+
 - **AMENDED 2026-12-24 (#1360), an ended run's page from its card.** At a run's one address, a run that has ended and of whose
   job nothing goes on shall be drawn as the WorkRun card draws it: Outcome (`p-wr-outcome`), The review and This work, What pi did
   (`p-wr-did`) with the failed tool calls, the terminal's chat command and the transcript folded, for an operator What the agent could read (`p-wr-could`) with its
@@ -4682,8 +4699,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `answering` refusal and links the job taking the answer; a run whose recovery job is queued links that job; a live
     run whose inbox could not be read says so in a warning instead of "not steer-armed". Tests:
     `admin/test/console-chat.test.mjs`, `admin/test/console-pages.test.mjs` (the run page fixtures).
-    **AMENDED 2026-10-22 (#710): the page leads with its outcome.** Its first panel is "Outcome" (`p-outcome`,
-    `runOutcome`), the same for both roles: the outcome in the panel's word and tone (`words.mjs`), the reason's
+    **AMENDED 2026-10-22 (#710): the page leads with its outcome.** Its first panel is "Outcome" (`p-outcome`; since #1360
+    the state's card, why it was refused, or an ended run's Outcome), the same for both roles: the outcome in the panel's word and tone (`words.mjs`), the reason's
     catalog sentence (`INT-REASON-CATALOG`; the record's `why` picks the catalog's variant where it has one), its next
     step, and a link to the reason's heading in `docs/reasons.md` on the repository's forge (`DOCS_ROOT`, held to the
     repository URL the packages publish), every string the catalog's fixed text escaped by the template; a token the
@@ -16110,4 +16127,5 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1360, Sandboxes, and a port from the console) | **`REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**, NEW top bullet "Sandboxes from its card, and a port from the console", with its acceptance: five panels, a workspace is of an id and a host, a port typed and previewed before its link, what refuses it, and that the console, the opener and the host each refuse by themselves; "The opener" says the link may carry one port. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one bullet that points to it, and the pill where the terminal targets could not be read. **UNCHANGED, checked**: `REQ-RESURRECTABLE-SANDBOX` (a port was always bound to `127.0.0.1` and refused under an armed policy; both are as they were), `REQ-SANDBOX-BROWSER-GATEWAY` (its links, its chooser and who may use them), `REQ-CONSOLE-SECURITY` (nothing is written, and the page stays an operator's). |
 | 2026-12-23 (#1360, Sandboxes, after its review) | **`REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**, its #1360 bullet: a port in use refuses before a network or a container, not before a pin, which was wrong; NEW what the preview also says (`0.0.0.0` inside the shell, an open shell that cannot be told) and "Not read is never "not set"" (the terminal targets, the browser terminals, a record of another host's attempt). **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the pill goes by the mark of those reads. |
 | 2026-12-24 (#1360, an ended run's page and its raw log) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet: an ended run's page from the WorkRun card, when a run counts as ended, the swap by a live update, and what waits for #1308 and #1311. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW top bullet: who may read a run's raw log on the console, what is taken out of it, what is not, and why a read-only console serves it and no audit row names it. `REQ-LIVE-TRANSCRIPT` and the admin extension's requirement name the new reader, words only; no tool gained anything. |
+| 2026-12-24 (#1360, the page of a run that still goes on) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet: the WorkRunLive card's page for every state of a run that has not ended, one table of states held against the worker's, the queue's and the catalog's lists, what is never said because nothing holds it, and what a viewer reads. The bullet on an ended run said that the other states keep the page they had: they do not since this one. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (l) (a viewer gets no text of pi's or a person's, live or loaded), `REQ-LIVE-TRANSCRIPT`, `REQ-OPERATOR-CONSOLE-ACTIONS` (every form, its checks and its preview are as they were), `REQ-DELEGATED-MERGE` (the gate's words), `REQ-SANDBOX-FROM-THE-CONSOLE`. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`REQ-MCP-HOST-SIGN-IN` NEW**: a person signs in once, one host keeps and renews it, a job gets one server's access token, and what each cause that stops a job is called. **`REQ-MCP-OPERATOR-SERVERS` AMENDED**, its statement: pi's own OAuth keys stay refused and `signIn` is the way. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet for `host-mcp-login` and `host-mcp-logout`; `host-mcp-logout` joins its list of danger confirms. **UNCHANGED, checked**: `REQ-SUBSCRIPTION-AUTHENTICATION` (its store, its connections and its refusal to replay a refresh token), `REQ-TRIGGER-SECRETS` (a binding may not take the token's variable, by the reserved names it already asks). |

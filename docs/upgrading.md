@@ -465,14 +465,26 @@ uses, before it starts anything; an earlier one leaves that to docker or podman.
 
 The page of a run that has ended is drawn anew (#1360, [the page of an ended run](console.md#the-page-of-an-ended-run)), at the
 address it had. Everything it said is on it, most of it folded at its side, and a link to an old card by its anchor lands on
-what took its part. A run at work, waiting for a person or refused before it started has the page it had. It needs the console
-alone, and nothing new is stored.
+what took its part. It needs the console alone, and nothing new is stored.
 
 **Where a worker runs with `PI_CAPTURE_JOB_LOGS=1`, know that an operator of the console on that same machine can now read the
 end of a run's raw log in the browser**, also of runs from before the upgrade and on a read-only console. Until now it took a
 terminal there. No viewer and no agent token can, and the deployment's own secrets and known token shapes are blanked out, but
 a secret that only the job held may still stand in it ([the raw log](console.md#the-raw-log)). There is no switch for the page
 apart from the capture: a machine that captures none shows none.
+
+### The page of a run that still goes on
+
+The page of a run that is in line, at work, waiting for a person, recovering or refused before it started is drawn anew too (#1360,
+[the page of a run that still goes on](console.md#the-page-of-a-run-that-still-goes-on)), at the address it had. It opens with
+the state the run is in, in one sentence, and the one thing that moves it on. A link to an old card by its anchor lands on what
+took its part. It needs the console alone, and nothing new is stored. What an operator may look for:
+
+- **Why a run was refused** and its host are one card now, and a viewer reads it too: the rule, the machine, its queue and its
+  doctor result, which Fleet already shows a viewer. The command and Run again stay an operator's.
+- **A run at work** has its last steps under Progress and its transcript under Live. The card with the transcript's last lines is gone, since the
+  transcript stands beside it.
+- **An attempt whose later try goes on** says so, and offers no raw log until the run has ended.
 
 ### MCP servers that need a sign-in
 
