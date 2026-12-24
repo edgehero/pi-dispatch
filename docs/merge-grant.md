@@ -119,6 +119,7 @@ request to you again. One more line in it does, whoever wrote it. It merges noth
 
 **Take it back holds the merge at once**, from the moment you confirm it: while it waits for a worker, while it is done, and also where the forge refused it or it did not
 come through. A grant then leaves the pull request to you as `take-back`. Merge it yourself, or press Take it back again.
+Where a later push had already taken the change off the branch, there is nothing to take back and the merge is not held.
 
 ### What the merge identity needs
 

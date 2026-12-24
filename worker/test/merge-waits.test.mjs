@@ -197,6 +197,22 @@ test("a take back holds the merge from the press on: queued, asked, refused, giv
 	assert.deepEqual([await g.look(next), g.merges.length], [left("floor"), 1]);
 }));
 
+test("a take back of a change that a later push took off the branch holds nothing, and its lines still need a new yes", { skip }, withGate(async (g) => {
+	const { requestId, commit, on, finish } = await g.approved();
+	await finish();
+	const [{ files: [file] }] = await g.ledger.list(g.at);
+	// Somebody pushed over it, with the run's own work left standing.
+	g.site.git(g.site.bare, ["update-ref", `refs/heads/${g.site.branch}`, `${commit}^`]);
+	g.push({ "README.md": "went on\n" });
+	const look = await g.end(on);
+	assert.deepEqual(await g.changes.takeBack({ ...g.at, requestId, commit, by: "sam" }), { refused: "dropped" });
+	assert.equal((await g.changes.seen({ ...g.at, pr: 9 }))(YML, file.before, file.after), false);
+	assert.deepEqual([await g.look(look), g.merges.length], [MERGED, 1]);
+	// The same lines on the branch again, pushed by nobody who was asked.
+	g.push({ [YML]: NEXT });
+	assert.deepEqual([await g.look(await g.end(on)), g.merges.length], [left("floor"), 1]);
+}));
+
 test("the press is written down before anything is tried, and stays when the branch is held or the forge says no", { skip }, withGate(async (g) => {
 	const { requestId, commit, finish } = await g.approved();
 	await finish();

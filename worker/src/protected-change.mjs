@@ -534,8 +534,12 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 				return (await ledger.on({ kind, repo, number: target.number })).filter(mine).flatMap((c) => [...(c.last?.word === "dropped" || (c.state === "applying" && (sure || c.last?.word === "unreached")) ? [] : [{ branch: c.branch, commit: c.commit, undone: false }]), ...(!["undoing", "taken-back"].includes(c.state) || (sure && c.state === "undoing") ? [] : [{ branch: c.branch, commit: c.undo.commit, undone: true }])]);
 			} catch { return null; }
 		},
-		/** Whether a person asked for a change on that pull request to go back and it has not. A Valkey error throws. */
-		backAsked: async ({ kind, repo, branch, pr }) => (await ledger.list({ kind, repo, branch })).some((c) => c.pr === pr && backAskedFor(c)),
+		/**
+		 * Whether a person asked for a change on that pull request to go back and it has not. One whose commit a later push had taken off the branch when they
+		 * asked is gone already, so nothing is left to wait for. Its lines stay unseen (`seenByAPerson`), so the same ones come back only by a new yes.
+		 * A Valkey error throws.
+		 */
+		backAsked: async ({ kind, repo, branch, pr }) => (await ledger.list({ kind, repo, branch })).some((c) => c.pr === pr && backAskedFor(c) && !(c.state === "applied" && c.undo === undefined && c.last?.word === "dropped")),
 		/** `seenByAPerson` for one pull request, or null where nothing was approved on its branch or it could not be read. */
 		seen: async ({ kind, repo, branch, pr }) => { try { const changes = await ledger.list({ kind, repo, branch }); return changes.length === 0 ? null : seenByAPerson(changes, pr); } catch { return null; } },
 	};

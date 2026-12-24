@@ -9126,7 +9126,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **Nobody is still asked (NEW 2026-12-24, #1571)**: a run that ended on somebody else's word has not finished. That is decided from the closed list of the reasons a completed run
   carries (`COMPLETED_ENDS`), where a reason not in it is no finished run, and from the question a run asked where it ended without one. Such a run is left `run-waits`, in shadow as in merge mode, and the run that
   goes on is judged by itself. A job that only carried an answer has no look. **A take back holds the merge**: asked, under way, refused or given up, a person's no is `take-back` at every look, and what an earlier look judged on
-  their approval is judged again. **Right before the merge**, and once more inside it, nothing else of the task may be open: `question-open` (a paused sandbox's too), `approval-open`,
+  their approval is judged again. A change that a later push had taken off the branch when they asked holds nothing: there is nothing to take back, and its lines need a new yes. **Right before the merge**, and once more inside it, nothing else of the task may be open: `question-open` (a paused sandbox's too), `approval-open`,
   `change-open`, `todo-open` and `end-open` leave it to a person at once, and another run of the task that waits or works is looked at again every five minutes, at most as long as the grant waits for checks, then `run-open`. What cannot be read is
   `unknown`. No run waits for a merge, so neither can hold the other for good.
 - **Agreement**: A day and a week after each decision, the pull request's state is read back; a person merging a
