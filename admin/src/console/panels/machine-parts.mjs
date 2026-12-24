@@ -44,9 +44,13 @@ export function askBlocked(view) {
 /** A request to this machine's worker as a button, or null where none can be sent. */
 export const ask = (view, action, label, { hidden = [], ...options } = {}) => (canAct(view) && askBlocked(view) === null ? act(view, action, label, [["host", nameOf(view)], ...hidden], options) : null);
 export const blockedNote = (view) => { const why = askBlocked(view); return why === null ? null : note(why); };
-/** The release whose job image is pulled for it: the one it may go to, else its own; null where it publishes none. */
+/**
+ * The release whose job image is pulled for it: the one it may go to, else its own; null where it publishes none. A machine held for
+ * its disk needs the image its worker runs on now, so there it is its own: with a newer one the hold would end, and its waiting jobs
+ * would start on an image that is not there.
+ */
 export function pullRelease(view, h) {
-  const release = upgradeOfferOf(view, h)?.to ?? h?.version;
+  const release = (h?.consumerHealth?.hold ? null : upgradeOfferOf(view, h)?.to) ?? h?.version;
   return typeof release === "string" && UPGRADE_VERSION_RE.test(release) ? release : null;
 }
 /** Pull that release's job image, or the way to its Settings where which one is not known. */

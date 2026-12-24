@@ -93,7 +93,7 @@ export function machineProblems(view, h) {
     out.push({ kind: "late", word: age === null ? "Its beat is not known" : "Late", say: `${age === null ? `When ${h.name} last beat is not known` : `${h.name} last beat ${ageText(age)} ago`}; a beat is due within a minute.${stale}`, act: queue !== null && queue.paused === false ? queueAct("queue-pause", `Pause ${queue.queue}`, "danger", "pause") : () => null });
   }
   if (!last && h.consumerHealth?.hold) {
-    out.push({ kind: "hold", word: "Takes no new job: its disk is nearly full", say: `${operator && typeof h.consumerHealth.hold.text === "string" ? `${h.consumerHealth.hold.text.charAt(0).toUpperCase()}${h.consumerHealth.hold.text.slice(1)}. ` : ""}Running jobs finish. It cleans up and starts jobs again by itself when there is room. No person paused it.`, act: () => (operator ? open(`Open ${h.name}`, "") : null) });
+    out.push({ kind: "hold", word: "Takes no new job: its disk is nearly full", say: `${operator && typeof h.consumerHealth.hold.text === "string" ? `${h.consumerHealth.hold.text.charAt(0).toUpperCase()}${h.consumerHealth.hold.text.slice(1)}. ` : ""}Running jobs finish. Jobs start again once a look at its disk finds room. No person paused it.`, act: () => (operator ? open(`Open ${h.name}`, "") : null) });
   }
   const failing = doctor === null || doctor.unreadable ? [] : doctorProblems(doctor).filter((c) => c.level === "fail");
   if (failing.length > 0 || (doctor !== null && !doctor.unreadable && Number(doctor.counts?.fail) > 0)) {

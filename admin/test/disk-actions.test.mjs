@@ -52,6 +52,11 @@ test("a clean-up is a danger confirm, sent with the digest its preview showed; o
   assert.doesNotMatch(await lines(true), /Jobs go on meanwhile/);
   assert.match(await lines(false), /\nJobs go on meanwhile\.\n/);
   assert.match(await lines(null), /\nJobs that run go on\. Whether the machine starts new ones now could not be read: [^\n]*paid ones too\.\n/);
+  // A pull of the job image says the same of the jobs there: it can be what ends the hold.
+  const pull = async (held) => (await act("host-image-pull").preview({ host: "mini1", release: "5.8.1" }, world({ plan: () => ({ state: "planned", reason: "ready", digest: D, plan: { release: "5.8.1", present: false, venues: ["docker"], repoint: false, last: null } }), held }).ctx)).summary.join("\n");
+  assert.match(await pull(true), /a few GB of disk\. No new job starts there now\. Once there is room, the jobs that wait start by themselves, paid ones too\./);
+  assert.match(await pull(false), /a few GB of disk\. Jobs go on meanwhile\./);
+  assert.match(await pull(null), /Whether the machine starts new ones now could not be read/);
   const w = world({ plan });
   const out = await act("host-disk-clean").preview({ host: "mini1" }, w.ctx);
   assert.equal(out.danger, true);

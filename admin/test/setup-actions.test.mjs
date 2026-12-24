@@ -50,7 +50,7 @@ function fixture(t, options = {}) {
     async apply(action, entry) { calls.push(["apply", action, structuredClone(entry)]); if (isSetupKeyAction(action)) fs.writeFileSync(join(dir, ".env"), `${entry.input.key}=${entry.input.value}\n`, { mode: 0o600 }); return { state: "applied", reason: "ready" }; },
     ...options.broker,
   };
-  const service = makeSetupActions({ broker, enabled: true, deployment: dir, tokensPath: path, provider: "anthropic", sessions, readTokens, now, interval: fn => { sweep = fn; return { unref() {} }; }, clearIntervalFn() {}, readExposure: async () => ({ complete: true, at: now(), lines: ["No queued jobs; zero cron triggers. Future arrivals remain possible."], identity: "known" }), ...options, broker });
+  const service = makeSetupActions({ broker, enabled: true, deployment: dir, tokensPath: path, provider: "anthropic", sessions, readTokens, now, readPausedClose: async () => ["1 sandbox waits there for an answer."], interval: fn => { sweep = fn; return { unref() {} }; }, clearIntervalFn() {}, readExposure: async () => ({ complete: true, at: now(), lines: ["No queued jobs; zero cron triggers. Future arrivals remain possible."], identity: "known" }), ...options, broker });
   t.after(() => service.close());
   const audit = [], flash = [];
   const deps = { now, fs, tickets: makeConfirmTickets({ now }), sessions: { setFlash: (_id, change) => flash.push(structuredClone(change)) }, actionDeps: { setup: service }, audit: { append(row) { if (deps.failAudit) throw Object.assign(new Error("full"), { code: "ENOSPC" }); audit.push(structuredClone(row)); return { seq: audit.length }; } }, log() {} };
@@ -740,4 +740,13 @@ test("granted alone answers whether host setup is on here, for the pages that se
   assert.equal(off.service.granted(), false);
   on.service.close();
   assert.equal(on.service.granted(), false, "a closed service is no grant");
+});
+
+test("a stop and a restart of the worker on Set up say which sandboxes that wait they close, and a start does not", async t => {
+  const f = fixture(t);
+  for (const [name, says] of [["setup-worker-stop", true], ["setup-worker-restart", true], ["setup-worker-start", false]]) {
+    const p = await f.preview(name);
+    assert.equal(p.status, 200, name);
+    assert.equal(p.body.summary.includes("1 sandbox waits there for an answer."), says, name);
+  }
 });

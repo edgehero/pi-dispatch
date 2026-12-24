@@ -1012,6 +1012,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       broker: setupBroker, enabled: setupEnabled, reason: setupReason, entryLoose: setupReason === "unsafe-entry" ? setupEntry?.loose ?? null : null, tokensPath: config.tokensPath, deployment: config.dir,
       provider: setupProvider, sessions, readTokens, now, fs, ...(privateInputs ? { privateInputs } : {}),
       operations: setupOperations,
+      readPausedClose: async () => (await import("./paused-close.mjs")).pausedCloseOf({ a: actionDeps }, m.readModel.doctorSelfName?.(side.env) ?? null),
       readExposure: makeSetupExposureReader({
         initial: side,
         keys: [...(m.readModel.PANEL_SERVICE_KEYS ?? []), ...RESERVE_ENV_KEYS],

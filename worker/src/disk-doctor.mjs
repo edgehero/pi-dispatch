@@ -36,7 +36,7 @@ export const holdWords = (record) => {
 		disks.set(say, [...(disks.get(say) ?? []), v.id]);
 	}
 	const full = [...disks].map(([say, ids]) => `${disksWords(ids)}: ${say}`).join("; ");
-	return `its disk is nearly full (${full || "not read since"}), since ${new Date(record.hold.since).toISOString()}. It cleans up by itself, and starts jobs again by itself when there is room`;
+	return `its disk is nearly full (${full || "not read since"}), since ${new Date(record.hold.since).toISOString()}. Jobs start again once a look at its disk finds room`;
 };
 
 /** `Docker's own disk has 3% free`, each amount once. */

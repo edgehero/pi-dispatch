@@ -94,6 +94,13 @@ test("a machine held with no image left to measure its disk is told to pull one,
     assert.ok(got.actions.includes("host-image-pull"), id);
     assert.ok(!got.actions.includes("host-disk-clean"), id);
   }
+  // With a newer release on offer it is still the image its worker runs on now, here and in its Settings; a machine that is not held is offered the newer one.
+  const pulled = (markup, id) => card(markup, id).html.match(/name="release" value="([^"]*)"/)?.[1];
+  const offered = { consoleVersion: "9.9.9", machine: { disk: NO_IMAGE_DISK() }, snap };
+  const own = snap.hosts?.rows?.find?.((h) => h.name === "build3")?.version ?? snap.hostBudgets.find((h) => h.name === "build3").version;
+  for (const id of ["p-who-now", "p-wdk-now"]) assert.equal(pulled(await drawFleetPage("host", offered), id), own, id);
+  assert.equal(pulled(await drawFleetPage("host-settings", offered), "p-whs-image"), own);
+  assert.equal(pulled(await drawFleetPage("host-settings", { ...offered, snap: one({ ...calm, consumerHealth: healthy }, { doctor: fine }) }), "p-whs-image"), "9.9.9");
   const read = card(await drawFleetPage("host", { machine: { disk: NO_IMAGE_DISK() }, snap, role: "viewer" }), "p-who-now");
   assert.match(read.text, /Docker has no image left/);
   assert.doesNotMatch(read.text, /Pull the job image|\/var\/lib/, "a viewer is told what holds it, and no step of an operator");

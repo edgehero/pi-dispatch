@@ -162,8 +162,14 @@ export const RETIRE_OFF_WORDS = Object.freeze({
 const leftImageWords = ({ setting, release }) => (setting?.kind === "custom" ? `Jobs there run ${setting.value}, an image of your own, and go on running it: PI_JOB_IMAGE is not changed. Build yours on the new image and set it yourself.`
   : setting?.kind === "default" ? `Jobs there run ${setting.value}, and nothing on that machine proves that it is the official image: it was built there, or where it came from could not be read. So they go on running it and PI_JOB_IMAGE is not changed. To use the official one, set PI_JOB_IMAGE to ghcr.io/edgehero/pi-job:${release} there and restart the worker.` : null);
 
+/** What a clean-up or a pull of the job image does to the jobs there, by whether the machine starts none now for its disk (true), does (false) or did not say (null). */
+export const JOBS_MEANWHILE = Object.freeze({
+  true: "No new job starts there now. Once there is room, the jobs that wait start by themselves, paid ones too.",
+  false: "Jobs go on meanwhile.",
+  null: "Jobs that run go on. Whether the machine starts new ones now could not be read: if its disk holds them back, they start by themselves once there is room, paid ones too.",
+});
 /** The preview's words for a machine's plan: the title first, then what it does, what it leaves, and what cannot be undone. */
-export function machineLines(name, host, plan, now = Date.now()) {
+export function machineLines(name, host, plan, now = Date.now(), held = null) {
   if (name === "host-rename") {
     return [
       `Rename ${host} to ${plan.to}`,
@@ -196,7 +202,7 @@ export function machineLines(name, host, plan, now = Date.now()) {
     const image = `the job image of release ${plan.release}`;
     return [
       plan.present ? `Use ${image} on ${host}` : `Pull ${image} on ${host}`,
-      plan.present ? "The image is on it already." : `Its worker pulls the official image into ${proxiesText(plan.venues)}. That can take minutes and a few GB of disk; jobs go on meanwhile.`,
+      plan.present ? "The image is on it already." : `Its worker pulls the official image into ${proxiesText(plan.venues)}. That can take minutes and a few GB of disk. ${JOBS_MEANWHILE[String(held)]}`,
       plan.repoint ? "PI_JOB_IMAGE then names it. Jobs use it from the worker's next start." : leftImageWords(plan) ?? "PI_JOB_IMAGE names it already.",
       "An automation that names an image of its own keeps it.",
       ...lastText(plan.last, now, `The last pull, of ${plan.last?.release}, was`),
@@ -253,7 +259,7 @@ const machineAction = (name) => ({
     if (got?.state !== "planned" || !got.plan || !got.digest) return { refusal: machineReasonWords(got?.reason ?? "unavailable", { host, version: got?.version ?? null, op, plan: got?.plan ?? null }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
     const here = await namedHere(ctx, host, op);
     if (here) return here;
-    const lines = withTarget(op, targetOf(ctx, host), machineLines(name, host, got.plan, nowOf(ctx)));
+    const lines = withTarget(op, targetOf(ctx, host), machineLines(name, host, got.plan, nowOf(ctx), op === "image-pull" ? (await ctx.a.hostRequests.diskHeld?.(host)) ?? null : null));
     // Either stops the worker, which closes what waits there for an answer.
     if (op === "rename" || op === "retire") lines.splice(2, 0, ...(await pausedCloseOf(ctx, host)));
     return {

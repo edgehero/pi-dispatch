@@ -177,7 +177,7 @@ test("a machine held by its disk guard is held, never paused by a person (#1422)
   let s = base({ hostBudgets: [held, machine("mini1")] });
   const words = text(cardOf(view(s), "build3"));
   assert.match(words, /Docker's own disk has 3% free\./);
-  assert.match(words, /starts jobs again by itself when there is room/);
+  assert.match(words, /Jobs start again once a look at its disk finds room\./);
   assert.match(words, /No person paused it\./);
   assert.deepEqual(actions(cardOf(view(s), "build3")), [], "and there is nothing to resume");
   assert.equal(fleet.machineState(view(s), held), "held");

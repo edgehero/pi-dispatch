@@ -14,7 +14,7 @@ import { createHash } from "node:crypto";
 import { bytesWords, keptImageWords, unreadDiskWords } from "@edgehero/pi-dispatch/disk-doctor";
 import { DISK_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
 import { hostReasonWords } from "./host-actions.mjs";
-import { LOOK_AGAIN, askedBy } from "./machine-actions.mjs";
+import { JOBS_MEANWHILE, LOOK_AGAIN, askedBy } from "./machine-actions.mjs";
 import { plural } from "../words.mjs";
 
 const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
@@ -40,12 +40,6 @@ export function diskReasonWords(reason, { host, version = null, op }) {
   return hostReasonWords(reason, { host, version, op });
 }
 
-/** What a clean-up does to the jobs there, by whether the machine starts none now for its disk (true), does (false) or did not say (null). */
-const JOBS_MEANWHILE = Object.freeze({
-  true: "No new job starts there now. Once there is room, the jobs that wait start by themselves, paid ones too.",
-  false: "Jobs go on meanwhile.",
-  null: "Jobs that run go on. Whether the machine starts new ones now could not be read: if its disk holds them back, they start by themselves once there is room, paid ones too.",
-});
 /** The preview of a clean-up: what goes, what stays and why, what it does to the jobs, and that it does not come back. */
 export function cleanLines(host, plan, held = false) {
   const images = plan.images.length + plan.more;
