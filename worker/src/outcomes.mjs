@@ -25,7 +25,9 @@ import { zeroTouchProjectMatches } from "./zero-touch.mjs";
 const DAY = 86_400_000;
 export const OUTCOME_WINDOWS = Object.freeze([7, 30, 90]);
 /** What the numbers can be split by. */
-export const OUTCOME_DIMENSIONS = Object.freeze(["project", "repository", "trigger", "flow", "model"]);
+export const OUTCOME_DIMENSIONS = Object.freeze(["project", "repository", "trigger", "flow", "model", "forge"]);
+/** The forges a run works on and nobody follows it on: their runs are counted beside the numbers, and are in none of them. */
+export const OUTCOME_ELSEWHERE = Object.freeze(["gitlab", "azure"]);
 /** Why a report is partial, beside the store's own gaps (`OUTCOME_GAPS`) and the touch index's: each a word a page explains. */
 export const OUTCOME_PARTIALS = Object.freeze([
 	"window-cut", "runs-not-followed", "run-records-missing", "run-history-unavailable", "run-history-partial",
@@ -73,7 +75,8 @@ export function outcomeCostOf(record) {
 }
 
 /** Whether a run record is one the follower keeps an outcome for: a forge run whose container started and whose end is final. */
-const isFollowed = (record) => OUTCOME_KINDS.includes(record?.kind) && Number.isInteger(record.exitCode) && !OUTCOME_UNFOLLOWED_PURPOSES.includes(record.purpose) && record.reason !== "recovery-enqueued" && record.reason !== "recovery-superseded";
+const isFollowed = (record) => OUTCOME_KINDS.includes(record?.kind) && isOver(record);
+const isOver = (record) => Number.isInteger(record.exitCode) && !OUTCOME_UNFOLLOWED_PURPOSES.includes(record.purpose) && record.reason !== "recovery-enqueued" && record.reason !== "recovery-superseded";
 
 /** What a run works on, as the follower finds its branch: its item's number, or its schedule. Null where its record says neither. */
 const placeOf = (record) => {
@@ -222,6 +225,7 @@ function numbersOf(rows, pulls) {
 		costPerMergedMicros: priced.length > 0 ? Math.round(billed / priced.length) : null,
 		notionalPerMergedMicros: priced.length > 0 ? Math.round(priced.reduce((n, p) => n + p.notionalMicros, 0) / priced.length) : null,
 		costUnknown: merged.length - priced.length,
+		costInDoubt: priced.filter((p) => p.costInDoubt).length,
 		mergedNoTouch: merged.filter((p) => p.touched === false).length,
 		touchUnknown: merged.filter((p) => p.touched === null).length,
 		reverted: after("reverted"), checksFailed: after("checks-failed"), stable: after("stable"), watching: after("watching"), afterUnknown: after("unknown"),
@@ -241,8 +245,11 @@ function numbersOf(rows, pulls) {
  * later than was asked for (absent when it is not, or when no other host is named). `filters` holds any of the dimensions (`project` as the Zero touch report
  * reads it, `~` for runs of no project). `{ version, windowDays, coverage, totals, groups, pulls, rows }`; `totals.partial` is
  * whether any number in it may be short, for the window or for the reasons it names.
+ *
+ * `triggerOf` names the trigger a run came from, for a reader that has the triggers file: a row's number alone may be another
+ * entry's by now. `coverage.elsewhere` is `[{ forge, runs }]`, the window's runs on a forge nobody follows, which no number counts.
  */
-export function computeOutcomes({ outcomes = [], records = [], events = [], nowMs, windowDays = 30, coverage = {}, filters = {} } = {}) {
+export function computeOutcomes({ outcomes = [], records = [], events = [], nowMs, windowDays = 30, coverage = {}, filters = {}, triggerOf = outcomeTriggerOf } = {}) {
 	if (!Number.isSafeInteger(nowMs) || nowMs < 0) throw new TypeError("nowMs must be an injected non-negative millisecond clock");
 	if (!OUTCOME_WINDOWS.includes(windowDays)) throw new TypeError("windowDays must be 7, 30 or 90");
 	const requestedFromMs = Math.max(0, nowMs - windowDays * DAY);
@@ -270,13 +277,17 @@ export function computeOutcomes({ outcomes = [], records = [], events = [], nowM
 
 	const wanted = Object.entries(filters).filter(([name, value]) => OUTCOME_DIMENSIONS.includes(name) && value !== null && value !== undefined);
 	const matches = (row) => wanted.every(([name, value]) => (name === "project" ? row.record !== null && zeroTouchProjectMatches(row.project, value) : row[name] === value));
+	/** What a run record says of every dimension, whichever forge it is on. */
+	const placed = (record) => ({ record, project: record.project ?? null, repository: repositoryOf(record), trigger: triggerOf(record), flow: record.flow ?? null, model: modelOf(record), forge: record.kind });
 	const rows = kept.filter((o) => Date.parse(o.endedAt) >= fromMs).map((o) => {
 		const record = runs.get(o.runId) ?? null;
+		const cost = record === null ? { billed: null, notional: 0 } : outcomeCostOf(record);
 		return {
 			runId: o.runId, endedAt: Date.parse(o.endedAt), record, pull: pullKey(o), change: o.change, delivery: o.delivery,
 			// Whether the run's own record says less than it should: its change or what it opened could not be read.
 			unread: o.change === "unknown" || (o.delivery === "unknown" && o.looks.length > 0),
-			outcome: record?.outcome ?? null, project: record?.project ?? null, repository: o.repo, trigger: record === null ? null : outcomeTriggerOf(record), flow: record?.flow ?? null, model: record === null ? null : modelOf(record), target: record?.target ?? null,
+			outcome: record?.outcome ?? null, project: record?.project ?? null, repository: o.repo, trigger: record === null ? null : triggerOf(record), flow: record?.flow ?? null, model: record === null ? null : modelOf(record), forge: o.kind, target: record?.target ?? null,
+			checks: o.checks, checksEditable: o.checksEditable, review: o.review, after: o.after, billedMicros: cost.billed, notionalMicros: cost.notional,
 		};
 	}).filter(matches);
 	const shownKeys = new Set(rows.map((r) => r.pull).filter((k) => k !== null));
@@ -287,13 +298,16 @@ export function computeOutcomes({ outcomes = [], records = [], events = [], nowM
 	const mayBeOn = (repository, endedAt) => shown.some((p) => p.repo === repository && p.openedAt !== null && endedAt >= p.openedAt);
 	const notFollowed = missed.filter((r) => {
 		const repository = repositoryOf(r);
-		return mayBeOn(repository, ms(r.endedAt)) || (missedPulls.get(r.jobId) ?? []).some((key) => shownKeys.has(key)) || (ms(r.endedAt) >= fromMs && matches({ record: r, project: r.project ?? null, repository, trigger: outcomeTriggerOf(r), flow: r.flow ?? null, model: modelOf(r) }));
+		return mayBeOn(repository, ms(r.endedAt)) || (missedPulls.get(r.jobId) ?? []).some((key) => shownKeys.has(key)) || (ms(r.endedAt) >= fromMs && matches(placed(r)));
 	});
 	const unfollowed = notFollowed.length;
 	if (unfollowed > 0) reasons.add("runs-not-followed");
 	// Another host's runs are in the mirror alone. Where it begins after the window, or after a pull request shown was opened,
 	// one of them may be missing, whatever this host's own files reach back to.
 	if (Number.isFinite(coverage.mirrorFromMs) && coverage.mirrorFromMs > Math.min(fromMs, ...shown.map((p) => p.openedAt ?? Infinity))) reasons.add("run-history-partial");
+
+	const other = records.filter((r) => OUTCOME_ELSEWHERE.includes(r?.kind) && isOver(r) && ms(r.endedAt) !== null && ms(r.endedAt) >= fromMs && ms(r.endedAt) <= nowMs && matches(placed(r)));
+	const elsewhere = OUTCOME_ELSEWHERE.map((forge) => ({ forge, runs: other.filter((r) => r.kind === forge).length })).filter((row) => row.runs > 0);
 
 	const totals = numbersOf(rows, pulls);
 	const all = [...new Set([...reasons, ...totals.reasons])];
@@ -304,7 +318,7 @@ export function computeOutcomes({ outcomes = [], records = [], events = [], nowM
 	}));
 	return {
 		version: 1, windowDays,
-		coverage: { requestedFromMs, fromMs, toMs: nowMs, partial: all.length > 0, reasons: all, unfollowed, unfollowedFromMs: unfollowed === 0 ? null : Math.min(...notFollowed.map((r) => ms(r.endedAt))) },
+		coverage: { requestedFromMs, fromMs, toMs: nowMs, partial: all.length > 0, reasons: all, unfollowed, unfollowedFromMs: unfollowed === 0 ? null : Math.min(...notFollowed.map((r) => ms(r.endedAt))), elsewhere },
 		totals: { ...totals, partial: all.length > 0, reasons: all },
 		groups,
 		pulls: shown,
@@ -331,7 +345,7 @@ export function outcomes30dOf(numbers, coverage) {
  * show. Each machine has its own `PI_OUTCOMES`, so one that is off still shows what the others followed; `followedHere` is this one's. `yielding` reads this host's files without holding the event loop, for a caller inside a running worker. Never throws
  * for a store or a history that cannot be read.
  */
-export async function readOutcomes({ redis = null, logsDir, retentionDays = 30, localHost = null, now = Date.now, windowDays = 30, filters = {}, fs, timeoutMs, indexMax, enabled = true, yielding = false } = {}) {
+export async function readOutcomes({ redis = null, logsDir, retentionDays = 30, localHost = null, now = Date.now, windowDays = 30, filters = {}, fs, timeoutMs, indexMax, enabled = true, yielding = false, triggerOf } = {}) {
 	const nowMs = now();
 	const nothing = (state, reasons) => ({ ...computeOutcomes({ nowMs, windowDays, filters, coverage: { fromMs: nowMs, reasons } }), state, followedHere: enabled });
 	if (redis === null) return nothing("unavailable", ["outcomes-unavailable"]);
@@ -356,7 +370,7 @@ export async function readOutcomes({ redis = null, logsDir, retentionDays = 30, 
 	const own = localHost === null ? runs.coverage.localHosts : [localHost];
 	const others = local === null || [...runs.coverage.localHosts, ...(mirror?.hosts ?? [])].some((host) => !own.includes(host));
 	const report = computeOutcomes({
-		outcomes: kept.records, records: runs.records, events: touches.events, nowMs, windowDays, filters,
+		outcomes: kept.records, records: runs.records, events: touches.events, nowMs, windowDays, filters, triggerOf,
 		coverage: { fromMs: Math.max(kept.coverage.fromMs, historyFrom === Infinity ? 0 : historyFrom), touchFromMs: touches.coverage.fromMs, ...(mirror?.truncated && others ? { mirrorFromMs: mirror.fromMs } : {}), reasons },
 	});
 	return { ...report, state: "ready", followedHere: enabled };
