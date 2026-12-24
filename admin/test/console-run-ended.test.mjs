@@ -391,7 +391,9 @@ test("the page says of a run only what its record holds: a key that is not there
   assert.deepEqual(["Replica", "Session", "Plan", "Reserved", "Parent"].map((name) => rowOf(known, name)), ["none", "it had none", "none", "no dollar window applied", "none"]);
   assert.match(known, /no parent, no child found/);
   // A run on nothing the forge has: its record names nothing, and no more is said.
-  assert.equal(rowOf((await endedPanels({ record: without(endedRecord(), "target"), work: { none: true } }))["p-wr-outcome"], "Pull request"), "none: its record names no issue or pull request");
+  assert.equal(rowOf((await endedPanels({ record: without(endedRecord(), "target"), work: { none: true } }))["p-wr-outcome"], "Pull request"), "not recorded: its record names no issue or pull request");
+  // The merge gate's decision names the pull request a scheduled run made, which has no work record to name it.
+  assert.equal(rowOf((await endedPanels({ record: without(endedRecord(), "target"), work: { none: true }, mergeGate: { decision: async () => ({ outcome: "merged", pullRequest: 512, head: "7e2c19a5b0d4" }) } }))["p-wr-outcome"], "Pull request"), "#512, as the merge gate read it");
   // A log of another machine: whether that machine captured one is not known here.
   assert.match((await endedPanels({ runLog: { state: () => ({ state: "elsewhere", host: "mini2" }) } }))["p-wr-props"], /If mini2 captured one, read it there/);
 });

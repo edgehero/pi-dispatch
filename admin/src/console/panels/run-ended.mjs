@@ -847,6 +847,12 @@ function workOf(view) {
   return { state: "read", record: got.record, pull: workPull(got.record, view) };
 }
 
+/** Whether its pull request is over, so nothing is left to merge: the merge gate merged it, or the last look read it merged or closed. */
+export function pullOver(view) {
+  const state = workOf(view).pull?.pr.state;
+  return view.data?.mergeGate?.outcome === "merged" || state === "merged" || state === "closed";
+}
+
 /**
  * Where the change stands, from the work record's last look alone: merged, closed, a draft, or open and not merged. Whether a
  * person or a merge grant merges it is the merge card's to say, so no word here claims either.
@@ -939,10 +945,13 @@ export function runEndedOutcome(view) {
   const item = workItemOfRun(r);
   const own = localShort(r.target) !== null;
   const council = r.purpose === "council";
+  const gated = Number.isSafeInteger(view.data?.mergeGate?.pullRequest) ? view.data.mergeGate.pullRequest : null;
   const pullText = own || council ? null
     : work.state === "unread" ? WORK_UNREAD : work.state === "newer" ? WORK_NEWER
     : pull !== null ? html`${pull.href ? ui.outLink({ href: pull.href, label: pull.label }) : pull.label} ${known ? workPullRequestText(pull.pr) : "not looked at yet"}`
-    : item === null ? "none: its record names no issue or pull request" : work.state === "none" ? "not known: its task has no work record" : "none yet";
+    // A scheduled run has no work record; the merge gate's decision names the pull request it made (issue #1360, the last review).
+    : gated !== null ? `#${gated}, as the merge gate read it`
+    : item === null ? "not recorded: its record names no issue or pull request" : work.state === "none" ? "not known: its task has no work record" : "none yet";
   // Refused before its container started, it can have changed nothing, and there was no pass to judge.
   const never = endedBeforeContainer(r);
   const pairs = council ? [] : [

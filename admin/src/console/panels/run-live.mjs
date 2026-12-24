@@ -25,8 +25,8 @@ import { HOSTS_UNREAD, RUN_ID_RE, SHELLS_SHOWN, ageText, bannerCut, canAct, cell
 import { wfCard } from "./home.mjs";
 import { hrefTo } from "./overview.mjs";
 import { requestOfRun } from "./request.mjs";
-import { forkOffer, ownTaskLink, ownTaskOf, rerunRefusal } from "./run-actions.mjs";
-import { NOT_RECORDED, endedProgress, endedTranscriptLine, failedCallsKept, recoveryRows, runCould, runEndedActs, runEndedHeadline, runEndedProps, starterText } from "./run-ended.mjs";
+import { forkOffer, messageNotTaken, ownTaskLink, ownTaskOf, rerunRefusal } from "./run-actions.mjs";
+import { NOT_RECORDED, endedProgress, endedTranscriptLine, failedCallsKept, pullOver, recoveryRows, runCould, runEndedActs, runEndedHeadline, runEndedProps, starterText } from "./run-ended.mjs";
 import { ASKING, REASON_FIXES, TRANSCRIPT_UNREAD_TEXT, callWords, councilLink, kindLabel, letGoOnBy, letGoOnHtml, phaseBody, possibleCalls, reasonHtml, recordOf, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, stepDuration } from "./run-parts.mjs";
 import { windowFloor } from "./runs.mjs";
 import { titleOf } from "./tasks.mjs";
@@ -749,6 +749,9 @@ const shellsNote = (data) => {
   return why === null ? null : html`<p class="wf-sys__l" role="status">${SHELLS_NOTE[why]}</p>`;
 };
 
+/** Whether the run at work takes a message now, as the Message pi card judges it: `run.steer` is off unless its automation sets it. */
+const takesMessages = (view) => view.data?.chat?.mode === "live" && messageNotTaken(view) === null;
+
 /** One decision for the row and its action. Tracking loss is unknown, never evidence that a shell or workspace ended. */
 export function runWorkspaceState(view) {
   const r = recordOf(view), data = view.data ?? {};
@@ -756,7 +759,7 @@ export function runWorkspaceState(view) {
   const state = runStateOf(view)?.id ?? null;
   // The state's own word first: a queue that could not be read says nothing, and a progress key of the try at work does.
   const active = state !== "queued-again" && GOES_ON.includes(state) || data.chat?.jobState === "active" || data.chat?.state === "active" || runningWithoutRecord(view) || r?.reason === "recovery-enqueued" && Boolean(data.chat?.activeJobId || data.chat?.queuedJobId);
-  if (active) return { kind: "running", id, title: "Opens when it ends.", text: data.chat?.mode === "live" ? "To change it now, steer it. The running job's container is never a browser terminal." : null };
+  if (active) return { kind: "running", id, title: "Opens when it ends.", text: takesMessages(view) ? "To change it now, steer it. The running job's container is never a browser terminal." : null };
   if (!r) return { kind: "unknown", id, title: "Workspace unknown.", text: "This run's record is unavailable; no workspace or shell is inferred." };
   // Issue #1240: a council reads and votes. It changes no file, so nothing of it is there to open or to try.
   if (r.purpose === "council") return { kind: "nothing", id, title: "Nothing to open.", text: "A council reads a request and votes on it. It changes no file." };
@@ -779,7 +782,7 @@ export function runWorkspaceState(view) {
     : recordReason(r) === "awaiting-approval" ? { title: runStateOf(view)?.later ? "Look at what it left." : "Look before you decide.", text: checks }
     : recordReason(r) === "awaiting-input" ? { title: "Look before you answer.", text: "Your answer starts a new job, so put what you find in it; shell edits do not reach it." }
     : word === "failed" ? { title: "Reproduce it.", text: "The kept sandbox uses the run's recorded limits." }
-    : word === "completed" ? { title: "Try it before you merge.", text: checks } : { title: "Look at what it left.", text: checks };
+    : word === "completed" && !pullOver(view) ? { title: "Try it before you merge.", text: checks } : { title: "Look at what it left.", text: checks };
   return { kind: shell ? "open" : evidence.retained === true ? "kept" : "unknown", id, host: r.host, shell, until, ...purpose, ...(shell || evidence.retained === true ? {} : { text: "The workspace's current retention could not be verified. The native command checks again; missing tracking does not prove it was swept." }) };
 }
 
@@ -789,7 +792,7 @@ export function runWorkspace(view) {
   const state = runWorkspaceState(view), r = recordOf(view);
   if (r === null && state.kind === "unknown" || refusedBeforeStart(r)) return html``;
   let actions = state.kind === "nothing" && ownTaskOf(r) !== null ? ownTaskLink(view, ownTaskOf(r), ["sm"]) : null, more = null;
-  if (state.kind === "running") actions = !view.readOnly && view.data?.chat?.mode === "live" ? ui.btn({ href: "#p-chat", label: "Steer this run", kind: "sm", icon: "steer" }) : null;
+  if (state.kind === "running") actions = !view.readOnly && takesMessages(view) ? ui.btn({ href: "#p-chat", label: "Steer this run", kind: "sm", icon: "steer" }) : null;
   else if (state.kind === "prepare") actions = !view.readOnly ? ui.btn({ href: `/runs/sandboxes?${new URLSearchParams({ fromRun: state.id })}`, label: "Prepare from this run", kind: "sm", icon: "plus" }) : null;
   else if (r && ["open", "kept", "unknown"].includes(state.kind) && RUN_ID_RE.test(state.id ?? "")) {
     const verb = state.shell ? "attach" : "open";

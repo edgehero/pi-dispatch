@@ -214,14 +214,23 @@ test("a recovery whose machine's clock is behind the lost one's still shows its 
 
 test("the workspace speaks of steering only where a message can be sent, and says each purpose only of the run it is true of", async () => {
   const text = async (world) => cardText((await livePanels(world))["p-workspace"]);
-  assert.match(await text(LIVE_WORLDS.working()), /steer it/);
+  // `run.steer` is off unless its automation sets it, so a run at work can be one that takes no message (issue #1360, the last review).
+  for (const [box, takes] of [[{ steer: true }, true], [{ steer: false }, false]]) {
+    const { query, data } = await liveData(LIVE_WORLDS.working());
+    const drawn = String(runWorkspace({ role: "operator", now: data.now, env: {}, query, data: { ...data, chat: { ...data.chat, mode: "live" }, inbox: { found: true, state: "active", open: true, entries: [], ...box } } }));
+    assert.match(drawn, /Opens when it ends\./);
+    assert.equal(/steer it/.test(drawn), takes, drawn);
+    assert.equal(/Steer this run/.test(drawn), takes, drawn);
+  }
   const line = await text(LIVE_WORLDS["recovery-queued"]());
   assert.match(line, /Opens when it ends\./);
   assert.doesNotMatch(line, /steer|running/i);
   const purpose = { asks: "Look before you answer.", "asks-approval": "Look before you decide.", answered: "Look at what it left.", "being-answered": "Look at what it left.", "again-ended": "Look at what it left.", "queued-again": "Reproduce it." };
   for (const [id, title] of Object.entries(purpose)) assert.ok((await text(LIVE_WORLDS[id]())).includes(title), `${id}: ${await text(LIVE_WORLDS[id]())}`);
-  const over = (record) => runWorkspaceState({ role: "operator", now: NOW, query: { id: LIVE_ID }, data: { run: { record }, chat: { jobState: "completed", mode: "fork" } } }).title;
+  const over = (record, data = {}) => runWorkspaceState({ role: "operator", now: NOW, query: { id: LIVE_ID }, data: { run: { record }, chat: { jobState: "completed", mode: "fork" }, ...data } }).title;
   assert.equal(over(stopped()), "Try it before you merge.");
+  assert.equal(over(stopped(), { mergeGate: { outcome: "would-merge", pullRequest: 512 } }), "Try it before you merge.");
+  assert.equal(over(stopped(), { mergeGate: { outcome: "merged", pullRequest: 512 } }), "Look at what it left.", "the merge gate merged it");
   assert.equal(over(stopped({ outcome: "policy", reason: "operator-cancel" })), "Look at what it left.", "stopped by a person, it did not complete");
 });
 

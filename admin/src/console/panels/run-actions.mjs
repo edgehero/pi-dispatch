@@ -112,7 +112,7 @@ const meterRow = (label, small, value, max, shown, cap) => html`<div class="mete
  * Why this run takes no message now, or null where it takes one: `planSteer`'s own judgement over what the inbox's read
  * says (`steerNotTaken`), then the inbox's own room, which the push judges. A key of `MESSAGE_WHY`, or `full`.
  */
-function messageNotTaken(view) {
+export function messageNotTaken(view) {
   const box = view.data?.inbox ?? null;
   if (box === null || typeof box !== "object" || box.unreachable || box.invalid) return "unread";
   if (box.found !== true) return "not-running";
