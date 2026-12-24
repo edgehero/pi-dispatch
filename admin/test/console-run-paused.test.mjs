@@ -145,6 +145,12 @@ test("a run that ended asking says under its request why its sandbox closed, or 
   assert.match(await said("none", "image"), /Not paused Its run ended as it asked Its job image is from before/);
   assert.equal(await said("closed", "time", "viewer"), "", "a viewer's page of it holds no request");
   const panels = await livePanels(endedAsking("closed", "time"));
+  // Its question stands once, in its own card: the Chat's place, where a saved conversation's stands, draws none of it, for both roles.
+  for (const role of ["operator", "viewer"]) {
+    const drawn = Object.values(await livePanels(endedAsking("closed", "time"), role)).join("");
+    assert.equal(drawn.split('id="p-wra-question"').length - 1, 1, role);
+    assert.equal(drawn.split('data-action="question-answer"').length - 1 <= 1, true, `${role}: one box to answer in`);
+  }
   assert.deepEqual(actions(panels["p-question"]).filter((a) => /keep|free/.test(a)), [], "there is nothing left to keep");
 });
 

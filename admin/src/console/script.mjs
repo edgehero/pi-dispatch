@@ -5120,15 +5120,16 @@ ${FIT_JS}
   // clone it: its form, held input, and the independent transcript box survive the next state change.
   function placeRunChat() {
     var chat = document.getElementById("p-chat");
+    var asked = document.getElementById("p-question");
     var draft = document.getElementById("p-answer-draft");
     var main = document.querySelector(".run-main");
     var live = main && typeof main.querySelector === "function" ? main.querySelector(".run-did") : null;
     if (!chat || !live || typeof chat.querySelector !== "function" || typeof main.insertBefore !== "function") return;
-    // Else it stands after the Live card, as the page is drawn (PAGE_LAYOUT.run); the draft answer goes with it.
+    // Else it stands after the Live card, as the page is drawn (PAGE_LAYOUT.run). The draft answer goes with the request, in either panel.
     var full = !!chat.querySelector(".ny--full");
-    if ((main.firstChild === chat) === full) return;
-    main.insertBefore(chat, full ? main.firstChild : live.nextSibling);
-    if (draft) main.insertBefore(draft, chat.nextSibling);
+    if ((main.firstChild === chat) !== full) main.insertBefore(chat, full ? main.firstChild : live.nextSibling);
+    var by = !full && asked && asked.querySelector(".ny--full") ? asked : chat;
+    if (draft && by.nextSibling !== draft) main.insertBefore(draft, by.nextSibling);
   }
   function fillRunSlots() {
     placeRunChat();

@@ -214,6 +214,7 @@ import { requestOfRun } from "./panels/request.mjs";
 import { runPauseOf } from "./pause-part.mjs";
 import { PAUSES_READ_MAX, readPausedSandboxes } from "./paused-sandboxes.mjs";
 import { recoveredFrom } from "./panels/run-parts.mjs";
+import { waitsOnRecord } from "./panels/run-actions.mjs";
 import { answerRules, standingAnswers } from "./panels/rules.mjs";
 import { folderChange } from "./panels/folder-task.mjs";
 import { parseLocalItem } from "@edgehero/pi-dispatch/local-item";
@@ -3886,7 +3887,7 @@ function headlineOf(name, ctx) {
 function runLayoutOf(view) {
   const layout = PAGE_LAYOUT.run;
   if (!requestLeads(view)) return layout;
-  const columns = layout[1], first = ["p-chat", "p-answer-draft"];
+  const columns = layout[1], first = [view.role === "operator" && waitsOnRecord(requestOfRun(view.data)) ? "p-question" : "p-chat", "p-answer-draft"];
   return [layout[0], { ...columns, items: columns.items.map((column, i) => (i === 0 ? { ...column, items: [...first, ...column.items.filter((id) => !first.includes(id))] } : column)) }];
 }
 

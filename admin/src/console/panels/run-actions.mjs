@@ -200,7 +200,11 @@ export function runChat(view) {
   // Issue #1470: a To do of either mode is drawn whole where its question is (`runQuestion`), which says it where its record
   // could not be read too, and no chat answers it.
   if (chat.mode === "reply" && record?.question?.cue === QUESTION_TODO_CUE) return html``;
-  if (view.role !== "operator" && chat.mode === "reply" && requestOfRun(view.data) !== null) return runRequestHtml(view, requestOfRun(view.data));
+  // Nor is a question that waits on its record drawn here too: one card, one box to answer in (`runQuestion`, an operator's alone, so a
+  // viewer has it here).
+  const request = chat.mode === "reply" ? requestOfRun(view.data) : null;
+  if (view.role === "operator" && waitsOnRecord(request)) return html``;
+  if (view.role !== "operator" && request !== null) return runRequestHtml(view, request);
   if (view.role !== "operator") return titled(title, html`${status}<p class="note">Chat is for operators; a viewer sees the run's status only.</p>`);
   if (chat.mode !== "live" && chat.mode !== "reply" && chat.mode !== "fork") return titled(title, html`${status}<p class="note">${typeof chat.says === "string" ? chat.says : "This run has no chat."}</p>${chatHeldBy(chat)}`);
   if (jobId === null) return titled(title, html`${status}<p class="note">Chat is for operators; a viewer sees the run's status only.</p>`);
@@ -300,6 +304,9 @@ const QUESTION_CAUSE_WORDS = Object.freeze({ flow: "by the flow, on a later run"
 /** The same where an agent cancelled that run (`closed.agent`). */
 const QUESTION_AGENT_CANCEL = "by an agent, which cancelled the run that carried its answer";
 
+/** A request answered on its question's record and by no chat: asked without a conversation, or a To do of either mode (issue #1470). */
+export const waitsOnRecord = (request) => request?.question?.mode === "fresh" || isTodo(request?.question);
+
 /** This run's part in its question (the record's `question.role`). */
 const QUESTION_ROLE_WORDS = Object.freeze({ ask: "This run asked it.", answer: "This run took the answer; it started no container and spent nothing.", continue: "This run continued the flow with the answer." });
 
@@ -315,7 +322,7 @@ export function runQuestion(view) {
   const request = requestOfRun(view.data);
   // A question asked without a conversation is answered on its record: its request stands here whole while it is open, where
   // a saved conversation's stands in the Chat's place.
-  if (request?.question?.mode === "fresh" || isTodo(request?.question)) return runRequestHtml(view, request);
+  if (waitsOnRecord(request)) return runRequestHtml(view, request);
   if (request !== null && view.data?.chat?.mode === "reply" && request.question) return html``;
   // Issue #1360: an answer that waits in line, with who sent it and the Withdraw its planner takes (`answeredHtml`, as its task).
   const line = answerInLine(view);

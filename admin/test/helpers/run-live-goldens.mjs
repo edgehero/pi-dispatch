@@ -107,7 +107,7 @@ export const pausedRun = (pause = pauseOf(), { question = pausedQuestion(), answ
 });
 /** A run that ended asking, its sandbox closed or never paused: its record names the question, which is open. */
 export const endedAsking = (state, why, { fleet = {}, ...over } = {}) => pausedRun(pauseOf({ state, why, live: false, until: null }), {
-  record: stopped({ question: { id: PAUSED_Q, generation: 1, role: "ask", mode: "fresh", cue: "decision" } }), state: { found: true, state: "completed" }, ...over,
+  record: parked({ question: { id: PAUSED_Q, generation: 1, role: "ask", mode: "fresh", cue: "decision" } }), state: { found: true, state: "completed" }, ...over,
   fleet: { progress: async () => null, transcriptMeta: async () => ({ exists: true, ended: true, outcome: "completed", length: 40, lastId: "1-0" }), inbox: async () => ({ found: true, steer: true, state: "completed", open: false, entries: [] }), ...fleet },
 });
 

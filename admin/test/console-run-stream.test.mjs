@@ -216,6 +216,18 @@ test("a live swap brings the parked question to the top of the main column and r
 });
 
 
+test("a live swap leaves a question that waits on its record in its own card, its draft answer right under it, and the chat's place empty", () => {
+  const layout = `<html><body data-live="run" data-query="id=gh-747"><main id="main"><div class="cols"><div class="stack run-main"><section id="p-wrl-state" data-panel></section><section id="p-question" data-panel></section><div class="wf-card run-did"><div data-transcript data-job="gh-747"></div></div><section id="p-chat" data-panel><p>Live</p></section><section id="p-answer-draft" data-panel></section><section id="p-actions" data-panel></section></div><div class="stack run-side"></div></div></main></body></html>`;
+  const d = runConsoleScript(CONSOLE_SCRIPT, layout), s = d.streams[0];
+  const order = () => ["p-wrl-state", "p-question", "p-chat", "p-answer-draft"].map((id) => d.document.getElementById(id)).sort((a, b) => a.parentNode.children.indexOf(a) - b.parentNode.children.indexOf(b)).map((e) => e.id);
+  assert.deepEqual(order(), ["p-wrl-state", "p-question", "p-chat", "p-answer-draft"]);
+  s.emit("panel", { id: "p-chat", html: "" });
+  s.emit("panel", { id: "p-question", html: '<div class="wf-card"><div class="ny ny--full"><form><textarea name="text"></textarea></form></div></div>' });
+  assert.deepEqual(order(), ["p-wrl-state", "p-question", "p-answer-draft", "p-chat"]);
+  s.emit("panel", { id: "p-question", html: "<p>Answered</p>" });
+  assert.deepEqual(order(), ["p-wrl-state", "p-question", "p-chat", "p-answer-draft"], "as the page is drawn");
+});
+
 test("a future record outcome remains authoritative over an older transcript's raw exit outcome", async () => {
   const r = rig(); r.setData({ transcript: { exists: true, ended: true }, run: { record: { outcome: "future-outcome", reason: null } } }); r.setEntries([entry("1-0", "end")]);
   const op = r.open(); await r.hub.tick(); const text = op.res.take();

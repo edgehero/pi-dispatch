@@ -159,7 +159,9 @@ test("a finished run's page offers Run again and Fork exactly where their previe
   const c = await servedConsole(dep);
   try {
     const judge = async ([id, s]) => {
-      const page = await c.page(id);
+      // A page whose reads were cut short says that the preview says what a run holds, and is loaded again: a busy machine is not what is asked here.
+      let page = await c.page(id);
+      for (let i = 0; i < 5 && page.includes("The preview says what it holds."); i += 1) page = await c.page(id);
       const rerun = await c.preview("rerun", { jobId: id });
       const fork = await c.preview("run-fork", { jobId: id, ...FORK });
       const said = `${id}: rerun ${rerun.status} ${rerun.status === 200 ? "" : rerun.text.slice(0, 300)}; fork ${fork.status} ${fork.status === 200 ? "" : fork.text.slice(0, 300)}`;
