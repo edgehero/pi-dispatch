@@ -27434,8 +27434,16 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **A job moves in one step, and a queue goes in one** (AMENDED 2026-12-24, `machine-queue.mjs`): a job is on the old queue or on the new one, so it runs once,
   and a queue is removed by the same script that finds it empty. First the machine's row goes, so nobody places a job there; then the queue is emptied,
   and once more after the longest a sender keeps the row it read. REJECTED: a mark on a job that moved (it would have to outlive every retention there is).
+- **The same delivery is paid for once, also across a retirement** (AMENDED 2026-12-24). Which deliveries a queue knows is its finished jobs, and they went
+  with it. Now each finished job's id is put where that delivery would go today (`job-placement.mjs`), as a completed job of BullMQ's own with no data in it
+  and the time it ended, so BullMQ drops it when it drops the others. A job that moves takes its duplicate window along where none is there. A job whose id has
+  ended there is dropped, one that is in line there too stays and is named. The window of a finished job stays behind: it is about other deliveries, and
+  ends within minutes. REJECTED: the finished jobs whole, as a rename has them (their data is a machine's that is gone, and a failed one would offer a Retry).
 - **What only this machine may run is bound to it**: a local event's job, a schedule's due run, a job whose needs no other live machine meets
   (`job-placement.mjs`, the one rule). Neither a rename nor a retirement moves one.
+- **What is signed in under the name is bound to it** (AMENDED 2026-12-24): a subscription connection (`ownerHost`) and an MCP server (`signIn.host`, #1264).
+  The grant of the latter is bound to the host's name, so a rename would end it and its jobs would wait for a machine that is not there. The table of
+  files is held to the code by a test too: every field a machine compares with its own name is in it, or named as no file's. A grant no entry asks for holds nothing.
 - **Not beside a fleet upgrade**: each marks itself before it looks for the other. From its look until its restart a machine takes no new job, or what that
   job leaves for a person would go by the old name.
 - **A rename has one commit point, the write of `.env`.** The journal goes down before it. Before it, nothing has changed. After it, the
@@ -27447,7 +27455,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   worker's log and `pi-dispatch machine finish` say which file is in the way.
 - **A retirement is done by two processes**, since the one that is asked is what goes: the worker waits for its jobs, then a run its service manager
   keeps apart from it (`pi-dispatch machine finish`) does the rest. Past the person's deadline it is called off and nothing is
-  ended: the worker takes work again beside the job that runs, and its queue is as a person had it. It is called off too where something came in line
+  ended: the worker takes work again beside the job that runs, and its queue is as a person had it (written down before the first pause, or there is none). It is called off too where something came in line
   meanwhile that the plan would have been refused for, looked at once more with the queue paused. Each step may run twice. That run sends the `.env`'s password to the `.env`'s own Valkey, which is another machine's
   (`deploymentValkeyContext`), and removes nothing until that Valkey has answered it.
 - **Valkey is never touched**: neither starts on the machine that holds it, and the worker's service is removed with `keepValkey`, since `pi-dispatch
@@ -28475,4 +28483,5 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`DES-OPERATOR-CONSOLE` AMENDED**, in the bullet "The one shell": the sidebar's numbers are one read under the rules of the pages they open, what a refusal's page draws, why the words are "not known"; one search that opens pages that exist, and what was rejected (a results page, a list while typing, a redirect that reads titles). **UNCHANGED, checked**: `DES-WORK-LANES`, `DES-WORK-RECORD-LOOK`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing is stored). |
 | 2026-12-23 (#1361, what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` NEW** and **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` NEW**. **UNCHANGED, checked**: `DES-BROWSER-MANAGED-DEPLOYMENT` (the requests stay one closed list on one queue a machine). |
 | 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: a name and a job each move in one step, what only one machine may run is bound to it, not beside a fleet upgrade, a retirement called off. **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` AMENDED**: the place before the file, going back by the machine's own files, one Confirm for the runs an older release refused. |
+| 2026-12-24 (#1361, after the last look at what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: the ids of finished deliveries and a waiting job's duplicate window go along with a retirement, an MCP server's sign-in is bound to the machine that holds it, and the fields of files that name a machine are held to the table. **UNCHANGED, checked**: `DES-MCP-HOST-SIGN-IN` (its grant is bound to the host's name, which is why a rename is refused). |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`DES-MCP-HOST-SIGN-IN` NEW**: the worker as the broker, a grant bound to its entry, which addresses a sign-in may use, a lost renewal kept and tried again, the token asked for twice before a start, and what was rejected. **`DES-MCP-EGRESS-PREFLIGHT` AMENDED**: what the check says of a server with `signIn`. **`DES-MCP-OPERATOR-ONLY` AMENDED**, one phrase of what was rejected: pi's own OAuth keys. **UNCHANGED, checked**: `DES-HOST-OWNED-SUBSCRIPTION-AUTH` (its store's file rules are shared, its decisions are its own), `DES-MCP-TRANSPORTS-OWNED` (no `authProvider` still: a 401 is refused, never signed in to). |

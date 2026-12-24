@@ -417,7 +417,9 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   864e2, 8.64e4, 86400000, 86_400_000, 86400e3, 864e5, 86.4e6 or 8.64e7, or a name with "day" in it), in either order
   and through other factors, or 2678400 in seconds or milliseconds (2_678_400, 2.6784e6, 2.6784e9), with `_` between
   any digit groups and a capital `E` taken as well. The scan reads one line at a time and misses every other spelling
-  (`8.64e+7`, a BigInt) and a product split across lines.
+  (`8.64e+7`, a BigInt) and a product split across lines. AMENDED 2026-12-24 (#1361): the id is known per queue, so when a
+  machine is retired, the ids that finished on its own queue shall be known where such a delivery would go then, for what is left of that time
+  (`carryIds`, `worker/src/machine-queue.mjs`).
 - **Why**: a delivery can arrive again: on GitHub when someone redelivers it by hand (within 3 days, never on its own;
   see the correction below), on GitLab when someone resends it (Recent events, 2 days, or the API; never on its own
   either), and on Azure DevOps when it resends a transient failure such as a 503 (up to 8 times over about 3 minutes,
@@ -5941,8 +5943,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - `fleet-upgrade-rerun` (no fields), paid and in bulk, once the upgrade is over: the runs refused as `trigger-skew` or `wait-skew` since it began, each
     with its reserve, each through `rerun`. One that ran again already is left out and named, a second confirm shall start nothing twice, and one that
     fails leaves the others alone.
-  - A rename and a retirement shall be refused on the machine that holds Valkey and while a job, an always-on automation or kept work
-    is bound to the machine, each named with what settles it. A preview shall name the running jobs it cuts or waits for, what it leaves, and
+  - A rename and a retirement shall be refused on the machine that holds Valkey and while a job, an always-on automation, a sign-in (a plan's or an
+    MCP server's) or kept work is bound to the machine, each named with what settles it. A preview shall name the running jobs it cuts or waits for, what it leaves, and
     that it cannot be undone where that is so.
   - The upgrade's preview shall ask every machine whether it could, and refuse before anything is paused where one cannot. A stopped
     upgrade shall say why, and leave the queues paused until a person goes on or ends it. A machine is put back only where no store was
@@ -16208,4 +16210,5 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1583, the pill on Tasks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line in the Tasks page's bullet: a read its Needs you lane says failed holds the pill at Not live, on the board that draws that line alone. The rule that the pill agrees with the page (#988) was written already and Tasks did not keep it: its test did not draw Tasks, and does now. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the same rule and the same table by page. |
 | 2026-12-23 (#1361, what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet: sixteen actions, a person's alone. |
 | 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the same bullet: `fleet-upgrade-rerun`, what an upgrade says while it waits and at its end, what tells whether a machine can go back, and when the proxy's rules are left alone. |
+| 2026-12-24 (#1361, after the last look at what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the same bullet: a sign-in to an MCP server binds a machine too. **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**, one line: the same delivery after its machine was retired. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`REQ-MCP-HOST-SIGN-IN` NEW**: a person signs in once, one host keeps and renews it, a job gets one server's access token, and what each cause that stops a job is called. **`REQ-MCP-OPERATOR-SERVERS` AMENDED**, its statement: pi's own OAuth keys stay refused and `signIn` is the way. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet for `host-mcp-login` and `host-mcp-logout`; `host-mcp-logout` joins its list of danger confirms. **UNCHANGED, checked**: `REQ-SUBSCRIPTION-AUTHENTICATION` (its store, its connections and its refusal to replay a refresh token), `REQ-TRIGGER-SECRETS` (a binding may not take the token's variable, by the reserved names it already asks). |
