@@ -1,3 +1,4 @@
+import { makeProgress } from "@edgehero/pi-dispatch/run-progress";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as nodeFs from "node:fs";
@@ -160,6 +161,8 @@ function writeRecord(logsDir, record) {
 }
 
 // ---- cancel held: every fleet queue ----
+
+const NOW_1360 = Date.parse("2026-12-24T09:00:00Z");
 
 test("cancelHeldJob finds a held job on a HOST queue, which the shared-queue-only version refused as gone", live, async () => {
   const v = await freshValkey();
@@ -2823,5 +2826,41 @@ test("a draft whose answer is taken back counts as dropped and no longer as sent
     assert.equal(await store.takeBack("gh-q", { draftRunId: "gh-d", draftDigest: digest }), false);
   } finally {
     await v.done();
+  }
+});
+
+test("planRerun refuses a run that still goes on, by the queue or by its progress where the queue could not be read, and says what it could not read (issue #1360)", async () => {
+  const ENDED = NOW_1360 - 5 * 60_000;
+  const record = { jobId: "local-goes", kind: "local", outcome: "failed", reason: "exit-1", startedAt: new Date(ENDED - 60_000).toISOString(), endedAt: new Date(ENDED).toISOString() };
+  const snapshot = (over) => JSON.stringify({ ...makeProgress({ jobId: "local-goes", now: () => ENDED + 60_000 }).snapshot(), ...over });
+  const plan = async ({ over = {}, states, progress = null }) => {
+    const logsDir = tempDir("pd-1360-goes-on-");
+    writeRecord(logsDir, { ...record, ...over });
+    const read = [];
+    const redisFn = () => ({ on() {}, async get(key) { read.push(key); return key === "run:progress:local-goes" ? progress : null; }, smembers: async () => [], scan: async () => ["0", []], disconnect() {}, quit() {} });
+    const queueFn = (_connection, { name }) => ({ name, getJob: async (id) => (Object.hasOwn(states, id) ? { id, data: { kind: "local", folder: "/srv/site", flow: "tidy", task: "t" }, getState: async () => states[id] } : null), getJobs: async () => [], close: async () => {} });
+    const got = await planRerun({ url: "redis://unused", logsDir, jobId: "local-goes", redisFn, queueFn, parseConnectionFn: () => ({}), timeoutMs: 200, localRepoProblemFn: () => null, gitDirtyFn: async () => false, now: () => NOW_1360 });
+    return { ...got, asked: read.includes("run:progress:local-goes") };
+  };
+  const rest = "so nothing new starts from it now: it can be run again or forked once that has ended";
+  const recovering = { reason: "recovery-enqueued" };
+  const refused = [
+    [{ states: { "local-goes": "active" } }, `local-goes is at work again, ${rest}`],
+    [{ states: { "local-goes": "delayed" } }, `local-goes is in line again, ${rest}`],
+    [{ over: recovering, states: { "local-goes": "failed", "local-goes.r2": "active" } }, `local-goes goes on as local-goes.r2, which is at work, ${rest}`],
+    [{ over: recovering, states: { "local-goes": "failed", "local-goes.r1": "waiting" } }, `local-goes goes on as local-goes.r1, which is in line, ${rest}`],
+    [{ states: { "local-goes": "unknown" }, progress: snapshot() }, `a later try of local-goes began and has not said that it ended, ${rest}`],
+    [{ over: recovering, states: { "local-goes": "failed", "local-goes.r1": "unknown" }, progress: snapshot() }, `a later try of local-goes began and has not said that it ended, ${rest}`],
+  ];
+  for (const [world, says] of refused) assert.equal((await plan(world)).refusal, says);
+  // Read, and over; or a recovery that ended, with a key a dead worker left behind: the queue's word stands, and the key is not asked.
+  for (const world of [{ states: { "local-goes": "failed" }, progress: snapshot() }, { over: recovering, states: { "local-goes": "failed", "local-goes.r1": "failed" }, progress: snapshot() }]) {
+    const got = await plan(world);
+    assert.deepEqual([got.refusal, got.plan?.kind, got.goesOnUnread, got.asked], [undefined, "local", undefined, false], JSON.stringify(got));
+  }
+  // Not read, and no later try is known: nothing is refused, and the preview is told so.
+  for (const progress of [null, snapshot({ ended: true, outcome: "completed" }), snapshot({ startedAt: ENDED - 30_000 }), "not a snapshot"]) {
+    const got = await plan({ states: { "local-goes": "unknown" }, progress });
+    assert.deepEqual([got.refusal, got.plan?.kind, got.goesOnUnread], [undefined, "local", true], `${progress}`);
   }
 });

@@ -72,7 +72,7 @@ import { releaseCooldownJobs } from "@edgehero/pi-dispatch/pause-release";
 import { MANUAL_JOB_PREFIX, QUEUE_KEY, SCHEDULER_ID_RE, SCHEDULER_JOB_PREFIX, cronRunOf, isSchedulerNext, queueKeyOf } from "@edgehero/pi-dispatch/bullmq-internals";
 import { councilAhead, councilStands } from "./council-view.mjs";
 import { scrubControls } from "./panel.mjs";
-import { activeJobOfRun, liveJobsOfRun, makeLocalRunIndex, PENDING_SCAN_BUDGET, QUEUE_CLOSE_TIMEOUT_MS, readFleetQueues, readPendingAnswer, readPendingQuestionAnswer, readRunById, readWaitingRow, RUN_RECORD_UNREAD, targetKeyOf, WAITING_STATES } from "./read-model.mjs";
+import { activeJobOfRun, laterTryWorks, liveJobsOfRun, makeLocalRunIndex, PENDING_SCAN_BUDGET, QUEUE_CLOSE_TIMEOUT_MS, readFleetQueues, readPendingAnswer, readPendingQuestionAnswer, readProgress, readRunById, readWaitingRow, RUN_RECORD_UNREAD, targetKeyOf, WAITING_STATES } from "./read-model.mjs";
 import { RECORD_REASON_RE, recordReason } from "./words.mjs";
 import { fromNewerRelease, shownRecord } from "./newer-release.mjs";
 import { jobDataNewer } from "@edgehero/pi-dispatch/job-data-version";
@@ -1959,13 +1959,14 @@ export function rerunRefusalOf(record, now, data) {
 /**
  * Whether a run whose record stands still goes on, so that nothing new starts from it (issue #1360): its sentence, or null. Its
  * own job is at work or in line again (a failed try that is made again keeps the earlier try's record), or its recovery took it
- * over. `live` is what the queue says, `goesOnFacts`' answer or the page's own (`liveOfChat`): `{ own, active, queued }`, its job's
+ * over. `live` is what the queue says, `goesOnFacts`' answer or the page's own (`liveOfRun`): `{ own, active, queued }`, its job's
  * state and the ids of its run's jobs at work and in line, or null where that was not read, which refuses nothing. The planners
  * ask it at the preview and again at Confirm, and the run page draws the same sentence. Pure.
  */
 export function goesOnRefusal(record, live) {
   const id = record?.jobId;
   const rest = "so nothing new starts from it now: it can be run again or forked once that has ended";
+  if (live?.later === true) return `a later try of ${id} began and has not said that it ended, ${rest}`;
   if (live?.own === "active") return `${id} is at work again, ${rest}`;
   if (QUEUED_STATES.includes(live?.own)) return `${id} is in line again, ${rest}`;
   if (record?.reason !== "recovery-enqueued") return null;
@@ -1975,22 +1976,32 @@ export function goesOnRefusal(record, live) {
   return null;
 }
 
+/** What a run's progress key says where the queue could not be read: a later try of it began and has not ended. */
+export const LATER_TRY = Object.freeze({ own: null, active: null, queued: null, later: true });
+
 /** What a preview adds where whether the run still goes on could not be read: that is no refusal, and no answer either. */
 export const goesOnUnreadLine = (jobId) => `Whether ${jobId} is at work or in line again could not be read. If it is, this starts a second run beside it.`;
 
-/** `goesOnRefusal`'s facts off the queue: `job` the run's own BullMQ job or null, `getJob` any other's by its id (`{ job }` or null). Null where a read failed. */
-async function goesOnFacts({ record, jobId, job, getJob }) {
-  try {
+/**
+ * `goesOnRefusal`'s facts: `job` the run's own BullMQ job or null, `getJob` any other's by its id (`{ job }` or null). Where a read of
+ * the queue failed, the run's progress key alone may still say that a later try is at work (`laterTryWorks`, the run page's own
+ * rule); null where that says nothing either. A queue that answered is not overruled by the key: a worker that died leaves one that
+ * never says it ended, for days.
+ */
+async function goesOnFacts({ record, jobId, job, getJob, progressOf }) {
+  const base = typeof record?.recoveryOf === "string" && JOB_ID_RE.test(record.recoveryOf) ? record.recoveryOf : jobId;
+  const byQueue = async () => {
     const own = job ? await job.getState() : null;
     if (own === "unknown") return null;
     if (record?.reason !== "recovery-enqueued" || own === "active" || QUEUED_STATES.includes(own)) return { own, active: null, queued: null };
-    const base = typeof record.recoveryOf === "string" && JOB_ID_RE.test(record.recoveryOf) ? record.recoveryOf : jobId;
     const got = await liveJobsOfRun(getJob, base, jobId);
     if (got.unread === true) return null;
     return { own, active: got.active?.job?.id ?? null, queued: got.queued?.job?.id ?? null };
-  } catch {
-    return null;
-  }
+  };
+  const live = await byQueue().catch(() => null);
+  if (live !== null) return live;
+  const progress = await Promise.resolve().then(() => progressOf(base)).catch(() => null);
+  return laterTryWorks({ run: { record }, progress }) ? LATER_TRY : null;
 }
 
 /**
@@ -2203,7 +2214,7 @@ export async function planRerun({
     // Issue #1360: everything a re-run is refused for is `judgeRerun`'s, which the run page asks too before it offers one.
     // The record under the id asked for, so each sentence names it as before.
     // Whether the run still goes on is asked of the queue at the preview and again at Confirm, which re-plans.
-    const live = await goesOnFacts({ record, jobId, job: found?.job ?? null, getJob: (id) => fleet.find(id) });
+    const live = await goesOnFacts({ record, jobId, job: found?.job ?? null, getJob: (id) => fleet.find(id), progressOf: (id) => readProgress(redis, id, { timeoutMs }) });
     const judged = await judgeRerun({ record: { ...record, jobId }, data, live, triggersPath, env, dated, localRepoProblemFn, gitDirtyFn, loadSchedulesFn, random, fs, now });
     if (judged.refusal) return { refusal: judged.refusal };
     const { kind, job, match, ...rest } = judged;

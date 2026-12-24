@@ -7,7 +7,7 @@ import { dataUnread, noNextRun } from "../src/console/panels/common.mjs";
 import { reserveText } from "../src/console/reserve-words.mjs";
 import { FORK_NOT_SAVED, FORK_WHY, MESSAGE_WHY, forkOffer, runActionsPanel, runChat, runInbox, runQuestion } from "../src/console/panels/run-actions.mjs";
 import { goesOnRefusal, steerNotTaken } from "../src/job-actions.mjs";
-import { LIVE_WORLDS, livePanels } from "./helpers/run-live-goldens.mjs";
+import { LIVE_WORLDS, livePanels, liveProgress } from "./helpers/run-live-goldens.mjs";
 
 // Issue #1360, the WorkRunActions card: what its panels draw of each answer their planners give. That the page and the planners
 // agree over real state is console-run-actions.integration.test.mjs's; here each answer is put in by hand, every one of them.
@@ -130,6 +130,20 @@ test("a run that still goes on, or is a council, offers neither, and one sentenc
     const panels = await livePanels(LIVE_WORLDS[id](), "operator");
     assert.ok(panels["p-actions"].includes(words), id);
     assert.doesNotMatch(Object.values(panels).join(""), /data-action="(?:rerun|run-fork)"/, id);
+  }
+});
+
+test("a later try that works is a run that goes on also where the queue could not be read, and a run that waits for a person has not ended", () => {
+  const at = (over, data = {}) => ({ chat: { unreachable: true }, progress: liveProgress({ startedAt: NOW - 30_000, updatedAt: NOW, ...over }), ...data });
+  const page = draw(at({}));
+  assert.ok(page.includes("<b>Run again and Fork</b><p>A later try of gh-4c2e began and has not said that it ended"), page);
+  assert.ok(!page.includes("data-action"));
+  // It ended, or began before this one's end; and a queue that answered is not overruled by a key a dead worker left.
+  for (const data of [at({ ended: true, outcome: "completed" }), at({ startedAt: NOW - 540_000 }), at({}, { chat: { state: "finished", mode: "none", jobState: "failed" } })]) assert.equal(noNextRun(view(data).data), null, JSON.stringify(data));
+  // What it waits for is a decision, so it is not said to have ended.
+  for (const reason of ["awaiting-approval", "awaiting-input"]) {
+    const asks = draw({ run: { record: { ...RECORD, reason } }, rerunCheck: { refusal: "gh-4c2e cannot" } });
+    assert.deepEqual([asks.includes("It has ended"), asks.includes("Not offered for a re-run")], [false, true], reason);
   }
 });
 

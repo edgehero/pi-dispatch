@@ -19,8 +19,8 @@ import { classifiedRows, refusedBeforeSpend } from "../../costs.mjs";
 import { beatAgeOf } from "../../doctor-view.mjs";
 import { fmtCost, usd2 } from "../../panel.mjs";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
-import { goesOnRefusal, rerunRefusalOf } from "../../job-actions.mjs";
-import { resolveWorkerCount, forgeLinkOf, progressStaleFor } from "../../read-model.mjs";
+import { goesOnRefusal, LATER_TRY, rerunRefusalOf } from "../../job-actions.mjs";
+import { resolveWorkerCount, forgeLinkOf, laterTryWorks, progressStaleFor } from "../../read-model.mjs";
 import { parseRunFilter } from "../../run-filter.mjs";
 import { outcomeNote } from "../../loaded-words.mjs";
 // The one vocabulary the panel reads too (issue #710): outcome words and tones, the venue label, the Spend and Held titles.
@@ -923,8 +923,15 @@ export function dataUnread(data, page = data?.page, role = null) {
   return (parts.includes("registry") && registryUnreadOn(page, data, s)) || (parts.includes("active") && activeUnread) || (parts.includes("parked") && Boolean(s.parkedUnreachable));
 }
 
-/** What the page's own read of the queue says of its run (`chatFactsOf`), as `goesOnRefusal` takes it: null where that was not read. */
-const liveOfChat = (chat) => (chat === null || typeof chat !== "object" || chat.unreachable === true || chat.jobState === "unknown" ? null : { own: chat.jobState ?? null, active: chat.activeJobId ?? null, queued: chat.queuedJobId ?? null });
+/**
+ * What the page's reads say of its run, as `goesOnRefusal` takes it: its own read of the queue (`chatFactsOf`) or, where that failed, a
+ * progress key that says a later try is at work, as the planners judge it; null where neither says.
+ */
+function liveOfRun(data) {
+  const chat = data?.chat ?? null;
+  if (chat !== null && typeof chat === "object" && chat.unreachable !== true && chat.jobState !== "unknown") return { own: chat.jobState ?? null, active: chat.activeJobId ?? null, queued: chat.queuedJobId ?? null };
+  return laterTryWorks(data) ? LATER_TRY : null;
+}
 
 /**
  * Issue #1360: why nothing new starts from this run's page, for Run again and Fork alike, or null: it is a council, which looked at a
@@ -933,7 +940,7 @@ const liveOfChat = (chat) => (chat === null || typeof chat !== "object" || chat.
 export function noNextRun(data) {
   const r = data?.run?.record;
   if (r === null || typeof r !== "object" || r === undefined) return null;
-  return r.purpose === "council" ? rerunRefusalOf(r, Number.NaN) : goesOnRefusal(r, liveOfChat(data?.chat ?? null));
+  return r.purpose === "council" ? rerunRefusalOf(r, Number.NaN) : goesOnRefusal(r, liveOfRun(data));
 }
 
 /**

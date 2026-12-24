@@ -13,7 +13,7 @@ import { hrefTo } from "./overview.mjs";
 import { answeredHtml, requestFull, requestOfRun } from "./request.mjs";
 import { STEER_FULL_TEXT, questionWithdrawRefusalOf, rerunRefusalOf, steerInboxFull, steerNotTaken, steerWithdrawable } from "../../job-actions.mjs";
 import { neverInContainer } from "../../loaded-words.mjs";
-import { capitalised } from "../../words.mjs";
+import { capitalised, recordReason } from "../../words.mjs";
 import { artifactSizeText as sizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { setWord } from "../question-set-part.mjs";
 import { FORK_SOURCE_LIMITS } from "@edgehero/pi-dispatch/fork-store";
@@ -24,7 +24,7 @@ import * as ui from "../kit.mjs";
 import { reserveText } from "../reserve-words.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
 import { lineUnread, cell, clockHtml, timeHtml, count, RUN_ID_RE, runLink, targetLink, canAct, noNextRun, runActionsUnread } from "./common.mjs";
-import { recordOf, refusedBeforeStart, runEnded, TRANSCRIPT_UNREAD_TEXT } from "./run-parts.mjs";
+import { ASKING, recordOf, refusedBeforeStart, runEnded, TRANSCRIPT_UNREAD_TEXT } from "./run-parts.mjs";
 import { terminalChat } from "./run-ended.mjs";
 
 /**
@@ -512,7 +512,7 @@ function forkCard(r, offer, solid) {
 /**
  * Run again and Fork, where their planners take this run, then why each is not offered (the card's `p-wra-states`): the reasons
  * that are true of this run, in the words of the check that refuses it. That an ended run takes no message stands beside another
- * reason and never alone, since the page says that it ended.
+ * reason and never alone, since the page says that it ended; and of a run that stopped to ask a person it is not said at all.
  */
 export function runActionsPanel(view) {
   const r = recordOf(view);
@@ -524,7 +524,7 @@ export function runActionsPanel(view) {
   if (goesOn !== null) return html`<div class="wf-stack">${states([["Run again and Fork", refusalText(goesOn)]])}</div>`;
   const rerun = ownTaskOf(r) !== null ? null : rerunRefusal(r, view);
   const fork = forkOffer(r, view);
-  const ended = view.data?.chat?.state === "finished" ? [["No message", `It has ended, so nothing reads one.${fork.ok ? " A fork takes one with it." : ""}`]] : [];
+  const ended = view.data?.chat?.state === "finished" && !ASKING.includes(recordReason(r)) ? [["No message", `It has ended, so nothing reads one.${fork.ok ? " A fork takes one with it." : ""}`]] : [];
   const why = [...(rerun === null ? [] : [["Not offered for a re-run", refusalText(rerun)]]), ...(fork.ok ? [] : [[fork.title, fork.text]])];
   return html`<div class="wf-stack">${rerun === null ? rerunCard(r, view) : null}${fork.ok ? forkCard(r, fork, runEnded(view)) : null}${states(why.length === 0 ? [] : [...ended, ...why])}</div>`;
 }

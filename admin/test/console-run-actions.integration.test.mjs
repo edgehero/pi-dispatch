@@ -53,11 +53,12 @@ async function job(id, data, { hold = false } = {}) {
   let release;
   const held = new Promise((resolve) => (release = resolve));
   const worker = new Worker("pi-jobs", () => (hold ? held : "done"), { connection: parseConnection(STORE) });
+  const stop = async () => { release(); await worker.close(); };
+  // Known before the wait: a job that is never taken fails its test, and its worker is still closed at the end.
+  v.held.push(stop);
   const want = hold ? "active" : "completed";
   for (let i = 0; (await (await v.queue.getJob(id)).getState()) !== want; i += 1) { assert.ok(i < 400, `${id} is not ${want}`); await sleep(25); }
-  const stop = async () => { release(); await worker.close(); };
-  if (hold) v.held.push(stop);
-  else await worker.close();
+  if (!hold) await stop();
   return stop;
 }
 
