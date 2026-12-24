@@ -370,7 +370,7 @@ test("issue #1165: a choice question is answered with a key it lists at that gen
 	const { record } = await store.publish(choiceAsk(repo));
 	const answer = (decisionId, over = {}) => store.answer({ id: record.id, generation: 1, decisionId, actor: { kind: "forge", id: "h1" }, choice: "fix", text: "/choose fix", continuation: `cont-${decisionId}`, ...over });
 	assert.deepEqual(await answer("j-1", { choice: "later" }), { refused: "question-choice-invalid" }, "a key the question does not list");
-	assert.deepEqual(await answer("j-1", { choice: null, text: "fix it" }), { refused: "question-choice-invalid" }, "text alone does not answer a choice question");
+	assert.deepEqual(await answer("j-1", { choice: null, text: " \n" }), { refused: "question-choice-invalid" }, "no choice and no words");
 	assert.deepEqual(await answer("j-1", { choice: "Fix" }), { refused: "answer-invalid" }, "a key outside the pattern never reaches the script");
 	assert.deepEqual(await answer("j-1", { decision: "approved" }), { refused: "answer-invalid" }, "a decision and a choice together");
 	clock.set(AT + 60_000);
@@ -386,6 +386,16 @@ test("issue #1165: a choice question is answered with a key it lists at that gen
 	for (const options of ["approve-decline", "free-text"]) {
 		const other = await store.publish(ask(repo, { key: `other-${options}`, options }));
 		assert.deepEqual(await store.answer({ id: other.record.id, generation: 1, decisionId: `j-${options}`, actor: { kind: "forge", id: "h1" }, choice: "fix", text: "/choose fix", continuation: "c" }), { refused: "question-choice-invalid" }, options);
+	}
+});
+
+test("issue #1566: a person's own words answer a fresh choice question in place of a choice; the record names none and still reads back", { skip }, async () => {
+	const { store, repo } = await setup();
+	for (const [i, kind] of ["forge", "operator"].entries()) {
+		const { record } = await store.publish(choiceAsk(repo, { key: `own-${kind}` }));
+		const got = await store.answer({ id: record.id, generation: 1, decisionId: `o-${i}`, actor: { kind, id: "h1" }, text: "Neither: move the test out of the way.", continuation: `cont-${i}` });
+		assert.deepEqual([got.ok, got.record?.state, got.record?.answer.text, got.record?.answer.choice, got.record?.choices], [true, "answered", "Neither: move the test out of the way.", undefined, CHOICES], kind);
+		assert.deepEqual((await store.read(record.id)).record.answer, got.record.answer);
 	}
 });
 
@@ -540,6 +550,7 @@ test("issue #1166: an answered resident's question not delivered within 30 days 
 	assert.ok(QUESTION_CAP_PER_FLOW >= 3);
 	assert.deepEqual(await store.answer({ id: text.record.id, generation: 1, decisionId: "c-empty", text: "", ...operator() }), { refused: "answer-invalid" }, "a free-text answer has words");
 	assert.deepEqual(await store.answer({ id: choice.record.id, generation: 1, decisionId: "c-bad", choice: "later", ...operator() }), { refused: "question-choice-invalid" });
+	assert.deepEqual(await store.answer({ id: choice.record.id, generation: 1, decisionId: "c-words", text: "Neither", ...operator() }), { refused: "question-choice-invalid" }, "a resident's program reads a key, so its question takes no other words (issue #1566)");
 	assert.equal((await store.answer({ id: choice.record.id, generation: 1, decisionId: "c-ok", choice: "skip", ...operator() })).record.answer.choice, "skip");
 	assert.equal((await store.answer({ id: text.record.id, generation: 1, decisionId: "c-t", text: "Because the label is wrong.", ...operator() })).record.state, "answered");
 	clock.set(AT + QUESTION_EXPIRY_MS - 1);
@@ -608,4 +619,29 @@ test("issue #1462: a resident's To do is ticked, held and reported by an operato
 	const delivered = await store.deliver({ id, generation: 2, seq: 1, fence });
 	assert.equal(delivered.record.state, "claimed");
 	assert.deepEqual(publicQuestion(delivered.record).answer, { at: AT + 1000, actorKind: "operator", outcome: "done", deliveredAt: AT + 3000 });
+});
+
+test("issue #1567: of the paused run that asked and the run queued for the answer one takes it, at that ask alone; a sandbox that did not go on gives it back to the queued one, once", { skip }, async () => {
+	const { store, clock, repo } = await setup();
+	const { record } = await store.publish(ask(repo));
+	const { id } = record;
+	const wake = (over = {}) => store.wake({ id, generation: 1, runId: "run-1", ...over });
+	assert.deepEqual(await wake(), { refused: "question-not-answered" });
+	const answer = () => store.answer({ id, generation: 1, decisionId: "job-1", actor: { kind: "forge", id: "h1" }, decision: "approved", text: "", continuation: "cont-1" });
+	await answer();
+	assert.deepEqual(await wake({ runId: "run-2" }), { refused: "question-stale" }, "another run's sandbox takes nobody's answer");
+	assert.deepEqual(await wake({ generation: 2 }), { refused: "question-stale" });
+	clock.set(AT + 1000);
+	const both = await Promise.all([wake(), store.claim({ id, generation: 1, jobId: "cont-1" })]);
+	assert.equal(both.filter((got) => got.ok).length, 1, "one of the two");
+	assert.equal(both[0].ok, true);
+	assert.deepEqual([both[0].record.state, both[0].record.answer.continuation, both[0].record.answer.startedAt], ["claimed", "run-1", AT + 1000]);
+	assert.deepEqual(await wake(), { refused: "question-closed" }, "an answer is taken once");
+	assert.deepEqual(await wake({ undo: AT + 999, continuation: "cont-1" }), { refused: "question-closed" }, "only the wake that wrote it takes it back");
+	const back = await wake({ undo: AT + 1000, continuation: "cont-1" });
+	assert.deepEqual([back.record.state, back.record.answer.continuation, back.record.answer.startedAt, back.record.answer.decision], ["answered", "cont-1", undefined, "approved"]);
+	assert.deepEqual(await wake({ undo: AT + 1000, continuation: "cont-1" }), { refused: "question-closed" });
+	assert.equal((await store.claim({ id, generation: 1, jobId: "cont-1" })).record.state, "claimed");
+	assert.deepEqual(await wake(), { refused: "question-closed" }, "and the sandbox comes too late for the queued run's");
+	for (const bad of [{ generation: "1" }, { runId: "no spaces" }, { undo: 5 }, { undo: "x", continuation: "cont-1" }]) assert.deepEqual(await wake(bad), { refused: "job-invalid" });
 });

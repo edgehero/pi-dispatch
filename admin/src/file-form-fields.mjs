@@ -13,12 +13,27 @@ import * as nodeFs from "node:fs";
  * trigger of another kind is a new trigger. The keys of What its jobs get (`CARD_FIELDS`) and of the Edit form keep their
  * own forms.
  */
-export const TRIGGER_RUN_PERSON_KEYS = Object.freeze(["image", "skillsDir", "secrets", "secretFiles", "secretsProfile", "secretBundle", "resume", "awaitInput", "waitFor", "replicas", "instructions", "task", "folder", "repository", "command", "worker", "github", "mayMerge", "mergeGrant", "portfolio", "roadmap", "roadmapDrive", "gates", "gateTimeout", "gateBudgetRaiseUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "privateEndpoints", "locks", "thinkingLevel", "auxiliaryModels", "retainSandbox", "council", "review"]);
+export const TRIGGER_RUN_PERSON_KEYS = Object.freeze(["image", "skillsDir", "secrets", "secretFiles", "secretsProfile", "secretBundle", "resume", "awaitInput", "pauseHours", "waitFor", "replicas", "instructions", "task", "folder", "repository", "command", "worker", "github", "mayMerge", "mergeGrant", "portfolio", "roadmap", "roadmapDrive", "gates", "gateTimeout", "gateBudgetRaiseUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "privateEndpoints", "locks", "thinkingLevel", "auxiliaryModels", "retainSandbox", "council", "review"]);
+
+const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * Issue #1567: a list of lock names from a box as `run.locks` holds it, each in `giveBack` given back while a question waits
+ * (`whilePaused`), and any other as `before` wrote it. With no `giveBack` the names keep what the file says of each, so a form
+ * that asks only for names changes nothing else. Null where `giveBack` names a lock the list does not.
+ */
+export function locksWritten(names, giveBack, before) {
+  const was = new Map((Array.isArray(before) ? before : []).filter(plain).map((lock) => [lock.name, lock]));
+  const gives = giveBack ?? [...was.values()].filter((lock) => lock.whilePaused === "give-back").map((lock) => lock.name);
+  if (giveBack !== undefined && giveBack.some((name) => !names.includes(name))) return null;
+  return names.map((name) => (gives.includes(name) ? { name, whilePaused: "give-back" } : was.has(name) && was.get(name).whilePaused !== "give-back" ? was.get(name) : name));
+}
+
+/** The names in a `run.locks` list that are given back while a question waits. */
+export const locksGivenBack = (locks) => (Array.isArray(locks) ? locks.filter((lock) => plain(lock) && lock.whilePaused === "give-back" && typeof lock.name === "string").map((lock) => lock.name) : []);
 
 /** A rule's or a source's digest, as its page draws it into its form: the value as JSON. */
 export const fileFormValueDigest = (value) => createHash("sha256").update(JSON.stringify(value ?? null)).digest("hex");
-
-const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /**
  * The watch rules, watch sources, answer rules and dispatchers as the file holds them, each with the digest its form carries, for

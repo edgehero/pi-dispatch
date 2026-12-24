@@ -383,6 +383,7 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .diff__b { padding: 8px 0; }
 .diff__b > span { display: block; padding: 0 14px 0 34px; white-space: pre; position: relative; }
 .diff--text .diff__b > span { padding: 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; }  /* an answer or a message, not a file: it wraps, so a person reads all of what they send */
+.diff--read .diff__b > span { white-space: pre-wrap; overflow-wrap: anywhere; }  /* lines a person approves: none runs out of sight, and the marks beside them stay */
 .diff__b > span::before { position: absolute; left: 14px; color: var(--ink-faint); }
 .diff__b .d-ctx { color: var(--ink-muted); }
 .diff__b .d-del { background: var(--failed-tint); color: var(--ink); }
@@ -1683,6 +1684,12 @@ input.cst-n { width: 76px; }
 .wq-why--wide { margin: 0 0 4px; gap: 8px; }
 .wq-why ul { display: grid; gap: 8px; min-width: 0; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }  /* what reviews found beside a task's finish line */
 .wq-why li { min-width: 0; }
+/* a change to a protected file: what changes, what it can reach, how it is undone */
+.wac-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 0; }
+.wac-facts > div { display: grid; gap: 2px; align-content: start; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); }
+.wac-facts dt { color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 600; }
+.wac-facts dd { display: grid; gap: 2px; margin: 0; font-size: 15px; line-height: 21px; }
+.wac-facts small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .wq-why + .wf-sys__l { margin-top: 12px; }
 .wf-fold__b > .act > .field:has(> .textarea) + .btn { margin-top: 10px; }
 /* The rounds a task had before it asks how it ends (issue #1568), and what is left now. */
@@ -1699,7 +1706,42 @@ input.cst-n { width: 76px; }
 .wq-opts:has(:checked) + .wq-whys > .wq-none { display: none; }
 .wq:not(.wq--steps) .wq-one + .wq-one { margin-top: 24px; }  /* without a script every question stands under the one before it */
 .wq .ny__acts { margin-top: 16px; }
+/* A goal's decisions (#1573): the list picks which one stands open beside it. Without :has a browser shows each of them, one under another. */
+.wdc-list { display: grid; flex: 1 1 280px; gap: 8px; align-content: start; min-width: 0; }
+.wdc-list > .wq-opts { flex: none; }
+.wq-key.wdc-id { width: auto; min-width: 32px; max-width: 72px; height: auto; min-height: 24px; padding: 2px 6px; font-size: 12px; line-height: 16px; text-align: center; overflow-wrap: anywhere; }
+.wdc-more > summary { width: max-content; padding: 4px 0; font-size: 14px; line-height: 20px; cursor: pointer; }
+.wdc-more[open] > summary { margin-bottom: 8px; }
+.wdc-whys { display: grid; flex: 1.35 1 320px; min-width: 0; }
+.wdc { overflow-wrap: anywhere; }
+.wdc .wq-why .wq-opts { flex: none; }
+.wdc .wq-why .wdc-ans { min-height: 0; background: var(--surface); }
+.wdc .wq-why .wdc-ans:has(:checked) { background: var(--parked-tint); }
+.wdc .wq-opts:not(:has([value="_words"]:checked)) ~ .wdc-own { display: none; }
+.wdc-ref { display: block; }
+.wdc-ref + .wdc-ref { margin-top: 2px; }
+.wdc:not(:has(.wdc-list [value="1"]:checked)) .wdc-whys > .wq-why:nth-child(1), .wdc:not(:has(.wdc-list [value="2"]:checked)) .wdc-whys > .wq-why:nth-child(2), .wdc:not(:has(.wdc-list [value="3"]:checked)) .wdc-whys > .wq-why:nth-child(3), .wdc:not(:has(.wdc-list [value="4"]:checked)) .wdc-whys > .wq-why:nth-child(4), .wdc:not(:has(.wdc-list [value="5"]:checked)) .wdc-whys > .wq-why:nth-child(5), .wdc:not(:has(.wdc-list [value="6"]:checked)) .wdc-whys > .wq-why:nth-child(6), .wdc:not(:has(.wdc-list [value="7"]:checked)) .wdc-whys > .wq-why:nth-child(7), .wdc:not(:has(.wdc-list [value="8"]:checked)) .wdc-whys > .wq-why:nth-child(8), .wdc:not(:has(.wdc-list [value="9"]:checked)) .wdc-whys > .wq-why:nth-child(9), .wdc:not(:has(.wdc-list [value="10"]:checked)) .wdc-whys > .wq-why:nth-child(10), .wdc:not(:has(.wdc-list [value="11"]:checked)) .wdc-whys > .wq-why:nth-child(11), .wdc:not(:has(.wdc-list [value="12"]:checked)) .wdc-whys > .wq-why:nth-child(12), .wdc:not(:has(.wdc-list [value="13"]:checked)) .wdc-whys > .wq-why:nth-child(13), .wdc:not(:has(.wdc-list [value="14"]:checked)) .wdc-whys > .wq-why:nth-child(14), .wdc:not(:has(.wdc-list [value="15"]:checked)) .wdc-whys > .wq-why:nth-child(15), .wdc:not(:has(.wdc-list [value="16"]:checked)) .wdc-whys > .wq-why:nth-child(16), .wdc:not(:has(.wdc-list [value="17"]:checked)) .wdc-whys > .wq-why:nth-child(17), .wdc:not(:has(.wdc-list [value="18"]:checked)) .wdc-whys > .wq-why:nth-child(18), .wdc:not(:has(.wdc-list [value="19"]:checked)) .wdc-whys > .wq-why:nth-child(19), .wdc:not(:has(.wdc-list [value="20"]:checked)) .wdc-whys > .wq-why:nth-child(20) { display: none; }
+/* end of a goal's decisions */
 .wq-steps { scroll-margin-block: 12px; }
 .wq-q { scroll-margin-block: 12px 220px; }  /* a step that opens brings the questions across the top and its heading into the window, its first choice in sight and clear of a phone's tab bar */
 .wq-q:focus { outline: none; }  /* a question's heading takes the focus as its step opens, for a screen reader; it is no control */
 @media (max-width: 760px) { .wq-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wq-why dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+/* Where a task is (issue #1568): Build, Test, Review, You, Merge. On a phone they stand under each other. */
+.tc { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 6px 0 0; padding: 0; list-style: none; }
+.tc__s { position: relative; display: grid; gap: 2px; align-content: start; min-width: 0; padding: 42px 12px 0 0; }
+.tc__s:not(:last-child)::before { content: ""; position: absolute; top: 15px; left: 40px; right: 8px; height: 2px; background: var(--line); }
+.tc__m { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--tone-tint); color: var(--tone-ink); }
+.tc__s b { font-size: 15px; line-height: 21px; }
+.tc__s small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.tc__s--now .tc__m, .tc__s--you .tc__m { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--tone); }
+.tc__s--now small, .tc__s--you small, .tc__s--back small { color: var(--ink); font-weight: 600; }
+.tc__s--later .tc__m { background: var(--surface); box-shadow: inset 0 0 0 2px var(--line-strong); }
+.tc__s--skip .tc__m { background: var(--surface); border: 2px dashed var(--line-strong); }
+.tc__s--later b, .tc__s--skip b { color: var(--ink-muted); }
+.tc-why { margin: 18px 0 12px; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+.tc-why b { color: var(--ink); }
+@media (max-width: 760px) {
+  .tc { grid-template-columns: minmax(0, 1fr); }
+  .tc__s { grid-template-columns: 76px minmax(0, 1fr); gap: 0 8px; align-items: baseline; min-height: 48px; padding: 5px 0 12px 46px; }
+  .tc__s:not(:last-child)::before { top: 38px; bottom: 6px; left: 15px; right: auto; width: 2px; height: auto; }
+}

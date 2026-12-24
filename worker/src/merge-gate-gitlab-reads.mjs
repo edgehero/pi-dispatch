@@ -110,6 +110,18 @@ export async function branchTipOf({ request, repo, branch }) {
 	}
 }
 
+/** How many commits came in on the way from commit `from` to commit `to` (issue #1567), or null where the forge does not say. */
+export async function commitsBetweenOf({ request, repo, from, to }) {
+	const count = (n) => (Number.isSafeInteger(n) && n > 0 ? n : null);
+	try {
+		const list = (await request("GET", `${projectPath(repo)}/repository/compare?from=${from}&to=${to}`))?.commits;
+		return Array.isArray(list) ? count(list.length) : null;
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+}
+
 /** The merge base of the default branch and the head, as GitLab computes it when asked, or null. */
 export async function mergeBaseOf({ request, repo, base, head }) {
 	try {

@@ -2253,13 +2253,20 @@ async function doRestart(ctx, values) {
 		else ctx.out(`${held.length > 0 ? `paused ${and(held)}; ` : ""}${keptWords()}: no new jobs will start; waiting for the active jobs on ${and(names)} to finish\n`);
 		const deadline = ctx.now() + timeoutS * 1000;
 		// Every queue's active count, summed: a job running from either one is a job the restart would abort.
+		// Issue #1567: but one that only waits in a paused sandbox, for hours: the restart closes it, and its question stays open.
+		const { restingIn } = await import("./question-pause-store.mjs");
 		const activeNow = async () => {
-			const per = await Promise.all(queues.map((q) => q.getJobCounts("active").then((c) => Number(c?.active ?? 0))));
-			return { active: per.reduce((a, b) => a + b, 0), shown: names.length > 1 ? ` (${names.map((n, i) => `${n} ${per[i]}`).join(", ")})` : "" };
+			const all = await Promise.all(queues.map((q) => q.getJobCounts("active").then((c) => Number(c?.active ?? 0))));
+			const waits = await Promise.all(queues.map((q, i) => (all[i] > 0 ? restingIn(q, names[i]).then((ids) => ids.size) : 0)));
+			const per = all.map((n, i) => Math.max(0, n - waits[i]));
+			return { active: per.reduce((a, b) => a + b, 0), resting: waits.reduce((a, b) => a + b, 0), shown: names.length > 1 ? ` (${names.map((n, i) => `${n} ${per[i]}`).join(", ")})` : "" };
 		};
-		let { active, shown } = await activeNow();
-		while (active > 0) {
-			if (ctx.now() >= deadline) {
+		let { active, shown, resting } = await activeNow();
+		// One that waits may have been about to go on as the queue was paused, so it is looked at once more.
+		let again = resting > 0;
+		while (active > 0 || again) {
+			again = false;
+			if (active > 0 && ctx.now() >= deadline) {
 				// Deliberately NO resume and NO restart: a job is still running. Restarting would abort
 				// it; resuming would feed new jobs toward a restart that is still owed. Paused is the
 				// safe durable state (it survives the restart the operator will now do by hand).
@@ -2267,10 +2274,11 @@ async function doRestart(ctx, values) {
 				ctx.out(`drain timed out after ${timeoutS}s with ${active} job(s) still active${shown}: NOT restarting.\n${stays[0].toUpperCase()}${stays.slice(1)}\n`);
 				return 1;
 			}
-			ctx.out(`  ${active} active${shown}, waiting\n`);
+			if (active > 0) ctx.out(`  ${active} active${shown}, waiting\n`);
 			await ctx.sleep(2000);
-			({ active, shown } = await activeNow());
+			({ active, shown, resting } = await activeNow());
 		}
+		if (resting > 0) ctx.out(`note: ${resting} job(s) wait in a paused sandbox for an answer. The restart closes them; their questions stay open, and an answer starts a new run.\n`);
 		// A HELD job is neither active nor waiting, so the loop above has just reported a drained queue with
 		// however many jobs still parked on `run.waitFor` (issue #230). They are safe -- a hold spends
 		// nothing, survives a restart and reserves no slot -- but the operator is upgrading, and those jobs

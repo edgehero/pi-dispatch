@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { needsYouRequestIds } from "../src/console/needs-you.mjs";
 import { loadPageData, renderPage } from "../src/console/pages.mjs";
 import { homeResidentIds } from "../src/console/panels/home.mjs";
 import { drawTasks, tasksFleet, tasksSnapshot } from "./helpers/task-goldens.mjs";
@@ -158,17 +157,16 @@ test("Home's read asks for exactly the always-on automations' questions among th
     assert.equal(asked.length, 1, `${JSON.stringify(who)}: one read`);
     assert.deepEqual(asked[0], drawn, `${JSON.stringify(who)}: the five drawn, so a live tick reads no more than five`);
   }
-  // Failed jobs older than the question take Home's five rows: its row is not drawn, so nothing is read, though it is
-  // among the 5 most urgent questions (the read REJECTED in `homeResidentIds`). A question with choices too: the choice
+  // Older questions of runs take the five rows of Home's Decide: its row is not drawn, so nothing is read, though it is
+  // among the most urgent questions of its own kind (the read REJECTED in `homeResidentIds`). A question with choices too: the choice
   // labels Home reads with their words are a run's alone, as Home draws no button for an always-on automation's question.
-  const failed = [1, 2, 3, 4, 5].map((n) => ({ jobId: `gh-f${n}`, queue: "pi-jobs", endedAt: NOW - n * DAY, target: `acme/web#${n}` }));
+  const older = ["a", "b", "c", "d", "e"].map((c, i) => { const row = runChoiceRow(id(c), (i + 1) * DAY); return { ...row, jobId: `gh-q${i}`, target: `acme/web#${i}`, question: { ...row.question, options: "free-text", choiceKeys: undefined } }; });
   for (const options of ["free-text", "choice"]) {
-    const pushed = snapshotOf([residentRow(id("1"), { agoMs: 10 * MIN, options })], failed);
-    assert.deepEqual(needsYouRequestIds(pushed, NOW).questions, [id("1")], options);
+    const pushed = snapshotOf([residentRow(id("1"), { agoMs: 10 * MIN, options }), ...older]);
     assert.deepEqual(homeResidentIds(pushed, NOW), [], options);
     for (const who of [{ role: "operator" }, { live: true }, { role: "operator", readOnly: true }]) assert.deepEqual(await ids(who, pushed), [], `${options}, ${JSON.stringify(who)}: no read for a row Home does not draw`);
-    // With one failed job fewer it is drawn, fifth, and read once.
-    assert.deepEqual(await ids({ role: "operator" }, snapshotOf([residentRow(id("1"), { agoMs: 10 * MIN, options })], failed.slice(1))), [[id("1")]], options);
+    // With one question fewer it is drawn, fifth, and read once.
+    assert.deepEqual(await ids({ role: "operator" }, snapshotOf([residentRow(id("1"), { agoMs: 10 * MIN, options }), ...older.slice(1)])), [[id("1")]], options);
   }
   // No always-on automation asks: no read where nothing else needs one either, and a run's choice question alone where it does.
   assert.deepEqual(await ids({ role: "operator" }, snapshotOf([])), []);

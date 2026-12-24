@@ -122,7 +122,7 @@ test("the one number counts a task whose run is over with no change, on Home, in
     const { data } = await needsData({ snapshot });
     const view = { page: "parked", role: "operator", readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data: { ...data, snapshot } };
     const rows = needsPageOf(view).items;
-    assert.deepEqual([needsCountOf(needsOf(snapshot, { now: TASKS_NOW })), navParkedCount({ snapshot, now: TASKS_NOW }), rows.map((row) => row.kind)], [{ count, atLeast: false }, { count, atLeast: false }, Array(count).fill("folder-ended")], what);
+    assert.deepEqual([needsCountOf(needsOf(snapshot, { now: TASKS_NOW })), navParkedCount({ snapshot, now: TASKS_NOW }), rows.map((row) => row.kind)], [{ count, atLeast: false, kinds: { decide: 0, do: count, change: 0 } }, { count, atLeast: false }, Array(count).fill("folder-ended")], what);
     const lane = (await drawTasks({ snapshot })).split('id="lane-you"')[1].split('id="lane-')[0];
     assert.equal(lane.includes("ops-15"), count === 1, `${what}: the board's Needs you`);
     const home = texts(String(homeYou({ ...view, page: "overview" })));

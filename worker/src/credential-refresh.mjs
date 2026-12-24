@@ -87,6 +87,30 @@ export function writeCredentialDrop(dir, payload, { fs = nodeFs } = {}) {
 }
 
 /**
+ * Issue #1567: what a run that slept starts its next container with: a new forge token and each lease that is near its end renewed, since the ones it began
+ * with may have run out while it slept. `refresh` is what `makeCredentialRefresher` is given. Answers `{ token, refresh }`, `token` undefined
+ * where the forge's does not expire. Throws where one is not to be had: that container is then not started, as one is not thawed.
+ */
+export async function renewedForStart(refresh, { now = () => Date.now(), renewalTimeout = () => AbortSignal.timeout(CREDENTIAL_RENEW_TIMEOUT_MS) } = {}) {
+	const within = async (ask) => {
+		const signal = renewalTimeout();
+		const late = new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("the renewal took too long")), { once: true }));
+		return Promise.race([ask(signal), late]);
+	};
+	const [minted, subscriptions] = await Promise.all([
+		refresh.forge ? within((signal) => refresh.forge.mint({ signal })) : null,
+		Promise.all((refresh.subscriptions ?? []).map(async (lease) => {
+			if (now() < lease.deadlineAt - SUBSCRIPTION_RENEW_BEFORE_MS) return lease;
+			const next = await within((signal) => refresh.extend(lease, { deadlineAt: now() + SUBSCRIPTION_DEADLINE_AHEAD_MS, signal }));
+			if (!subscriptionShaped(subscriptionRow(next ?? {})) || next.connectionId !== lease.connectionId || next.provider !== lease.provider || next.deadlineAt <= now() + CREDENTIAL_STOP_BEFORE_MS) throw new Error("no usable lease");
+			return { ...lease, ...next };
+		})),
+	]);
+	if (minted !== null && (!credentialDropTokenAllowed(minted?.token) || !Number.isSafeInteger(minted.expiresAt) || minted.expiresAt <= now() + CREDENTIAL_STOP_BEFORE_MS)) throw new Error("no usable token");
+	return { ...(minted !== null ? { token: minted.token } : {}), refresh: { ...refresh, ...(minted !== null ? { forge: { ...refresh.forge, expiresAt: minted.expiresAt } } : {}), subscriptions } };
+}
+
+/**
  * `makeCredentialRefresher({ dir, forge, subscriptions, extend, now, timers, onExpired, log, write })` ->
  * `{ start(), stop(), check(), state }`.
  *
@@ -117,6 +141,7 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 	};
 	let timer = null;
 	let stopped = false;
+	let suspended = false;
 	const pending = new Set();
 	const controllers = new Set();
 	const nextChecks = subscriptions.map(() => 0);
@@ -146,7 +171,7 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 	// This watchdog never awaits a mint or a store lock. Even a hung adapter cannot
 	// keep a slot alive after the last credential published to the runner runs out.
 	function checkExpiry() {
-		if (stopped || state.expired) return;
+		if (stopped || suspended || state.expired) return;
 		const at = now();
 		if (state.delivered.forge !== null && at >= state.delivered.forge - CREDENTIAL_STOP_BEFORE_MS) return expire("forge-token");
 		if (state.delivered.subscriptions.some((deadline) => at >= deadline - CREDENTIAL_STOP_BEFORE_MS)) return expire("subscription");
@@ -207,7 +232,7 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 		}
 	}
 	async function synchronize(i) {
-		if (!current || stopped || state.expired) return;
+		if (!current || stopped || suspended || state.expired) return;
 		const key = `subscription:${i}`;
 		if (pending.has(key)) { syncWanted.add(i); return; }
 		const before = state.subscriptions[i];
@@ -224,8 +249,9 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 	 * what a sibling's renewal or a new sign-in left there. Nothing newer changes nothing, and a renewal that failed is tried at the next
 	 * check: the token in the job serves until it ends, which `checkExpiry` holds the job to.
 	 */
-	async function synchronizeMcp(i, { due = false } = {}) {
-		if (stopped || state.expired) return;
+	async function synchronizeMcp(i, { due = false, thawing = false } = {}) {
+		// Issue #1567: nothing in a frozen container uses it. What changed meanwhile is read as it is thawed.
+		if (stopped || state.expired || (suspended && !thawing)) return;
 		const key = `mcp:${i}`;
 		if (pending.has(key)) { mcpSyncWanted.add(key); return; }
 		const before = state.mcp[i];
@@ -240,17 +266,11 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 	}
 	async function check() {
 		checkExpiry();
-		if (stopped || state.expired) return;
+		if (stopped || suspended || state.expired) return;
 		publish();
 		const at = now();
 		const work = [];
-		if (state.forge && at >= state.forge.expiresAt - FORGE_RENEW_BEFORE_MS) {
-			work.push(renew("forge", (signal) => forge.mint({ signal }), (minted) => {
-				if (!credentialDropTokenAllowed(minted?.token) || !Number.isSafeInteger(minted.expiresAt) || minted.expiresAt <= now() + CREDENTIAL_STOP_BEFORE_MS) throw new Error("no usable token");
-				state.forge = { expiresAt: minted.expiresAt, token: minted.token };
-				return true;
-			}, "forge-token"));
-		}
+		if (state.forge && at >= state.forge.expiresAt - FORGE_RENEW_BEFORE_MS) work.push(renewForge());
 		for (let i = 0; i < state.subscriptions.length; i++) {
 			const current = state.subscriptions[i];
 			if (at < current.deadlineAt - SUBSCRIPTION_RENEW_BEFORE_MS || at < nextChecks[i]) {
@@ -259,21 +279,58 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 				work.push(synchronize(i));
 				continue;
 			}
-			work.push(renew(`subscription:${i}`, (signal) => extend(current, { deadlineAt: now() + SUBSCRIPTION_DEADLINE_AHEAD_MS, signal }), (next) => {
-				if (next?.wait === true && Number.isSafeInteger(next.until) && next.until > now()) { nextChecks[i] = next.until; return false; }
-				const usable = next && subscriptionShaped(subscriptionRow(next)) && next.connectionId === current.connectionId && next.provider === current.provider && next.generation >= current.generation && next.deadlineAt > current.deadlineAt && next.deadlineAt > now() + CREDENTIAL_STOP_BEFORE_MS;
-				if (!usable) throw new Error("no usable lease");
-				state.subscriptions[i] = { ...current, ...next };
-				return true;
-			}, "subscription", current.provider));
+			work.push(renewSubscription(i));
 		}
 		for (let i = 0; i < state.mcp.length; i++) work.push(synchronizeMcp(i, { due: state.mcp[i].renewAt !== null && at >= state.mcp[i].renewAt }));
 		await Promise.all(work);
 		checkExpiry();
 	}
+	const renewForge = () => renew("forge", (signal) => forge.mint({ signal }), (minted) => {
+		if (!credentialDropTokenAllowed(minted?.token) || !Number.isSafeInteger(minted.expiresAt) || minted.expiresAt <= now() + CREDENTIAL_STOP_BEFORE_MS) throw new Error("no usable token");
+		state.forge = { expiresAt: minted.expiresAt, token: minted.token };
+		return true;
+	}, "forge-token");
+	const renewSubscription = (i) => {
+		const current = state.subscriptions[i];
+		return renew(`subscription:${i}`, (signal) => extend(current, { deadlineAt: now() + SUBSCRIPTION_DEADLINE_AHEAD_MS, signal }), (next) => {
+			if (next?.wait === true && Number.isSafeInteger(next.until) && next.until > now()) { nextChecks[i] = next.until; return false; }
+			const usable = next && subscriptionShaped(subscriptionRow(next)) && next.connectionId === current.connectionId && next.provider === current.provider && next.generation >= current.generation && next.deadlineAt > current.deadlineAt && next.deadlineAt > now() + CREDENTIAL_STOP_BEFORE_MS;
+			if (!usable) throw new Error("no usable lease");
+			state.subscriptions[i] = { ...current, ...next };
+			return true;
+		}, "subscription", current.provider);
+	};
+	/**
+	 * Issue #1567: the job's container is frozen, so nothing in it uses a credential and none has to outlive the wait: a renewal every
+	 * hour for nobody would be a key made for nothing, and one that ran out would stop a job that is not running.
+	 */
+	function suspend() {
+		suspended = true;
+	}
+	/**
+	 * The container is about to be thawed: a new forge token always, each lease that is near its end, and each MCP server's token as
+	 * the host holds it now, renewed where it is due (issue #1264), in the drop folder before anything in the job runs again. True only when what the runner will hold is good for the time a renewal gets; then the checks
+	 * go on. False leaves it suspended, since a job that is not thawed needs no watch.
+	 */
+	async function resume() {
+		if (stopped || state.expired) return false;
+		const at = now();
+		await Promise.all([
+			...(state.forge ? [renewForge()] : []),
+			...state.subscriptions.map((lease, i) => (at >= lease.deadlineAt - SUBSCRIPTION_RENEW_BEFORE_MS ? renewSubscription(i) : null)),
+			...state.mcp.map((grant, i) => synchronizeMcp(i, { due: grant.renewAt !== null && at >= grant.renewAt, thawing: true })),
+		]);
+		publish();
+		const soon = now() + CREDENTIAL_STOP_BEFORE_MS;
+		const good = !stopped && !state.expired && !state.dirty && (state.delivered.forge === null || state.delivered.forge > at + FORGE_RENEW_BEFORE_MS) && state.delivered.subscriptions.every((deadline) => deadline > soon) && state.delivered.mcp.every((ends) => ends === null || ends > soon);
+		if (good) suspended = false;
+		return good;
+	}
 
 	return {
 		state,
+		suspend,
+		resume,
 		check,
 		checkExpiry,
 		start() {

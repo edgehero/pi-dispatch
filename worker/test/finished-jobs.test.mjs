@@ -31,6 +31,17 @@ test("a look reads a bounded number of jobs and goes on where the last one stopp
 	await sweep.close();
 });
 
+test("what a step removed moves the rest down, so the next step starts that much earlier and passes nobody", async () => {
+	const redis = client({ "bull:pi-jobs:completed": 9 });
+	const answer = redis.eval;
+	// Two of the first step's three go: the fourth oldest now stands second.
+	redis.eval = async (...args) => { const [seen] = await answer(...args); return [seen, args[2].endsWith("completed") && args[4] === 0 ? 2 : 0]; };
+	const sweep = sweepOf(redis, { page: 3, pages: 3 });
+	assert.equal(await sweep.tick(), 2);
+	assert.deepEqual(redis.looks.filter(([set]) => set.endsWith("completed")).map(([, from]) => from), [0, 1, 4]);
+	await sweep.close();
+});
+
 test("both sets of every queue are read, and one look is on its way at a time", async () => {
 	const redis = client({});
 	const sweep = sweepOf(redis, { names: ["pi-jobs", "pi-jobs@mini3"] });

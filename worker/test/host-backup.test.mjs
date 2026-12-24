@@ -229,6 +229,9 @@ test("Back up now: the plan is the command's own check in closed facts, and the 
 	const two = hostBackup(deployment(), { runningJobs: () => jobs });
 	const p2 = await two.b.plan("backup", { jobs: "interrupt", sessions: true });
 	assert.equal(p2.plan.mode, "interrupt");
+	// Issue #1567: one that waits in a paused sandbox is interrupted, and not waited for.
+	const paused = hostBackup(deployment(), { runningJobs: () => [{ id: "gh-1", at: NOW, paused: true }] });
+	for (const [mode, count] of [["interrupt", 1], ["drain", 0]]) assert.equal((await paused.b.plan("backup", { jobs: mode, sessions: true })).plan.jobs.length, count, mode);
 	jobs = [...jobs, { id: "gh-2", at: NOW }];
 	assert.equal((await two.b.apply("backup", { jobs: "interrupt", sessions: true }, p2.digest, { id: REQ })).reason, "plan-stale");
 	jobs = jobs.slice(0, 1);

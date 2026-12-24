@@ -928,7 +928,8 @@ export function automationBranch(view) {
   const t = automationOf(view);
   if (grantOf(view) === null || agentOf(view)) return null;
   const decisions = view.data?.mergeGateJournal?.decisions ?? [];
-  const word = decisions.map((d) => d?.facts?.branch).find((w) => typeof w === "string") ?? null;
+  // Issue #1571: `last-push` is of one pull request, whose head the merge identity pushed: the branch itself is ready.
+  const word = decisions.map((d) => (d?.facts?.branch === "last-push" ? "ready" : d?.facts?.branch)).find((w) => typeof w === "string") ?? null;
   const repo = typeof t.repository === "string" ? t.repository : null;
   const where = repo === null ? "Its default branch" : `${repo}'s default branch`;
   const head = { title: AUTOMATION_WORDS.branchTitle, help: AUTOMATION_WORDS.branchHelp };

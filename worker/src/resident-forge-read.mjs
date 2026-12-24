@@ -362,7 +362,8 @@ export function makeResidentForgeReader({ ensureAuth, hostFor, configured = () =
 			const item = await host.readItem(ref, target, token);
 			// The newest comments, and how many older ones the forge left out (a count, or null where it did not say).
 			const { comments, older } = await host.readComments(ref, target, token);
-			return { title: item?.title, body: item?.body, state: item?.state ?? null, comments, older };
+			// Who closed it and when, for a council whose settle a person's close overrules (issue #1241): a resident's file leaves both out.
+			return { title: item?.title, body: item?.body, state: item?.state ?? null, comments, older, ...(item?.closedAt ? { closedAt: item.closedAt, closedBy: item.closedBy ?? null } : {}) };
 		},
 	};
 }

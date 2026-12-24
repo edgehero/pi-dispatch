@@ -96,6 +96,8 @@ export function refusalNetText({ data, result, posted = 0, replay = false } = {}
 		const reason = result.reason;
 		if (typeof reason !== "string" || reason === "") return null;
 		if (posted !== 0 || replay === true) return null;
+		// The item heard why by another way than this attempt's own adapter: a question that opened again says so itself (issue #1567).
+		if (result.itemTold === true) return null;
 		if (data === null || typeof data !== "object" || !isForgeKind(data.kind)) return null;
 		if (data.target === null || typeof data.target !== "object") return null;
 		if (data.answerDraft || data.purpose === "answer-draft" || data.watch || data.questionGrouping || data.modelPoolCheck || data.dispatcherDecision || data.taskDraft || data.todoReport !== undefined) return null;

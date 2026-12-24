@@ -28,10 +28,11 @@ import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-w
 import { startedAgain, WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { findingsCount, findingsHtml, reviewOfAutomation } from "../review-part.mjs";
+import { findingsCount, foundCount, keptFindings, rejectionShort, reviewOfAutomation } from "../review-part.mjs";
 import { END_WORDS } from "../task-end-part.mjs";
-import { NEED_FLAGGED, NEED_WHY, itemMark, itemWordOf, needItemHtml, onItsTask, recordAnswered, wholeWithin } from "../needs-you.mjs";
+import { NEED_FLAGGED, NEED_GROUPS, NEED_WHY, groupedWordOf, itemMark, itemWordOf, needItemHtml, onItsTask, recordAnswered, wholeWithin } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
+import { comesFirst } from "../pause-part.mjs";
 import { TODO_WORDS, todoDayText, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoReturnedHtml, todoStory, todoWordsOf } from "../todo-part.mjs";
 import { answeredHtml, answeringJobOf } from "./request.mjs";
 import { TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
@@ -44,7 +45,7 @@ import { providerPlanOrKey } from "../../pool-cost-words.mjs";
 import { TASK_OPEN_ANCHOR, hrefTo, needsCountOf, needsItemsOf, needsOf, needsUnreadText, projectSlot, projectsByJob, slotsOf } from "./overview.mjs";
 import { requestFacts, requestWays } from "./parked.mjs";
 import { sectionTabs } from "./section-tabs.mjs";
-import { councilCameText, councilHref, councilViewerText, standsText } from "../council-part.mjs";
+import { councilCameText, councilHref, councilViewerText, saidNoText, standsText } from "../council-part.mjs";
 
 /** The page's own words, the WorkBoard card's, exported for the ledger and the tests. */
 export const TASK_WORDS = Object.freeze({
@@ -91,6 +92,7 @@ export const TASK_WORDS = Object.freeze({
   asksUnread: "What it asks could not be read. The next refresh tries again.",
   answering: "Its answer is being worked on. The task moves in a moment.",
   withCouncil: "With the council",
+  settled: "Settled by the council",
   asksNoMore: "It waits for no answer any more. The task moves in a moment.",
   previewFirst: "Each opens a preview first.",
   // Issue #1309: the two acts on a task whose follow-ups stopped, and taking the second back (the WorkNeedsYou and WorkTask cards).
@@ -167,7 +169,7 @@ export function ptagOf(project, s) {
 
 /** The blank mark of a card nothing is asked of, the check of one that is ready, the triangle of one that needs a fix. */
 export const NO_MARK = ui.mark();
-const READY_MARK = ui.mark("ready");
+export const READY_MARK = ui.mark("ready");
 export const FIX_MARK = ui.mark("fix");
 
 // ---- a task's pull request and checks ------------------------------------------------------------------------------------
@@ -218,13 +220,18 @@ export function currentVerdict(card) {
   return Number.isSafeInteger(card.pr.movedAt) && Number.isSafeInteger(v.at) && v.at < card.pr.movedAt ? null : v;
 }
 
-/** The review its automation has, its grant's or its own, from the row of the task's last run; null for none or not known. */
-function reviewSetFor(card, view) {
+/** The row of the automation a task's last run was, or null for none or not known. */
+export function automationRowFor(card, view) {
   const index = card?.last?.triggerIndex;
   if (!Number.isSafeInteger(index)) return null;
-  const row = (Array.isArray(view.data?.snapshot?.triggers?.triggers) ? view.data.snapshot.triggers.triggers : []).find((t) => t?.index === index) ?? null;
-  return reviewOfAutomation(row);
+  return (Array.isArray(view.data?.snapshot?.triggers?.triggers) ? view.data.snapshot.triggers.triggers : []).find((t) => t?.index === index) ?? null;
 }
+
+/** The review its automation has, its grant's or its own, from the row of the task's last run; null for none or not known. */
+export const reviewSetFor = (card, view) => reviewOfAutomation(automationRowFor(card, view));
+
+/** What a rejection left a task with that no lane says (issue #1573), clauses for every role. Empty where its lane or a follow-up says it. */
+export const rejectionSaid = (card, view) => rejectionShort(currentVerdict(card), card.followUp, automationRowFor(card, view));
 
 /**
  * What a card's review found, folded, as the WorkBoard card draws it: an operator's alone, a key and one line each, from the board's
@@ -232,12 +239,12 @@ function reviewSetFor(card, view) {
  */
 export function reviewFold(card, view, { title, open = false }) {
   const v = card?.verdict;
-  if (!operatorOf(view) || !Number.isSafeInteger(v?.count) || v.count === 0) return null;
+  if (!operatorOf(view) || !(v?.count > 0 || v?.yours > 0)) return null;
   const read = view.data?.boardFindings;
   const reviews = read?.byItem?.[card.item] ?? [];
   const kept = [...reviews].reverse().find((r) => r.head === v.head) ?? null;
-  const body = kept !== null ? findingsHtml(kept.findings, kept.holds) : html`<p class="wf-sys__l">${read?.unread === true ? "What it found could not be read now." : "What it found is no longer kept."}</p>`;
-  return html`<details class="wf-fold"${open ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b><span>${findingsCount(v.count)}</span></summary><div class="wf-fold__b">${body}</div></details>`;
+  const body = kept !== null ? keptFindings(kept) : html`<p class="wf-sys__l">${read?.unread === true ? "What it found could not be read now." : "What it found is no longer kept."}</p>`;
+  return html`<details class="wf-fold"${open ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b><span>${foundCount(v)}</span></summary><div class="wf-fold__b">${body}</div></details>`;
 }
 
 /** Where a task's open pull request stands, as a card says it: an operator's names the pull request first. */
@@ -250,7 +257,8 @@ function reviewLine(card, view) {
   const second = v === null
     ? card.checks?.state === "passed" && card.pr?.draft !== true && card.pr?.ours === true && reviewSetFor(card, view) !== null ? "its review is next" : null
     : v.verdict === "reject" && v.count === null ? "the reviewer rejected it and named no finding: its job image is from before them" : null;
-  const said = card.pr?.draft === true ? ["a draft", checks] : card.checks?.state === "pending" ? [checks] : [checks, second === null ? reviewWords(card) : null, second];
+  const rejected = rejectionSaid(card, view);
+  const said = rejected.length > 0 && card.review === "none" ? [checks, ...rejected] : card.pr?.draft === true ? ["a draft", checks] : card.checks?.state === "pending" ? [checks] : [checks, second === null ? reviewWords(card) : null, second];
   const words = [people, ...said].filter((w) => w !== null && w !== undefined);
   if (words.length === 0) words.push("not looked at yet");
   return operatorOf(view) ? [...(pr === null ? [] : [pr.label]), ...words].join(" · ") : words.join(", ");
@@ -316,6 +324,8 @@ export function doingWords(p, step) {
 
 /** `step 3 of 5`, and for a viewer the declared step's name after it. */
 export const stepWords = (step) => (step.at === null ? `${count(step.of)} ${step.word}s, none reported yet` : `${step.word} ${count(step.at)} of ${count(step.of)}`);
+/** "Step 3 of 5: Change the code" (#1355): the declared step's own name, for every role; a phase's name is pi's word. Null where none is known. */
+export const stepLead = (step) => (step === null || step.at === null ? null : `${step.word === "step" ? "Step" : "Phase"} ${stepWords(step).replace(/^\S+ /, "")}${step.name === null ? "" : `: ${step.name}`}`);
 
 /** The bar of a running card: how far through its steps the run is, or which of its rounds a follow-up is. */
 function stepBar({ at, of, words }) {
@@ -747,7 +757,7 @@ function listSay(card, view, items) {
   if (need.said !== undefined) return { text: need.said, mark: NO_MARK, acts: null };
   const { item } = need;
   if (item.withCouncil === true) return { text: html`${TASK_WORDS.withCouncil}<small>${standsText(item.council, view.now)}</small>`, mark: NO_MARK, acts: null };
-  if (!cardAsks(card)) return { text: html`${item.lead}${item.detail === null ? null : html`<small>${item.detail}</small>`}`, mark: item.kind === "merge-left" ? ui.mark("decide", { you: operatorOf(view) }) : FIX_MARK, acts: item.acts === null ? null : html`<div class="tk__acts">${item.acts}</div>` };
+  if (!cardAsks(card)) return { text: html`${item.lead}<small>${groupedWordOf(item, !operatorOf(view))}${item.detail === null ? null : html`. ${item.detail}`}</small>`, mark: item.kind === "merge-left" ? ui.mark("decide", { you: operatorOf(view) }) : FIX_MARK, acts: item.acts === null ? null : html`<div class="tk__acts">${item.acts}</div>` };
   const approval = item.kind === "approval";
   const todo = isTodo(item.request?.question);
   const word = item.word ?? (approval ? "Approval" : todo ? "To do" : "Question");
@@ -755,7 +765,7 @@ function listSay(card, view, items) {
   // A row has no room for the choices: its button opens the task beside the list, where they stand under the question.
   const back = todo && item.request.question.returned !== undefined;
   const acts = todo && canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: todoHref(view, card.item, item.request.question, back ? "again" : "done"), kind: ["sm"], icon: back ? "rerun" : "done", label: back ? TODO_WORDS.sendAgain : TODO_WORDS.more })}</div>` : canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: openHref(view, card.item), kind: ["sm"], icon: approval ? "done" : "comment", label: approval ? "Decide" : "Answer" })}</div>` : null;
-  return { text: html`${lead ?? `${word}: a person ${todo ? "does" : "decides"} this`}${lead === null ? null : html`<small>${back ? html`${todoReturnedHtml(item.request.question, item.todoOf?.words ?? null, view.now)} ` : null}${todo ? todoListText(item.request.question, view.now) : word}${item.flagged === true ? `. ${NEED_FLAGGED}` : null}</small>`}`, mark: itemMark(item, { viewer: !operatorOf(view) }), acts };
+  return { text: html`${lead ?? `${word}: a person ${todo ? "does" : "decides"} this`}${lead === null ? null : html`<small>${back ? html`${todoReturnedHtml(item.request.question, item.todoOf?.words ?? null, view.now)} ` : null}${todo ? html`${NEED_GROUPS.do} · ${todoListText(item.request.question, view.now)}` : groupedWordOf(item, !operatorOf(view))}${item.flagged === true ? `. ${NEED_FLAGGED}` : null}</small>`}`, mark: itemMark(item, { viewer: !operatorOf(view) }), acts };
 }
 
 /** The list: the board's cards as rows, lane by lane, the same cards in the same order. */
@@ -898,10 +908,13 @@ function laneHint(lane, { own = 0, total }) {
 }
 
 /** Each cause as the subject of a sentence. */
-const CAUSE_SUBJECTS = Object.freeze({ start: "The first run", answer: "The run after an answer", expiry: "The run after an approval's deadline", comment: "The run a comment started", "follow-up": "A follow-up", review: "A merge review", drive: "The run the roadmap's drive started" });
+const CAUSE_SUBJECTS = Object.freeze({ start: "The first run", answer: "The run after an answer", expiry: "The run after an approval's deadline", comment: "The run a comment started", "sent-back": "The run its change was sent back to", "follow-up": "A follow-up", review: "A merge review", drive: "The run the roadmap's drive started", council: "The run the project's council let go on" });
 
 /** The requests on `item` that wait and that a council was asked about. */
 const councilRequests = (view, item) => (typeof item === "string" ? requestsOf(view.data.snapshot, item) : []).filter((p) => p.council);
+
+/** What councils settled by themselves on the task open here (issue #1241), newest first; none where that was not read, or for an agent. */
+export const settledHere = (view) => (Array.isArray(view.data?.taskCouncils) ? view.data.taskCouncils : []);
 
 /**
  * A task's story, oldest first, the newest `TASK_STORY_MAX` lines: each run on it, what its pull request and its merge gate
@@ -954,6 +967,11 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
     add(p.council.startedAt, "The council began to vote", "fleet");
     add(p.council.endedAt, operatorOf(view) ? councilCameText(p.council, view.now) : (councilViewerText(p.council, view.now) ?? "The council ended").replace(/\.$/, ""), "fleet");
   }
+  // Issue #1241: what a council settled here by itself, which waits for nobody, and a person's no to it.
+  for (const c of settledHere(view)) {
+    add(c.settled.at, `${c.project}'s council settled what pi asked, ${count(c.members.length)} of ${count(c.members.length)}, and its run went on`, "fleet");
+    if (c.person !== null) add(c.person.at, `A person said no to ${c.project}'s council: they ${saidNoText(c)}`, "cancel");
+  }
   const inLine = new Set(card?.waits ?? []);
   // Issue #1470: a report in line in the words its card and its panel say it in, wherever the story is drawn.
   const reported = reportedOf(card, view);
@@ -995,7 +1013,7 @@ function requestsHtml(requests, view, items, { head = false } = {}) {
   const viewer = !operatorOf(view);
   return html`${asked.map((it, i) => {
     const p = it.request;
-    const draft = draftPart(view, p);
+    const draft = comesFirst(p, view) !== null ? null : draftPart(view, p);
     const held = typeof it.lead === "string" && it.lead !== "";
     const drafted = draft !== null && view.data?.answerer?.rows?.some((r) => r?.runId === p.jobId && r.draftExists === true) === true;
     const ways = html`${draft}${requestFacts(p, { held, moved: it.moved === true })}${requestWays(p, view, { id: `answer-${i + 1}`, solid: i === 0 && !drafted, address: (over) => tasksHref(view, { open: view.query?.open ?? null, ...over }) })}`;
@@ -1178,6 +1196,8 @@ export function hoodOf(view, item, { card, record, run, runId }) {
   if (model !== "") hood.push(["Model", html`<span class="code">${model}</span>`]);
   // Issue #1240: the council of what it asks, whose own page has its votes and its job; an agent's copy names no project of one.
   const council = councilRequests(view, item).map((p) => p.council).find((c) => typeof c.project === "string" && typeof c.jobId === "string");
+  const settled = settledHere(view)[0] ?? null;
+  if (council === undefined && settled !== null) hood.push(["Council run", html`<a class="link" href="${councilHref(settled.project, settled.id)}"><span class="code">${settled.jobId ?? "its votes"}</span></a>`]);
   if (council) hood.push(["Council run", html`<a class="link" href="${councilHref(council.project, council.id)}"><span class="code">${council.jobId}</span></a>`]);
   if (parts !== null && (card?.type ?? record?.type) === "issue") hood.push(["Session", html`<span class="code">pi/issue-${parts.number}</span>`]);
   return hood.length === 0 ? null : html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${TASK_WORDS.hood}</b><span>${TASK_WORDS.hoodSub}</span></summary><div class="wf-fold__b"><dl class="wf-props">${hood.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl></div></details>`;

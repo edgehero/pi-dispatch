@@ -3,7 +3,8 @@ import { normalize } from "node:path";
 
 /** Closed intervention and terminal-wait facts. Text belongs to the run's private transcript, never this index. */
 export const TOUCH_CAUSES = Object.freeze(["question-answer", "approval-decision", "rerun", "config-fix", "steer", "cancel"]);
-export const WAIT_END_REASONS = Object.freeze(["approval-expired", "approval-policy-changed"]);
+/** How a parked approval's wait ends with no person: its deadline, a trigger that changed, and a project's council that settled it (issue #1241). None is a touch. */
+export const WAIT_END_REASONS = Object.freeze(["approval-expired", "approval-policy-changed", "council-settled"]);
 export const TOUCH_INDEX = "touch:index";
 export const TOUCH_META = "touch:meta";
 export const TOUCH_PENDING = "touch:pending";

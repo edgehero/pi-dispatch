@@ -475,9 +475,10 @@ export function makeHostBackup({
 	const last = () => lastOfRecord(record(), { now: Number(now()), alive });
 
 	/** The jobs this worker runs now, as a restart's plan lists them: published ids, oldest first, 20 at most. */
-	function jobsNow() {
+	function jobsNow(mode) {
 		const at = Number(now());
-		const all = (runningJobs() ?? []).filter((j) => j !== null && typeof j === "object");
+		// One that waits in a paused sandbox (issue #1567) is interrupted, and never waited for.
+		const all = (runningJobs() ?? []).filter((j) => j !== null && typeof j === "object" && (mode === "interrupt" || j.paused !== true));
 		const rows = all.map((j, i) => ({ id: publishedJobId(j.id) ?? `unnamed-${i + 1}`, raw: typeof j.id === "string" ? j.id : null, ageSec: Number.isSafeInteger(j.at) ? Math.max(0, Math.floor((at - j.at) / 1000)) : 0 })).sort((a, b) => b.ageSec - a.ageSec || a.id.localeCompare(b.id));
 		return { rows, jobs: rows.slice(0, HOST_LIMITS.jobsListed).map(({ id, ageSec }) => ({ id, ageSec })), more: Math.max(0, rows.length - HOST_LIMITS.jobsListed) };
 	}
@@ -505,7 +506,7 @@ export function makeHostBackup({
 		if (!line || line.v !== 1) return refused("process-failed");
 		if (line.ok !== true) return refused(checkReasonOf(line.reason));
 		if (line.op !== op) return refused("process-failed");
-		const jobs = jobsNow();
+		const jobs = jobsNow(input.jobs);
 		const common = { writers: Array.isArray(line.writers) ? line.writers.filter((w) => BACKUP_WRITERS.includes(w)) : [], jobs: jobs.jobs, jobsMore: jobs.more, mode: input.jobs, drainMin: Math.round(DRAIN_TIMEOUT_S / 60), manager: keeper, last: last() };
 		let plan;
 		let bound;

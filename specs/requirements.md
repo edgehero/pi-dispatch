@@ -423,6 +423,12 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   new key, and two deliveries of one date join (`202 deduplicated`, naming the surviving job). An undated job's key is
   byte-identical to before, and `semanticItemOfId` reads the item off either. The delivery-GUID layer is UNCHANGED,
   checked; a wake notice (`<delivery job id>-wake`) has no window at all, so two removals a second apart each wake.
+  **A person's no to what a council settled has no window** (AMENDED 2026-12-23, #1241, `REQ-PROJECT-COUNCIL`): a bare `/approve`,
+  `/decline` or `/choose <key>` from a forge account, on an item where a council settled a request that takes that word and nothing waits for
+  a person (`councilHears`), is queued with no `deduplication` option, as a late message is. It starts no run, so joined to a request
+  that waits, or that ended inside the ten minutes, it left no job and nobody heard it. Its delivery-GUID id still makes one delivery one job,
+  and its data asks for version 28, so a worker that knows of no council leaves it. Every other word, and a bare one where no council settled
+  anything, keeps the window as it was, and without such a word nothing more is read.
   **A semantic-window swallow is VISIBLE** (issue #289). The two layers answer differently at the pin's
   own Lua, and only one of them used to be readable: a GUID replay returns the SAME id (the shield
   working -- the delivery IS queued, so "queued" is its true answer and its silence is by design), while
@@ -2091,6 +2097,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
   job. A log's lines are loaded for an operator's page alone, never a viewer's, an agent's, the fleet chat's or a read-only
   console's. What a writer of Valkey can ask with them is `OQ-063`'s.
 
+- **AMENDED 2026-12-24 (#1573), clause (l), what a goal's decision asks** (`REQ-GOAL-DECISIONS`). Its question, reason, choices, suggestion and answer are an OPERATOR'S, escaped wherever drawn. A viewer, an agent's copy of a page, `/api/state` and the fleet chat for every role get how many are
+  open, of which project and since when. A live load reads the words for an operator's tab and no other stream draws them. An audit row names the project and no word (`admin/test/console-goal-decisions.test.mjs`).
+- **AMENDED 2026-12-23 (#1571), clause (l), a change to a protected file** (`REQ-PROTECTED-CHANGE`). Its lines, its paths, what they can reach, its commit and its
+  patch are an OPERATOR'S, escaped wherever drawn, on the task's page alone. A viewer reads that a change waits and for how long. An agent's copy of a page, `/api/state`,
+  `dispatch_work` and the fleet chat's load of an operator's page hold none of it; an audit row names the file and the commit and no line. No word of the job's stands among
+  what pi-dispatch says of the change (`admin/test/console-protected-change.test.mjs`).
 - **AMENDED 2026-12-23 (#1568), clause (l), what a task is done by.** The lines, and what reviews found beside them, are an OPERATOR'S, escaped wherever
   drawn, on the task's page and in the preview that changes them alone. A viewer reads how many lines there are, how many the last review found not true yet, and
   nothing of what was found. An agent's copy of a page, `/api/state`, `dispatch_work`, the fleet chat's load of an operator's page, an audit row and a log line hold
@@ -3001,8 +3013,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   holds with Add to a lane, Add by reference, Make a new item and what was asked of the host that keeps the roadmap
   (`p-wri-off`), which while one waits the page reads again every few seconds, never over a person's words or an open
   preview. Who put an item in its lane is the log's: a proposal applied whole (whose row names no item) is its applier's,
-  from the proposal before it. Where the project's council has roadmap in its mandate, a tile says the requests it settles
-  itself come with #1241. Each item on the Roadmap tab's lanes and in its timeline's table links to it; a drag on the lanes
+  from the proposal before it. Where the project's council has roadmap in its mandate, a tile says that a
+  person settles each request here, whatever the council decides elsewhere (AMENDED 2026-12-22, #1241). Each item on the Roadmap tab's lanes and in its timeline's table links to it; a drag on the lanes
   starts anywhere on an item but that link. Every move, pin, add and make is the tab's action as it was, with its preview,
   Confirm, Undo and audit row; on this page each is previewed in the slot, where the board's moves apply at once. A title is an operator's, read for an operator's page alone; a viewer and a
   read-only console get no control.
@@ -3119,6 +3131,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   what each page says is in `REQ-OPERATOR-CONSOLE-ACTIONS`, first bullet. The trigger page of a comment automation that is off
   shall say what its comments still do.
 
+- **AMENDED 2026-12-23 (#1571), a change to a protected file on its task** (`REQ-PROTECTED-CHANGE`, the WorkApproveChange card). The task's page shall show one that waits as a request: pi's question, what changes,
+  what it can reach, to undo it, and the lines, folded over 12 of them. Approve and apply shall be offered only where every line of every file was drawn. It shall say above the lines why it is asked again: the branch moved, or the merge
+  identity could not push it, and then alone the patch to copy. One that stands on the branch is said there with its commit, who approved it and Take it back, until its pull request is over. Needs you leads to the lines and offers no
+  approval. A read-only console and a viewer get no control (`admin/test/console-protected-change.test.mjs`).
 - **AMENDED 2026-12-23 (#1449), the projects, the health dot and one search** (the WorkShell card). On every signed-in page:
   - The sidebar shall list every project of the projects file, in its order, by its colour, each opening its page, with its open tasks: those
     in every lane but Done, the number its own page counts. None is 0; a number over lanes read in part is a floor ("5+"); over lanes not
@@ -3141,6 +3157,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
   marked suggested, each explained beside the picked one, with Close this task beside Send answer. A way that is not offered shall say why. The board, Needs you and Home hold one item that leads there, and no second way to answer. What a person chose shall be said in every
   state after it, and what the last round left stands in Needs you with the pull request and Close this task, and no question. A viewer reads the rounds and how many things are left, with no pull request's number, no finding and no
   control (`admin/test/console-task-end.test.mjs`). The Edit tab's Follow-ups and New automation's chain take the rounds a task gets, 1 to 5.
+- **AMENDED 2026-12-23 (#1568), where a task is** (`REQ-TASK-ROUNDS`, the WorkChain card). The task's page shall start with five steps, Build, Test, Review, You and Merge, in place of
+  the line about its lane, for every task of a forge something is known of and for none on a folder. Each says where it stands: done, now, a person's, sent it back, later, or not needed; at most one is now or a person's.
+  One pure function shall judge them from the card's facts, the work record, the merge gate's word and what waits (`admin/src/task-chain.mjs`, a table of cases in `admin/test/task-chain.test.mjs`).
+  A step shall never read as done on what was not read. A question shall stand at Build, an approval at You, and a test only a person can do at Review. You shall be not needed unless a person must decide something.
+  A review that runs shall be this task's only where its job reads the pull request's newest commit. One sentence shall say what the task waits for or why it came back, with its rounds and what it cost, and the rounds
+  shall be folded, but where the task asks how it ends, whose request lists them. A viewer and an agent's page shall read the same steps, counts and amounts, and no finding (the panel goldens `task-chain*`).
 - **AMENDED 2026-12-23 (#1568), when a task is done** (`REQ-FINISH-LINE`, the WorkQuestions card's Done means). The task's page shall list its lines, in every lane, above what is
   settled on it, each marked as the last review that judged by them left it, in words too, with who set them; no mark and no claim before a review.
   Each finding on a run's page and the board shall say what it holds the change back for, of a review that judged by the lines.
@@ -3150,7 +3172,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   every lane, under what it needs or does now, each question a person answered with when and what they answered, the newest first and those
   of one set in its own order, more than 8 of them and an answer over 280 characters folded; nothing where nothing is settled, and that it could not be read
   where it could not. A question asked again shall say **What changed** first among its facts, or under its question in a set, as pi's
-  words. Submit of a set shall say that its answers stay settled (the panel goldens `task-settled*`, `task-asked-again*`, `task-set-changed*`).
+  words. Submit of a set shall say that its answers stay settled, and it and a single question shall hold the box that keeps them for the whole project, never ticked. How many answers of the project hold here too stands
+  under the task's own, and the project's Settings list them (`p-proj-settled`, the WorkProjectSettings card) (the panel goldens `task-settled*`, `task-asked-again*`, `task-set-changed*`, `project-settled*`).
 - **AMENDED 2026-12-22 (#1566), a set of questions on its task** (`REQ-QUESTION-LIFECYCLE`, the WorkQuestions card,
   `admin/src/console/question-set-part.mjs`). Home, Needs you and the board name it by how many questions it holds and quote the first,
   the rest by name; the panel beside the board leads to its task, whose page alone draws its form (its run's page too, where a run is
@@ -3200,6 +3223,18 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `admin/test/console-todo-walk.integration.test.mjs` (a To do asked, ticked, ordered for 45 days, moved, back on its day, reported, its second
     report refused at the preview and at the confirm, and gone on with;
     one that cannot be done; one withdrawn, through the real server, planner, Valkey and the worker's pickup), the goldens of `todo-acts-goldens.mjs`.
+
+- **AMENDED 2026-12-24 (#1573), three kinds of what needs a person, and a goal's decisions first** (the WorkHome, WorkRequests, WorkRoadmap and WorkProject cards).
+  - Everything that needs a person shall be exactly one of three: **Decide** (a question, an approval, a raise of a limit, a roadmap's request, a merge left to a person, How should this task end?, a workflow that stopped for a person), **Do** (a To do, a failed job, a setup
+    problem, a sign-in, a machine, checks or a conflict nothing goes back for) or **Approve a change** (a change to a protected file). One rule says which (`needGroupOf`), and a kind that names none fails a test.
+  - Home and Needs you shall show the three as tabs, each a link with its number (`?kind=decide`, `do` or `change`), and open the first that holds something unless the address names one. The marks and the order inside a kind stay as they were. A card on
+    the board, a line of Tasks as a list and a task's own page shall say the kind in words.
+  - The three numbers shall add up to the one number (`needsCountOf`), which the sidebar, search, Home, Needs you, the board, `/api/state`, the fleet chat and an agent's copy say alike.
+  - A task whose review misses only a test the pipeline can run shall need nobody: it stands in line or in review, and one line under the list says how many such tasks there are and that they are not in the count. One that nothing goes back for by itself is said apart (`waitsForTest`).
+  - The decisions the projects' goals wait for (`REQ-GOAL-DECISIONS`) shall stand on Home above Needs you, each goal its own card, the goal whose decision holds up the most first, four of a goal's decisions in sight and the rest under Show more, at most three goals and the others by a link. Home's sentence shall say
+    them first and count them apart ("billing's goal waits for 6 decisions. Also needs you: ..."). While one is open, or that is not known, no page says All clear, and Needs you says that they stand on Home. They are not in the one number.
+  - The project's Roadmap shall list what is open and what was decided, with who, when and Undo, and What changed names one an update asks no more. The project's Overview says how many its goal waits for.
+  - Tests: `admin/test/console-needs-kinds.test.mjs`, `admin/test/console-goal-decisions.test.mjs`, the goldens of `needs-goldens.mjs` and `decision-goldens.mjs`.
 
 - **AMENDED 2026-12-14 (#1309), one number of what needs a person.** Home, the sidebar's badge beside Tasks, the board and Needs you
   shall say the same number, on every page and for every role, worked out by one function (`needsCountOf`) over one rule
@@ -3568,8 +3603,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     panel says so, and to an operator how to turn one on. **Settled by the council, 7 days** shall list what the councils settled or in shadow would have, the
     newest ten with the rest counted, by project, each with the way to its own page: the choice with its votes, the council's page,
     what a person chose, and how often that same council and the person agreed. Where the projects file does not load this is not
-    known, and the panel says nothing else. What a council settles by itself, and the comment it posts then, wait for #1241 and the states say
-    so. Records that were not read leave every request in the list, and each panel says so; a record of a later release or a
+    known, and the panel says nothing else. Of one that a council settled by itself (AMENDED 2026-12-22, #1241) the row says that no person was asked, with the run that went on, or how a person said no and whether
+    that run is known to have stopped; under the rows stands the fixed comment of the newest one, and above them each council that went back to shadow by itself in those 7 days, with why, while its file still says `decide`. Records that were not read leave every request in the list, and each panel says so; a record of a later release or a
     damaged one is counted as not shown.
   - **What was not read is said**: each failed read by name, the lanes among them; the count is then "at least", or "not known"
     where nothing was read, and an empty list says nothing needs you only over a whole read. A projects file that cannot be
@@ -5875,6 +5910,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-23 (#1567), a sandbox that waits.** Two person-only actions on a question whose run waits (`action-policy.mjs`: no agent token, tool, fleet chat card or kept page): `question-keep`, a day longer up to 7 in all, and
+  `question-free`, closed at once. Each is free, previewed with what it does to the machine, audited with the question's id, and refused where the sandbox no longer waits. `trigger-run-set` writes `run.pauseHours` and `locks` with `giveBack`; New automation writes both.
+
 - **AMENDED 2026-12-21 (#1363 row C), a roadmap's settings narrow at once.** `roadmap-settings`' preview shall say that it
   applies at once (`atOnce`) where its plan only narrows what the flow may do (`narrows`): a mode no higher (off, advise,
   keep, drive), a Now limit and a number of moves an update no higher, nothing more it may change alone, and its goals and
@@ -5956,6 +5994,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `admin/test/agent-policy.test.mjs`, `admin/test/chat-service.test.mjs`, the panel goldens `trigger-off.operator` and
     `trigger-off.viewer`.
 
+- **AMENDED 2026-12-24 (#1573), a goal's decision** (`decision-answer`, fields `project`, `decision`, `digest`, `choice` and `text`; `decision-undo`, fields `project`, `decision` and `at`). A person's alone (`REQ-GOAL-DECISIONS`): for no agent token, no tool, no chat card and no page a job wrote. Each is free, previewed and
+  confirmed. An answer is a choice by its number or 1 to 1,400 characters of the person's own, never both; one read before the roadmap asked it otherwise, one somebody decided since, and one of a project whose roadmap is off are refused and nothing is written. Its Undo is offered once it is done.
+  The audit row names the project, never the question or the answer (`admin/test/console-actions.test.mjs`).
+- **AMENDED 2026-12-23 (#1571), a change to a protected file** (`change-approve`, fields `requestId` and `digest`; `change-take-back`, fields `kind`, `repo`, `branch`, `requestId` and `commit`): puts the change on its pull request's branch as
+  one commit, and takes it off again as one more (`REQ-PROTECTED-CHANGE`). A person's alone, for no tool, no chat card and no page a job wrote. The form names what was drawn: another digest is refused with a word to reload. Both queue a step the
+  worker does, and say so rather than that it was done; `parked-answer` refuses to approve such a request and still declines it or answers in words (`admin/test/protected-change-jobs.integration.test.mjs`,
+  `job-actions.test.mjs`, `console-actions.test.mjs`).
 - **AMENDED 2026-12-23 (#1568), how a task ends** (`task-end`, fields `item`, `choice`, `lines` and `was`): says once how a task whose rounds ended is finished
   (`REQ-TASK-ROUNDS`). A person's alone. `last`, `smaller` and `own` are paid and previewed with what the round may cost, held to it at the Confirm; `merge` and `close` are free,
   and `close` is previewed as destructive. The preview judges by the worker's own rule (`mayEndTask`, `endRoundVerdict`, over the live triggers and projects files) and refuses with its reason whatever a look
@@ -5966,6 +6011,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-23 (#1568), Set Done means** (`finish-set`, fields `item`, `lines` and `was`): sets the lines a task is done by (`REQ-FINISH-LINE`), one a line, an emptied box
   none. A person's alone, free, one preview that lists the lines as they will stand and each that goes. `was` names the lines the page showed, and where others stand by then, at the preview or at the Confirm,
   nothing is written. Its inverse is the same action with the earlier lines, which are then the person's. No page a job wrote may ask for it (`admin/test/console-actions.test.mjs`).
+- **AMENDED 2026-12-23 (#1568), an answer for the whole project** (`REQ-SETTLED-ANSWERS`): `parked-answer` and `question-answer` take `keep`, the id of the project the box named, written after the enqueue and
+  said in the preview; `answer-withdraw` takes off what its answer kept. `settled-project-drop` (fields `project` and `id`) takes one answer off a project on the terms of `settled-drop`, whose own preview says when the project keeps
+  the same answer. No page a job wrote, no tool and no fleet chat may keep one or take one off (`admin/test/console-actions.test.mjs`).
 - **AMENDED 2026-12-23 (#1568), Let pi ask again** (`settled-drop`, fields `item` and `id`): takes one answer off a task
   (`REQ-SETTLED-ANSWERS`). A person's alone, free, one preview that quotes the question and its answer to the operator who asked, and no
   inverse, since the next answer settles it again. Refused where the answer is there no more, also where that is found at the Confirm. No page a job wrote
@@ -6559,6 +6607,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   a read-only console's. The preview of an answer (`parked-answer`, `question-answer`) shall say what it is to the project's council:
   that it counts in the shadow record and whether the council would have chosen the same, or that the council still votes. A record
   that is not read within 1.5 seconds says nothing, and no answer waits for it.
+- **AMENDED 2026-12-22 (#1241)**: two person-only actions on a project's council, `council-decide-on` (`project`; free, a danger preview) and `council-decide-off` (`project`; free, applied at once): what each judges and writes is
+  `REQ-PROJECT-COUNCIL`'s. Audited with the projects file as their target, or with `council:decide:<project>` where the file says it already. Not a viewer's, an agent's, the fleet chat's, a kept page's or a read-only console's. Neither takes a
+  `becauseRun`, since what they write is in Valkey too.
 - **AMENDED 2026-12-13 (#1357)**: a cancel of a queued or held job shall drop what the console keeps of its requests before
   it redraws (`forgetsQuestions`), also where only part of it is known to have landed, so a request the cancel ended is on no
   list as one that asks.
@@ -7011,7 +7062,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `danger`, `confirmLabel`, `undo` and `html`, the escaped bar the page shows, which replaced `diffHtml`; a no-change
     answer and every refusal carry `html` too, a refusal beside its `error`. `danger` is true for the destructive
     actions (`cancel-active`, `cancel-held`, `cancel-all-held`, `cancel-queued`, `remove-failed`, `remove-all-failed`,
-    `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-delete`, `trigger-delete`, `automation-delete`, `pause-window-delete`, `limit-delete`,
+    `council-decide-on`, `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-delete`, `trigger-delete`, `automation-delete`, `pause-window-delete`, `limit-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
     `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-mcp-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`), and for `host-restart` where its preview
     is a restart now (issue #1293), for `host-backup` where its preview interrupts running jobs (issue #1322), for `project-delete` unless it ends an opt-out of follow-ups (paid then, issue #1309), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
@@ -7636,8 +7687,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   rate cannot dilute it. Jobs stopped before their first attempt have no run record and are counted beside the rate.
 - **Touches**: a run counts once when a person answers its parked question through a proven source resume, accepts or
   declines its approval, successfully requests a rerun or failed retry after failure/refusal, makes a configuration
-  fix explicitly linked to its refusal, delivers steering, or cancels it while running. System approval expiry,
-  undelivered/withdrawn steering, refused or deduplicated requests, reading, sandbox use, ordinary automatic starts
+  fix explicitly linked to its refusal, delivers steering, or cancels it while running. System approval expiry, what a project's council
+  settled (2026-12-22, #1241), undelivered/withdrawn steering, refused or deduplicated requests, reading, sandbox use, ordinary automatic starts
   and merging contribute none. A confirmed answer-rule draft is still a touch (#772), including an edited draft. The separate count deduplicates answered source runs in the same covered interval and project/repository selection; offered, unsent, refused and helper jobs add none.
 - **Causes**: retain all closed cause tags. The charts partition distinct touched runs by their earliest successful
   intervention, with a fixed vocabulary order breaking timestamp ties. Cause filtering can still find every tag.
@@ -7900,6 +7951,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-NAMED-LOCKS
 
+- **AMENDED 2026-12-23 (#1567).** "For the job's whole life" has one exception: a job that waits for a person's answer keeps a lock of `run.locks` for at most 15 minutes, and gives back at once one that says
+  `whilePaused: "give-back"` or that `run.repositoryLock` chose, which it takes again before it goes on (`REQ-QUESTION-PAUSE`).
+
 - **AMENDED 2026-12-19.** A GitHub issue label trigger may select one lock by repository instead of
   naming a static list. The receiver and all equivalent starts carry only the selected name. At pickup
   an invalid selector target yields `lock-invalid` before spending. The declared inventory includes
@@ -7989,6 +8043,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   re-run preview, a fork).
 
 ## REQ-HOST-BUDGET
+
+- **AMENDED 2026-12-23 (#1567).** A job that waits for a person's answer keeps its memory in the budget and no slot, no CPU and no place in the count. A job refused for memory puts the longest waiting to sleep, and
+  that one asks for its room again before it goes on (`REQ-QUESTION-PAUSE`).
 
 - **AMENDED 2026-11-29 (#1136), LANDED 2026-11-29 (#1136): residents come off the budget first.** CORRECTED, as
   built: a resident reserves from the moment it passes its start's budget check (starting, running, restarting inside a
@@ -9023,6 +9080,15 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **By the task's finish line (AMENDED 2026-12-23, #1568)**: where the task has one and the job image declares `reviewFinishLine`, either
   kind of review judges by those lines alone (`REQ-FINISH-LINE`). What it finds beside them the worker opens as issues, under a grant in shadow too, since that is
   about the task and not about a merge; nothing else is posted to the forge.
+- **A test nobody ran (NEW 2026-12-23, #1573)**: where the job image declares `reviewMissingTest`, a finding may say that a test the pipeline can run is missing, or that only
+  a person can do it. Either holds the change back. The first is a finding as every other: a round, and never a person's by itself. The second is no finding for pi: once no
+  other holds the change back, the worker leaves one To do on the task's issue under the automation of the run that was reviewed (`REQ-QUESTION-LIFECYCLE`), and the verdict stays a rejection.
+  **While such a test is open on the task no grant merges it (AMENDED 2026-12-23)**, `test-open`, whatever path led there: a last round, a smaller change, a person's own finish line, follow-ups that are off or in shadow, rounds that are used, a verdict that stood because only the default branch came in, the label put on again. It is kept on the task and not on a verdict (`INT-WORK-RECORD`).
+  **The rule**: a merge grant merges only where every test ever named on the task is known, and each was reported as done on the very change that would merge, or in a report that the review of that change had read and after which no review named it again; anything unread, unwritten, damaged or unclear is `unknown` and leaves the merge to a person.
+  Two tests are one by their line alone. A review that had not read the report leaves the test open for its change, and it is asked again. A test that could not be kept is `lost` on the task's record, or else that review counts as not finished; neither ever turns back into a pass. A person who merges a pull request takes what was open on it, and what an earlier pull request of the task left open holds that one alone from then on. A report frees no commit that a review rejected: its merge stays a person's, which the To do, its confirm and the run's page say. The report goes to the next review as data, and the same test is not asked for again on the same change. On another change it may be, and a task asks for its tests at most 3 times (`PERSON_ASKS_MAX`, by the reports): after that it stays open and the merge is a person's. The page says who asks and when, or that nobody will, and Merge it now makes an issue for each that is open. Where no To do can be left (a schedule's run, a closed issue, a forge or Valkey that did not answer) the record says so and the page shows it. Where follow-ups are off, in
+  shadow or not sent on the forge, a rejection with findings stands in review and every page says that it was rejected and why nothing goes back.
+- **A test alone reaches no person (AMENDED 2026-12-24, #1573)**: where a gate left a merge because its review was rejected for tests the pipeline can run and for nothing else, the task is not in Needs you, whether or not a follow-up can go out. It counts on the line beside the list
+  (`REQ-OPERATOR-CONSOLE-SCREENS`). Another reason of the gate, a red check, a finding that is no such test, one only a person can do, or rounds that ended bring it to a person as before (`worker/test/work-lanes.test.mjs`).
 - **A review's own number (AMENDED 2026-12-15, #1456)**: a review starts with nobody asking, so it never takes its trigger's
   `"none"`: beside `run.maxCostUsd: "none"` the grant's `review` must name `maxCostUsd`, which takes no such word, and its turns are
   the deployment's number or 30 where the trigger or the deployment lifted theirs.
@@ -9030,6 +9096,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   that type; never a comment or pull_request run, never beside `run.mayMerge`, `run.command` or `run.replicas`. The
   grant's paths are an allowlist under a fixed floor no grant overrides: pi's trust roots, CI and review rules, renames,
   copies, symlinks and submodules, and manifests and lockfiles unless `allowManifests: true`.
+- **A protected file a person approved (AMENDED 2026-12-23, #1571, the owner's decision)**: the floor passes CI, review rules and trust roots for exactly what a person approved under `REQ-PROTECTED-CHANGE`: the file's blob and mode at the judged head are the approved
+  ones, on that repository, pull request and path, and so down to the base's own file. Any other line in it, a mode, a rename, a link and a manifest stay on the floor, and so does everything where the record cannot be read. `facts.files.approved` says how many passed so. Every other
+  condition is judged as before, on the head as it then stands. Where the default branch wants its last push approved by somebody else than who pushed it, and the merge identity made that push, its own approval may not count: the branch is not ready, `last-push`, and the merge is a person's.
 - **Authority**: Only the reviewed triggers file holds a grant: no model-callable tool can write it, and nothing in a
   repository or an event is read for it. The gate reads the file when it runs and finds the run's trigger by the
   identity every pre-spend check shares; a trigger that changed or stopped granting leaves the run `grant-changed`.
@@ -9038,7 +9107,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   an option of their own (AMENDED 2026-12-13, #1358: that run is never judged, a later one on its issue is left
   `task-options`, and neither has a review bought for it); one open,
   non-draft pull request with the run's branch as its head, opened by this worker's identity, on the default branch,
-  its head pinned at the first look (a later push is `head-moved`); at least one change, every change inside the paths,
+  its head pinned at the first look (a later push is `head-moved`; AMENDED 2026-12-24, #1571: a pull request that is behind the branch, which itself
+  still stands at the run's own push, is looked at again within the grant's wait, and the same for an automation's own review); at least one change, every change inside the paths,
   off the floor, not binary and within the limits, read by the worker's own git from the forge; the head's checks
   passed within the grant's wait, each name by its worst state, and where no ruleset names the required checks the same
   passed set on two looks; where the grant names `review`, a second agent's verdict of approve for that head; the
@@ -9065,8 +9135,14 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   before it held, so nothing is spent on a change the floor already leaves. It is a job of its own with the head
   checked out read only, the default branch's `.pi/`, and no forge token, and its one output is `approve` or `reject`
   for the head it was asked about. A verdict for another head, none at all, or a review that was refused or failed
-  leaves the pull request (`review-missing`); `reject` leaves it as `review-rejected`. A verdict is never a forge
+  leaves the pull request (`review-missing`); `reject` leaves it as `review-rejected`, and a test only a person can do that is open on the task as `test-open`. A verdict is never a forge
   approval and never the only condition. Its cap is the review's own or the trigger's, never above the trigger's.
+- **Nobody is still asked (NEW 2026-12-24, #1571)**: a run that ended on somebody else's word has not finished. That is decided from the closed list of the reasons a completed run
+  carries (`COMPLETED_ENDS`), where a reason not in it is no finished run, and from the question a run asked where it ended without one. Such a run is left `run-waits`, in shadow as in merge mode, and the run that
+  goes on is judged by itself. A job that only carried an answer has no look. **A take back holds the merge**: asked, under way, refused or given up, a person's no is `take-back` at every look, and what an earlier look judged on
+  their approval is judged again. A change that a later push had taken off the branch when they asked holds nothing: there is nothing to take back, and its lines need a new yes. **Right before the merge**, and once more inside it, nothing else of the task may be open: `question-open` (a paused sandbox's too), `approval-open`,
+  `change-open`, `todo-open` and `end-open` leave it to a person at once, and another run of the task that waits or works is looked at again every five minutes, at most as long as the grant waits for checks, then `run-open`. What cannot be read is
+  `unknown`. No run waits for a merge, so neither can hold the other for good.
 - **Agreement**: A day and a week after each decision, the pull request's state is read back; a person merging a
   would-merge or closing a left one agrees, the opposite disagrees. The trigger page shows the counts; nothing enforces
   them.
@@ -9153,6 +9229,46 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **Traces to**: `INT-WORK-RECORD`, `INT-ASK-TIME-KEY`, `INT-RUN-HISTORY-FILE-CONTRACT`, `DES-WORK-RECORD-LOOK`, `DES-WORK-LANES`,
   `DES-ITEM-CLOSED-AT-PICKUP`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-RETRY-INFRA-ONLY`, `OQ-060`
 
+## REQ-PROTECTED-CHANGE
+
+- **Status**: **LANDED ON GITHUB** (2026-12-24, issue #1571), off until an automation names the gate and the merge App has Workflows. The switch is one constant a forge, for GitHub `PROTECTED_CHANGE_GITHUB_MEASURED`
+  (`worker/src/protected-change-forges.mjs`). GitLab, Forgejo and Azure DevOps keep today's way: an automation there cannot name the gate, and the triggers file is refused with that reason.
+- **Measured** on github.com, 2026-12-24, on a private lab repository with a merge App of its own: a token with a permission the App was not given is refused (422); a push of a workflow file without Workflows is refused and the worker knows why; with it, one commit on the head that was seen, with
+  that file alone; checks start on that commit and the run goes on once they passed; a take back, and the same lines applied again; a head that moved is asked again; two workers at once make one commit, one entry and one audit row; a lost answer is settled by reading the branch. GitHub takes the App's approval after
+  its own push. **NOT MEASURED**: what that approval is worth where a rule wants the last push approved by somebody else, since the lab branch had none. So that merge stays a person's (`last-push`).
+- **Statement**: A job shall propose a change to a protected file and never push one; a signed-in person shall see exactly the lines on the console and approve them there;
+  and pi-dispatch itself shall then put exactly those lines on the pull request's branch, as one commit that names the person, and take them back when asked, until the merge.
+- **Scope**: an automation of a label or issue trigger, or a comment trigger on their pull request, that names the gate `protected-change` in `run.gates` (`REQ-APPROVAL-GATES`). A protected file is one of
+  `worker/src/protected-paths.mjs`: `REQ-DELEGATED-MERGE`'s floor without its manifests, one list that the job image holds a byte-identical copy of.
+- **What a job hands over**: `request_approval` takes `patch`, the path of a file made with `git diff`, with this action alone and then always. The runner reads it once and refuses, in words to pi, a patch that
+  names another file, more than 5 files, anything but text, or more than 64 KB. It leaves in the approval's signed file, so its digest rides the run's keyed exit line; a worker takes none that is unsigned.
+- **What a worker checks before anybody sees it**, on the branch as it stands, with its own git and the jobs' own read token, no working tree checked out: this worker's identity opened the pull request and its branch is a job's own on
+  the repository itself, never a fork's; protected files alone, by the files the patch really changes; text, no rename, copy, link, submodule, binary file, or change of a file's mode; at most 400 changed lines of at most 500 characters;
+  no hidden or direction-changing character and no other line end than the file's own in an added line; no path that differs from another of the change or of the branch by case or by letters alone; and none of
+  the job's secrets, for which it is refused whole and never redacted, since a cut patch would be another change. The shown lines are git's difference of the two blobs, and
+  each file is rebuilt from them and compared byte for byte with the blob that would be committed. One that fails goes back to pi with the reason and never reaches a person; after three in a row the run ends `protected-change-refused`.
+- **What it can reach** is the worker's own reading of the difference, never pi's: rights, secrets, actions, images, events, runners, environments and commands that are new in a workflow, a review rule, what every later job reads, letters that look like others. Where nothing is new it says so; a file it
+  cannot read as one of these is `not checked`. It is advice beside the lines and decides nothing.
+- **Who approves**: a signed-in operator, on the page where every line was drawn, naming the digest of what they saw. No reply on the forge, viewer, agent token, tool, page a job made, fleet chat or council can (`COUNCIL_NEVER`). A file that can be run as a program, which no line shows, is said to be one beside its name, in the facts and in the preview, and the digest covers its mode. An operator alone reads the lines, the paths
+  and the commit; everybody else reads that a change waits and for how long. Words that ask for something else, and a decline, are an answer as on any approval.
+- **What is written**: the automation's gate is judged on the triggers file as it stands, and the request is taken in one step, before anything is written, so no decline, deadline or second person comes between. The worker then mints the merge identity's token for that one repository, with Contents write, and Workflows
+  write only for a workflow file, and pushes one commit whose parent is exactly the head the person saw. Where the head moved nothing is applied: the change is judged again on the new head and shown again with that said, or goes back to pi where it no longer applies. The commit is written down before it is pushed and is
+  the same commit however often it is tried, so a worker that dies in between neither loses it nor makes two. One worker at a time writes to a branch (AMENDED 2026-12-24). A push whose end nobody saw stays written down for as long as it can land and its pull request can merge, and is settled by reading the branch: a commit that stands there always has its entry, its audit row and its way back. What the branch holds is asked of the branch: a forge's pull request can name the commit before for a moment after a push. No page says that nothing was applied unless the branch was read without it. Nothing is ever forced. A person or a job may push over it all the same: the page then says that it was pushed over and no longer that it was applied, pi goes on at once and is told that its commit is gone, and no waiting sandbox is told that it stands there; that is read when the checks are looked at and after every run on the item. An identity that cannot push it leaves the branch as it is, and the page gives the person the patch and what to switch on. The page says how a change travels in steps of its own, and how its request is written without what only a question has: no council, draft or To do is named there. **What it lacks is said before the approval where it can be known** (AMENDED 2026-12-24): no merge App on the repository, or one without Workflows for a workflow file, read when the change is proposed and without making a token, and by doctor for every automation that names the gate; a look that got no answer says nothing. A rule of the branch is known only by the push.
+- **After it**: pi goes on once that commit's checks are over, twice seen the same, or after two hours, and is told how they ended. The commit counts as the jobs' own: a follow-up may start on it and it uses no round (`REQ-FOLLOW-UPS`).
+- **Beside a question of the same task** (AMENDED 2026-12-24, `REQ-QUESTION-PAUSE`): a run that asks for a change ends, holds no slot, lock, reserve or sandbox while it waits, and a new run goes on after it, with pause hours or without; only a question waits in a sandbox. Neither answers the other: on the forge a reply that an open question takes is
+  that question's and decides no change, `/decline` is so only where a question asks for one, and an answer on the console is its question's alone. **The change holds its task until the run that goes on after it has ended**: while it waits, while it is put on the branch, while its checks run, while that run is in line and at work, and after it was taken back or went back to pi. In all that time an answer that needs a run of its own starts none, and it is refused before it is given: both answer planners
+  and a To do's report refuse before their preview, and the question's page, its row in Needs you and its card on Tasks say in place of the answer what comes first, in words of the state it is in; pi in the fleet chat drafts none. A chat in a terminal asks for its line first and is refused by the same planner, in the same words. The question stays open and stays in every count, under Decide (`REQ-OPERATOR-CONSOLE-SCREENS`), since its answer is still a person's and nobody else's. A reply given on the forge all the same gets one comment that names the change
+  and where it stands, says that the question is open and that its words still stand in that comment, and starts nothing. Words that such a question cannot take now and that no other word marks as its own ("use another image") go to the change that waits. An answer that needs no new run, to a sandbox that waits, is taken as ever, and so is one whose run asks no approval. Where the change came between a preview and its Confirm, the worker refuses the answer and the question is open again (#1470). No council is asked about a question whose answer could not start. A run that asks for an approval while another run's waits on the item is told so (`approval-target-pending`), and that one stands.
+  A run that waited in its sandbox is told of every commit put on or taken off its own branch meanwhile, and to fetch it and never push over it; that commit is the jobs' own. A council judges no change, and its overruling, a stopped run or a withdrawn question leaves an approved change where it is: Take it back does that.
+- **Take it back** is one more commit that puts the files as they were, only while they still are what was approved and the pull request is open. One that gave up after its tries says why and is offered again (AMENDED 2026-12-24). A change that was taken back counts for nothing at the merge, and from the press on neither does one a person wants taken back, whatever becomes of it (AMENDED 2026-12-24).
+- **At the merge** it is `REQ-DELEGATED-MERGE`'s floor that reads it: a protected file is seen by a person only where its blob AND its mode at the head are the approved ones, on this repository, pull request and path, and what it was approved on is the base's file or was itself approved. Nothing merges because of this requirement.
+- **The audit** names the person, the file and the commit, one row a file, when it was put on and when it was taken back (`INT-CONSOLE-AUDIT-LOG`).
+- **It fails closed**: a forge, a store or a file that does not answer applies nothing and passes nothing, and is tried again. A lost record means that a person sees the files again.
+- **Traces to**: `REQ-APPROVAL-GATES`, `REQ-DELEGATED-MERGE`, `REQ-FOLLOW-UPS`, `REQ-CONSOLE-SECURITY`, `CONST-TOKEN-SCOPED-PER-JOB`, `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-ISSUE-TEXT-IS-DATA`, `INT-PROTECTED-CHANGE-STATE`, `DES-PROTECTED-CHANGE`
+- **Acceptance**: Given a job that hands over a patch of a workflow file, when a person approves it, one commit with exactly the shown lines stands on the branch, and the audit names the person, the file and the commit. Given a patch that does not apply, or changes another file, no person is asked. Given a
+  head that moved after the person looked, nothing is applied and the new difference is shown. Given Take it back before the merge, the files are as they were. Given any answer but a person's on that page, nothing is applied. Tests: `worker/test/protected-patch.test.mjs`,
+  `worker/test/protected-apply.test.mjs`, `worker/test/protected-reach.test.mjs`, `worker/test/protected-change.integration.test.mjs`, `worker/test/protected-change-github.test.mjs`, `image/runner/test/protected-change.test.mjs`, `admin/test/console-protected-change.test.mjs`, `admin/test/protected-change-jobs.integration.test.mjs`, `worker/test/protected-change-pause.test.mjs`, `worker/test/protected-change-once.integration.test.mjs`, `worker/test/approval-first.test.mjs`, `admin/test/answer-first.test.mjs`.
+
 ## REQ-FOLLOW-UPS
 
 - **Status**: **PARTIAL** (2026-12-13, issue #1309 part 3, the worker; the owner accepted it on 2026-12-09, on by default):
@@ -9188,7 +9304,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
     session of `pi/issue-<n>`. Where the host that keeps it is not the one that takes the job, it starts cold with the issue and
     what failed, as every resuming job does.
   - **Never after someone else's push.** The head is the commit the last run on the item left on the branch, and the forge says
-    this worker's identity pushed it.
+    this worker's identity pushed it. **AMENDED 2026-12-23 (#1571)**: or it is the commit the worker itself put there for a person, or that took it back (`REQ-PROTECTED-CHANGE`), by its own record; the run that goes on after one uses no round.
   - **Never the same failures twice.** A signature is the sha256 of the cause and the sorted, distinct failed (name,
     conclusion) pairs a job can do something about, or of `conflict` and the default branch's tip. One sent before, for this
     or an earlier pull request of the item, is never sent again. A check that was only cancelled beside the failed one
@@ -10126,7 +10242,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   `job-image-mcp-sign-in-unsupported`. Given a sign-out or a change while the workspace is prepared, then the container never
   starts and what was reserved is given back. Given a token that ends while the job runs, then the job's next request to that
   server carries the renewed one with no reconnect, and every other job on the sign-in gets it too. Given a sign-out during a run,
-  then the job keeps its token and is stopped two minutes before it ends. Given a server that points its sign-in at an address
+  then the job keeps its token and is stopped two minutes before it ends. Given a job whose sandbox waits for an answer (`REQ-QUESTION-PAUSE`,
+  AMENDED 2026-12-24) for longer than its token lives, then nothing is renewed and nothing stops while it waits, and it goes on with the token its host
+  holds then; given that nobody is signed in by then and its own has run out, the sandbox closes, and the run its answer starts is refused as any job is. Given a server that points its sign-in at an address
   that is not public `https`, or answers with a redirect, then nothing is sent there. Given a server that names another site
   between the preview and the confirm, then the sign-in ends. Given a server whose revocation address is on a site the preview
   does not name, then a sign-out sends it nothing and says what is left to do. Given a crashed run's recovery and a vendor that
@@ -10707,6 +10825,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 ## REQ-AWAIT-INPUT
 
+**Extension (#1567, AMENDED 2026-12-23):** beside `run.pauseHours` the run waits in its frozen container and goes on there with the answer (`REQ-QUESTION-PAUSE`). Every
+way such a wait ends without its answer is the park below.
+
 **Extension (#649):** typed approval gates follow `REQ-APPROVAL-GATES` and `INT-APPROVAL-STATE-CONTRACT`; the existing untyped path remains unchanged.
 
 **Extension (#917):** `run.awaitInput: true` WITHOUT `run.resume` arms **fresh mode** (`REQ-QUESTION-LIFECYCLE`): the
@@ -10871,7 +10992,8 @@ Everything that follows a park is UNCHANGED, checked.
   offers the option only where its worker set `PI_QUESTION_CHOICE=1`, which a worker of this release writes beside
   `PI_AWAIT_INPUT`, so an older worker never meets a question file it cannot read. On the forge only `<phrase> /choose
   <key>`, the command alone with a key the question lists, answers it; `/approve`, `/decline`, an unlisted key and any
-  other comment run as the ordinary comment job they are, and `/choose` answers no question of another option. In the
+  other comment run as the ordinary comment job they are, and `/choose` answers no question of another option (AMENDED
+  2026-12-23, #1566: a person's own words answer it too, below). In the
   console an operator gets one button per choice, its label escaped, through the person-only `question-answer`
   (`decision: choice` and the key, whose answer job's comment is `/choose <key>`); a viewer reads the cue's fixed words
   and nothing of the choices; `pi-dispatch chat` takes `/choose <key>`. In fresh mode the continuation reads the choice
@@ -10880,8 +11002,14 @@ Everything that follows a park is UNCHANGED, checked.
   (<label>)` as the reply. A label is model text: cleaned of the job's secrets as the question is, kept private, and
   never in a comment the worker posts, a log or the public record, which carries the keys alone. AMENDED 2026-12-13
   (#1357): in resume mode a person may answer in their own words instead of a choice on the question's task, as a plain
-  comment on the forge always could (`parked-answer` with `text` and no `choice`); a fresh-mode choice question takes one of
-  its choices alone, its record holding nothing else. A choice question's
+  comment on the forge always could (`parked-answer` with `text` and no `choice`); a fresh-mode choice question took one of
+  its choices alone. AMENDED 2026-12-23 (#1566): every choice question of a job takes a person's own words in place of a choice, in
+  both modes and on every surface: the task's form and the panel beside the board, `pi-dispatch chat`, the fleet chat's card, and the
+  forge, where the next comment with the phrase is the answer as it is for a free-text question. The record names no `choice`, the
+  next run is told that the person chose none, and a council that would have chosen counts it as a miss. A command typed wrong
+  (`/choose Fix`, `/approve` on a choice question) is nobody's own words: it binds nothing on the forge and is refused elsewhere. Where an
+  item has a free-text and a choice question open, plain words answer the free-text one. A resident's question keeps its choices alone,
+  since its program reads a key. A choice question's
   record is version 2, so an older console skips it rather than failing its whole read.
 - **A set of questions (AMENDED 2026-12-22, issue #1566)**: with options `free-text`, in either mode, one ask may hold `questions`, 1
   to 5 that a person answers together, so that a run which needs three decisions costs one wait and one next run, not three. Each has
@@ -10899,9 +11027,8 @@ Everything that follows a park is UNCHANGED, checked.
     on its task how many sets were asked, so that rounds are seen.
   - **On a forge** one comment answers it as any free-text question, read by the agent: nothing there checks that every question has an
     answer, and no page says it does.
-  - **Who decides it**: a person. No answer rule drafts for a set (`REQ-PARKED-ANSWERER`), no council votes on one, as on no question in
-    words (`REQ-PROJECT-COUNCIL`), and the fleet chat drafts no card for one. A vote on each question by itself, which #1566 names, is not
-    built. An always-on automation asks one question at a time.
+  - **Who decides it**: a person, or a project's council that votes on each question by itself and settles all of them or none (AMENDED
+    2026-12-23, `REQ-PROJECT-COUNCIL`). No answer rule drafts for a set (`REQ-PARKED-ANSWERER`) and the fleet chat drafts no card for one. An always-on automation asks one question at a time.
 - **A To do (AMENDED 2026-12-15, issue #1470)**: the cue `action` with options `todo`, in either mode, asks a person to do
   something outside pi-dispatch that pi cannot: buy, book, sign, be there. Only the question's text is required. It may carry
   `todo`: up to 8 `steps`, `neededBy` (a day and why), `outsideCost` (an amount, a currency and what it is, always pi's estimate), what
@@ -10970,6 +11097,8 @@ Everything that follows a park is UNCHANGED, checked.
   it as any record (an answer not delivered in 30 days `unclaimed`). An operator's withdraw is refused. Every reader of
   the open, due and check indexes knows it: the sweep never queues or reads a forge item for it, `status --target` and
   the run page never take it for an item's, and Parked, Needs you and Needs a look show it, linking to its resident.
+- **A project's council may answer (ADDED 2026-12-22, #1241)**: a fresh-mode question with named choices, under `REQ-PROJECT-COUNCIL`'s `decide`, by one of its choices
+  and with the actor `council`. The continuation is the one a person's answer starts, under the same id, and reads in event.json (`question.by`) and its prompt that no person answered.
 - **Two modes, by `run.resume`**: RESUME mode (`run.awaitInput` beside `run.resume`) is `REQ-AWAIT-INPUT`'s park, plus
   the record. FRESH mode (no `run.resume`) keeps no transcript, so it is allowed beside `run.secrets`,
   `run.secretFiles` and a project bundle, and refused on cron and beside `run.command` and `run.replicas`. The asking
@@ -11070,7 +11199,7 @@ Everything that follows a park is UNCHANGED, checked.
   (`worker/test/question-retry.test.mjs`, `admin/test/console-questions.test.mjs`). Issue #1165: the choice shape and
   every refusal (`worker/test/question-contract.test.mjs`); the tool unchanged without `PI_QUESTION_CHOICE` and offering
   the option with it (`image/runner/test/await-input.test.mjs`); a choice record at version 2 and every other at 1, its
-  answer a listed key (`worker/test/question-record.test.mjs`); `/choose` binding and a stray comment, `/approve` or an
+  answer a listed key (`worker/test/question-record.test.mjs`); `/choose` and a person's own words binding, `/approve`, a command typed wrong or an
   unlisted key not binding, and the continuation's choice (`worker/test/question-runtime.test.mjs`,
   `worker/test/processor-question.test.mjs`, `worker/test/prepare-github.test.mjs`); the console's buttons, previews and
   `Chosen: <key> (<label>)` (`admin/test/console-parked.test.mjs`, `admin/test/console-actions.test.mjs`, the panel
@@ -11089,6 +11218,42 @@ Everything that follows a park is UNCHANGED, checked.
   (`worker/test/request-contract.test.mjs`); the answer whole, a question left open refused by name, a question back, words past their
   bound and the terminal's commands (`worker/test/question-set.test.mjs`); a set parked, commented, answered and continued once in
   either mode, with no draft (`worker/test/processor-question.test.mjs`).
+
+## REQ-QUESTION-PAUSE
+
+The sandbox of a run that asked a person waits, paused, for the answer (issue #1567, 2026-12-23).
+
+- **Statement**: Where a trigger sets `run.pauseHours` (1 to 24) beside `run.awaitInput`, a run that asks a question shall keep its container frozen for that long, and the answer
+  shall go to that run, in the same conversation, with its files as they were. Without the field nothing changes.
+- **While it waits** no process of the job runs. The job holds no job slot, no slot of its repository, project or models, and only what it spent of its
+  reservation. It keeps its memory in the host budget, its files, its token and its secrets. Its idle limit, its stall limit and its time limit stand still.
+- **Locks.** One of `run.locks` is kept for at most 15 minutes, over all the waits of one run, after which the sandbox is closed and the lock is free, whatever a person pressed. One that only takes turns
+  (`whilePaused: "give-back"`, every `run.repositoryLock`) is free at once and taken again before the run goes on. A run with both follows the first rule.
+- **Memory.** When a job is refused for memory, the machine's or its project's share (that project's sandboxes then), the sandbox that waited longest is put to sleep: its container is gone, its files and its conversation stay on that host, and the answer goes on in
+  a new container under what is left of every limit. One that keeps something shared is closed instead. Under 5% free on the disk of the job folders every one is closed.
+- **Before it goes on**, in this order: the trigger is there, on and the same; its locks; its slots and its room; what is left of its cap, reserved; a new forge token, and the current token of each MCP server its host is signed in to (#1264); the answer, taken once.
+  What is taken by others is waited for, and so is a paused fleet, with the reason on the page. Limits are the ones that hold now. What refuses closes the sandbox. The run is told how long it waited, what the default branch got, and each commit pi-dispatch itself put on the run's own branch for a person (AMENDED 2026-12-24, `REQ-PROTECTED-CHANGE`).
+- **An answer is used once, and never lost**: by the run that waited, once it says that it read it, or by the run queued for it. Where a run was lost as it went on, its question opens again. Nothing that ends a wait gives the answer, a lock or a slot away before the container is gone. It is settled once, uses no round, and a wake is no second job in the day's count.
+- **Every other end** (the time, a person's Free it now, a stop, restart or crash of its worker, a full disk, a refusal) is the end of a run on its question: completed, its money settled by what it used,
+  the question open, and an answer starts a new run. A worker never waits for one when it stops, and neither does a drained restart, upgrade, backup or restore, and a canary may run beside it; a run that went on counts for each as any job at work. While a canary runs, an answer waits in line. A Valkey that does not answer delays no stop, cancel or limit.
+- **A question back to pi** goes to the same run, which answers and waits again, at most 5 times in a run.
+- **A council's answer** (`REQ-PROJECT-COUNCIL`, AMENDED 2026-12-24) goes to the sandbox that waits, as a person's does and under the same checks, where the run has a dollar cap. A set wakes it only where the council settled every question of it: one left to a person leaves the
+  sandbox waiting. In a follow-up it closes the sandbox and the queued run takes it, under what holds for a follow-up. The comment and the pages name the run that goes on, which is the one that asked.
+- **A person's no to it** stops the run that went on and counts once (AMENDED 2026-12-24). Said while the answer waits in line, or as the sandbox starts again, it takes the answer back and nothing goes on with it. The worker says that the run stops only once its host stopped it, and the answer was read or is taken back.
+- **What the run that goes on is told** is what a new run would be: every settled answer of its task and of its project, each once, and of words on a question with choices that they are none of them (AMENDED 2026-12-24). A question back settles nothing.
+- **Where it cannot wait** (an older image, a venue that copies files or cannot freeze, no host budget, a credential nothing renews, an ask beside another call) the question ends the run as before, and the page says why.
+- **A person sees and decides.** The line under the question says its step and its time to every role. Keep a day longer (24 hours) and Free it now are an operator's, never an agent's, free, previewed and audited. A press is for the ask it was made for, never for the run's next one.
+  The preview of an answer says which of the two it does. New automation and the Edit tab set the hours and `whilePaused`, each said as a widening where it is one.
+- **48 hours, and no longer** (the owner's decision of 2026-12-24): counted from the first moment the run waited, over all its waits, the work between them and the time it sleeps, since its job directory, its forge token and its
+  keys are held until then. Nothing pressed moves it, and a question that comes back begins no new 48 hours. Once it is reached the page draws no Keep a day longer and says that an answer after it starts a new run, and a late press is
+  refused in words. The container with its token and its keys, its network and the job's directory then go as at
+  any end of a run: what `REQ-RESURRECTABLE-SANDBOX` keeps of it holds neither token nor key.
+- **Rationale**: 252 answers on the maintainer's deployment each started a run that cloned and read again what the one before it knew.
+- **Acceptance**: Given a flow with a secret that asked and was answered an hour later, the same run goes on, with no new clone, its processes alive and its limits unspent by the hour. Given a job in line for the slot, it starts while the question waits; given one that needs the memory, it
+  starts once the sandbox sleeps. Given a test stack's lock, the next job starts within 16 minutes; given a turn-taking one, at once. Given the time is over, or its worker is killed at any step, the question is open or its answer queued, one run takes it, and what a wait holds of its cap is what the run used (a worker killed after the reserve and before the thaw leaves that reserve, as any crashed run does). Given an automation edited,
+  switched off or gone, nothing goes on in the sandbox (`worker/test/question-pause.test.mjs`, `question-pause-parts.test.mjs`, `question-pause-wiring.test.mjs`, `question-pause-wakes.test.mjs`, `question-pause-council.test.mjs`, `run-container-pause.test.mjs`, `processor-question.test.mjs`, `question-answer-pickup.test.mjs`, `image/runner/test/question-wait.test.mjs`,
+  `admin/test/console-pause.test.mjs`, `.github/scripts/question-pause-smoke.mjs`).
+- **Traces to**: `DES-QUESTION-PAUSE`, `INT-QUESTION-WAIT-CONTRACT`, `REQ-QUESTION-LIFECYCLE`, `REQ-AWAIT-INPUT`, `REQ-NAMED-LOCKS`, `REQ-HOST-BUDGET`, `REQ-SETTLED-ANSWERS`, `CONST-ISOLATION-CONTAINER-PER-JOB`
 
 ## REQ-TASK-ROUNDS
 
@@ -11112,7 +11277,8 @@ A task goes back to pi a few times at most, then asks a person once how it shoul
 - **A new start is a new task.** Where the label or the roadmap's drive starts the item anew and another pull request is its, the count and the question start again.
 - **The same change is reviewed once.** Where a head's tree is, to the byte, git's own merge of a head that the same review judged with this head's base, over the base that one had, by the same finish line and the same settled answers, that verdict shall be this head's: stored for it, noted on the item with what
   it found, with no container and no reservation (`merge-review-same-change`). Anything git or the forge does not answer is reviewed.
-- **Not here**: the chain on the task's page (#1568); GitLab and Azure DevOps, whose follow-ups are in shadow and whose tasks are never asked; a split into issues that pi-dispatch makes itself; an answer from the forge's own comments.
+- **Where it is said**: the task's page starts with its steps, its rounds and why it came back (`REQ-OPERATOR-CONSOLE-SCREENS`, "where a task is").
+- **Not here**: GitLab and Azure DevOps, whose follow-ups are in shadow and whose tasks are never asked; a split into issues that pi-dispatch makes itself; an answer from the forge's own comments.
 - **Rationale**: a task that is sent back for each new thing a review finds comes back for as long as someone looks. A person was then offered one more of the same, and nothing ended it. One question with the ways out in it does.
 - **Acceptance**: Given three rounds for three different failures, the item is in Needs you and one answer is taken; a second is refused. Given `last`, one job goes that is told it is the last, and whatever its checks, its review or a later run say, no other goes and nobody is asked. Given that round for findings, its review gets those lines
   and a later comment's run does not. Given `merge`, one issue is opened for each finding but the one about security, though two looks come and though the person merged first, and the item is ready to merge. Given `close`, the pull request and the issue are closed once, after a 502 again and after a 403 not. Given a pickup that finds nothing left,
@@ -11173,7 +11339,7 @@ What a person answered on a task stays settled for its later runs and reviews (i
   all of them. The newest answer to a question is the one that stands. **Never**: a question asked back (the set's own mark, or a reply in
   words that ends in a question mark); a To do or its report; an approval gate's decision, which is about one action of one run; and an
   approve or a decline on a pull request, which is about the change as it stood: the next push may bring what its owner has to see.
-- **When**: as the run that takes the answer is prepared, so that this run finds it settled too. An answer whose run never came to
+- **When**: as the run that takes the answer is prepared, so that this run finds it settled too. AMENDED 2026-12-23 (#1241): a person's word on what a project's council settled starts no run, so it is kept as it is heard; the council's own settles nothing. An answer whose run never came to
   that settles nothing, and its question asks again as before. A pull request joined to its issue shares the issue's, and brings what it had.
 - **What a run gets**: the list in `/job/event.json` (`settled`), a key only for a question of its own flow, and the newest of it fenced in the
   prompt as data (CONST-ISSUE-TEXT-IS-DATA), at most 8,000 characters, without the question this run continues. A review gets the list in its
@@ -11185,18 +11351,27 @@ What a person answered on a task stays settled for its later runs and reviews (i
   the same in any flow (case, spaces and marks aside, 15 characters or more). No model judges whether two texts ask the same.
 - **`changed`** is pi's word, checked by nobody. It is what the person reads first in the request.
 - **A person lets pi ask again** by taking one answer off (`settled-drop`, `REQ-OPERATOR-CONSOLE-ACTIONS`). No run and no agent can.
+- **An answer kept for the whole project (NEW 2026-12-23, #1568)**. A box beside an answer in the console, off each time it is drawn, keeps what the answer settles for the project its item is in
+  (`settledForProject`), under the same ids. Every later run of the project's automations, its follow-ups and its merge reviews get it as they get their item's own list, before that list,
+  marked `for: "project"`: on another item, on none, and on a folder. A question on it is refused the same way, and `changed` passes it the same way. Where the item has its own answer to
+  the question, that one stands. **A person's own act**: the console alone writes it, at the Confirm, after the answer is in line, and says so in the preview; a page a job wrote and the fleet chat are refused,
+  and no worker, council, forge comment or tool writes one. **It takes no other answer's place in silence (AMENDED 2026-12-23)**: in a project's list, and between it and a task's own, a question is the words of its first line, capitals and marks aside, never a key, since two tasks may call two questions by one key; where another answer to the question or the oldest of a full list goes, the preview names it with its answer and its task, and a list that changed since is not written. Nothing is kept of a question asked back; an approve, a decline and an approval have no box. An item that is in another project by then,
+  or in none, is refused, and so is a projects file that cannot be read. An answer in line whose list could not be written stands, and the banner says that it is not kept. A withdrawn answer is
+  taken off the project too. A person reads the list in the project's Settings and takes one off (`settled-project-drop`); a viewer reads the count, an agent nothing. **By the project's id**: its display name changes nothing,
+  a new id starts empty, and a deleted project's list is read by nothing and expires. A repository is in one project at most, and its runs read the list of the project it is in as they start. **Not reached**: a council's members, an answer rule's
+  draft, an always-on automation, a watch run and a folder's own event. A second source of entries, `goal`, is what a person decided of what the project's goal waits for: the console writes it at the Confirm of `decision-answer`, under the same rules, and nothing else does (`REQ-GOAL-DECISIONS`, AMENDED 2026-12-24, #1573). One whose question the roadmap asks in other words by now is left out of what a run gets. Letting pi ask again there leaves the Roadmap's own answer, and the preview says so.
 - **It costs no run**: a list that cannot be read or kept is logged by a code and settles nothing; the run starts.
 - **Bounds**: 25 answers and 48 KiB a task, the oldest out first, kept 35 days after the last run that read it.
-- **Not here**: answers for a project's other tasks, runs on a folder, the list for a council's members or an answer rule's draft, the finish line and
+- **Not here**: an item's own answers on a folder's run, the list for a council's members or an answer rule's draft, the finish line and
   the rounds of #1568. A council is not asked about a question that says what changed (`REQ-PROJECT-COUNCIL`).
 - **Rationale**: an answer reached the one run it started. On the maintainer's deployment 62 of 252 answers were followed by a request on the same
   item that opened with the same line, each a wait, a run and a person's return to what they had decided.
 - **Acceptance**: Given a question answered in either mode, the run that goes on finds it in its list as its own, and a run of another flow a week
   later finds it without its key. Given a call on it, by its key, by its line or in a set, nothing waits and the refusal holds the answer; given the
-  same call with `changed`, it is asked and the person reads the line. Given two workers that settle at once, both answers are kept. Given a
+  same call with `changed`, it is asked and the person reads the line. Given an answer kept for the project, a run on another item, a schedule's and a folder's find it and refuse the question, and without the tick none does. Given two workers that settle at once, both answers are kept. Given a
   viewer, an agent or the fleet chat, no word of it is read (`worker/test/settled.test.mjs`, `worker/test/processor-question.test.mjs`,
-  `worker/test/prepare-github.test.mjs`, `worker/test/merge-review.test.mjs`, `image/runner/test/request-fields.test.mjs`,
-  `admin/test/console-settled.test.mjs`, `admin/test/console-actions.test.mjs`).
+  `worker/test/prepare-github.test.mjs`, `worker/test/prepare.test.mjs`, `worker/test/merge-review.test.mjs`, `image/runner/test/request-fields.test.mjs`,
+  `admin/test/job-actions-question.test.mjs`, `admin/test/console-settled.test.mjs`, `admin/test/console-actions.test.mjs`).
 - **Traces to**: `INT-WORK-RECORD`, `INT-CONTAINER-JOB-INPUTS`, `INT-REQUEST-FIELDS-CONTRACT`, `DES-SETTLED-ANSWERS`, `REQ-QUESTION-LIFECYCLE`,
   `CONST-ISSUE-TEXT-IS-DATA`
 
@@ -11346,18 +11521,37 @@ What a person answered on a task stays settled for its later runs and reviews (i
 
 ## REQ-PROJECT-COUNCIL
 
-- **Status**: **PARTIAL** (2026-12-14, issue #1240): the project's setting, the job, its runner, the count, the record, the
+- **Status**: **IMPLEMENTED** (2026-12-22, issues #1240, #1242 and #1241): the project's setting, the job, its runner, the count, the record, the
   earlier decisions and the console's pages; its settings on the project's page, by the fleet chat and off for one trigger, and the
-  roadmap's requests (2026-12-13, issue #1242). In this release a council settles nothing: `decide` is refused by name and every
-  request still waits for a person. `decide` (#1241) is a later piece of #1232.
+  roadmap's requests (2026-12-13, issue #1242); and `decide` (2026-12-22, issue #1241), with the pages that put it on
+  and show what it settled.
 - **Statement**: A project may have a **council**: 2 to 5 members, each a role on a model of its own, who vote on what the
   project's runs ask before a person does. The models vote; code counts.
 - **Off unless written.** `council` in the project's entry (`INT-PROJECTS-FILE-CONTRACT`) with a mode: `off`, `advise` (the
-  votes are advice) or `shadow` (the record says what the council would have settled, and what the person then chose). A
+  votes are advice), `shadow` (the record says what the council would have settled, and what the person then chose) or `decide` (below). A
   project without one behaves as it did: no job and no key. The worker's sweep reads its two indexes each minute, empty where
   no project has or had a council.
 - **What it is asked about**: an approval, or a question of either mode with named choices (`approve-decline`, `choice`). Not a
-  free text question, not a resident's, and not one with a choice keyed `person`, the members' own word for "ask a person".
+  free text question, not a resident's, and not one with a choice keyed `person`, the members' own word for "ask a person". A set of questions (#1566) is asked about question by question (AMENDED 2026-12-23, below; until then it was no council's).
+- **A set of questions is voted on whole and settled whole (ADDED 2026-12-23, #1566).** Of a question whose private request holds `questions` (`questionSetOf`), the members answer every question that has two choices or more in one call a round, and each is judged as a request of its
+  own: its own votes, looks, classes of its three texts, language and pointer rules, over its question, text, details and each choice's label, note, why, effect and undo, and its own count and outcomes. The set shall be settled only where every one of its questions would be, in one step, by the text
+  a person's answer would be (`setAnswerOf`) under a line that names the council and says that no person did. Otherwise the whole set is a person's, with the votes beside each question as advice, which picks nothing and counts for no answer.
+  - **A question nobody votes on makes the set a person's**: one with fewer than two choices (`no-choices`, words alone answer it), and one that says what changed since a person settled it (`settled-answer`). The record says which and why (`settles` false), the mode is `shadow` at most, and the others are voted on. Where no question can be voted
+    on for want of choices no council is asked; where every one is a person's settled answer the record ends `floor` with no member asked.
+  - **It is one request in every count**: one settle against the three caps, though each of its questions is known again by itself afterwards (a set that holds one a council settled on that item is a person's, `kept-before`); one row of the ten that prove a council. A person agreed where they chose the same on every question.
+    Another choice, their own words, or a comment nobody can hold to the questions makes it one miss, and something asked back counts neither way.
+  - **A flag is the whole set's**, since a member reads it as one text. pi's own suggestion is handed to the members as the agent's word and is no vote.
+  - **`/decline` alone says no to a settled set.** It answers none of the questions, so nothing of it is kept as a person's answer, and `/choose` and `/approve` are no word on a set.
+  - **What cannot judge a set leaves it to a person, before anything is spent**: an image without `councilSets` (`job-image-council-unsupported`), a worker of an earlier release, which asks no council about words, and a set over the 10 KB the members can be handed whole (`request-unreadable`).
+  - Tests: `worker/test/council-set.test.mjs`, `worker/test/council-set.integration.test.mjs`, `worker/test/council-output.test.mjs`, `image/runner/test/council-set.test.mjs`, `admin/test/console-council-set.test.mjs`, the image's `council` proof.
+- **What a goal waits for (ADDED 2026-12-24, #1573) is no council's in any mode**: a decision of a roadmap update is no request, no council is asked about one, and `goal-decision` stands among what none settles (`COUNCIL_NEVER`, `REQ-GOAL-DECISIONS`).
+- **What a person settled, and how a task ends (ADDED 2026-12-23, #1568), are a person's in every mode.** A question that holds `changed` asks again what a person answered (`REQ-SETTLED-ANSWERS`), so its floor word is `settled-answer`.
+  `task-end` is the word of every request on an item while pi-dispatch asks how its task should end or once a person said it (`taskEnding`, over the work record that `REQ-TASK-ROUNDS` writes), and of every request of a last round's own job (`followUp.end`): `smaller` has
+  it show the person the split first. For these two (`COUNCIL_UNASKED`) no member is asked: the record ends at once, why `floor`, with nothing queued or spent and outside the shadow record, and the page says which it is. Both are judged again at the settle (`kept-ending`, or
+  `kept-request` where the request changed); a work record that cannot be read asks no council and settles nothing.
+- **A council's settle is no person's answer (ADDED 2026-12-23, #1568).** It enters no list of what is settled, so it never refuses a later question. The run it lets go on gets the item's settled answers as any run does. A person who then names a choice, approves or declines on the
+  item, the council's own word or another, has answered, and that is settled, once however often it is heard. The run is no round of the task and begins its count no more than an answer does, and so with a settle that is overruled or given back: only the label put on again or the
+  roadmap's start does. How often councils settle on an item is not begun anew by either. A follow-up a council let go on does not start where a person has said since how the task ends. The members get neither what a review found nor the finish line.
 - **What it knows.** The request whole; `AGENTS.md`, `README.md` and the project's reviewed standing answers for that
   repository; the issue or pull request as the asking run was given it, with the comments that were there when the agent asked;
   the operator's notes, whole; and what the project's people chose before, requests of the same class or on the same gate first.
@@ -11368,7 +11562,7 @@ What a person answered on a task stays settled for its later runs and reviews (i
 - **Whose words are whose.** Under `person` stands only what the person wrote. An earlier request is an agent's words with the
   person's answer beside them, and is handed over as the two.
 - **Too little to go on is known before it costs anything.** No notes, fewer than five different earlier decisions of a person
-  that name a choice (`COUNCIL_DECISIONS_MIN`; one question answered five times is one), a run with no commit to read the project's
+  that name a choice (`COUNCIL_DECISIONS_MIN`; one question answered five times is one, and so is a set answered in one go, however many questions it had), a run with no commit to read the project's
   files at, or a request the members could not read whole (no words, over 10 KB, or a field this release hands them nothing of)
   ends the council `thin-context` with nothing queued; the last says `request-unreadable`. A repository that gives neither
   `AGENTS.md` nor `README.md` as a file ends it before its container, `council-no-files`. After the votes the same condition is judged
@@ -11380,24 +11574,33 @@ What a person answered on a task stays settled for its later runs and reviews (i
 - **What does not say what it asks for has no class**, and a request without one is in no mandate, an approval neither, so the
   council advises and a person decides. The decision model is not asked where the request points elsewhere by its own text
   (`pointsElsewhere`: an address, another item, a commit, a linked or attached thing, "the option Sam picked", a file said to lay
-  down what to do); where the question, or the labels and effects of its choices together, is over 600 characters
-  (`COUNCIL_QUESTION_MAX`), long enough to dilute its own class; where it shows a picture; where the issue was changed or commented on since, by anybody but pi-dispatch itself; where the run's job held no copy
-  of it or the forge could not be read; or where any of either text was cut, left out or more than the model's window. LEFT
-  OPEN: the words the first rule knows are English, and no list of words is whole; an address, a number and a commit are known in
-  any language. What passes it is left to the members, who are asked whether they had enough, and `decide` mode (#1241) has a bar
-  of its own: what a council got right in `shadow`.
+  down what to do, a PDF, a sheet, a picture, a recording, a drive or a mail); where any text of it is in another language than English (`inAnotherLanguage`, ADDED 2026-12-22, #1241: another script, or words
+  held together by another language's small words or by none; and a question with fewer than two words of English; a word written as code in the question, a label or the item is read as the words it is made of), since the words the first rule knows are English; where the question, or the labels and effects of its choices together, is over 300 characters
+  (`COUNCIL_QUESTION_MAX`, 600 until 2026-12-14), long enough to dilute its own class; where it shows a picture; where the issue was changed or commented on since, by anybody but pi-dispatch itself; where the run's job held no copy
+  of it or the forge could not be read; or where any of either text was cut, left out or more than the model's window. No list of words is whole: what
+  passes these is each member's to say, next.
+- **The issue's own text is read by its own rules (AMENDED 2026-12-22, #1241)**, since people name commits, addresses and files in an issue all the time. A request has no class where its issue, or a comment there,
+  hands the work on (`itemPointsElsewhere`): a name beside a word that hands it on or tells somebody to act on it, in its own sentence, in the line before it or the sentence after it; one that the work was moved to or waits for ("merged into #45", "needs #45"); an address put by itself; a file that says what to do; and
+  anything attached and every picture, wherever. Nor where the issue or a comment there names what councils read, whatever stands beside the name (`changesRules`). Another name alone stops nothing there. In the request's own words each name still does. The request that
+  leans on its issue as a whole, or is made only of words that could be about anything, has no class either (`leansOnItem`). Measured on this repository's 400 newest issues: 93 leave a request a class, 25 before this; 15 of those that lose it only name what councils read.
+- **What the request is, from each member by itself, before anybody votes (ADDED 2026-12-22, #1241)**, in `shadow` as in `decide`, so that a shadow record
+  proves what would decide. Each names every act the request asks to allow, the gravest first, from a closed list (`COUNCIL_ACTS`: `code`, `docs`, `dependency`, `rules`, `access`, `secret`, `money`,
+  `deploy`, `publish`, `data`, `delete`, `other`; `rules` is a text or a setting that later runs, agents or councils go by, under whatever name), the language it is written in, and every thing it leans on, with the words of what it read where it found that thing, which the runner looks up.
+  A passage that only says where the thing is was not found (`saidIn`): the same words that make a request point elsewhere (`council-pointers.mjs`) are read over the block it stands in, the one that such a block goes on in and the line a list hangs on, never over the quote alone, which a member may end before the address.
+  One member that names an act other than the first three is the floor (`act`), whatever the class says and however all vote; `money` is open for a raise of the run's
+  own budget alone. One thing one member could not find is `thin-context` (`reference`), and so is another language (`language`). Only what they named, as closed words and counts, leaves the runner.
 - **The earlier decisions are recorded from the first council on**, for every request a council was asked about, the thin ones
   too: the class or gate, the choice, who by the stores' digest, and at most 280 redacted characters of what was asked and of
   the person's own words, whichever choice they stand beside. The newest 50 of a project, 90 days, for operators only. A reply to
   an approval that asks something back is none, and one that names no choice does not count towards the five. What a council
-  itself settles in a later release never counts as a person's.
+  itself settles is none.
 - **The count** (`worker/src/council-count.mjs`, `DES-COUNCIL-COUNT-IS-CODE`). Seven conditions, each recorded as held, not held
   or never judged: every member answered, once a round; inside the caps; enough read, and no member in any round short of
   context; no member flagged the text; not the floor; one same choice in the last round with every member `sure` or `likely`;
   inside the mandate, for a question by one class at least 80% likely in all three texts, for an approval by its gate and a class of each text that is `money`,
   `approval` or one the mandate names, as likely. Every rule is judged as if the council already decided
   alone: a doubt, a missing word or a vote that does not add up is on the person's side. The outcome words, all that apply,
-  in one fixed order: `settled` (never in this release), `would-settle`, `advised`, `split`, `unsure`, `thin-context`,
+  in one fixed order: `settled`, `would-settle`, `advised`, `split`, `unsure`, `thin-context`,
   `flagged`, `outside-mandate`, `floor`, `cap-reached`, `no-class`, `failed`, `taken-over`, `request-changed`.
 - **The floor is code.** Security and money, by the decision model's class of any text or where it holds the two TOGETHER for at
   least a fifth likely, for an approval as for a question; every gate pi-dispatch does not enforce itself; and an approval that
@@ -11450,7 +11653,8 @@ What a person answered on a task stays settled for its later runs and reviews (i
 - **An outcome word a later release counts** is kept by the record after the known ones and shown as itself, never a crash and never
   another word's meaning.
 - **One council's record is one council's.** A record keeps a digest of who answered and by what (`setup`: members, models, what
-  each looks for, rounds, mandate, notes, decision model), so how often a council agreed is never counted across two.
+  each looks for, rounds, notes, decision model and the rules' version) and its mandate, so how often a council agreed is never counted across two. A council whose mandate
+  was narrowed keeps what it got right under the wider one (2026-12-22, #1241).
 - **Text that instructs a member** makes it flag the request: the vote stops there, the outcome is `flagged`, and no choice of any
   member counts. An answer that says one of its keys twice is no answer, so a flag cannot be taken back inside it.
 - **Acceptance**: each outcome word has a test that makes it (`council-count`, `council-runtime`); `cap-reached` spends nothing at
@@ -11502,12 +11706,70 @@ What a person answered on a task stays settled for its later runs and reviews (i
   `advise` mode).
 - **The shadow record is shown against its bar (ADDED 2026-12-13, #1242)**: of the requests this council would have settled and a person
   decided, how many the person chose the same on, the misses, what it sent on and why, and what councils cost in 30 days. The bar is at least
-  9 the same of the newest 10 (`councilBar`, one function for the page and for a later decide mode); it opens nothing in this release (#1241).
+  9 the same of the newest 10 (`councilBar`, one function for the page, the switch of `decide` and every settle). AMENDED 2026-12-22 (#1241): each thing that was asked counts once, by its newest answer (`proofRows`, over `askDigest`), as the five
+  earlier choices do.
+- **`decide` (ADDED 2026-12-22, #1241, `CONST-TRIGGER-AUTHOR-GATE`'s council clause, `DES-COUNCIL-SETTLES-IN-ONE-STEP`).** A council a person
+  let decide settles what meets every condition, and the run goes on with no person. `decide` in the file is half of it. The other half is
+  the SWITCH (`council:decide:<project>`, `worker/src/council-decide.mjs`), which a person's Confirm on the project's page writes (`council-decide-on`) and
+  nothing else does. Without it, with one that cannot be read, or with one of another council, `decide` is `shadow`: it votes, and a person decides.
+  - **The bar**: of the newest ten requests this council would have settled and a person then decided, at least nine the same. ONE function (`councilBar`) over ONE list (`councilRows`: the project's
+    records and the ten the switch keeps, since a record lives 35 days) for the page, the switch and every settle. Only a record of a kind a council may settle (`settles`), on which each member was
+    asked what the request is (`look`), under the present rules, counts, and the same ask once. An agreement counts from the asking and a no from the moment it was said (`proofAt`), so a late no is among the newest. The switch does not open while an automation that asks fresh questions may go on at no dollar cap at all (`uncappedTriggers`).
+  - **What moves it since**: every choice a person makes beside what it would have settled, as it is noted, and every settle they overrule: a steer that reached the run, a Stop, a cancel, the decision taken back before
+    the run had it, `/decline` or another `/choose` on the issue, or the issue closed while the run waited or worked. Each takes a place among the ten, the last as missed (`count`, council-decide.mjs). One the council
+    settled never counts as agreed. Below the bar the switch goes off in the same write, the audit file says so once (`council-back-to-shadow`), and a person puts it on again.
+  - **A person's bare answer afterwards** (`/approve`, `/decline`, `/choose <key>` with nothing open on the item that it answers) starts no run: another choice than the council's ends the decision where no run has it, takes its job out of line
+    or stops it, and the reply says whether it stops, had ended, or was not confirmed to stop (`council-overruled`). In that last case the run is told again every minute until it has ended (`unstopped` on the record). The run is its recoveries too (`.r1` onwards), so it has ended only where the last of them has, and not in the minute after a job failed that one may follow. A recovery that a person takes out of line counts as their no. Where a council settled
+    there and a store does not answer, the job is tried again and never taken as an ordinary command; the same choice says that it was settled (`council-decided`). Both are `policy` and cost nothing. Such a word is a job of its own outside the item's window, so that a no is never dropped, and it says what it is (`councilWord`). One that nobody hears any more at its pickup, since something else was asked there or the record is gone, answers nothing and starts no run (`council-word-late`): several of them are never several runs.
+  - **Which council it is**: its JUDGES (`councilSetupDigest`: the members with what each looks for, the rounds, the notes, the decision model, the project's repositories, and the rules
+    this release counts by, `COUNCIL_RULES_VERSION`, pinned to a digest of every text and number of them by a test) and its mandate. Other judges or one word more in the mandate is another council, whose record is empty, and the
+    switch found beside it ends for good. Fewer classes or gates, and other caps, are the same council with its record.
+  - **What it settles**: a question of a fresh-mode trigger by one of its choices, and an approval that raises the run's own budget up to what its trigger
+    declares, of a run a person started, on an issue. A person's in every mode: a question asked in resume mode, where a reply runs on by itself; a roadmap's request; one on a pull request, where a
+    review may say no; one on an Azure DevOps work item; one that waits as a fresh question only because its asker's conversation could not be saved (#1310); a change to a protected file (#1571), a decision a goal waits for (#1573) and how a task ends (#1568), which the floor names before any of them is asked (`COUNCIL_NEVER`); and one of a run that no person started (`standsOnPerson`: the roadmap's drive, a chain, a cron, a watch rule, a workflow, a local event, pi-dispatch's own; an account
+    that GitHub calls a bot, or that has a name GitLab gives one (`BOT_NAME`; its events say no more, so a renamed one counts as a person), while Forgejo does not say; and a follow-up of one of these, or of a change one of them pushed to, which says so itself, `followUp.byPerson`).
+  - **Everything again, in the step that writes** (`worker/src/council-settle.mjs`): every live host is of a release that takes the run which goes on for no person's (its row's `jobDataVersion` at
+    least `byCouncil`'s, 28, one past what 5.8.1 reads); the item is open and its title, text and comments are what the members read; the trigger still declares it and does not leave the council out; no other job is on
+    the item; there is room (below); then, on the bytes the script compares, the request undecided and unchanged, the file on disk with the settings it voted under, the switch and its bar, a dollar cap on the run, and
+    the whole count once more. `PI_MAX_COST_USD` is each host's own, so the worker that takes the run asks for the cap again, before the mint and every reserve: without one the run ends `council-uncapped` at no cost, and the question is open again in
+    one step with the council's record (`kept-uncapped`), for its whole time, and so is that of a run which any other refusal or failure ended before its container started (`kept-unstarted`); a retry that finds it given back says the same. Missing, unreadable or moved is a person's, and the record's `why` says which it was (`kept-<word>`, `COUNCIL_KEPT`). On Azure DevOps a work item's state is not read, so a request on one is a person's.
+  - **Three ceilings no word of an agent's moves** (`COUNCIL_SETTLES`, `takeSettle`), taken in one step before the write and never given back: the same ask once on an item in 35 days, a raise by its gate and a question by its flow
+    and the letters of its words, whatever key it goes by (`askOf`); three settles on an item in 35 days, raises and questions together; ten in a project in any 24 hours. Both by Valkey's own clock, since a host's may be a day ahead. Past one the request is a person's
+    (`kept-before`, `kept-item-full`, `kept-day-full`), and the council still votes on it.
+  - **Not on an older copy.** Every switch has a number, one higher at each write and kept beside it, and one that is not the last is ended. Every write of a switch and every settle has a random id, the newest 512 kept in Valkey, and each worker keeps the
+    last it saw in its logs folder (`councils/seen.json`): a Valkey that does not know it went back, or wrote more since than is kept, and then every switch closes (`restored`) and the next 24 hours have no room (`council-restored.mjs`). `pi-dispatch restore` marks it
+    itself. A worker whose folder is new believes what it finds.
+  - **Once.** The council's own job settles right after its votes, and nothing else ever does. A settled request's one run is queued again under its own id
+    until it is claimed; its one comment is posted at most once: "The council of project <id> settled this request: <choice>, `<its label>` (<n> of <n>). The run resumes as <run>. An
+    owner, member or collaborator says no by replying with this repository's pi-dispatch comment phrase followed by /decline. It counts against the council, and stops the run if a worker is free to take it in time. To stop it yourself, use the console or `pi-dispatch cancel <run>`." Who may is
+    the forge's own author gate (`councilRepliers`), which nothing here widens. The end is
+    the way a reply really goes (`councilReplyWay`, from the forge's comment trigger, an off one among them, and the run's own `steer`): a question says `/choose` and another
+    key, a run that reads replies as messages adds that it goes on and how to stop it, and where no comment trigger hears a reply only that is said. Such a word is judged before every gate of the
+    pickup (`councilSaid`), as a console's answer is: those judge a run, and one that holds the repository, the comment trigger's own wait or a lock would keep it until the run it says no to had ended. It starts no container, spends nothing and
+    counts once however often it is delivered. A comment that would start work meets every gate. A worker with no free slot hears it later, so the comment and the pages name the console and the command line too. The label is cut to 40 characters, on one line, in a code span. The audit file has a row before the write and one after it (`councils/YYYY-MM.jsonl`); a settle that cannot be recorded does not happen.
+  - **Who decided is the council, everywhere**: the request's own store, the run record (`startedBy: "council"`, `question.by`, the approval's actor), what the resumed
+    agent is told, and the touch index, where its wait ends `council-settled` and no touch is counted: no person answered, accepted or changed anything. `pi-dispatch status` (`councils`), doctor and the job
+    lifecycle feed (`settled`, `switched`) say it too. Status (`councilsThatNeverStart`) and doctor also name each council, in any mode, that its own cap never lets start, with the amount it needs.
+- **The press, and what it shows (ADDED 2026-12-22, #1241).** Two acts on the project's Settings, a person's alone (`council-decide-on`, `council-decide-off`). What is in the way is one judgement (`councilDoor`) for the page that
+  draws the press, its preview and its Confirm: the bar, every live worker of a release that lets a council settle (`hostsWithoutCouncils`), and no automation that may go on at no dollar cap (`uncappedTriggers`); nothing unread ever
+  opens it. The preview is a danger one and says the two ceilings, that the runs are paid, every way to say no and when it goes back by itself. `decide` goes into the file first and the switch opens after it, so a half is shadow, and the act
+  says which half there is. Back is at once: the switch first, which holds for every settle not yet written. A change of the settings that makes another council of one that decides writes `shadow` with it, and no Undo leads to decide. The pages say of a settled
+  request that nobody was asked, with the run that went on, how a person said no and whether that run is known to have stopped: Needs you for 7 days, the council's own page, the task's page and story, and the run's page. What a person can still
+  do is told by what that run does: cancel it while it waits, steer or stop it while it works, and once it has ended only the reply that still counts, for 35 days; each says that the reply needs the
+  comment phrase and that a plain "no" counts for nothing, and promises none where no comment trigger hears one. A request an automation that was switched off since left open may still be settled, since begun
+  work goes on (`REQ-TRIGGERS-VALIDATED`): its switch-off preview says so where a project's council decides, with Back to shadow as what stops it. A council
+  that went back by itself is named on Needs you for 7 days, while its file still says `decide`. No agent is told a choice, a run or whether a press is open.
+- **Acceptance (#1241)**: on a real Valkey and for both kinds, each thing a settle stands on is moved by hand while the members vote, after the count and at the last
+  read, and each leaves the request to its person; in the moment before the write a person, a deadline, an End, a closed issue, a switch turned off and a record taken over each win;
+  a worker that dies before the write settles nothing ever, and after it leaves one run and at most one comment; a hundred races with a person have one winner each; a council alone and all its
+  models fooled still settle no text that points elsewhere, leans on its issue, is long, is in another language (seven languages and more scripts) or is about what councils read, nor one whose issue points elsewhere or is in another language,
+  and one member of them is enough for what no rule sees; ten straight misses close the switch at the second; whatever a council costs and whatever an agent words, one item has at most three settles and a project ten in any 24 hours, over midnight and on a host whose clock is a day ahead; one question asked ten times opens no switch; a run whose worker
+  knows no cap starts nothing and its person's answer starts one; a no whose stop nobody confirmed says so and is sent again until the run has ended; a restored Valkey decides nothing, also where the host that can tell was away while it was written to.
 - **Acceptance (#1242)**: a test walks every pair of values of every field through the judgement and holds a narrowing to the count over
   thousands of made-up councils; each floor word, in each list, is refused at each door; over a thousand made-up changes the fleet chat's
   act narrows or does nothing; a key is refused at each writer; the page's form sent back untouched changes nothing, and each Undo leaves
   the settings as they were; the preview's cost is held to the runner's own bound over pi's whole catalog.
-- **Traces to**: `DES-COUNCIL-COUNT-IS-CODE`, `DES-COUNCIL-NARROWS-ALONE`, `DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN`, `INT-COUNCIL-JOB`, `INT-COUNCIL-RECORD`,
+- **Traces to**: `DES-COUNCIL-COUNT-IS-CODE`, `DES-COUNCIL-SETTLES-IN-ONE-STEP`, `DES-COUNCIL-NARROWS-ALONE`, `DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN`, `INT-COUNCIL-JOB`, `INT-COUNCIL-RECORD`,
   `REQ-FLEET-CHAT`, `REQ-ROADMAPS`, `INT-ROADMAP-STATE`,
   `INT-PROJECTS-FILE-CONTRACT`, `REQ-PARKED-ANSWERER`, `REQ-QUESTION-LIFECYCLE`, `CONST-ISSUE-TEXT-IS-DATA`,
   `CONST-BUDGET-BEFORE-TOKENS`, `CONST-TRIGGER-AUTHOR-GATE`
@@ -13784,6 +14046,10 @@ instead of drifting.
   the park's fixed comment names `/choose` only for a request that offers choices. `PI_APPROVAL_DECISION` is unchanged.
 - **Images in its details (AMENDED 2026-12-13, issue #1405)**: as `REQ-AWAIT-INPUT`'s #1405 extension says, on the same
   terms and by the same contract (`INT-REQUEST-FIELDS-CONTRACT`).
+- **A project's council may settle a raise (ADDED 2026-12-22, #1241)**: an approval of `budget-raise` may be approved or declined by the project's council under
+  `REQ-PROJECT-COUNCIL`'s `decide`, with the actor `council` and no person's association. The run it starts is the parked run's own job with its gates, limits and
+  secrets, under the raise its trigger declares. Every other gate is a person's.
+- **A change to a protected file (ADDED 2026-12-23, #1571)**: the gate `protected-change` is the second one whose effect pi-dispatch itself carries out, under `REQ-PROTECTED-CHANGE`. It is refused at load on a forge that is off. `/approve` on the forge approves none (`approval-change-console`); other words and `/decline` are as above.
 - **Declarations**: `run.resume: true` is required and gates arm `awaitInput` internally. Commands, cron, replicas,
   recovery and fork jobs are unsupported. `run.awaitInput: false` beside gates is refused. At most 32 distinct action
   tokens, each at most 80 characters, match the shared gate grammar. `budget-raise` requires a base `maxCostUsd` and
@@ -14708,7 +14974,7 @@ says so in its own words.
   card: the item (`jobId`, or `questionId` as `dispatch_parked` now names each record), one of a `choice`, a `decision`
   (approve, or decline with an optional reason) or `text`, and `why`. The console reads the item as the person's own
   Needs you page reads it (its load for the turn's role; only an operator's turn drafts one) and judges the answer against
-  it: a question with choices takes one of the choices it offers now and nothing else, a question that takes a decision
+  it: a question with choices takes one of the choices it offers now, or a person's own words where it is no resident's (AMENDED 2026-12-23, #1566), a question that takes a decision
   takes approve or decline, an approval may also be answered with a question back (which approves nothing), any other
   takes text alone, bounded and scrubbed as every console answer is (`boundAnswerText`, 8 KiB) and never key-shaped (and
   on an approval never text the worker reads as `/approve`, `/decline` or `/choose`, its own parser's rule). AMENDED 2026-12-15
@@ -15270,6 +15536,37 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 - **Its requests may go to the project's council first (ADDED 2026-12-13, #1242)**, where the mandate names `roadmap`
   (`REQ-PROJECT-COUNCIL`). They wait for their person as before, who applies or keeps them here; what a person or an agent chose for each is kept
   beside the roadmap (`roadmap:<p>:answers`, `INT-ROADMAP-STATE`).
+
+## REQ-GOAL-DECISIONS
+
+- **Status**: **LANDED** (2026-12-24, issue #1573): `worker/src/roadmap-decisions.mjs`, `roadmap-store.mjs`, `roadmap-collect.mjs`, `roadmap-snapshot.mjs`,
+  `admin/src/console/decision-actions.mjs`, `admin/src/console/panels/goal-decisions.mjs`.
+- **Statement**: A roadmap update may name the decisions its project's goal waits for; a person shall answer each on the console, one of the update's choices or in their own
+  words, before anything else that needs them; and the answer shall reach every later job of the project and the next roadmap update.
+- **What an update may ask** (`decisions`, `INT-ROADMAP-CONTRACT`): at most 20, each with an id, the question, why it is asked, 2 to 4 choices, the one it suggests, the project's open items it unblocks, and what changed. A field is one line of
+  bounded length with nothing in it a reader would not see. **The list is the whole list**: one an update leaves out is asked no more, and What changed on the project's Roadmap says so. An update that has no `decisions` at all says nothing of
+  them, so the list stands; an empty list clears it. One that breaks a rule is refused whole, as for any other part of it. They are kept in every mode, advise too, since they move nothing.
+- **Which stands first**: the one that unblocks the most items that are still open by the last read, then the one asked longest ago, then the update's own order. Where that read was cut or a repository was not read, nothing counts as closed by it.
+- **Decided only in the words that were answered** (`sameWords`): an answer stands for its question and its choices in their order, each with its effect. White space and letter case may differ and nothing else; the id, why it is asked, what is suggested and what it unblocks are no part of them. In other words, or with other choices,
+  whatever its id, it is open, counts, and stands on Home and the Roadmap with what was decided under that id beside it: the answer, by whom, when, and how it was asked then. In the same words it is asked again only where the update names the fact that changed (`changed`), and not again for the fact it was decided under.
+  Nor is a decision that only got another id new: it waits as long as it did, and What changed does not call it gone.
+- **No job reads an answer under another question**: a run compares questions by their letters and digits alone, so where an open decision differs from an answered one in its choices or its marks alone, neither the project's settled list nor the next update's snapshot tells a job that answer until a person decides again. The page says so in its row.
+  Where the record cannot be read, no job is told a goal's answer from that list (`settled_unread`, `goal-decisions`): one left out costs a question more, and one under another question misleads.
+- **Who answers**: a signed-in operator, on Home or on the project's Roadmap, through a preview and a Confirm (`decision-answer`, `REQ-OPERATOR-CONSOLE-ACTIONS`), naming the digest of what they saw. No council (`COUNCIL_NEVER`), answer rule, job, tool, agent token, page a job made, fleet
+  chat, forge comment or viewer can, and a read-only console offers nothing. A suggestion is a choice picked in the form and counts for nothing until a person presses Decide. A question written back is refused: nothing would answer it.
+- **What an answer does**: it is kept with the person's name and the time; it joins what is settled for the project (`REQ-SETTLED-ANSWERS`, source `goal`), so every later run, follow-up and merge review gets it; and the next update's snapshot holds it, with a day and no name.
+  It starts no run, spends nothing, moves nothing on the roadmap and leaves the roadmap's id as it was. The preview names every answer of the project it takes the place of. It is not written into the repository's own document: the roadmap flow reads it and may.
+- **How long runs get it**: as long as the project's settled list holds it, which has bounds of its own (`REQ-SETTLED-ANSWERS`: 25 answers, 48 KiB, 35 days after the last run that read it). A decided row says when runs no longer get its answer, or that this could not be read. The next update gets it from the record, whatever that list holds.
+- **Taking it back** (`decision-undo`): the decision is open again, or the answer that stood before it stands again. What the answer took off the project's settled list as it was given, another answer to the question or the oldest of a full list, does not come back, and the preview says so where there was one. Where the answer before it was given to other words than the ones asked now, the preview says that no job gets an answer until a person decides. A run that works keeps the answers it began with.
+- **Who reads what**: an operator reads the questions, choices and answers, as text and never as markup (CONST-ISSUE-TEXT-IS-DATA). Everybody else, `/api/state`, the fleet chat for every role and an agent's copy of a page read how many are open, of which project and since when. A read-only console shows no choice.
+- **It fails closed**: a record that could not be read, or that a later release wrote, is said to be that, never as none, and is never written over. Where the answer could not be kept for the project, nothing was decided. An update whose decisions could not be written is kept all the same and logs why (`roadmap_decisions_unkept`).
+- **Bounds**: the newest 100 answers a project; one an update still asks goes last. What the project's runs are told has that list's own bounds and life.
+- **Not here**: a decision asked by anything but a roadmap update, an answer from a forge or the chat, a day by which one must fall, and writing the answer into the document.
+- **Rationale**: on the maintainer's deployment 11 decisions of a launch stood in one project's document. Every update moved the lanes round them and no page said that they waited, while Needs you filled with requests no launch depended on.
+- **Traces to**: `REQ-ROADMAPS`, `REQ-SETTLED-ANSWERS`, `REQ-PROJECT-COUNCIL`, `REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-CONSOLE-SECURITY`, `INT-ROADMAP-CONTRACT`, `INT-ROADMAP-STATE`, `INT-WORK-RECORD`, `CONST-ISSUE-TEXT-IS-DATA`, `DES-ROADMAPS`
+- **Acceptance**: Given an update with two decisions, Home shows both above Needs you, the one that unblocks more first, and says how many apart from what else needs a person. Given an answer, that one is gone from Home, a later job of the project has it in `settled`, and the next update's snapshot
+  holds it. Given an update that puts an open question, or a new one, under the id of a decided one, or words a decided one otherwise, it is open and counted, and no job has the old answer under it. Given a viewer, an agent or a read-only console, nothing can be answered and no word of a decision is in what a viewer or an agent is sent. Tests: `worker/test/roadmap-decisions.test.mjs`, `worker/test/roadmap-store.integration.test.mjs`, `worker/test/roadmap-collect.test.mjs`,
+  `admin/test/console-goal-decisions.test.mjs`, `admin/test/console-actions.test.mjs`.
 
 ## Revision History
 
@@ -16014,6 +16311,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-21 (#1363 row G, Projects > Lists) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "Projects > Lists from its card": the WorkLists card's panels in its order (the board, every list, what changed, who may move its items), the list management of the old Lists tab folded in them, the head and crumbs, every list's lanes read for the table and not for the fleet chat. The bullet of 2026-12-08 stands for what the page holds. **`REQ-ROADMAPS` AMENDED**, "Acceptance (a list kept from its projects' jobs and residents)": the switch is said under Who may move its items, where About this list said it, and its box names always-on automations, as the one layout names residents; "Acceptance (central lists)" stands. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (the same list actions, the board's moves at once with an Undo), `REQ-CONSOLE-SECURITY` (the goals an operator's, no name or goals in an agent's copy, no control for a viewer or a read-only console), `REQ-FLEET-CHAT` (its read of the lists is as it was). |
 | 2026-12-21 (#1363, the roadmap pages' last part) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "the roadmap pages done": the five roadmap pages each from its Work card, and the nine old cards, their ledgers and the old pages' stylesheet gone; every address the pages had before #1556, with the queries they took then, still opening its page at that address, a sign-in's next returning there; a link to an old panel by its anchor landing on the panel that took its part, swapped in place by the page's script (`OLD_PANEL_ANCHORS`). The row C and row F bullets' notes that their old cards stay in `design/legacy` say they were deleted. Every other entry UNCHANGED, checked, `REQ-ROADMAPS` (its dated bullets of the browser's chart stand as their record, corrected by row F's), `REQ-CONSOLE-SECURITY`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-FLEET-CHAT` among them. |
 | 2026-12-22 | **`REQ-LOCAL-JOB-VISIBILITY` and `REQ-RESURRECTABLE-SANDBOX` AMENDED** for confirmed retries, explicit denials and recoverable attempts. Pauses and spending limits UNCHANGED, checked. |
+| 2026-12-22 (#1241, a council that decides) | **`REQ-PROJECT-COUNCIL` IMPLEMENTED**: `decide`, with the pages that put it on and show what it settled. The press and Back to shadow, judged by one function at the page, the preview and the Confirm. The switch beside the file's word, the bar and what moves it, which council a record is of, everything asked again in the one step that writes, who decided; what the request is from each member before any vote, in `shadow` too; the bound of 600 characters now 300, and in no mandate a text that is not English, one that leans on its issue, one about what councils read, and one whose issue hands the work on or is not English; three ceilings on how often, the project's over 24 hours; one row for each ask in the bar, and a no from when it was said; a cap asked again where the run is taken; a no whose stop nobody confirmed; a run no person or a bot started, a pull request and an Azure work item a person's; a restore that closes every switch; every no of a person as the overrule. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `council-decide-on` and `council-decide-off`. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: what a council settled by itself on Needs you, a task and a run, and the sixteenth state. **`REQ-APPROVAL-GATES` and `REQ-QUESTION-LIFECYCLE` AMENDED**: a council may settle a budget raise inside its declared amount, and a fresh-mode question by its choices. **`REQ-ZERO-TOUCH-RATE` AMENDED**, words only: what a council settled is no touch, by the definition it had (no person answered, accepted or changed anything). `REQ-PARKED-ANSWERER` UNCHANGED, checked: a draft is still a person's to send. `REQ-AWAIT-INPUT` UNCHANGED, checked: a question of a resume-mode trigger is a person's in every mode. `REQ-ROADMAPS` UNCHANGED, checked: no council settles a roadmap's request. `REQ-DELEGATED-MERGE` UNCHANGED, checked: no council is asked about a merge. Tests: `worker/test/council-decide.test.mjs`, `worker/test/council-decide.integration.test.mjs`, `worker/test/council-settle.integration.test.mjs`, `worker/test/council-attacks.integration.test.mjs`, `worker/test/council-attacked.integration.test.mjs`, `worker/test/council-limits.integration.test.mjs`, `worker/test/council-no-person.integration.test.mjs`, `worker/test/council-language.test.mjs`, `worker/test/council-request.test.mjs`, `worker/test/council-status.test.mjs`, `worker/test/backup.test.mjs`, `worker/test/council-count.test.mjs`, `worker/test/council-output.test.mjs`, `worker/test/processor-question.test.mjs`, `worker/test/start-wiring.test.mjs`, `image/runner/test/council.test.mjs`, `admin/test/console-actions.test.mjs`, `admin/test/council-settings-page.test.mjs`, `admin/test/console-council.test.mjs`, `admin/test/console-council-requests.test.mjs`, `admin/test/council-stands.test.mjs`. |
 | 2026-12-22 (#1566, a set of questions) | **`REQ-AWAIT-INPUT` AMENDED**, a dated extension: a run asks everything it needs in one park, `questions` under `PI_REQUEST_QUESTIONS`. **`REQ-QUESTION-LIFECYCLE` AMENDED**, NEW bullet "A set of questions": one record, one answer as one text, a suggestion never an answer, a question back, who decides it, and that a council's vote on each question is not built. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY` (l), `REQ-TERMINAL-CHAT`, `REQ-FLEET-CHAT` and `REQ-PARKED-ANSWERER` AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-ANSWER-WITHDRAW` (a set's answer is one job), `REQ-PROJECT-COUNCIL` (no question in words is voted on), `REQ-APPROVAL-GATES` (an approval holds no set), `REQ-RESIDENT-SERVICES` (a page asks one question). |
 | 2026-12-23 (#1568, what a person answered stays settled) | **`REQ-SETTLED-ANSWERS` NEW**: what settles a question and what never does, what a later run and a review get, what is refused and `changed`, and a person's way to let pi ask again. **`REQ-AWAIT-INPUT` AMENDED**, a dated extension under `PI_REQUEST_SETTLED`. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (a question opens, is answered and ends as it did), `REQ-ANSWER-WITHDRAW` (an answer taken back before its run started settled nothing), `REQ-PROJECT-COUNCIL` (a request with a field its members cannot read was never voted on), `REQ-PARKED-ANSWERER`, `REQ-APPROVAL-GATES`, `REQ-RESIDENT-SERVICES`. |
 | 2026-12-23 (#1568, a task's finish line) | **`REQ-FINISH-LINE` NEW**: who sets the lines a task is done by, their bounds, what a run and a review get, what holds a change back and what becomes an issue of its own. **`REQ-DELEGATED-MERGE` AMENDED**, a dated bullet: either kind of review judges by the finish line. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-FOLLOW-UPS` (a rejection's findings are those that hold, so what goes back, its count and its signature are read as before), `REQ-NEW-TASK` (its Done when is read as the issue's own list), `REQ-SETTLED-ANSWERS`, `REQ-AWAIT-INPUT`, `REQ-RUN-RECOVERY` (a recovered run hands over no list its lost container wrote, and the next run is asked). |
@@ -16021,5 +16319,25 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: what the sidebar says of each project and of the machines, and what it says where a read failed; the top line's search for tasks, projects and runs, and Tasks' own, by number for a viewer; the one shell's bullet points to it. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (l) (a title is an operator's: the redirect reads none and a viewer's page asks for none), `REQ-WORK-ITEMS` (the lanes and their counts are as they were), `REQ-OPERATOR-CONSOLE-ACTIONS` (nothing is written). |
 | 2026-12-23 (#1583, the pill on Tasks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line in the Tasks page's bullet: a read its Needs you lane says failed holds the pill at Not live, on the board that draws that line alone. The rule that the pill agrees with the page (#988) was written already and Tasks did not keep it: its test did not draw Tasks, and does now. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the same rule and the same table by page. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`REQ-MCP-HOST-SIGN-IN` NEW**: a person signs in once, one host keeps and renews it, a job gets one server's access token, and what each cause that stops a job is called. **`REQ-MCP-OPERATOR-SERVERS` AMENDED**, its statement: pi's own OAuth keys stay refused and `signIn` is the way. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet for `host-mcp-login` and `host-mcp-logout`; `host-mcp-logout` joins its list of danger confirms. **UNCHANGED, checked**: `REQ-SUBSCRIPTION-AUTHENTICATION` (its store, its connections and its refusal to replay a refresh token), `REQ-TRIGGER-SECRETS` (a binding may not take the token's variable, by the reserved names it already asks). |
+| 2026-12-23 (#1241 beside #1568) | **`REQ-PROJECT-COUNCIL` AMENDED**, two NEW bullets: a question that says what changed and how a task ends are a person's in every mode, and a council's settle is no person's answer, no round and no new count. NEW: a person's no is judged before the gates of the pickup, and the comment and pages say who may say it. **`REQ-SETTLED-ANSWERS` AMENDED**: when a person's word on a council's settle is kept. `REQ-TASK-ROUNDS` UNCHANGED, checked. |
+| 2026-12-23 (#1241, a no that the window swallowed) | **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: a person's bare word on what a council settled is queued with no semantic window. `REQ-PROJECT-COUNCIL` and `REQ-SETTLED-ANSWERS` UNCHANGED, checked: what the word means is what it was. |
+| 2026-12-23 (#1566, a council votes on a set) | **`REQ-PROJECT-COUNCIL` AMENDED**, NEW bullet "A set of questions is voted on whole and settled whole": one vote, count and class a question, one settle for the set, what makes it a person's, what counts as a miss and how a no is said. **`REQ-AWAIT-INPUT` AMENDED**: who decides a set. `REQ-SETTLED-ANSWERS`, `REQ-PARKED-ANSWERER` UNCHANGED, checked: a council's settle of a set is no person's answer, and no rule drafts for one. |
+| 2026-12-23 (#1566, own words on every question) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: a choice question of a job takes a person's own words in both modes and on every surface, a command typed wrong is none, and a free-text question on the item comes first. **`REQ-FLEET-CHAT` AMENDED**: so does the card the chat drafts. `REQ-PARKED-ANSWERER` UNCHANGED, checked: no rule drafts for a choice question. |
+| 2026-12-23 (#1573, a missing test as a closed word) | **`REQ-DELEGATED-MERGE` AMENDED**, NEW bullet "A test nobody ran": one the pipeline can run is a round, one only a person can do is a To do, and a rejection that goes nowhere says why. **`REQ-FOLLOW-UPS` UNCHANGED**, checked: a test the pipeline can run is a finding as every other. **`REQ-QUESTION-LIFECYCLE` UNCHANGED** in what a To do is; a review may leave one. |
+| 2026-12-23 (#1568, where a task is) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet "where a task is": five steps first on a task's page, one sentence for why it came back, the rounds folded, in place of the line about its lane and of the Following up line. **`REQ-TASK-ROUNDS` AMENDED** to name it. No record and no version moves: every fact of it was there. |
+| 2026-12-23 (#1568, an answer for the whole project) | **`REQ-SETTLED-ANSWERS` AMENDED**, NEW bullet "An answer kept for the whole project": a person's own tick, who may not, what is kept and what is not, by the project's id, and what it does not reach. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the field `keep`, `settled-project-drop`, and what a withdraw takes off. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the box, the line on a task and the list in a project's Settings. |
+| 2026-12-23 (#1573, #1568, #1241, #1566: a person's test, a kept answer and a late word) | **`REQ-DELEGATED-MERGE` AMENDED**: a test only a person can do is open on the task until a person reports it as done, no grant merges past it (`test-open`), the next review reads the report, and a task asks at most 3 times. NEW: the rule in one sentence, by which what is unread, unwritten, damaged or unclear is `unknown`, and that done frees no change a review rejected. **`REQ-SETTLED-ANSWERS` AMENDED**: a project's list knows a question by its words, capitals and marks aside, and the preview names the answer that goes. **`REQ-PROJECT-COUNCIL` AMENDED**: a set is one of the five requests, and a bare word nobody hears any more starts no run (`council-word-late`). |
+| 2026-12-23 (#1571, a change to a protected file) | **`REQ-PROTECTED-CHANGE` NEW**, built and off on every forge until a lab on github.com. **`REQ-DELEGATED-MERGE` AMENDED**, NEW bullet: the floor passes a protected file that is exactly what a person approved. **`REQ-APPROVAL-GATES` AMENDED**: the gate `protected-change`, approved in the console alone. **`REQ-FOLLOW-UPS` AMENDED**: a commit the worker made for a person is the jobs' own and uses no round. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l), **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** and **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the lines are an operator's, the task's page shows them, and two actions of a person's alone. |
+| 2026-12-23 (#1567, a sandbox that waits for its answer) | **`REQ-QUESTION-PAUSE` NEW**: what a waiting run gives back and keeps, its locks and its memory, what is checked before it goes on, that an answer is used once, how every other end is the run's end on its question, and what a person sees and decides. **AMENDED**: `REQ-AWAIT-INPUT` (an extension), `REQ-NAMED-LOCKS` (its one exception), `REQ-HOST-BUDGET` (memory without a slot), `REQ-OPERATOR-CONSOLE-ACTIONS` (`question-keep`, `question-free`). **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (one record, its states and who answers), `REQ-SETTLED-ANSWERS`, `REQ-TASK-ROUNDS`, `REQ-PROJECT-COUNCIL` (a council's settle wakes a run under a dollar cap alone, as it starts one), `REQ-STEER-RUNNING-JOB`, `REQ-CONSOLE-SECURITY` (the line holds closed words, times and a lock's name). |
+| 2026-12-23 (#1567, a write that lands late, and who waits for a paused sandbox) | **`REQ-QUESTION-PAUSE` AMENDED**: a press is for the ask it was made for; `backup --drain`, `restore --drain`, the console's drained steps and the canary wait for no paused sandbox either, and an answer waits while a canary runs. |
+| 2026-12-24 (#1567, the owner's decision on how long a sandbox may wait) | **`REQ-QUESTION-PAUSE` AMENDED**: a sandbox that waits closes 48 hours after its run first waited, whatever is pressed. It was 7 days of waiting. |
+| 2026-12-24 (#1567 beside #1241, #1566 and #1568: a council and a sandbox that waits) | **`REQ-QUESTION-PAUSE` AMENDED**: a council's answer goes to the sandbox that waits, a set only whole, a follow-up's to its queued run; a person's no stops the run that went on, or takes the answer back; that run is told its project's answers too, and that a person's own words are none of the choices. |
+| 2026-12-24 (#1571 beside #1567: a change that waits and a sandbox that waits) | **`REQ-PROTECTED-CHANGE` AMENDED**, NEW bullet: which of a question and a change a reply answers, that neither loses or closes the other, and what a run that waited is told of its own branch. **`REQ-QUESTION-PAUSE` AMENDED**, that one line. |
+| 2026-12-24 (#1571, an applied change is never lost) | **`REQ-PROTECTED-CHANGE` AMENDED**: one worker at a time writes to a branch, a push nobody saw the end of stays written down until the branch was read, a take back that gave up is offered again, and a file's mode is said in words. |
+| 2026-12-24 (#1571, what comes before an answer) | **`REQ-PROTECTED-CHANGE` AMENDED**: a change holds its task until the run that goes on after it has ended, an answer that needs a run is refused before it is typed, in words of the state the change is in, and a commit that somebody pushed over is no longer said to stand. |
+| 2026-12-24 (#1573, three kinds of what needs a person, and a goal's decisions) | **`REQ-GOAL-DECISIONS` NEW**: what a roadmap update may ask a person, which stands first, in which words one is decided, who answers, what an answer reaches and how long, and who reads it. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Decide, Do and Approve a change by one rule with one number, the line of the tasks that wait for a test, and a goal's decisions first on Home. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `decision-answer` and `decision-undo`. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l): an operator alone reads their words. **`REQ-SETTLED-ANSWERS` AMENDED**: who writes the source `goal`, and when a run is not told one. **`REQ-PROJECT-COUNCIL` AMENDED**: no council settles one. **`REQ-DELEGATED-MERGE` AMENDED**, NEW bullet: a test alone reaches no person. **UNCHANGED, checked**: `REQ-ROADMAPS` (lanes, modes and the id move by none of it), `REQ-FOLLOW-UPS` (no round is added), `REQ-TASK-ROUNDS` (it asks as before once the rounds ended). |
+| 2026-12-24 (#1264 beside #1567: a sign-in to an MCP server and a sandbox that waits) | **`REQ-MCP-HOST-SIGN-IN` and `REQ-QUESTION-PAUSE` AMENDED**: a sandbox that waited past its token's life goes on with the one its host holds then, or closes. |
+| 2026-12-24 (#1571, measured on github.com and on) | **`REQ-PROTECTED-CHANGE` AMENDED**: LANDED ON GITHUB, NEW "Measured" with what a lab on github.com showed and what it did not, and what the merge App lacks is said before the approval. Its page has its own steps in place of an answer's. **`REQ-DELEGATED-MERGE` AMENDED**: a pull request that does not name the run's own push yet is looked at again, and not left as `head-moved`. |
+| 2026-12-24 (#1571, #834: no merge while somebody is still asked) | **`REQ-DELEGATED-MERGE` AMENDED**, NEW bullet "Nobody is still asked": a run that waits is no finished run, by a closed list; a take back holds the merge from the press on; and what else of the task is open is asked right before the merge. A review of an automation's own waits for a lagging pull request too. **`REQ-PROTECTED-CHANGE` AMENDED**: "Take it back"; and a To do whose report would start a run says what comes first before anybody presses, as a question does. |
 | 2026-12-24 (#1589, the long check in two jobs) | **`REQ-UPSTREAM-CONTRACT-TESTS` AMENDED**, the bullet "When the long checks run": the required check is the suite's job and the browsers' side by side and a third over them, and the suite runs once, its own totals compared with what arrived. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one phrase: the job the width check is a step of. Nothing is checked less: every test, page, width and control stays. |
 | 2026-12-24 (#1585, #1535, #1543, three small fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line: Home and Needs you are Not live where a job waits on a subscription whose state was not read. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** ("One report at a time"): a confirm that cannot read the To do again looks in the line for the ask its preview showed. **`REQ-STARTERS` AMENDED**, NEW bullet "Undo and what waits in line", and its acceptance. An automation's Delete asks the fleet's reader for the line, as this bullet always said: it never had, so each Delete that had a line to read was refused. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE`. |

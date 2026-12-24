@@ -22,11 +22,12 @@ const kindOf = (word) => COUNCIL_KINDS.find((kind) => kind.word === word) ?? nul
 /** A mandate's word as a sentence names its requests; one this release has no words for by itself. */
 export const councilKindNamed = (word) => kindOf(word)?.named ?? String(word);
 
-/** Each mode's name and what it does. `decide` is #1241's: the card draws it locked. */
+/** Each mode's name and what it does. `decide` has a press of its own (council-door.mjs): no change of the settings goes there. */
 export const COUNCIL_MODE_WORDS = Object.freeze({
   off: ["Off", "every request comes straight to you"],
   advise: ["Advise", "its vote marks the recommended choice, and you decide"],
   shadow: ["Shadow", "it records what it would settle, and you decide"],
+  decide: ["Decide", "it settles by itself what it may, and the rest comes to you"],
 });
 const modeName = (mode) => COUNCIL_MODE_WORDS[mode]?.[0].toLowerCase() ?? String(mode);
 
@@ -97,13 +98,13 @@ export function councilIdleLines(c, { classifies = null, starts = true } = {}) {
 }
 
 /**
- * Why no council starts on these settings, as one sentence, or null where one can: no notes of the person's, or a cap below the least
- * one vote on these models can cost (`cost`, `councilCostOf`). Said first wherever it is true, since nothing else about them matters until
+ * Why no council starts on these settings, as one sentence, or null where one can: no notes of the person's, or a cap below what
+ * one on these models needs to start (`cost`, `councilCostOf`). Said first wherever it is true, since nothing else about them matters until
  * it is not. How many earlier choices the members need is the record's to say, and the first few requests bring them by themselves.
  */
 export function councilNoStart(c, cost = null, { person = "you" } = {}) {
   if (!councilOn(c)) return null;
-  const why = [...(c.notes === null ? [`it has none of ${person === "you" ? "your" : "a person's"} decision notes`] : []), ...(cost?.holds === "none" ? [`${usd(cost.capMicros)} is too little for one vote on these models, which takes ${upTo(cost.startMicros)}`] : [])];
+  const why = [...(c.notes === null ? [`it has none of ${person === "you" ? "your" : "a person's"} decision notes`] : []), ...(cost?.holds === "none" ? [`${usd(cost.capMicros)} is too little to start one on these models, which takes ${upTo(cost.startMicros)}`] : [])];
   return why.length === 0 ? null : `No council starts yet: ${why.join(", and ")}. Until then every request comes to ${person}`;
 }
 
@@ -111,11 +112,12 @@ export function councilNoStart(c, cost = null, { person = "you" } = {}) {
  * What else a change does to the council that is there: its record, and one that waits or votes now. `live` is `{ running, counted, agreed }`
  * (council-live.mjs), null where it could not be read; what is not there to lose is not said.
  */
-export function councilEffectLines({ restarts, moved }, live) {
+export function councilEffectLines({ restarts, moved, undecides = false }, live) {
   if (!moved) return [];
+  const stopped = undecides ? ["It stops deciding: it is another council then, in shadow until you let it decide again"] : [];
   const record = !restarts || live?.counted === 0 ? [] : [live === null ? "Its shadow record, where it has one, starts again" : `Its shadow record starts again: ${plural(live.counted, "request")} counted so far, ${live.agreed} agreed, and those were another council's`];
   const running = live?.running === 0 ? [] : [live === null ? "A council that waits or votes now ends, and its request comes to you" : live.running === 1 ? "The council that waits or votes now ends, and its request comes to you" : `The ${live.running} councils that wait or vote now end, and their requests come to you`];
-  return [...record, ...running];
+  return [...stopped, ...record, ...running];
 }
 
 /** What turning a council off at once ended, for its banner: the ones that waited or voted then, or null where none did. */
@@ -132,13 +134,17 @@ const upTo = (micros) => usd(centsUp(micros));
 /** An amount a cap has to be to hold `micros`, as the form's field takes it. */
 export const capFor = (micros) => formatMicros(centsUp(micros));
 
-/** What its votes may need of the cap (`councilCostOf`): the cap is the most one costs, and whether it is enough. */
-export function councilCostLines(cost, { starts = true } = {}) {
+/**
+ * What its votes may need of the cap (`councilCostOf`): the cap is the most one costs, and whether it is enough. `set` is the same for five questions a run
+ * asks together (issue #1566), said only where the cap holds one question and not those.
+ */
+export function councilCostLines(cost, { starts = true, set = null } = {}) {
   const cap = usd(cost.capMicros);
   const most = starts ? `One council costs at most ${cap}, its cap` : `Once they start, one costs at most ${cap}, its cap`;
   if (cost.holds === "none") return [];
   if (cost.holds === "unknown") return [most, `What ${listed(cost.unknown.slice(0, 5))} may cost is not known here, so whether ${cap} holds its ${cost.calls} votes is not known either`];
-  if (cost.holds === "all") return [`${most}, and that holds its ${cost.calls} votes on these models`];
+  const five = set?.holds === "none" ? ["Five questions asked together are more than that cap holds, so a council of such a set would not start"] : set?.holds === "part" ? ["Five questions asked together may need more than that cap: such a council can stop halfway as failed"] : [];
+  if (cost.holds === "all") return [`${most}, and that holds its ${cost.calls} votes on these models`, ...five];
   return [`${most}. That may not hold its ${cost.calls} votes: it can stop halfway as failed, and what its votes cost is spent`];
 }
 /** What a cap that holds every vote would be, for the line with the press that puts it in the form. */

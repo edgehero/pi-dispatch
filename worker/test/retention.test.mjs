@@ -160,8 +160,9 @@ test("issue #1594: no job is added to a queue with an age or a count of its own 
 	for (const tree of [...TREES, "gateway/src"]) for (const path of sourceFiles(join(REPO_ROOT, tree))) {
 		const file = relative(REPO_ROOT, path).split("\\").join("/");
 		if (others.has(file)) continue;
-		for (const [, rule] of readFileSync(path, "utf8").matchAll(/\bremoveOn(?:Complete|Fail): ([^\n]*?[)}])/g)) {
-			if (rule !== "{ age: FORGE_JOB_RETENTION_S }" && !/^finishedJobKept\([A-Z_]+_S\)$/.test(rule)) offences.push(`${file}: ${rule}`);
+		for (const [, rule] of readFileSync(path, "utf8").matchAll(/\bremoveOn(?:Complete|Fail):\s*([^)}]*[)}])/g)) {
+			// Over lines too: a rule split across them is the same rule.
+			if (rule.replace(/\s+/g, " ") !== "{ age: FORGE_JOB_RETENTION_S }" && !/^finishedJobKept\([A-Z_]+_S\)$/.test(rule)) offences.push(`${file}: ${rule}`);
 		}
 	}
 	assert.deepEqual(offences, [], "use { age: FORGE_JOB_RETENTION_S } or finishedJobKept(<its own seconds>)");

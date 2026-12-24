@@ -94,7 +94,7 @@ test("the cycle check counts the stored dependencies an update does not replace 
 
 test("the contract's lists are the judge's own: every top key it takes, and every change kind and outcome it makes (#1363)", () => {
   // Each key of ROADMAP_PLAN_KEYS is taken at the top of a plan, and a key outside it is refused.
-  const values = { version: 1, basis: null, lanes: { now: [R(1)] }, why: {}, forecast: {}, dependsOn: {}, waitsFor: {}, goalsProposal: null, mirror: null };
+  const values = { version: 1, basis: null, lanes: { now: [R(1)] }, why: {}, forecast: {}, dependsOn: {}, waitsFor: {}, goalsProposal: null, mirror: null, decisions: [] };
   assert.deepEqual(Object.keys(values), [...ROADMAP_PLAN_KEYS], "the test sets each key, in the contract's order");
   assert.equal(parse(JSON.stringify(values)).ok, true);
   for (const key of ROADMAP_PLAN_KEYS) assert.notEqual(parse(JSON.stringify({ ...values, [key]: values[key] })).rule, "unknown-key", key);
