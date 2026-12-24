@@ -67,7 +67,7 @@ def key(*items):
 def detail_page():
     days = [("Fri", 8.10, 7), ("Sat", 1.20, 1), ("Sun", 0.60, 0), ("Mon", 12.40, 9), ("Tue", 14.90, 11), ("Wed", 14.40, 8), ("Thu", 11.04, 5)]
     chart = wcard("Paid in the last 7 days, by day", days_svg(days, 25.0, 4.0) +
-                  key(("sp-k", "Paid"), ("sp-k sp-k--held", "Held for jobs that run now")) +
+                  key(("sp-k", "Paid"), ("sp-k sp-k--held", "Held for jobs that run now")).replace("</p>", '<span class="sp-nw">Under each day: how many were merged</span></p>') +
                   fold("Each day in numbers", props([(d, f"${v:.2f}, {m} merged") for d, v, m in days])) +
                   note("Dollars billed. A run on a plan bills nothing and is not in a bar. ≥ means at least this much, ~ means estimated."), id_="p-wsp-days")
     caps = wcard("Caps", banner("failed", "attention", "This week&#39;s spend counter was lost", "Valkey holds $4.10. The machines&#39; own runs come to $66.64, so the weekly cap lets too much start.", btn("Put it back", "primary", "rerun"), small=True) +
@@ -79,7 +79,9 @@ def detail_page():
         "mini1: $41.20 from 88 runs, and $4.00 for jobs that have not ended", "build3: $21.44 from 31 runs",
         "The weekly cap of $120.00 then has $53.36 left until 2026-12-28 00:00 UTC",
         "This is the least that was spent. A machine that is not in this list is not in it"], "a counter is not lowered from here", "Raise it to $66.64", undoable=False) +
-        note("It refuses, and names the machine, where one is off, did not answer or could not read some of its runs."), id_="p-wsd-restore")
+        note("It refuses, and names the machine, where one is off, did not answer or could not read some of its runs.") +
+        banner("failed", "attention", "This week&#39;s spend counter was lost", "Valkey holds $4.10. The machines&#39; own runs come to $66.64, so the weekly cap lets too much start. This page cannot put it back: vera on mini1 is always on and pays from the same counter, and no run record says how much. Do it by hand, as docs/costs.md says under When a counter resets.", small=True) +
+        note("With an always-on automation that has a day hold there is no button, paused or not: it could only refuse."), id_="p-wsd-restore")
     today = wcard("Today", props([("Paid, in runs that ended", "$11.04"), ("Held for 2 running jobs", "$4.00"), ("In the counter and in neither", "$0.00"), ("This week", "$66.64 of $120.00"), ("Tokens", "4.4M of 20M"), ("A paid run, on average", "$0.36, 30 runs in 24 hours")]) +
                   fold("How these add up", note("The counter holds what ended runs were charged and what running jobs hold. Held money comes from the jobs themselves, never from what is left over.")), id_="p-wsp-today")
     sizes = wcard("Job sizes", '<svg class="sp-chart" height="150" role="img" aria-label="Paid runs by cost, up to the job cap">' + "".join(
@@ -115,7 +117,7 @@ def split_page():
     r = lambda p, a, s, f, w, m, c, l, i: [f"{ptag(p)}<small class=muted> weight {w}</small>", bar(a, s, f), f"${s:.2f} of ${a:.2f}" + (f" {sm('attention')} over" if s > a else ""), f"${f:.2f}", m, c, l, i]
     split = wcard("Budget split", stats([("Envelope", "$120.00", "paid a week, delegation on", ""), ("Allocated", "$110.00", "$10.00 left; floors $30.00", ""), ("Paid", "$66.64", "held money included", ""), ("Plan", "4 days", "left in force", "")]) +
                   wt([("Project", False), ("", False), ("Paid", True), ("Floor", True), ("Merged, 30 days", True), ("Paid for each", True), ("Now, next", False), ("Its cost, measured", False)], [
-                      r("api", 40, 18.2, 10, 5, "23", "$1.40", "5, 6", "$0.61 median, $1.40 p80"), r("web", 20, 24.1, 10, 3, "31", "≥$1.12", "2, 4", "$0.52 median, $0.98 p80"),
+                      r("api", 40, 18.2, 10, 5, "23", "$1.40", "5, 6", "$0.61 median, $1.40 p80"), r("web", 20, 24.1, 10, 3, "31", "$1.12, in part", "2, 4", "$0.52 median, $0.98 p80"),
                       r("billing", 25, 21.4, 8, 2, "9", "$2.05", "2, 2", "$1.90 median, in part"), r("ops", 5, .75, 2, 1, "not known", "not known", "no roadmap", "not known")]) +
                   key(("al-k al-k--alloc", "Allocated"), ("al-k al-k--spent", "Paid and held"), ("al-k al-k--floor", "Floor"), ("al-k al-k--over", "Over")) +
                   note("Merged, cost, lanes and item cost are what the last snapshot gave the portfolio job, on Mon 06:00. ≥ means at least this much. Plan 7, written by portfolio-manager on Mon 06:02, until Sun 06:02.") + acts(btn("Set priorities", "primary")), id_="p-wsv-split")
@@ -123,7 +125,8 @@ def split_page():
                 field("Folder it runs in", text("/srv/portfolio"), "A git repository with a commit, on this computer") + field("Its floor, dollars", text("5"), "Keeps it running when a plan gives it nothing") +
                 field("What matters", '<textarea class="textarea">## api\n\n- Goal this month: the billing API.\n- Minimum weight: 1</textarea>', "", "wide") +
                 field("Its report goes to", pick("Nowhere, only with its run", "An issue on GitHub", "A webhook")) + field("Where the token is kept", text(), "The reference your secret resolver reads, never the token") +
-                "</div>" + acts(btn("Preview the setup", "primary")), id_="p-wsv-manager", sub="off")
+                "</div>" + acts(btn("Preview the setup", "primary")) +
+                '<ul class="setl"><li class="setr"><span><b>Remove the split</b><small>One is still stored. Only once no machine names an envelope.</small></span>' + btn("Remove", "") + "</li></ul>", id_="p-wsv-manager", sub="off")
     on = wcard("Once it runs", props([("Runs", "Mondays 06:00 UTC, in /srv/portfolio"), ("Paid from", ptag("ops"))]) + '<ul class="setl">' + "".join(
         f'<li class="setr"><span><b>{t}</b><small>{s}</small></span>{btn(b, k)}</li>' for t, s, b, k in [
             ("Stop the manager", "Deletes its schedule. The split it wrote stays until it ends.", "Stop it", ""), ("Stop every plan", "The default weights return. Yours are refused too.", "Stop plans", ""),
@@ -138,7 +141,7 @@ def split_page():
     why_ = wcard("Why the plan says so", '<ul class="rs-l"><li>' + ptag("api") + "The billing API is due on 15 Jan, and 5 items wait on it.</li></ul>" + note("Written by the portfolio job. Shown to operators only."), id_="p-plan-reasons")
     counts = wcard("Refused, and plans", wt([("In this window, on this computer", False), ("", True)], [["Jobs refused: their project&#39;s share was used up", "3"], ["Jobs refused: their own limit was used up", "1"], ["Plans applied", "1"], ["Plans refused", "1"]]), id_="p-split-counts")
     st = wcard("In every state", tile_row(
-        state_tile(None, "No envelope", "There is no split, and nothing is allocated.", ""), state_tile("fix", "The envelope does not load", "No amount is drawn. Correct its fields first.", ""),
+        state_tile(None, "No envelope", "There is no split, and nothing is allocated.", ""), state_tile("fix", "No envelope, a split still stored", "It says so. The manager&#39;s card offers to remove it.", ""), state_tile("fix", "The envelope does not load", "No amount is drawn. Correct its fields first.", ""),
         state_tile("fix", "Made for another envelope", "Governed jobs refuse until every machine has the same one.", ""), state_tile("fix", "The expected envelope is another", "A write went out and nothing answered.", btn("Take this machine&#39;s", "")),
         state_tile("fix", "Changed outside the console", "It says so, and which machine differs.", ""), state_tile("fix", "Written by a newer pi-dispatch", "Upgrade this console to read it.", ""),
         state_tile("fix", "Valkey does not answer", "Whether a split is in force is not known.", ""), state_tile(None, "As a viewer", "The rows and the numbers. No reason, no path, no button.", "")), id_="p-split-states")
