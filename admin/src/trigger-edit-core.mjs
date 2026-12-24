@@ -15,6 +15,8 @@ import { createHash } from "node:crypto";
 import { parseBackendList } from "@edgehero/pi-dispatch/backends";
 import { recoverVenueProblem, validateModelRef, validateProgressFlags, validateRecoverFlag, validateSteerFlag } from "@edgehero/pi-dispatch/triggers";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
+import { parseCpus, parseMemory } from "@edgehero/pi-dispatch/job-size";
+import { TRIGGER_SIZE_FIELDS, triggerSizeOf } from "@edgehero/pi-dispatch/trigger-size";
 import { readTriggers, triggerVenue, writeInputs } from "./read-model.mjs";
 
 /**
@@ -29,7 +31,7 @@ export const CARD_FIELDS = Object.freeze(["flow", "provider", "model", "maxCostU
  * venue, the turn limit and the four run options, which `dispatch_trigger_edit` sets too. On the page they go through the person's
  * planner with the rest, so one preview and one Confirm say every change a person made, as the card's bar counts them.
  */
-export const PAGE_RUN_FIELDS = Object.freeze(["backend", "maxTurns", "progress", "statusComment", "steer", "recover"]);
+export const PAGE_RUN_FIELDS = Object.freeze(["backend", "maxTurns", ...TRIGGER_SIZE_FIELDS, "progress", "statusComment", "steer", "recover"]);
 /** Each run option as the Edit tab and its preview name it (the WorkAutomationEdit card's While a run goes). */
 export const RUN_OPTION_WORDS = Object.freeze({ progress: "Say its steps", statusComment: "One comment it keeps up to date", steer: "Take messages", recover: "Go on after a machine stops" });
 
@@ -138,6 +140,54 @@ export function recoverVenueRefusal({ recover, backend, env }) {
   if (recover !== true) return null;
   const venue = triggerVenue(backend, env);
   return venue === null ? null : recoverVenueProblem(venue);
+}
+
+/** The two size fields of `f` that were sent (issue #1610): a blank one is a box left empty, `optStr`'s rule. */
+const sizeSent = (f) => Object.fromEntries(TRIGGER_SIZE_FIELDS.filter((key) => f?.[key] !== undefined && f[key] !== "").map((key) => [key, typeof f[key] === "string" ? f[key].trim() : f[key]]));
+
+/**
+ * A trigger's own job size as the file keeps it (issue #1610, `REQ-TRIGGER-JOB-SIZE`), each field only when it was sent: the one
+ * stored spelling (`triggerSizeOf`), so `"6144m"` is written as `"6g"` and a box's `"2"` as the number 2. A value that is no size is
+ * passed through as sent, for the loader to refuse by name.
+ */
+export function sizeRun(f) {
+  const sent = sizeSent(f);
+  try {
+    return triggerSizeOf(sent) ?? {};
+  } catch {
+    return sent;
+  }
+}
+
+/** The worker's own refusal of a size as sent, or null. */
+export const sizeRefusal = (f) => refusalOf(() => triggerSizeOf(sizeSent(f)));
+
+const SIZE_WORDS = Object.freeze({ memory: ["Memory a job", "memory", parseMemory], cpus: ["CPUs a job", "CPUs", parseCpus] });
+
+/**
+ * A change of a trigger's own size in words (issue #1610): `{ line, takes }`, or with `widening` in place of `takes` where it is known
+ * to take more than before. A size is no grant and spends nothing: what it takes is room on a machine, which other jobs then wait
+ * for. Where one side is the project's, which project and so which size a job has is decided at pickup, and the words say that.
+ */
+export function sizeChangeWords(key, before, after) {
+  const [label, what, read] = SIZE_WORDS[key];
+  const said = (value) => (value === undefined ? "its project's" : String(value));
+  let more = false;
+  try {
+    more = before !== undefined && after !== undefined && read(after) > read(before);
+  } catch {
+    more = false; // a value the loader refuses is its to name
+  }
+  return {
+    line: `${label}: ${said(before)} to ${said(after)}.`,
+    ...(more
+      ? { widening: `This takes more takes: each of its jobs holds ${after}${key === "cpus" ? " CPUs" : ""} of its machine while it runs, where it held ${before}, so fewer jobs may run beside it.` }
+      : after === undefined
+        ? { takes: `Each job then holds its project's ${what} while it runs, or the deployment's where its project sets none.` }
+        : before === undefined
+          ? { takes: `Each job then holds ${after}${key === "cpus" ? " CPUs" : ""} of its machine while it runs, whatever its project's size is. A larger size leaves less room for other jobs; one too small for the work ends a run.` }
+          : { takes: "A smaller size leaves more room for other jobs. One too small for the work ends a run." }),
+  };
 }
 
 /** The #644 flags, #645's `recover` and #646's `steer` a tool call carries, each only when it is a boolean (see buildTriggerEntry). */
@@ -249,6 +299,10 @@ export function planTriggerEditCore({ params, paths, env, surface, fs = nodeFs, 
     const recoverVenue = recoverVenueRefusal({ recover: typeof params.recover === "boolean" ? params.recover : rawRun.recover, backend: backend ?? rawRun.backend, env });
     if (recoverVenue !== null) return { refusal: recoverVenue };
   }
+  // Issue #1610: its jobs' own size, each field merged only when sent, by the worker's own reader and in its one spelling.
+  const sizeFault = sizeRefusal(params);
+  if (sizeFault !== null) return { refusal: `${row}: ${sizeFault}` };
+  const size = sizeRun(params);
   const flags = progressRun(params);
   const index = params.index;
   // What the edit changes, each as `[key, before, after]` in the order the message has always listed them: the flow,
@@ -257,6 +311,7 @@ export function planTriggerEditCore({ params, paths, env, surface, fs = nodeFs, 
     ...(flow === undefined ? [] : [["flow", String(cur.flow ?? "-"), flow]]),
     ...(backend === undefined ? [] : [["backend", String(cur.backend ?? "-"), backend]]),
     ...["provider", "model", "maxTurns"].filter((k) => ref[k] !== undefined).map((k) => [k, String(rawRun[k] ?? "-"), String(ref[k])]),
+    ...Object.keys(size).map((k) => [k, String(rawRun[k] ?? "-"), String(size[k])]),
     ...Object.keys(flags).map((k) => [k, String(rawRun[k] ?? "-"), String(flags[k])]),
   ];
   if (changes.length === 0) return { refusal: "send at least one trigger field to edit" };
@@ -270,6 +325,9 @@ export function planTriggerEditCore({ params, paths, env, surface, fs = nodeFs, 
       // changes just the flow leaves the entry byte-identical in every other key -- including a venue
       // or a model it already had.
       flags,
+      size,
+      // What its new size takes of a machine, a line each, for the Confirm (issue #1610).
+      sizeLines: Object.keys(size).map((k) => sizeChangeWords(k, rawRun[k] ?? undefined, size[k])).map((w) => w.widening ?? w.takes),
       row,
       type: cur.type,
       changes,
@@ -277,8 +335,8 @@ export function planTriggerEditCore({ params, paths, env, surface, fs = nodeFs, 
       // which this file does not say.
       widens: ref.maxTurns === undefined ? null : capWidens("maxTurns", rawRun.maxTurns ?? undefined, ref.maxTurns),
       // Its `run` as this edit leaves it, for what a Confirm says still stops a run with No limit (issue #1456).
-      runAfter: { ...rawRun, ...(flow !== undefined && { flow }), ...(backend !== undefined && { backend }), ...ref, ...flags },
-      mutate: (raw) => raw.map((tr, i) => (i === index ? { ...tr, run: { ...tr.run, ...(flow !== undefined && { flow }), ...(backend !== undefined && { backend }), ...ref, ...flags } } : tr)),
+      runAfter: { ...rawRun, ...(flow !== undefined && { flow }), ...(backend !== undefined && { backend }), ...ref, ...size, ...flags },
+      mutate: (raw) => raw.map((tr, i) => (i === index ? { ...tr, run: { ...tr.run, ...(flow !== undefined && { flow }), ...(backend !== undefined && { backend }), ...ref, ...size, ...flags } } : tr)),
       target: paths.triggersPath,
       expect,
       ...confirmOf(`Edit ${row}`, `${row} (${cur.type}) ${changeText(changes)}`),

@@ -271,6 +271,19 @@ function lockParts(row, ctx) {
 const BUDGET_WORDS = Object.freeze({ memory: "memory", cpu: "CPU", count: "the number of jobs", share: "its project's share", "running-here": "jobs already running here", unseeded: "a budget not read yet", budget: "the budget" });
 
 /**
+ * What a job that waits for a machine's budget is short of (issue #1610), one sentence for every page that lists it: its memory, its
+ * CPUs, its project's share, or the number of jobs that may run there (`PI_CONCURRENCY`), which room for a smaller job does not raise.
+ */
+export function budgetShortText(row) {
+	const why = Object.hasOwn(BUDGET_WORDS, row?.budgetWhy ?? "") ? row.budgetWhy : null;
+	if (why === null) return "What it is short of was not recorded";
+	if (why === "running-here") return "Another pickup of it still runs there";
+	if (why === "unseeded") return "The machine has not yet read which jobs run there";
+	if (why === "count") return "All of its job slots are taken (PI_CONCURRENCY), whatever memory and CPUs are free";
+	return `Short of ${BUDGET_WORDS[why]}`;
+}
+
+/**
  * What holds the job, as parts, or null where the record names nothing more than its sentence says: a host, a run or an
  * endpoint a sentence already names is not said twice, and a job past its due (the record describes an earlier wait) has
  * none.

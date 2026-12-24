@@ -66,7 +66,7 @@ function startsWhen(on) {
   const parts = [on.phrase ? `the comment ${clip(on.phrase, 100)}` : null, on.any?.length ? `the label ${listed(on.any)}` : null, on.action ? listed(on.action) : null].filter(Boolean);
   return `${{ label: "a label", comment: "a comment", pull_request: "a pull request", issue: "an issue" }[on.type] ?? clip(on.type ?? "its event", 40)}${parts.length ? `: ${parts.join(", ")}` : ""}`;
 }
-const RUN_FIELDS = [["Skill", (t) => t.run?.flow], ["Provider", (t) => t.run?.provider], ["Model", (t) => t.run?.model], ["Turns", (t) => t.run?.maxTurns], ["Backend", (t) => t.run?.backend], ["Says its progress", (t) => t.run?.progress], ["Comments its status", (t) => t.run?.statusComment], ["Recovers", (t) => t.run?.recover], ["Can be steered", (t) => t.run?.steer]];
+const RUN_FIELDS = [["Skill", (t) => t.run?.flow], ["Provider", (t) => t.run?.provider], ["Model", (t) => t.run?.model], ["Turns", (t) => t.run?.maxTurns], ["Memory a job", (t) => t.run?.memory], ["CPUs a job", (t) => t.run?.cpus], ["Backend", (t) => t.run?.backend], ["Says its progress", (t) => t.run?.progress], ["Comments its status", (t) => t.run?.statusComment], ["Recovers", (t) => t.run?.recover], ["Can be steered", (t) => t.run?.steer]];
 
 /** A window's hours; where only one of them was given and no plan holds the rest, that one. */
 const hours = (w) => (w?.from && w?.to ? `${w.from}–${w.to} ${w.tz || "UTC"}` : w?.from || w?.to || w?.tz ? [w.from ? `from ${w.from}` : null, w.to ? `to ${w.to}` : null, w.tz ?? null].filter(Boolean).join(" ") : undefined);

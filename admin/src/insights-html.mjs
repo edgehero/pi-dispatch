@@ -1444,10 +1444,11 @@ export const INSIGHTS_CAP_MISSING = Object.freeze(["unread", "none-holds", "off"
 // How every live host refuses a dimension of a withheld pair (the worker's `sizeRefusal`): above its budget, or above
 // the project's hostShare of it. Anything else names no dimension.
 const SIZING_REFUSAL_KINDS = Object.freeze(["host", "share"]);
-// The two admin calls a suggestion may name, digits, ids and JSON punctuation only (`suggestionCall`).
-const SIZING_CALL = /^dispatch_limit_(?:edit|add) \{[a-z0-9":,.{}:-]{1,160}\}$/;
+// The three admin calls a suggestion may name, digits, ids and JSON punctuation only (`suggestionCall`): a flow's is its trigger's (issue #1610).
+const SIZING_CALL = /^dispatch_(?:limit_(?:edit|add)|trigger_edit) \{[a-z0-9":,.{}:-]{1,160}\}$/;
 const SIZING_POINTS_MAX = 50;
 const SIZING_HOSTS_MAX = 20;
+const SIZING_FLOWS_MAX = 20;
 const SIZING_HOST_NAME = /^[A-Za-z0-9._-]{1,64}$/;
 const SIZING_W = 452;
 const SIZING_H = 120;
@@ -1506,6 +1507,13 @@ function normSizingDim(v, reasons) {
   return { current, suggested: suggested === 0 ? null : suggested, reason: v.reason, held, fact, wanted: wanted === 0 ? null : wanted, capMissing, cap: cap === 0 ? null : cap, samples: sizeInt(e.samples) ?? 0, smaller: sizeInt(e.smaller) ?? 0, p95MiB: sizeInt(e.p95MiB), p95CoresCenti: sizeInt(e.p95CoresCenti), pressured: sizeInt(e.pressured) ?? 0, throttledPct: sizeInt(e.throttledPct) };
 }
 
+/** Which dimension of a withheld pair every live host refuses, or null for none withheld. */
+function refusalOf(v) {
+  const r = v !== null && typeof v === "object" ? v : null;
+  const kind = (k) => (SIZING_REFUSAL_KINDS.includes(r[k]) ? r[k] : null);
+  return r === null ? null : { memMiB: kind("memMiB"), cpuCenti: kind("cpuCenti") };
+}
+
 /**
  * The job-size slice, allowlisted: hosts (name, budget and use per dimension), and per project its memory and CPU
  * suggestion, the call that applies it, and its peak series (at most SIZING_POINTS_MAX points, each a finite instant,
@@ -1540,10 +1548,15 @@ export function normSizing(v) {
       .slice(-SIZING_POINTS_MAX)
       .map((pt) => ({ at: pt.at, peakMiB: Math.min(pt.peakMiB, pt.sizeMiB), sizeMiB: pt.sizeMiB, oom: pt.oom === true }));
     const call = typeof p.call === "string" && SIZING_CALL.test(p.call) ? p.call : null;
-    const r = p.refusal !== null && typeof p.refusal === "object" ? p.refusal : null;
-    const kind = (k) => (SIZING_REFUSAL_KINDS.includes(r?.[k]) ? r[k] : null);
-    const refusal = r === null ? null : { memMiB: kind("memMiB"), cpuCenti: kind("cpuCenti") };
-    projects.push({ id, memory, cpu, series, call, refusal });
+    const refusal = refusalOf(p.refusal);
+    // Issue #1610: a flow whose trigger sets a size, and any other that suggests something, each with its own call.
+    const flows = (Array.isArray(p.flows) ? p.flows : []).flatMap((f) => {
+      const own = { memory: normSizingDim(f?.memory, INSIGHTS_MEMORY_REASONS), cpu: normSizingDim(f?.cpu, INSIGHTS_CPU_REASONS) };
+      if (typeof f?.flow !== "string" || own.memory === null || own.cpu === null) return [];
+      if (f.sized !== true && own.memory.suggested === null && own.memory.held === null && own.cpu.suggested === null) return [];
+      return [{ flow: clip(escapeInterpreted(f.flow), 64), sized: f.sized === true, ...own, call: typeof f.call === "string" && SIZING_CALL.test(f.call) ? f.call : null, byHand: typeof f.words?.byHand === "string" ? clip(escapeInterpreted(f.words.byHand), 240) : "", refusal: refusalOf(f.refusal) }];
+    }).slice(0, SIZING_FLOWS_MAX);
+    projects.push({ id, memory, cpu, series, call, refusal, flows });
   }
   const windowDays = Number.isInteger(v.windowDays) && v.windowDays > 0 && v.windowDays <= 366 ? v.windowDays : 30;
   return { hosts, projects, windowDays };
@@ -1688,7 +1701,8 @@ export function sizingSectionHtml(ns, tips, nowMs) {
     if (lay.points.length === 0) svg.push(`<text x="${fmt(lay.plot.x + lay.plot.w / 2)}" y="${fmt(lay.plot.y + lay.plot.h / 2)}" text-anchor="middle" font-size="11" fill="${PAGE_THEME.dim}">no measured runs in the window</text>`);
     for (const xl of lay.xLabels) svg.push(`<text x="${fmt(xl.x)}" y="${fmt(lay.plot.y + lay.plot.h + 12)}" text-anchor="${xl.anchor}" font-size="8" fill="${PAGE_THEME.dim}">${escapeHtml(xl.label)}</text>`);
     svg.push("</svg>");
-    return `<div class="bl">${head}${verdict}${call}${refused}${facts}${svg.join("")}</div>`;
+    const flows = pr.flows.map((f) => `<div class="small">flow <span class="pid">${escapeHtml(f.flow)}</span> <span class="dim">size ${escapeHtml(sizeMemText(f.memory.current))}, ${escapeHtml(sizeCpusWords(f.cpu.current))}${f.sized ? ", its trigger's own" : ""}</span> · memory: ${escapeHtml(sizingWhat(f.memory, sizeMemText))} · CPUs: ${escapeHtml(sizingWhat(f.cpu, sizeCpuText))}${f.call === null ? "" : ` · <code>${escapeHtml(f.call)}</code>`}${f.byHand === "" ? "" : ` · ${escapeHtml(f.byHand)}`}${f.refusal === null ? "" : ` · no call: no live host admits it (${escapeHtml(sizingRefusalText(f.refusal, f.memory, f.cpu))})`}</div>`).join("");
+    return `<div class="bl">${head}${verdict}${call}${refused}${facts}${svg.join("")}${flows}</div>`;
   });
   parts.push(`<div id="sizes">${panels.join("")}</div>`);
   return parts.join("");

@@ -134,7 +134,8 @@ export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "hos
  *     when that frees up (`DEFER_MODEL_BLOCKERS`), at most `DEFER_MODELS_MAX`: `ref|blocker|freeAt` joined by `;`,
  *     `freeAt` an epoch ms or `-` where nothing says when. A reader gets them as `[{ ref, blocker, freeAt }]`.
  * Issue #1338, on `size-never-fits`, the numbers a person needs to make the job fit:
- *   - `memMiB` and `cpuCenti`: the job's size, its memory in MiB and its CPUs in hundredths;
+ *   - `memMiB` and `cpuCenti`: the job's size, its memory in MiB and its CPUs in hundredths (on `host-budget` too, issue #1610:
+ *     the size it waits for room for, which its trigger may set);
  *   - `fit`: the dimension that does not fit (`DEFER_FIT_DIMS`), `fitBy` what it does not fit (`DEFER_FIT_BY`: the host's
  *     whole job budget, or its project's `hostShare` of it) and `fitLimit` that limit in the dimension's own unit.
  * Issue #1339, on `newer-release`, what is newer than this host:

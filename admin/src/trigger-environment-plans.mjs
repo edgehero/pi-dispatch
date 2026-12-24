@@ -58,9 +58,10 @@ import { followUpSettingsOf } from "./follow-up-view.mjs";
 import { followUpCapStarts, followUpCapText, followUpTriesText } from "./follow-up-words.mjs";
 import { FOLLOW_UP_TRIES, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
 import { erroredReadWords, normalizeTriggerForDisplay, readScopedLimits, writeInputs } from "./read-model.mjs";
-import { CARD_FIELDS, PAGE_RUN_FIELDS, RUN_OPTION_WORDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, backendRefusal, planTriggerEditCore, progressRefusal, recoverVenueRefusal, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
+import { CARD_FIELDS, PAGE_RUN_FIELDS, RUN_OPTION_WORDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, backendRefusal, planTriggerEditCore, progressRefusal, recoverVenueRefusal, sizeChangeWords, sizeRefusal, sizeRun, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { DEFAULT_MAX_TURNS, isTurnLimit } from "@edgehero/pi-dispatch/no-limit";
+import { TRIGGER_SIZE_FIELDS } from "@edgehero/pi-dispatch/trigger-size";
 import { NO_LIMIT_WORDS, noLimitConfirmLines, noLimitFacts, turnLimitText } from "./no-limit-words.mjs";
 import { locksGivenBack, locksWritten, TRIGGER_RUN_PERSON_KEYS } from "./file-form-fields.mjs";
 import { dollarRowsWithoutCap } from "@edgehero/pi-dispatch/scoped-limits";
@@ -128,6 +129,12 @@ function shapeProblem(body) {
   if (typeof body.name === "string" && body.name.trim() !== "" && automationNameProblem(body.name) !== null) return { text: `Refused: its name ${automationNameProblem(body.name)}`, field: "name" };
   // Issue #1456: a turn limit is a whole number or the word, and null leaves it to the deployment. 0 and every other word fail closed.
   if (body.maxTurns !== undefined && body.maxTurns !== null && !isTurnLimit(body.maxTurns)) return { text: TURNS_REFUSED, field: "maxTurns" };
+  // Issue #1610: a size by the worker's own reader, each under its box; null gives the field back to the project.
+  for (const key of TRIGGER_SIZE_FIELDS) {
+    if (body[key] === undefined || body[key] === null) continue;
+    const fault = body[key] === "" ? `run.${key} must be a size, or null for its project's` : sizeRefusal({ [key]: body[key] });
+    if (fault !== null) return { text: `Refused: ${fault}`, field: key };
+  }
   if (body.backend !== undefined && body.backend !== null && (typeof body.backend !== "string" || body.backend.trim() === "")) return { text: "backend must be a venue's name, or null to use the deployment's", field: "backend" };
   for (const key of FLAG_FIELDS) if (body[key] !== undefined && body[key] !== null && typeof body[key] !== "boolean") return { text: `${key} must be true or false, or null to use the deployment's`, field: key };
   if (body.flow !== undefined && typeof body.flow !== "string") return "flow must be a string.";
@@ -163,6 +170,7 @@ function dollars(value) {
  */
 function sameToAJob(key, before, after) {
   const read = (value) => {
+    if (TRIGGER_SIZE_FIELDS.includes(key)) return value === null ? value : sizeRun({ [key]: value })[key];
     if (!AMOUNT_FIELDS.includes(key)) return value;
     try {
       return parseUsdMicros(value, `run.${key}`);
@@ -319,6 +327,9 @@ function changeWords(key, before, after, facts, effective = null) {
         ...(widened ? { widening: isNoLimit(will) ? `This widens what a run may do: turns go from ${turnLimitText(was)} to no limit. Idle, a full plan, its limits and Stop still end one.` : `This widens what a run may do: turns go from ${turnLimitText(was)} to ${will}.` } : {}),
       };
     }
+    case "memory":
+    case "cpus":
+      return sizeChangeWords(key, before, after);
     case "backend":
       return { line: `Venue: ${before ?? "the deployment's"} to ${after ?? "the deployment's"}.` };
     case "progress":
@@ -985,6 +996,8 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     const problem = shapeProblem(body);
     if (problem) return typeof problem === "string" ? refuse(problem) : refuse(problem.text, 400, null, problem.field);
     if (typeof body.backend === "string") body.backend = body.backend.trim();
+    // In the file's one spelling (issue #1610), so a box's "2" is the number, and "6144m" over "6g" is no change.
+    Object.assign(body, sizeRun(Object.fromEntries(TRIGGER_SIZE_FIELDS.filter((key) => body[key] !== undefined && body[key] !== null).map((key) => [key, body[key]]))));
     if (!paths?.triggersPath) return refuse("This console does not name its triggers file.", 409);
     const expect = writeInputs({ paths: [paths.triggersPath], fs });
     let doc;
@@ -1705,6 +1718,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       ...(locksGivenBack(run.locks).length > 0 && !pasted ? [`While it waits, another job may take ${listed(locksGivenBack(run.locks))}.`] : []),
       ...noLimitConfirmLines({ turns: lifts.turns, dollars: lifts.dollars, facts: limits, own: run }),
       ...(lifts.turns || lifts.dollars ? [NO_LIMIT_AGENT_LINE] : []),
+      ...TRIGGER_SIZE_FIELDS.filter((key) => run[key] !== undefined).flatMap((key) => { const words = sizeChangeWords(key, undefined, run[key]); return [words.line, words.takes]; }),
       ...(run.recover === true ? [RECOVER_WIDENS] : []),
       ...grants.map((key) => `This widens what its jobs may do: the lines set run.${key}, which only a person sets.`),
       ...(run.secretBundle === true ? [BUNDLE_WIDENS] : run.secretBundle === false ? ["Its jobs hold no project keys: a new automation opts out of its project's bundle, and a person turns them on under Its jobs get once it is saved."] : []),
@@ -1763,7 +1777,7 @@ export const PERSON_GRANT_KEYS = Object.freeze([...new Set([...TRIGGER_RUN_PERSO
 /** The form's control for a field a refusal names in the file's words, where the two differ. */
 const ADD_FIELD_OF = Object.freeze({ any: "labels", kind: "forge" });
 /** The controls of New automation's form a refusal can stand under. */
-const ADD_FIELDS = Object.freeze(["name", "flow", "backend", "maxTurns", "maxCostUsd", "maxSubscriptionUsd", "labels", "phrase", "action", "reviewState", "number", "once", "id", "pattern", "folder", "task", "repository", "forge", "model", "provider", "progress", "statusComment", "steer", "recover", "rounds", "pauseHours", "locks", "giveBack"]);
+const ADD_FIELDS = Object.freeze(["name", "flow", "backend", "maxTurns", "memory", "cpus", "maxCostUsd", "maxSubscriptionUsd", "labels", "phrase", "action", "reviewState", "number", "once", "id", "pattern", "folder", "task", "repository", "forge", "model", "provider", "progress", "statusComment", "steer", "recover", "rounds", "pauseHours", "locks", "giveBack"]);
 
 /** The control a refusal of the add's planner or of the file's loader is about, by the field it names (`run.<field>`, `on.<field>` or the field's name first), else none. */
 function fieldOfAdd(refusal) {

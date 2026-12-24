@@ -548,7 +548,7 @@ export function projectSizing(paths, { hostBudgets = null, projectIds = null, no
   const limits = Array.isArray(sl?.limits) ? sl.limits : [];
   const pv = readProjects({ projectsPath: paths.projectsFile });
   const ids = projectIds ?? (Array.isArray(pv?.projects) ? pv.projects.map((p) => p.id) : []);
-  const res = readSizeSuggestions({ logsDir: paths.logsDir, projectIds: ids, limits, env: envFn(), hostBudgets, nowMs, withSeries });
+  const res = readSizeSuggestions({ logsDir: paths.logsDir, projectIds: ids, limits, env: envFn(), hostBudgets, nowMs, withSeries, triggersPath: paths.triggersPath, projects: pv?.projects ?? [] });
   if (res.unreachable) return { unreachable: String(res.unreachable) };
   return { projects: res.projects, hostBudgetCount: Array.isArray(hostBudgets) ? hostBudgets.length : null, skipped: res.skipped, ...(res.newerSkipped > 0 ? { newerSkipped: res.newerSkipped } : {}) };
 }

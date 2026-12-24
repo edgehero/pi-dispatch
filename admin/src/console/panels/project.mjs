@@ -7,6 +7,7 @@ import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { bundleDeclaredText } from "../../read-model.mjs";
 import { listed, OUTCOME_KEY_WORDS, reasonWords, shortSentence } from "../../words.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
+import { flowSizesShown } from "../../trigger-size-shown.mjs";
 import { noChangeText, canAct, changesOffered, plural, runLink, timeHtml, triggerNameAt, usdText, moneyHtml, waitingFloor, clockHtml, exactTimeHtml } from "./common.mjs";
 import { LOADED_WORDS } from "../../loaded-words.mjs";
 import { fixButton, loadedFoot, loadedList, stateLine, wordsHtml } from "./loaded-parts.mjs";
@@ -178,12 +179,31 @@ export function projectSizingChart(p) {
   return html`<p class="proj-chart-unit">GiB</p><svg class="proj-chart" viewBox="0 0 ${g.width} ${g.height}" role="img" aria-label="Peak memory of each run against its given size and the suggestion, last 30 days"><title>Memory in GiB, over the 30 days ending ${new Date(p.now).toISOString().slice(0, 10)}</title>${g.ticks.map((t) => html`<line class="proj-grid" x1="${g.plot.left}" x2="${g.plot.right}" y1="${n(t.y)}" y2="${n(t.y)}"></line><text class="proj-axis" x="60" y="${n(t.y)}" text-anchor="end" dominant-baseline="middle">${n(t.value / 1024)}</text>`)}${g.segments.map((s) => html`<line class="proj-given" x1="${n(s.x1)}" x2="${n(s.x2)}" y1="${n(s.y1)}" y2="${n(s.y2)}"><title>Size given ${sizeText(s.mib)}</title></line>`)}${g.suggestedY === null ? null : html`<line class="proj-suggested" x1="${g.plot.left}" x2="${g.plot.right}" y1="${n(g.suggestedY)}" y2="${n(g.suggestedY)}"><title>Suggested memory ${sizeText(s.memory.suggested)}</title></line>`}${g.points.map((pt) => html`<circle class="${pt.oom ? "proj-peak proj-peak--oom" : "proj-peak"}" cx="${n(pt.x)}" cy="${n(pt.y)}" r="${pt.oom ? 5 : 4}"><title>${new Date(pt.at).toISOString()}: peak ${sizeText(pt.peakMiB)}, given ${sizeText(pt.sizeMiB)}${pt.oom ? ", out-of-memory kill" : ""}</title></circle>`)}${g.dates.map((d) => html`<text class="proj-axis" x="${n(d.x)}" y="175" text-anchor="${d.anchor}">${d.label}</text>`)}</svg><div class="keyrow proj-key"><span><i class="proj-key-peak"></i>peak of one run</span><span><i class="proj-key-given"></i>size given (solid): ${givenSizes.length === 1 ? sizeText(givenSizes[0]) : givenSizes.length > 1 ? "changes per run" : "unknown"}</span>${g.suggestedY === null ? null : html`<span><i class="proj-key-suggested"></i>suggestion (dashed): ${sizeText(s.memory.suggested)}</span>`}<span><i class="proj-key-oom"></i>out-of-memory kill (red)</span></div>${g.points.length ? null : note("No measured memory peaks in this window.")}`;
 }
 
+/**
+ * What each flow's own runs suggest (issue #1610). A size suggested for one flow is set on its automation, on that page's Limits part:
+ * linked where one automation runs the flow for this project alone, said in words where a size would reach further.
+ */
+function flowSizes(v, s) {
+  const unread = s?.flowsUnread === true ? note("The triggers file could not be read, so every run counts in the project's own figures and no flow is judged by itself.") : null;
+  const flows = flowSizesShown(s);
+  if (flows.length === 0) return unread;
+  const said = (f) => {
+    const parts = [f.memory.suggested ? `${gibText(f.memory.suggested)} of memory` : null, f.cpu.suggested ? `${formatCpus(f.cpu.suggested)} CPUs` : null].filter(Boolean);
+    if (parts.length > 0) return `Its runs suggest ${parts.join(" and ")}: ${memoryWords([f.memory.suggested ? f.words.memory : null, f.cpu.suggested ? f.words.cpu : null].filter(Boolean).join("; "))}.`;
+    if (f.words.memoryHeld) return `${upperFirst(memoryWords(f.words.memoryHeld))}.`;
+    return f.memory.reason === "not-enough-runs" || f.cpu.reason === "not-enough-runs" ? `Not enough runs to judge it: ${memoryWords(f.memory.reason === "not-enough-runs" ? f.words.memory : f.words.cpu)}.` : "Its runs fit it.";
+  };
+  const open = (f) => (changesOffered(v) && f.call !== null && f.triggers.length === 1 ? html` <a class="link" href="${hrefOf("trigger-edit", { index: f.triggers[0] })}#p-wae-limits">Change its automation</a>` : null);
+  return html`<ul class="rows proj-flow-sizes">${flows.map((f) => html`<li class="rowpill"><b>${f.flow}</b>: ${sizeText(f.memory.current)} and ${formatCpus(f.cpu.current)} CPUs ${f.sized ? "a job, set on its automation" : "a job, the project's size"}. ${said(f)}${f.words.refusal ? ` ${upperFirst(memoryWords(f.words.refusal))}.` : null}${f.words.byHand ? ` ${upperFirst(memoryWords(f.words.byHand))}.` : null}${open(f)}</li>`)}</ul>${unread}`;
+}
+const upperFirst = (text) => `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
+
 export function projectSizing(v) {
   if (!ready(v)) return null;
   const p = data(v); const s = p.sizing;
   const dim = (label, d, words) => html`<p class="proj-verdict"><b>${label}: ${d?.suggested ? `suggest ${label === "Memory" ? gibText(d.suggested) : formatCpus(d.suggested) + " CPUs"}` : d?.reason === "not-enough-runs" ? "not enough runs" : d?.reason ?? "unknown"}.</b> ${(label === "Memory" ? memoryWords(words) : words) ?? "No suggestion could be read."}</p>`;
   const action = s?.action;
-  return card("Job size", html`${projectSizingChart(p)}${s ? html`${dim("Memory", s.memory, s.words?.memory)}${dim("CPUs", s.cpu, s.words?.cpu)}${[memoryWords(s.words?.memoryHeld), s.words?.memoryFact, s.words?.cpuFact, memoryWords(s.words?.refusal), s.words?.memoryCeiling].filter(Boolean).map(note)}` : note("No size suggestion could be read.")}${p.sizingUnreadable ? note("The measurements or scoped limits could not be read completely.") : null}${p.sizingReadInPart === true ? note(PROJECT_SIZING_PART) : null}${note("Measured inside the jobs, so advisory.")}${changesOffered(v) && action ? html`${note(action.row === null ? `Adds a scoped-limits row for project:${p.id}.` : `Applies to scoped-limits row ${action.row}, project:${p.id}.`)}${actForm(action.action, { hidden: [...(action.index === undefined ? [] : [["index", action.index, "int"]]), ["limit", JSON.stringify(action.limit), "json"]], label: "Preview this size" })}` : null}`, "peak memory per run, last 30 days");
+  return card("Job size", html`${projectSizingChart(p)}${s ? html`${dim("Memory", s.memory, s.words?.memory)}${dim("CPUs", s.cpu, s.words?.cpu)}${[memoryWords(s.words?.memoryHeld), s.words?.memoryFact, s.words?.cpuFact, memoryWords(s.words?.refusal), s.words?.memoryCeiling].filter(Boolean).map(note)}` : note("No size suggestion could be read.")}${flowSizes(v, s)}${p.sizingUnreadable ? note("The measurements or scoped limits could not be read completely.") : null}${p.sizingReadInPart === true ? note(PROJECT_SIZING_PART) : null}${note("Measured inside the jobs, so advisory.")}${changesOffered(v) && action ? html`${note(action.row === null ? `Adds a scoped-limits row for project:${p.id}.` : `Applies to scoped-limits row ${action.row}, project:${p.id}.`)}${actForm(action.action, { hidden: [...(action.index === undefined ? [] : [["index", action.index, "int"]]), ["limit", JSON.stringify(action.limit), "json"]], label: "Preview this size" })}` : null}`, "peak memory per run, last 30 days");
 }
 
 export function projectRecent(v) {

@@ -140,12 +140,14 @@ export function triggerOn(v) {
 export const EDIT_FIELDS = Object.freeze([
   "backend",
   "maxTurns",
+  "memory",
+  "cpus",
   "progress",
   "statusComment",
   "steer",
   "recover",
 ]);
-const ADD_FIELDS = Object.freeze(["flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "steer", "recover"]);
+const ADD_FIELDS = Object.freeze(["flow", "backend", "provider", "model", "maxTurns", "memory", "cpus", "progress", "statusComment", "steer", "recover"]);
 export const HAND_FIELDS = Object.freeze([
   "secrets",
   "secretFiles",

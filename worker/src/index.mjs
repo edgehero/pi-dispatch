@@ -2172,7 +2172,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				noteWaitEpisode("host-budget", job, "host_budget_deferred", { jobId: job.id, project, why: verdict.why, rank: verdict.rank, memMiB: size.memMiB, cpuCenti: size.cpuCenti, delayMs: BUDGET_RECHECK_MS }, { delayMs: BUDGET_RECHECK_MS, cause: verdict.why });
 				if (verdict.why === "workspace-unseeded") await deferTo(job, token, nowMs + BUDGET_RECHECK_MS, "workspace-unseeded", { project });
 				if (verdict.why === "workspace-orphan") await deferTo(job, token, nowMs + BUDGET_RECHECK_MS, "workspace-orphan", { project });
-				await deferTo(job, token, nowMs + BUDGET_RECHECK_MS, "host-budget", { project, budgetWhy: verdict.why });
+				// Issue #1610: with the size it asks for, which only this pickup knows: a trigger may set its own, read from this host's file.
+				await deferTo(job, token, nowMs + BUDGET_RECHECK_MS, "host-budget", { project, budgetWhy: verdict.why, memMiB: size.memMiB, cpuCenti: size.cpuCenti });
 			}
 			budgetHeld = true;
 			endWaitEpisode("host-budget", job, "host_budget_ended");
