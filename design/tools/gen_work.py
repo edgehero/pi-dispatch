@@ -1248,7 +1248,7 @@ def goal_decisions(id_="p-wrm-decisions"):
     rows = "".join(f'<tr><td>{mark("ready")}</td><td><span class="wt__t"><b title="{d}">{q}</b></span></td><td>{a}</td><td>{w}</td><td>{btn("Undo", "ghost", "rerun")}</td></tr>' for d, q, a, w in DECIDED)
     table = ('<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Decision</th><th scope="col">Answer</th><th scope="col">Who and when</th><th scope="col"></th></tr></thead>'
              f'<tbody>{rows}</tbody></table></div>')
-    return wcard("Decisions", dec_pair("wdc-r") + f'<h3 class="wf-h3">Decided</h3>{table}' + note("Later runs and reviews of the project get each as a settled answer, and so does the next roadmap update.") +
+    return wcard("Decisions", dec_pair("wdc-r") + f'<h3 class="wf-h3">Decided</h3>{table}' + note("Later runs and reviews of the project get each as a settled answer while its list holds it: 25 answers at most, and none once no run has read them for 35 days. The next roadmap update gets each from here.") +
                  f'<h3 class="wf-h3">After you decide the first</h3>{decided_banner()}',
                  id_=id_, sub=f"{len(DECISIONS)} open, the one that holds up the most first")
 
@@ -1295,7 +1295,9 @@ def home_page():
         state_tile("decide", "No suggestion", "The decision says Yours to decide, and nothing is picked. Decide waits for a choice."),
         state_tile(None, "Left out of an update", "An update&#39;s list is the whole list. A decision it leaves out goes, with a line under What changed on the project&#39;s Roadmap."),
         state_tile(None, "A project&#39;s council", "It never settles what a goal waits for."),
-        state_tile("decide", "Asked again", "One a person decided comes back only when the roadmap&#39;s update names the fact that changed. It says which, and what was decided, by whom and when."),
+        state_tile("decide", "Asked again", "In the same words, one a person decided comes back only when the roadmap&#39;s update names the fact that changed. It says which, and what was decided, by whom and when."),
+        state_tile("decide", "In other words", "An answer stands for the question and the choices it was given to. In other words it is open and counts, whatever its id, with what was decided and how it was asked then beside it."),
+        state_tile(None, "Runs no longer get an answer", "Its row on the project&#39;s Roadmap says so: the project&#39;s list was full, no run read it for 35 days, or the question is open in other words now."),
         state_tile(None, "Several goals wait", "A card a goal, three at most, the goal whose decision holds up the most first; a line links the others."),
         state_tile("fix", "Decisions not read", "Home says that they could not be read, never that there are none, and never All clear."),
         state_tile(None, "Decisions on a read-only console", "The question, why it is asked and what it unblocks. No choice and no button."),
