@@ -943,7 +943,8 @@ opens the page it pointed at.
 | `/automation/residents/<name>/messages` | Its Messages ([residents](residents.md#messages-in-the-console)): the box where people may message it and its worker delivers them, the thread newest first with each answer under its message and Withdraw (`?message=<id>` draws one whole), and why there is no box where there is none; a viewer its states and times, never a word; an agent token the panel with its counts and states, never a word, a name or a box. Beside it **What its worker read for it** ([residents](residents.md#an-items-text): this hour's count against its 30, that it holds no forge token, and for an operator each item read or refused from its machine's audit, with the text of each as it got it folded, marked as from outside, on its own machine alone and never for the Assistant) and **Who is told**. |
 | `/automation/residents/<name>/history` | Its History: **Segments** (started, lasted, why it ended for an operator, settled, the running one with what it holds, the settle rule in its `?`); **Its log**, an operator's, on its own machine: the end of the current segment's log, newest first, as it comes (Follow) or held still (`?log=hold`), never read for the Assistant, and each segment's log with its size and Open (`?segment=<n>`, its last lines from at most its last 256 KiB); **More**, its machine's files folded: its lifecycle feed copy, its machine's resident audit and its entry as the file holds it (a path by its last folder, a secret by a marker), each naming the machine that holds it (a console on another machine says which, with a link); and **Delete** ([residents](residents.md#deleting-one)): one that stands alone previews in red with its Undo; one other entries name in their exchange or messages says which and how, and offers the one change that also takes it out of each of them, one preview and one Confirm, its Undo putting every entry back as it was. |
 | `/automation/residents/<name>/edit` | Its entry as a form (issue #1359, the WorkResidentEdit card; [residents](residents.md#changing-one-in-the-console)), operators only: every field in eight groups (what it is, models and money or a writer's forge, where it runs, size and restarts, what it may reach, what it reads and hears, its exchange, its page), each closed on a line that says what it holds, a shield on those only a person sets; a bar that counts the changes not written yet, with Preview the change and Discard; the change beside the groups, each in words and each widening on its own line, its lines in the file folded and its Undo; a refusal under the field it names; a model its host's sign-in does not offer said, Confirm still working. A secret's reference is never drawn: its names are, written again to change it. The Assistant's own entry, and a page read for the Assistant, hold no form. |
-| `/fleet/host?name=build3` | One host's heartbeat, running and waiting jobs, leftover containers with Remove and Remove all, retained workspaces, slots and budgets, seven-day capacity, registry and doctor. The host facts update live; capacity is read when the page opens. |
+| `/fleet/host?name=build3` | One machine ([A machine](#machine-and-venue)): what keeps it from work now with its action, its jobs and who takes them, its disk, where its jobs run, the sandboxes it keeps, its slots and budget, its last seven days, its labels and versions, and doctor in full. Live, but for the disk, the seven days and the pinned sandboxes, which are read when the page opens. |
+| `/fleet/host/settings?name=build3` | A machine's Settings ([A machine's Settings](#a-machines-settings)): its name, labels and limits, what it does by itself to its disk, the requests to its worker and how each ended, its services, proxy, image and images, and on this console's own machine Valkey's address and the console itself. Operator only, not live. |
 | `/fleet/locks` | The named locks ([Locks](#locks)): each lock the triggers file names with the triggers naming it, its state and holder, who waits oldest first and when each gives up, how a lock is set, and every state a lock can be in. Read once, no change made here. |
 | `/fleet/venues` | Fleet's Venues: where a job's container may run, the machines that allow each and use it by default, the four compared in all fourteen promises and what each can do, and one venue in full (`?name=podman`; `/fleet/venue?name=podman` opens it too): who makes each promise true, what each machine asks of a venue and whether it meets that, and OpenShell on each machine. Read once, never by asking a machine now. |
 | `/automation` | Automations ([below](#the-automations-list)): everything that makes pi start on its own, each as one sentence, grouped by what starts it (on the forge, a group per forge; on a schedule; always on; watching; learning), with how many need a person and the most urgent one's mark, the week's schedules and pause windows, what can never take effect and three starters. `/automation/triggers`, the Triggers list it replaced, opens it. |
@@ -1045,17 +1046,67 @@ machine serves, whose Fire now its History asks of that machine's worker.
 
 #### Machine and venue
 
-Open a host from Fleet or the System page. A stale beat, missing registry row, retained doctor result and missing history are
-separate states. Its orphan rows show the venue and failed-stop time when published. **Free the slot** opens
-that host page's Sandboxes left on the host, where each leftover has **Remove** and the list **Remove all leftovers**,
-asked of the host's own worker ([Host operations](#host-operations)); the runtime's command is folded below. A
-published digest or missing venue names no container, so only Remove all reaches it, never a guessed container name.
-The host budget returns the room within five seconds after its runtime reports the container gone.
+Open a machine from Fleet or the System page. It has two tabs: **Now**, for every role, and **Settings**, an operator's. **Run
+doctor** and **Pause its own queue** stand beside its name.
 
-Retained workspaces are the worker's cached inventory, read at most once a minute, newest 32 with any remainder
-counted. Their deadline and pin are published facts. The inventory does not say whether an interactive shell is
-open; run `pi-dispatch sandbox --list` on that host for that. Retention off is named; an inventory that was not published or could not be read is never shown as an empty list. When the hosts themselves could not be read, the page says the host is not known, never that it has gone. Local and Podman runs offer Open in Terminal with the shell command folded below it, and Pin where the workspace is
-past its window; OpenShell venues explain why they have none.
+- **Now**: what keeps it from work, the most pressing first, each with the one button for it. A machine with nothing wrong says
+  so. A machine without a row says which it is: it was not read, it is gone (with its last run here), it retired, or no worker
+  of that name was ever read.
+- **Jobs on it**: what runs, what waits for an answer and what waits in line for this machine, with Cancel where a job may be
+  cancelled. A leftover container has **Remove**, and the list **Remove all leftovers**, asked of the machine's own worker ([Host
+  operations](#host-operations)); the runtime's command is folded below. A published digest or a missing venue names no
+  container, so only Remove all reaches it, never a guessed container name. Under them stand its queues, each with its worker's
+  last look and last job: a heartbeat alone does not prove a queue is served.
+- **Disk**: what is free of what, and what takes it: what pi-dispatch may remove, what it keeps and why, and other files on the
+  machine. **Free space now** cleans up at once; its preview names each thing by itself, with its size where that is known. A
+  machine that takes no new job says why and at how much free space jobs start again. A disk or a kind that could not be
+  measured is "not measured", never 0. When Docker has no image left there is nothing to measure with, so a clean-up cannot
+  end the hold and **Pull the job image** stands there instead.
+- **Where jobs run here**: each venue, whether the machine allows it, what the machine asks of a venue and whether it meets
+  that, and when it was checked for real.
+- **Kept sandboxes**: the worker's own list, read at most once a minute, the newest 32 with the rest counted. Whether a shell is
+  open is not in it: run `pi-dispatch sandbox --list` there for that. Keeping none is said, and a list that was not published
+  is never shown as an empty one. A local or Podman run has **Open**, with the shell command folded below, and **Pin** where its
+  time is over; OpenShell has no shell to open.
+- **Room**: its slots, its memory and CPU (promised to jobs, held by paused sandboxes, held by a leftover, and free), how the
+  budget was set, who waits for room, one project's share, and the CPU reserve. Sandboxes that wait for an answer are counted
+  with what they hold; a nearly full disk closes them, and their questions stay open.
+- **Last 7 days**: how much of it was in use, how often it was full and how long a job waited for a slot. A time without history
+  is drawn as that, never as idle.
+- **Labels and versions**, with **Upgrade** where it runs an older release than this console, and under a fold everything its worker
+  published, each fact beside what the other machines say.
+- **Doctor**: what fails and what warns, each with its fix and its command, and the 33 parts it looks at.
+
+A viewer reads the same page without a button, an address, a reason or the name of a held check. A machine whose row was not read
+this time is drawn as it was last seen, and says so.
+
+#### A machine's Settings
+
+Every field stands beside its value of now with a Preview of its own. The machine's worker plans the change, Confirm does it, and
+Undo writes the old value back. Change what you want, then restart once, under Services: most settings hold only from the
+worker's next start, and the page names the ones it does not run yet.
+
+- **Identity**: its name, with **Rename it** ([rename or retire a machine](multi-host.md#rename-or-retire-a-machine)), one line of
+  description that only people read, and its [labels](multi-host.md). Emptying the description or the labels takes them away.
+- **Room**, **Venues** with **Check for real**, **What it keeps**, and **Open its sandboxes from here** (its [terminal
+  target](#opening-a-sandbox)).
+- **What it does by itself to its disk**: the two marks, and when each clean-up runs ([sizing](sizing.md)).
+- **Requests to its worker**: the newest, each with who asked and how it ended. "No answer" is one its worker never took.
+- **Services**: worker, receiver, doctor, leftovers and the metrics file, and **Read the worker's log**, its last 100 lines with every
+  value that looks like a secret taken out, which this console forgets after 10 minutes. Two folds hold the restart with a
+  deadline or at once, and an upgrade to a release you type.
+- **Network proxy**: whether jobs go through it, **Start**, **Reload the rules**, and **Take the new rules**, which restarts it and cuts
+  the tunnels of the jobs that run.
+- **Image and keys**: **Pull** the job image, and whether the machine's own extensions load.
+- **Images it may remove**: **Ask for its images** has the worker list them. Tick the ones pi-dispatch may remove when nothing uses
+  them, and untick one to keep it. The images pi-dispatch pulled itself are ticked already.
+- **Valkey's address**: only in a console that runs on Valkey's own machine and was started with `--host-setup`; elsewhere the page
+  says where to go ([let another machine reach Valkey](multi-host.md#let-another-machine-reach-valkey)).
+- **This console**: only on its own machine: its release, how long it runs, its folder, whether it may set the machine up, and
+  **Restart the console**. A console on a computer with no worker has this part alone.
+
+A machine whose worker is from an earlier release says which of these it does not publish or cannot do; those are "not known",
+never empty. A link to a card of the old host page lands on what took its part.
 
 Open a venue for the full declaration table. A declaration is the build's table; host observations were read when
 that worker started. A conditional enforced word becomes asserted where its observation does not hold, which can
@@ -1360,7 +1411,7 @@ its own page. A queue Valkey answered with an error is a row of Jobs' Queues tha
 System page (What each queue holds and Needs a look), and its host's page. A host whose row was not read is named with its row's key
 and what Valkey answered, and with what that asks: a key that holds another kind of value, or a permission, stays
 until someone puts it right, and a passing state may be gone at the next read. Such a host is drawn as it was last
-seen if this console read it before; one it never read has no row, its own page is headed "Row not read", and Fleet
+seen if this console read it before; one it never read has no row, its own page says "Its row was not read", and Fleet
 and Home say its own queue was not asked, so a job running there is not listed. A host that the read names
 as none of the rows it missed has gone, and its page says so. A host's page says a running job "may be missing here"
 only where its own row cannot say what runs on it; where the row names jobs that are not listed it counts them, and
@@ -2679,17 +2730,26 @@ change, each with its audit row:
 - **Run doctor**, on every host's Doctor card (Fleet and the host's page), on a refused run's "Why it was refused" and
   on Set up. The worker runs the full doctor there, as its scheduled run does, stopped at 120 seconds; one at a time.
   The page says the run was asked until its result is published.
-- **Restart the worker**, on the host's page (Host operations). Once its jobs finish, by a deadline of 1 to 240 minutes
+- **Restart the worker**, on the machine's Settings, under Services. Once its jobs finish, by a deadline of 1 to 240 minutes
   (past it, the worker restarts anyway), or now, which interrupts what runs (a durable run recovers on its own). Only
   that worker stops taking jobs: the shared queue is not paused, so other hosts go on. The preview names the jobs it
   waits for or interrupts. The page says the restart was asked until the worker's start time changes.
 - **Restart the receiver**, beside Connections' "Live receivers do not serve ... yet", on each live receiver's host.
-- **Start the egress proxy**, on the host's page, and on a run refused because its host's proxy was stopped.
+- **Start the egress proxy**, on the machine's Settings, and on a run refused because its host's proxy was stopped.
 - **Allow, block or remove a host for everyone** (`egress-allow`, `egress-block`, `egress-remove`): each live host writes its own
   lists and its proxy reads them once. The preview names each host that cannot take it and says what stays as it was. A
   project's and an automation's lists are the same three actions, written to projects.json and triggers.json ([allow and
   block a host](egress.md#allow-and-block-a-host)). A person's alone. The console's page for this is not there yet.
-- **Remove a leftover**, and **Remove all leftovers**, on the host's page under Sandboxes left on the host: a job
+- **Reload the rules** and **Take the new rules** (`host-proxy-reload`, `host-proxy-rules`), on the machine's Settings under Network proxy: the
+  proxy reads the lists again and keeps its connections, or takes the rules of this release and restarts, which cuts the
+  tunnels of the jobs that run. Your own lines stay.
+- **Pull** the job image (`host-image-pull`), on the machine's Settings, on its Disk card where Docker has no image left, and on Fleet.
+- **Free space now** (`host-disk-clean`), on the machine's page: its preview is what the worker would remove and what stays with the reason,
+  and it judges each thing again right before it goes. A danger confirm.
+- **Ask for its images** and the ticks beside them (`host-image-list`, `host-image-adopt`), on the machine's Settings.
+- **Read the worker's log** (`host-log-read`) and **Check a venue for real** (`venue-check`), on the machine's Settings.
+- **Rename a machine** (`host-rename`), on the machine's Settings ([rename or retire a machine](multi-host.md#rename-or-retire-a-machine)).
+- **Remove a leftover**, and **Remove all leftovers**, on the machine's page under Jobs: a job
   container whose stop did not take, or one left from before the worker started. The preview is the host's own list of
   what its runtimes show in this deployment's job namespace and no job running there holds (a sandbox or a resident
   service is never in it), each with its runtime, at most 32 at a time; a runtime that could not be listed is named. The
@@ -2714,7 +2774,7 @@ change, each with its audit row:
   publishes no seal key gets no Sign in; on this console's own host whose worker takes no requests, **Sign in here**
   (host setup's browser sign-in) stays.
 - **Upgrade** (issue #1293), on Fleet's card of a host whose worker runs an older release than this console ("Upgrade
-  build3 to 5.7.0"), on the host's page (Host operations, the release filled in with this console's, or one you type),
+  build3 to 5.7.0"), on the machine's page (Labels and versions) and its Settings (Services, any release you type),
   and as the lever of a job that waits for its host's upgrade (`newer-release`) on the System page's In line, Fleet's
   line and Jobs, and the job's own page. The preview names every package it moves and to which version, the exact pi that
   release pins, what restarts (the receiver where its service there is this deployment's, then the worker once its jobs
@@ -2777,9 +2837,9 @@ value back. Where they are:
   per run; and on this console's own host whether a kept HTML page opens as a page, and whether its own scripts run
   (a danger confirm).
 - **Updates, How it keeps up**: which hosts look for updates, and the daily look per host.
-- **A host's page, Settings on this host**: the egress policy, the overlay's extensions, workspace retention, a sandbox
-  shell's idle minutes and how many jobs run at once; where doctor says the concurrency is above the host's slot budget,
-  Lower it.
+- **A machine's page, Settings** ([above](#a-machines-settings)): its description and labels, how many jobs run at once and the
+  budgets, its venues and what it asks of them, what it keeps and for how long, the disk's marks, the egress policy and the
+  overlay's extensions; where doctor says the concurrency is above the host's slot budget, Lower it.
 
 A secret's preview never shows its value: it says whether the slot is set, Add or Replace, what restarts, and the host's
 key id the value is sealed to; where that host's key is not the one this console saw first, a line says so and the
@@ -4185,7 +4245,7 @@ A `sandbox-hosts.json` that cannot be used is said as that: **How it opens** giv
 and the page is Not live until it can be read. A run tried again on another host has one record, of one attempt: a workspace
 its other attempt left says that its task and what its run loaded are not known.
 
-Set each host's terminal target on its Fleet host page: an SSH host or `user@host` (use an SSH config alias for a port),
+Set each host's terminal target on its machine's Settings, under Open its sandboxes from here: an SSH host or `user@host` (use an SSH config alias for a port),
 the worker account's absolute Node and CLI paths, the absolute deployment directory, and POSIX or PowerShell. The console stores this file at `PI_SANDBOX_HOSTS_FILE` or `<deployment>/sandbox-hosts.json`. The desktop opener uses its own private copy. Leave the
 target blank only when the terminal should run on this computer. Rootless Podman must run as its worker account. The
 copied remote command loads sandbox settings from that deployment and checks the expected host; the console does

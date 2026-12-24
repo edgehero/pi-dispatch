@@ -70,7 +70,7 @@ disks every five minutes, and at Docker's own disk too, and cleans up by itself.
 4. Docker's build cache that was not used in the last 72 hours.
 
 **It removes only its own images**: the ones `pi-dispatch up` or `doctor --fix` pulled on this machine, and the ones a person
-ticked. The console's page to tick one on is not there yet, so until it is only the first kind goes. An image you built, or pulled by hand, stays until you tick it, and so does anything of another program. An image
+ticked. You tick one on the machine's [Settings](console.md#a-machines-settings), under Images it may remove. An image you built, or pulled by hand, stays until you tick it, and so does anything of another program. An image
 stays as long as an automation (also one that is switched off), a resident, a kept sandbox, a job in line, an open question or `PI_JOB_IMAGE` names it, or
 a container uses it, also a stopped one. If Docker, the triggers file, the kept sandboxes or the queue could not be read, or a file of
 them is missing, no image goes. If you have no triggers file at all, no image goes either: write one with an empty list, `{ "version": 1, "triggers": [] }`.

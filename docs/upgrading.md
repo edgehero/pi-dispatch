@@ -464,7 +464,7 @@ machines and by the venue it names. On more than one machine:
 - **Two deployments on one Docker**: upgrade both. One of an earlier release does not say which images it uses.
 - **Workers on the shared queue: upgrade them together.** A job a machine lost goes back in line once and keeps the run it was counted
   for. An older worker that takes it from the shared queue does not know that, and counts it a second time against your limit on runs.
-- **Images pulled before this release have no mark**, so none of them goes by itself until a person ticks it. The console's page for that is not there yet.
+- **Images pulled before this release have no mark**, so none of them goes by itself until a person ticks it, on the machine's Settings under Images it may remove.
 - **`PI_ON_FAILURE`** is also called when a machine stops taking jobs, at most once a day for a disk, with `host-disk-` and the disk (`host-disk-docker`) where a job's id stands. A script that looks up the job should expect that.
 - **Only the worker needs this release** to clean up. The console needs it to say which machine holds its jobs, and to cancel a job that waits for its machine.
 
@@ -532,6 +532,19 @@ What it stores is [below](#next-release).
 Upgrade every worker, and the console with them. Decisions and steps wait in the line all workers share, so while one worker
 still runs an earlier release it can take them during a window and spend, although System of this release says they are held.
 The files do not change.
+
+### A machine's page, and its Settings (#1361)
+
+A machine's page (`/fleet/host?name=build3`) is laid out anew: what keeps it from work now comes first, its disk stands on it, and
+every setting moved to a page of its own, **Settings** beside **Now** ([a machine](console.md#machine-and-venue)).
+
+- **Links to the old cards still work.** One to Host operations opens the machine's Settings.
+- **New on Settings**: Free space now and the images pi-dispatch may remove, Reload the rules and Take the new rules, Pull the job
+  image, Check for real, Rename it, the worker's log, and on Valkey's own machine the address other machines reach it by.
+- **The console and the workers in any order.** A worker of an earlier release takes only the requests it knows. The page says
+  so for the others and gives the command.
+- **Emptying the description, the labels or what a machine asks of a venue takes the setting away** and no longer writes an
+  empty value.
 
 ### System and Zero touch in the one layout
 
