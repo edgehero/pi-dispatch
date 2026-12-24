@@ -119,6 +119,7 @@ import { themeOf } from "./theme.mjs";
 import { TRANSCRIPT_FORMATS } from "./transcript.mjs";
 import { gatewayApi, gatewayLanding } from "./gateway.mjs";
 import { ENDED_OF_DEVICE_REASON, REMEMBER_FRESH_MS, bindingFailure } from "./device-trust.mjs";
+import { spendApi, zeroTouchApi } from "../spend-view.mjs";
 import { APPROVAL_WAIT_MS } from "./approve-dialog.mjs";
 import { streamEndOf } from "./session-ends.mjs";
 import { MAX_DEVICES_PER_NAME, REMEMBER_ROLES, deviceIdOf, deviceLabelOf } from "@edgehero/pi-dispatch/console-devices";
@@ -1067,6 +1068,35 @@ async function getListBoard(ctx) {
   return sendJson(ctx.res, 200, { panels: all.filter((p) => LIST_BOARD_PANELS.includes(p.id)) });
 }
 
+/** What an agent's sign-in is told on the two JSON routes for dashboards (issue #1312). */
+export const DASHBOARD_SESSION_ONLY = "This is for a person's sign-in. An agent reads spend with its own tools.";
+/**
+ * `GET /api/spend` and `GET /api/zero-touch` (issue #1312): the numbers of the two pages as JSON, for a dashboard that reads with a
+ * person's session. The page's own load, query rules and role; no route of the console takes a bearer header, and an agent's session
+ * is refused. A page whose data could not be put together is a 503, never a body of zeros.
+ */
+async function dashboardJson(ctx, name, { keys, query, body }) {
+  if (ctx.session.role === "agent") return sendJson(ctx.res, 403, { error: DASHBOARD_SESSION_ONLY });
+  const given = [...ctx.searchParams.keys()];
+  if (given.some((key) => !keys.includes(key)) || new Set(given).size !== given.length) return sendJson(ctx.res, 400, { error: `this takes only ${keys.join(" and ")}, each once` });
+  const parsed = pageQueryOr400(ctx, name, query(ctx.searchParams));
+  if (!parsed) return;
+  const { pages, pageDeps, config } = ctx.deps;
+  const data = await pages.loadPageData(name, parsed.query, pageDeps, { role: ctx.session.role, readOnly: Boolean(config.readOnly), person: ctx.session.name });
+  const answer = body(data, ctx.session.role);
+  return answer === null ? sendJson(ctx.res, 503, { error: "the numbers could not be read; try again" }) : sendJson(ctx.res, 200, answer);
+}
+const getSpendApi = (ctx) => dashboardJson(ctx, "insights", {
+  keys: ["range", "project"], query: (given) => given,
+  body: (data) => (data.insights ? spendApi(data.insights) : null),
+});
+const getZeroTouchApi = (ctx) => dashboardJson(ctx, "zero-touch", {
+  keys: ["range", "project"],
+  // The page calls its range `days`; a dashboard's two routes call it the same.
+  query: (given) => { const own = new URLSearchParams(); if (given.has("range")) own.set("days", given.get("range")); if (given.has("project")) own.set("project", given.get("project")); return own; },
+  body: (data, role) => (data.zeroTouch ? zeroTouchApi(data.zeroTouch, { role }) : null),
+});
+
 /**
  * The sign-in page's address for a person who asked for a page and is not signed in (issue #849): why they are here, and where they were
  * going, so signing in with a token on that page returns them there. Only what the page parser accepts is ever a `next`, and `/` is left out because it is where
@@ -1406,6 +1436,9 @@ export const ROUTES = Object.freeze([
   // Issue #1294: the Roadmap tab's board drawn again after a move, for the page's own roles (`getRoadmapBoard`).
   { method: "GET", path: "/api/roadmap/board", auth: "viewer", write: false, handler: getRoadmapBoard },
   { method: "GET", path: "/api/roadmap/list-board", auth: "viewer", write: false, handler: getListBoard },
+  // Issue #1312: Spend's and Zero touch's numbers for a dashboard, by a person's session alone (`dashboardJson`).
+  { method: "GET", path: "/api/spend", auth: "viewer", write: false, handler: getSpendApi },
+  { method: "GET", path: "/api/zero-touch", auth: "viewer", write: false, handler: getZeroTouchApi },
   // Issue #1136: this host's job lifecycle feed after a cursor (`lifecycle-api.mjs`); a viewer's, since every line is ids,
   // times, counts and closed codes, and an agent's through the agent projection.
   { method: "GET", path: "/api/lifecycle-feed", auth: "viewer", write: false, handler: getLifecycleFeed },

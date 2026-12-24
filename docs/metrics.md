@@ -97,6 +97,11 @@ Alert on `pidispatch_evidence_complete == 0` as well as on the numbers, and on t
 (`node_textfile_mtime_seconds`): a registry or a queue that did not answer ends the command with exit code 1 and leaves the
 old file, so a chart shows old numbers rather than wrong ones.
 
+## The same numbers from the console
+
+A signed-in browser also gets Spend's and Zero touch's numbers as JSON, at `/api/spend` and `/api/zero-touch`
+([the console](console.md#spend-and-zero-touch-as-json)). An agent token does not read them: a collector takes the file.
+
 ## Labels
 
 Every label is a closed word or a name of your own deployment: a project id, a flow, a machine's name, a model. One

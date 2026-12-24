@@ -19407,6 +19407,20 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 ## INT-CONSOLE-STATE-API
 
+**Spend and Zero touch as JSON (AMENDED 2026-12-24, #1312).** `GET /api/spend?range=&project=` and
+`GET /api/zero-touch?range=&project=` answer the numbers their pages draw, made by the same functions (`spendNumbers`,
+`zeroTouchView`), so a body and a page cannot disagree. Auth viewer, by session alone: no bearer header (401), and a session
+signed in with an agent token is a 403 with a sentence of its own. `range` is the page's own word (`24h`, `7d`, `30d`, `90d`,
+`mtd`; `7`, `30`, `90`), `project` its own rule; any other key, a repeated one or a value the page refuses is a 400. Numbers
+that could not be put together are a 503, never a body of zeros; Zero touch says it in `state`.
+Each has `version` (1, which only gains fields) and `asOf`. Spend's: `money` ("millionths of a US dollar", so every `...Micros` is
+whole), `range`, `project`, `coverage`, `paid`, `today`, `week`, `days`, `delivered`, `byAutomation`, `byRepository`, `byModel`,
+`byPlan`, `bySkill`, `byProject`, `skillDays`, `snapshot` and `lostCounters`. Beside a sum `atLeast` says it may be too low
+and `estimated` that a part of it is; null is a number nobody knows.
+For every role alike an automation is its row and its kind and never its label, and a folder its last part. Zero touch's is the
+role's own view: a viewer's has no `groups` and no `ungroupedRunIds` key, an operator's groups carry no name. No actor, plan
+reason, question text or path is in either. Acceptance: `admin/test/console-server.test.mjs`, `admin/test/spend-view.test.mjs`.
+
 **What the egress proxies refused (AMENDED 2026-12-23, #1416).** The state gains `refusedHosts`,
 `{ read, recorded, requests, hosts, suggested }`: `whole` or `unreadable` (then three nulls); whether the proxies record now, `all`, `some`,
 `none`, `off` or `unknown`, from the machines' `egressLists`; the requests counted in the last seven days (one run once a minute for one host), the different hosts listed,
@@ -23546,6 +23560,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1312, two JSON reads) | **`INT-CONSOLE-STATE-API` AMENDED**: `GET /api/spend` and `GET /api/zero-touch`, their pages' own numbers under a `version` that only gains fields, for a person's session alone. `REQ-CONSOLE-SECURITY` (c) UNCHANGED, checked: neither takes a bearer header. |
 | 2026-12-24 (#1361, a plan from the console) | **`INT-SUBSCRIPTIONS-FILE-CONTRACT` AMENDED**: the console writes an entry of it. `INT-ENVELOPE-FILE-CONTRACT` and `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: the portfolio manager's set-up writes what a person could. |
 | 2026-12-24 (#1361, a lost spend counter) | **`INT-HOST-REQUESTS` AMENDED**: the operation `counted-dollars`, a look at what a machine's own runs put into the open dollar windows, with why a sum is not whole. The record's `dollars.reservedIn` UNCHANGED, checked |
 | 2026-12-24 (#1312) | **NEW `INT-METRICS-FILE`**: `pi-dispatch metrics [--out <file>]`, its metrics, labels and bounds, the rule that missing evidence is no number, and the write by rename. `INT-CAPACITY-REPORT` and `INT-RUN-OUTCOME` UNCHANGED, checked: they are read as they are. |

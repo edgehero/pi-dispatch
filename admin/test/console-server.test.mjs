@@ -16,7 +16,7 @@ import { hrefOf } from "../src/console/addresses.mjs";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { ERROR_KINDS, ERROR_SENTENCES, HOST_SHOWN_MAX, errorPage, forbiddenContent } from "../src/console/error-pages.mjs";
 import { ICON_NAMES } from "../src/console/pulse-icons.mjs";
-import { BODY_LIMIT, approvalSettled, createConsoleServer, loginNoticeOf, lookupRoute, PERSON_CHANGED, ROADMAP_BOARD_PANELS, LIST_BOARD_PANELS, PERSON_CHANGED_STREAM, REFUSAL_ROWS_PER_MINUTE, ROUTES, SERVER_LIMITS, SIGN_IN_FIRST, STATE_UNREADABLE, STREAMS_TOTAL_MAX, TOKENS_UNUSABLE, wantsHtml } from "../src/console/server.mjs";
+import { BODY_LIMIT, approvalSettled, createConsoleServer, DASHBOARD_SESSION_ONLY, loginNoticeOf, lookupRoute, PERSON_CHANGED, ROADMAP_BOARD_PANELS, LIST_BOARD_PANELS, PERSON_CHANGED_STREAM, REFUSAL_ROWS_PER_MINUTE, ROUTES, SERVER_LIMITS, SIGN_IN_FIRST, STATE_UNREADABLE, STREAMS_TOTAL_MAX, TOKENS_UNUSABLE, wantsHtml } from "../src/console/server.mjs";
 import { ENDED_REASONS, NOTICE_OF_STATUS, PERSON_HEADER, PERSON_PARAM } from "../src/console/session-ends.mjs";
 import { makeSessionStore, readSessionCookies } from "../src/console/sessions.mjs";
 import { CONSOLE_CSS } from "../src/console/style.mjs";
@@ -2741,4 +2741,73 @@ test("central lists: GET /api/roadmap/list-board draws a list's board again for 
   assert.match(bad.json().error, /id must be a list id/);
   assert.equal((await c.send({ path: "/api/roadmap/list-board?id=launch" })).status, 401);
   assert.equal(lookupRoute("GET", "/api/roadmap/list-board").route.auth, realPages.PAGES["projects-lists"].auth);
+});
+
+// ---- a dashboard's two JSON reads (issue #1312) -------------------------------------------------------------------------------------
+
+const AGENT_TOKEN = `pdc_${"g".repeat(43)}`;
+secrets.add(AGENT_TOKEN);
+async function dashboards(over = {}) {
+  const { fleetPayload } = await import("./helpers/spend-fleet.mjs");
+  const { zeroTouchFixture } = await import("./helpers/zero-touch-goldens.mjs");
+  const { spendNumbers } = await import("../src/spend-view.mjs");
+  const asked = [];
+  const groups = [{ id: "g1", name: "which colour is right", count: 3, projects: ["web"] }];
+  const pageDeps = {
+    now: () => T0, readZeroTouch: async (input) => (asked.push(["zero-touch", input]), { ...zeroTouchFixture(), groups }),
+    insights: async (window, opts) => (asked.push(["insights", window, opts.role, opts.project]), fleetPayload("spend", { range: window, role: opts.role, project: opts.project })),
+    pricedModels: () => [], fleet: { snapshot: async () => ({}), parkedCount: async () => 0, zeroTouch: async (input) => (asked.push(["zero-touch", input]), { ...zeroTouchFixture(), groups }) }, zeroTouch: async (input) => (asked.push(["zero-touch", input]), { ...zeroTouchFixture(), groups }), ...over,
+  };
+  const file = { ...FILE, tokens: [...FILE.tokens, { name: "bot", role: "agent", sha256: sha256(AGENT_TOKEN), createdAt: "2026-10-01T00:00:00.000Z" }] };
+  const c = await start({ pages: realPages, pageDeps, readTokens: () => ({ file }) });
+  return { c, asked, spendNumbers, fleetPayload, get: async (path, token = VIEW_TOKEN) => { const { cookie } = await c.login(token); return c.send({ path, headers: { cookie } }); } };
+}
+
+test("GET /api/spend gives a signed-in person the page's own numbers for one range and one project, for a viewer as for an operator", async () => {
+  const { get, asked, spendNumbers, fleetPayload } = await dashboards();
+  for (const [token, role] of [[VIEW_TOKEN, "viewer"], [OP_TOKEN, "operator"]]) {
+    const res = await get("/api/spend?range=7d", token);
+    assert.equal(res.status, 200, res.text);
+    assertSecurityHeaders(res, "/api/spend");
+    assert.match(res.headers["content-type"], /^application\/json/);
+    const body = res.json(), page = JSON.parse(JSON.stringify(spendNumbers(await fleetPayload("spend", { role }))));
+    assert.deepEqual([body.version, body.range, body.project], [1, "7d", null]);
+    assert.deepEqual([body.paid, body.days, body.byModel, body.delivered, body.coverage], [page.paid, page.days, page.byModel, page.delivered, page.coverage]);
+    assert.ok(!res.text.includes("Fix frontend issues"), "an automation goes by its row, not by a person's words");
+  }
+  assert.equal((await get("/api/spend")).json().range, "7d", "the page's own default");
+  const one = (await get("/api/spend?range=30d&project=web")).json();
+  assert.deepEqual([one.range, one.project], ["30d", "web"]);
+  assert.deepEqual(asked.at(-1), ["insights", "30d", "viewer", "web"]);
+});
+
+test("GET /api/zero-touch gives the page's shares, its question groups to an operator alone and without the name a person gave", async () => {
+  const { get } = await dashboards();
+  const viewer = await get("/api/zero-touch?range=7");
+  assert.equal(viewer.status, 200, viewer.text);
+  assert.deepEqual([viewer.json().version, viewer.json().totals.runs, viewer.json().totals.touched], [1, 214, 38]);
+  assert.ok(!("groups" in viewer.json()) && !viewer.text.includes("which colour"));
+  const operator = await get("/api/zero-touch", OP_TOKEN);
+  assert.deepEqual(operator.json().groups.map((g) => g.id), ["g1"]);
+  assert.ok(!operator.text.includes("which colour"));
+});
+
+test("the two JSON reads take a person's session alone: no session, a bearer header and an agent's sign-in are refused", async () => {
+  const { c, get } = await dashboards();
+  for (const path of ["/api/spend", "/api/zero-touch"]) {
+    assert.equal((await c.send({ path })).status, 401, path);
+    for (const token of [OP_TOKEN, VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.send({ path, headers: { authorization: `Bearer ${token}` } })).status, 401, `${path}: a token in a header is no session`);
+    const agent = await get(path, AGENT_TOKEN);
+    assert.equal(agent.status, 403, path);
+    assert.deepEqual(agent.json(), { error: DASHBOARD_SESSION_ONLY });
+    assert.equal(lookupRoute("POST", path).route, undefined, "read alone");
+  }
+});
+
+test("the two JSON reads refuse a key they do not take, one given twice and a range they do not have, and answer 503 where the numbers could not be read", async () => {
+  const { get } = await dashboards({ insights: async () => { throw new Error("fold failed"); } });
+  for (const path of ["/api/spend?paths=full", "/api/spend?whatif=a%2Fb", "/api/spend?range=7d&range=30d", "/api/spend?range=12h", "/api/spend?project=..%2Fx", "/api/zero-touch?days=7", "/api/zero-touch?range=7&range=30", "/api/zero-touch?range=8"]) assert.equal((await get(path)).status, 400, path);
+  const down = await get("/api/spend");
+  assert.equal(down.status, 503);
+  assert.ok(!/"paid|\b0\b/.test(down.text), "no body of zeros");
 });
