@@ -13460,7 +13460,7 @@ two Valkey keys that keep it to one per recovery number and bound its wait (issu
 - **Data**: the lost job's data less `RECOVERY_STRIPPED_KEYS` (the per-attempt hold marks index.mjs writes with
   `updateData`: `podmanRestartHoldSinceMs`, `podmanRestartHoldLastMs`, `netnsKeeperHoldSinceMs`,
   `netnsKeeperHoldLastMs`, `netnsKeeperHoldStartedMs`, `netnsKeeperLoopSeen`, `subscriptionUsageHeldMs`,
-  `subscriptionUsageLastMs` (issue #1593), and `enqueueNonce`; `recoveryDataOf`),
+  `subscriptionUsageLastMs` (issue #1593), `loginMissingSinceMs`, `loginMissingLastMs` (issue #1605), and `enqueueNonce`; `recoveryDataOf`),
   plus `recoveryOf` (the run id, a string), `recovery` (n, an integer) and `recoverBy` (ms since epoch, the first
   host-lost deadline). The name is the lost job's. AMENDED 2026-11-04 (#811): and `recoveryOfCreatedAt` (ms since
   epoch), the base run's creation time, which the superseded check judges a record's age by (`recovery-superseded`,
@@ -19105,9 +19105,9 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `staged` (whose package or client it takes), `alsoOn` the other machines that keep that id or null where they were not read;
     `auth-edit` `{ connection, provider, before, after }`; `auth-default` `{ connection, provider, defaultNow, state }`; `auth-next`
     `{ provider, before, after, away }`, `away` the ids another machine keeps; `auth-remove` `{ connection, provider, uses, usesMore,
-    unread }`, at most 12 uses `{ kind, name }`. Each says `rewrites` where version 1 becomes 2. The digest binds every byte of the
+    unread, only? }`, at most 12 uses `{ kind, name }`, a run that waits for a person among them (`run`), `only` whether it is the provider's one login. Each says `rewrites` where version 1 becomes 2. The digest binds every byte of the
     file and which file it is, the input and the document it becomes.
-  - **The write**: under the deployment's setup lock, planned again, a new file beside the old one with its mode, on disk before one
+  - **The write**: under the setup lock of the file's own folder (`login-wiring.mjs`), whatever folder the command was started in, planned again, a new file beside the old one with its mode, on disk before one
     rename, the old one read again right before it. Only this account's own closed file, never through a link.
   - **Refused**: `login-exists`, `login-name-taken`, `login-file-full`, `login-file-invalid`, `login-file-unsafe`,
     `login-package-missing`, `login-package-unclear`, `login-client-missing`, `login-terms-missing`, `login-in-use`,
@@ -21378,7 +21378,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
     window      optional: `pauseWindowDigest` of the pause window that ends last among those holding the job
                 (`pause-window` from the processor's own pause gate)
     connection  optional: the subscription connection's id (`subscription-quota`, `subscription-reserve`,
-                `subscription-auth`, `subscription-usage`) where one connection's check made the job wait
+                `subscription-auth`, `subscription-usage`, `login-signed-out`) where one connection's check made the job wait
     streak      optional: how many wait checks in a row answered what the gate cannot read (`wait-unclear`), 1 to 1000
     dispatcher  optional: the dispatcher's id (`dispatcher-paused`)
     strategy    optional, on a model or subscription wait: how the job's model is chosen, `fixed`, `role`, `failover`
@@ -21386,7 +21386,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
     models      optional, on a model or subscription wait: each model it looked at, in the order it looked, as
                 `ref|blocker|freeAt` joined by `;`, at most 16; `blocker` one of `DEFER_MODEL_BLOCKERS` (`cooldown`,
                 `window`, `endpoint`, `subscription-quota`, `subscription-reserve`, `subscription-auth`,
-                `subscription-owner`, `subscription-usage`, `other-class`, `unavailable`), `freeAt` an epoch ms or `-` where nothing says
+                `subscription-owner`, `subscription-usage`, `login-signed-out`, `other-class`, `unavailable`), `freeAt` an epoch ms or `-` where nothing says
                 when; the whole field is dropped when any entry fails its rule, and a reader gets `[{ ref, blocker, freeAt }]`
     memMiB      optional, on `size-never-fits` and `host-budget`: the job's memory in MiB, 1 to 16777216
     cpuCenti    optional, on `size-never-fits` and `host-budget`: the job's CPUs in hundredths, 1 to 102400
@@ -21478,6 +21478,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   | `local-event-debounce` | check | a local event generation is collecting matching events until its current due instant |
   | `subscription-quota` | check | a connection/application bucket is exhausted; waits for newer evidence, an observed reset, one person's trial or, for a provider's refusal with no reset, its automatic retest (`INT-SUBSCRIPTION-QUOTA-KEY`, #960), with `until` only a recheck time when reset is unknown |
   | `subscription-owner` | ready | this host does not own the selected connection; waits for its owning host |
+  | `login-signed-out` | check | the login the job runs on, a chosen one or its host's default, is signed out or its renewal is uncertain (issue #1605), before the job's container; `connection` names it. No attempt, no time limit; asks again every minute and goes on after a person's sign-in |
   | `login-choice` | check | which login the job runs on cannot be read here yet, or was just written down for a run that resumes a conversation (`INT-JOB-LOGINS-KEY`, issue #1605); never the default meanwhile; asks again at `until` |
   | `subscription-auth` | check | the credential cannot be renewed yet; waits until its measured earliest refresh instant without consuming an attempt |
   | `subscription-usage` | check | how much of the subscription's plan is used could not be read before the job started, for a passing reason (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`, issue #1593); `connection` is the connection's id where known; asks again after a minute, slower as it lasts, at most every five minutes, and after six hours, counted as at most ten minutes between two looks, the job ends as `subscription-usage-unread`; a recovery keeps waiting to its own deadline |
@@ -22395,7 +22396,9 @@ project's council was asked about.
 - `logins` has every provider with logins: an id, or null where the run had none and an API key pays. `why` says who chose each:
   `automation`, `project`, `default`, or `next` for the list of next logins, whose pin is written at the pickup that decides it, before
   the job is placed or its model is drawn. `chosen` is what a person had chosen, which a job it
-  chains starts from. `host` is the machine that wrote it. Ids and closed words, never a name, a plan or an account.
+  chains starts from. `moved`, only from that pickup until the first container is asked for, says for each such provider the login it was
+  taken from and who had chosen that one, `{ "openai": { "from": "chatgpt-main", "why": "default" } }`: while it stands the list is
+  asked again. `host` is the machine that wrote it. Ids and closed words, never a name, a plan or an account.
 - `queuedAt` is BullMQ's `timestamp`, which a move between queues keeps. A pin of the same id with another one is of an earlier job.
 - **Written** by the worker alone, before each container it starts, for 400 days (`LOGIN_PIN_TTL_MS`). A write that fails starts
   nothing. **Ends** 32 days after the job did (`LOGIN_PIN_FINISHED_TTL_MS`, the model attempt key's) where nothing can go on with it;
@@ -22403,8 +22406,12 @@ project's council was asked about.
 - **Read** whole or not at all: a value that is not this shape is `login-pin-missing`, a higher `v` waits (`newer-release`).
 - **Older versions**: an earlier release neither reads nor writes it, so a run it started has none and goes on as it did then.
 - **`loginsAsked`** in job data (version 28): what the automation named when the job was queued. It places the job and makes an older
-  worker leave it alone. It chooses nothing: the pickup reads the files, and a job whose files are not there waits.
-- **`loginMissingSinceMs`** in job data: since when no live machine keeps the job's login. The worker's own, cleared once one does.
+  worker leave it alone. It chooses nothing: the pickup reads the files, and a job whose files are not there waits. A chained child
+  carries what was chosen for its parent, the project's choice too, and a job that has the field and whose parent, or the run it goes on
+  with, has no pin is refused.
+- **`loginMissingSinceMs`, `loginMissingLastMs`** in job data: since when no live machine keeps the job's login, and the last look. Each look
+  adds at most two minutes (`LOGIN_MISSING_STEP_MS`), so the time a whole fleet was off does not count. The worker's own, cleared once
+  a machine does, and never copied into a recovery.
 
 ## INT-MODEL-COOLDOWN-KEY
 
@@ -24747,6 +24754,7 @@ is said before a run draws it.
 | 2026-12-24 (#1619, a fork of a run that drew its model) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**: a job with `fork` carries no `modelSelection`. |
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **NEW `INT-RESIDENT-AUDIT-COPY`, `INT-RUN-MESSAGES-KEY`, `INT-RUN-SPENT-KEY`, `INT-STEP-TIMES-KEY`**, each read by nobody older. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the signed `spent` line, for a page alone. **`INT-STEER-INBOX-CONTRACT` AMENDED**: `a:<id>` and `r:<id>` in the state hash, and `on` beside a comment on code in a resident's item file. **`INT-RUN-STEPS-KEY` AMENDED**: `lastTook`, and the record's `skillSteps.took`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: one list, `whose`, `machine`, `message`, and `GET /api/audit/export`. **UNCHANGED, checked**: job data and its version, the audit chain's rows, the exit codes, and what a run settles from. |
 | 2026-12-24 (#1605, every step follows the job's own login) | **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**, NEW paragraph "several logins of a provider": version 2 with a login's optional `name` and `plan`, both outside its signature, a named login judged for itself, one login a provider for a whole attempt, and on the status key `logins` a host, `sameAccount` and who reads the two texts. A file without the new fields stays version 1, with the same signature and status. **`INT-SUBSCRIPTION-CREDENTIAL-STORE` AMENDED**: a snapshot is rechecked by its login's row and no longer by the default. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `auth-connection-missing`, additive, no version moves. **`INT-SUBSCRIPTION-QUOTA-KEY` UNCHANGED, checked**: its record was one a connection already. Job data UNCHANGED, checked: no login is in it, and one that is there is not read. |
+| 2026-12-24 (#1605, what its review found) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason and model blocker `login-signed-out`, with `connection`; additive, an older console shows its general words. **`INT-JOB-LOGINS-KEY` AMENDED**: `moved`, unreleased; a child's `loginsAsked`; `loginMissingLastMs`. **`INT-HOST-REQUESTS` AMENDED**: the use `run`, the unread word `runs`, `only`, and the lock of the file's own folder. |
 | 2026-12-24 (#1605, a person changes the logins) | **`INT-HOST-REQUESTS` AMENDED**: the operations `auth-add`, `auth-edit`, `auth-default`, `auth-next` and `auth-remove`, their inputs, plans, refusals and effect. `INT-AUTH-CONNECTIONS-FILE-CONTRACT` UNCHANGED, checked: they write what it already takes, at the lowest version that holds it. The record of why a job waits gains the `newer` word `logins` (`DEFER_NEWER_KINDS`): the login pin was written by a newer release. An older console says the wait without it. |
 | 2026-12-24 (#1605, going on with the next login) | **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: version 2's `next` and its refusal `auth-policy-next-terms`, which `INT-RUN-HISTORY-FILE-CONTRACT`'s reasons gain. **`INT-JOB-LOGINS-KEY` AMENDED**: when a pin that says `next` is written. |
 | 2026-12-24 (#1605, a cooldown of one payer) | **`INT-MODEL-COOLDOWN-KEY` AMENDED**: NEW `dispatch:model-cooldown:logins:<hash>`, a login's cooldown as a field by its id, what an earlier release reads and writes, and that Clear compares every payer's value. **The host requests' reasons AMENDED**: `auth-connection-inactive` is an earlier release's answer alone. |

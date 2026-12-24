@@ -25655,7 +25655,15 @@ read the row as invalid).
   So a job whose own login still has room for one of the models it could start on stays on it. It is written down at the decision and
   not at the container, the one exception to the rule above: a pool's draw is held to the login it was made on, and another
   machine must find the decision made. The price is that a job which then waits for something else stays on that login, also when
-  the first has room again.
+  the first has room again. It does not outlive the list: until a container is asked for the pin says where the job came from
+  (`moved`), and each pickup asks the list of the machine that moved it, its own file or what it publishes, and decides afresh where that no
+  longer holds. Where that machine cannot be read the job waits. REJECTED: holding to it once written, which kept a job on a login
+  a person had withdrawn.
+  **A job that resumes** is found only once its workspace is there. A pull request with `resume` is not moved to begin with, since its
+  branch has nearly always had a run. An issue is, and `settleLogins` puts it back, at the cost of one preparation and at no attempt.
+  **Inside the plan alone** (`planOnly`, on the worker's own copy of the job and never in its data): the admission of such a login ignores
+  its paid extra usage, at the decision and at every later start. A plan that fills up during the run may still bill, up to the job's
+  cost cap, as an own login's does: nothing stops a run between two calls for it.
   Only the machine that keeps the job's own login decides, from its own store; of another machine's login it knows what that one
   publishes (`publishedCheck`, the pickup's own rules over the published status, its reserve with them). A usage older than a start
   allows is read here first; one that only another machine can read is taken as room, since that machine reads it before it starts the
@@ -25670,9 +25678,20 @@ read the row as invalid).
   parsed policy back, which fills the defaults in. The file goes back to version 1 with the last field that needs 2, so an older
   release reads it again. A Google client is taken from a login the machine has: REJECTED, sending one from the console, a secret on
   the queue for a case a person can write by hand once. A removal asks for a signed out login, since the row is what finds the
-  credential: without it the grant would stay on disk and at the provider. A run that sleeps on an answer is on no queue and is not
-  found: it ends by name when it goes on and never moves to another payer. The command line cannot see which run a waiting job goes on
+  credential: without it the grant would stay on disk and at the provider. A run that sleeps on an answer or an approval is on no queue: it is
+  found through the open questions and requests, whose stores need Valkey alone, and its pin. The lock is the one beside the file: the
+  worker's folder and the one a command was typed in need not be the same, and with a lock each an applied change was written over. The command line cannot see which run a waiting job goes on
   with, so it says the jobs were not read there and leaves the removal to the console.
+- **Signed out is a wait and not an end** (`login-signed-out`, `subscription-wait.mjs`). Only a person ends it, so there is nothing to
+  try again and nothing to refuse for good. It is met in four places, each with the same answer: the pickup's check, the credential gate, the
+  preparation, and the last check before the container, whose reservation goes back (`LoginSignedOutHold`). A retest of the plan the job had claimed goes back too:
+  kept, it held the job for hours after the sign-in it waited for. An uncertain renewal is the
+  same, since a sign-in is what repairs it. It never counts as full, so it never opens the next login. A resident keeps its refusal: it
+  is one long service with its own state on its page, and starts again by itself.
+- **Finding the automation**: a forge job names its row by place, and a place moves. So every row that could have queued it is looked at
+  (`isForgeTriggerOf`), and of several the one whose logins are the ones the job says. One alone is taken as it is now, since a person may
+  have changed it. A residual: with the job's own row deleted and one other of the same label and flow left, that one is taken. The other
+  live reads of a row (`rawEntryOfJob`) still go by place.
 - **Members**: moving a repository in or out of a project that chose logins changes who pays, so it is a person's change
   (`loginMoves`), as it is for egress lists.
 - **The event preview** reads the same choice: `readModelWorlds` is given the automation's and the project's logins, so "Before a run
@@ -29172,6 +29191,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1617, a job's age in the host budget) | **`DES-HOST-BUDGET` AMENDED**: a waiter is ranked by when its job was due, off the job, and no more by its first refusal in this process. `REQ-HOST-BUDGET` UNCHANGED, checked: which job is the oldest was never defined there. |
 | 2026-12-24 (#1383, #1603, what a limit has left, and comments on code) | **`DES-OPERATOR-CONSOLE` AMENDED**: the bullet on what a person can do to a run says what a limit has left, with the worker's own rules, which reverses the rejection it held; the sender and the read time are no departure from the card any more. **`DES-RESIDENT-FORGE-READ-ON-THE-HOST` AMENDED**: a pull request's comments on code and its reviews' words on GitHub and Forgejo. |
 | 2026-12-24 (#1605, every step follows the job's own login) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW first bullet "Every step follows the job's own login": the one function that answers which login a job uses, where it is decided, what ends it, and what was rejected. **`DES-MODEL-FAILOVER`, `DES-MODEL-ROLES` UNCHANGED, checked**: a candidate is the job spread, so it carries the logins. |
+| 2026-12-24 (#1605, what its review found) | **`DES-WORK-LOGINS` AMENDED**: NEW bullets "Signed out is a wait and not an end" and "Finding the automation"; "The next login" gains `moved`, the jobs that resume and `planOnly`; "Changing the logins" finds a sleeping run and locks beside the file. `DES-HOST-OWNED-SUBSCRIPTION-AUTH` UNCHANGED, checked: the login's own work spends extra usage as its row says. |
 | 2026-12-24 (#1605, a person changes the logins) | **`DES-WORK-LOGINS` AMENDED**, NEW bullet "Changing the logins". `DES-BROWSER-MANAGED-DEPLOYMENT` UNCHANGED, checked: the operations follow its plan, digest and apply. |
 | 2026-12-24 (#1605, going on with the next login) | **`DES-WORK-LOGINS` AMENDED**, NEW bullet "The next login": where it is decided, what it knows of another machine, why it is written down at the decision, and the rejected walk. |
 | 2026-12-24 (#1605, a cooldown of one payer) | **`DES-MODEL-FAILOVER` AMENDED**: a cooldown is of the payer the provider refused, why a login's is a field of one hash a model, and what the Models page calls cooling down. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the bullet that a cooldown was not yet by login is replaced, and a retest by hand takes any login the host keeps. |
