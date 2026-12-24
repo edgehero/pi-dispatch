@@ -15,6 +15,7 @@ import { loadModelEndpoints, MAX_SLOTS, MODEL_ENDPOINT_ID_RE } from "@edgehero/p
 import { loadPrivateEndpoints, privateEndpointsPath } from "@edgehero/pi-dispatch/private-endpoints";
 import { EXACT_VERSION_RE, NPM_NAME_RE } from "@edgehero/pi-dispatch/packages";
 import { MCP_SERVER_NAME_RE } from "@edgehero/pi-dispatch/mcp-config";
+import { MCP_NEEDS_SIGN_IN, mcpSignInsForAgent, mcpSignInsIn } from "./mcp-sign-ins.mjs";
 import { GITHUB_INGEST_VALUES, githubIngestFrom, modelEndpointsFilePath, positiveInt, providerFrom, workerName } from "@edgehero/pi-dispatch/config";
 import { providerKeyNames as providerKeyCandidates } from "./provider-key-names.mjs";
 import { endpointSlotKey, hash16 } from "@edgehero/pi-dispatch/fleet-lease";
@@ -161,7 +162,7 @@ function doctorFacts(snapshot) {
   });
 }
 
-export function connectionsProblems(hosts, runs = [], forges = [], pollers = null) {
+export function connectionsProblems(hosts, runs = [], forges = [], pollers = null, mcpSignIns = null) {
   const problems = [];
   for (const host of hosts) {
     if (host.proxy?.level === "fail") {
@@ -185,6 +186,12 @@ export function connectionsProblems(hosts, runs = [], forges = [], pollers = nul
     if (host?.unreadable || host?.triggers !== "kept" || typeof host.name !== "string" || !WORKER_NAME_RE.test(host.name)) continue;
     const what = host.refusal === "missing" ? "found no triggers.json" : host.refusal === "unreadable" ? "could not read triggers.json" : "refused the current triggers.json";
     problems.push({ kind: "poller", host: host.name, title: "The poller runs on an older triggers file", text: `The poller on ${host.name} ${what} and polls with the last copy that loaded, so a trigger added or changed since does not apply to the events it polls.`, fix: "Run pi-dispatch triggers check on that host and correct the file; the poller takes it at its next cycle.", run: null });
+  }
+  // Issue #1264: a server an automation names, whose sign-in only a person can bring back. One nothing uses waits in its card.
+  for (const row of mcpSignIns?.servers ?? []) {
+    if (!row.enabled || !MCP_NEEDS_SIGN_IN.includes(row.state) || !(row.triggers?.length > 0)) continue;
+    const why = row.state === "reauth-required" ? "The sign-in ended." : row.state === "changed" ? "mcp.json changed since the sign-in, so its token is not used." : "Nobody is signed in.";
+    problems.push({ kind: "mcp", host: row.host, title: `${row.server} needs a sign-in on ${row.host}`, text: `${why} Jobs that use it stop before they start, and cost nothing.`, fix: "Sign in under MCP servers on this page.", run: null, server: row.server });
   }
   return problems;
 }
@@ -338,6 +345,8 @@ export async function readConnections({ deploymentDir, env = {}, paths = {}, sna
   }
   const mcp = held?.overlayMcp ?? null;
   const packages = held?.stagedPackages ?? null;
+  // Issue #1264: who holds each server's sign-in, and whether it still works.
+  const mcpSignIns = mcpSignInsIn(snapshot === null ? { overlayMcp: mcp, queue: { fleetDegraded: true } } : snapshot, triggers);
   const forges = forgeConnections(file, triggers, { unknown: environmentUnknown });
   const loginFallback = environmentUnknown ? null : file.PI_AUTH_FROM_PI !== "0";
   const subscriptionAuth = await readSubscriptionAuthView({ snapshot, read: reads.subscriptionAuth, now });
@@ -362,9 +371,9 @@ export async function readConnections({ deploymentDir, env = {}, paths = {}, sna
       return { name, unknown: providerUnknown, variables, fromEnv, selectedVariable, credentialSource: selectedVariable ? "deployment-env" : providerUnknown || loginFallback === null ? "unknown" : loginFallback ? "pi-login" : "worker-env", loginFallback, fallback: environmentUnknown ? "the deployment’s provider credential fallback is unknown" : loginFallback ? "pi login on each host is the configured fallback; actual credentials are not published here" : "pi login disabled by PI_AUTH_FROM_PI=0; each worker needs its environment key" };
     }),
     notify: { hook: nonblank(file, "PI_ON_FAILURE") ? basename(file.PI_ON_FAILURE) : null, timeoutMs: positive(file.PI_ON_FAILURE_TIMEOUT_MS, 10_000), triggers: (triggers ?? []).filter((t) => t.statusComment === true).map((t) => t.index).filter(Number.isInteger), unknown: environmentUnknown, history: hookHistory, ...(!Array.isArray(triggers) && held?.triggers?.missing !== true ? { triggersUnread: true, ...(triggersRefused ? { triggersRefused: true } : {}) } : {}) },
-    mcp, packages, packageOptOuts: Array.isArray(triggers) ? triggers.filter((t) => t.packages === false).length : null,
+    mcp, mcpSignIns, packages, packageOptOuts: Array.isArray(triggers) ? triggers.filter((t) => t.packages === false).length : null,
     // `filesRead` (issue #1073): with no snapshot, the file sections were drawn from the file views.
-    problems: connectionsProblems(hosts, snapshot?.runs ?? [], forges, pollers), snapshotUnreadable: snapshot === null, ...(snapshot === null && held !== null ? { filesRead: true } : {}),
+    problems: connectionsProblems(hosts, snapshot?.runs ?? [], forges, pollers, mcpSignIns), snapshotUnreadable: snapshot === null, ...(snapshot === null && held !== null ? { filesRead: true } : {}),
   };
 }
 
@@ -392,6 +401,7 @@ export function privateEndpointsView(declared, triggers, { triggersUnread = fals
 /** Model context gets source key NAMES and counts, never manager variable names, paths, free doctor text or refs. */
 export function modelConnections(view) {
   const name = (v) => typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(v) ? v : null;
+  const signIns = mcpSignInsForAgent(view?.mcpSignIns);
   const mcpName = (v) => typeof v === "string" && MCP_SERVER_NAME_RE.test(v);
   const refusedMcpNames = Array.isArray(view?.mcp?.refused) ? view.mcp.refused : [];
   const invalidMcpNameCount = Number.isSafeInteger(view?.mcp?.invalidNameCount) && view.mcp.invalidNameCount >= 0 ? view.mcp.invalidNameCount : refusedMcpNames.filter((n) => !mcpName(n)).length;
@@ -425,7 +435,7 @@ export function modelConnections(view) {
     endpointStatus: { state: view?.endpointStatus?.state === "reported" ? "reported" : "unknown", partial: view?.endpointStatus?.partial !== false, more: Number.isSafeInteger(view?.endpointStatus?.more) && view.endpointStatus.more >= 0 ? view.endpointStatus.more : null, hosts: (Array.isArray(view?.endpointStatus?.hosts) ? view.endpointStatus.hosts : []).filter((h) => typeof h.name === "string" && WORKER_NAME_RE.test(h.name)).slice(0, ENDPOINT_STATUS_HOSTS_MAX).map((h) => ({ name: h.name, state: ["reported", "not-reported", "unsupported", "unreadable"].includes(h.state) ? h.state : "unreadable", at: Number.isSafeInteger(h.at) && h.at >= 0 ? h.at : null, ageMs: Number.isSafeInteger(h.ageMs) && h.ageMs >= 0 ? h.ageMs : null, endpointsMore: Number.isSafeInteger(h.endpointsMore) && h.endpointsMore >= 0 ? h.endpointsMore : null })) },
     providers,
     providerKeys: providerInventoryView(view?.providerKeys),
-    mcp: { servers: (view?.mcp?.servers ?? []).filter((s) => mcpName(s.name)).map((s) => ({ name: s.name, transport: ["http", "stdio"].includes(s.transport) ? s.transport : null, enabled: s.enabled === true, referenceCount: Array.isArray(s.refs) ? s.refs.length : 0 })), refused: refusedMcpNames.filter(mcpName), invalidNameCount: invalidMcpNameCount, unreadable: !view?.mcp || Boolean(view.mcp.unreadable) },
+    mcp: { servers: (view?.mcp?.servers ?? []).filter((s) => mcpName(s.name)).map((s) => ({ name: s.name, transport: ["http", "stdio"].includes(s.transport) ? s.transport : null, enabled: s.enabled === true, referenceCount: Array.isArray(s.refs) ? s.refs.length : 0, ...(signIns.has(s.name) ? { signIn: signIns.get(s.name) } : {}) })), refused: refusedMcpNames.filter(mcpName), invalidNameCount: invalidMcpNameCount, unreadable: !view?.mcp || Boolean(view.mcp.unreadable) },
     packages: { names: packages, stagedAt: typeof view?.packages?.stagedAt === "string" && Number.isFinite(Date.parse(view.packages.stagedAt)) ? new Date(view.packages.stagedAt).toISOString() : null, unreadable: !view?.packages || Boolean(view.packages.unreadable) },
     deployment: (view?.environment ?? []).filter((e) => Object.hasOwn(CONNECTION_ENV_TYPES, e.key) || providerKeys.has(e.key)).map((e) => ({ key: e.key, set: typeof e.value === "string" && !e.value.startsWith("not set") && !e.value.startsWith("unknown"), unknown: typeof e.value !== "string" || e.value.startsWith("unknown"), disagrees: e.disagrees === true })),
   };

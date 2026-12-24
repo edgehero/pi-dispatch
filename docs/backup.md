@@ -124,7 +124,7 @@ stopped with the run; one being restored is let finish first, since a volume hal
 | `deployment` | The deployment folder it was taken from |
 | `versions` | The pi-dispatch release that wrote it, the receiver and console releases found beside it, the triggers file's version, and the Valkey image |
 | `entries` | One per file: its store, the path it was copied from, its archive name under `files/<store>/`, size, sha256, mode and modification time. The volume is the entry `valkey.tgz` |
-| `secret` | The archive names of the entries that hold secrets: `.env`, the `*.pem` keys, `host-seal.key`, `console-tokens.json`, `subscription-auth/` and `valkey.env` |
+| `secret` | The archive names of the entries that hold secrets: `.env`, the `*.pem` keys, `host-seal.key`, `console-tokens.json`, `subscription-auth/`, `mcp-auth/` and `valkey.env` |
 | `facts` | What `restore --check` judges against later: the deployment's dollar window counters and the held jobs (ids and targets, never a title) as Valkey held them |
 
 `specs/interfaces.md` (`INT-BACKUP-MANIFEST`) has the exact shape.
@@ -200,6 +200,7 @@ spent marks you want to keep, and put back what a reset spend window lost
 | Zero touch fix outcomes | `<PI_LOGS_DIR>/zero-touch-outcomes/` | `PI_LOGS_DIR` | How a fix's change ended, kept by the console only while Valkey has not taken its accounting. Without it a settle goes back to the file's bytes for that fix, as before 2026-11-25 ([zero-touch](zero-touch.md#fix-a-recurring-cause)) |
 | Settings overlay | `~/.pi-dispatch/settings.json` | `PI_SETTINGS_FILE` | Every cap you tuned from the panel. **Losing it does not stop jobs, it widens them.** See below |
 | Subscription credentials | `subscription-auth/` beside the settings file | `PI_AUTH_STORE_DIR` | The subscription logins this host holds. Secret: back it up encrypted, like `.env` |
+| MCP sign-ins | `mcp-auth/` beside the settings file | beside `PI_AUTH_STORE_DIR` | This host's [sign-ins to MCP servers](mcp.md#sign-in-to-a-server), one file each. Secret, as above. Restore it on one machine only: a vendor that replaces the sign-in at each renewal ends the copy. If one is lost or ended, sign in again |
 | Auth connections | (none: set it) | `PI_AUTH_CONNECTIONS_FILE` | Which subscription connections exist |
 | Triggers | `./triggers.json` | `PI_TRIGGERS_FILE` | The trigger set, **and the one-shot disarm marks** (`on.disarmed`), and the file's other blocks: `secretBundles`, `modelRoles`, `answerRules`, `standingAnswers`, `zeroTouch`, `watchSources` and `residents`. Two kinds of process write this file: the panel or the console, and the worker |
 | The files copies replaced | `triggers.json.before-copy-<16 hex>-<16 hex>` beside `triggers.json` | (fixed: beside `PI_TRIGGERS_FILE`) | Where a person copied another machine's triggers file over this one from the console ([multi-host](multi-host.md#2-divergent-triggers-files-freeze-cron-rather-than-fighting-over-it)), the file each copy replaced, named by the first 16 hex of its digest, the newest four. Read only by Put back, while the file is still that copy. Back them up with `triggers.json` if you want that way back after a restore. |
@@ -472,6 +473,7 @@ SET. Stopping first is what buys the group.
    cp -a ~/.pi-dispatch/logs            /backup/run-history     # with console-audit/, allocations/, roadmaps/, lifecycle/, residents/, touch-outbox/ and zero-touch-outcomes/
    cp -a ~/.pi-dispatch/settings.json   /backup/settings.json
    cp -a ~/.pi-dispatch/subscription-auth /backup/subscription-auth  # secret: keep the backup encrypted
+   cp -a ~/.pi-dispatch/mcp-auth        /backup/mcp-auth        # secret too, if you signed in to an MCP server
    cp -a /path/to/deployment            /backup/deployment      # includes .env, the *.pem and console-tokens.json
    cp -a ~/.config/pi-dispatch          /backup/config-pi-dispatch   # opener hosts; on Podman valkey.env (secret)
    cp -a "$PI_GLOBAL_PI_DIR"            /backup/global-pi       # the overlay and its staged packages

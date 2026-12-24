@@ -1867,6 +1867,33 @@ test("issue #967: a provider bound to a subscription answers with the subscripti
 	assert.equal(await deps.checkFailoverCandidate({ ...job, models: ["openai/gpt-5.5"] }, { models: null, endpoints: [] }), "provider-unconfigured");
 });
 
+test("a host's sign-ins to MCP servers are wired into the processor, and into the folders no job may hold (#1264)", { skip }, async () => {
+	// Driven, for the MCP check's reason below: each of these has a default that answers no, so a wiring that dropped one would refuse
+	// or strand every such job with nothing else failing.
+	const { mcpSignInBinding, parseOverlayMcp } = await import("../src/mcp-config.mjs");
+	const home = tempDir("pi-mcp-sign-in-boot-");
+	const overlay = tempDir("pi-global-");
+	const doc = JSON.stringify({ mcpServers: { notes: { url: "https://mcp.vendor.example/mcp", description: "Notes", signIn: { host: "mini1" } }, other: { url: "https://mcp.vendor.example/o", description: "O", signIn: { host: "mini2" } } } });
+	writeFileSync(join(overlay, "mcp.json"), doc);
+	const { deps } = await runStart({ env: { PI_GLOBAL_PI_DIR: overlay, PI_WORKER_NAME: "mini1", PI_AUTH_FROM_PI: "0", PI_AUTH_STORE_DIR: join(home, "auth"), PI_SETTINGS_FILE: join(home, "settings.json"), PI_JOBS_DIR: join(tempDir("pi-mcp-jobs-"), "jobs") }, makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }), makeHost: () => fakeHost() });
+	assert.deepEqual([deps.takesMcpToken({ mcp: ["notes"] }), deps.takesMcpToken({ mcp: ["other"] }), deps.takesMcpToken({})], [true, false, false], "asked of the image where this host hands the token over");
+	assert.deepEqual([deps.keepsMcpSignIn("mini1"), deps.keepsMcpSignIn("mini2")], [true, false]);
+	assert.deepEqual((await deps.mcpGrants(["notes"])).refused, "mcp-sign-in-needed");
+	// A sign-in whose token has run out, with nothing to renew it: a read leaves the file as it is, a renewal writes that it ended.
+	const file = join(home, "mcp-auth", "notes.json");
+	const binding = mcpSignInBinding(parseOverlayMcp(doc).servers.notes);
+	mkdirSync(join(home, "mcp-auth"), { recursive: true, mode: 0o700 });
+	writeFileSync(file, JSON.stringify({ version: 1, id: "notes", generation: 1, state: "connected", binding, url: "https://mcp.vendor.example/mcp", signedInAt: 1000, lastRefreshAt: 1000, client: { id: "c", secret: null, own: false }, provider: { issuer: "https://login.vendor.example", tokenEndpoint: "https://login.vendor.example/token", revocationEndpoint: null, authMethods: [], resource: null }, credential: { access: "access-token-1", refresh: null, expires: 2000, lifetimeMs: 1000 } }), { mode: 0o600 });
+	const state = () => JSON.parse(readFileSync(file, "utf8")).state;
+	assert.equal(await deps.currentMcpGrant({ server: "notes", binding }, { renew: false }), null);
+	assert.equal(state(), "connected");
+	assert.equal(await deps.currentMcpGrant({ server: "notes", binding }, { renew: true }), null);
+	assert.equal(state(), "reauth-required");
+	const stop = deps.watchMcpGrant({ server: "notes" }, () => {});
+	assert.equal(typeof stop, "function");
+	stop();
+});
+
 test("the declared steps reader is wired into the processor with the boot's overlay and log (#1355)", { skip }, async () => {
 	// Driven, for the MCP check's reason below: the processor's default reads no steps, so a wiring that dropped this would
 	// show none on any run, with nothing else failing.

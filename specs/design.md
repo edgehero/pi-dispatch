@@ -10201,7 +10201,7 @@ decision model is still refused under a cap as `unboundable`.
     nothing in the overlay, since the last good list should stand while the operator edits.
   - **The allowlist is read as squid reads it**: one entry per line, so a line with two words admits neither, and an
     allowlisted host that is the proxy's own machine (`to_host_local`) is not reachable.
-- **Rejected**: a credential-name heuristic and a credential-flag heuristic (above); copying the host's `mcp.json` verbatim (a literal header, an OAuth server and pi keys a job cannot
+- **Rejected**: a credential-name heuristic and a credential-flag heuristic (above); copying the host's `mcp.json` verbatim (a literal header, a server with pi's own OAuth keys and pi keys a job cannot
   honour would reach every job); refusing the whole import over one bad server (above); reading a repo's
   `.pi/mcp.json` for a job (the repo is not the operator, and pi would connect what a merged change names, with the
   job's secrets); a per-trigger server definition in `triggers.json` (the same server would be written once per
@@ -10251,6 +10251,10 @@ decision model is still refused under a cap as `unboundable`.
     `mcp-package-runner`). An allowlist read that may pass is retried; any other failure to read it refuses.
   A job whose authored trigger names servers but which arrived without `mcp` is refused as `trigger-skew`
   (`AUTHORED_NARROWING_FIELDS`), the backstop for a receiver older than the worker.
+  AMENDED 2026-12-23 (#1264): a server with `signIn` references no variable of the trigger's: the worker writes its one header, as
+  it does for `forge`, naming a variable of its own (`PI_DISPATCH_MCP_TOKEN_<NAME>`, reserved by its start), and the check answers
+  which servers need a token and the host that holds them (`signIn`, `signInHost`; two hosts are `mcp-sign-in-split`). The
+  processor asks for the tokens right after, still before anything is spent (`DES-MCP-HOST-SIGN-IN`).
   The name `forge` is not the file's (`DES-FORGE-MCP`): its entry is the worker's, so the file is needed only for the
   other names (a missing one passes a job naming only `forge`; one that cannot be read still refuses it), a job that
   is not a github or gitlab one naming it is `mcp-server-unknown`, its one reference skips the two secret rules, and
@@ -10277,6 +10281,50 @@ decision model is still refused under a cap as `unboundable`.
   resolves to the proxy's own machine passes here and is refused by the proxy; a package runner's registry is judged
   by the runner's name, so one pointed elsewhere by its own arguments or environment fails when it starts, before the
   prompt; a custom provider whose models.json key is a `!command` names no variable the reserved check can see.
+
+## DES-MCP-HOST-SIGN-IN
+
+- **Decision**: The broker of #1264 is part of the worker, not a service: the host named in the entry's `signIn` keeps the grant
+  in a store of its own (`INT-MCP-SIGN-IN-STORE`, `worker/src/mcp-auth.mjs`), renews it, and gives out one thing, the access token
+  (`snapshot`). It reuses what subscriptions built: the private store's file rules and lock (`auth-store.mjs`), the sign-in run as
+  a child of the worker with its questions sealed to the host's key (`host-auth.mjs`), and the drop a running job reads
+  (`INT-CREDENTIAL-DROP`).
+  - **The protocol is pi's** (`@earendil-works/pi-mcp/oauth`: discovery, registration, PKCE, the exchange, the refresh), called as
+    functions and imported only when a sign-in or renewal happens. What is kept, when a renewal is due and what a failure means
+    are pi-dispatch's.
+  - **A grant is bound to its entry** (`mcpSignInBinding`: name, url, host, scopes). The token is sent to the url, so an entry
+    edited to another address must never be handed the old one's token.
+  - **Every address after the operator's url is the server's choice**, so each request goes to a public `https` address only, the
+    address judged being the one connected to, follows no redirect, and is bounded in time and size (`mcp-auth-fetch.mjs`). The
+    preview names the one site of the sign-in; its digest binds the site, the token's site and the entry, and a link to any other
+    site ends the sign-in. A renewal goes to the token address recorded at the sign-in, never a newly discovered one. A revocation
+    address is used only on one of the two sites the preview names, since a sign-out sends it the refresh token and a client secret.
+    The terminal names both sites before it asks anything, and asks to go on where they differ.
+  - **The return address is one fixed loopback port**, since a vendor that takes a person's own client compares it as text. A
+    browser on another machine ends on an address that does not open, and the person pastes it.
+  - **A renewal whose answer is lost keeps the grant and is tried again** (`refresh-uncertain`). A subscription's store refuses to
+    replay, because its providers end an account's grant on one; here the worst a replay leads to is signing in again, which is
+    what giving up would cost each time a vendor answers 502. A renewal is due 10 minutes before the end, or at half the token's
+    life, so a vendor that is away for a while costs no job anything. A token of under 10 minutes is refused at the sign-in, since
+    a renewal is looked for every minute.
+  - **The token is asked for at the pickup and again right before the container starts**, held to the same binding. Between the two
+    lie the money gates and the clone, long enough for a sign-out; a change there is an attempt that never started, refunded, and
+    the next one says why (on a job's last attempt the run says only `container-never-started`). The first is held to the entry the job's document was made from too, so no token travels beside an
+    address it was not granted for.
+  - **A job whose token ends never starts unless its renewal is armed**: without the drop it would pay to be stopped. That throws
+    as infrastructure, where a subscription falls back to the wall clock.
+  - **In the container** the runner takes the token out of its environment before a tool can inherit it and sets it on each request
+    to that server (`takeMcpTokens`, `createJobMcp`), so a renewed one needs no reconnect. The document admits the variable only
+    as the whole `Authorization` value of an `https` server.
+- **Rejected**: a separate broker or a proxy that adds the header outside the container (#1311's relay; a second service to run,
+  and this issue's servers need no more than a token); the refresh token in the job (what this exists to avoid); any host renewing
+  a shared grant (two renewals of a rotating refresh token end it); a job started on one host with a token fetched from another
+  (credentials between hosts, which no part of the design allows); `run.secrets` with a hand-made token (it ends within hours).
+- **Residuals**: `REQ-MCP-HOST-SIGN-IN`'s. With an egress proxy for the worker itself, the proxy resolves names, so only an address
+  written in a url can be judged there. A package canary runs with the credentials of the automation it tests, these tokens too,
+  as it does with its secrets; a model canary carries no MCP server at all.
+- **Traces to**: `REQ-MCP-HOST-SIGN-IN`, `DES-MCP-OPERATOR-ONLY`, `DES-MCP-EGRESS-PREFLIGHT`, `DES-HOST-OWNED-SUBSCRIPTION-AUTH`,
+  `INT-MCP-SIGN-IN-STORE`, `INT-CREDENTIAL-DROP`, `CONST-TOKEN-SCOPED-PER-JOB`.
 
 ## DES-MCP-TARGETED-LIFECYCLE
 
@@ -28294,4 +28342,5 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1360, Sandboxes, and a port from the console) | **`DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL` AMENDED**, NEW bullet "A port in the link": one rule for a port on every side, the link held to one shape, why an earlier opener cannot open without it, the host's question whether the port is taken and what that was measured to see, and what was rejected. **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Sandboxes from its card", and the opener's exception names the port. **UNCHANGED, checked**: `DES-SANDBOX-IS-A-FRESH-CONTAINER` and `DES-SANDBOX-GATEWAY-ATTACH-ONLY` (neither opens nor publishes differently). |
 | 2026-12-23 (#1360, Sandboxes, after its review) | **`DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL` AMENDED**, its #1360 bullet: when the look for a taken port comes and why not before the pin (CORRECTED), and that a server on the shell's own loopback is not reached. **`DES-OPERATOR-CONSOLE` AMENDED**, "Sandboxes from its card": a failed read of the terminal targets or the browser terminals is a mark, never a sentence matched. |
 | 2026-12-24 (#1360, an ended run's page and its raw log) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "An ended run's page from its card": where each page's code is, one panel set and one rule for when a run has ended, the departures from the card, and the raw log: why it is read on a press, on its own machine, with the deployment's secrets read then, and what was rejected. `DES-ADMIN-VIA-PI-EXTENSION` and the insights page's rejection name the one new reader of a `.log`; that no tool and no model reads one is UNCHANGED, checked. Four citations follow functions that moved out of `panels/run.mjs`. |
+| 2026-12-23 (#1264, a sign-in to an MCP server) | **`DES-MCP-HOST-SIGN-IN` NEW**: the worker as the broker, a grant bound to its entry, which addresses a sign-in may use, a lost renewal kept and tried again, the token asked for twice before a start, and what was rejected. **`DES-MCP-EGRESS-PREFLIGHT` AMENDED**: what the check says of a server with `signIn`. **`DES-MCP-OPERATOR-ONLY` AMENDED**, one phrase of what was rejected: pi's own OAuth keys. **UNCHANGED, checked**: `DES-HOST-OWNED-SUBSCRIPTION-AUTH` (its store's file rules are shared, its decisions are its own), `DES-MCP-TRANSPORTS-OWNED` (no `authProvider` still: a 401 is refused, never signed in to). |
 | 2026-12-24 (#1360, an ended run's page and its raw log, after their review) | **`DES-LIVE-TRANSCRIPT-STREAM` AMENDED**, its redactor: two rules took time with the square of a line's length, and are linear now; the live transcript, the raw log and the job image's copy gain alike. What is redacted is otherwise UNCHANGED, checked: the userinfo rule takes a scheme of any look too. **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet "An ended run's page from its card": the page says what the record holds and no more, what started a run, what a viewer's banner names, and what of a raw log is blanked out and said. |

@@ -2662,7 +2662,8 @@ test("the transports the runner builds: stdio takes inheritEnv and kills its pro
 	const { MCP_HTTP_MAX_BYTES } = await import("../src/mcp.mjs");
 	assert.equal(MCP_HTTP_MAX_BYTES, 16 * 1024 * 1024, "the guarded fetch's bound is no longer pi's default: the one that fires first may be pi's, unnamed");
 	const runner = readFileSync(new URL("../src/mcp.mjs", import.meta.url), "utf8");
-	assert.match(runner, /return new http\[entry\.name\]\(\{ url, headers, fetch: guardedFetch\(new URL\(url\)\.origin\) \}\);/, "the runner now builds its HTTP transport differently: re-check it sets no maxMessageBytes");
+	assert.match(runner, /const guarded = guardedFetch\(new URL\(url\)\.origin\);/, "every request goes through the guarded fetch, a signed-in server's too (#1264)");
+	assert.match(runner, /return new http\[entry\.name\]\(\{ url, headers, fetch \}\);/, "the runner now builds its HTTP transport differently: re-check it sets no maxMessageBytes");
 });
 
 test("isTransientMcpError is pi's own isTransientError, which decides what pi retries and so what the runner waits for", { skip }, async () => {

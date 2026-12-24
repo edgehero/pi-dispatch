@@ -3,6 +3,8 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { FORGE_MCP_KINDS, FORGE_MCP_SERVER_NAME, MCP_CONFIG_MAX_BYTES, MCP_DESCRIPTION_MAX_CHARS, MCP_PACKAGE_RUNNERS, MCP_SERVER_NAME_RE, forgeMcpEgressUrl, forgeMcpServer, gitlabApiV4, gitlabUrlProblem, jobMcpDocument, mcpServerWhere, overlayMcpText, parseOverlayMcp, piEntry, readOverlayMcp, refValue } from "../src/mcp-config.mjs";
+import { isPrivateEndpointEnvName, mcpTokenEnvName } from "../src/reserved-env.mjs";
+import { isReservedEnvName } from "../src/triggers.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // pi's MCP extension, read for the description bound pinned at the end of this file.
@@ -119,6 +121,41 @@ test("parseOverlayMcp: header and env names", () => {
 	for (const key of ["BAD-NAME", "__proto__", "constructor", "1X"]) {
 		assert.match(problemOf(stdio({ env: { [key]: "${A}" } })), /not a variable name/, key);
 	}
+});
+
+test("signIn: a host that signs in, and nothing in the file a job could read (issue #1264)", () => {
+	const parsed = parseOverlayMcp(doc({ notes: http({ headers: { "X-Team": "${TEAM}" } }), hub: http({ signIn: { host: "mac-1", scopes: ["crm.read", "https://a.example/x"] } }) }));
+	assert.deepEqual(parsed.refused, []);
+	assert.deepEqual(parsed.servers.hub.signIn, { host: "mac-1", scopes: ["crm.read", "https://a.example/x"] });
+	assert.equal(parsed.servers.notes.signIn, undefined);
+	const document = jobMcpDocument(parsed, ["hub"]);
+	assert.deepEqual(document.servers.hub.headers, { Authorization: "Bearer ${PI_DISPATCH_MCP_TOKEN_HUB}" });
+	assert.deepEqual(document.refs.hub, ["PI_DISPATCH_MCP_TOKEN_HUB"]);
+	assert.equal(JSON.stringify(document).includes("mac-1"), false, "what is the host's stays on the host");
+	assert.deepEqual(JSON.parse(overlayMcpText(parsed)).mcpServers.hub.signIn, { host: "mac-1", scopes: ["crm.read", "https://a.example/x"] }, "import-pi keeps it");
+	for (const [server, why] of [
+		[http({ url: "http://mcp.example.com/mcp", signIn: { host: "mac-1" } }), /https/],
+		[http({ url: "https://mcp.example.com/mcp?team=${TEAM}", signIn: { host: "mac-1" } }), /takes no `\$\{NAME\}` reference/],
+		[http({ headers: { "X-Team": "${TEAM}" }, signIn: { host: "mac-1" } }), /takes no `\$\{NAME\}` reference/],
+		[http({ headers: { authorization: "Bearer ${T}" }, signIn: { host: "mac-1" } }), /reference|Authorization/],
+		[http({ signIn: { host: "mac-1", clientId: "x" } }), /every job can read this file/],
+		[http({ signIn: { host: "mac-1", client_secret: "x" } }), /every job can read this file/],
+		[http({ signIn: { host: "mac-1", more: 1 } }), /takes no "more"/],
+		[http({ signIn: { host: "a b" } }), /needs `host`/],
+		[http({ signIn: true }), /must be an object/],
+		[http({ signIn: { host: "mac-1", scopes: [] } }), /`scopes` must be/],
+		[http({ signIn: { host: "mac-1", scopes: ["a b"] } }), /`scopes` must be/],
+		[http({ signIn: { host: "mac-1", scopes: ["a", "a"] } }), /`scopes` must be/],
+	]) assert.match(problemOf(server) ?? "accepted", why, JSON.stringify(server));
+	assert.match(problemOf(stdio({ signIn: { host: "mac-1" } })), /signIn/);
+	assert.match(problemOf(http({ oauth: {} })), /signIn/, "pi's own key says what to write here");
+});
+
+test("the token's variable is the worker's alone: no secret, forwarded value or other server's entry may name it", () => {
+	assert.equal(isReservedEnvName("PI_DISPATCH_MCP_TOKEN_HUB"), true);
+	assert.equal(isReservedEnvName("PI_DISPATCH_MCP_TOKEN_"), true);
+	assert.notEqual(mcpTokenEnvName("a-b"), mcpTokenEnvName("a"));
+	assert.equal(isPrivateEndpointEnvName("PI_DISPATCH_MCP_TOKEN_HUB"), false, "unlike an endpoint's address it is a secret, so it is redacted");
 });
 
 test("parseOverlayMcp: auth, oauth, cwd, protocol and sse are refused with a reason", () => {

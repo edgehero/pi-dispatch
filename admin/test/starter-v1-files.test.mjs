@@ -7,7 +7,8 @@ import { STARTER_V1_FILES } from "../src/starter-v1-files.mjs";
 
 // Issue #1324: the built-in starters' files as 5.6.0 shipped them, which every built-in version 1 ledger was written from.
 // The record is frozen. A release that changes a built-in starter adds its name here, and the record stays as it is.
-const CHANGED_SINCE_5_6_0 = Object.freeze([]);
+// #1264 changed what each one's README says of MCP servers that take only an OAuth sign-in.
+const CHANGED_SINCE_5_6_0 = Object.freeze(["dev-light", "dev-team", "docs", "founder-weekly", "maintenance", "marketing", "research", "sales", "support"]);
 
 test("the frozen record is 5.6.0's copy: dev-light as the 5.6.0 deployment the tests keep holds it (#1324)", () => {
   const dir = new URL("./fixtures/starters/ledger-5.6.0/starters/dev-light/", import.meta.url).pathname;

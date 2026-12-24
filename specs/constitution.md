@@ -1860,7 +1860,11 @@ passing, on the record — issue #80.)
   has every property above, the one repository and the hour included; what renewal changes is how long a JOB holds a
   valid token, which is now as long as it runs. An injected agent that exfiltrates each token as it arrives therefore
   holds a valid one until the job ends plus at most an hour, where before it was the job's 30 minutes plus an hour.
-  The bound on the job itself is its limits (`REQ-JOB-ACTIVITY-LIMITS`): idle, stalled, and an operator's ceiling. A tightly-scoped,
+  The bound on the job itself is its limits (`REQ-JOB-ACTIVITY-LIMITS`): idle, stalled, and an operator's ceiling. **An MCP
+  server's access token (AMENDED 2026-12-23, #1264)** is not the git credential and does not have all its properties: it is
+  host-held, renewed the same way, handed only to a job whose trigger names that server and sent only there, but how far it
+  reaches and how long it lasts are the vendor's and the signing person's choice, which the docs say. The grant behind it (the
+  refresh token, a client secret) shall never enter a container (`REQ-MCP-HOST-SIGN-IN`). A tightly-scoped,
   short-expiry **fine-grained** PAT satisfies them for a **single-owner** deployment. A **broad or
   long-lived classic PAT does not** and shall not enter a container. The App path remains strictly
   stronger on the token axis and is **mandatory for multi-tenant** deployments — a fine-grained PAT is
@@ -2272,3 +2276,4 @@ passing, on the record — issue #80.)
 | 2026-12-22 | **`CONST-RETRY-INFRA-ONLY` AMENDED** for the direct OpenAI request denial. Budget, isolation and session constraints UNCHANGED, checked. |
 | 2026-12-23 (#1568, a task's finish line) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its merge review clause: what a review finds beside a task's finish line the worker opens as an issue of its own, once each, with no label and no person as its opener, so it starts nothing. **UNCHANGED, checked**: `CONST-ISSUE-TEXT-IS-DATA` (the lines, the issue's own list and a finding's line reach a run, a review and an issue fenced, as data), `CONST-MERGE-NEVER-AUTOMATIC` (an approval by the finish line is the same one condition of the gate, and a person's review rule on the forge stands), `CONST-TOKEN-SCOPED-PER-JOB` (a review still holds no token), `CONST-BUDGET-BEFORE-TOKENS` (no new paid call). |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its follow-up clause: the count is the task's, 1 to 5, and only a new start begins it again; the one more a person asks for is the task's last; and what the worker's look does on the forge where a person ended the task without one. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC` (Merge it now merges nothing and turns no grant on), `CONST-BUDGET-BEFORE-TOKENS` (a last round reserves as any follow-up does; the other two ends start no run), `CONST-ISSUE-TEXT-IS-DATA` (what a last round is told of the person's choice is fixed words, and the findings stay fenced), `CONST-RETRY-INFRA-ONLY`. |
+| 2026-12-23 (#1264, a sign-in to an MCP server) | **`CONST-TOKEN-SCOPED-PER-JOB` AMENDED**: what holds for the access token of an MCP server and what does not, and that the grant behind it never enters a container. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (the token is asked for before any reserve), `CONST-RETRY-INFRA-ONLY` (a cause only a person can mend is refused, a vendor that does not answer is retried). |

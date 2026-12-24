@@ -31,9 +31,19 @@
  * The one server a job may connect that this file does not define is the forge's own (`forgeMcpServer`,
  * DES-FORGE-MCP), whose name `forge` the overlay may therefore not use.
  */
+import { createHash } from "node:crypto";
 import { lstatSync as fsLstatSync, readFileSync as fsReadFileSync } from "node:fs";
 import { basename, isAbsolute, join, posix } from "node:path";
 import { findDuplicateKey } from "./json-duplicates.mjs";
+import { mcpTokenEnvName } from "./reserved-env.mjs";
+
+/**
+ * What a sign-in to a server is bound to, as one digest (issue #1264, `mcp-auth.mjs`): its name, its url, the host that keeps
+ * it and the scopes. The token is sent to the url, so one granted for another address is never this entry's.
+ */
+export function mcpSignInBinding(server) {
+	return createHash("sha256").update(JSON.stringify([server.name, server.url, server.signIn?.host ?? null, server.signIn?.scopes ?? null])).digest("hex");
+}
 
 /** The file's name, in the overlay and in a host agent dir. */
 export const MCP_CONFIG_FILE_NAME = "mcp.json";
@@ -59,14 +69,25 @@ export const MCP_DESCRIPTION_MAX_CHARS = 250;
 export const MCP_TOP_KEYS = Object.freeze(["$schema", "autoEnableCodemode", "codemodeModels", "mcpServers"]);
 /** Keys every server may carry. */
 const COMMON_KEYS = ["type", "description", "exposure", "toolExposure", "timeout", "enabled"];
-/** Keys of a streamable HTTP server. */
-export const MCP_HTTP_KEYS = Object.freeze([...COMMON_KEYS, "url", "headers"]);
+/** Keys of a streamable HTTP server. `signIn` is pi-dispatch's own (issue #1264). */
+export const MCP_HTTP_KEYS = Object.freeze([...COMMON_KEYS, "url", "headers", "signIn"]);
+/**
+ * Keys of `signIn` (issue #1264): `host`, the worker that holds the sign-in, renews it and runs the jobs that use the
+ * server, and `scopes`, what the sign-in asks for. A client id or secret is never one: this file is mounted into every
+ * job, so the sign-in asks the person for them and they stay in that host's private store (`mcp-auth.mjs`).
+ */
+export const MCP_SIGN_IN_KEYS = Object.freeze(["host", "scopes"]);
+export const MCP_SIGN_IN_SCOPES_MAX = 32;
+/** A worker's name, as `AUTH_ID_RE` holds a connection's owner host. */
+const SIGN_IN_HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/** One OAuth scope (RFC 6749 section 3.3, `scope-token`). */
+const SCOPE_RE = /^[\x21\x23-\x5b\x5d-\x7e]{1,256}$/;
 /** Keys of a stdio server. `allowPackageRunner` is pi-dispatch's own. */
 export const MCP_STDIO_KEYS = Object.freeze([...COMMON_KEYS, "command", "args", "env", "allowPackageRunner"]);
 /** pi keys refused with a reason, rather than as unknown. */
 export const MCP_REFUSED_KEYS = Object.freeze({
 	auth: "it sends a pi login's token, which a job does not hold",
-	oauth: "OAuth needs a sign-in in a browser and a token file, and a job has neither",
+	oauth: "pi's own OAuth needs a sign-in in a browser and a token file, and a job has neither; write `\"signIn\": { \"host\": \"<worker name>\" }`, and the host signs in and hands each job a short-lived token (docs/mcp.md)",
 	cwd: "a job runs its servers in the checkout",
 	protocol: "a job connects with MCP's handshake, and the stateless revision this chooses (2026-07-28, pi 1.8.0) is not taken",
 });
@@ -121,6 +142,21 @@ function mixedProblem(value, refs) {
 		return "";
 	});
 	if (rest.includes("${")) return "has a `${` that is not a whole `${NAME}` reference (NAME in capitals, digits and `_`)";
+	return null;
+}
+
+/** Why a `signIn` value is not one, or null. */
+function signInProblem(value) {
+	if (!isRecord(value)) return 'must be an object, `{ "host": "<worker name>" }`';
+	for (const key of Object.keys(value)) {
+		if (/client|secret/i.test(key)) return `takes no ${shown(key)}: every job can read this file, so the sign-in asks for a client id and secret itself`;
+		if (!MCP_SIGN_IN_KEYS.includes(key)) return `takes no ${shown(key)} (accepted: ${MCP_SIGN_IN_KEYS.join(", ")})`;
+	}
+	if (typeof value.host !== "string" || !SIGN_IN_HOST_RE.test(value.host)) return "needs `host`, the name of the worker that holds the sign-in";
+	if (value.scopes === undefined) return null;
+	if (!Array.isArray(value.scopes) || value.scopes.length === 0 || value.scopes.length > MCP_SIGN_IN_SCOPES_MAX || new Set(value.scopes).size !== value.scopes.length || !value.scopes.every((scope) => typeof scope === "string" && SCOPE_RE.test(scope))) {
+		return `\`scopes\` must be a list of 1 to ${MCP_SIGN_IN_SCOPES_MAX} different scope names, each without a space`;
+	}
 	return null;
 }
 
@@ -205,6 +241,16 @@ function checkServer(name, raw) {
 				refs.add(ref.name);
 			}
 			entry.headers = { ...raw.headers };
+		}
+		if (raw.signIn !== undefined) {
+			const problem = signInProblem(raw.signIn);
+			if (problem) return refuse(`\`signIn\` ${problem}`);
+			// The token goes to this url and is granted for it, so it is one fixed https address: a reference in it would make
+			// the address the job calls another than the one the person signed in to.
+			if (url.protocol !== "https:") return refuse("a server with `signIn` needs an https `url`: its access token is sent there");
+			if (refs.size > 0) return refuse("a server with `signIn` takes no `${NAME}` reference: the host signs in to exactly the `url` written, and the access token is its credential");
+			if (Object.keys(raw.headers ?? {}).some((header) => header.toLowerCase() === "authorization")) return refuse("a server with `signIn` takes no `Authorization` header: the worker writes it");
+			entry.signIn = { host: raw.signIn.host, ...(raw.signIn.scopes !== undefined ? { scopes: [...raw.signIn.scopes] } : {}) };
 		}
 	} else {
 		if (typeof raw.command !== "string" || raw.command === "") return refuse("`command` must be a non-empty string");
@@ -391,7 +437,7 @@ export function forgeMcpEgressUrl(kind, { gitlabUrl = "https://gitlab.com" } = {
 
 /** The entry as pi takes it: pi's keys only, with `type` written out. */
 export function piEntry(server) {
-	const { name, transport, refs, packageRunner, ...rest } = server;
+	const { name, transport, refs, packageRunner, signIn, ...rest } = server;
 	return { type: transport === "http" ? "http" : "stdio", ...rest };
 }
 
@@ -405,7 +451,9 @@ export const JOB_MCP_VERSION = 1;
  * trigger names, in that order: each in pi's shape with every reference still a reference, `toolExposure` gaining
  * `"dispatch_*": "hidden"` (an MCP tool by that name is never offered, the admin's tools being the one recursion
  * vector), and the names each server references, so the runner resolves those and no other. Never a value: the
- * worker holds the trigger's resolved secrets, and none of them reaches this file. `codemodeModels` is the overlay's
+ * worker holds the trigger's resolved secrets, and none of them reaches this file. A server with `signIn` (issue #1264)
+ * gains the `Authorization` header here, a reference to the variable its access token travels in, which no overlay
+ * entry may name; `signIn` itself is the host's and stays out. `codemodeModels` is the overlay's
  * (on unless it says false): codemode's `models.*` reach the runner's meter and guards like any model call
  * (image/runner/test/codemode-models.integration.test.mjs).
  */
@@ -423,6 +471,11 @@ export function jobMcpDocument(parsed, names) {
 		entry.toolExposure = Object.fromEntries([["dispatch_*", "hidden"], ...kept]);
 		servers[name] = entry;
 		refs[name] = [...server.refs];
+		if (server.signIn !== undefined) {
+			const token = mcpTokenEnvName(name);
+			entry.headers = { ...entry.headers, Authorization: `Bearer \${${token}}` };
+			refs[name].push(token);
+		}
 	}
 	return { version: JOB_MCP_VERSION, autoEnableCodemode: parsed.autoEnableCodemode, codemodeModels: parsed.codemodeModels !== false, servers, refs };
 }
@@ -433,6 +486,7 @@ export function overlayMcpText(parsed) {
 	for (const [name, server] of Object.entries(parsed.servers)) {
 		const { type, ...entry } = piEntry(server);
 		if (server.packageRunner) entry.allowPackageRunner = true;
+		if (server.signIn !== undefined) entry.signIn = server.signIn;
 		mcpServers[name] = server.transport === "http" ? { type, ...entry } : entry;
 	}
 	const out = { mcpServers };

@@ -22,7 +22,7 @@ import { LOCK_WAIT_MAX_DEFAULT_MS } from "./named-locks.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
 import { jobSizeDefaults, parseCpus, parseMemory } from "./job-size.mjs";
 import { hostBudgetSettings } from "./host-budget.mjs";
-import { CONTAINER_ENV_NAMES, KEYLESS_ENV_NAME, RUNNER_ENV_NAMES, forwardedEnvNames, isPrivateEndpointEnvName } from "./reserved-env.mjs";
+import { CONTAINER_ENV_NAMES, KEYLESS_ENV_NAME, RUNNER_ENV_NAMES, forwardedEnvNames, isWorkerPrefixedEnvName } from "./reserved-env.mjs";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_IDLE_MINUTES_MAX, JOB_MINUTES_MAX, JOB_STALL_MINUTES_DEFAULT } from "./job-limits.mjs";
 import { modelIdProblem, modelListProblem, providerIdProblem } from "./model-ref.mjs";
 import { DEFAULT_MAX_TURNS, NO_LIMIT, isNoLimit } from "./no-limit.mjs";
@@ -219,8 +219,9 @@ export function forwardEnvList(raw, egressArmed = false) {
 	// `PI_MAX_TURNS` would lift the turn limit. One rule over the whole closed set rather than a list of the ones that
 	// happen to matter today. HOME is the one exception, and an old one: forwarding it is supported, the job-user path
 	// overrides it beside `--user` and says so at boot (`forward_env_home_overridden`).
-	// Issue #918: and every private endpoint variable, a prefix (`isPrivateEndpointEnvName`): the worker writes each one.
-	const owned = names.filter((n) => (CONTAINER_ENV_NAMES.has(n) || isPrivateEndpointEnvName(n)) && n !== "HOME" && n !== KEYLESS_ENV_NAME);
+	// Issues #918 and #1264: and every variable under a prefix only the worker writes (`isWorkerPrefixedEnvName`): a private
+	// endpoint's address, an MCP server's access token.
+	const owned = names.filter((n) => (CONTAINER_ENV_NAMES.has(n) || isWorkerPrefixedEnvName(n)) && n !== "HOME" && n !== KEYLESS_ENV_NAME);
 	if (owned.length > 0) {
 		throw configError(`PI_FORWARD_ENV must not forward ${owned.join(", ")} -- the worker writes ${owned.length === 1 ? "it" : "them"} into every job's container itself, and a forwarded host value would replace the per-job one (a forwarded PI_MODEL runs a model the pre-spend checks never saw)`);
 	}

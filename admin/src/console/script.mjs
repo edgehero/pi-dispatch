@@ -221,6 +221,7 @@ import { PAGE_PHONE_MAX, windowWas } from "./shell-geometry.mjs";
 import { TRANSCRIPT_QUIET_MS, TRANSCRIPT_WORDS } from "./transcript.mjs";
 import { SAYS_NOTHING_CHANGED } from "../words.mjs";
 import { LOGIN_NOTICES } from "@edgehero/pi-dispatch/auth-login-frames";
+import { MCP_AUTH_WORDS } from "@edgehero/pi-dispatch/mcp-sign-in-view";
 
 /**
  * How long the page waits before it asks again, when the console did not answer (a sign-in post, a one-time link's
@@ -331,6 +332,8 @@ export const CONSOLE_SCRIPT = `"use strict";
   var OFFER_REFUSED = ${JSON.stringify(OFFER_REFUSED)};
   // Issue #1397: a sign-in's notices by their closed id, in the worker's reviewed words and link (auth-login-frames.mjs).
   var LOGIN_NOTICES = ${JSON.stringify(LOGIN_NOTICES)};
+  // Issue #1264: how a sign-in to an MCP server failed, in the words of the host's own command.
+  var MCP_AUTH_WORDS = ${JSON.stringify(MCP_AUTH_WORDS)};
   function own(obj, key) {
     return obj !== null && typeof obj === "object" && Object.prototype.hasOwnProperty.call(obj, key);
   }
@@ -1063,37 +1066,48 @@ export const CONSOLE_SCRIPT = `"use strict";
   // there, the question it asks as a small form, and how it ended. The answer is posted once, sealed by the console to the
   // host's key; its field is emptied as it is sent and on pagehide, and it is never kept in this page.
   var hostLoginBoxes = {};
+  function siteOf(url) { try { return new URL(url).host; } catch (e) { return "the vendor"; } }
   var hostLoginEls = typeof document.querySelectorAll === "function" ? document.querySelectorAll("[data-host-login-box]") : [];
   for (var hb = 0; hb < hostLoginEls.length; hb++) (function (box) {
     var live = box.querySelector("[data-host-login-live]");
     var host = box.getAttribute("data-host");
     var connection = box.getAttribute("data-connection");
+    // Issue #1264: an MCP server's sign-in is the same session under its own operation, so a name both share is not mixed up.
+    var op = box.getAttribute("data-login-op") || "auth-login";
+    var mcp = op === "mcp-login";
     if (!live || !host || !connection) return;
     var id = null;
     var shown = "";
     var timer = null;
+    // What went wrong with the last answer, kept over the next reads until another one is sent; and whether the person has just
+    // acted here, so the focus goes on to what they do next instead of falling to the page.
+    var refusal = "";
+    var follow = false;
     function el(tag, text, cls) { var e = document.createElement(tag); if (text !== undefined && text !== null) e.textContent = text; if (cls) e.className = cls; return e; }
     function say(text) { live.hidden = false; live.textContent = text; }
     function show(state) {
-      var key = JSON.stringify(state);
+      var key = JSON.stringify([state, refusal]);
       if (key === shown) return;
       shown = key;
+      var now = document.activeElement;
+      var here = follow && (!now || now === document.body || (typeof box.contains === "function" && box.contains(now)));
       live.hidden = false;
       live.textContent = "";
-      (state.frames || []).forEach(function (f) {
+      var opens = null;
+      (mcp && state.outcome ? [] : state.frames || []).forEach(function (f) {
         var kind = f.t;
-        if (kind === "link") { var p = el("p"); var a = el("a", "Open the provider's sign-in page", "link"); a.href = f.url; a.target = "_blank"; a.rel = "noopener noreferrer"; p.appendChild(a); live.appendChild(p); }
+        if (kind === "link") { var p = el("p"); var a = el("a", mcp ? "Open the sign-in page at " + siteOf(f.url) : "Open the provider's sign-in page", mcp ? "btn btn--sm btn--primary" : "link"); a.href = f.url; a.target = "_blank"; a.rel = "noopener noreferrer"; p.appendChild(a); live.appendChild(p); opens = a; }
         if (kind === "code") { var c = el("p", "Type this code there: "); c.appendChild(el("b", f.code)); live.appendChild(c); }
         if (kind === "notice") { var n = loginNotice(f, el); if (n) live.appendChild(n); }
       });
       var ended = state.outcome ? state.outcome.t : null;
-      if (ended === "done") live.appendChild(el("p", "Signed in on " + host + ": " + connection + " is " + state.outcome.state + "."));
-      if (ended === "failed") live.appendChild(el("p", "The sign-in on " + host + " ended: " + state.outcome.code + "."));
+      if (ended === "done") live.appendChild(el("p", mcp ? "Signed in to " + connection + " on " + host + ". Reload to see it here." : "Signed in on " + host + ": " + connection + " is " + state.outcome.state + "."));
+      if (ended === "failed") live.appendChild(el("p", mcp && own(MCP_AUTH_WORDS, state.outcome.code) ? "Not signed in: " + MCP_AUTH_WORDS[state.outcome.code] + "." : "The sign-in on " + host + " ended: " + state.outcome.code + "."));
       if (state.state === "gone") live.appendChild(el("p", "The sign-in on " + host + " is no longer kept: it ended a while ago. Reload to see the connection's state."));
       if (state.state === "running" && state.ask) {
         var ask = state.ask;
         var form = el("form", null, "sa-login__ask");
-        var label = el("label", ask.kind === "select" ? "Choose one" : ask.hint === "callback-url" ? "Paste the whole address the browser ended on, the page on 127.0.0.1 that did not load" : "Paste the code the provider shows");
+        var label = el("label", ask.kind === "select" ? "Choose one" : ask.hint === "callback-url" ? "Paste the whole address the browser ended on, the page on 127.0.0.1 that did not load" : ask.hint === "client-id" ? "Client id of the app you made" : ask.hint === "client-secret" ? "Client secret of that app, or a single - if it has none" : "Paste the code the provider shows");
         var input;
         if (ask.kind === "select") {
           input = document.createElement("select");
@@ -1103,8 +1117,9 @@ export const CONSOLE_SCRIPT = `"use strict";
           input.className = "input input--code";
           input.autocomplete = "off";
           input.setAttribute("data-host-login-answer", "");
+          if (ask.hint === "client-secret") { input.setAttribute("type", "password"); input.autocomplete = "new-password"; }
         }
-        input.id = "sa-host-login-answer-" + host + "-" + connection;
+        input.id = "sa-host-login-answer-" + (mcp ? "mcp-" : "") + host + "-" + connection;
         label.htmlFor = input.id;
         var send = el("button", "Send", "btn btn--sm");
         send.setAttribute("type", "submit");
@@ -1114,20 +1129,31 @@ export const CONSOLE_SCRIPT = `"use strict";
           var text = input.value;
           input.value = "";
           send.disabled = true;
+          refusal = "";
+          follow = true;
           post("/api/host/login/answer", { host: host, session: id, ask: ask.n, text: text }, true).then(function (r) {
             text = null;
             shown = "";
-            if (!r.ok) { live.appendChild(el("p", errorOf(r))); send.disabled = false; return; }
+            if (!r.ok) refusal = errorOf(r);
             poll();
-          }, function () { text = null; send.disabled = false; live.appendChild(el("p", "The console could not be reached, so the answer may not have been sent. Read what the sign-in shows before you answer again.")); });
+          }, function () { text = null; shown = ""; refusal = "The console could not be reached, so the answer may not have been sent. Read what the sign-in shows before you answer again."; poll(); });
         });
         live.appendChild(form);
+        if (refusal) live.appendChild(el("p", refusal));
+        if (mcp && ask.hint === "callback-url") live.appendChild(el("p", "In a browser on " + host + " itself nothing needs pasting: this page finishes by itself."));
       }
       if (state.state === "running") {
         var stop = el("button", "Cancel the sign-in", "btn btn--sm btn--ghost");
         stop.setAttribute("type", "button");
         stop.addEventListener("click", function () { stop.disabled = true; post("/api/host/login/cancel", { host: host, session: id }, true).then(function (r) { if (!r.ok) live.appendChild(el("p", errorOf(r))); shown = ""; poll(); }); });
         live.appendChild(stop);
+      }
+      // A sign-in page to open comes before the address to paste after it, but for an answer to give again; with neither, the box itself, so what it says is read.
+      if (here && (state.ask || state.state !== "running")) {
+        follow = false;
+        var next = (refusal ? null : opens) || live.querySelector("[data-host-login-answer]") || live.querySelector("select") || live;
+        if (next === live) live.setAttribute("tabindex", "-1");
+        if (typeof next.focus === "function") next.focus();
       }
     }
     function poll() {
@@ -1141,15 +1167,15 @@ export const CONSOLE_SCRIPT = `"use strict";
         if (r.body.state === "running") timer = setTimeout(poll, 2000);
       }).catch(function () { timer = setTimeout(poll, 4000); });
     }
-    hostLoginBoxes[host + "/" + connection] = function (session) { id = session; shown = ""; say("The sign-in is starting on " + host + "."); poll(); };
+    hostLoginBoxes[op + "/" + host + "/" + connection] = function (session) { id = session; shown = ""; refusal = ""; follow = true; say("The sign-in is starting on " + host + "."); poll(); };
     // After a reload: this person's own session of the connection, where the console still keeps one running.
-    if (typeof fetch === "function") fetch("/api/host/login?host=" + encodeURIComponent(host) + "&connection=" + encodeURIComponent(connection), { credentials: "same-origin" }).then(function (res) { return res.ok ? res.json() : null; }).then(function (b) {
+    if (typeof fetch === "function") fetch("/api/host/login?host=" + encodeURIComponent(host) + "&connection=" + encodeURIComponent(connection) + (mcp ? "&op=mcp-login" : ""), { credentials: "same-origin" }).then(function (res) { return res.ok ? res.json() : null; }).then(function (b) {
       if (id === null && b && typeof b.session === "string" && b.state === "running") { id = b.session; show(b); timer = setTimeout(poll, 2000); }
     }).catch(function () { /* nothing to pick up */ });
   })(hostLoginEls[hb]);
   /** The confirm of Sign in named its session: the connection's box follows it. False where this page has no such box. */
   function followHostLogin(b) {
-    var start = b && typeof b.host === "string" && typeof b.connection === "string" ? hostLoginBoxes[b.host + "/" + b.connection] : null;
+    var start = b && typeof b.host === "string" && typeof b.connection === "string" ? hostLoginBoxes[(b.loginOp === "mcp-login" ? b.loginOp : "auth-login") + "/" + b.host + "/" + b.connection] : null;
     if (typeof start !== "function" || typeof b.loginSession !== "string" || !(new RegExp("^[a-f0-9]{32}$")).test(b.loginSession)) return false;
     start(b.loginSession);
     return true;
@@ -2174,7 +2200,7 @@ ${FIT_JS}
           return;
         }
         // Issue #1293 (PR 6b): a sign-in started on its host: its box follows the session, so the page is not reloaded away.
-        if (slotAction === "host-auth-login" && b.loginSession) {
+        if ((slotAction === "host-auth-login" || slotAction === "host-mcp-login") && b.loginSession) {
           if (followHostLogin(b)) closeSlot();
           else slotSays("The sign-in started on " + (typeof b.host === "string" ? b.host : "its host") + ", but this page cannot follow it. Reload: the connection's box picks it up again.");
           return;
