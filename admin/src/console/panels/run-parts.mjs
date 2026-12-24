@@ -2,7 +2,7 @@ import { refusedBeforeSpend } from "../../costs.mjs";
 import { QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { CHAIN_MAX_PER_JOB_DEFAULT } from "@edgehero/pi-dispatch/config";
 import { recordedProgress } from "@edgehero/pi-dispatch/run-history";
-import { forgeBaseLinkOf, forgeLinkOf, isProgressSnapshot } from "../../read-model.mjs";
+import { forgeBaseLinkOf, forgeLinkOf, isProgressSnapshot, laterTryWorks } from "../../read-model.mjs";
 import { fromNewerRelease } from "../../newer-release.mjs";
 import { fixButton } from "./loaded-parts.mjs";
 import { recordedSkillSteps } from "@edgehero/pi-dispatch/skill-steps";
@@ -18,7 +18,7 @@ import { plural, SEC, MIN, RUN_ID_RE, ageText, bannerCut, canAct, count, hostOpe
 import { hrefOf } from "../addresses.mjs";
 
 /**
- * What the run page's two halves share (issue #1360): a run that still goes on, waits or never started (`run.mjs`), and one
+ * What the run page's two halves share (issue #1360): a run that still goes on, waits or never started (`run-live.mjs`), and one
  * that has ended (`run-ended.mjs`). The words for a reason, the steps a skill declares and what a record says of its
  * progress stand here, so neither half imports the other's panels. The rules every panel keeps are in `../panels.mjs`'s header.
  */
@@ -269,7 +269,7 @@ export const councilHrefOf = (r) => (COUNCIL_ID_RE.test(r?.council?.id ?? "") &&
 
 export const councilLink = (r) => (councilHrefOf(r) === null ? null : html`<a class="link" href="${councilHrefOf(r)}">${COUNCIL_VOTES}</a>`);
 
-/** The reasons of a run that stopped to ask a person: its page draws the request it waits on (`run.mjs`). */
+/** The reasons of a run that stopped to ask a person: its page draws the request it waits on (`request.mjs`). */
 export const ASKING = Object.freeze(["awaiting-input", "awaiting-approval"]);
 
 /**
@@ -291,9 +291,10 @@ export function runEnded(view) {
   const chat = view.data?.chat ?? null;
   if (chat?.jobState === "active" || (typeof chat?.jobState === "string" && QUEUED_STATES.includes(chat.jobState))) return false;
   if (recordReason(r) === "recovery-enqueued" && [chat?.activeJobId, chat?.queuedJobId].some((id) => typeof id === "string" && id !== r.jobId)) return false;
-  const continues = Boolean(view.data?.progressContinues), own = view.data?.progress, later = (g) => isProgressSnapshot(g) && g.startedAt > msOf(r.endedAt);
-  if (!continues && later(own)) return false;
-  return ![own, view.data?.recoveryProgress?.progress].some((g) => isProgressSnapshot(g) && !g.ended && (continues || later(g)));
+  const own = view.data?.progress;
+  // Of a run that went on as a recovery, a key that has not ended is that recovery's, or the lost attempt's last word while it waits.
+  if (view.data?.progressContinues ? isProgressSnapshot(own) && !own.ended : isProgressSnapshot(own) && own.startedAt > msOf(r.endedAt)) return false;
+  return !laterTryWorks(view.data);
 }
 
 /** What an ended run's reason says (issue #710): the catalog's sentence, the token with "no explanation yet", or that the record names none. */

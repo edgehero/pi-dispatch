@@ -358,12 +358,12 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-zt-questions": "p-wzt-asks",
   "p-zt-fixes": "p-wzt-fixed",
   // Issue #1360: a run's cards of #747. A list names where its part is by the run's state, and the script takes the first the page
-  // draws. #p-chat stays a live page's own, and is empty on an ended one.
+  // draws. #p-chat stays a live page's own; where that page has no chat, its state says why, and an ended one's What pi did.
   "p-outcome": ["p-wr-outcome", "p-wrl-state", "p-wrl-refused", "p-wrl-progress"],
   "p-why": ["p-wrl-refused", "p-wr-outcome", "p-wrl-state"],
   "p-host": ["p-wrl-refused", "p-wr-props", "p-wrl-facts"],
   "p-progress": ["p-wr-did", "p-wrl-progress"],
-  "p-chat": "p-wr-did",
+  "p-chat": ["p-wr-did", "p-wrl-state", "p-wrl-refused"],
   "p-terminal": ["p-wr-did", "p-wrl-facts"],
   "p-tail": ["p-wr-did", "p-transcript"],
   "p-secrets": ["p-wr-could", "p-wrl-facts"],
