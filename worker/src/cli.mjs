@@ -72,6 +72,8 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            (--webhook-url <URL> | --no-webhook) [--org <org>] [--name <appName>]
   pi-dispatch auth <status|login CONNECTION|logout CONNECTION|usage CONNECTION|trial CONNECTION>
                            manage host-owned subscription authentication, see docs/subscription-auth.md
+  pi-dispatch mcp <status|login SERVER|logout SERVER>
+                           sign this host in to an MCP server that takes only OAuth, see docs/mcp.md
   pi-dispatch import-pi    stage your host pi setup (models/skills/persona) into a global overlay
                            [--no-extensions] [--with-packages] [--no-host-packages]
                            [--packages-file <path>] [--from <agentDir>] [--to <overlayDir>]
@@ -189,6 +191,13 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		const deployment = cliDeploymentEnv(env, ["PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "PI_WORKER_NAME", "PI_SETTINGS_FILE", "PI_GLOBAL_PI_DIR", "VALKEY_URL"]);
 		if (deployment.problem) { writeErr(`${deployment.problem}\n`); return 2; }
 		return runAuth(argv.slice(1), { env: deployment.env, write, writeErr, now: () => Number(now()) });
+	}
+
+	if (cmd === "mcp") {
+		const { runMcpAuth } = await import("./mcp-auth-cli.mjs");
+		const deployment = cliDeploymentEnv(env, ["PI_AUTH_STORE_DIR", "PI_WORKER_NAME", "PI_SETTINGS_FILE", "PI_GLOBAL_PI_DIR"]);
+		if (deployment.problem) { writeErr(`${deployment.problem}\n`); return 2; }
+		return runMcpAuth(argv.slice(1), { env: deployment.env, write, writeErr });
 	}
 
 	if (cmd === "init") {

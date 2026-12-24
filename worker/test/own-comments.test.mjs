@@ -79,6 +79,8 @@ const NAMED = {
 	"processor.mjs: modelUnknownComment(why)": [tables.modelUnknownComment("overlay-unreadable"), tables.modelUnknownComment("x")],
 	"processor.mjs: typeof text === \"string\" && text !== \"\" ? text : VENUE_REFUSED_COMMENT": [tables.VENUE_REFUSED_COMMENT, ...stringsOf(tables.OPENSHELL_REFUSALS)],
 	"processor.mjs: typeof text === \"string\" && text !== \"\" ? text : VENUE_BUNDLE_REFUSED_COMMENT": [tables.VENUE_BUNDLE_REFUSED_COMMENT, ...stringsOf(tables.OPENSHELL_REFUSALS)],
+	// Its sign-in (issue #1264): the same words, for the reasons only the sign-in has.
+	"processor.mjs: mcpRefusalComment(reason, name)": Object.keys(MCP_REFUSAL_COMMENT).filter((reason) => reason.startsWith("mcp-sign-in-")).map((reason) => mcpRefusalComment(reason, "docs")),
 	"processor.mjs: mcpRefusalComment(mcpChecked.refused, mcpChecked.name)": [...Object.keys(MCP_REFUSAL_COMMENT), "x"].flatMap((refused) => [mcpRefusalComment(refused, "docs"), mcpRefusalComment(refused)]),
 	"processor.mjs: reservedBindingComment(declared)": [reserved],
 	// A change to a protected file that goes before a run on its item (approval-first.mjs), and what the refusal says without one.

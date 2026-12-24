@@ -261,6 +261,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-auth-logout": rule("person", "Signing a subscription out stops the jobs that need it; only a person decides it."),
   "host-auth-usage": rule("person", "Reading a subscription's usage on its host is asked by a person, from its page."),
   "host-auth-trial": rule("person", "Authorizing a quota trial lets a paid pickup through; only a person grants it."),
+  // Issue #1264: a host's sign-in to an MCP server. Whoever signs in decides whose account the jobs then act in.
+  "host-mcp-login": rule("person", "Signing in to an MCP server gives jobs the use of a person's account; only a person does it."),
+  "host-mcp-logout": rule("person", "Signing out of an MCP server stops the jobs that need it; only a person decides it."),
   // Issue #1293 (PR 4, INT-ENV-REGISTRY): a host's settings and this console's own restart, a person's alone.
   "host-env-set": rule("person", "A host's .env is changed by a person, after a preview of what it widens and restarts."),
   "host-env-unset": rule("person", "A host's .env is changed by a person, after a preview of what it widens and restarts."),

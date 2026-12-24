@@ -12,7 +12,7 @@ GROUPS = {
     "Projects": ["WorkProjects", "WorkProject", "WorkAfterMerge", "WorkRoadmap", "WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists", "WorkViews", "WorkKnowledge", "WorkSkills", "WorkCouncil", "WorkProjectSettings"],
     "Automations": ["WorkAutomations", "WorkEventCheck", "WorkAutomation", "WorkMerging", "WorkAutomationHistory", "WorkAutomationEdit", "WorkResident", "WorkResidentEdit", "WorkWatchLearn", "WorkFlowsMap"],
     "System": ["WorkSystem", "WorkRuns", "WorkRun", "WorkRunLive", "WorkRunActions", "WorkOutcomes", "WorkZeroTouch", "WorkKeptPage", "WorkSandboxes", "WorkFleet", "WorkJobs", "WorkLocks", "WorkNetwork", "WorkHost", "WorkDisk", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkSpend", "WorkSpendViews", "WorkModels", "WorkModelsEdit"],
-    "Settings": ["WorkSettings", "WorkSettingsEdit", "WorkConnectionsEdit", "WorkSecurity", "WorkAuditLog", "WorkCredentials", "WorkIntegrations", "WorkSignIn"],
+    "Settings": ["WorkSettings", "WorkSettingsEdit", "WorkConnectionsEdit", "WorkMcpSignIn", "WorkSecurity", "WorkAuditLog", "WorkCredentials", "WorkIntegrations", "WorkSignIn"],
     "Sandbox gateway": ["SandboxWorkbench", "SandboxTerminal", "SandboxTerminalRun", "SandboxWatch", "SandboxGatewaySignIn", "SandboxGatewayStates"],
     "Components": ["Status", "Actions", "CardsAndBanners", "DataTable", "FactsAndLevels", "TimelineAndWaitlists", "Transcript", "FieldsDiffCommand", "ConfirmStates", "LiveStates"],
 }
@@ -38,6 +38,7 @@ BUILD_1352 = {  # #1352's build issues, each with the cards it builds
 STATUS = {
     "WorkIssues": (PLANNED, "#1352. Every open issue and the card that draws it, for the one layout the owner decided on 9 Dec."),
     **{n: (PLANNED, f"#{i}. Its build issue, part of #1352: the one layout the owner decided on 9 Dec. Built from this card, light and dark.") for i, ns in BUILD_1352.items() for n in ns},
+    "WorkMcpSignIn": (BUILT, "Built by #1264, on today's Connections page and an automation's What its jobs get. Adding a server with one click is #1323's, the new Settings page #1362's."),
     "WorkLive": (BUILT, "Built by #1356, part of #1352: every page's writes and live states, in the one shell."),
     "WorkConfirm": (BUILT, "Built by #1356, part of #1352: every page's writes, in the one shell. What it says a run with No limit holds waits for #1456."),
     "WorkNeedsYou": (BUILT, "Built by #1356, part of #1352: the Needs you item, drawn in Home's Needs you, its images by #1405; the board and a task's page show its other two sizes with #1357; a To do by #1470, on an issue and a pull request; which of the three it is by #1573."),

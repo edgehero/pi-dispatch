@@ -60,6 +60,7 @@ with at least one commit, and `run` refuses any other folder before it queues an
 | `canary` | replay up to three retained jobs on another model in disposable workspaces, under one experiment cap |
 | `updates` | which pi and which extensions jobs run, what is newer, and adopting it |
 | `opener install` | register `pi-dispatch-open`, so the console can open a sandbox in your own terminal |
+| `mcp` | sign this host in to MCP servers that take only an OAuth sign-in: `status`, `login`, `logout` |
 | `import-pi` | stage your own pi setup (models, skills, persona) for every job, without credentials |
 | `chat <jobId \| url \| key>` | follow and steer a running job, answer a parked one, or fork a finished one into your own pi (`--fork-as-job` to run it as a job), through the operator console |
 | `sandbox <jobId>` | reopen a finished run's workspace in a fresh container with no credentials; `--list`, `--attach` and `--new` to see, return to or prepare one |

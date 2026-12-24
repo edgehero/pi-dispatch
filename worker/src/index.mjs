@@ -2695,6 +2695,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// folder it RESOLVES. The processor asks which project the resolved folder belongs to, from the same projects
 				// snapshot, and refuses before any reserve when it is another project's.
 				pickupProject: project,
+				// Issue #1264: no attempt follows this one, so a vendor that does not answer is said as the reason instead of retried. Never
+				// for a recovery, which has one attempt and holds itself instead: a refusal would end the run and drop its checkpoint.
+				lastTry: !job.data?.recoveryOf && !(attemptsBefore + 1 < job.opts?.attempts),
 				// Issue #704 review: a bundle profile this host lacks defers a job on a multi-host worker's SHARED queue
 				// (another host may serve it), the never-fits gate's predicate above; elsewhere it refuses.
 				bundleProfileDeferrable: multiHost && (job.queueName ?? QUEUE) === QUEUE,
@@ -3158,6 +3161,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (error?.privateEndpointHold === true && error.slot !== true) {
 				deps?.log?.("private_endpoint_hold", { jobId: job.id, delayMs: NEVER_FITS_RECHECK_MS, slot: false });
 				await deferTo(job, token, now() + NEVER_FITS_RECHECK_MS, "private-endpoint-host", { project, ...(typeof error.endpoint === "string" ? { endpoint: error.endpoint } : {}) });
+			}
+			// Issue #1264: another host is signed in to an MCP server this job names (`McpSignInHold`): handed back for it, like a bundle's.
+			if (error?.mcpSignInHold === true) {
+				deps?.log?.("mcp_sign_in_hold", { jobId: job.id, delayMs: NEVER_FITS_RECHECK_MS });
+				await deferTo(job, token, now() + NEVER_FITS_RECHECK_MS, "mcp-sign-in-host", { project });
 			}
 			if (error?.bundleProfileHold === true) {
 				deps?.log?.("secret_bundle_profile_hold", { jobId: job.id, delayMs: NEVER_FITS_RECHECK_MS, reason: typeof error.reason === "string" ? error.reason : null });

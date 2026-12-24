@@ -74,7 +74,8 @@ export function makeImagePreflight({ image, spawnFn = spawn, bin = "docker", cop
 	if (typeof brokered !== "boolean") throw new TypeError("makeImagePreflight: `brokered` must be a boolean");
 	// Issue #354: `bin` is the venue's CLI. Both probes go through it, because a `podman image inspect` answered by one
 	// store and an `info` answered by another daemon would tell "absent" from "unavailable" about two different hosts.
-	return async function imagePreflight(job, { subscriptionAuthRequired = false, subscriptionProviders = [] } = {}) {
+	return async function imagePreflight(job, { subscriptionAuthRequired = false, subscriptionProviders = [], mcpSignIn = false } = {}) {
+		if (typeof mcpSignIn !== "boolean") throw new TypeError("imagePreflight: mcpSignIn must be a boolean");
 		if (typeof subscriptionAuthRequired !== "boolean") throw new TypeError("imagePreflight: subscriptionAuthRequired must be a boolean");
 		// Issue #1397: the providers of the job's routes this host binds to a subscription, which a route's token mode reads.
 		if (!Array.isArray(subscriptionProviders) || subscriptionProviders.some((provider) => typeof provider !== "string")) throw new TypeError("imagePreflight: subscriptionProviders must be a list of provider ids");
@@ -116,7 +117,7 @@ export function makeImagePreflight({ image, spawnFn = spawn, bin = "docker", cop
 			// contains -- and neither costs an UNFLAGGED job anything: each gate below is unreachable unless
 			// the job actually carries the feature it guards. The gates, their order and why each exists are
 			// the CAPABILITY_GATES table; the first one this job needs and the image lacks refuses.
-			const lacking = lackingCapability(job, capabilities, { copies, brokered, subscriptionAuthRequired, subscriptionProviders });
+			const lacking = lackingCapability(job, capabilities, { copies, brokered, subscriptionAuthRequired, subscriptionProviders, mcpSignIn });
 			if (lacking) return { [lacking.result]: wanted, declared: capabilities ?? [] };
 			// `capabilities` rides the ok result for issue #341's job-user gate, which needs `anyUid` and runs after
 			// this preflight; an image that declares nothing reads as [].
@@ -481,12 +482,24 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		event: "refused_image_council_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare councils, which take \`council\`, \`councilLooks\` and \`exitAuth\`, with \`councilSets\` for a set of questions (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not ask a council's members for their votes. Rebuild the image from a version that has this feature. Not run.`,
 	}),
+	// Issue #1264: a server this job's host is signed in to. The fact is the host's, read from its mcp.json (`jobTakesMcpToken`), since
+	// the job names a server and not how it signs in. A runner from before it refuses the token's variable as its own, inside a started
+	// container. `also`: the token is renewed while the job runs, through the drop, on a job whose clock the activity watch keeps.
+	Object.freeze({
+		token: "mcpSignIn",
+		also: Object.freeze(["credentialRefresh", "idleWatch"]),
+		needed: (_job, { mcpSignIn = false } = {}) => mcpSignIn === true,
+		result: "mcpSignInUnsupported",
+		reason: "job-image-mcp-sign-in-unsupported",
+		event: "refused_image_mcp_sign_in_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare MCP servers a host signs in to (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not use the access token this job would be handed, or the one that replaces it. Rebuild the image from a version that has this feature. Not run.`,
+	}),
 ]);
 
 /**
  * The CAPABILITY_GATES rows this job needs of the image it runs on, in the table's order, each with every token it needs
  * (`token`, `also`, `alsoFor`). `facts` are what a row's `needed` reads beside the job: the venue's `copies` and
- * `brokered`, and the host's `subscriptionAuthRequired`. ONE rule (issue #1155) for this module's preflight and the
+ * `brokered`, and the host's `subscriptionAuthRequired` and `mcpSignIn`. ONE rule (issue #1155) for this module's preflight and the
  * console's model role edit preview, which asks it of each job in line under the role map as it stands and as proposed,
  * against the tokens a host publishes for its image (`imageCaps`, host-registry.mjs).
  */
@@ -571,6 +584,8 @@ export const IDLE_WATCH_CAPABILITY = "idleWatch";
  * gate: a job holding an expiring credential on an image without it keeps the 30-minute wall clock (`limits.why`).
  */
 export const CREDENTIAL_REFRESH_CAPABILITY = "credentialRefresh";
+/** Issue #1264: the runner sends an MCP server's access token per request, and takes a renewed one from the drop. A gate, by its row. */
+export const MCP_SIGN_IN_CAPABILITY = "mcpSignIn";
 /**
  * The capability an image declares when its runner can wait inside `await_human_input` for an answer the worker drops into a read-only
  * folder, and go on from a conversation that slept in such a call (issue #1567, image/runner/src/question-wait.mjs). NOT a gate: a

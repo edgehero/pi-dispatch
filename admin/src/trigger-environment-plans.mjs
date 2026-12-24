@@ -708,6 +708,15 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
         refusals.get(key).hit.add(job);
       }
     }
+    // Issue #1264: servers whose sign-ins are kept on different hosts, which no server shows on its own, so asked of the list.
+    if (added.length > 0 && names.length > 1) {
+      try {
+        const answer = check({ ...run, mcp: names, excludeTools: undefined, provider: jobs[0].provider, model: jobs[0].model });
+        if (answer.refused === "mcp-sign-in-split") refusals.set("mcp-sign-in-split", { answer, hit: new Set(jobs) });
+      } catch {
+        // A read that failed was said above, for each server.
+      }
+    }
     for (const { answer, hit } of refusals.values()) {
       // What to do is the reason's own line (`docs/reasons.md`). This one's way out is also not on this page, so it says where.
       const elsewhere = answer.refused === "mcp-secret-unmapped" ? " `run.secrets` is set in the triggers file, not on this page." : "";

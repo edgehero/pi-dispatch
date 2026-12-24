@@ -31,7 +31,7 @@ export const PAUSE_WHY_WORDS = Object.freeze({
   changed: "Its automation was changed, turned off or taken away while it waited.",
   asks: `pi answered ${PAUSE_ASKS_MAX} questions back in it, the most one sandbox takes.`,
   budget: "What it needed to go on is over a budget now, or it has no limit a council may let it go on under.",
-  credential: "Its sign-in could not be renewed.",
+  credential: "A sign-in it used ended while it waited, or could not be renewed.",
   settings: "The budgets it started under were changed while it waited.",
   failed: "It could not go on.",
   ended: "Its container ended by itself.",

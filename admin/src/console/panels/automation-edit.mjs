@@ -99,6 +99,7 @@ export const EDIT_WORDS = Object.freeze({
   broken: "The worker refuses this triggers file as it stands. A change here is judged over the whole file, so it is refused unless it mends it; pi-dispatch doctor says why.",
   // A server some machine lacks or has off: the mark is short, and which machines stands in the line under it, which wraps (#1359).
   notEvery: "Not on every machine",
+  needsSignIn: "Needs a sign-in",
   reloadDrops: "A Confirm of one of these, or of the head's switch, reloads the tab: save a change in the parts above first, or it is dropped.",
   linked: "From a link's fields: they are filled in, and every one is yours to change. Nothing is saved until you preview it and press Save.",
   drafted: "From the Assistant's proposal: its fields are filled in, and every one is yours to change. Nothing is saved until you preview it and press Save.",
@@ -307,7 +308,7 @@ function jobsBody(gets, t, view) {
   const m = gets.mcp;
   const tools = gets.tools;
   const e = gets.extensions;
-  const servers = m.none ? note(m.noneWord) : html`<ul class="setl ae-set">${m.items.map((entry) => setRow(entry.name, entry.tag ? `${entry.lacks ? entry.tag : `on ${entry.tag}`} · ${entry.sub}` : entry.sub, switchBox(html` data-gets-list="mcp" data-gets-value="${entry.name}" data-gets-on="${entry.name} on" data-gets-off="${entry.name} off"`, entry.name, entry.on), entry.tag && entry.lacks ? html`<span class="badge tone-attention">${ui.icon("attention", { size: "sm" })}${EDIT_WORDS.notEvery}</span>` : null))}</ul>`;
+  const servers = m.none ? note(m.noneWord) : html`<ul class="setl ae-set">${m.items.map((entry) => setRow(entry.name, entry.tag ? `${entry.lacks ? entry.tag : `on ${entry.tag}`} · ${entry.sub}` : entry.sub, switchBox(html` data-gets-list="mcp" data-gets-value="${entry.name}" data-gets-on="${entry.name} on" data-gets-off="${entry.name} off"`, entry.name, entry.on), entry.needsSignIn || (entry.tag && entry.lacks) ? html`${entry.needsSignIn ? html`<a class="badge tone-attention" href="${`${hrefOf("connections")}#p-mcp`}">${ui.icon("attention", { size: "sm" })}${EDIT_WORDS.needsSignIn}</a>` : null}${entry.tag && entry.lacks ? html`<span class="badge tone-attention">${ui.icon("attention", { size: "sm" })}${EDIT_WORDS.notEvery}</span>` : null}` : null))}</ul>`;
   const toolChip = (key, entry) => chip(html` data-gets-list="${key}" data-gets-value="${entry.name ?? entry.value}" data-gets-inverse data-gets-on="${entry.label} on" data-gets-off="${entry.label} off"`, entry.label, entry.on);
   const fromExtensions = tools.fromExtensions.map((group) => html`<h3 class="wf-h4">From ${group.heading}</h3><div class="ae-tools" role="group" aria-label="${`Tools from ${group.heading}`}">${group.chips.map((entry) => (entry.switched === false ? html`<span class="ae-tool">${entry.label}</span>` : toolChip("excludeExtensionTools", entry)))}</div>`);
   const extensions = html`<ul class="setl ae-set">${setRow("Staged packages", 'off writes packages: false, and none load, nor their tools and skills', html`<label class="wf-sw${e.packagesOn ? " wf-sw--on" : ""}"><input type="checkbox" aria-label="Staged packages" data-gets-flag="packages" data-gets-on="staged packages on" data-gets-off="staged packages off"${e.packagesOn ? html` checked` : null}${DIS}></label>`)}${e.items.filter((entry) => !(entry.moot && entry.on)).map((entry) => setRow(entry.name, entry.sub, entry.moot ? mootBox(entry) : switchBox(html` data-gets-list="excludeExtensions" data-gets-value="${entry.value}" data-gets-inverse data-gets-on="${entry.backOn}" data-gets-off="${entry.value} left out"`, entry.name, entry.on)))}</ul>`;
@@ -323,7 +324,7 @@ const mootBox = (entry) => html`<label class="wf-sw"><input type="checkbox" disa
 
 /** Its jobs get in a line, as the card's: "sentry and linear, every staged package, no bash". */
 function jobsLine(gets) {
-  const servers = gets.mcp.none ? "no MCP server" : gets.mcp.items.filter((entry) => entry.on).map((entry) => entry.name);
+  const servers = gets.mcp.none ? "no MCP server" : gets.mcp.items.filter((entry) => entry.on).map((entry) => `${entry.name}${entry.needsSignIn ? " (needs a sign-in)" : ""}`);
   const off = gets.tools.own.filter((entry) => !entry.on && entry.defaultOn !== false).map((entry) => entry.label);
   return [Array.isArray(servers) ? (servers.length === 0 ? "no MCP server" : listed(servers)) : servers, gets.extensions.packagesOn ? "every staged package" : "no staged package", ...(off.length === 0 ? [] : [`no ${listed(off)}`])].join(", ");
 }

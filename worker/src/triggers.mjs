@@ -73,7 +73,7 @@ import { normalizeWatchSources, normalizeWatchRule, watchDurationMs } from "./wa
 import { validateWatchDecision } from "./watch-decision.mjs";
 import { builtinClassifier } from "./model-catalog.mjs";
 import { runnerPricesApi } from "./model-status.mjs";
-import { CONTAINER_ENV_NAMES, RUNNER_ENV_NAMES, isPrivateEndpointEnvName } from "./reserved-env.mjs";
+import { CONTAINER_ENV_NAMES, RUNNER_ENV_NAMES, isWorkerPrefixedEnvName } from "./reserved-env.mjs";
 import { neededVersion, underDeclared, valueNeededVersion, valueUnderDeclared, versionProblem } from "./store-version.mjs";
 // The wait grammar's two shared halves (issue #230). `afterInstantMs` is imported rather than restated so
 // the loader and the pickup gate cannot disagree about what a legal instant is: a second spelling here is
@@ -398,12 +398,12 @@ export const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
  * forge added to the table later must not need a second edit here to stay covered.
  */
 /**
- * Whether `name` is reserved: one of `RESERVED_ENV_NAMES`, or (issue #918) a private endpoint variable, a prefix
- * whose names the operator's ids decide (`isPrivateEndpointEnvName`). Every check that refuses a reserved name asks
+ * Whether `name` is reserved: one of `RESERVED_ENV_NAMES`, or a variable under a prefix whose names the operator's own
+ * ids decide (`isWorkerPrefixedEnvName`: a private endpoint's, issue #918, or an MCP server's access token, issue #1264). Every check that refuses a reserved name asks
  * this, never the set alone, so the prefix is refused wherever a single name is.
  */
 export function isReservedEnvName(name) {
-	return RESERVED_ENV_NAMES.has(name) || isPrivateEndpointEnvName(name);
+	return RESERVED_ENV_NAMES.has(name) || isWorkerPrefixedEnvName(name);
 }
 
 export const RESERVED_ENV_NAMES = new Set([...MINTED_TOKEN_VARS, ...FORGE_HOST_VARS, ...RECEIVER_ONLY_VARS, ...WORKER_ONLY_SECRET_VARS, ...EGRESS_ENV_VARS, ...CONTAINER_ENV_NAMES, ...RUNNER_ENV_NAMES, ...PROVIDER_STEERING_VARS]);

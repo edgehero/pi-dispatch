@@ -116,13 +116,15 @@ The idle and stall limits still apply to such a job: it is stopped sooner when i
 
 ## Credentials that expire while a job runs
 
-Two credentials a job is handed do not last as long as a job may now run:
+Three credentials a job is handed do not last as long as a job may now run:
 
 - a GitHub token from a GitHub App (`GITHUB_AUTH_SOURCE=app`) lives one hour;
 - a model sign-in through a subscription ([subscription auth](subscription-auth.md)) is handed to the job with a
-  lease ending at most 30 minutes ahead, possibly sooner to fit the current token's remaining life.
+  lease ending at most 30 minutes ahead, possibly sooner to fit the current token's remaining life;
+- the access token of an MCP server a person [signed in to](mcp.md#sign-in-to-a-server) lasts as long as its vendor says.
 
-The worker renews both while the job runs: a new App token, for the same one repository, 15 minutes before the old one
+The worker renews all three while the job runs: an MCP server's token 10 minutes before it ends (or at half its life, if
+that is shorter), a new App token, for the same one repository, 15 minutes before the old one
 runs out, and a subscription lease reconsidered 10 minutes before its deadline. For a subscription on `local` or
 `podman`, the image must declare `subscriptionLease`, `idleWatch` and `credentialRefresh` to use a shorter lease:
 the worker requests 30 minutes ahead, capped to end more than 60 seconds before the access token expires. More than
@@ -135,7 +137,7 @@ Each new value is dropped in a folder beside the job's folder, mounted read-only
 sign-in. The host registers replacement values for literal redaction before publishing them.
 
 A renewal that fails is tried again every minute while there is time. A provider's future refresh instant is an
-expected wait and does not produce `credential_renew_failed`. If a forge token, or the subscription's last published
+expected wait and does not produce `credential_renew_failed`. If a forge token, an MCP server's token, or the subscription's last published
 lease, is two minutes from its end with nothing newer published, the worker stops the job as `credential-expired`.
 It checks that deadline independently of pending renewal calls, so one hung provider cannot prevent the stop.
 The worker log has `credential_renew_failed` lines saying which kind actually failed. A local subscription lease

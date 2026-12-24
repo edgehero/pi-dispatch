@@ -39,7 +39,7 @@ function heldSpawn(recorder) {
 const envOf = (recorder) => containerEnvOf(recorder.args, recorder.opts);
 
 /** A run with the watch asked for, on a binding venue, with a fake clock and a timer the test ticks. */
-function watchedRun({ activityWatch = { idleMs: 15 * MIN, stallMs: 240 * MIN, keepWallClock: false }, stageLive, credentialRefresh = null, subscriptionAuth = [], makeCredentialDirectory, stageRun, openLiveTranscript = null, job = JOB, checkpoint = null, recover = false } = {}) {
+function watchedRun({ activityWatch = { idleMs: 15 * MIN, stallMs: 240 * MIN, keepWallClock: false }, stageLive, credentialRefresh = null, subscriptionAuth = [], makeCredentialDirectory, stageRun, openLiveTranscript = null, job = JOB, mcpGrants = undefined, checkpoint = null, recover = false } = {}) {
 	const recorder = {};
 	const h = { t: 1_000_000, ticks: [], armed: 0, stops: [], noted: [], logs: [] };
 	const jobDir = tempDir("activity-run-");
@@ -62,6 +62,7 @@ function watchedRun({ activityWatch = { idleMs: 15 * MIN, stallMs: 240 * MIN, ke
 		name: "pi-job-act-1",
 		jobId: "act-1",
 		subscriptionAuth,
+		...(mcpGrants ? { mcpGrants } : {}),
 		checkpoint,
 		recover,
 		activityWatch,
@@ -229,6 +230,52 @@ test("rotated opaque access is registered before publication in live, question a
 	h.recorder.close(0);
 	await h.done;
 	assert.equal(h.prepared.questionRedact(replacement), "[redacted]", "the final transcript consumer sees all credentials after the run ends");
+});
+
+// Issue #1264: the access token of an MCP server the host is signed in to, over the run it is handed to.
+const grant = (more = {}) => ({ server: "my-notes", binding: "b", generation: 1, expiresAt: 1_000_000 + 60 * MIN, renewAt: 1_000_000 + 50 * MIN, token: "notes.token.one", ...more });
+const TOKEN_VAR = "PI_DISPATCH_MCP_TOKEN_MY_NOTES";
+
+test("an MCP server's token reaches the container by name only, its renewal through the drop once the redactor knows it (#1264)", { skip }, async () => {
+	const next = grant({ generation: 2, expiresAt: 1_000_000 + 120 * MIN, renewAt: 1_000_000 + 110 * MIN, token: "notes.token.two" });
+	const h = watchedRun({ mcpGrants: [grant()], activityWatch: { idleMs: 120 * MIN, stallMs: null, keepWallClock: true, why: "mcp-sign-in" }, credentialRefresh: { forge: null, subscriptions: [], mcpCurrent: async (_g, { renew }) => (renew ? next : grant()), mcpWatch: () => () => {} } });
+	await new Promise((resolve) => setImmediate(resolve));
+	const env = envOf(h.recorder);
+	assert.equal(env[TOKEN_VAR], "notes.token.one");
+	assert.equal(env.PI_CREDENTIAL_REFRESH, "1");
+	assert.equal(h.recorder.args.some((arg) => arg.includes("notes.token.one")), false, "never in the command line");
+	assert.equal(h.h.armed, 1, "the wall clock is the watch's, since the token is renewed");
+	h.h.tick(50 * MIN);
+	await new Promise((resolve) => setImmediate(resolve));
+	const { readFileSync } = await import("node:fs");
+	assert.deepEqual(JSON.parse(readFileSync(`${h.jobDir}.credentials/current.json`, "utf8")).mcp, [{ server: "my-notes", expiresAt: 1_000_000 + 120 * MIN, token: "notes.token.two" }]);
+	assert.equal(h.prepared.questionRedact("notes.token.one notes.token.two"), "[redacted] [redacted]");
+	assert.equal(JSON.stringify(h.h.logs).includes("notes.token"), false);
+	h.recorder.close(0);
+	await h.done;
+	assert.equal(existsSync(`${h.jobDir}.credentials`), false);
+	assert.equal(h.h.noted.some((n) => n.basis === "wall-clock"), false, "no new word in the record");
+});
+
+test("a job whose MCP token ends never starts without its renewal, or with too little of it left; one without an end needs neither (#1264)", { skip }, async () => {
+	const refresh = { forge: null, subscriptions: [], mcpCurrent: async () => null, mcpWatch: null };
+	for (const options of [{ credentialRefresh: null }, { makeCredentialDirectory: () => null }, { stageLive: () => null }, { stageRun: (_args, state) => { state.t = 1_000_000 + 58 * MIN; } }]) {
+		const h = watchedRun({ mcpGrants: [grant()], credentialRefresh: refresh, ...options });
+		await assert.rejects(h.done, (error) => error.reason === "container-never-started");
+		assert.equal(h.recorder.args, undefined);
+		assert.equal(existsSync(`${h.jobDir}.credentials`), false);
+	}
+	const h = watchedRun({ mcpGrants: [grant({ expiresAt: null, renewAt: null })], stageLive: () => null });
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(envOf(h.recorder)[TOKEN_VAR], "notes.token.one");
+	h.recorder.close(0);
+	await h.done;
+});
+
+test("a container holds the tokens it was given and no other: a stray variable of theirs from the host never rides in (#1264)", { skip }, async () => {
+	const { buildContainerEnv } = await import("../src/env-allowlist.mjs");
+	const env = buildContainerEnv({ provider: "anthropic", model: "m", maxTurns: 5, jobId: "j", hostEnv: { ...HOST, PI_DISPATCH_MCP_TOKEN_OTHER: "stray" }, forwardEnv: ["PI_DISPATCH_MCP_TOKEN_OTHER"], secrets: { [TOKEN_VAR]: "from-a-secret" }, mcpGrants: [grant()] });
+	assert.deepEqual(Object.entries(env).filter(([key]) => key.startsWith("PI_DISPATCH_MCP_TOKEN_")), [[TOKEN_VAR, "notes.token.one"]]);
 });
 
 test("watch output uses the updated credential redactor after rotation", { skip }, async () => {

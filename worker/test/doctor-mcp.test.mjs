@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
+import { existsSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { overlayMcpChecks } from "../src/doctor.mjs";
 import { allowlistEntryFor, egressRefusalFor, parseAllowlist } from "../src/egress-allowlist.mjs";
+import { configuredMcpAuth } from "../src/mcp-auth-config.mjs";
 import { parseOverlayMcp } from "../src/mcp-config.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 const OVERLAY = "/srv/pi-global";
 const doc = (mcpServers) => parseOverlayMcp(JSON.stringify({ mcpServers }));
 const armed = { PI_EGRESS: "1" };
-const run = ({ parsed = null, env = armed, files = [], allowlist = [], endpoints = [], read } = {}) =>
-	overlayMcpChecks({ overlay: OVERLAY, env, fileExists: (p) => files.includes(p), read: read ?? (() => parsed), allowlist, endpoints: () => endpoints });
+const run = ({ parsed = null, env = armed, files = [], allowlist = [], endpoints = [], read, ...rest } = {}) =>
+	overlayMcpChecks({ overlay: OVERLAY, env, fileExists: (p) => files.includes(p), read: read ?? (() => parsed), allowlist, endpoints: () => endpoints, ...rest });
 
 test("parseAllowlist and allowlistEntryFor read the file as squid's dstdomain does", () => {
 	const entries = parseAllowlist("# models\napi.example.com\n .Docs.Example.org # inline\n\n  github.com\n");
@@ -96,4 +100,47 @@ test("overlayMcpChecks: with the policy on, an unreachable HTTP server and a pac
 	let reads = 0;
 	overlayMcpChecks({ overlay: OVERLAY, env: armed, fileExists: () => false, read: () => doc({ s: { command: "/bin/s", description: "S" } }), endpoints: () => (reads += 1, []) });
 	assert.equal(reads, 0);
+});
+
+// Issue #1264: the servers a host signs in to.
+const signed = (over = {}) => ({ type: "http", url: "https://mcp.notes.example/mcp", description: "Notes", signIn: { host: "mini1" }, ...over });
+const signInLines = (rows, { off = false, liveHosts = [] } = {}) =>
+	run({ env: { PI_EGRESS: "0" }, parsed: doc({ notes: signed(off ? { enabled: false } : {}) }), signIns: typeof rows === "function" ? rows : () => rows, liveHosts }).filter((c) => !c.label.startsWith("Overlay mcp.json offers"));
+const row = (state, over = {}) => ({ server: "notes", ownerHost: "mini1", state, renewable: true, expiresAt: 5, ...over });
+
+test("a server that needs a person is ⚠ with the command that mends it, and never ✗: `up` would stop before the console a person signs in from (#1264)", () => {
+	for (const [state, said] of [["disconnected", /nobody is signed in to it on this host, so a job that names it is refused before it spends/], ["reauth-required", /the vendor ended this host's sign-in/], ["changed", /its entry changed since a person signed in/], ["refresh-uncertain", /did not confirm the last renewal/], ["something-newer", /nobody is signed in/]]) {
+		const [line, ...more] = signInLines([row(state)]);
+		assert.deepEqual([more, line.ok, line.warn], [[], false, true], state);
+		assert.match(line.label, said);
+		assert.match(line.fix, /`pi-dispatch mcp login notes`/, state);
+	}
+	assert.deepEqual(signInLines([row("connected")]), [{ ok: true, label: "MCP server notes: this host is signed in and renews its access" }]);
+	assert.match(signInLines([row("connected", { renewable: false })])[0].label, /cannot be renewed: sign in again when it ends$/);
+	assert.match(signInLines([row("connected", { renewable: false, expiresAt: null })])[0].label, /this host is signed in$/);
+	assert.deepEqual(signInLines([row("disconnected")], { off: true }), [], "a server no job may use needs nobody");
+	assert.match(signInLines([row("left-over")], { off: true })[0].fix, /`pi-dispatch mcp logout notes`/, "what is still kept is said whatever the entry is");
+	assert.match(signInLines([row("unavailable")])[0].fix, /permissions of the `mcp-auth` folder/);
+});
+
+test("a sign-in another host keeps passes, unless hosts are published and none has that name (#1264)", () => {
+	const other = [row("other-host", { ownerHost: "mini2" })];
+	assert.equal(signInLines(other)[0].ok, true);
+	assert.equal(signInLines(other, { liveHosts: ["mini1", "mini2"] })[0].ok, true);
+	const [line] = signInLines(other, { liveHosts: ["mini1"] });
+	assert.deepEqual([line.ok, line.warn], [false, true]);
+	assert.match(line.label, /kept on mini2, and no running worker has that name, so its jobs wait/);
+});
+
+test("the sign-ins are read from this host's own files with nothing sent and nothing made; one that cannot be read is said by its closed word (#1264)", () => {
+	const settingsFile = join(tempDir("doctor-mcp-"), "settings.json");
+	const overlay = tempDir("doctor-mcp-overlay-");
+	writeFileSync(join(overlay, "mcp.json"), JSON.stringify({ mcpServers: { notes: signed() } }));
+	const rows = configuredMcpAuth({ config: { globalPiDir: overlay, settingsFile, workerName: "mini1" }, fetch: () => assert.fail("nothing is sent") }).status();
+	assert.match(signInLines(rows)[0].label, /nobody is signed in/);
+	assert.equal(existsSync(join(dirname(settingsFile), "mcp-auth")), false);
+	const broken = signInLines(() => { throw Object.assign(new Error("EACCES /home/ops/secret"), { code: "EACCES" }); });
+	assert.equal(broken.length, 1);
+	assert.ok(!JSON.stringify(broken).includes("/home/ops"));
+	assert.equal(broken[0].warn, true);
 });

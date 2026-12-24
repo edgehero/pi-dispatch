@@ -27,11 +27,12 @@ import { makeSteerAck } from "./steer-ack.mjs";
 import { keyFrame } from "./steer-framing.mjs";
 import { makeStderrTranscript } from "./stderr-transcript.mjs";
 import { ACTIVITY_POLL_MS, makeActivityBackstop, parseActivityCounters, readActivityFile } from "./job-limits.mjs";
-import { makeCredentialRefresher, makeCredentialsDir, removeCredentialsDir } from "./credential-refresh.mjs";
+import { CREDENTIAL_STOP_BEFORE_MS, makeCredentialRefresher, makeCredentialsDir, removeCredentialsDir } from "./credential-refresh.mjs";
 import { makeAnswerDir, removeAnswerDir, writeAnswerFile } from "./question-pause-files.mjs";
 import { stageSecretFiles, removeSecretFiles, SECRET_FILES_SUBDIR, SECRET_FILES_DIR_SUFFIX } from "./secret-files.mjs";
 import { checkSecretFileSources } from "./secret-files-placement.mjs";
 import { AUTH_RENEWABLE_MIN_RUNWAY_MS } from "./auth-connections.mjs";
+import { mcpGrantEnds } from "./mcp-grants.mjs";
 
 /** A run nothing counts (issue #1023): what an attempt reports through when no `containerActivity` was handed in. */
 const NOT_COUNTED = Object.freeze({ started() {}, ended() {} });
@@ -286,7 +287,7 @@ export function makeRunContainer({
 	// none, whose run is then exactly what it was.
 	// `secondaryCredential` (issue #997) is the same for the role model's provider (a watch rule's `decide` model and, since
 	// issue #1013, an answer draft's decision model or a grouping job's classifier).
-	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED) {
+	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, mcpGrants = [], name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED) {
 		// Issue #1023: this run's report that its container is up. Never a throw: it runs inside the child's listeners.
 		const containerUp = () => {
 			try {
@@ -436,6 +437,11 @@ export function makeRunContainer({
 		if (renewableAuth.length > 0 && (credentialsDir === null || typeof credentialRefresh?.extend !== "function" || typeof requestStop !== "function")) {
 			removeCredentials();
 			throw new InfraRetry("subscription credential renewal could not be armed", { reason: "container-never-started" });
+		}
+		// Issue #1264: the same for an MCP server's token, which serves for minutes at the least: without the drop the job would pay to stop.
+		if (mcpGrants.some(mcpGrantEnds) && (credentialsDir === null || typeof requestStop !== "function")) {
+			removeCredentials();
+			throw new InfraRetry("the renewal of an MCP server's token could not be armed", { reason: "container-never-started" });
 		}
 		const keepWallClock = activityWatch?.keepWallClock === true && credentialsDir === null;
 		let refresher = null;
@@ -693,6 +699,7 @@ export function makeRunContainer({
 			secretFilePaths,
 			home: user !== null ? home : null, // issue #341: HOME only beside --user, assigned after the forward loops
 			modelEndpoints, // issue #503: the keyless branch of the credential, from the gate's own snapshot
+			mcpGrants, // issue #1264: the access tokens of the MCP servers this job's host is signed in to
 			privateEndpoints, // issue #918: the private endpoints this job is granted, their host and port in its env
 			exitAuth: exitKey !== null, // issue #545: PI_EXIT_AUTH=stdin, only when a key is actually handed over below
 			// Issue #686: PI_TRANSCRIPT=stderr, only for an attempt armed above, never off the image's label alone: the
@@ -730,7 +737,7 @@ export function makeRunContainer({
 			if (safe && !job.watch && !job.answerDraft && !job.taskDraft) onOutput(safe);
 		};
 		const registerCredentials = (payload) => {
-			for (const value of [payload.forge?.token, ...payload.subscriptions.map((row) => row.token)]) {
+			for (const value of [payload.forge?.token, ...payload.subscriptions.map((row) => row.token), ...(payload.mcp ?? []).map((row) => row.token)]) {
 				if (typeof value === "string" && value !== "" && !retainedSecrets.includes(value)) retainedSecrets.push(value);
 			}
 			currentRedactor = makeRedactor({ values: retainedSecrets });
@@ -935,13 +942,13 @@ export function makeRunContainer({
 		}
 		// Clone, network setup or venue preparation can consume the initial lease. The last check is on
 		// the host clock immediately before spawn, never a fresh wall-clock assumption after preparation.
-		if (renewableAuth.some((snapshot) => !Number.isSafeInteger(snapshot.deadlineAt) || snapshot.deadlineAt - activityClock() <= AUTH_RENEWABLE_MIN_RUNWAY_MS)) {
+		if (renewableAuth.some((snapshot) => !Number.isSafeInteger(snapshot.deadlineAt) || snapshot.deadlineAt - activityClock() <= AUTH_RENEWABLE_MIN_RUNWAY_MS) || mcpGrants.some((grant) => mcpGrantEnds(grant) && grant.expiresAt - activityClock() <= CREDENTIAL_STOP_BEFORE_MS)) {
 			await teardown();
 			removeInbox();
 			removeCredentials();
 			dropGrant();
 			if (network) await removeJobNetwork(spawnFn, { network, proxy: egressProxy, bin });
-			throw new InfraRetry("subscription credential lease ran short before container start", { reason: "container-never-started" });
+			throw new InfraRetry("a renewable credential ran short before container start", { reason: "container-never-started" });
 		}
 
 		// Issue #643: the live transcript publisher, opened only beside a transcript file, an opener and a job id. Its
@@ -1128,6 +1135,7 @@ export function makeRunContainer({
 					extend: credentialRefresh.extend,
 					current: credentialRefresh.current,
 					watch: credentialRefresh.watch,
+					...(mcpGrants.length > 0 ? { mcp: mcpGrants, mcpCurrent: credentialRefresh.mcpCurrent, mcpWatch: credentialRefresh.mcpWatch } : {}),
 					now: activityClock,
 					timers: activityTimers,
 					onCredentials: registerCredentials,

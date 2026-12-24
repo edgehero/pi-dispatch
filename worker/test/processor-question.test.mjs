@@ -1058,7 +1058,7 @@ async function waiting({ during = () => {}, after = { ...spent(0.5, 5), code: 0,
 	const w = await deployment({ policy: policy ?? (() => ({ ok: true, entry, index: 0 })) });
 	const pauses = makeQuestionPauseStore({ redis: await client(), now: w.clock.now });
 	const runId = `run-${randomBytes(4).toString("hex")}`;
-	Object.assign(w, { pauses, runId, redis: ledger(), did: [], none: [], tokens: [], after });
+	Object.assign(w, { pauses, runId, redis: ledger(), did: [], none: [], tokens: [], mcp: [], after });
 	const holds = { frozen() {}, running() {}, giveBack: async () => {}, take: async () => ({ ok: true }), asleep() {}, sharing: () => false, sharedKept: () => null, gone: () => true, leave: async () => {} };
 	w.view = async () => pauses.read(w.id);
 	w.job = { ...review(w.repo), maxCostMicros: 2 * USD, trigger: { deliveryId: "d", sender: { id: 7 }, matched: { index: 0, type: "label", label: "x" } }, ...jobOver };
@@ -1074,9 +1074,10 @@ async function waiting({ during = () => {}, after = { ...spent(0.5, 5), code: 0,
 				await during(w);
 			} },
 		},
-		runContainer: ({ job, token, prepared, pausing, waking = null }) => {
+		runContainer: ({ job, token, prepared, pausing, waking = null, mcpGrants = [] }) => {
 			w.did.push(["start", job.maxCostMicros]);
 			w.tokens.push(token);
+			w.mcp.push(mcpGrants.map((grant) => grant.token));
 			if (waking !== null) pausing.onAnswered(waking.wait);
 			if (waking !== null) return Promise.resolve({ aborted: false, exitAuth: "verified", ...w.after });
 			const text = questionFileText(asks);
@@ -1155,6 +1156,30 @@ test("issue #1567: a run that slept past its token's hour goes on with a new one
 	assert.equal(w.tokens[1], "ghs_after_sleep");
 	const [down, ended] = await sleeps(async () => { throw new Error("the forge is down"); });
 	assert.deepEqual([down.tokens.length, ended.outcome, (await down.store.read(down.id)).record.state, down.redis.month()], [1, "completed", "answered", 0.2 * USD], "no container, the money back, and the answer waits for its own run");
+});
+
+test("issue #1264: a run that slept starts its next container with an MCP server's token as the host holds it then, and gives the answer back once nobody is signed in", { skip }, async () => {
+	const sleeps = async (later) => {
+		const board = makePauseBoard();
+		const asked = [];
+		const grant = (n) => ({ server: "notes", binding: "b", generation: n, expiresAt: Date.now() + 3_600_000, renewAt: Date.now() + 3_000_000, token: `notes-token-${n}` });
+		const w = await waiting({ board, job: { mcp: ["notes"] }, policy: () => ({ ok: true, entry: { on: { type: "label", any: ["x"] }, run: { kind: "github", flow: "review", provider: "anthropic", model: "m", maxTurns: 20, awaitInput: true, mcp: ["notes"] } }, index: 0 }), during: async (at) => {
+			if ((await at.store.read(at.id)).record.state !== "open") return;
+			board.wanted({ memMiB: 1 });
+			if ((await at.view())?.state === "asleep") await at.answer();
+		}, over: {
+			activityLimits: { idleMinutes: 30, stallMinutes: 0 },
+			imagePreflight: async () => ({ ok: true, piVersion: "1.7.0", capabilities: ["exitAuth", "awaitInput", "questions", "questionPause", "idleWatch", "credentialRefresh", "mcp", "mcpSignIn"] }),
+			checkMcp: () => ({ ok: true, document: { version: 1, servers: {} }, signIn: ["notes"], signInHost: "h", signInFor: [{ server: "notes", binding: "b" }] }),
+			takesMcpToken: () => true, keepsMcpSignIn: () => true,
+			mcpGrants: async (names, { grants }) => (asked.push([names, grants[0].binding]), asked.length < 3 ? { ok: true, grants: [grant(1)] } : later(grant)),
+		} });
+		return [w, await w.go(), asked];
+	};
+	const [w, out, asked] = await sleeps((grant) => ({ ok: true, grants: [grant(7)] }));
+	assert.deepEqual([out.outcome, w.mcp, asked], ["completed", [["notes-token-1"], ["notes-token-7"]], Array(3).fill([["notes"], "b"])]);
+	const [gone, ended] = await sleeps(() => ({ refused: "mcp-sign-in-needed", name: "notes", why: "signed out" }));
+	assert.deepEqual([gone.mcp.length, ended.outcome, (await gone.store.read(gone.id)).record.state, gone.redis.month()], [1, "completed", "answered", 0.2 * USD], "no container, the money back, and the answer waits for its own run, whose pickup says what is missing");
 });
 
 test("issue #1567: a wait that ends without an answer is the run that ended on its question: settled once, one comment, the question open, and the answer starts a new run", { skip }, async () => {

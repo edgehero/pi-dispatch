@@ -71,6 +71,7 @@ import { UPGRADE_RECORD_FILE } from "./host-upgrade.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
 import { openerDirectory } from "./opener-cli.mjs";
 import { quadletDir, valkeyEnvPath, valkeyTarget } from "./podman-stack.mjs";
+import { mcpAuthStoreDir } from "./private-store-boundary.mjs";
 import { cliDeploymentEnv } from "./service-env.mjs";
 import { BACKUP_FORMAT, BACKUP_RUN_FILE, DRAIN_TIMEOUT_S, MANIFEST_NAME, parseRunRecord, runRecordText } from "./backup-record.mjs";
 import { BACKUP_ID_RE } from "./setup-contract.mjs";
@@ -154,6 +155,7 @@ export const BACKUP_STORES = Object.freeze([
 	{ id: "resident-counters", kind: "dir", at: ({ env, cwd }) => resolve(cwd, residentsDirPath(env)), only: (rel, isDir) => (isDir ? /^[^/]+(\/inbox(\/.*)?)?$/.test(rel) : /^[^/]+\/(inbox\.seq|messages\.seq|inbox\/.+)$/.test(rel)) },
 	{ id: "settings", kind: "file", at: ({ env, home, cwd }) => resolve(cwd, settingsFilePath(env, home)) },
 	{ id: "subscription-auth", kind: "dir", secret: true, at: ({ env, home, cwd }) => (env.PI_AUTH_STORE_DIR ? resolve(cwd, env.PI_AUTH_STORE_DIR) : join(dirname(resolve(cwd, settingsFilePath(env, home))), "subscription-auth")) },
+	{ id: "mcp-auth", kind: "dir", secret: true, at: ({ env, home, cwd }) => mcpAuthStoreDir({ authStoreDir: env.PI_AUTH_STORE_DIR ? resolve(cwd, env.PI_AUTH_STORE_DIR) : null, settingsFile: resolve(cwd, settingsFilePath(env, home)) }) },
 	{ id: "auth-connections", kind: "file", at: setOnly("PI_AUTH_CONNECTIONS_FILE") },
 	{ id: "triggers", kind: "file", at: triggersAt },
 	{ id: "starters", kind: "dir", at: (c) => join(dirname(triggersAt(c)), "starters") },

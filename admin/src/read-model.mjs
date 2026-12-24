@@ -72,6 +72,7 @@ import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
 import { pendingFactsOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { consoleAnswerBy } from "@edgehero/pi-dispatch/console-answer";
 import { FORGE_MCP_SERVER_NAME, MCP_DESCRIPTION_MAX_CHARS, MCP_SERVER_NAME_RE, mcpServerWhere, readOverlayMcp } from "@edgehero/pi-dispatch/mcp-config";
+import { mcpSignInsField, parseMcpSignIns } from "@edgehero/pi-dispatch/mcp-sign-in-view";
 import { dayKey, weekKey, monthKey, tokenDayKey } from "@edgehero/pi-dispatch/budget";
 import { heldPauseWindows, parsePauseWindows, pauseWindowsText } from "@edgehero/pi-dispatch/pause-windows";
 // What this console says and skips for state a newer pi-dispatch wrote (issue #761): one leaf, shared with the console.
@@ -4726,6 +4727,8 @@ export function readOverlayMcpView({ globalPiDir, read = readOverlayMcp } = {}) 
     exposure: typeof server.exposure === "string" ? server.exposure : "codemode",
     enabled: server.enabled !== false,
     refs: Array.isArray(server.refs) ? [...server.refs] : [],
+    // Issue #1264: the worker that keeps this server's sign-in, and how many permissions the entry asks for (null: the server's own).
+    ...(server.signIn ? { signIn: { host: server.signIn.host, scopes: Array.isArray(server.signIn.scopes) ? server.signIn.scopes.length : null } } : {}),
   }));
   const refused = (parsed.refused ?? []).filter((r) => typeof r.name === "string");
   const invalidNameCount = refused.filter((r) => !MCP_SERVER_NAME_RE.test(r.name)).length;
@@ -5526,6 +5529,9 @@ function hostRowOf(h) {
     // Issue #1293 (PR 5, INT-HOST-SEAL-KEY): the id of the host's seal key (the reader checked it is the key's own), null
     // for none, so a page can say a host takes no sealed secret before anything is asked.
     sealKeyId: typeof h?.sealKeyId === "string" && /^[a-f0-9]{16}$/.test(h.sealKeyId) ? h.sealKeyId : null,
+    // Issue #1264: its sign-ins to MCP servers, through the worker's own allowlist again; null for a worker that publishes
+    // none, which cannot sign in to one yet.
+    mcpSignIns: Array.isArray(h?.mcpSignIns) ? parseMcpSignIns(mcpSignInsField(h.mcpSignIns)) : null,
     // Issue #1359 (row 11): where its triggers file is a copy a console made, the pair a Put back takes (the reader's `parsePutBack`).
     putBack: h?.putBack !== null && typeof h?.putBack === "object" && /^[a-f0-9]{64}$/.test(h.putBack.before ?? "") && /^[a-f0-9]{64}$/.test(h.putBack.copy ?? "") ? { before: h.putBack.before, copy: h.putBack.copy } : null,
     // Issue #1325: what its release reads of each versioned store (issue #761's registry fields, "" or null where it says

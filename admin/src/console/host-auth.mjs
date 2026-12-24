@@ -20,7 +20,7 @@
  * answer in it:
  *
  *   GET  /api/host/login?host=&session=                     the session's frames: the provider's link, a code, its question
- *   GET  /api/host/login?host=&connection=                  this person's session of that connection, to pick it up again
+ *   GET  /api/host/login?host=&connection=&op=              this person's session of that connection, to pick it up again
  *   POST /api/host/login/answer { host, session, ask, text } the answer, SEALED to the host's key and bound to the session
  *                                                           and the question's number (`INT-HOST-SEAL-KEY`); a plan of the
  *                                                           open question first, then the apply carrying the sealed text
@@ -30,9 +30,14 @@
  * never in a ticket, a flash, an audit row, a log line or an answer, copied into a Buffer that `askHost` seals and zeroes,
  * and refused in fixed words that never echo it. It is sealed only to the key id the host's row published when the
  * session started (`seal-key-changed` otherwise, nothing sent): a key that changed mid-session is not one the person saw.
+ *
+ * AN MCP SERVER'S SIGN-IN (issue #1264, `host-mcp.mjs`) is the same session under `op: "mcp-login"`, whose `connection` is
+ * the server's name. Its links go to a vendor no list here holds, so the person's preview names the one site they may go to,
+ * and a record that names another, or a subscription's that names any, is not read: whoever could write Valkey could
+ * otherwise put a sign-in page of their own behind this page's link.
  */
 import { createHash } from "node:crypto";
-import { HOST_LIMITS, INSTANT_MAX_MS } from "@edgehero/pi-dispatch/setup-contract";
+import { HOST_LIMITS, INSTANT_MAX_MS, loginOp } from "@edgehero/pi-dispatch/setup-contract";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { auditedWrite } from "../audited-write.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
@@ -83,7 +88,7 @@ function requestOf(name, body) {
   return { host, connection, input: name === "host-auth-login" ? { connection, step: "start" } : { connection } };
 }
 
-function byOf(session) {
+export function byOf(session) {
   const name = typeof session?.name === "string" ? session.name : "";
   return /^[a-z0-9][a-z0-9._-]{0,31}$/.test(name) ? name : "console";
 }
@@ -159,12 +164,12 @@ export function makeHostAuth({ hostRequests, now = Date.now, pins = new Map(), k
   };
   const notYours = { refusal: "No sign-in of yours has that id on that host.", status: 404 };
 
-  async function read({ person, host, session, connection }) {
+  async function read({ person, host, session, connection, op = "auth-login" }) {
     prune();
     let s = null;
     if (session === undefined || session === null) {
       // Picked up again after a reload: this person's newest session of that connection on that host, if any is kept.
-      for (const [id, entry] of sessions) if (entry.person === person && entry.host === host && entry.connection === connection) s = { id, ...entry };
+      for (const [id, entry] of sessions) if (entry.person === person && entry.host === host && entry.connection === connection && entry.op === op) s = { id, ...entry };
       if (!s) return { none: true };
     } else {
       const own = owned(person, host, session);
@@ -175,6 +180,7 @@ export function makeHostAuth({ hostRequests, now = Date.now, pins = new Map(), k
     if (got?.unreachable) return { refusal: "Valkey did not answer the read of the sign-in; this page tries again.", status: 503 };
     if (!got?.record) return { session: s.id, host, connection: s.connection, state: "gone", frames: [], ask: null, outcome: null };
     const r = got.record;
+    if ((r.site ?? null) !== s.site || r.connection !== s.connection) return { refusal: "Valkey's record of this sign-in is not the one you confirmed, so nothing of it is shown. Look at who can write to Valkey before you start another.", status: 409 };
     return { session: s.id, host, connection: r.connection, state: r.state, frames: r.frames, ask: r.ask, outcome: r.outcome, startedAt: r.startedAt, endsAt: r.endsAt, endedAt: r.endedAt };
   }
 
@@ -186,10 +192,10 @@ export function makeHostAuth({ hostRequests, now = Date.now, pins = new Map(), k
     const trimmed = typeof text === "string" ? text.trim() : "";
     if (trimmed === "" || Buffer.byteLength(trimmed, "utf8") > HOST_LIMITS.loginAnswerMax || /[\u0000-\u001f\u007f]/.test(trimmed)) return { refusal: authReasonWords("invalid-value"), status: 400 };
     const input = { connection: s.connection, step: "answer", session, ask };
-    const plan = await hostRequests.askHost({ host, op: "auth-login", phase: "plan", input, by });
+    const plan = await hostRequests.askHost({ host, op: s.op, phase: "plan", input, by });
     if (plan?.state !== "planned" || !plan.digest) return { refusal: authReasonWords(plan?.reason ?? "unavailable", { host, connection: s.connection, version: plan?.version ?? null }), status: plan?.reason === "host-did-not-answer" ? 504 : 409 };
     if (plan.sealKeyId !== s.keyId) return { refusal: authReasonWords("seal-key-changed", { host }), status: 409 };
-    const got = await hostRequests.askHost({ host, op: "auth-login", phase: "apply", input, expected: plan.digest, by, secret: { value: Buffer.from(trimmed, "utf8"), keyId: s.keyId } });
+    const got = await hostRequests.askHost({ host, op: s.op, phase: "apply", input, expected: plan.digest, by, secret: { value: Buffer.from(trimmed, "utf8"), keyId: s.keyId } });
     if (got?.state === "applied") return { ok: true };
     if (got?.state === "unknown") return { refusal: `${host}'s worker did not answer in time, so whether the sign-in got the answer is not known. Read what it shows now before you answer again.`, status: 504, partial: true };
     return { refusal: authReasonWords(got?.reason ?? "unavailable", { host, connection: s.connection, version: got?.version ?? null }), status: 409 };
@@ -199,10 +205,10 @@ export function makeHostAuth({ hostRequests, now = Date.now, pins = new Map(), k
     const s = owned(person, host, session);
     if (!s) return notYours;
     const input = { connection: s.connection, step: "cancel", session };
-    const plan = await hostRequests.askHost({ host, op: "auth-login", phase: "plan", input, by });
+    const plan = await hostRequests.askHost({ host, op: s.op, phase: "plan", input, by });
     if (plan?.state === "unchanged") return { ok: true, ended: true };
     if (plan?.state !== "planned" || !plan.digest) return { refusal: authReasonWords(plan?.reason ?? "unavailable", { host, connection: s.connection }), status: plan?.reason === "host-did-not-answer" ? 504 : 409 };
-    const got = await hostRequests.askHost({ host, op: "auth-login", phase: "apply", input, expected: plan.digest, by });
+    const got = await hostRequests.askHost({ host, op: s.op, phase: "apply", input, expected: plan.digest, by });
     if (got?.state === "applied" || got?.state === "unchanged") return { ok: true };
     return { refusal: authReasonWords(got?.reason ?? "unavailable", { host, connection: s.connection }), status: got?.state === "unknown" ? 504 : 409 };
   }
@@ -213,9 +219,9 @@ export function makeHostAuth({ hostRequests, now = Date.now, pins = new Map(), k
     /** A person confirmed a sign-in sealed to this key: the pin from now on; the audit note where it changed one. */
     confirmPin: (host, keyId) => confirmPin(pins, host, keyId, { now }),
     /** A session this person's confirm started, kept for its reads and answers. */
-    started({ person, host, connection, session, keyId }) {
-      if (typeof person !== "string" || !WORKER_NAME_RE.test(host) || !CONNECTION_RE.test(connection) || !SESSION_RE.test(session)) return;
-      sessions.set(session, { person, host, connection, keyId: typeof keyId === "string" ? keyId : null, at: Number(now()) });
+    started({ person, host, connection, session, keyId, op = "auth-login", site = null }) {
+      if (typeof person !== "string" || !WORKER_NAME_RE.test(host) || !CONNECTION_RE.test(connection) || !SESSION_RE.test(session) || !loginOp(op)) return;
+      sessions.set(session, { person, host, connection, op, site, keyId: typeof keyId === "string" ? keyId : null, at: Number(now()) });
       prune();
     },
     read,
@@ -295,7 +301,9 @@ export async function getHostLogin(ctx) {
   if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) return ctx.json(400, { error: "Name the host." });
   if (session !== null && !SESSION_RE.test(session)) return ctx.json(404, { error: "No sign-in of yours has that id on that host." });
   if (session === null && (typeof connection !== "string" || !CONNECTION_RE.test(connection))) return ctx.json(400, { error: "Name the session, or the connection." });
-  return send(ctx, await a.read({ person: ctx.session.name, host, session: session ?? undefined, connection }));
+  const op = ctx.searchParams.get("op") ?? "auth-login";
+  if (!loginOp(op)) return ctx.json(400, { error: "Name the sign-in's kind as this page does." });
+  return send(ctx, await a.read({ person: ctx.session.name, host, session: session ?? undefined, connection, op }));
 }
 
 export async function postHostLoginAnswer(ctx) {

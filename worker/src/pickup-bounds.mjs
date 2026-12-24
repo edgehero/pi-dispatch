@@ -99,7 +99,7 @@ export const PICKUP_BOUNDS = Object.freeze([
 		// What a rule asks of its image: one built before the field is refused for it.
 		"job-image-merge-policy-unsupported", "job-image-model-policy-unsupported", "job-image-model-roles-unsupported", "job-image-subscription-roles-unsupported", "job-image-subscription-auth-unsupported", "job-image-subscription-allowance-unsupported", "job-image-cost-cap-unsupported", "job-image-run-thinking-level-unsupported",
 		"job-image-approval-gates-unsupported", "job-image-questions-unsupported", "job-image-await-input-unsupported", "job-image-progress-unsupported", "job-image-steer-unsupported", "job-image-recover-unsupported", "job-image-replicas-unsupported", "job-image-commands-unsupported", "job-image-load-exclusions-unsupported",
-		"job-image-exclude-tools-unsupported", "job-image-mcp-unsupported", "job-image-forge-mcp-unsupported", "job-image-secret-files-unsupported", "job-image-sandbox-layout-unsupported", "job-image-observable-runner-unsupported",
+		"job-image-exclude-tools-unsupported", "job-image-mcp-unsupported", "job-image-mcp-sign-in-unsupported", "job-image-forge-mcp-unsupported", "job-image-secret-files-unsupported", "job-image-sandbox-layout-unsupported", "job-image-observable-runner-unsupported",
 	] }),
 	row("model-allowed", "models", "host", { refuses: ["model-unknown", "model-not-allowed"] }),
 	row("envelope", "money", "envelope", { refuses: ["envelope-mismatch", "portfolio-no-envelope"] }),
@@ -157,6 +157,7 @@ export const PICKUP_NOT_BOUNDS = Object.freeze({
 		"item-busy": "a follow-up behind another job of its issue",
 		"recovery-wait": "a recovery behind the attempt it recovers",
 		"recovery-retry": "a recovery whose own start failed",
+		"mcp-sign-in-host": "its MCP servers, which its own page lists with the host that is signed in to each",
 		retry: "an attempt that failed on infrastructure, asked again",
 	}),
 	refuses: Object.freeze({
@@ -191,7 +192,7 @@ export const PICKUP_NOT_BOUNDS = Object.freeze({
 		// A dated request that another event, or its own item, changed after it was asked.
 		...Object.fromEntries(["duplicate", "replaced", "label-removed", "cancelled", "item-gone", "unreadable", "joined", "trigger-gone"].map((what) => [`deferred-start-${what}`, "a dated request that changed while it waited"])),
 		// A rule's own MCP servers, judged from the rule, the repository and the machine together: its page lists them.
-		...Object.fromEntries(["list-invalid", "config-invalid", "server-unknown", "secret-unmapped", "secret-reserved", "excluded", "egress-unreachable", "package-runner", "unavailable"].map((what) => [`mcp-${what}`, "its MCP servers, which its own page lists"])),
+		...Object.fromEntries(["list-invalid", "config-invalid", "server-unknown", "secret-unmapped", "secret-reserved", "excluded", "egress-unreachable", "package-runner", "unavailable", ...["needed", "ended", "changed", "unconfirmed", "other-host", "split", "venue"].map((what) => `sign-in-${what}`)].map((what) => [`mcp-${what}`, "its MCP servers, which its own page lists"])),
 		...Object.fromEntries(["config-mismatch", "secret-missing", "command-missing", "shadowed"].map((what) => [`mcp-${what}`, "said by a container that started"])),
 		"subscription-allowance": "said by a container that started",
 		"subscription-quota": "said by a container that started: before one it is a wait",
@@ -200,7 +201,7 @@ export const PICKUP_NOT_BOUNDS = Object.freeze({
 		"merge-policy-unavailable": "a permission to merge, which acts after a run",
 		"merge-policy-changed": "a permission to merge, which acts after a run",
 		// What the folder itself is, which a person sees there and no file of the deployment says.
-		...Object.fromEntries(["is-sandbox", "changed", "no-commit", "unreadable-repo", "escaped", "holds-envelope", "project-changed"].map((what) => [`local-folder-${what}`, "the folder's own state, looked at as its run starts"])),
+		...Object.fromEntries(["is-sandbox", "changed", "no-commit", "unreadable-repo", "escaped", "holds-envelope", "holds-mcp-sign-ins", "project-changed"].map((what) => [`local-folder-${what}`, "the folder's own state, looked at as its run starts"])),
 		// A queued job checked against the file as it stands now: a new job is made from that file, so it always agrees.
 		"trigger-skew": "a job queued before its trigger gained a field",
 		"wait-skew": "a job queued before its trigger gained a wait",

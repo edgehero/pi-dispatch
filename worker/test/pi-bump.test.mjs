@@ -460,7 +460,7 @@ test("the workflow comments once per version, with the bump token, and pushes on
 // Issue #647: the terminal chat's renderer is an exact worker dependency, so a bump moves it with pi-ai, one row each.
 test("the worker's pi-tui pin is its own row of the table, rewritten without touching pi-ai", () => {
 	const rows = PI_PIN_SITES.filter((site) => site.path === "worker/package.json").map((site) => site.json.join("."));
-	assert.deepEqual(rows, ["dependencies.@earendil-works/pi-ai", "dependencies.@earendil-works/pi-tui"]);
+	assert.deepEqual(rows, ["dependencies.@earendil-works/pi-ai", "dependencies.@earendil-works/pi-mcp", "dependencies.@earendil-works/pi-tui"]);
 	const tui = PI_PIN_SITES.find((site) => site.json?.at(-1) === "@earendil-works/pi-tui");
 	const text = read("worker/package.json");
 	const next = JSON.parse(rewriteSite(tui, text, "9.9.9"));

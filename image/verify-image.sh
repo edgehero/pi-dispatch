@@ -1247,6 +1247,15 @@ IWHANG
 				[ "$ga_code" = 0 ] && echo "$ga_out" | grep -q '^GOOGLE-AI-ULTRA-AUTH-VERIFIED$' \
 					|| fail "the image declares googleAiUltraAuth but its offline bearer, renewal and deadline proof failed (exit $ga_code): $ga_out"
 				;;
+			mcpSignIn)
+				# Issue #1264. The baked runner's own document check, transport and drop reader with a stub fetch and no network: a request
+				# to the server carries the token, the next one the drop's, no other server gets either, and neither is left in the
+				# environment a tool inherits.
+				ms_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/mcp-sign-in-smoke.mjs 2>&1) && ms_code=0 || ms_code=$?
+				[ "$ms_code" = 0 ] && echo "$ms_out" | grep -q '^MCP-SIGN-IN-VERIFIED$' \
+					|| fail "the image declares mcpSignIn but its offline token and renewal proof failed (exit $ms_code): $ms_out"
+				;;
 			credentialRefresh)
 				# Issue #888, part 3. The claim is that the runner reads PI_CREDENTIAL_REFRESH and puts a renewed forge token from the
 				# read-only drop into the environment a tool process inherits. Proved through the real runner with no network and no

@@ -8,6 +8,7 @@ import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
 import { docsHref } from "../../words.mjs";
 import { hookRunsView } from "@edgehero/pi-dispatch/hook-runs";
 import { hrefOf } from "../addresses.mjs";
+import { mcpSignInFix, mcpSignInList } from "./mcp-sign-ins.mjs";
 
 const data = (view) => view.data?.connections ?? null;
 const operator = (view) => view.role === "operator" && !view.readOnly;
@@ -99,7 +100,9 @@ export function connectionsProblems(view) {
   // Issue #1293 (PR 5): a receiver's missing webhook secret is generated here, on this console's own host, whose .env said so.
   const own = settingHosts(view)[0] ?? null;
   const generate = hit?.generate && own !== null ? webhookSecretForm(view, { id: "cn-problem-secret", key: hit.generate, host: own, set: false, cls: "cn-problem-act", label: "Generate secret" }) : null;
-  return html`${hit ? ui.banner({ status: "refused", title: hit.title, body: html`${hit.text} ${hit.fix}`, actions: hit.host || hit.run || generate ? html`${generate}${hit.host ? ui.btn({ href: `/fleet/host?name=${encodeURIComponent(hit.host)}`, label: `Open ${hit.host}` }) : null}${hit.run ? ui.btn({ href: `/run?id=${encodeURIComponent(hit.run)}`, label: `Open ${hit.run}` }) : null}` : null }) : null}${v.environmentUnknown ? ui.banner({ status: "attention", title: "Deployment metadata could not be read completely", body: "Some settings are unknown. Check the deployment's .env and its permissions; no values from an unreadable declaration are shown." }) : null}${v.snapshotUnreadable ? ui.banner({ status: "attention", title: "Fleet facts unavailable", body: v.filesRead === true ? CONNECTIONS_FROM_FILES_TEXT : "The console could not read the host registry, doctor records or trigger facts. File sections remain readable." }) : null}`;
+  // Issue #1264: a sign-in is done in its own card below, or by someone else, never on the host's page.
+  const signIn = hit?.kind === "mcp" ? mcpSignInFix(view, hit) : null;
+  return html`${hit ? ui.banner({ status: "refused", title: hit.title, body: html`${hit.text} ${signIn === null ? hit.fix : signIn.fix}`, actions: signIn !== null ? signIn.action : hit.host || hit.run || generate ? html`${generate}${hit.host ? ui.btn({ href: `/fleet/host?name=${encodeURIComponent(hit.host)}`, label: `Open ${hit.host}` }) : null}${hit.run ? ui.btn({ href: `/run?id=${encodeURIComponent(hit.run)}`, label: `Open ${hit.run}` }) : null}` : null }) : null}${v.environmentUnknown ? ui.banner({ status: "attention", title: "Deployment metadata could not be read completely", body: "Some settings are unknown. Check the deployment's .env and its permissions; no values from an unreadable declaration are shown." }) : null}${v.snapshotUnreadable ? ui.banner({ status: "attention", title: "Fleet facts unavailable", body: v.filesRead === true ? CONNECTIONS_FROM_FILES_TEXT : "The console could not read the host registry, doctor records or trigger facts. File sections remain readable." }) : null}`;
 }
 
 /**
@@ -232,8 +235,10 @@ export function connectionsNotify(view) {
 
 export function connectionsMcp(view) {
   return card(view, "MCP servers", (v) => {
+    // Issue #1264: a server that takes a sign-in has its own row, with its state and its buttons.
+    const signed = new Set((v.mcpSignIns?.servers ?? []).map((s) => s.server));
     const refs = [...new Set((v.mcp?.servers ?? []).flatMap((s) => s.refs ?? []))];
-    return html`${v.mcp === null || v.mcp.unreadable ? html`<p>${state("overlay MCP file unavailable", "attention", "info")}</p>` : !(v.mcp.servers ?? []).length && !(v.mcp.refused ?? []).length ? html`<p class="muted">No overlay MCP server is declared.</p>` : null}<ul class="rows cn-mcp">${(v.mcp?.servers ?? []).map((s) => ui.rowPill({ icon: "plug", items: [html`<b class="code">${s.name}</b>`, html`<span>${s.transport} · <span class="code">${s.where}</span></span>`], end: html`<span class="muted">${s.exposure}</span>${s.enabled ? state("on", "ok") : state("off")}` }))}${(v.mcp?.refused ?? []).map((name) => ui.rowPill({ icon: "failed", status: "failed", items: [html`<b class="code">${name}:</b>`, html`<span class="tinted">refused, ${(v.mcp?.problems ?? []).find((p) => p.name === name)?.problem ?? "the server declaration is not admitted by the worker"}.</span>`] }))}${ui.rowPill({ icon: "git", items: [html`<b class="code">forge</b>`, "GitHub or GitLab, as the job token; merge and approval tools withheld. Version in the job image."] })}</ul><p class="cn-note"><span>${refs.length ? html`References <span class="code">${refs.join(", ")}</span>. ` : null}Rewritten from the host's own pi setup by Import pi packages, under Staged pi packages.</span></p>`;
+    return html`${v.mcp === null || v.mcp.unreadable ? html`<p>${state("overlay MCP file unavailable", "attention", "info")}</p>` : !(v.mcp.servers ?? []).length && !(v.mcp.refused ?? []).length ? html`<p class="muted">No overlay MCP server is declared.</p>` : null}${mcpSignInList(view, v.mcpSignIns)}<ul class="rows cn-mcp">${(v.mcp?.servers ?? []).filter((s) => !signed.has(s.name)).map((s) => ui.rowPill({ icon: "plug", items: [html`<b class="code">${s.name}</b>`, html`<span>${s.transport} · <span class="code">${s.where}</span></span>`], end: html`<span class="muted">${s.exposure}</span>${s.enabled ? state("on", "ok") : state("off")}` }))}${(v.mcp?.refused ?? []).map((name) => ui.rowPill({ icon: "failed", status: "failed", items: [html`<b class="code">${name}:</b>`, html`<span class="tinted">refused, ${(v.mcp?.problems ?? []).find((p) => p.name === name)?.problem ?? "the server declaration is not admitted by the worker"}.</span>`] }))}${ui.rowPill({ icon: "git", items: [html`<b class="code">forge</b>`, "GitHub or GitLab, as the job token; merge and approval tools withheld. Version in the job image."] })}</ul><p class="cn-note"><span>${refs.length ? html`References <span class="code">${refs.join(", ")}</span>. ` : null}Rewritten from the host's own pi setup by Import pi packages, under Staged pi packages.</span></p>`;
   });
 }
 
