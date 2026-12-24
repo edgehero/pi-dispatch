@@ -211,6 +211,9 @@ import { taskDraftPanel } from "./panels/task-draft.mjs";
 import { draftOnFolder } from "../task-draft-view.mjs";
 import { NEEDS_WORDS_OF_PAGE, needsChecked, needsCouncil, needsHow, needsList, needsReads, needsSettled, needsStates } from "./panels/needs.mjs";
 import { requestOfRun } from "./panels/request.mjs";
+import { runPauseOf } from "./pause-part.mjs";
+import { PAUSES_READ_MAX, readPausedSandboxes } from "./paused-sandboxes.mjs";
+import { recoveredFrom } from "./panels/run-parts.mjs";
 import { answerRules, standingAnswers } from "./panels/rules.mjs";
 import { folderChange } from "./panels/folder-task.mjs";
 import { parseLocalItem } from "@edgehero/pi-dispatch/local-item";
@@ -532,7 +535,7 @@ const PAGE_LAYOUT = Object.freeze({
   setup: [{ cls: "stack", items: ["p-setup-way"] }, { cls: "cols setup-layout", items: [{ cls: "stack", items: ["p-setup", "p-setup-github"] }, { cls: "stack", items: ["p-setup-ready", "p-setup-start"] }] }],
   models: [{ cls: "stack", items: ["p-model-problems"] }, { cls: "cols models-layout", items: [{ cls: "stack", items: ["p-roles", "p-model-pools"] }, { cls: "stack", items: ["p-cooldowns", "p-models"] }] }, { cls: "stack", items: ["p-subscription-quota", "p-proposals"] }],
   // Issue #1360, the WorkSandboxes card: the workspace that was opened, the kept ones and a fresh one, beside the shells and how one opens.
-  sandboxes: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wsb-one", "p-wsb-kept", "p-wsb-fresh"] }, { cls: "wf-stack", items: ["p-wsb-open", "p-wsb-how"] }] }],
+  sandboxes: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wsb-one", "p-wsb-kept", "p-wsb-fresh"] }, { cls: "wf-stack", items: ["p-wsb-open", "p-wsb-paused", "p-wsb-how"] }] }],
   // Issue #1359: the WorkWatchLearn card's `/automation/dispatchers`, with none chosen: the numbers, today's lanes, a card each and
   // where they meet. One in shadow and one in steps lay out their own (`DISPATCHER_LAYOUTS`); each page places the others' empty
   // panels last, so every panel the page sends is one of its sections.
@@ -1816,9 +1819,6 @@ async function together(reads) {
   if (thrown) throw thrown.reason;
 }
 
-/** How many open questions a page of many asks the wait of (issue #1567): the rest read as a run that ended, which is what most are. */
-const PAUSES_READ_MAX = 50;
-
 /**
  * Read what screen `name` shows for `query` (a `parsePageQuery` result's `query`). `deps`:
  *
@@ -2111,6 +2111,12 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (privateReads && name === "sandboxes") {
       try { data.sandboxes = await asked(() => deps.sandboxes.read(q)); } catch { data.sandboxes = null; data.readFailed = true; }
     }
+  };
+  // Issue #1360: every sandbox that waits for an answer, over all hosts. Its own read of the deployment, whose snapshot no other card
+  // here draws; none for an agent, nor for the fleet chat, which are told of no wait (`pausesRead`).
+  const pausedSandboxesRead = async () => {
+    if (!privateReads || name !== "sandboxes" || who?.chat === true || who?.role === "agent" || typeof deps.fleet?.snapshot !== "function" || typeof deps.fleet.questionPause?.read !== "function") return;
+    data.pausedSandboxes = await askedOr(() => readPausedSandboxes(deps.fleet, askedOr), { unread: true });
   };
   const sandboxRunRead = async () => {
     // The run a kept workspace came from, for what opens: its record's `loaded`, unknown when it cannot be read. A read that
@@ -2740,6 +2746,31 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const waitingAgainRead = async () => {
     if (name !== "run" || !data.run?.record || !QUEUED_STATES.includes(data.chat?.jobState) || typeof deps.fleet?.waiting !== "function") return;
     data.waiting = await askedOr(() => deps.fleet.waiting(), null);
+  };
+  // Issue #1567: whether the sandbox of this run waits for an answer, and why the one of a run that ended asking closed. The worker's
+  // word is by the RUN, which a recovery of it goes on as, and names the question, which no record says while its run waits. A question
+  // asked again since is another wait: until its own word is there, nothing is said. After the chat's facts, which say if the job works.
+  const runPauseRead = async () => {
+    if (name !== "run" || who?.chat === true || who?.role === "agent" || !RUN_ID_RE.test(q.id ?? "") || typeof deps.fleet?.questionPause?.ofRun !== "function") return;
+    const record = data.run?.record ?? null, job = data.chat?.jobState ?? null;
+    if (fromNewerRelease(record) || (record === null && typeof job === "string" && job !== "active")) return;
+    const works = record === null || job === "active";
+    if (!works && record.reason !== "recovery-enqueued" && questionRecordOf(record.question)?.role !== "ask") return;
+    const got = await askedOr(() => deps.fleet.questionPause.ofRun(typeof record?.recoveryOf === "string" ? record.recoveryOf : recoveredFrom(q.id) ?? q.id), { unread: true });
+    if (got?.unread) { if (works) data.questionPauses = { of: q.id, byRun: {}, byQuestion: {}, unread: true }; return; }
+    const pause = got?.pause ?? null;
+    if (pause === null) return;
+    const read = { of: q.id, byRun: { [q.id]: pause }, byQuestion: typeof pause.id === "string" ? { [pause.id]: pause } : {} };
+    const waits = runPauseOf({ ...data, questionPauses: read });
+    if ((waits !== null || pause.state === "woken") && typeof pause.id === "string" && typeof deps.fleet.question === "function") {
+      const withText = who?.role === "operator" || (who?.live === true && who?.role === undefined);
+      const question = data.question?.question?.id === pause.id ? data.question : await askedOr(() => deps.fleet.question(pause.id, { withText }), { unreachable: true });
+      const generation = question?.question?.generation;
+      if (Number.isSafeInteger(generation) && generation !== pause.generation) return;
+      if (waits?.own) data.question = question;
+      if (works && pause.state === "woken") read.woke = pause;
+    }
+    data.questionPauses = read;
   };
   const runActionsRead = async () => {
     if (reads.includes("actions") && data.run?.record) await actionsRead();
@@ -3410,7 +3441,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         // The live facts of a run with no record look the job up by its id, as the chat facts just did (issue #988):
         // after them they are answered from that lookup, where beside them both missed and each scanned the hosts'
         // queues for itself.
-        await together([continuationRead, liveFactsRead, waitingAgainRead]);
+        await together([continuationRead, liveFactsRead, waitingAgainRead, runPauseRead]);
         // Issue #1309: a run still going has no record yet; its item comes from the live job's own kind and target.
         await liveWorkRead();
       },
@@ -3746,7 +3777,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     }
   };
   await together([
-    councilsRead, watchRead, dispatchersRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, questionGroupsRead, snapshotReads,
+    councilsRead, watchRead, dispatchersRead, answererRead, agentWritesRead, gatewayRead, sandboxesRead, pausedSandboxesRead, sandboxRunRead, hostLoadsRead, zeroTouchRead, questionGroupsRead, snapshotReads,
     updatesRead, fireCheckRead, mergeStopRead, editorRead, hostHistoryRead, hostCapacityRead, locksRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
     transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, keptFilesRead, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead, newTaskRead, draftCardRead,
   ]);
@@ -3873,7 +3904,7 @@ export const DISPATCHER_LAYOUTS = Object.freeze({
   workflow: Object.freeze([{ cls: "wf-stack", items: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wwl-workflows", "p-wwl-steps", "p-wwl-checkpoint"] }, { cls: "wf-stack", items: ["p-wwl-how", "p-wwl-totals"] }] }, "p-wwl-phases", "p-wwl-viewer"] }, { cls: "wf-stack", items: ["p-wwl-count", "p-wwl-today", "p-wwl-each", "p-wwl-meet", "p-wwl-journal", "p-wwl-engine", "p-wwl-limits", "p-wwl-learn"] }]),
 });
 /** Issue #1360: the page the browser gateway sends a person to draws the open shells alone, so they stand first and wide, not beside an empty column. */
-export const SANDBOX_CHOOSE_LAYOUT = Object.freeze([{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wsb-open"] }, { cls: "wf-stack", items: ["p-wsb-one", "p-wsb-kept", "p-wsb-fresh", "p-wsb-how"] }] }]);
+export const SANDBOX_CHOOSE_LAYOUT = Object.freeze([{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wsb-open"] }, { cls: "wf-stack", items: ["p-wsb-one", "p-wsb-kept", "p-wsb-fresh", "p-wsb-paused", "p-wsb-how"] }] }]);
 const dispatchersLayout = (view) => DISPATCHER_LAYOUTS[dispatchersPageKind(view)];
 /**
  * Issue #1359 row 6: the watch and learning forms are as wide as the page, as the WorkAutomationEdit card draws them, with the change

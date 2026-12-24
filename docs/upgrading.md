@@ -486,6 +486,18 @@ with a port and opens no terminal, and may show nothing. Links without a port op
 egress policy off, as `--publish` always needed. A host of this release also refuses a port that something there already
 uses, before it starts anything; an earlier one leaves that to docker or podman.
 
+### A sandbox that waits, on Sandboxes and on its run's page
+
+[A sandbox that waits for an answer](questions.md#a-sandbox-that-waits) (#1567) is no longer on its task's page alone (#1360). It needs
+the console alone, and nothing new is stored:
+
+- **Runs > Sandboxes** lists every one, over all hosts, under **Waiting for an answer**: its task, the memory and the lock it
+  keeps, how long it waits yet, **Keep a day longer** and **Free it now**.
+- **Its run's page** says that it waits, where it said that pi was at work, and takes the answer. **Message pi** is not offered
+  while nothing in the sandbox can read one.
+- **System, Fleet and a host's own page** count such a job in no slot, as the worker does. A host's queue still counts it as running, and
+  its line says so.
+
 ### A run's page in the one layout, and its raw log
 
 A run's page is drawn anew (#1360), at the one address it had from start to end: [while it goes

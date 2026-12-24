@@ -32,6 +32,9 @@ export const factsOne = (pairs) => ui.facts(pairs.filter(([, value]) => value !=
 
 export const recordOf = (view) => view.data?.run?.record ?? null;
 
+/** The run a recovery's id names (`<runId>.rN`), or null. */
+export const recoveredFrom = (id) => /^(.+)\.r[1-9][0-9]*$/.exec(id)?.[1] ?? null;
+
 /**
  * The run card's label for the record's `kind`: "Forge" where it names a forge (its value then says which), "Kind" for
  * anything else (`local`, or a kind a newer release added), so a local run is never labelled with a forge.

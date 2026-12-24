@@ -12,9 +12,9 @@ System > Runs > Sandboxes: kept workspaces, one of them opened, a fresh one, she
 - **How it opens**: the opener in your own terminal with its install, how each machine is reached, and the gateway after a fresh sign-in (#754).
 - **Pin and End** each show a preview first: the machine's pin window, and that End closes this exact shell and keeps the workspace.
 - **What a machine published**: old, unreadable, cut short or nothing at all, each said as that and never as an empty list.
-- **The paused sandboxes of #1567** are not here: they get a card of their own under Open now when that is built, apart from the kept workspaces, since a person cannot open a shell in one.
+- **Waiting for an answer** (#1567): every paused sandbox, over all machines, the one that closes first on top: its task, its machine, the memory it keeps, its state and time in WorkQuestions' words, the lock it holds, Keep a day longer and Free it now. It stands under Open now, apart from the kept workspaces, since a person cannot open a shell in one. Its task takes the answer. None is one quiet line; what could not be read, or was cut, is said.
 
-**Panels.** `p-wsb-one`, `p-wsb-kept`, `p-wsb-fresh`, `p-wsb-open`, `p-wsb-how`.
+**Panels.** `p-wsb-one`, `p-wsb-kept`, `p-wsb-fresh`, `p-wsb-open`, `p-wsb-paused`, `p-wsb-how`.
 
 **The server provides.** Kept workspaces and their deadlines, preparation, the opener links, the gateway's attachments (#771, #754, #792).
 

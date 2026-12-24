@@ -10,7 +10,8 @@ import { forkArchiveFact } from "@edgehero/pi-dispatch/fork-job";
 import { workItemOfRun } from "../../work-view.mjs";
 import { QUESTION_EXPIRY_DAYS } from "./parked.mjs";
 import { hrefTo } from "./overview.mjs";
-import { answeredHtml, requestFull, requestOfRun } from "./request.mjs";
+import { pauseAt, pauseHtml, runPauseOf } from "../pause-part.mjs";
+import { answeredHtml, pausedRequestOf, requestFull, requestOfRun } from "./request.mjs";
 import { STEER_FULL_TEXT, questionWithdrawRefusalOf, rerunRefusalOf, steerInboxFull, steerNotTaken, steerWithdrawable } from "../../job-actions.mjs";
 import { neverInContainer } from "../../loaded-words.mjs";
 import { capitalised, recordReason } from "../../words.mjs";
@@ -82,7 +83,7 @@ export function runInbox(view) {
   // forms stay, since the planner sends through the active job, and the panel names that job with a link.
   const next = continuesAs(box);
   const why = messageNotTaken(view);
-  const status = why === null ? null : why === "unread" ? "Whether the run takes messages could not be read." : why === "not-open" ? INBOX_NOT_OPEN : why === "full" ? `It takes no more messages: ${STEER_FULL_TEXT}.` : `The job is ${cell(box.state)}, not running, so it takes no message; its inbox is kept for an hour after its run.`;
+  const status = why === null ? null : why === "paused" ? MESSAGE_WHY.paused[1] : why === "unread" ? "Whether the run takes messages could not be read." : why === "not-open" ? INBOX_NOT_OPEN : why === "full" ? `It takes no more messages: ${STEER_FULL_TEXT}.` : `The job is ${cell(box.state)}, not running, so it takes no message; its inbox is kept for an hour after its run.`;
   const act = canAct(view) && typeof jobId === "string" && RUN_ID_RE.test(jobId);
   const withdraw = (e) => (act && steerWithdrawable(e.state) && typeof e.id === "string" && MESSAGE_ID_RE.test(e.id) ? ui.actForm({ action: "steer-withdraw", hidden: [["jobId", jobId], ["id", e.id]], label: "Withdraw", kind: ["sm", "ghost"] }) : null);
   const entries = Array.isArray(box.entries) ? box.entries : null;
@@ -114,6 +115,7 @@ const meterRow = (label, small, value, max, shown, cap) => html`<div class="mete
  */
 export function messageNotTaken(view) {
   const box = view.data?.inbox ?? null;
+  if (runPauseOf(view.data) !== null) return "paused";
   if (box === null || typeof box !== "object" || box.unreachable || box.invalid) return "unread";
   if (box.found !== true) return "not-running";
   return steerNotTaken({ state: box.state ?? (view.data?.chat?.mode === "live" ? "active" : null), continues: continuesAs(box) !== null, armed: box.steer, open: box.open }) ?? (steerInboxFull(box.entries) ? "full" : null);
@@ -227,7 +229,8 @@ function runRequestHtml(view, p) {
   const item = workItemOfRun(p);
   const task = item === null ? null : hrefTo(view, "task", { item });
   const run = (view.data?.work?.record?.runs ?? []).find((r) => r.runId === p.jobId) ?? null;
-  const record = view.data?.run?.record ?? {};
+  // Issue #1567: a run whose sandbox waits has no record yet; its live facts say the same of it.
+  const record = (pausedRequestOf(view.data) === null ? view.data?.run?.record : view.data?.activeRun) ?? {};
   const asked = [typeof record.flow === "string" ? `flow ${record.flow}` : null, typeof record.host === "string" && record.host !== "" ? `on ${record.host}` : null].filter((x) => x !== null).join(" ");
   const id = p.approval?.requestId ?? p.question?.id ?? null;
   // Its words and choices are the request's read, and where that has none the ones this page reads of the question or the
@@ -237,14 +240,20 @@ function runRequestHtml(view, p) {
   const labels = view.data?.questionChoices ?? (Array.isArray(p.question?.choices) ? { choices: { [id]: p.question.choices } } : null);
   const data = { ...view.data, parkedChecks: { [p.jobId]: (isTodo(p.question) ? view.data?.todoCheck : view.data?.chatAnswer) ?? null }, requestTexts: id === null || own === null ? read : { ...read, texts: { ...read?.texts, [id]: own } }, questionChoices: labels };
   const worded = view.role !== "operator" || typeof own?.[p.approval ? "summary" : "text"] === "string";
-  const where = worded ? null : view.data?.transcript?.exists === true ? html`<div data-run-question></div><p class="ny__s">Its words are the last assistant entry of <a href="#transcript">the transcript</a>.</p>` : html`<p class="ny__s">Read the question on the forge: ${targetLink(record, view.env)}. ${view.data?.transcript?.unreachable ? TRANSCRIPT_UNREAD_TEXT : "The live transcript is no longer kept."}</p>`;
+  const where = worded ? null : view.data?.transcript?.exists === true ? html`<div data-run-question></div><p class="ny__s">Its words are the last assistant entry of <a href="#transcript">the transcript</a>.</p>` : html`<p class="ny__s">Read the question on the forge: ${targetLink(typeof record.target === "string" ? record : p, view.env)}. ${view.data?.transcript?.unreachable ? TRANSCRIPT_UNREAD_TEXT : "The live transcript is no longer kept."}</p>`;
   // The other jobs in line on its item, as its task's page names them: an operator's load reads them while the run asks.
   const line = view.data?.waiting ?? null;
   const behind = item === null || view.role !== "operator" || view.data?.waiting === undefined ? undefined : lineUnread(line) ? null : line.rows.filter((row) => row?.item === item && typeof row.jobId === "string").map((row) => row.jobId);
   // Issue #1571: an approval on its task that goes before its answer.
   const first = view.data?.answerFirst?.first ?? view.data?.chatAnswer?.first;
   const body = requestFull(first === undefined ? p : { ...p, first }, { ...view, data }, { id: "run-answer", stays: true, at: (over) => (item === null ? `/run?${new URLSearchParams({ id: p.jobId })}` : hrefTo(view, "task", { item, ...over })), facts: { refHref: task, who: asked === "" ? null : `, ${asked}`, spentMicros: run?.settledMicros ?? null, ...(behind === undefined ? {} : { behind }) } });
-  return html`<div class="wf-card" id="p-wra-question"><div class="wf-card__h"><h2>${recordAnswered(p) ? (isTodo(p.question) ? "Its report" : "Its answer") : todoHeld(p.question, view.now) === null ? "Needs you" : "In line"}</h2>${p.question?.cueWords ? html`<span class="wf-card__sub">${recordAnswered(p) ? `${isTodo(p.question) ? "reported" : "answered"}; its run is in line` : `${p.question.cueWords}: ${isTodo(p.question) ? todoOpenWords(p.question, view.now) : QUESTION_STATE_WORDS.open}`}</span>` : null}${task === null ? null : html`<span class="wf-card__end"><a class="btn btn--sm btn--ghost" href="${task}">Open its task${ui.icon("chev-r", { size: "sm" })}</a></span>`}</div>${where}${body}</div>`;
+  return html`<div class="wf-card" id="p-wra-question"><div class="wf-card__h"><h2>${recordAnswered(p) ? (isTodo(p.question) ? "Its report" : "Its answer") : todoHeld(p.question, view.now) === null ? "Needs you" : "In line"}</h2>${p.question?.cueWords ? html`<span class="wf-card__sub">${recordAnswered(p) ? `${isTodo(p.question) ? "reported" : "answered"}; its run is in line` : `${p.question.cueWords}: ${isTodo(p.question) ? todoOpenWords(p.question, view.now) : QUESTION_STATE_WORDS.open}`}</span>` : null}${task === null ? null : html`<span class="wf-card__end"><a class="btn btn--sm btn--ghost" href="${task}">Open its task${ui.icon("chev-r", { size: "sm" })}</a></span>`}</div>${where}${body}${pauseEnded(p, { ...view, data })}</div>`;
+}
+
+/** Under the request of a run that ended asking (issue #1567): why its sandbox closed or never waited. While one waits, the state card over it says so. */
+function pauseEnded(p, view) {
+  const pause = pauseAt(p, view);
+  return pause === null || pause.live ? null : pauseHtml(pause, view, { id: p.question.id, several: (p.request?.questions ?? 0) > 1, answered: recordAnswered(p) });
 }
 
 /** What a question's record says it is now (issue #917), in fixed words: never model text, never a run's outcome. */
@@ -373,6 +382,8 @@ export const MESSAGE_WHY = Object.freeze({
   "not-armed": Object.freeze(["Not steer-armed", "Its automation takes no messages: watch it instead."]),
   "not-running": Object.freeze(["It takes no message", "Only a running job reads one."]),
   "not-open": Object.freeze(["It takes no message now", "It has not started its loop yet, it has finished, or its venue cannot deliver one."]),
+  // Issue #1567: nothing in a paused container runs, so a message would lie there until the question is answered.
+  paused: Object.freeze(["It takes no message now", "Its sandbox waits, and nothing in it reads a message. The answer to its question wakes it."]),
   full: Object.freeze(["Its inbox is full", `It takes no more messages: ${STEER_FULL_TEXT}.`]),
 });
 export const READ_ONLY = Object.freeze(["Read-only", "This console is read-only, so it sends nothing."]);

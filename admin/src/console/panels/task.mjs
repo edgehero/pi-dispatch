@@ -32,7 +32,7 @@ import { cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf }
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, draftsUnread, moneyHtml, plural, snapshotMissingText, clockHtml } from "./common.mjs";
 import { END_WORDS, endChoiceText, endTagText, taskEndBody } from "../task-end-part.mjs";
-import { PAUSE_WORDS, comesFirst, pauseAt, pauseLineHtml, waitsPaused } from "../pause-part.mjs";
+import { comesFirst, pauseAt, pauseHtml, pauseLineHtml, waitsPaused } from "../pause-part.mjs";
 import { DECIDE_NOW_TEXT, choiceHtml, councilHref, decideNowForm, saidNoText, sayNoText, standsText } from "../council-part.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
@@ -284,9 +284,7 @@ export function taskChainCard(view) {
 /** The line under question `p` (issue #1567): where the sandbox that asked is while it waits, and what holds the keys there. */
 function pauseOf(p, view) {
   const pause = pauseAt(p, view);
-  if (pause === null) return null;
-  const line = pauseLineHtml(pause, { id: p.question.id, now: view.now, several: (p.request?.questions ?? 0) > 1, you: operatorOf(view), acts: canAct(view), answered: answeringJobOf(p, view) !== null, held: view.data?.snapshot?.queue?.pausedState === true });
-  return line === null ? null : html`${line}${pause.live && pause.state !== "asleep" ? html`<p class="wf-sys__l">${PAUSE_WORDS.keys}</p>` : null}`;
+  return pause === null ? null : pauseHtml(pause, view, { id: p.question.id, several: (p.request?.questions ?? 0) > 1, answered: answeringJobOf(p, view) !== null, held: view.data?.snapshot?.queue?.pausedState === true });
 }
 
 /** `p-wt-ask`: the request that waits, in full; or what puts the task in front of a person, or what the steps above do not say of a run at work or in line. */

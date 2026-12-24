@@ -927,7 +927,7 @@ opens the page it pointed at.
 | `/system` | System ([System](#system)), live: how the factory runs, for when something is wrong. The state in a sentence, every problem with its fix, the machines, what is in line and why, what is scheduled next, every limit, and the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
 | `/setup` | The live first-run checklist, bounded person-only host setup when explicitly granted, and terminal alternatives ([First run](#first-run)). |
 | `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), with paging. The filters stand first: one search for a repository, a target or a job id, a chip per project, the outcome, and the other lists under **More filters** ([Finding runs](#finding-runs)). Then **Every attempt**: the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled; All, Awaiting input, Failed and Only problems; and a row per run with [its mark](#marks-and-the-help-button), its id, what it worked on with how it ended and why ([Outcomes and reasons](#outcomes-and-reasons)), what started it and its model, its host and venue, how long it took, what was paid with its tokens and cap, and how long ago it ended. A completed run that lacked its flow or an extension says so ([What a run loaded](#what-a-run-loaded)). Under the list the page says where it was read from. Beside it **Questions runs keep asking**, for operators ([Zero touch](#zero-touch)), and a tile for the delivered work of #1308. On a phone each run is a block of its own. |
-| `/runs/sandboxes` | Operators only: kept workspaces and registered shells across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
+| `/runs/sandboxes` | Operators only: kept workspaces, registered shells and the sandboxes that wait for an answer across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
 | `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, against the 5% goal: the numbers, the questions runs keep asking, each project, the fixes and what counts as a touch ([Zero touch](#zero-touch)). |
 | `/run?id=<job id>` | One run, at one address from start to end: [while it goes on](#the-page-of-a-run-that-still-goes-on), waits for a person or was refused before it started, and [once it ended](#the-page-of-an-ended-run). It updates by itself on one connection, transcript included. Its short link stands with its id in About this attempt ([A run's short link](#a-runs-short-link)). Operators get Cancel, the answer, re-run and terminal actions through previews; viewers see states, steps, times and the files a run kept, with a line saying what is hidden. |
 | `/runs/kept?id=<job id>&name=<file>` | One kept file inside the console ([A kept file inside the console](#a-kept-file-inside-the-console)): a run's (`?id=`) or a resident's page (`?resident=<name>`), with `&host=<host>` for the file of that host and no other; without it, this console's host is looked at first. Text and HTML pages are drawn in a sealed frame under a strip that says what the frame allows; an image is drawn whole; anything else is a Download. A person's page: an agent token is refused it. |
@@ -2956,6 +2956,12 @@ updates by itself.
 - **It asks a person.** [The request](#answering-a-request) leads the page, with everything it says and the form that
   answers it. Where this console cannot take the answer, the card says so, and where to answer.
   Answered, or being answered, it leads to the run that took the answer.
+- **Its sandbox waits for the answer** ([a sandbox that waits](questions.md#a-sandbox-that-waits)). The card says which way it waits, and
+  how long pi keeps its place, with **Keep a day longer** and **Free it now**: [the same line](questions.md#a-sandbox-that-waits) as on
+  its task. The request stands under it and is answered here, and pi goes on in the same sandbox. Where the request could not be
+  read, **Open its task** leads to it. Message pi is not offered, since nothing in the sandbox can read one. **Cancel** ends
+  the run and closes the sandbox. The question stays open, and its answer then starts a new run. **Progress** and the
+  transcript stand as they were when it paused, and the time it waits is not counted as work.
 - **No sign of life.** Its progress did not change for 3 minutes. That is what the card says, and not that it failed: Fleet
   shows whether its machine still beats.
 - **Working again, or in line again.** An earlier try of the same run ended and the worker tries once more. The new try's
@@ -4036,6 +4042,10 @@ or the opener configuration export. Private inventory and shell registrations do
   another host): an address that names only the id opens neither and asks which host you mean.
 - **A fresh one, without an attempt**: a clone prepared from nothing, below.
 - **Open now**: who opened each shell, on which host and when, who drives and watches it in the browser, Attach, and End.
+- **Waiting for an answer**: every [sandbox that waits](questions.md#a-sandbox-that-waits), over all hosts, the one that closes first on
+  top. Each says its task, its host, the memory it keeps, the lock it holds and how long it waits yet, with **Keep a day longer** and
+  **Free it now**. You cannot open a shell in one: answer it on its task, or on its run's page. What could not be read is said, and so is
+  how many were not looked at where more than 50 questions are open.
 - **How it opens**: the opener with its install, how each host is reached, and the browser gateway.
 
 **What is in the shell** says what pi can load there. A shell has no overlay, so

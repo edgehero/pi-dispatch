@@ -544,7 +544,8 @@ export const fleetHosts = wrap(
     const unread = hostsUnread(s);
     return html`${unread ? html`<p class="note">${HOSTS_UNREAD_TEXT}</p>` : s.queue?.fleetDegraded ? html`<p class="note">${registryReadInPart(s) ? registryPartText(s) : REGISTRY_UNREAD_TEXT}</p>` : null}<ul class="hosts">${hosts.map(
       (h) => {
-        const jobs = list(h.jobs);
+        // Issue #1567: a job whose sandbox waits for an answer gave its slot back (`slotsOf`).
+        const jobs = list(h.jobs).filter((j) => j.w !== true);
         const orphans = jobs.filter((j) => j.o).length;
         const known = completeHostJobs(h, s);
         const age = beatAgeOf(h);
@@ -568,7 +569,7 @@ export const fleetHosts = wrap(
       if (!s) return null;
       if (hostsUnread(s)) return HOSTS_UNREAD;
       const hosts = list(s.hostBudgets);
-      const busy = hosts.reduce((n, h) => n + list(h.jobs).length, 0);
+      const busy = hosts.reduce((n, h) => n + list(h.jobs).filter((j) => j.w !== true).length, 0);
       const complete =
         !s.queue?.fleetDegraded &&
         hosts.every(

@@ -145,13 +145,7 @@ CSS14 = """
 .wq-hold { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .wq-hold b { color: var(--ink); }
 .wq-hold .ic { margin-top: 2px; color: var(--parked-ink); }
-.wq-lines li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
-.wq-lines li > span:nth-child(2) { display: grid; flex: 1 1 280px; gap: 2px; min-width: 0; }
-.wq-lines li > span:nth-child(3) { display: flex; flex-wrap: wrap; gap: 8px; }
-.wq-lines b { font-size: 15px; line-height: 22px; }
-.wq-lines small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.wq-pill { flex: 0 0 118px; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--tone-tint); color: var(--tone-ink); font-size: 13px; line-height: 18px; font-weight: 650; }
-"""
+""" + WAIT_CSS + """"""
 
 README14 = {
     "WorkQuestions": rd("A set of questions on a task's page, the sandbox that waits paused under it, and how a task that keeps coming back is ended once.",
