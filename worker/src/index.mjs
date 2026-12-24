@@ -440,6 +440,16 @@ function waitDedupIdOf(job) {
 	return job.deduplicationId ? `${job.deduplicationId}#${Number.isInteger(index) ? index : "?"}` : null;
 }
 
+/**
+ * When a person confirmed this run on the console, or null (issue #1602): Run again and a fork carry the delivery id the console mints for
+ * one (`console-` and 16 hex digits, admin/src/job-actions.mjs `consoleDeliveryId`), which no forge sends. A recovery is no new request.
+ */
+function confirmedAtOf(job) {
+	const delivery = job.data?.trigger?.deliveryId;
+	if (typeof delivery !== "string" || !/^console-[a-f0-9]{16}$/.test(delivery) || job.data.recoveryOf !== undefined) return null;
+	return Number.isSafeInteger(job.timestamp) ? job.timestamp : null;
+}
+
 export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, leftSlotWaits = () => {}, wakesHeld = () => false, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
 	// The lost-lock gate's rejection lines, said ONCE per job id, stall count and attempt. The gate runs before every
 	// deferral (pause window, wait, scope or endpoint busy), and BullMQ never resets a job's stall count, so a stalled
@@ -1059,7 +1069,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// another delivery already finished waiting on conditions it never had.
 			const conditionsArmed = Array.isArray(job.data?.waitFor) && job.data.waitFor.length > 0;
 			if (dedupId && conditionsArmed) {
-				const satisfiedBy = await waitState.satisfiedBy(dedupId);
+				// Issue #1602: a run a person confirmed after that is no sibling: it asked for conditions of its own, and meets them below.
+				const satisfiedBy = await waitState.satisfiedBy(dedupId, { confirmedAt: confirmedAtOf(job) });
 				if (satisfiedBy && satisfiedBy !== job.id) {
 					return await supersededBy(satisfiedBy, { satisfiedBy }, "Another delivery for this target already finished waiting on the same conditions. Not run.");
 				}

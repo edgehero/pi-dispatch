@@ -140,6 +140,13 @@ export function parseDatedLease(value) {
 const SATISFIED_MS = 15 * 60 * 1000;
 
 /**
+ * How much later than the mark a person's request must be before the mark says nothing of it (issue #1602). The request's moment is the
+ * console host's clock and the mark's this worker's, and the two may differ by this much, as `deferred-start.mjs` allows a receiver's. A
+ * request inside it ends as it always did, which costs nothing; the other side would be a second paid run.
+ */
+const CONFIRMED_SKEW_MS = 5_000;
+
+/**
  * THE ONE PRUNE OF THE HELD INDEX (issue #1075): the look at a member's hold and its removal in one step, so nothing can
  * land between them. KEYS[1] is HELD_SET, KEYS[2..] each member's hold hash (`jobKey`), ARGV[1..] the members, in the
  * same order. A member goes only while its hash has no `since` (absent or empty), which is what every reader calls
@@ -342,10 +349,20 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 			}
 		},
 
-		async satisfiedBy(dedupId) {
+		/**
+		 * `confirmedAt` (issue #1602) is when a person confirmed this run on the console, or null for every other job. The mark is for jobs
+		 * that waited beside the one that wrote it: a run confirmed after it was written waited beside nobody, so for that run it is no
+		 * answer. When it was written is read off what is left of its life, so what is stored stays as every release reads it.
+		 */
+		async satisfiedBy(dedupId, { confirmedAt = null } = {}) {
 			if (!dedupId) return null;
 			try {
-				return await redis.get(satisfiedKey(dedupId));
+				const by = await redis.get(satisfiedKey(dedupId));
+				if (!by || !Number.isSafeInteger(confirmedAt)) return by;
+				const left = Number(await redis.pttl(satisfiedKey(dedupId)));
+				// Gone since the read above, or without an end, which no release writes.
+				if (left < 0) return left === -2 ? null : by;
+				return confirmedAt > now() + left - SATISFIED_MS + CONFIRMED_SKEW_MS ? null : by;
 			} catch {
 				return null;
 			}
