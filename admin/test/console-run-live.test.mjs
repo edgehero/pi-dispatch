@@ -327,6 +327,14 @@ test("a run in line has spent nothing on its first try, and one that started bef
   }
 });
 
+test("a link to the chat of a page that has none lands on its state, which says why", async () => {
+  const land = async (world) => runConsoleScript(CONSOLE_SCRIPT, await page(world), { url: `/run?id=${LIVE_ID}#p-chat` }).location.hash;
+  for (const id of ["answered", "being-answered", "asks-approval", "asks-todo", "asks-unknown", "asks-too-many", "queue-unread", "queued"]) assert.equal(await land(LIVE_WORLDS[id]()), "#p-wrl-state", id);
+  assert.equal(await land(LIVE_WORLDS.refused()), "#p-wrl-refused");
+  for (const id of ["working", "asks"]) assert.equal(await land(LIVE_WORLDS[id]()), "#p-chat", `${id}: it has one`);
+  assert.equal(await land({ id: LIVE_ID, record: endedRecord({ jobId: LIVE_ID }) }), "#p-wr-did");
+});
+
 test("a page open on an ended run that goes to work again opens its transcript, once, and a person's own fold then stands", async () => {
   const w = runConsoleScript(CONSOLE_SCRIPT, await page({ id: LIVE_ID, record: endedRecord({ jobId: LIVE_ID, ...FAILED }) }), { url: `/run?id=${LIVE_ID}` });
   const box = w.document.getElementById("transcript"), [stream] = w.EventSource.streams;
