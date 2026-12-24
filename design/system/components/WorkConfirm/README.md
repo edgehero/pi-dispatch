@@ -7,7 +7,7 @@ The preview-and-confirm bar every write goes through: what changes, what it hold
 - **A bulk preview**: one line per job, what is left out, the total held.
 - **What it holds**, in each case: a cap, zero-rated, a subscription, a pool not drawn yet, the model a run keeps, no cap, No limit (#1456), not known, a setting that does not parse. No limit lifts only the automation's own dollar cap and turn limit: where the deployment sets a cap for one run (`PI_MAX_COST_USD`) the run holds that, and the line says so; where it sets none, a run that any dollar window applies to (the deployment's, or a row for its repository, its project or a model) is refused before it starts, since a window needs a cap to hold, and only a run with no window goes on without one. Either way the line names what can still stop the run. An always-on automation, a review and a follow-up never have No limit: nobody presses for those, so they keep a number (30 turns where nothing else is set).
 - **Every state**: previewing, no change, refused, this console cannot take it, the preview failed, the confirmation cannot be used (expired, another sign-in or action), changed since, Valkey not reached, the fleet did not answer, the audit log not written, could not be made, did not finish, partly done with Reload, no answer, signed out, done with Undo.
-- **Who may act**: an agent alone, a person confirms for an agent, a person only or on the fleet chat's card, a person only.
+- **Who may act**: an agent alone, a person confirms for an agent, a person only or on the Assistant's card, a person only.
 
 **Panels.** `p-wcf-bar`, `p-wcf-bulk`, `p-wcf-holds`, `p-wcf-who`, `p-wcf-states`.
 

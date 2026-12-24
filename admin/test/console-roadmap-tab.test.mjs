@@ -41,7 +41,7 @@ test("each item's lane badge is its task's lane, as Home names it, and pi-dispat
   }
 });
 
-test("a title is an operator's, read for an operator's page alone and never for the fleet chat's copy of it", async () => {
+test("a title is an operator's, read for an operator's page alone and never for the Assistant's copy of it", async () => {
   const titles = { titles: { [R(1)]: "Export filters <in the API>", [R(3)]: "Rate limit docs page" } };
   const op = await page(data({ titles }));
   assert.match(itemOf(op, R(1)), /<b>Export filters &lt;in the API&gt;<\/b>/, "escaped, after the reference");

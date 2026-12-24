@@ -521,7 +521,7 @@ ISSUES = [
     (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleet, WorkJobs, WorkVenues, WorkHost, WorkHostSettings, WorkHostAdd, WorkHostRetire, WorkUpgrade, WorkSpend, WorkSpendViews, WorkModels, WorkModelsEdit"),
     (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkSettingsEdit, WorkConnectionsEdit, WorkSecurity, WorkSignIn"),
     (1363, "Build 8: Projects, roadmaps and lists", "WorkProjects, WorkProject, WorkProjectSettings, WorkRoadmap, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists"),
-    (1364, "Build 9: the Assistant", "WorkAssistant"),
+    (1364, "Build 9: the Assistant", "WorkAssistant, WorkAssistantPage, WorkAssistantChanges"),
     (1365, "Build 10: the first run", "WorkFirstRun, WorkSetup"),
     (1366, "Build 11: remove the old layout", "deletes design/legacy"),
     (1394, "Named locks: deploy jobs on one test stack never overlap", "WorkLocks, WorkJobs (Held and delayed), WorkRunLive (Waiting for a lock), WorkAutomationEdit (One at a time with)"),
@@ -544,6 +544,8 @@ ISSUES = [
     (1573, "Needs you in three kinds, and the decisions a goal waits for first", "WorkHome (What a goal waits for, Needs you), WorkRequests, WorkNeedsYou (What a person does with it), WorkRoadmap (Decisions), WorkProject (Goal)"),
     (1580, "One fault, one request: hold the jobs that would hit it, and start those tasks again after the fix", "WorkFault"),
     (1581, "After a merge: prove that main still works, hold merges while it fails, and fix that first", "WorkAfterMerge"),
+    (1605, "Several logins of one subscription provider, chosen per project or automation", "WorkLogins"),
+    (1606, "Use the API credit a plan includes when the plan is full, and never more", "WorkPlanCredit"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),

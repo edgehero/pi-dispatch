@@ -322,7 +322,7 @@ test("a new schedule, a part that becomes one and a schedule that starts more of
   })();
 });
 
-test("an upgrade of a starter whose role is not mapped, a desk with no image, or a roll back asked by the fleet chat is refused before anything is written (#1324)", async () => {
+test("an upgrade of a starter whose role is not mapped, a desk with no image, or a roll back asked by the Assistant is refused before anything is written (#1324)", async () => {
   const d = deployment();
   await confirm(d.actions(), "starter-apply", { starters: [{ name: "dev-light" }], forge: "github", repo: "acme/api", folder: d.work });
   const a = d.actions({ builtins: () => [later()], release: "5.8.0" });
@@ -484,7 +484,7 @@ test("Replace my edits replaces the files the ledger lists, never one a person a
   assert.doesNotMatch(fs.readFileSync(d.at("skills", "answer", "SKILL.md"), "utf8"), /Keep it short/, "an edit of a listed file is replaced, as ticked");
 });
 
-test("a card asked by the fleet chat or a page never ticks Replace my edit or Add it (#1324)", async () => {
+test("a card asked by the Assistant or a page never ticks Replace my edit or Add it (#1324)", async () => {
   const d = deployment();
   await confirm(d.actions(), "starter-apply", { starters: [{ name: "dev-light" }], forge: "github", repo: "acme/api", folder: d.work });
   const a = d.actions({ builtins: () => [later()], release: "5.8.0" });

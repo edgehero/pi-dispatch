@@ -376,7 +376,7 @@ plan -> build -> checks -> review -> repair (at most 3 rounds, back to checks) -
 
 | Stage | What runs | Set by |
 |---|---|---|
-| plan | a goal of up to 8 tasks for one project, in New task or the fleet chat's card, which a person confirms | the person's confirm |
+| plan | a goal of up to 8 tasks for one project, in New task or the Assistant's card, which a person confirms | the person's confirm |
 | build | the automation's own job, one container: its label, or drive starting an item in Now | `triggers.json` |
 | checks | the repository's own CI on the pull request's head | the repository |
 | review | a second agent, read only, with no token, once a head after its checks passed | `run.review`, or under a grant `run.mergeGrant.review`, the same review ([a review after the checks](triggers.md#a-review-after-the-checks)) |

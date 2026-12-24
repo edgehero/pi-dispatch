@@ -2,38 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { CHAT_MARKDOWN_MAX, CHAT_MARKDOWN_TAGS, consolePath, parseChatMarkdown } from "../src/console/chat-markdown.mjs";
-import { answerNodes, markdownNodes } from "../src/console/chat-markdown-dom.mjs";
-import { answerHtml } from "../src/console/panels/chat.mjs";
-import { html } from "../src/console/html.mjs";
-import { parseDocument } from "./helpers/script-dom.mjs";
+import { wordsTree } from "../src/console/chat-view.mjs";
+import { bundleDraws, drawBoth, drawMessage } from "./helpers/chat-draw.mjs";
 
-// Issue #1292: the fleet chat's answers in a small, safe markdown subset. The parser is pure (no DOM); the bundle draws
-// its tree with createElement and textContent, the page with the console's escaping `html` tag, and both make the same
-// elements, none outside the allowlist; an injection stays text.
+// Issue #1292: the Assistant's answers in a small, safe markdown subset. The parser is pure (no DOM); its blocks become one
+// tree (`wordsTree`), which the bundle draws with createElement and text nodes and the page with the console's escaping `html`
+// tag, so both make the same elements, none outside the allowlist; an injection stays text.
 
-/** A document whose elements refuse every way of writing markup, and which records each tag it makes. */
-function guardedDoc() {
-  const doc = parseDocument("<!doctype html><html><head></head><body><div id=\"out\"></div></body></html>");
-  const made = [];
-  const make = doc.createElement.bind(doc);
-  doc.createElement = (name) => {
-    made.push(String(name).toLowerCase());
-    const el = make(name);
-    for (const prop of ["innerHTML", "outerHTML"]) Object.defineProperty(el, prop, { set() { throw new Error(`${prop} was written`); }, get() { throw new Error(`${prop} was read`); } });
-    el.insertAdjacentHTML = () => { throw new Error("insertAdjacentHTML was called"); };
-    return el;
-  };
-  return { doc, made };
-}
-
-/** The bundle's drawing of `text`, serialized by the test's own document (never by the renderer). */
-function drawn(text) {
-  const { doc, made } = guardedDoc();
-  const out = parseDocument("<!doctype html><html><head></head><body><div id=\"out\"></div></body></html>");
-  const box = out.getElementById("out");
-  for (const node of answerNodes(text, doc)) box.append(node);
-  return { markup: box.innerHTML, made, text: box.textContent };
-}
+/** The bundle's drawing of `text`: its markup, the tags it made and its words. */
+const drawn = (text) => bundleDraws(wordsTree(text));
 
 const INJECTIONS = Object.freeze([
   "<img src=x onerror=alert(1)>",
@@ -100,48 +77,31 @@ test("every injection stays text in both renderers, and no element outside the a
     assert.doesNotMatch(markup, /<[a-z][^>]*\son[a-z]+=/i, `${JSON.stringify(src)}: no handler attribute: ${markup}`);
     assert.doesNotMatch(markup, /<[a-z][^>]*\s(?:src|style|srcdoc)=/i, `${JSON.stringify(src)}: no source or style attribute: ${markup}`);
     for (const href of markup.matchAll(/<a [^>]*href="([^"]*)"/g)) assert.equal(consolePath(href[1].replace(/&amp;/g, "&")), true, `${JSON.stringify(src)}: every link is a console path: ${markup}`);
-    // The console's tag escapes quotes in text too, where the test's serializer leaves them: the same text either way.
-    const quotes = (m) => m.replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'");
-    assert.equal(quotes(String(html`${answerHtml(src)}`)), quotes(markup), `${JSON.stringify(src)}: the page and the bundle draw the same`);
+    drawBoth(wordsTree(src), `${JSON.stringify(src)}: the page and the bundle draw the same`);
     // Its words are all there, as text or as a console link's address (a fence's own backticks aside).
     const said = `${text} ${[...markup.matchAll(/href="([^"]*)"/g)].map((m) => m[1]).join(" ")}`;
     for (const word of src.replace(/```/g, "").match(/[A-Za-z]{4,}/g) ?? []) assert.ok(said.includes(word), `${JSON.stringify(src)} keeps ${word}: ${said}`);
   }
 });
 
-test("a tree from anywhere but the parser still makes nothing off the allowlist: an unknown node is its text, a link off the console its words", () => {
-  const { doc, made } = guardedDoc();
-  const out = parseDocument("<!doctype html><html><head></head><body><div id=\"out\"></div></body></html>").getElementById("out");
-  const blocks = [
-    { type: "script", children: [{ type: "text", text: "alert(1)" }] },
-    { type: "p", children: [{ type: "img", text: "x" }, { type: "a", href: "javascript:alert(1)", children: [{ type: "text", text: "click" }] }, { type: "a", href: "/parked", children: [{ type: "iframe", text: "f" }] }] },
-    { type: "ul", items: [[{ type: "style", children: [{ type: "text", text: "s" }] }]] },
-  ];
-  for (const node of markdownNodes(blocks, doc)) out.append(node);
-  for (const tag of made) assert.ok(CHAT_MARKDOWN_TAGS.includes(tag), `made <${tag}>`);
-  assert.equal(out.innerHTML, '<p>alert(1)</p><p>xclick<a class="link" href="/parked">f</a></p><ul class="fc-ul"><li>s</li></ul>');
-});
-
 test("the page keeps an answer's line breaks as the bundle does: a code block's lines and a paragraph's (the console's tag makes a written newline a space)", () => {
   const src = "Run:\n```\nnpm ci\nnpm test\n```\nline one\nline two <b>x</b>";
   const { markup } = drawn(src);
-  assert.match(markup, /<pre class="fc-pre">npm ci\nnpm test<\/pre>/);
-  assert.equal(String(html`${answerHtml(src)}`), markup);
+  assert.match(markup, /<pre class="as-pre">npm ci\nnpm test<\/pre>/);
+  assert.equal(drawBoth(wordsTree(src)), markup);
 });
 
-test("a person's message and the thought keep their line breaks on the page", async () => {
-  const { messageHtml } = await import("../src/console/panels/chat.mjs");
-  const me = String(messageHtml({ id: "m1", role: "user", parts: [{ type: "text", text: "first\nsecond" }] }, { id: "c" }));
-  assert.match(me, /first\nsecond/);
-  const thought = String(messageHtml({ id: "m2", role: "assistant", parts: [{ type: "reasoning", text: "a\nb" }, { type: "text", text: "ok" }] }, { id: "c" }));
-  assert.match(thought, /<summary>Thought<\/summary><div class="fc-said">a\nb<\/div>/);
+test("a person's message and the thought keep their line breaks, and are never read as markdown", () => {
+  assert.match(drawMessage({ id: "m1", role: "user", parts: [{ type: "text", text: "first\nsecond **x**" }] }), /<p>first\nsecond \*\*x\*\*<\/p>/);
+  const thought = drawMessage({ id: "m2", role: "assistant", parts: [{ type: "reasoning", text: "a\nb **x**" }, { type: "text", text: "ok" }] });
+  assert.match(thought, /<summary>Thought<\/summary><p>a\nb \*\*x\*\*<\/p>/);
 });
 
 test("the bundle and the page draw a real answer alike, with the card's classes", () => {
   const src = "Two things:\n- **gh-2f6a** waits on [Parked](/parked).\n- `labeler` stopped\n\n2. second\n\n```\nnpm test\n```";
   const { markup } = drawn(src);
-  assert.equal(markup, '<p>Two things:</p><ul class="fc-ul"><li><b>gh-2f6a</b> waits on <a class="link" href="/parked">Parked</a>.</li><li><code class="code">labeler</code> stopped</li></ul><ol class="fc-ol" start="2"><li>second</li></ol><pre class="fc-pre">npm test</pre>');
-  assert.equal(String(html`${answerHtml(src)}`), markup);
+  assert.equal(markup, '<p>Two things:</p><ul class="as-ul"><li><b>gh-2f6a</b> waits on <a class="link" href="/parked">Parked</a>.</li><li><code class="code">labeler</code> stopped</li></ul><ol class="as-ul" start="2"><li>second</li></ol><pre class="as-pre">npm test</pre>');
+  assert.equal(drawBoth(wordsTree(src)), markup);
 });
 
 test("bounded: a text of unclosed markers is read in one pass, and an answer past the bound is one paragraph of text", () => {
@@ -165,8 +125,8 @@ test("bounded: a text of unclosed markers is read in one pass, and an answer pas
 
 test("the renderers write no markup: no innerHTML, insertAdjacentHTML or outerHTML in the chat's browser code", () => {
   const code = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-  for (const path of ["../src/console/chat-markdown.mjs", "../src/console/chat-markdown-dom.mjs", "../src/console/chat-client.mjs"]) {
+  for (const path of ["../src/console/chat-markdown.mjs", "../src/console/chat-tree.mjs", "../src/console/chat-view.mjs", "../src/console/chat-client.mjs"]) {
     assert.doesNotMatch(code(path), /innerHTML|insertAdjacentHTML|outerHTML|document\.write|DOMParser|createContextualFragment/, path);
   }
-  assert.doesNotMatch(code("../src/console/chat-markdown.mjs"), /\bdocument\b|\bwindow\b|createElement/, "the parser touches no DOM");
+  for (const path of ["../src/console/chat-markdown.mjs", "../src/console/chat-view.mjs"]) assert.doesNotMatch(code(path), /\bdocument\.|\bwindow\.|createElement/, `${path} touches no DOM`);
 });

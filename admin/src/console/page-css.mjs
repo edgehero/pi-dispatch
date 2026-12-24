@@ -95,7 +95,6 @@ import { ZERO_TOUCH_CSS } from "./zero-touch-css.mjs";
 import { SPEND_CSS } from "./spend-css.mjs";
 import { HOST_DETAIL_CSS } from "./host-venue-css.mjs";
 import { ARTIFACT_CSS, PINNED_CSS } from "./artifact-css.mjs";
-import { CHAT_CSS } from "./chat-css.mjs";
 import { SETUP_WAY_CSS } from "./starters-css.mjs";
 import { BTN_KINDS } from "./kit.mjs";
 import { PULSE_CSS } from "./pulse-css.mjs";
@@ -844,7 +843,7 @@ const TIMELINE_PAGE_CSS = `
 `;
 
 /** Each page's own rules, by page name, unscoped as written; `pageCss()` confines them. */
-export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, sandboxes: SANDBOX_CSS, "zero-touch": ZERO_TOUCH_CSS, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, runs: RUNS_CSS, "answer-rules": ANSWERER_CSS, resident: PINNED_CSS, artifact: ARTIFACT_CSS, chat: CHAT_CSS, host: HOST_CSS });
+export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, sandboxes: SANDBOX_CSS, "zero-touch": ZERO_TOUCH_CSS, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, runs: RUNS_CSS, "answer-rules": ANSWERER_CSS, resident: PINNED_CSS, artifact: ARTIFACT_CSS, host: HOST_CSS });
 
 /**
  * Every page's rules, each confined to `body[data-page="<page>"]`, in the table's order. `table` is `PAGE_CSS`; a test

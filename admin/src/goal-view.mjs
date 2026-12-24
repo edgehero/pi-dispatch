@@ -316,7 +316,7 @@ export function planCardOf(planned) {
   const starts = rest.find((l) => l.startsWith("Starts nothing") || l.startsWith("Drive starts"));
   return {
     title: `A plan for ${project.id}, ${goal.tasks.length} ${goal.tasks.length === 1 ? "task" : "tasks"}: ${goal.goal}`.slice(0, 200),
-    rows: [...tasks, ["Opens and places", `${opens}. ${places}`], ...(links ? [["Links", links]] : []), ["Starts", starts ?? ""], ["Audited", "an issue a row, with your name, through the fleet chat"]].filter(([, v]) => v !== "").slice(0, 12),
+    rows: [...tasks, ["Opens and places", `${opens}. ${places}`], ...(links ? [["Links", links]] : []), ["Starts", starts ?? ""], ["Audited", "an issue a row, with your name, through the Assistant"]].filter(([, v]) => v !== "").slice(0, 12),
     foot: "Nothing is made until you confirm.",
   };
 }

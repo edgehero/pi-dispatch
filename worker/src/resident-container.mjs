@@ -155,7 +155,7 @@ export function residentEnv({ name, command, heartbeat, segmentEndMs, maxTurns, 
 	if (residentNameProblem(name) !== null) throw new TypeError("residentEnv: not a resident name");
 	if (typeof messages !== "boolean") throw new TypeError("residentEnv: messages says whether the entry declares messages");
 	// Issue #1263: a flag, never a credential: the read is its worker's, with the worker's own token, on the host.
-	if (typeof forgeRead !== "boolean" || (forgeRead && (forgeToken !== null || fleetChat))) throw new TypeError("residentEnv: forgeRead says whether the entry's worker reads items for it, and a writer or the fleet chat takes none");
+	if (typeof forgeRead !== "boolean" || (forgeRead && (forgeToken !== null || fleetChat))) throw new TypeError("residentEnv: forgeRead says whether the entry's worker reads items for it, and a writer or the Assistant takes none");
 	if (typeof command !== "string" || !command.startsWith("/") || command.length < 2) throw new TypeError("residentEnv: command is the entry's /name args");
 	if (!Number.isSafeInteger(segmentEndMs) || segmentEndMs <= 0) throw new TypeError("residentEnv: segmentEndMs is an epoch in milliseconds");
 	if (!Number.isSafeInteger(maxTurns) || maxTurns < 1) throw new TypeError("residentEnv: maxTurns is a positive integer");

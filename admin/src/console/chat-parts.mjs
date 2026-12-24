@@ -1,6 +1,6 @@
 /**
- * What the fleet chat's page shows of a conversation's messages (issue #1191, the FleetChat and FleetChatConfirm
- * cards), as plain values: no markup, no DOM. The console draws them twice, from the same values: the page's own HTML
+ * What the fleet chat's page shows of a conversation's messages (issue #1191; the WorkAssistantPage and
+ * WorkAssistantChanges cards since #1364), as plain values: no markup, no DOM. The console draws them twice, from the same values: the page's own HTML
  * for a conversation as it was kept (`panels/chat.mjs`), and the browser bundle for the answer as it streams
  * (`chat-client.mjs`), so a message reads the same whichever drew it.
  *
@@ -60,6 +60,43 @@ export const CHAT_TOOL_WORDS = Object.freeze({
   dispatch_list_move: "Move a list's items",
   dispatch_list_pin: "Pin a list's item",
   dispatch_list_unpin: "Unpin a list's item",
+  // Issue #1364: every tool has its words; a test fails for one that has none.
+  dispatch_work: "Read the tasks",
+  dispatch_parked: "Read Needs you",
+  dispatch_projects: "Read the projects",
+  dispatch_automation: "Read the automations",
+  dispatch_spend: "Read what was spent",
+  dispatch_fleet: "Read the machines",
+  dispatch_page: "Read a page of the console",
+  dispatch_roadmap: "Read a roadmap",
+  dispatch_starters: "Read the starters",
+  dispatch_models: "Read the models",
+  dispatch_roadmap_move: "Move on a roadmap",
+  dispatch_roadmap_add: "Put a task on a roadmap",
+  dispatch_roadmap_make: "New issue on a roadmap",
+  dispatch_roadmap_pin: "Pin on a roadmap",
+  dispatch_roadmap_unpin: "Unpin on a roadmap",
+  dispatch_roadmap_apply: "Apply a roadmap request",
+  dispatch_roadmap_dismiss: "Leave a roadmap as it is",
+  dispatch_roadmap_view: "Change how a roadmap opens",
+  dispatch_roadmap_drive_on: "Let a roadmap start work",
+  dispatch_roadmap_drive_off: "Stop a roadmap starting work",
+  dispatch_roadmap_drive_stop: "Stop every roadmap starting work",
+  dispatch_starter_apply: "Set up a starter",
+  dispatch_starter_upgrade: "Upgrade a starter",
+  dispatch_starter_undo: "Undo a starter",
+  dispatch_resident_add: "New always-on automation",
+  dispatch_resident_edit: "Change an always-on automation",
+  dispatch_resident_delete: "Delete an always-on automation",
+  dispatch_set: "Change a setting",
+  dispatch_run: "Start a run in a folder",
+  dispatch_rerun: "Run again",
+  dispatch_retry_failed: "Try failed jobs again",
+  dispatch_remove_failed: "Clear failed jobs",
+  dispatch_wait_cancel: "Cancel a job that waits",
+  dispatch_envelope_set: "Change what may be spent",
+  dispatch_priorities_set: "Split the money between projects",
+  dispatch_allocation_revert: "Put an earlier split back",
   dispatch_ask_choice: "Asked you",
   dispatch_ask_roles: "Asked which model does what",
   read: "Read a doc",
@@ -102,14 +139,11 @@ function askRolesOf(out) {
  * Issue #1292 (the owner's decision, 2026-12-07): an answer card's words. Its head, what each kind of item is called, the
  * decision words, the reason's label, and what it says once confirmed.
  */
-export const CHAT_ANSWER_LINE = "An answer for you to confirm";
-export const CHAT_ANSWER_KINDS = Object.freeze({ approval: "Approval of run", question: "Question of run", resident: "Question from resident", todo: "To do of run" });
+/** What an answer card answers: a run's approval, a run's question, an always-on automation's question, a To do. */
+export const CHAT_ANSWER_KINDS = Object.freeze(["approval", "question", "resident", "todo"]);
 export const CHAT_ANSWER_DECISIONS = Object.freeze({ approve: "Approve", decline: "Decline" });
-export const CHAT_ANSWER_WHY = "Why:";
-export const CHAT_ANSWER_SENT_WORDS = "Confirmed in your session: sent as your answer, through the fleet chat.";
 /** Issue #1470: what a To do's card says became of it, by its body's own word, and what it says once confirmed. */
 export const CHAT_TODO_SAYS = Object.freeze({ done: "Done", cannot: "Can't do this", ordered: "Ordered, not in yet", remind: "Remind me" });
-export const CHAT_TODO_SENT_WORDS = "Confirmed in your session: kept as your word, through the fleet chat.";
 const ANSWER_ACTIONS = Object.freeze(["parked-answer", "question-answer", "todo-report", "todo-hold"]);
 /** A day of a card's body (`YYYY-MM-DD`) in words, or null: with its year always, since a conversation is read long after it was held and a card has no clock. */
 function dayWords(day) {
@@ -132,7 +166,7 @@ const CHOICE_KEY_RE = /^[a-z0-9][a-z0-9-]{0,23}$/;
  * whole. So what the card shows is what the console's preview of that body sends.
  */
 export function answerViewOf(a, action, body) {
-  if (!isObject(a) || !ANSWER_ACTIONS.includes(action) || !isObject(body) || !Object.hasOwn(CHAT_ANSWER_KINDS, a.kind)) return null;
+  if (!isObject(a) || !ANSWER_ACTIONS.includes(action) || !isObject(body) || !CHAT_ANSWER_KINDS.includes(a.kind)) return null;
   // Issue #1470: a To do's card is a report or a hold, and nothing else is.
   const todo = action.startsWith("todo-") ? todoSaid(action, body) : null;
   if (action.startsWith("todo-") !== (a.kind === "todo") || (a.kind === "todo" && todo === null)) return null;
@@ -151,15 +185,39 @@ export function answerViewOf(a, action, body) {
     choice: key !== null ? { key, label: said } : null,
     decision,
     text: todo !== null ? todo.text : typeof body.text === "string" && body.text !== "" ? body.text : null,
+    ...(Array.isArray(body.answers) ? { set: setSaid(a.said, body.answers) } : {}),
     ...(todo === null ? {} : { todo: { says: todo.says, facts: todo.facts } }),
   };
 }
 
-/** What a card says once its person confirmed it: an answer was sent, and a To do's report or day is kept as their word. */
-export const answerSentWords = (a) => (a.todo ? CHAT_TODO_SENT_WORDS : CHAT_ANSWER_SENT_WORDS);
+
+/**
+ * A set's answers as its card lists them (issue #1364): every question the console read, in its order, with what the BODY sends for it,
+ * a label only where it is that choice's; an answer that names none of them by its key, so nothing is sent unseen.
+ * `[{ question, says, note, open }]`.
+ */
+function setSaid(said, answers) {
+  const rows = isObject(said) && Array.isArray(said.set) ? said.set.filter((r) => isObject(r) && text(r.key) !== "") : [];
+  const given = answers.filter(isObject);
+  const one = (a, r) => {
+    const own = text(a.words) !== "" ? [a.words, "in your own words"] : text(a.ask) !== "" ? [a.ask, "a question back to pi, which it answers first"] : null;
+    if (own !== null) return { question: text(r?.question) || text(a.key), says: own[0], note: own[1], open: false };
+    const label = r !== null && r.choice === a.choice && text(r.label) !== "" ? r.label : text(a.choice);
+    return { question: text(r?.question) || text(a.key), says: label, note: r?.suggested === true && r.choice === a.choice ? "pi suggests this" : text(r?.suggests) !== "" ? `pi suggests ${r.suggests}` : "", open: false };
+  };
+  return [
+    ...rows.map((r) => {
+      const a = given.find((g) => g.key === r.key);
+      return a ? one(a, r) : { question: text(r.question) || r.key, says: "Yours to decide", note: text(r.suggests) !== "" ? `pi suggests ${r.suggests}` : "pi suggests nothing", open: true };
+    }),
+    ...given.filter((g) => !rows.some((r) => r.key === g.key)).map((g) => one(g, null)),
+  ];
+}
+/** How many questions of an answer card's set have no answer yet: such a card cannot be confirmed, and waits for nobody. A question back leaves the rest open on purpose. */
+export const setOpen = (proposal) => (Array.isArray(proposal?.answer?.set) && !(proposal.body.answers ?? []).some((a) => text(a?.ask) !== "") ? proposal.answer.set.filter((r) => r.open).length : 0);
 
 /** An answer card's choice in words (issue #1292): `Choose "label" (key)`, or the key alone where no label was read. */
-export const answerChoiceWords = (choice) => `Choose ${choice.label ? `"${choice.label}" (${choice.key})` : choice.key}`;
+export const answerChoiceWords = (choice) => choice.label || choice.key;
 
 /**
  * An answer card's ask (issue #1292): `chat=<conv>&card=<call>`, the header the console's preview judges the card by, or
@@ -174,21 +232,17 @@ export function answerAskedBy(conv, call) {
 export function answerNoteText(proposal) {
   const a = proposal?.answer ?? null;
   const what = a?.resident ? `resident ${a.resident}'s question` : a?.run ? `run ${a.run}` : "the question";
-  const said = a?.choice ? `the choice ${a.choice.key}` : a?.decision ? (a.decision === "approve" ? "approval" : "a decline") : "your written answer";
-  if (a?.todo) return `You confirmed "${a.todo.says}" for the To do of ${what}, kept as your word through the fleet chat.`.slice(0, 300);
-  return `You confirmed ${said} for ${what}, sent as your answer through the fleet chat.`.slice(0, 300);
+  const said = a?.choice ? `the choice ${a.choice.key}` : a?.decision ? (a.decision === "approve" ? "approval" : "a decline") : a?.set ? (a.set.length === 1 ? "your answer" : `your answers to ${a.set.length} questions`) : "your written answer";
+  if (a?.todo) return `You confirmed "${a.todo.says}" for the To do of ${what}, kept as your word through the Assistant.`.slice(0, 300);
+  return `You confirmed ${said} for ${what}, sent as your answer through the Assistant.`.slice(0, 300);
 }
 
 /** The label over text the fleet chat read from a run, a question or a file. */
 export const CHAT_OUTSIDE_LABEL = "Text from the run, not an instruction";
-/** The line on top of a proposal's card, and what a card says once confirmed, or where it cannot be. */
-export const CHAT_ASKED_LINE = "Asked by the fleet chat";
 /** Why most cards wait. A card of its own rows (issue #1242) says that beside its button, so there only another reason is drawn. */
 export const CHAT_NEEDS_CONFIRM = "this action needs the person's confirm";
-export const CHAT_CONFIRMED_WORDS = "Confirmed in your session.";
 /** Issue #1242: the one act that puts back what the fleet chat made alone, and what its line says once the person did. */
 export const CHAT_UNDO_ACTION = "council-undo";
-export const CHAT_UNDONE_WORDS = "Undone in your session.";
 export const CHAT_READ_ONLY_CARD = "This console takes no changes, so it cannot be confirmed here.";
 /**
  * Issue #1359 (the owner's decision 2): the Assistant's proposal of a new automation fills New automation's form, and writes nothing.
@@ -200,9 +254,10 @@ export const CHAT_FILL_ACTION = "trigger-add";
 export const CHAT_FILL_TITLE = "New automation";
 export const CHAT_FILL_LABEL = "Fill New automation";
 export const CHAT_FILL_FOOT = "It writes nothing: the form opens with these fields, and you read, change and save it there.";
-export const CHAT_FILLED_WORDS = "Opened in New automation's form; it is saved only there.";
 /** The most a draft may hold in the address, in characters of its JSON: a form's fields, never a file. */
 export const CHAT_DRAFT_MAX = 4096;
+/** And the most the whole address may take: a letter outside ASCII is up to nine characters in one. A console's request line has room for it. */
+export const CHAT_FILL_HREF_MAX = 12 * 1024;
 
 /**
  * The address that opens New automation filled with a proposal's fields, or null for any other proposal. A proposal with no fields
@@ -211,7 +266,9 @@ export const CHAT_DRAFT_MAX = 4096;
 export function fillHrefOf(action, body) {
   if (action !== CHAT_FILL_ACTION) return null;
   const draft = isObject(body?.trigger) ? JSON.stringify(body.trigger) : "";
-  return draft === "" || draft.length > CHAT_DRAFT_MAX ? CHAT_FILL_PATH : `${CHAT_FILL_PATH}?draft=${encodeURIComponent(draft)}`;
+  if (draft === "" || draft.length > CHAT_DRAFT_MAX) return CHAT_FILL_PATH;
+  const href = `${CHAT_FILL_PATH}?draft=${encodeURIComponent(draft)}`;
+  return href.length > CHAT_FILL_HREF_MAX ? CHAT_FILL_PATH : href;
 }
 
 /** The most a card's line of a new automation's fields holds before it counts the rest ("and 2 more"), and the most of one value. */
@@ -259,6 +316,34 @@ export function draftCardHolds(conversation, call, draft) {
   return false;
 }
 
+/**
+ * Issue #1364: what an answer cost, its part of a kept message, which the console alone writes (`spentOf`, `chat-service.mjs`):
+ * `{ micros, planMicros, floor, ms, tools }`. `micros` null: not known, as an older job image does not say it, and never $0.
+ */
+export const CHAT_SPENT_PART = "data-console-spent";
+const counts = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
+export function spentOf(data) {
+  if (!isObject(data)) return null;
+  const micros = counts(data.micros);
+  return { micros, planMicros: micros === null ? null : Math.min(counts(data.planMicros) ?? 0, micros), floor: micros !== null && data.floor === true, ms: counts(data.ms), tools: counts(data.tools) ?? 0 };
+}
+/** An answer's cost from its message, or null for a message with none (a person's, a note's, one kept before it was counted). */
+export function messageSpent(message) {
+  const part = (Array.isArray(message?.parts) ? message.parts : []).find((p) => p?.type === CHAT_SPENT_PART);
+  return part ? spentOf(part.data) : null;
+}
+/**
+ * The cost of an answer in words: "$0.004", "$0.004 or more" where a call had no price, "about $0.004 of your plan" for a
+ * subscription's list price, and both where a mixed pool used both. Null where it is not known.
+ */
+export function spentWords(spent) {
+  if (spent === null || spent.micros === null) return null;
+  const billed = spent.micros - spent.planMicros;
+  const more = spent.floor ? " or more" : "";
+  if (spent.planMicros === 0) return `$${formatMicros(billed)}${more}`;
+  return billed === 0 ? `about $${formatMicros(spent.planMicros)} of your plan${more}` : `$${formatMicros(billed)}${more}, and about $${formatMicros(spent.planMicros)} of your plan`;
+}
+
 /** The states of a tool's row: a write that came back as a proposal is waiting for the person. */
 export const CHAT_TOOL_STATES = Object.freeze(["running", "done", "waiting", "failed"]);
 
@@ -286,7 +371,7 @@ export function partView(part) {
     id: text(part.toolCallId) || null,
     name,
     words: CHAT_TOOL_WORDS[name] ?? name,
-    state: proposal ? "waiting" : state,
+    state: proposal && setOpen(proposal) === 0 ? "waiting" : state,
     outside: out?.outside === true,
     proposal,
     personOnly: out?.kind === "person-only" && typeof out.action === "string" ? { action: out.action, sentence: text(out.sentence) } : null,
@@ -314,7 +399,7 @@ function doneOf(name, out) {
 function cardOf(c) {
   if (!isObject(c) || lineOf(c.title, 200) === null || !Array.isArray(c.rows)) return null;
   const rows = c.rows.filter((row) => Array.isArray(row) && row.length === 2 && lineOf(row[0], 40) !== null && lineOf(row[1], 2400) !== null).slice(0, 12).map(([k, v]) => [k, v]);
-  return rows.length === 0 ? null : { title: c.title, rows, foot: lineOf(c.foot, 200) };
+  return rows.length === 0 ? null : { title: c.title, rows, foot: lineOf(c.foot, 200), ...(c.danger === true ? { danger: true } : {}) };
 }
 
 /**
@@ -327,7 +412,7 @@ function proposalOf(name, out) {
   // Issue #1310: a goal's card is bound to its very body, as an answer card is (`dispatch_plan`, `chat-card`): its Review asks with its call.
   // A new automation's card confirms nothing (issue #1359), so "needs the person's confirm" is not said of it.
   const fill = fillHrefOf(out.action, body);
-  const base = { action: out.action, body, why: (card !== null || fill !== null) && out.why === CHAT_NEEDS_CONFIRM ? "" : text(out.why), ...(card === null ? {} : { card }), ...(name === "dispatch_plan" && out.action === "plan-create" && out.bound === true ? { bound: true } : {}), ...(fill === null ? {} : { fill }) };
+  const base = { action: out.action, body, why: (card !== null || fill !== null) && out.why === CHAT_NEEDS_CONFIRM ? "" : text(out.why), ...(card === null ? {} : { card }), ...(name === "dispatch_plan" && out.action === "plan-create" && out.bound === true ? { bound: true } : {}), ...(fill === null ? {} : { fill }), ...(typeof out.seen === "string" && /^[0-9a-f]{32}$/.test(out.seen) ? { seen: out.seen } : {}) };
   if (!ANSWER_ACTIONS.includes(out.action)) return base;
   const answer = name === "dispatch_answer" ? answerViewOf(out.answer, out.action, body) : null;
   return answer === null ? null : { ...base, answer };
@@ -348,6 +433,24 @@ export function confirmedKeys(messages) {
   return keys;
 }
 
+/** What a card left as it is keeps in its conversation (issue #1364): it no longer waits, and nothing was changed. */
+export const CHAT_LEFT_NOTE = "You left this as it is; nothing was changed.";
+
+/**
+ * Issue #1364: how each settled card ended, by its key: `{ at, left }`, `at` when (null in a note kept before notes had a time) and
+ * `left` where the person said Not now. The last note of a card is the one that counts.
+ */
+export function settledCards(messages) {
+  const out = new Map();
+  for (const m of Array.isArray(messages) ? messages : []) {
+    for (const p of Array.isArray(m?.parts) ? m.parts : []) {
+      if (p?.type !== "data-console-note" || typeof p.data?.key !== "string" || p.data.key === "") continue;
+      out.set(p.data.key, { at: Number.isSafeInteger(m?.metadata?.at) ? m.metadata.at : null, left: p.data.left === true });
+    }
+  }
+  return out;
+}
+
 /** A card's key: its message's id and its tool call's. */
 export const cardKey = (messageId, part) => `${messageId}:${part.id ?? part.name}`;
 
@@ -364,7 +467,7 @@ export function waitingKeys(messages) {
     const id = text(m.id);
     for (const p of Array.isArray(m.parts) ? m.parts : []) {
       const view = partView(p);
-      if (view?.kind !== "tool" || view.proposal === null) continue;
+      if (view?.kind !== "tool" || view.proposal === null || setOpen(view.proposal) > 0) continue;
       const key = cardKey(id, view);
       if (!settled.has(key) && !keys.includes(key)) keys.push(key);
     }
@@ -387,7 +490,7 @@ export function askStates(messages) {
     const parts = Array.isArray(m.parts) ? m.parts : [];
     if (m.role === "user") {
       // The answer part the console keeps; or, on the page before the console has kept it, the answer the message was
-      // sent with (its metadata, which no kept message carries), so a card says what was picked at once.
+      // sent with (its metadata's `answer`, which no kept message carries), so a card says what was picked at once.
       const sentWith = isObject(m.metadata?.answer) && text(m.metadata.answer.call) !== "" ? { data: { call: m.metadata.answer.call, text: parts.filter((p) => p?.type === "text").map((p) => text(p.text)).join(" "), roles: m.metadata.answer.roles } } : undefined;
       const answer = parts.find((p) => p?.type === "data-console-answer" && isObject(p.data) && text(p.data.call) !== "") ?? sentWith;
       for (const id of pending) {
@@ -428,30 +531,34 @@ export function askNamed(messages, call) {
  * (docs/fleet-chat.md's table). A state this console does not know reads "Not known", never "Running".
  */
 export const CHAT_STATE_WORDS = Object.freeze({
-  running: Object.freeze(["running", "Running"]),
+  running: Object.freeze(["ok", "Ready"]),
   paused: Object.freeze(["attention", "Paused"]),
+  starting: Object.freeze(["idle", "Starting"]),
   stopped: Object.freeze(["idle", "Stopped"]),
-  "fleet-paused": Object.freeze(["attention", "Paused with the fleet"]),
-  spent: Object.freeze(["attention", "Day hold spent"]),
-  refused: Object.freeze(["refused", "Refused"]),
-  waiting: Object.freeze(["attention", "Waiting for its subscription"]),
-  "no-login": Object.freeze(["attention", "No model sign-in"]),
-  "login-expired": Object.freeze(["attention", "Sign-in expired"]),
+  "fleet-paused": Object.freeze(["attention", "Everything is paused"]),
+  spent: Object.freeze(["attention", "Today's money is spent"]),
+  refused: Object.freeze(["refused", "Its entry is refused"]),
+  waiting: Object.freeze(["attention", "Waits for its plan's limit"]),
+  "no-login": Object.freeze(["attention", "Not signed in to a model"]),
+  "login-expired": Object.freeze(["attention", "The sign-in ended"]),
   unknown: Object.freeze(["idle", "Not known"]),
-  none: Object.freeze(["idle", "Not declared"]),
+  none: Object.freeze(["idle", "Not switched on"]),
 });
 
 const usd = (micros) => `$${formatMicros(micros)}`;
 const counted = (v) => Number.isSafeInteger(v) && v >= 0;
 
 /**
- * Today's spend against the day hold, in words (issue #1292): "today $0.42 of its $2.00 day hold", "its day hold $2.00,
- * today's spend not known" where the day's ledger could not be read, or null without a hold. One sentence for the chat's
- * header and the line under Settings, so the two say it alike.
+ * Today's spend against the day hold, in words (issue #1292): "$0.42 of its $2.00 today", "at most $2.00 a day,
+ * today's spend not known" where the day's ledger could not be read, or null without a hold. `heldMicros` is the part of today's that
+ * is only set aside, as it is while its container runs: "up to $2.00 today", or "at least $0.42 of its $2.00 today" once a run of
+ * it settled, never what is set aside as if it were spent. One sentence for the chat's header and the line under Settings, so the
+ * two say it alike.
  */
-export function chatMoneyText(todayMicros, holdMicros) {
+export function chatMoneyText(todayMicros, holdMicros, heldMicros = 0) {
   if (!counted(holdMicros)) return null;
-  return counted(todayMicros) ? `today ${usd(todayMicros)} of its ${usd(holdMicros)} day hold` : `its day hold ${usd(holdMicros)}, today's spend not known`;
+  if (counted(todayMicros) && counted(heldMicros) && heldMicros > 0) return todayMicros > heldMicros ? `at least ${usd(todayMicros - heldMicros)} of its ${usd(holdMicros)} today` : `up to ${usd(holdMicros)} today`;
+  return counted(todayMicros) ? `${usd(todayMicros)} of its ${usd(holdMicros)} today` : `at most ${usd(holdMicros)} a day, today's spend not known`;
 }
 
 /**
@@ -464,7 +571,7 @@ export function chatStateLine(state) {
   if (!isObject(state)) return null;
   const [tone, word] = state.running === true ? CHAT_STATE_WORDS.running : CHAT_STATE_WORDS[state.state] ?? CHAT_STATE_WORDS.unknown;
   const spend = isObject(state.spend) ? state.spend : {};
-  return { tone, word, money: chatMoneyText(spend.todayMicros, spend.holdMicros), name: typeof state.name === "string" && state.name !== "" ? state.name : null };
+  return { tone, word, money: chatMoneyText(spend.todayMicros, spend.holdMicros, spend.heldMicros), name: typeof state.name === "string" && state.name !== "" ? state.name : null };
 }
 
 /** What a screen reader says for the rail's count: "1 approval waiting", "3 approvals waiting". */

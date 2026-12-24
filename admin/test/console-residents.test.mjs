@@ -1206,9 +1206,9 @@ test("issue #1359: its status line says its state, how long, its machine, its be
   // person it acted for; a viewer reads that the fleet chat paused it, and no one's name.
   const chatRow = { by: "fleet-chat", for: "rob", at: new Date(NOW).toISOString(), kind: "person" };
   const byChat = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => ({ ...RESIDENTS_READ, residents: [{ ...RESIDENTS_READ.residents[0], status: { ...RESIDENTS_READ.residents[0].status, state: "paused", reason: "paused" }, paused: chatRow }, RESIDENTS_READ.residents[1]] }) });
-  assert.match(textOf(residentStatusLine(viewOf(byChat))), /Paused at 2026-10-08 15:39 UTC: the fleet chat's pause, for rob\. Resume starts it from its entry\./);
+  assert.match(textOf(residentStatusLine(viewOf(byChat))), /Paused at 2026-10-08 15:39 UTC: the Assistant's pause, for rob\. Resume starts it from its entry\./);
   const chatViewer = textOf(residentStatusLine(viewOf(byChat, { role: "viewer" })));
-  assert.match(chatViewer, /Paused at 2026-10-08 15:39 UTC: the fleet chat's pause\. Resume/);
+  assert.match(chatViewer, /Paused at 2026-10-08 15:39 UTC: the Assistant's pause\. Resume/);
   assert.doesNotMatch(chatViewer, /for rob|a person's/);
 });
 

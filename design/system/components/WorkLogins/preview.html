@@ -1,0 +1,486 @@
+<!-- @dsCard group="Settings" height=3180 width=1440 subtitle="Several logins of one subscription provider: which work uses which, and what a full one does" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connections, subscriptions</title>
+<style>
+.live--sm { height: 26px; padding: 0 10px; font-size: 12px; background: var(--ok-tint); }
+
+.wf-q { font-size: 20px; line-height: 28px; font-weight: 750; letter-spacing: -.01em; }
+.wf-blocks, .wf-council { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; line-height: 19px; }
+.wf-blocks .ic, .wf-council .ic { flex: none; margin-top: 2px; color: var(--ink-muted); }
+.wf-blocks > span, .wf-council > span { flex: 1 1 260px; }
+.wf-rec { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--parked-tint); color: var(--ink); font-size: 13.5px; line-height: 20px; }
+.wf-rec b { color: var(--parked-ink); }
+.wf-choices { display: grid; gap: 8px; }
+.wf-choice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line-strong); cursor: pointer; }
+.wf-choice input { margin-top: 4px; accent-color: var(--parked); }
+.wf-choice > span { display: grid; gap: 2px; font-size: 14px; }
+.wf-choice em { justify-self: start; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--parked-tint); color: var(--parked-ink); font-size: 11px; font-style: normal; font-weight: 750; }
+.wf-choice small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
+.wf-choice--rec { box-shadow: inset 0 0 0 2px var(--parked); }
+.wf-send { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+
+
+.as { display: grid; gap: 14px; align-content: start; align-self: stretch; min-width: 0; padding: 18px 20px 24px; border-left: 1px solid var(--line); background: var(--surface); }
+.as-h { display: flex; gap: 10px; align-items: center; }
+.as-h > div { display: grid; }
+.as-h small { display: inline-flex; gap: 4px; align-items: center; color: var(--ok-ink); font-size: 12px; }
+.as-h .wf-x { margin-left: auto; }
+.as-msgs { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.as-me { display: grid; justify-items: end; gap: 4px; }
+.as-me p { max-width: 88%; padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--surface-2); font-size: 14px; line-height: 20px; }
+.as-pi { display: grid; gap: 6px; }
+.as-time { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-faint); font-size: 12px; font-weight: 650; }
+.as-me .as-time { justify-self: end; }
+.as-b { display: grid; gap: 10px; font-size: 14px; line-height: 21px; }
+.as-pi small { color: var(--ink-faint); font-size: 11.5px; }
+.as-mini { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.as-mini li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.as-mini li > span:last-child { display: grid; font-size: 13px; line-height: 18px; }
+.as-mini small { color: var(--ink-muted); font-size: 12px; }
+.as-acts, .as-card__a { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.as-card { display: grid; gap: 12px; padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.as-card__h { display: flex; gap: 8px; align-items: center; }
+.as-card__h .badge { margin-left: auto; }
+.as-card .wf-props { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.as-card__a .muted { font-size: 12px; }
+
+.wf-sysbig { display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--tone-tint); color: var(--ink); font-size: 16px; line-height: 23px; }
+.wf-sysbig .dot { flex: none; width: 11px; height: 11px; margin-top: 6px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 25%, transparent); }
+.wf-row--prob { background: var(--surface); box-shadow: inset 3px 0 0 var(--attention), 0 0 0 1px var(--line); }
+.wf-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.wf-machs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wf-mach { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; }
+.wf-mach > .muted { grid-column: 1 / -1; }
+.wf-mach__n { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-width: 0; font-size: 14px; }
+.wf-mach__n small { color: var(--ink-muted); font-size: 12px; }
+.wf-mach .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
+.wf-slots { display: flex; gap: 4px; }
+.wf-slot { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line-strong); }
+.wf-slot--busy { background: var(--running); box-shadow: none; }
+.wf-slot--held { box-shadow: inset 0 0 0 2px var(--attention); }
+.wf-tpls--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1180px) { .wf-grid3, .wf-tpls--4 { grid-template-columns: minmax(0, 1fr); } }
+
+.wf-setup { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.wf-setup__s { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 14px; border-radius: 14px; background: var(--surface-2); }
+.wf-setup__s > div { display: grid; gap: 6px; min-width: 0; }
+.wf-setup__s p { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
+.wf-setup__n { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface); color: var(--ink-muted); font-weight: 800; }
+.wf-setup__s--done { opacity: .75; }
+.wf-setup__s--done .wf-setup__n { background: var(--ok); color: var(--on-ok); }
+.wf-setup__s--now { background: var(--surface); box-shadow: 0 0 0 2px var(--ink); }
+.wf-setup__s--now .wf-setup__n { background: var(--ink); color: var(--surface); }
+.wf-opts { display: grid; gap: 8px; margin-top: 4px; }
+.wf-opt { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line-strong); cursor: pointer; }
+.wf-opt input { accent-color: var(--ink); }
+.wf-opt > span:last-child { display: grid; gap: 2px; font-size: 14px; }
+.wf-opt small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
+.wf-opt--on { box-shadow: inset 0 0 0 2px var(--ink); }
+.wf-opt .wf-tpl__i { margin: 0; background: var(--surface-2); }
+.wf-setup__a { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 6px; font-size: 12.5px; }
+.wf-lanes-mini { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wf-lanes-mini li { display: flex; gap: 10px; align-items: flex-start; }
+.wf-lanes-mini .ic { margin-top: 2px; color: var(--tone); }
+.wf-lanes-mini li > span { display: grid; font-size: 13.5px; }
+.wf-lanes-mini small { color: var(--ink-muted); font-size: 12px; }
+
+.wf-cols--map { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.wm-why, .wm-rules { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.wm-why li { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; line-height: 19px; }
+.wm-why span, .wm-rules small { color: var(--ink-muted); font-size: 13px; }
+.wm-rules li { display: flex; gap: 10px; align-items: flex-start; }
+.wm-rules li > span:last-child { display: grid; gap: 1px; font-size: 14px; }
+.wm-loop { display: grid; grid-template-columns: minmax(0, 220px) auto minmax(0, 1fr); gap: 12px; align-items: center; }
+.wm-ins, .wm-flow { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wm-ins li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.wm-ins li > span { display: grid; font-size: 13px; }
+.wm-ins small { color: var(--ink-muted); font-size: 11.5px; }
+.wm-arrow { color: var(--ink-faint); }
+.wm-flow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wm-lane { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--tone-tint); }
+.wm-lane .ic { color: var(--tone); }
+.wm-lane b { font-size: 14px; }
+.wm-lane small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.wm-tbl { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 18px; }
+.wm-tbl th, .wm-tbl td { padding: 8px 10px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+.wm-tbl thead th { border-top: 0; color: var(--ink-faint); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
+.wm-tbl tbody th { width: 120px; font-weight: 750; }
+.wm-navs { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 16px; align-items: start; }
+.wm-side { display: grid; gap: 4px; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 13px; font-weight: 650; }
+.wm-side > span { display: flex; gap: 8px; align-items: center; }
+.wm-side__h { margin-top: 6px; color: var(--ink-faint); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+.wm-scroll { min-width: 0; overflow-x: auto; }
+.wm-pages, .wm-words { min-width: 720px; }
+.wm-pages tbody th, .wm-words tbody th { width: 180px; }
+.wm-pages code { font: 600 13px/18px var(--font-mono); white-space: nowrap; }
+.wm-h { margin: 6px 0 0; font-size: 14px; line-height: 20px; font-weight: 750; }
+.wm-tbl--plain thead th { font-size: 12px; line-height: 16px; letter-spacing: 0; text-transform: none; }
+.wm-pages td code + code { margin-left: 6px; }
+.wm-grp th { padding-top: 16px; background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 750; }
+.wm-st { display: flex; gap: 4px; align-items: center; margin-top: 2px; color: var(--tone-ink); font-size: 12px; font-weight: 700; }
+.wm-words td:nth-of-type(2), .wm-words td:nth-of-type(3) { width: 24%; }
+.wm-none { color: var(--ink-muted); }
+@media (max-width: 1180px) { .wf-cols--map { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .wm-loop, .wm-navs { grid-template-columns: minmax(0, 1fr); }
+  .wm-arrow { transform: rotate(90deg); justify-self: center; }
+  .wm-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wm-tbl--3 thead { display: none; }
+  .wm-tbl--3 tr { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .wm-tbl--3 td, .wm-tbl--3 th { padding: 0; border: 0; }
+  .wm-tbl tbody th { width: auto; }
+}
+
+.cr__s { display: inline-flex; gap: 5px; align-items: center; margin-left: 6px; color: var(--ink-muted); font-size: 12px; }
+.wf-cols--even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#p-wm2-roles .wf-props { grid-template-columns: minmax(0, 1fr); }
+.pcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.pc { display: grid; gap: 12px; align-content: start; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; }
+.pc--new { place-items: center; align-content: center; text-align: center; gap: 6px; box-shadow: inset 0 0 0 1.5px var(--line-strong); background: transparent; color: var(--ink-muted); min-height: 200px; }
+.pc--new small { max-width: 240px; font-size: 12.5px; line-height: 17px; }
+.pc__top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pc__top .wf-ptag { height: 26px; padding: 0 10px 0 8px; font-size: 14px; }
+.pc__r { color: var(--ink-muted); font-size: 12.5px; min-width: 0; }
+.pc__goal { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 19px; }
+.pc__goal .ic { flex: none; margin-top: 2px; color: var(--attention-ink); }
+.pc__goal--none { color: var(--ink-faint); }
+.pc__n { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+.pc__n div { display: grid; gap: 1px; }
+.pc__n dt { color: var(--ink-faint); font-size: 11.5px; font-weight: 650; }
+.pc__n dd { margin: 0; font-size: 18px; font-weight: 800; }
+.pc__f { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.pc__h { display: inline-flex; gap: 6px; align-items: center; color: var(--tone-ink); font-weight: 650; }
+.pc__h .dot, .hl .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; }
+.pc__h--none { color: var(--ink-faint); font-weight: 500; }
+.pc__c { display: inline-flex; gap: 5px; align-items: center; color: var(--ink-muted); }
+.lb { display: grid; gap: 6px; }
+.lb__bar { display: flex; gap: 3px; height: 8px; }
+.lb__s { flex: 1 1 0; border-radius: 4px; background: var(--tone); }
+.lb__k { display: flex; gap: 10px; flex-wrap: wrap; color: var(--ink-muted); font-size: 11.5px; font-weight: 600; }
+.lb__k span { display: inline-flex; gap: 4px; align-items: center; }
+.lb__k i { width: 7px; height: 7px; border-radius: 2px; background: var(--tone); }
+.hl { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.hl li { display: flex; gap: 10px; align-items: flex-start; }
+.hl li .dot { margin-top: 6px; }
+.hl li > span:last-child { display: grid; gap: 1px; font-size: 14px; }
+.hl small { color: var(--ink-muted); font-size: 12.5px; }
+.kn { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); font-size: 13.5px; line-height: 19px; }
+.kn__h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.kn__h small, .kn__s { color: var(--ink-faint); font-size: 12px; }
+.vw { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.vw li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.vw li > span { display: grid; font-size: 13.5px; }
+.vw small { color: var(--ink-muted); font-size: 12px; }
+.cr { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cr li { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.cr__n { display: grid; font-size: 13.5px; }
+.cr__n small { color: var(--ink-muted); font-size: 12px; }
+.cr__p { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.cr__p span { padding: 4px 10px; border-radius: var(--radius-pill); background: var(--surface); font-size: 12.5px; }
+.cr__a { color: var(--ink-faint); font-style: normal; }
+.sb { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; align-items: end; margin: 0; padding: 0; list-style: none; }
+.sb li { display: grid; justify-items: center; gap: 4px; }
+.sb__v { color: var(--ink-muted); font-size: 11.5px; font-weight: 650; }
+.sb__b { width: 100%; max-width: 46px; border-radius: 8px 8px 3px 3px; background: var(--running); }
+.sb small { color: var(--ink-muted); font-size: 12px; font-weight: 650; }
+.sb__m { color: var(--ok-ink); font-size: 11.5px; font-weight: 650; }
+.st { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: start; }
+.st__nav { display: grid; gap: 2px; padding: 8px; border-radius: var(--radius-lg); background: var(--surface); }
+.st__nav a { padding: 8px 12px; border-radius: 10px; color: var(--ink-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
+.st__nav a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 750; }
+@media (max-width: 1180px) {
+  .wf-cols--even, .pcs { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .cr li { grid-template-columns: minmax(0, 1fr); }
+  .st { grid-template-columns: minmax(0, 1fr); }
+  .st__nav { display: flex; overflow-x: auto; }
+}
+
+.lvs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.lv { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 19px; }
+.lv__t { color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.lv .ic { margin-top: 2px; color: var(--ink-muted); }
+.lv--now { background: var(--running-tint); }
+.oc-ctl { display: flex; gap: 10px; flex-wrap: wrap; }
+.oc-ctl .seg, .wf-side2 .seg { flex-wrap: wrap; height: auto; }
+.oc-cover { margin: -6px 0 0; }
+.sh-lanes li .ic { color: var(--tone-ink); }
+.sh-tasks { display: grid; gap: 10px; }
+.sh-h { margin: 0; font-size: 14px; line-height: 20px; font-weight: 750; }
+.sh-person { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.sh-top { flex-wrap: wrap; }
+.sh-foot { padding-top: 10px; border-top: 1px solid var(--line); }
+.sh-canvas { min-width: 0; padding: 12px; border-radius: var(--radius-md); background: var(--canvas); }  /* the row as a page draws it: on the canvas, under the head */
+@media (max-width: 760px) { .sh-person { grid-template-columns: minmax(0, 1fr); } .sh-top { display: flex; } }
+.sh-rules { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 19px; }
+.si { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 32px; align-items: start; max-width: 1240px; margin: 0 auto; padding: 48px 32px; box-sizing: border-box; min-height: 100vh; background: var(--canvas); }
+.si__card { display: grid; gap: 14px; padding: 28px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.si__card h1 { margin: 0; font-size: 22px; font-weight: 800; }
+.si__card > .btn { justify-content: center; }
+.si__logo { display: flex; gap: 10px; align-items: center; font-size: 16px; }
+.si__or { display: flex; align-items: center; gap: 8px; color: var(--ink-faint); font-size: 12.5px; }
+.si__or::before, .si__or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.si__code { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.si__d { height: 44px; border-radius: 10px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.si__in { width: 100%; box-sizing: border-box; border: 0; background: transparent; color: var(--ink); font: inherit; }
+.vw-frame { display: grid; grid-template-columns: 70px repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 12.5px; color: var(--ink-muted); }
+.vw-c { height: 18px; border-radius: 4px; background: var(--surface-2); }
+.vw-c--1 { background: var(--running-tint); } .vw-c--2 { background: var(--running); opacity: .55; } .vw-c--3 { background: var(--running); }
+@media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } .si { grid-template-columns: minmax(0, 1fr); padding: 24px 16px; } }
+
+.kp { gap: 10px; }
+.kp__strip { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.kp__frame { display: grid; gap: 12px; padding: 16px; border-radius: 12px; box-shadow: inset 0 0 0 2px var(--line-strong); background: var(--canvas); }
+.kp__h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.kp__tabs { display: flex; gap: 6px; font-size: 12.5px; }
+.kp__tabs i { font-style: normal; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); }
+.kp__tabs i.on { background: var(--ink); color: var(--surface); }
+.kp__bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-items: end; height: 90px; }
+.kp__b { border-radius: 4px 4px 0 0; background: var(--running); }
+.kp--0 { height: 40%; } .kp--1 { height: 20%; } .kp--2 { height: 55%; } .kp--3 { height: 70%; } .kp--4 { height: 90%; } .kp--5 { height: 60%; } .kp--6 { height: 75%; }
+.kp__rows { display: grid; gap: 4px; font-size: 13px; }
+.kp__rows span { padding: 6px 8px; border-radius: 8px; background: var(--surface-2); }
+.kp__btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.kp__btn { padding: 6px 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 13px; }
+.kp__btn--on { box-shadow: inset 0 0 0 2px var(--attention); }
+
+
+.rta-box { min-height: 64px; padding: 10px 12px; }
+.su-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.su-s { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.su-s:last-child { border-bottom: 0; }
+.su-s small { display: block; color: var(--ink-muted); font-size: 12.5px; }
+@media (max-width: 760px) { .su-s { grid-template-columns: 22px minmax(0, 1fr); } .su-s > span:last-child { grid-column: 2; } }
+
+.wny-lane { display: grid; gap: 10px; padding: 10px; border-radius: var(--radius-md); background: var(--parked-tint); }
+.wny-lane--line { background: var(--surface-2); align-content: start; }
+.wny-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; align-items: start; }
+#p-wny-item .nys, #p-wny-kinds .nys { margin-bottom: 4px; }
+#p-wny-preview .confirm { margin: 0; }
+.wny-more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.wny-more > .ny { box-shadow: none; }
+@media (max-width: 900px) { .wny-more { grid-template-columns: minmax(0, 1fr); } }
+
+.wq-pic { flex: 1 1 300px; min-width: 0; padding: 14px 16px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line); }
+.wq-pic figcaption { margin: 0 0 8px; color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 600; }
+.wq-pic svg { display: block; width: 100%; height: auto; }
+.wq-pic text { fill: var(--ink); font-size: 12px; font-weight: 600; }
+.wq-b { fill: var(--parked); }
+.wq-hold { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wq-hold b { color: var(--ink); }
+.wq-hold .ic { margin-top: 2px; color: var(--parked-ink); }
+.wq-lines li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
+.wq-lines li > span:nth-child(2) { display: grid; flex: 1 1 280px; gap: 2px; min-width: 0; }
+.wq-lines li > span:nth-child(3) { display: flex; flex-wrap: wrap; gap: 8px; }
+.wq-lines b { font-size: 15px; line-height: 22px; }
+.wq-lines small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wq-pill { flex: 0 0 118px; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--tone-tint); color: var(--tone-ink); font-size: 13px; line-height: 18px; font-weight: 650; }
+
+.wkr { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 24px; margin: 8px 0 4px; }
+.wkr-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 12px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wkr-key span { display: inline-flex; align-items: center; gap: 6px; }
+.wkr-rows { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.wkr-rows li { display: grid; grid-template-columns: 60px minmax(0, 1fr) 62px 62px; gap: 12px; align-items: center; font-size: 13px; line-height: 18px; }
+.wkr-rows li > span { display: grid; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
+.wkr-rows small { color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 400; }
+.wkr-bar { display: block; }
+.wkr-bar rect { stroke: var(--surface); stroke-width: 2; }
+.wkr-product { fill: var(--ok); }
+.wkr-upkeep { fill: var(--idle); }
+.wkr-self { fill: var(--attention); }
+rect.wkr-none, .wkr-bar rect.wkr-none { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.wkr-bar text { font-size: 13px; font-weight: 700; }
+.wkr-t-product { fill: var(--on-ok); }
+.wkr-t-upkeep, .wkr-t-none { fill: var(--ink); }
+.wkr-t-self { fill: var(--on-attention); }
+.wkr-do { display: grid; gap: 10px; margin: 8px 0 0; padding: 0; list-style: none; }
+.wkr-do li { display: grid; gap: 4px; justify-items: start; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 14px; line-height: 20px; }
+.wkr-do small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wkr-do .btn { margin-top: 4px; }
+@media (max-width: 760px) {
+  .wkr { grid-template-columns: minmax(0, 1fr); }
+  .wkr-rows li { grid-template-columns: 1fr auto auto; }
+  .wkr-rows .wkr-bar { grid-column: 1 / -1; grid-row: 2; }
+}
+
+.tc--sm .tc__s { padding-top: 30px; }
+.tc--sm .tc__s:not(:last-child)::before { top: 10px; left: 28px; }
+.tc--sm .tc__m { width: 22px; height: 22px; }
+.tc--sm .tc__s b { font-size: 13px; line-height: 18px; }
+.tc--sm .tc__s small { font-size: 12px; line-height: 16px; }
+.tcs { margin: 0; padding: 0; list-style: none; }
+.tcs > li { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 12px 32px; padding: 18px 0; border-top: 1px solid var(--line); }
+.tcs > li:first-child { border-top: 0; padding-top: 4px; }
+.tcs > li > div b { font-size: 15px; line-height: 21px; }
+.tcs > li > div p { margin: 2px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wal-bar { margin: 0 0 12px; }
+.wal-who { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.wal-what { display: block; min-width: 210px; }
+.wal-by { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-muted); white-space: nowrap; }
+.wal-by--chain { color: var(--ok-ink); }
+.tc-one .stts { grid-template-columns: minmax(0, 1fr); }
+.wdk-n { margin: 0 0 12px; font-size: 15px; line-height: 24px; color: var(--ink-muted); }
+.wdk-n b { color: var(--ink); font-size: 26px; line-height: 32px; font-weight: 750; }
+.wdk-bar { display: block; width: 100%; height: 20px; border-radius: 6px; box-shadow: 0 0 0 1px var(--line-strong); }
+.wdk-other { fill: var(--idle); }
+.wdk-keep { fill: var(--parked); }
+.wdk-may { fill: var(--parked-tint); }
+.wdk-free { fill: var(--surface); }
+.wdk-key { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 12px 0 18px; padding: 0; list-style: none; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wdk-key b { color: var(--ink); }
+.wdk-key li { display: flex; gap: 6px; align-items: center; }
+.wdk-dot { flex: none; width: 12px; height: 12px; border-radius: 4px; }
+.wdk-dot--other { background: var(--idle); }
+.wdk-dot--keep { background: var(--parked); }
+.wdk-dot--may { background: var(--parked-tint); box-shadow: inset 0 0 0 1px var(--parked); }
+.wdk-dot--free { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.wdk-set { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0 0 12px; }
+@media (max-width: 760px) {
+  .tc--sm .tc__s { min-height: 38px; padding: 2px 0 10px 36px; }
+  .tc--sm .tc__s:not(:last-child)::before { top: 28px; bottom: 5px; left: 10px; }
+  .tcs > li { grid-template-columns: minmax(0, 1fr); }
+}
+
+.wam-h { margin-top: 0; }
+.tc--6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.tc--6.tc--sm .tc__s { padding-right: 8px; }
+@media (max-width: 760px) { .tc--6, .tc--6.tc--sm { grid-template-columns: minmax(0, 1fr); } .tc--6.tc--sm .tc__s { padding-right: 0; } }
+
+.msis { list-style: none; padding: 0; margin: 0; }
+.msi { padding: 16px 0; min-width: 0; }
+.msi:first-child { padding-top: 0; }
+.msi + .msi { border-top: 1px solid var(--line); }
+.msi__h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.msi__h .badge { margin-left: auto; }
+.msi__s { margin: 6px 0 0; }
+.msi .wf-props { margin-top: 8px; }
+.msi .tk__acts { margin-top: 12px; }
+.msi-live { display: grid; gap: 12px; margin-top: 10px; padding: 14px; background: var(--surface-2); border-radius: var(--radius-md); }
+.msi-live .tk__acts { margin: 0; }
+@media (max-width: 600px) { .msi__h .badge { margin-left: 0; } }
+
+.lgns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px; }
+.lgn { display: grid; gap: 8px; align-content: start; min-width: 0; padding: 18px; border-radius: var(--radius-lg); background: var(--surface-2); }
+.lgn__h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lgn__h > b { font-size: 16px; line-height: 24px; }
+.lgn__h .badge { margin-left: auto; }
+.lgn__p, .lgn__u, .lgn__n { margin: 0; font-size: 13px; line-height: 19px; color: var(--ink-muted); }
+.lgn__u b { color: var(--ink); }
+.lgn .pbar__bed { fill: var(--surface-3); }
+.lgn .meterrow { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+.lgn .meterrow .pbar { grid-column: 1 / -1; grid-row: 2; }
+.lgn-f { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 14px; align-items: start; margin-bottom: 16px; }
+.lgn-c { margin: 14px 0; }
+.lgn2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px 32px; align-items: start; }
+.lgn .chip { background: var(--surface-3); }
+.crm { display: grid; gap: 6px; padding: 10px 0; }
+.crm p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin: 0; font-size: 14px; line-height: 20px; }
+.crm small { color: var(--ink-muted); font-size: 13px; }
+.lgn-w { display: inline-flex; align-items: center; gap: 6px; }
+.wt td > b + small { display: block; color: var(--ink-muted); font-size: 12px; }
+.crm .pbar__aside { fill: var(--tone); opacity: .35; }
+.lgn-list { display: grid; gap: 6px; margin: 16px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+.lgn-list b { color: var(--ink); }
+.lgw { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.lgw li { position: relative; display: grid; gap: 4px; align-content: start; padding: 16px; border-radius: var(--radius-lg); background: var(--surface-2); min-width: 0; }
+.lgw li > b { font-size: 15px; line-height: 22px; }
+.lgw small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.lgw__n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--surface-3); font-size: 12px; font-weight: 700; }
+.lgw__l { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; }
+.lgo { display: grid; margin: 4px 0 14px; padding: 0; list-style: none; }
+.lgo li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.lgo li > span:nth-child(2) { display: grid; flex: 1; min-width: 0; font-size: 14px; line-height: 20px; }
+.lgo small { color: var(--ink-muted); font-size: 13px; }
+.tc--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) { #p-wlg-pool .wt { min-width: 0; table-layout: fixed; } #p-wlg-pool .wt th { white-space: normal; } #p-wlg-pool .wt td, #p-wlg-pool .wt td * { white-space: normal; overflow-wrap: anywhere; } }
+@media (max-width: 760px) { .tc--3, .tc--3.tc--sm, .lgw { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<style data-ds-status>
+.ds-status { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin: var(--space-4) var(--space-6) 0; padding: 8px 14px; border-radius: var(--radius-md); border: 1.5px dashed var(--tone); background: var(--tone-tint); font-size: 13px; line-height: 18px; color: var(--ink); }
+.ds-status__k { font-size: 11px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-muted); }
+.ds-status__w { display: inline-flex; align-items: center; gap: 6px; font-weight: 750; color: var(--tone-ink); }
+.ds-status__n { color: var(--ink-muted); min-width: 0; }
+@media (max-width: 760px) { .ds-status { margin: 12px var(--space-4) 0; } }
+</style>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false"><defs><symbol id="i-home" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></symbol><symbol id="i-runs" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.8" cy="6.5" r="1.2" fill="currentColor"/><circle cx="4.8" cy="12" r="1.2" fill="currentColor"/><circle cx="4.8" cy="17.5" r="1.2" fill="currentColor"/></symbol><symbol id="i-parked" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 5.5h16v10.5h-8.5L7 19.5V16H4z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10.2 8.7a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1"/><circle cx="12" cy="13.6" r=".95" fill="currentColor"/></symbol><symbol id="i-spend" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 16a8 8 0 1 1 16 0"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 16l3.5-4.5"/><circle cx="12" cy="16" r="1.4" fill="currentColor"/></symbol><symbol id="i-fleet" viewBox="0 0 24 24"><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="4" y="4.5" width="16" height="6" rx="1.6"/><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="4" y="13.5" width="16" height="6" rx="1.6"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor"/><circle cx="7.5" cy="16.5" r="1" fill="currentColor"/></symbol><symbol id="i-config" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 7h9M18 7h1M5 17h3M12 17h7M5 12h1M10 12h9"/><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="16" cy="7" r="2"/><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="10" cy="17" r="2"/><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="8" cy="12" r="2"/></symbol><symbol id="i-audit" viewBox="0 0 24 24"><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="5" y="4.5" width="14" height="16" rx="2"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 4.5V3.5h6v1M9 12l2 2 4-4"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="11" cy="11" r="6"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M20 20l-4.2-4.2"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 10l5 5 5-5"/></symbol><symbol id="i-chev-l" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 7l-5 5 5 5"/></symbol><symbol id="i-chev-r" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10 7l5 5-5 5"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.6" height="14" rx="1.2" fill="currentColor"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2" fill="currentColor"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5 18.5 12 8 18.5z" fill="currentColor"/></symbol><symbol id="i-theme" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></symbol><symbol id="i-bolt" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></symbol><symbol id="i-git" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="7" cy="6" r="2"/><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="7" cy="18" r="2"/><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="17" cy="9" r="2"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 8v8M17 11c0 3-3 4-10 5"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="12" cy="12" r="8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 7.5V12l3 2"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="3.5" y="5" width="17" height="14" rx="2.5"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7.5 10l2.5 2-2.5 2M12.5 15h4"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3.5 19 6v5.5c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 12l2.2 2.2L15.5 10"/></symbol><symbol id="i-queue" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 4 20 8l-8 4-8-4z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 12l8 4 8-4M4 16l8 4 8-4"/></symbol><symbol id="i-rerun" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M19 12a7 7 0 1 1-2.1-5"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M19.5 4.5V8H16"/></symbol><symbol id="i-done" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M5.5 12.5 10 17l8.5-9.5"/></symbol><symbol id="i-failed" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M7 7l10 10M17 7 7 17"/></symbol><symbol id="i-refused" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" cx="12" cy="12" r="7.5"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6.8 17.2 17.2 6.8"/></symbol><symbol id="i-attention" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 4 21 19.5H3z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v4.2"/><circle cx="12" cy="16.9" r="1.1" fill="currentColor"/></symbol><symbol id="i-running" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.5" fill="currentColor"/></symbol><symbol id="i-hourglass" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 4h10M7 20h10M8 4v2.5l4 5.5-4 5.5V20M16 4v2.5L12 12l4 5.5V20"/></symbol><symbol id="i-beat" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 12.5h3.5l2-5 3.5 10 2.4-6.2 1.3 1.2H21"/></symbol><symbol id="i-doctor" viewBox="0 0 24 24"><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="4.5" y="4.5" width="15" height="15" rx="3"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 8.5v7M8.5 12h7"/></symbol><symbol id="i-cancel" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></symbol><symbol id="i-slot-held" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8 11V8a4 4 0 0 1 8 0v3"/><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="5.5" y="11" width="13" height="9" rx="2"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4M14 8l4 4-4 4M18 12H9"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="18" cy="12" r="1.6" fill="currentColor"/></symbol><symbol id="i-fit" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></symbol><symbol id="i-steer" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 12h11M11 7l5 5-5 5M20 5v14"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="12" cy="12" r="8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 11v5"/><circle cx="12" cy="8" r="1.1" fill="currentColor"/></symbol><symbol id="i-edit" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 19l1.2-4.2L15.5 5.5l3 3-9.3 9.3z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M13.5 7.5l3 3"/></symbol><symbol id="i-chain" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol><symbol id="i-slot" viewBox="0 0 24 24"><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="4" y="7" width="16" height="10" rx="5"/><circle cx="9" cy="12" r="2" fill="currentColor"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="8" cy="15.5" r="3.5"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10.5 13 19 4.5M15.5 8l2.5 2.5M17.5 6l2 2"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 4.5h7.5l8 8-7 7L4 11z"/><circle cx="8.3" cy="8.8" r="1.3" fill="currentColor"/></symbol><symbol id="i-comment" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 5.5h16v10.5h-8.5L7 19.5V16H4z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8 9.5h8M8 12.5h5"/></symbol><symbol id="i-pr" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="7" cy="6" r="2"/><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="7" cy="18" r="2"/><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="17" cy="18" r="2"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 8v8M17 16v-6a3 3 0 0 0-3-3h-3M13 4.5 10.5 7 13 9.5"/></symbol><symbol id="i-issue" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2" fill="currentColor"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="12" cy="12" r="8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 12h16M12 4c2.4 2.3 3.5 5 3.5 8s-1.1 5.7-3.5 8c-2.4-2.3-3.5-5-3.5-8s1.1-5.7 3.5-8z"/></symbol><symbol id="i-plug" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 3.5V8M15 3.5V8M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5v4"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10 20.5h4"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4.5l2 2.5H19A1.5 1.5 0 0 1 20.5 9.5V17a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z"/></symbol><symbol id="i-pie" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5H12z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M15 3.8A8.5 8.5 0 0 1 20.2 9H15z"/></symbol><symbol id="i-flows" viewBox="0 0 24 24"><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="3" y="4" width="7" height="5" rx="2.5"/><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="14" y="15" width="7" height="5" rx="2.5"/><rect fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" x="14" y="4" width="7" height="5" rx="2"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10 6.5h4M17.5 9v6"/></symbol><symbol id="i-skill" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 3.5h8l4 4v13H6z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 3.5v4h4M9 12.5h6M9 16h4"/></symbol><symbol id="i-flag" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 21V4"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 4h11l-2.5 4L17 12H6"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 7.5 12 12l8-4.5M12 12v9"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" cx="12" cy="12" r="3"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 4 20 8.5 12 13 4 8.5z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 12.5 12 17l8-4.5"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 16.5 12 21l8-4.5"/></symbol><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hatch-bg" width="6" height="6"/><rect class="hatch-ln" width="2" height="6"/></pattern></defs></svg>
+<svg class="sprite" aria-hidden="true"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0 0 10 5 0 10z"/></marker></defs></svg>
+<div class="ds-status tone-running" role="note" aria-label="Design status: Planned"><span class="ds-status__k">Design status</span><span class="ds-status__w"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg>Planned</span><span class="ds-status__n">#1605. Several logins of one subscription provider, on Connections, a project's Settings and an automation's Edit tab, in the one layout of #1352.</span></div>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wf">
+<nav class="wf-side" aria-label="Console">
+  <a class="wf-brand" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
+  <a class="btn btn--primary wf-new" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>New task<kbd>N</kbd></a>
+  <div class="wf-nav"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="10 need you">10</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--1" aria-hidden="true"></span><span>api</span><small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--2" aria-hidden="true"></span><span>web</span><small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--3" aria-hidden="true"></span><span>billing</span><small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--4" aria-hidden="true"></span><span>docs</span><small>2</small></a><a href="#"><span class="wf-pdot" aria-hidden="true"></span><span>ops</span><small>1</small></a></div><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
+  <div class="wf-navh"><a href="#">System</a><a class="wf-health tone-attention" href="#"><span class="dot"></span>3 problems</a></div>
+  <div class="wf-nav wf-nav--sys"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg><span>Runs</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>Fleet</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg><span>Spend</span></a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg><span>Settings</span></a></div>
+  <div class="wf-foot">
+    <a class="wf-ask" href="#"><svg class="ic" aria-hidden="true"><use href="#i-comment"/></svg><span>Ask pi</span><kbd>⌘K</kbd></a>
+    <span class="wf-me"><span class="wf-av" aria-label="op">op</span><span><b>ops</b><small>Operator</small></span></span>
+  </div>
+</nav>
+<main id="main" class="wf-main">
+<div class="wf-top">
+  <nav class="wf-crumbs" aria-label="Where you are"><a href="#">System</a> <span aria-hidden="true">/</span> <a href="#">Settings</a> <span aria-hidden="true">/</span> <span aria-current="page">Connections</span></nav>
+  <label class="wf-search"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-search"/></svg><input type="search" placeholder="Search tasks, projects, runs" aria-label="Search"></label>
+  <span class="live" role="status"><span class="dot"></span>Live</span>
+  <a class="btn btn--sm wf-askbtn" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg>Ask pi</a>
+</div>
+<div class="wf-head">
+  <div><h1>Connections</h1><p class="wf-sub">Your subscriptions, and which work each one carries</p></div>
+  
+</div><section class="wf-card" id="p-wlg-logins" data-panel>
+  <div class="wf-card__h"><h2>Subscriptions</h2><span class="wf-card__sub">4 logins of 3 providers, each with its own limits and credit</span><span class="wf-card__end"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>Add a login</a></span></div>
+  <div class="lgns"><article class="lgn"><div class="lgn__h"><b>Claude, work</b><span class="chip">Default</span><span class="badge tone-attention"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-hourglass"/></svg>Full until 17:10</span></div><p class="lgn__p">Claude Max · <span class="code">claude-team</span> · kept on mini1</p><div class="lgn__m"><div class="meterrow"><span class="meterrow__l">5 hours<small>resets 17:10</small></span><svg class="pbar tone-failed" height="10" role="meter" aria-valuenow="100" aria-valuemax="100" aria-label="5 hours resets 17:10: 100% of 100%"><rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="100.0%" height="10" rx="5"/><line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg><span class="meterrow__v">100% <span>/ 100%</span></span></div><div class="meterrow"><span class="meterrow__l">Week<small>resets Mon 00:00</small></span><svg class="pbar tone-ok" height="10" role="meter" aria-valuenow="61" aria-valuemax="100" aria-label="Week resets Mon 00:00: 61% of 100%"><rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="61.0%" height="10" rx="5"/><line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg><span class="meterrow__v">61% <span>/ 100%</span></span></div></div><p class="lgn__u"><b>Included credit</b> $61.90 left of $100.00</p><p class="lgn__u"><b>Used by</b> everything without a login of its own</p></article><article class="lgn"><div class="lgn__h"><b>Claude, own</b><span class="badge tone-ok"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg>Signed in</span></div><p class="lgn__p">Claude Ultra · <span class="code">claude-own</span> · kept on mini2</p><div class="lgn__m"><div class="meterrow"><span class="meterrow__l">5 hours<small>resets 16:20</small></span><svg class="pbar tone-ok" height="10" role="meter" aria-valuenow="22" aria-valuemax="100" aria-label="5 hours resets 16:20: 22% of 100%"><rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="22.0%" height="10" rx="5"/><line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg><span class="meterrow__v">22% <span>/ 100%</span></span></div><div class="meterrow"><span class="meterrow__l">Week<small>resets Thu 00:00</small></span><svg class="pbar tone-ok" height="10" role="meter" aria-valuenow="18" aria-valuemax="100" aria-label="Week resets Thu 00:00: 18% of 100%"><rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="18.0%" height="10" rx="5"/><line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg><span class="meterrow__v">18% <span>/ 100%</span></span></div></div><p class="lgn__u"><b>Included credit</b> $139.00 left of $200.00</p><p class="lgn__u"><b>Used by</b> project docs, and Nightly tests in web</p><div class="tk__acts"><a class="btn btn--sm" href="#">Make it the default</a></div></article><article class="lgn"><div class="lgn__h"><b>ChatGPT</b><span class="chip">Default</span><span class="badge tone-ok"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg>Signed in</span></div><p class="lgn__p">ChatGPT Pro · <span class="code">chatgpt-main</span> · kept on mini1</p><div class="lgn__m"><p class="lgn__n">Reports no use. A limit shows when it is met, and none was today.</p></div><p class="lgn__u"><b>Included credit</b> $500.00 left of $500.00</p><p class="lgn__u"><b>Used by</b> everything on ChatGPT</p></article><article class="lgn"><div class="lgn__h"><b>Google</b><span class="chip">Default</span><span class="badge tone-ok"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg>Signed in</span></div><p class="lgn__p">Google AI Ultra · <span class="code">ultra-main</span> · kept on mini1</p><div class="lgn__m"><div class="meterrow"><span class="meterrow__l">Month<small>resets 1 Jan</small></span><svg class="pbar tone-ok" height="10" role="meter" aria-valuenow="44" aria-valuemax="100" aria-label="Month resets 1 Jan: 44% of 100%"><rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="44.0%" height="10" rx="5"/><line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg><span class="meterrow__v">44% <span>/ 100%</span></span></div></div><p class="lgn__u"><b>Used by</b> everything on Google AI Ultra</p></article></div>
+</section><section class="wf-card" id="p-wlg-who" data-panel>
+  <div class="wf-card__h"><h2>Which work uses which login</h2></div>
+  <ol class="lgw"><li><span class="lgw__n">1</span><b>Everything</b><span class="lgw__l"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-key"/></svg>Claude, work</span><small>The default of its provider.</small></li><li><span class="lgw__n">2</span><b>Project docs</b><span class="lgw__l"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-key"/></svg>Claude, own</span><small>Set on the project, for each of its runs.</small></li><li><span class="lgw__n">3</span><b>Nightly tests, in web</b><span class="lgw__l"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-key"/></svg>Claude, own</span><small>Set on the automation. The other automations of web keep the default.</small></li></ol><p class="wf-sys__l">The last one that is set wins, so two automations of one project can each have their own.</p>
+</section><section class="wf-card" id="p-wlg-pool" data-panel>
+  <div class="wf-card__h"><h2>One pool, two automations of web</h2><span class="wf-card__sub">the same pool, each with its own login</span></div>
+  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">The pool strong</th><th scope="col">Fix frontend issues</th><th scope="col">Nightly tests</th></tr></thead><tbody><tr><td><b><span class="code">claude-sonnet-5-5</span></b><small>43% of the draws</small></td><td><b class="lgn-w"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-hourglass"/></svg>Claude, work</b><small>full until 17:10, left out</small></td><td><b>Claude, own</b><small>can run</small></td></tr><tr><td><b><span class="code">gpt-6.2-sol</span></b><small>29% of the draws</small></td><td><b>ChatGPT</b><small>can run</small></td><td><b>ChatGPT</b><small>can run</small></td></tr><tr><td><b><span class="code">gemini-4-neon</span></b><small>14% of the draws</small></td><td><b>Google</b><small>can run</small></td><td><b>Google</b><small>can run</small></td></tr><tr><td><b><span class="code">qwen3-coder</span></b><small>14% of the draws</small></td><td><b>OpenRouter key</b><small>paid, as in any pool</small></td><td><b>OpenRouter key</b><small>paid, as in any pool</small></td></tr></tbody></table></div><p class="wf-sys__l">The pool draws a model first. Then the job takes its automation&#39;s login for that provider. A login that is full leaves the draw for the automations that use it, and for no other, unless they may use the credit its plan includes (#1606). The same model on two logins in one pool is not in the first version.</p>
+</section><div class="wf-cols wf-cols--even"><div class="wf-stack"><section class="wf-card" id="p-wlg-set" data-panel>
+  <div class="wf-card__h"><h2>Choose a login</h2><span class="wf-card__sub">on a project&#39;s Settings and an automation&#39;s Edit tab</span></div>
+  <div class="lgn-f"><label class="field"><span class="field__l">Claude</span><select class="select"><option>Claude, own</option><option>Same as everyone</option></select><span class="field__hint">The default is Claude, work</span></label><label class="field"><span class="field__l">ChatGPT</span><select class="select"><option>Same as everyone</option></select><span class="field__hint">Only one login</span></label></div><div class="confirm" role="region" aria-live="polite" aria-label="Preview">
+  <p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg>docs uses Claude, own from its next run</p>
+  <ul class="confirm__list"><li>2 automations change: Docs nightly and Answer docs questions</li><li>1 job in line takes it when it starts. A run at work keeps Claude, work</li><li>These jobs go to mini2, the machine that keeps this login</li></ul>
+  
+  <p class="confirm__undo"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><span>Undo: <b>Set docs back to the default</b></span></p>
+  <div class="confirm__act"><button class="btn btn--confirm" type="button">Use Claude, own</button><button class="btn btn--ghost" type="button">Cancel</button><span class="ticket">Preview expires in <b>4:52</b></span></div>
+</div>
+</section><section class="wf-card" id="p-wlg-shows" data-panel>
+  <div class="wf-card__h"><h2>Where the login is named</h2></div>
+  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Where</th><th scope="col">You read</th><th scope="col">A viewer reads</th></tr></thead><tbody><tr><td><b>A run</b></td><td>claude-sonnet-5-5 on Claude, own</td><td>claude-sonnet-5-5 on <span class="code">claude-own</span></td></tr><tr><td><b>A job in line</b></td><td>Waits for Claude, work until 17:10</td><td>Waits for <span class="code">claude-team</span> until 17:10</td></tr><tr><td><b>Models</b></td><td>Each login with its own limits</td><td>The same, by its id</td></tr><tr><td><b>Spend</b></td><td>On plans: Claude, work 148 runs, Claude, own 22</td><td>The same, by its id</td></tr></tbody></table></div><p class="wf-sys__l">The account&#39;s address reaches no viewer, no agent and no log.</p>
+</section></div><div class="wf-stack"><section class="wf-card" id="p-wlg-wait" data-panel>
+  <div class="wf-card__h"><h2>When a login is full</h2><span class="wf-card__sub">on Tasks</span></div>
+  <ul class="wq-lines"><li><span class="wq-pill tone-attention">Waits</span><span><b>api#192 Exports fail in Safari</b><small>Triage new api issues is on Claude, work, full until 17:10.</small></span></li><li><span class="wq-pill tone-running">Works</span><span><b>docs#97 Explain the export limit</b><small>Docs nightly is on Claude, own, which has room.</small></span></li></ul><p class="wf-sys__l">A job that waits never moves to another login by itself. It says which one it waits for.</p>
+</section><section class="wf-card" id="p-wlg-add" data-panel>
+  <div class="wf-card__h"><h2>Add a login</h2></div>
+  <div class="lgn-f"><label class="field"><span class="field__l">Provider</span><select class="select"><option>Claude</option><option>ChatGPT</option><option>Google AI Ultra</option></select></label><label class="field"><span class="field__l">Its name</span><input class="input" type="text" value="Claude, own"></label><label class="field"><span class="field__l">The machine that keeps it</span><select class="select"><option>mini2</option><option>mini1</option><option>build3</option></select></label></div><div class="tk__acts"><a class="btn btn--sm btn--primary" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plug"/></svg>Sign in</a></div><h3 class="wf-h3">After the sign-in</h3><div class="banner banner--sm tone-attention" role="status">
+  <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg></span>
+  <div><p class="banner__t">This is the account of Claude, work</p><p class="banner__s">Two logins of one account share one limit, so this one adds nothing.</p></div>
+  <div class="banner__act"><a class="btn btn--sm" href="#">Sign in as someone else</a></div>
+</div><p class="wf-sys__l">Where a provider does not say which account it is, this says: we can&#39;t tell if this is the same account.</p>
+</section></div></div><section class="wf-card" id="p-wlg-next" data-panel>
+  <div class="wf-card__h"><h2>Go on with the next login</h2><span class="wf-card__sub">its own second step, off</span></div>
+  <div class="lgn2"><div><ul class="setl"><li class="setr"><span><b>When a login is full, the next job takes the next one</b><small>Off from the start. Only a person turns it on or changes the list</small></span><button type="button" class="wf-sw" role="switch" aria-checked="false" aria-label="When a login is full, the next job takes the next one"></button></li></ul><ol class="lgo"><li><span class="lgw__n">1</span><span><b>Claude, work</b><small>full until 17:10</small></span><a class="btn btn--sm btn--ghost" href="#">Move down</a></li><li><span class="lgw__n">2</span><span><b>Claude, own</b><small>22% of its 5 hours</small></span><a class="btn btn--sm btn--ghost" href="#">Move up</a></li></ol><ul class="lgn-list"><li><b>Takes the next login:</b> a job that has not started.</li><li><b>Keeps its login:</b> a run at work, a run that goes on after an answer, and one that recovers.</li></ul></div><div><div class="banner banner--sm tone-attention" role="status">
+  <span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg></span>
+  <div><p class="banner__t">Read this plan&#39;s terms first</p><p class="banner__s">Anthropic&#39;s usage policy forbids making several accounts to get around its guardrails.</p></div>
+  <div class="banner__act"><a class="link" href="#">Usage policy</a></div>
+</div><p class="wf-sys__l">For ChatGPT it says: OpenAI&#39;s terms forbid getting around rate limits.</p><label class="wf-check lgn-c"><input type="checkbox"> I read the terms of this plan, and they allow this</label><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg>Preview the change</a></div></div></div>
+</section><section class="wf-card" id="p-wlg-states" data-panel>
+  <div class="wf-card__h"><h2>In every state</h2></div>
+  <div class="stts"><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>One login</b><p>As today. Nothing asks you to choose, and the file you have goes on working.</p></div></article><article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>Signed out</b><p>Its jobs wait and name it. Jobs on the other login go on.</p><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plug"/></svg>Sign in</a></div></div></article><article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>Its machine is away</b><p>mini2 keeps Claude, own, so its jobs wait for mini2.</p><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-fleet"/></svg>Open mini2</a></div></div></article><article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>Remove one that is used</b><p>Not yet: docs and Nightly tests use Claude, own. Choose another for them first.</p><div class="tk__acts"><a class="btn btn--sm" href="#">Show both</a></div></div></article><article class="stt"><span class="mk mk--run" role="img" aria-label="Working" title="Working"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg></span><div><b>Every login in the list is full</b><p>The job waits for the first one that resets, and says which.</p></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>The reserve</b><p>Judged for each login alone. Work you marked still starts above it.</p></div></article><article class="stt"><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"/></svg></span><div><b>An older machine</b><p>mini3 can&#39;t read the new file. It starts no job on a plan, and says why.</p><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Upgrade mini3</a></div></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>From the Assistant</b><p>pi can say which login a job waits for. It never adds, chooses or switches one.</p></div></article><article class="stt"><span class="mk" aria-hidden="true"></span><div><b>A read-only console</b><p>The logins and their limits, and the command for the machine.</p></div></article></div>
+</section>
+</main>
+
+<nav class="wf-tabbar" aria-label="Console, on a phone"><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span></a><a href="#" class="wf-tab-new"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>New</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-comment"/></svg><span>Ask pi</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>System</span></a></nav>
+</div>
+</body>
+</html>

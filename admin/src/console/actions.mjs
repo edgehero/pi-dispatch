@@ -95,7 +95,8 @@ import { deviceIdOf } from "@edgehero/pi-dispatch/console-devices";
 import { resolverTextShown } from "./secrets-privacy.mjs";
 import { delimitedList } from "@edgehero/pi-dispatch/config";
 import { html, raw } from "./html.mjs";
-import { ASKED_BY_HEADER, CHAT_FILL_REFUSAL, CHAT_PERSON_REFUSAL, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_NOT_THIS, PAGE_ASK_SETUP_REFUSAL, PAGE_ASK_CHAT_NOT_YOURS, askedByOf, askedLine } from "./page-ask.mjs";
+import { seenOf } from "../chat-cards.mjs";
+import { ASKED_BY_HEADER, CHAT_CARD_MOVED, CHAT_FILL_REFUSAL, CHAT_PERSON_REFUSAL, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_NOT_THIS, PAGE_ASK_SETUP_REFUSAL, PAGE_ASK_CHAT_NOT_YOURS, askedByOf, askedLine } from "./page-ask.mjs";
 import { triggerWhoMayFire } from "../trigger-policy.mjs";
 import { fallback, icon } from "./kit.mjs";
 import * as ui from "./kit.mjs";
@@ -223,18 +224,18 @@ export function auditedAsText(action) {
  * binds, and sent once; no other ask reaches a `chat-card` action, and a card asks for nothing else.
  */
 export const CHAT_CARD_REFUSALS = Object.freeze({
-  needsCard: "an answer or a To do through the fleet chat is previewed from its own card, which names it; nothing was previewed",
-  answersOnly: "a fleet chat answer card asks for an answer, a decision or a To do alone; nothing was previewed",
-  gone: "the fleet chat drafted no such answer card in your conversation; nothing was previewed",
+  needsCard: "an answer or a To do through the Assistant is previewed from its own card, which names it; nothing was previewed",
+  answersOnly: "an Assistant answer card asks for an answer, a decision or a To do alone; nothing was previewed",
+  gone: "the Assistant drafted no such answer card in your conversation; nothing was previewed",
   sent: "this card's answer was already sent; nothing was previewed",
-  notThis: "this is not the answer on the fleet chat's card (another question, or a changed answer); preview it from the card as drafted, or ask for a new one; nothing was previewed",
+  notThis: "this is not the answer on the Assistant's card (another question, or a changed answer); preview it from the card as drafted, or ask for a new one; nothing was previewed",
 });
 /** The same four for the Undo of what the fleet chat did alone (issue #1242): it stands on the line that says what was done, and is pressed there once. */
 const CHAT_UNDO_REFUSALS = Object.freeze({
-  needsCard: "an Undo through the fleet chat is pressed on the line that says what it did; nothing was previewed",
-  gone: "the fleet chat made no such change in your conversation, or it is too long ago; nothing was previewed",
+  needsCard: "an Undo through the Assistant is pressed on the line that says what it did; nothing was previewed",
+  gone: "the Assistant made no such change in your conversation, or it is too long ago; nothing was previewed",
   sent: "this change was put back already; nothing was previewed",
-  notThis: "this is not the Undo on the fleet chat's line; press it there; nothing was previewed",
+  notThis: "this is not the Undo on the Assistant's line; press it there; nothing was previewed",
 });
 /**
  * "Run after" on Fire now and Re-run (issue #1126): `{ at }`, null for a start now, or `{ refusal }`. A person's field
@@ -2102,6 +2103,7 @@ function failedAll({ name, kind, verb, fn }) {
         // The filter rides the ticket for the banner after the write (`WRITE_RULES` `done`); the apply never reads it.
         payload: { ...(queue ? { queue } : {}), ...(repo ? { repo } : {}) },
         reserve: reserves ? bulkReserve(jobs.map(reserveOf)) : null,
+        ...(verb === "Retry" && judged === null ? { supersededUnread: true } : {}),
         summary: [`${verb} ${plural(jobs.length, "failed job")}${queue ? ` in ${queue}` : ""}${repo ? ` for ${repo}` : ""}; each is re-checked and acted on alone`, ...lines, ...(past ? [past.text] : []), ...(supersededLine ? [supersededLine] : []), ...(noRetryLine ? [noRetryLine] : []), ...(settleLine ? [settleLine] : [])],
         barLines: [...lines, ...(past ? [past.bar] : []), ...(supersededLine ? [supersededLine] : []), ...(noRetryLine ? [noRetryLine] : []), ...(settleLine ? [settleLine] : [])],
       };
@@ -3994,10 +3996,10 @@ const WRITE_RULES = {
   },
   "fleet-chat-declare": {
     fields: RESIDENT_ENTRY_FIELDS, danger: false,
-    undo: () => "Switch the fleet chat off again (delete its entry)",
+    undo: () => "Switch the Assistant off again (delete its entry)",
     inverse: out => ({ action: "resident-delete", body: { name: out.plan.name } }),
-    confirmLabel: () => "Switch on the fleet chat",
-    done: () => "Switched on the fleet chat; its worker starts it on its next tick",
+    confirmLabel: () => "Switch on the Assistant",
+    done: () => "Switched on the Assistant; its worker starts it on its next tick",
   },
   // Issue #1359: in the WorkAutomations card's words, the starter named by its label.
   "starter-apply": {
@@ -4990,6 +4992,35 @@ function metaOf(action, out, body) {
 }
 
 /**
+ * Issue #1364: an action planned as its own preview plans it, for a card of the Assistant's: the same planner, on the same
+ * services and in the person's own name and role, with no ticket and nothing written. `{ out }`, or `{ refusal }` in the words
+ * the preview would refuse with (a change that changes nothing among them). What a preview would hold until its confirm is let go.
+ */
+export async function planForCard(deps, name, body, session, asked = null) {
+  const action = actionNamed(name);
+  if (!action) return { refusal: "this change has no action of the console's" };
+  const { arrivedOverLan: _lan, ...rest } = deps;
+  const actx = Object.assign(actionCtx({ deps: rest, session }), { asked });
+  const missing = (action.needs ?? []).filter((k) => actx.a[k] === null || actx.a[k] === undefined);
+  if (missing.length > 0) return { refusal: `this console was started without what the ${name} action needs (${missing.join(", ")})` };
+  if (!plainBody(body)) return { refusal: "the change is nested too deep or holds too much" };
+  const unknown = unknownFieldRefusal(action, body);
+  if (unknown !== null) return { refusal: unknown.text };
+  try {
+    const out = await action.preview(body, actx);
+    out?.onDiscard?.();
+    if (out?.refusal) return { refusal: String(out.refusal) };
+    if (out?.unchanged) return { refusal: `${String(out.unchanged)}, so there is nothing to confirm` };
+    return { out };
+  } catch (e) {
+    if (e instanceof BadRequest) return { refusal: e.message };
+    rest.log?.(`console: the ${name} card could not be planned (${codeOf(e)})`);
+    if (e?.valkeyNotSent === true || e?.valkeyMayStillRun === true) return { refusal: VALKEY_UNREACHABLE };
+    return { refusal: "the change could not be worked out here, so no card was made; the console's log has the reason" };
+  }
+}
+
+/**
  * `POST /api/act/<name>/preview`: plan the change, issue the ticket, answer the escaped preview. Writes nothing, and is
  * not audited (only a confirm changes anything). In order: the action's dependencies, the body's shape, the body's
  * keys against the action's `fields`, then the action's own preview. Every answer carries `html`, the bar the slot shows.
@@ -5058,6 +5089,11 @@ export async function previewAction(ctx, action) {
     if (actx.signal?.aborted) {
       out?.onDiscard?.();
       return refuse(ctx, "preview", 409, "the setup preview disconnected; enter its inputs again; nothing was changed");
+    }
+    // Issue #1364: a card that names its entry by a row number, where that row holds another entry since the card was made.
+    if (typeof asked?.seen === "string" && !out?.refusal && !out?.unchanged && seenOf(action.name, body, out) !== asked.seen) {
+      out?.onDiscard?.();
+      return refuse(ctx, "preview", 409, CHAT_CARD_MOVED);
     }
     if (!out?.refusal && !out?.unchanged) meta = metaOf(action, out, body);
   } catch (e) {
@@ -5294,7 +5330,7 @@ export async function confirmAction(ctx, action) {
     const claimed = await Promise.resolve().then(() => deps.chat?.claimCard?.({ person: session.name, conv: chatCard.conv, call: chatCard.call, digest: chatCard.digest, ticket: tag }) ?? { refusal: CHAT_CARD_REFUSALS.gone }).catch(() => ({ unreachable: true }));
     if (claimed?.unreachable) return refuse(ctx, "confirm", 503, VALKEY_UNREACHABLE, "valkey");
     if (claimed?.ok !== true) {
-      const why = action.name === CHAT_UNDO_ACTION ? "this change was put back already, or its line in the chat is gone, so nothing was written" : String(claimed?.refusal ?? "the fleet chat's card was refused, so nothing was sent");
+      const why = action.name === CHAT_UNDO_ACTION ? "this change was put back already, or its line in the chat is gone, so nothing was written" : String(claimed?.refusal ?? "the Assistant's card was refused, so nothing was sent");
       ctx.record({ actor, action: "write", kind: action.kind, target: entry.target === null || entry.target === undefined ? ctx.route.path : String(entry.target), outcome: "refused", reason: why, ...(typeof entry.meta?.askedBy === "string" ? { asked: entry.meta.askedBy } : {}) });
       return refuse(ctx, "confirm", 409, why, "changed");
     }

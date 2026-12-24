@@ -21,9 +21,10 @@ REPLACED_BY = {
     # Home
     "SetupScreen": ("WorkSetup", "the whole page"), "SetupLogin": ("WorkSetup", "Sign in to a model"),
     "SetupChat": ("WorkFirstRun", "Ask pi beside the steps"), "SetupQuestions": ("WorkFirstRun", "step 2"), "SetupReady": ("WorkFirstRun", "step 3"),
-    "FleetChat": ("WorkAssistant", "the whole page"), "FleetChatSidebar": ("WorkAssistant", "the panel beside a page"),
-    "FleetChatOverlay": ("WorkAssistant", "Ask pi, ⌘K"), "FleetChatConfirm": ("WorkAssistant", "a write's preview and Confirm"),
-    "FleetChatEngine": ("WorkAssistant", "what it may do"), "FleetChatStates": ("WorkAssistant", "its states"),
+    # Built by #1364, which deleted the cards; where each went stays said here
+    "FleetChat": ("WorkAssistantPage", "the whole page"), "FleetChatSidebar": ("WorkAssistant", "the panel beside a page"),
+    "FleetChatOverlay": ("WorkAssistantPage", "Ask pi, ⌘K"), "FleetChatConfirm": ("WorkAssistantChanges", "the marks, a card for each change, an answer"),
+    "FleetChatEngine": ("WorkAssistantPage", "How it is built, Every change it can bring"), "FleetChatStates": ("WorkAssistantPage", "its states, What it never does, Who may use it"),
     # Runs
     "RunsScreen": ("WorkRuns", "the whole page"), "RunLive": ("WorkRunLive", "the whole page"), "RunEnded": ("WorkRun", "the outcome"), "RunRefused": ("WorkRunLive", "could not start"),
     "RunParked": ("WorkRunLive", "needs you"), "RunRecovered": ("WorkRunLive", "recovering"), "RunSandboxed": ("WorkRunLive", "in a sandbox"),

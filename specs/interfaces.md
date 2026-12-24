@@ -3101,7 +3101,7 @@ refactor apart.
   |---|---|---|---|---|
   | `chat:in` | a stream; entries `{ t: "turn", turn, conv, person, text }` or `{ t: "stop", turn }`, ids `^[a-z0-9][a-z0-9-]{7,63}$` | the console, for a signed-in operator | the relay, from the moment it attached (`XREAD BLOCK`) | `MAXLEN ~1000` |
   | `chat:turn:<turn>` | JSON `{ person, conv, at }` | the console, before it adds the turn to `chat:in` | the relay, which runs no turn without it, and none whose `at` is over 60 s old (`fail` `stale`) | an hour |
-  | `chat:out:<turn>` | a stream; entries `{ k, d }`, `k` `chunk` (`d` one UI message stream part), `done` (`d` `{ conv, message, usage, saved }`) or `fail` (`d` `{ reason }`) | the relay | the console, for the person's page | `MAXLEN ~20000`, an hour after its last entry |
+  | `chat:out:<turn>` | a stream; entries `{ k, d }`, `k` `chunk` (`d` one UI message stream part), `done` (`d` `{ conv, message, usage, saved }`) or `fail` (`d` `{ reason, usage? }`). AMENDED 2026-12-24 (#1364): `usage` holds, beside the tokens, `costMicros` (whole micro-dollars, rounded up, by the runner's meter), `planMicros` (the part of it a subscription's plan covers, a list price) and `floor` (a call had no price or reported none); a job image from before it sends none of the three | the relay | the console, for the person's page | `MAXLEN ~20000`, an hour after its last entry |
 
   None is backed up: a lost one ends the answer in flight.
 - **The console's endpoints the relay calls**, with the fleet chat's session (signed in with its token, as
@@ -3136,10 +3136,10 @@ refactor apart.
   | `POST /api/chat/tool` | `fleet-chat` | `{ turn, call, tool, input }` | `{ ok: true, value }` or `{ ok: false, error }` |
   | `POST /api/chat` | `operator` | `{ text, conv?, about? }` | the answer as the AI SDK UI message stream, or a JSON refusal `{ error, state? }`. **AMENDED 2026-12-09 (#1292, part 2)**: the turn's `chat:turn:<turn>` keeps the person's `role` and, for a message with `about`, the page's `about` path, which the fleet chat's reads for that turn are filtered by and `dispatch_page` reads. **AMENDED 2026-12-06 (#1219)**: the stream's `start` names the answer `m<turn>`, the id the kept answer takes too, so the key a card's note carries is the kept card's; the fleet chat's stream named none, and a page that made one up posted a key no kept card matched **AMENDED 2026-12-06 (#1235)**: `answer?`, `{ call, keys }` or `{ call, roles }`, answers a form card: judged against the conversation as kept (only the newest card with no message of the person's after it, and only with what it offered, else 409 and nothing sent), kept as the person's message with the card's words and a `data-console-answer` part, and said to the fleet chat as `Answer to "<question>": <words>`. The console keeps each card its tool made, `chat:ask:<person>:<conv>:<call>` (JSON `{ tool, value }`, as long as the conversation), and judges the answer against that card, never against the copy the fleet chat streamed back. |
   | `POST /api/chat/stop` | `operator` | `{ turn }` | `{ ok: true }`, or 404 for a turn not the person's |
-  | `GET /api/chat/state` | `operator` | none | `{ state, waiting }`, the fleet chat's state as the chat page reads it (the dock's), and since #1221 the person's cards still waiting (a whole number, or null when it could not be read); since #1292 `state.spend` is `{ todayMicros, holdMicros }` in every state where its entry has a day hold (a running chat's from its status, else the day's ledger, `todayMicros` null where that could not be read) |
+  | `GET /api/chat/state` | `operator` | none | `{ state, waiting }`, the fleet chat's state as the chat page reads it (the dock's), and since #1221 the person's cards still waiting (a whole number, or null when it could not be read); since #1292 `state.spend` is `{ todayMicros, holdMicros }` in every state where its entry has a day hold, `todayMicros` null where the day's ledger could not be read; since #1364 it is always the day's ledger, never the status of a running one (which has what is settled and what is set aside in one number), and `heldMicros` beside it is the part set aside, so the header never says it as spent |
   | `GET /api/chat/conversations` | `operator` | none | `{ conversations: [{ id, title, at, outsideSince }] }`, newest first |
   | `GET /api/chat/conversation?id=` | `operator` | `id` | `{ conversation: { id, title, outsideSince, messages } }`, or 404 |
-  | `POST /api/chat/note` | `operator` | `{ conv, text, key? }` | `{ ok: true, waiting }` (since #1221 the person's cards still waiting, or null), or 404 for a conversation not the person's, 400 for a note past 300 characters, holding a token shape, or a `key` that is not a card's (`<message id>:<tool call id>`; **AMENDED 2026-12-06 (#1219)**: a tool call id may hold `|`, as pi names a call on OpenAI's Responses API, `call_…\|fc_…`) |
+  | `POST /api/chat/note` | `operator` | `{ conv, text, key?, left? }` (`left: true`, AMENDED 2026-12-24, #1364: the card was put away with Not now, which settles it as a confirm does and changes nothing) | `{ ok: true, waiting }` (since #1221 the person's cards still waiting, or null), or 404 for a conversation not the person's, 400 for a note past 300 characters, holding a token shape, or a `key` that is not a card's (`<message id>:<tool call id>`; **AMENDED 2026-12-06 (#1219)**: a tool call id may hold `|`, as pi names a call on OpenAI's Responses API, `call_…\|fc_…`) |
 
   A route of role `fleet-chat` takes that session and no other (an operator, a viewer and an agent get 403); a session
   of that role ranks as none everywhere else, so it reaches the sign-in and sign-out and nothing more. None is a write
@@ -3180,12 +3180,18 @@ refactor apart.
   | Key | Shape | Lifetime |
   |---|---|---|
   | `chat:convs:<person>` | a sorted set of conversation ids by last use | the newest 50; 90 days after the last use |
-  | `chat:meta:<person>:<conv>` | a hash: `title` (the first message's first 80 characters), `createdAt`, `outsideSince` (ms, once outside text entered) | 90 days after the last use |
+  | `chat:meta:<person>:<conv>` | a hash: `title` (the first message's first 80 characters), `createdAt`, `outsideSince` (ms, once outside text entered); AMENDED 2026-12-24 (#1364): `spentMicros` and `planMicros` (sums over its answers) and `spentFloor` (`1` once an answer's amount was not said or was a least amount, or where the first counted answer found one in the conversation that an earlier console kept uncounted) | 90 days after the last use |
   | `chat:msgs:<person>:<conv>` | a list of UI messages as JSON | the newest 200; 90 days after the last use |
   | `chat:waiting:<person>` | a hash: one field per conversation holding its cards still waiting (a field only above zero), recounted from the conversation's messages whenever an answer or a note is kept (ADDED 2026-12-05, #1221) | its fields go with the conversations trimmed past the newest 50; 90 days after the last use |
   | `chat:card:<person>:<conv>:<call>` | a hash (ADDED 2026-12-09, #1292): `card`, JSON `{ action, body, digest, at }` (the answer card `dispatch_answer` drafted under tool call `<call>`: `parked-answer`, `question-answer` or, since 2026-12-15 (#1470), `todo-report` or `todo-hold`, the exact body it binds, `answerCardDigest(action, body)`), set once (`HSETNX`); `sent`, JSON `{ at, ticket }` (the confirm's ticket digest), set once (`HSETNX`) when a confirm takes the card, deleted again when that confirm's write was refused before anything was sent | 90 days from its draft |
   | `chat:answered:run:<job id>`, `chat:answered:question:<record id>` | JSON `{ by, at, action, decisions, generation? }` (ADDED 2026-12-09, #1292): an answer a person confirmed on a card, kept when the confirm lands: `decisions` the ids that answer is known by (the job the confirm queued, which the run that takes it carries and a forge question's record keeps as `answer.decisionId`; a resident answer's own decision id) and, for a question, the `generation` it answered. The run page draws "Answered by <person> through the fleet chat" for a parked run only where the run that takes or took its answer (`answeringJobId`, else `newer.jobId`) is one of `decisions`, and for a question only where its record is answered at that generation with an answer whose `decisionId` (an operator's read alone) is one of them; a resident's page draws "by <person> through the fleet chat" on the same terms, by that person; both for an operator's view alone (a live page's shared load reads it, a viewer drawn from it reads no name). One `MGET`, at most 50 records | 90 days |
 
+  AMENDED 2026-12-24 (#1364): a kept message holds `metadata.at` (ms), and an answer one `data-console-spent` part, `{ micros,
+  planMicros, floor, ms, tools }`, `micros` null where the runner said none. The part is the console's own: one a fleet chat
+  streams is dropped. The stream's `start` carries `messageMetadata: { at }`, and the same part comes after a `done`.
+  `GET /api/chat/conversation` answers `spent`, `{ micros, planMicros, floor }` or null, and `GET /api/chat/conversations` a
+  row's `waiting`, how many of its cards wait, where any does. A `fail` with no `usage` after a part of the answer came is kept as an
+  amount not known.
   Only their person reads them. A conversation past the newest 50 leaves with its two keys. Backing them up keeps past
   conversations; losing them loses those and nothing else.
 - **A tool call of the fleet chat's.** Only for a live turn (its `chat:turn:<turn>` is there; the relay asks only for
@@ -3261,6 +3267,12 @@ refactor apart.
     `cannot`, `ordered` and `remind`, and the three fields answer no other question. Its body is `todo-report`'s (`{ questionId, generation, outcome, reference?, date?, note? }`)
     or `todo-hold`'s (`{ questionId, generation, hold, day, note? }`), held to `normalizeTodoReport` and `todoHoldProblem`, and refused while a report of it is in line; the card's `kind` is `todo`, it has no `said`, and
     the page draws it from its body. `todo-tick` and `todo-release` are `person`: no card asks for one. `chat:answered:question:<id>` is kept for a report and not for a hold.
+    AMENDED 2026-12-24 (#1364): a set of questions (`INT-REQUEST-FIELDS-CONTRACT`) takes `answers`, 1 to 5 of `{ key, choice }`, `{ key, words }` or
+    `{ key, ask }`, and none of the other fields; its body is `{ jobId, answers }`, or `{ questionId, generation, answers }` for one asked without a
+    conversation. `answer.said.set` names each question in its order, the picked choice's label and what pi suggests, all of it outside text: the
+    conversation is marked before the draft's answer, a refusal's too, goes back to the model. With a question left out and
+    nothing asked back, the proposal carries `open`, how many, and no `chat:card:*` is kept, so no preview takes it. `dispatch_parked` gives an
+    operator's turn `questions` on such an item, `[{ key, text, choices, suggests }]`, outside text.
     The page draws the card from its body (the choice's label only where its key is the body's), whole, as text, with
     Review, which opens the action's preview with `x-pi-dispatch-asked-by: chat=<conv>&card=<call>` (The page, "A
     proposal's card", below): the preview reads the card under the signed-in person's name and refuses a card it
@@ -3282,8 +3294,7 @@ refactor apart.
   person-only action go; never a key), the operate-pi-dispatch skill shipped beside the console's code, and every tool's
   name, description and JSON Schema.
 - **The page** (ADDED 2026-12-04, #1191): `GET /chat`, or `/chat?conv=<id>` for one of the person's conversations
-  (`conv` the only parameter, an id of `CHAT_ID_RE`'s shape), operators only (a viewer gets the console's 403 for an
-  operator's page). Its panels: `p-chat-list` (the person's conversations), `p-chat` (the conversation as kept, the box,
+  (`conv` the only parameter, an id of `CHAT_ID_RE`'s shape), an operator's (and since #1364 its rules a viewer's, below). Its panels: `p-chat-list` (the person's conversations), `p-chat` (the conversation as kept, the box,
   Stop, and a banner where the fleet chat does not run), `p-chat-about` (whether its changes wait for the person and
   since when, and what it made alone) and `p-chat-resident` (its state, resident, host, model and today's spend against
   its day hold). It reads the fleet chat's state, the person's conversations and the one asked for together, each with
@@ -3301,6 +3312,13 @@ refactor apart.
   code, bold, inline code, links whose address is a console path), as the elements `p`, `ul.fc-ul`, `ol.fc-ol`, `li`,
   `b`, `code.code`, `pre.fc-pre` and `a.link` and nothing else, the page with the console's escaping tag and the bundle
   with `createElement` and `textContent`; the person's text, a thought and a note stay plain text.
+  AMENDED 2026-12-24 (#1364): the page is the WorkAssistantPage card. Its panels are `p-wap-list`, `p-wap-chat`, `p-wap-about`,
+  `p-wap-state` (the four above, renamed), `p-wap-on` (the form that switches it on, where none is declared), and its rules:
+  `p-wac-marks`, `p-wap-never`, `p-wap-who`, `p-wac-all` and `p-wap-built`. A viewer opens it and is drawn the rules alone, with
+  nothing of a conversation, the state or an amount read for them; an agent is refused as on Devices. A conversation is drawn by one
+  tree of plain values (`chat-view.mjs`) that the page's HTML (`chat-tree-html.mjs`) and the bundle (`chat-tree.mjs`, elements
+  and `textContent`, tags and attributes from one allowlist) both draw, in the card's `as-*` classes, so no `fc-tool`, `fc-ul`,
+  `fc-ol` or `fc-pre` remains.
 - **The browser bundle** (`GET /static/chat.js`, `auth: none` as the console's other static files): `chat-client.mjs`
   and the AI SDK's `AbstractChat` and `DefaultChatTransport` it imports, built by `.github/scripts/chat-assets.mjs` into
   `chat-assets.generated.mjs` with each bundled package's license after it. The page's own script loads it on `/chat`
@@ -3342,9 +3360,19 @@ refactor apart.
   (`chatStateOf`, the chat service's `fleetChatState`, in parallel with the rail's count and within the same 250 ms;
   not read on `/chat`, which draws no dock), drawn empty with `hidden` when not read in time, and drawn again by the
   bundle (`setDockState`) from the dock's state when it opens and from the state after each answer.
-- **A proposal's card.** Review and confirm opens the action's own preview in the person's session, right after the card,
+  AMENDED 2026-12-24 (#1364): the button is Ask pi in the sidebar and the phone's bar; it and ⌘K (Ctrl K) open `overlay` for this
+  page alone, the cursor in the box, and Escape or Close gives the focus back; the kept mode in the cookie does not change. In `overlay` the dock is
+  `role="dialog"`, `aria-modal`, and what is beside it is `inert`. The box offers
+  the console's own questions for the page (`triesFor`) and an answer's links (`answerLinks`, from its reads' parts, console
+  paths alone).
+- **A proposal's card.** AMENDED 2026-12-24 (#1364): a proposal holds `card`, `{ title, rows }` (`cardFor`,
+  `admin/src/chat-cards.mjs`), worked out from the body the preview will be asked for, by the action's own planner where it has one that
+  reads nothing the chat may not; a planner's refusal is the tool's answer in place of a proposal. A pressed button reads its action and
+  body from the kept message, never from the page. Review and confirm opens the action's own preview in the person's session, right after the card,
   with `x-pi-dispatch-asked-by: chat=<conv>` (`askedByOf`: `chat` alone, the conversation's id, else
-  `PAGE_ASK_CHAT_MALFORMED`; AMENDED 2026-12-09, #1292: an answer card's is `chat=<conv>&card=<call>`, each once, whose
+  `PAGE_ASK_CHAT_MALFORMED`; AMENDED 2026-12-24, #1364: a card whose body names its entry by `index` holds `seen`, 32 hex digits over that
+  entry as the planner read it (`seenOf`), and asks `chat=<conv>&seen=<digest>`; the preview answers 409, `CHAT_CARD_MOVED`, where the row
+  holds another entry by then; AMENDED 2026-12-09, #1292: an answer card's is `chat=<conv>&card=<call>`, each once, whose
   first line is "Drafted by the fleet chat, on its card in your conversation. It is sent as your answer, given through
   the fleet chat", and its note "You confirmed <the choice, approval, a decline or your written answer> for <the run or
   resident's question>, sent as your answer through the fleet chat."); the preview refuses a conversation that is not the signed-in person's own (404,
@@ -24300,6 +24328,7 @@ is said before a run draws it.
 | 2026-12-23 (#1568, what a person answered stays settled) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:s:<item>`, its entries, bounds, script and readers. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_REQUEST_SETTLED`, and `settled` in event.json with its section of the prompt. **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: NEW `changed` on a question and in a set, and the refusal of what is settled. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `settled-drop`. **UNCHANGED, checked**: `INT-QUESTION-STATE-CONTRACT` (`changed` lives in the private request, no version moves), `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-RUN-HISTORY-FILE-CONTRACT`, the job data version, the image capabilities. |
 | 2026-12-23 (#1568, a task's finish line) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:dm:<item>`, its shape, bounds and readers; a review's findings gain `holds`; the compare and set script serves both keys beside the record (`BESIDE_CAS`). **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_DONE_MEANS`, `doneMeans` and, for a review, `found` in event.json, and `merge-review.json` version 3 with `merge_verdict`'s `holds`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW `doneMeansDigest`, and `done_means` in `LOADED_JOB_TOOLS` with the measured sizes. **The image capabilities AMENDED**: NEW `reviewFinishLine`, not a gate. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `finish-set`. **UNCHANGED, checked**: `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-TRIGGERS-FILE-CONTRACT` (no new field: a review judges by the lines wherever there are some), `INT-RUN-HISTORY-FILE-CONTRACT` but for the measured worst case, the job data version. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`INT-WORK-RECORD` AMENDED**: `followUps.end`, `n` and `end` on an entry of `sent`, the state's why `ended`, the lane facts' `end` and the shown record's `rounds`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp.maxTries` 1 to 5, NEW paragraph "Version 24"; job data version 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a follow-up's `end`. **`INT-MERGE-GATE-STATE` AMENDED**: a stored review's `base` and `by`, and a review that ends `merge-review-same-change` (**`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its reason). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW kind `task-end`, in place of `follow-up-again`. **UNCHANGED, checked**: `/job/merge-review.json` (a last round's review is version 3 with lines, as any); the backup's key families (no new key). |
+| 2026-12-24 (#1364, the Assistant) | **`INT-CONSOLE-CHAT-API` AMENDED**: a card on every proposal, `seen` and its ask, the note's `left`, a conversation's `waiting`, a message's time and what an answer spent, the conversation's sums, the page's panels, a viewer's rules, ⌘K; 75 tools. **`INT-FLEET-CHAT-RELAY` AMENDED**: `usage`'s `costMicros`, `planMicros` and `floor`, on a `fail` too. |
 | 2026-12-23 (#1321, machine labels) | **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `b:` and `l:` in `caps`, what a mixed fleet does with a venue, NEW `description` and the content rule's one exception. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.requires`, under version 24, job data version 28 (both not yet released). **`INT-HOST-REQUESTS` AMENDED**: `overlay-set` and `overlay-unset` take `hostLabels` and `hostDescription`, a person's keys. **`INT-CONFIG-OVERLAY-CONTRACT` AMENDED**: the two keys, no settings version. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: NEW conditional `needs` and `lacks`, and the reason `host-requirement-unmet`. **`INT-MERGE-GATE-STATE` AMENDED**: NEW key `merge-gate:placed:<job id>` and the reason `machine-away`. **`INT-WORK-RECORD` AMENDED**: `queue` on an entry of `followUps.sent`, and `machine-away`. **The drive's claim** gains `queue`, its journal `machine-away`, `machine-paused`, `waits-for-machine` and `passed`; an entry of `followUps.sent` gains `gone` and the state `machine`. **UNCHANGED, checked**: `INT-CONTAINER-JOB-INPUTS` (a container is told neither the labels nor the description). |
 | 2026-12-23 (#1308, what became of a run's work) | **`INT-RUN-OUTCOME` NEW**: the keys under `outcome:`, the record, its look jobs and the report. **`INT-WORK-RECORD` AMENDED**: `pr` gains `openedAt`, `mergedAt`, `mergeCommit` and `changedFiles`. **`INT-CONSOLE-STATE-API` AMENDED**: `/api/run` gains `outcome`. Job data version 28, not released yet, also covers the kind `outcome`. **UNCHANGED, checked**: `INT-RUN-HISTORY-FILE-CONTRACT` (a run's record is the same to the byte), `INT-MERGE-GATE-STATE` (read, its shape as it was), `INT-TOUCH-INDEX`. |
 | 2026-12-23 (#1308, the review of what became of a run's work) | **`INT-RUN-OUTCOME` AMENDED**: how `after` is read, with GitHub's timeline beside the full SHA for a merge commit, which stays the first rule; a late look adds only its requests; what makes a cost or a history partial. The record's fields and version are UNCHANGED. |

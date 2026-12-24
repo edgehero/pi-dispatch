@@ -128,7 +128,7 @@ test("the run page's Question card: the outcome stays the run's own, the card sa
   assert.equal(String(runQuestion({ ...view("viewer", open), data: { run: { record: run("gh-plain") } } })), "", "a run that touched no question draws no card");
 });
 
-test("only a person answers or withdraws a question: withdraw is person-only; an answer is chat-card, which the fleet chat only drafts and no tool applies", async () => {
+test("only a person answers or withdraws a question: withdraw is person-only; an answer is chat-card, which the Assistant only drafts and no tool applies", async () => {
   assert.equal(actionAgentPolicy("question-withdraw").mode, "person");
   assert.deepEqual([...actionAgentPolicy("question-withdraw").tools], [], "question-withdraw: no tool entry point");
   // Issue #1292 (the owner's decision, 2026-12-07): the fleet chat drafts an answer as a card the person confirms in their

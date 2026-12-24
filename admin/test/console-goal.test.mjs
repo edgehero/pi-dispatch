@@ -10,7 +10,7 @@ import { GOAL_ACTIONS, planCardOf, planGoal } from "../src/console/goal-actions.
 import { GOAL_FIELDS, goalBodyOf, goalFlatOf, goalTaskMostMicros, needsMayBeText } from "../src/goal-view.mjs";
 import { parsePageQuery, pageQueryString } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
-import { proposalCardHtml } from "../src/console/panels/chat.mjs";
+import { drawMessage } from "./helpers/chat-draw.mjs";
 import { messageView } from "../src/console/chat-parts.mjs";
 import { GOAL_DRAW, GOAL_PLAN_MAKING, GOAL_PLAN_OPEN, GOAL_PROJECTS, GOAL_TRIGGERS, PLAN_ID, roadmapRead } from "./helpers/goal-goldens.mjs";
 import { drawNewTask, newTaskData } from "./helpers/new-task-goldens.mjs";
@@ -148,7 +148,7 @@ test("GitLab and Azure DevOps: what a task needs stands in its text, and the pre
   assert.ok(out.summary.includes("Says what waits on what in the issues' own text, \"Needs #12\": task 2 is blocked by 1. GitLab's and Azure DevOps' wait for their labs (#1250, #1253)."), out.summary.join("\n"));
 });
 
-test("who: a goal is a person's, at New task or on the fleet chat's card; Close plan and Try this one again are a person's; a kept page asks for neither make", () => {
+test("who: a goal is a person's, at New task or on the Assistant's card; Close plan and Try this one again are a person's; a kept page asks for neither make", () => {
   assert.deepEqual(["plan-create", "plan-close", "plan-task-again"].map((n) => ACTION_AGENT_POLICIES[n].mode), ["chat-card", "person", "person"]);
   assert.ok(PAGE_UNASKABLE.includes("plan-create") && PAGE_UNASKABLE.includes("plan-task-again"));
   assert.ok(ACTIONS.some((a) => a.name === "plan-create" && a.paid === true && a.mayBeFree === true));
@@ -172,7 +172,7 @@ test("Close plan moves nothing back and closes it as the person's; a refused tas
   assert.deepEqual(planOf(w.plans.get(GOAL_PLAN_MAKING.id)).tasks.map((t) => t.state), ["made", "unknown", "made", "asked"]);
 });
 
-test("the fleet chat's card of a goal: each task's text and what its Confirm does, bound to its very body by its call", async () => {
+test("the Assistant's card of a goal: each task's text and what its Confirm does, bound to its very body by its call", async () => {
   const w = world();
   const planned = await planGoal(body(), w.ctx);
   const card = planCardOf(planned);
@@ -184,8 +184,8 @@ test("the fleet chat's card of a goal: each task's text and what its Confirm doe
   const shown = (tool) => messageView({ id: "m1", role: "assistant", parts: [part(tool)] }).parts[0].proposal;
   assert.equal(shown("dispatch_plan").bound, true);
   assert.equal(shown("dispatch_trigger_add").bound, undefined);
-  assert.match(String(proposalCardHtml(shown("dispatch_plan"), "conv-12345678", "m1:call_7", { call: "call_7" })), /data-asked-by="chat=conv-12345678&amp;card=call_7"/);
-  assert.match(String(proposalCardHtml(shown("dispatch_trigger_add"), "conv-12345678", "m1:call_7", { call: "call_7" })), /data-asked-by="chat=conv-12345678"/);
+  assert.match(drawMessage({ id: "m1", role: "assistant", parts: [part("dispatch_plan")] }, { conv: "conv-12345678" }), /data-asked-by="chat=conv-12345678&amp;card=call_7"/);
+  assert.match(drawMessage({ id: "m1", role: "assistant", parts: [part("dispatch_trigger_add")] }, { conv: "conv-12345678" }), /data-asked-by="chat=conv-12345678"/);
 });
 
 test("New task's goal is an operator's on a console that takes changes: no viewer, no agent and no read-only console reads it", async () => {
@@ -277,7 +277,7 @@ test("Close plan and Try this one again wait while a machine makes the issues; e
   assert.match((await action("plan-close").apply({ payload: close.payload }, w.ctx)).invalid, /the plan is closed already/);
 });
 
-test("the fleet chat's dispatch_plan refuses more than 8 tasks, a need on a later task, and a console that takes no changes, never cutting one", async () => {
+test("the Assistant's dispatch_plan refuses more than 8 tasks, a need on a later task, and a console that takes no changes, never cutting one", async () => {
   const { makeChatService } = await import("../src/chat-service.mjs");
   const w = world();
   const kept = new Map();

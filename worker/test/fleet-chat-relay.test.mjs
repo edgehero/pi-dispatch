@@ -109,7 +109,7 @@ test("attach makes the token in this process alone; a turn brings the console's 
 	await startTurn(r.redis, "t0000001");
 	await new Promise((resolve) => setTimeout(resolve, 20));
 	assert.deepEqual(chat.sent[0], { t: "setup", instructions: "be brief", skills: [], docs: [], tools: [{ name: "dispatch_runs", description: "runs", input: { type: "object" } }] });
-	assert.match(r.calls[0][2], /^pdc_/, "the console is asked with the fleet chat's own token");
+	assert.match(r.calls[0][2], /^pdc_/, "the console is asked with the Assistant's own token");
 	assert.deepEqual(chat.sent[1], { t: "turn", turn: "t0000001", conv: "c0000001", text: "which runs park?" });
 	// A second turn waits until the first is done.
 	await startTurn(r.redis, "t0000002", { text: "and now?" });
@@ -125,6 +125,7 @@ test("attach makes the token in this process alone; a turn brings the console's 
 	await flush();
 	assert.deepEqual(outOf(r.redis, "t0000001")[0], queued(0), "taken: its first part says so, with none before it");
 	assert.deepEqual(outOf(r.redis, "t0000001").map(([k]) => k), ["chunk", "chunk", "done"]);
+	assert.deepEqual(outOf(r.redis, "t0000001").at(-1)[1].usage, { inputTokens: 1 }, "what it cost goes with it (#1364)");
 	assert.equal(r.redis.ttls.get(`${CHAT_OUT_PREFIX}t0000001`), CHAT_OUT_TTL_MS);
 	await flush();
 	assert.deepEqual(chat.sent.at(-1), { t: "turn", turn: "t0000002", conv: "c0000001", text: "and now?" }, "the next turn goes in once the first is done");

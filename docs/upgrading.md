@@ -529,6 +529,15 @@ entry in `mcp.json` says `signIn`.
   does not know, so a job it takes that names the server is refused as `mcp-server-unknown`. An earlier image is refused as
   `job-image-mcp-sign-in-unsupported`.
 
+**The fleet chat is now the Assistant** ([the Assistant](fleet-chat.md), #1364): the same helper with a new name and look, opened
+with Ask pi or ⌘K on every page. Nothing you set up is renamed: its entry, `/chat`, its role, its token and `/fleet-chat` stay.
+
+- **Upgrade the job image, its worker and the console together**, as [the order](#the-order) has it. With an earlier job image it
+  answers as before and says no cost under an answer. An earlier console shows its earlier page.
+- **It can bring nine more changes**: start a run in a folder, run a job again, try failed jobs again or clear them, cancel a job
+  that waits, change a setting, change what may be spent or how it is split, and put a split back. Each one waits for your Confirm.
+- **A viewer may now open `/chat`** and read its rules. It shows a viewer no conversation, no state and no amount.
+
 ## 5.8.1: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
 
 5.8.1 ships everything since 5.8.0: pull requests #1563 and #1565. Jobs, the worker and the console move from pi 1.10.0
@@ -1626,6 +1635,14 @@ upgrade **every worker**: a delivery that was already forgotten cannot be brough
 | Triggers file, job data, run records | This feature moves no version. A run record may carry one of the new reasons, `mcp-sign-in-*` and `job-image-mcp-sign-in-unsupported`. |
 | Audit log | Two new actions, `host-mcp-login` and `host-mcp-logout`. What a person pastes or types is in neither. |
 | Rolling back | Take `signIn` entries out of `mcp.json` first, and sign out where you want the access ended. An earlier release never reads `mcp-auth/`; it does not guard the folder from a local job either, so sign out or move it away if a local job's folder is above it. |
+
+#### The Assistant (#1364)
+
+| Stored state | What changes |
+|---|---|
+| Valkey keys | No new key. `chat:meta:<person>:<conv>` gains `spentMicros`, `planMicros` and `spentFloor`, what the conversation's answers cost. A message in `chat:msgs:*` gains the time it was kept (`metadata.at`) and, on an answer, one `data-console-spent` part; a card's note may hold `left`, for Not now. An earlier console passes over the amounts and the times, and draws a card put away with Not now as *Confirmed in your session.*, though nothing was changed: its note under it says it was left as it is. A conversation an earlier console kept opens as it did, with no amount. |
+| `chat:out:<turn>` | A `done` or `fail` record's `usage` gains `costMicros`, `planMicros` and `floor`, from this release's job image. |
+| Audit log | No new kind. The nine changes above are written as the console's own, with the person's name and the conversation in `asked`. |
 
 #### Projects, problems and one search in the console (#1449)
 
@@ -3136,7 +3153,7 @@ loop. A stored pause or the kill switch still holds it: Resume or Fleet starts i
 | Valkey keys | New `chat:in` (a stream of what people ask the fleet chat, the last 1000), `chat:out:<turn>` (each answer as it streams, an hour after its last part) and `chat:turn:<turn>` (which person and conversation a turn is, an hour). Not backed up: a lost one ends the answer in flight. |
 | Console tokens file | The fleet chat's worker writes one entry, `fleet-chat` with the role `fleet-chat`, at each start and removes it before each stop. A console of this release signs it in under that role, which reaches the fleet chat's two routes and nothing else; a console of an earlier release keeps the entry and signs nobody in with it. |
 | Valkey keys | New `chat:convs:<person>`, `chat:meta:<person>:<conv>` and `chat:msgs:<person>:<conv>`: each person's fleet chat conversations (the newest 50, each with its newest 200 messages), kept 90 days after their last use. Back them up to keep past conversations ([backup](backup.md)). |
-| Console | New page `/chat`, operators only: the [fleet chat](fleet-chat.md#the-chat-page), and, where a fleet chat is declared, the chat docked beside every page with a chat button in the top bar. It loads its own script, `/static/chat.js`, served by the console itself; a proxy in front of the console that allows only named paths must allow it. The dock's open or closed choice is a browser cookie, `pd_chat_dock`, which names the person; nothing else reads it. |
+| Console | New page `/chat`, operators only: the [fleet chat](fleet-chat.md#the-assistant-beside-a-page-over-it-or-as-its-own-page), and, where a fleet chat is declared, the chat docked beside every page with a chat button in the top bar. It loads its own script, `/static/chat.js`, served by the console itself; a proxy in front of the console that allows only named paths must allow it. The dock's open or closed choice is a browser cookie, `pd_chat_dock`, which names the person; nothing else reads it. |
 | Console audit log | A `write` row the fleet chat made on its own carries `for`, the person whose message asked, after `asked` (`fleet-chat:<conv>`). A console of an earlier release verifies such a row as it verifies any row: it reads past a key it does not judge. |
 | Job image | New capability `fleetChat`: the runner hosts the fleet chat's built-in command ([the fleet chat](fleet-chat.md)). It gates no job. The image carries the AI SDK harness packages (`ai`, `@ai-sdk/harness`, `@ai-sdk/harness-pi`, `@ai-sdk/sandbox-just-bash`) beside pi; a job never loads them. |
 

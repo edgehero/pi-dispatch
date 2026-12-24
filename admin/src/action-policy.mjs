@@ -101,7 +101,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // one's upgrade and every roll back are a person's own, on the starter's page.
   "starter-upgrade": rule("confirm", "An upgrade may add schedules that run and spend, raise a cap, and replace a starter's flows.", "dispatch_starter_upgrade"),
   "starter-rollback": rule("person", "Rolling back puts back what the last upgrade replaced; only a person does it, on the starter's page."),
-  "fleet-chat-declare": rule("person", "Switching the fleet chat on is a person's choice, on Setup."),
+  "fleet-chat-declare": rule("person", "Switching the Assistant on is a person's choice, on Setup."),
   "trigger-environment-edit": rule("person", "A person writes these fields here; no tool reaches this action."),
   // Issue #1359: New automation on the console, a person's: its name, its dollar limits and pasted lines are a person's to write.
   "automation-add": rule("person", "A person adds an automation on New automation, with what only a person sets; a tool proposes one with dispatch_trigger_add."),
@@ -127,7 +127,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issue #1310: a goal opens issues recorded as the person's and places them as their moves, and its later items enter Now as their
   // placement, so only a person confirms one: at New task, or on the fleet chat's card, in their own session with the very body
   // the card binds. Closing a plan only stops what would still move by itself. A refused task is tried again by the person.
-  "plan-create": rule("chat-card", "A goal opens issues recorded as the person's and places them as their moves; only a person confirms it: in New task, or on the fleet chat's card, in their own session.", "dispatch_plan"),
+  "plan-create": rule("chat-card", "A goal opens issues recorded as the person's and places them as their moves; only a person confirms it: in New task, or on the Assistant's card, in their own session.", "dispatch_plan"),
   "plan-close": rule("person", "A plan is the person's who confirmed it; a person closes it, on its page or the Roadmap. Closing moves nothing back."),
   "plan-task-again": rule("person", "Trying a refused task of a plan again opens an issue recorded as the person's; only a person does it, on the plan."),
   "task-create": rule("person", "A new task opens an issue and starts a paid run; only a person makes one, on New task."),
@@ -157,7 +157,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "council-decide-on": rule("person", "Only a person lets a council decide, on its project's page, once its shadow record meets the bar; no tool, chat or file can."),
   "council-decide-off": rule("person", "Putting a council back in shadow is a press of the person's; an agent narrows its mode with the act for that."),
   // Putting that back widens it again, so it is a person's, pressed on the line where the chat said what it did.
-  "council-undo": rule("chat-card", "Putting back what the fleet chat narrowed lets a council do more again, so only a person does it, on the chat's own line."),
+  "council-undo": rule("chat-card", "Putting back what the Assistant narrowed lets a council do more again, so only a person does it, on the chat's own line."),
   // Central lists: which projects a list spans, its goals and its Now limit are a person's, at the console. Its items'
   // moves, pins and unpins are an operator's agent's too, as a project's roadmap's are; the fleet chat's tools for them
   // come with the Lists tab, and until then an agent token reaches them through the console's action API.
@@ -203,13 +203,13 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "secret-bundle-remove": rule("person", "Bundle declarations belong to the operator."),
   // Issue #1292 (the owner's decision, 2026-12-07): the fleet chat may draft an answer or a decision as a card, sent only
   // once the person confirms it in their own session, recorded as theirs, given through the fleet chat.
-  "parked-answer": rule("chat-card", "Only a person sends an answer or decides an approval: at the console, or on the fleet chat's card, which they confirm in their own session.", "dispatch_answer"),
-  "question-answer": rule("chat-card", "Only a person answers a question a skill asked: at the console, or on the fleet chat's card, which they confirm in their own session; no other tool can.", "dispatch_answer"),
+  "parked-answer": rule("chat-card", "Only a person sends an answer or decides an approval: at the console, or on the Assistant's card, which they confirm in their own session.", "dispatch_answer"),
+  "question-answer": rule("chat-card", "Only a person answers a question a skill asked: at the console, or on the Assistant's card, which they confirm in their own session; no other tool can.", "dispatch_answer"),
   // Issue #1470: what a person did outside pi-dispatch is theirs alone to say, and nothing can check it. The fleet chat may write
   // their report or their day down on its card, as it drafts an answer; a step is ticked, and a hold taken off, by the person.
-  "todo-report": rule("chat-card", "Only a person reports a To do: at the console, or on the fleet chat's card, which they confirm in their own session. It is their word that something outside pi-dispatch was done.", "dispatch_answer"),
+  "todo-report": rule("chat-card", "Only a person reports a To do: at the console, or on the Assistant's card, which they confirm in their own session. It is their word that something outside pi-dispatch was done.", "dispatch_answer"),
   "todo-tick": rule("person", "Only a person ticks a To do's step: it is their word that it was done."),
-  "todo-hold": rule("chat-card", "Only a person says that a To do is ordered, or asks to be reminded of it: at the console, or on the fleet chat's card, which they confirm in their own session.", "dispatch_answer"),
+  "todo-hold": rule("chat-card", "Only a person says that a To do is ordered, or asks to be reminded of it: at the console, or on the Assistant's card, which they confirm in their own session.", "dispatch_answer"),
   "todo-release": rule("person", "Only a person takes a To do's hold off."),
   "question-withdraw": rule("person", "Only a person says an item no longer needs a question; no tool can."),
   // Issue #1357: an approval whose trigger changed, which nothing can decide any more. Ending it grants nothing, and it is
@@ -379,7 +379,7 @@ const unattended = (base, reason) => ({ ...base, mode: "unattended", reason });
 
 /** Why a tool and the fleet chat are refused a project change that ends an opt-out of follow-ups (issue #1309). */
 export const OPT_OUT_END_REASON = "It turns follow-ups on again where a project opted out of them, which may start paid runs by itself; only a person does that, on the project's own page.";
-/** Why a tool and the fleet chat are refused a change of the members of a project with egress lists (issue #1416). */
+/** Why a tool and the Assistant are refused a change of the members of a project with egress lists (issue #1416). */
 export const EGRESS_MOVES_REASON = "The project allows or blocks hosts, so a change of its members changes what their jobs may reach; only a person does that, on the project's own page.";
 
 /**

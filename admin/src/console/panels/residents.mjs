@@ -85,7 +85,7 @@ export const RESIDENT_STATE_MEANING = Object.freeze({
  */
 export const RESIDENT_REFUSAL_FIX = Object.freeze({
   "credentials-not-built": "A worker of an earlier release refused credentials it does not run: run this release on the entry's worker",
-  "console-not-local": "The fleet chat runs on the console's machine: name that machine's worker in its entry",
+  "console-not-local": "The Assistant runs on the console's machine: name that machine's worker in its entry",
   "egress-host-not-allowed": "Add the host to egress-allowlist.conf, or remove it from egress",
   "egress-provider-host": "A writer may not reach a model provider's host: remove that host from egress",
   "private-endpoint-unknown": "Declare the endpoint in private-endpoints.json",
@@ -342,9 +342,9 @@ function noListText(rs, view) {
 /** Valkey did not answer every read: each row it could not read is "Not known", said here once. */
 export const RESIDENTS_UNKNOWN_TEXT = "Valkey did not answer every read of the residents, so what their workers last said is not known for each one marked Not known, and a lease, a pause or a closed segment may be missing from the others. The next refresh tries again.";
 /** No block, or an empty one. */
-export const RESIDENTS_NONE_TEXT = "No residents: the triggers file declares none. A person adds one from a starter, or confirms one the fleet chat proposes, and changes its entry on its own page.";
+export const RESIDENTS_NONE_TEXT = "No residents: the triggers file declares none. A person adds one from a starter, or confirms one the Assistant proposes, and changes its entry on its own page.";
 /** Issue #1292: a block whose only entry is the fleet chat, which no resident list draws. */
-export const RESIDENTS_ONLY_CHAT_TEXT = "No residents but the fleet chat, the console's own helper: its state is in the chat's header and under Settings. A person adds a resident from a starter, or confirms one the fleet chat proposes, and changes its entry on its own page.";
+export const RESIDENTS_ONLY_CHAT_TEXT = "No residents but the Assistant, the console's own helper: its state is in the chat's header and under Settings. A person adds a resident from a starter, or confirms one the Assistant proposes, and changes its entry on its own page.";
 const noneText = (rs) => (rs?.fleetChat ? RESIDENTS_ONLY_CHAT_TEXT : RESIDENTS_NONE_TEXT);
 
 export const residentsTabs = (view) => automationTabs(view);
@@ -369,7 +369,7 @@ function reservedItem(snapshot, chat = null) {
   const mem = hosts.reduce((n, h) => n + h.memMiB, 0);
   const cpu = hosts.reduce((n, h) => n + h.cpuCenti, 0);
   const withChat = chat !== null && RESIDENT_KEEPING_STATES.includes(chat.state) && hosts.some((h) => h.host === (chat.elsewhere?.host ?? chat.host));
-  return html`<span>${ui.icon("layers", { size: "sm" })}<b>${gib(mem)} and ${cores(cpu)}</b> reserved${hosts.length === 1 ? ` on ${hosts[0].host}` : ""} before any job, no job slot${withChat ? ", the fleet chat's share included" : ""}</span>`;
+  return html`<span>${ui.icon("layers", { size: "sm" })}<b>${gib(mem)} and ${cores(cpu)}</b> reserved${hosts.length === 1 ? ` on ${hosts[0].host}` : ""} before any job, no job slot${withChat ? ", the Assistant's share included" : ""}</span>`;
 }
 
 /** Today's money across the model sides, as the summary line's item: settled (and held) against the day holds. */
@@ -393,7 +393,7 @@ export function residentsSummary(view) {
   const rs = listedResidentsOf(view);
   const why = noListText(rs, view);
   if (why !== null) return html`<div class="lp-strip"><span>${ui.icon("attention", { size: "sm" })}${why}</span></div>`;
-  if (rs.state === "none") return html`<div class="lp-strip"><span><b>No residents</b>: ${rs.fleetChat ? "the triggers file declares none but the fleet chat" : "the triggers file declares none"}</span></div>`;
+  if (rs.state === "none") return html`<div class="lp-strip"><span><b>No residents</b>: ${rs.fleetChat ? "the triggers file declares none but the Assistant" : "the triggers file declares none"}</span></div>`;
   const hosts = [...new Set(rs.rows.map((r) => r.host).filter(Boolean))].sort();
   const live = rs.rows.filter((r) => !residentLastSaid(r, { now: view.now, unknown: rs.unknown }));
   const running = live.filter((r) => r.state === "running").length;
@@ -471,7 +471,7 @@ export function residentsNeeds(view) {
   const asks = residentAsks(view?.data?.snapshot, { now: view.now });
   const needs = rs?.state === "read" ? residentNeeds(rs.rows, asks, { now: view.now, unknown: rs.unknown, operator: view.role === "operator" }) : [];
   const body = needs.length === 0
-    ? html`<p class="note">${rs?.state === "read" && !rs.unknown && asks.read ? NEEDS_NONE_TEXT : rs?.state === "read" && !rs.unknown ? NEEDS_NONE_UNASKED_TEXT : rs?.state === "none" ? (rs.fleetChat ? "Nothing: there are no residents but the fleet chat." : "Nothing: there are no residents.") : "Not known: what each resident's worker last said could not be read."}</p>`
+    ? html`<p class="note">${rs?.state === "read" && !rs.unknown && asks.read ? NEEDS_NONE_TEXT : rs?.state === "read" && !rs.unknown ? NEEDS_NONE_UNASKED_TEXT : rs?.state === "none" ? (rs.fleetChat ? "Nothing: there are no residents but the Assistant." : "Nothing: there are no residents.") : "Not known: what each resident's worker last said could not be read."}</p>`
     : html`<ul class="rs-needs">${needs.map((n) => html`<li class="rs-need${n.question ? " rs-need--q" : ""}"><span class="tile tile--sm tone-${n.tone}">${ui.icon(n.icon, { size: "sm" })}</span><div><p><b class="code">${n.r.name}</b> ${n.said}${view.role === "operator" && n.r.reason && n.reasoned === true ? html` <span class="code">${n.r.reason}</span>` : null}${typeof n.why === "string" ? html` <span class="code">${n.why}</span>` : null}</p></div>${n.act === "resume" && canAct(view) ? residentAction(n.r, view) : ui.btn({ kind: "sm", label: "Open", href: residentHref(n.r.name), icon: "chev-r" })}</li>`)}</ul>`;
   return ui.card({ title: "Needs a look", sub: NEEDS_ORDER_TEXT, body });
 }
@@ -669,8 +669,9 @@ export function fleetChatSettingsLine(view) {
   const [tone, , word] = RESIDENT_STATE_WORDS[r.state] ?? RESIDENT_STATE_WORDS.unknown;
   const s = r.spend;
   const today = s && !s.unknown && Number.isSafeInteger(s.settledMicros) && Number.isSafeInteger(s.heldMicros) ? s.settledMicros + s.heldMicros : null;
-  const money = chatMoneyText(today, s?.holdMicros);
-  return html`<p class="note" data-fleet-chat-line>${ui.dot(said ? "attention" : tone)} The fleet chat, <a class="code" href="${residentHref(r.name)}">${r.name}</a>: ${said ? `last said ${word.toLowerCase()}` : word.toLowerCase()}${money === null ? null : `, ${money}`}. It is the console's own helper, opened with the chat button on an operator's pages, so no resident list draws it.</p>`;
+  const money = chatMoneyText(today, s?.holdMicros, s?.heldMicros);
+  const at = said ? `Last said: ${word.toLowerCase()}` : r.state === "running" ? "Ready" : word;
+  return html`<ul class="setl" data-fleet-chat-line><li class="setr"><span><b>Assistant</b><small>${ui.dot(said ? "attention" : tone)} ${at}${money === null ? null : ` · ${money}`}. It stands in no list of always-on automations: <a class="link" href="${residentHref(r.name)}">its settings</a>.</small></span>${ui.btn({ kind: ["sm"], label: "Open", href: hrefOf("chat") })}</li></ul>`;
 }
 
 /**
@@ -683,7 +684,7 @@ export function hostFleetChatNote(view, host) {
   if (r === null || typeof host !== "string" || (r.elsewhere?.host ?? r.host) !== host) return null;
   const word = (RESIDENT_STATE_WORDS[r.state] ?? RESIDENT_STATE_WORDS.unknown)[2];
   const now = RESIDENT_KEEPING_STATES.includes(r.state) ? "counted among them while it runs" : `reserving nothing now (${word.toLowerCase()})`;
-  return html`<a href="${residentHref(r.name)}" class="code">${r.name}</a> on this machine is the fleet chat, the console's own helper: ${now}, and in no resident list.`;
+  return html`<a href="${residentHref(r.name)}" class="code">${r.name}</a> on this machine is the Assistant, the console's own helper: ${now}, and in no resident list.`;
 }
 
 /**
@@ -708,7 +709,7 @@ export function hostResidentsLine(h, view = null) {
   if (r === null || r.count === 0) return null;
   const chat = view === null ? null : (residentsOf(view)?.rows?.find(isFleetChat) ?? null);
   const counted = chat !== null && (chat.elsewhere?.host ?? chat.host) === h?.name && RESIDENT_KEEPING_STATES.includes(chat.state);
-  return html`<span>${plural(r.count, "always-on automation")} ${r.count === 1 ? "keeps" : "keep"} ${gib(r.memMiB)} and ${cores(r.cpuCenti)}, outside the slots${counted ? (r.count === 1 ? ": the fleet chat" : ", the fleet chat among them") : null}</span>`;
+  return html`<span>${plural(r.count, "always-on automation")} ${r.count === 1 ? "keeps" : "keep"} ${gib(r.memMiB)} and ${cores(r.cpuCenti)}, outside the slots${counted ? (r.count === 1 ? ": the Assistant" : ", the Assistant among them") : null}</span>`;
 }
 
 /**
@@ -723,12 +724,12 @@ export function fleetResidentsNote(view) {
   const chat = residentsOf(view)?.rows?.find(isFleetChat)?.name ?? null;
   const names = (ns) => {
     const others = ns.filter((n) => n !== chat);
-    return [...(others.length > 0 ? [`the always-on ${others.length === 1 ? "automation" : "automations"} ${others.join(", ")}`] : []), ...(ns.includes(chat) ? [`the fleet chat (${chat})`] : [])].join(" and ");
+    return [...(others.length > 0 ? [`the always-on ${others.length === 1 ? "automation" : "automations"} ${others.join(", ")}`] : []), ...(ns.includes(chat) ? [`the Assistant (${chat})`] : [])].join(" and ");
   };
   const parts = note.unknown
-    ? [`Pause everything stops the always-on automations too (${note.unknown.map((n) => (n === chat ? `the fleet chat (${n})` : n)).join(", ")}): which of them run now could not be read.`]
+    ? [`Pause everything stops the always-on automations too (${note.unknown.map((n) => (n === chat ? `the Assistant (${n})` : n)).join(", ")}): which of them run now could not be read.`]
     : [...(note.stops.length > 0 ? [`Pause everything also stops ${names(note.stops)}, a forge credential withdrawn first.`] : []), ...(note.held.length > 0 ? [`The pause holds ${names(note.held)}: Resume everything starts ${note.held.length === 1 ? "it" : "them"} again.`] : [])];
   const named = note.unknown ?? [...note.stops, ...note.held];
-  const link = chat !== null && named.length > 0 && named.every((n) => n === chat) ? html`<a href="${residentHref(chat)}">The fleet chat</a>` : html`<a href="${hrefOf("residents")}">Always on</a>`;
+  const link = chat !== null && named.length > 0 && named.every((n) => n === chat) ? html`<a href="${residentHref(chat)}">The Assistant</a>` : html`<a href="${hrefOf("residents")}">Always on</a>`;
   return html`<p class="muted">${parts.join(" ")} ${link}</p>`;
 }

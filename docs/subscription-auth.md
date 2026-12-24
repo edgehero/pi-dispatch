@@ -138,7 +138,7 @@ deferral handles quota or owner state that changed during selected preparation.
 
 Each connection on Connections' Subscription authentication card has its own buttons, run by the worker of the host that
 owns it (its `ownerHost`, where its credentials are kept), whichever host the console runs on (#1293). Each is a preview
-and a Confirm, a person's alone (never an agent token, a viewer, the fleet chat or a page a job wrote), audited under its
+and a Confirm, a person's alone (never an agent token, a viewer, the Assistant or a page a job wrote), audited under its
 own name with the host and the connection:
 
 - **Sign in** starts `pi-dispatch auth login <connection> --frames` on the owner host, as that host's worker's own child:
@@ -182,7 +182,7 @@ The console never sees a token: the login runs on the host, and the page holds a
 **Sign in here** runs one sign-in at a time on a console, yours alone, for at most 10 minutes, and Cancel ends it. It is
 audited as a `write` of kind `subscription-login` naming the connection, never what was typed (a sign-in on its owner
 host's worker: `host-auth-login`, and `host-auth-login-answer` and `host-auth-login-cancel` for each answer and cancel). Signing in again logs the
-connection out until the new sign-in finishes. The fleet chat never signs anything in: a sign-in is yours.
+connection out until the new sign-in finishes. The Assistant never signs anything in: a sign-in is yours.
 
 ## Admission and renewal
 
@@ -241,7 +241,7 @@ A ChatGPT sign-in reaches only the models of its account's Codex catalog, which 
 that is `gpt-5.6-luna`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-6-astra`, `gpt-6-luna`, `gpt-6-sol`, `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6.2-astra` and `gpt-6.2-sol`, each also known and priced under `openai`. A model pi knows under `openai` that
 the catalog does not list (`openai/gpt-5.4-mini`, `openai/gpt-5.5`) answers every call with
 `model_not_in_accessible_catalog`, so the worker refuses it before anything starts, as `auth-model-not-offered`: a
-job naming it, a job whose allowed list holds it, and a resident, the fleet chat's entry included. A role's own model
+job naming it, a job whose allowed list holds it, and a resident, the Assistant's entry included. A role's own model
 joins the allowed list of every job in its scope, so a role mapped to such a model stops each of them. A role's
 candidate it does not offer is passed over for the role's next one, and a random pool draws another of its candidates
 (only a pool none of whose candidates is offered is refused, with the pool's own reason). `pi-dispatch doctor` names each such model and where the
@@ -461,7 +461,7 @@ through pi's model calls, under the job's model list and its lease. A trigger na
 - **Egress.** Under an egress policy, `egress-allowlist.conf` needs `generativelanguage.googleapis.com`, the plan's
   endpoint ([egress](egress.md)). Google's token endpoint is the owner host's alone; no job reaches it.
 - **A pi child** that a job's own tool starts on the plan is refused before it sends anything: unlike a ChatGPT child, it
-  holds no sign-in pi can use. A role child (the `subagent` tool) and the fleet chat run inside the runner and work.
+  holds no sign-in pi can use. A role child (the `subagent` tool) and the Assistant run inside the runner and work.
 
 ### Which client signs in
 

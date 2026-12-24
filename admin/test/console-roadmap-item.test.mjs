@@ -240,7 +240,7 @@ test("not on the roadmap: the project's other open items on no lane, each to its
   assert.match(off, /data-action="roadmap-make"/);
   assert.match(off, /<option value="" selected>As the item says<\/option>/, "which repository a bare #n is of");
   assert.match(text(off), /Azure DevOps is not tested yet/);
-  assert.match(text(off), /the fleet chat or an agent only proposes one, which a person confirms/);
+  assert.match(text(off), /the Assistant or an agent only proposes one, which a person confirms/);
   const viewer = panel((await page(R(9), data({ items }), { role: "viewer" })).html, "p-wri-off");
   assert.doesNotMatch(viewer, /data-action=|Add to a lane/, "a viewer reads the list alone");
 });
