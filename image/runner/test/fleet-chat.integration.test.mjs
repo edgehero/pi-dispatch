@@ -139,5 +139,5 @@ test("the image declares fleetChat, and verify-image.sh proves it with the baked
 	const docker = readFileSync(fileURLToPath(new URL("../../Dockerfile", import.meta.url)), "utf8");
 	const script = readFileSync(fileURLToPath(new URL("../../verify-image.sh", import.meta.url)), "utf8");
 	assert.match(docker, /LABEL dev\.pi-dispatch\.capabilities="[^"\n]*\bfleetChat\b/);
-	assert.match(script, /\n\t\t\tfleetChat\)[\s\S]*?--network none[\s\S]*?fleet-chat-smoke\.mjs[\s\S]*?Assistant capability holds/);
+	assert.match(script, /\n\t\t\tfleetChat\)[\s\S]*?--network none[\s\S]*?fleet-chat-smoke\.mjs[\s\S]*?fleet chat capability holds/);
 });
