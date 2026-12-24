@@ -1,7 +1,7 @@
 {
   "card": "WorkRun",
   "pr": 1360,
-  "words": "f4e8a17e717df1867df79247c41f91857686db9ea34d0c7deb3810ddf45f3436",
+  "words": "9b530c89285c7783602be4054ca3d40127f1c3797aa80765ed5b7580cb4cc53b",
   "elements": [
     {"el":"p-wr-outcome","kind":"panel","status":"new","source":"admin/src/console/panels/run-ended.mjs#runEndedOutcome","golden":["panels/run-ended.operator","panels/run-ended.viewer","panels/run-ended-failed.operator"],"shows":"<h2>Outcome</h2>","reason":"the change and the first pass name #1308, which records them; under it the workspace, the merge gate and Actions of the run page stand, which the card does not draw"},
     {"el":"p-wr-review","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runReview","golden":["panels/run-review.operator"],"shows":["The review","by a second agent, after the checks passed","approved, at the head 3f2a1c9","once the 9 checks had passed","$0.09","of its $0.30","What it found · 2","<code>sort-not-stable</code>","One review serves this and the automation&#39;s"],"reason":"built on today's run page between Outcome and This work, as the card orders them, in its frame (`card__head`) with the card's facts, list, states and line inside (`wf-props`, `fnd`, `stts`, `wf-sys__l`); its run is a link to the review's own page and merge grant one to its Merging tab; the card's words that the grant is in shadow are not said, since the grant's mode is on that tab"},

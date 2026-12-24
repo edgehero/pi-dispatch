@@ -68,6 +68,7 @@ STATUS = {
     "WorkKeptPages": (BUILT, "Built by #1360 (#1271), part of #1352: every page and file a run or an always-on automation kept, read from each machine that is up, and each machine that was not read named."),
     "WorkKeptPage": (BUILT, "Built by #1360, part of #1352: a kept page in its sealed frame, what its buttons may ask, pinning, what is kept with it and every state around it."),
     "WorkRun": (BUILT, "Built by #1360, part of #1352: an attempt that has ended, its task's work and its review, what pi did, what the agent could read, the files it kept, and what it cost, ran under and loaded folded beside it, with its raw log on the machine that captured it. The change and first pass wait for #1308, the forge token's reach for #1311."),
+    "WorkRunLive": (BUILT, "Built by #1360, part of #1352: a run at work, in line, asking, answered, recovering or refused, each with its one sentence and its one action, its live view, its merge gate, its workspace and what a viewer reads. A paused run waits for #1567."),
     "WorkSandboxes": (BUILT, "Built by #1360, part of #1352: kept workspaces, one opened with its facts and a port to publish, a fresh one, the shells open now and how one opens. The paused sandboxes wait for #1567."),
     "WorkSystem": (BUILT, "Built by #1360, part of #1352: the machinery on one page, every problem Home counts with its fix, the machines, the line with what is scheduled next, every limit with the soft hold, and Pause everything."),
     "WorkLocks": (PLANNED, "#1394. Named locks, in the one layout of #1352."),
