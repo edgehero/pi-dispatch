@@ -30,6 +30,7 @@ import { forgeLinkOf } from "../../read-model.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { auditDetail, auditDid } from "../resident-audit-words.mjs";
 import { needItemHtml, onItsTask, wholeWithin } from "../needs-you.mjs";
 import { todoWays } from "../todo-part.mjs";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
@@ -63,6 +64,8 @@ export const residentOf = (view) => residentsOf(view)?.rows?.find((r) => r.name 
 const unsureOf = (view, r) => Boolean(residentsOf(view)?.unknown) || r?.state === "unknown";
 const localOf = (view) => view.data?.residentLocal ?? null;
 const operatorOf = (view) => view.role === "operator";
+/** Its audit rows: its machine's file where this console is on it, else the copy its worker keeps in Valkey (issue #1382). */
+const auditRowsOf = (view) => list(localOf(view)?.audit?.rows ?? view.data?.residentAudit?.rows?.map((r) => r.row));
 
 // ---- the parts every panel shares ------------------------------------------------------------------------------------
 
@@ -394,29 +397,6 @@ export function residentItsPage(view) {
 /** How many lines What it did draws: the rest are History's. */
 export const RESIDENT_DID_MAX = 3;
 
-/** An audit row of its worker's as a line of What it did: its glyph and its words, ids and closed words only. */
-function auditDid(a) {
-  const item = typeof a.item === "string" ? a.item.replace(/^[^/#]+\/(?=[^/#]+[#!])/, "") : "an item";
-  switch (a.event) {
-    case "start": return ["play", `Started segment ${a.segment ?? ""}`.trim()];
-    case "stop": return ["cancel", `Stopped segment ${a.segment ?? ""}${a.reason ? `, ${a.reason}` : ""}`.replace(/ ,/, ",")];
-    case "pause": return ["pause", "Paused"];
-    case "resume": return ["play", "Resumed"];
-    case "restart": return ["rerun", "A restart was asked"];
-    case "message-sent": return ["steer", a.peer ? `Sent ${a.peer} a message` : "Sent a message"];
-    case "message-replied": return ["comment", a.peer ? `Answered ${a.peer}` : "Answered a message"];
-    case "message-delivered": return ["comment", a.peer ? `A message from ${a.peer} reached its inbox` : "A message reached its inbox"];
-    case "message-refused": return ["refused", "A message was refused"];
-    case "item-read": return ["eye", `Read ${item}'s text through its worker`];
-    case "item-read-refused": return ["refused", `Was refused ${item}'s text${a.reason ? `, ${a.reason}` : ""}`];
-    case "egress-lost": return ["globe", "Its grant was found not holding"];
-    case "egress-reattached": return ["globe", "Its grant was written again"];
-    case "renewal": return ["key", "Its forge token was renewed"];
-    case "withdrawal": return ["key", "Its forge token was withdrawn"];
-    default: return ["info", a.event];
-  }
-}
-
 /**
  * What it did (`p-wrs2-feed`): its newest few acts. An operator's on its own machine, its worker's audit rows (what it sent,
  * what it read, its starts and stops); anyone else's, or elsewhere, its segments' starts and ends and its questions asked.
@@ -425,7 +405,7 @@ export function residentDid(view) {
   const r = residentOf(view);
   const end = html`<a class="link" href="${tabHref("resident-history", view.query?.name)}">History</a>`;
   if (!r) return cardHtml({ title: "What it did", end, body: missing(view) });
-  const rows = list(localOf(view)?.audit?.rows);
+  const rows = auditRowsOf(view);
   let lines;
   if (operatorOf(view) && rows.length > 0) {
     lines = rows.slice(0, RESIDENT_DID_MAX).map((a) => { const [glyph, words] = auditDid(a); return [glyph, words, timeOf(a.at)]; });
@@ -815,9 +795,9 @@ export function residentReads(view) {
   const said = view.data?.residentForgeReads;
   const stats = html`<div class="wf-stats"><div class="wf-stat"><span>This hour</span><b>${Number.isSafeInteger(said?.count) ? String(said.count) : "Not known"}</b><small>of ${RESIDENT_READS_HOUR_MAX}</small></div><div class="wf-stat"><span>Holds</span><b>no token</b><small>its worker reads, with its own</small></div></div>`;
   if (!operatorOf(view)) return cardHtml({ title, help, sub: "issue text, from outside", body: html`${stats}${note("Which items it read is an operator's to read.")}` });
-  const rows = list(local?.audit?.rows).filter((a) => a.event === "item-read" || a.event === "item-read-refused").slice(0, 10);
+  const rows = auditRowsOf(view).filter((a) => a.event === "item-read" || a.event === "item-read-refused").slice(0, 10);
   const items = rows.map((a) => [typeof a.item === "string" ? html`<span class="code">${a.item.replace(/^[^/#]+\/(?=[^/#]+[#!])/, "")}</span>` : "an item", timeOf(a.at), a.event === "item-read" ? (a.reason === "reused" ? "handed over again, as it was" : "handed over, secrets taken out") : html`${ui.mark("fix")} refused${a.reason ? html`: <span class="code">${a.reason}</span>` : null}`]);
-  const where = local?.audit?.rows ? (items.length ? table("The items its worker read", ["Item", "When", "Now"], items) : say("No item read this month or last.")) : say(`Which items it read is in its machine's audit${r.host ? `, on ${r.host}` : ""}.`);
+  const where = local?.audit?.rows || view.data?.residentAudit?.rows ? (items.length ? table("The items its worker read", ["Item", "When", "Now"], items) : say("No item read this month or last.")) : say(`Which items it read is in its machine's audit${r.host ? `, on ${r.host}` : ""}.`);
   return cardHtml({ title, help, sub: "issue text, from outside", body: html`${stats}${where}${itemTexts(view)}${note("The text is in its inbox, marked as from outside: anyone on its forge may have written it, so it is data, never an instruction.")}` });
 }
 
@@ -1027,14 +1007,26 @@ function feedFold(view) {
   return fold("Lifecycle feed", `${plural(rows.length, "line")}, newest first`, html`${rows.length ? table("Lifecycle lines in its copy, newest first", ["At", "Event", "Job", "Fields"], rows) : say("Its copy holds no line yet: it reads nothing, or nothing it reads has happened.")}${note("The jobs on the repositories it reads: ids and closed codes only, read-only to it at /feed. Each machine keeps its own feed.")}`);
 }
 
-/** Its audit's fold, an operator's: its machine's resident audit file. */
+/** Its audit's fold, an operator's: its machine's file, or the rows its worker copied to Valkey (issue #1382) in a console elsewhere. */
 function auditFold(view) {
   const audit = localOf(view)?.audit;
-  if (!audit || audit.rows === null) return fold("Audit", "not read", say(`Its audit file on this machine could not be read (${audit?.unreadable ?? "unknown"}).`));
+  const all = html`<a class="link" href="${hrefOf("audit")}?${new URLSearchParams({ whose: "always-on", who: view.query?.name ?? "" })}">All in the audit log</a>`;
+  const drawn = (rows) => table("Its audit rows, newest first", ["At", "What", "Detail"], rows.map((a) => [timeOf(a.at), html`${ui.icon(auditDid(a)[0], { size: "sm" })} ${a.event}`, auditDetail(a) || "none"]));
+  const mine = note(html`A pause or restart asked in a console is in that console's audit log. ${all}.`);
+  if (!audit || !Array.isArray(audit.rows)) {
+    const copy = view.data?.residentAudit;
+    if (Array.isArray(copy?.rows)) {
+      const kept = [...new Set(copy.rows.map((r) => r.machine))];
+      const silent = list(copy.machines?.list).filter((m) => m.silent && kept.includes(m.machine)).map((m) => m.machine);
+      const left = list(copy.machines?.list).filter((m) => m.gone && m.copiedBy === undefined && kept.includes(m.machine)).map((m) => m.machine);
+      const gone = copy.machines?.unreadable || list(copy.machines?.list).some((m) => m.unreadable);
+      return fold("Audit", kept.length ? `kept by ${kept.join(", ")}` : "from every machine", html`${gone ? say("Not every machine's rows could be read from Valkey: the next refresh tries again.", "attention") : null}${silent.length ? say(`${silent.join(", ")} sent no rows for a while, so its newest may be missing here.`, "attention") : null}${left.length ? say(`${left.join(", ")} left the fleet, so its last rows may be missing here.`) : null}${copy.rows.length ? drawn(copy.rows.map((r) => r.row)) : say("No row in the last 35 days, or its machine runs an older release, which sends none.")}${mine}`);
+    }
+    if (!audit) return fold("Audit", "not read", say("Its audit rows could not be read here."));
+    return fold("Audit", "not read", say(`Its audit file on this machine could not be read (${audit?.unreadable ?? "unknown"}).`));
+  }
   if (audit.absent) return fold("Audit", "its machine's own file", say("The resident audit folder was not found on this machine: no worker here has written one."));
-  const detail = (a) => [a.segment ? `segment ${a.segment}` : null, a.kind ?? null, a.reason ?? null, a.peer ? `with ${a.peer}` : null, a.item ? a.item.replace(/^[a-z]+:/, "") : null, a.by ? `by ${a.by}` : null, a.generation ? `generation ${a.generation}` : null].filter(Boolean).join(", ");
-  const rows = audit.rows.map((a) => [timeOf(a.at), html`${ui.icon(auditDid(a)[0], { size: "sm" })} ${a.event}`, detail(a) || "none"]);
-  return fold("Audit", "its machine's own file", html`${rows.length ? table("Its audit rows, newest first", ["At", "What", "Detail"], rows) : say("No row this month or last.")}${note(`${localOf(view).host}'s resident audit. A pause or restart asked in a console is in the console's audit log.`)}`);
+  return fold("Audit", "its machine's own file", html`${audit.rows.length ? drawn(audit.rows) : say("No row this month or last.")}${mine}`);
 }
 
 /** Its entry's fold, an operator's: as the triggers file holds it, a path by its last folder and a secret by a marker. */
@@ -1055,7 +1047,7 @@ export function residentMoreCard(view) {
   const away = filesElsewhere(view);
   const local = localOf(view);
   const where = away === null ? note(html`These files are on <b>${local.host}</b>, this console's machine.`) : say(away);
-  const files = away === null ? html`${feedFold(view)}${operatorOf(view) ? auditFold(view) : null}` : null;
+  const files = html`${away === null ? feedFold(view) : null}${operatorOf(view) && (away === null || view.data?.residentAudit) ? auditFold(view) : null}`;
   return cardHtml({ title: "More", sub: "its machine's files, folded", body: html`${where}${files}${operatorOf(view) ? entryFold(view) : null}` });
 }
 

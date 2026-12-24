@@ -340,7 +340,7 @@ export const RESIDENT_TODO_ID = residentQuestionId("triage", TODO_BLOCK.key);
 const withPage = (read, page = LIVE_HEAD, over = {}) => Object.freeze({ ...read, residents: read.residents.map((r) => (r.name === "triage" ? { ...r, page, ...over } : r)) });
 
 /** The page's deps over the canned inputs `draw` names, and its parsed query: for a drawing, and for a test's own load. */
-async function depsFor(page, { question = null, name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null, segment = null, log = null, message = null, params = null, todoDo = null, asks = null } = {}) {
+async function depsFor(page, { question = null, name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null, segment = null, machineAudit = null, log = null, message = null, params = null, todoDo = null, asks = null } = {}) {
   const w = world(file, { egressLost, kept });
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
   // Issue #1359: its open questions are the very rows Home and the board read (`readParkedRuns`' resident rows), with their
@@ -354,7 +354,7 @@ async function depsFor(page, { question = null, name = "triage", read = RESIDENT
   assert.ok(parsed.query, parsed.refusal);
   const deps = {
     now: () => NOW,
-    fleet: fleet ?? { snapshot: async () => snapshot, runsPage: async () => ({ runs: [], mirror: "ok", next: null }), parkedCount: async () => 0, ...(livingPage ? { residentLivingPage: livingPage, runById: async (id) => (id === "gh-03a9" ? { record: { jobId: id }, source: "local" } : { record: null }) } : {}), ...(open.length > 0 ? { questionChoices } : {}), ...(thread ? { residentThread: thread } : {}), ...(forgeReads ? { residentForgeReads: forgeReads } : {}) },
+    fleet: fleet ?? { ...machineAudit, snapshot: async () => snapshot, runsPage: async () => ({ runs: [], mirror: "ok", next: null }), parkedCount: async () => 0, ...(livingPage ? { residentLivingPage: livingPage, runById: async (id) => (id === "gh-03a9" ? { record: { jobId: id }, source: "local" } : { record: null }) } : {}), ...(open.length > 0 ? { questionChoices } : {}), ...(thread ? { residentThread: thread } : {}), ...(forgeReads ? { residentForgeReads: forgeReads } : {}) },
     killSwitchPlan: () => null,
     // Issue #1359: the console's own machine, which New always-on automation fills in.
     selfHost: () => selfHost,
@@ -492,6 +492,20 @@ export { MESSAGES_OLDER_READ, MESSAGES_PAUSED_READ };
 const seeded = async (name) => seededThread(name);
 const noThread = async () => ({ ok: true, records: [], unreadable: 0 });
 const threadUnread = async () => ({ error: "ETIMEDOUT" });
+
+/** Issue #1382: what build3's worker copied of triage's audit, and of another automation there, as the fleet reader answers it. */
+export const AUDIT_ELSEWHERE = Object.freeze({
+  residentAuditHosts: async () => ({ machines: [{ machine: "build3", at: NOW - 4000, days: 35, silent: false }] }),
+  residentAuditRows: async (_machine, { limit, match }) => ({
+    rows: [
+      { at: new Date(NOW - 2 * MIN).toISOString(), host: "build3", event: "item-read", name: "triage", segment: 42, item: "github:acme/api#171" },
+      { at: new Date(NOW - 5 * MIN).toISOString(), host: "build3", event: "start", name: "labeler", segment: 9 },
+      { at: new Date(NOW - 43 * MIN).toISOString(), host: "build3", event: "start", name: "triage", segment: 42 },
+    ].filter(match).slice(0, limit).map((row, i) => ({ place: `2026-10:${String(9000 - i * 100).padStart(12, "0")}`, row })),
+    more: false, from: null,
+  }),
+  workersAtWork: async () => ["build3", "mini1"],
+});
 
 /** Issue #1359 (row 11): a read of triage's log on build3, as the host request client keeps it (`elsewhere()`). */
 const logAsk = (over = {}) => ({ host: "build3", op: "resident-log", key: "triage:current", id: "b2".repeat(16), at: NOW - 40_000, by: "ops", state: "sent", reason: "host-did-not-answer", plan: null, last: "pending", ...over });
@@ -640,6 +654,8 @@ export const RESIDENTS_DRAW = Object.freeze({
   "resident-history-elsewhere-read.operator": () => draw("resident-history", { file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), selfHost: "mini1", asks: [logAsk({ state: "applied", reason: "ready", plan: LOG_READ, last: null })] }),
   "resident-history-elsewhere-refused.operator": () => draw("resident-history", { file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), selfHost: "mini1", asks: [logAsk({ state: "refused", reason: "logs-unreadable", last: null })] }),
   "resident-history-elsewhere-no-answer.operator": () => draw("resident-history", { file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), selfHost: "mini1", asks: [logAsk({ state: "no-answer", reason: "expired", at: NOW - 3 * MIN })] }),
+  // Issue #1382: the same console, where build3's worker copied its audit rows to Valkey: they stand on the page there too.
+  "resident-history-elsewhere-audit.operator": () => draw("resident-history", { file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), selfHost: "mini1", machineAudit: AUDIT_ELSEWHERE }),
   "resident-history-elsewhere.viewer": () => draw("resident-history", { role: "viewer", file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), selfHost: "mini1" }),
   "resident-history-elsewhere-read-only.operator": () => draw("resident-history", { readOnly: true, file: RESIDENTS_PAIR_FILE, read: withPage(RESIDENTS_READ), selfHost: "mini1" }),
   // One no other entry names: Delete alone.

@@ -84,7 +84,15 @@ export const AUDIT_SEQ_RE = /^[1-9]\d{0,15}$/;
 export const AUDIT_ACTOR_ROLES = Object.freeze(["agent", "operator", "viewer", "panel", "shell", "none"]);
 
 /** The parameters the audit page takes, in the order `auditQueryString` writes them. */
-export const AUDIT_PARAMS = Object.freeze(["before", "who", "role", "action", "outcome", "q", "seq"]);
+export const AUDIT_PARAMS = Object.freeze(["before", "past", "whose", "machine", "who", "role", "action", "outcome", "q", "seq", "message"]);
+
+/** Whose rows (issue #1382): a person's (an agent token's among them), or an always-on automation's. Everything is neither. */
+export const AUDIT_WHOSE = Object.freeze(["people", "always-on"]);
+
+/** A machine's name (`WORKER_NAME_RE`), where its rows go on (`audit-all.mjs`), and a message's id. */
+const MACHINE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const PAST_RE = /^[1-9]\d{0,14}(?:@\d{4}-\d{2}:\d{12}@[A-Za-z0-9][A-Za-z0-9._-]{0,63})?$/;
+const MESSAGE_RE = /^[0-9a-f]{32}$/;
 
 /** The rows a page shows when the caller names no other count (`pages.mjs` `AUDIT_PER_PAGE` is the same 50). */
 const PER_PAGE_DEFAULT = 50;
@@ -148,7 +156,9 @@ function asParams(params) {
  *     worker's closed lists;
  *   - `q`: what to find in a row's target or reason, printable, at most `AUDIT_Q_MAX` characters;
  *   - `seq`: a row number, which opens the page holding that row, so it cannot be given with `before` (both say where
- *     the page starts).
+ *     the page starts);
+ *   - `whose`, `machine`, `past` and `message` (issue #1382, `audit-all.mjs`): whose rows, one machine's rows alone, where the
+ *     machines' rows go on, and one message from sent to answered; each present in the query only when given.
  *
  * An empty value is the parameter left out (what a filter form's "anyone" sends). `pages.mjs` `parsePageQuery` checks
  * the count, the length and the repeats first; they are checked here again, so this function judges a query alone.
@@ -176,17 +186,25 @@ export function parseAuditQuery(params) {
   if (outcome !== null && !CONSOLE_AUDIT_OUTCOMES.includes(outcome)) return { refusal: `outcome must be one of ${CONSOLE_AUDIT_OUTCOMES.join(", ")}` };
   const q = one("q");
   if (q !== null && ([...q].length > AUDIT_Q_MAX || UNPRINTABLE_RE.test(q))) return { refusal: `q must be at most ${AUDIT_Q_MAX} printable characters` };
+  const whose = one("whose");
+  if (whose !== null && !AUDIT_WHOSE.includes(whose)) return { refusal: `whose must be one of ${AUDIT_WHOSE.join(", ")}` };
+  const machine = one("machine");
+  if (machine !== null && !MACHINE_RE.test(machine)) return { refusal: "machine must be a worker's name" };
+  const past = one("past");
+  if (past !== null && !PAST_RE.test(past)) return { refusal: "past must be a place in the machines' rows, as the Older link gives it" };
+  const message = one("message");
+  if (message !== null && !MESSAGE_RE.test(message)) return { refusal: "message must be a message's id (32 characters, 0 to 9 and a to f)" };
   const rawSeq = one("seq");
   let seq = null;
   if (rawSeq !== null) {
     if (!AUDIT_SEQ_RE.test(rawSeq) || !Number.isSafeInteger(Number(rawSeq))) return { refusal: "seq must be an audit row number (a whole number, 1 or more)" };
-    if (before !== null) return { refusal: "seq and before do not go together: each says where the page starts" };
+    if (before !== null || past !== null) return { refusal: "seq and before do not go together: each says where the page starts" };
     // A seq page is the row's own chunk, unfiltered (the banner after a write links it); refused with a filter rather
     // than drawn unfiltered under selects that say otherwise. The filter form drops seq for the same reason.
-    if (who !== null || role !== null || action !== null || outcome !== null || q !== null) return { refusal: "seq must not be combined with who, role, action, outcome or q: it opens its row's own page, unfiltered" };
+    if (who !== null || role !== null || action !== null || outcome !== null || q !== null || whose !== null || machine !== null || message !== null) return { refusal: "seq must not be combined with a filter: it opens its row's own page, unfiltered" };
     seq = Number(rawSeq);
   }
-  return { query: Object.freeze({ before, who, ...(role !== null ? { role } : {}), action, outcome, q, seq }) };
+  return { query: Object.freeze({ before, who, ...(role !== null ? { role } : {}), ...(whose !== null ? { whose } : {}), ...(machine !== null ? { machine } : {}), ...(past !== null ? { past } : {}), ...(message !== null ? { message } : {}), action, outcome, q, seq }) };
 }
 
 /**
@@ -416,7 +434,7 @@ export async function readAuditView({ read, verify = null, query = {}, perPage =
    * kept nothing from it.
    */
   const scan = async (from, limit, placed = null) => {
-    const s = { picked: [], examined: 0, lastPos: null, stopped: false, older: false, found: seq === null ? null : false, newest: null, unreadable: null, misplaced: false };
+    const s = { picked: [], examined: 0, lastPos: null, stopped: false, older: false, found: seq === null ? null : false, newest: null, unreadable: null, misplaced: false, reachedAt: null, newestAt: null };
     let before = from;
     let inChunk = placed !== null; // a seq's walk keeps entries from the chunk's top row down
     read: for (;;) {
@@ -455,6 +473,11 @@ export async function readAuditView({ read, verify = null, query = {}, perPage =
         s.lastPos = pos;
         if (settles(entry)) settled.add(writeKey(entry));
         if (isAuditRow(entry)) {
+          const at = Date.parse(entry.at);
+          if (Number.isFinite(at)) {
+            s.reachedAt = Math.min(s.reachedAt ?? at, at);
+            s.newestAt = Math.max(s.newestAt ?? at, at);
+          }
           if (from === null && s.newest === null) s.newest = entry.seq;
           if (typeof entry.actor?.name === "string" && AUDIT_WHO_RE.test(entry.actor.name)) names.add(entry.actor.name);
           const driver = auditDriver(entry);
@@ -534,6 +557,9 @@ export async function readAuditView({ read, verify = null, query = {}, perPage =
     next,
     examined: s.examined,
     stopped: s.stopped,
+    // Where a search that stopped had got to in time (issue #1382), for the rows other machines keep.
+    reachedAt: s.reachedAt,
+    newestAt: s.newestAt,
     found: s.found,
     seek,
     who: [...names].sort(),

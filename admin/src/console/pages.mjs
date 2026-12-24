@@ -105,8 +105,10 @@ import { btn, icon, seg } from "./kit.mjs";
 import { HEADLINE_ID, NAV_PANEL_IDS, crumbsInner, navPanels, shellHtml } from "./shell.mjs";
 import { marksOf, needsCountOf, needsForAgent, needsOf, needsReadFailed, sideOf } from "./panels/overview.mjs";
 import { TIMELINE_ROWS, TIMELINE_ZOOMS } from "./timeline.mjs";
-import { auditAbout, auditChain, auditFilter } from "./panels/audit.mjs";
-import { AUDIT_PARAMS, auditQueryString, parseAuditQuery, readAuditView } from "./audit-view.mjs";
+import { auditAbout, auditChain, auditFilter, auditMessage } from "./panels/audit.mjs";
+import { AUDIT_PARAMS, auditQueryString, parseAuditQuery } from "./audit-view.mjs";
+import { readAuditAll, readAuditMessage } from "./audit-all.mjs";
+import { auditSources } from "./audit-sources.mjs";
 import { SPEND_PANELS, SPEND_LAYOUTS, spendControls, spendTabs, spendTabsRow, spendDescription } from "./panels/spend.mjs";
 import { TRIGGER_STEPS_PLACES, skillOpened, skillsHeadline, skillsList, skillsToFix, skillsWhere } from "./panels/skills.mjs";
 import { COUNCIL_ID_RE, councilIdOfRow, councilsForAgent } from "../council-view.mjs";
@@ -490,7 +492,7 @@ const PAGE_PANELS = Object.freeze({
   chat: CHAT_PANELS,
   starters: STARTERS_PANELS,
   starter: STARTER_PANELS,
-  audit: [["p-audit-chain", auditChain], ["p-audit-filter", auditFilter], ["p-audit", auditLog], ["p-audit-about", auditAbout]],
+  audit: [["p-audit-chain", auditChain], ["p-audit-filter", auditFilter], ["p-audit-message", auditMessage], ["p-audit", auditLog], ["p-audit-about", auditAbout]],
 });
 
 /**
@@ -2933,7 +2935,10 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const auditRead = async () => {
     if (reads.includes("audit")) {
       try {
-        data.audit = await readAuditView({ read: (a) => deps.audit({ ...a, positions: true }), verify: deps.auditVerify, query: q, perPage: AUDIT_PER_PAGE });
+        const from = auditSources(deps, now);
+        const message = q.message && from.hosts !== null ? asked(() => readAuditMessage({ ...from, id: q.message })).catch(() => null) : null;
+        data.audit = await readAuditAll({ ...from, query: q, perPage: AUDIT_PER_PAGE });
+        if (message !== null) data.auditMessage = await message;
       } catch {
         data.audit = null;
       }
@@ -3684,6 +3689,18 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       if (forChat && data.residentLocal?.block === "read") data.residentLocal = { ...data.residentLocal, entryText: null, entryForm: null, logs: null, items: null, forChat: true };
     }
   };
+  // Issue #1382: its audit where this console holds no file of its machine's, from the copy its worker keeps in Valkey. An
+  // operator's page alone, and never the fleet chat's read of it, as the file's rows are.
+  const residentAuditCopyRead = async () => {
+    const local = data.residentLocal;
+    if (!residentOperator || forChat || local?.block !== "read" || Array.isArray(local.audit?.rows)) return;
+    const from = auditSources({ ...deps, audit: () => ({ rows: [], positions: [], next: null }), auditVerify: undefined }, now);
+    if (from.hosts === null) return;
+    try {
+      const got = await drawn(() => readAuditAll({ ...from, query: { whose: "always-on", who: q.name }, perPage: 50 }));
+      data.residentAudit = { rows: got.rows.filter((r) => r.row.name === q.name), machines: got.machines };
+    } catch { data.residentAudit = { rows: null }; }
+  };
   // Issue #1167: its living page (issue #1164) and its questions' records (issue #1166) from Valkey, read beside its
   // files, each bounded by what is left of the deadline; never for an agent, whose page draws the snapshot's counts.
   let livingRead = null;
@@ -3762,7 +3779,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Valkey is slow to give, or that the deadline cuts, holds no other host's pages back (issue #1167).
     let exists = new Set();
     await together([
-      async () => { await residentLocalRead(); await together([residentPagesRead, residentThreadRead, residentForgeReadsRead]); },
+      async () => { await residentLocalRead(); await together([residentPagesRead, residentThreadRead, residentForgeReadsRead, residentAuditCopyRead]); },
       async () => { await residentLivingRead(); exists = await residentRunsRead(); },
     ]);
     if (livingRead === null) return;

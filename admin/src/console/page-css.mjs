@@ -640,6 +640,16 @@ const AUDIT_CSS = `
 .au-dmg{display:block;font-size:12px;line-height:17px;color:var(--ink);white-space:normal}
 .au-dmg b{color:var(--failed-ink)}
 .au-empty{padding:0 var(--space-5) var(--space-5)}
+.wal-what{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;white-space:normal;overflow-wrap:anywhere}
+.wal-what+.au-why{margin-top:4px;font-size:13px;line-height:18px;color:var(--ink-muted);white-space:normal}
+.wal-by{display:inline-flex;gap:6px;align-items:center;color:var(--ink-muted);overflow-wrap:anywhere}
+.wal-by--chain{color:var(--ok-ink)}
+.wal-whose{margin-bottom:var(--space-3)}
+.wal-steps li{grid-template-columns:96px minmax(0,1fr)}
+.wal-note{margin:var(--space-3) 0}
+.wal-says{display:grid;gap:8px;padding:0 var(--space-5) var(--space-4)}
+.wal-says .wf-say{margin:0}
+.wal-says--in{padding:0 0 var(--space-3)}
 .filterbar .search{flex:1 1 260px}
 .filterbar .search:focus-within{outline:2px solid var(--focus);outline-offset:2px}
 .filterbar .select{flex:0 1 auto;width:auto;max-width:100%;height:var(--control-h);padding-left:18px;border-radius:var(--radius-pill);background-color:var(--surface);background-position:right 18px center,right 13px center;box-shadow:none}

@@ -64,6 +64,7 @@ import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/p
 import { settingsFilePath, readOverlay, readOverlayDocument, writeOverlay, KNOWN_KEYS, OPERATOR_ONLY_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { DOLLAR_ENV_NAMES, DOLLAR_SETTING_KEYS, checkDollarInvariant, effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
 import { DEFAULT_MAX_TURNS, NO_LIMIT, isNoLimit, isTurnLimit, turnLimitOf } from "@edgehero/pi-dispatch/no-limit";
+import { readResidentAuditCopy, readResidentAuditHosts } from "@edgehero/pi-dispatch/resident-view";
 import { makeResidentMessages, residentMessageView, residentMessagesVersionKey } from "@edgehero/pi-dispatch/resident-messages";
 import { askStands, makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS, questionChoicesOf, questionRequestOf, questionStateForRun, questionTodoOf, residentQuestionWordsOf } from "@edgehero/pi-dispatch/question-record";
 import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
@@ -7909,6 +7910,23 @@ export function createFleetReader(
     // Never throws.
     // By the run's id (#645): a recovery's log is its run's, written under `recoveryOf`; an attempt whose run went on as a
     // recovery (`recovery-enqueued`) answers `{ continues: true }`, since the key holds the recovery's.
+    // Issue #1382: the copy each worker keeps of what its always-on automations did (`INT-RESIDENT-AUDIT-COPY`), for an operator's
+    // audit log and its automation's page. None throws.
+    async residentAuditHosts() {
+      return readResidentAuditHosts(redis, { now: nowFn, timeoutMs: FLEET_READ_TIMEOUT_MS });
+    },
+    async residentAuditRows(machine, { limit, before, match } = {}) {
+      return readResidentAuditCopy(redis, machine, { limit, before, match, timeoutMs: FLEET_READ_TIMEOUT_MS });
+    },
+    async workersAtWork() {
+      const live = await readLiveHosts(redis, { now: nowFn, timeoutMs: FLEET_READ_TIMEOUT_MS, prune: false }).catch(() => null);
+      return Array.isArray(live?.hosts) ? live.hosts.map((h) => h?.name).filter((name) => typeof name === "string") : null;
+    },
+    // What a message answers and what answered it, their ids alone: the record's words go nowhere.
+    async residentMessageLinks(id) {
+      const got = await withTimeout(makeResidentMessages({ redis, now: nowFn }).read(id), FLEET_READ_TIMEOUT_MS, null);
+      return got?.ok && got.record ? { replyTo: got.record.replyTo ?? null, answerId: got.record.answerId ?? null } : null;
+    },
     async toolLog(jobId, record = null) {
       if (record?.reason === "recovery-enqueued") return { continues: true };
       const of = record && Object.hasOwn(record, "recoveryOf") ? recordedRecoveryOf(record.recoveryOf) : null;

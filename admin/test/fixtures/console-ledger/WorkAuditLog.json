@@ -1,0 +1,28 @@
+{
+  "card": "WorkAuditLog",
+  "pr": 1382,
+  "words": "27a0965354aaf99cbca4cc763f7010681eeaa5c6ab0064fee898c79f4eb4a244",
+  "elements": [
+    {"el":"p-wal-log","kind":"panel","status":"new","source":"admin/src/console/panels/audit.mjs#auditLog","golden":["panels/audit-machines.operator"],"shows":["from this console and every machine","Read api#171's text through its worker","the chain, row 6","mini2"],"as":"p-audit","reason":"the page keeps the chain's banner, the filters and About as panels of their own (the AuditScreen card), so a broken chain says so first"},
+    {"el":"p-wal-message","kind":"panel","status":"new","source":"admin/src/console/panels/audit.mjs#auditMessage","golden":["panels/audit-message.operator"],"shows":["A message, from start to end","triage sent ops-desk a message.","ops-desk answered triage.","Kept by mini1."],"as":"p-audit-message","reason":"drawn where a message is opened from the list, since a page of many messages has no one of them to show"},
+    {"el":"p-wal-own","kind":"panel","status":"new","source":"admin/src/console/panels/resident-page.mjs#residentMoreCard","golden":["resident-history.operator","panels/resident-history-elsewhere-audit.operator"],"shows":["All in the audit log"],"as":"p-wrs2-more"},
+    {"el":"p-wal-states","kind":"panel","status":"illustrative","reason":"the card's list of states; each is a line above the list or the list's own words, held below"},
+    {"el":"One list, newest first: when, who, what, and who kept the row","kind":"readme","status":"new","panel":"p-audit","source":"admin/src/console/audit-all.mjs#readAuditAll","golden":["panels/audit-machines.operator"],"shows":[">When</th>",">Who</th>",">What</th>",">Kept by</th>"]},
+    {"el":"Everything, People (agent tokens among them), or Always-on","kind":"readme","status":"new","panel":"p-audit-filter","source":"admin/src/console/panels/audit.mjs#auditFilter","golden":["panels/audit-machines.operator","panels/audit-always-on.operator"],"shows":["Everything","People","Always-on"]},
+    {"el":"Kept by: the chain with the row's number, or the machine","kind":"readme","status":"new","panel":"p-audit","source":"admin/src/console/panels/audit.mjs#auditLog","golden":["panels/audit-machines.operator"],"shows":["wal-by--chain"]},
+    {"el":"One sentence says the chain vouches for its own rows alone","kind":"readme","status":"new","panel":"p-audit","source":"admin/src/console/panels/audit.mjs#auditLog","golden":["panels/audit-machines.operator"],"shows":["The chain vouches for this console's rows alone."]},
+    {"el":"A message: sent, delivered, answered, each with its machine, never its words","kind":"readme","status":"new","panel":"p-audit-message","source":"admin/src/console/audit-all.mjs#readAuditMessage","golden":["panels/audit-message.operator"],"shows":["Its words are not here."]},
+    {"el":"The automation's own page shows the same rows in any console","kind":"readme","status":"new","source":"admin/src/console/pages.mjs#loadPageData","holds":"residentAuditCopyRead"},
+    {"el":"A machine is silent","kind":"readme","status":"new","panel":"p-audit","source":"admin/src/console/panels/audit.mjs#auditLog","golden":["panels/audit-machines.operator"],"shows":["build3 is silent."]},
+    {"el":"A machine is older","kind":"readme","status":"new","panel":"p-audit","source":"admin/src/console/panels/audit.mjs#auditLog","golden":["panels/audit-machines.operator"],"shows":["older1 runs an older release"]},
+    {"el":"The chain is broken, and the machines' rows still show","kind":"readme","status":"new","panel":"p-audit","source":"admin/src/console/panels/audit.mjs#auditLog","golden":["panels/audit-machines-damaged.operator"],"shows":["The chain check says:","mini1"]},
+    {"el":"Older than 35 days","kind":"readme","status":"new","panel":"p-audit","source":"admin/src/console/panels/audit.mjs#auditLog","golden":["panels/audit-machines.operator"],"shows":["stay here for 35 days"]},
+    {"el":"Nothing matches, with one press to clear it","kind":"readme","status":"new","panel":"p-audit","source":"admin/src/console/panels/audit.mjs#auditLog","golden":["panels/audit-no-match.operator"],"shows":["No row matches","Clear the filters"]},
+    {"el":"Export, and each row says who kept it","kind":"readme","status":"new","panel":"p-audit","source":"admin/src/console/audit-api.mjs#getAuditExport","golden":["panels/audit-machines.operator"],"shows":["/api/audit/export"]},
+    {"el":"As a viewer: no audit log","kind":"readme","status":"real","source":"admin/src/console/panels/audit.mjs#AUDIT_OPERATORS_ONLY"},
+    {"el":"The console's own hash-chained log","kind":"provides","status":"real","source":"worker/src/console-audit.mjs#readConsoleAudit"},
+    {"el":"A copy of each worker's resident audit rows with their machine, for 35 days","kind":"provides","status":"new","source":"worker/src/resident-audit-copy.mjs#makeResidentAuditCopy"},
+    {"el":"Ids, names, times and digests, never a text","kind":"provides","status":"real","source":"worker/src/resident-records.mjs#auditRowOf"},
+    {"el":"The December story: triage, ops-desk and docs-bot on mini1, mini2 and build3","kind":"sample","status":"illustrative","reason":"sample data (the card's note); the goldens tell the same story at the harness's own time"}
+  ]
+}

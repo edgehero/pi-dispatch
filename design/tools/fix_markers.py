@@ -77,7 +77,7 @@ STATUS = {
     "WorkLocks": (PLANNED, "#1394. Named locks, in the one layout of #1352."),
     "WorkChain": (BUILT, "Built by #1568, part of #1352: where a task is, first on its page. A follow-up beside a secret waits for #1569, and a task whose automation went while it waited for #1542."),
     "WorkDisk": (PLANNED, "#1422. What fills a machine's disk and what pi-dispatch does before it is full, in the one layout of #1352."),
-    "WorkAuditLog": (PLANNED, "#1382. What people and always-on automations did, from every machine, in one list, in the one layout of #1352."),
+    "WorkAuditLog": (BUILT, "Built by #1382, part of #1352: Settings > Audit log with this console's rows and what the always-on automations of every machine did, one message from sent to answered, and Export; an automation's own page shows its rows in any console."),
     "WorkLogins": (PLANNED, "#1605. Several logins of one subscription provider, on Connections, a project's Settings and an automation's Edit tab, in the one layout of #1352."),
     "WorkPlanCredit": (PLANNED, "#1606. The API credit a plan includes, a third number on Spend, in the one layout of #1352."),
     "WorkFault": (PLANNED, "#1580. One request when several runs stop for the same cause, in the one layout of #1352."),
