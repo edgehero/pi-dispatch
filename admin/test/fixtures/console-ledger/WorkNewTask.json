@@ -1,7 +1,7 @@
 {
   "card": "WorkNewTask",
   "pr": 1358,
-  "words": "e9f92c26bacf7902a93a7c76d563042568bb33467a878cfc18f56c7573956c2c",
+  "words": "9e3a9a0b7598c1d7641afd171132bb8dbb654d4b58c84421f0bba8b86a9a6c45",
   "elements": [
     {"el":"p-wn-dialog","kind":"panel","as":"p-wn-next","status":"new","source":"admin/src/console/panels/new-task.mjs#newTaskDialog","golden":["panels/task-new.operator","panels/task-new-started.operator"],"shows":["role=\"dialog\"","id=\"p-wn-dialog\""],"reason":"drawn once with the page, so that a live update never takes a field a person is writing in: the page's one live panel is What happens, which stands inside it"},
     {"el":"p-wn-kept","kind":"panel","as":"p-wn-next","status":"new","source":"admin/src/console/panels/new-task.mjs#newTaskDialog","golden":["panels/task-new.operator","panels/task-new-long.operator"],"shows":["id=\"p-wn-kept\"","Where the task is kept follows its project"],"reason":"drawn once with the page, so that a live update never takes a field a person is writing in: the page's one live panel is What happens, which stands inside it; the chosen project first and five at most, and a project with folders says its tasks are kept here"},

@@ -174,6 +174,12 @@ def needsyou_page():
         wt([("", False), ("Kind", False), ("It says first", False), ("The one action", False)], SETUP_KINDS) +
         f'<ul class="nys">{"".join(need(t, "row") for t in SETUP_ROWS)}</ul>' +
         note("The first four kinds come from the agent; a setup problem and everything after it are pi-dispatch&#39;s own. Each of those says first what is wrong, then its one action."), id_="p-wny-kinds")
+    three = wcard("What a person does with it", wt([("", False), ("Kind", False), ("What belongs there", False), ("Its button", False)], [
+        [mark("ask") + mark("decide"), "Decide", "A question, an approval, a raise of a limit, a roadmap&#39;s request, a merge left to you, How should it end?, a workflow that stopped for a person", "The choices, or Decide"],
+        [mark("todo") + mark("fix"), "Do", "A To do, a setup problem, a failed job, a machine, a sign-in, an automation that stopped, checks that nothing goes back for", "Done…, or its fix"],
+        [mark("decide"), "Approve a change", "A change to a protected file (#1571)", "See the change"],
+        ["", "Not here", "A test the pipeline can run: it goes back to pi as a round. A test only a person can do is a To do", ""]]) +
+        note("Each kind is one of the three by one rule, and the three add up to the one number. A lane card and the item in full on its task say it before the kind; a list has it as its tabs. The marks and the order inside a kind stay."), id_="p-wny-three")
     todo = todo_panel()
     roles = wcard("As a viewer, read-only, from an older runner", f'<ul class="nys">{as_viewer(a)}{read_only(T["you"][1])}{need(OLDER, "row")}</ul>' +
                   note("A viewer reads what it is, how long it has waited and how the council decided. A read-only console shows the item without its choices. An older runner&#39;s request is its question and choices, nothing folded."),
@@ -188,11 +194,11 @@ def needsyou_page():
         ("flag", "Blocking, then High, then the rest", "the priority each request carries (#1239)"),
         ("box", "A To do&#39;s day comes first", "one day before Needed by it is High, whatever pi gave it (#1470)"),
         ("clock", "Then the oldest", "by when it was asked or refused"),
-        ("home", "Home shows the 5 most urgent", "the card says 5 of 10, and All on Tasks opens the rest"),
+        ("home", "Home shows the 5 most urgent of the open tab", "the card says how many of how many, and All on Tasks opens the rest"),
         ("issue", "The sidebar counts them all", "Tasks&#39; badge is every item, Home&#39;s or not")]), id_="p-wny-order")
     # Every place the item shows, and its size there (#1462): one record, one home where it shows in full.
     where = wcard("Where it shows", wt([("Place", False), ("As", False), ("Which", False)], [
-        ["Home, Needs you", "a row", "the 5 most urgent of all; More from pi folded"],
+        ["Home, Needs you", "a row", "the 5 most urgent of the open tab; More from pi folded"],
         ["The sidebar", "a count", "every item"],
         ["Tasks, the board", "a lane card", "each task&#39;s; an always-on automation&#39;s question under them"],
         ["Tasks &gt; Needs you", "a row", "every item, with the council&#39;s lists"],
@@ -248,9 +254,9 @@ def needsyou_page():
         state_tile(None, "Expired", "An approval is declined by the system after 7 days, and pi goes on with that. A question closes after 30 days, and starts nothing; so does a To do, never before a day it waits for (#1470). Its task&#39;s story says so.", ""),
         state_tile(None, "Withdrawn", "A person took the question itself back. Its run stops waiting, and no answer starts one.", ""),
         state_tile("ready", "All clear", "Nothing needs you. Home&#39;s card says so in one line.", ""),
-        state_tile(None, "More than 5", "Home shows the 5 most urgent and says 5 of 10.", '<a class="link" href="#">All on Tasks</a>')), id_="p-wny-states")
+        state_tile(None, "More than 5", "Home shows the 5 most urgent of the open tab and says 5 of 7 to decide shown.", '<a class="link" href="#">All on Tasks</a>')), id_="p-wny-states")
     inner = (head("Needs you", "One request as Home, the board and its task draw it: what pi asks, why it is yours, what pi suggests, what it blocks, and the choices.") +
-             f'<div class="wf-cols"><div class="wf-stack">{item}{kinds}{todo}{preview}</div><div class="wf-stack">{board}{where}{order}{roles}{rules}</div></div>' + more + states)
+             f'<div class="wf-cols"><div class="wf-stack">{item}{three}{kinds}{todo}{preview}</div><div class="wf-stack">{board}{where}{order}{roles}{rules}</div></div>' + more + states)
     return wshell("Home", ["Home", "Needs you"], inner)
 
 
@@ -269,6 +275,7 @@ README9 = {
     "WorkNeedsYou": rd("The Needs you item: one request as Home, the board and its task draw it, in three sizes, with its parts, each kind, its preview, every state and the rules it keeps.",
                        "- **One item**: mark; project, reference, kind and priority; how long it has waited; the title; the ask, quoted, with who asked; Why you; pi suggests, or What to do; Blocks; Spent; the choices with what they do.\n"
                        "- **Each kind**: a question, an approval, a setup problem, follow-ups stopped, a merge left to you; each with what it says first and its one action. Then what pi-dispatch raises itself, in the console's words: a failed job (Retry, with what it holds), a doctor failing, an always-on automation in a crash loop, after an exit 2, with its egress lost or on a shared worker name, or asking on its page, a project's roadmap that asks for a move (Decide, #1254), and the waits only a person can clear (used up, sign in again, a wait check unread), each with the jobs that wait.\n"
+                       "- **What a person does with it** (#1573): Decide, Do or Approve a change. Every kind belongs to one of the three.\n"
                        "- **As a viewer, read-only, from an older runner**: what it is, how long it has waited and how the council decided (#1240); the item without its choices; the question and its choices, nothing folded.\n"
                        "- **On the board**: the same item as a lane card, narrower: the mark names the kind, at most two buttons.\n"
                        "- **In full, on its task**: the same component at its third size, as WorkTask draws it: the ask; In short; Why you with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices with what each does; Send answer; Details as an accordion with their images (#1405), Links with their host and the mark of a link that leaves the console, Council with each member's vote and reason (#1240), Checked by pi-dispatch; and under them the line that says where the words and the images come from, that the images were not scrubbed and that a tall one shows only its top. Beside it, each part's bounds. Home folds the same parts under More from pi.\n"
@@ -289,7 +296,7 @@ README9 = {
                        "- **A choice opens its preview**, under the item: the one part WorkTask and WorkRunLive draw too. An answer holds its run's limit, an approval the raised one, each for one more run, so both are yellow. After Confirm a banner with Withdraw, which takes the answer back until the run starts again, so the request waits for you again; after that the banner says there is no undo, since pi has the answer.\n"
                        "- **Every state**: with the council, advised by it, flagged by it, answered, answered by someone else, settled, viewer, read-only, parts held back, a long ask, nothing more, an image held back, an image removed, from an older runner, expired, withdrawn, all clear, more than 5.\n"
                        "- **The rules it keeps**: one mark; a glyph and a word on every tag; the type scale; rows on surface-2; one solid button a card; relative times; the agent's words quoted; shared prefixes; a button names its act and cost.",
-                       ["p-wny-item", "p-wny-kinds", "p-wny-todo", "p-wny-preview", "p-wny-card", "p-wny-where", "p-wny-order", "p-wny-roles", "p-wny-rules", "p-wny-more", "p-wny-states"],
+                       ["p-wny-item", "p-wny-three", "p-wny-kinds", "p-wny-todo", "p-wny-preview", "p-wny-card", "p-wny-where", "p-wny-order", "p-wny-roles", "p-wny-rules", "p-wny-more", "p-wny-states"],
                        "Each request's fields (#1238, shown by #1239): kind, priority, the ask, choices with their effects, the recommendation, the summary, details and links, who asked; images in details, from the attempt's kept files (#1405); the council's run (#1240, #1241); the work records and the roadmap for what it blocks (#1309, #1254); the run's spend and limit; the preview tickets.",
                        "A person decides fastest with the question, why it is theirs, pi's view and the cost in one place. One part, `need()`, draws it on every page, so Home, the board and the shell cannot drift apart.\n\n**Added for #1462.** Where it shows, with the automation pages, as the owner asked on 14 Dec. Those rows wait for #1462 and the Automations pages (#1359). Home's row of an always-on automation's question quotes its words, as the board and Tasks > Needs you do, as the owner decided on 15 Dec: with its cue alone, five questions of one automation were five rows alike.\n\n**Added for #1470.** To do, as the owner asked on 15 Dec: a request for what only a person can do outside pi-dispatch. Built by #1470 on an issue and a pull request; an always-on automation cannot ask for one yet, so that row waits for #1462.\n\n**Changed for #1470, 15 Dec.** The sample was ops-16, a task on a folder, but a run on a folder cannot ask a person yet (#1474), so it is docs#93 now, an issue of acme/docs: sam asks why the UPS under mini1 beeps, for the machine's page. 10 things still need you, and docs has 2 tasks and ops 1. It was asked 1h ago, so it is the fourth of Home's five. The owner's decisions are drawn: no photo, no comment that settles it, and the request that stays open with its day. One form of words, the issue's own: **Did it arrive?**, It came early and It comes on, since a plural reads wrongly for one part or a signature; its days are in the December the Work cards tell (needed by Mon 14 Dec), where they were in October; and the choice reads Done, where the card had \"Done: they are in\", since pi-dispatch writes it and cannot know what came.\n\n**Built for #1470.** What nothing could carry is redrawn in pi-dispatch's own words: why a person does it, what holds it in line, the note's placeholder, and no Blocks beyond the items pi names. The opening comment, the one after a report and the bounds read as they are written now. Added: who ticked a step and that a press applies at once, the note of an order, Another day and Take it back, and a report whose run did not start.", P9),
 }
