@@ -23,6 +23,7 @@ import { HOST_SET_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 import { hostReasonWords } from "./host-actions.mjs";
 import { ageText } from "./panels/common.mjs";
+import { envPausedCloseOf } from "./paused-close.mjs";
 import { plural } from "../words.mjs";
 
 export const HOST_SETTING_ACTION_NAMES = Object.freeze(["host-env-set", "host-env-unset", "host-setting-set", "host-setting-unset"]);
@@ -191,7 +192,7 @@ export const HOST_SETTING_ACTIONS = HOST_SETTING_ACTION_NAMES.map((name) => ({
       payload: { transport: "queue", host: req.host, op, input: req.input, digest: got.digest, key: req.key, ...(isEnv(name) ? { restart: req.input.restart, applies: appliesOf(got.plan) } : {}), before: got.plan.before },
       beforeDigest: got.digest,
       afterDigest: sha({ host: req.host, op, input: req.input }),
-      summary: settingPlanLines(name, req.host, got.plan, { entry: req.entry, widens, op }),
+      summary: [...settingPlanLines(name, req.host, got.plan, { entry: req.entry, widens, op }), ...(isEnv(name) ? await envPausedCloseOf(ctx, req.host, got.plan.restart) : [])],
       danger: widens !== null || interrupts,
     };
   },

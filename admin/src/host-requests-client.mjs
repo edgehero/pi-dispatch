@@ -127,7 +127,7 @@ async function withdraw(queue, id) {
   return false;
 }
 
-export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => null, child = null, now = Date.now, random = randomBytes, planWaitMs = HOST_LIMITS.planWaitMs, applyWaitMs = HOST_LIMITS.applyWaitMs, upgradePlanWaitMs = UPGRADE_LIMITS.planWaitMs, backupPlanWaitMs = BACKUP_LIMITS.planWaitMs, backupApplyWaitMs = BACKUP_LIMITS.applyWaitMs, pollMs = 200, sleep, readRequest = readHostRequest, listRequests = listHostRequests } = {}) {
+export function makeHostRequestsClient({ queueFor, readRow, readDisk = async () => { throw new Error("no reader"); }, selfHost = () => null, child = null, now = Date.now, random = randomBytes, planWaitMs = HOST_LIMITS.planWaitMs, applyWaitMs = HOST_LIMITS.applyWaitMs, upgradePlanWaitMs = UPGRADE_LIMITS.planWaitMs, backupPlanWaitMs = BACKUP_LIMITS.planWaitMs, backupApplyWaitMs = BACKUP_LIMITS.applyWaitMs, pollMs = 200, sleep, readRequest = readHostRequest, listRequests = listHostRequests } = {}) {
   const asks = [];
   const prune = () => {
     const at = Number(now());
@@ -348,6 +348,10 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
       let read = null;
       try { read = await readRow(host); } catch { read = null; }
       return !read || read.unreachable || read.unread === true ? { unread: true } : { row: read.row ?? null };
+    },
+    /** Issue #1422: whether `host` starts no new job for its disk, by its own record read now: true, false, or null where that is not known. */
+    async diskHeld(host) {
+      try { const record = await readDisk(host); return record === null ? null : (record.hold ?? null) !== null; } catch { return null; }
     },
     /** Issue #1361: the last requests `host` was sent, by any console (`listHostRequests`), or `{ unreachable: true }`, never an empty list for a failed read. */
     async requests(host) {

@@ -9,17 +9,20 @@ import { DISK_UNREAD, HOST_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
 import { DISK_ACTIONS, cleanLines, diskReasonWords } from "../src/console/disk-actions.mjs";
 import { FLEET_UPGRADE_ACTIONS } from "../src/console/fleet-upgrade-actions.mjs";
 import { HOST_ACTIONS } from "../src/console/host-actions.mjs";
+import { makeHostSecrets } from "../src/console/host-secrets.mjs";
+import { HOST_SETTING_ACTIONS } from "../src/console/host-settings.mjs";
 import { MACHINE_ACTIONS } from "../src/console/machine-actions.mjs";
 import { pausedCloseLines } from "../src/console/paused-close.mjs";
 import { makeHostRequestsClient } from "../src/host-requests-client.mjs";
+import { makePrivateInputs } from "../src/private-inputs.mjs";
 
 const D = "a".repeat(64);
-const act = (name) => [...DISK_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...FLEET_UPGRADE_ACTIONS].find((a) => a.name === name);
+const act = (name) => [...DISK_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...FLEET_UPGRADE_ACTIONS].find((a) => a.name === name);
 const id = (x) => `sha256:${x.repeat(64)}`;
 const CLEAN = { running: false, images: [], more: 0, sandboxes: 0, kept: [], unread: [], usage: null, volumes: [], cacheHours: 72 };
-function world({ plan, apply = () => ({ state: "applied", reason: "ready" }), row = { name: "mini1", jobs: [] } }) {
+function world({ plan, apply = () => ({ state: "applied", reason: "ready" }), row = { name: "mini1", jobs: [] }, held = false }) {
   const asked = [];
-  return { asked, ctx: { session: { name: "ann" }, now: () => 5_000, a: { hostRequests: { rowOf: async () => row, askHost: async (req) => { asked.push(req); return req.phase === "plan" ? plan(req) : apply(req); } } } } };
+  return { asked, ctx: { session: { name: "ann" }, now: () => 5_000, a: { hostRequests: { rowOf: async () => row, diskHeld: async () => held, askHost: async (req) => { asked.push(req); return req.phase === "plan" ? plan(req) : apply(req); } } } } };
 }
 
 test("a clean-up says what goes, and a part that did not read is a part that does not go", () => {
@@ -40,6 +43,23 @@ test("a clean-up that runs, one with nothing to do and a machine that cannot are
   assert.equal((await at({ state: "refused", reason: "host-did-not-answer" })).status, 504);
   assert.match((await at({ state: "refused", reason: "images-unread" })).refusal, /did not answer/);
   for (const op of ["disk-clean", "image-adopt"]) assert.doesNotMatch(diskReasonWords("host-takes-no-requests", { host: "mini1", version: null, op }), /undefined/);
+});
+
+test("a clean-up is a danger confirm, sent with the digest its preview showed; on a machine held for its disk it says what starts by itself", async () => {
+  const plan = () => ({ state: "planned", reason: "ready", digest: D, plan: { ...CLEAN, sandboxes: 1 } });
+  const lines = async (held) => (await act("host-disk-clean").preview({ host: "mini1" }, world({ plan, held }).ctx)).summary.join("\n");
+  assert.match(await lines(true), /\nNo new job starts there now\. Once there is room, the jobs that wait start by themselves, paid ones too\.\n/);
+  assert.doesNotMatch(await lines(true), /Jobs go on meanwhile/);
+  assert.match(await lines(false), /\nJobs go on meanwhile\.\n/);
+  assert.match(await lines(null), /\nJobs that run go on\. Whether the machine starts new ones now could not be read: [^\n]*paid ones too\.\n/);
+  const w = world({ plan });
+  const out = await act("host-disk-clean").preview({ host: "mini1" }, w.ctx);
+  assert.equal(out.danger, true);
+  assert.deepEqual(await act("host-disk-clean").apply({ payload: out.payload }, w.ctx), { ok: true, state: "applied", host: "mini1" });
+  assert.deepEqual(w.asked.map((r) => [r.op, r.phase, r.expected ?? null]), [["disk-clean", "plan", null], ["disk-clean", "apply", D]]);
+  // Off the machine's own record: one that does not read, or that it does not publish, is not known, and never a machine that is not held.
+  const held = async (readDisk) => makeHostRequestsClient({ queueFor: () => null, readRow: async () => null, ...(readDisk ? { readDisk } : {}) }).diskHeld("mini1");
+  assert.deepEqual([await held(async () => ({ hold: { cause: "disk" } })), await held(async () => ({ hold: null })), await held(async () => null), await held(async () => { throw new Error("ECONNREFUSED"); }), await held(null)], [true, false, null, null, null]);
 });
 
 test("the ticks sent are the change alone: what somebody else ticked, and what the page never showed, is left as it is", async () => {
@@ -78,6 +98,28 @@ test("every action that stops a worker says how many sandboxes that wait it clos
     assert.doesNotMatch(await said(name, { row: { name: "mini1", jobs: [job(2, false)] } }), /for an answer/, `${name}: none waits`);
     assert.match(await said(name, { unread: true }), /Whether a sandbox waits there for an answer could not be read/, `${name}: a row that was not read is never none`);
   }
+  // A setting and a secret of its .env: where the write restarts the worker, and nowhere else.
+  const waits = { row: { name: "mini1", jobs: [job(1, true)] } };
+  const envPlan = (restart) => ({ key: "PI_EGRESS", before: { set: false }, after: { set: true, value: "1" }, widens: false, restart: { deadlineMin: 30, manager: "systemd", ...restart }, jobs: [], jobsMore: 0 });
+  const written = async (name, restart) => {
+    const { ctx } = world({ plan: () => ({ state: "planned", reason: "ready", digest: D, plan: envPlan(restart) }), row: waits });
+    const out = await act(name).preview({ host: "mini1", key: "PI_EGRESS", ...(name === "host-env-set" ? { value: "1" } : {}), restart: restart.mode === "live" ? "drained" : restart.mode }, ctx);
+    assert.ok(out.summary, `${name}: ${out.refusal}`);
+    return out.summary.join("\n");
+  };
+  const secret = async (restart) => {
+    const session = { id: "s1", name: "ann", role: "operator" };
+    const { ctx } = world({ plan: () => ({ state: "planned", reason: "ready", digest: D, sealKeyId: "0123456789abcdef", plan: { ...envPlan(restart), key: "GITLAB_TOKEN", secret: true, mode: "replace" } }), row: waits });
+    const svc = makeHostSecrets({ hostRequests: ctx.a.hostRequests, privateInputs: makePrivateInputs({ now: () => 5_000 }), isAuthorized: () => true, now: () => 5_000 });
+    const out = await svc.preview("host-secret-replace", { host: "mini1", key: "GITLAB_TOKEN", value: "x", restart: restart.mode }, { session });
+    assert.ok(out.summary, out.refusal);
+    return out.summary.join("\n");
+  };
+  for (const ask of [(r) => written("host-env-set", r), (r) => written("host-env-unset", r), secret]) {
+    for (const mode of ["drained", "now"]) assert.match(await ask({ mode, services: ["receiver", "worker"] }), /\n1 sandbox waits there for an answer\. This closes it\. Its question stays open/, `${ask} ${mode}`);
+    for (const restart of [{ mode: "later", services: ["worker"] }, { mode: "now", services: ["receiver"] }]) assert.doesNotMatch(await ask(restart), /for an answer/, `${ask} ${restart.mode}: the worker goes on`);
+  }
+  assert.doesNotMatch(await written("host-env-set", { mode: "live", services: [] }), /for an answer/);
   assert.match(pausedCloseLines([{ jobs: [job(1, true)], jobsMore: 3 }], "there")[0], /^At least 1 sandbox waits/, "a list cut short may hold more");
   assert.match(pausedCloseLines([{ jobs: "{broken" }], "there")[0], /could not be read/);
   // The fleet's upgrade counts them over every machine it restarts, and says it where one was not read.

@@ -40,8 +40,14 @@ export function diskReasonWords(reason, { host, version = null, op }) {
   return hostReasonWords(reason, { host, version, op });
 }
 
-/** The preview of a clean-up: what goes, what stays and why, and that it does not come back. */
-export function cleanLines(host, plan) {
+/** What a clean-up does to the jobs there, by whether the machine starts none now for its disk (true), does (false) or did not say (null). */
+const JOBS_MEANWHILE = Object.freeze({
+  true: "No new job starts there now. Once there is room, the jobs that wait start by themselves, paid ones too.",
+  false: "Jobs go on meanwhile.",
+  null: "Jobs that run go on. Whether the machine starts new ones now could not be read: if its disk holds them back, they start by themselves once there is room, paid ones too.",
+});
+/** The preview of a clean-up: what goes, what stays and why, what it does to the jobs, and that it does not come back. */
+export function cleanLines(host, plan, held = false) {
   const images = plan.images.length + plan.more;
   const noImages = plan.unread.filter((part) => part !== "questions" || plan.sandboxes !== null).map(unreadDiskWords);
   const cache = plan.usage?.find((r) => r.id === "build-cache")?.removable ?? null;
@@ -51,7 +57,8 @@ export function cleanLines(host, plan) {
     plan.sandboxes === null ? "No kept sandbox goes: whether a question is open on one could not be read." : plan.sandboxes === 0 ? "No kept sandbox goes." : `${plural(plan.sandboxes, "kept sandbox", "kept sandboxes")} ${plan.sandboxes === 1 ? "goes, also where its" : "go, also where their"} time is not over yet. Nobody can open ${plan.sandboxes === 1 ? "it" : "them"} after this. One that is pinned, or that a question is open on, stays.`,
     `Files of runs whose time is over go, and so does Docker's build cache that was not used for ${plural(plan.cacheHours, "hour")}${cache === null ? "" : ` (now ${bytesWords(cache)})`}.`,
     ...(plan.kept.length === 0 ? [] : [`Images that stay: ${plan.kept.map(keptImageWords).join(", ")}.`]),
-    "It never touches Valkey, a job that runs, or anything of another program. Jobs go on meanwhile.",
+    "It never touches Valkey, a job that runs, or anything of another program.",
+    JOBS_MEANWHILE[String(held)],
     "What goes does not come back. It can take minutes; the machine's page says how it went.",
     "Audited as host-disk-clean, with your name.",
   ];
@@ -71,7 +78,7 @@ const clean = {
     if (got?.state === "unchanged") return { unchanged: diskReasonWords(got.reason, { host, op: "disk-clean" }) };
     if (got?.state !== "planned" || !got.plan || !got.digest) return planRefusal(host, "disk-clean", got);
     if (got.plan.running) return { unchanged: diskReasonWords("running", { host }) };
-    return { target: host, payload: { host, digest: got.digest }, beforeDigest: got.digest, afterDigest: sha({ host, op: "disk-clean" }), summary: cleanLines(host, got.plan), danger: true };
+    return { target: host, payload: { host, digest: got.digest }, beforeDigest: got.digest, afterDigest: sha({ host, op: "disk-clean" }), summary: cleanLines(host, got.plan, (await ctx.a.hostRequests.diskHeld?.(host)) ?? null), danger: true };
   },
   async apply(entry, ctx) {
     const { host, digest } = entry.payload;

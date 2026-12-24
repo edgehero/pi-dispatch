@@ -1023,6 +1023,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       queueFor: (host) => fleet.hostRequestsQueue(host),
       // A read that was not whole and does not hold the host is unread, never absent (`rowOfRead`).
       readRow: async (host) => m.hostRequestsClient.rowOfRead(await m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false }), host),
+      // Issue #1422: a machine's own disk record, for whether it holds its jobs back now. No client reads nothing, which is not known.
+      readDisk: async (host) => { if (!redis) throw new Error("no client"); return (await import("@edgehero/pi-dispatch/disk-doctor")).readDiskRecord(redis, host); },
       selfHost: () => m.readModel.doctorSelfName?.(side.env) ?? null,
       child: setup ? { granted: () => setup.granted?.() === true, operations: () => setupOperations } : null,
       now,

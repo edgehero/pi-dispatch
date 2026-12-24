@@ -1,6 +1,7 @@
 /**
  * What stopping a worker does to the sandboxes that wait on it for an answer (issue #1567, docs/questions.md), one line for the preview
- * of every action that stops one: a restart, an upgrade, a rename, a retirement, a backup and a restore. Counted off the machine's own
+ * of every action that stops one: a restart, an upgrade, a rename, a retirement, a backup, a restore, and a setting or a secret of its
+ * `.env` whose write restarts it. Counted off the machine's own
  * row, read at the preview (`w` beside a job, `INT-HOST-REGISTRY-CONTRACT`). A worker from before a sandbox could wait marks none and has
  * none. A row that was not read, or whose jobs do not read, is said as not known and never as none.
  */
@@ -30,3 +31,6 @@ export async function pausedCloseOf(ctx, host) {
   if (got?.row === null) return [];
   return pausedCloseLines([got?.row ?? null], "there");
 }
+
+/** The same after a write to `host`'s `.env`, by its plan's `restart`: a worker that stops now or once its jobs finish, never one left for later. */
+export const envPausedCloseOf = async (ctx, host, restart) => (["drained", "now"].includes(restart?.mode) && (restart.services ?? []).includes("worker") ? pausedCloseOf(ctx, host) : []);

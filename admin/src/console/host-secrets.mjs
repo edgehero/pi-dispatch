@@ -27,6 +27,7 @@ import { envKeyOf, envKeyOrSlotOf, envValueProblem } from "@edgehero/pi-dispatch
 import { settingReasonWords } from "./host-settings.mjs";
 import { plural } from "./confirm-view.mjs";
 import { WEBHOOK_SECRET_KEYS, ageText } from "./panels/common.mjs";
+import { envPausedCloseOf } from "./paused-close.mjs";
 import { confirmPin, firstPin, sealPinLine } from "../seal-pins.mjs";
 
 export const HOST_SECRET_ACTION_NAMES = Object.freeze(["host-secret-add", "host-secret-replace", "host-webhook-secret"]);
@@ -204,6 +205,7 @@ export function makeHostSecrets({ hostRequests, privateInputs, isAuthorized = ()
         ...(webhook && !appHook ? [`The console makes 32 random bytes for it when you confirm and shows them once, with Copy: paste them into ${forge}'s webhook form for this receiver. They are never shown again.${req.mode === "replace" ? ` Until ${forge} has them, its deliveries are refused.` : ""}`] : []),
         `The value is sealed to ${req.host}'s key ${keyId} when you confirm; Valkey holds only the sealed form, and the request is removed once ${req.host} answers.`,
         ...restartLines(p, req.host),
+        ...(await envPausedCloseOf({ a: { hostRequests } }, req.host, p.restart)),
         ...(changed ? [changed] : []),
         ...(widens ? [`This widens what jobs may do: ${widens}.`] : []),
       ];
