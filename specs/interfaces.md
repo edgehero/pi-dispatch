@@ -18165,7 +18165,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `secret-bundle-remove` (issue #704, AMENDED 2026-10-20), `cancel-active`,
     `cancel-held`, `fleet-pause`, `fleet-resume` and `run-enqueue`; and the console's own `queue-pause`,
     `queue-resume`, `failed-retry`, `failed-remove`, `failed-retry-all`, `failed-remove-all`, `held-cancel-all`,
-    `run-rerun`, (issue #1361, AMENDED 2026-12-24) `held-change`, a held job's date or check changed, `target` its job id and never a check's
+    `run-rerun`, (issues #1361, #1313, AMENDED 2026-12-24) `model-checks-save`, what doctor asks about the roles' models, `target` the file `model-proposals.json`, (issue #1361, AMENDED 2026-12-24) `held-change`, a held job's date or check changed, `target` its job id and never a check's
     name, `trigger-fire`, `parked-answer`, (issue #646) `steer-withdraw` and (issue #737, PR 3a) `cancel-queued`, a job that
     never started taken out of its queue, `target` its job id; (issue #1240, AMENDED 2026-12-14) `council-take-over`,
     Decide now, `target` the council's job id; (issue #1470, AMENDED 2026-12-15) `todo-report`, `todo-tick`, `todo-hold` and
@@ -23728,6 +23728,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1361, #1313, Models and its editors) | **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the kind `model-checks-save`. `INT-TRIGGERS-FILE-CONTRACT` and `INT-HOST-REQUESTS` UNCHANGED, checked: a pool's weights and a canary keep their own actions. |
 | 2026-12-24 (#1361, a page after its own Confirm) | **`INT-CONSOLE-STATE-API` AMENDED**: Spend's kept numbers are dropped by every change confirmed in this console, whatever became of it. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`INT-DEPLOYMENT-POINTER-CONTRACT` AMENDED**: the panel and the console take `PI_LOG_RETENTION_DAYS` from the deployment's `.env` too, by the worker's own rule. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`INT-HOST-REQUESTS` CORRECTED**: `counted-dollars` counts what every try left in the counters, off the NEW files `<PI_LOGS_DIR>/dollars/`, and has the short word `tries-unsaid`; a write that failed is `runs-unread`, and what one step or file leaves unknown holds only the windows open then. `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked. |

@@ -71,7 +71,7 @@ Upgrade every queue consumer before running a canary ([the order](upgrading.md#t
 
 ## Retained comparisons in Models
 
-**More → Models** rebuilds comparisons from retained candidate/source records. The read is bounded to
+**Spend → Models → Change** rebuilds comparisons, under Proposals and canaries, from retained candidate/source records. The read is bounded to
 1,000 recent records over 30 days and at most 64 named source lookups. It names missing or truncated
 evidence. Results are grouped by role, candidate and flow; they are retained samples, not a reconstruction
 of the original experiment. The records carry no experiment ID, original experiment cap or adoption scope.
@@ -85,7 +85,8 @@ comparison; stale evidence requires reloading.
 
 ## Run canary from Models
 
-Under each comparison, **Run more** has a **Run canary** form: the host that kept the source runs, the cap in dollars
+**Try a model first** has a **Run canary** form for a role and a skill that automations use. **Run more** on a comparison opens the
+same form filled in. It takes the role, the skill, the model and the host that kept the source runs, the cap in dollars
 for the whole experiment, and how many runs (1 to 10). The preview is that host's worker's own plan. Before anything is
 paid it refuses what the canary would refuse first: a deployment that is not the local Docker venue alone under a
 non-root account (or has an envelope, scoped limits, pause windows, a host budget or declared endpoints), a candidate

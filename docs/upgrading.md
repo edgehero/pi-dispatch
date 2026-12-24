@@ -1705,11 +1705,14 @@ Release numbers come from the git tags.
 | Valkey keys | NEW: `counter-restore:usd`, for 5 minutes while a counter is put back. An earlier release does not read it. `budget:usd:*` UNCHANGED, checked: a raised counter has the same value and lifetime a reserve gives it. |
 | `.env` | The console reads `PI_LOG_RETENTION_DAYS` from it, as the worker does. With another value than 30, Spend's sums are now marked "at least" where records are really gone, and only there. |
 | `subscriptions.json`, `projects.json`, `envelope.json`, triggers file | UNCHANGED in format, checked. The console can now write a plan, and sets up the portfolio manager in the other three. |
+| `model-proposals.json` | UNCHANGED in format, checked. The console can now write it, in the deployment folder. A file with a comment or a key of its own does not load, as before, and is never written over. |
+| `/spend/models` | An old link to one of its panels lands on what took its part. The forms are at `/spend/models/edit`. |
+| `dispatch_models` | GAINS `comparison`: per pool and role what each model delivered, and the advice. No tool can adopt one. |
 | `portfolio-manager/` beside the triggers file | NEW folder, only where the console set the manager up: its flow and your priorities. A set-up you made by hand stays as it is, and the console finds it. |
 | `alloc:plan`, `alloc:envelope:expected` | UNCHANGED in format, checked. A button can delete them once no machine names an envelope. |
 | `/api/spend`, `/api/zero-touch` | NEW, each with a `version`, 1, that only gains fields. For a signed-in session: an agent token's reads what a viewer's does. |
 | Spend's addresses | UNCHANGED, and an old link to a panel lands on what took its part. With no `range`, Spend and Breakdown show 7 days, no longer 30: a saved link that names one keeps it. |
-| Audit log | Five new action names: `dollar-counter-restore`, `plan-save`, `plan-remove`, `portfolio-manager-setup` and `split-remove`. An earlier release shows a row under its bare name. |
+| Audit log | Six new action names: `dollar-counter-restore`, `plan-save`, `plan-remove`, `model-checks-save`, `portfolio-manager-setup` and `split-remove`. An earlier release shows a row under its bare name. |
 | Job data, run records, triggers file | UNCHANGED, checked. |
 
 #### Machine labels, and a job placed by its venue (#1321)

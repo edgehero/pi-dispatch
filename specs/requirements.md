@@ -4170,6 +4170,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
   terminal alternatives, themes, responsive layouts, no-script reads and exceptional-state acceptance are
   required before it is called built. Existing shipped screens and their test matrices remain unchanged here.
 
+- **Models, drawn from WorkModels and WorkModelsEdit (AMENDED 2026-12-24, #1361)**, both viewer-readable and not live. Where the bullet under
+  this one says otherwise, this one holds. `/spend/models` reads only: what needs a look, Pools, Compared by what they delivered, pi's advice, Who does what,
+  Cooling down with what waits on a model, Plans and the key, and Models in use. `/spend/models/edit` holds every form: a role, a pool's weights
+  and its check, proposals and canaries, plans, and the model lifecycle checks. Each action shall exist once, through the action policy. A waiting job
+  shall name every model it tried, what holds each and when the first is free. Each candidate of a pool shall have its share of the draws; a blocker the page
+  cannot judge for every machine is said for the machines it holds on. A run refused as `auth-model-not-offered` shall name the model on its page, and a role's preview
+  shall say that the ChatGPT sign-in does not offer it. A viewer and an agent get no form, address, reason or proxy. An old link to a panel shall
+  land on what took its part. Tests: `admin/test/console-models.test.mjs`, `admin/test/models-view.test.mjs`, `admin/test/console-addresses.test.mjs`,
+  `admin/test/console-run-live.test.mjs`.
 - **Models (#773)** (`/spend/models`, viewer, not live). The page reads only its declared sources, shows its drawn time and Reload, and puts actionable Radius/capped-model and role-resolution warnings before Model roles, Cooling down, Models in use and Proposals. Roles retain their default/project scope, ordered fallbacks, linked trigger row numbers and flows; repository-agent usage is explicitly unavailable. Effective trigger-owned fallbacks remain distinct from role-owned fallbacks. Forecasts name their observed pricing/cooldown basis and the admission gates still to come; a job with no effective fallback starts on its primary. Configured cooldown keys only are read, with a worded cause and when it ends (#1325: whole, as any instant to come); no provider text, start time or progress fraction is inferred. Model windows retain unknown spend. Published proposals retain host/age/coverage; canary comparisons show retained source/candidate execution results and denominators, never a reconstructed experiment or quality claim. Operators may preview a role edit, prefill one from a canary, or copy a host canary command. Viewers, agents and read-only consoles receive no edit/adopt/command controls. Both themes, phone/intermediate/desktop layouts, native read navigation, keyboard interaction, production CSP, exceptional states and the complete ModelsScreen component ledger are verified behaviorally and in rendered captures.
   **AMENDED 2026-11-30 (#1145)**: a role edit's preview, in the slot after Model roles, names the jobs in line the edit makes
   the worker refuse at pickup, by the worker's reason (`REQ-OPERATOR-CONSOLE-ACTIONS`, "The jobs in line a role edit
@@ -6112,7 +6121,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
-- **AMENDED 2026-12-24 (#1361): plans, the portfolio manager and the split.** Four actions, a person's alone:
+- **AMENDED 2026-12-24 (#1361): plans, the portfolio manager and the split.** Four actions, a person's alone, and a fifth, `model-checks-save`
+  (`REQ-MODEL-PROPOSALS-AND-CANARY`, the checks form):
   - `plan-save` (the fields of one entry of `subscriptions.json`; `was` names the plan it changes) and `plan-remove` (`id`), destructive.
     The preview says whether its runs stop counting as paid, or still do for a plan only considered (`INT-SUBSCRIPTIONS-FILE-CONTRACT`).
     A file that could not be read or does not load is never written over.
@@ -14592,6 +14602,28 @@ instead of drifting.
 
 ## REQ-MODEL-PROPOSALS-AND-CANARY
 
+- **AMENDED 2026-12-24 (#1361, #1313): compared by what they delivered.** Models shall compare models only on the same work, over 30 days
+  or 90: the candidates of one random pool, for the runs that drew from the candidates it has now, marked randomized; and the models that
+  filled one role for one skill in one scope of the role map, marked not randomized.
+  - A pull request counts for the model of the first run that may have pushed to it, with every run on it in its cost. Each share shall
+    stand with the counts behind it. A cost nobody knows is out of the mean and counted. Paid is what was billed; a list price is a
+    column of its own.
+  - A model with fewer than 10 merged or closed pull requests shall be greyed "too few to compare", with no share and no part in advice. With
+    outcomes that are off, not started or could not be read, the page shall say so and draw no share; with runs that could not be read,
+    no table.
+  - **Advice** needs 20 merged or closed pull requests on both sides, every merged one with a known cost, and either 15% less paid for each merged one
+    at no more than 5 points fewer merged, or no more paid at 10 points more merged. The four numbers live in one constant (`ADVICE_BAR`) and the page
+    draws them from it. Advice shall change nothing. A role's opens the person-only role editor with the model filled in and the scope to choose, and carries
+    the digest of the two rows it stands on. The preview and the Confirm shall each judge that digest against the comparison as it is then,
+    and refuse a stale one with a request to reload. A pool's fills in one step of its weights, also as JSON to copy.
+  - `dispatch_models` gives the same numbers and advice as closed words, model references and whole numbers. No tool shall adopt one.
+  - **The checks form**: `model-checks-save` (`seen`, `anthropic`, `openai`, `proxyUrl`, `noticeDays`, `replacements`, `routes`), a person's
+    alone, writes `model-proposals.json` whole by the validator doctor reads it with. It shall refuse where the file moved since the form was drawn, and never
+    write over one that could not be read or does not load. It asks no provider.
+  - **A canary with none before it**: the canary form is offered for a role and a skill that an automation uses, not only under a comparison.
+  - Acceptance: `admin/test/model-comparison.test.mjs`, `admin/test/model-checks-file.test.mjs`, `admin/test/model-role-plans.test.mjs`,
+    `admin/test/console-models.test.mjs`.
+
 - **AMENDED 2026-12-10 (#1293, PR 6c)**: a person may run a canary from Models (Run canary, `host-canary`) on the host
   that kept the runs it replays; that host's worker runs the same `pi-dispatch canary` as its bounded child
   (`INT-HOST-REQUESTS` `canary`), after a plan that refuses for free what the canary would refuse first. A canary stops
@@ -16066,6 +16098,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1361, #1313, Models and its editors) | **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**, NEW top bullet: models compared by what they delivered, the advice bar, the checks form and a first canary. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Models and Change models. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `model-checks-save`. **UNCHANGED, checked**: `REQ-MODEL-POLICY`, `CONST-RETRY-INFRA-ONLY`, `CONST-BUDGET-BEFORE-TOKENS`. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: no button for a lost counter where a resident with a day hold could only make it refuse; Remove the split while one is stored; what one merged change cost is "in part" and never "≥" where runs are missing. `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED: that refusal names the way by hand. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`REQ-OPERATOR-CONSOLE-ACTIONS` CORRECTED**, the lost spend counter: the sum has what a crashed, a waiting and a retried try left, or the machine gives none, and the end of the window before the write ends in no write. |
 | 2026-12-24 (#1361, Spend's pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` (e) AMENDED**: Spend's four views from their Work cards, five ranges with 7 days as the default, every machine's runs, merged changes and what one cost, a lost dollar counter, plans, the portfolio manager and where a dashboard reads the same numbers. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: no route takes a bearer header, the two new JSON reads (#1312) included. `REQ-INSIGHTS-HTML-EXPORT` CORRECTED: the default range it named is no longer 30 days. |

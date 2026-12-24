@@ -18143,6 +18143,12 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   events several dispatchers took from the watch store's findings of today, which costs a read of every finding of every
   shared rule on each page load, and leaves a shadow event that names none unmatched anyway. REJECTED: reading the whole
   snapshot on a dispatcher's page to draw its stopped workflow, when its own record read makes the same item.
+- **AMENDED 2026-12-24 (#1361, #1313), Models in two pages.** `/spend/models` reads and `/spend/models/edit` changes, so a page of numbers has
+  no form in it and an advice, a banner and a role each link to the one place that changes it. `p-model-pools` is `p-wm2-pools`, `p-cooldowns` is `p-wm2-cool` and
+  `p-models` is `p-wm2-use`; the old names still lead there (`OLD_PAGE_ANCHORS`). The comparison is PURE (`admin/src/model-comparison.mjs`): the
+  outcome report, the run records and the clock are handed in. A pull request counts for the model of its first run. REJECTED: counting it for each model that
+  worked on it, since a repair by the stronger model would raise the weaker one's merges; and a digest over the whole table, since each run that ends would make
+  every open form stale.
 - **AMENDED 2026-12-04 (#1108), pool candidates checked.** Models gains `p-model-pools`, "Random model pools", in the
   left column under the roles: one table per random pool (its row, flow and candidate count), each candidate with its
   check line and how and when it was checked (`DES-MODEL-FAILOVER` "Checked before a run draws them"), the line's tone
@@ -23656,7 +23662,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   and **Clear cooldown** on any wait whose `models` names a model held by its cooldown (the first, in the order the wait
   looked). Each page draws them as buttons for an operator who may act (Waitlists, Fleet's Delayed, the queued job's run
   page, Models' Cooling down) and drops the link that would say the same; a viewer and an agent get the page where a
-  person does it (`Start it now`: the job's run page; `Clear a cooldown`: Models' `p-cooldowns`), since both actions are
+  person does it (`Start it now`: the job's run page; `Clear a cooldown`: Models' `p-wm2-cool`), since both actions are
   `person`. `size-never-fits` says the job's size and what it does not fit ("Needs 8 GiB of memory; build3's job budget
   gives at most 4 GiB", or its project's share), with its host, its project's size (and share) and the other hosts as
   levers; `newer-release` says what is newer, the version it declares and the one the host reads where known, else
@@ -24734,7 +24740,7 @@ A new versioned CAS record, `INT-MODEL-SELECTION-STATE`, binds queue, occurrence
 
 - **Checked before a run draws them (2026-12-04, #1108)**: a random pool's candidate that cannot answer at all (a spent
   budget, a refused key) was first seen when a real job drew it and ended after one call (#1106). Each candidate now
-  has a check line on the Models page (`p-model-pools`) and in doctor, the same words from one function
+  has a check line on the Models page (`p-wm2-pools`) and in doctor, the same words from one function
   (`poolCheckLine`, worker/src/model-pool-checks.mjs). Where the provider answers a free read of the key's budget
   (OpenRouter's, `INT-OPENROUTER-KEY-READ`), doctor makes it on every run with the worker's own key; any other
   candidate is Not checked. A candidate whose key comes from `run.secrets` is not read by doctor and says so. Little
@@ -28011,6 +28017,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1361, #1313, Models and its editors) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: Models in two pages, its panels' new names, and what a comparison counts. `DES-MODEL-FAILOVER` UNCHANGED, checked, but for the panel's name. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`DES-DOLLAR-RESERVE-AND-SETTLE` CORRECTED**: what a crashed, a waiting and a retried try left in a counter is in the restore's sum, from a file each try writes as it takes money. `DES-RETENTION-SWEEPS-ON-A-TIMER` UNCHANGED, checked. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`DES-DOLLAR-RESERVE-AND-SETTLE` CORRECTED**: a refused reserve gives back by `settle_key` too, so it ends a restore that read its amount in the counter, and never makes a lost counter again below zero. |
 | 2026-12-24 (#1361, after a review of Spend) | **`DES-OPERATOR-CONSOLE` AMENDED**: the axis of Capacity's charts is in the reader's zone, by the one time rule (`data-axis-at`). `DES-COST-FOLD-BY-SCAN` UNCHANGED, checked. |

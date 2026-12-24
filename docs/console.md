@@ -976,7 +976,8 @@ opens the page it pointed at.
 | `/projects/<id>/settings` | One project: its members, limits, spend and share of a budget split ([Projects](projects.md)). |
 | `/settings/updates` | Which pi and which extensions jobs run, what is newer, a canary and Adopt ([Updates](#updates)). |
 | `/settings/access` | This browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
-| `/spend/models` | Scoped model roles and ordered fallbacks, actionable policy banners, observed cooldowns and model windows, published proposals and retained canary comparisons. Not live; Reload reads again. Operators review role-map changes through preview, diff and confirm. No page action starts a run. |
+| `/spend/models` | [Models](#models): every pool, what each model delivered on the same work and pi's advice, who does what, what cools down and what waits for it, the plans and the key, and every model in use. `?days=90` compares over 90 days instead of 30. Not live; Reload reads again. |
+| `/spend/models/edit` | Change models: a role and its fallbacks, a pool's weights, the checks doctor makes, and a canary, each through a preview and a Confirm. An operator's to change; anyone else reads it. |
 | `/settings/audit` | The console's audit log, newest first. Operator only, a tab of Settings. How far its hash chain is verified, which rows it does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
 | `/chat` | The [Assistant](fleet-chat.md) as its own page (issue #1364, the WorkAssistantPage card); **Ask pi** in the sidebar opens it beside any page, and ⌘K (Ctrl K) over it. For an operator: your conversations, the one open (its messages, its answers in a small safe markdown subset; under each answer what it read, what it cost and how long it took, open to its tool calls; a card for each change that waits for you, whose Review and confirm opens the console's own preview), what this conversation spent and whether its changes wait for you, the Assistant's state, model and limit, and, where none is declared, the form that switches it on. Its rules stand at the foot: what it does at once and what waits, what it never does, who may use it, every change it can bring with its mark, and how it is built. A viewer reads the rules alone; an agent's token is refused. |
 | `/automation/starters` | The [starters](starters.md): the ones applied on this computer, each with its state (Differs on a named machine, A newer copy, Edited here, Up to date or Not known, [below](#a-starters-state)), when and from where, and for an operator Upgrade, Roll back after an upgrade, and Undo; the nine this release ships, each with what it does, its day cap and a typical day, where it works and its roles; a starter from a folder or a GitHub repository at one commit, with the digest of what was read and a newer commit of one applied, an operator's alone; and the Assistant, which proposes a built-in one, or its upgrade. |
@@ -2737,7 +2738,7 @@ past its window (Sandboxes' own Pin), and **Resume the deployment's Valkey** on 
 environment and the deployment's `.env` name two Valkeys, so Resume everything refuses: it resumes every queue on the
 `.env`'s Valkey, the one the workers read, and nothing on the other, as `pi-dispatch resume --valkey-url <it>` does.
 Two more are host requests on other pages: **Update pi on** *host* on Updates, for the pi the host's worker account
-runs as its own ([Updates](#updates)), and **Run canary** on Models, a paid model canary on the host that kept the
+runs as its own ([Updates](#updates)), and **Run canary** on Change models, a paid model canary on the host that kept the
 runs it replays ([`canary.md`](canary.md#run-canary-from-models)). A worker that stops or restarts gives each child it
 runs a SIGTERM and up to 20 seconds before it kills it, so a canary stops its replay's container and gives the lease
 back first. And **Back up now** and **Restore** on the Backup card of Updates ([Backup](#backup)), whose run the
@@ -5026,7 +5027,7 @@ its own line and an Undo ([triggers](triggers.md#editing-and-firing-from-the-con
 A trigger's thinking level (`run.thinkingLevel`) shows there only where the file sets one; raising it is said as more
 spend, and a re-run's preview names it ([thinking level](triggers.md#thinking-level)).
 A spent one-shot has **Arm again** on its History tab (`trigger-arm`). A random pool's weights are typed beside each
-candidate on What its jobs get. Elsewhere, a person changes the role map on Models (`model-role-edit`), a resident's entry
+candidate on its Edit tab and on Change models. Elsewhere, a person changes the role map (`model-role-edit`) and the model checks (`model-checks-save`) on Change models, a resident's entry
 one field at a time on its page and its pages with one button (`resident-edit`), a watch source and the rule on it on New
 automation's watch form and a watch rule's own Edit tab (`watch-set`), a learning automation on New automation's learning form
 (`dispatcher-set`), a rule's or a source's Delete on Watch (`watch-rule-set`, `watch-source-set`), the answer rules on their own page (`answer-rule-set`, never a tool), a project's limits on
@@ -5983,10 +5984,59 @@ A successful send followed by a refused adoption remains a successful send with 
 
 ## Models
 
-Open **Spend → Models** for roles, fallbacks, configured cooldowns, model-window spend, doctor proposals and
-retained canary comparisons. The page is not live and says when it was drawn; Reload refreshes its evidence.
-Its candidate forecasts are conditional, not reservations. Unreadable, expired or partial evidence stays
-unknown. A no-fallback job starts on its primary; trigger-owned fallbacks are shown separately.
+Open **Spend → Models**. The page is not live and says when it was drawn; Reload reads again.
+
+| Panel | What it says |
+|---|---|
+| Needs a look | A role that resolves to nothing, a price that is missing, a pool candidate that cannot run, a file that could not be read. |
+| Pools | One table per automation that draws its model from a pool: each candidate, its share of the draws, how often it was drawn in 7 days and whether it can run now. |
+| Compared by what they delivered | What each model of one pool, or of one role with one skill, delivered in 30 or 90 days ([below](#what-each-model-delivered)). |
+| pi's advice | The change the numbers speak for, and the bar an advice must pass. Nothing changes unless a person makes the change. |
+| Who does what | Every role with its model, its fallbacks in order and the automations on it. |
+| Cooling down | Each model a provider refused and until when, with **Clear cooldown**, and each job that waits for a model: every model it tried, what holds each and when the first is free. |
+| Plans and the key | What each plan's windows have used, and the OpenRouter key's budget. Never added up: one is a window, the other is dollars. |
+| Models in use | Every model a role, a pool or an automation names: its provider, its price, its dollar windows and its state. |
+
+What could not be read is said as not known. It is never drawn as nothing or as zero.
+
+### What each model delivered
+
+Two models are compared only on the same work: the candidates of one random pool, or two models that filled one role for one
+skill. A pool hands out its runs by chance, and the table says so; a role does not, so part of a difference may be the work.
+
+A pull request counts for the model of the first run that pushed to it, with the cost of every run on it. A model whose work
+another one had to repair pays for the repair. **Merged** is how many of the pull requests merged or
+closed were merged, **First pass** those merged with nothing sent back, **Sent back** those that took another run, **Stood** those
+not reverted and with no failed check after the merge. **Paid, each merged** is the mean that was billed for one; **At list price**
+counts what a plan carried too. A cost that is not known is left out of the mean and counted.
+
+A model with fewer than 10 merged or closed pull requests is greyed, "too few to compare". Where the outcomes of the runs are not
+followed or could not be read, the page says that and draws no shares.
+
+pi advises a change when both sides have at least 20 merged or closed pull requests, and one is either at least 15% cheaper for
+each merged one and merged at most 5 points less, or no dearer and merged at least 10 points more. The numbers are in one place in
+the code (`ADVICE_BAR`) and stand on the page. Advice changes nothing:
+
+- **For a role**, **Adopt it** opens the role's form with the model filled in and the scope still to choose. The preview repeats the numbers.
+  If they moved since you opened it, the form asks you to reload first.
+- **For a pool**, **Open its weights** opens the pool with one step filled in: the weaker model's weight halved, or the better one's
+  doubled where the weaker weighs 1 already. The same weights are
+  there as JSON to copy into the triggers file.
+
+A model has the same numbers in the tool `dispatch_models`, and no way to adopt one.
+
+### Change models
+
+**Change** opens `/spend/models/edit`:
+
+- **A role**: its model, its fallbacks in order, and where it holds. The preview shows the difference, the jobs in line it would refuse,
+  and says so where the ChatGPT sign-in does not offer the model. A run that is refused for that names the model on its page.
+- **Pools**: each candidate's weight, 1 to 100. Empty weighs 1. Which models are in a pool is on the automation's Edit tab.
+- **Proposals and canaries**: what doctor proposes, each canary's result with **Run more**, and **Try a model first**, a canary with no
+  earlier one needed. Its preview says the most it can cost ([canaries](canary.md#run-canary-from-models)).
+- **Model lifecycle checks**: which provider doctor asks about models that retire, through which proxy, how many days ahead it warns,
+  the replacements and the cheaper routes you declared ([`model-proposals.json`](model-proposals.md)). The form never writes over a
+  file that does not load, or one that somebody changed since you opened it.
 
 A role edit's preview names the jobs in line the edit makes a worker refuse, each by the worker's reason, in the
 words of the trigger edit preview: *With this change, a host reading this file refuses 2 jobs in line, before they
@@ -6000,17 +6050,14 @@ that none is refused
 ([editing in the console](model-roles.md#editing-in-the-console)). A trigger's Before you change it names no
 such job: a trigger edit does not move the role map.
 
-An operator can edit a role in its scope through the existing preview/diff/confirm flow and preview an Undo.
-The confirm names affected trigger rows and says that nothing runs now and recovery keeps its physical model.
-Adopt prefills that same form from a server-checked canary sample and requires choosing the scope. Run more
-is a Run canary form (the host that kept the runs, the cap for the whole experiment, and 1 to 10 runs), previewed by
-that host's worker and confirmed as a paid act, its reserve the cap and its deployment lease deferring every other
-start while it runs ([`canary.md`](canary.md#run-canary-from-models)); its command stays folded below it. Viewers,
-agents and read-only consoles receive no Edit, Adopt or Run canary controls.
+The confirm of a role names the automations it touches, says that nothing runs now and that recovery keeps its physical model, and has
+an Undo. **Run canary** (the host that kept the runs, the cap for the whole experiment, and 1 to 10 runs) is previewed by that host's
+worker and confirmed as a paid act; while it runs, its deployment lease holds back every other start. Its command stays folded below
+it. Viewers, agents and a read-only console get no form and no button.
 
 The host policy's `quotaWindows` preference chooses the Models monitoring focus for five-hour and seven-day account windows. Available or unknown unselected account rows are omitted from that card; known exhausted rows remain visible with a mandatory evidence note and still affect pickup. Scoped and other provider window types remain visible because they are not independently selectable. This display preference cannot disable a provider cooldown. A Google AI Ultra connection has neither account window: its card shows no window until Google refuses the plan's monthly allowance, then **The plan's monthly allowance**, exhausted, with Google's reset or the six-hour retest ([subscription authentication](subscription-auth.md#the-plans-monthly-allowance)).
 
-The Subscription quota card shows account and application-bucket observations separately from dollar caps: their freshness, five-hour and seven-day windows, utilization, reset times, extra usage and explicit paid-overage policy. Unknown utilization and resets remain unknown; stale observations do not promise remaining capacity. Retained exhaustion still matters after its observation becomes stale. A resetless exhaustion offers a host trial command only to a writable operator, and a trial does not clear exhaustion or bypass other pickup gates. A connection whose adapter has no usage read (ChatGPT's) is offered no usage refresh, and the card says that its quota is known only from refusals and the automatic retest. Jobs using the same connection and application bucket share its quota. Quota observations cannot prove that separately linked connections belong to the same vendor account. With Valkey not answering, or its read of the hosts' status failing, the card says "Subscription status not known" rather than that nothing is published, and the page reads its settings overlay from the files the page's load already read.
+**Plans** on Change models shows account and application-bucket observations apart from dollar caps: their freshness, five-hour and seven-day windows, utilization, reset times, extra usage and explicit paid-overage policy. Unknown utilization and resets remain unknown; stale observations do not promise remaining capacity. Retained exhaustion still matters after its observation becomes stale. A resetless exhaustion offers a host trial command only to a writable operator, and a trial does not clear exhaustion or bypass other pickup gates. A connection whose adapter has no usage read (ChatGPT's) is offered no usage refresh, and the card says that its quota is known only from refusals and the automatic retest. Jobs using the same connection and application bucket share its quota. Quota observations cannot prove that separately linked connections belong to the same vendor account. With Valkey not answering, or its read of the hosts' status failing, the card says "Subscription status not known" rather than that nothing is published, and the page reads its settings overlay from the files the page's load already read.
 
 The model tool `dispatch_models` shares the reader but receives only bounded machine facts, not doctor prose,
 commands, paths, diffs or repository-agent definitions. Its `waiting` is null when the waiting jobs could not be read
@@ -6018,7 +6065,7 @@ commands, paths, diffs or repository-agent definitions. Its `waiting` is null wh
 says why. See [Model roles](model-roles.md),
 [Model failover](model-failover.md), [Proposals](model-proposals.md) and [Canaries](canary.md).
 
-Random model pools use the existing Model row: Fixed model, Ordered fallback or Random model pool. The pool has no primary or predicted next model. Models draws each pool in its own card, **Random model pools**, with each candidate's [check line](model-failover.md#random-pool-candidates-checked-before-a-run-draws-them): whether it can run, by the free read of its OpenRouter key's budget that doctor makes, or Not checked; a candidate that cannot run is a banner at the top naming the rows that would draw it (`dispatch_models` gives each candidate's `check.state` and the host that read it). An operator can start a paid check of a pool with **Check row N**: one short call to each candidate no free read speaks for, behind a paid preview that names each call's most possible cost. It shows observed blockers and, when a candidate is at a limit, a line that says how many of the pool are ("1 of 3 at a limit (`openai/gpt-5.5` cooling down until 15:52). The others of the same billing kind take its work until it frees up, and a job that drew it before its run started draws again among them."), or that every candidate is and new runs wait for the first to free up; and, for a [weighted pool](triggers.md#weighting-the-pool), each candidate's share of the whole pool (`dispatch_models` gives a pool's `weighted` and each candidate's `share`, null without weights); run details show the actual model and selection reason. Retry keeps the run's choice, while fresh Re-run chooses anew. Subscription-limit replacement follows the [random-pool rules](triggers.md#choosing-randomly-from-a-reviewed-pool).
+Random model pools use the Model row of an automation: Fixed model, Ordered fallback or Random model pool. The pool has no primary or predicted next model. Models draws each pool in its own table under **Pools**, with each candidate's [check line](model-failover.md#random-pool-candidates-checked-before-a-run-draws-them): whether it can run, by the free read of its OpenRouter key's budget that doctor makes, or Not checked; a candidate that cannot run is a banner at the top naming the rows that would draw it (`dispatch_models` gives each candidate's `check.state` and the host that read it). An operator can start a paid check of a pool on Change models with **Preview the check**: one short call to each candidate no free read speaks for, behind a paid preview that names each call's most possible cost. It shows observed blockers and, when a candidate is at a limit, a line that says how many of the pool are ("1 of 3 at a limit (`openai/gpt-5.5` cooling down until 15:52). The others of the same billing kind take its work until it frees up, and a job that drew it before its run started draws again among them."), or that every candidate is and new runs wait for the first to free up; and, for a [weighted pool](triggers.md#weighting-the-pool), each candidate's share of the whole pool (`dispatch_models` gives a pool's `weighted` and each candidate's `share`, null without weights); run details show the actual model and selection reason. Retry keeps the run's choice, while fresh Re-run chooses anew. Subscription-limit replacement follows the [random-pool rules](triggers.md#choosing-randomly-from-a-reviewed-pool).
 
 Fleet's machine cards and the host page show queue consumer health separately from the heartbeat (#924): responding,
 stopped, stalled or unknown. The host page includes per-consumer state, last fetch and last job taken. An older
