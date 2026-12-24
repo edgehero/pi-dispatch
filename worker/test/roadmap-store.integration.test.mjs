@@ -236,7 +236,7 @@ test("issue #1573: a person's decision under the roadmap's lock: the row first, 
   // A record that cannot be written is no decision: what was settled for it goes again.
   const failing = makeRoadmapStore({ redis: new Proxy(redis, { get: (target, key) => (key === "set" ? async (k, ...rest) => { if (k === roadmapKeys(p).decisions) throw new Error("full"); return target.set(k, ...rest); } : typeof target[key] === "function" ? target[key].bind(target) : target[key]) }), audit: { append() {} } });
   const stood = [...settled];
-  await assert.rejects(failing.decide(p, { id: "D1", digest: decisionDigest(again), answer: "No", way: "choice", by: "ops", now, settle }), /full/);
+  await assert.rejects(failing.decide(p, { id: "D1", digest: decisionDigest(again), answer: "Not this one", way: "words", by: "ops", now: now + 3, settle }), /full/);
   assert.deepEqual(settled, stood);
   // A row that cannot be written decides nothing, and a later release's record is neither read nor written over.
   const unrecorded = makeRoadmapStore({ redis, audit: { append() { throw new Error("no disk"); } } });

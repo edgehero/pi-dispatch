@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { askedNow, decidedNow, decisionDigest, decisionsOf, decisionsText, openDecisions } from "@edgehero/pi-dispatch/roadmap-decisions";
 import { roadmapKeys } from "@edgehero/pi-dispatch/roadmap-store";
+import { ACTION_AGENT_POLICIES } from "../src/action-policy.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { parkedForChat } from "../src/chat-reads.mjs";
 import { ACTIONS, PAGE_UNASKABLE } from "../src/console/actions.mjs";
@@ -122,6 +123,9 @@ test("a viewer, an agent, a read-only console, the fleet chat and /api/state: ho
   assert.deepEqual(w.asked, []);
   const state = stateOf(w.snapshot, "operator", { now: NEEDS_NOW });
   assert.deepEqual([state.goalDecisions.projects.map((p) => [p.project, p.open]), leaked(state)], [[["billing", 4]], []]);
+  // Even a snapshot that held the words would hand none of them on.
+  const worded = stateOf({ ...w.snapshot, goalDecisions: { rows: [{ project: "billing", open: decidedRecord().list }] } }, "operator", { now: NEEDS_NOW });
+  assert.deepEqual(leaked(worded), []);
 });
 
 test("the flow's words are text: markup, a link and a line break of an update draw nothing of their own", async () => {
@@ -138,6 +142,8 @@ test("no act but a person's own: both stand in the console's one table, in no ag
   for (const name of ["decision-answer", "decision-undo"]) {
     const act = ACTIONS.find((a) => a.name === name);
     assert.deepEqual([act.paid, act.bulk, PAGE_UNASKABLE.includes(name)], [false, false, true], name);
+    // No tool, no agent token and no council's rule reaches a person's own act.
+    assert.deepEqual([ACTION_AGENT_POLICIES[name].mode, ACTION_AGENT_POLICIES[name].tools], ["person", []], name);
   }
 });
 

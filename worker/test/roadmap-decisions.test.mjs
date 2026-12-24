@@ -30,6 +30,7 @@ test("a decision of an update: one line a field, two to four choices, a suggesti
   const { plan } = parse({ decisions: [D1, D3] });
   assert.deepEqual(plan.decisions, [{ ...D1, choices: [{ label: "Free until March" }, { label: "Charge from day one", effect: "The price page joins the launch" }] }, { ...D3, choices: [{ label: "We do" }, { label: "The partner does" }] }]);
   assert.equal(parse({}).plan.decisions, null, "an update that says nothing of them, as every flow before #1573");
+  assert.equal(roadmapId(parse({ decisions: [D1, D3] }).plan.roadmap), roadmapId(parse({}).plan.roadmap), "and they are no part of the roadmap's id");
   assert.equal(parse({ decisions: null }).plan.decisions, null);
   assert.deepEqual(parse({ decisions: [] }).plan.decisions, [], "and one that says there are none");
   assert.deepEqual(parse({ decisions: without("unblocks") }).plan.decisions[0].unblocks, []);

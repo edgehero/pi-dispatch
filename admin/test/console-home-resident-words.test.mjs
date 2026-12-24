@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { needsYouRequestIds } from "../src/console/needs-you.mjs";
 import { loadPageData, renderPage } from "../src/console/pages.mjs";
 import { homeResidentIds } from "../src/console/panels/home.mjs";
 import { drawTasks, tasksFleet, tasksSnapshot } from "./helpers/task-goldens.mjs";
