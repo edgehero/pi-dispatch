@@ -12,9 +12,13 @@
  * blockers the last read could not judge, and the slack is not known: `missing` names each, so a page says what it waits for
  * rather than a number that leaves it out. A forecast that has ended while its item is still open is no forecast any more.
  *
- * DAYS ARE CALENDAR DAYS, counted by their numbers since 1970 (`dayNumberOf`), so no clock change makes one longer. A forecast
- * of N days from a day ends where day N+1 begins, as the timelines draw it, and the goal is reached where its day begins: work
- * to the 7th and a goal on the 15th leave 7 days, and work that ends where the goal's day begins leaves none.
+ * DAYS ARE CALENDAR DAYS, counted by their numbers since 1970 (`dayNumberOf`), so no clock change makes one longer. A goal is due
+ * BY its day, that day included: work whose last day is the goal's own is in time with no slack left, work to the 8th and a goal
+ * on the 15th leave 7 days, and work that runs one day past it is one day late.
+ *
+ * AN EMPTY PATH IS NOT AN END. Nothing is left only where every repository of the goal's projects was read whole and holds nothing
+ * open. Something open outside Now and Next is `idle`: nobody said the goal needs it, nor that it does not. A repository not read
+ * whole may hold anything.
  */
 import { dayNumberOf } from "./project-goal.mjs";
 import { blockersOf } from "./roadmap-drive.mjs";
@@ -25,9 +29,12 @@ import { ROADMAP_FORECAST_DAYS_MAX } from "./roadmap-plan.mjs";
  * a repository read whole; its links not read whole; and a blocker no read of the goal's projects can judge (`on` names them).
  */
 export const GOAL_PATH_MISSING = Object.freeze(["no-forecast", "forecast-passed", "item-unread", "links-unread", "blocker-unread"]);
-/** Why a project of the goal keeps it unknown: its roadmap did not read, or it keeps none. */
-export const GOAL_PROJECT_MISSING = Object.freeze(["unread", "none"]);
-export const GOAL_PATH_STATES = Object.freeze(["reached", "slack", "late", "past", "unknown", "dates"]);
+/**
+ * Why a project of the goal keeps it unknown: its roadmap did not read, it keeps none, or, where no item is on the path, its open
+ * items were not read whole.
+ */
+export const GOAL_PROJECT_MISSING = Object.freeze(["unread", "none", "items-unread"]);
+export const GOAL_PATH_STATES = Object.freeze(["reached", "idle", "slack", "late", "past", "unknown", "dates"]);
 
 const listOf = (v) => (Array.isArray(v) ? v : []);
 const memberOf = (ref) => /^([a-z]+:.+)[#!][1-9][0-9]{0,9}$/.exec(ref)?.[1] ?? null;
@@ -38,12 +45,19 @@ export function forecastEnd(forecast) {
 	return start === null || !Number.isSafeInteger(forecast.days) || forecast.days < 1 || forecast.days > ROADMAP_FORECAST_DAYS_MAX ? null : start + forecast.days;
 }
 
+/** Whether a project's facts hold every open item: read at all, and each of its repositories whole. */
+const readWhole = (facts) => {
+	const repos = listOf(facts?.repos);
+	return repos.length > 0 && facts.cut !== true && repos.every((r) => r?.state === "read" && r.cut !== true);
+};
+
 /**
  * The path to one goal. `dates` every day its projects say (`sharedGoals`), `today` the day's number, and `projects` its projects
  * in order, `{ id, roadmap, facts, unread? }`: the roadmap in force and the last read's facts as the store holds them, or null.
  *
- * Answers `{ state, days, date, path, missing, projects }`:
- *   - `state`: `reached` (nothing open is left), `slack` (`days` 0 or more), `late` (the last forecast ends `days` after the date),
+ * Answers `{ state, days, date, path, missing, projects, open }`:
+ *   - `state`: `reached` (nothing open is left in any of its projects), `idle` (nothing on Now or Next, with `open` items open
+ *     elsewhere in them), `slack` (`days` 0 or more), `late` (the last forecast's last day is `days` after the date),
  *     `past` (the date went by `days` ago with something still open), `unknown`, or `dates` (its projects say more than one);
  *   - `path`: `[{ ref, project, end, after }]` in order, `end` the day after its forecast's last by its number, or null, and `after`
  *     the items of the path it waits for;
@@ -105,12 +119,14 @@ export function goalPath({ dates, today, projects }) {
 	missing.sort((a, b) => order.get(a.ref) - order.get(b.ref));
 
 	const days = [...new Set(listOf(dates).map(dayNumberOf))].filter((d) => d !== null);
-	const says = (state, count = null) => ({ state, days: count, date: days.length === 1 ? days[0] : null, path, missing, projects: without });
+	if (path.length === 0) for (const p of held) if (!readWhole(p.facts)) without.push({ id: p.id, why: "items-unread" });
+	const says = (state, count = null) => ({ state, days: count, date: days.length === 1 ? days[0] : null, path, missing, projects: without, open: factOf.size });
 	if (days.length !== 1) return says(days.length === 0 ? "unknown" : "dates");
 	const [date] = days;
 	if (today > date && path.length > 0) return says("past", today - date);
 	if (missing.length > 0 || without.length > 0) return says("unknown");
-	if (path.length === 0) return says("reached");
-	const slack = date - Math.max(...path.map((row) => row.end));
+	if (path.length === 0) return says(factOf.size === 0 ? "reached" : "idle");
+	// `end` is the day after the last day of work, so a last day that is the goal's own leaves none and is not late.
+	const slack = date + 1 - Math.max(...path.map((row) => row.end));
 	return slack < 0 ? says("late", -slack) : says("slack", slack);
 }

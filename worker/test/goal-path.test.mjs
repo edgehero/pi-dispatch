@@ -16,7 +16,7 @@ const on = (start, days) => ({ start, days });
 /** The WorkTimeline card's own: api#131 waits for a person, api#140 waits for it, billing#270 for that, the launch on 15 Jan. */
 const card = ({ api = {}, billing = {}, apiFacts, billingFacts } = {}) => [
 	{ id: "api", roadmap: roadmap({ now: [ref("api", 131)], next: [ref("api", 140)] }, { [ref("api", 131)]: on("2027-01-02", 1), [ref("api", 140)]: on("2027-01-03", 2), ...api }), facts: apiFacts ?? facts("api", [item("api", 131), item("api", 140, [ref("api", 131)])]) },
-	{ id: "billing", roadmap: roadmap({ next: [ref("billing", 270)] }, { [ref("billing", 270)]: on("2027-01-05", 3), ...billing }), facts: billingFacts ?? facts("billing", [item("billing", 270, [ref("api", 140)])]) },
+	{ id: "billing", roadmap: roadmap({ next: [ref("billing", 270)] }, { [ref("billing", 270)]: on("2027-01-05", 4), ...billing }), facts: billingFacts ?? facts("billing", [item("billing", 270, [ref("api", 140)])]) },
 ];
 const at = (projects, today = "2027-01-01", dates = ["2027-01-15"]) => goalPath({ dates, today: day(today), projects });
 const refsOf = (got) => got.path.map((row) => row.ref);
@@ -24,16 +24,20 @@ const refsOf = (got) => got.path.map((row) => row.ref);
 test("the card's path: in the order the links give, across projects, with the days left to the goal's date", () => {
 	const got = at(card());
 	assert.deepEqual([got.state, got.days, got.date], ["slack", 7, day("2027-01-15")]);
-	assert.deepEqual(got.path, [{ ref: ref("api", 131), project: "api", end: day("2027-01-03"), after: [] }, { ref: ref("api", 140), project: "api", end: day("2027-01-05"), after: [ref("api", 131)] }, { ref: ref("billing", 270), project: "billing", end: day("2027-01-08"), after: [ref("api", 140)] }]);
+	assert.deepEqual(got.path, [{ ref: ref("api", 131), project: "api", end: day("2027-01-03"), after: [] }, { ref: ref("api", 140), project: "api", end: day("2027-01-05"), after: [ref("api", 131)] }, { ref: ref("billing", 270), project: "billing", end: day("2027-01-09"), after: [ref("api", 140)] }]);
 	assert.deepEqual([got.missing, got.projects], [[], []]);
 	assert.deepEqual(refsOf(at(card().reverse())), refsOf(got), "the links order it, not the file");
 });
 
-test("work that ends where the goal's day begins leaves none, and one day more is one day late", () => {
+test("work whose last day is the goal's own is in time with no slack left, and one day more is one day late", () => {
 	const billing = (days) => card({ billing: { [ref("billing", 270)]: on("2027-01-05", days) } });
-	assert.deepEqual([at(billing(10)).state, at(billing(10)).days], ["slack", 0]);
-	assert.deepEqual([at(billing(11)).state, at(billing(11)).days], ["late", 1]);
-	assert.deepEqual([at(billing(9)).state, at(billing(9)).days], ["slack", 1]);
+	assert.deepEqual([at(billing(11)).state, at(billing(11)).days], ["slack", 0], "to the 15th");
+	assert.deepEqual([at(billing(12)).state, at(billing(12)).days], ["late", 1]);
+	assert.deepEqual([at(billing(10)).state, at(billing(10)).days], ["slack", 1]);
+	// On the goal's own day, with its work still running that day.
+	const today = [{ id: "api", roadmap: roadmap({ now: [ref("api", 1)] }, { [ref("api", 1)]: on("2027-01-14", 2) }), facts: facts("api", [item("api", 1)]) }];
+	assert.deepEqual([at(today, "2027-01-15").state, at(today, "2027-01-15").days], ["slack", 0]);
+	assert.deepEqual([at(today, "2027-01-16").state, at(today, "2027-01-16").days], ["past", 1]);
 });
 
 test("an item without a forecast makes the slack not known, and is named: no guess is counted", () => {
@@ -54,7 +58,7 @@ test("the goal's own day is not past; the day after is, whatever is missing", ()
 	const late = card({ api: { [ref("api", 131)]: on("2027-01-14", 3) }, billing: { [ref("billing", 270)]: on("2027-01-15", 5) } });
 	assert.equal(at(late, "2027-01-15").state, "unknown", "api#140's forecast went by");
 	const fresh = [{ id: "api", roadmap: roadmap({ now: [ref("api", 131)] }, { [ref("api", 131)]: on("2027-01-15", 2) }), facts: facts("api", [item("api", 131)]) }];
-	assert.deepEqual([at(fresh, "2027-01-15").state, at(fresh, "2027-01-15").days], ["late", 2]);
+	assert.deepEqual([at(fresh, "2027-01-15").state, at(fresh, "2027-01-15").days], ["late", 1]);
 	assert.deepEqual([at(card(), "2027-01-16").state, at(card(), "2027-01-16").days], ["past", 1]);
 	assert.deepEqual([at(card({ api: { [ref("api", 140)]: undefined } }), "2027-01-20").state, at(card(), "2027-01-20").days], ["past", 5]);
 });
@@ -63,7 +67,7 @@ test("days are calendar days over a clock change", () => {
 	// Europe's clocks go forward on 28 March 2027 and back on 31 October 2027.
 	for (const [from, to] of [["2027-03-26", "2027-03-30"], ["2027-10-29", "2027-11-02"]]) {
 		const got = at([{ id: "api", roadmap: roadmap({ now: [ref("api", 1)] }, { [ref("api", 1)]: on(from, 1) }), facts: facts("api", [item("api", 1)]) }], from, [to]);
-		assert.deepEqual([got.state, got.days], ["slack", 3], from);
+		assert.deepEqual([got.state, got.days], ["slack", 4], from);
 	}
 });
 
@@ -79,8 +83,25 @@ test("a closed item is off the path, by what closed or by a repository read whol
 	assert.equal(at(gone(), "2027-02-01").state, "reached", "past the date too");
 	const cut = { repos: [{ member: "github:acme/api", state: "read", cut: true }] };
 	assert.deepEqual([at(gone(cut)).state, at(gone(cut)).missing.map((m) => m.why)], ["unknown", ["item-unread", "no-forecast"]]);
-	assert.equal(at(gone({ ...cut, done: [{ ref: ref("api", 1) }] })).state, "reached");
+	const closed = at(gone({ ...cut, done: [{ ref: ref("api", 1) }] }));
+	assert.deepEqual([closed.state, closed.missing, closed.projects], ["unknown", [], [{ id: "api", why: "items-unread" }]], "the rest of that repository may hold anything");
 	assert.equal(at([{ ...gone()[0], facts: null }]).state, "unknown", "no read yet");
+});
+
+test("nothing in Now or Next is not nothing left: an item open elsewhere says so, and a repository not read whole is not known", () => {
+	const empty = (items, extra) => [{ id: "api", roadmap: roadmap({ later: items.map((i) => i.ref) }), facts: facts("api", items, extra) }];
+	const later = at(empty([item("api", 7), item("api", 8)]));
+	assert.deepEqual([later.state, later.days, later.path, later.open], ["idle", null, [], 2]);
+	assert.equal(at(empty([item("api", 7)]), "2027-02-01").state, "idle", "nor is it late: nobody said the goal needs it");
+	// Open and on no lane at all, and in the other project of the goal.
+	assert.deepEqual([at([{ id: "api", roadmap: roadmap({}), facts: facts("api", [item("api", 7)]) }]).state, at([...empty([]), { id: "web", roadmap: roadmap({}), facts: facts("web", [item("web", 1)]) }]).state], ["idle", "idle"]);
+	assert.deepEqual([at(empty([])).state, at(empty([])).open], ["reached", 0]);
+	const repo = (state, extra = {}) => ({ repos: [{ member: "github:acme/api", state: "read" }, { member: "github:acme/docs", state, ...extra }] });
+	for (const unread of [repo("unread"), repo("skipped"), repo("no-reader"), repo("read", { cut: true }), { repos: [] }, { cut: true }]) {
+		for (const items of [[], [item("api", 7)]]) assert.deepEqual([at(empty(items, unread)).state, at(empty(items, unread)).projects], ["unknown", [{ id: "api", why: "items-unread" }]], JSON.stringify(unread));
+	}
+	// With work on the path what is unread off it changes nothing: the path is what the goal needs.
+	assert.equal(at(card({ apiFacts: { ...facts("api", [item("api", 131), item("api", 140, [ref("api", 131)])]), ...repo("unread") } })).state, "slack");
 });
 
 test("a link that was not read, and a blocker no read can judge, make it not known", () => {
@@ -113,9 +134,9 @@ test("a ring of links is drawn in lane order and never loops; an item two projec
 	const ring = [{ id: "api", roadmap: roadmap({ now: [ref("api", 1), ref("api", 2)] }, { [ref("api", 1)]: on("2027-01-02", 1), [ref("api", 2)]: on("2027-01-03", 1) }), facts: facts("api", [item("api", 1, [ref("api", 2)]), item("api", 2, [ref("api", 1)])]) }];
 	assert.deepEqual(refsOf(at(ring)), [ref("api", 1), ref("api", 2)]);
 	const both = [...ring, { id: "web", roadmap: roadmap({ now: [ref("api", 2)] }, { [ref("api", 2)]: on("2027-01-10", 2) }), facts: null }];
-	assert.deepEqual([at(both).days, at(both).path.length], [3, 2]);
+	assert.deepEqual([at(both).days, at(both).path.length], [4, 2]);
 });
 
 test("every closed word is one the pages have words for", () => {
-	assert.deepEqual([GOAL_PATH_MISSING.length, GOAL_PROJECT_MISSING.length, GOAL_PATH_STATES.length], [5, 2, 6]);
+	assert.deepEqual([GOAL_PATH_MISSING.length, GOAL_PROJECT_MISSING.length, GOAL_PATH_STATES.length], [5, 3, 7]);
 });
