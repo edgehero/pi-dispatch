@@ -198,7 +198,8 @@ export async function prepareGithubWorkspace(
 		// operator-staged code, the same trust tier extensions hold generally.
 		// Issue #1309 part 3: what a follow-up is for, rebuilt from its closed fields once more and bounded (`followUpOfJob`): the
 		// failed checks' names, links and notes came from the forge through the queue, and the prompt fences them as data.
-		const followUp = job.followUp === undefined ? null : followUpOfJob(job.followUp);
+		const { byPerson: _byPerson, ...followed } = (job.followUp === undefined ? null : followUpOfJob(job.followUp)) ?? {};
+		const followUp = Object.keys(followed).length === 0 ? null : followed;
 		const { settled, own } = settledFor === null ? { settled: [], own: null } : await settledFor(session);
 		const { lines: doneMeans, ask: doneMeansAsked } = finishFor === null ? { lines: [], ask: false } : await finishFor();
 		writeFile(
@@ -252,8 +253,9 @@ export async function prepareGithubWorkspace(
 			// from the question record (never from the queue). Written as an explicit literal like `comment` above, and
 			// conditional, so every other job's event.json is byte-identical. The answer is `comment.body` above; on a choice
 			// question (issue #1165) `choice` is the one taken, `{ key, label }`, the label model text like `text`. Issue #1470: a
-			// To do's `todo` is what was asked with each step's tick, and `report` what the person said came of it.
-			...(job.questionInput ? { question: { key: job.questionInput.key, cue: job.questionInput.cue, options: job.questionInput.options, text: job.questionInput.text, ...(job.questionInput.decision ? { decision: job.questionInput.decision } : {}), ...(job.questionInput.choice ? { choice: { key: job.questionInput.choice.key, label: job.questionInput.choice.label } } : {}), ...(job.questionInput.todo ? { todo: job.questionInput.todo } : {}), ...(job.questionInput.report ? { report: job.questionInput.report } : {}), askedRunId: job.questionInput.askedRunId } } : {}),
+			// To do's `todo` is what was asked with each step's tick, and `report` what the person said came of it. Issue #1241: `by`
+			// is "council" where no person answered.
+			...(job.questionInput ? { question: { key: job.questionInput.key, cue: job.questionInput.cue, options: job.questionInput.options, text: job.questionInput.text, ...(job.questionInput.decision ? { decision: job.questionInput.decision } : {}), ...(job.questionInput.choice ? { choice: { key: job.questionInput.choice.key, label: job.questionInput.choice.label } } : {}), ...(job.questionInput.by === "council" ? { by: "council" } : {}), ...(job.questionInput.todo ? { todo: job.questionInput.todo } : {}), ...(job.questionInput.report ? { report: job.questionInput.report } : {}), askedRunId: job.questionInput.askedRunId } } : {}),
 			// Issue #1309 part 3: `{ cause, try, of, pullRequest, head, base?, checks: [{ name, conclusion, url?, summary? }] }`, the
 			// worker's own record of why this run goes back to its pull request. The second addition that is no webhook field,
 			// after `matched`.

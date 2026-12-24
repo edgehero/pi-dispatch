@@ -993,6 +993,9 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 	const within = deadline.within;
 	const { readConsumerStatus, CONSUMER_READ_TIMEOUT_MS } = status ? await import("./consumer-status.mjs") : {};
 	const { readPollerFacts } = status ? await import("./poller-facts.mjs") : {};
+	// Issue #1241: the projects whose council may decide, and the councils their own cap never lets start. A file that does not load is the worker's to say, and here it is
+	// a council nobody could read.
+	const { deciding, neverStart } = status ? await councilsHere(env, cwd) : { deciding: [], neverStart: [] };
 	// EVERY queue this deployment drains (issue #57), not just the shared one. This is the kill switch:
 	// pausing `pi-jobs` alone would stop forge deliveries while a named host's cron, chained children
 	// and manual runs kept spending -- and would print "paused" for having done it. That is the silent
@@ -1042,6 +1045,7 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 	// does not answer cannot spend the queues' share of the deadline. The probe stays open until it ends (the `finally`);
 	// `pause` and `resume` are done with it here.
 	const consumersRead = status ? readConsumerStatus(probe, fleet?.hosts ?? [], { now: () => Number(now()), timeoutMs: within(CONSUMER_READ_TIMEOUT_MS) }) : null;
+	const councilsRead = !status || deciding?.length === 0 ? null : deciding === null ? "unread" : answeredWithin([import("./council-status.mjs").then(({ readCouncilStatus }) => readCouncilStatus({ redis: probe, projects: deciding, now: () => Number(now()) }))], within(FLEET_READ_TIMEOUT_MS)).then(([got]) => (Array.isArray(got) ? got : "unread"), () => "unread");
 	if (!status) probe.disconnect?.();
 	const blind = fleet?.unreachable ?? null;
 	// The registry's rows that were not read in time (issue #1062, `readLiveHosts`' `incomplete`): their hosts' queues may
@@ -1109,6 +1113,10 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 			const { states, per, codes, answered, failure } = settleQueueReads(names, rawStates, rawPer);
 			if (failure !== null && connectionError === null) connectionError = failure;
 			const unread = names.filter((_, i) => states[i] === null || per[i] === null);
+			// Issue #1567: how many of the active jobs only wait in a paused sandbox, for hours: "until status shows no active job" is not for them.
+			const { restingIn } = await import("./question-pause-store.mjs");
+			const rests = await answeredWithin(queues.map((q, i) => (Number(per[i]?.active) > 0 ? restingIn(q, names[i]).then((ids) => ids.size) : 0)), within(deadlineMs));
+			const pausedSandboxes = rests.reduce((sum, n) => sum + (Number.isSafeInteger(n) ? n : 0), 0);
 			const counts = per.reduce((acc, c) => {
 				for (const [k, v] of Object.entries(c ?? {})) acc[k] = (acc[k] ?? 0) + (Number(v) || 0);
 				return acc;
@@ -1128,7 +1136,8 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 			// read is `partial`, exit 1; a list that may be short is not a failure by itself, as #964 has it for a switch.
 			const listMayBeShort = blind !== null || registryShort !== null || Boolean(existing?.incomplete);
 			const errored = Object.keys(codes).length > 0 ? { queueErrors: codes } : {};
-			const out = { ...(label ? { valkey: urlShown(url) } : {}), pausedState, ...(pausedPartial ? { pausedPartial, pausedQueues: names.filter((_, i) => states[i] === true) } : {}), ...counts, ...(unread.length > 0 ? { partial: true, unavailableQueues: unread, ...errored } : {}), ...(listMayBeShort ? { queuesMayBeShort: true } : {}), ...(blind ? { fleet: blind } : {}), ...(registryShort ? { fleetIncomplete: registryShort } : {}), ...hostErrorsShown(registryHostErrors(fleet)), waitingDetails: waiting, consumers, pollers };
+			const councils = await councilsRead;
+			const out = { ...(label ? { valkey: urlShown(url) } : {}), pausedState, ...(pausedPartial ? { pausedPartial, pausedQueues: names.filter((_, i) => states[i] === true) } : {}), ...counts, ...(pausedSandboxes > 0 ? { pausedSandboxes } : {}), ...(unread.length > 0 ? { partial: true, unavailableQueues: unread, ...errored } : {}), ...(listMayBeShort ? { queuesMayBeShort: true } : {}), ...(blind ? { fleet: blind } : {}), ...(registryShort ? { fleetIncomplete: registryShort } : {}), ...hostErrorsShown(registryHostErrors(fleet)), waitingDetails: waiting, consumers, pollers, ...(councils === null ? {} : { councils }), ...(neverStart.length === 0 ? {} : { councilsThatNeverStart: neverStart }) };
 			write(`${JSON.stringify(out)}\n`);
 			if (listMayBeShort) process.stderr.write(`warning: ${label}${statusShortNote(false, shortCause)}\n`);
 			// The line is printed with what was read, and the exit code says status could not read what it exists to say, as
@@ -1149,6 +1158,31 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 		await Promise.all(queues.map((q) => closeWithin(q, within(KILL_SWITCH_CLOSE_TIMEOUT_MS))));
 	}
 	return 0;
+}
+
+/**
+ * What this host's projects file says of councils (issue #1241): `deciding` the projects whose council it lets decide, null where the file does not load, and `neverStart` the councils
+ * that their own cap never lets start (council-status.mjs), none where the overlay's models could not be read.
+ */
+async function councilsHere(env, cwd) {
+	let projects;
+	let deployment;
+	try {
+		const [{ loadProjects }, { projectsFilePath }, { cliDeploymentEnv }] = await Promise.all([import("./projects.mjs"), import("./config.mjs"), import("./service-env.mjs")]);
+		deployment = (keys) => cliDeploymentEnv(env, keys, { cwd });
+		const read = deployment(["PI_PROJECTS_FILE"]);
+		if (read.problem !== undefined) return { deciding: null, neverStart: [] };
+		const path = projectsFilePath(read.env);
+		projects = loadProjects({ projectsFile: path === null ? null : resolve(cwd, path) }).filter((project) => project.council !== undefined);
+	} catch { return { deciding: null, neverStart: [] }; }
+	const deciding = projects.filter((project) => project.council.mode === "decide");
+	if (projects.length === 0) return { deciding, neverStart: [] };
+	try {
+		const [{ councilsThatNeverStart }, { readOverlayModels }] = await Promise.all([import("./council-status.mjs"), import("./model-endpoints.mjs")]);
+		const read = deployment(["PI_GLOBAL_PI_DIR"]);
+		if (read.problem !== undefined) return { deciding, neverStart: [] };
+		return { deciding, neverStart: await councilsThatNeverStart(projects, read.env.PI_GLOBAL_PI_DIR ? readOverlayModels(read.env.PI_GLOBAL_PI_DIR) : null) };
+	} catch { return { deciding, neverStart: [] }; }
 }
 
 /**

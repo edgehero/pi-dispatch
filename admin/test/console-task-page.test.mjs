@@ -166,13 +166,14 @@ test("a question asked without a conversation is answered on its own record, by 
   assert.deepEqual(posted(form, { value: "decline", text: "Not yet." }), { questionId: FRESH.question.id, generation: 2, decision: "decline", text: "Not yet." });
   assert.deepEqual(posted(answerFormOf(page, "question-withdraw")), { questionId: FRESH.question.id, generation: 2 });
   assert.match(section(page, "p-wt-ask"), /pi asked a person and ended; the answer starts a new run of the flow that asked/);
-  // One in words, and one of named choices, which takes those alone.
+  // One in words, and one of named choices, which takes the person's own words too (#1566).
   const words = answerFormOf(await drawTask(gh("api", 90), only(FRESH, { question: { ...FRESH.question, options: "free-text" } })), "question-answer");
   assert.deepEqual(posted(words, { text: "Yes." }), { questionId: FRESH.question.id, generation: 2, text: "Yes." });
   const fleet = (s) => taskFleet(s, { over: { questionChoices: async (ids) => ({ choices: Object.fromEntries(ids.map((id) => [id, [{ key: "fix", label: "Fix it" }, { key: "skip", label: "Leave it" }]])), words: {} }) } });
   const choice = answerFormOf(await drawTask(gh("api", 90), { ...only(FRESH, { question: { ...FRESH.question, options: "choice", choiceKeys: ["fix", "skip"] } }), fleet }), "question-answer");
-  assert.deepEqual(choice.elements.filter((el) => el.type === "radio").map((el) => el.value), ["fix", "skip"], "no row for other words: its record takes none");
-  assert.deepEqual(posted(choice, { value: "skip" }), { questionId: FRESH.question.id, generation: 2, decision: "choice", choice: "skip" });
+  assert.deepEqual(choice.elements.filter((el) => el.type === "radio").map((el) => el.value), ["fix", "skip", "_words"]);
+  assert.deepEqual(posted(choice, { value: "skip" }), { questionId: FRESH.question.id, generation: 2, choice: "skip" });
+  assert.deepEqual(posted(choice, { value: "_words", text: "Neither." }), { questionId: FRESH.question.id, generation: 2, text: "Neither." });
 });
 
 test("a drafted answer: offered with its sources and why, opened into the answer, left aside, dropped; and the rule behind it", async () => {
@@ -415,15 +416,16 @@ test("the banner after Confirm drops its Withdraw once the worker has the answer
 
 test("Step 3 of 5 by the skill's own name, with the list and where it came from, for a viewer too; a phase's name is pi's word and an operator's alone", async () => {
   for (const role of ["operator", "viewer"]) {
-    const ask = section(await drawTask(gh("web", 520), { role }), "p-wt-ask");
-    assert.match(ask, /<b>Step 3 of 5: Change the code<\/b>/, role);
+    const page = await drawTask(gh("web", 520), { role });
+    assert.match(section(page, "p-wtc-chain"), /<b>Step 3 of 5: Change the code\.<\/b>/, role);
+    const ask = section(page, "p-wt-ask");
     assert.match(ask, /declares in its SKILL\.md, at 9c1e2f4\./, role);
     for (const name of ["Read the issue and the code", "Reproduce it in a browser", "Run the browser tests", "Open the pull request"]) assert.ok(ask.includes(name), `${role}: ${name}`);
     assert.equal((ask.match(/, not reached/g) ?? []).length, 2);
   }
   const phases = { phase: "migrate the schema", at: { done: 2, total: 4 }, note: "three of ten tables" };
   const fleet = (s) => { const f = taskFleet(s); return { ...f, progressOfRuns: async (ids) => Object.fromEntries(Object.entries(await f.progressOfRuns(ids)).map(([id, p]) => [id, { ...p, steps: null, declared: null, phases: [{ name: "plan" }, { name: phases.phase }], phase: phases.phase, note: phases.note }])) }; };
-  const viewer = section(await drawTask(gh("web", 520), { fleet, role: "viewer" }), "p-wt-ask");
+  const viewer = await drawTask(gh("web", 520), { fleet, role: "viewer" });
   for (const word of [phases.phase, phases.note]) assert.ok(!viewer.includes(word), word);
 });
 

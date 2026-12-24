@@ -623,6 +623,10 @@ Evidence convention as in `constitution.md`.
 
 ## INT-RUNNER-EXIT-CODE-PROTOCOL
 
+- **AMENDED 2026-12-23 (#1567)**: a run that waits for an answer in its container writes a signed `waiting` line for each wait
+  (`INT-QUESTION-WAIT-CONTRACT`) before its one exit line, and an exit line of a job that may wait carries `pauseSkipped` where its question ended the run
+  instead. A worker reads neither as the other: `event` is inside the signed bytes. No code is new. Three config refusals at exit 2, before any call: `pause-no-exit-key`, `pause-answer-missing` and
+  `wake-unresumable`.
 - **AMENDED 2026-12-11 (#1409)**: a runner that was handed a thinking level (`PI_RUN_THINKING_LEVEL`, a trigger's, or a
   fork's `PI_THINKING_LEVEL`) adds `thinkingLevel`, the level its session started at after pi's clamp, to every exit line
   it writes once the session exists (the decided one, SIGTERM's and the catch path's); no other line carries it, so every
@@ -635,6 +639,8 @@ Evidence convention as in `constitution.md`.
   (`PI_REQUEST_FIELDS`) carries `approvalDigest`, the 64-hex sha256 of the `approval.json` it wrote
   (`INT-REQUEST-FIELDS-CONTRACT`), and no other line does. The worker reads it only off a keyed, verified line of a job
   that declared gates (`parseExitApprovalDigest`), as it reads `askDigest`; an unverified line hands nothing over.
+
+- **AMENDED 2026-12-23 (#1571)**: a job that declared the gate `protected-change` hands its patch over in the same `approval.json`, `patch` (`INT-REQUEST-FIELDS-CONTRACT`), under the same digest. The line itself gains nothing.
 
 - **AMENDED 2026-12-04 (#1108)**: a model pool check's mode (`/job/model-pool-check.json`): an answer exits 0, `stop`;
   its call's failure exits as any job's last message is read (`classifyStopReason`, with `providerFailure`); and
@@ -695,7 +701,7 @@ Evidence convention as in `constitution.md`.
   **AMENDED 2026-11-30 (#1165)**: under `PI_QUESTION_CHOICE=1` (`INT-CONTAINER-JOB-INPUTS`) the tool also offers
   `options: "choice"` with `choices`, 2 to 4 `{ key, label }` (a key `^[a-z][a-z0-9-]{0,23}$`, distinct; a label of 1 to
   40 characters once trimmed, on one line, with no control or bidirectional character), `choices` beside `choice` and
-  only beside it, and its description says a choice is answered with a console button or `/choose <key>`. The ask, its
+  only beside it, and its description says a choice is answered with a console button, `/choose <key>` or the person's own words (#1566). The ask, its
   choices included, rides `question.json` as before (still `version: 1`), so `askDigest` covers every label. Without the
   variable the tool's parameters, description and refusal are byte for byte what they were, and a call naming `choice`
   is refused as any option outside the list is.
@@ -1806,6 +1812,10 @@ refactor apart.
   a newer generation and at least two minutes left. The redactor knows a token before it is published. Two minutes before the published token
   ends with nothing newer, the job stops as `credential-expired`. The runner applies a row only to a server whose token it was
   started with, so a drop never gives a job a server.
+- **While a job waits (AMENDED 2026-12-23, #1567)**: nothing is renewed for a frozen container and nothing that runs out stops its job. Before it is thawed a new
+  forge token is always minted, and each lease near its end is renewed and dropped; where one is not to be had the container is closed. A container that goes on after a sleep is started with them.
+  AMENDED 2026-12-24 (#1264): so is a row of `mcp`, in the same one drop: the host's current grant for the same server and binding, renewed where `renewAt` has passed. With none newer the job keeps
+  the one it has where that has two minutes left or no end, and is closed where it has not. A container after a sleep starts with the grants the host holds then, asked as before any start, or not at all.
 - **The Google AI Ultra plan (AMENDED 2026-12-10, #1397)**: a `subscriptions` row may be `google-ai-ultra`. Its
   `token` is the plan's access token alone, of the route's `google-bearer` shape (printable ASCII with no space, 20 to
   4096 characters, never a Gemini API key's `AIza`). Unlike a key route's, it is NOT written into the runner's
@@ -1993,13 +2003,14 @@ refactor apart.
   `jobDir/session`) with the module's own `stageLiveFile`, also on a venue that nulls its `stageLive` seam (openshell copy
   mode, which uploads and downloads that folder as an in-out transfer); a folder it cannot stage leaves the job unarmed,
   logged `question_folder_unstaged`. A continuation's `/job/event.json` carries `question: { key, cue, options, text,
-  decision?, askedRunId }` from the question record (never from the queue: a queued `questionInput` is dropped), beside
+  decision?, by?, askedRunId }` (`by` `council` where no person answered, 2026-12-22, #1241) from the question record (never from the queue: a queued `questionInput` is dropped), beside
   the answer as `comment.body`.
   **AMENDED 2026-11-30 (#1165)**: `PI_QUESTION_CHOICE=1` rides beside every `PI_AWAIT_INPUT` the worker writes, in both
   modes, and says this worker reads a `choice` question, so the runner offers that option; the runner refuses it alone
   or with any other value as a config error, and a resident refuses it by name (`RESIDENT_REFUSED_ENV`). An older
   runner ignores it. A continuation of a choice question carries `question.choice: { key, label }`, the choice its answer
-  named, after `decision?`; the label is model text like `text`, and the answer's `comment.body` is `/choose <key>`.
+  named, after `decision?`; the label is model text like `text`, and the answer's `comment.body` is `/choose <key>`. Without `choice`
+  beside `options: "choice"` the person answered in their own words (#1566): they are `comment.body`, and the prompt's block says "none".
 
 - **File secrets (#919)**: a granted attempt stages exact nonempty UTF-8 file contents outside the job directory,
   in `<jobDir>.secret-files/secrets/`. Its parent also holds host-only `owner.json`, recording the worker process
@@ -2058,6 +2069,10 @@ refactor apart.
   `{"version":3,"head":...,"lines":<1 to 20>}`. Each finding then also holds `holds`: `"1"` to the number of lines, `breaks`, `security`, `safety` or `outside`. The tool refuses `reject` where no finding but `outside`
   is there and `approve` where one is, and writes `{"v":3,...}` with the same keys. The worker judges both again (`reviewJudgedOf`), and reads version 3 only where it asked for it, then version 2 never. The
   findings that hold are the verdict's findings; `outside` go to `makeFoundIssues`. An image without it is handed version 2 and no `doneMeans`.
+  **AMENDED 2026-12-23 (#1573):** to an image that declares `reviewMissingTest` beside `reviewFindings` the worker writes `{"version":4,"head":...,"lines":<0 to 20>}`,
+  0 where the task has no finish line or the image does not declare `reviewFinishLine`. A finding may then hold `test`, `pipeline` or `person`, never beside `holds: "outside"`, and
+  `holds` stands only where `lines` is above 0. The tool refuses `approve` beside a finding with `test`, and writes `{"v":4,...}`. The worker judges it again (`reviewTestedOf`): one with
+  `person` leaves the verdict's findings, its count and its signature and becomes `yours`; the keys with `pipeline` become `missing`. An image without it is handed version 2 or 3.
 
 - **Reviewed draft flow (#772)**: Staged answer input additionally holds `flow: {name, revision, text}` from `.pi/skills/<rule.flow>/SKILL.md` in the freshly prepared default-branch workspace. Its revision must equal baseSha; text is at most 16 KiB, valid UTF-8, with no symlink parents/file or forbidden controls. The full reviewed text enters the fixed prompt, but no script, extension, context file or package can execute. Staged input is bounded at 300000 bytes including the scoped standing corpus; the private captured reference record is separately bounded at 16 KiB.
 
@@ -2310,7 +2325,7 @@ refactor apart.
   - AMENDED 2026-12-13 (#1309 part 3): a **follow-up** (a job the worker sent back to its own pull request, `REQ-FOLLOW-UPS`)
     gets its issue's subset with `action: "follow-up"` and, as the second addition that is no webhook field after `matched`,
     `followUp: { cause, try, of, pullRequest, head, base?, checks }`: `cause` `checks` or `conflict`, `pullRequest` its
-    number, `head` the commit it is about, `base` the default branch's commit a conflict met, and `checks` at most 20 of `{ name, conclusion, url?, summary? }`,
+    number, `head` the commit it is about (on the job alone, and in no file of it: `byPerson: true` where a person's own act started the run that the follow-up goes back to, AMENDED 2026-12-22, #1241), `base` the default branch's commit a conflict met, and `checks` at most 20 of `{ name, conclusion, url?, summary? }`,
     empty for a conflict. `conclusion` is a closed word; `name` (200 characters), `url` (500) and `summary` (the check's own
     note, 2 KiB) are whoever wrote the check's words, so untrusted data even on the job's own branch, with `comment.body`'s
     permitted placements. Never a CI log. Rebuilt and bounded by `followUpOfJob` at the queue and again at prepare. Its
@@ -2322,6 +2337,8 @@ refactor apart.
   - **The finish line (NEW 2026-12-23, #1568)**: `doneMeans`, on a forge job of every kind whose item has one, and in a merge review's `event.json` on an image that declares `reviewFinishLine`; absent
     otherwise. A list of 1 to 20 strings, one line each, at most 300 characters: a person's, the issue's or an agent's words, so data, never logged, never in the run record. The prompt of a flow's run holds the section "Done means" (`withFinishLine`),
     numbered and fenced, above "What is settled here"; a command's prompt stays its command. Beside it, in a review alone, `found`: what earlier reviews of the task found beside the lines, `{ key, line, issue? }`, at most 20.
+  - **The tests that are a person's (NEW 2026-12-23, #1573)**: `personTests`, in a merge review's `event.json` alone, where its image declares `reviewMissingTest` and the task has some: `{ key, test, state, commit?, said? }`, `state` `open`, `done` or `could not be done`, `said` the person's note.
+    A person's and an agent's words: data, never logged. The prompt says that they are there and quotes none.
   - **What is settled (NEW 2026-12-23, #1568)**: `settled`, on a forge job of every kind whose item has some, and in a merge review's
     `event.json`; absent otherwise. A list, the oldest first, of `{ key?, question, answer, answered, covers? }`: `question` the first line of what
     was asked (at most 200 characters), or the names of a set's questions with `covers`, each `{ key?, question }`, where one comment answered them all;
@@ -2329,6 +2346,8 @@ refactor apart.
     `key` stands only where the run's own flow asked it. At most 25, 48 KiB in all. A person's and an agent's words: data, never logged, never in the
     run record. The prompt of a flow's run ends with a section "What is settled here" (`withSettled`), fenced, at most 8,000 characters of the newest,
     without the question the run continues; a command's prompt stays its command. The runner reads `settled` from this file and nowhere else.
+    **For the whole project (AMENDED 2026-12-23, #1568)**: an entry a person kept for the project has `for: "project"` and stands before the item's own. Each of the two is within its own 25 and 48 KiB. With one, a job on no item and a `local` job have `settled`
+    and its section too, a local command its list alone; a watch run, a folder's own event and an answer draft have neither. An earlier runner ignores `for` and refuses the same questions.
   - A **github** job gets the webhook payload subset — an `issue` OR a `pull_request` body per the target
     discriminator (`INT-WEBHOOK-PAYLOAD-SUBSET`) — plus four additions. `comment: { body,
     author_association }`, comment-triggered jobs only: the invoking comment, carried on the job's
@@ -3202,7 +3221,8 @@ refactor apart.
   person's page shows, for an `operator` also the operator-only text, which marks the answer below. `dispatch_page`
   answers `{ page, path, title, text, textCut?, readInPart? }` (the page's `<main>` as plain text, at most 48 Ki
   characters), or `{ refusal }` for an address the console does not know, a page the role does not open, or a run,
-  project or resident the console does not have; its `path` field marks it as outside text always. AMENDED 2026-12-13
+  project or resident the console does not have; its `path` field marks it as outside text always. AMENDED 2026-12-24
+  (#1573: `dispatch_parked` answers `needsYou`, `{ count, atLeast, decide, do, change }` or null, and `goalDecisions`, `{ rows: [{ project, open, since? }] }` or `unreadable`, and each item carries `needs`, one of `decide`, `do` and `change`; no word of a goal's decision, for any role), 2026-12-13
   (#1405), and 2026-12-14 (#1240: an item of `dispatch_parked` whose project's council was asked about it carries `council`,
   `{ state, outcomes, hasIt }`, closed words and whether the council has it now, and `councilsUnread` says that none could be read; 2026-12-15, #1470:
   an item that is a To do carries `todo`, `{ steps, ticked, neededBy, hold }`, counts, a day and a hold, and `dispatch_answer` drafts what the person says
@@ -3228,7 +3248,7 @@ refactor apart.
     or `{ questionId, generation }` (a resident's or a fresh question's record, of the generation read now:
     `question-answer`), and judges the answer (`draftAnswer`): a choice one of the choices the page draws buttons for,
     and nothing beside it; a decision only where the item takes one, a reason only with `decline`; text (an approval's
-    question back, or a question that takes text) through `boundAnswerText` and the page's scrub, trimmed, never
+    question back, a question that takes text, or a person's own words on one with choices, `ownWordsIn`, never on a resident's, #1566) through `boundAnswerText` and the page's scrub, trimmed, never
     key-shaped, and on an approval never text the worker's `approvalReply` reads as `/approve`, `/decline` or a `/choose`
     of a key it offers (`approvalCommandIn`, from the text's start and from each start after whitespace, since the worker
     first strips the trigger's comment phrase, which the chat does not know). The body is `{ jobId, choice }`, `{ jobId, decision, text? }` or `{ jobId, text }`, and for a record
@@ -3361,6 +3381,9 @@ refactor apart.
 
 ## INT-CONTAINER-RUNTIME-CONTRACT
 
+- **A wait for an answer (AMENDED 2026-12-23, #1567)**: a job that may wait (`run.pauseHours`, the image's `questionPause`) gets one more read-only mount,
+  `<jobDir>.answer` at `/run/pi-dispatch/answer`, and `PI_QUESTION_PAUSE=1`; the container a slept job goes on in gets `PI_WAKE=1` too. The
+  worker freezes and thaws it with the venue's `pause` and `unpause`, never while a checkpoint has it frozen, and ends a frozen one with `kill`, then `rm -f`. Any other job's argv is byte for byte what it was.
 - **File-secret capability (#919)**: `secretFiles` declares that the runner understands the reserved,
   non-secret `PI_SECRET_FILES` comma-separated name list and verifies every granted file before pi discovery.
   Missing capability is a pre-spend `job-image-secret-files-unsupported` policy refusal. The worker alone writes
@@ -3928,7 +3951,11 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     `merge_verdict` takes `findings`. On an image without it the worker writes version 1 and the verdict names none, which is never
     read as a rejection with findings, and nothing is refused. Its evidence records one verdict with a finding offline and refuses a
     key off its shape and an eleventh finding); `reviewFinishLine` (issue #1568), NOT a gate: the baked runner reads version 3 and its `merge_verdict` takes `holds`. On an image without it the worker
-    writes version 2 and the review judges as before. Its evidence refuses offline a line the list has not, a finding without `holds`, a rejection nothing holds and an approval something does, and records one rejection); `mcpSignIn` (issue #1264), a gate with `credentialRefresh` and `idleWatch`
+    writes version 2 and the review judges as before. Its evidence refuses offline a line the list has not, a finding without `holds`, a rejection nothing holds and an approval something does, and records one rejection); `reviewMissingTest` (issue #1573), NOT a gate: the baked runner reads version 4 and its
+    `merge_verdict` takes `test`. On an image without it the worker writes version 2 or 3. Its evidence refuses offline a word that is neither, an approval beside such a finding and one
+    beside `outside`, and records one of each); `protectedChange` (issue #1571): the baked `request_approval` takes `patch` for a job whose gates name `protected-change`, and a job with that gate on an
+    image without it is refused pre-spend as one with any gate is on an image without `approvalGates`. Its evidence hands the tool a patch of another file, which it refuses, and one of a workflow, which it writes in `approval.json`);
+    `mcpSignIn` (issue #1264), a gate with `credentialRefresh` and `idleWatch`
     beside it (`job-image-mcp-sign-in-unsupported`): the baked runner takes an MCP server's access token out of its environment, sends it to that server alone and uses the one
     the drop replaces it with. Its evidence runs the runner's own document check, transport and drop reader offline) and `recover` (`REQ-RUN-RECOVERY`, issue #645: the
     baked runner reads `PI_RECOVER` and `PI_RECOVERING`, runs an armed job's tools one at a time and carries the
@@ -6203,7 +6230,8 @@ different shape rather than an extension of this one.)*
     purpose, closer authority on close routes: the permission lookup and, since #951, exact local
     `closeActors` matching; never logged, never enqueued: the job's
     `trigger.sender` stays `{ id }`, the forgejo subset's own justification for its `login` applied
-    here), `repository.full_name`, and for a `pull_request` event:
+    here), `sender.type` (AMENDED 2026-12-22, #1241: `Bot` becomes `trigger.sender.bot: true` on the job, and nothing else of it is kept; read by `standsOnPerson` alone, `REQ-PROJECT-COUNCIL`. The
+    poller reads the same field of an event's actor), `repository.full_name`, and for a `pull_request` event:
     `pull_request.number`, `pull_request.title`, `pull_request.body`, `pull_request.author_association`,
     `pull_request.labels[].name`, `pull_request.head.ref`, `pull_request.head.sha`,
     `pull_request.head.repo.full_name`, `pull_request.base.ref`; and for a `pull_request_review` event
@@ -6353,7 +6381,8 @@ payload is a different shape rather than an extension of GitHub's.
     something that is already a merge request: wrong work, no error, and it reads as a successful run.
   - **`user.username`** is carried, where GitHub's `sender.login` is deliberately dropped, because GitLab
     puts no access level in the payload and the member lookup needs an identity. It is **personal data**
-    with exactly one consumer: it reaches the resolver and goes no further — never a log line, never the
+    with exactly one consumer (AMENDED 2026-12-22, #1241: and one yes or no, whether it is the name GitLab gives the account behind a project's, a group's or a service account's token, as
+    `trigger.sender.bot: true`): it reaches the resolver and goes no further — never a log line, never the
     job, never the run record (`no-pii-in-logs`).
 - **`iid`, never `id`.** `iid` is the per-project number a human sees and an API path takes; `id` is a
   global database key that would address a valid-looking object belonging to somebody else.
@@ -6585,6 +6614,13 @@ generation = { generation: <32 lowercase hex>, data: <local queue data>,
 
 ## INT-TRIGGERS-FILE-CONTRACT
 
+**How long a question may wait in its sandbox (AMENDED 2026-12-23, #1567).** Two fields, `REQ-QUESTION-PAUSE`.
+
+- **`run.pauseHours`**, a whole number from 1 to 24, only beside `run.awaitInput: true`. Refused beside `command` and `replicas`, on a watch rule, and by near misses of its name.
+  No version: an older loader drops it, and its runs end at their question, which is what absence means. Read live at pickup, never carried on a job.
+- **An entry of `run.locks`** is a name or `{ "name", "whilePaused"? }`, `whilePaused` `keep` (what a bare name means) or `give-back`. Any other key or value refuses the file. A file that
+  holds an entry written so needs version 24, since an older loader takes names alone. A job carries names, as before.
+
 **A name and an off switch (AMENDED 2026-12-15, #1359).** An entry may hold two keys beside `on` and `run`, whatever its
 kind (a cron, a label, a comment, a pull request, an issue, a watch rule, a local event's command): `name` and `off`.
 
@@ -6649,6 +6685,8 @@ kind (a cron, a label, a comment, a pull request, an issue, a watch rule, a loca
 "<id>" }` (`validateRoadmap`): exactly that key, a project id. Refused beside `run.command` and beside `run.portfolio`,
 on a cron run on a forge repository, on every forge event entry and on a local event entry. It is a reviewed-file
 field: no tool and no panel key writes it.
+
+**The gate `protected-change` (AMENDED 2026-12-23, #1571).** A word of `run.gates` with a rule of its own: refused at load on a forge where the worker applies none (`protectedChangeOff`: every forge but GitHub, AMENDED 2026-12-24), with that reason. A file that names it is written as version 24 (`TRIGGER_RUN_VALUE_VERSIONS.gates`): to an earlier loader the word is one more approval in words, whose approval nothing would carry out, so it refuses the file and waits for an upgrade. A list without it keeps its version. An operator sets it on the automation's Edit tab, in the row Another field, or in the file. Its job needs the image capability `protectedChange`.
 
 **A roadmap's drive trigger (AMENDED 2026-12-07, #1254, drive).** A label entry on a forge may hold `run.roadmapDrive:
 { "project": "<id>" }` (`validateRoadmapDrive`): exactly that key, a project id. Refused on every other entry type,
@@ -9048,6 +9086,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     at each look and right before a merge, and a read that fails is `unknown`, never clear. A subject carries `pin`
     (`push` with `head` the branch's tip read when the run's record was written, or `first-look`), and a decision's
     `facts.pin` says which; `facts.stop` is `set`, `clear` or `unknown`.
+    AMENDED 2026-12-23 (#1571): `facts.files.approved`, how many protected files at the head are exactly what a person approved (`REQ-PROTECTED-CHANGE`), `facts.clean` may be `waits` (AMENDED 2026-12-24), with the subject's `waits`, and `facts.open` is one of `TASK_OPEN_REASONS` or `unknown`, absent where nothing else of the task is open; a subject that waited for another run holds `openSince`; and the branch's word `last-push`: the branch wants its last push approved by somebody else, and the merge identity made that push.
   - `merge-gate:review:<run id>`: the review's verdict, JSON, 35 days: `v` 1, `head`, `verdict` (`approve`, `reject` or
     null), `reason` (null, `no-verdict`, `not-completed`, `refused`, `grant-changed`, `stopped` or `timed-out`), `at`, and, AMENDED 2026-12-23 (#1568), beside a verdict `base`, the merge base it was judged over,
     and `by`, the sha256 of the settled answers and the lines it was handed (`reviewedBy`).
@@ -9065,7 +9104,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   (`refused`). It queues no outbox child, and nothing else it leaves in its outbox is applied.
 - **After the checks (AMENDED 2026-12-21, #1310):** a grant's review is asked once every condition before the checks held AND the
   head's checks passed, so a red build buys none; `MERGE_GATE_REASONS` lists `review-rejected` and `review-missing` after the
-  checks' words. A head with no checks at all is reviewed once it stayed the same for two looks (`facts.review` `waiting` at the
+  checks' words, then `test-open` (AMENDED 2026-12-23, #1573; `facts.test` `open` or `unknown`, absent where none is open), then `change-open`, `approval-open`, `question-open`, `todo-open`, `end-open` and `run-open` (AMENDED 2026-12-24, #1571; `run-waits` stands after `job-not-clean` and `take-back` before `floor`). A head with no checks at all is reviewed once it stayed the same for two looks (`facts.review` `waiting` at the
   first, the subject's `noneSeen`), and is still left `checks-none`. The deadline's subject carries `reviewPr`. A grant with a
   review reads every check of the head, required or not, in shadow too, as merge mode does, so its review is never asked of a
   build with a failed or running check. **Once per head, by the same review**: a grant's review that ran is stored under its run
@@ -9098,6 +9137,23 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   instead of recording a grant's decision for a run no grant covers.
 - **Writes** are Lua scripts: record (the decision, the set, its trim and expiry) and agreement (added to a decision
   that still exists, keeping its expiry). The console reads both and writes neither.
+
+## INT-PROTECTED-CHANGE-STATE
+
+- **Status**: **LANDED** (2026-12-23, issue #1571), `worker/src/protected-change.mjs`, `worker/src/protected-change-store.mjs`. Serves `REQ-PROTECTED-CHANGE`.
+- **On the approval's request** (`INT-APPROVAL-STATE-CONTRACT`), `change`, PRIVATE, JSON in one string of at most 384 KB: `{ v: 1, step, kind, repo, target, pr, branch, head, at, patch, files, added, removed, digest, last?, by?, approvedAt?, commit?, appliedAt?, checks?, checksSeen? }`.
+  `step` is `ask`, `applying`, `applied`, `going` or `sent-back` (which has `why` and no files). A file is `{ path, before, after, added, removed, rows, reach }`: `before` and `after` `{ blob, mode }` or null, `rows` `[{ t, text, cr?, open?, cut? }]` with `t` of ` `, `+` and `-`, and `{ t: "@", from, to }` before each group, the lines of the branch's file it stands on, or of the new file's where it stands on none; `reach`
+  `{ checked, items: [{ w, ... }], more? }` with `w` of `REACH_WORDS`. `digest` is the sha256 of the repository, pull request, branch, head and each file's path, blobs and modes. `last` is `{ word, at }`, a word of `CHANGE_LAST`: `moved`, `identity`, `closed`, `unreached` (the branch was read and holds nothing of it), `unread` (nobody could read it), `policy` (its automation changed after the approval), and for a take back `changed-since` and `merged`. AMENDED 2026-12-24: `dropped`, on a branch's entry that is `applied`: its commit is not on the branch any more. AMENDED 2026-12-24, on a request: `no-app` (no merge App can write to the repository) and `no-workflows` (it has no Workflows permission, and the change holds a workflow file), set when the change is proposed and in place of `identity` where a push got no token for that reason. `dropped` is set and taken away by what the branch says, when its checks are looked at and after a run on the item. A console that does not know the word says nothing beside the commit.
+- **Its decision**: `<forge prefix>change-<first 12 hex of the request ID>`, the ID of the one job that goes on, with the delivery ID `change-<the same>` and the job field `byChange` (`approved` or `sent-back`, version 28). An approval carries the operator's actor; one sent back is `declined` by `system`, id `protected-change`.
+  Every step is one compare-and-set on the bytes that were read, before a job claims the request alone, and each host's minute takes its own requests on from where they stand.
+- **`run:protected:branch:<sha256 of forge, repository and branch>`**: `{ v: 1, changes: [{ requestId, runId, pr, parent, commit, digest, at, by, state, files: [{ path, before, after }], added, removed, went?, back?, undo?, last? }] }`, the newest 20, 180 days from the last write. `state` is `applying` (written before the push),
+  `applied`, `undoing` or `taken-back`; `undo` is `{ by, at, commit, parent }`, and `back` (AMENDED 2026-12-24) when a person first asked for it to go back, written before the lease is asked for and kept until it is `taken-back`. `run:protected:pr:<...>` names the branch a pull request is on, and `run:protected:tries:<...>` counts the patches that went back in a row, a day. A record that is damaged or of a later version reads as none, which passes nothing.
+- **One writer a branch** (AMENDED 2026-12-24): `run:protected:lease:<the branch's digest>`, a random token for 120 seconds, kept up by whoever holds it. A push or a take back happens under it alone, reads the request and the list again once it has it, and every write of the list on the way names the token and is refused without it.
+- **`run:protected:open`** (AMENDED 2026-12-24), a sorted set of `[forge, repository, branch]` by when to look again: the branches with a change that is `applying` or `undoing`, or `applied` with an `undo` nobody saw the end of. Any worker that reads the forge takes at most 20 a minute (`settle`), reads the branch, or a merged pull request's head, and writes no branch. The commit is there: `applied` or `taken-back`,
+  with its audit rows before it, and a request that was asked again meanwhile is approved as its person did. Not there: it stays while the branch is at its parent, since the push may still land, once an hour after the first, and is taken out once the branch moved on or the pull request is over. A take back under way for `TAKE_BACK_TRY_MS`, 6 minutes, becomes `applied` again with `last`.
+- **The person's step on the queue**: `{ kind: "protected-change", protectedChange }`, version 28, on the queue of the host that holds the request: `{ step: "apply", requestId, digest, by }` or `{ step: "take-back", kind, repo, branch, requestId, commit, by }`. A reference and never a line; an older worker leaves it (`newer-release`).
+- **The commit**: author and committer `pi-dispatch`, dated at the approval, its one parent the head the person saw; the subject names the file, or how many there are, or `a protected file` where its name holds more than letters, digits and `. _ / -`; the body says `Approved by <name> in the pi-dispatch console, on <head>.`
+- **What a viewer's, an agent's and the fleet chat's reads hold**: no `change`, and nothing of `run:protected:*`.
 
 ## INT-WORK-RECORD
 
@@ -9374,7 +9430,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   at }`), never its signature. A shown copy (`workShown`) and an agent's (`agentWorkRecord`) keep the same fields but the signature.
   - **What it found** stands beside the record, `work:fd:<item>` (`workFindingsKey`): `{ v: 1, reviews: [{ runId, head, pr, at,
     findings }] }`, the newest `WORK_FINDINGS_REVIEWS_KEPT` (3) reviews that found something, each finding a key and one line as
-    `reviewFindingsOf` keeps them, `WORK_KEPT_MS`. A review that judged by the finish line (AMENDED 2026-12-23, #1568) also has `holds`, by key what each holds the change back for: a line's number, `breaks`, `security` or `safety`; an earlier reader passes over it. The record's one residual of an agent's text lives here, so the record keeps
+    `reviewFindingsOf` keeps them, `WORK_KEPT_MS`. A review that judged by the finish line (AMENDED 2026-12-23, #1568) also has `holds`, by key what each holds the change back for: a line's number, `breaks`, `security` or `safety`; an earlier reader passes over it. One that names tests nobody ran (AMENDED 2026-12-23, #1573) also has `missing`, the keys of its findings that the pipeline can test, and `yours`, `[{ key, line }]`, what only a person can test; the verdict entry and the lane facts' `verdict` hold how many of each, and `asked`, whether a To do asks for them, with `unasked` where it does not for a reason of its own: `reported` or `limit` (`YOURS_UNASKED`). The record's one residual of an agent's text lives here, so the record keeps
     holding none: an operator's run page and board read it (`findingsOf`, `findingsMany`), and the live load of a group an operator
     watches, whose viewers' views draw none of it; so does a follow-up of the cause `review` before it starts, which reads the
     record again for the verdict it carries (`INT-CONTAINER-JOB-INPUTS`). A viewer's page, the fleet chat (which reads a page as its
@@ -9393,6 +9449,11 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   writer came between; `finishLineOf(item)` reads and keeps nothing longer. Both follow a joined pull request to its issue. `finishWith` says whose lines stand, and `finishDigest` names a list, so a review marks only the lines it judged and a person overwrites only those they read. A
   value of a later version reads as none and is never written over; a read judges each part again. Read by the worker for the item's runs and reviews and by an operator's page (`finishLine`), counted for a viewer's; never on the record, a lane's facts, `/api/state`,
   `dispatch_work`, an agent's copy, the fleet chat's load or a log line.
+- **The tests that are a person's (NEW 2026-12-23, #1573, `REQ-DELEGATED-MERGE`)** stand beside the record, `work:pt:<item>` (`workTestsKey`, `worker/src/person-tests.mjs`): `{ v: 1, tests: [{ key, line, pr, head, at, security?, past?, asks?, report?, done? }],
+  reports, lost? }`, at most `PERSON_TESTS_MAX` (20). `head` is the commit reviewed last and `done` the one its report holds for: a test is open while the two differ. `asks` is `[{ at, head }]`, the commits its To do was asked on, the newest 4. `report` is `{ id, outcome, head, at, note? }`, `done` or `cannot`, `head` the commit it was asked on, and `reports` the ids of at most `PERSON_ASKS_MAX` (3) reported To dos, which is what a task may ask.
+  A review adds what it names, one test a line, and moves `head`; `done` moves with it only where the review had read that report, or took over the verdict of a commit it held for, and goes where the review names the test again on another change. A report is about the tests of the very ask it answers (the record's `askedAt`). The merge of a pull request takes its tests off, leaves the list there and marks those of an earlier one `past`: they hold that one alone. `lost` stands from a damaged entry, or one past the 20, for as long as the list does.
+  The record beside it has `personTests` (NEW), `named` once a review named one and `lost` once one could not be written here; it never goes back, and joining a pull request takes it along. Written in `BESIDE_CAS` as its neighbours are (`changeTests`), `WORK_KEPT_MS` from the last read, joined with a pull request's as it joins its issue. The merge gate reads it (`testOpen(subject, pullRequest, head)`: open, none, or
+  not known, which is left: `lost` on either, no list beside `named`, a list that does not answer, or a commit that is not the one reviewed last), and the pull request's own list too until it joined its issue's, a review gets it as `personTests`, and Merge it now makes an issue of each open one that is not about security. A later version's is left alone and reads as not known. No page, `/api/state`, `dispatch_work` or log line holds it.
 - **What is settled (NEW 2026-12-23, #1568, `REQ-SETTLED-ANSWERS`)** stands beside the record, `work:s:<item>` (`workSettledKey`):
   `{ v: 1, answers: [{ id, flow, key?, question, answer, at, by, covers? }] }`, the oldest first. `id` is the first 16 hex characters of the
   question's id, its generation, and in a set the question's number; `by` is `operator`, `panel` or `forge`, never a name. At most `SETTLED_MAX`
@@ -9402,6 +9463,11 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   and `foldPullRequest` moves what the pull request had, with or without a record of its own. A list of a later version reads as none and is never written over. A read judges every
   entry again and drops one off its shape. Read by the worker for the item's runs and reviews and by an operator's page (`settledAnswers`), counted for a viewer's;
   never on the record, a lane's facts, `/api/state`, `dispatch_work`, an agent's copy, the fleet chat's load or a log line.
+- **What is settled for a project (NEW 2026-12-23, #1568, `REQ-SETTLED-ANSWERS`)**: `work:sp:<project id>` (`projectSettledKey`), a list of the same shape, bounds, script and life, whose entries add `source`, `answer` (a person's tick) or `goal`
+  (a goal's decision, its id `goal-` and 1 to 80 of `A-Za-z0-9._-`, its `flow` optional: `PROJECT_SETTLED_SOURCES`), and may add `item`, where it was given. `keepForProject(project, entries, { source, item })` merges as `settle` does, `dropForProject(project, ids)` takes
+  off (a question there is its line's words, capitals and marks aside, and never a key; `replaces` names the entries the person was told go, and a write that would take off another answers `moved`), `settledForProject(project)` reads; an entry of another source or whose id is not its source's is dropped as it is read. Written by the console for `answer` and read by the worker (`makeSettled`), which finds the project of a job's repository or folder
+  in the projects file as it is then, puts the project's entries before the item's (`settledTogether`: the item's own answer replaces the project's to the same question), and hands the run both, each within its own bounds. A list that cannot be read costs its run nothing.
+  Where it holds a `goal` entry the worker reads `roadmap:<p>:decisions` too and leaves out one that is `misread` there, or every one where that record cannot be read (AMENDED 2026-12-24, #1573).
 - **Many records in one read (AMENDED 2026-12-13, #1309 part 3)**: `readMany(items)`, one MGET of at most `WORK_RECORDS_READ`
   (200) records, the first asked for; `{ records, unread }`, `unread` how many a newer release wrote. Its one reader is
   `admin/src/follow-up-view.mjs`, which sums `followUps.sent`, `shadow` and `stopped` over the items a trigger's runs worked on and
@@ -10104,8 +10170,8 @@ subgroup's or an Azure DevOps project's name with a space) carries no `item`, no
 either, with reason `rate`.
 
 **Questions (#917).** Two conditional keys, after `approval`, and absent on every run that touched no question:
-`question: { id, generation, role, mode, cue }` (the record's 64-hex id, never its model-chosen key; `role` `ask`,
-`answer` or `continue`; `mode` `resume` or `fresh`; `cue` the closed list, with `action` since #1470, AMENDED 2026-12-15: a reader whose list is without it leaves the whole `question` out, so an older one reads a park with no question and the record keeps its shape and its version) and `questionsWithdrawn`, the ids (at most 8)
+`question: { id, generation, role, mode, cue, by? }` (the record's 64-hex id, never its model-chosen key; `role` `ask`,
+`answer` or `continue`; `mode` `resume` or `fresh`; `cue` the closed list, with `action` since #1470, AMENDED 2026-12-15: a reader whose list is without it leaves the whole `question` out, so an older one reads a park with no question and the record keeps its shape and its version; `by`, ADDED 2026-12-22, #1241, `council` on a `continue` whose question a project's council answered, else absent) and `questionsWithdrawn`, the ids (at most 8)
 a completed run withdrew. A fresh-mode ask is `completed` with no reason. The `reason` enum gains `question-answered`
 (a completed answer job that started no container), `question-already-answered`, `question-superseded`,
 `question-policy-changed`, `question-state-unavailable` and `job-image-questions-unsupported`. The question's state is the
@@ -10154,7 +10220,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
     "flow":    "<flow name>" | null,
     "startedAt": "<ISO-8601>", "endedAt": "<ISO-8601>",
     "outcome":   "completed" | "policy" | "failed",
-    "reason":    "<fixed enum: worker-abort|local-event-config-invalid|local-event-invalid|local-event-superseded|local-event-trigger-changed|local-event-unavailable|local-event-wrong-worker|local-folder-changed|merge-policy-invalid|merge-policy-unavailable|merge-policy-changed|job-image-merge-policy-unsupported|job-image-merge-review-unsupported|job-image-task-draft-unsupported|task-draft-invalid|task-draft-not-needed|task-draft-repository-unread|folder-task-moved-on|folder-copy-too-large|folder-copy-unsettled|folder-work-changed|folder-change-misfit|private-endpoint-withdrawn|private-endpoint-unknown|private-endpoint-proxy-outdated|private-endpoint-venue-unsupported|operator-cancel|agent-cancel|idle|stalled|max-minutes|credential-expired|package-canary-invalid|package-canary-packages-off|package-canary-excluded|exclude-tool-not-loaded|job-image-load-exclusions-unsupported|package-canary-resume|package-canary-not-staged|package-canary-adapter|package-canary-version-missing|package-canary-refused|job-image-package-canary-unsupported|answer-draft-refused|answer-draft-config-changed|answer-draft-unavailable|job-image-answer-draft-unsupported|over-budget|dollar-cap|allocation-cap|envelope-mismatch|portfolio-no-envelope|portfolio-snapshot-oversize|roadmap-no-project|roadmap-off|roadmap-snapshot-oversize|local-folder-escaped|local-folder-holds-envelope|local-folder-holds-subscription-auth|local-folder-holds-mcp-sign-ins|local-folder-is-sandbox|resident-folder|local-folder-project-changed|unprotected-branch|branch-protection-unreadable|runner-policy|provider-auth-refused|provider-stop-refusal|cost-cap|model-not-allowed|subscription-allowance|cost-cap-unenforceable|model-policy-unenforceable|model-roles-invalid|model-roles-shadowed|model-role-unknown|model-role-provider-conflict|model-role-unheld|model-agents-invalid|job-image-model-roles-unsupported|job-image-subscription-roles-unsupported|container-never-started|container-detached|settings-overlay-invalid|job-image-missing|job-image-replicas-unsupported|job-image-forge-unsupported|job-image-commands-unsupported|job-image-exclude-tools-unsupported|job-image-model-policy-unsupported|job-image-model-failover-unsupported|job-image-cost-cap-unsupported|job-image-subscription-allowance-unsupported|model-unknown|model-failover-no-candidate|model-selection-no-candidate|model-selection-state-unavailable|model-selection-policy-changed|model-selection-continuation-unavailable|trigger-skew|thinking-level-unsupported|once-already-spent|automation-off|duplicate-request|scope-cap|project-cap|wait-skew|wait-unreadable|wait-profile-unknown|wait-superseded|wait-after-beyond-max|wait-refused|wait-unanswerable|wait-expired|lock-wait-expired|lock-invalid|deferred-start-invalid|deferred-start-beyond-max|deferred-start-duplicate|deferred-start-replaced|deferred-start-pending|deferred-start-label-removed|deferred-start-cancelled|deferred-start-item-gone|deferred-start-unreadable|deferred-start-joined|deferred-start-trigger-gone|daily-token-cap|soft-hold|sessions-dir-unset|job-image-secret-files-unsupported|secret-files-placement-unsafe|secret-file-name-invalid|secret-file-name-conflict|secret-file-endpoint-conflict|secret-files-unusable|secret-profile-unknown|secret-profile-ambiguous|secret-name-reserved|secret-unresolved|secret-resolver-unreachable|secret-bundle-profile-unknown|secret-bundle-profile-ambiguous|secret-bundle-resume|secret-bundle-trigger-changed|openshell-bundle-endpoint-not-allowed|openshell-bundle-endpoint-shared|openshell-bundle-endpoint-unknown|openshell-bundle-name-taken|openshell-bundle-unpassable|openshell-bundle-image-too-old|sha-gone|local-folder-not-a-repo|local-folder-no-commit|local-folder-unreadable-repo|repository-altered|pi-too-many-files|pi-file-too-large|pi-too-large|pi-path-collision|skills-dir-missing|skills-dir-empty|skills-dir-too-large|skills-dir-too-many-files|skills-dir-too-deep|skills-dir-unreadable|egress-proxy-missing|egress-proxy-stopped|netns-keeper-not-holding|provider-unconfigured|config-refused|backend-unblessed|backend-floor-unobserved|job-user-unmappable|job-image-any-uid-unsupported|podman-conf-widens-job|podman-service-restart-hold-expired|netns-keeper-crash-loop|oom-killed|job-size-exceeds-host|job-size-exceeds-share|job-image-mcp-unsupported|job-image-mcp-sign-in-unsupported|job-image-forge-mcp-unsupported|mcp-list-invalid|mcp-config-invalid|mcp-server-unknown|mcp-secret-unmapped|mcp-secret-reserved|mcp-excluded|mcp-egress-unreachable|mcp-package-runner|mcp-sign-in-needed|mcp-sign-in-ended|mcp-sign-in-changed|mcp-sign-in-unconfirmed|mcp-sign-in-other-host|mcp-sign-in-split|mcp-sign-in-venue|mcp-unavailable|mcp-config-mismatch|mcp-secret-missing|mcp-command-missing|mcp-shadowed|await-input-shadowed|await-input-without-session|job-image-await-input-unsupported|awaiting-input|not-parked|question-answered|question-already-answered|question-superseded|question-policy-changed|question-state-unavailable|job-image-questions-unsupported|report-progress-shadowed|steer-inbox-missing|steer-no-exit-key|job-image-progress-unsupported|job-image-recover-unsupported|job-image-steer-unsupported|job-image-run-thinking-level-unsupported|job-image-sandbox-layout-unsupported|job-image-observable-runner-unsupported|venue-local-folders-unsupported|openshell-gateway-not-local|openshell-global-policy|openshell-landlock-missing|openshell-recover-unsupported|openshell-credential-reads-value|openshell-gateway-untested|openshell-egress-untranslatable|openshell-bind-mounts-disabled|openshell-ptrace-scope-unprotected|openshell-ptrace-scope-too-strict|openshell-bind-sandbox-lingering|recover-store-unset|recovery-enqueued|recovery-host-lost|recovery-cap|recovery-checkpoint-absent|recovery-superseded|recovery-unsafe-extensions|recovery-failed|container-infra-exit|container-exit-unknown|worker-error|awaiting-approval|approval-config-invalid|approval-without-session|approval-shadowed|approval-decision-invalid|approval-author-missing|approval-expired|approval-expiry-invalid|approval-host-mismatch|approval-job-id-missing|approval-park-invalid|approval-pending|approval-policy-changed|approval-policy-unavailable|approval-request-conflict|approval-request-stale|approval-request-unbound|approval-state-conflict|approval-state-unavailable|approval-store-unavailable|approval-finish-unavailable|approval-session-not-saved|approval-session-unavailable|job-image-approval-gates-unsupported|job-image-approval-auth-unsupported|...|question-group-unavailable|question-group-config-changed|question-group-source-expired|question-group-source-unavailable|question-group-source-oversize|question-group-candidates-expired|question-group-limit|question-group-stale|question-group-refused|question-group-unanswered|question-group-output-invalid|job-image-question-grouping-unsupported|model-pool-check-unavailable|model-pool-check-stale|model-pool-check-refused|council-unavailable|council-not-needed|council-taken-over|council-request-changed|council-trigger-changed|council-no-files|council-no-class|council-day-cap|council-late|council-refused|council-over-cap|job-image-council-unsupported|job-image-model-pool-check-unsupported|dispatcher-unavailable|dispatcher-config-changed|dispatcher-paused|dispatcher-day-limit|dispatcher-replay|dispatcher-reference-invalid|merge-review-invalid|merge-review-grant-changed|merge-review-not-needed|merge-review-same-change|dispatcher-backlog-full|workflow-replay|workflow-expired|workflow-steps-spent|workflow-spend-bound|workflow-wakes-bound|workflow-step-failed|workflow-wait-unproven|workflow-wait-invalid|workflow-cancelled|workflow-reference-invalid|workflow-job-lost|job-image-dispatcher-workflow-unsupported|watch-unavailable|watch-query-credential-missing|watch-cooldown|watch-cap|watch-unmatched|watch-ignored|decide-refused|decide-unanswered|watch-reference-invalid|watch-config-changed|watch-window-pending|watch-threshold|watch-evidence-expired|watch-issue-target-missing|watch-trace-unavailable|watch-output-unavailable|watch-project-mismatch|roadmap-drive-off|item-closed|task-already-started|task-not-started|follow-up-cap|follow-up-repeat|follow-up-item-spend|follow-up-head-taken|follow-up-off|follow-up-stale|watch-config-invalid|watch-issue-cap|watch-issue-uncertain|watch-issue-close-policy-changed|watch-issue-close-raced|watch-issue-close-uncertain|job-image-watch-unsupported|watch-board-invalid|watch-board-oversize|auth-policy-invalid|auth-policy-google-client|auth-policy-unpaid-terms|auth-adapter-unsupported|auth-adapter-unapproved|auth-owner-host|auth-adapter-unavailable|auth-adapter-conflicting|auth-capability-unsupported|auth-endpoint-unsupported|auth-model-not-offered|auth-reauth-required|auth-refresh-uncertain|auth-store-unavailable|auth-snapshot-too-short|auth-route-unbounded|auth-venue-unsupported|auth-adapter-disabled|auth-credit-cap-required|auth-binding-changed|auth-mixed-billing|subscription-extra-usage|auth-model-unverified|auth-usage-unavailable|job-image-subscription-auth-unsupported|subscription-quota|subscription-stale-binding|subscription-observation-required>" | null,
+    "reason":    "<fixed enum: worker-abort|local-event-config-invalid|local-event-invalid|local-event-superseded|local-event-trigger-changed|local-event-unavailable|local-event-wrong-worker|local-folder-changed|merge-policy-invalid|merge-policy-unavailable|merge-policy-changed|job-image-merge-policy-unsupported|job-image-merge-review-unsupported|job-image-task-draft-unsupported|task-draft-invalid|task-draft-not-needed|task-draft-repository-unread|folder-task-moved-on|folder-copy-too-large|folder-copy-unsettled|folder-work-changed|folder-change-misfit|private-endpoint-withdrawn|private-endpoint-unknown|private-endpoint-proxy-outdated|private-endpoint-venue-unsupported|operator-cancel|agent-cancel|idle|stalled|max-minutes|credential-expired|package-canary-invalid|package-canary-packages-off|package-canary-excluded|exclude-tool-not-loaded|job-image-load-exclusions-unsupported|package-canary-resume|package-canary-not-staged|package-canary-adapter|package-canary-version-missing|package-canary-refused|job-image-package-canary-unsupported|answer-draft-refused|answer-draft-config-changed|answer-draft-unavailable|job-image-answer-draft-unsupported|over-budget|dollar-cap|allocation-cap|envelope-mismatch|portfolio-no-envelope|portfolio-snapshot-oversize|roadmap-no-project|roadmap-off|roadmap-snapshot-oversize|local-folder-escaped|local-folder-holds-envelope|local-folder-holds-subscription-auth|local-folder-holds-mcp-sign-ins|local-folder-is-sandbox|resident-folder|local-folder-project-changed|unprotected-branch|branch-protection-unreadable|runner-policy|provider-auth-refused|provider-stop-refusal|cost-cap|model-not-allowed|subscription-allowance|cost-cap-unenforceable|model-policy-unenforceable|model-roles-invalid|model-roles-shadowed|model-role-unknown|model-role-provider-conflict|model-role-unheld|model-agents-invalid|job-image-model-roles-unsupported|job-image-subscription-roles-unsupported|container-never-started|container-detached|settings-overlay-invalid|job-image-missing|job-image-replicas-unsupported|job-image-forge-unsupported|job-image-commands-unsupported|job-image-exclude-tools-unsupported|job-image-model-policy-unsupported|job-image-model-failover-unsupported|job-image-cost-cap-unsupported|job-image-subscription-allowance-unsupported|model-unknown|model-failover-no-candidate|model-selection-no-candidate|model-selection-state-unavailable|model-selection-policy-changed|model-selection-continuation-unavailable|trigger-skew|thinking-level-unsupported|once-already-spent|automation-off|duplicate-request|scope-cap|project-cap|wait-skew|wait-unreadable|wait-profile-unknown|wait-superseded|wait-after-beyond-max|wait-refused|wait-unanswerable|wait-expired|lock-wait-expired|lock-invalid|deferred-start-invalid|deferred-start-beyond-max|deferred-start-duplicate|deferred-start-replaced|deferred-start-pending|deferred-start-label-removed|deferred-start-cancelled|deferred-start-item-gone|deferred-start-unreadable|deferred-start-joined|deferred-start-trigger-gone|daily-token-cap|soft-hold|sessions-dir-unset|job-image-secret-files-unsupported|secret-files-placement-unsafe|secret-file-name-invalid|secret-file-name-conflict|secret-file-endpoint-conflict|secret-files-unusable|secret-profile-unknown|secret-profile-ambiguous|secret-name-reserved|secret-unresolved|secret-resolver-unreachable|secret-bundle-profile-unknown|secret-bundle-profile-ambiguous|secret-bundle-resume|secret-bundle-trigger-changed|openshell-bundle-endpoint-not-allowed|openshell-bundle-endpoint-shared|openshell-bundle-endpoint-unknown|openshell-bundle-name-taken|openshell-bundle-unpassable|openshell-bundle-image-too-old|sha-gone|local-folder-not-a-repo|local-folder-no-commit|local-folder-unreadable-repo|repository-altered|pi-too-many-files|pi-file-too-large|pi-too-large|pi-path-collision|skills-dir-missing|skills-dir-empty|skills-dir-too-large|skills-dir-too-many-files|skills-dir-too-deep|skills-dir-unreadable|egress-proxy-missing|egress-proxy-stopped|netns-keeper-not-holding|provider-unconfigured|config-refused|backend-unblessed|backend-floor-unobserved|job-user-unmappable|job-image-any-uid-unsupported|podman-conf-widens-job|podman-service-restart-hold-expired|netns-keeper-crash-loop|oom-killed|job-size-exceeds-host|job-size-exceeds-share|job-image-mcp-unsupported|job-image-mcp-sign-in-unsupported|job-image-forge-mcp-unsupported|mcp-list-invalid|mcp-config-invalid|mcp-server-unknown|mcp-secret-unmapped|mcp-secret-reserved|mcp-excluded|mcp-egress-unreachable|mcp-package-runner|mcp-sign-in-needed|mcp-sign-in-ended|mcp-sign-in-changed|mcp-sign-in-unconfirmed|mcp-sign-in-other-host|mcp-sign-in-split|mcp-sign-in-venue|mcp-unavailable|mcp-config-mismatch|mcp-secret-missing|mcp-command-missing|mcp-shadowed|await-input-shadowed|await-input-without-session|job-image-await-input-unsupported|awaiting-input|not-parked|question-answered|question-already-answered|question-superseded|question-policy-changed|question-state-unavailable|job-image-questions-unsupported|report-progress-shadowed|steer-inbox-missing|steer-no-exit-key|job-image-progress-unsupported|job-image-recover-unsupported|job-image-steer-unsupported|job-image-run-thinking-level-unsupported|job-image-sandbox-layout-unsupported|job-image-observable-runner-unsupported|venue-local-folders-unsupported|openshell-gateway-not-local|openshell-global-policy|openshell-landlock-missing|openshell-recover-unsupported|openshell-credential-reads-value|openshell-gateway-untested|openshell-egress-untranslatable|openshell-bind-mounts-disabled|openshell-ptrace-scope-unprotected|openshell-ptrace-scope-too-strict|openshell-bind-sandbox-lingering|recover-store-unset|recovery-enqueued|recovery-host-lost|recovery-cap|recovery-checkpoint-absent|recovery-superseded|recovery-unsafe-extensions|recovery-failed|container-infra-exit|container-exit-unknown|worker-error|awaiting-approval|approval-config-invalid|approval-without-session|approval-shadowed|approval-decision-invalid|approval-author-missing|approval-expired|approval-expiry-invalid|approval-host-mismatch|approval-job-id-missing|approval-park-invalid|approval-pending|approval-policy-changed|approval-policy-unavailable|approval-request-conflict|approval-request-stale|approval-request-unbound|approval-target-pending|approval-change-console|protected-change-refused|approval-state-conflict|approval-state-unavailable|approval-store-unavailable|approval-finish-unavailable|approval-session-not-saved|approval-session-unavailable|job-image-approval-gates-unsupported|job-image-approval-auth-unsupported|...|question-group-unavailable|question-group-config-changed|question-group-source-expired|question-group-source-unavailable|question-group-source-oversize|question-group-candidates-expired|question-group-limit|question-group-stale|question-group-refused|question-group-unanswered|question-group-output-invalid|job-image-question-grouping-unsupported|model-pool-check-unavailable|model-pool-check-stale|model-pool-check-refused|council-unavailable|council-not-needed|council-taken-over|council-decided|council-overruled|council-word-late|council-uncapped|council-request-changed|council-trigger-changed|council-no-files|council-no-class|council-day-cap|council-late|council-refused|council-over-cap|job-image-council-unsupported|job-image-model-pool-check-unsupported|dispatcher-unavailable|dispatcher-config-changed|dispatcher-paused|dispatcher-day-limit|dispatcher-replay|dispatcher-reference-invalid|merge-review-invalid|merge-review-grant-changed|merge-review-not-needed|merge-review-same-change|dispatcher-backlog-full|workflow-replay|workflow-expired|workflow-steps-spent|workflow-spend-bound|workflow-wakes-bound|workflow-step-failed|workflow-wait-unproven|workflow-wait-invalid|workflow-cancelled|workflow-reference-invalid|workflow-job-lost|job-image-dispatcher-workflow-unsupported|watch-unavailable|watch-query-credential-missing|watch-cooldown|watch-cap|watch-unmatched|watch-ignored|decide-refused|decide-unanswered|watch-reference-invalid|watch-config-changed|watch-window-pending|watch-threshold|watch-evidence-expired|watch-issue-target-missing|watch-trace-unavailable|watch-output-unavailable|watch-project-mismatch|roadmap-drive-off|item-closed|task-already-started|task-not-started|follow-up-cap|follow-up-repeat|follow-up-item-spend|follow-up-head-taken|follow-up-off|follow-up-stale|watch-config-invalid|watch-issue-cap|watch-issue-uncertain|watch-issue-close-policy-changed|watch-issue-close-raced|watch-issue-close-uncertain|job-image-watch-unsupported|watch-board-invalid|watch-board-oversize|auth-policy-invalid|auth-policy-google-client|auth-policy-unpaid-terms|auth-adapter-unsupported|auth-adapter-unapproved|auth-owner-host|auth-adapter-unavailable|auth-adapter-conflicting|auth-capability-unsupported|auth-endpoint-unsupported|auth-model-not-offered|auth-reauth-required|auth-refresh-uncertain|auth-store-unavailable|auth-snapshot-too-short|auth-route-unbounded|auth-venue-unsupported|auth-adapter-disabled|auth-credit-cap-required|auth-binding-changed|auth-mixed-billing|subscription-extra-usage|auth-model-unverified|auth-usage-unavailable|job-image-subscription-auth-unsupported|subscription-quota|subscription-stale-binding|subscription-observation-required>" | null,
     "exitCode":  <int> | null,
     "turns":     <int> | null,
     "tokens":    { "input": <int>, "output": <int>, "total": <int>, "cost": <number>,          // per-job usage totals; null when the container died before the exit line
@@ -11697,6 +11763,11 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   | `parked` | a run parked awaiting an answer (the processor's park sequence, `awaiting-input` or `awaiting-approval`) | `jobId`, `recoveryOf`, `trigger`, `target` |
   | `receipt` | Optional worker copy of an eligible `INT-FORGE-TERMINAL-RECEIPT` or `INT-FORGE-ENDED-RECEIPT` on the original queue callback, independent of delivery or retry of the forge comment | `jobId` (the original label job), `finishedAt` (ISO UTC from queue `finishedOn`), `end` (`completed`, `refused`, `stopped` or `failed`), `reason` (the receipt's bounded reason or null), `target` (GitHub item) |
   | `ended` | the job ended, once: its record ended it (`recordRun`), never an attempt the queue retries or a run a recovery continues; or the queue ended it for good with no record of this process's (the completed or failed listener, `endUnrecorded`, or the stall rule below); or a person or a tool removed it before it ran (`lifecycleRemovalLines`, from `removeQueuedJob`, `removeHeldJob` and the local event reconciler) | `jobId`, `recoveryOf`, `outcome` (`LIFECYCLE_OUTCOMES`: the record's `completed`, `policy` or `failed`, or `removed`), `reason` (the record's reason code, or null when the record has none or there is no record), `budgetReservedMicros` (the record's `dollars.reservedMicros`), `costMicros` (its metered `tokens.cost` in micro-dollars rounded up, `meteredMicros`), `settledMicros` (what the dollar windows were charged at its settle, the record's `dollars.settledMicros`, which a floor can make more than the metered cost), `trigger`, `target` |
+
+  | `settled` | ADDED 2026-12-22 (#1241): a project's council settled a request with nobody asked, once, as its comment is posted | `jobId` (the run that goes on by it), `project`, `council` (its record's id), `request` (`approval` or `question`), `trigger`, `target` |
+  | `switched` | ADDED 2026-12-22 (#1241): a council's switch went off by itself | `project`, `switch` (`on` or `off`), `reason` (`bar`, `changed`, `restored`, `person`) |
+
+  The last two are about no job's course: they admit none and end none, and a reader of an earlier release leaves them out.
 
   Every job line carries `trigger` and `target`, both from the job's own data, the fields the run record reads for its
   trigger attribution and target (`lifecycleJobFields`): `trigger` is the matched forge trigger's index
@@ -13877,14 +13948,15 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   it under a lower `version` is refused, since an older admin would read such a file and drop the field. It joins the
   host's `fpProjects` input where it is set, so two hosts that disagree on it are told apart.
 - **AMENDED 2026-12-13 (#1240)**: a project may hold `council` (`REQ-PROJECT-COUNCIL`, `parseCouncilSettings`,
-  `worker/src/council-settings.mjs`): `mode` one of `off`, `advise`, `shadow`, with `decide` refused by name; `members`, 2 to 5 of
+  `worker/src/council-settings.mjs`): `mode` one of `off`, `advise`, `shadow`, `decide` (AMENDED 2026-12-22, #1241: `decide` needs version 5, `COUNCIL_MODE_VERSIONS`, and is no more than `shadow` without the switch
+  of `INT-COUNCIL-RECORD`; the settings' own writers refuse to put it there, and a hand may); `members`, 2 to 5 of
   `{ role, model, looksFor? }`, `role` 1 to 24 lowercase letters, digits, spaces and `-` and once each, `model` one `provider/model` and no role, once
   each by the model itself, whatever its provider, vendor path, thinking level or release date (`councilModelOf`), `looksFor` at
   most 200 characters; `rounds` 1 or 2 (2); `maxCostUsd` ("0.30") and `dayUsd` ("3.00"), money strings, the
   day never below one council; `maxMinutes` 1 to 30 (5); `mandate` `{ classes?, gates? }`, `classes` of `convention`, `how-to`,
   `decided`, `scope`, `product`, `roadmap` (#1242, the one a request is by what it is and not by its class) and `gates` of `budget-raise`, both empty when absent; `notes` at most 2,000 characters;
   `decisionModel`, one `provider/model`. Any other key, a near miss of `council`, and `security` or `money` in the mandate refuse
-  the file. `PROJECTS_VERSION` is 4 and `PROJECTS_FIELD_VERSIONS.council` is 4: every writer of the admin's carries the block whole
+  the file. `PROJECTS_VERSION` is 5 (since #1241's `decide`) and `PROJECTS_FIELD_VERSIONS.council` is 4: every writer of the admin's carries the block whole
   and stamps the version, and a file that holds it under a lower one is refused. A digest of the block joins the host's
   `fpProjects` input where the council is on, so two hosts that disagree on it are told apart, and no text of it leaves the
   file. Each mode, mandate class and mandate gate has the file version that brought it, all 4 here (`COUNCIL_MODE_VERSIONS`,
@@ -14383,6 +14455,14 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   What the job reads otherwise is unchanged: done items (`INT-ROADMAP-ITEMS`) never reach it, and the 128 KiB bound
   holds.
 
+- **AMENDED 2026-12-24 (#1573), the decisions a goal waits for** (`REQ-GOAL-DECISIONS`): the update may hold `decisions: [{ id, question, why, choices, suggested?,
+  unblocks?, changed? }]`, at most `DECISIONS_MAX` (20; `range`). `id` 1 to 24 of `A-Za-z0-9._-`, a letter or digit first (`decisions.id`); `question` one line of at most 200 characters and `why` of at most 280 (`missing`, `text`); `choices` 2 to 4 (`range`),
+  each its label or `{ label, effect? }`, the label at most 80 characters and the effect 140, no two alike (`duplicate`); `suggested` one of the labels (`range`) or null; `unblocks` at most 20 of the project's open items (`unknown-ref`,
+  `duplicate-ref`, `range`); `changed` one line of at most 280, the fact that changed since a person decided it. A line with a control, a direction mark or anything a reader would not see is `text`; more than 8 marks on one letter are `text` too; another key is `unknown-key`; two of one id, or whose questions a run would take for one (`questionWords`), are `duplicate`.
+  Absent, or null, says nothing and the last list stands; `[]` clears it. Kept in every mode, beside the roadmap and not in it, so the roadmap's id does not change by them.
+  The snapshot always holds `decisions`: `{ open: [{ id, question, choices?, since }], decided: [{ id, question, answer, at, changed? }], left? }`, days and no name, `decided` without an answer a run would read under an open question (`misread`), `left` how many of the oldest answers made way for the 128 KiB bound (`choices`, each `{ label, effect? }`, as the update wrote them; past the bound they go after the answers, of the decision that holds up the least first, and a row without them says so), or null where the record could not be read. **Mixed versions**: a worker of an earlier release refuses an update that
+  holds `decisions` whole (`plan`, `unknown-key`), so a flow writes the key only where its snapshot holds it as an object, as the example flow does; a flow of an earlier release writes none and changes nothing. No `JOB_DATA_FIELD_VERSIONS`, `PROJECTS_FIELD_VERSIONS` or triggers row moves (UNCHANGED, checked).
+
 ## INT-ROADMAP-STATE
 
 **worker (issue #1254).** Where a project's roadmap lives. pi-dispatch's store is its truth (the owner's decision).
@@ -14421,6 +14501,10 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   `roadmap:<p>:drive:compared`, the newest 50 comparisons `{ at, jobId, started, would, same }`, one for each run a person
   started with the project's drive trigger on an issue, against the journal's last row before the job was queued.
   Neither starts a run.
+  **AMENDED 2026-12-24 (#1573)**: `roadmap:<p>:decisions`, one JSON record `{ v: 1, at, jobId, list, left, decided }` (`roadmap-decisions.mjs`), never expiring: `list` the last update's decisions, each with `since`; `left` the newest 10 an update asks no more,
+  `{ id, question, at }`; `decided` the newest 100 answers, `{ id, question, asked, answer, way, at, by, changed?, took?, before? }`, `asked` 16 hex over the words it was given to, `way` one of `choice` and `words`, `took` of `same` and `full`, what the project's settled list lost by it, `before` the answer it took the place of. Written under `roadmap-lock:<p>` alone: `askDecisions` by the collector, which tries a held lock five times,
+  `decide` and `undecide` by the console, which write their audit row, then the project's settled answers, then the record, and put the answers back where the record was not written; either that or a list that did not take the answer adds an `apply-failed` row, its `reason` `unkept` or `unwritten`. A record of a later `v` is `newer` and one out of shape `corrupt`: neither is read as none nor written over.
+  An older release never reads or removes the key.
 - **A roadmap**: `{ version: 1, project, lanes: { now, next, later, notPlanned }, why, forecast, dependsOn, waitsFor? }`
   (`waitsFor` AMENDED 2026-12-07, only while an item waits); its id is the first 16 hex of the SHA-256 of its canonical
   JSON.
@@ -14790,7 +14874,8 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   `roadmap-drive-<p>-<n>-<seq>`, `trigger.action` `roadmap-drive`, no sender, and two job fields: `startedBy:
   "roadmap-drive"` and `roadmapDrive: { project, roadmap }`, both or neither, never beside replicas
   (`roadmap-drive-invalid`), stamped at data version 18 so an older worker defers it. The item gets a note that drive
-  started the run. The run record carries `startedBy` and `roadmapDrive`.
+  started the run. The run record carries `startedBy` and `roadmapDrive`. AMENDED 2026-12-22 (#1241): the record's `startedBy` is `council` on a run that goes on by what a project's council settled, read
+  off the request's own store at the pickup and never off the job; where that run continues one drive started, `roadmapDrive` stays beside it. A job's own `startedBy: "council"` is refused at the queue and ignored by the record.
 - **At pickup**: a job with `startedBy: "roadmap-drive"` starts only while its project's mode is drive, the trigger
   that queued it still opts in, its real starts are on and nothing stopped them (`checkDriveStart`), asked before any
   spend; otherwise the run is refused `roadmap-drive-off`. Then, as any job on an item, it ends `item-closed` when its
@@ -15756,6 +15841,8 @@ workers as unknown. No run-record or job-data version changes.
 
 ## INT-HOST-REGISTRY-CONTRACT
 
+- **`w` on an entry of `jobs` (AMENDED 2026-12-23, #1567)**: `1` where the job's container waits for an answer (`INT-QUESTION-WAIT-CONTRACT`), absent otherwise. It holds no slot, and `c` is left
+  out; `m` stands until it sleeps. A reader counts it in no slot. One from before passes over it and counts one running job too many.
 - **`putBack` (AMENDED 2026-12-20, #1359 row 11)**: where this host's triggers file is still a copy a console made
   (`triggers-copy`, `INT-HOST-REQUESTS`) and the file that copy replaced is kept beside it, `<before>:<copy>`, the two whole
   sha256 digests a Put back (`triggers-restore`) takes; "" for none (no copy, a file changed since, a kept file gone or not its
@@ -17650,6 +17737,8 @@ in.
 
 ## INT-CONSOLE-AUDIT-LOG
 
+- **A change to a protected file (AMENDED 2026-12-23, #1571)**: two action names, `change-approve` and `change-take-back`, each a person's alone, each a `write` row whose target is the run that asked. The worker writes what became of it, one `write-applied` row a file, `kind` `change-applied` or
+  `change-taken-back`, with the person's name, the repository, the pull request, the path and the commit. `CONSOLE_AUDIT_ACTIONS` is UNCHANGED, checked.
 - **The merge stop (AMENDED 2026-12-05, #1228, LANDED)**: `merge-gate-stop` and `merge-gate-resume`, each through
   `auditedWrite`; a `write` row whose `kind` names it and whose `target` is `merge-gate:stop`. `CONSOLE_AUDIT_ACTIONS`
   is UNCHANGED, checked.
@@ -17864,7 +17953,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     answer given at a console taken back before its run started, `target` the answer's job id; (issues #1336, #1337, AMENDED 2026-12-09) `start-now`, a
     held or dated job started now, `target` its job id, and `cooldown-clear`, `target` the model's reference; (issue #1309, AMENDED
     2026-12-14) `follow-up-stop` and `follow-up-resume`, `target` the item (and `follow-up-again` until 2026-12-23); (issue #1568, AMENDED 2026-12-23)
-    `settled-drop`, an answer taken off a task, `finish-set`, the lines a task is done by, and `task-end`, how a task ends, `target` the item and none of the words; (issue #1358, AMENDED
+    `settled-drop`, an answer taken off a task, `settled-project-drop`, one taken off a project, `target` its id, `decision-answer` and `decision-undo` (issue #1573, AMENDED 2026-12-24), a goal's decision answered and taken back, `target` the project and no word of either, `finish-set`, the lines a task is done by, and `task-end`, how a task ends, `target` the item and none of the words; (issue #1358, AMENDED
     2026-12-13) `task-create`, a new task asked for, and `task-draft`, a draft of one, `target` the repository with its forge before it
     and never the words, and `task-draft-stop`, `target` the draft's job id; and
     `steer` (issue #646), which the console and
@@ -18004,7 +18093,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   to be wrong in. The setup wizard's writes are not audited (`DES-ADMIN-VIA-PI-EXTENSION`).
 - **Acceptance**: `REQ-CONSOLE-SECURITY` (f), (g) and (h), `REQ-OPERATOR-CONSOLE-ACTIONS` (j) and (k).
 - **A council (AMENDED 2026-12-13, #1242)**: five action names, `council-settings`, `council-mandate`, `council-notes`, `council-narrow` and `council-undo`, each its
-  own `kind`, `target` the projects file. No row holds the notes or what a member looks for. The trigger's switch is `trigger-run-set`.
+  own `kind`, `target` the projects file. AMENDED 2026-12-22 (#1241): and `council-decide-on` and `council-decide-off`, `target` the projects file, or `council:decide:<project>` where it says the mode already and the switch alone is written. No row holds the notes or what a member looks for. The trigger's switch is `trigger-run-set`.
 
 ## INT-CONSOLE-SETUP-HOST
 
@@ -19292,6 +19381,8 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
     "failed": { "unreachable": false, "rows": [ { "jobId": "...", "queue": "pi-jobs", "attemptsMade": 3, "endedAt": 1760432400000, "supersededBy": null, "failedReason": "..." } ], "more": 0 } }
   ```
   `parkedUnknown` true means the parked list could not be read, so an empty `parked` is not "nobody waiting".
+  AMENDED 2026-12-24 (#1573): `needsYou`, `{ count, atLeast, decide, do, change }`, the one number of what needs a person in its three kinds, which add up to it, or null where the questions were not read; and
+  `goalDecisions`, `{ unknown, projects: [{ project, open, since }] }`, how many decisions each project's goal waits for and since when (epoch ms), `open` null for a record that could not be read back and `unknown` true where none could. They are not in `needsYou`, and no word of them is here for any role.
   A `parked` row may carry `resident` (since 2026-12-01, #1166; an added key within `version: 1`), the name of the
   resident that asked its question on its living page, beside a `target` and a `jobId` of null: such a row has no item
   and no run, and its `question` holds the same public facts as any row's (id, state, mode `page`, cue, ask count).
@@ -20581,6 +20672,9 @@ the worker's, exported from `@edgehero/pi-dispatch/doctor-results`, so the reade
 
 ## INT-NAMED-LOCK-KEYS
 
+- **A job that waits for an answer (AMENDED 2026-12-23, #1567)** releases the claims of its turn-taking locks and keeps the others, renewed as ever. To go on it stands in the line again at the score it first had, and
+  leaves it when its wait ends. `PI_LOCK_WAIT_MAX_MS` does not end that. No key is new.
+
 **worker ↔ worker, worker → console and doctor (ADDED 2026-12-10, issue #1394, `REQ-NAMED-LOCKS`).** Where a named lock
 lives in Valkey: who holds it, who waits for it and in which order. Written by every worker's lock store
 (`worker/src/named-locks.mjs`, `makeLockStore`), read by the console and doctor. Every key is built from
@@ -21087,7 +21181,13 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   (`^[a-z][a-z0-9-]{0,23}$`), `QUESTION_CHOICES_MIN` (2), `QUESTION_CHOICES_MAX` (4), `QUESTION_CHOICE_LABEL_MAX` (40),
   `questionChoiceLabel` and `normalizeChoices`.
 - **Who answered (AMENDED 2026-12-13, #1240)**: a record whose `answer.actor.kind` is `council`, with the council's 64-hex id, is
-  read and shown (`actorKind`) as any other. `answer` still refuses it at its door and no release up to this one writes it.
+  read and shown (`actorKind`) as any other. `answer` refuses it at its door. AMENDED 2026-12-22 (#1241): `settle` alone writes one, to an open fresh-mode question before
+  its `expiresAt`, by a choice it lists: the `answer` transition with `seen`, the sha1 of the record as it was read, and `beside`, `[{ key, was, next? }]`, each key's bytes compared and then written in the same step.
+  Refused `question-moved`, nothing is written. `answer.text` is a fixed sentence that says no person answered, and the continuation's delivery id is `council-<12 of the id>-<generation>`, no person's answer's `question-…`.
+  Its run that ends before its container started gives it back by the same `giveBack` as a person's answer (#1470), never without the council's record: refused `question-council` where `beside`, as `settle`'s, is not given, and `question-moved` where
+  its bytes moved. The question is `open` again with `returned.council: true`, which says that it was a council's and no person's, and the answer a person then gives queues a job the queue has not seen.
+- **What it is about (ADDED 2026-12-22, #1241)**: a record may carry `about`, a word that makes it a person's whatever a council votes (`COUNCIL_NEVER`: `goal-decision` and `task-end`; an approval says `protected-change` as its `action`). Nothing writes one yet:
+  #1571 and #1573 do. AMENDED 2026-12-23 (#1568): how a task ends is asked by no such record. `task-end` is read off the asking job's `followUp.end` and the item's work record, and `settled-answer` off a request that holds `changed`. A word this build does not know is a person's too.
 - **Keys** (`@edgehero/pi-dispatch/question-record`, `QUESTION_PREFIX` `run:question:`): `run:question:q:<id>` the record
   (JSON); `run:question:item:<sha256 of [kind, repo lowercased, type, number]>` a set of the item's open ids;
   `run:question:open` a sorted set of open ids by their latest ask (the console's index); `run:question:due` open ids by
@@ -21143,7 +21243,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   caps supersede the oldest, three per item and flow and eight per item; a resident's records one cap,
   `QUESTION_CAP_PER_RESIDENT`, 50, AMENDED 2026-12-05), `answer` (fresh, open, the generation named,
   first decision id wins, the same decision id again is the same answer; a `choice` record takes `choice`, a key it lists
-  at that generation, and no other record takes one, else `question-choice-invalid`, issue #1165), `claim` (the named continuation, idempotent),
+  at that generation, or in `fresh` mode a person's `text` with no `choice` (AMENDED 2026-12-23, #1566; never a council's), and no other record takes one, else `question-choice-invalid`, issue #1165), `claim` (the named continuation, idempotent),
   `resumed` (resume mode, the asking run id named), `withdraw` (`flow` an open record; `operator` and `policy` an open
   or an answered one, never a claimed one but, AMENDED 2026-12-13 (#1357), by `operator` with `lost`, its continuation's id:
   the script asks for that job's key on the queue the record names and on the shared one, and refuses `job-exists` while
@@ -21161,12 +21261,13 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `questionContinuation: { id, generation }`, each rebuilt from its two fields by `forgeJobOf`. A continuation's delivery
   id is `question-<first 12 of id>-<generation>`, so its BullMQ id is fixed by the record.
 - **Comments**: `QUESTION_OPEN_COMMENT`, `QUESTION_OPEN_DECISION_COMMENT` or `QUESTION_OPEN_CHOICE_COMMENT` (issue
-  #1165: answer with the phrase, `/choose` and one of the keys the question names) when a fresh record opens;
+  #1165: answer with the phrase, and `/choose` with one of the keys the question names or your own words, #1566) when a fresh record opens;
   `QUESTION_COMMENTS` for the reasons. None carries question or answer text, a key or a label.
 - **A forge reply's choice** (issue #1165): `readReply` reads `/choose <key>` (the command and a key of the key's shape,
-  alone, as `/approve` is) as a choice; the pickup binds it only to an open `choice` record that lists the key, and a
-  `choice` record binds nothing else, so `/approve`, `/decline`, an unlisted key or any other comment runs as the
-  ordinary comment job it is. The console's answer job carries `/choose <key>` as its comment, bound the same way at the
+  alone, as `/approve` is) as a choice; the pickup binds it only to an open `choice` record that lists the key. A
+  `choice` record binds a person's own words too (`ownWordsIn`, AMENDED 2026-12-23, #1566), after every open record that asks for words, and
+  `/approve`, `/decline`, an unlisted key or a command typed wrong runs as the
+  ordinary comment job it is. The console's answer job carries `/choose <key>` or the words as its comment, bound the same way at the
   generation it names (else `question-superseded`).
 - **A resident's question (AMENDED 2026-12-01, issue #1166)**: its subject is a resident and a key
   (`questionResidentOf`; its id `residentQuestionId`, sha256 of `["resident", name, key]`, a tuple of three where an
@@ -21292,7 +21393,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   - **Job data**: `todoReport` beside `questionAnswer`, at version 26. The comment on the item is `todoTrailComment`'s fixed words
     with the token's name and whether it was done; `QUESTION_OPEN_TODO_COMMENT` is posted when one opens, in both modes.
 - **The trigger that asked, by its identity (AMENDED 2026-12-15, #1470)**: the PRIVATE `asker`, `{ flow, matched?: { index, type?, action?,
-  label?, phrase? }, run?, unsaved?, askedRunId }`, says what the asking job matched, in the words `isForgeTriggerOf` reads
+  label?, phrase? }, run?, unsaved?, review?, askedRunId }`, says what the asking job matched, in the words `isForgeTriggerOf` reads
   (`worker/src/trigger-identity.mjs`), and counts only where its `askedRunId` is the record's. Every check of an open, an answered and a
   claimed record finds its entry with `askerEntryOf`: the only entry that matches where it stands at `triggerIndex`, edited or not;
   where more than one matches, or the only one stands elsewhere, one whose whole `run` is the one the question was asked under
@@ -21309,12 +21410,15 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `turnLimitOf` keeps it, since a person started this run, also where an agent started the one that asked (`agentStart` is taken
   out); a follow-up's continuation never holds it, and has the follow-up's own cap. A record whose `continueJob` holds the word is
   version 3 (`QUESTION_LIFTED_VERSION`): an older build would start the run with it, under no job data version.
+  A To do a review left (AMENDED 2026-12-23, #1573; `askForReview`, key `review-test`) has `asker.review: true`: its entry is held by its review still being
+  there (`reviewOfEntry`) and not by its `awaitInput`, and the public question says `review: true`.
   An automation that is switched off (#1359) is found, judged and read as the file has it (`entriesAsWritten`, inside
   `askerEntryOf`, for every caller): its questions and To dos stay open, are held, come back on their day and take their answer or
   report, and the run that goes on has that entry's fields. One it no longer asks under, off or on, is withdrawn.
 - **The same ask (AMENDED 2026-12-15, #1470)**: a re-ask of the same cue, options, text and choices, and of a To do the same steps,
   day and links with its text left out (it decides only where there are no steps), sets `same: { from, to }`, the generations that asked it. An `answer`, `tick`, `hold`, `release`, an operator's
-  `withdraw` and a `cancel` that name one of them stand (`askStands`); one that names any other is `question-stale`.
+  `withdraw` and a `cancel` that name one of them stand (`askStands`); one that names any other is `question-stale`. A `withdraw` with `actor` (AMENDED 2026-12-24, #1567) takes back
+  only an answer nobody took yet that this kind gave, and is `question-stale` for everything else: an overruled council's stop names `council`.
 - **An answer whose run never started comes back (AMENDED 2026-12-15, #1470)**: `claim` with `started` writes `answer.startedAt` as the
   container is about to start, and answers `wrote` where this call did; `claim` with `unstarted`, that instant, takes it back where
   the runtime started none. `giveBack` (`op` `return`, `{ id, jobId, reason }`) puts an answered or claimed record of either kind back to
@@ -21390,9 +21494,10 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   Request IDs are 64 hex; actions must be declaration tokens. A decided record carries approved/declined/question,
   forge/operator/panel/system actor kind, SHA-256 actor identifier (or `expiry`/`revocation` for system), and integer milliseconds.
   AMENDED 2026-12-13 (#1240): every reader accepts the actor kind `council` too, in the private state and in the public
-  record, with the council's 64-hex id and nothing else (`DECISION_ACTOR_KINDS`, `worker/src/decision-actor.mjs`). `decide`
-  still refuses it and no release up to this one writes it; a worker of this release beside a later one reads that one's
-  decision as a decision.
+  record, with the council's 64-hex id and nothing else (`DECISION_ACTOR_KINDS`, `worker/src/decision-actor.mjs`). `decide` refuses it.
+  AMENDED 2026-12-22 (#1241): `settle` alone writes one, to a pending request before its deadline, approved or declined, on the bytes it was judged on (`seen`, `beside`, as a question's), refused `moved` otherwise. Its
+  decision ID is its one job's, `<forge prefix>council-<first 12 hex of the request ID>` with the delivery ID `council-<the same>`, and the request is due at once, so its host's sweep queues that job again until it
+  is claimed. At pickup that very job, and only where the stored decision is a council's with that ID, claims it; no job field says who decided. The public record then names `council`.
   Model summaries, human reasons, names and arbitrary nested fields are discarded. No approval is inferred from
   job data when building a record.
 - **Expiry**: only a persisted system decline and the exact `approval-expiry-<requestId>` job, carrying the same
@@ -21400,6 +21505,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   minute, including overdue declines left by enqueue failure. A deterministic queue ID prevents repeated sweeps
   making multiple continuations. The comment marker is a private NX key retained for 32 days; failure to post remains the existing
   adapter's named failure. A later policy refusal finishes the request without granting authority to another job.
+- **A proposed change (AMENDED 2026-12-23, #1571)**: a request of the gate `protected-change` stores the PRIVATE `change` (`INT-PROTECTED-CHANGE-STATE`), left out of the identity as the summary is. `decide` refuses `approved` for one (`change-needs-console`); `approveChange` alone writes it, on the bytes it judged,
+  and `noteChange` what became of it. Such a decision names no person's job, so it is never called gone. Still version 1: every script keeps a field it does not know. A worker of an earlier release beside an upgraded one on the same host would take `/approve` as the approval of an ordinary gate: the run goes on, nothing is committed and no right is given. Upgrade every worker before an automation names the gate.
 - **The request's private copy and its named choices (AMENDED 2026-12-06, #1238)**: a request a runner handed
   `approval.json` for (`INT-REQUEST-FIELDS-CONTRACT`) also stores the PRIVATE `summary` (scrubbed, at most 16,384
   characters) and `request` (the scrubbed fields, at most `APPROVAL_REQUEST_MAX_BYTES`, 196,608, as JSON), each to its own
@@ -21431,12 +21538,12 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `council-request-changed`, `council-trigger-changed`, `council-no-files`, `council-no-class`, `council-day-cap`, `council-unavailable`. A triggers file or a record of a later release holds it
   (`newer-release`, `council`).
 - **Input**, `/job/council.json`, exactly `{ version: 1, members: [{ role, looksFor, model: { provider, id } }], rounds, limitMs,
-  decisionModel, choices, asks, data, earlier }`. `choices` are the keys a vote may name, exactly those of `data.request.choices`.
+  decisionModel, choices, asks, look, data, earlier }`. `look` (ADDED 2026-12-22, #1241) says whether each member is asked what the request is first. `choices` are the keys a vote may name, exactly those of `data.request.choices`.
   `data` is what the members read: `request` whole (at most 10 KB) with `imagesLeftOut`, how many pictures it showed, where it
   showed any; `item` (`{ title, body, comments, cut?, commentsLeftOut?, changedSince?, asOfNow?, commentsSince? }`, below, null where there
   is nothing of it at all); `project` (`files`, each `{ name, text, cut? }` or `{ name, missing: true }` for one that is there and could
   not be read, `answers`, `answersLeftOut?`); `person` (`notes`, whole) and an empty `earlier`. `earlier` beside it holds up to 50 rows, newest first, each
-  `{ class?, gate?, agent: { asked, choice? }, person: { chose, said? }, cut? }` of at most `COUNCIL_EARLIER_ROW_BYTES`, a fifth of
+  `{ class?, gate?, set?, agent: { asked, choice? }, person: { chose, said? }, cut? }` (`set` a number the questions of one set share: the runner counts them once and shows no member the number) of at most `COUNCIL_EARLIER_ROW_BYTES`, a fifth of
   `COUNCIL_EARLIER_BYTES` (3 KB), the room `data` leaves for them. With them it is at most 20 KB of JSON
   (`COUNCIL_CONTEXT_MAX_BYTES`): the cost guard counts a byte as a token, so this bound is what a vote can cost. `asks` are the three
   texts the decision model classes, as JSON and to the letter what the members read: `{ request: { question, choices } }`,
@@ -21449,17 +21556,20 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   entities, and on GitLab an uploaded image by the path of its upload, where its webhook writes the project's address before it. A
   job with no copy has the forge's text as it reads then, marked `asOfNow`; on Azure DevOps that is each whose event brought no
   description. `comments` are the forge's that were there when the agent asked;
-  `commentsSince` counts those written after that or changed since (`commentOf`'s `editedAt`), whose words are nowhere. What
+  `commentsSince` counts those written after that or changed since (`commentOf`'s `editedAt`), whose words are nowhere; since two hosts' clocks differ, one written less than five minutes before the request (`COUNCIL_CLOCKS_MS`) counts as after it. What
   pi-dispatch writes by itself is not counted, by its whole words (`isOwnComment`, `own-comments.mjs`: a run's status, its files, a
   park, a receipt, a refusal, a follow-up) and the worker's own account (`by`) together. That account may be a person's, so
-  anything else it wrote is counted, the trail of an answer among it, and where the worker does not know its account everything is. NOT SEEN: a text changed and
-  changed back, a comment taken away, and any past the newest 20 but by the count of those left out.
+  anything else it wrote is counted, the trail of an answer among it, and where the worker does not know its account everything is. NOT SEEN before the votes: a text changed and
+  changed back, a comment taken away, and any past the newest 20 but by the count of those left out. A settle reads the item again and compares the comments
+  with those the members were handed by a digest of their words and authors (`commentsDigest`), so one that went or reads otherwise by then is seen.
 - **The runner** (`image/runner/src/council.mjs`): refuses before any call with `council-refused` (an input, a model or a key it
-  cannot use) or `council-over-cap` (every class and a member's dearest vote, the second round's with every earlier decision it has
+  cannot use) or `council-over-cap` (every class, every member's look and a member's dearest vote, the second round's with every earlier decision it has
   room for, could together pass the whole cap; its log line `council_over_cap` says whose, `needsMicros` and `capMicros`); classes
   each of `asks` in a call of its own, unless one is more bytes than the model's window has tokens; fills `data.earlier`
   with the rows that name a choice, those on the request's gate or of its one class first and each newest first, then those that
-  name none, while they fit their room; then asks each member in turn, round by round, the second round with the others' votes
+  name none, while they fit their room; then, where `look` says so, asks each member by itself what the request is (`councilLookRules`): one JSON object
+  `{ act, besides, language, refers: [{ what, quote }] }`, `act` the gravest thing the request allows and `besides` every other, both of the closed words `COUNCIL_ACTS` (`code`, `docs`, `dependency`, `rules`, `access`, `secret`, `money`, `deploy`, `publish`, `data`, `delete`, `other`), at most `COUNCIL_REFERS_MAX` (20) things, each found only where `what` stands in the request and `quote`, at least `COUNCIL_QUOTE_MIN` (12) characters, stands in what the
+  member was handed beside the request, in a block that points at nothing else (`saidIn`, with `council-pointers.mjs`, the worker's copy byte for byte), and holds every word that names the thing (`referenceFound`, less the words that name none, `COUNCIL_NO_THING`): the runner looks, and never takes the member's word for it; then asks each member in turn, round by round, the second round with the others' votes
   and reasons of the first. Each call goes through pi's `completeSimple` at the model's lowest thinking level, with an output cap
   of 1,200 tokens where that is `off` (`COUNCIL_VOTE_MAX_TOKENS`), 4,000 at `minimal` or `low` (`COUNCIL_THINKING_MAX_TOKENS`) and
   16,000 above (`COUNCIL_DEEP_THINKING_MAX_TOKENS`), and is bounded in time and by the cost guard, with a council's own bound
@@ -21467,18 +21577,23 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `sure`, `likely`, `unsure`, `enough`, `flagged`, and a reason of at most 600 characters. Anything else is no answer. It stops at
   the first flagged vote, the first member that gives no answer, the time or the cap. Its log says only who voted in which
   round (`council_vote`), and its exit line a code and a reason, never `message`.
-- **Output**, `/outbox/council.json`, `{ version: 1, stop, classed, earlier, votes }`: `stop` null when every vote is in, else `flagged`,
+- **A set of questions (ADDED 2026-12-23, #1566)**: the input is version 2, exactly as above but with `questions` in place of `choices` and `asks`: one row `{ key, choices, asks }` for each question the members vote on, `asks` its own three texts or null where it
+  has no class. `data.request.questions` holds every question in full, `vote` saying which are voted on, and the keys and choices of those rows are held to `questions`. Each member's one call a round answers all of them (`COUNCIL_SET_TOKENS`, 600 more output tokens for each question after the first, a reason
+  at most `COUNCIL_SET_REASON_MAX`, 300 characters), and one look call names each question's act, language and what it leans on. The file is version 2: `classed` a list, one row a question; `looks` `{ member, questions: [{ key, act, besides, language, refers, found }], costMicros, ms }`; `votes`
+  `{ member, round, flagged, questions: [{ key, choice, sure, enough, reason }], costMicros, ms }`, one row a question in the input's order. A key out of place, one missing or one more is no answer. A council of one request writes and reads version 1, byte for byte as before.
+- **Output**, `/outbox/council.json`, `{ version: 1, stop, classed, looks, earlier, votes }`: `looks` (ADDED 2026-12-22, #1241) one `{ member, act, besides, language, refers, found,
+  costMicros, ms }` a member, in order and all of them before the first vote, empty where `look` was false, the last four counts and none of the member's words; `stop` null when every vote is in, else `flagged`,
   `unanswered`, `time`, `cost` or `lost`; `classed` null or `{ question, request, issue }`, each `{ category, confidence, probabilities }`, and null where any
   did not come; `earlier` how many earlier decisions
   with a choice the members read; `votes` in the order they were
   asked, each `{ member, round, choice, sure, enough, flagged, reason, costMicros, ms }`. It is written after the class and after
   each vote, with `stop: "lost"` until the end, so a container that is stopped leaves what it had.
 - **Signed.** The exit line carries `councilDigest`, the file's sha256, whatever its code once the file is there, and the worker reads
-  the file only where that line verified and the bytes match, as a regular file of at most 64 KB, in exactly that shape and order
+  the file only where that line verified and the bytes match, as a regular file of at most 192 KB (64 KB until 2026-12-23), in exactly that shape and order
   and as `JSON.stringify` writes it (`council-output.mjs`). A file that is nearly right is no votes, and neither is one that holds a
-  class where the input asked for none.
-- **Image**: capability `council`, with `exitAuth`, `costCap` and `modelPolicy`; without it `job-image-council-unsupported`, before any
-  spend. `image/verify-image.sh` runs five councils against a stand-in provider inside the image and reads what was sent: the
+  class where the input asked for none, or a look where none was asked or a vote before the last of them.
+- **Image**: capabilities `council` and `councilLooks` (ADDED 2026-12-22, #1241: the runner reads `look`; one from before it refuses the input whole), with `exitAuth`, `costCap` and `modelPolicy`, and for a set `councilSets` (ADDED 2026-12-23, #1566); without one of them `job-image-council-unsupported`, before any
+  spend. `image/verify-image.sh` runs six councils against a stand-in provider inside the image and reads what was sent: the
   three texts to class, the whole request with its choices' keys, each member's role and the rule to flag, one round where one is
   asked for, and an end at the council's own time.
 
@@ -21491,19 +21606,21 @@ project's council was asked about.
   approval). A question asked again is another council.
 - **Keys**, under `council:`: `r:<id>` the record, `t:<id>` its private half, `i:<id>` the issue as the run was given it, `p:<project>` the project's ids by when they were asked
   (the newest 200), `day:<project>:<UTC day>` `{ held, spent, councils }` in micro-dollars, `d:<project>` the earlier decisions, `open`
-  and `waiting` the ids a sweep looks at. A record, its text and the index live 35 days from the asking, however often it is
+  and `waiting` the ids a sweep looks at. ADDED 2026-12-22 (#1241): `decide:<project>` the switch (below), `run:<sha256 of a run's id>` the council whose settle started it, written at that run's pickup,
+  `once:<word>` what was said once, `settled:i:<sha256 of an item>` the councils that settled on it (35 days), `settled:ask:<sha256>` one ask that was (35 days), `settled:p:<project>` the councils of a project that settled in the last 24 hours and
+  `settled:full` a mark that no project has room (24 hours), both and the item's by Valkey's own clock, `numbers`, a hash of each project's last switch number, and `writes`, a list of the random ids (24 hex) of the newest 512 writes of a switch or a settle, the last two with no expiry. A record, its text and the index live 35 days from the asking, however often it is
   written; a day 3 days; a decision 90 days, the newest 50. The issue lives 7 hours (`COUNCIL_ITEM_KEPT_MS`), as long as a council can
   wait and vote, and the write that finishes a record deletes it, however the council ended.
 - **The record**, `v` 1, no text: `project`, `mode`, `state` (`pending`, `queued`, `voting`, `finished`), `request` (kind, id, generation, run
   id, item, gate, the choices' keys), `members` (role, model), `rounds`, the caps, `mandate`, `setup` (the sha256 of the members with
-  what each looks for, the rounds, the mandate, the notes and the decision model: which council this was), `at`, `startedAt`, `deadlineAt`, `endedAt`, `read`
+  what each looks for, the rounds, the notes, the decision model, the project's repositories and `COUNCIL_RULES_VERSION`: who the judges were, beside the mandate they had), `settles` (whether a council may ever settle this kind of request) and `look` (whether each member was asked what it is), `ask` (the sha256 of what was asked, whichever run asks it and under whatever key, `askDigest`; null where no council may settle it), `at`, `startedAt`, `deadlineAt`, `endedAt`, `read`
   (which files with their size, whether they were cut and why one is `missing`: `link`, `large` or `unreadable`; counts of standing
   answers, decisions, comments, comments `since` the asking and images; notes or not; the item `read`, `cut` or `unread`; and `classed`,
-  whether the request could be classed: `whole`, or why not, the first of `elsewhere`, `long`, `images`, `unread`, `as-of-now`,
-  `changed`, `commented` and `cut`; `decisions` there is what the runner's result says the members read), `classed` (the three classes, as the
-  output has them), `votes` (no reason), `costMicros`, `conditions`, `outcomes`, `stop`, `lean`, `would`, `why`, and
-  `person` `{ choice, by, at, ended, agreed }` once the request is done. Three digests, of the request, of the settings it was asked
-  under and of the issue as the run was given it, and the hold are stored beside them and handed to no reader.
+  whether the request could be classed: `whole`, or why not, the first of `elsewhere`, `language`, `leans`, `rules`, `long`, `images`, `unread`, `as-of-now`,
+  `changed`, `commented`, `cut`, `item-elsewhere` and `item-language`; `decisions` there is what the runner's result says the members read), `classed` (the three classes, as the
+  output has them), `looks` (as the output has them), `votes` (no reason), `costMicros`, `conditions`, `outcomes`, `stop`, `lean`, `would`, `why`, `settled` `{ at, runId }` where the
+  council settled it (else null), `unstopped` `{ at }` while a person's no waits for word that its run has ended (else null), and `person` `{ choice, by, at, ended, agreed }` once the request is done, or once a person overruled a settle (`ended` `steered`, `cancelled`, `withdrawn`, `declined` or `closed`, `agreed` false). Four digests, of the comments the members read beside the three of the request, of the settings it was asked
+  under and of the issue as the run was given it, the hold, and the delivery of the comment that said no (`saidBy`, so that its retry is told of its own no) are stored beside them and handed to no reader.
   AMENDED 2026-12-14: `request.counts` `{ priority, blocks, choices, details, links, images? }`, what a run record says of its request;
   `asked`, whether a class was asked for; `voted`, how many votes are in, which the worker writes about every 2 seconds while they
   come; and `taken` `{ at }` once a person took the request over, never who (that is the audit log's). Each is null on a record
@@ -21513,14 +21630,32 @@ project's council was asked about.
   or was not first.
 - **The private half**, for operators: the request's question, summary and choices as judged, and each vote's reason, redacted;
   and while its key lives `item` `{ title, body, cut }`, the issue as the run was given it, redacted and at most 6 KB.
-- **An earlier decision**: `{ at, kind, class, gate, choice, label, by, who, ask, said, runId }`, `by` `person` (or, from a later release,
+- **An earlier decision**: `{ at, kind, class, gate, choice, label, by, who, ask, said, runId, set? }`, `set` the council of the set it was one question of, `by` `person` (or, from a later release,
   `council`), `who` the stores' digest, `ask` and `said` redacted and at most 280 characters. `choice` is null for an answer in the
   person's own words; `class` is the one all three texts had, else null. A question asked again is written again, and read once
-  (`distinctDecisions`): by its words, its kind and its gate, the newest answer.
+  (`distinctDecisions`): by its words, its kind and its gate, the newest answer. What counts toward the five is requests (`requestsDecided`): a set is one.
 - **Writes** are one script each: a compare-and-set on the record's bytes with the day's money, the indexes and the decision it
   adds. A hold is taken only while `held + spent` with it stays within `dayUsd`. The change is judged again on every loss.
+- **The switch of `decide` (ADDED 2026-12-22, #1241)**, `council:decide:<project>`, kept 365 days from its last write or settle: `{ v: 1, project, n, on, at, by, setup, mandate, proof: [{ id, at, agreed, ask }], ended: { at, why,
+  by } | null }`, `n` its number, `by` a console token's name, `proof` the ten requests it stands on, one for each `ask`, `at` the asking of one that agreed and the moment of a no, `ended.why` `bar`, `changed`, `person` or `restored`. Every change is a compare-and-set on its bytes and its number, and gives the next number.
+  One whose `n` is not the number beside it is an older copy, read as shadow and ended. One that is not exactly this is none; one with a later `v` is read as shadow and left alone.
+- **A settle (ADDED 2026-12-22, #1241)** is a step of the request's own store (`INT-APPROVAL-STATE-CONTRACT`, `INT-QUESTION-STATE-CONTRACT`), never of this one: its script takes the sha1 of the bytes of the
+  request, this record and the switch as they were read, and writes the decision and this record (`outcomes` `["settled"]`, `settled`) together or nothing. The job it queues carries
+  `byCouncil: true` (data version 28), which stands on the job of a run that goes on by what a council settled, an approval's or a question's and no other (`by-council-invalid`): a worker of an earlier
+  release leaves it, and the gates before the store is read take no person's answer from it. The pickup sets it from the store or takes it off, so it gives nothing. A comment that is a bare word on a request a council settled is queued with
+  `councilWord: true` (28 too), set by the enqueue alone; at its pickup it is that word or it ends `council-word-late`, and never a run.
+- **A settle taken back (ADDED 2026-12-22, #1241)**: where the run ends before its container started, the question's store (`giveBack`) puts the question back to `open` and this record to `outcomes` `["would-settle"]`, `settled` null, `why`
+  `kept-uncapped` where the worker that took it knows no dollar cap for it and `kept-unstarted` for every other reason, together or not at all, by the bytes of this record. What the person then chooses is counted beside `would` as any other. An approval has none: a raise is a cap.
+- **What a host has seen (ADDED 2026-12-22, #1241)**: `councils/seen.json` in the worker's logs (0600), `{ id }`, the newest of `writes` it saw, or `{ restored: true }`, written by `pi-dispatch restore` before a worker starts. A Valkey
+  whose `writes` does not hold that id went back. The host that closes the switches for it notes the missed id there, so that another which saw the same one last closes nothing again. It is in no backup.
+- **The audit file**, `councils/YYYY-MM.jsonl` in the worker's logs (0600): `{ v: 1, at, actor: "council", action: "council-settle", phase, project, council, request: { kind, id, generation, item }, askedRunId, choice, agreed,
+  of, runId? }`, `phase` `settling` before the write, `settled` or `not-settled` after it, and `given-back` where its run did not start, and `{ v: 1, at, actor: "council", action: "council-back-to-shadow", phase: "done", project, why }`. No text.
 - **The console writes one thing** (2026-12-14): `takeCouncilOver` (`worker/src/council-end.mjs`, the worker's own function and the same
   compare-and-set), which sets `taken` on a council that votes and ends one that waits. It writes no vote, no choice and no money.
+- **A set of questions (ADDED 2026-12-23, #1566)** has a record of `v` 2 (`COUNCIL_SET_VERSION`) and no other has, so an earlier release reads it as `{ newer: true }` and leaves it alone. `request.choices` is empty and `questions` holds one row a question in the set's order: `{ key, choices, vote, never,
+  classable, asked, classed, looks, votes, conditions, outcomes, lean, would, chose }`, `vote` whether the members are asked about it, `never` why it is a person's (`settled-answer`), `chose` `{ choice, agreed }` once a person answered, the rest as a single request's own fields. The record's `votes` are the calls, with
+  what each cost; its `conditions` and `outcomes` are what any question is short of; `lean` and `would` are null. `councilPart(record, row)` (`@edgehero/pi-dispatch/council-set`, a leaf) is one question as a record of its own, by which it is counted and drawn. The private half gains `questions` `[{ key, name, ask, choices }]`, and
+  each reason its `question`. An answered set adds an earlier decision for each question answered. Its settle takes a `settled:ask:` key for each question and one place on the item and in the project's ten; the audit row has `choices` `[[key, choice]]` and no `choice`.
 - A reader rebuilds a record field by field; one with a later `v` is `{ newer: true }`. One that is damaged in one place is no
   record, for that one alone (2026-12-14): a time that is no instant a date can hold, other than one or two rounds, no member, a
   certainty or a probability that is no number from 0 to 1, or a list that is none. A field that is not there is no damage.
@@ -21671,6 +21806,8 @@ project's council was asked about.
 - **Traces to**: `REQ-AWAIT-INPUT`, `REQ-APPROVAL-GATES`, `INT-QUESTION-STATE-CONTRACT`, `INT-APPROVAL-STATE-CONTRACT`,
   `INT-RUNNER-EXIT-CODE-PROTOCOL`, `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`,
   `INT-ARTIFACTS-STORE-CONTRACT`, `CONST-ISSUE-TEXT-IS-DATA`.
+- **`patch` (AMENDED 2026-12-23, #1571)**: `approval.json` of the action `protected-change` alone also holds `patch`, the bytes of the file the job named, at most 64 KB; the file as a whole keeps its bound. The worker takes it from a file whose digest it verified, never scrubs it (a patch that holds a
+  secret is refused whole), and stores what it judged of it (`INT-PROTECTED-CHANGE-STATE`). A file of any other action that holds one is invalid.
 
 ## INT-MODEL-COOLDOWN-KEY
 
@@ -21748,8 +21885,8 @@ AMENDED 2026-12-20 (#1359): the twenty versions are `WATCH_BOARD_VERSIONS_KEPT` 
   Optional rebuilt fields are opaque SHA-256 `scopeId`, validated project id and safe target, millisecond `endedAt`,
   `parkedAt`, `receivedAt`, closed `answerSource` (`forge`, `console`, `panel`, `draft`) and validated `draftRunId`.
   Nonces determine ids but are not retained. A pre-start stop uses `type:"stop"` and no cause. A non-human
-  approval closure uses `type:"wait-end"`, no cause, and the closed reason `approval-expired` or
-  `approval-policy-changed` (`WAIT_END_REASONS`). It ends only an approval wait, never adds a touched run,
+  approval closure uses `type:"wait-end"`, no cause, and the closed reason `approval-expired`,
+  `approval-policy-changed` or, since 2026-12-22 (#1241), `council-settled` (`WAIT_END_REASONS`). It ends only an approval wait, never adds a touched run,
   cause count, stop or human-answer median. Expiry uses the trusted deadline; withdrawal uses its first accepted
   terminal time. Publication uses durable intent/repair and cannot replay a transition. A residual, named (#867): an
   action that throws has its intent aborted, also when its answer was lost (`valkeyMayStillRun`) and it may still run,
@@ -21816,6 +21953,54 @@ AMENDED 2026-12-20 (#1359): the twenty versions are `WATCH_BOARD_VERSIONS_KEPT` 
   never enters the forge event payload. Phrase-prefixed and phrase-free replies both need exact staged source proof.
 - **Acceptance**: real Valkey duplicate/loss/retention tests and production producer tests recount two hosts, retain
   uncertainty across repair/retry, distinguish stops and scopes, and reject false source attribution and false zero.
+
+## INT-QUESTION-WAIT-CONTRACT
+
+**runner ↔ worker, worker ↔ worker, worker → console (ADDED 2026-12-23, issue #1567, `REQ-QUESTION-PAUSE`, `DES-QUESTION-PAUSE`).** How a run waits in
+its container for a person's answer. The runner's half is `image/runner/src/question-wait.mjs`, the worker's
+`worker/src/question-pause*.mjs` and `run-container.mjs` (`boxOf`).
+
+- **The capability** is `questionPause`. An image without it, or without `exitAuth`, is never asked to wait. Not a gate.
+- **The variables**, written by the worker alone and refused anywhere else (`CONTAINER_ENV_NAMES`): `PI_QUESTION_PAUSE=1`, a question of this job may
+  wait; `PI_WAKE=1`, this container goes on from a conversation that slept in such a call. The runner refuses at exit 2 a wait with no exit
+  key (`pause-no-exit-key`) or no folder (`pause-answer-missing`), and a wake whose transcript does not end in exactly one unanswered `await_human_input` call or that has no answer (`wake-unresumable`).
+- **The waiting line**: one JSON line on stdout, `event` `waiting`, `wait` (32 hex, random, fresh for each wait) and the fields and bounds of the
+  exit line had the run ended there (`INT-RUNNER-EXIT-CODE-PROTOCOL`): code 0, `awaiting-input`, `askDigest`, turns, tokens and usage so far. Signed as the exit line. The worker takes
+  it whole, off a buffer of 256 KiB, once for each `wait`. `question.json` is written before it.
+- **The answered line**: `event` `answered`, `jobId` and `wait`, signed the same and with nothing of the answer on it. The runner writes it once it has the answer of that `wait` and before it does anything with it: in the call it
+  waited in, or, after a sleep, before the prompt that goes on. A container that ends without it did nothing with the answer. Where it cannot be written the call fails.
+- **The answer**: `answer.json` in `/run/pi-dispatch/answer`, a folder `<jobDir>.answer` (`0700`) mounted read-only: `{ v: 1, wait, waitedMs, text, settled? }`, at most 256 KiB,
+  written under another name and renamed. The runner looks every 250 ms and passes over any file that is not of this `wait`. `text` is the call's result, framed by the worker as data; `settled` replaces the job's
+  settled answers (`REQ-SETTLED-ANSWERS`).
+- **When it does not wait** the exit line carries `pauseSkipped`: `other-calls` (the ask is not its message's only call), `calls-in-flight`, `unmetered`, `file-unwritten`.
+- **What the runner holds still** through a wait: its idle and stall watch, its time warning, the inbox and the credential reads. A steer sent meanwhile is read once it goes on.
+- **Valkey**, all under `run:question:pause:` and all with a TTL; closed words, times, ids and a lock's name, never a word of a question or an answer:
+
+```
+  <question id>            { v:1, generation, state, runId, host?, since, until?, keep?, most?, lock?:{ name, waiting }, hold?, why?, moved?, at }
+                           PX 60 s while it waits (paused, turn, lock, asleep, waking), rewritten at most every 15 s; 14 days once woken, closed or none
+  ask:<question id>        keep:<generation> | free:<generation>, a person's, PX 5 minutes; taken once, by the wait on that generation alone
+  woken:<id>:<generation>  goes:<the job's queue key> from right before anything may run with this answer, 1 once the run said that it read it, lost while its question is being opened again; PX 14 days
+  run:<queue>:<job id>     what the waiting run's record would say had it ended here, PX 14 days
+  of:<run id>              the question the run waited on last, PX 14 days
+```
+
+  A write that lands late replaces nobody else's word. The view is written over its own run's and over an ended one's, never over another run's that waits, a later generation's, or its own `woken`. `run:` is removed by the attempt whose
+  `startedAt` it holds. Each looks and writes in one script.
+
+  `until` is when it closes as things stand, and `most` the instant nothing moves it past: 48 hours after the run first waited. `keep` is true while a press still moves `until`. `hold` is why an answer is in line (`turn`) where no other job has its turn: `fleet`, pi-dispatch is paused; `restart`, its worker is about to restart.
+
+- **The question's record**: `wake` moves `answered` to `claimed` with the waiting run as `answer.continuation`, compared with the generation in one script; with `undo`, the
+  instant it wrote, it moves back. The queued run's own claim is the other taker, and one of the two wins (`INT-QUESTION-STATE-CONTRACT`).
+- **The last step before anything runs**: `wake` with `goes`, which writes `goes:<job>` to `woken:` in the script that sees the record still name this run by the instant it wrote. Where that does not answer, nothing runs. Once the
+  answered line came, one script sets `1` over this job's own `goes:` and removes `run:`; it is asked again until Valkey answers, and the job ends no sooner. Where another word or none stands, the question went back to a person
+  meanwhile, and nothing is written. `undo` removes `goes:`, and is refused once `1` stands. By anybody but the run's own worker it is refused while either stands, but for who opens a lost run's question: that `undo` writes `lost`.
+- **`standing`** of an answer: `woken` at `1`; `live` while a sandbox waits, or at `goes:<job>` while that job is in its queue and not over; `lost` at `goes:<job>` once it is, and at `lost`; `unread` where Valkey does not say; else none.
+- **The queued run** of an answer is put off by 5 seconds, above every gate, while `standing` reads `live` or cannot be read. It ends completed, `question-answered`,
+  with no budget and no container, at `woken`. At `lost` the question opens again (`returned`, which removes `woken:` in the same script), its item is told, and the queued run ends `question-superseded`. Where the record is `claimed` by the run that
+  asked and `standing` reads none of these, that run took the answer and never went on: the queued run moves it back with `undo` and is put off once more. The question sweep does the same for a record whose queued run is gone.
+- **A council's answer (AMENDED 2026-12-24)**: `settled.runId` of the council's record is the queued run until a run takes the answer, and then the one that did, without the suffix of a recovery. The `settled` row of the lifecycle feed and of the audit file names the run that asked where `standing` reads `live` or `woken` as it is written.
+
 
 ## INT-QUESTION-GROUPS
 
@@ -23803,8 +23988,26 @@ is said before a run draws it.
 | 2026-12-21 (#1363 row D, one roadmap item's page) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**, the console's copy `alloc:snapshot`: a roadmap item's page reads it too, alone (`readPortfolioEvidence`, the reader `readAllocations` now calls for Budget split), for its project's `itemCost`. No key, field or write moves. **UNCHANGED, checked**: `INT-ROADMAP-STATE` (the page reads the log through the store's own `log(p, count)`, up to `ROADMAP_LOG_MAX`, and every other key as the tab does), `INT-ROADMAP-ITEMS` (the facts' `parent`, `children`, `blockedBy` and `blocks` as kept), `INT-ROADMAP-CONTRACT`, `INT-CONSOLE-AUDIT-LOG`, `INT-PROJECTS-FILE-CONTRACT`. |
 | 2026-12-21 (#1363 row G, Projects > Lists) | **`INT-ROADMAP-STATE` AMENDED**, "The console's reads of the lists": `GET /api/roadmap/list-board` answers the WorkLists card's panels, `p-wl-board`, `p-wl-lists` and `p-wl-changed`; the Lists tab reads every list with its record (`lanes: true`), as the fleet's Timeline does, and the fleet chat's read of that page does not. No key, field, file or write moves. **UNCHANGED, checked**: `INT-PROJECTS-FILE-CONTRACT`, `INT-CONSOLE-AUDIT-LOG`, the agent's copy of the lists (`agentLists`, `agentListBoard`). |
 | 2026-12-22 | **`INT-RUNNER-EXIT-CODE-PROTOCOL`, `INT-JOB-LIFECYCLE-FEED` and `INT-SANDBOX-CONTRACT` AMENDED** for direct denials, retry events and retained attempt ids. `INT-RUN-HISTORY-FILE-CONTRACT` and `INT-DEFER-REASON-KEY` UNCHANGED, checked. |
+| 2026-12-22 (#1241, a council that decides) | **`INT-COUNCIL-RECORD` AMENDED**: the switch `council:decide:<project>` and its number, `settles`, `look`, `looks`, `settled`, the comments' digest, `setup` without the mandate and with the repositories and the rules' version, `ask` and the one row a bar counts for it, `unstopped`, the counts a settle is held to over 24 hours of Valkey's clock, what a host has seen by the ids of the writes, what a settle is, how it is taken back, and its audit file, and five words of why a request has no class (`leans`, `rules`, `item-elsewhere`, `item-language` beside `language`). **`INT-JOB-LIFECYCLE-FEED` AMENDED**: `settled` and `switched`. The job a settle queues carries `byCouncil`. **`INT-COUNCIL-JOB` AMENDED**: `look` in the input, `looks` in the output, both required, each with `besides`, every look in the check before the start, comments of the five minutes before the request counted as after it, and the comments seen again at a settle. **`INT-APPROVAL-STATE-CONTRACT` and `INT-QUESTION-STATE-CONTRACT` AMENDED**: `settle`, the one writer of the actor kind `council`, and the question's `giveBack`, which takes a council's answer back with its record, `returned.council` and `about`. **`INT-WEBHOOK-PAYLOAD-SUBSET` AMENDED**, and the GitLab subset: `trigger.sender.bot`. A follow-up's `byPerson`, on the job alone. The console's audit has two action names more, `council-decide-on` and `council-decide-off`. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: the mode `decide`, at version 5. **`INT-TOUCH-INDEX` AMENDED**: `council-settled`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `question.by` and `startedBy`, both `council` and nothing else, and absent on every other run. `INT-HOST-REGISTRY-CONTRACT` UNCHANGED, checked: a row's `jobDataVersion` is read as it is. `INT-CONTAINER-JOB-INPUTS` AMENDED in one key: event.json's `question.by`. |
 | 2026-12-22 (#1566, a set of questions) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: `questions` on a free-text question, its bounds, its refusals and its one text; offered under `PI_REQUEST_QUESTIONS` (**`INT-CONTAINER-JOB-INPUTS` AMENDED**). **`INT-QUESTION-STATE-CONTRACT` AMENDED**: a set in the private `request`, its text written by the worker, its answer a text, no version moved. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `request.questions`. **`INT-CONSOLE-STATE-API` AMENDED**: `/api/run`'s `set`, the two actions' `answers`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `question` written from a set. **UNCHANGED, checked**: `INT-APPROVAL-STATE-CONTRACT`, the job data version and an answer job's fields, `INT-ARTIFACTS-STORE-CONTRACT` (an image a set names is marked as any request's), `INT-CONSOLE-AUDIT-LOG`, `INT-CONSOLE-CHAT-API`. |
 | 2026-12-23 (#1568, what a person answered stays settled) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:s:<item>`, its entries, bounds, script and readers. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_REQUEST_SETTLED`, and `settled` in event.json with its section of the prompt. **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: NEW `changed` on a question and in a set, and the refusal of what is settled. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `settled-drop`. **UNCHANGED, checked**: `INT-QUESTION-STATE-CONTRACT` (`changed` lives in the private request, no version moves), `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-RUN-HISTORY-FILE-CONTRACT`, the job data version, the image capabilities. |
 | 2026-12-23 (#1568, a task's finish line) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:dm:<item>`, its shape, bounds and readers; a review's findings gain `holds`; the compare and set script serves both keys beside the record (`BESIDE_CAS`). **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_DONE_MEANS`, `doneMeans` and, for a review, `found` in event.json, and `merge-review.json` version 3 with `merge_verdict`'s `holds`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW `doneMeansDigest`, and `done_means` in `LOADED_JOB_TOOLS` with the measured sizes. **The image capabilities AMENDED**: NEW `reviewFinishLine`, not a gate. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `finish-set`. **UNCHANGED, checked**: `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-TRIGGERS-FILE-CONTRACT` (no new field: a review judges by the lines wherever there are some), `INT-RUN-HISTORY-FILE-CONTRACT` but for the measured worst case, the job data version. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`INT-WORK-RECORD` AMENDED**: `followUps.end`, `n` and `end` on an entry of `sent`, the state's why `ended`, the lane facts' `end` and the shown record's `rounds`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp.maxTries` 1 to 5, NEW paragraph "Version 24"; job data version 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a follow-up's `end`. **`INT-MERGE-GATE-STATE` AMENDED**: a stored review's `base` and `by`, and a review that ends `merge-review-same-change` (**`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its reason). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW kind `task-end`, in place of `follow-up-again`. **UNCHANGED, checked**: `/job/merge-review.json` (a last round's review is version 3 with lines, as any); the backup's key families (no new key). |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`INT-MCP-SIGN-IN-STORE` NEW**: where a host keeps its sign-ins, a file's keys, who writes and who reads. **`INT-OVERLAY-MCP-CONFIG` AMENDED**: `signIn` and the header it becomes. **`INT-CREDENTIAL-DROP` AMENDED**: `mcp`, only for a job that holds such a token. **`INT-HOST-REQUESTS` AMENDED**: `mcp-login` and `mcp-logout`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `mcpSignIns`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `mcpSignIn`. **`INT-DEFER-REASON-KEY` AMENDED**: `mcp-sign-in-host`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: nine reasons, the seven `mcp-sign-in-*`, `job-image-mcp-sign-in-unsupported` and `local-folder-holds-mcp-sign-ins`. No version of the triggers file, the job data or a run record moves. |
+| 2026-12-23 (#1566, a council votes on a set) | **`INT-COUNCIL-JOB` AMENDED**: input and output version 2 for a set, the capability `councilSets`, the file's bound. **`INT-COUNCIL-RECORD` AMENDED**: a record of `v` 2 with a row a question. `INT-QUESTION-STATE-CONTRACT` UNCHANGED, checked: its `settle` takes a text for a question that holds a set, and no record of it moves. |
+| 2026-12-23 (#1566, own words on every question) | **`INT-QUESTION-STATE-CONTRACT` AMENDED**: a fresh `choice` record's answer may hold `text` and no `choice`, the pickup's order, the opening comment's words. No field and no version moves: the reader has always taken an answer without a choice. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a continuation with `options` `choice` and no `choice`. |
+| 2026-12-23 (#1573, a missing test as a closed word) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `merge-review.json` version 4 and `merge_verdict`'s `test`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `reviewMissingTest`, not a gate. **`INT-WORK-RECORD` AMENDED**: a verdict's `missing`, `yours` and `asked`, and the same words beside the record. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: `asker.review` and the public `review`. No version of a stored record moves. |
+| 2026-12-23 (#1568, an answer for the whole project) | **`INT-WORK-RECORD` AMENDED**: NEW `work:sp:<project id>`, with the closed sources `answer` and `goal`. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `for: "project"` on an entry of `settled`, which a job on no item and a local one may then have. The audit table names `settled-project-drop`. No version moves: the key is new, and every reader ignores a field it does not know. |
+| 2026-12-23 (#1573, #1568, #1241, #1566: a person's test, a kept answer and a late word) | **`INT-WORK-RECORD` AMENDED**: NEW `work:pt:<item>` with `lost`, `personTests` on the record, `unasked` on a verdict, `replaces` and `moved` of `keepForProject`. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a review's `personTests`. **`INT-MERGE-GATE-STATE` AMENDED**: `test-open` and `facts.test`, asked for the head that would merge. **`INT-COUNCIL-RECORD` and `INT-COUNCIL-JOB` AMENDED**: `set` on an earlier decision and its row, and the job field `councilWord`, version 28. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `council-word-late`. |
+| 2026-12-23 (#1571, a change to a protected file) | **`INT-PROTECTED-CHANGE-STATE` NEW**: the change on its approval, the list a branch, the person's step on the queue and the commit. **`INT-APPROVAL-STATE-CONTRACT` AMENDED**: `change`, `approveChange`, `noteChange`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: the gate `protected-change`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` and `INT-REQUEST-FIELDS-CONTRACT` AMENDED**: `patch` in `approval.json`. **`INT-MERGE-GATE-STATE` AMENDED**: `facts.files.approved` and `last-push`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `protectedChange`. **`INT-CONTAINER-JOB-INPUTS` UNCHANGED, checked**: a run learns of the gate by `PI_APPROVAL_GATES`, as of any. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: two actions, and the worker's rows. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reasons `approval-change-console` and `protected-change-refused`. |
+| 2026-12-23 (#1567, a sandbox that waits for its answer) | **`INT-QUESTION-WAIT-CONTRACT` NEW**: the capability, two variables, the signed waiting line and the signed answered line, the answer's file, the keys under `run:question:pause:` and who takes an answer. **AMENDED**: `INT-RUNNER-EXIT-CODE-PROTOCOL` (the waiting line, `pauseSkipped`, three config refusals), `INT-CONTAINER-RUNTIME-CONTRACT` (one read-only mount and two variables for such a job alone), `INT-CREDENTIAL-DROP` (nothing renewed for a frozen container, everything before it goes on), `INT-TRIGGERS-FILE-CONTRACT` (`run.pauseHours` with no version, a lock as an object at version 24), `INT-HOST-REGISTRY-CONTRACT` (`w` on a job), `INT-NAMED-LOCK-KEYS` (a lock given back and asked for again). **UNCHANGED, checked**: `INT-QUESTION-STATE-CONTRACT` (no field, no version: `wake` moves the states it has), `INT-CONTAINER-JOB-INPUTS`, `INT-STEER-INBOX-CONTRACT`, `INT-ENV-REGISTRY` (no operator's key). |
+| 2026-12-23 (#1567, a write that lands late, and who waits for a paused sandbox) | **`INT-QUESTION-WAIT-CONTRACT` AMENDED**: `woken:` may read `lost`, between the two steps that open a lost run's question; `1` replaces its own job's `goes:` alone; the view, `run:` and `ask:` each say whose word they may replace; a press carries its ask's number. `pi-dispatch status` has `pausedSandboxes`, only where there are any. **UNCHANGED, checked**: `INT-QUESTION-STATE-CONTRACT` (no state and no field: two of its moves write or remove `woken:` in their own script). |
+| 2026-12-24 (#1567, the owner's decision on how long a sandbox may wait) | **`INT-QUESTION-WAIT-CONTRACT` AMENDED**: `most` beside `until`, 48 hours after the run first waited; `keep` is true while a press moves `until`. |
+| 2026-12-24 (#1567 beside #1241, #1566 and #1568: a council and a sandbox that waits) | **`INT-QUESTION-WAIT-CONTRACT` AMENDED**: `settled.runId` of a council's record is the run that asked once that one takes the answer, and the queued run's again where it did not go on. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: `actor` on `withdraw`, an answer of that kind alone. |
+| 2026-12-24 (#1571 beside #1567: a change that waits and a sandbox that waits) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: NEW reason `approval-target-pending`. `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: one version, 24, for both parts. |
+| 2026-12-24 (#1571, an applied change is never lost) | **`INT-PROTECTED-CHANGE-STATE` AMENDED**: NEW `run:protected:lease:*` and `run:protected:open`, `digest` and `undo.parent` on a change, the words `unread` and `policy`, and the numbers of a group of rows. **`INT-TRIGGERS-FILE-CONTRACT` CORRECTED**: the gate moves its file to version 24. |
+| 2026-12-24 (#1571, what comes before an answer) | **`INT-PROTECTED-CHANGE-STATE` AMENDED**: NEW word `dropped` in `last`. `INT-QUESTION-STATE-CONTRACT` UNCHANGED, checked: what comes first is read off the approval and never stored on the question. |
+| 2026-12-24 (#1571, measured on github.com and on) | **`INT-PROTECTED-CHANGE-STATE` AMENDED**: `last` may be `no-app` or `no-workflows`. The gate `protected-change` loads on GitHub. No version moves. |
+| 2026-12-24 (#1573, three kinds of what needs a person, and a goal's decisions) | **`INT-ROADMAP-CONTRACT` AMENDED**: the update may hold `decisions`, its bounds and rules, and the snapshot holds what is open and decided. **`INT-ROADMAP-STATE` AMENDED**: NEW `roadmap:<p>:decisions`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `decision-answer` and `decision-undo`. **The console's `/api/state` AMENDED**: `needsYou` and `goalDecisions`. **`INT-CONSOLE-CHAT-API` AMENDED**: `dispatch_parked` answers both, and each item's `needs`. **`INT-WORK-RECORD` AMENDED**: which `goal` entries a run is not told; the source, its id and its bounds stand as #1568 wrote them. **UNCHANGED, checked**: `INT-CONTAINER-JOB-INPUTS` (`settled` has no new field), and every version table. |
+| 2026-12-24 (#1264 beside #1567: a sign-in to an MCP server and a sandbox that waits) | **`INT-CREDENTIAL-DROP` AMENDED**: the rows of `mcp` at a thaw and after a sleep. Its version stays 1. |
+| 2026-12-24 (#1571, #834: no merge while somebody is still asked) | **`INT-MERGE-GATE-STATE` AMENDED**: eight reasons, `facts.clean` `waits`, `facts.open`, and `waits` and `openSince` on the subject. **`INT-PROTECTED-CHANGE-STATE` AMENDED**: `back`. No version moves: an earlier worker passes over each, and a run that waits is `clean: false` to it. |

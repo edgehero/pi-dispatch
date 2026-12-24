@@ -59,11 +59,14 @@ function parkedData({ role = "operator" } = {}) {
 }
 const pagesOf = (data = parkedData) => ({ loadPageData: async (name, _q, _deps, who) => (name === "parked" ? data(who) : {}) });
 
-test("draftAnswer: a choice question takes one of its choices and nothing else; a decision approve, or decline with a reason; an approval also a question back; text alone otherwise (#1292)", () => {
+test("draftAnswer: a choice question takes one of its choices, or a person's own words; a decision approve, or decline with a reason; an approval also a question back; text alone otherwise (#1292)", () => {
   const choice = { action: "parked-answer", names: { jobId: "gh-c1" }, takes: "choice", choices: [{ key: "main", label: "Use main" }, { key: "next", label: null }], approval: false };
   assert.deepEqual(draftAnswer({ choice: "main" }, choice), { body: { jobId: "gh-c1", choice: "main" }, said: { choice: { key: "main", label: "Use main" } } });
   assert.match(draftAnswer({ choice: "release" }, choice).refusal, /offers only main, next/, "a choice outside the question's choices");
-  assert.match(draftAnswer({ text: "use main" }, choice).refusal, /takes one of its choices/, "text for a choice question");
+  assert.deepEqual(draftAnswer({ text: " use main, but later " }, choice), { body: { jobId: "gh-c1", text: "use main, but later" }, said: { text: "use main, but later" } }, "the person's own words (#1566)");
+  assert.match(draftAnswer({ text: "/choose Main" }, choice).refusal, /would be read as a decision or a choice/);
+  assert.match(draftAnswer({}, choice).refusal, /one of its choices \(main, next\), or the person's own words/);
+  assert.match(draftAnswer({ text: "use main" }, { ...choice, kind: "resident" }).refusal, /one of its choices \(main, next\), and nothing else/, "an always-on automation's program reads a key");
   assert.match(draftAnswer({ decision: "approve" }, choice).refusal, /takes one of its choices/);
   assert.match(draftAnswer({ choice: "main", text: "and more" }, choice).refusal, /sent alone/);
   const fresh = { action: "question-answer", names: { questionId: QF, generation: 3 }, takes: "decision", choices: [], approval: false };

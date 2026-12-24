@@ -172,12 +172,14 @@ test("issue #1568: a review reads what people settled on the change's task as da
 	const [plainEvent, plainPrompt] = await read();
 	assert.equal("settled" in plainEvent, false);
 	assert.doesNotMatch(plainPrompt, /settled/);
-	const [event, prompt] = await read(async (item) => (asked.push(item), [entry, { ...entry, id: `${"cd".repeat(8)}-1`, flow: "review", key: "merge", question: "May it merge?" }]));
-	assert.deepEqual(asked, ["github:acme/web#5"]);
+	const [event, prompt] = await read(async (item, scope) => (asked.push(item, scope), [entry, { ...entry, id: `${"cd".repeat(8)}-1`, flow: "review", key: "merge", question: "May it merge?" }]));
+	assert.deepEqual(asked, ["github:acme/web#5", { kind: "github", repo: "acme/web" }], "and the repository, whose project keeps answers too");
 	assert.deepEqual(event.settled, [{ question: "Per key or per account?", answer: "Per key", answered: "2026-12-20" }, { question: "May it merge?", answer: "Per key", answered: "2026-12-20", key: "merge" }]);
 	assert.match(prompt, /People settled 2 questions on this task\. What was asked and answered is in \/job\/event\.json under `settled`, as data\./);
 	assert.doesNotMatch(prompt, /Per key/);
-	assert.match(reviewPrompt({ base, head, pullRequest: 5, settled: 1 }), /settled one question on this task/);
+	assert.match(reviewPrompt({ base, head, pullRequest: 5, settled: 1 }), /settled one question on this task\. /);
+	const [wide, says] = await read(async () => [{ ...entry, source: "answer" }]);
+	assert.deepEqual([wide.settled[0].for, /People settled one question on this task or for its whole project\. /.test(says)], ["project", true]);
 });
 
 test("collect accepts one verdict for the head it asked about, and anything else as no verdict", async () => {

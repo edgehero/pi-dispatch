@@ -48,7 +48,7 @@ import { folderTaskOfJob } from "./local-item.mjs";
 
 import nodeFs from "node:fs";
 import { basename, dirname } from "node:path";
-import { declaredRunLocks, selectedLocks, asWritten, entriesAsWritten, isOff, parseTriggers, parseTriggersDocument, triggerAt, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "./triggers.mjs";
+import { declaredRunLocks, lockPauseRules, selectedLocks, asWritten, entriesAsWritten, isOff, parseTriggers, parseTriggersDocument, triggerAt, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "./triggers.mjs";
 import { cronJobId, isCronTriggerOf, isForgeTriggerOf } from "./trigger-identity.mjs";
 import { scheduledForMillis } from "./bullmq-internals.mjs";
 import { causeOf } from "./work-record.mjs";
@@ -1399,6 +1399,24 @@ export function makeFindLocks({ triggersPath, fs = nodeFs, log = () => {} } = {}
 		const current = selectedLocks(entry?.run, job.repo);
 		if (current === null) return { invalid: true };
 		return { locks: lockUnion(carried, current) };
+	};
+}
+
+/**
+ * Issue #1567: `(job) => { hours, locks } | null`, how long the sandbox of `job` waits paused at a question (`run.pauseHours`) and what
+ * it does meanwhile with each lock its trigger names (`lockPauseRules`), read at pickup from this host's own LIVE triggers file by the
+ * identity every live read shares (`rawEntryOfJob`). Null, and the run ends at its question as before, for a trigger that sets none, a
+ * job that is no trigger's run or a copy of one (`LOCK_EXEMPT_FIELDS`), a trigger the file no longer holds as it was, and a file that
+ * cannot be read: a pause is an offer, and no host makes one on a guess. A lock the job carries and its trigger no longer names is in
+ * no rule here, and counts as a shared one (question-pause.mjs `lockKept`). Never throws.
+ */
+export function makeFindQuestionPause({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
+	const read = makeLiveEntriesRead({ triggersPath, fs, log, event: "question_pause_last_good" });
+	return function findQuestionPause(job) {
+		if (job?.awaitInput !== true || LOCK_EXEMPT_FIELDS.some((key) => job?.[key] !== undefined) || triggerIdentityOf(job) !== "forge") return null;
+		const doc = read();
+		const run = doc.unreadable === undefined ? rawEntryOfJob(doc.entries, job)?.run : undefined;
+		return Number.isSafeInteger(run?.pauseHours) ? { hours: run.pauseHours, locks: lockPauseRules(run, job.repo) } : null;
 	};
 }
 

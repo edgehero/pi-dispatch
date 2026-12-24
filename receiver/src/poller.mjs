@@ -954,10 +954,10 @@ async function handleLabeledEvent(ctx, api, repo, ev, stats) {
 		const pr = (await api.get(`/repos/${repo}/pulls/${ev.issue.number}`)).json;
 		// Issue #1126: the pull request as it is now, with the labels it had at this entry's moment.
 		const atMoment = pr !== null && typeof pr === "object" && Array.isArray(ev.issue.labels) ? { ...pr, labels: ev.issue.labels } : pr;
-		const payload = { action: "labeled", sender: { id: ev.actor?.id }, pull_request: atMoment, ...labelOf(ev), repository: { full_name: repo } };
+		const payload = { action: "labeled", sender: { id: ev.actor?.id, type: ev.actor?.type }, pull_request: atMoment, ...labelOf(ev), repository: { full_name: repo } };
 		await gate(ctx, "pull_request", payload, deliveryId, stats);
 	} else {
-		const payload = { action: "labeled", sender: { id: ev.actor?.id }, issue: ev.issue, ...labelOf(ev), repository: { full_name: repo } };
+		const payload = { action: "labeled", sender: { id: ev.actor?.id, type: ev.actor?.type }, issue: ev.issue, ...labelOf(ev), repository: { full_name: repo } };
 		await gate(ctx, "issues", payload, deliveryId, stats);
 	}
 }
@@ -1030,7 +1030,7 @@ function labelOf(ev) {
 async function handleUnlabeledEvent(ctx, repo, ev, stats) {
 	const deliveryId = `poll-e${ev.id}`;
 	const isPr = ev.issue.pull_request != null;
-	const payload = { action: "unlabeled", sender: { id: ev.actor?.id }, ...(isPr ? { pull_request: { number: ev.issue.number, labels: ev.issue.labels } } : { issue: ev.issue }), ...labelOf(ev), repository: { full_name: repo } };
+	const payload = { action: "unlabeled", sender: { id: ev.actor?.id, type: ev.actor?.type }, ...(isPr ? { pull_request: { number: ev.issue.number, labels: ev.issue.labels } } : { issue: ev.issue }), ...labelOf(ev), repository: { full_name: repo } };
 	await gate(ctx, isPr ? "pull_request" : "issues", payload, deliveryId, stats);
 }
 
@@ -1059,7 +1059,7 @@ async function handleUnlabeledEvent(ctx, repo, ev, stats) {
  */
 async function handleClosedEvent(ctx, api, repo, ev, stats) {
 	const deliveryId = `poll-e${ev.id}`;
-	const sender = { id: ev.actor?.id, login: ev.actor?.login };
+	const sender = { id: ev.actor?.id, login: ev.actor?.login, type: ev.actor?.type };
 	if (ev.issue.pull_request != null) {
 		const pr = (await api.get(`/repos/${repo}/pulls/${ev.issue.number}`)).json;
 		const payload = { action: "closed", sender, pull_request: pr, repository: { full_name: repo } };
@@ -1127,7 +1127,7 @@ async function handleComment(ctx, api, repo, c, stats) {
 	const issue = (await api.get(`/repos/${repo}/issues/${number}`)).json;
 	const payload = {
 		action: "created",
-		sender: { id: c.user?.id },
+		sender: { id: c.user?.id, type: c.user?.type },
 		issue,
 		comment: { body: c.body, author_association: c.author_association },
 		repository: { full_name: repo },
@@ -1205,7 +1205,7 @@ async function pollPulls(ctx, api, repo, stats) {
 		else if (prev !== sha) action = "synchronize";
 		if (action === null) continue;
 
-		const payload = { action, sender: { id: pr.user?.id }, pull_request: pr, repository: { full_name: repo } };
+		const payload = { action, sender: { id: pr.user?.id, type: pr.user?.type }, pull_request: pr, repository: { full_name: repo } };
 		await gate(ctx, "pull_request", payload, `poll-pr${pr.number}-${sha.slice(0, 7)}`, stats);
 		// Snapshot after the gate, so a failed enqueue retries this PR next cycle at the same sha.
 		await ctx.redis.hset(k.prs, field, sha);
@@ -1299,7 +1299,7 @@ async function pollReviews(ctx, api, repo, open, stats) {
 			// REVIEWER, which is what keeps the bot-loop guard correct: a review the harness itself posted
 			// carries our own id and drops as `self` before any gate runs. `state` arrives upper-case from
 			// REST and parseSubset folds it; that fold is what makes this job identical to the webhook twin's.
-			const payload = { action: "submitted", sender: { id: review.user?.id }, pull_request: pr, review, repository: { full_name: repo } };
+			const payload = { action: "submitted", sender: { id: review.user?.id, type: review.user?.type }, pull_request: pr, review, repository: { full_name: repo } };
 			await gate(ctx, "pull_request_review", payload, `poll-rv${review.id}`, stats);
 		}
 	}

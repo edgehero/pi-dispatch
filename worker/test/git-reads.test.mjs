@@ -43,12 +43,13 @@ const OWN = {
 	"worker/src/workspace-checkpoint.mjs": "the checkpoint store: `storeGitEnv`",
 	"worker/src/canary-runtime.mjs": "a repository made for one replay, its configuration git's own and empty",
 	"worker/src/folder-change.mjs": "repositories this host makes itself: `storeGitEnv`. A look's has the folder's own objects beside it, for a list a person reads; the copy makes that list over the commit as it was fetched, and where the two are not one it is not made",
+	"worker/src/protected-patch.mjs": "a scratch repository that fetches the job's branch and pushes one commit: `hostCloneEnvironment`, `hardenedCloneArgs` and two minutes a command",
 };
 
 /** How each read is ended when it does not end itself: by its own limits, by doctor's two runners, or by the reading it is a part of. */
 const ENDS = [/\bgitReadLimits\(/, /\.\.\.limits(?:\(\)|,| )/, /^worker\/src\/doctor\.mjs: \(spawn, "git"/, /^worker\/src\/git-hardening\.mjs: \("git"/];
 
-test("every git that is started is one of the reads, with their flags, their environment and a time to end in, or one of the five that keep their own", () => {
+test("every git that is started is one of the reads, with their flags, their environment and a time to end in, or one of the six that keep their own", () => {
 	const own = {};
 	const wrong = [];
 	let reads = 0;
@@ -85,6 +86,8 @@ const OBJECT_READERS = {
 	"worker/src/repository-skills.mjs": "a clone this worker just made, for a list a person reads",
 	"worker/src/council-runtime.mjs": "a clone this worker just made, for what a council reads",
 	"worker/src/workspace-checkpoint.mjs": "the worker's own store, whose objects carry a digest of their own",
+	"worker/src/protected-patch.mjs": "a scratch repository of this worker's own, whose objects git itself named as it fetched them; what is shown is rebuilt and compared with the blob it stands for",
+	"worker/src/protected-apply.mjs": "the same scratch repository: a file's blob and mode on the branch, compared with the approved ones",
 	"worker/src/doctor.mjs": "a warning a person reads",
 	"admin/src/read-model.mjs": "a list a person reads; whether a flow may start another is the gate's to say",
 };

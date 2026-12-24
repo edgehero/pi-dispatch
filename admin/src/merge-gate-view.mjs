@@ -47,12 +47,14 @@ export const MERGE_GATE_REASON_WORDS = Object.freeze({
   "grant-changed": "The trigger changed, or no longer grants this run",
   "author-not-writer": "The issue's author has no write access",
   "job-not-clean": "The run did not finish clean: without its flow, or with a failed extension",
+  "run-waits": "The run did not finish: it asked something and waits for an answer or an approval",
   "task-options": "Its task was started with an option of its own, so its pull request is a person's to merge",
   "no-pull-request": "No open pull request has the run's branch",
   "not-job-pull-request": "The pull request is not this run's: another author or another base",
   "head-moved": "The branch moved on after the run: another push is never judged as this run's work",
   draft: "The pull request is a draft",
   "no-change": "The pull request changes no file",
+  "take-back": "A person asked to take an approved change back, and it is still on the branch",
   floor: "A change is on the floor: what later jobs load, CI or review rules, or a manifest",
   rename: "A change renames a file",
   copy: "A change copies a file",
@@ -64,6 +66,13 @@ export const MERGE_GATE_REASON_WORDS = Object.freeze({
   "too-many-lines": "More lines changed than the grant allows",
   "review-rejected": "The second agent's review rejected the change",
   "review-missing": "No verdict came back from the second agent's review",
+  "test-open": "A test for a person is still open",
+  "change-open": "A proposed change to a protected file is not settled yet",
+  "approval-open": "An approval is still open on its task",
+  "question-open": "A question is still open on its task",
+  "todo-open": "A To do is still open on its task",
+  "end-open": "Its task still asks how it should end",
+  "run-open": "Another run of its task was still at work, or its last push not looked at yet, when the grant's wait ended",
   "merge-identity-missing": "No merge identity is set up for this deployment, so it cannot merge",
   "branch-not-ready": "The default branch does not require what merging stands on: an approving review, stale approvals dismissed, and its checks",
   "checks-pending": "The checks were still running when the grant's wait ended",
@@ -78,8 +87,10 @@ export const MERGE_GATE_REASON_WORDS = Object.freeze({
 export const MERGE_GATE_FACT_WORDS = Object.freeze({
   grant: { held: "Held by the trigger now", changed: "Changed since the run" },
   author: { file: "A schedule: its task is the file's", writer: "Written by someone with write access", "not-writer": "Written by someone without write access", unknown: "The gate could not check it" },
-  clean: { clean: "Completed, with its flow", "not-clean": "Not clean", unknown: "The runner did not say" },
+  clean: { clean: "Completed, with its flow", waits: "No: it asked something and waits for an answer or an approval", "not-clean": "Not clean", unknown: "The runner did not say" },
   options: { own: "No: a person gave the task one of its own", unknown: "Not known: the item's record did not answer" },
+  test: { open: "No: one is still open", unknown: "Not known: not every test of this task is on record for this commit. Test the change yourself, then merge it" },
+  open: { "take-back": "No: a person asked to take an approved change back, and it is still on the branch", "change-open": "No: a proposed change to a protected file is not settled", "approval-open": "No: an approval is open", "question-open": "No: a question is open", "todo-open": "No: a To do is open", "end-open": "No: it still asks how it should end", "run-open": "No: another run is at work or in line on it", unknown: "Not known: its task could not be read" },
   pullRequest: { job: "Opened by this worker, on the default branch", none: "None open", "not-job": "Not this run's", moved: "Moved on since the run", unknown: "The gate could not check it" },
   checks: { passed: "Passed", "passed-once": "Passed once; with no ruleset naming the required checks, the gate looks again", pending: "Still running", failed: "Failed", none: "None ran", unreadable: "Not readable with this App's permissions, or more than one page of them" },
   stop: { clear: "Off", set: "On: the gate is stopped", unknown: "Not known: Valkey did not answer, so nothing merges" },
@@ -88,7 +99,7 @@ export const MERGE_GATE_FACT_WORDS = Object.freeze({
   approval: { dismissed: "Its approval was taken back", standing: "Its approval is still standing: dismiss it by hand", none: "No approval was given" },
   merge: { merged: "Merged at the judged commit", attempted: "Asked of the forge; the gate reads its answer", "merge-refused": "Refused by the forge", "head-moved": "The head moved before the merge", "stop-switch": "The switch was set before the merge", "no-pull-request": "The pull request closed before the merge", draft: "The pull request became a draft", unknown: "The forge's answer could not be read" },
   review: { approve: "Approved", reject: "Rejected", missing: "No verdict came back", requested: "Asked; the gate waits for its verdict", waiting: "Asked once a head with no checks stays the same for a second look", none: "None in this grant" },
-  branch: { ready: "Requires a review, dismisses stale approvals, and requires checks", "no-review": "Requires no approving review", "stale-kept": "Keeps approvals after a push", "no-checks": "Requires no checks", "jobs-can-merge": "The jobs' account may merge or push there", "creator-votes": "Counts the creator's own vote, so the jobs could approve their own work", unknown: "Not readable from its protection rules", "code-owners": "Requires a code owner's review, which the merge identity cannot give" },
+  branch: { "last-push": "Wants the last push approved by somebody else, and the merge identity pushed the change a person approved here: approve and merge it on the forge", ready: "Requires a review, dismisses stale approvals, and requires checks", "no-review": "Requires no approving review", "stale-kept": "Keeps approvals after a push", "no-checks": "Requires no checks", "jobs-can-merge": "The jobs' account may merge or push there", "creator-votes": "Counts the creator's own vote, so the jobs could approve their own work", unknown: "Not readable from its protection rules", "code-owners": "Requires a code owner's review, which the merge identity cannot give" },
 });
 
 /** The condition rows of a decision, in the gate's order: `[label, word, ok]`, ok true, false or null for not reached. */
@@ -96,7 +107,7 @@ export function mergeGateRows(decision) {
   const f = decision?.facts ?? {};
   const word = (field, value) => MERGE_GATE_FACT_WORDS[field]?.[value] ?? (value === undefined ? "Not reached" : "Unknown");
   const files = f.files;
-  const filesWord = files === undefined ? "Not reached" : files.state === "read" ? `${files.files} files, ${files.lines} lines, all inside its paths`
+  const filesWord = files === undefined ? "Not reached" : files.state === "read" ? `${files.files} files, ${files.lines} lines, all inside its paths${files.approved > 0 ? `, or as a person approved (${files.approved})` : ""}`
     : files.state === "off-paths" ? `${files.off} of ${files.files} files outside its paths`
     : files.state === "floor" ? `On the floor: ${files.floor}` : files.state === "unknown" ? "The gate could not check it" : MERGE_GATE_REASON_WORDS[files.state] ?? "Unknown";
   return [
@@ -110,6 +121,10 @@ export function mergeGateRows(decision) {
     ["The checks passed", word("checks", f.checks), f.checks === undefined ? null : f.checks === "passed"],
     // Issue #1310: after the checks, as the gate asks it.
     ["A second agent reviewed it", word("review", f.review), f.review === undefined || f.review === "waiting" ? null : f.review === "approve" || f.review === "none"],
+    // Issue #1573: said only where one is open, or where that could not be read.
+    ...(f.test === undefined ? [] : [["The tests for a person are done", word("test", f.test), false]]),
+    // Issue #1571: the same, for what else of its task is open.
+    ...(f.open === undefined ? [] : [["Nothing else of its task is open", word("open", f.open), false]]),
     ["The switch is off", word("stop", f.stop), f.stop === undefined ? null : f.stop === "clear"],
     // Issue #1228: where the head was pinned. A first-look pin is no failure in shadow mode, and never merged in merge mode.
     ...(f.pin === undefined ? [] : [["Its head is pinned at", word("pin", f.pin), f.pin === "push" ? true : decision?.mode === "merge" ? false : null]]),

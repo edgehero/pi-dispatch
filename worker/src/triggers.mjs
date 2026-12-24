@@ -61,6 +61,7 @@ import { validateModelRef } from "./model-ref.mjs";
 import { parseUsdMicros } from "./money.mjs";
 import { isNoLimit, noLimitRefusal } from "./no-limit.mjs";
 import { validateApprovalConfig } from "./approval-policy.mjs";
+import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 // The project id rule, from its import-free module, so a bundle's `project` is held to the one rule projects.json is.
 import { PROJECT_ID_RE } from "./project-id.mjs";
 import { PROVIDER_STEERING_VARS } from "./provider-steering.mjs";
@@ -510,12 +511,19 @@ export const TRIGGER_VALUE_VERSIONS = Object.freeze({
  *
  * `followUp` (issue #1568), at 24 when `maxTries` allows a task more than the three rounds an older loader knows, which refuses the
  * number and with it the whole file. A file with 1 to 3 keeps its version.
+ *
+ * `gates` (issue #1571), at 24 when it names `protected-change`: to an older loader that is one more approval in words, so its runs
+ * would ask a person for a change nothing then applies. Any other list keeps its version.
  */
 export const TRIGGER_RUN_VALUE_VERSIONS = Object.freeze({
 	modelSelection: (selection) => selection !== null && typeof selection === "object" && Object.hasOwn(selection, "weights") ? 12 : 1,
 	maxTurns: (turns) => isNoLimit(turns) ? 21 : 1,
 	maxCostUsd: (usd) => isNoLimit(usd) ? 21 : 1,
 	followUp: (followUp) => followUp !== null && typeof followUp === "object" && followUp.maxTries > 3 ? 24 : 1,
+	gates: (gates) => Array.isArray(gates) && gates.includes(PROTECTED_CHANGE_GATE) ? 24 : 1,
+	// Issue #1567: a lock written as an object, `{ "name": ..., "whilePaused": ... }`, at 24. An older loader takes names alone and
+	// refuses the whole file as broken; stamped, its worker waits and its receiver keeps the file it had. A list of names keeps its version.
+	locks: (locks) => Array.isArray(locks) && locks.some((lock) => lock !== null && typeof lock === "object") ? 24 : 1,
 });
 
 /** Whether an answer rule or the zeroTouch block declares a provider key (issue #1013), either of its two fields. */
@@ -832,6 +840,7 @@ function normalizeKind(entry, index, path, state) {
 	validateQuotaReserve(run, on.type, at, path);
 	validateRetainSandbox(run, on.type, at, path);
 	validateCouncilSwitch(run, on.type, at, path);
+	validatePauseHours(run, on.type, at, path);
 	const localEvent = run.kind === "local" && !["cron", "watch"].includes(on.type);
 	if (!localEvent) {
 		for (const key of ["forge", "debounceSeconds", "reviewAuthors", "closeActors"]) {
@@ -1669,6 +1678,31 @@ function validateCouncilSwitch(run, onType, at, path) {
 	if (typeof run.council !== "boolean") throw configError(`${at}: run.council must be true or false: ${path}`);
 	if (onType === "watch") throw configError(`${at}: run.council is not available on a watch rule: ${path}`);
 	if (run.command !== undefined) throw configError(`${at}: run.council is not available with run.command: a command asks no person anything, so no council has a request of its to look at: ${path}`);
+}
+
+/** The longest a sandbox waits paused for an answer (issue #1567), in whole hours: `run.pauseHours`' range is 1 to this. */
+export const PAUSE_HOURS_MAX = 24;
+
+/**
+ * `run.pauseHours` (issue #1567, `REQ-QUESTION-PAUSE`): how many hours the sandbox of a run that asked waits paused for the answer,
+ * a whole number from 1 to `PAUSE_HOURS_MAX`. Absent, nothing waits: the run ends when it asks, as before. Beside
+ * `run.awaitInput: true` alone, in either mode, since a run that cannot ask has nothing to wait for. Refused with
+ * `run.command` and `run.replicas`, which ask nobody, and on a watch rule, whose closed set of `run` keys refuses it in every loader.
+ *
+ * NOT CARRIED, AND NOT NORMALIZED, `run.quotaReserve`'s way: the worker that runs the job reads it from its own triggers file at
+ * pickup, by the entry the job's question will be checked against (triggers-file.mjs `makeFindQuestionPause`), so no receiver,
+ * poller or job builder needs it and none can drop it. No version row: an older loader drops the key, and an older worker ends the
+ * run at its question, which is what the absence it reads means.
+ */
+function validatePauseHours(run, onType, at, path) {
+	for (const key of Object.keys(run)) {
+		if (key !== "pauseHours" && ["pausehours", "pausehour", "hourspaused", "pausefor", "keeppaused"].includes(mcpKeySkeleton(key))) throw configError(`${at}: run.${key} is not a field -- did you mean run.pauseHours? A near miss is refused rather than dropped, since the run would end at its question while the file reads as though it waits: ${path}`);
+	}
+	if (run.pauseHours === undefined) return;
+	if (!Number.isSafeInteger(run.pauseHours) || run.pauseHours < 1 || run.pauseHours > PAUSE_HOURS_MAX) throw configError(`${at}: run.pauseHours must be a whole number of hours from 1 to ${PAUSE_HOURS_MAX} (got ${JSON.stringify(run.pauseHours)}); leave it out to end the run at its question: ${path}`);
+	if (onType === "watch") throw configError(`${at}: run.pauseHours is not available on a watch rule: ${path}`);
+	if (run.command !== undefined || run.replicas !== undefined) throw configError(`${at}: run.pauseHours cannot be combined with ${run.command !== undefined ? "run.command" : "run.replicas"}, whose runs ask nobody a question: ${path}`);
+	if (run.awaitInput !== true) throw configError(`${at}: run.pauseHours needs run.awaitInput: true, since only a run that may ask a question waits for its answer: ${path}`);
 }
 
 /**
@@ -3149,10 +3183,31 @@ function validateRepositoryLock({ on, run, ...entry }, at, path) {
 	return { default: rule.default, byRepo };
 }
 
+/** What a paused sandbox does with a lock (issue #1567): `keep` it for a while and then end, or `give-back` it at once. */
+export const LOCK_WHILE_PAUSED = Object.freeze(["keep", "give-back"]);
+
+/** The names of a `run.locks` list, whose entries are names or, as the file writes them (issue #1567), `{ name, whilePaused? }`. */
+export function lockNames(locks) {
+	return Array.isArray(locks) ? locks.map((lock) => (lock !== null && typeof lock === "object" ? lock.name : lock)) : locks;
+}
+
+/**
+ * What each lock a job of `run` takes on `repo` does while its sandbox waits paused (issue #1567), as `{ name: "keep" | "give-back" }`.
+ * A lock of `run.locks` guards something its holder may have left half changed (a test stack, a device), so it is kept unless its
+ * entry says `"whilePaused": "give-back"`. A lock of `run.repositoryLock` only makes runs take turns, so it is given back. Read off
+ * the entry as the file writes it: the list a job carries is names alone.
+ */
+export function lockPauseRules(run, repo) {
+	const names = selectedLocks(run, repo);
+	if (!Array.isArray(names)) return {};
+	if (run.repositoryLock) return Object.fromEntries(names.map((name) => [name, "give-back"]));
+	return Object.fromEntries(run.locks.map((lock, i) => [names[i], lock?.whilePaused === "give-back" ? "give-back" : "keep"]));
+}
+
 /** All possible names for inventory and stale-claim cleanup. A mapped job takes only one. */
 export function declaredRunLocks(run) {
 	const rule = run?.repositoryLock;
-	return rule ? [...new Set([rule.default, ...Object.values(rule.byRepo)])] : (run?.locks ?? []);
+	return rule ? [...new Set([rule.default, ...Object.values(rule.byRepo)])] : (lockNames(run?.locks) ?? []);
 }
 
 /** The console also draws files that failed validation. Never project raw entries from a bad map. */
@@ -3169,7 +3224,7 @@ export function repositoryLockDisplay(entry) {
 /** The list to carry or take live. Undefined for no lock, null for a missing or invalid mapped target. */
 export function selectedLocks(run, repo) {
 	const rule = run?.repositoryLock;
-	if (!rule) return run?.locks;
+	if (!rule) return lockNames(run?.locks);
 	const key = githubLockKey(repo);
 	return key === null ? null : [rule.byRepo[key] ?? rule.default];
 }
@@ -3199,7 +3254,9 @@ export function isLocksNearMiss(key) {
  * `run.locks` -- the named locks this trigger's jobs hold while they run (issue #1394, `REQ-NAMED-LOCKS`): every job of every
  * trigger that names the same lock runs one at a time, whichever repository, item or host it is for, oldest first.
  *
- * NAMES ONLY, up to `LOCKS_MAX`, each `LOCK_NAME_RE`. A lock needs no declaration elsewhere: naming it on two triggers is
+ * Up to `LOCKS_MAX`, each a name (`LOCK_NAME_RE`) or, since issue #1567, `{ "name": ..., "whilePaused": "keep" | "give-back" }`,
+ * which says what a paused sandbox does with it (`lockPauseRules`). The normalized list is the names alone, which is what a job
+ * carries: the worker that pauses reads the rule from its own file, by the entry it checks before it wakes. A lock needs no declaration elsewhere: naming it on two triggers is
  * what makes their jobs wait for each other. A near miss is refused, `run.privateEndpoints`' sweep and its reason: a
  * dropped list runs the job beside the job it was meant to wait for, while the file reads as though it named the lock.
  *
@@ -3231,7 +3288,13 @@ function validateLocks(on, run, at, path, { replicas } = {}) {
 	if (locks.length > LOCKS_MAX) throw configError(`${at}: run.locks names ${locks.length} locks, more than ${LOCKS_MAX}: ${path}`);
 	const seen = new Set();
 	for (let i = 0; i < locks.length; i++) {
-		const name = locks[i];
+		const written = locks[i];
+		const object = written !== null && typeof written === "object" && !Array.isArray(written);
+		if (object) {
+			for (const key of Object.keys(written)) if (key !== "name" && key !== "whilePaused") throw configError(`${at}: run.locks[${i}].${key} is not a field of a lock, which has a name and a whilePaused: ${path}`);
+			if (written.whilePaused !== undefined && !LOCK_WHILE_PAUSED.includes(written.whilePaused)) throw configError(`${at}: run.locks[${i}].whilePaused must be "keep" or "give-back" (got ${JSON.stringify(written.whilePaused)}): ${path}`);
+		}
+		const name = object ? written.name : written;
 		if (typeof name !== "string" || !LOCK_NAME_RE.test(name)) {
 			throw configError(`${at}: run.locks[${i}] must be a lock name: 1 to 32 of a-z, 0-9 and - (got ${JSON.stringify(name)}): ${path}`);
 		}
@@ -3241,7 +3304,7 @@ function validateLocks(on, run, at, path, { replicas } = {}) {
 	if (replicas !== undefined) {
 		throw configError(`${at}: run.locks cannot be combined with run.replicas: replicas race several sandboxes on one item at once, and a lock runs the jobs that name it one at a time: ${path}`);
 	}
-	return [...locks];
+	return lockNames(locks);
 }
 
 /** The spellings of `run.thinkingLevel` a key is refused for, compared after `mcpKeySkeleton` (issue #1409). */

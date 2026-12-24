@@ -168,7 +168,10 @@ export function navParkedCount(data) {
   const d = data ?? {};
   const s = Object.hasOwn(d, "snapshot") ? d.snapshot : undefined;
   if (s === null) return null;
-  if (s !== undefined && (s.work?.cards || !Object.hasOwn(d, "parkedCount"))) return needsCountOf(needsOf(s, { now: d.now }));
+  if (s !== undefined && (s.work?.cards || !Object.hasOwn(d, "parkedCount"))) {
+    const got = needsCountOf(needsOf(s, { now: d.now }));
+    return got === null ? null : { count: got.count, atLeast: got.atLeast };
+  }
   const kept = d.parkedCount;
   const n = Number.isSafeInteger(kept) ? kept : kept?.count;
   return Number.isSafeInteger(n) && n >= 0 ? { count: n, atLeast: kept?.atLeast === true } : null;

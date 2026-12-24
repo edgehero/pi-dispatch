@@ -2,7 +2,8 @@
 
 A gate lets a resumable forge flow ask a person to approve a named action. The container ends while the person decides;
 the saved conversation continues in a fresh container. There is no model spend while it is parked, unless the project has a
-[council](council.md), which votes on the request while the person decides.
+[council](council.md), which votes on the request while the person decides, or settles a budget raise itself where you
+[let it](council.md#let-it-decide).
 
 Configure the initiating trigger and its comment trigger with matching gate declarations, for example:
 
@@ -36,6 +37,11 @@ nothing, and the request waits again with its deadline unchanged. Once a worker 
 `budget-raise` is worker-enforced: approval changes the trigger cap to the declared absolute amount for one resumed
 container. It cannot exceed the live deployment cap or bypass deployment, repository, project or model spending
 windows. Decline, question and expiry grant no increase. Each container reserves and settles its own spending.
+
+`protected-change` is worker-enforced too: the run hands over a patch for a workflow file, a review rule or an instruction file, an operator
+approves its exact lines in the console, and the worker commits them. `/approve` on the forge does not approve one. An operator sets it like any gate, on the automation's **Edit** tab, in the row **Another field** of
+"Image, skills folder, waiting, locks", as `run.gates`, or in the triggers file. It works on GitHub, with a merge
+App that has the permission Workflows ([what it needs](merge-grant.md#what-the-merge-identity-needs)); on another forge the triggers file is refused.
 
 A gate needs `run.resume`, so a flow that holds a credential cannot use one. Such a flow asks a person with
 [questions](questions.md) in fresh mode instead: `await_human_input({ options: "approve-decline", ... })` takes only

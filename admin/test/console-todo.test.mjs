@@ -338,6 +338,10 @@ test("a report whose run did not start asks again: every role reads that and why
   // An ordinary question says the same of its answer.
   const plain = { ...record({ cue: "input", options: "free-text", todo: undefined, ticks: undefined }), returned: { at: TASKS_NOW - MIN, reason: "over-budget" } };
   assert.match(String(returnedHtml(questionViewOf(publicQuestion(plain)))), /^The last answer was put back <time /);
+  // What its project's council had chosen (issue #1241): no person gave an answer, so none is asked to give one again.
+  const council = String(returnedHtml(questionViewOf(publicQuestion({ ...plain, returned: { ...plain.returned, council: true } }))));
+  assert.match(council, /^The project's council had answered it, and that was put back <time [\s\S]*since its run did not start\. [\s\S]* It is a person's to answer now\.$/);
+  assert.doesNotMatch(council, /The last answer|Give it again/);
 });
 
 test("an agent reads what came of a To do, done or not, and nothing else of the report", async () => {
@@ -552,6 +556,18 @@ test("an answer is planned under its automation as the file has it now, and refu
       writeFileSync(triggersPath, "{");
       assert.match((await plan()).refusal, /could not be read[^]*Nothing was queued/);
       assert.equal((await plan({ triggersPath: null })).plan.reserve.dollarsMicros, 9_000_000, "a console with no triggers file says what the record does, and the worker judges it");
+    }
+    // Issue #1573: what a report does for the merge is said where a review asked, in its To do's own words, and never of a run's.
+    write([{ ...asks, run: { ...asks.run, review: { flow: "review", maxCostUsd: "0.20" } } }]);
+    const effects = { done: "The merge of this change stays yours.", cannot: "The merge of this change is yours." };
+    const todo = { steps: ["Print one label"], report: { note: true }, effects };
+    for (const review of [true, undefined]) {
+      const one = ask({ key: review ? "review-test" : "own-test", runId: review ? "gh-r" : "gh-o", request: { ...ask().request, todo } });
+      if (review) one.asker = { ...one.asker, review };
+      assert.equal((await store.publish(one)).ok, true);
+      const said = async (outcome) => { const got = await report({ id: questionId(one), outcome, note: "It printed." }); return got.refusal ?? got.plan.reviewSays; };
+      assert.deepEqual([await said("done"), await said("cannot")], review ? [effects.done, effects.cannot] : [undefined, undefined]);
+      await store.withdraw({ id: questionId(one), cause: "operator", by: "h" });
     }
     // Asked for the same again since the page was drawn, in whatever words, the page's own generation still names it; for another thing it does not.
     write([asks]);

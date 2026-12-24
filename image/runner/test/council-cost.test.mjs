@@ -5,9 +5,9 @@ import { test } from "node:test";
 import { clampThinkingLevel } from "@earendil-works/pi-ai/models";
 import { getAllBuiltinModels, getBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 import { COUNCIL_CLASS_MAX_BYTES, COUNCIL_CONTEXT_MAX_BYTES } from "../../../worker/src/council-context.mjs";
-import { COUNCIL_VOTE_TOKENS, councilClassMicros, councilCostOf, councilVoteMicros } from "../../../worker/src/council-cost.mjs";
+import { COUNCIL_SET_VOTE_TOKENS, COUNCIL_VOTE_TOKENS, councilClassMicros, councilCostOf, councilVoteMicros } from "../../../worker/src/council-cost.mjs";
 import { ANSWER_CATEGORY_QUESTION } from "../src/answerer.mjs";
-import { COUNCIL_DEEP_THINKING_MAX_TOKENS, COUNCIL_REASON_MAX, COUNCIL_THINKING_MAX_TOKENS, COUNCIL_VOTE_MAX_TOKENS, councilRules } from "../src/council.mjs";
+import { COUNCIL_DEEP_THINKING_MAX_TOKENS, COUNCIL_REASON_MAX, COUNCIL_THINKING_MAX_TOKENS, COUNCIL_SET_REASON_MAX, COUNCIL_SET_TOKENS, COUNCIL_VOTE_MAX_TOKENS, councilRules } from "../src/council.mjs";
 import { councilCostBound } from "../src/usage-meter.mjs";
 
 const CHAT = getBuiltinProviders().flatMap((provider) => getBuiltinModels(provider)).filter((m) => m.type === undefined || m.type === "chat");
@@ -49,6 +49,32 @@ test("what a vote is counted at by the worker holds what this runner bounds it a
 	assert.ok(known > 2000, String(known));
 });
 
+test("a set of five questions is counted the same way: one call a member with an answer on each of them", () => {
+	assert.equal(COUNCIL_SET_VOTE_TOKENS, COUNCIL_SET_TOKENS);
+	const said = { flagged: false, questions: Array.from({ length: 5 }, (_, i) => ({ key: `question-number-${i + 1}-long-k`, choice: "per-account-and-per-key-x", sure: "unsure", enough: false, reason: prose(COUNCIL_SET_REASON_MAX) })) };
+	const bound = (model, members, round) => {
+		const messages = [{ role: "user", content: DATA, timestamp: 0 }];
+		if (round === 2) messages.push({ role: "assistant", content: [{ type: "text", text: JSON.stringify(said) }], api: model.api, provider: model.provider, model: model.id, stopReason: "stop", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { total: 0 } }, timestamp: 0 }, { role: "user", content: `The other members' first votes, as data: ${JSON.stringify(Array(members - 1).fill({ role: "maintainer", questions: said.questions }))}`, timestamp: 0 });
+		const own = options(model);
+		return councilCostBound("streamSimple", model, { systemPrompt: councilRules({ role: "maintainer", looksFor: prose(200), members, set: true }), messages }, { ...own, maxTokens: own.maxTokens + 4 * COUNCIL_SET_TOKENS }, {});
+	};
+	let known = 0;
+	for (const model of CHAT) for (const members of [2, 5]) {
+		const counted = councilVoteMicros(model, { members, questions: 5 });
+		const bounds = [bound(model, members, 1), bound(model, members, 2)];
+		if (counted === null) { assert.ok(bounds.every((b) => !Number.isFinite(b)), model.id); continue; }
+		known++;
+		for (const i of [0, 1]) {
+			assert.ok(counted[i] >= bounds[i], `${model.provider}/${model.id} (${members}, ${i}): ${counted[i]} against ${bounds[i]}`);
+			if (!(model.cost.tiers?.length > 0)) assert.ok(counted[i] <= bounds[i] * 1.15 + 1, `${model.provider}/${model.id} (${members}, ${i}): ${counted[i]} against ${bounds[i]}`);
+		}
+	}
+	assert.ok(known > 2000, String(known));
+	const c = { members: ["anthropic/claude-haiku-5-5", "google/gemini-3.8-flash"].map((model, i) => ({ role: `m${i}`, model })), rounds: 2, maxCostUsd: "5", decisionModel: null };
+	const models = { modelOf: ({ provider, id }) => CHAT.find((m) => m.provider === provider && m.id === id) ?? null, classifierOf: () => null };
+	assert.ok(councilCostOf(c, { ...models, questions: 5 }).startMicros > councilCostOf(c, models).startMicros);
+});
+
 test("and so for the three readings of a class, for every decision model of it", () => {
 	const classifiers = getBuiltinProviders().flatMap((provider) => getAllBuiltinModels(provider)).filter((m) => m.type === "classifier");
 	const ask = (n) => ({ state: { question: prose(n) }, questions: { category: ANSWER_CATEGORY_QUESTION } });
@@ -68,8 +94,13 @@ test("a cap against its models: it holds every vote, it can end halfway, it neve
 	const of = (models, over = {}) => councilCostOf({ members: models.map((model, i) => ({ role: `m${i}`, model })), rounds: 2, maxCostUsd: "0.30", decisionModel: null, ...over }, { modelOf: ({ provider, id }) => find(provider, id), classifierOf: () => null });
 	const dear = ["anthropic/claude-opus-5-5", "openai/gpt-5.2", "anthropic/claude-haiku-5-5"];
 	const cheap = ["anthropic/claude-haiku-5-5", "google/gemini-3.8-flash"];
-	const first = of(dear);
+	// Counted before anything is sent: every member's look at its longest and the dearest last vote (issue #1241), where advice alone asks no look.
+	const first = of(dear, { maxCostUsd: "0.80" });
 	assert.equal(first.holds, "part", JSON.stringify(first));
+	assert.deepEqual([of(dear).holds, of(dear, { mode: "advise" }).holds], ["none", "part"]);
+	const votes = dear.map((ref) => councilVoteMicros(find(...ref.split("/")), { members: 3 }));
+	assert.equal(first.startMicros, votes.reduce((sum, [look]) => sum + look, 0) + Math.max(...votes.map(([, last]) => last)));
+	assert.equal(of(dear, { maxCostUsd: ((first.startMicros - 1) / 1e6).toFixed(6) }).holds, "none");
 	assert.equal(first.calls, 6);
 	assert.equal(of(cheap).holds, "all");
 	assert.equal(of(dear, { maxCostUsd: "0.10" }).holds, "none");

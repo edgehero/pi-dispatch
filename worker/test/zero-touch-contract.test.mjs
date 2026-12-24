@@ -12,8 +12,8 @@ const jsonList = (id) => JSON.parse(section(id).match(/```json\n([^`]+)\n\s*```/
 test("the touch and grouping spec vocabularies equal their producers in both directions", () => {
 	assert.deepEqual(jsonList("INT-TOUCH-INDEX"), TOUCH_CAUSES);
 	assert.deepEqual(jsonList("INT-QUESTION-GROUPS"), QUESTION_GROUP_STATUSES);
-	const reasons = section("INT-TOUCH-INDEX").match(/closed reason `([^`]+)` or\n  `([^`]+)`/);
-	assert.deepEqual(reasons?.slice(1), WAIT_END_REASONS);
+	const reasons = section("INT-TOUCH-INDEX").match(/closed reason ([\s\S]+?) \(`WAIT_END_REASONS`\)/)?.[1] ?? "";
+	assert.deepEqual([...reasons.matchAll(/`([^`]+)`/g)].map((m) => m[1]), [...WAIT_END_REASONS]);
 });
 
 test("the documented finite touch/corpus bounds stay tied to their source constants", () => {

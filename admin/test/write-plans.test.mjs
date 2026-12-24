@@ -765,7 +765,7 @@ test("every write of the projects file keeps a project's council whole, its note
   const { paths, restore } = deployment();
   try {
     const council = { mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5", looksFor: "what cannot be undone" }, { role: "cost", model: "openrouter/openai/gpt-5.2" }], rounds: 2, maxCostUsd: "0.25", dayUsd: "2.00", maxMinutes: 4, mandate: { classes: ["convention"], gates: ["budget-raise"] }, notes: "Keep it documented.", decisionModel: "openrouter/typesafe/jev-1.13" };
-    writeFileSync(paths.projectsFile, JSON.stringify({ version: 4, projects: [{ id: "shop", members: ["github:acme/shop"], council }, { id: "tools", members: ["github:acme/tools"] }] }));
+    writeFileSync(paths.projectsFile, JSON.stringify({ version: 5, projects: [{ id: "shop", members: ["github:acme/shop"], council }, { id: "tools", members: ["github:acme/tools"] }] }));
     const file = () => JSON.parse(readFileSync(paths.projectsFile, "utf8"));
     const steps = [
       () => plans.planProjectEdit({ params: { id: "shop", name: "Shop", council: { mode: "off" } }, paths, env: {} }),

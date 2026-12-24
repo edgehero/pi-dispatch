@@ -329,7 +329,7 @@ test("BY SHAPE: settleSteer settles held replies FIRST, so every record site the
 	const take = src.indexOf("const takeHeldReplies = async");
 	assert.ok(take !== -1 && take < def + 3000);
 	assert.match(src.slice(take, take + 300), /await awaitKeeper\?\.stop\(\);\n\t+heldTaken = await deps\.takeHeld\(\{ job \}\);/);
-	assert.match(src, /releaseParkedWindow: \(\) => releaseSemanticWindow\(job, deps\?\.log\),\n(\t+\/\/[^\n]*\n)*\t+takeHeldReplies: \(\) => takeHeldReplies\(\)\.catch\(\(\) => null\),/);
+	assert.match(src, /releaseParkedWindow: async \(answeredBy = null\) => \{\n\t+await releaseSemanticWindow\(job, deps\?\.log\);\n\t+if \(answeredBy !== null\) await releaseSemanticWindow\(await jobBeside\(job, answeredBy\)[^\n]*\n\t+\},\n(\t+\/\/[^\n]*\n)*\t+takeHeldReplies: \(\) => takeHeldReplies\(\)\.catch\(\(\) => null\),/);
 	const held = src.indexOf("const settleHeldReplies = async");
 	assert.ok(held !== -1 && held < src.indexOf("await settleSteer("), "defined before the first record site runs it");
 	assert.match(src.slice(held, held + 500), /if \(job\.data\?\.awaitInput !== true\) return;[\s\S]*isFinalOutcome\(\{ job, result, error \}\)[\s\S]*await awaitKeeper\?\.stop\(\);[\s\S]*deps\.settleHeld\(\{ job, result, error, afterTake: heldTakeRan \}\)/);

@@ -279,7 +279,8 @@ test("a link the agent planted at the question file's path is removed, never wri
 
 test("run-job writes the question file only on a completed exit and signs its digest on the exit line", () => {
 	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
-	assert.match(src, /const awaitInput = cfg\.awaitInput \? createAwaitInput\(\{ sessionFile: cfg\.sessionFile, mode: cfg\.askMode, choice: cfg\.questionChoice === true, request: cfg\.requestForge \?\? null, summary: cfg\.requestSummary === true, images: cfg\.requestImages === true, todo: cfg\.requestTodo === true, questions: cfg\.requestQuestions === true, settled: cfg\.requestSettled === true \? readSettled\(\) : null \}\) : null;/);
+	assert.match(src, /const awaitInput = cfg\.awaitInput \? createAwaitInput\(\{ sessionFile: cfg\.sessionFile, mode: cfg\.askMode, choice: cfg\.questionChoice === true, request: cfg\.requestForge \?\? null, summary: cfg\.requestSummary === true, images: cfg\.requestImages === true, todo: cfg\.requestTodo === true, questions: cfg\.requestQuestions === true, settled: settledAnswers, pause: questionWait === null \? null : \(call\) => questionWait\.wait\(call\) \}\) : null;/);
+	assert.match(src, /const settledAnswers = cfg\.requestSettled === true \? readSettled\(\) : null;/);
 	assert.match(src, /if \(awaitInput && outcome\.code === 0\) \{\n\t\ttry \{\n\t\t\taskDigest = writeQuestionFile\(\{ sessionFile: cfg\.sessionFile, state: awaitInput\.state, parked: outcome\.reason === "awaiting-input" \}\);/);
 	assert.match(src, /\.\.\.\(askDigest \? \{ askDigest \} : \{\}\), \.\.\.\(approvalDigest \? \{ approvalDigest \} : \{\}\), \.\.\.\(doneMeansDigest \? \{ doneMeansDigest \} : \{\}\), replaySafe,/);
 });
@@ -331,7 +332,7 @@ test("with PI_QUESTION_CHOICE the tool offers choice and its choices, says how a
 		assert.deepEqual(Object.keys(params.properties), ["questionCommentId", "key", "cue", "options", "choices", "question"]);
 		assert.equal(params.additionalProperties, false);
 		assert.match(AWAIT_INPUT_CHOICE_DESCRIPTIONS[mode], /or choice when one of 2 to 4 named choices answers it, listed in choices/);
-		assert.match(AWAIT_INPUT_CHOICE_DESCRIPTIONS[mode], /with a comment of \/choose and the key, so name each\s+choice's key in the question you post/);
+		assert.match(AWAIT_INPUT_CHOICE_DESCRIPTIONS[mode], /with a comment of \/choose and the key, or in their own words, so name\s+each choice's key in the question you post/);
 		assert.ok(AWAIT_INPUT_CHOICE_DESCRIPTIONS[mode].startsWith(AWAIT_INPUT_DESCRIPTIONS[mode].slice(0, AWAIT_INPUT_DESCRIPTIONS[mode].indexOf("Say how"))), `${mode}: the same words up to the options`);
 	}
 	const dir = tempDir("pi-dispatch-question-");

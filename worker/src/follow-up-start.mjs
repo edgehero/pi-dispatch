@@ -18,7 +18,8 @@
  */
 import { issueBranch } from "./branch.mjs";
 import { labelsMatchRequires, requiresOf } from "./deferred-start.mjs";
-import { FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_OFF_REASON, FOLLOW_UP_STALE_REASON, FOLLOW_UP_STOPS, checksSignature, conflictSignature, followUpChecksOf, followUpDeliveryId, followUpFindingsOf, followUpPolicyOf, followUpsOf, isFixable, judgeFollowUp, pastItemLimit, roundToCome, verdictAt } from "./follow-up.mjs";
+import { FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_OFF_REASON, FOLLOW_UP_STALE_REASON, FOLLOW_UP_STOPS, checksSignature, conflictSignature, followUpChecksOf, followUpDeliveryId, followUpFindingsOf, followUpPolicyOf, followUpsOf, isFixable, judgeFollowUp, pastItemLimit, roundToCome, taskEndOf, verdictAt } from "./follow-up.mjs";
+import { standsOnPerson } from "./council-request.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { parseUsdMicros } from "./money.mjs";
@@ -332,7 +333,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 			});
 			if (mine === null) return written;
 		}
-		const followUp = { cause: got.followUp.cause, try: mine.try, of: policy.maxTries, pullRequest: mine.pr, head: got.followUp.head, ...(got.followUp.base !== undefined && { base: got.followUp.base }), checks: got.followUp.checks, ...(got.followUp.findings !== undefined && { findings: got.followUp.findings }), ...(mine.end !== undefined && { end: mine.end }) };
+		const followUp = { cause: got.followUp.cause, try: mine.try, of: policy.maxTries, pullRequest: mine.pr, head: got.followUp.head, ...(got.followUp.base !== undefined && { base: got.followUp.base }), checks: got.followUp.checks, ...(got.followUp.findings !== undefined && { findings: got.followUp.findings }), ...(mine.end !== undefined && { end: mine.end }), ...(made.byPerson === true && { byPerson: true }) };
 		// The entry's place among those sent for its pull request, which no entry ever leaves (`FOLLOW_UPS_KEPT`), gives the id back.
 		const deliveryId = followUpDeliveryId(item, mine.pr, sent.filter((s) => s.pr === mine.pr).findIndex((s) => s.jobId === mine.jobId) + 1);
 		await enqueue(kind, followUpJobFields({ found, made, number, item: got.item, policy, followUp, deliveryId }));
@@ -453,7 +454,8 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		// A task a person gave a skill, a model, turns or an image of its own (issue #1358) is not the run the trigger describes, and
 		// a follow-up is the trigger's: what comes of that one is theirs.
 		if (own && data.newTask?.options === undefined && data.resume === true && data.command === undefined && typeof data.flow === "string" && typeof data.repo === "string") {
-			made = { runId, repo: data.repo, flow: data.flow, matched: Object.fromEntries(MATCHED_KEYS.filter((key) => matched[key] !== undefined).map((key) => [key, matched[key]])) };
+			// Whether a person started it (issue #1241): a follow-up's run says what the run it goes back to said, so drive's and a bot's stay theirs.
+			made = { runId, repo: data.repo, flow: data.flow, matched: Object.fromEntries(MATCHED_KEYS.filter((key) => matched[key] !== undefined).map((key) => [key, matched[key]])), ...(standsOnPerson(data) && { byPerson: true }) };
 			try {
 				const live = policyOf(ref.kind, made);
 				if (live === null || live.policy.mode === "off") made = null;
@@ -474,7 +476,10 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		}
 		await store.update(item, (current) => {
 			const f = followUpsOf(current);
-			return { ...current, followUps: { ...f, made: made ?? f.made, pushed: head === null ? null : { head, runId, at } } };
+			// A push by a run no person stands behind, a bot's comment on that branch, and what fails there is not the change a person asked for (issue #1241).
+			const { byPerson, ...kept } = f.made ?? {};
+			const stands = byPerson !== true || standsOnPerson(data) || (head !== null && head === f.pushed?.head);
+			return { ...current, followUps: { ...f, made: made ?? (stands ? f.made : kept), pushed: head === null ? null : { head, runId, at } } };
 		});
 	}
 
@@ -493,8 +498,13 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 	 * A later attempt whose container started is asked less (`readAgain`, `under`), since its own push would read as someone
 	 * else's. That it started is on its claim (`noteStarted`), never taken from the attempt's number: an attempt that ended
 	 * before its container, at a credential store that was down, leaves the next one everything to ask.
+	 *
+	 * `byCouncil` (issue #1241) is a run that goes on with the last follow-up sent, by what a project's council settled. It has no claim of its own:
+	 * that follow-up's stands for it, whose container ran, so it is asked what a later attempt is, with the cap this run was given
+	 * (`capMicros`), and the head too: the last run on the item has ended, so nobody's push but that one's may be on the branch. It gives
+	 * nothing back and uses nothing up.
 	 */
-	async function checkPickup(data, { jobId = null, attemptsMade = 0 } = {}) {
+	async function checkPickup(data, { jobId = null, attemptsMade = 0, byCouncil = false, capMicros = null } = {}) {
 		const item = workItemOf(data.kind, data.repo, data.target);
 		const ref = parseWorkItem(item);
 		const readRecord = async () => {
@@ -504,7 +514,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		};
 		let record = ref === null ? null : await readRecord();
 		const f = followUpsOf(record);
-		const entry = f.sent.find((s) => s.jobId === jobId);
+		const entry = byCouncil ? f.sent.at(-1) : f.sent.find((s) => s.jobId === jobId);
 		if (ref === null || entry === undefined || f.made === null || forges[ref.kind] === undefined) return { refused: FOLLOW_UP_STALE_REASON };
 		const { kind, number } = ref;
 		const { repo } = f.made;
@@ -512,7 +522,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		const refuse = async (why) => {
 			// A claim that could not be marked keeps its round and its failure, which is the direction that sends nothing. One whose
 			// container started at an earlier attempt keeps them too, whatever this says (`counts`, follow-up.mjs).
-			await giveBack(item, jobId).catch(() => {});
+			if (!byCouncil) await giveBack(item, jobId).catch(() => {});
 			return { refused: why };
 		};
 		// ONLY THE LAST ONE SENT GOES. One before it comes back when a person retries it from the failed list, and the next was
@@ -529,8 +539,13 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		record = await readRecord();
 		if (followUpsOf(record).off !== null) return refuse(FOLLOW_UP_OFF_REASON);
 		const at = now();
-		const under = attemptsMade > 0 && entry.passed === true;
-		const jobCapMicros = data.maxCostUsd === undefined || isNoLimit(data.maxCostUsd) ? null : parseUsdMicros(data.maxCostUsd, "maxCostUsd");
+		const under = byCouncil || (attemptsMade > 0 && entry.passed === true);
+		const ownCapMicros = data.maxCostUsd === undefined || isNoLimit(data.maxCostUsd) ? null : parseUsdMicros(data.maxCostUsd, "maxCostUsd");
+		const jobCapMicros = byCouncil && Number.isSafeInteger(capMicros) ? Math.max(capMicros, ownCapMicros ?? 0) : ownCapMicros;
+		const left = followUpsOf(record).pushed?.head;
+		if (byCouncil && attemptsMade === 0 && typeof left === "string" && record.pr?.head !== left) return refuse("follow-up-head-taken");
+		// Issue #1568: a person said meanwhile how the task ends, and their word is newer than the council's.
+		if (byCouncil && taskEndOf(record) !== null) return refuse(FOLLOW_UP_OFF_REASON);
 		if (under) {
 			if (pastItemLimit(record, policy, jobCapMicros)) return refuse("follow-up-item-spend");
 		} else {
@@ -568,26 +583,42 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 }
 
 /**
- * Whether a question or an approval is open on the item or its pull request, as `makeFollowUps` asks it: false, `"asked"`, or
- * `"on-hold"` where all that is open is a To do (issue #1470), held until a day or asking now, so the follow-up can say what it
- * waits for: a person's report, and no answer. Either way none goes. A record this build cannot read counts as one that is open,
- * and a store that did not answer throws: a person may be asked.
+ * What waits for somebody on the item or its pull request: `{ questions, todos, approvals }`, how many questions are open, how many of them To
+ * dos, and each approval that is not over. A record this build cannot read counts as an open question, and a store that did not answer
+ * throws. `number` or `pullRequest` is null where there is none. Read by the follow-ups and by the merge gate (merge-open.mjs).
  */
-export function makeItemAsked({ questions, approvals }) {
+export function makeItemOpen({ questions, approvals }) {
 	const answered = (got) => {
 		if (got?.ok !== true) throw Object.assign(new Error("the open questions could not be read"), { code: got?.error ?? got?.refused ?? "unread" });
 		return got;
 	};
 	return async ({ kind, repo, number, pullRequest }) => {
-		let onHold = false;
+		const out = { questions: 0, todos: 0, approvals: [] };
 		for (const target of [{ type: "issue", number }, { type: "pull_request", number: pullRequest }]) {
+			if (target.number === null) continue;
 			const open = answered(await questions.openOnItem({ kind, repo, target }));
-			const todos = open.records.filter((record) => isTodo(record)).length;
-			if (open.records.length > todos || open.unreadable > 0) return "asked";
-			if (answered(await approvals.find({ kind, repo, target })).request?.state === "pending") return "asked";
-			onHold ||= todos > 0;
+			out.questions += open.records.length + open.unreadable;
+			out.todos += open.records.filter((record) => isTodo(record)).length;
+			const { request } = answered(await approvals.find({ kind, repo, target }));
+			if (request && request.state !== "finished") out.approvals.push(request);
 		}
-		return onHold ? "on-hold" : false;
+		return out;
+	};
+}
+
+/**
+ * Whether a question or an approval is open on the item or its pull request, as `makeFollowUps` asks it: false, `"asked"`, or
+ * `"on-hold"` where all that is open is a To do (issue #1470), held until a day or asking now, so the follow-up can say what it
+ * waits for: a person's report, and no answer. Either way none goes. A record this build cannot read counts as one that is open,
+ * and a store that did not answer throws: a person may be asked.
+ */
+export function makeItemAsked(stores) {
+	const openOn = makeItemOpen(stores);
+	return async (item) => {
+		const open = await openOn(item);
+		// Issue #1571: a proposed change that is being put on the branch, or whose checks run, holds the item until its own run goes on.
+		if (open.questions > open.todos || open.approvals.some((a) => a.state === "pending" || (a.state === "decided" && a.change !== undefined))) return "asked";
+		return open.todos > 0 ? "on-hold" : false;
 	};
 }
 
@@ -601,19 +632,21 @@ const JOB_STATES = Object.freeze(["active", "waiting", "prioritized", "paused", 
  * for days after the decision was made, is not a run of the item while it waits (it is once it runs), and neither is the
  * one of the id `except`, the job asking.
  * `states` narrows the states read (issue #1508: `["active"]`, whether another job of an issue still runs, for its working
- * marker); every state a job that has not ended can be in, by default.
+ * marker); every state a job that has not ended can be in, by default. `skip(job)` leaves one out that is not another run, and `also(data, state)` takes one in
+ * that names no item and still writes to its branch (the merge gate's, merge-open.mjs).
  */
 export function makeItemBusy({ queues, states = JOB_STATES }) {
-	return async (items, { except = null } = {}) => {
+	return async (items, { except = null, skip = () => false, also = () => false } = {}) => {
 		for (const queue of await queues()) {
 			for (const state of states) {
 				const jobs = await queue.getJobs([state], 0, FOLLOW_UP_JOBS_READ - 1);
 				for (const job of jobs) {
 					const data = job?.data;
 					if (except !== null && String(job?.id) === except) continue;
+					if (data !== undefined && skip(job)) continue;
 					// The deadline job waits, delayed, for days; one that runs is a run of the item like any other (issue #1508).
 					if (state !== "active" && typeof data?.trigger?.deliveryId === "string" && data.trigger.deliveryId.startsWith("expiry-")) continue;
-					if (items.has(workItemOf(data?.kind, data?.repo, data?.target))) return true;
+					if (items.has(workItemOf(data?.kind, data?.repo, data?.target)) || (data !== undefined && also(data, state))) return true;
 				}
 				if (jobs.length >= FOLLOW_UP_JOBS_READ) throw Object.assign(new Error("a queue holds more jobs than were read"), { code: "queue-long" });
 			}

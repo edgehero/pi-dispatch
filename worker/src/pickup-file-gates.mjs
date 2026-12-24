@@ -108,7 +108,7 @@ export function makePickupFileGates({ triggersPath, fs = nodeFs, allowedModels, 
 			if (decided.newer === true) return { newer: true };
 			if (typeof decided.refused === "string") return { refused: decided.refused };
 			if (decided.expired) return { settled: true };
-			const request = decided.decide ?? decided.expiry;
+			const request = decided.decide ?? decided.expiry ?? decided.council;
 			// What the store's compare-and-set will answer a decision, read off the request the decision read: another
 			// reply decided it first, or a finished request is no longer its item's (the worker records
 			// `approval-state-conflict`), or its deadline passed before the sweep declined it (the store writes the deadline's

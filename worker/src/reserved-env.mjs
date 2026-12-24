@@ -158,6 +158,10 @@ export const CONTAINER_ENV_NAMES = new Set([
 	// Issue #888, part 3: a trigger binding it through run.secrets would make the runner read a drop folder the worker never
 	// mounted, or stop it from applying one it did.
 	"PI_CREDENTIAL_REFRESH",
+	// Issue #1567: a trigger binding either through run.secrets would make its runner wait for an answer no worker brings, or
+	// take a fresh run for one that slept.
+	"PI_QUESTION_PAUSE",
+	"PI_WAKE",
 	"PI_MODEL_ROLES_FILE",
 	"PI_AGENTS_FILE",
 	// Issue #545: tells the runner the exit line's key waits on stdin. A trigger setting it would block its own runner

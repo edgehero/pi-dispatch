@@ -21,7 +21,7 @@
 import * as nodeFs from "node:fs";
 import { councilChange } from "@edgehero/pi-dispatch/council-change";
 import { councilCostOf, councilModelIn } from "@edgehero/pi-dispatch/council-cost";
-import { COUNCIL_DEFAULTS, COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, councilHeldWords, councilOn, councilSetupDigest, parseCouncilSettings, storedCouncil } from "@edgehero/pi-dispatch/council-settings";
+import { COUNCIL_DEFAULTS, COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, councilHeldWords, councilOn, councilSetupDigest, mandateWithin, parseCouncilSettings, storedCouncil } from "@edgehero/pi-dispatch/council-settings";
 import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { decisionModelIn, inputOnlyClassifier } from "@edgehero/pi-dispatch/model-status";
@@ -99,7 +99,13 @@ function planCouncil({ id, paths, env, fs, change, drawn, narrowsOnly = null, li
   if (asked.refusal || asked.unchanged) return asked;
   const read = parsed(patched(before, asked));
   if (read.refusal) return { refusal: `rejected: ${read.refusal}` };
-  const after = read.council;
+  let after = read.council;
+  // Into decide goes one way alone, its own press on the project's page with the proof in hand (issue #1241): no form, no tool, no Undo.
+  if (after.mode === "decide" && before?.mode !== "decide") return { refusal: "rejected: no change of the settings lets a council decide. That has a press of its own on the project's page, which opens once its shadow record meets the bar" };
+  // Another council decides nothing until a person lets it, so the file says shadow in the same write: never a mode that its switch no longer stands beside.
+  const another = (a, b) => councilSetupDigest(a, cur.members) !== councilSetupDigest(b, cur.members) || !mandateWithin(b.mandate, a.mandate);
+  const undecides = before?.mode === "decide" && after.mode === "decide" && another(before, after);
+  if (undecides) after = { ...after, mode: "shadow" };
   if (before === null && !councilOn(after)) return { unchanged: `${cur.id} has no council, and Off starts none: choose Advise or Shadow` };
   const moved = councilChange(before, after);
   if (moved.verdict === "same") return { unchanged: `${cur.id}'s council says this already` };
@@ -117,8 +123,8 @@ function planCouncil({ id, paths, env, fs, change, drawn, narrowsOnly = null, li
   const cost = on ? councilCostOf(after, models) : null;
   const priced = on && (!was || moved.changes.some((c) => ["members", "rounds", "maxCostUsd", "decisionModel"].includes(c.field)));
   const noStart = councilNoStart(after, cost);
-  const effects = { stops: was && !on, restarts: was && on && councilSetupDigest(before) !== councilSetupDigest(after), moved: was };
-  const costs = priced ? councilCostLines(cost, { starts: noStart === null }) : [];
+  const effects = { stops: was && !on, restarts: was && on && another(before, after), moved: was, undecides };
+  const costs = priced ? councilCostLines(cost, { starts: noStart === null, set: councilCostOf(after, { ...models, questions: 5 }) }) : [];
   const lines = [
     ...councilChangeLines(moved, { starts: noStart === null }),
     ...councilIdleLines(after, { classifies: classifiesOf(after.decisionModel, models), starts: noStart === null }),
@@ -202,7 +208,7 @@ export function planCouncilNotes({ params, paths, env, fs = nodeFs, models, live
  * list: the words that went out of the mandate come in and the ones that came in go out, and a member goes back to what it was. A cap, the
  * mode, the notes and the decision model are one value each, which goes back to what it was before. From no council at all it is the council
  * turned off: what was typed stays in the file, for a person who turns it on again. Null where the words it would put back hold a key,
- * which no planner takes.
+ * which no planner takes, and where all it would put back is that the council decides, which has a press of its own (council-door.mjs).
  */
 export function councilBack({ project, before, after, changes }) {
   if (before === null) return { project, mode: "off" };
@@ -219,7 +225,8 @@ export function councilBack({ project, before, after, changes }) {
       back.put = from.filter((m) => !same(m));
       back.drop = to.filter((n) => !from.some((m) => m.role === n.role)).map((n) => n.role);
       back.order = from.map((m) => m.role);
-    } else back[field] = was[field] ?? null;
+    } else if (field !== "mode" || was.mode !== "decide") back[field] = was[field] ?? null;
   }
-  return back;
+  // Nothing but the mode went, and out of decide: only the press that lets it decide goes back there.
+  return Object.keys(back).length === 1 ? null : back;
 }

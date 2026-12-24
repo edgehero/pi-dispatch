@@ -32,6 +32,10 @@
  * slirp4netns argv) would make that check blind with every unit test still green; this is the one place a real Podman
  * says so.
  *
+ * Issue #1567: the job image's own runner, as a job's user with its mounts, waits for an answer inside its call while its
+ * container is frozen, goes on when it is thawed, is killed while frozen, and goes on in a new container
+ * (question-pause-smoke.mjs, which verify-image.sh runs on Docker). An image without `questionPause` FAILS it.
+ *
  * Run it AS THE WORKER'S ACCOUNT, with the job image in that account's own store, and with the worker STOPPED: the
  * harness calls the bundle's real `reap`, which removes every `pi-job-` container in this account's store, so this
  * refuses to start while any exists. PI_EGRESS is read as the worker reads it (on unless `0`), and with it on the
@@ -84,6 +88,7 @@ const { grantOnAttach, grantsDirOf, removeGrantsOf } = await load("worker/src/en
 const { loadPrivateEndpoints } = await load("worker/src/private-endpoints.mjs");
 const { makeLogSink } = await load("worker/src/run-history.mjs");
 const { SECRET_FILE_FIXTURES, SECRET_FILES_PROBE_SOURCE, judgeSecretFilesProbe } = await load(".github/scripts/secret-files-conformance.mjs");
+const { questionPauseCase } = await load(".github/scripts/question-pause-smoke.mjs");
 
 const refuse = (why) => {
 	console.error(`podman-conformance: ${why}`);
@@ -537,6 +542,7 @@ let teardowns;
 let sweepCase;
 let netns;
 let secretFilesCase;
+let pauseCase;
 try {
 	// Before the harness, so its own egress read-back is also one taken after job teardowns rather than on a fresh proxy.
 	try {
@@ -552,6 +558,7 @@ try {
 	await applyReserve();
 	report = await runBackendConformance(backend, { probe, withBrokenEnumeration, readBack });
 	if (!venueRefused) secretFilesCase = await fileSecretCase();
+	if (!venueRefused) pauseCase = await questionPauseCase({ image, bin: "podman", user: ["--userns=keep-id", "--user", decision.user], mount: decision.relabel ? "Z" : "" });
 	// LAST, see `staleCanarySweep`.
 	sweepCase = venueRefused ? null : await staleCanarySweep();
 } finally {
@@ -572,6 +579,8 @@ const failures = [];
 console.log(`\npodman conformance, ${PODMAN_BACKEND} venue, Podman ${read.info.version ?? "(version not reported)"}, as uid:gid ${decision.user}${decision.relabel ? ", SELinux relabel on" : ""}`);
 console.log(`  ${(secretFilesCase?.ok ? "PASS" : "FAIL").padEnd(8)} file secrets: ${secretFilesCase?.detail ?? "not measured"}`);
 if (!secretFilesCase?.ok) failures.push("file secrets did not hold their byte, ownership, read-only, redaction or cleanup contract");
+console.log(`  ${(pauseCase?.ok ? "PASS" : "FAIL").padEnd(8)} question pause: ${pauseCase?.detail ?? "not measured"}`);
+if (!pauseCase?.ok) failures.push(`a job's question did not wait in a paused container: ${pauseCase?.detail ?? "not measured"}`);
 for (const f of report.findings) {
 	const mark = !f.ok ? "FAIL" : f.unverifiable ? "NOT READ" : "PASS";
 	console.log(`  ${mark.padEnd(8)} ${f.check}: ${f.detail}`);

@@ -32,6 +32,40 @@ many findings and at which commit, and each finding's key and line below that, m
 signature is the sha256 of the sorted keys, so the same keys at the next head stop with `follow-up-repeat` and the task asks a
 person how it should end. A rejection with no finding, or one from a job image from before findings, says nothing to fix and sends nothing back.
 
+### A test nobody ran
+
+A review may find that a test is missing. On a job image that declares `reviewMissingTest`, it says beside that finding whose the test is
+(issue #1573):
+
+- **A test the pipeline can run** goes back to pi like every other finding, as a round. It never comes to a person by itself. The page says
+  that a test is missing. The task is not in Needs you: one line there says how many tasks wait for a test, outside the count. When the rounds are used, it asks once
+  [how it should end](console.md#how-a-task-ends).
+- **A test only a person can do**, such as printing a label on a real printer, becomes a [To do](questions.md#a-to-do) on the task, once nothing
+  else of the review is left for pi. One To do holds all of them, one step a test, in the review's words. It names the commit to try. Your report starts the automation's next run, which reads
+  what you saw, and the next review reads it too.
+
+**While such a test is open, no [merge grant](merge-grant.md) merges the change**, whatever a later review says and however the task goes on: a last round, a finish line of your
+own, the label put on again. It is open until you report it as done. "It can't be done" leaves it open, and so the merge is yours.
+
+**Done is not always enough.** Where the review rejected the change for your test alone, that commit stays rejected and its merge is yours, also once the test is done. Where a review approved
+it, a merge grant may merge it after your report. The To do says which of the two it is.
+
+**You are asked once for a change.** What you reported is not asked again for the same change, also where a commit only brought the default branch in. Where the change is another by
+then, a review may ask for it again, and it is told what you said before. A review that began before your report did not read it, so it asks again. After 3 reports on one task pi-dispatch asks no more: the test stays open and the merge is yours.
+
+**The task and the run say who asks and when**, or that nobody will: with a To do, once the rest is done where a round is on its way, or not at all, for
+instance where follow-ups are off or the rounds are used. Then do it before you merge.
+
+**Where pi-dispatch lost track, the merge is yours.** A list that could not be written or read, or a commit that no review saw, counts as not known: the grant's part of the run's page then says
+"Not known: not every test of this task is on record for this commit". It stays so for later commits of the task. Test the change yourself, then merge it.
+
+**When a pull request merged**, what was open on it is over. What an earlier pull request of the same task left open holds only that one.
+
+**Where nothing goes back**, the pull request waits for a person, and the task says why: its follow-ups are off, they are in shadow, or they are not sent on
+that forge yet. A run of a schedule has no issue to leave a To do on, so its page says that a test is left for a person.
+
+An older image names no such test, and its reviews are what they were.
+
 ## Writing one
 
 ```json
@@ -213,7 +247,7 @@ merges or it closes, and nothing goes back to pi by itself any more, whatever fa
 | One last round | One paid follow-up for what is left and for nothing else. Where that is a review's findings, the review after it judges [those alone](#the-last-review) |
 | Make it smaller | One paid follow-up that takes what is left out of the change, so that the rest can merge. pi shows first what stays and what goes: it asks you where the automation lets it [ask](questions.md), and else writes it as a comment on the pull request |
 | Type your own | Your lines become what the task [is done by](work.md#when-a-task-is-done), and one paid follow-up works to them |
-| Merge it now | No run. Each thing the last review found becomes an issue of its own, and the task is ready for you to merge on the forge. A finding about security becomes none: anyone who reads the repository could read it, so it stays on the task's page |
+| Merge it now | No run. Each thing the last review found becomes an issue of its own, and so does each test only a person can do that nobody did yet, and the task is ready for you to merge on the forge. A finding about security becomes none: anyone who reads the repository could read it, so it stays on the task's page |
 | Close this task | No run. At the next look pi-dispatch closes the pull request and its issue, without merging, with one comment that says so. The branch stays |
 
 - **One is suggested, by a plain rule:** a smaller change where the last round found the same again, else one last round. At the task's
@@ -232,7 +266,7 @@ merges or it closes, and nothing goes back to pi by itself any more, whatever fa
 ### The last review
 
 The review after One last round gets one line for each finding that round was sent for ("Fixed: ..."), in place of what the task is done by,
-and nothing else holds the change back. Anything more it finds becomes an issue of its own. What the task is done by keeps the marks
+and nothing else holds the change back. Anything more it finds becomes an issue of its own. A [test only a person can do](#a-test-nobody-ran) that is still open stays open. What the task is done by keeps the marks
 its last whole review left. A run someone asks for after that is reviewed as every run is.
 
 ### The same change is reviewed once
