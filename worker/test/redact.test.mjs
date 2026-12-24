@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SCRUBBED_MAX, scrubCredentials } from "../src/redact.mjs";
+import { SCRUBBED_MAX, SCRUBBED_READ_MAX, scrubCredentials } from "../src/redact.mjs";
 
 /**
  * The credential scrubber every unattended sweep's fault line goes through (issue #339).
@@ -94,6 +94,32 @@ test("the residual is stated, and it is the one neither runtime produces (#339)"
 	assert.ok(out.includes("pa "), "but the half before the whitespace survives, which is the stated residual");
 	// And a fragment ECHOED unquoted, or shorter than two characters, survives the second pass.
 	assert.ok(scrubCredentials('parse "ssh://bob:a@remote": invalid port "a"').includes('"a"'), "a one-character echo is left, deliberately");
+});
+
+test("no text makes the scrub slow: its time grows with the length and no faster (issue #1600)", () => {
+	// Each is the worst case of one rule. Before, one word of 40,000 characters took five seconds, in which the worker did nothing else.
+	const worst = { word: "a", scheme: "a:", urls: "https://", home: "/Users/", windows: "C:\\Users\\", quotes: '"', escapes: '\\"', open: '"\\"', ats: "a@ ", echoes: 'ab@ "ab" ', backslashes: "\\" };
+	for (const [name, piece] of Object.entries(worst)) for (const [before, after] of [["", ""], ['"', ""], ["", "@h"], ["x@h ", '"']]) {
+		const text = `${before}${piece.repeat(Math.ceil(100_000 / piece.length))}${after}`;
+		const began = performance.now();
+		const out = scrubCredentials(text);
+		const took = performance.now() - began;
+		assert.ok(took < 500, `${name} between ${JSON.stringify([before, after])} took ${Math.round(took)} ms`);
+		assert.ok(out.length <= SCRUBBED_MAX + 1);
+	}
+});
+
+test("a very long text is cut between two words and outside any quotes, so a credential that crosses the cut leaves nothing (issue #1600)", () => {
+	const long = SCRUBBED_READ_MAX + 1000;
+	const spread = "y ".repeat(long / 2);
+	for (const [name, text, kept] of [
+		["one word", `failed: tcp://bob:hunter2${"y".repeat(long)}@h`, "failed: \u2026"],
+		["in quotes", `failed: "ssh://bob:hunter2 ${spread}@h"`, "failed: \u2026"],
+		["after a closing quote, where the next region may open", `a "b" ssh://bob:hunter2 ${spread}@h" c`, 'a "b\u2026'],
+		["with an escaped quote in it", `failed: "ssh://bob:hunter2\\" ${spread}@h"`, "failed: \u2026"],
+	]) assert.equal(scrubCredentials(text), kept, name);
+	// What stands before the cut is judged as ever, and what is shown says that there was more.
+	assert.equal(scrubCredentials(`tcp://bob:pw@h down ${"y".repeat(long)}`), "tcp://[redacted]@h down \u2026");
 });
 
 test("no sweep logs a raw error message (#339)", () => {
