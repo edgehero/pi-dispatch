@@ -275,6 +275,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "dollar-counter-restore": rule("person", "A spend counter is what holds paid runs back; only a person raises one that was lost, on Spend."),
   "plan-save": rule("person", "A plan decides which runs count as paid, so only a person says what they pay for, on Spend."),
   "plan-remove": rule("person", "A plan decides which runs count as paid, so only a person removes one, on Spend."),
+  "model-checks-save": rule("person", "Whom doctor asks about models, through which proxy, and what counts as the same model are a person's to say, on Models."),
   "portfolio-manager-setup": rule("person", "It starts a paid job each week that moves the budget split; only a person sets it up, on Spend."),
   "split-remove": rule("person", "Without the split no project is held to its share; only a person removes it, on Spend."),
   "host-metrics-timer": rule("person", "A timer on a machine is a change of its account; only a person makes it."),

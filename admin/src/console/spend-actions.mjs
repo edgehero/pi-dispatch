@@ -4,6 +4,7 @@
  *
  *   dollar-counter-restore   a day, week or month counter that was lost, raised to what the machines' runs counted in it
  *   plan-save, plan-remove   a plan in `subscriptions.json`: its price, its limits, what it is compared with (`subscription-plans.mjs`)
+ *   model-checks-save        `model-proposals.json`, what doctor asks about the roles' models (`model-checks-file.mjs`)
  *   portfolio-manager-setup  the weekly automation that writes the budget split, set up whole (`portfolio-manager.mjs`)
  *   split-remove             the applied split and its digest, once no machine names an envelope
  */
@@ -13,9 +14,10 @@ import { html, raw } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { MANAGER_FIELDS, MANAGER_NAME, splitDigestOf } from "../portfolio-manager.mjs";
 import { PLAN_FORM_FIELDS, planPlanRemove, planPlanSave } from "../subscription-plans.mjs";
+import { MODEL_CHECKS_FIELDS, modelChecksPath, planModelChecks, readModelChecks } from "../model-checks-file.mjs";
 import { RESTORE_WINDOWS, WINDOW_WORDS, restoreDigest } from "../counter-restore.mjs";
 
-export const SPEND_ACTION_NAMES = Object.freeze(["dollar-counter-restore", "plan-save", "plan-remove", "portfolio-manager-setup", "split-remove"]);
+export const SPEND_ACTION_NAMES = Object.freeze(["dollar-counter-restore", "plan-save", "plan-remove", "model-checks-save", "portfolio-manager-setup", "split-remove"]);
 
 const usd = (micros) => `$${formatMicros(micros)}`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -144,7 +146,7 @@ const splitRemoveAction = {
 
 export const SPEND_ACTIONS = Object.freeze([restoreAction, managerAction, splitRemoveAction]);
 
-/** The two writes of the plans file, through `actions.mjs`' one pipeline for a file (`fileAction`), which hands itself in. */
+/** The writes of the plans file and of the model checks', through `actions.mjs`' one pipeline for a file (`fileAction`), which hands itself in. */
 export function planFileActions({ fileAction }) {
   const held = (ctx) => ctx.a.rm.readSubscriptions({ subscriptionsPath: ctx.a.paths.subscriptionsPath, fs: ctx.fs });
   const target = (ctx) => ctx.a.paths.subscriptionsPath;
@@ -153,6 +155,11 @@ export function planFileActions({ fileAction }) {
   return [
     fileAction({ name: "plan-save", kind: "plan-save", build: (body, ctx) => operatorOnly(ctx, "changes the plans") ?? planPlanSave(Object.fromEntries(PLAN_FORM_FIELDS.map((key) => [key, body[key]])), held(ctx)), target, write, keep }),
     fileAction({ name: "plan-remove", kind: "plan-remove", build: (body, ctx) => operatorOnly(ctx, "changes the plans") ?? planPlanRemove(typeof body?.id === "string" ? body.id : "", held(ctx)), target, write, keep }),
+    fileAction({
+      name: "model-checks-save", kind: "model-checks-save",
+      build: (body, ctx) => operatorOnly(ctx, "changes the model checks") ?? planModelChecks(Object.fromEntries(MODEL_CHECKS_FIELDS.map((key) => [key, body[key]])), readModelChecks({ dir: ctx.config?.dir, fs: ctx.fs })),
+      target: (ctx) => modelChecksPath(ctx.config?.dir), write: (p, ctx, { fs, expect }) => ctx.a.rm.writeModelProposals({ path: modelChecksPath(ctx.config?.dir), text: p.text, fs, expect }), keep: (p) => ({ back: p.back, next: p.next }),
+    }),
   ];
 }
 
@@ -177,6 +184,13 @@ export const SPEND_WRITE_RULES = Object.freeze({
     inverse: (out) => { if (out.plan.back === null) return null; const { was, ...back } = out.plan.back; return { action: "plan-save", body: back }; },
     confirmLabel: (out) => `Remove ${out.plan.id}`,
     done: (out) => `Removed the plan ${out.plan.id}`,
+  },
+  "model-checks-save": {
+    fields: MODEL_CHECKS_FIELDS, danger: false,
+    undo: (out) => (out.plan.back === null ? "Change it back in the file: it had more lines than the form takes." : "Put the checks back as they were, while nobody changed them since"),
+    inverse: (out) => (out.plan.back === null ? null : { action: "model-checks-save", body: { ...out.plan.back, seen: out.plan.next } }),
+    confirmLabel: () => "Save the checks",
+    done: () => "Saved the model checks",
   },
   "portfolio-manager-setup": {
     fields: MANAGER_FIELDS, danger: false,

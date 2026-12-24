@@ -2,6 +2,7 @@ import { makeChainTotals } from "./chain-view.mjs";
 import { readConsumerStatus, CONSUMER_READ_TIMEOUT_MS } from "@edgehero/pi-dispatch/consumer-status";
 import { readDiskHolds } from "@edgehero/pi-dispatch/disk-doctor";
 import { consumerHealthOf, withDiskHold } from "@edgehero/pi-dispatch/consumer-health";
+import { parseProposalConfig } from "@edgehero/pi-dispatch/model-proposal-config";
 import { copyModelSelection, modelSelectionProblem } from "@edgehero/pi-dispatch/model-ref";
 import { makeHistoryReader, readHostHistory, historyRow } from "@edgehero/pi-dispatch/history-reader";
 import { readSubscriptionStatus } from "@edgehero/pi-dispatch/subscription-status";
@@ -3532,6 +3533,23 @@ export function writeSubscriptions({ subscriptionsPath, mutate, expect = null, f
     return { invalid: e?.message ?? String(e) };
   }
   return replaceFile({ path: subscriptionsPath, text, inputs: [{ path: subscriptionsPath, text: existing }], expect, envName: "PI_SUBSCRIPTIONS_FILE", fs });
+}
+
+/**
+ * Write `model-proposals.json` (issue #1361), a text its planner built and doctor's own parser judges again here, on `replaceFile`'s
+ * terms. A file that is there and does not load is never written over: what it holds is not known.
+ */
+export function writeModelProposals({ path, text, expect = null, fs = nodeFs }) {
+  if (typeof path !== "string" || path === "") return { invalid: "this console does not know its deployment folder; nothing was written" };
+  const existing = fileSnapshot(fs, path);
+  if (isUnreadable(existing)) return { invalid: `${path} could not be read (${unreadableCode(existing)}); nothing was written` };
+  try {
+    if (existing !== null) parseProposalConfig(existing);
+    parseProposalConfig(text);
+  } catch {
+    return { invalid: `${path} does not load; nothing was written` };
+  }
+  return replaceFile({ path, text, inputs: [{ path, text: existing }], expect, envName: "the deployment folder", fs });
 }
 
 async function readWorkerCount(queue) {

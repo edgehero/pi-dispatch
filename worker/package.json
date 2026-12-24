@@ -109,6 +109,7 @@
     "./model-status": "./src/model-status.mjs",
     "./model-observation": "./src/model-observation.mjs",
     "./model-cooldowns": "./src/model-cooldowns.mjs",
+    "./model-proposal-config": "./src/model-proposal-config.mjs",
     "./model-proposal-protocol": "./src/model-proposal-protocol.mjs",
     "./model-pool-checks": "./src/model-pool-checks.mjs",
     "./dispatcher-contract": "./src/dispatcher-contract.mjs",
