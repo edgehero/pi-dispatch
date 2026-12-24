@@ -4,7 +4,7 @@ import { dirname, extname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as retention from "../src/retention.mjs";
-import { FORGE_JOB_RETENTION_DAYS, FORGE_JOB_RETENTION_MS, FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S, MODEL_ATTEMPT_FINISHED_TTL_MS, RUN_MIRROR_MAX_RUNS_DEFAULT, RUN_MIRROR_MAX_RUNS_MAX, RUN_MIRROR_MAX_RUNS_MIN, runMirrorMaxRunsOf } from "../src/retention.mjs";
+import { FORGE_JOB_RETENTION_DAYS, FORGE_JOB_RETENTION_MS, FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S, MODEL_ATTEMPT_FINISHED_TTL_MS, RUN_MIRROR_MAX_RUNS_DEFAULT, RUN_MIRROR_MAX_RUNS_MAX, RUN_MIRROR_MAX_RUNS_MIN, WATCH_JOB_KEPT_S, finishedJobKept, finishedJobRule, runMirrorMaxRunsOf } from "../src/retention.mjs";
 import { APPROVAL_FINISHED_TTL_MS, makeApprovalStore } from "../src/approval-state.mjs";
 import { CONSOLE_TRAIL_CLAIM_MS } from "../src/processor.mjs";
 import { RUNS_INDEX_MAX } from "../src/run-mirror.mjs";
@@ -107,7 +107,7 @@ function recordingQueue() {
 
 const retained = (opts) => [opts.removeOnComplete, opts.removeOnFail];
 
-test("every forge-kind job the queue adds is kept FORGE_JOB_RETENTION_S, BullMQ's age in seconds, its counts unchanged", async () => {
+test("every forge-kind job the queue adds is kept FORGE_JOB_RETENTION_S, BullMQ's age in seconds, and no job counts the set", async () => {
 	const q = recordingQueue();
 	const forge = { repo: "acme/web", target: { type: "issue", number: 7 }, flow: "fix", trigger: { deliveryId: "d-761", sender: { id: 1 } } };
 	await enqueueForgeJob(q, "github", forge);
@@ -117,21 +117,55 @@ test("every forge-kind job the queue adds is kept FORGE_JOB_RETENTION_S, BullMQ'
 	const [onDelivery, late, draft, grouping] = q.adds;
 	assert.deepEqual(retained(onDelivery.opts), [{ age: FORGE_JOB_RETENTION_S }, { age: FORGE_JOB_RETENTION_S }], "a delivery's job");
 	assert.deepEqual(retained(late.opts), [{ age: FORGE_JOB_RETENTION_S }, { age: FORGE_JOB_RETENTION_S }], "a late message's job");
-	assert.deepEqual(retained(draft.opts), [{ age: FORGE_JOB_RETENTION_S, count: 5000 }, { age: FORGE_JOB_RETENTION_S, count: 5000 }], "an answer draft");
-	assert.deepEqual(retained(grouping.opts), [{ age: FORGE_JOB_RETENTION_S, count: 5000 }, { age: FORGE_JOB_RETENTION_S, count: 5000 }], "a question grouping");
+	assert.deepEqual(retained(draft.opts), [{ age: FORGE_JOB_RETENTION_S }, { age: FORGE_JOB_RETENTION_S }], "an answer draft");
+	assert.deepEqual(retained(grouping.opts), [{ age: FORGE_JOB_RETENTION_S }, { age: FORGE_JOB_RETENTION_S }], "a question grouping");
 	assert.deepEqual(retained(approvalExpiryJobOpts("approval-expiry-r1")), [{ age: FORGE_JOB_RETENTION_S }, { age: FORGE_JOB_RETENTION_S }], "an approval's expiry job");
 	assert.deepEqual(approvalExpiryJobOpts("approval-expiry-r1"), { jobId: "approval-expiry-r1", attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: { age: 2_678_400 }, removeOnFail: { age: 2_678_400 } });
 });
 
-test("a local job and a cron tick are kept LOCAL_JOB_KEPT_*_S, in seconds", async () => {
+test("a local job and a cron tick are kept LOCAL_JOB_KEPT_*_S, in seconds, as their own time beside the forge age", async () => {
 	const q = recordingQueue();
 	await enqueueLocalJob(q, { folder: "/srv/site", flow: "tidy", task: "t", now: new Date("2026-11-03T09:00:00Z") });
-	assert.deepEqual(retained(q.adds[0].opts), [{ age: LOCAL_JOB_KEPT_COMPLETED_S }, { age: LOCAL_JOB_KEPT_FAILED_S }]);
+	assert.deepEqual(retained(q.adds[0].opts), [{ age: 2_678_400, own: 86_400 }, { age: 2_678_400, own: 604_800 }]);
 	const [cron] = loadSchedules({ triggersFile: "/triggers.json" }, {
 		readFileSync: () => JSON.stringify({ triggers: [{ on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/proj", flow: "tidy", task: "t" } }] }),
 		existsSync: () => true,
 	});
-	assert.deepEqual(cron.opts, { removeOnComplete: { age: LOCAL_JOB_KEPT_COMPLETED_S }, removeOnFail: { age: LOCAL_JOB_KEPT_FAILED_S } });
+	assert.deepEqual(cron.opts, { removeOnComplete: { age: 2_678_400, own: 86_400 }, removeOnFail: { age: 2_678_400, own: 604_800 } });
+});
+
+test("issue #1594: the rule a job finishes with is never shorter than a forge job's and never a count, and keeps the job's own time", () => {
+	const forge = { age: FORGE_JOB_RETENTION_S };
+	for (const [stored, rule] of [
+		[{ age: 86_400 }, { ...forge, own: 86_400 }],
+		[{ age: 7 * DAY_S, count: 10_000 }, { ...forge, own: 7 * DAY_S }],
+		[{ age: FORGE_JOB_RETENTION_S, count: 5000 }, forge],
+		[{ count: 5000 }, forge],
+		[5000, forge],
+		[forge, forge],
+		[finishedJobKept(WATCH_JOB_KEPT_S), { ...forge, own: WATCH_JOB_KEPT_S }],
+		[{ age: 60 * DAY_S }, { age: 60 * DAY_S }],
+		// These touch no other job: this one goes as it ends, or stays.
+		[true, true], [false, false], [0, 0], [-1, -1], [{ count: 0 }, { count: 0 }], [undefined, undefined], [null, null],
+	]) {
+		assert.deepEqual(finishedJobRule(stored), rule, JSON.stringify(stored));
+		assert.deepEqual(finishedJobRule(rule), rule, `${JSON.stringify(stored)}, read a second time`);
+	}
+});
+
+test("issue #1594: no job is added to a queue with an age or a count of its own for the whole set", () => {
+	// The control queues hold their own requests and never a delivery.
+	const others = new Set(["worker/src/host-requests.mjs", "worker/src/sandbox-prepare-requests.mjs"]);
+	const offences = [];
+	for (const tree of [...TREES, "gateway/src"]) for (const path of sourceFiles(join(REPO_ROOT, tree))) {
+		const file = relative(REPO_ROOT, path).split("\\").join("/");
+		if (others.has(file)) continue;
+		for (const [, rule] of readFileSync(path, "utf8").matchAll(/\bremoveOn(?:Complete|Fail):\s*([^)}]*[)}])/g)) {
+			// Over lines too: a rule split across them is the same rule.
+			if (rule.replace(/\s+/g, " ") !== "{ age: FORGE_JOB_RETENTION_S }" && !/^finishedJobKept\([A-Z_]+_S\)$/.test(rule)) offences.push(`${file}: ${rule}`);
+		}
+	}
+	assert.deepEqual(offences, [], "use { age: FORGE_JOB_RETENTION_S } or finishedJobKept(<its own seconds>)");
 });
 
 test("the approval expiry comment's one-per-request mark is set for the finished request's lifetime, PX in milliseconds", () => {
