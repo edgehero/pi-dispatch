@@ -158,7 +158,7 @@ test("BY SHAPE: below the pickup gate every record goes through the one bound re
 	const src = readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");
 	const at = src.indexOf("const recordAfterGate = (args) => recordRun({ ...args, project, size, capacity, earlier, maxTurns: pickupMaxTurns, limits: limitsRecord, ...(startedNow ? { startedNow } : {}) });");
 	assert.notEqual(at, -1, "the recorder is bound once, carrying the pickup project, the size resolved beside it (#596), the capacity set at admission, the earlier attempts read at pickup (#599), the limits set at admission (#888) and what a person's Start now skipped (#1336)");
-	assert.ok(at > src.indexOf("const size = resolveJobSize({ project, limits, env: jobSizeEnv });"), "the size is resolved from the same limits snapshot and pickup project, before the recorder");
+	assert.ok(at > src.indexOf("const size = resolveJobSize({ project, limits, env: jobSizeEnv, trigger: triggerSize });"), "the size is resolved from the same limits snapshot and pickup project, before the recorder");
 	// One read of the projects ref per pickup (issue #504 part B reuses the same snapshot for the resolved folder).
 	assert.ok(at > src.indexOf(PICKUP_PROJECT), "and after the pickup resolution");
 	assert.ok(src.indexOf("const pickupProjects = projects();") < src.indexOf(PICKUP_PROJECT));
@@ -174,7 +174,7 @@ test("BY SHAPE: below the pickup gate every record goes through the one bound re
 	// remains above the wait gate and carries the pickup project and size by hand (pinned below).
 	// Twelve: issue #1394's two named lock ends (a refused lock list or changed trigger, and a lock wait past its limit).
 	assert.equal((code.match(/\brecordAfterGate\(\{/g) ?? []).length, 12, "exactly the 12 post-gate record paths (including a missing local workspace and the two named lock ends) use it; a new one must be counted here");
-	const above = src.slice(src.indexOf("const size = resolveJobSize({ project, limits, env: jobSizeEnv });"), at);
+	const above = src.slice(src.indexOf("const size = resolveJobSize({ project, limits, env: jobSizeEnv, trigger: triggerSize });"), at);
 	assert.deepEqual(above.match(/recordRun\(\{ job, result, startedAt: at, endedAt: new Date\(\)\.toISOString\(\), project, size, earlier \}\)/g)?.length, 1, "the never-fits refusal carries the pickup project and size, and the earlier attempts (#599)");
 });
 
@@ -217,7 +217,7 @@ test("BY SHAPE: the pickup project is resolved right above the pause gate, so ev
 	assert.match(body, /if \(pauseHolds\(held, nowMs\)\) await deferTo\(job, token, held\.until, "pause-window", \{ project, window: held\.window \}\);/);
 	// The limits snapshot and the size stay below the pause gate, where a paused job never reads them.
 	assert.ok(at("const held = pauseHoldNow(judged, nowMs);") < at("const limits = scopedLimits();"));
-	assert.ok(at("const limits = scopedLimits();") < at("const size = resolveJobSize({ project, limits, env: jobSizeEnv });"));
+	assert.ok(at("const limits = scopedLimits();") < at("const size = resolveJobSize({ project, limits, env: jobSizeEnv, trigger: triggerSize });"));
 	assert.equal(body.replace(/\/\/[^\n]*/g, "").split("projects()").length - 1, 1, "still one read of the projects ref per pickup");
 });
 

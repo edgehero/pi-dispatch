@@ -467,6 +467,7 @@ const FILE_READERS = {
 	makeFindLocks: { not: "the named locks a job waits for (issue #1394): a job whose trigger is not as it was takes the locks it carries, so no edit of the file refuses a job in line" },
 	makeFindThinkingLevel: { not: "the thinking level a job runs at (issue #1409): a job that carries none takes its trigger's live level, one that carries one keeps it, and an unreadable file leaves the job as it arrived, so no edit of the file refuses a job in line" },
 	makeFindRequires: { not: "the machine labels a job requires (issue #1321): what it carries and what its trigger's live entry names together, held against this machine and never against the file, so no edit of the file makes a job in line a refusal its next machine would not give" },
+	makeFindTriggerSize: { not: "the size a job's trigger sets (issue #1610): a trigger that is not as it was, or cannot be asked, leaves the job its project's size, so an edit moves the size of a job in line and never its identity; a size that fits no machine is refused by the host's budget, whatever set it" },
 	makeCheckModelSelectionPolicy: { gate: "pool", call: ["index.mjs", "deps.checkModelSelectionPolicy(job.data"] },
 	makeCheckQuestionPolicy: { gate: "question", call: ["processor.mjs", "deps.questionRuntime.before("] },
 	makeFindQuestionPause: { not: "how long a question's sandbox may wait paused (issue #1567), read once a run asks: it judges a run that lives, never a job in line, and a wait it does not allow is a run that ends as it always did" },
