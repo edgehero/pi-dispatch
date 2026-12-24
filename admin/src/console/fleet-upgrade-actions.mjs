@@ -78,7 +78,7 @@ const start = {
     const list = body.hosts;
     if (typeof version !== "string" || !UPGRADE_VERSION_RE.test(version)) return refuse("the version is one exact release, such as 5.9.0; nothing was changed", 400);
     const only = list === undefined || list === "" ? null : String(list).split(",").map((n) => n.trim()).filter((n) => n !== "");
-    if (only !== null && (only.length === 0 || only.length > FLEET_UPGRADE_LIMITS.machines || !only.every((n) => NAME_RE.test(n)))) return refuse("hosts is a list of machine names; nothing was changed", 400);
+    if (only !== null && (only.length === 0 || only.length > FLEET_UPGRADE_LIMITS.machines || !only.every((n) => NAME_RE.test(n)))) return refuse("Tick at least one machine by its name. Nothing was changed.", 400);
     const got = await svc.read().catch(() => null);
     if (got === null) return refuse("Valkey did not answer, so nothing was started.", 503);
     if (got.unreadable) return refuse("A newer console keeps an upgrade of this fleet that this one cannot read. Use that console. Nothing was changed.");
@@ -242,7 +242,7 @@ const back = change("fleet-upgrade-back", async (r, host, ctx) => {
     next: (record) => putBack(record, host),
     summary: [
       `Put ${host} back to ${m.from}`,
-      `It gets the job image of ${m.from}, then exactly the packages the upgrade replaced, a restart, and a doctor run. Nothing else is touched meanwhile.`,
+      `It gets the job image of ${m.from} (an image of your own stays as it is), then exactly the packages the upgrade replaced, a restart, and a doctor run. Nothing else is touched meanwhile.`,
       ...(row.version === m.from ? [] : pausedCloseLines([row], "there")),
       ...(older.length > 0 ? [`${older.join(", ")} ${older.length === 1 ? "stays" : "stay"} on ${r.to}. A job queued there with something new waits until ${host} is upgraded again, or another machine takes it.`] : []),
       ...(m.own ? ["This console runs there and goes on with its newer code until you restart it. End this upgrade first: the older console does not know it."] : []),

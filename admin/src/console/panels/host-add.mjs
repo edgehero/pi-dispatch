@@ -58,6 +58,8 @@ export function addValkey(view) {
 
 /** The folder the step makes, and the package's own settings a server needs none of. */
 const FOLDER = "pi-dispatch";
+/** A command typed there with the .env of its folder: a terminal's own never sends that file's password to a Valkey on another machine (docs/secrets.md). */
+const THERE = Object.freeze(["node", "--env-file=.env", "node_modules/.bin/pi-dispatch"]);
 export function installLines(version) {
   return [["umask", "022"], ["mkdir", FOLDER], ["cd", FOLDER], ["npm", "init", "-y"], ["npm", "install", "--save-exact", `@edgehero/pi-dispatch@${version}`, "--omit=dev", "--omit=optional", "--ignore-scripts", "--no-audit", "--no-fund"], ["npx", "pi-dispatch", "init"]];
 }
@@ -76,7 +78,7 @@ export function addInstall(view) {
   const where = v.local && v.self !== null ? `on ${v.self}` : "on a machine that is in the fleet";
   return wfCard({
     title,
-    body: html`${pick}${note("It needs Docker or Podman, and Node.js 22.19 or newer. First, in its terminal:")}${ui.cmd(installLines(version))}${note("Then set these three lines in the .env of that folder, in place of what stands there:")}<pre class="as-pre">${env.map((l, i) => (i === 0 ? l : html`\n${l}`))}</pre>${note(html`<b>The password is not shown here.</b> It is the line VALKEY_PASSWORD in the .env of the deployment folder ${where}.`)}${note("Last, in the same folder:")}${ui.cmd(["npx", "pi-dispatch", "up"])}${ui.cmd(["npx", "pi-dispatch", "service", "install"])}${note("Its logs, jobs and sandboxes stay on the machine itself. One worker for each container engine. It needs its own key for a model.")}`,
+    body: html`${pick}${note("It needs Docker or Podman, and Node.js 22.19 or newer. First, in its terminal:")}${ui.cmd(installLines(version))}${note("Then set these three lines in the .env of that folder, in place of what stands there:")}<pre class="as-pre">${env.map((l, i) => (i === 0 ? l : html`\n${l}`))}</pre>${note(html`<b>The password is not shown here.</b> It is the line VALKEY_PASSWORD in the .env of the deployment folder ${where}.`)}${note("Last, in the same folder:")}${ui.cmd([...THERE, "up"])}${ui.cmd(["npx", "pi-dispatch", "service", "install"])}${note("Its logs, jobs and sandboxes stay on the machine itself. One worker for each container engine. It needs its own key for a model.")}`,
   });
 }
 
@@ -96,7 +98,7 @@ export function addWait(view) {
   if (!s || hostsUnread(s) || registryReadInPart(s)) return wfCard({ title, body: says("attention", ui.mark("fix"), html`<b>Whether it is here is not known.</b> ${s && !hostsUnread(s) ? "Not every machine's row could be read." : HOSTS_UNREAD_TEXT}`) });
   return wfCard({
     title,
-    body: html`<ul class="wf-next">${said(ui.icon("clock", { size: "sm" }), "Not seen yet", ["this page looks again every few seconds"])}</ul>${note("A worker that cannot get in leaves no trace here. On the machine itself, this says what is wrong:")}${ui.cmd(["npx", "pi-dispatch", "doctor"])}<ul class="wf-next">${said(null, "NOAUTH or WRONGPASS", ["the password in its .env is not Valkey's"])}${said(null, "ECONNREFUSED or a timeout", ["the address is wrong, or a firewall stands between"])}${said(null, "Nothing wrong there", [`its name in .env may not be ${name}. The machines here are ${rowsOf(view).map((r) => r.name).join(", ") || "none yet"}`])}</ul>`,
+    body: html`<ul class="wf-next">${said(ui.icon("clock", { size: "sm" }), "Not seen yet", ["this page looks again every few seconds"])}</ul>${note("A worker that cannot get in leaves no trace here. On the machine itself, this says what is wrong:")}${ui.cmd([...THERE, "doctor"])}<ul class="wf-next">${said(null, "NOAUTH or WRONGPASS", ["the password in its .env is not Valkey's"])}${said(null, "ECONNREFUSED or a timeout", ["the address is wrong, or a firewall stands between"])}${said(null, "Nothing wrong there", [`its name in .env may not be ${name}. The machines here are ${rowsOf(view).map((r) => r.name).join(", ") || "none yet"}`])}</ul>`,
   });
 }
 

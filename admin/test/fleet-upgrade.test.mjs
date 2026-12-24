@@ -153,6 +153,9 @@ test("an image of one's own is left and named", async () => {
   w.m.m1.custom = true;
   const r = await run(begin(["m1"]), w);
   assert.deepEqual([r.state, r.reason, r.machines[0].notes, w.m.m1.image, w.m.m1.version], ["done", "old-image", ["image-custom"], FROM, TO]);
+  // Put back, it is left alone again, which is said as that and asks nobody for anything.
+  const back = await run(putBack({ ...r, state: "stopped" }, "m1"), w);
+  assert.deepEqual([back.machines[0].notes, w.m.m1.image, w.m.m1.version, oldImages(back)], [["image-kept"], FROM, FROM, []]);
   assert.match(overWords(r)[0], /^m1 still runs its jobs in the image it had[^]*set PI_JOB_IMAGE to ghcr\.io\/edgehero\/pi-job:5\.9\.0/);
 });
 

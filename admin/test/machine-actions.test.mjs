@@ -194,6 +194,7 @@ test("nothing is paused where a machine cannot take the upgrade, one is open, or
   assert.match((await start.apply({ payload: out.payload }, fleetCtx(s))).invalid, /Another upgrade was begun meanwhile/);
   s.rows = async () => [{ name: "m1", version: "5.9.0" }, { name: "m2", version: "5.8.1" }];
   assert.match((await start.apply({ payload: out.payload }, fleetCtx(s))).invalid, /changed since the preview/);
+  for (const hosts of [[], [""], ["m 1"]]) assert.match((await start.preview({ version: "5.9.0", hosts }, fleetCtx(s))).refusal, /^Tick at least one machine by its name\. Nothing was changed\.$/);
   assert.deepEqual(s.started, []);
 });
 
@@ -223,6 +224,7 @@ test("stop, go on, end and put back each do one thing, over the revision a perso
   assert.match(await both("fleet-upgrade-back", { host: "m1" }), /m1 does not report now/);
   s.rows = async () => [{ name: "m1", version: "5.9.0" }, { name: "m2", version: "5.8.1" }];
   s.stores = { triggers: 1, settings: 1, pauseWindows: 1, projects: 1 };
+  assert.ok((await fleetAct("fleet-upgrade-back").preview({ host: "m1" }, ctx)).summary.some((line) => line.startsWith("It gets the job image of 5.8.1 (an image of your own stays as it is), then exactly the packages")));
   assert.deepEqual(await both("fleet-upgrade-back", { host: "m1" }), { ok: true, state: "applied" });
   assert.deepEqual([s.record.state, s.record.machines[0].back, s.record.machines[0].step], ["running", true, "image"]);
   s.record = { ...s.record, state: "stopped", reason: "doctor-failed" };

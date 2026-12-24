@@ -35,7 +35,7 @@ export function upgradeLine(view, got = upgradeOf(view)) {
   const waits = waitingWords(got);
   if (got.stranded) return { fix: true, title: `The upgrade to ${r.to} does not go on`, text: operatorOf(view) ? waits : "No console goes on with it. The queues it paused stay paused.", at };
   const now = r.machines.find((m) => m.state === "going");
-  const text = waits ?? (r.phase === "pause" ? "It pauses every queue." : r.phase === "wait" ? "It waits for the jobs that run." : r.phase === "resume" ? "It resumes the queues." : now ? `${now.back ? "Now" : `${now.name} now`}: ${STEP_NOW[now.step]}.` : "It goes to the next machine.");
+  const text = waits ?? (r.phase === "pause" ? "It pauses every queue." : r.phase === "wait" ? "It waits for the jobs that run." : r.phase === "resume" ? "It resumes the queues." : now && (now.step !== "units" || now.podman) ? `${now.back ? "Now" : `${now.name} now`}: ${STEP_NOW[now.step]}.` : now ? "It goes to the next step." : r.machines.every((m) => m.state === "done") ? "Every machine is done." : "It goes to the next machine.");
   return { fix: false, title: now?.back ? `${now.name} goes back to ${now.from}` : `The fleet goes to ${r.to}`, text, at };
 }
 const STEP_NOW = Object.freeze({ image: "its job image", worker: "its packages, then its receiver and worker start again", "late-image": "its job image", "late-restart": "its worker starts again", units: "its Podman units", console: "this console starts again", doctor: "doctor looks at it" });
@@ -54,7 +54,7 @@ function cellOf(record, m, i) {
   if (!["running", "stopped"].includes(record.state) && (m.state === "waiting" || steps.includes(m.step))) return "not done";
   if (m.state === "waiting") return "waits";
   if (steps.includes(m.step)) return html`<b>${record.state === "stopped" ? "stopped" : "now"}</b>`;
-  if (i === 1 && m.step === "units") return "done, its units are yours";
+  if (i === 1 && m.step === "units" && m.podman) return "done, its units are yours";
   return STEPS.indexOf(m.step) > STEPS.indexOf(steps.at(-1)) ? "done" : ["running", "stopped"].includes(record.state) ? "waits" : "not done";
 }
 /** Why a machine cannot be put back from here now, or null where its preview may say. */

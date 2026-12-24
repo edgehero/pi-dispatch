@@ -1,7 +1,7 @@
 {
   "card": "WorkHostAdd",
   "pr": 1361,
-  "words": "b8948cd1a369e3de4cd33440998892e8e3cd2cf3cf4eb1d3f66fb4f327a239a2",
+  "words": "186c99a4f6fcea767ae1dd473ddea682f37ac084ed094f23c50118e0d2726f5d",
   "elements": [
     {
       "el": "p-wha-valkey",
@@ -84,7 +84,7 @@
         "panels/host-add-step.operator"
       ],
       "shows": [
-        "npx pi-dispatch up",
+        "node --env-file=.env node_modules/.bin/pi-dispatch up",
         "npx pi-dispatch service install",
         "VALKEY_PASSWORD="
       ]
@@ -99,7 +99,7 @@
         "panels/host-add-step.operator"
       ],
       "shows": [
-        "npx pi-dispatch doctor",
+        "node --env-file=.env node_modules/.bin/pi-dispatch doctor",
         "ECONNREFUSED or a timeout"
       ]
     },

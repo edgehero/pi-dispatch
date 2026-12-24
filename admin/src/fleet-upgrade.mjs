@@ -160,6 +160,8 @@ export function removeIntent(dir, record, { fs = nodeFs } = {}) {
 }
 
 const LEFT_IMAGES = Object.freeze({ custom: "image-custom", default: "image-unproven" });
+/** The same of a machine that goes back: nobody has to do anything for it, so it is no `oldImages`. */
+const KEPT_IMAGE = "image-kept";
 /** Why the image a machine's jobs run stays, by its `image-pull` plan, or null where the official one takes its place. */
 export const leftImage = (plan) => (plan?.repoint === false ? LEFT_IMAGES[plan.setting?.kind] : null) ?? null;
 /** The machines whose jobs this upgrade left on the image they had. */
@@ -239,7 +241,7 @@ export async function stepFleetUpgrade(before, world, save) {
     const out = await ask("image-pull", { release: to }, (got) => {
       // Whose image its jobs run is said by that machine: one that is not ours is left, whether the official one is there or not.
       const left = leftImage(got?.plan);
-      if (left && !m.back) note(left);
+      if (left) note(m.back ? KEPT_IMAGE : left);
       if (got?.state === "unchanged") return got.reason === "running" ? (late(FLEET_UPGRADE_LIMITS.imageMs) ? stop("timed-out") : r) : next(after === "late-restart" && m.asked === null ? "units" : after);
       // A worker from before this kind takes its image once it runs the new release; nothing runs meanwhile.
       if (m.step === "image" && ["unsupported", "invalid-request", "host-takes-no-requests"].includes(got?.reason)) { m.lateImage = true; return next("worker"); }

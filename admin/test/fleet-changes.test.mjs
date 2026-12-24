@@ -11,7 +11,8 @@ import { makeGoneMachines } from "../src/gone-machines.mjs";
 import { ENDED_SHOWN_MS, makeFleetChangeReads, valkeyPlace } from "../src/console/fleet-changes-read.mjs";
 import { newFleetUpgrade } from "../src/fleet-upgrade.mjs";
 import { FLEET_DRAW } from "./helpers/fleet-goldens.mjs";
-import { retired } from "./helpers/fleet-change-fixture.mjs";
+import { upgradeLine, upgradeOrder } from "../src/console/panels/fleet-upgrade.mjs";
+import { retired, upgradeRead, upgradeRecord } from "./helpers/fleet-change-fixture.mjs";
 import { wordsOf } from "./helpers/real-console.mjs";
 
 const AT = 1_800_000_000_000;
@@ -150,6 +151,9 @@ test("Add: the step names the address, the release and the name, and no password
   const step = await say("host-add-step.operator");
   for (const words of ["@edgehero/pi-dispatch@5.9.0", "PI_WORKER_NAME=build4", "VALKEY_URL=redis://10.0.0.5:6379"]) assert.ok(step.includes(words), words);
   assert.match(await drawn("host-add-step.operator"), /VALKEY_PASSWORD=<\/pre>/);
+  // A terminal's command never sends the .env's password to another machine's Valkey: without this, doctor there says that none is set.
+  for (const command of ["up", "doctor"]) assert.ok(step.includes(`node --env-file=.env node_modules/.bin/pi-dispatch ${command}`), command);
+  assert.doesNotMatch(step, /npx pi-dispatch (?:up|doctor)/);
   for (const state of ["no-setup", "unread", "read-only"]) assert.doesNotMatch(await say(`host-add-${state}.operator`), /PI_WORKER_NAME=/, state);
   // Valkey's address is a button only in a console that may set its machine up.
   assert.ok(actions(await drawn("host-add-closed.operator")).includes("valkey-listen"));
@@ -166,6 +170,17 @@ test("Upgrade: each state's own buttons, and none where a newer console keeps it
   assert.match(await say("upgrade-unread.operator"), /It was not read\./);
   assert.match(await say("upgrade-newer-console.operator"), /A newer console keeps this upgrade/);
   for (const state of ["none", "running", "done"]) assert.match(await say(`upgrade-${state}.operator`), /What stays yours/, state);
+});
+
+test("Upgrade: Podman's units are said of a machine that runs Podman alone, a kept image as kept, and no next machine after the last", () => {
+  const viewOf = (record) => ({ now: AT, role: "operator", session: { role: "operator" }, readOnly: false, data: { fleetUpgrade: upgradeRead(record), snapshot: { hostBudgets: [] } } });
+  const at = (podman) => viewOf(upgradeRecord({}, { build3: { step: "units", state: "going", podman } }));
+  assert.match(upgradeLine(at(true)).text, /its Podman units/);
+  assert.match(wordsOf(String(upgradeOrder(at(true)))), /its units are yours/);
+  assert.doesNotMatch(`${upgradeLine(at(false)).text} ${wordsOf(String(upgradeOrder(at(false))))}`, /Podman|units/);
+  const all = (over) => viewOf(upgradeRecord({}, Object.fromEntries(["mini2", "build3", "mini1"].map((n) => [n, { state: "done", step: "doctor", ...over }]))));
+  assert.equal(upgradeLine(all({})).text, "Every machine is done.");
+  assert.match(wordsOf(String(upgradeOrder(all({ back: true, notes: ["image-kept"] })))), /left as it is/);
 });
 
 test("Fleet: a viewer sees that the fleet changes, with no link, no reason and no way out; unread is said", async () => {
