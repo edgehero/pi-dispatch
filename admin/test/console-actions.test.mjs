@@ -9102,6 +9102,11 @@ test("the Edit tab's change and New automation say a model this host's ChatGPT s
   const add = await c.act("automation-add", { trigger: { kind: "label", labels: ["x"], flow: "f", provider: "openai", model: "gpt-5.4-mini" } });
   assert.equal(add.status, 200, add.text);
   assert.match(add.json().summary.join("\n"), line);
+  // A pool's candidates too, where the list that allows them is the deployment's (issue #1361).
+  const listed = createTriggerEnvironmentActions({ paths, env: { PI_EGRESS: "0", PI_ALLOWED_MODELS: "openai/gpt-5.4-mini,openai/gpt-5.6-luna" }, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", triggersVersion: "99", jobDataVersion: "99" }] }) });
+  const pool = await (await start({ paths, a: { triggerEnvironment: listed, catalogHeld: () => [{ provider: "openai", kind: "subscription" }] } })).act("automation-add", { entry: { on: { type: "label", any: ["y"] }, run: { kind: "github", flow: "f", modelSelection: { strategy: "random", candidates: ["openai/gpt-5.4-mini", "openai/gpt-5.6-luna"] } } } });
+  assert.equal(pool.status, 200, pool.text);
+  assert.match(pool.json().summary.join("\n"), line);
   const offered = await c.act("trigger-environment-edit", { index: 0, pageDigest, provider: "openai", model: "gpt-5.6-luna" });
   assert.doesNotMatch(offered.json().summary.join("\n"), /not offered/);
 });
@@ -13480,6 +13485,10 @@ test("issue #1358: Create task's preview says the place, the run and its cost an
   assert.ok(/It says Fixes acme\/api#3: a pull request that repeats it closes that once it is merged/.test(closes) && !/It names/.test(closes), closes);
   assert.ok(p.html.includes("Use &lt;b&gt;a spinner&lt;/b&gt;, @mona") && !p.html.includes("<b>a spinner</b>"), "the words are text, never markup");
   assert.deepEqual(await asks(), [], "a preview keeps nothing");
+  // Issue #1361: an automation with a pool draws its model, so no one model is named for it.
+  const pool = ["anthropic/claude-haiku-4-5", "openai/gpt-5"];
+  const drawing = await newTaskConsole(t, { triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage", maxCostUsd: "2.00", modelSelection: { strategy: "random", candidates: pool }, models: pool } }] });
+  assert.match((await drawing.c.act("task-create", drawing.body())).json().summary.join("\n"), /skill triage; model drawn from its pool: anthropic\/claude-haiku-4-5 or openai\/gpt-5; /);
   const done = await c.confirm("task-create", p.ticket);
   assert.equal(done.status, 200, done.text);
   const [ask, ...more] = await asks();

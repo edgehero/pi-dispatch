@@ -1111,10 +1111,10 @@ function catalogNotesOf(refs, ctx, candidates = [], scopeWide = [], resident = n
   const held = typeof ctx.a?.catalogHeld === "function" ? ctx.a.catalogHeld() : heldForNotes({ deploymentDir: ctx.config?.dir ?? null, env: ctx.a?.env ?? {}, fs: ctx.fs });
   return catalogNotes(refs, { held, candidates, scopeWide, resident });
 }
-/** A trigger's run: its main model, allowed list and fallbacks, as `provider/model` refs. */
+/** A trigger's run: its main model or its pool's, allowed list and fallbacks, as `provider/model` refs. */
 function runCatalogNotes(run, ctx) {
   const main = typeof run?.provider === "string" && typeof run?.model === "string" && !run.model.startsWith("role:") ? [`${run.provider}/${run.model}`] : [];
-  return catalogNotesOf([...main, ...(Array.isArray(run?.models) ? run.models : []), ...(Array.isArray(run?.fallbackModels) ? run.fallbackModels : [])], ctx);
+  return catalogNotesOf([...main, ...(Array.isArray(run?.models) ? run.models : []), ...(Array.isArray(run?.fallbackModels) ? run.fallbackModels : []), ...(Array.isArray(run?.modelSelection?.candidates) ? run.modelSelection.candidates : [])], ctx);
 }
 /** A trigger edit's plan with its notes: the provider and model it sets, when it sets both. */
 /**

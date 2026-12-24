@@ -8159,10 +8159,12 @@ export function createFleetReader(
         // 0 where the settings file names no turns: the deployment's own are its worker's environment's, not known here, and 0 is
         // no turn limit, so a job that takes them says none.
         const maxTurns = turnLimitOf(data, settings.maxTurns ?? 0);
+        // A pool's job draws its model at its pickup, which its data does not hold: the settings' is not the one it runs on.
+        const own = data.modelSelection === undefined ? settings : {};
         return {
           target: text(targetFor(kind, data), /^[A-Za-z0-9._:/#! -]{1,300}$/), kind,
           flow: text(data.flow, SKILL_NAME_RE), backend: text(backend, /^[a-z][a-z-]{0,31}$/),
-          provider: text(data.provider ?? settings.provider, RUN_PROVIDER_RE), model: text(data.model ?? settings.model, RUN_MODEL_RE),
+          provider: text(data.provider ?? own.provider, RUN_PROVIDER_RE), model: text(data.model ?? own.model, RUN_MODEL_RE),
           maxTurns: isTurnLimit(maxTurns) ? maxTurns : null,
           project: text(projectOf(data, projects), PROJECT_ID_RE), host: text(host?.name, WORKER_NAME_RE),
           queue: text(job.queueName ?? job.queue?.name, /^[A-Za-z0-9@._-]{1,200}$/),
