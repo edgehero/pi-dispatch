@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { HEALTH_WAITING_MS, coveredMs, healthGapMs, judgeHealth, nextHealthState, readHealthState } from "../src/health-state.mjs";
+import { HEALTH_UNKNOWN_REASONS, HEALTH_WAITING_MS, coveredMs, healthGapMs, judgeHealth, nextHealthState, readHealthState } from "../src/health-state.mjs";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -22,10 +23,10 @@ test("a limit is met at the limit itself, and a least number only ever proves a 
 
 test("an unknown is never met: it breaks the met run, keeps the last value and its time, and keeps since when", () => {
 	const [met, gone, still, back] = life(open, [[0, { value: 0 }], [30, { unknown: "forge-unreadable" }], [60, { unknown: "probe-timeout" }], [90, { value: 0 }]]);
-	assert.deepEqual([met.state, met.metSince, met.metUntil], ["met", T0, T0]);
-	assert.deepEqual([gone.state, gone.reason, gone.value, gone.valueAt, gone.metSince, gone.metUntil, gone.unknownSince], ["unknown", "forge-unreadable", 0, T0, null, null, T0 + 30 * MIN]);
+	assert.deepEqual([met.state, met.metMs, met.metUntil], ["met", 0, T0]);
+	assert.deepEqual([gone.state, gone.reason, gone.value, gone.valueAt, gone.metMs, gone.metUntil, gone.unknownSince], ["unknown", "forge-unreadable", 0, T0, 0, null, T0 + 30 * MIN]);
 	assert.deepEqual([still.reason, still.unknownSince], ["probe-timeout", T0 + 30 * MIN]);
-	assert.deepEqual([back.state, back.metSince, back.reason], ["met", T0 + 90 * MIN, null], "the run starts again");
+	assert.deepEqual([back.state, back.metMs, back.metUntil, back.reason], ["met", 0, T0 + 90 * MIN, null], "the count starts again");
 });
 
 test("since when off outlives an unknown and ends at a met one", () => {
@@ -65,7 +66,7 @@ test("checks that are running are neither: a green branch keeps its answer for a
 	const steps = [[0, { red: false }], [30, { waiting: "checks-pending" }], [60, { waiting: "checks-pending" }], [90, { red: false }]];
 	const [, waiting, , green] = life(ci, steps);
 	assert.deepEqual([waiting.state, waiting.metUntil], ["met", T0], "waiting is no met measurement");
-	assert.equal(coveredMs(green, { now: green.at, intervalMinutes: 30 }), 90 * MIN, "and breaks no run either");
+	assert.equal(coveredMs(green, { now: green.at, intervalMinutes: 30 }), 0, "and the time it took counts for nothing");
 	const long = life(ci, [[0, { red: false }], ...Array.from({ length: 9 }, (_, i) => [(i + 1) * 30, { waiting: "no-checks" }])]);
 	const lost = long.findIndex((s) => s.state === "unknown");
 	assert.deepEqual([long[lost].reason, (long[lost].at - T0 - 30 * MIN) > HEALTH_WAITING_MS, (long[lost - 1].at - T0 - 30 * MIN) <= HEALTH_WAITING_MS], ["no-checks", true, true]);
@@ -77,7 +78,7 @@ test("another limit judges anew and keeps the clock; another repository, label o
 	assert.equal(red.state, "off");
 	const at = { now: T0 + 330 * MIN, intervalMinutes: 30 };
 	const looser = nextHealthState(red, { ...ci, max: 24 }, { red: true, since: null }, at);
-	assert.deepEqual([looser.state, looser.value, looser.metSince, looser.offSince], ["met", 5.5, at.now, null]);
+	assert.deepEqual([looser.state, looser.value, looser.metMs, looser.metUntil, looser.offSince], ["met", 5.5, 0, at.now, null]);
 	const other = nextHealthState(red, { ...ci, repo: "github:acme/api" }, { red: true, since: null }, at);
 	assert.deepEqual([other.value, other.redSince], [0, at.now]);
 });
@@ -90,4 +91,35 @@ test("a page reads an old, a missing and another target's state as not measured,
 	assert.deepEqual([read(met, { ...open, label: "bug" }, 0).state, read(met, { ...open, label: "bug" }, 0).value], ["unknown", null]);
 	assert.deepEqual([read(met, { ...open, max: 3 }, 0).state, read(met, { ...open, max: 3 }, 0).value], ["unknown", 0]);
 	assert.equal(read({ ...met, state: "unknown", reason: "x<script>" }, open, 0).reason, "not-measured", "a word of no list is not shown");
+});
+
+test("a forge that gives no real time moves no clock: the year 1, 1970 and none at all count from now", () => {
+	for (const since of [Date.parse("0001-01-01T00:00:00Z"), 0, null, Number.NaN]) {
+		const [red] = life(ci, [[0, { red: true, since }]]);
+		assert.deepEqual([red.value, red.state, red.redSince], [0, "met", T0], String(since));
+	}
+});
+
+test("every reason a measurement answers is one a page shows", () => {
+	for (const reason of ["forge-unreadable", "probe-timeout", "probe-invalid", "probe-unknown", "no-label", "count-cut", "checks-pending", "no-checks", "not-in-project", "not-measured"]) {
+		assert.ok(HEALTH_UNKNOWN_REASONS.includes(reason), reason);
+		const [state] = life(open, [[0, { unknown: reason }]]);
+		assert.equal(readHealthState(state, open, { now: T0, intervalMinutes: 30 }).reason, reason);
+	}
+	assert.equal(HEALTH_UNKNOWN_REASONS.length, 10, "a new one is added to the loop above and to docs/watch.md");
+	const doc = readFileSync(new URL("../../docs/watch.md", import.meta.url), "utf8");
+	for (const reason of HEALTH_UNKNOWN_REASONS) assert.ok(doc.includes(`| \`${reason}\` |`), `docs/watch.md explains ${reason}`);
+});
+
+test("only the time between two looks that both met the target counts: running checks stop the count and do not undo it", () => {
+	const covered = (s) => coveredMs(s, { now: s.at, intervalMinutes: 30 }) / MIN;
+	const wait = { waiting: "checks-pending" };
+	const looks = [[0, { red: false }], [30, { red: false }], [60, wait], [90, wait], [120, wait], [150, { red: false }], [180, { red: false }]];
+	assert.deepEqual(life(ci, looks).map(covered), [0, 30, 30, 30, 30, 30, 60]);
+	const ends = life(ci, [[0, { red: false }], ...[30, 60, 90, 120, 150, 180].map((at) => [at, wait]), [210, { red: false }]]);
+	assert.equal(covered(ends.at(-1)), 0, "two green looks three and a half hours apart prove nothing of the time between");
+	const red = life(ci, [[0, { red: true, since: null }], [30, { red: true, since: null }], [60, wait], [90, { red: true, since: null }]]);
+	assert.deepEqual(red.map(covered), [0, 30, 30, 30], "red within its limit is met, and running checks say nothing there either");
+	const [, , lost] = life(ci, [[0, { red: false }], [30, wait], [110, wait]]);
+	assert.equal(lost.state, "unknown");
 });

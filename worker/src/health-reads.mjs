@@ -11,7 +11,8 @@
  *     (`health-state.mjs`); `since` is when the forge says the first of the failed checks ended, or null;
  *   - `{ waiting: reason }`, the checks have not said yet (`checks-pending`) or the tip has none (`no-checks`): neither red
  *     nor green;
- *   - `{ unknown: reason }`, not read.
+ *   - `{ unknown: reason }`, not read, or a label nobody has (`no-label`): a mistyped or renamed one finds nothing, and nothing found
+ *     is a number only where there is something to find it under.
  * A read that fails in any other way throws, and the measurer writes that down as `forge-unreadable`: a target nobody could
  * read is never a target that is met.
  */
@@ -68,7 +69,7 @@ export async function readLabelled({ kind, request, repo, label, pages = HEALTH_
 			if (!Array.isArray(rows)) throw new Error("the forge answered no list");
 			for (const row of rows.filter(list.has)) {
 				const at = Date.parse(row?.created_at ?? "");
-				if (!Number.isFinite(at)) throw new Error("the forge answered an item with no creation time");
+				if (!(at > 0)) throw new Error("the forge answered an item with no creation time");
 				count += 1;
 				oldest = oldest === null ? at : Math.min(oldest, at);
 			}
@@ -79,8 +80,37 @@ export async function readLabelled({ kind, request, repo, label, pages = HEALTH_
 	return { count, oldest, cut };
 }
 
+/**
+ * Whether the repository has the label at all, asked where nothing was found under it. A forge that says so by a 404 has none; any
+ * other failure throws, since a label nobody could read is not known to be gone.
+ */
+const absent = (error) => { if (error?.status === 404) return null; throw error; };
+const HAS_LABEL = Object.freeze({
+	github: async ({ request, repo, label }) => {
+		const [owner, name] = String(repo).split("/");
+		return (await request("GET /repos/{owner}/{repo}/labels/{name}", { owner, repo: name, name: label, request: { signal: AbortSignal.timeout(githubReads.MERGE_GATE_READ_MS) } }).catch(absent)) !== null;
+	},
+	// Forgejo has no read by name, and an organization's labels, which its repositories use too, are a list of their own.
+	forgejo: async ({ request, repo, label }) => {
+		for (const root of [`/repos/${encoded(repo)}`, `/orgs/${encodeURIComponent(String(repo).split("/")[0])}`]) {
+			let ended = false;
+			for (let n = 1; n <= HEALTH_PAGES && !ended; n += 1) {
+				const rows = await request("GET", `${root}/labels?limit=50&page=${n}`).catch(root.startsWith("/orgs/") ? absent : (error) => { throw error; });
+				if (rows !== null && !Array.isArray(rows)) throw new Error("the forge answered no list");
+				if (namesOf(rows).includes(label)) return true;
+				ended = rows === null || rows.length === 0;
+			}
+			if (!ended) throw new Error("the forge has more labels than one look reads");
+		}
+		return false;
+	},
+	// By its title, a group's own among them. A title that is a number may answer the label of that id, so the name is read back.
+	gitlab: async ({ request, repo, label }) => (await request("GET", `/projects/${encodeURIComponent(repo)}/labels/${encodeURIComponent(label)}`).catch(absent))?.name === label,
+});
+
+// A forge that writes the year 1, or the start of 1970, where it has no time said none.
 const earliest = (times) => {
-	const known = times.map((t) => Date.parse(t ?? "")).filter(Number.isFinite);
+	const known = times.map((t) => Date.parse(t ?? "")).filter((at) => at > 0);
 	return known.length === 0 ? null : Math.min(...known);
 };
 
@@ -136,6 +166,7 @@ export async function readForgeTarget(target, { request, now }) {
 	const { kind, repo } = healthRepo(target.repo);
 	if (target.measure === "ci-red-hours") return readBranch({ kind, request, repo });
 	const { count, oldest, cut } = await readLabelled({ kind, request, repo, label: target.label });
+	if (count === 0 && !cut && !(await HAS_LABEL[kind]({ request, repo, label: target.label }))) return { unknown: "no-label" };
 	if (target.measure === "open-items") return { value: count, ...(cut && { atLeast: true }) };
 	return { value: oldest === null ? 0 : roundDown(Math.max(0, now - oldest) / DAY_MS), ...(cut && { atLeast: true }) };
 }

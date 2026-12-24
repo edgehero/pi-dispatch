@@ -47,13 +47,15 @@ export function probeValue(text) {
 /**
  * `makeProbeRunner({ probes })` -> `async (name, { project, target, signal }) => { value } | { unknown } | { aborted: true }`,
  * `unknown` one of `probe-unknown` (not declared on this host, or no executable file there), `probe-timeout` and
- * `probe-invalid`. Never throws. `aborted` is the worker stopping, which says nothing about the target.
+ * `probe-invalid`. Never throws. `aborted` is the worker stopping, which says nothing about the target. Its `has(name)` says
+ * whether this host could run that probe now: declared here, and an executable file where it says.
  */
 export function makeProbeRunner({ probes = {}, timeoutMs = HEALTH_PROBE_MS, maxBytes = HEALTH_PROBE_BYTES, spawnFn = spawn, realPath = realProbePath, hostEnv = process.env, killGroup = (pid) => process.kill(-pid, "SIGKILL") }) {
 	const env = Object.fromEntries(PROBE_ENV.filter((key) => typeof hostEnv[key] === "string").map((key) => [key, hostEnv[key]]));
-	return function runProbe(name, { project, target, signal } = {}) {
-		// Asked at each run, as a wait profile's path is: a script put in place later is found, and one taken away is missed.
-		const path = Object.hasOwn(probes, name) ? realPath(probes[name]) : null;
+	// Asked each time, as a wait profile's path is: a script put in place later is found, and one taken away is missed.
+	const pathOf = (name) => (Object.hasOwn(probes, name) ? realPath(probes[name]) : null);
+	function runProbe(name, { project, target, signal } = {}) {
+		const path = pathOf(name);
 		if (path === null) return Promise.resolve({ unknown: "probe-unknown" });
 		if (signal?.aborted) return Promise.resolve({ aborted: true });
 		return new Promise((resolve) => {
@@ -101,5 +103,6 @@ export function makeProbeRunner({ probes = {}, timeoutMs = HEALTH_PROBE_MS, maxB
 				else child.stdout.once("end", answer);
 			});
 		});
-	};
+	}
+	return Object.assign(runProbe, { has: (name) => pathOf(name) !== null });
 }

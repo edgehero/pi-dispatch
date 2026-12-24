@@ -78,3 +78,48 @@ test("Forgejo and GitLab say when a failed check ended", async () => {
 	const gitlab = rest((path) => (path.includes("/pipelines") ? (/[?&]page=[2-9]/.test(path) ? [] : [{ id: 7, status: "failed", updated_at: "2026-12-19T05:00:00Z" }]) : path.includes("/branches/") ? { commit: { id: SHA } } : { default_branch: "main" }));
 	assert.deepEqual(await readForgeTarget({ measure: "ci-red-hours", repo: "gitlab:acme/web" }, { request: gitlab, now: NOW }), { red: true, since: Date.UTC(2026, 11, 19, 5) });
 });
+
+const LABEL = { measure: "open-items", repo: "", label: "bug" };
+const zero = (repo, request) => readForgeTarget({ ...LABEL, repo }, { request, now: NOW });
+const refused = (status) => Object.assign(new Error("no"), { status });
+
+test("nothing found under a label that is not there is unknown, and 0 where it is", async () => {
+	const onGithub = (label) => async (route, params) => {
+		assert.match(route, /^GET /);
+		if (route.endsWith("/labels/{name}")) { assert.equal(params.name, "bug"); if (label instanceof Error) throw label; return { data: { name: "Bug" } }; }
+		return { data: [] };
+	};
+	assert.deepEqual(await zero("github:acme/web", onGithub(true)), { value: 0 });
+	assert.deepEqual(await zero("github:acme/web", onGithub(refused(404))), { unknown: "no-label" });
+	await assert.rejects(zero("github:acme/web", onGithub(refused(502))), { status: 502 }, "a label that could not be read is not known to be gone");
+	assert.deepEqual(await readForgeTarget({ measure: "oldest-open-days", repo: "github:acme/web", label: "bug" }, { request: onGithub(refused(404)), now: NOW }), { unknown: "no-label" });
+
+	const onGitlab = (label) => rest((path) => { if (!path.includes("/labels/")) return []; if (label instanceof Error) throw label; return label; });
+	assert.deepEqual(await zero("gitlab:acme/web", onGitlab({ name: "bug" })), { value: 0 });
+	assert.deepEqual(await zero("gitlab:acme/web", onGitlab(refused(404))), { unknown: "no-label" });
+	assert.deepEqual(await zero("gitlab:acme/web", onGitlab({ name: "other" })), { unknown: "no-label" }, "GitLab takes a number for an id too");
+});
+
+test("Forgejo: a label is looked for in the repository and then in its organization, each to its end", async () => {
+	const page = (path) => Number(/[?&]page=(\d+)/.exec(path)[1]);
+	const forge = ({ repo = [], org = [] }) => rest((path) => {
+		if (path.includes("/issues?")) return [];
+		const list = path.startsWith("/orgs/") ? org : repo;
+		if (list instanceof Error) throw list;
+		return (list[page(path) - 1] ?? []).map((name) => ({ name }));
+	});
+	const answer = (options) => zero("forgejo:acme/web", forge(options));
+	assert.deepEqual(await answer({ repo: [["a", "b"], ["bug"]] }), { value: 0 }, "a short page is no last one");
+	assert.deepEqual(await answer({ repo: [["a"]], org: [["bug"]] }), { value: 0 });
+	assert.deepEqual(await answer({ repo: [["Bug"]], org: refused(404) }), { unknown: "no-label" }, "a person's repository has no organization");
+	await assert.rejects(answer({ repo: [["a"]], org: refused(403) }), { status: 403 });
+	await assert.rejects(answer({ repo: Array(30).fill(["a"]) }), /labels/, "a list that was cut proves nothing");
+});
+
+test("a time before 1970 is no time: a failed check's is left out, and an item with one is no answer", async () => {
+	const run = (at) => ({ name: at, status: "completed", conclusion: "failure", completed_at: at });
+	const ci = (runs) => readForgeTarget({ measure: "ci-red-hours", repo: "github:acme/web" }, { request: github({ runs }), now: NOW });
+	assert.deepEqual(await ci([run("0001-01-01T00:00:00Z"), run("2026-12-19T03:00:00Z"), run("1970-01-01T00:00:00Z")]), { red: true, since: Date.UTC(2026, 11, 19, 3) });
+	assert.deepEqual(await ci([run("0001-01-01T00:00:00Z")]), { red: true, since: null });
+	await assert.rejects(count("forgejo", rest((path) => (/page=1$/.test(path) ? [{ labels: [{ name: "bug" }], created_at: "0001-01-01T00:00:00Z" }] : []))), /no creation time/);
+});

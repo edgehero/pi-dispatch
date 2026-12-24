@@ -41,7 +41,7 @@ export async function healthWorld(t, { sources = { "web-health": sourceOf() }, t
 	const store = makeHealthStore(redis);
 	const watchStore = makeWatchStore(redis, { now });
 	const adapter = {
-		async findIssue() { return null; },
+		async findIssue({ marker }) { const at = [...world.forge].find(([, issue]) => issue.body.includes(marker)); return at === undefined ? null : { id: at[0] }; },
 		async createIssue({ title, body }) { const id = world.forge.size + 1; world.forge.set(id, { title, body, state: "open" }); world.wrote.push("create"); return { id }; },
 		async updateIssue({ id, title, body, state }) { const it = world.forge.get(Number(id)); Object.assign(it, { ...(title && { title }), ...(body && { body }), ...(state && { state }) }); world.wrote.push("update"); },
 		async closeIssue({ id }) { world.forge.get(Number(id)).state = "closed"; world.wrote.push("close"); await world.onClose?.(); },
@@ -49,16 +49,23 @@ export async function healthWorld(t, { sources = { "web-health": sourceOf() }, t
 	const publisher = makeWatchIssuePublisher({ redis, adapter, now, health: makeHealthIssues({ triggersPath: path, store, now }), ...makeWatchClosePolicy({ triggersPath: path }), reportClose: async (outcome) => { world.closes = [...(world.closes ?? []), outcome]; } });
 	const runtime = makeWatchRuntime({ store: watchStore, triggersPath: path, now, log, publishIssue: publisher, enqueue: async (fields) => world.queue.push(fields) });
 	const repairStore = makeHealthRepairStore(redis);
-	const repair = makeHealthRepair({ redis, store: repairStore, healthStates: (source) => store.read(source), triggersPath: path, readItems: async (members) => { world.itemReads = [...(world.itemReads ?? []), members]; if (world.items === null) throw new Error("no answer"); return world.items; }, busyRefs: async () => { if (world.busy === null) throw new Error("no queue"); return world.busy; }, dayCapReached: async () => world.capped, runIdOf: (job) => job.id, now, log });
+	const repair = makeHealthRepair({ redis, store: repairStore, healthStates: (source) => store.read(source), triggersPath: path, readItems: async (members) => { world.itemReads = [...(world.itemReads ?? []), members]; if (world.items === null) throw new Error("no answer"); return world.items; }, busyRefs: async () => { world.busyReads = (world.busyReads ?? 0) + 1; if (world.busy === null) throw new Error("no queue"); return world.busy; }, dayCapReached: async () => world.capped, runIdOf: (job) => job.id, now, log });
 	const readTarget = async (target) => { world.reads += 1; const got = await world.answer(target); if (got instanceof Error) throw got; return got; };
 	world.measurer = (options = {}) => makeHealthMeasurer({ redis, store, watchStore, triggersPath: path, projects: () => world.projects, enqueue: async (fields) => { world.queue.push(fields); }, requestFor: async () => async () => assert.fail("the test answers its own reads"), probes, runProbe, repair, now, log, readTarget, ...options });
 	const first = world.measurer();
-	Object.assign(world, { store, watchStore, publisher, runtime, repair, repairStore });
+	Object.assign(world, { store, watchStore, adapter, publisher, runtime, repair, repairStore });
 	/** The queue's jobs that are due, as a worker takes them. */
 	world.work = async () => {
 		const due = world.queue.filter((f) => f.dueAt <= world.clock);
 		world.queue = world.queue.filter((f) => f.dueAt > world.clock);
-		for (const f of due) world.lastResult = await runtime.resolve({ kind: "watch", watch: { findingId: f.id, ruleId: f.ruleId, phase: f.phase ?? "dispatch" } }, `run-${f.id.slice(0, 8)}`);
+		for (const f of due) {
+			try {
+				world.lastResult = await runtime.resolve({ kind: "watch", watch: { findingId: f.id, ruleId: f.ruleId, phase: f.phase ?? "dispatch" } }, `run-${f.id.slice(0, 8)}`);
+			} catch (error) {
+				// A forge that refused: the job fails, and a test that did not ask for it does too.
+				if (!world.mayFail) throw error;
+			}
+		}
 	};
 	/** Lets `minutes` pass, `step` at a time: a look, the due jobs and the publisher's sweep each. */
 	world.pass = async (minutes, { measure = true, sweep = true, step = 2 } = {}) => {

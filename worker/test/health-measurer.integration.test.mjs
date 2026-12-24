@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
+import { chmodSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { makeProbeRunner } from "../src/health-probe.mjs";
+import { watchFingerprint } from "../src/watch-contract.mjs";
+import { makeWatchIssuePublisher } from "../src/watch-issue.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 import { healthFinding, healthSlot, HEALTH_PROBE_GRACE_MS } from "../src/health-measurer.mjs";
 import { MIN, healthWorld, ruleOf, skip, sourceOf, targetOf } from "./helpers/health-world.mjs";
 
@@ -211,4 +217,119 @@ test("a slot is the source's own, and a finding says three fields and no more", 
 	assert.ok(edges.size > 1, "sources that share an interval do not share its start");
 	assert.equal(healthSlot("a", 30, 5 * half) + 1, healthSlot("a", 30, 6 * half));
 	assert.deepEqual(healthFinding(targetOf(), { value: 1000, atLeast: true }, 0).fields, { target: "sec", value: ">=1000", bound: "max 0" });
+});
+
+/** The issue a script's signed findings opened under the same source, rule and target, before pi-dispatch measured it itself. */
+async function sentIssue(w) {
+	const publish = makeWatchIssuePublisher({ redis: w.redis, adapter: w.adapter, now: () => w.clock });
+	const fingerprint = watchFingerprint("web-health", ruleOf().on, { fields: { target: "sec" }, severity: "warning" });
+	await publish({ source: "web-health", ruleId: "web-rule", fingerprint, finding: { count: 1, severity: "warning", fields: { target: "sec" } }, target: ruleOf().run.issue });
+	assert.equal(w.issue().state, "open");
+}
+
+test("an issue a signed source opened closes on measurements alone once the source is measured here", { skip }, async (t) => {
+	const w = await healthWorld(t);
+	await sentIssue(w);
+	w.answer = down;
+	await w.pass(200);
+	w.clock += 3 * 60 * MIN;
+	await w.runtime.drain();
+	assert.equal(w.issue().state, "open", "every read failed, and then no worker ran");
+	w.answer = met;
+	await w.pass(30);
+	w.clock += 3 * 60 * MIN;
+	await w.runtime.drain();
+	assert.equal(w.issue().state, "open", "met for half an hour, and then no worker ran");
+	await w.pass(100);
+	assert.equal(w.issue().state, "open");
+	await w.pass(80);
+	assert.equal(w.issue().state, "closed", "met over the whole of closeAfter");
+});
+
+test("one never measured at all, or in a file that does not load, is not quiet either", { skip }, async (t) => {
+	const w = await healthWorld(t);
+	await sentIssue(w);
+	await w.pass(600, { measure: false, step: 10 });
+	assert.equal(w.issue().state, "open");
+	w.write("nope", []);
+	await w.pass(300, { measure: false, step: 10 });
+	w.write({ "web-health": sourceOf() }, [ruleOf()]);
+	await w.pass(10, { measure: false });
+	assert.equal(w.issue().state, "open");
+});
+
+test("a target that becomes unknown while its issue closes has it open again", { skip }, async (t) => {
+	const w = await healthWorld(t);
+	w.answer = off;
+	await w.pass(60);
+	w.answer = met;
+	const other = w.measurer();
+	w.onClose = async () => {
+		w.onClose = undefined;
+		w.answer = down;
+		w.clock += 31 * MIN;
+		await other.tick();
+		assert.equal((await w.state()).state, "unknown");
+	};
+	await w.pass(200);
+	assert.ok(w.closes.some((c) => c.reason === "watch-issue-close-raced"));
+	assert.equal(w.issue().state, "open");
+});
+
+test("a kept state that cannot be read is no quiet time", { skip }, async (t) => {
+	const w = await healthWorld(t);
+	w.answer = off;
+	await w.pass(60);
+	await w.redis.del("health:state:web-health");
+	await w.redis.set("health:state:web-health", "not a hash");
+	await w.pass(600, { measure: false, step: 10 });
+	assert.equal(w.issue().state, "open");
+});
+
+test("a target whose first issue the forge refused has one once the forge is back, and one alone", { skip }, async (t) => {
+	const w = await healthWorld(t);
+	const create = w.adapter.createIssue;
+	w.mayFail = true;
+	w.adapter.createIssue = async () => { throw new Error("502"); };
+	w.answer = off;
+	await w.pass(60);
+	assert.equal(w.forge.size, 0);
+	w.adapter.createIssue = create;
+	await w.pass(180);
+	assert.deepEqual([w.forge.size, w.issue()?.state, w.wrote.filter((x) => x === "create").length], [1, "open", 1]);
+});
+
+const probeOf = (id, probe) => ({ id, measure: "probe", probe, min: 1 });
+/** How many minutes each target spent in each state while `workers` look once a minute. */
+async function minutesOf(w, workers, minutes, ids) {
+	const seen = Object.fromEntries(ids.map((id) => [id, {}]));
+	for (let i = 0; i < minutes; i += 1) {
+		w.clock += MIN;
+		for (const m of workers) await m.tick();
+		for (const id of ids) { const s = await w.state(id); if (s !== null) seen[id][s.state] = (seen[id][s.state] ?? 0) + 1; }
+	}
+	return seen;
+}
+
+test("two machines with one probe each measure one source's targets, each once an interval", { skip }, async (t) => {
+	const w = await healthWorld(t, { sources: { "web-health": sourceOf([targetOf(), probeOf("a", "pa"), probeOf("b", "pb")]) } });
+	const ran = [];
+	const machine = (name) => w.measurer({ probes: { [name]: "/x" }, runProbe: async (probe) => { ran.push(probe); return probe === name ? { value: 5 } : { unknown: "probe-unknown" }; } });
+	const seen = await minutesOf(w, [machine("pa"), machine("pb")], 600, ["a", "b", "sec"]);
+	for (const id of ["a", "b", "sec"]) assert.deepEqual(Object.keys(seen[id]), ["met"], `${id}: ${JSON.stringify(seen[id])}`);
+	const times = (name) => ran.filter((probe) => probe === name).length;
+	for (const n of [times("pa"), times("pb"), w.reads]) assert.ok(n === 20 || n === 21, `${n} measurements in 600 minutes of 30`);
+});
+
+test("a machine whose declared script is not there leaves it to the one that has it", { skip }, async (t) => {
+	const w = await healthWorld(t, { sources: { "web-health": sourceOf([probeOf("a", "pa")]) } });
+	const script = join(tempDir("pd-1316-probe-"), "one");
+	writeFileSync(script, '#!/bin/sh\necho \'{"value":5}\'\n');
+	chmodSync(script, 0o755);
+	const machine = (path) => w.measurer({ probes: { pa: path }, runProbe: makeProbeRunner({ probes: { pa: path } }) });
+	const [missing, has] = [machine("/nope/x"), machine(script)];
+	const seen = await minutesOf(w, [missing, has], 100, ["a"]);
+	assert.deepEqual(Object.keys(seen.a), ["met"], JSON.stringify(seen));
+	await minutesOf(w, [missing], 40, ["a"]);
+	assert.equal((await w.state("a")).reason, "probe-unknown", "with nobody that has it, a person is told so");
 });

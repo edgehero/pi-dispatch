@@ -1,17 +1,20 @@
 /**
  * The worker's measurer of health targets (issue #1316, `REQ-HEALTH-TARGETS`, `DES-WATCH-DETERMINISTIC-PRODUCER`). Every
- * minute it looks at the health sources of the live triggers file; each has one turn an interval over all workers, taken by a
- * claim in Valkey, at an offset of its own so sources that share an interval do not all read a forge at once. A turn measures
- * every target of the source, keeps the answer (`health-state.mjs`) and hands what is off to the one admission every watch
+ * minute it looks at the health sources of the live triggers file; each target is measured once an interval over all workers,
+ * taken by a claim in Valkey, at its source's own offset so sources that share an interval do not all read a forge at once. The
+ * worker that takes one keeps the answer (`health-state.mjs`) and hands what is off to the one admission every watch
  * finding goes through (`watch-ingest.mjs`), so the rule's caps, window and cooldown hold and the runtime does the rest.
+ * The repair record (`health-repair.mjs`) is asked at every look and not only after a measurement: an issue is opened, worked on
+ * and labelled again between two of them.
  *
  * It costs no model call and no token, and writes nothing on a forge: the issue is the publisher's (`watch-issue.mjs`).
  *
  * AN UNKNOWN IS ACTIVITY ON THE TARGET'S ISSUE. The kept state is written first and the issue's activity noted after it, so the
  * publisher, which reads both just before it closes one, sees at least one of the two.
  *
- * A HOST THAT LACKS A PROBE the source names waits two minutes before it takes a turn, so a host that has it goes first; where
- * none does, the target is `probe-unknown` rather than unmeasured, which is what a person can act on.
+ * A HOST THAT CANNOT RUN A TARGET'S PROBE, because it does not declare it or because no script is where it says, waits two minutes
+ * before it takes that target, so a host that can goes first; where none can, the target is `probe-unknown` rather than unmeasured,
+ * which is what a person can act on. The source's other targets wait for nobody.
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -25,9 +28,9 @@ import { keepWatchIssueQuiet } from "./watch-issue.mjs";
 export const HEALTH_TICK_MS = 60_000;
 /** How many targets of one source are measured at once. */
 export const HEALTH_AT_ONCE = 4;
-/** How long one turn may go on starting measurements; a target not reached by then is unknown until the next. */
+/** How long one turn may go on starting measurements; a target not reached by then is left to the next look, or another worker's. */
 export const HEALTH_TURN_MS = 5 * 60_000;
-/** How long a host without one of a source's probes leaves the turn to a host that has it. */
+/** How long a host that cannot run a target's probe leaves the target to a host that can. */
 export const HEALTH_PROBE_GRACE_MS = 2 * 60_000;
 
 const sha = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -55,13 +58,13 @@ export function healthFinding(target, state, now) {
 export function makeHealthMeasurer({ redis, store, watchStore, enqueue, triggersPath, readFile = readFileSync, projects, requestFor, probes = {}, runProbe, repair = null, now = Date.now, log = () => {}, readTarget = readForgeTarget, setInterval: every = globalThis.setInterval, clearInterval: stop = globalThis.clearInterval }) {
 	const closing = new AbortController();
 	const seen = new Set();
-	const waiting = new Map();
+	let waiting = new Map();
+	const canRun = runProbe?.has ?? ((name) => Object.hasOwn(probes, name));
 	let running = null;
 	let timer = null;
 	let unread = false;
 
-	async function measure(target, source, declared, requests, until) {
-		if (now() > until) return { unknown: "not-measured" };
+	async function measure(target, source, declared, requests) {
 		if (target.measure === "probe") return runProbe(target.probe, { project: declared.project, target: target.id, signal: closing.signal });
 		const project = projects().find((p) => p.id === declared.project);
 		if (!project?.members.includes(target.repo)) return { unknown: "not-in-project" };
@@ -86,24 +89,45 @@ export function makeHealthMeasurer({ redis, store, watchStore, enqueue, triggers
 			if (rule.on.type !== "watch" || rule.on.source !== source || !rule.run.issue || !matchesWatchFinding(rule.on, finding)) continue;
 			const issue = { target: rule.run.issue, source, ruleId: rule.on.id, fingerprint: watchFingerprint(source, rule.on, finding) };
 			if (state.state === "unknown") await watchStore.noteIssueActivity(issue);
-			else await keepWatchIssueQuiet(redis, issue, { now });
+			else await keepWatchIssueQuiet(redis, { ...issue, health: target.id }, { now });
 		}
 	}
 
-	async function turn(source, declared, doc, slot) {
+	/** Whether this host may take the target now: at once where it can measure it, else only after the hosts that can had their time. */
+	function mayTake(source, declared, target, slot, still) {
+		if (target.measure !== "probe" || canRun(target.probe)) return true;
+		const id = sha([source, declared, target.id, slot]);
+		still.set(id, waiting.get(id) ?? now());
+		return now() - still.get(id) >= HEALTH_PROBE_GRACE_MS;
+	}
+
+	async function turn(source, declared, doc, still) {
 		const { intervalMinutes, targets } = declared.health;
-		const before = await store.read(source);
 		const requests = new Map();
 		const until = now() + HEALTH_TURN_MS;
 		const queue = [...targets];
+		let taken = 0;
+		let failed = null;
 		const lane = async () => {
 			for (let target = queue.shift(); target !== undefined; target = queue.shift()) {
-				const measured = await measure(target, source, declared, requests, until);
-				// A worker that stops learned nothing of the target, and its next turn or another host's says what is so.
-				if (closing.signal.aborted || measured.aborted) return;
-				const prev = before.get(target.id) ?? null;
-				const state = nextHealthState(prev, target, measured, { now: now(), intervalMinutes });
+				if (closing.signal.aborted || now() > until) return;
+				const slot = healthSlot(source, intervalMinutes, now());
+				if (!mayTake(source, declared, target, slot, still)) continue;
 				try {
+					if (!(await store.claim(source, declared, target.id, slot))) continue;
+				} catch (error) {
+					// Valkey does not answer: said once for the source, and the other lanes stop too.
+					failed = error;
+					queue.length = 0;
+					return;
+				}
+				taken += 1;
+				const measured = await measure(target, source, declared, requests);
+				// A worker that stops learned nothing of the target, and its next look or another host's says what is so.
+				if (closing.signal.aborted || measured.aborted) return;
+				try {
+					const prev = (await store.read(source)).get(target.id) ?? null;
+					const state = nextHealthState(prev, target, measured, { now: now(), intervalMinutes });
 					await store.write(source, target.id, state);
 					if (prev?.state !== state.state || (prev?.reason ?? null) !== (state.reason ?? null)) log("health_target", { source, target: target.id, state: state.state, ...(state.reason && { reason: state.reason }) });
 					await tell(target, state, source, doc, slot);
@@ -113,9 +137,8 @@ export function makeHealthMeasurer({ redis, store, watchStore, enqueue, triggers
 			}
 		};
 		await Promise.all(Array.from({ length: Math.min(HEALTH_AT_ONCE, targets.length) }, lane));
-		if (closing.signal.aborted) return;
-		await store.prune(source, targets.map((t) => t.id));
-		if (repair !== null) await repair.record(declared.project);
+		if (failed !== null) throw failed;
+		if (taken > 0 && !closing.signal.aborted) await store.prune(source, targets.map((t) => t.id));
 	}
 
 	async function look() {
@@ -134,22 +157,23 @@ export function makeHealthMeasurer({ redis, store, watchStore, enqueue, triggers
 		for (const source of [...seen].filter((name) => !names.has(name))) {
 			await store.drop(source);
 			seen.delete(source);
-			waiting.delete(source);
 		}
+		// What waits for another host now; an interval that ended, or a target that went, is not carried along.
+		const still = new Map();
 		for (const [source, declared] of sources) {
 			if (closing.signal.aborted) return;
 			seen.add(source);
-			const slot = healthSlot(source, declared.health.intervalMinutes, now());
-			if (declared.health.targets.some((t) => t.measure === "probe" && !Object.hasOwn(probes, t.probe))) {
-				const id = sha([declared, slot]);
-				if (waiting.get(source)?.id !== id) waiting.set(source, { id, since: now() });
-				if (now() - waiting.get(source).since < HEALTH_PROBE_GRACE_MS) continue;
-			}
 			try {
-				if (await store.claim(source, declared, slot)) await turn(source, declared, doc, slot);
+				await turn(source, declared, doc, still);
 			} catch (error) {
 				log("health_source_failed", { source, code: typeof error?.code === "string" ? error.code : "error" });
 			}
+		}
+		waiting = still;
+		if (repair === null) return;
+		for (const project of new Set(sources.map(([, declared]) => declared.project))) {
+			if (closing.signal.aborted) return;
+			await repair.record(project);
 		}
 	}
 
