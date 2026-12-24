@@ -5977,6 +5977,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-24 (#1361): a lost spend counter.** `dollar-counter-restore` (`window`: `day`, `week` or `month`), a person's alone,
+  raises the deployment's counter of that window to what the machines' own runs counted in it and their running jobs hold.
+  - It shall only ever raise. The write is one script that goes on only while the counter holds exactly what was read, and only up.
+  - Every machine that a live row, a run record since the window began or an automation names shall answer. One that is off, does not
+    answer, is of an earlier release, runs its clock in another window or could not read some of its runs refuses the whole window, by
+    its name and with the reason. So does a machine list, a mirror, a triggers file, a cap or a counter that could not be read.
+  - The Confirm asks everybody again and writes only where every figure is the preview's: a second click, a run that ended, a job that
+    started and midnight each end in no write.
+  - The preview shall name each machine with its amount, and say that the sum is the least that was spent and what is not in it. There is
+    no Undo. Tests: `admin/test/counter-restore.test.mjs`, `worker/test/counted-dollars.test.mjs`.
 - **AMENDED 2026-12-23 (#1361): a machine and the fleet's upgrade.** Seventeen actions, a person's alone (no agent token, tool, fleet
   chat card or kept page; the machine's own worker refuses one without the person's Confirm):
   - `host-rename` (`host`, `to`), `host-retire` (`host`, `jobs`, `deadlineMin`) and `host-proxy-rules` (`host`), destructive; `host-image-pull`
@@ -15778,6 +15788,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1361, a lost spend counter) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `dollar-counter-restore`, a person's button that raises a counter Valkey lost to what every machine's own runs counted in it, never down, and refuses by name where a machine is missing |
 | 2026-12-24 (#1594) | **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: no job that finishes shortens how long another is kept. Until now a finished local, scheduled or watch job removed every delivery's job older than its own day or week, and a job with a count all but the newest 5,000 (a watch's, 10,000), so a delivery sent again after that ran and was paid again. The 31 days, a local job's day and week, the semantic window, the ids and `REQ-QUEUE-BURST-NO-DROP` are UNCHANGED, checked. |
 | 2026-12-22 (#1563, pi 1.11.0) | `REQ-UPSTREAM-CONTRACT-TESTS` records the review. **`REQ-MODEL-POLICY` AMENDED**, NEW bullet "Typed overlay entries": an image or decision entry is never a job's main model and may be on its list; an entry on another type's api refuses its provider. `REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED in two sentences: the Google AI Ultra plan's models, five since `gemini-helium`. `REQ-RESIDENT-SERVICES` names `nace-ai/drex-max-v2` in its example, pi 1.11.0 having removed `nace-ai/drex-max`. UNCHANGED, checked: `REQ-TRIGGER-SECRETS` (`POWERSHELL_TELEMETRY_OPTOUT` steers nothing, pinned with its reason) and every refusal class. |
 | 2026-12-19 (#1397, Google AI Ultra card) | `REQ-OPERATOR-CONSOLE-SCREENS` (g6) and `REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED: Connections shows the configured client kind, terms, notice and estimated weekly end, never a secret or a new gate. `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-TOKEN-ACCOUNTING-AND-CAPS` and `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked. |

@@ -75,7 +75,7 @@ export { validSetupRequest as validateSetupRequest, validSetupResult as validate
  * worker installs beside itself and then restarts.
  */
 export const HOST_REQUESTS_VERSION = 1;
-export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "mcp-login", "mcp-logout", "upgrade", "pi-update", "canary", "backup", "restore", "cron-fire", "triggers-copy", "resident-log", "triggers-restore", "egress-lists", "disk-clean", "image-adopt", ...MACHINE_OPERATIONS]);
+export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "mcp-login", "mcp-logout", "upgrade", "pi-update", "canary", "backup", "restore", "cron-fire", "triggers-copy", "resident-log", "triggers-restore", "egress-lists", "disk-clean", "image-adopt", "counted-dollars", ...MACHINE_OPERATIONS]);
 /**
  * Issue #1293 (PR 6c): updating the host's own pi, and a model canary run by the host's worker.
  *
@@ -370,7 +370,30 @@ function hostPlanOk(op, plan) {
 	}
 	if (DISK_OPERATIONS.includes(op)) return diskPlanOk(op, plan);
 	if (MACHINE_OPERATIONS.includes(op)) return machinePlanOk(op, plan);
+	if (op === "counted-dollars") return countedDollarsPlanOk(plan);
 	return false;
+}
+
+/**
+ * Issue #1361: `counted-dollars` takes nothing and has a plan alone, an apply is `unsupported`: what this machine's own runs put
+ * into the deployment's dollar windows that are open now, read from its own files (`counted-dollars.mjs`). Per window its bucket,
+ * the micro-dollars settled and held in it, the runs behind them, the runs with money whose record does not say they counted
+ * there (`uncounted`), and `short`, why the sum is not whole: its files are removed sooner than the window began, some were not
+ * read, or what a running job reserved is not known. `hosts` are the other machines whose runs are in its folder.
+ */
+export const COUNTED_WINDOWS = Object.freeze(["day", "week", "month"]);
+export const COUNTED_SHORT = Object.freeze(["runs-removed", "runs-unread", "holds-unknown"]);
+export const COUNTED_HOSTS_MAX = 64;
+const COUNTED_BUCKET = Object.freeze({ day: /^\d{4}-\d{2}-\d{2}$/, week: /^\d{4}-\d{2}-\d{2}$/, month: /^\d{4}-\d{2}$/ });
+function countedDollarsPlanOk(plan) {
+	const whole = (v, of) => keys(v, of) && Object.keys(v).length === of.length;
+	return whole(plan, ["valkey", "windows", "hosts", "hostsMore"]) && typeof plan.valkey === "string" && /^[0-9a-f]{16}$/.test(plan.valkey) && whole(plan.windows, COUNTED_WINDOWS)
+		&& COUNTED_WINDOWS.every((w) => {
+			const v = plan.windows[w];
+			return whole(v, ["bucket", "settledMicros", "runs", "heldMicros", "uncounted", "short"]) && typeof v.bucket === "string" && COUNTED_BUCKET[w].test(v.bucket) && [v.settledMicros, v.runs, v.heldMicros, v.uncounted].every((n) => count(n))
+				&& names(v.short, (s) => COUNTED_SHORT.includes(s), COUNTED_SHORT.length);
+		})
+		&& Array.isArray(plan.hosts) && plan.hosts.length <= COUNTED_HOSTS_MAX && plan.hosts.every((h) => whole(h, ["name", "lastMs"]) && typeof h.name === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(h.name) && count(h.lastMs)) && count(plan.hostsMore);
 }
 
 /**

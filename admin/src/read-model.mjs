@@ -103,7 +103,7 @@ import { ENVELOPE_VERSION, envelopeDigest, parseEnvelope } from "@edgehero/pi-di
 import { OTHER, PLAN_VERSION, envelopeEntries, scopeRef } from "@edgehero/pi-dispatch/priorities";
 import { ALLOC_EXPECTED_KEY, ALLOC_LOG_KEY, ALLOC_PLAN_KEY, makeAllocationAudit, makeAllocationState, parseState } from "@edgehero/pi-dispatch/allocation";
 import { PORTFOLIO_EVIDENCE_KEY, parsePortfolioEvidence } from "@edgehero/pi-dispatch/portfolio-evidence";
-import { DOLLAR_KEY_PREFIX } from "@edgehero/pi-dispatch/dollar-budget";
+import { DOLLAR_KEY_PREFIX, raiseWindowCounter } from "@edgehero/pi-dispatch/dollar-budget";
 import { removeHeldJob, requestCancel, withdrawCancel } from "@edgehero/pi-dispatch/cancel-state";
 import { makeRunBudgetLedger } from "@edgehero/pi-dispatch/run-budget-ledger";
 import { RECOVERY_CAP, recoveryJobId, runIdOf } from "@edgehero/pi-dispatch/recovery-queue";
@@ -2338,6 +2338,75 @@ export async function rebaseExpected({ url, from, to, redisFn = makeRedisClient,
       // already closed
     }
   }
+}
+
+/**
+ * A lost deployment window counter, raised (issue #1361, `dollar-counter-restore`): the worker's `raiseWindowCounter`, which writes
+ * over exactly the value the sum was made beside and never lowers. `{ ok }`, `{ invalid }`, or `writeClient`'s `valkeyNotSent`.
+ */
+export async function raiseCounter({ url, window, held, toMicros, redisFn = makeRedisClient, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS }) {
+  const redis = await writeClient(url, redisFn, connectTimeoutMs);
+  try {
+    const { state } = await raiseWindowCounter(redis, { window, held, toMicros });
+    if (state === "raised") return { ok: true };
+    return { invalid: state === "enough" ? "The counter holds that much already. Nothing was changed." : "A job used this counter since it was read. Nothing was changed. Look again." };
+  } catch (err) {
+    if (err?.valkeyMayStillRun === true) return { invalid: "Valkey did not answer, so the counter may or may not be raised now. Look again before you try once more: it is never raised twice.", partial: true };
+    if (refusedByValkey(err)) return { invalid: `Valkey refused the change (${boundedText(err?.message ?? String(err))}). Nothing was changed.` };
+    throw err;
+  } finally {
+    try {
+      redis?.disconnect();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/** One counter's raw value, null for no key; a Valkey that does not answer throws. */
+export async function readRawCounter({ url, key, redisFn = makeRedisClient, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS }) {
+  const redis = await writeClient(url, redisFn, connectTimeoutMs);
+  try {
+    return await redis.get(key);
+  } finally {
+    try {
+      redis?.disconnect();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/**
+ * The fleet's run records since `sinceMs`, for who ran jobs and what they said (issue #1361): this machine's files and the mirror's
+ * records, `{ records, unread }`. `unread` is a mirror that did not answer; a deployment with none has none to read.
+ */
+export async function readFleetRecords({ url, env = process.env, sinceMs, now = () => Date.now(), redisFn = makeRedisClient, timeoutMs = 2500, fs }) {
+  const facts = await deploymentFacts(env);
+  if (facts.problem) throw new Error(facts.problem);
+  let redis = null;
+  try {
+    parseConnection(url, { failFast: true });
+    redis = redisFn(url);
+    redis.on?.("error", () => {});
+    const read = await readCapacityRecords({ redis, logsDir: facts.logsDir, sinceMs, nowMs: Number(now()), retentionDays: facts.retentionDays, localHost: facts.localHost, indexMax: facts.runMirrorMaxRuns, timeoutMs, ...(fs ? { fs } : {}) });
+    return { records: read.records, unread: mirrorUnread(read.mirrorState) };
+  } finally {
+    try {
+      redis?.disconnect?.();
+    } catch {
+      // best-effort teardown
+    }
+  }
+}
+
+/** The deployment's own dollar caps as its settings have them now, `{ day, week, month }`; a cap that does not read throws. */
+export function deploymentCaps({ settingsFile, env = {}, fs = nodeFs }) {
+  const view = readSettingsView({ settingsFile, fs });
+  if (view.invalid) throw new Error("the settings file does not read");
+  const { caps, invalid } = deploymentDollarCaps(view.overlay ?? {}, env);
+  if (invalid.length > 0) throw new Error(`${invalid.join(", ")} does not read`);
+  return caps;
 }
 
 /**

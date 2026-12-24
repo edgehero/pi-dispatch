@@ -149,7 +149,9 @@ export async function loadModules() {
   // Issue #1361: the fleet upgrade this console drives, and a gone machine it retires itself.
   const fleetUpgrade = await import("../fleet-upgrade.mjs");
   const goneMachines = await import("../gone-machines.mjs");
-  return { fleetUpgrade, goneMachines, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  // Issue #1361: a spend counter that was lost, raised from the machines' own runs.
+  const counterRestore = await import("../counter-restore.mjs");
+  return { counterRestore, fleetUpgrade, goneMachines, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /**
@@ -1396,6 +1398,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       },
       // Issue #1361: the machines that are gone, and the fleet upgrade with its driver: none without a Valkey client.
       goneMachines: redis && m.goneMachines ? m.goneMachines.makeGoneMachines({ redis, url: side.paths.valkeyUrl, triggersPath: side.paths.triggersPath, fs, now }) : null,
+      counterRestore: redis && hostRequests && m.counterRestore ? m.counterRestore.makeCounterRestore({
+        rm: m.readModel, paths: side.paths, env: side.env, hostRequests, now, triggersPath: side.paths.triggersPath, fs,
+      }) : null,
       fleetUpgrade: fleetUpgrade = redis && hostRequests && m.fleetUpgrade ? m.fleetUpgrade.makeFleetUpgradeService({
         redis, fleet, hostRequests, paths: side.paths, dir: config.dir, version: ownVersion, consoleRestart, readOnly: Boolean(config.readOnly), fs, now, log: (event, facts) => log(`console: ${event} ${JSON.stringify(facts)}`),
         self: () => m.readModel.doctorSelfName?.(side.env) ?? null,

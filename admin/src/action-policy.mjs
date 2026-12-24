@@ -271,6 +271,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-proxy-rules": rule("person", "New proxy rules cut the connections of the jobs that run; only a person asks for them."),
   "host-log-read": rule("person", "A worker's log may hold issue text and repository names; a person reads it, and no agent or tool asks for it."),
   "host-venue-check": rule("person", "A live check starts a container on a machine; only a person asks for one."),
+  "dollar-counter-restore": rule("person", "A spend counter is what holds paid runs back; only a person raises one that was lost, on Spend."),
   "host-metrics-timer": rule("person", "A timer on a machine is a change of its account; only a person makes it."),
   "fleet-upgrade-start": rule("person", "A fleet upgrade pauses every queue and changes the code of every machine; only a person starts one."),
   "fleet-upgrade-stop": rule("person", "Stopping an upgrade half way leaves every queue paused; only a person decides that."),

@@ -18623,6 +18623,18 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   without a log's lines (`withoutLines`): BullMQ copies a job's return value into the queue's events stream, which outlives the
   job. The console withdraws a kept-apart apply its host has not taken when its wait ends, and says it was not sent. The
   vocabulary gains the reasons `run-roots`, `run-allowance`, `flow-not-allowed` and `kept-missing` and the effect `count-start`.
+- **AMENDED 2026-12-24 (#1361), a lost spend counter: `counted-dollars` IMPLEMENTED.** It takes `{}`, is a plan alone (an apply is
+  `unsupported`), changes nothing and is answered whatever else the machine does. The answer is what this machine's own runs put into the
+  deployment's dollar windows that are open now, from its own run files: `{ valkey, windows, hosts, hostsMore }`, `valkey` the tag of the
+  Valkey it counts in, and per window `day`, `week` and `month`:
+  - `bucket`, and `settledMicros` with `runs`: the records' settled sum by the rule of doctor's check (`DES-DOLLAR-RESERVE-AND-SETTLE`).
+  - `heldMicros`: what the jobs it runs now reserved there. A job that settles later takes its reserve off the counter.
+  - `uncounted`: runs with money that ended in the window whose record does not say that this Valkey's counter had them.
+  - `short`: why the sum is not whole, of `runs-removed` (its files are removed sooner than the window began), `runs-unread` and
+    `holds-unknown`. A machine never gives a short sum without its word.
+  - `hosts` names at most 64 other machines whose runs are in its folder with when the last one ended, `hostsMore` counts the rest. A folder
+    that does not list is refused `logs-unreadable`.
+  - Tests: `worker/test/counted-dollars.test.mjs`.
 - **AMENDED 2026-12-20 (#1359 row 11), work on other machines: `cron-fire`, `triggers-copy` and `resident-log` IMPLEMENTED**
   (`worker/src/host-elsewhere.mjs`, handed on by `host-operations.mjs`, wired in `start.mjs`; the console's
   `admin/src/console/elsewhere-actions.mjs`). Each asked of another machine's worker for what only that machine holds:
@@ -23532,6 +23544,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1361, a lost spend counter) | **`INT-HOST-REQUESTS` AMENDED**: the operation `counted-dollars`, a look at what a machine's own runs put into the open dollar windows, with why a sum is not whole. The record's `dollars.reservedIn` UNCHANGED, checked |
 | 2026-12-24 (#1312) | **NEW `INT-METRICS-FILE`**: `pi-dispatch metrics [--out <file>]`, its metrics, labels and bounds, the rule that missing evidence is no number, and the write by rename. `INT-CAPACITY-REPORT` and `INT-RUN-OUTCOME` UNCHANGED, checked: they are read as they are. |
 | 2026-12-22 (#1563, pi 1.11.0) | `INT-SDK-SESSION-OPTIONS` records the re-verification: options, `model`, `excludeTools` and the built-in tool names UNCHANGED, checked. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED** in one sentence: a Google AI Ultra job runs on one of the plan's models, five since `gemini-helium`. `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-RESIDENT-RUNTIME-CONTRACT` and `INT-CONTAINER-JOB-INPUTS` UNCHANGED, checked: no record field, job input or mount changes. |
 | 2026-12-12 (#1409, pi 1.10.0 review) | `INT-SDK-SESSION-OPTIONS` updates its thinking-clamp evidence to the 1.10.0 pin. Explicit trigger levels, resumed-transcript recording, exit fields and run-record shape are UNCHANGED, checked. |

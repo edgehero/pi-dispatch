@@ -1576,6 +1576,15 @@ Release numbers come from the git tags.
 | Mixed versions | A fleet upgrade takes workers from 5.6.2 on. One from before this release gets its job image after its own upgrade, while the queues are paused. |
 | Rolling back | Finish or end an open rename, retirement or fleet upgrade first. An older worker does not read the journal, and an older console does not go on with the upgrade: the queues would stay paused until `pi-dispatch resume`. |
 
+#### A lost spend counter, and what Spend changes (#1361)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Host requests | NEW operation `counted-dollars`, a look: what a machine's own runs put into the dollar windows. A worker of an earlier release does not know it, and then the button that raises a lost counter names that machine and refuses. |
+| Valkey keys | `budget:usd:*` UNCHANGED, checked: a raised counter has the same value and lifetime a reserve gives it. |
+| Audit log | One new action name: `dollar-counter-restore`. An earlier release shows the row under its bare name. |
+| Job data, run records, triggers file, `.env` | UNCHANGED, checked. |
+
 #### Machine labels, and a job placed by its venue (#1321)
 
 | Stored state | What changes and how to move it |

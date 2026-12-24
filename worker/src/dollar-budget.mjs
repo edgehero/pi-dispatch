@@ -718,3 +718,28 @@ export function dollarWindowFloors(records, { host, valkey, buckets }) {
 	}
 	return floors;
 }
+
+/**
+ * Raise one deployment window's counter that lost its history to `ARGV[2]` micro-dollars, ATOMIC and never down (issue #1361):
+ * only while it still holds exactly what was read when the sum was made (`ARGV[1]`, empty for no key), so a job that reserved or
+ * settled meanwhile is never written over. It gets the window's own lifetime (`ARGV[3]`, seconds), which a counter that came back
+ * by a bare INCRBY may lack.
+ */
+export const RAISE_COUNTER_SCRIPT = `local held = redis.call('GET', KEYS[1])
+if (held or '') ~= ARGV[1] then return {'changed', held or ''} end
+if tonumber(ARGV[2]) <= tonumber(held or '0') then return {'enough', held or ''} end
+redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+return {'raised', ARGV[2]}`;
+
+/** A counter as `GET` gives it: micro-dollars, 0 for no key, or null for what is no whole number of them. */
+export const counterMicrosOf = (raw) => (raw === null ? 0 : typeof raw === "string" && /^\d{1,16}$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : null);
+
+/**
+ * `{ state: "raised" | "enough" | "changed" }` for `window` (`deploymentWindowsAt`'s, of now). `held` is the raw value the sum was
+ * made beside, null for no key. Throws on a Valkey fault, and on an amount that is no positive micro-dollar count.
+ */
+export async function raiseWindowCounter(redis, { window, held, toMicros }) {
+	if (counterMicrosOf(held) === null || !Number.isSafeInteger(toMicros) || toMicros <= 0 || deploymentWindowOfKey(window?.key) === null) throw new TypeError("a counter is raised to a positive number of micro-dollars, from one that reads");
+	const [state] = await redis.eval(RAISE_COUNTER_SCRIPT, 1, window.key, held ?? "", String(toMicros), String(window.ttlSeconds));
+	return { state: String(state) };
+}
