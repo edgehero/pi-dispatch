@@ -6,6 +6,7 @@ import { modelChecksFacts } from "../../src/model-checks-file.mjs";
 import { comparisonWorld, OPUS, POOL_A, POOL_B } from "./comparison-fixture.mjs";
 import { consoleSubscriptionFixture } from "./subscription-auth-fixture.mjs";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
+import { computeOutcomes } from "@edgehero/pi-dispatch/outcomes";
 import { poolCheckLine } from "@edgehero/pi-dispatch/model-pool-checks";
 const worker = { kind: "worker", name: "OPENROUTER_API_KEY" };
 const read = (over = {}) => ({ provider: "openrouter", key: "OPENROUTER_API_KEY", state: "read", scope: "workspace", limitMicros: 50_000_000, spendMicros: 12_400_000, remainingMicros: 37_600_000, resetsAt: Date.UTC(2026, 10, 1), host: "mini1", at: NOW - 12 * 60_000, stale: false, ...over });
@@ -124,10 +125,15 @@ export const MODELS_DRAW = Object.freeze({
   "models-outcomes-not-started.operator": () => draw({ change: (m) => { m.comparison = modelsComparison(NOW, { report: { state: "not-started" } }); } }),
   "models-runs-unread.operator": () => draw({ change: (m) => { m.comparison = modelsComparison(NOW, { records: [], unread: true }); } }),
   "models-in-part.operator": () => draw({ change: (m) => { m.comparison = modelsComparison(NOW, { wholeFromMs: NOW - 12 * 24 * 3_600_000 }); } }),
+  // A run nobody followed that names no item: it may have been on any of the pull requests (#1313).
+  "models-costs-uncertain.operator": () => draw({ change: (m) => {
+    const w = comparisonWorld(NOW, { others: [GEMINI, QWEN], weights: { [POOL_A]: 2, [QWEN]: 2 } }), one = w.records[0], records = [...w.records, { ...one, jobId: "gh-beside", target: "acme/web", endedAt: new Date(NOW - 3_600_000).toISOString() }];
+    m.comparison = modelsComparison(NOW, { records, report: { ...computeOutcomes({ outcomes: w.outcomes, records, nowMs: NOW, windowDays: 90, coverage: { fromMs: NOW - 90 * 86_400_000, touchFromMs: NOW - 90 * 86_400_000 } }), state: "ready" } });
+  } }),
   "models-pool-cannot-run.operator": () => draw({ change: (m) => { m.banners = [poolCheckPools().banner]; } }),
   "models-pool-states.viewer": () => draw({ role: "viewer", change: (m) => { m.randomPools = poolCheckStates(); } }),
   "models-pool-all-out.operator": () => draw({ change: (m) => { m.randomPools = [m.randomPools[0]]; for (const c of m.randomPools[0].candidates) { c.stoppedBy = c.stoppedBy ?? "Dollar window full"; c.shareNow = 0; } } }),
-  "models-conflicts.operator": () => draw({ change: (m) => { m.banners = [{ kind: "role-conflict", reason: "model-role-provider-conflict", index: 1 }, { kind: "radius-cost-cap", triggers: [0] }, { kind: "catalog-unavailable" }]; } }),
+  "models-conflicts.operator": () => draw({ change: (m) => { m.banners = [{ kind: "role-conflict", reason: "model-role-provider-conflict", index: 1 }, { kind: "role-conflict", reason: "model-selection-policy-changed", index: 2 }, { kind: "radius-cost-cap", triggers: [0] }, { kind: "catalog-unavailable" }]; } }),
   // Issue #962: the page's snapshot could not be read. The roles and models are the files'; the waiting jobs and the doctor proposals
   // are not known, and no list says "none".
   "models-no-snapshot.viewer": () => draw({ role: "viewer", data: { snapshot: null, readFailed: true }, change: (m) => { m.waiting = []; m.proposals = []; m.cooldowns = []; m.waitingUnread = true; m.proposalsUnread = true; m.cooldownsUnread = true; for (const r of m.roles) if (r.next.kind !== "direct") r.next = { kind: "unknown", model: null, reason: "cooldowns-unavailable" }; for (const row of m.models) row.state = "unknown"; m.banners = [{ kind: "cooldowns-unavailable", reason: "model-cooldown" }]; m.coverage.notes = ["Waiting jobs could not be read; an empty list is not proof that none wait.", "No published doctor proposal evidence is available. Reload after doctor publishes on a host."]; } }),

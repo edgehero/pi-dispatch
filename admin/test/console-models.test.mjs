@@ -8,7 +8,7 @@ import { MODELS_WORDS } from "../src/console/panels/models.mjs";
 import { MODELS_EDIT_WORDS } from "../src/console/panels/models-edit.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { cardDocument, cardText } from "./helpers/card-structure.mjs";
-import { comparisonWorld } from "./helpers/comparison-fixture.mjs";
+import { POOL_A, comparisonWorld } from "./helpers/comparison-fixture.mjs";
 import { assertClean } from "./helpers/console-pages-harness.mjs";
 import { MODELS_DRAW, MODELS_EDIT_DRAW, MODELS_PANEL_STATES, adviceOf, consoleModelsFixture, drawModels, modelsSnapshot } from "./helpers/models-goldens.mjs";
 import { runConsoleScript } from "./helpers/script-dom.mjs";
@@ -314,6 +314,13 @@ test("what one merged pull request cost is not certain where a run on them was n
   const m = consoleModelsFixture(AT);
   m.comparison = { ...m.comparison, advice: [], costsUncertain: true };
   for (const view of [m, modelsForAgent(m)]) assert.match(said(await render(view, { role: view === m ? "operator" : "agent" }), "p-wm2-advice"), /not known for certain.*pi advises nothing/);
+});
+
+test("a mean a run may be missing from is said to be in part beside it, for each reader (#1313)", async () => {
+  for (const role of ["operator", "agent"]) {
+    const doubt = cardText(panel(await drawModels("models", { role, change: (m) => { for (const g of m.comparison.groups) for (const r of g.rows) if (r.ref === POOL_A && r.pulls) r.pulls.costInDoubt = 3; } }), "p-wm2-compare"));
+    assert.match(doubt, /\$0\.28\s*in part/, role); assert.doesNotMatch(cardText(panel(await drawModels("models", { role }), "p-wm2-compare")), /\$0\.28\s*in part/);
+  }
 });
 
 test("every anchor of the old Models page opens what took its part, on this page or on Change", async () => {

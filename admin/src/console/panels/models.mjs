@@ -130,8 +130,12 @@ export const COMPARE_STATES = Object.freeze({
 });
 const pct = (n, of) => `${Math.round((100 * n) / of)}%`;
 const ofShare = (n, of, none = NOT_KNOWN) => (of > 0 ? small(pct(n, of), `${n} of ${of}`) : none);
-/** A pull request's mean, with how many of the merged ones it stands on where that is not all of them. */
-const each = (micros, p) => (p.merged === 0 ? "" : micros === null ? NOT_KNOWN : p.costUnknown > 0 ? small(usd(micros), `of ${p.merged - p.costUnknown} of ${p.merged}`) : usd(micros));
+/** A pull request's mean, with how many of the merged ones it stands on where that is not all of them, and "in part" where a run nobody followed may be missing from it. */
+const each = (micros, p) => {
+  if (p.merged === 0 || micros === null) return p.merged === 0 ? "" : NOT_KNOWN;
+  const beside = [p.costUnknown > 0 ? `of ${p.merged - p.costUnknown} of ${p.merged}` : null, p.costInDoubt > 0 ? "in part" : null].filter(Boolean);
+  return beside.length > 0 ? small(usd(micros), beside.join(", ")) : usd(micros);
+};
 function groupTitle(view, g) {
   const where = g.scope && g.scope !== "default" ? ` in ${g.scope}` : "";
   return g.randomized

@@ -10298,7 +10298,7 @@ test("Run canary over its routes: paid, its reserve the cap across its replays, 
   const busy = await start({ paths, a: { hostRequests: pr6cFake({ answer: { "canary:apply": { state: "refused", reason: "running" } } }) } });
   const second = await busy.confirm("host-canary", (await busy.act("host-canary", { ...CANARY_BODY })).json().ticket);
   assert.equal(second.status, 409);
-  assert.match(second.json().error, /^A canary is already going on mini1; .* Nothing was started\.$/);
+  assert.match(second.json().error, /^A canary is already going on mini1; its replays show on Models as each one finishes\.$/);
 });
 
 test("Update pi and Run canary are a person's: an agent token, a viewer and a read-only console are refused; no tool and no kept page reaches them (#1293 PR 6c)", async () => {
