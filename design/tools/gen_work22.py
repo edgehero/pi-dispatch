@@ -126,7 +126,7 @@ def upgrade_page():
     what = wcard("pi-dispatch 5.7.0", props([("Begun", "14m ago, by ops"), ("Paused before it", "pi-jobs@mini1")]) + acts(link("What each release changes")), id_="p-wup-what")
     back = wcard("Roll back", wt([("Machine", False), ("Back", False), ("", False)], [
         [link("mini2"), "to 5.6.0", btn("Put it back", "ghost", "rerun")], [link("build3"), "to 5.6.1", btn("Put it back", "ghost", "rerun")], [link("mini1"), "still on 5.6.1", ""]]) +
-        note("Each gets the job image and exactly the packages it had. The preview asks the machine first: it refuses where a file was written that the old release cannot read, and names it."), id_="p-wup-back")
+        note("Each gets the job image and exactly the packages it had.") + note("The preview asks the machine first. It is refused where a file was written that the old release cannot read, and names it."), id_="p-wup-back")
     ticks = '<ul class="wf-checks">' + "".join(f'<li><label><input type="checkbox"{" checked" if on else ""}> <span>{n}<small>{s}</small></span></label></li>' for n, s, on in
                                               [("build3", "5.6.1", True), ("mini1", "5.6.1; last: this console runs there", True), ("mini2", "5.7.0; runs it already", False)]) + "</ul>"
     start = wcard("Start an upgrade", field("Release", "5.7.0", "One exact version. This console runs 5.7.0.") + '<h3 class="wf-h3">Machines</h3>' + ticks + acts(btn("Preview the upgrade", "primary", "eye")) +
