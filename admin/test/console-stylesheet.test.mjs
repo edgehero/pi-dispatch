@@ -44,7 +44,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "bb46b36496f6ffd1c5232d333f4fd0bc180bab6e2164c2787a09a16d953750d4", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "6c3bd2ae2a65b5c1bb8c8abd1e06e8a8a0fe6f455ff1f1e4cee8dbc9bc03cfa7", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -284,7 +284,7 @@ test("between a phone and 988 px a page's parts take bundle.css's phone layout, 
   assert.deepEqual(page[".wf-views"], { gap: "16px", "overflow-x": "auto" });
   assert.deepEqual(B[".wf-views"], { "flex-wrap": "wrap", "overflow-x": "visible" }, "the later rule, over bundle.css's");
   assert.ok(SHELL_CSS.indexOf(".wf-views{flex-wrap:wrap;overflow-x:visible}") > SHELL_CSS.indexOf(".wf-views{gap: 16px; overflow-x: auto;}"), "after it");
-  for (const sel of [".cards-4, .cards-3, .cards-2, .cols, .cols--wide-side", ".wf-views", ".tbl--stack tr", ".filterbar--collapsible > :not(.filterbar__toggle):not(.search)", ".hostrow"]) assert.ok(Object.hasOwn(page, sel), sel);
+  for (const sel of [".cards-4, .cards-3, .cards-2, .cols, .cols--wide-side", ".wf-views", ".tbl--stack tr", ".filterbar .search", ".hostrow"]) assert.ok(Object.hasOwn(page, sel), sel);
   for (const sel of Object.keys(page)) assert.doesNotMatch(sel, /^\.(?:page|top|brandpill|pillnav|who|roundbtn|titlebar|wf|wf-side|wf-brand|wf-new|wf-main|wf-top|wf-head|wf-tabbar|wf-tab-new)(?:__\w+)?(?:--\w+)?(?![\w-])/, `${sel}: the frame's, never the band's`);
   const all = cssBlocks(PULSE_CSS).filter((b) => b.prelude === "@media (max-width: 760px)").flatMap((b) => cssBlocks(b.body));
   assert.ok(Object.keys(page).length > 40 && Object.keys(page).length < all.length, "most of bundle.css's phone rules, and not its frame's");
