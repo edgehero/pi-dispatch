@@ -54,11 +54,15 @@ test("the worker's code reads the mask in two places: as the worker starts, befo
 	const reads = [];
 	for (const name of readdirSync(src, { recursive: true }).filter((f) => String(f).endsWith(".mjs"))) {
 		const code = readFileSync(new URL(name, src), "utf8").split("\n").filter((line) => !/^\s*(?:\*|\/\/|\/\*)/.test(line)).join("\n");
-		// A call with nothing between its brackets, and the function handed on whole, which its new owner may call so.
-		for (const found of code.matchAll(/process\s*(?:\?\.|\.)\s*umask\b(?!\s*\(\s*[^)\s])|process\s*\[|[{,]\s*umask\s*[,}][^;\n]*=\s*process\b|from "node:process"/g)) if (!/process\s*\[/.test(found[0])) reads.push(`${name}: ${found[0].replace(/\s+/g, "")}`);
+		// A call with nothing between its brackets, the function handed on whole, and the two ways to have it under a name of its own.
+		for (const found of code.matchAll(/\bprocess\s*(?:\?\.|\.)\s*umask\b(?!\s*\(\s*[^)\s])|\bprocess\s*\[\s*["'`]umask|[{,]\s*umask\b[^;\n=(]*\}\s*=\s*process\b|from\s*["'](?:node:)?process["']/g)) reads.push(`${name}: ${found[0].replace(/\s+/g, "")}`);
 	}
 	assert.deepEqual(reads.sort(), ["console-install.mjs: process.umask", "start.mjs: process.umask"]);
 	const start = readFileSync(new URL("start.mjs", src), "utf8");
 	const body = start.slice(start.indexOf(") {\n", start.indexOf("export async function startWorker(")) + 4);
 	assert.match(body.split("\n").find((line) => !/^\s*\/\//.test(line)), /^\tconst umask = process\.umask\(\);$/, "the first thing it does");
+	// And what it hands on is that mask, by its own name: a number in its place would make every new file with another mode, and nothing else says so.
+	const named = start.split("\n").filter((line) => !/^\s*(?:\*|\/\/|\/\*)/.test(line)).flatMap((line) => [...line.matchAll(/\bumask\b(.?)/g)].map((m) => m[1]));
+	assert.deepEqual(named, [" ", "(", ",", ",", ","], "its one read, then the Apply, the machine's operations and an upgrade");
+	for (const at of [/makeFolderApply\(\{[^}]*?\bumask,/, /wireMachineFn\(\{[^}]*?\bumask,/, /wiredHostUpgrade\(shared, \{.*?\bumask,/]) assert.match(start, at);
 });
