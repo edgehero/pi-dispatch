@@ -14607,7 +14607,9 @@ instead of drifting.
   filled one role for one skill in one scope of the role map, marked not randomized.
   - A pull request counts for the model of the first run that may have pushed to it, with every run on it in its cost. Each share shall
     stand with the counts behind it. A cost nobody knows is out of the mean and counted. Paid is what was billed; a list price is a
-    column of its own.
+    column of its own. A pull request that a run nobody followed worked on has no known cost, and where such a run may have been on any
+    of them the cost is in doubt: the page shall say so, and nothing is advised on either.
+  - A run that a recovery went on with is one run, with what all of its attempts cost and took.
   - A model with fewer than 10 merged or closed pull requests shall be greyed "too few to compare", with no share and no part in advice. With
     outcomes that are off, not started or could not be read, the page shall say so and draw no share; with runs that could not be read,
     no table.
@@ -16099,6 +16101,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | Date | Change |
 |---|---|
 | 2026-12-24 (#1361, #1313, Models and its editors) | **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**, NEW top bullet: models compared by what they delivered, the advice bar, the checks form and a first canary. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Models and Change models. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `model-checks-save`. **UNCHANGED, checked**: `REQ-MODEL-POLICY`, `CONST-RETRY-INFRA-ONLY`, `CONST-BUDGET-BEFORE-TOKENS`. |
+| 2026-12-24 (#1361, #1313, Models, after its review) | **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**, its first bullet: a pull request that a run nobody followed worked on has no known cost, no advice stands on a doubtful one, and a run with its recovery is one run. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-SCREENS` (a conflict says its own cause and fix) and `REQ-NEW-TASK` (its preview says a pool where a run draws its model). |
 | 2026-12-24 (#1361, after the second review of Spend) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: no button for a lost counter where a resident with a day hold could only make it refuse; Remove the split while one is stored; what one merged change cost is "in part" and never "≥" where runs are missing. `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED: that refusal names the way by hand. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`REQ-OPERATOR-CONSOLE-ACTIONS` CORRECTED**, the lost spend counter: the sum has what a crashed, a waiting and a retried try left, or the machine gives none, and the end of the window before the write ends in no write. |
 | 2026-12-24 (#1361, Spend's pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` (e) AMENDED**: Spend's four views from their Work cards, five ranges with 7 days as the default, every machine's runs, merged changes and what one cost, a lost dollar counter, plans, the portfolio manager and where a dashboard reads the same numbers. `REQ-CONSOLE-SECURITY` UNCHANGED, checked: no route takes a bearer header, the two new JSON reads (#1312) included. `REQ-INSIGHTS-HTML-EXPORT` CORRECTED: the default range it named is no longer 30 days. |

@@ -6008,14 +6008,17 @@ A pull request counts for the model of the first run that pushed to it, with the
 another one had to repair pays for the repair. **Merged** is how many of the pull requests merged or
 closed were merged, **First pass** those merged with nothing sent back, **Sent back** those that took another run, **Stood** those
 not reverted and with no failed check after the merge. **Paid, each merged** is the mean that was billed for one; **At list price**
-counts what a plan carried too. A cost that is not known is left out of the mean and counted.
+counts what a plan carried too. A cost that is not known is left out of the mean and counted. That is also so where a run on the
+pull request was not followed, as on a machine with outcomes turned off: what it cost is then missing. A run that a recovery went on
+with is one run, with the cost of both.
 
 A model with fewer than 10 merged or closed pull requests is greyed, "too few to compare". Where the outcomes of the runs are not
 followed or could not be read, the page says that and draws no shares.
 
 pi advises a change when both sides have at least 20 merged or closed pull requests, and one is either at least 15% cheaper for
 each merged one and merged at most 5 points less, or no dearer and merged at least 10 points more. The numbers are in one place in
-the code (`ADVICE_BAR`) and stand on the page. Advice changes nothing:
+the code (`ADVICE_BAR`) and stand on the page. Where a cost is not known, or a run that was not followed may be missing from one, pi
+says so and advises nothing. Advice changes nothing:
 
 - **For a role**, **Adopt it** opens the role's form with the model filled in and the scope still to choose. The preview repeats the numbers.
   If they moved since you opened it, the form asks you to reload first.

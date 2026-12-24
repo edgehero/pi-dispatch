@@ -18146,7 +18146,8 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
 - **AMENDED 2026-12-24 (#1361, #1313), Models in two pages.** `/spend/models` reads and `/spend/models/edit` changes, so a page of numbers has
   no form in it and an advice, a banner and a role each link to the one place that changes it. `p-model-pools` is `p-wm2-pools`, `p-cooldowns` is `p-wm2-cool` and
   `p-models` is `p-wm2-use`; the old names still lead there (`OLD_PAGE_ANCHORS`). The comparison is PURE (`admin/src/model-comparison.mjs`): the
-  outcome report, the run records and the clock are handed in. A pull request counts for the model of its first run. REJECTED: counting it for each model that
+  outcome report, the run records and the clock are handed in. A mean that may lack a run is never put against another: a cost too low is
+  how a model comes out cheaper than it is. A pull request counts for the model of its first run. REJECTED: counting it for each model that
   worked on it, since a repair by the stronger model would raise the weaker one's merges; and a digest over the whole table, since each run that ends would make
   every open form stale.
 - **AMENDED 2026-12-04 (#1108), pool candidates checked.** Models gains `p-model-pools`, "Random model pools", in the
@@ -28018,6 +28019,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | Date | Change |
 |---|---|
 | 2026-12-24 (#1361, #1313, Models and its editors) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: Models in two pages, its panels' new names, and what a comparison counts. `DES-MODEL-FAILOVER` UNCHANGED, checked, but for the panel's name. |
+| 2026-12-24 (#1361, #1313, Models, after its review) | **`DES-OPERATOR-CONSOLE` AMENDED**, Models in two pages: a mean that may lack a run is put against no other. `DES-MODEL-FAILOVER` UNCHANGED, checked. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`DES-DOLLAR-RESERVE-AND-SETTLE` CORRECTED**: what a crashed, a waiting and a retried try left in a counter is in the restore's sum, from a file each try writes as it takes money. `DES-RETENTION-SWEEPS-ON-A-TIMER` UNCHANGED, checked. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`DES-DOLLAR-RESERVE-AND-SETTLE` CORRECTED**: a refused reserve gives back by `settle_key` too, so it ends a restore that read its amount in the counter, and never makes a lost counter again below zero. |
 | 2026-12-24 (#1361, after a review of Spend) | **`DES-OPERATOR-CONSOLE` AMENDED**: the axis of Capacity's charts is in the reader's zone, by the one time rule (`data-axis-at`). `DES-COST-FOLD-BY-SCAN` UNCHANGED, checked. |

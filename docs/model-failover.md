@@ -94,7 +94,8 @@ doctor, in the same words:
   the shared one), with the trigger's job image and venue, and its key resolved as a job resolves it, `run.secrets`
   first, then the worker's own. A candidate a current free read already speaks for is left out. The preview names each
   call's most possible cost: the runner bounds even a short call by its 8,192-token allowance, so a dear model needs a
-  few cents. A blank cap is the least that admits every candidate. Each call holds that cap in every dollar window that
+  few cents, and adds them up. A blank cap is the least that admits every candidate. A candidate whose check is still in line or
+  running gets no second one, whoever starts it. Each call holds that cap in every dollar window that
   applies until it settles, waits for a free job slot like a run, and is audited as `model-pool-check`; a one-word answer
   costs a fraction of a cent. Only a person starts one: an agent token reads the lines and starts nothing.
 - **What a paid result says.** *Answered one call*, or *cannot run* with the reason its run record names, such as

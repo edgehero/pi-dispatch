@@ -9292,7 +9292,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `mergedAt`, whose head branch is `revert-<pullRequest>-...`. `revertedAt` is that commit's or that merge's time; the branch and the other pull request's number are not kept. `stable` needs the ways of `OUTCOME_AFTER_MEASURED` (GitHub `one-parent` and `merge-commit`, Forgejo `merge-commit` and `fast-forward`) and every one of its reads answered.
 - **A late write.** A look whose step the record already has adds its `requests` and nothing else.
 - **Loss is named** (`OUTCOME_GAPS`): `outcomes-not-started`, `outcomes-index-lost`, `outcomes-missing`, `outcomes-trimmed`, `outcomes-newer`, `outcomes-unavailable`, and the instant from which the records cover. A record of a newer `v` is counted as such, never overwritten.
-- **The report** (`worker/src/outcomes.mjs`, `readOutcomes`): `{ version, state, windowDays, coverage, totals, groups, pulls, rows }`, `state` `ready`, `off`, `not-started` or `unavailable`; `OUTCOME_PARTIALS` names what else makes a number short, `costs-unknown` for a run tried again under one id among it, `run-history-partial` where the run mirror begins after the window or after a pull request shown was opened and another host than this one is named, and `runs-not-followed` for such a run since then on that pull request's repository; `outcomes30dOf` gives issue #1318's block. A row names its run, when it ended and its target, so it can be read by task and by week.
+- **The report** (`worker/src/outcomes.mjs`, `readOutcomes`): `{ version, state, windowDays, coverage, totals, groups, pulls, rows }`, `state` `ready`, `off`, `not-started` or `unavailable`; `OUTCOME_PARTIALS` names what else makes a number short, `costs-unknown` for a run tried again under one id among it, `run-history-partial` where the run mirror begins after the window or after a pull request shown was opened and another host than this one is named, and `runs-not-followed` for such a run since then on that pull request's repository; a run of a pull request's repository that has no outcome record, ended since it was opened and began before it was merged, makes that pull request's `billedMicros` null where it was on its number, or on the item or schedule one of its own runs was on, and sets its `costInDoubt` where the run's record names no item or it was under way as the pull request was opened and none of the pull request's own runs was; a run on another item pushes to another branch and changes nothing; `outcomes30dOf` gives issue #1318's block. A row names its run, when it ended and its target, so it can be read by task and by week.
 - **The console** answers it as `/api/run`'s `outcome` (`INT-CONSOLE-STATE-API`).
 
 ## INT-PROTECTED-CHANGE-STATE
@@ -19485,7 +19485,7 @@ together are kept 30 seconds, and dropped by every change confirmed in this cons
 and `estimated` that a part of it is; null is a number nobody knows. A day of `days` that began before `delivered.followedFromMs`,
 where the outcomes begin (null where they reach over the whole range), has `merged` null and `mergedNotFollowed` true, or the ones
 seen and `mergedAtLeast` true. `delivered.costPerMergedMicros` is the mean over `priced` of the `merged`; `costUnknown` are the
-others, and `costInPart` is true where runs of the range are missing: a mean over a part is no lower bound of the whole.
+others, and `costInPart` is true where runs of the range are missing or a run nobody followed may have been on one of them: a mean over a part is no lower bound of the whole.
 For every role alike an automation is its row and its kind and never its label, and a folder its last part. Zero touch's is the
 role's own view: a viewer's has no `groups` and no `ungroupedRunIds` key, an operator's groups carry no name. No actor, plan
 reason, question text or path is in either. Acceptance: `admin/test/console-server.test.mjs`, `admin/test/spend-view.test.mjs`.
@@ -23544,7 +23544,9 @@ known before a real run draws it.
   the row's own jobs take: `pi-jobs@<run.worker>` where the row names one, else `pi-jobs`. `rowDigest` is SHA-256 of the
   row's JSON as the triggers file holds it (`poolRowDigest`); `capMicros` is at most $1. The console's job id is
   `model-pool-check-<32 hex of the ticket digest>-<n>`, so a second confirm of one ticket queues nothing new; doctor's
-  takes 32 random hex. Unversioned, like the other reference jobs (`job-data-version.mjs`).
+  takes 32 random hex. AMENDED 2026-12-24 (#1361): its deduplication id is the SHA-256 of row, `rowDigest` and candidate, with no
+  time limit, so while one is in line or running a second one, of another ticket or of doctor, queues nothing. The console
+  says so; doctor waits for the one that is there. Unversioned, like the other reference jobs (`job-data-version.mjs`).
 - **At pickup** (`makeModelPoolCheckRuntime`): the triggers file is read again; a row gone, changed (digest), or no longer
   holding the candidate in a valid pool is `policy` / `model-pool-check-stale`, with nothing reserved; a file a newer
   release wrote defers the job (`newer-release`). A worker without the runtime refuses `model-pool-check-unavailable`.
@@ -23729,6 +23731,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | Date | Change |
 |---|---|
 | 2026-12-24 (#1361, #1313, Models and its editors) | **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the kind `model-checks-save`. `INT-TRIGGERS-FILE-CONTRACT` and `INT-HOST-REQUESTS` UNCHANGED, checked: a pool's weights and a canary keep their own actions. |
+| 2026-12-24 (#1361, #1313, Models, after its review) | **`INT-RUN-OUTCOME` AMENDED**, its report: a pull request's `billedMicros` is null where a run nobody followed was on it, and `costInDoubt` says one may have been. **`INT-CONSOLE-STATE-API` AMENDED**: `delivered.costInPart`. **`INT-MODEL-POOL-CHECK-JOB` AMENDED**, Queued: one check of a candidate at a time. Its data, record and id are UNCHANGED. |
 | 2026-12-24 (#1361, a page after its own Confirm) | **`INT-CONSOLE-STATE-API` AMENDED**: Spend's kept numbers are dropped by every change confirmed in this console, whatever became of it. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`INT-DEPLOYMENT-POINTER-CONTRACT` AMENDED**: the panel and the console take `PI_LOG_RETENTION_DAYS` from the deployment's `.env` too, by the worker's own rule. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`INT-HOST-REQUESTS` CORRECTED**: `counted-dollars` counts what every try left in the counters, off the NEW files `<PI_LOGS_DIR>/dollars/`, and has the short word `tries-unsaid`; a write that failed is `runs-unread`, and what one step or file leaves unknown holds only the windows open then. `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked. |
