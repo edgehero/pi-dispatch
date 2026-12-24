@@ -8,7 +8,7 @@ import { Redis } from "ioredis";
 import { judgeFiles } from "../src/merge-gate.mjs";
 import { readChangeSet } from "../src/merge-gate-reads.mjs";
 import { APPLY_TRY_MS, CHECKS_START_MS, CHECKS_WAIT_MS } from "../src/protected-change.mjs";
-import { PROTECTED_TRIES_MAX, seenByAPerson } from "../src/protected-change-store.mjs";
+import { PROTECTED_TRIES_MAX, protectedBranchKey, seenByAPerson } from "../src/protected-change-store.mjs";
 import { bytesGit } from "../src/protected-patch.mjs";
 import { WORKFLOW } from "./helpers/protected-site.mjs";
 import { protectedWorld } from "./helpers/protected-world.mjs";
@@ -182,7 +182,7 @@ test("a forge that stays out of reach gives the change back to its person after 
 	assert.equal((await w.change(requestId)).step, "applying");
 	w.clock.at += APPLY_TRY_MS;
 	await w.runtime.sweep();
-	assert.deepEqual([(await w.request(requestId)).state, (await w.change(requestId)).last.word, await w.ledger.list(w.at)], ["pending", "unreached", []]);
+	assert.deepEqual([(await w.request(requestId)).state, (await w.change(requestId)).last.word, w.site.tip()], ["pending", "unreached", w.site.head]);
 }));
 
 test("pi goes on without checks that never come or never end, and is told which", { skip }, withWorld(async (w) => {
@@ -274,7 +274,7 @@ test("an approval on top of an approval is seen down to the base, and a lost or 
 	assert.equal(seenByAPerson([entry(one, two, { state: "taken-back" })], 9)(YML, one, two), false);
 	assert.equal(await w.changes.seen({ ...w.at, pr: 9 }), null);
 	await w.park(patch(w)).then(({ requestId }) => w.approve(requestId));
-	for (const key of await redis.keys("run:protected:branch:*")) if ((await redis.get(key)).includes(w.site.tip())) await redis.set(key, "{", "KEEPTTL");
+	await redis.set(protectedBranchKey(w.at), "{", "KEEPTTL");
 	assert.equal(await w.changes.seen({ ...w.at, pr: 9 }), null);
 }));
 

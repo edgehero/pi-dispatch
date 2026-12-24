@@ -2872,7 +2872,7 @@ export async function startWorker(
 	};
 	const protectedChanges = makeProtectedChanges({
 		approvals: { read: (id) => approvalStore.read(id), approveChange: (ask) => approvalStore.approveChange(ask), noteChange: (ask) => approvalStore.noteChange(ask) },
-		ledger: makeProtectedChangeStore({ redis }),
+		ledger: makeProtectedChangeStore({ redis, now }),
 		forges: changeForges,
 		goOn: (request) => enqueueChangeApproval(request),
 		stands: (request) => approvalPolicyOf(checkApprovalPolicy)(request.resumeJob, request),
@@ -4159,6 +4159,8 @@ export async function startWorker(
 			reapers: [{ name: "approval", reap: async () => {
 				const result = await approvalRuntime.sweep();
 				if (!result.ok) log("approval_expiry_unavailable", { failures: result.failures?.length ?? 1 });
+				// Issue #1571: and the pushes of approved changes whose end no step saw, on any host's behalf.
+				await protectedChanges.settle();
 			} }], intervalMs: 60_000, log,
 		});
 		approvalSweep.start();
@@ -5988,7 +5990,9 @@ export async function startWorker(
 		if (!retainedApprovals.ok) log("approval_expiry_scan_unavailable", { reason: "store-unavailable" });
 		// A revoked declaration still has unanswered requests to retire. On an unreadable index, arm the retrying
 		// sweep and name the uncertainty; do not silently abandon a durable deadline.
-		if (declaresApprovals || retainedApprovals.pending || !retainedApprovals.ok) startApprovalSweep();
+		// Issue #1571: so does a push of an approved change that a worker before this one left without its end. An index nobody can read is the one above.
+		const openPushes = await settleWithin(protectedChanges.anyOpen().catch(() => false), 2500, false);
+		if (declaresApprovals || retainedApprovals.pending || !retainedApprovals.ok || openPushes) startApprovalSweep();
 		// Issue #1309: the list of open requests, which the console reads, gets the ones that were asked before it was kept, or by a
 		// worker of an earlier release, and loses the ones such a worker ended. Beside the worker, never before its first job: it
 		// looks through the keys in steps. One that could not finish is said; the next start does it again.

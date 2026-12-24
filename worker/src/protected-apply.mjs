@@ -103,9 +103,13 @@ async function standsOn(repo, { branch, commit, parent }) {
 
 /** Whether `commit` stands in the history of `tip`, as far down as `APPLY_LOOK_DEPTH`. */
 export async function holdsCommit(repo, { tip, commit }) {
+	return (await commitsUnder(repo, tip)).has(commit);
+}
+
+/** `tip` and the commits below it, as far down as `APPLY_LOOK_DEPTH`. */
+export async function commitsUnder(repo, tip) {
 	await fetchCommits(repo, [tip], { depth: APPLY_LOOK_DEPTH });
-	const line = String(await repo.git(["rev-list", `--max-count=${APPLY_LOOK_DEPTH * 10}`, tip])).split("\n");
-	return line.includes(commit);
+	return new Set(String(await repo.git(["rev-list", `--max-count=${APPLY_LOOK_DEPTH * 10}`, tip])).split("\n").filter(Boolean));
 }
 
 /** What `commit` holds at each of `paths`: a Map of path to `{ blob, mode }` or null. */

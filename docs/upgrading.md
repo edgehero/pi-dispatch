@@ -1560,10 +1560,10 @@ github.com, so nothing changes after the upgrade, but for one name.
 
 | Stored state | What changes and how to move it |
 |---|---|
-| Triggers file | The gate name `protected-change` now means this, and is refused while it is off. **If one of your automations already has a gate of its own by that name, rename it before you upgrade**: the worker and the receiver do not start on such a file. No version moves. |
+| Triggers file | The gate name `protected-change` now means this, and is refused while it is off. **If one of your automations already has a gate of its own by that name, rename it before you upgrade**: the worker and the receiver do not start on such a file. Once it is on for GitHub, a file that names the gate is version 24, which a loader of 5.8.1 refuses: take the gate out before you go back. |
 | Job data | NEW kind `protected-change`, a person's step for a worker, and `byChange` on the run that goes on after one, version 28. A worker of 5.8.1 leaves both (`newer-release`). |
-| Approvals | A request may hold a private `change`. No version moves. A worker of 5.8.1 beside an upgraded one would take a forge `/approve` on such a request for an ordinary approval: nothing would be committed. Upgrade every worker before an automation names the gate. |
-| Valkey keys | NEW `run:protected:*` ([backup](backup.md)), 180 days. It starts empty. |
+| Approvals | A request may hold a private `change`. Its record keeps its version, and a job of an automation with the gate is stamped 28. A worker of 5.8.1 beside an upgraded one would take a forge `/approve` on such a request for an ordinary approval: nothing would be committed. Upgrade every worker before an automation names the gate. |
+| Valkey keys | NEW `run:protected:*` ([backup](backup.md)): the changes of a branch for 180 days, who writes to it now for 2 minutes, and `run:protected:open`, the branches with a push whose end was not seen. It starts empty. |
 | Merge grants | A protected file passes the floor where it is exactly what a person approved here. NEW branch word `last-push`. A worker of 5.8.1 sends it to a person as before. |
 | Merge identity | `setup github --merge-identity` asks for what it did. The Workflows permission is yours to add, and only for this. |
 | Run reasons | NEW `protected-change-refused`, `approval-change-console` and `approval-target-pending` ([reasons](reasons.md)). The last one says what was recorded as `target-pending` with an untrue comment: another run of the item already waits for an approval. |

@@ -43,7 +43,8 @@ test("a secret is found however it is written, and one whose name is made as it 
 	assert.deepEqual(run("toJSON(secrets)"), ["secrets-all"]);
 	assert.deepEqual(run("join(secrets.*, ',')"), ["secrets-all"]);
 	assert.deepEqual(run("secrets[format('{0}_KEY', 'DEPLOY')]"), ["secret-unknown"]);
-	assert.deepEqual(run("github.token"), ["secret GITHUB_TOKEN"]);
+	for (const whole of ["github.token", "github['token']", "toJSON(github)", "toJSON( github )", "github[format('{0}', 'token')]", "github[env.WHAT]", "join(github.*, ',')", "format('{0}', github)"]) assert.deepEqual(run(whole), whole.startsWith("format") ? [] : ["secret GITHUB_TOKEN"], whole);
+	for (const part of ["github.sha", "github['sha']", "github.event.number"]) assert.deepEqual(run(part), [], part);
 	const uses = step("      - run: a\n        env:\n          X: ${{ secrets.A }}\n");
 	assert.deepEqual(words(reach(`${uses}      - run: b\n        env:\n          X: \${{ secrets.A }}\n`, { beforeText: uses })), ["secret-more A", "command"], "one it had, in one more place");
 	assert.ok(words(reach(`${WORKFLOW}  call:\n    uses: ./.github/workflows/x.yml\n    secrets: inherit\n`)).includes("secrets-all"));

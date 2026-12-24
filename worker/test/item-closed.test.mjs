@@ -449,6 +449,11 @@ test("issue #1309: a re-run, a retry and an approval's decision start on a close
 	assert.deepEqual(await change({ step: "take-back", requestId: "r", commit: "c", by: "ops" }), ["merged", false, 0]);
 	assert.deepEqual(await change({ step: "merge", requestId: "r" }), ["invalid", false, 0]);
 	assert.deepEqual(await change({ step: "apply", requestId: "r" }, {}), ["unavailable", false, 0]);
+	// Its last try over, the page has to say so: nothing else carries a take back on.
+	const gave = [];
+	const failing = { apply: async () => { throw new Error("away"); }, takeBack: async () => { throw new Error("away"); }, gaveUp: async (ask) => { gave.push(ask.commit); } };
+	for (const [step, attemptsMade] of [["take-back", 4], ["apply", 5], ["take-back", 5]]) await assert.rejects(starts(queued({ kind: "protected-change", protectedChange: { step, requestId: "r", commit: `${step}-${attemptsMade}`, by: "ops" } }, { attemptsMade, opts: { attempts: 6 } }), { protectedChanges: failing }), /away/);
+	assert.deepEqual(gave, ["take-back-5"]);
 	assert.deepEqual(await change({ step: "apply", requestId: "c", digest: "d", by: "ops" }, { protectedChanges, canaryBusy: async () => true }), ["applied", false, 0], "a canary has the machine to itself, and this starts no container on it");
 	assert.deepEqual(steps.splice(2), [["apply", { requestId: "c", digest: "d", by: "ops" }]]);
 	assert.deepEqual(steps, [["apply", { requestId: "r", digest: "d", by: "ops" }], ["take-back", { requestId: "r", commit: "c", by: "ops" }]]);

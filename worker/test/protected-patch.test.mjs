@@ -42,7 +42,7 @@ test("a workflow change is judged on the branch: its lines, both blobs and the c
 	const [f] = files;
 	assert.deepEqual([f.path, f.added, f.removed, f.before.mode, f.after.mode, f.afterText], [TEST_YML, 2, 0, "100644", "100644", next]);
 	assert.deepEqual(f.rows.filter((r) => r.t === "+").map((r) => r.text), ["      - run: npm ci", "      - run: npm run lint"]);
-	assert.equal(f.rows[0].t, "@");
+	assert.deepEqual(f.rows[0], { t: "@", from: 6, to: 9 }, "the lines on the branch it stands on, as numbers a page can say");
 	const at = { kind: "github", repo: "o/web", pr: 9, branch: site.branch, head: site.head, files };
 	assert.equal(changeDigest(at), changeDigest({ ...at, repo: "O/Web" }), "one repository in any casing");
 	for (const other of [{ head: "f".repeat(40) }, { pr: 10 }, { repo: "o/other" }, { branch: "pi/issue-8" }, { kind: "forgejo" }, { files: [{ ...f, after: { ...f.after, mode: "100755" } }] }, { files: [{ ...f, path: ".github/workflows/Test.yml" }] }]) assert.notEqual(changeDigest({ ...at, ...other }), changeDigest(at), JSON.stringify(Object.keys(other)));

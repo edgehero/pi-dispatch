@@ -138,7 +138,7 @@ export function parseHunks(diff) {
 	let inside = false;
 	for (const line of diff.split("\n")) {
 		const hunk = HUNK.exec(line);
-		if (hunk !== null) { inside = true; rows.push({ t: "@", text: hunk[0], from: Number(hunk[1]), was: hunk[2] === undefined ? 1 : Number(hunk[2]) }); continue; }
+		if (hunk !== null) { inside = true; rows.push({ t: "@", text: hunk[0], from: Number(hunk[1]), was: hunk[2] === undefined ? 1 : Number(hunk[2]), into: Number(hunk[3]), will: hunk[4] === undefined ? 1 : Number(hunk[4]) }); continue; }
 		if (!inside || line === "") continue;
 		if (line.startsWith("\\")) { rows[rows.length - 1].open = true; continue; }
 		const t = line[0];
@@ -234,9 +234,13 @@ export async function judgePatch(repo, { head, patch }) {
 
 const emptyBlob = (repo) => repo.text(["hash-object", "-w", repo.file("empty", "")]);
 
+/** git's own difference of a file as the rows a person is shown. */
+export const shownRows = (diff) => parseHunks(diff).map(shownRow);
+
 /** A row as it is kept and drawn: a line end nobody sees is a mark beside the text, and so is a character that was there before. */
-function shownRow({ t, text, open }) {
-	if (t === "@") return { t, text };
+function shownRow({ t, text, open, from, was, into, will }) {
+	// Where the rows under it stand on the branch, or in the file they make where they stand on nothing there.
+	if (t === "@") return was > 0 ? { t, from, to: from + was - 1 } : { t, from: into, to: into + will - 1 };
 	const cr = text.endsWith("\r");
 	const plain = cr ? text.slice(0, -1) : text;
 	const shown = plain.replace(/[\p{Cc}\p{Cf}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\ufffc]/gu, (c) => (c === "\t" || hiddenCharacter(plain) === null ? c : `<U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}>`));

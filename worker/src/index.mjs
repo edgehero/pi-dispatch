@@ -3368,7 +3368,15 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// carried on by the asking host's own minute, off the store.
 		if (job.data?.kind === "protected-change") {
 			const { step, ...reference } = job.data.protectedChange ?? {};
-			const answer = !deps.protectedChanges ? { refused: "unavailable" } : step === "apply" ? await deps.protectedChanges.apply(reference) : step === "take-back" ? await deps.protectedChanges.takeBack(reference) : { refused: "invalid" };
+			let answer;
+			try {
+				answer = !deps.protectedChanges ? { refused: "unavailable" } : step === "apply" ? await deps.protectedChanges.apply(reference) : step === "take-back" ? await deps.protectedChanges.takeBack(reference) : { refused: "invalid" };
+			} catch (error) {
+				// An approval is carried on off the store; a take back is this job's alone, so its page hears when the last try is over.
+				const attempts = Number.isSafeInteger(job.opts?.attempts) ? job.opts.attempts : 1;
+				if (step === "take-back" && (Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0) + 1 >= attempts) await Promise.resolve(deps.protectedChanges.gaveUp?.(reference)).catch(() => {});
+				throw error;
+			}
 			deps?.log?.("protected_change_step", { jobId: job.id, step: String(step), now: answer.step ?? null, refused: answer.refused ?? null });
 			return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, protectedChange: answer.refused ?? answer.step ?? null };
 		}

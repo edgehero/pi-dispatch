@@ -72,7 +72,7 @@ async function world(t, options) {
 		approveChange: async ({ judge }) => { const to = judge(held.request, JSON.parse(held.request.change)); return to === null ? { refused: "moved" } : write(to, { state: "decided", decision: { decision: "approved" } }); },
 		noteChange: async ({ to }) => { const said = to(JSON.parse(held.request.change), held.request); return said === null ? { refused: "moved" } : write(said.change, said.reopen ? { state: "pending", decision: undefined } : {}); },
 	};
-	const store = { list: async (at) => ledger.get(at.branch) ?? [], edit: async (at, edit) => { ledger.set(at.branch, edit(ledger.get(at.branch) ?? [])); return true; }, tried: async () => 1, triesOver: async () => {} };
+	const store = { hold: async () => ({ token: "t", release: async () => {} }), list: async (at) => ledger.get(at.branch) ?? [], edit: async (at, edit) => { ledger.set(at.branch, edit(ledger.get(at.branch) ?? [])); return true; }, tried: async () => 1, triesOver: async () => {} };
 	const auth = () => makeGitHubAuth({ source: "app", appId: "1", installationId: "3", privateKey }, { log: () => {} });
 	const rows = [];
 	const changes = makeProtectedChanges({ off: () => null, now: () => Date.parse("2026-12-01T00:05:00Z"),

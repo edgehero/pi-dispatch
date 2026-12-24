@@ -27,24 +27,29 @@ export async function protectedWorld(redis, { site: siteOptions = {}, gateTimeou
 	const read = {
 		findJobPullRequest: async ({ branch }) => (pr.state !== "open" ? null : pr.ambiguous ? { ambiguous: true } : { number: pr.number, head: site.tip(), base: "main", authorId: pr.authorId, draft: false, branch }),
 		lookPullRequestOf: async ({ number }) => ({ number, state: pr.state, head: site.tip(), branch: pr.branch ?? site.branch, authorId: pr.authorId, headRepo: pr.headRepo }),
-		pullRequestStateOf: async () => ({ merged: pr.state === "merged", closed: pr.state !== "open", head: site.tip() }),
+		pullRequestStateOf: async () => (world.away ? null : { merged: pr.state === "merged", closed: pr.state !== "open", head: site.tip() }),
 		checksStateOf: async ({ sha }) => { world.checkedSha = sha; return world.checks; },
 	};
 	const approvals = makeApprovalStore({ redis, now });
-	const ledger = makeProtectedChangeStore({ redis });
+	// The branches to look at are one list in one Valkey, and each of these worlds looks at its own.
+	const openKey = `run:protected:open:${repo}`;
+	const storeOf = (over = {}) => makeProtectedChangeStore({ redis, openKey, now, ...over });
+	const ledger = storeOf();
 	const gates = ["protected-change"];
 	const run = { kind, flow: "ship", resume: true, awaitInput: true, gates, ...(gateTimeout ? { gateTimeout } : {}) };
 	const config = approvalConfigDigest(run);
 	world.job = (n = 1) => ({ id: `run-${n}-${repo.slice(6)}`, ...run, repo, target: { type: "issue", number: 7 }, trigger: { matched: { index: 0, type: "label" }, deliveryId: `d-${n}` } });
 	const forges = { [kind]: { reads: async () => ({ request: null, token: site.token }), read, selfId: () => SELF, remoteUrl: () => site.remoteUrl, mint: async (_, ask) => { world.minted.push(ask); return world.identity; } } };
-	const changes = makeProtectedChanges({
-		approvals, ledger, forges, now, stands: async () => world.stands, off: () => world.off, audit: (row) => world.audit.push(row),
+	/** A worker of its own beside the first: the same Valkey, forge and clock, and a git of its own (`over.git`). */
+	const workerOf = (over = {}) => makeProtectedChanges({
+		approvals, ledger: over.ledger ?? ledger, forges, now, stands: async () => world.stands, off: () => world.off, audit: (row) => world.audit.push(row),
 		goOn: async (request) => { const id = approvalChangeJobId(request); if (!world.jobs.has(id)) world.jobs.set(id, { id, ...changeApprovalFields(request) }); },
-		scratch: (at, use) => withScratchRepo({ ...at, ...(world.git ? { git: world.git } : {}) }, use),
+		scratch: (at, use) => withScratchRepo({ ...at, ...(over.git ?? world.git ? { git: over.git ?? world.git } : {}) }, use),
 	});
+	const changes = workerOf();
 	const runtime = makeApprovalRuntime({ store: approvals, validateConfig: () => {}, checkPolicy: () => ({ ok: true, digest: config }), now, host, requireSessionDigest: true, enqueueExpiry: async () => ({ ok: true }), carryChange: async (request) => (await changes.carry(request)).queued === true });
 	return Object.assign(world, {
-		approvals, ledger, changes, runtime, at: { kind, repo, branch: site.branch },
+		approvals, ledger, changes, runtime, workerOf, storeOf, openKey, at: { kind, repo, branch: site.branch },
 		/** What the worker does once the run has parked: judge its patch, and ask or send back. */
 		async park(patch, { n = 1, redact = (text) => text } = {}) {
 			const job = world.job(n);
@@ -63,7 +68,7 @@ export async function protectedWorld(redis, { site: siteOptions = {}, gateTimeou
 				for (const key of ["run:approval:due", approvalDueKey(host), APPROVAL_OPEN_KEY]) await redis.zrem(key, id);
 			}
 			const at = [site.branch, "pull-9"].map((branch) => protectedBranchKey({ kind, repo, branch }));
-			await redis.del(approvalTargetKey(world.job()), protectedPullKey({ kind, repo, pr: pr.number }), ...at, ...at.map((key) => key.replace(":branch:", ":tries:")));
+			await redis.del(openKey, ...[protectedBranchKey({ kind, repo, branch: site.branch })].map((key) => key.replace(":branch:", ":lease:")), approvalTargetKey(world.job()), protectedPullKey({ kind, repo, pr: pr.number }), ...at, ...at.map((key) => key.replace(":branch:", ":tries:")));
 			await site.close();
 		},
 	});

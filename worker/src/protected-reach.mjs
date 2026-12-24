@@ -69,7 +69,8 @@ function secretsOf(data) {
 			else if (m[3] !== undefined) unknown += 1;
 			else if (/\$\{\{/.test(text)) unknown += 1;
 		}
-		if (/\bgithub\s*(?:\.\s*token\b|\[\s*'token'\s*\])/i.test(text)) add("GITHUB_TOKEN");
+		// The whole of `github`, or a part whose name is made while it runs, holds the token too.
+		if (/\bgithub\s*(?:\.\s*(?:token\b|\*)|\[\s*(?:'token'\s*\]|(?!'[^']*'\s*\])))|\(\s*github\s*[,)]/i.test(text)) add("GITHUB_TOKEN");
 	}
 	for (const job of Object.values(isMap(data.jobs) ? data.jobs : {})) if (isMap(job) && job.secrets === "inherit") all += 1;
 	return { names, all, unknown };
