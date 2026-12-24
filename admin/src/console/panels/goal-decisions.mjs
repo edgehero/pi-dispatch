@@ -47,7 +47,7 @@ export const DECISION_WORDS = Object.freeze({
   title: "Decisions",
   none: "No decision is open.",
   decided: "Decided",
-  decidedNote: `Later runs and reviews of the project get each as a settled answer while its list holds it: ${SETTLED_MAX} answers at most, and none once no run has read them for ${WORK_KEPT_MS / 86_400_000} days. The next roadmap update gets each from here.`,
+  decidedNote: `Later runs and reviews get these from the project's newest ${SETTLED_MAX} settled answers, gone ${WORK_KEPT_MS / 86_400_000} days after the last run. The next roadmap update gets them from here.`,
   noMore: "asked no more",
   askedAgain: "asked again: it stands above, open",
   gone: "Runs no longer get this answer",

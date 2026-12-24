@@ -77,7 +77,7 @@ test("the project's Roadmap lists what is open and what was decided, says what a
   // D4 in other words is a question nobody answered: open, and its old answer stands by its own question.
   assert.match(card, /D4 now asks: Refunds at first: who does them\?/);
   assert.ok(!/Runs no longer get|No job gets|could not be read/.test(card), "and each of them still reaches the project's runs");
-  assert.match(card, /while its list holds it: 25 answers at most, and none once no run has read them for 35 days/);
+  assert.match(card, /from the project's newest 25 settled answers, gone 35 days after the last run/);
   assert.deepEqual([...panel(page, "p-wrm-decisions").matchAll(/data-action="decision-undo"/g)].length, 3);
   assert.match(text(page, "p-wrm-changed"), /Asked no more: Is a trial 14 or 30 days\?/, "what an update left out stands under What changed");
   assert.match(text(page, "p-wrm-waiting"), /No change to this roadmap waits for you\. 4 decisions do/);
