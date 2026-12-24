@@ -19416,8 +19416,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 **Spend and Zero touch as JSON (AMENDED 2026-12-24, #1312).** `GET /api/spend?range=&project=` and
 `GET /api/zero-touch?range=&project=` answer the numbers their pages draw, made by the same functions (`spendNumbers`,
-`zeroTouchView`), so a body and a page cannot disagree. Auth viewer, by session alone: no bearer header (401), and a session
-signed in with an agent token is a 403 with a sentence of its own. `range` is the page's own word (`24h`, `7d`, `30d`, `90d`,
+`zeroTouchView`), so a body and a page cannot disagree. Auth viewer, by session alone: no bearer header (401). A session
+signed in with an agent token gets the viewer's body, byte for byte (decided 2026-12-09). `range` is the page's own word (`24h`, `7d`, `30d`, `90d`,
 `mtd`; `7`, `30`, `90`), `project` its own rule; any other key, a repeated one or a value the page refuses is a 400. Numbers
 that could not be put together are a 503, never a body of zeros; Zero touch says it in `state`.
 Each has `version` (1, which only gains fields) and `asOf`. Spend's: `money` ("millionths of a US dollar", so every `...Micros` is
@@ -23567,7 +23567,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
-| 2026-12-24 (#1312, two JSON reads) | **`INT-CONSOLE-STATE-API` AMENDED**: `GET /api/spend` and `GET /api/zero-touch`, their pages' own numbers under a `version` that only gains fields, for a person's session alone. `REQ-CONSOLE-SECURITY` (c) UNCHANGED, checked: neither takes a bearer header. |
+| 2026-12-24 (#1312, two JSON reads) | **`INT-CONSOLE-STATE-API` AMENDED**: `GET /api/spend` and `GET /api/zero-touch`, their pages' own numbers under a `version` that only gains fields, for a session alone, an agent token's reading the viewer's body. `REQ-CONSOLE-SECURITY` (c) UNCHANGED, checked: neither takes a bearer header. |
 | 2026-12-24 (#1361, a plan from the console) | **`INT-SUBSCRIPTIONS-FILE-CONTRACT` AMENDED**: the console writes an entry of it. `INT-ENVELOPE-FILE-CONTRACT` and `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: the portfolio manager's set-up writes what a person could. |
 | 2026-12-24 (#1361, after a review of the lost spend counter) | **`INT-HOST-REQUESTS` AMENDED**: `counted-dollars` counts what a run settled and no record says yet, each hold in the windows it was taken in, and has the word `residents`; the key `counter-restore:usd`. **`INT-RUN-BUDGET-LEDGER` UNCHANGED, checked**: its script carries `settle_key`, whose answers and moves are the same |
 | 2026-12-24 (#1361, a lost spend counter) | **`INT-HOST-REQUESTS` AMENDED**: the operation `counted-dollars`, a look at what a machine's own runs put into the open dollar windows, with why a sum is not whole. The record's `dollars.reservedIn` UNCHANGED, checked |

@@ -99,8 +99,9 @@ old file, so a chart shows old numbers rather than wrong ones.
 
 ## The same numbers from the console
 
-A signed-in browser also gets Spend's and Zero touch's numbers as JSON, at `/api/spend` and `/api/zero-touch`
-([the console](console.md#spend-and-zero-touch-as-json)). An agent token does not read them: a collector takes the file.
+A signed-in session also gets Spend's and Zero touch's numbers as JSON, at `/api/spend` and `/api/zero-touch`
+([the console](console.md#spend-and-zero-touch-as-json)); one signed in with an agent token reads what a viewer reads.
+Neither takes a token in a header, so a collector takes the file.
 
 ## Labels
 

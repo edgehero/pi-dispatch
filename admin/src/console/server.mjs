@@ -1068,22 +1068,21 @@ async function getListBoard(ctx) {
   return sendJson(ctx.res, 200, { panels: all.filter((p) => LIST_BOARD_PANELS.includes(p.id)) });
 }
 
-/** What an agent's sign-in is told on the two JSON routes for dashboards (issue #1312). */
-export const DASHBOARD_SESSION_ONLY = "This is for a person's sign-in. An agent reads spend with its own tools.";
 /**
  * `GET /api/spend` and `GET /api/zero-touch` (issue #1312): the numbers of the two pages as JSON, for a dashboard that reads with a
- * person's session. The page's own load, query rules and role; no route of the console takes a bearer header, and an agent's session
- * is refused. A page whose data could not be put together is a 503, never a body of zeros.
+ * session. The page's own load, query rules and role; no route of the console takes a bearer header. A session signed in with an agent
+ * token gets the viewer's copy, loaded and written as a viewer's from the start, so there is no third body to keep apart. A page whose
+ * data could not be put together is a 503, never a body of zeros.
  */
 async function dashboardJson(ctx, name, { keys, query, body }) {
-  if (ctx.session.role === "agent") return sendJson(ctx.res, 403, { error: DASHBOARD_SESSION_ONLY });
+  const role = ctx.session.role === "operator" ? "operator" : "viewer";
   const given = [...ctx.searchParams.keys()];
   if (given.some((key) => !keys.includes(key)) || new Set(given).size !== given.length) return sendJson(ctx.res, 400, { error: `this takes only ${keys.join(" and ")}, each once` });
   const parsed = pageQueryOr400(ctx, name, query(ctx.searchParams));
   if (!parsed) return;
   const { pages, pageDeps, config } = ctx.deps;
-  const data = await pages.loadPageData(name, parsed.query, pageDeps, { role: ctx.session.role, readOnly: Boolean(config.readOnly), person: ctx.session.name });
-  const answer = body(data, ctx.session.role);
+  const data = await pages.loadPageData(name, parsed.query, pageDeps, { role, readOnly: Boolean(config.readOnly), person: ctx.session.name });
+  const answer = body(data, role);
   return answer === null ? sendJson(ctx.res, 503, { error: "the numbers could not be read; try again" }) : sendJson(ctx.res, 200, answer);
 }
 const getSpendApi = (ctx) => dashboardJson(ctx, "insights", {
@@ -1436,7 +1435,7 @@ export const ROUTES = Object.freeze([
   // Issue #1294: the Roadmap tab's board drawn again after a move, for the page's own roles (`getRoadmapBoard`).
   { method: "GET", path: "/api/roadmap/board", auth: "viewer", write: false, handler: getRoadmapBoard },
   { method: "GET", path: "/api/roadmap/list-board", auth: "viewer", write: false, handler: getListBoard },
-  // Issue #1312: Spend's and Zero touch's numbers for a dashboard, by a person's session alone (`dashboardJson`).
+  // Issue #1312: Spend's and Zero touch's numbers for a dashboard, by a session alone (`dashboardJson`).
   { method: "GET", path: "/api/spend", auth: "viewer", write: false, handler: getSpendApi },
   { method: "GET", path: "/api/zero-touch", auth: "viewer", write: false, handler: getZeroTouchApi },
   // Issue #1136: this host's job lifecycle feed after a cursor (`lifecycle-api.mjs`); a viewer's, since every line is ids,

@@ -4329,9 +4329,9 @@ queued for.
 `GET /api/spend?range=<range>&project=<id>` and `GET /api/zero-touch?range=<days>&project=<id>` give the numbers of
 [Spend](insights.md) and of the Zero touch page, for a dashboard of your own (issue #1312). They take the pages' own ranges
 (`24h`, `7d`, `30d`, `90d` or `mtd`, and `7`, `30` or `90` days) and nothing else: any other key, one given twice and a
-range the page has not got are a `400`. They answer a person's sign-in alone, both roles. A token in a header is a `401`
-here as everywhere on the console, and a session signed in with an agent token gets a `403`, since an agent reads spend with
-its own tools; a collector reads [the metrics file](metrics.md).
+range the page has not got are a `400`. They answer a sign-in alone: an operator's, a viewer's, or one with an agent token,
+which gets exactly the viewer's body. A token in a header is a `401` here as everywhere on the console; a collector reads
+[the metrics file](metrics.md).
 
 Each body has a `version`, 1, that only gains fields. Money is whole millionths of a US dollar. A sum that may be too low
 has `atLeast` true, `coverage` says whether every run was read, and a number nobody knows is null, never 0. Numbers that

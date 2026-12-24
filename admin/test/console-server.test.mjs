@@ -16,7 +16,7 @@ import { hrefOf } from "../src/console/addresses.mjs";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { ERROR_KINDS, ERROR_SENTENCES, HOST_SHOWN_MAX, errorPage, forbiddenContent } from "../src/console/error-pages.mjs";
 import { ICON_NAMES } from "../src/console/pulse-icons.mjs";
-import { BODY_LIMIT, approvalSettled, createConsoleServer, DASHBOARD_SESSION_ONLY, loginNoticeOf, lookupRoute, PERSON_CHANGED, ROADMAP_BOARD_PANELS, LIST_BOARD_PANELS, PERSON_CHANGED_STREAM, REFUSAL_ROWS_PER_MINUTE, ROUTES, SERVER_LIMITS, SIGN_IN_FIRST, STATE_UNREADABLE, STREAMS_TOTAL_MAX, TOKENS_UNUSABLE, wantsHtml } from "../src/console/server.mjs";
+import { BODY_LIMIT, approvalSettled, createConsoleServer, loginNoticeOf, lookupRoute, PERSON_CHANGED, ROADMAP_BOARD_PANELS, LIST_BOARD_PANELS, PERSON_CHANGED_STREAM, REFUSAL_ROWS_PER_MINUTE, ROUTES, SERVER_LIMITS, SIGN_IN_FIRST, STATE_UNREADABLE, STREAMS_TOTAL_MAX, TOKENS_UNUSABLE, wantsHtml } from "../src/console/server.mjs";
 import { ENDED_REASONS, NOTICE_OF_STATUS, PERSON_HEADER, PERSON_PARAM } from "../src/console/session-ends.mjs";
 import { makeSessionStore, readSessionCookies } from "../src/console/sessions.mjs";
 import { CONSOLE_CSS } from "../src/console/style.mjs";
@@ -2792,14 +2792,19 @@ test("GET /api/zero-touch gives the page's shares, its question groups to an ope
   assert.ok(!operator.text.includes("which colour"));
 });
 
-test("the two JSON reads take a person's session alone: no session, a bearer header and an agent's sign-in are refused", async () => {
-  const { c, get } = await dashboards();
+test("the two JSON reads take a session alone: none and a bearer header are refused, and an agent's sign-in reads exactly the viewer's copy", async () => {
+  const { c, get, asked } = await dashboards();
   for (const path of ["/api/spend", "/api/zero-touch"]) {
     assert.equal((await c.send({ path })).status, 401, path);
     for (const token of [OP_TOKEN, VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.send({ path, headers: { authorization: `Bearer ${token}` } })).status, 401, `${path}: a token in a header is no session`);
-    const agent = await get(path, AGENT_TOKEN);
-    assert.equal(agent.status, 403, path);
-    assert.deepEqual(agent.json(), { error: DASHBOARD_SESSION_ONLY });
+    for (const query of ["", "?project=web"]) {
+      const viewer = await get(`${path}${query}`);
+      const askedAsViewer = JSON.stringify(asked.at(-1));
+      const agent = await get(`${path}${query}`, AGENT_TOKEN);
+      assert.equal(agent.status, 200, path);
+      assert.equal(agent.text, viewer.text, `${path}${query}: byte for byte`);
+      assert.equal(JSON.stringify(asked.at(-1)), askedAsViewer, "and it was read as a viewer's");
+    }
     assert.equal(lookupRoute("POST", path).route, undefined, "read alone");
   }
 });
