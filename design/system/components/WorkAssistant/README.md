@@ -1,8 +1,6 @@
 The assistant beside the board: it says what is going on, and turns a sentence into an automation, shown as a preview.
 
-**Proposed (#1352).** Not built. It builds on #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console). The assistant is the fleet chat (#1191, #1292), renamed.
-
-**Built ahead of it (#1242)**, in today's fleet chat: a council's changes, `p-wa-mandate`. Its button is Review and confirm, since the console's own preview opens from it.
+**Built by #1364**, beside every page. The assistant is the fleet chat (#1191, #1292), renamed. A council's changes, `p-wa-mandate`, came first (#1242). A card's button is Review and confirm, since the console's own preview opens from it.
 
 **How a person uses it.**
 - **What is going on?** pi answers in two sentences, lists the tasks that need the person, and offers the next action.

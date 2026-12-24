@@ -1,9 +1,10 @@
 /**
  * Issue #1191: the fleet chat's page (`/chat`), drawn by the production page table over a canned chat service: the
- * FleetChat card's conversation (a question about the fixture's parked run gh-2f6a, the run's question read and labelled
+ * WorkAssistantPage card's conversation (a question about the fixture's parked run gh-2f6a, the run's question read and labelled
  * as text from outside, and a resume of labeler waiting for the person's confirm), a conversation in which the fleet
  * chat paused a resident alone, a new one, and the states the page says instead of a running fleet chat.
  */
+import { cardFor } from "../../src/chat-cards.mjs";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { answerCardDigest } from "../../src/chat-card.mjs";
@@ -17,16 +18,22 @@ const MIN = 60_000;
 const ENTRY = Object.freeze({ models: ["anthropic/claude-sonnet-5-5"], dayHoldUsd: "3", worker: "mini1" });
 const RUNNING = Object.freeze({ running: true, state: "running", name: "fleet-chat", spend: { todayMicros: 420_000, holdMicros: 3_000_000 }, entry: ENTRY });
 
+/** A proposal as `runTool` answers it: the change, why it waits, and its card's own rows (issue #1364). */
+const proposed = (action, body, why = "this action needs the person's confirm") => ({ kind: "proposal", action, body, why, card: cardFor(action, body, null) });
+const spent = (micros, ms, tools, more = {}) => ({ type: "data-console-spent", data: { micros, planMicros: 0, floor: false, ms, tools, ...more } });
+
 /** The card's conversation: outside text read, so the resume waits for the person. */
 export const CHAT_CONV = Object.freeze({
   id: "c4f21a9e0d3b7c6e5a10",
   title: "why did gh-2f6a park, and is labeler still down?",
   outsideSince: NOW - 4 * MIN,
+  spent: { micros: 13_000, planMicros: 0, floor: false },
   messages: [
-    { id: "u1", role: "user", parts: [{ type: "text", text: "why did gh-2f6a park, and is labeler still down?" }] },
+    { id: "u1", role: "user", metadata: { at: NOW - 5 * MIN }, parts: [{ type: "text", text: "why did gh-2f6a park, and is labeler still down?" }] },
     {
       id: "a1",
       role: "assistant",
+      metadata: { at: NOW - 4 * MIN },
       parts: [
         { type: "step-start" },
         { type: "reasoning", text: "Read the run first, then the residents." },
@@ -34,7 +41,8 @@ export const CHAT_CONV = Object.freeze({
         { type: "tool-dispatch_residents", toolCallId: "call_2", state: "output-available", input: {}, output: { residents: [{ name: "labeler", paused: { by: "crash-loop", kind: "crash-loop" } }] } },
         // Issue #1292: the model's markdown, drawn in the safe subset: bold, a list, inline code and a console link.
         { type: "text", text: "Two things:\n- **gh-2f6a** parked on its question: it asks which branch the fix should go on. Answer it on [Parked](/parked).\n- `labeler` is paused after a crash loop; resuming it needs your confirm." },
-        { type: "tool-dispatch_resident_resume", toolCallId: "call_3", state: "output-available", input: { name: "labeler" }, output: { kind: "proposal", action: "resident-resume", body: { name: "labeler" }, why: "text from outside entered this conversation, so every write in it waits for the person's confirm" } },
+        { type: "tool-dispatch_resident_resume", toolCallId: "call_3", state: "output-available", input: { name: "labeler" }, output: proposed("resident-resume", { name: "labeler" }, "text from outside entered this conversation, so every write in it waits for the person's confirm") },
+        spent(13_000, 4_200, 3),
       ],
     },
   ],
@@ -99,10 +107,41 @@ export const CHAT_STARTERS_CONV = Object.freeze({
       parts: [
         { type: "tool-dispatch_starters", toolCallId: "call_1", state: "output-available", input: {}, output: { starters: [{ name: "docs", label: "Docs that stay true" }], applied: [{ name: "dev-light", state: "applied", copy: ["newer", "edited"], newer: { release: "5.8.0", files: 5, parts: 4 } }] } },
         { type: "text", text: "**Docs that stay true** fits: a nightly sweep of the folder, at most $6 a day. **Light dev help** has a newer copy in 5.8.0: 5 files and 4 parts differ, and its upgrade keeps what you edited." },
-        { type: "tool-dispatch_starter_apply", toolCallId: "call_2", state: "output-available", input: { starters: [{ name: "docs" }], folder: "/srv/site" }, output: { kind: "proposal", action: "starter-apply", body: { starters: [{ name: "docs" }], folder: "/srv/site" }, why: "this action needs the person's confirm" } },
-        { type: "tool-dispatch_starter_upgrade", toolCallId: "call_3", state: "output-available", input: { name: "dev-light" }, output: { kind: "proposal", action: "starter-upgrade", body: { name: "dev-light" }, why: "this action needs the person's confirm" } },
+        { type: "tool-dispatch_starter_apply", toolCallId: "call_2", state: "output-available", input: { starters: [{ name: "docs" }], folder: "/srv/site" }, output: proposed("starter-apply", { starters: [{ name: "docs" }], folder: "/srv/site" }) },
+        { type: "tool-dispatch_starter_upgrade", toolCallId: "call_3", state: "output-available", input: { name: "dev-light" }, output: proposed("starter-upgrade", { name: "dev-light" }) },
       ],
     },
+  ],
+});
+/**
+ * Issue #1364 (the WorkAssistantChanges card): a card for each kind of change, one confirmed, one left as it is, a new automation
+ * that fills its form, and an answer whose cost is a plan's estimate and counted in part.
+ */
+export const CHAT_CARDS_CONV = Object.freeze({
+  id: "c1364cards0a1b2c3d4e",
+  title: "every kind of change",
+  outsideSince: null,
+  spent: { micros: 50_000, planMicros: 41_000, floor: true },
+  messages: [
+    { id: "u1", role: "user", metadata: { at: NOW - 30 * 60 * MIN }, parts: [{ type: "text", text: "show me\none of each" }, { type: "data-about", data: { title: "Tasks", path: "/tasks" } }] },
+    {
+      id: "a1", role: "assistant", metadata: { at: NOW - 20 * MIN },
+      parts: [
+        { type: "text", text: "One card for each. Nothing is changed until you confirm it." },
+        ...[
+          ["dispatch_resident_delete", "resident-delete", { name: "labeler" }],
+          ["dispatch_rerun", "rerun", { jobId: "gh-5e7a" }],
+          ["dispatch_limit_add", "limit-add", { limit: { scope: "acme/web", dayUsd: "5" } }],
+          ["dispatch_set", "setting-set", { key: "maxTurns", value: "40" }],
+          ["dispatch_project_add", "project-add", { id: "shop", name: "Shop", members: ["github:acme/shop", "github:acme/shop-api"] }],
+          ["dispatch_pause_add", "pause-window-add", { window: { from: "22:00", to: "06:00" } }],
+          ["dispatch_roadmap_make", "roadmap-make", { project: "web", repository: "acme/web", title: "Show the price with tax", lane: "next" }],
+        ].map(([tool, action, body], i) => ({ type: `tool-${tool}`, toolCallId: `call_${i + 1}`, state: "output-available", input: body, output: proposed(action, body) })),
+        spent(50_000, 72_000, 7, { planMicros: 41_000, floor: true }),
+      ],
+    },
+    { id: "n1", role: "assistant", metadata: { at: NOW - 18 * MIN }, parts: [{ type: "data-console-note", data: { text: "You confirmed limit-add.", key: "a1:call_3" } }] },
+    { id: "n2", role: "assistant", metadata: { at: NOW - 17 * MIN }, parts: [{ type: "data-console-note", data: { text: "You left this as it is; nothing was changed.", key: "a1:call_2", left: true } }] },
   ],
 });
 export const CHAT_SETUP_ANSWERED_CONV = Object.freeze(setupConv({ answered: true }));
@@ -123,14 +162,14 @@ export const CHAT_PLAN_CONV = Object.freeze({
       role: "assistant",
       parts: [
         { type: "text", text: "Three tasks: the schedules first, the mail beside them, and the page once both are done." },
-        { type: "tool-dispatch_plan", toolCallId: "call_plan", state: "output-available", input: {}, output: { kind: "proposal", action: "plan-create", body: PLAN_BODY, bound: true, why: "this action needs the person's confirm", card: { title: "A plan for api, 3 tasks: A customer can schedule an export, and gets it by mail.", rows: [["Task 1", "Keep an export schedule for each account\nacme/api, Now\nAn account can have up to 5 schedules."], ["Task 2", "Mail a link when an export is done\nacme/api, Now\nOne mail, with a link that works for 7 days."], ["Task 3", "Document scheduled exports\nacme/api-docs, Next, after task 1 and task 2\nOne page."], ["Opens and places", "Opens 2 issues in acme/api and 1 in acme/api-docs, in this order, with pi-dispatch's own GitHub account. Puts tasks 1 and 2 into Now, which then holds 5 of its 5, and task 3 into Next"], ["Links", "Says what waits on what in the issues' own text, \"Needs #12\": task 3 is blocked by 1 and 2. GitHub's link to another repository waits until the GitHub App's token is measured there."], ["Starts", "Starts nothing and adds no label. api's drive is not on: start one with its label, pi:fix."], ["Audited", "an issue a row, with your name, through the fleet chat"]], foot: "Nothing is made until you confirm." } } },
+        { type: "tool-dispatch_plan", toolCallId: "call_plan", state: "output-available", input: {}, output: { kind: "proposal", action: "plan-create", body: PLAN_BODY, bound: true, why: "this action needs the person's confirm", card: { title: "A plan for api, 3 tasks: A customer can schedule an export, and gets it by mail.", rows: [["Task 1", "Keep an export schedule for each account\nacme/api, Now\nAn account can have up to 5 schedules."], ["Task 2", "Mail a link when an export is done\nacme/api, Now\nOne mail, with a link that works for 7 days."], ["Task 3", "Document scheduled exports\nacme/api-docs, Next, after task 1 and task 2\nOne page."], ["Opens and places", "Opens 2 issues in acme/api and 1 in acme/api-docs, in this order, with pi-dispatch's own GitHub account. Puts tasks 1 and 2 into Now, which then holds 5 of its 5, and task 3 into Next"], ["Links", "Says what waits on what in the issues' own text, \"Needs #12\": task 3 is blocked by 1 and 2. GitHub's link to another repository waits until the GitHub App's token is measured there."], ["Starts", "Starts nothing and adds no label. api's drive is not on: start one with its label, pi:fix."], ["Audited", "an issue a row, with your name, through the Assistant"]], foot: "Nothing is made until you confirm." } } },
       ],
     },
   ],
 });
 
 /**
- * Issue #1292 (the FleetChatConfirm card's "An answer, on its card"): answers the fleet chat drafted as cards, in a
+ * Issue #1292 (the WorkAssistantChanges card's answers): answers the fleet chat drafted as cards, in a
  * conversation outside text entered: a choice for gh-2f6a's question, sent (its note in the conversation), a resident's
  * question answered in words with line breaks and an injection the card shows as text, and an approval waiting.
  */
@@ -161,7 +200,7 @@ export const CHAT_ANSWER_CONV = Object.freeze({
         answerPart("call_4"),
       ],
     },
-    { id: "n1", role: "assistant", parts: [{ type: "data-console-note", data: { text: "You confirmed the choice per-key for run gh-2f6a, sent as your answer through the fleet chat.", key: "a1:call_1" } }] },
+    { id: "n1", role: "assistant", parts: [{ type: "data-console-note", data: { text: "You confirmed the choice per-key for run gh-2f6a, sent as your answer through the Assistant.", key: "a1:call_1" } }] },
   ],
 });
 /** The card the console kept under each call (`chat:card:*`), which a card's ask is held to. */
@@ -203,7 +242,7 @@ const CONVERSATIONS = Object.freeze([
 
 /** A canned chat service: the fleet chat running, the two conversations above (the pages harness's shot uses it too). */
 export function chatService({ state = RUNNING, conversations = CONVERSATIONS } = {}) {
-  const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV, CHAT_SETUP_CONV, CHAT_SETUP_ANSWERED_CONV, CHAT_ANSWER_CONV, CHAT_COUNCIL_CONV, CHAT_STARTERS_CONV, CHAT_PLAN_CONV].map((c) => [c.id, c]));
+  const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV, CHAT_SETUP_CONV, CHAT_SETUP_ANSWERED_CONV, CHAT_ANSWER_CONV, CHAT_COUNCIL_CONV, CHAT_STARTERS_CONV, CHAT_PLAN_CONV, CHAT_CARDS_CONV].map((c) => [c.id, c]));
   return { state: async () => state, conversations: async () => conversations, conversation: async (_person, id) => byId.get(id) ?? null, answerCard: async (_person, conv, call) => (conv === CHAT_ANSWER_CONV.id ? CHAT_ANSWER_CARDS[call] ?? null : null) };
 }
 
@@ -218,7 +257,7 @@ async function draw(query, { role = "operator", chat = chatService(), readOnly =
 
 /**
  * An ordinary page (Check an event, drawn by the page table: a page drawn once, so no live pill to agree with) with the
- * fleet chat docked in `mode` (FleetChatSidebar, FleetChatOverlay).
+ * fleet chat docked in `mode` (the WorkAssistant card beside a page, and over it).
  */
 async function dock(mode, { readOnly = false, waiting = null, state = RUNNING } = {}) {
   const parsed = parsePageQuery("trigger-check", new URLSearchParams(""));
@@ -243,6 +282,8 @@ export const CHAT_DRAW = Object.freeze({
   "chat-answer.viewer": () => draw(`conv=${CHAT_ANSWER_CONV.id}`, { role: "viewer" }),
   // Issue #1324, #1359: starters proposed as cards, an apply and an upgrade, each opening its preview.
   "chat-starters.operator": () => draw(`conv=${CHAT_STARTERS_CONV.id}`),
+  // Issue #1364: a card for each kind of change, confirmed, left as it is and waiting.
+  "chat-cards.operator": () => draw(`conv=${CHAT_CARDS_CONV.id}`),
   // Issue #1310: a goal drafted as a card bound to its body (WorkGoal's `p-wg-chat`).
   "chat-plan.operator": () => draw(`conv=${CHAT_PLAN_CONV.id}`),
   // Issue #1242: a project's council from the chat, and the same on a console that takes no changes.
@@ -250,17 +291,17 @@ export const CHAT_DRAW = Object.freeze({
   "chat-council-read-only.operator": () => draw(`conv=${CHAT_COUNCIL_CONV.id}`, { readOnly: true }),
   // A new conversation, the first.
   "chat-new.operator": () => draw("", { chat: chatService({ conversations: [] }) }),
-  // FleetChatStates: the fleet switch stopped it, its day hold is spent, none is declared, no Valkey client.
-  "chat-fleet-paused.operator": () => draw(`conv=${CHAT_CONV.id}`, { chat: chatService({ state: { running: false, state: "fleet-paused", name: "fleet-chat", sentence: "the fleet is paused, and the fleet chat with it: resume the fleet from Fleet", entry: ENTRY } }) }),
-  "chat-spent.operator": () => draw("", { chat: chatService({ state: { running: false, state: "spent", name: "fleet-chat", sentence: "the fleet chat's day hold is spent: it answers again after 00:00 UTC", entry: ENTRY } }) }),
-  "chat-none.operator": () => draw("", { declared: false, chat: chatService({ state: { running: false, state: "none", sentence: "no fleet chat is declared: give one resident entry console: true (docs/fleet-chat.md)" }, conversations: [] }) }),
+  // The WorkAssistantPage card's states: the fleet switch stopped it, its day hold is spent, none is declared, no Valkey client.
+  "chat-fleet-paused.operator": () => draw(`conv=${CHAT_CONV.id}`, { chat: chatService({ state: { running: false, state: "fleet-paused", name: "fleet-chat", sentence: "the fleet is paused, and the Assistant with it: resume the fleet from Fleet", entry: ENTRY } }) }),
+  "chat-spent.operator": () => draw("", { chat: chatService({ state: { running: false, state: "spent", name: "fleet-chat", sentence: "the Assistant's day hold is spent: it answers again after 00:00 UTC", entry: ENTRY } }) }),
+  "chat-none.operator": () => draw("", { declared: false, chat: chatService({ state: { running: false, state: "none", sentence: "no Assistant is declared: give one resident entry console: true (docs/fleet-chat.md)" }, conversations: [] }) }),
   "chat-no-valkey.operator": () => draw("", { chat: null }),
   // A conversation that could not be read (the box waits), one that is not the person's, and a console that takes no
   // changes (its card says it cannot be confirmed here).
   "chat-unread.operator": () => draw(`conv=${CHAT_CONV.id}`, { chat: { ...chatService(), conversation: async () => { throw new Error("valkey did not answer"); } } }),
   "chat-missing.operator": () => draw("conv=c00000000000notyours"),
   "chat-read-only.operator": () => draw(`conv=${CHAT_CONV.id}`, { readOnly: true }),
-  // FleetChatSidebar and FleetChatOverlay: the dock beside an ordinary page, over it, closed to its rail, and on a
+  // The dock (WorkAssistant, WorkAssistantPage's rail and overlay) beside an ordinary page, over it, closed to its rail, and on a
   // console that takes no changes (its cards say so).
   "dock-open.operator": () => dock("open"),
   "dock-overlay.operator": () => dock("overlay"),
@@ -270,7 +311,7 @@ export const CHAT_DRAW = Object.freeze({
   "dock-read-only.operator": () => dock("open", { readOnly: true }),
   // Issue #1292: the header's state where it is not running (paused, today's spend against its hold), and where the
   // state was not read in time as the page was drawn (the line empty and hidden until the bundle's own read).
-  "dock-paused.operator": () => dock("open", { state: { running: false, state: "paused", name: "fleet-chat", sentence: "the fleet chat is paused: resume it on its resident page", spend: { todayMicros: 1_250_000, holdMicros: 3_000_000 }, entry: ENTRY } }),
+  "dock-paused.operator": () => dock("open", { state: { running: false, state: "paused", name: "fleet-chat", sentence: "the Assistant is paused: resume it on its resident page", spend: { todayMicros: 1_250_000, holdMicros: 3_000_000 }, entry: ENTRY } }),
   "dock-state-unread.operator": () => dock("open", { state: null }),
 });
 

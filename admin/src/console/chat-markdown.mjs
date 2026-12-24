@@ -1,9 +1,9 @@
 /**
- * The fleet chat's answers in a small, safe markdown subset (issue #1292): the model writes `**bold**` and lists, and a
+ * The Assistant's answers in a small, safe markdown subset (issue #1292): the model writes `**bold**` and lists, and a
  * page that put every string as text showed the asterisks. This module only PARSES, into plain values (no markup, no
- * DOM), so both renderers draw the same tree: the page's own HTML for a conversation as it was kept (`panels/chat.mjs`,
- * escaped by the console's `html` tag) and the browser bundle for an answer as it streams (`chat-markdown-dom.mjs`,
- * `createElement` and `textContent` only, never `innerHTML`).
+ * DOM); `wordsTree` (`chat-view.mjs`) makes its blocks elements of one tree, drawn by the page for a conversation as it was
+ * kept (`chat-tree-html.mjs`, escaped by the console's `html` tag) and by the browser bundle for an answer as it streams
+ * (`chat-tree.mjs`, `createElement` and text nodes only, never `innerHTML`).
  *
  * THE SUBSET, and nothing else:
  *   blocks   a paragraph (`p`), a bullet list (`- ` or `* ` at a line's start), a numbered list (`1. ` or `1) `), and a

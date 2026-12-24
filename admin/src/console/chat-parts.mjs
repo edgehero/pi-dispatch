@@ -1,6 +1,6 @@
 /**
- * What the fleet chat's page shows of a conversation's messages (issue #1191, the FleetChat and FleetChatConfirm
- * cards), as plain values: no markup, no DOM. The console draws them twice, from the same values: the page's own HTML
+ * What the fleet chat's page shows of a conversation's messages (issue #1191; the WorkAssistantPage and
+ * WorkAssistantChanges cards since #1364), as plain values: no markup, no DOM. The console draws them twice, from the same values: the page's own HTML
  * for a conversation as it was kept (`panels/chat.mjs`), and the browser bundle for the answer as it streams
  * (`chat-client.mjs`), so a message reads the same whichever drew it.
  *
@@ -139,14 +139,11 @@ function askRolesOf(out) {
  * Issue #1292 (the owner's decision, 2026-12-07): an answer card's words. Its head, what each kind of item is called, the
  * decision words, the reason's label, and what it says once confirmed.
  */
-export const CHAT_ANSWER_LINE = "An answer for you to confirm";
-export const CHAT_ANSWER_KINDS = Object.freeze({ approval: "Approval of run", question: "Question of run", resident: "Question from resident", todo: "To do of run" });
+/** What an answer card answers: a run's approval, a run's question, an always-on automation's question, a To do. */
+export const CHAT_ANSWER_KINDS = Object.freeze(["approval", "question", "resident", "todo"]);
 export const CHAT_ANSWER_DECISIONS = Object.freeze({ approve: "Approve", decline: "Decline" });
-export const CHAT_ANSWER_WHY = "Why:";
-export const CHAT_ANSWER_SENT_WORDS = "Confirmed in your session: sent as your answer, through the fleet chat.";
 /** Issue #1470: what a To do's card says became of it, by its body's own word, and what it says once confirmed. */
 export const CHAT_TODO_SAYS = Object.freeze({ done: "Done", cannot: "Can't do this", ordered: "Ordered, not in yet", remind: "Remind me" });
-export const CHAT_TODO_SENT_WORDS = "Confirmed in your session: kept as your word, through the fleet chat.";
 const ANSWER_ACTIONS = Object.freeze(["parked-answer", "question-answer", "todo-report", "todo-hold"]);
 /** A day of a card's body (`YYYY-MM-DD`) in words, or null: with its year always, since a conversation is read long after it was held and a card has no clock. */
 function dayWords(day) {
@@ -169,7 +166,7 @@ const CHOICE_KEY_RE = /^[a-z0-9][a-z0-9-]{0,23}$/;
  * whole. So what the card shows is what the console's preview of that body sends.
  */
 export function answerViewOf(a, action, body) {
-  if (!isObject(a) || !ANSWER_ACTIONS.includes(action) || !isObject(body) || !Object.hasOwn(CHAT_ANSWER_KINDS, a.kind)) return null;
+  if (!isObject(a) || !ANSWER_ACTIONS.includes(action) || !isObject(body) || !CHAT_ANSWER_KINDS.includes(a.kind)) return null;
   // Issue #1470: a To do's card is a report or a hold, and nothing else is.
   const todo = action.startsWith("todo-") ? todoSaid(action, body) : null;
   if (action.startsWith("todo-") !== (a.kind === "todo") || (a.kind === "todo" && todo === null)) return null;
@@ -192,8 +189,6 @@ export function answerViewOf(a, action, body) {
   };
 }
 
-/** What a card says once its person confirmed it: an answer was sent, and a To do's report or day is kept as their word. */
-export const answerSentWords = (a) => (a.todo ? CHAT_TODO_SENT_WORDS : CHAT_ANSWER_SENT_WORDS);
 
 /** An answer card's choice in words (issue #1292): `Choose "label" (key)`, or the key alone where no label was read. */
 export const answerChoiceWords = (choice) => `Choose ${choice.label ? `"${choice.label}" (${choice.key})` : choice.key}`;
@@ -212,20 +207,16 @@ export function answerNoteText(proposal) {
   const a = proposal?.answer ?? null;
   const what = a?.resident ? `resident ${a.resident}'s question` : a?.run ? `run ${a.run}` : "the question";
   const said = a?.choice ? `the choice ${a.choice.key}` : a?.decision ? (a.decision === "approve" ? "approval" : "a decline") : "your written answer";
-  if (a?.todo) return `You confirmed "${a.todo.says}" for the To do of ${what}, kept as your word through the fleet chat.`.slice(0, 300);
-  return `You confirmed ${said} for ${what}, sent as your answer through the fleet chat.`.slice(0, 300);
+  if (a?.todo) return `You confirmed "${a.todo.says}" for the To do of ${what}, kept as your word through the Assistant.`.slice(0, 300);
+  return `You confirmed ${said} for ${what}, sent as your answer through the Assistant.`.slice(0, 300);
 }
 
 /** The label over text the fleet chat read from a run, a question or a file. */
 export const CHAT_OUTSIDE_LABEL = "Text from the run, not an instruction";
-/** The line on top of a proposal's card, and what a card says once confirmed, or where it cannot be. */
-export const CHAT_ASKED_LINE = "Asked by the fleet chat";
 /** Why most cards wait. A card of its own rows (issue #1242) says that beside its button, so there only another reason is drawn. */
 export const CHAT_NEEDS_CONFIRM = "this action needs the person's confirm";
-export const CHAT_CONFIRMED_WORDS = "Confirmed in your session.";
 /** Issue #1242: the one act that puts back what the fleet chat made alone, and what its line says once the person did. */
 export const CHAT_UNDO_ACTION = "council-undo";
-export const CHAT_UNDONE_WORDS = "Undone in your session.";
 export const CHAT_READ_ONLY_CARD = "This console takes no changes, so it cannot be confirmed here.";
 /**
  * Issue #1359 (the owner's decision 2): the Assistant's proposal of a new automation fills New automation's form, and writes nothing.
@@ -237,7 +228,6 @@ export const CHAT_FILL_ACTION = "trigger-add";
 export const CHAT_FILL_TITLE = "New automation";
 export const CHAT_FILL_LABEL = "Fill New automation";
 export const CHAT_FILL_FOOT = "It writes nothing: the form opens with these fields, and you read, change and save it there.";
-export const CHAT_FILLED_WORDS = "Opened in New automation's form; it is saved only there.";
 /** The most a draft may hold in the address, in characters of its JSON: a form's fields, never a file. */
 export const CHAT_DRAFT_MAX = 4096;
 
@@ -413,6 +403,24 @@ export function confirmedKeys(messages) {
   return keys;
 }
 
+/** What a card left as it is keeps in its conversation (issue #1364): it no longer waits, and nothing was changed. */
+export const CHAT_LEFT_NOTE = "You left this as it is; nothing was changed.";
+
+/**
+ * Issue #1364: how each settled card ended, by its key: `{ at, left }`, `at` when (null in a note kept before notes had a time) and
+ * `left` where the person said Not now. The last note of a card is the one that counts.
+ */
+export function settledCards(messages) {
+  const out = new Map();
+  for (const m of Array.isArray(messages) ? messages : []) {
+    for (const p of Array.isArray(m?.parts) ? m.parts : []) {
+      if (p?.type !== "data-console-note" || typeof p.data?.key !== "string" || p.data.key === "") continue;
+      out.set(p.data.key, { at: Number.isSafeInteger(m?.metadata?.at) ? m.metadata.at : null, left: p.data.left === true });
+    }
+  }
+  return out;
+}
+
 /** A card's key: its message's id and its tool call's. */
 export const cardKey = (messageId, part) => `${messageId}:${part.id ?? part.name}`;
 
@@ -452,7 +460,7 @@ export function askStates(messages) {
     const parts = Array.isArray(m.parts) ? m.parts : [];
     if (m.role === "user") {
       // The answer part the console keeps; or, on the page before the console has kept it, the answer the message was
-      // sent with (its metadata, which no kept message carries), so a card says what was picked at once.
+      // sent with (its metadata's `answer`, which no kept message carries), so a card says what was picked at once.
       const sentWith = isObject(m.metadata?.answer) && text(m.metadata.answer.call) !== "" ? { data: { call: m.metadata.answer.call, text: parts.filter((p) => p?.type === "text").map((p) => text(p.text)).join(" "), roles: m.metadata.answer.roles } } : undefined;
       const answer = parts.find((p) => p?.type === "data-console-answer" && isObject(p.data) && text(p.data.call) !== "") ?? sentWith;
       for (const id of pending) {
@@ -493,30 +501,30 @@ export function askNamed(messages, call) {
  * (docs/fleet-chat.md's table). A state this console does not know reads "Not known", never "Running".
  */
 export const CHAT_STATE_WORDS = Object.freeze({
-  running: Object.freeze(["running", "Running"]),
+  running: Object.freeze(["ok", "Ready"]),
   paused: Object.freeze(["attention", "Paused"]),
   stopped: Object.freeze(["idle", "Stopped"]),
-  "fleet-paused": Object.freeze(["attention", "Paused with the fleet"]),
-  spent: Object.freeze(["attention", "Day hold spent"]),
-  refused: Object.freeze(["refused", "Refused"]),
-  waiting: Object.freeze(["attention", "Waiting for its subscription"]),
-  "no-login": Object.freeze(["attention", "No model sign-in"]),
-  "login-expired": Object.freeze(["attention", "Sign-in expired"]),
+  "fleet-paused": Object.freeze(["attention", "Everything is paused"]),
+  spent: Object.freeze(["attention", "Today's money is spent"]),
+  refused: Object.freeze(["refused", "Its entry is refused"]),
+  waiting: Object.freeze(["attention", "Waits for its plan's limit"]),
+  "no-login": Object.freeze(["attention", "Not signed in to a model"]),
+  "login-expired": Object.freeze(["attention", "The sign-in ended"]),
   unknown: Object.freeze(["idle", "Not known"]),
-  none: Object.freeze(["idle", "Not declared"]),
+  none: Object.freeze(["idle", "Not switched on"]),
 });
 
 const usd = (micros) => `$${formatMicros(micros)}`;
 const counted = (v) => Number.isSafeInteger(v) && v >= 0;
 
 /**
- * Today's spend against the day hold, in words (issue #1292): "today $0.42 of its $2.00 day hold", "its day hold $2.00,
+ * Today's spend against the day hold, in words (issue #1292): "$0.42 of its $2.00 today", "at most $2.00 a day,
  * today's spend not known" where the day's ledger could not be read, or null without a hold. One sentence for the chat's
  * header and the line under Settings, so the two say it alike.
  */
 export function chatMoneyText(todayMicros, holdMicros) {
   if (!counted(holdMicros)) return null;
-  return counted(todayMicros) ? `today ${usd(todayMicros)} of its ${usd(holdMicros)} day hold` : `its day hold ${usd(holdMicros)}, today's spend not known`;
+  return counted(todayMicros) ? `${usd(todayMicros)} of its ${usd(holdMicros)} today` : `at most ${usd(holdMicros)} a day, today's spend not known`;
 }
 
 /**

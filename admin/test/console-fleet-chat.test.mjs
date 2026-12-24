@@ -114,7 +114,7 @@ async function start({ chat = fakeChat(), residents = null } = {}) {
   return { send, login, chat, file, host, advance: (ms) => (t += ms) };
 }
 
-test("the fleet chat's token signs in under its own role, which reaches its two routes and nothing else; no other role reaches them (#1191)", async () => {
+test("the Assistant's token signs in under its own role, which reaches its two routes and nothing else; no other role reaches them (#1191)", async () => {
   const c = await start();
   const fc = await c.login(CHAT);
   assert.ok(fc, "a worker-written fleet-chat entry signs in");
@@ -155,7 +155,9 @@ test("a person's message answers as the AI SDK UI message stream: the turn first
   assert.deepEqual(c.chat.calls.find((x) => x[0] === "start"), ["start", "alice", null, "how many run?"], "the signed-in person's name, never one the body gives");
   // Issue #1219: the fleet chat's stream names no message, and its kept answer names another; the console names both
   // the same, so a card the page confirms carries the key the kept answer gives.
-  assert.deepEqual(parts[1], { type: "start", messageId: "mt0000000001" }, "the stream's start carries the console's name for the answer");
+  const { messageMetadata, ...started } = parts[1];
+  assert.deepEqual(started, { type: "start", messageId: "mt0000000001" }, "the stream's start carries the console's name for the answer");
+  assert.ok(Object.keys(messageMetadata).join() === "at" && Math.abs(Date.now() - messageMetadata.at) < 60_000, "and when it was given, by the console's clock (issue #1364)");
   const kept = c.chat.calls.find((x) => x[0] === "finish")[1].message;
   assert.deepEqual([kept.id, kept.parts], ["mt0000000001", [{ type: "text", text: "Two runs." }]], "the finished answer is kept under the same name");
   // A held-back message: JSON with its words, no stream.
@@ -200,13 +202,13 @@ test("an open answer re-judges the person's session on each look: a token withdr
   assert.equal(r.status, 200);
   const parts = r.text.split("\n\n").filter(Boolean).map((e) => e.replace(/^data: /, "")).filter((e) => e !== "[DONE]").map((e) => JSON.parse(e));
   assert.deepEqual(parts.at(-1), { type: "error", errorText: CHAT_SIGNED_OUT });
-  assert.deepEqual(chat.calls.find((x) => x[0] === "stop"), ["stop", "alice", "t0000000001"], "the turn is stopped for the fleet chat too");
+  assert.deepEqual(chat.calls.find((x) => x[0] === "stop"), ["stop", "alice", "t0000000001"], "the turn is stopped for the Assistant too");
 });
 
 const partsOf = (text) => text.split("\n\n").filter(Boolean).map((e) => e.replace(/^data: /, "")).filter((e) => e !== "[DONE]").map((e) => JSON.parse(e));
 const QUEUED = { id: "1-0", k: "chunk", d: { type: "data-queued", data: { ahead: 0 }, transient: true } };
 
-test("a turn ends for the fleet chat too, with the page's words: no relay took it, the fleet chat stopped, ten minutes passed; its tool calls end when its answer does (#1191)", async () => {
+test("a turn ends for the Assistant too, with the page's words: no relay took it, the Assistant stopped, ten minutes passed; its tool calls end when its answer does (#1191)", async () => {
   // No relay took it: no first part within the pickup time.
   const none = fakeChat();
   none.tail = async () => [];
@@ -221,11 +223,11 @@ test("a turn ends for the fleet chat too, with the page's words: no relay took i
   const quits = fakeChat();
   let first = true;
   quits.tail = async () => (first ? ((first = false), [QUEUED]) : []);
-  quits.state = async () => ({ running: false, state: "fleet-paused", sentence: "the fleet is paused, and the fleet chat with it" });
+  quits.state = async () => ({ running: false, state: "fleet-paused", sentence: "the fleet is paused, and the Assistant with it" });
   const b = await start({ chat: quits });
   const r2 = await b.send("POST", "/api/chat", { cookie: await b.login(OP), body: { text: "still?" } });
   assert.deepEqual(partsOf(r2.text).map((p) => p.type), ["data-turn", "data-queued", "error"]);
-  assert.equal(partsOf(r2.text).at(-1).errorText, "the fleet is paused, and the fleet chat with it");
+  assert.equal(partsOf(r2.text).at(-1).errorText, "the fleet is paused, and the Assistant with it");
   assert.ok(quits.calls.some((x) => x[0] === "stop"));
   // Taken and running, but past the longest answer: stopped, said.
   const slow = fakeChat();
@@ -325,7 +327,7 @@ test("a card's ask names one of the person's own conversations, or nothing is pr
   assert.doesNotMatch(mine.text, /no conversation of yours has that id/, "the person's own conversation goes on to the action's own preview");
 });
 
-test("the dock's state route answers an operator the fleet chat's state; a viewer is refused (#1191)", async () => {
+test("the dock's state route answers an operator the Assistant's state; a viewer is refused (#1191)", async () => {
   const c = await start();
   const op = await c.login(OP);
   const r = await c.send("GET", "/api/chat/state", { cookie: op });
@@ -346,7 +348,7 @@ test("the rail's count rides the dock's state and a note's answer, and a page dr
   assert.match(closed.text, /data-chat-waiting><span class="count tone-attention"><span aria-hidden="true">2<\/span><span class="sr">2 approvals waiting<\/span>/);
 });
 
-test("a page drawn by the server carries the fleet chat for an operator where one is declared, in the mode this person's cookie keeps (#1191)", async () => {
+test("a page drawn by the server carries the Assistant for an operator where one is declared, in the mode this person's cookie keeps (#1191)", async () => {
   const residents = { block: () => ({ entries: { "fleet-chat": { console: true, side: "model" } } }), read: async () => ({ residents: [] }) };
   const c = await start({ residents });
   const op = await c.login(OP);
@@ -359,20 +361,20 @@ test("a page drawn by the server carries the fleet chat for an operator where on
   assert.doesNotMatch((await plain.send("GET", "/chat", { cookie: op2 })).text, /wf-askbtn|class="wf-ask"/, "none declared: no button");
 });
 
-test("a page drawn by the server says the fleet chat's state in the dock's header, read with the rail's count; a state not read in time leaves the line hidden for the bundle (#1292)", async () => {
+test("a page drawn by the server says the Assistant's state in the dock's header, read with the rail's count; a state not read in time leaves the line hidden for the bundle (#1292)", async () => {
   const residents = { block: () => ({ entries: { "fleet-chat": { console: true, side: "model" } } }), read: async () => ({ residents: [] }) };
-  const paused = { running: false, state: "paused", name: "fleet-chat", sentence: "the fleet chat is paused: resume it on its resident page", spend: { todayMicros: 1_250_000, holdMicros: 3_000_000 } };
+  const paused = { running: false, state: "paused", name: "fleet-chat", sentence: "the Assistant is paused: resume it on its resident page", spend: { todayMicros: 1_250_000, holdMicros: 3_000_000 } };
   const c = await start({ chat: { ...fakeChat(), state: async () => paused }, residents });
   const op = await c.login(OP);
   const page = await c.send("GET", "/automation/check", { cookie: op });
   assert.equal(page.status, 200, page.text.slice(0, 200));
-  assert.match(page.text, /<p class="fc-state" data-chat-state><span class="dot tone-attention"><\/span><span><b>Paused<\/b>, today \$1\.25 of its \$3\.00 day hold<\/span><\/p>/);
+  assert.match(page.text, /<small class="tone-attention" data-chat-state><span class="dot"><\/span>Paused · \$1\.25 of its \$3\.00 today<\/small>/);
   const slow = await start({ chat: { ...fakeChat(), state: () => new Promise(() => {}) }, residents });
   const began = Date.now();
   const late = await slow.send("GET", "/automation/check", { cookie: await slow.login(OP) });
   assert.equal(late.status, 200);
   assert.ok(Date.now() - began < 2000, "the page waits no longer than the bound");
-  assert.match(late.text, /<p class="fc-state" data-chat-state hidden><\/p>/);
+  assert.match(late.text, /<small data-chat-state hidden><\/small>/);
   // The chat page draws no dock, so the page's draw reads no state for one (its own panels read theirs).
   let asked = 0;
   const chatPage = await start({ chat: { ...fakeChat(), state: async () => (asked += 1, paused) }, residents });
@@ -382,6 +384,6 @@ test("a page drawn by the server says the fleet chat's state in the dock's heade
 
 test("a turn OpenAI refused for a model the ChatGPT sign-in does not offer has its own words; an unknown reason keeps the general ones (#1252)", async () => {
   const { CHAT_FAIL_REASONS } = await import("../../image/runner/src/fleet-chat.mjs");
-  assert.match(CHAT_FAIL_WORDS["model-not-offered"], /^The fleet chat's model is not one its ChatGPT sign-in offers\. Change its entry to a model the sign-in offers \(doctor lists them\); its resident page is linked under Settings\.$/);
+  assert.match(CHAT_FAIL_WORDS["model-not-offered"], /^The Assistant's model is not one its ChatGPT sign-in offers\. Change its entry to a model the sign-in offers \(doctor lists them\); its resident page is linked under Settings\.$/);
   for (const reason of CHAT_FAIL_REASONS) assert.equal(typeof CHAT_FAIL_WORDS[reason], "string", `${reason} has words`);
 });

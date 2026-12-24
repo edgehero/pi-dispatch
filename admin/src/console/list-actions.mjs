@@ -70,8 +70,8 @@ const named = (list) => `${list.name} (${list.id})`;
  * Issue #1346, the switch's words: the preview line of a list whose projects' jobs and residents may not edit it, and the
  * two of a change. People, operators' agents and the fleet chat move and pin its items either way.
  */
-export const LIST_PROJECT_EDITS_OFF = "Its projects' jobs and residents may not move or pin its items; people, operators' agents and the fleet chat still may";
-export const LIST_PROJECT_EDITS_GO_OFF = "Its projects' jobs and residents may no longer move or pin its items; people, operators' agents and the fleet chat still may";
+export const LIST_PROJECT_EDITS_OFF = "Its projects' jobs and residents may not move or pin its items; people, operators' agents and the Assistant still may";
+export const LIST_PROJECT_EDITS_GO_OFF = "Its projects' jobs and residents may no longer move or pin its items; people, operators' agents and the Assistant still may";
 export const LIST_PROJECT_EDITS_GO_ON = "Its projects' jobs and residents may move and pin its items again";
 
 /** The declaration as the summary says it. */

@@ -121,7 +121,7 @@ export function encodeChatFrame(key, seq, payload) {
 
 /** One outbound record line. */
 export function chatRecordLine(key, seq, type, payload) {
-	if (!CHAT_OUT_TYPES.includes(type)) throw new TypeError(`not a fleet chat record type: ${type}`);
+	if (!CHAT_OUT_TYPES.includes(type)) throw new TypeError(`not an Assistant record type: ${type}`);
 	const b64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64");
 	return `${CHAT_RECORD_MARKER}${seq} ${type} ${chatRecordMac(key, seq, type, b64)} ${b64}\n`;
 }
@@ -610,7 +610,7 @@ export async function createDocsSandbox(setup) {
 export function createFleetChatCommand({ frames, key, write = (line) => writeAllSync(2, line), stateDir, model, modelsPath = null, log = () => {}, factories = null, makeSandbox = createDocsSandbox, fs = nodeFs, pollMs = CHAT_POLL_MS, beatPath = null, beatMs = CHAT_BEAT_MS, subscription = null, meter = null }) {
 	const factory = (pi) => {
 		pi.registerCommand(FLEET_CHAT_COMMAND, {
-			description: "The fleet chat: answers a person's messages in the console (pi-dispatch).",
+			description: "The Assistant: answers a person's messages in the console (pi-dispatch).",
 			handler: async () => {
 				const recorder = createChatRecorder({ key, write });
 				const built = factories ?? (await createHarnessAgentFactory({ model, modelsPath, fs, subscription }));

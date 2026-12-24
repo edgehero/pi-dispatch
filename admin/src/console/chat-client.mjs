@@ -1,21 +1,21 @@
 /**
- * The fleet chat in the browser (issue #1191, the FleetChat card): bundled by `.github/scripts/chat-assets.mjs` into
+ * The Assistant in the browser (issues #1191 and #1364, the WorkAssistant card): bundled by `.github/scripts/chat-assets.mjs` into
  * `chat-assets.generated.mjs`, served at `/static/chat.js`, and started by the console's own script on the chat page
  * (`window.piDispatchChat`). It is the AI SDK's own chat state, `AbstractChat`, over its `DefaultChatTransport`, which
  * reads the console's `POST /api/chat` answer (the AI SDK UI message stream, `INT-CONSOLE-CHAT-API`) part by part.
  *
  * What it sends is the console's, not the SDK's default: the new message's text and the conversation's id, never the
- * conversation (the console keeps it). Every string from a message reaches the page as text (`textContent`), never as
- * markup: the fleet chat's own words in a safe markdown subset (issue #1292, `chat-markdown-dom.mjs`, elements of an
- * allowlist made with `createElement`), everything else as plain text. A proposal's card opens the console's own
- * preview through the console's script (`window.piDispatchAsk`), in the person's session; the fleet chat never holds
- * the ticket.
+ * conversation (the console keeps it). What it draws is `chat-view.mjs`'s, the structure the page itself draws, made into
+ * elements by `chat-tree.mjs`: every string from a message is a text node, never markup. A proposal's card opens the
+ * console's own preview through the console's script (`window.piDispatchAsk`), in the person's session; the Assistant never
+ * holds the ticket.
  */
 // First: zod is told it may not compile, before the AI SDK builds a schema as it loads (`chat-zod.mjs`).
 import "./chat-zod.mjs";
 import { AbstractChat, DefaultChatTransport } from "ai";
-import { CHAT_ANSWER_DECISIONS, CHAT_ANSWER_KINDS, CHAT_ANSWER_LINE, CHAT_ANSWER_WHY, CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_FILLED_WORDS, CHAT_FILL_FOOT, CHAT_FILL_LABEL, CHAT_FILL_TITLE, fillLine, fillLinkOf, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, CHAT_UNDONE_WORDS, answerAskedBy, answerChoiceWords, answerNoteText, answerSentWords, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine, waitingWords } from "./chat-parts.mjs";
-import { answerNodes } from "./chat-markdown-dom.mjs";
+import { CHAT_LEFT_NOTE, answerAskedBy, answerNoteText, askStates, confirmedKeys, messageView, proposalLine, settledCards, waitingWords, cardKey } from "./chat-parts.mjs";
+import { treeNode } from "./chat-tree.mjs";
+import { conversationTree, convTree, messageTree, stateLineTree } from "./chat-view.mjs";
 
 /** The SDK's chat state, kept as plain arrays, which tells the page to draw again on every change. */
 class PageState {
@@ -83,44 +83,10 @@ export function refusalWords(error) {
   return raw === "" ? "The message could not be sent." : raw;
 }
 
-const TOOL_TONES = { running: "running", done: "ok", waiting: "attention", failed: "attention" };
-
-/** One message as DOM: the same classes and words `panels/chat.mjs` draws. */
-export function messageNode(message, { conv, confirmed = new Set(), canConfirm = true, onConfirmed = () => {}, post = () => null, asks = new Map(), onAnswer = () => {} } = {}) {
-  const view = messageView(message);
-  if (view === null) return null;
-  if (view.role === "user") {
-    const mine = el("article", "fc-msg fc-msg--me");
-    for (const part of view.parts) if (part.kind === "text") mine.append(el("div", "fc-bubble fc-said", part.text));
-    return mine;
-  }
-  const node = el("article", "fc-msg");
-  for (const part of view.parts) {
-    if (part.kind === "text") {
-      // Issue #1292: the fleet chat's own words, in the safe subset; nothing else in a message is parsed.
-      const said = el("div", "fc-text fc-said");
-      said.append(...answerNodes(part.text, document));
-      node.append(said);
-    } else if (part.kind === "reasoning") {
-      const fold = el("details", "fc-think");
-      fold.append(el("summary", null, "Thought"), el("div", "fc-said", part.text));
-      node.append(fold);
-    } else if (part.kind === "note") node.append(el("p", "fc-note", part.text));
-    else if (part.kind === "tool") {
-      const row = el("div", `fc-tool tone-${TOOL_TONES[part.state]}`);
-      row.append(el("span", "fc-tool__w", part.words), el("span", "code", part.name), el("span", null, part.state));
-      // Issue #1292: text from outside in this tool's answer is a mark on its row; the answer itself is never drawn.
-      if (part.outside) row.append(el("span", "fc-tool__out", CHAT_OUTSIDE_LABEL));
-      node.append(row);
-      if (part.error) node.append(el("p", "fc-note", part.error));
-      if (part.personOnly) node.append(el("p", "fc-note", part.personOnly.sentence));
-      if (part.done) node.append(...doneNodes(part.done, { conv, call: part.id, key: cardKey(view.id, part), confirmed, canConfirm, post }));
-      if (part.proposal?.answer) node.append(answerCardNode(part.proposal, { conv, call: part.id, key: cardKey(view.id, part), confirmed, canConfirm, onConfirmed, post }));
-      else if (part.proposal) node.append(cardNode(part.proposal, { conv, call: part.id, key: cardKey(view.id, part), confirmed, canConfirm, onConfirmed, post }));
-      else if (part.ask || part.askRoles) node.append(askCardNode(part, asks.get(part.id) ?? { state: "closed" }, { canConfirm, onAnswer }));
-    }
-  }
-  return node;
+/** One message as an element, as `chat-view.mjs` says it: what the console's page draws too. Null for one with nothing to draw. */
+export function messageNode(message, ctx = {}, doc = document) {
+  const tree = messageTree(message, ctx);
+  return tree === null ? null : treeNode(tree, doc);
 }
 
 /**
@@ -158,329 +124,30 @@ export function setDockWaiting(n, doc = typeof document === "undefined" ? null :
   button.setAttribute("aria-describedby", "fc-dock-waiting");
 }
 
-/**
- * The dock header's state line (issue #1292), drawn again from a state the bundle read (`/api/chat/state`): the same
- * elements the shell draws (`chat-dock.mjs` `chatStateHtml`), hidden for no state. A page with no dock has none to keep.
- */
+/** The state under the Assistant's name (issue #1292), drawn again from a state the bundle read; hidden for one it could not read, never the last one kept. */
 export function setDockState(state, doc = typeof document === "undefined" ? null : document) {
-  const target = doc?.querySelector("[data-chat-dock] [data-chat-state]");
-  if (!target) return;
-  const line = chatStateLine(state);
-  if (line === null) {
-    target.replaceChildren();
-    target.hidden = true;
-    return;
-  }
-  const dot = doc.createElement("span");
-  dot.className = `dot tone-${line.tone}`;
-  const words = doc.createElement("span");
-  const word = doc.createElement("b");
-  word.textContent = line.word;
-  words.append(word);
-  if (line.money !== null) words.append(doc.createTextNode(`, ${line.money}`));
-  target.replaceChildren(dot, words);
-  target.hidden = false;
+  const target = doc?.querySelector("[data-chat-state]");
+  target?.replaceWith(treeNode(stateLineTree(state), doc));
 }
 
 /**
- * A write the fleet chat made alone, as `panels/chat.mjs` `doneHtml` draws it (issue #1242): what it did, and an Undo that opens the
- * console's own preview in the person's session, asked by this very call (`chat=<conv>&card=<call>`), whose body the console kept. Confirmed, it says so, here and in the conversation's note.
+ * The changes a conversation proposes, by their cards' keys: `{ proposal, done, call, name }`. A button reads what it asks for here,
+ * from the messages the console kept, and never from the page's own elements.
  */
-function doneNodes(done, { conv, call, key, confirmed, canConfirm, post }) {
-  if (!done.said) return [el("p", "fc-note", `Done: ${done.action}`)];
-  const said = el("p", "fc-note");
-  said.append(el("b", null, "Done."), document.createTextNode(` ${done.said.join("; ")}`));
-  const undone = confirmed.has(key);
-  const asked = answerAskedBy(conv, call);
-  if (done.undo === null || ((!canConfirm || asked === null) && !undone)) return [said];
-  const row = el("div", "fc-card__a");
-  row.setAttribute("data-chat-ask", "");
-  row.setAttribute("data-chat-undo-of", key);
-  if (asked) row.setAttribute("data-asked-by", asked);
-  const over = () => { const text = el("span", "fc-card__s", CHAT_UNDONE_WORDS); text.setAttribute("data-chat-confirmed", ""); row.replaceChildren(text); };
-  if (undone) {
-    over();
-    return [said, row];
+export function cardsOf(messages) {
+  const cards = new Map();
+  for (const m of Array.isArray(messages) ? messages : []) {
+    const view = messageView(m);
+    if (view === null || view.role === "user") continue;
+    for (const part of view.parts) if (part.kind === "tool" && (part.proposal || part.done || part.ask || part.askRoles)) cards.set(part.ask || part.askRoles ? `ask:${part.id ?? ""}` : cardKey(view.id, part), part);
   }
-  const undo = el("button", "btn btn--sm", "Undo");
-  undo.type = "button";
-  undo.setAttribute("data-chat-undo", "");
-  undo.addEventListener("click", () => {
-    if (typeof window.piDispatchAsk === "function") window.piDispatchAsk(row, done.undo.action, done.undo.body);
-  });
-  row.append(undo);
-  if (done.undo.note) row.append(el("span", "fc-card__s", done.undo.note));
-  row.addEventListener("pi-dispatch-confirmed", () => {
-    if (confirmed.has(key)) return;
-    confirmed.add(key);
-    over();
-    if (conv) void post("/api/chat/note", { conv, key, text: `You undid ${done.action}.` });
-  });
-  return [said, row];
+  return cards;
 }
 
-/** A card's title and its rows, as `panels/chat.mjs` `cardRowsHtml` draws them (issue #1242). */
-function cardRowsNodes(card) {
-  const rows = el("dl", "wf-props");
-  for (const [name, text] of card.rows) {
-    const row = el("div");
-    row.append(el("dt", null, name), el("dd", "fc-said", text));
-    rows.append(row);
-  }
-  return [el("p", "fc-card__h", card.title), rows];
-}
-
-/**
- * A proposal's card: the action, why it waits, and the button that opens the console's own preview. Confirmed (by a
- * note in the conversation, or here), it says so and has no button; on a console that takes no changes, it says why.
- */
-function cardNode(proposal, { conv, call = null, key, confirmed, canConfirm, onConfirmed, post }) {
-  const card = el("div", "fc-card");
-  card.setAttribute("data-chat-ask", "");
-  card.setAttribute("data-chat-key", key);
-  // Issue #1310: a card bound to its very body (a goal's) asks with its call, as an answer card does.
-  const asked = conv ? (proposal.bound === true ? answerAskedBy(conv, call) : `chat=${conv}`) : null;
-  if (asked) card.setAttribute("data-asked-by", asked);
-  const head = el("p", "fc-card__h");
-  const what = el("span");
-  // A new automation's card (issue #1359) names it so, with the form's fields it fills.
-  const filling = typeof proposal.fill === "string";
-  what.append(el("b", null, filling ? CHAT_FILL_TITLE : proposal.action), document.createTextNode(` ${filling ? fillLine(proposal.body?.trigger) : proposalLine(proposal.body)}`));
-  head.append(what);
-  card.append(el("p", "fc-appr__h", CHAT_ASKED_LINE), ...(proposal.card ? cardRowsNodes(proposal.card) : [head]));
-  if (proposal.why) card.append(el("p", "fc-card__s", proposal.why));
-  const said = el("p", "fc-card__s");
-  said.setAttribute("data-chat-confirmed", "");
-  // Issue #1359 (the owner's decision 2): a new automation's card opens New automation's form filled, and writes nothing.
-  const fill = typeof proposal.fill === "string" ? fillLinkOf(proposal.fill, conv, call) : null;
-  if (confirmed.has(key) || !canConfirm) {
-    said.textContent = confirmed.has(key) ? (fill === null ? CHAT_CONFIRMED_WORDS : CHAT_FILLED_WORDS) : CHAT_READ_ONLY_CARD;
-    card.append(said);
-    return card;
-  }
-  const actions = el("div", "fc-card__a");
-  if (fill !== null) {
-    const open = el("a", "btn btn--sm", CHAT_FILL_LABEL);
-    open.href = fill;
-    open.setAttribute("data-chat-fill", "");
-    actions.append(open, el("span", "fc-card__s", CHAT_FILL_FOOT));
-    said.hidden = true;
-    card.append(actions, said);
-    // Opened, it is settled here and in the conversation's note, so it no longer counts as waiting; the page then opens.
-    open.addEventListener("click", (event) => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      confirmed.add(key);
-      actions.hidden = true;
-      said.hidden = false;
-      said.textContent = CHAT_FILLED_WORDS;
-      const go = () => window.location.assign(fill);
-      if (!conv) return go();
-      void Promise.resolve(post("/api/chat/note", { conv, key, text: "You opened the proposed automation in New automation's form." })).then((got) => setDockWaiting(got?.body?.waiting)).finally(go);
-      onConfirmed(key);
-    });
-    return card;
-  }
-  const review = el("button", "btn btn--confirm btn--sm", "Review and confirm");
-  review.type = "button";
-  review.setAttribute("data-chat-review", "");
-  actions.append(review);
-  if (proposal.card?.foot) actions.append(el("span", "fc-card__s", proposal.card.foot));
-  said.hidden = true;
-  card.append(actions, said);
-  review.addEventListener("click", () => {
-    if (typeof window.piDispatchAsk === "function") window.piDispatchAsk(card, proposal.action, proposal.body);
-  });
-  // Told on this card, even where the log drew it again since: what was confirmed is kept by its key, here and in the
-  // conversation's note, and drawn so.
-  card.addEventListener("pi-dispatch-confirmed", () => {
-    if (confirmed.has(key)) return;
-    confirmed.add(key);
-    actions.hidden = true;
-    said.hidden = false;
-    said.textContent = CHAT_CONFIRMED_WORDS;
-    if (conv) void Promise.resolve(post("/api/chat/note", { conv, key, text: `You confirmed ${proposal.action} ${proposal.card ? String(proposal.body.project ?? "") : proposalLine(proposal.body)}.` })).then((got) => setDockWaiting(got?.body?.waiting));
-    onConfirmed(key);
-  });
-  return card;
-}
-
-/**
- * Issue #1292 (the owner's decision, 2026-12-07): an answer card, as `panels/chat.mjs` `answerCardHtml` draws it: what
- * it answers, the answer itself whole (from the body the card binds: a choice with its label, a decision, the text with
- * its line breaks), the fleet chat's reason, and Review, which opens the console's own preview of that body with the
- * card's ask (`chat=<conv>&card=<call>`), so the console judges it against the card it drafted. Every string as text.
- */
-function answerCardNode(proposal, { conv, call, key, confirmed, canConfirm, onConfirmed, post }) {
-  const a = proposal.answer;
-  const card = el("div", "fc-card");
-  card.setAttribute("data-chat-ask", "");
-  card.setAttribute("data-chat-answer", "");
-  card.setAttribute("data-chat-key", key);
-  const asked = answerAskedBy(conv, call);
-  if (asked) card.setAttribute("data-asked-by", asked);
-  const head = el("p", "fc-card__h");
-  const what = el("span");
-  what.append(document.createTextNode(`${CHAT_ANSWER_KINDS[a.kind]} `));
-  const name = a.resident ?? a.run ?? "";
-  if (a.page) {
-    const link = el("a", "link code", name);
-    link.setAttribute("href", a.page);
-    what.append(link);
-  } else what.append(el("span", "code", name));
-  if (a.item) what.append(document.createTextNode(` on ${a.item}`));
-  if (a.cue) what.append(document.createTextNode(`: ${a.cue}`));
-  head.append(what);
-  card.append(el("p", "fc-appr__h", CHAT_ANSWER_LINE), head);
-  const said = el("div", "fc-msg");
-  said.setAttribute("data-chat-answer-said", "");
-  if (a.choice) said.append(el("p", "fc-card__h", answerChoiceWords(a.choice)));
-  if (a.decision) said.append(el("p", "fc-card__h", CHAT_ANSWER_DECISIONS[a.decision]));
-  if (a.todo) said.append(el("p", "fc-card__h", a.todo.says), ...a.todo.facts.map((f) => el("p", "fc-said", f)));
-  if (a.text) said.append(el("blockquote", "fc-answer fc-said", a.text));
-  card.append(said);
-  if (a.why) {
-    const why = el("p", "fc-card__s");
-    why.append(el("b", null, CHAT_ANSWER_WHY), document.createTextNode(` ${a.why}`));
-    card.append(why);
-  }
-  const done = el("p", "fc-card__s");
-  done.setAttribute("data-chat-confirmed", "");
-  if (confirmed.has(key) || !canConfirm || !asked) {
-    done.textContent = confirmed.has(key) ? answerSentWords(a) : CHAT_READ_ONLY_CARD;
-    card.append(done);
-    return card;
-  }
-  const actions = el("div", "fc-card__a");
-  const review = el("button", "btn btn--confirm btn--sm", "Review and confirm");
-  review.type = "button";
-  review.setAttribute("data-chat-review", "");
-  actions.append(review);
-  done.hidden = true;
-  card.append(actions, done);
-  review.addEventListener("click", () => {
-    if (typeof window.piDispatchAsk === "function") window.piDispatchAsk(card, proposal.action, proposal.body);
-  });
-  card.addEventListener("pi-dispatch-confirmed", () => {
-    if (confirmed.has(key)) return;
-    confirmed.add(key);
-    actions.hidden = true;
-    done.hidden = false;
-    done.textContent = answerSentWords(a);
-    if (conv) void Promise.resolve(post("/api/chat/note", { conv, key, text: answerNoteText(proposal) })).then((got) => setDockWaiting(got?.body?.waiting));
-    onConfirmed(key);
-  });
-  return card;
-}
-
-/**
- * Issue #1235: a form card, as `panels/chat.mjs` `askCardHtml` draws it. Open: a choice answers at once, or on Send where
- * several may be picked; a roles card sends its choices. `onAnswer(answer, text)` sends the person's message with the
- * answer. Answered: what was picked, and on a roles card a button per role that opens the console's own role edit preview
- * (no fleet chat mark: the person picked each model from the console's own options).
- */
-function askCardNode(part, state, { canConfirm, onAnswer }) {
-  const card = el("div", "fc-card fc-ask");
-  // `data-chat-ask` and no `data-asked-by`: a Map button's preview opens after this card (the console's script), with no
-  // fleet chat mark, and its Confirm tells this card, which stays on the page.
-  card.setAttribute("data-chat-ask", "");
-  card.setAttribute("data-chat-ask-card", "");
-  card.setAttribute("data-chat-key", `ask:${part.id ?? ""}`);
-  card.setAttribute("data-chat-call", part.id ?? "");
-  if (part.ask) card.append(el("p", "fc-card__h", part.ask.question));
-  else {
-    card.append(el("p", "fc-card__h", CHAT_ASK_ROLES_QUESTION));
-    if (part.askRoles.why) card.append(el("p", "fc-card__s", part.askRoles.why));
-  }
-  if (state.state === "open" && part.ask) {
-    const group = el("div", "fc-ask__choices");
-    group.setAttribute("role", "group");
-    group.setAttribute("aria-label", part.ask.question);
-    const picked = new Set();
-    for (const c of part.ask.choices) {
-      const button = el("button", "btn btn--sm fc-ask__choice");
-      button.type = "button";
-      button.setAttribute("data-chat-choice", c.key);
-      button.append(el("span", null, c.label));
-      if (c.detail) button.append(el("span", "fc-ask__d", c.detail));
-      if (part.ask.multi) button.setAttribute("aria-pressed", "false");
-      button.addEventListener("click", () => {
-        if (!part.ask.multi) return onAnswer({ call: part.id, keys: [c.key] }, c.label);
-        if (picked.has(c.key)) picked.delete(c.key);
-        else picked.add(c.key);
-        button.setAttribute("aria-pressed", picked.has(c.key) ? "true" : "false");
-      });
-      group.append(button);
-    }
-    card.append(group);
-    if (part.ask.multi) {
-      const actions = el("div", "fc-card__a");
-      const send = el("button", "btn btn--confirm btn--sm", "Send");
-      send.type = "button";
-      send.setAttribute("data-chat-ask-send", "");
-      send.addEventListener("click", () => {
-        const keys = part.ask.choices.map((c) => c.key).filter((k) => picked.has(k));
-        if (keys.length > 0) onAnswer({ call: part.id, keys }, part.ask.choices.filter((c) => picked.has(c.key)).map((c) => c.label).join(", "));
-      });
-      actions.append(send);
-      card.append(actions);
-    }
-    return card;
-  }
-  if (state.state === "open") {
-    const form = el("form", "fc-ask__roles");
-    form.setAttribute("data-chat-roles", "");
-    for (const r of part.askRoles.roles) {
-      const label = el("label", "fc-ask__role");
-      const select = el("select", "select");
-      select.name = r.role;
-      for (const o of r.options) {
-        const option = el("option", null, o);
-        option.value = o;
-        if (o === r.suggested) option.selected = true;
-        select.append(option);
-      }
-      label.append(el("span", "code", r.role), select);
-      form.append(label);
-    }
-    const actions = el("div", "fc-card__a");
-    const send = el("button", "btn btn--confirm btn--sm", "Send");
-    send.type = "submit";
-    actions.append(send);
-    form.append(actions);
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const roles = Object.fromEntries(part.askRoles.roles.map((r) => [r.role, form.elements.namedItem(r.role)?.value ?? r.suggested]));
-      onAnswer({ call: part.id, roles }, part.askRoles.roles.map((r) => `${r.role} ${roles[r.role]}`).join(", "));
-    });
-    card.append(form);
-    return card;
-  }
-  const said = el("p", "fc-card__s", state.state === "answered" ? `You answered: ${state.answer}` : CHAT_ASK_CLOSED_WORDS);
-  said.setAttribute("data-chat-answered", "");
-  card.append(said);
-  if (state.state === "answered" && state.roles && canConfirm) {
-    const actions = el("div", "fc-card__a");
-    let asked = null;
-    card.addEventListener("pi-dispatch-confirmed", () => {
-      if (asked === null) return;
-      asked.replaceWith(el("span", "fc-card__s", `Mapped ${asked.getAttribute("data-chat-map-role")} to ${asked.getAttribute("data-chat-map-model")}.`));
-      asked = null;
-    });
-    for (const [role, model] of Object.entries(state.roles)) {
-      const map = el("button", "btn btn--sm", `Map ${role} to ${model}`);
-      map.type = "button";
-      map.setAttribute("data-chat-map-role", role);
-      map.setAttribute("data-chat-map-model", model);
-      map.addEventListener("click", () => {
-        asked = map;
-        if (typeof window.piDispatchAsk === "function") window.piDispatchAsk(card, "model-role-edit", { scope: "default", role, model });
-      });
-      actions.append(map);
-    }
-    card.append(actions);
-  }
-  return card;
+/** What the conversation keeps of a confirmed change, for the Assistant's next answer: the action and which one, by its card's title. */
+export function confirmedText(proposal) {
+  const what = (typeof proposal.card?.title === "string" ? proposal.card.title : proposalLine(proposal.body)).slice(0, 160);
+  return what === "" ? `You confirmed ${proposal.action}.` : `You confirmed ${proposal.action}: ${what}${/[.?!]$/.test(what) ? "" : "."}`;
 }
 
 export const CHAT_STILL_COMING = "An answer to your last message may still be coming; it appears here once it is kept.";
@@ -495,7 +162,7 @@ const RESUME_FOR_MS = 600_000;
  * the new one); `onAuth` the console's own sign-in probe, asked when an answer says the session ended or changed.
  * Returns `{ chat }`.
  */
-export function mountChat({ panel, list = null, person = null, personHeader = null, onAuth = () => {}, aboutOf = () => null, address = true, resume: resumeLook = true, onConv = () => {} }) {
+export function mountChat({ panel, list = null, person = null, personHeader = null, onAuth = () => {}, aboutOf = () => null, address = true, resume: resumeLook = true, onConv = () => {}, onAboutOff = () => {} }) {
   const seedText = panel.getAttribute("data-chat-seed") ?? "";
   let seed = {};
   try {
@@ -541,7 +208,7 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
   // card a person is confirming is not drawn away under them; and the cards confirmed, by message and tool call, from
   // the conversation's notes and from this page.
   let nodes = new Map();
-  const confirmed = confirmedKeys(seed.messages);
+  const settled = settledCards(seed.messages);
   const say = (words) => {
     if (!status) return;
     status.textContent = words ?? "";
@@ -557,12 +224,16 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
       // Issue #1235: a form card's state is the conversation's (`askStates`), so a message is drawn again when it changes.
       const asks = askStates(chat.messages);
       const askSig = JSON.stringify([...asks]);
+      const busy = chat.status === "submitted" || chat.status === "streaming";
       const drawn = chat.messages.map((m, i) => {
         const key = typeof m?.id === "string" && m.id !== "" ? m.id : `#${i}`;
-        const sig = `${JSON.stringify(m)}|${askSig}`;
+        const coming = busy && i === chat.messages.length - 1 && m?.role === "assistant";
+        const sig = `${JSON.stringify(m)}|${askSig}|${coming}`;
         const kept = nodes.get(key);
         if (kept && kept.sig === sig) return kept.node;
-        const node = messageNode(m, { conv, confirmed, canConfirm, onConfirmed: () => draw(true), post, asks, onAnswer: answerAsk });
+        const node = messageNode(m, { conv, person, now: Date.now(), settled, canConfirm, asks, busy: coming });
+        // The line under an answer stays open while the answer goes on, once the person opened it.
+        if (kept?.node && node) [".as-did", ".as-think"].forEach((c) => { if (kept.node.querySelector(c)?.open) { const d = node.querySelector(c); if (d) d.open = true; } });
         nodes.set(key, { sig, node });
         return node;
       }).filter(Boolean);
@@ -584,9 +255,13 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
         queuedSaid = false;
         say(null);
       }
-      const busy = chat.status === "submitted" || chat.status === "streaming";
+      // Stop stands where Send does while an answer comes; the keyboard stays in the box.
       if (stopBtn) stopBtn.hidden = !busy;
-      if (send) send.disabled = busy || seed.running === false;
+      if (send) {
+        send.hidden = busy;
+        send.disabled = busy || seed.running === false;
+      }
+      for (const chip of panel.querySelectorAll("[data-chat-try]")) chip.disabled = busy;
       log.scrollTop = log.scrollHeight;
     });
   };
@@ -677,7 +352,7 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
     stopAsked = false;
     say(null);
     if (chat.status === "error") chat.clearError();
-    void chat.sendMessage({ text, metadata: { answer } });
+    void chat.sendMessage({ text, metadata: { answer, at: Date.now() } });
   }
   const stopNow = async () => {
     const was = turn;
@@ -701,7 +376,7 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
       const got = await request(`/api/chat/conversation?id=${encodeURIComponent(conv)}`);
       const messages = got.body?.conversation?.messages;
       if (Array.isArray(messages) && messages.length > chat.messages.length && chat.status !== "submitted" && chat.status !== "streaming") {
-        for (const key of confirmedKeys(messages)) confirmed.add(key);
+        for (const [key, how] of settledCards(messages)) settled.set(key, how);
         chat.messages = messages;
         say(null);
         draw(true);
@@ -711,22 +386,113 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
     };
     resume = setTimeout(look, RESUME_EVERY_MS);
   }
-  form?.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const text = box?.value ?? "";
-    if (text.trim() === "" || chat.status === "submitted" || chat.status === "streaming" || send?.disabled) return;
+  const busyNow = () => chat.status === "submitted" || chat.status === "streaming";
+  const sayIt = (text) => {
+    if (text.trim() === "" || busyNow() || seed.running === false) return;
     if (resume !== null) {
       clearTimeout(resume);
       resume = null;
     }
-    box.value = "";
+    if (box) box.value = "";
     sentText = text;
     taken = false;
     stopAsked = false;
     say(null);
     if (chat.status === "error") chat.clearError();
-    void chat.sendMessage({ text });
+    void chat.sendMessage({ text, metadata: { at: Date.now() } });
+  };
+  form?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!send?.disabled) sayIt(box?.value ?? "");
   });
+  // Words put in the box for the person to finish: a card's Change, a page's own question (`mountDock`'s `say`).
+  const write = (text) => {
+    if (!box || typeof text !== "string" || text === "") return;
+    if (!box.value.includes(text)) box.value = box.value.trim() === "" ? text : `${box.value.trimEnd()}\n${text}`;
+    if (box.disabled) return;
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+  };
+  // How a card ended, kept in the conversation under its key, so it is drawn so on every page and no longer counts as waiting.
+  const settle = (key, text, how = {}) => {
+    if (settled.has(key)) return null;
+    settled.set(key, { at: Date.now(), left: how.left === true });
+    draw(true);
+    return conv === null ? null : Promise.resolve(post("/api/chat/note", { conv, key, text, ...(how.left === true ? { left: true } : {}) })).then((got) => setDockWaiting(got?.body?.waiting));
+  };
+  const ask = (frame, action, body) => {
+    if (typeof window.piDispatchAsk === "function") window.piDispatchAsk(frame, action, body);
+  };
+  let mapping = null;
+  const cardFrom = (target) => {
+    const frame = target.closest("[data-chat-key], [data-chat-undo-of]");
+    const key = frame?.getAttribute("data-chat-key") ?? frame?.getAttribute("data-chat-undo-of") ?? null;
+    return key === null ? null : { frame, key, part: cardsOf(chat.messages).get(key) ?? null };
+  };
+  panel.addEventListener("click", (event) => {
+    const at = event.target?.closest?.("button, a");
+    if (!at || !panel.contains(at)) return;
+    if (at.hasAttribute("data-chat-try")) return sayIt(at.getAttribute("data-chat-try") ?? "");
+    if (at.hasAttribute("data-chat-about-off")) {
+      at.closest("[data-chat-about-chip]")?.remove();
+      onAboutOff();
+      box?.focus();
+      return;
+    }
+    if (!log.contains(at)) return;
+    const card = cardFrom(at);
+    if (card === null || card.part === null) return;
+    const { frame, key, part } = card;
+    if (at.hasAttribute("data-chat-review") && part.proposal) return ask(frame, part.proposal.action, part.proposal.body);
+    if (at.hasAttribute("data-chat-undo") && part.done?.undo) return ask(frame, part.done.undo.action, part.done.undo.body);
+    if (at.hasAttribute("data-chat-change") && part.proposal) return write(`Change "${frame.querySelector(".as-card__h b")?.textContent ?? part.words}": `);
+    if (at.hasAttribute("data-chat-left") && part.proposal) return void settle(key, CHAT_LEFT_NOTE, { left: true });
+    if (at.hasAttribute("data-chat-fill") && part.proposal) {
+      // Issue #1359 (the owner's decision 2): a new automation's card opens New automation's form filled, and writes nothing.
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      const href = at.getAttribute("href");
+      void Promise.resolve(settle(key, "You opened the proposed automation in New automation's form.")).finally(() => window.location.assign(href));
+      return;
+    }
+    if (at.hasAttribute("data-chat-choice") && part.ask) {
+      const picked = at.getAttribute("data-chat-choice");
+      if (!part.ask.multi) return answerAsk({ call: part.id, keys: [picked] }, part.ask.choices.find((c) => c.key === picked)?.label ?? picked);
+      at.setAttribute("aria-pressed", at.getAttribute("aria-pressed") === "true" ? "false" : "true");
+      return;
+    }
+    if (at.hasAttribute("data-chat-ask-send") && part.ask) {
+      const on = new Set([...frame.querySelectorAll('[data-chat-choice][aria-pressed="true"]')].map((b) => b.getAttribute("data-chat-choice")));
+      const chosen = part.ask.choices.filter((c) => on.has(c.key));
+      if (chosen.length > 0) answerAsk({ call: part.id, keys: chosen.map((c) => c.key) }, chosen.map((c) => c.label).join(", "));
+      return;
+    }
+    if (at.hasAttribute("data-chat-map-role")) {
+      mapping = at;
+      ask(frame, "model-role-edit", { scope: "default", role: at.getAttribute("data-chat-map-role"), model: at.getAttribute("data-chat-map-model") });
+    }
+  });
+  log.addEventListener("submit", (event) => {
+    const roles = event.target?.closest?.("[data-chat-roles]");
+    if (!roles) return;
+    event.preventDefault();
+    const part = cardFrom(roles)?.part ?? null;
+    if (!part?.askRoles) return;
+    const picked = Object.fromEntries(part.askRoles.roles.map((r) => [r.role, roles.elements.namedItem(r.role)?.value ?? r.suggested]));
+    answerAsk({ call: part.id, roles: picked }, part.askRoles.roles.map((r) => `${r.role} ${picked[r.role]}`).join(", "));
+  });
+  // The console's script tells the card it asked for that its Confirm was made. The event does not bubble, so it is taken on its way down.
+  log.addEventListener("pi-dispatch-confirmed", (event) => {
+    const card = event.target?.nodeType === 1 ? cardFrom(event.target) : null;
+    if (card === null || card.part === null) return;
+    const { key, part } = card;
+    if (part.askRoles) {
+      if (mapping) mapping.replaceWith(el("span", "muted", `Mapped ${mapping.getAttribute("data-chat-map-role")} to ${mapping.getAttribute("data-chat-map-model")}.`));
+      mapping = null;
+    } else if (part.done) void settle(key, `You undid ${part.done.action}.`);
+    else if (part.proposal?.answer) void settle(key, answerNoteText(part.proposal));
+    else if (part.proposal) void settle(key, confirmedText(part.proposal));
+  }, true);
   box?.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
@@ -764,7 +530,7 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
       await chat.stop();
     }
   };
-  return { chat, dispose };
+  return { chat, dispose, write };
 }
 
 async function refreshList(list, convOf, request) {
@@ -775,11 +541,7 @@ async function refreshList(list, convOf, request) {
   if (!got.ok || !Array.isArray(conversations)) return;
   const current = convOf();
   const items = conversations.map((c) => {
-    const a = el("a", c.id === current ? "fc-conv fc-conv--on" : "fc-conv");
-    a.append(el("span", null, c.title || "A conversation"));
-    a.href = `/chat?conv=${encodeURIComponent(c.id)}`;
-    if (c.id === current) a.setAttribute("aria-current", "page");
-    return a;
+    return treeNode(convTree(c, { here: current, now: Date.now() }), document);
   });
   target.replaceChildren(...items);
   // The "no conversations yet" line goes once there is one.
@@ -787,9 +549,9 @@ async function refreshList(list, convOf, request) {
 }
 
 /**
- * The fleet chat in the dock on every page (`chat-dock.mjs`, the FleetChatSidebar card): `dock` the shell's frame. Its
- * body is drawn here, as the chat page's conversation is (the same log, status line, box and Stop), on the person's
- * latest conversation, with the page it is docked on as context (`About: <page>`, removable); New conversation starts
+ * The Assistant in the dock on every page (`chat-dock.mjs`, the WorkAssistant card): `dock` the shell's frame. Its
+ * body is drawn here, as its own page's conversation is (`conversationTree`), on the person's
+ * latest conversation, with the page it is docked on as context (`About: <page>`, removable); New starts
  * an empty one. The page's address never changes for it. Returns `{ mounted, focus, say }`: a promise of the chat, the keyboard into
  * its box, and words put there for the person to read, change and send (issue #1242).
  */
@@ -829,7 +591,7 @@ export function mountDock({ dock, person = null, personHeader = null, onAuth = (
     }
     const [stateGot, listGot] = await Promise.all([read("/api/chat/state"), startNew ? null : read("/api/chat/conversations")]);
     setDockWaiting(stateGot?.waiting);
-    const state = stateGot?.state ?? { running: false, state: "unknown", sentence: "the fleet chat could not be reached" };
+    const state = stateGot?.state ?? { running: false, state: "unknown", sentence: "the Assistant could not be reached" };
     // Issue #1292: the header says the state this read found, the shell's line drawn again.
     setDockState(state);
     const latest = !startNew && Array.isArray(listGot?.conversations) && listGot.conversations.length > 0 ? listGot.conversations[0] : null;
@@ -837,76 +599,18 @@ export function mountDock({ dock, person = null, personHeader = null, onAuth = (
     if (mine !== drawing) return null;
     const conv = convGot?.conversation ?? null;
     onConv(conv?.id ?? null);
-    const shell = el("div", "fc-chat");
-    shell.setAttribute("data-chat-seed", encodeURIComponent(JSON.stringify({ conv: conv?.id ?? null, messages: conv?.messages ?? [], running: state.running === true, canConfirm: dock.getAttribute("data-can-confirm") !== "false" })));
-    const top = el("div", "fc-drawer__h");
-    const fresh = el("button", "btn btn--ghost btn--sm", "New conversation");
-    fresh.type = "button";
-    fresh.addEventListener("click", () => void draw(true));
-    top.append(el("span", "fc-note", conv ? conv.title || "A conversation" : "A new conversation"), fresh);
-    shell.append(top);
-    if (state.running !== true) shell.append(el("p", "fc-note", typeof state.sentence === "string" ? `${state.sentence.charAt(0).toUpperCase()}${state.sentence.slice(1)}.` : "The fleet chat is not running."));
-    const log = el("div", "fc-thread fc-log");
-    log.setAttribute("data-chat-log", "");
-    log.setAttribute("aria-live", "polite");
-    const status = el("p", "fc-note");
-    status.setAttribute("data-chat-status", "");
-    status.setAttribute("role", "status");
-    status.hidden = true;
-    const form = el("form", "fc-compose");
-    form.setAttribute("data-chat-form", "");
-    const boxWrap = el("div", "fc-compose__box");
+    const seedOf = { conv: conv?.id ?? null, messages: conv?.messages ?? [], running: state.running === true, canConfirm: dock.getAttribute("data-can-confirm") !== "false" };
+    const shell = el("div", "as-chat");
+    shell.setAttribute("data-chat-seed", encodeURIComponent(JSON.stringify(seedOf)));
     let keepAbout = about !== null;
-    if (about) {
-      const chip = el("span", "fc-ctx");
-      chip.append(document.createTextNode(`About: ${about.title}`));
-      const x = el("button", "fc-ctx__x", "×");
-      x.type = "button";
-      x.setAttribute("aria-label", "Remove the page as context");
-      x.addEventListener("click", () => {
-        keepAbout = false;
-        chip.remove();
-        box.focus();
-      });
-      chip.append(x);
-      boxWrap.append(chip);
-    }
-    const label = el("label", "sr", "Message the fleet chat");
-    label.setAttribute("for", "fc-dock-text");
-    const box = el("textarea", "textarea");
-    box.id = "fc-dock-text";
-    box.name = "text";
-    box.rows = 2;
-    box.maxLength = 16384;
-    box.placeholder = "Ask about this page, or the fleet";
-    if (state.running !== true) box.disabled = true;
-    boxWrap.append(label, box);
-    const actions = el("div", "fc-card__a");
-    const stop = el("button", "btn btn--ghost btn--sm", "Stop");
-    stop.type = "button";
-    stop.setAttribute("data-chat-stop", "");
-    stop.hidden = true;
-    const send = el("button", "btn btn--primary btn--sm", "Send");
-    send.type = "submit";
-    send.setAttribute("data-chat-send", "");
-    if (state.running !== true) send.disabled = true;
-    actions.append(stop, send);
-    form.append(boxWrap, actions);
-    shell.append(log, status, form);
+    shell.append(...conversationTree({ messages: [], state, about, path: about?.path ?? null, id: "as-dock-text", ctx: { conv: seedOf.conv, person, now: Date.now(), canConfirm: seedOf.canConfirm } }).flat().filter((t) => t !== null).map((t) => treeNode(t, document)));
     body.replaceChildren(shell);
-    current = mountChat({ panel: shell, person, personHeader, onAuth, aboutOf: () => (keepAbout ? about : null), address: false, onConv });
-    if (startNew) box.focus();
+    current = mountChat({ panel: shell, person, personHeader, onAuth, aboutOf: () => (keepAbout ? about : null), address: false, onConv, onAboutOff: () => { keepAbout = false; } });
+    if (startNew) shell.querySelector("textarea")?.focus();
     return current;
   };
-  const say = (text) => {
-    const box = body.querySelector("textarea");
-    if (!box || typeof text !== "string" || text === "") return;
-    // What the person had typed there stays, with the question under it; a second press asks it no second time.
-    if (!box.value.includes(text)) box.value = box.value.trim() === "" ? text : `${box.value.trimEnd()}\n${text}`;
-    if (box.disabled) return;
-    box.focus();
-    box.setSelectionRange(box.value.length, box.value.length);
-  };
+  dock.querySelector("[data-chat-new]")?.addEventListener("click", () => void draw(true));
+  const say = (text) => current?.write(text);
   return { mounted: draw(false), focus: () => body.querySelector("textarea:not([disabled])")?.focus(), say };
 }
 

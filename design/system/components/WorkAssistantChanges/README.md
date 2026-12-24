@@ -1,6 +1,6 @@
 Everything the Assistant can change: at once, after a Confirm, or only you.
 
-**Planned (#1364).** It replaces FleetChatConfirm. What it does alone stays each action's own mark, as the owner decided on 24 Dec. The nine tools of the terminal extension always wait for Confirm (10 Dec). The set of questions (#1566), a protected file (#1571) and a goal's decision (#1573) are drawn as their issues build them.
+**Built by #1364.** It replaced FleetChatConfirm. What it does alone stays each action's own mark, as the owner decided on 24 Dec. The nine tools of the terminal extension always wait for Confirm (10 Dec). The set of questions (#1566), a protected file (#1571) and a goal's decision (#1573) are drawn as their issues build them.
 
 **How a person uses it.**
 - **A card** names one change with its facts, worked out by the console. **Review and confirm** opens the console's own preview, and Confirm there makes it.

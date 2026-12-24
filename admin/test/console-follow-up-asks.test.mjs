@@ -383,7 +383,7 @@ test("one more that no look can come for leaves nothing behind, and one whose wr
   }
 });
 
-test("all three are a person's alone: no tool has them, no page a job wrote and no fleet chat card asks for them", () => {
+test("all three are a person's alone: no tool has them, no page a job wrote and no Assistant card asks for them", () => {
   assert.deepEqual([...FOLLOW_UP_ASK_ACTION_NAMES], ["task-end", "follow-up-stop", "follow-up-resume"]);
   for (const name of FOLLOW_UP_ASK_ACTION_NAMES) {
     const policy = actionAgentPolicy(name);

@@ -234,7 +234,7 @@ test("dispatch_parked: a read that failed is said, never an empty inbox", async 
   const d = fixture();
   d.pageDeps.fleet = { ...d.fleet, snapshot: async () => ({ ...snapshot(), parked: [], parkedUnreachable: "the runs could not be read" }) };
   assert.deepEqual(await parkedForChat({}, d, { role: "viewer" }), { read: false, unread: "the parked runs could not be read", page: "/parked" });
-  assert.deepEqual(await parkedForChat({}, { ...d, pages: null }, { role: "viewer" }), { unavailable: "this console hands the fleet chat no page reads" });
+  assert.deepEqual(await parkedForChat({}, { ...d, pages: null }, { role: "viewer" }), { unavailable: "this console hands the Assistant no page reads" });
 });
 
 test("issue #1356: the fleet reader's requestTexts, an operator's read of the words Needs you draws: this ask's alone, forty of each kind at most (a lane of the board, drawn whole), kept ten seconds, never thrown", async () => {
@@ -750,7 +750,7 @@ test("through the chat service: the turn keeps the person's role and the page in
   assert.deepEqual((await chat.tool({ turn: o.turn, call: "c8", tool: "dispatch_fleet", input: {} })).value.audit, { refused: CHAT_OPERATORS_ONLY });
 });
 
-test("issue #1356: the fleet chat's page read follows the overview's old timeline address to the Timeline page, as a browser's 308 does", async () => {
+test("issue #1356: the Assistant's page read follows the overview's old timeline address to the Timeline page, as a browser's 308 does", async () => {
   const { chatPageOf } = await import("../src/chat-reads.mjs");
   const pages = await import("../src/console/pages.mjs");
   assert.deepEqual(chatPageOf("/?rows=host&zoom=3h", pages), { name: "timeline", query: { rows: "host", zoom: "3h", project: null }, path: "/timeline?rows=host&zoom=3h" });

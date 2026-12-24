@@ -2095,7 +2095,7 @@ MAP_PAGES = [
     ("Remembered browsers", "/settings/access", ["/config/devices"], "System &gt; Settings &gt; Access", "WorkSignIn"),
     ("Audit log", "/settings/audit", ["/audit"], "System &gt; Settings &gt; Audit log", "WorkSecurity"),
     ("Updates", "/settings/updates", ["/config/updates"], "System &gt; Settings &gt; Updates", "WorkSecurity"),
-    ("Fleet chat", "/chat", [], "Ask pi", "WorkAssistant"),
+    ("Assistant", "/chat", [], "Ask pi", "WorkAssistantPage"),
 ]
 # `/parked/rules` is drawn on WorkTask (its Answer rule). `/system` has its card, but the page is built from it in #1360,
 # and holds the overview's machinery as it was until then (#1356).
@@ -2412,9 +2412,7 @@ README = {
 """,
 "WorkAssistant": f"""The assistant beside the board: it says what is going on, and turns a sentence into an automation, shown as a preview.
 
-{P} The assistant is the fleet chat (#1191, #1292), renamed.
-
-**Built ahead of it (#1242)**, in today's fleet chat: a council's changes, `p-wa-mandate`. Its button is Review and confirm, since the console's own preview opens from it.
+**Built by #1364**, beside every page. The assistant is the fleet chat (#1191, #1292), renamed. A council's changes, `p-wa-mandate`, came first (#1242). A card's button is Review and confirm, since the console's own preview opens from it.
 
 **How a person uses it.**
 - **What is going on?** pi answers in two sentences, lists the tasks that need the person, and offers the next action.

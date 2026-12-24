@@ -299,8 +299,9 @@ export const PAGES = Object.freeze({
   // Issue #1359: every dispatcher, or with `id` one of them (Learning, the WorkWatchLearn card), as since #1097 with `id`.
   dispatchers: Object.freeze({ path: PAGE_PATHS["dispatchers"], auth: "viewer", live: false, title: "Dispatchers", nav: null, icon: "flows", section: "automation" }),
   audit: Object.freeze({ path: PAGE_PATHS["audit"], auth: "operator", live: false, title: "Audit log", nav: null, icon: "audit", section: "settings" }),
-  // Issue #1191: the fleet chat, operators only; the answer streams from its own route, so the page is drawn once.
-  chat: Object.freeze({ path: PAGE_PATHS["chat"], auth: "operator", live: false, title: "Fleet chat", nav: null, icon: "comment", section: null }),
+  // Issue #1364: the Assistant. An operator talks to it; a viewer reads its rules alone (`panels/chat.mjs`), and an agent is refused
+  // the page. The answer streams from its own route, so the page is drawn once.
+  chat: Object.freeze({ path: PAGE_PATHS["chat"], auth: "viewer", live: false, title: "Assistant", nav: null, icon: "comment", section: null }),
   // Issue #1193: the starters, and one starter's README, parts, files and apply form.
   starters: Object.freeze({ path: PAGE_PATHS["starters"], auth: "viewer", live: false, title: "Starters", nav: null, icon: "flows", section: "automation" }),
   starter: Object.freeze({ path: PAGE_PATHS["starter"], auth: "viewer", live: false, title: "Starter", nav: null, icon: "flows", section: "automation" }),
@@ -545,8 +546,8 @@ const PAGE_LAYOUT = Object.freeze({
   // and Delete, each the width of the page.
   "trigger-history": ["p-wah-day", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wah-runs", "p-wah-other"] }, { cls: "wf-stack", items: ["p-wah-line", "p-wah-fire", "p-wah-schedule", "p-wah-fire-now", "p-wah-elsewhere", "p-wah-before"] }] }, "p-wah-gets", "p-wah-delete"],
   "trigger-edit": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-it", "p-wae-watch", "p-wae-who"] }, { cls: "wf-stack", items: ["p-wae-change"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-trust"] }] }],
-  // Issue #1191: the FleetChat card's three columns: the conversations, the conversation, then about it and the fleet chat.
-  chat: [{ cls: "fc-layout", items: ["p-chat-list", "p-chat", { cls: "stack", items: ["p-chat-about", "p-chat-resident"] }] }],
+  // Issue #1364: the WorkAssistantPage card's three columns (the conversations, the conversation, then about it), and under them its rules.
+  chat: [{ cls: "as-full", items: ["p-wap-list", "p-wap-chat", { cls: "wf-stack as-side", items: ["p-wap-about", "p-wap-state"] }] }, "p-wap-on", "p-wac-marks", { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wap-never"] }, { cls: "wf-stack", items: ["p-wap-who"] }] }, "p-wac-all", "p-wap-built"],
   // Issue #1359: the WorkAutomations card's starters: what is applied, the nine, then a starter from outside beside the Assistant's.
   starters: ["p-wau-applied", "p-wau-gallery", { cls: "wf-cols", items: ["p-wau-outside", "p-wau-proposal"] }],
   // Issue #1193: the StarterApply card, the README beside its parts and form.
@@ -1135,7 +1136,7 @@ export function parsePageQuery(name, searchParams) {
       }
       // The card that proposed it, its conversation and call, read back in the person's own conversation (`draftCardRead`).
       const from = one("from");
-      if (params.has("from") && (draft === null || from === null || !CHAT_FILL_FROM.test(from))) return { refusal: "from must name a card of the fleet chat, its conversation and call, beside a draft" };
+      if (params.has("from") && (draft === null || from === null || !CHAT_FILL_FROM.test(from))) return { refusal: "from must name a card of the Assistant, its conversation and call, beside a draft" };
       // Issue #1359: the source a watch's form changes, and the learning automation the learning form changes, each by its id.
       const source = one("source");
       if (params.has("source") && (source === null || starts !== "watch" || !WATCH_FORM_ID_RE.test(source))) return { refusal: "source must be a watch source's id, beside starts=watch" };
@@ -3204,19 +3205,24 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // together; none without the console's chat service (no Valkey client), which the page says. Each read late or failed
   // has its own answer: a state not known, no conversation listed, none open.
   const fleetChatRead = async () => {
-    if (!reads.includes("fleetChat")) return;
+    // An operator's alone: a viewer's page of the Assistant is its rules, and no state or conversation is read for it (issue #1364).
+    if (!reads.includes("fleetChat") || (name === "chat" && who?.role !== "operator")) return;
     const chat = deps.fleetChat ?? null;
     const person = typeof who?.person === "string" ? who.person : null;
     if (chat === null || person === null) {
       data.fleetChat = { state: null, conversations: [], conversation: null };
       return;
     }
-    const unread = { running: false, state: "unknown", sentence: "the fleet chat's state could not be read, so whether it runs is not known" };
+    const unread = { running: false, state: "unknown", sentence: "the Assistant's state could not be read, so whether it runs is not known" };
     const settled = (read, fallback) => askedOr(() => Promise.resolve().then(read).catch(() => fallback), fallback);
     // A conversation asked for and not read is `{ unread: true }`, never a new one; one that is not the person's (or no
     // longer kept) is `missing`, said, so a message sent from the page is not taken for that conversation's.
     const [state, conversations, conversation] = await Promise.all([settled(() => chat.state(), unread), settled(() => chat.conversations(person), []), typeof q.conv === "string" ? settled(() => chat.conversation(person, q.conv), { unread: true }) : null]);
     data.fleetChat = { state, conversations: Array.isArray(conversations) ? conversations : [], conversation, ...(typeof q.conv === "string" && conversation === null ? { missing: q.conv } : {}) };
+    // Where none is declared, the page holds the form that switches it on, which offers the models this machine is signed in to.
+    if (name === "chat" && state?.state === "none" && typeof deps.setup === "function") {
+      try { data.setup = setupFacts(await drawn(() => deps.setup({ role: who.role, snapshot: data.snapshot, within })), { role: who.role }); } catch { /* the form then says to add a key first */ }
+    }
   };
   // Issue #1359: New automation opened from the Assistant's card (`from`): the page calls the draft the Assistant's only where the
   // person's own conversation holds that card, proposing these very fields. Any other link's fields are a link's.
@@ -3723,7 +3729,7 @@ function residentAbsent(data, name) {
 }
 
 /** Issue #1292: the fleet chat's page's line under its title, for every role: what it is, and why no list draws it. */
-export const FLEET_CHAT_PAGE_LINE = "The fleet chat: the console's own helper, opened with the chat button on an operator's pages, so no resident list draws it.";
+export const FLEET_CHAT_PAGE_LINE = "The Assistant: the console's own helper, opened with the chat button on an operator's pages, so no resident list draws it.";
 
 /** Issue #1359: New always-on automation, at the Always on list's head, for a person on a console that takes changes. */
 function residentsNewButton(view) {
@@ -3759,7 +3765,7 @@ export async function renderPage(name, ctx) {
   const theme = ctx?.theme ?? null;
   // Remembered browsers are people's (issue #849): an agent token has none, may remove none, and is refused the page as a viewer is refused an operator's.
   // Issue #1192: a kept file's page is a person's, as the file is (#1177).
-  if (meta.auth === "operator" && role !== "operator" || (name === "devices" || name === "artifact") && role === "agent") {
+  if (meta.auth === "operator" && role !== "operator" || ["devices", "artifact", "chat"].includes(name) && role === "agent") {
     const body = shellHtml(name, ctx, meta.auth === "operator" ? forbiddenContent() : peopleOnlyContent());
     return { status: 403, html: page({ title: `pi-dispatch console: ${meta.title}`, name, body, theme }) };
   }

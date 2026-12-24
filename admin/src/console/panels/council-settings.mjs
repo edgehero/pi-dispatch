@@ -154,7 +154,7 @@ function knowsHtml(r, v, person) {
   return fold(W.knows, operator ? W.knowsSub : "the project and who decides", html`<ul class="wf-next">${item("folder", `About ${v.data.projectView.id}`, `AGENTS.md and README.md at each run's base, ${said}, and ${earlier}`)}${item("eye", operator ? "About you" : "About who decides", `the decision notes, and what ${person} chose on similar requests`)}</ul>`);
 }
 
-const floorHtml = () => fold(W.floor, W.floorSub, html`<ul class="ny__list"><li>Security: secrets, credentials, permissions, network reach.</li><li>Money over an automation's declared cap, and a gate pi-dispatch cannot enforce.</li><li>A request with no named choices, or one a member flags.</li><li>Merging, which is never a gate.</li></ul><p>The floor is code: no page, file or tool puts one of these in a mandate, the fleet chat included.</p>`);
+const floorHtml = () => fold(W.floor, W.floorSub, html`<ul class="ny__list"><li>Security: secrets, credentials, permissions, network reach.</li><li>Money over an automation's declared cap, and a gate pi-dispatch cannot enforce.</li><li>A request with no named choices, or one a member flags.</li><li>Merging, which is never a gate.</li></ul><p>The floor is code: no page, file or tool puts one of these in a mandate, the Assistant included.</p>`);
 
 /** The panel. An agent's page draws none: its copy of a project has no council in it, by rule. */
 export function projectCouncil(v) {

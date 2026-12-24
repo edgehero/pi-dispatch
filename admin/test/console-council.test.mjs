@@ -75,7 +75,7 @@ test("a viewer reads members, votes as the choices' keys, the count, the job and
   // The fleet chat reads an operator's page as text for a model: none of it is in its load, the notes included.
   const chat = await councilData({ who: { chat: true } });
   assert.deepEqual([chat.data.councils.text, chat.data.councils.alike], [undefined, undefined]);
-  none((await renderPage("council", { query: chat.query, session: { name: "ops", role: "operator" }, data: chat.data, maxStreams: 4 })).html, PRIVATE, "the fleet chat");
+  none((await renderPage("council", { query: chat.query, session: { name: "ops", role: "operator" }, data: chat.data, maxStreams: 4 })).html, PRIVATE, "the Assistant");
 });
 
 test("an agent reads the request's priority, how much it holds and the outcome, and nothing the asking agent or a member chose: its page, its list, a parked row and /api/state", async () => {

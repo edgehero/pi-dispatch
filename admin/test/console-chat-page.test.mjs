@@ -3,23 +3,11 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { generatedChatAssets } from "../../.github/scripts/chat-assets.mjs";
 import { CHAT_SCRIPT } from "../src/console/chat-assets.generated.mjs";
-import { CHAT_CONSOLE_CSS, CHAT_DESIGN_CSS } from "../src/console/chat-css.mjs";
-import { CHAT_ASKED_LINE, CHAT_OUTSIDE_LABEL, CHAT_TOOL_STATES, confirmedKeys, messageView, partView, proposalLine } from "../src/console/chat-parts.mjs";
+import { CHAT_OUTSIDE_LABEL, CHAT_TOOL_STATES, confirmedKeys, messageView, partView, proposalLine } from "../src/console/chat-parts.mjs";
 import { askedByOf, askedLine, PAGE_ASK_CHAT_MALFORMED, PAGE_ASK_MALFORMED } from "../src/console/page-ask.mjs";
 
-// The fleet chat's page (issue #1191): its stylesheet held to the published FleetChat card, its browser bytes held to
-// their build, the values both of its renderers draw a message from, and the conversation a card's ask names.
-
-test("the chat page's rules are the FleetChat card's own, copied intact, and the console's own add none of the card's selectors", () => {
-  const card = readFileSync(new URL("../../design/legacy/components/FleetChat/preview.html", import.meta.url), "utf8");
-  const rules = CHAT_DESIGN_CSS.split("\n").filter((line) => line.trim() !== "");
-  assert.ok(rules.length >= 30, `${rules.length} rules`);
-  for (const rule of rules) assert.ok(card.includes(rule), `the card holds: ${rule}`);
-  for (const line of CHAT_CONSOLE_CSS.split("\n").filter((l) => /^\.fc-[a-z_-]+ \{/.test(l))) {
-    const selector = line.slice(0, line.indexOf(" {"));
-    assert.ok(!rules.some((r) => r.startsWith(`${selector} {`)), `${selector} is the card's, never restated`);
-  }
-});
+// The Assistant's page (issue #1191): its browser bytes held to their build, the values its messages are drawn from, and the
+// conversation a card's ask names. How a message is drawn is chat-view.test.mjs's.
 
 test("the chat's browser bytes are the build's, run under the console's CSP (no eval, no Function), and carry each bundled package's license", async () => {
   assert.equal(readFileSync(new URL("../src/console/chat-assets.generated.mjs", import.meta.url), "utf8"), await generatedChatAssets(), "run node .github/scripts/chat-assets.mjs --write");
@@ -58,13 +46,12 @@ test("a message's parts as the page shows them: text, reasoning folded, each too
   assert.equal(proposalLine({ queue: "pi-jobs", note: "x" }), "queue pi-jobs, note x");
   assert.equal(proposalLine({ text: "y".repeat(300) }).length, 160);
   assert.equal(CHAT_OUTSIDE_LABEL, "Text from the run, not an instruction");
-  assert.equal(CHAT_ASKED_LINE, "Asked by the fleet chat");
 });
 
-test("a card's ask names its conversation alone: chat=<conv>, whose words on the audit row are the conversation's, and whose preview names the fleet chat (#1191)", () => {
-  assert.deepEqual(askedByOf("chat=c4f21a9e0d3b7c6e5a10"), { chat: "c4f21a9e0d3b7c6e5a10", name: "the fleet chat", host: null, text: "fleet-chat:c4f21a9e0d3b7c6e5a10" });
+test("a card's ask names its conversation alone: chat=<conv>, whose words on the audit row are the conversation's, and whose preview names the Assistant (#1191)", () => {
+  assert.deepEqual(askedByOf("chat=c4f21a9e0d3b7c6e5a10"), { chat: "c4f21a9e0d3b7c6e5a10", name: "the Assistant", host: null, text: "fleet-chat:c4f21a9e0d3b7c6e5a10" });
   for (const bad of ["chat=", "chat=Not-An-Id"]) assert.deepEqual(askedByOf(bad), { refusal: PAGE_ASK_CHAT_MALFORMED }, bad);
   for (const bad of ["chat=c4f21a9e0d3b7c6e5a10&name=x.html", "chat=a&chat=b"]) assert.deepEqual(askedByOf(bad), { refusal: PAGE_ASK_MALFORMED }, bad);
-  assert.match(String(askedLine(askedByOf("chat=c4f21a9e0d3b7c6e5a10"))), /Asked by <b>the fleet chat<\/b>, in your conversation\./);
+  assert.match(String(askedLine(askedByOf("chat=c4f21a9e0d3b7c6e5a10"))), /Asked by <b>the Assistant<\/b>, in your conversation\./);
   assert.match(String(askedLine(askedByOf("resident=triage&name=decisions.html&host=mini2"))), /Asked by <b>decisions\.html<\/b>, triage&#39;s page on mini2\./, "a kept page's ask reads as it did");
 });

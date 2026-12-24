@@ -68,7 +68,7 @@ const OUTSIDE_LEDGERS = Object.freeze({
   // #1193 built the way in as one Setting up panel on Setup (p-setup-way, in SetupScreen's ledger) that walks these
   // four phases, the questions on each starter's page and in the fleet chat; these separate pages stay proposed.
   SetupLogin: "Proposed by #1193: setup's model login as its own page; built instead as the first phase of Setup's Setting up panel.",
-  SetupChat: "Proposed by #1193: setup with the fleet chat as its own page; built instead as the chat page and dock with Setup's Setting up panel.",
+  SetupChat: "Proposed by #1193: setup with the Assistant as its own page; built instead as the chat page and dock with Setup's Setting up panel.",
   SetupQuestions: "Proposed by #1193: setup without the chat, as forms on one page; built instead as each starter's apply form.",
   SetupReady: "Proposed by #1193: what is ready after setup as its own page; built instead as the last phase of Setup's Setting up panel.",
 });

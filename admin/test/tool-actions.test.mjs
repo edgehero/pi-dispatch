@@ -532,7 +532,7 @@ test("dispatch_trigger_fire and dispatch_rerun refuse `after`: no model-callable
   assert.deepEqual(await toolActionRequest("dispatch_trigger_fire", { index: 0 }), { action: "trigger-fire", body: { index: 0 } });
 });
 
-test("a write the fleet chat makes alone carries the conversation (asked) and the person (for) on each of its rows, and the real audit keeps both (#1191)", async () => {
+test("a write the Assistant makes alone carries the conversation (asked) and the person (for) on each of its rows, and the real audit keeps both (#1191)", async () => {
   const f = fixture();
   const opts = { ...f.options, actor: { name: "fleet-chat", role: "agent", session: null }, asked: "fleet-chat:c0123456789", forPerson: "alice" };
   assert.equal((await executeToolAction("dispatch_set", { key: "dailyCap", value: "5" }, { hasUI: false }, opts)).applied, true);

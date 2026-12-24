@@ -185,7 +185,7 @@ export function makeFleetChatRelay({ redis, readerFor = () => redis.duplicate(),
 			let answer;
 			// Only for the turn being answered: the console takes the turn a call names as the conversation it acts in.
 			if (turn !== state.busy) answer = { ok: false, error: "that tool call is not for the turn being answered, so the console was not asked" };
-			else if (state.console === null) answer = { ok: false, error: `the fleet chat cannot reach the console (${state.refusal ?? "unavailable"})` };
+			else if (state.console === null) answer = { ok: false, error: `the Assistant cannot reach the console (${state.refusal ?? "unavailable"})` };
 			else {
 				try {
 					const got = await state.console.postJson("/api/chat/tool", { turn, call, tool, input: input ?? {} });

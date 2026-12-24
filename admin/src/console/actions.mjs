@@ -209,18 +209,18 @@ export function auditedAsText(action) {
  * binds, and sent once; no other ask reaches a `chat-card` action, and a card asks for nothing else.
  */
 export const CHAT_CARD_REFUSALS = Object.freeze({
-  needsCard: "an answer or a To do through the fleet chat is previewed from its own card, which names it; nothing was previewed",
-  answersOnly: "a fleet chat answer card asks for an answer, a decision or a To do alone; nothing was previewed",
-  gone: "the fleet chat drafted no such answer card in your conversation; nothing was previewed",
+  needsCard: "an answer or a To do through the Assistant is previewed from its own card, which names it; nothing was previewed",
+  answersOnly: "an Assistant answer card asks for an answer, a decision or a To do alone; nothing was previewed",
+  gone: "the Assistant drafted no such answer card in your conversation; nothing was previewed",
   sent: "this card's answer was already sent; nothing was previewed",
-  notThis: "this is not the answer on the fleet chat's card (another question, or a changed answer); preview it from the card as drafted, or ask for a new one; nothing was previewed",
+  notThis: "this is not the answer on the Assistant's card (another question, or a changed answer); preview it from the card as drafted, or ask for a new one; nothing was previewed",
 });
 /** The same four for the Undo of what the fleet chat did alone (issue #1242): it stands on the line that says what was done, and is pressed there once. */
 const CHAT_UNDO_REFUSALS = Object.freeze({
-  needsCard: "an Undo through the fleet chat is pressed on the line that says what it did; nothing was previewed",
-  gone: "the fleet chat made no such change in your conversation, or it is too long ago; nothing was previewed",
+  needsCard: "an Undo through the Assistant is pressed on the line that says what it did; nothing was previewed",
+  gone: "the Assistant made no such change in your conversation, or it is too long ago; nothing was previewed",
   sent: "this change was put back already; nothing was previewed",
-  notThis: "this is not the Undo on the fleet chat's line; press it there; nothing was previewed",
+  notThis: "this is not the Undo on the Assistant's line; press it there; nothing was previewed",
 });
 /**
  * "Run after" on Fire now and Re-run (issue #1126): `{ at }`, null for a start now, or `{ refusal }`. A person's field
@@ -3818,10 +3818,10 @@ const WRITE_RULES = {
   },
   "fleet-chat-declare": {
     fields: RESIDENT_ENTRY_FIELDS, danger: false,
-    undo: () => "Switch the fleet chat off again (delete its entry)",
+    undo: () => "Switch the Assistant off again (delete its entry)",
     inverse: out => ({ action: "resident-delete", body: { name: out.plan.name } }),
-    confirmLabel: () => "Switch on the fleet chat",
-    done: () => "Switched on the fleet chat; its worker starts it on its next tick",
+    confirmLabel: () => "Switch on the Assistant",
+    done: () => "Switched on the Assistant; its worker starts it on its next tick",
   },
   // Issue #1359: in the WorkAutomations card's words, the starter named by its label.
   "starter-apply": {
@@ -5141,7 +5141,7 @@ export async function confirmAction(ctx, action) {
     const claimed = await Promise.resolve().then(() => deps.chat?.claimCard?.({ person: session.name, conv: chatCard.conv, call: chatCard.call, digest: chatCard.digest, ticket: tag }) ?? { refusal: CHAT_CARD_REFUSALS.gone }).catch(() => ({ unreachable: true }));
     if (claimed?.unreachable) return refuse(ctx, "confirm", 503, VALKEY_UNREACHABLE, "valkey");
     if (claimed?.ok !== true) {
-      const why = action.name === CHAT_UNDO_ACTION ? "this change was put back already, or its line in the chat is gone, so nothing was written" : String(claimed?.refusal ?? "the fleet chat's card was refused, so nothing was sent");
+      const why = action.name === CHAT_UNDO_ACTION ? "this change was put back already, or its line in the chat is gone, so nothing was written" : String(claimed?.refusal ?? "the Assistant's card was refused, so nothing was sent");
       ctx.record({ actor, action: "write", kind: action.kind, target: entry.target === null || entry.target === undefined ? ctx.route.path : String(entry.target), outcome: "refused", reason: why, ...(typeof entry.meta?.askedBy === "string" ? { asked: entry.meta.askedBy } : {}) });
       return refuse(ctx, "confirm", 409, why, "changed");
     }

@@ -19,7 +19,7 @@ test("issue #1364: each page offers at most three of the console's own questions
   for (const [name, list] of [...Object.entries(CHAT_TRY), ["any", CHAT_TRY_ANY]]) {
     assert.ok(name === "any" || Object.hasOwn(PAGE_PATHS, name), `${name} is a page`);
     assert.equal(list.length, CHAT_TRY_MAX, name);
-    for (const q of list) assert.ok(q.endsWith("?") && q.length <= 48 && !/fleet chat|resident|trigger|dispatch_/i.test(q), q);
+    for (const q of list) assert.ok(q.endsWith("?") && q.length <= 48 && !/Assistant|resident|trigger|dispatch_/i.test(q), q);
   }
   assert.deepEqual(triesFor("/parked"), CHAT_TRY.parked);
   assert.deepEqual(triesFor("/run?id=gh-4f21"), CHAT_TRY.run);

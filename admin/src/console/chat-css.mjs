@@ -1,101 +1,7 @@
 /**
- * Issue #1191: the fleet chat's page (`/chat`). Its rules are the FleetChat card's own, copied intact from
- * design/tools/gen_fleet_chat.py for the classes the page draws (console-chat-page.test.mjs holds each one to the
- * published card), then the few the console needs beside them: a message keeps its line breaks, the conversation
- * scrolls inside its panel, and below the card's three columns' width the page is one column, the conversation first.
+ * Where the Assistant stands on a page (issue #1364). How it looks is the design's (`.as-*`, `bundle.css`, pasted into `pulse-css.mjs`);
+ * the cards draw the sidebar and the overlay inside a picture of a page, and these rules place them on the real one.
  */
-
-/** The card's rules, as gen_fleet_chat.py writes them. */
-export const CHAT_DESIGN_CSS = `
-.fc-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr) 300px; gap: var(--space-4); align-items: start; }
-.fc-note { margin-top: 12px; font-size: 12.5px; line-height: 18px; color: var(--ink-muted); }
-.fc-new { margin-bottom: 10px; }
-.fc-convs { display: grid; gap: 2px; }
-.fc-conv { display: grid; gap: 2px; padding: 8px 10px; border-radius: var(--radius-md); color: var(--ink); text-decoration: none; font-size: 13px; line-height: 18px; }
-.fc-conv small { font-size: 11.5px; color: var(--ink-muted); }
-.fc-conv:hover { background: var(--surface-2); }
-.fc-conv--on { background: var(--surface-2); font-weight: 650; }
-.fc-thread { display: grid; gap: var(--space-4); list-style: none; margin: 0; padding: 0; }
-.fc-msg { display: grid; gap: 8px; min-width: 0; }
-.fc-msg--me { justify-items: end; }
-.fc-bubble { max-width: 80%; padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--surface-2); font-size: 14px; line-height: 20px; }
-.fc-text { display: grid; gap: 8px; font-size: 14px; line-height: 21px; min-width: 0; }
-.fc-text .code { white-space: normal; overflow-wrap: anywhere; }
-.fc-tool { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 10px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 12px; color: var(--ink-muted); }
-.fc-tool .code { font-size: 12px; color: var(--ink); }
-.fc-tool .fc-arg { color: var(--ink-muted); }
-.fc-tool__w { flex: 1; min-width: 120px; }
-.fc-out { margin: 0; padding: 10px 12px; border-left: 3px solid var(--line-strong); border-radius: 0 var(--radius-md) var(--radius-md) 0; background: var(--surface-2); font-size: 13.5px; line-height: 20px; }
-.fc-out__l { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 11.5px; font-weight: 650; color: var(--ink-muted); }
-.fc-card { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 2px var(--attention-ink); }
-.fc-card__h { display: flex; align-items: flex-start; gap: 8px; font-weight: 650; font-size: 14px; line-height: 20px; }
-.fc-card__h .ic { margin-top: 2px; flex: none; }
-.fc-card__s { font-size: 13px; line-height: 19px; color: var(--ink-muted); }
-.fc-card__a { display: flex; flex-wrap: wrap; gap: 8px; }
-.fc-answer { margin: 0; padding: 8px 12px; border-left: 3px solid var(--attention-ink); border-radius: 0 var(--radius-md) var(--radius-md) 0; background: var(--surface-2); font-size: 13.5px; line-height: 20px; color: var(--ink); }
-.fc-said { white-space: pre-wrap; overflow-wrap: anywhere; }
-.fc-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
-.fc-compose textarea { width: 100%; min-width: 0; resize: vertical; }
-.fc-compose .fc-note { grid-column: 1 / -1; margin-top: 0; }
-.fc-think { font-size: 12.5px; color: var(--ink-muted); }
-.fc-think summary { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; }
-.fc-tool.tone-ok > .ic { color: var(--ok-ink); }
-.fc-tool.tone-running > .ic { color: var(--running-ink); }
-.fc-tool.tone-attention { box-shadow: inset 0 0 0 1px var(--attention-ink); }
-.fc-tool.tone-attention > .ic { color: var(--attention-ink); }
-.fc-tool__w { flex: 1; min-width: 120px; color: var(--ink); font-weight: 600; }
-.fc-appr { display: grid; gap: 8px; }
-.fc-appr__h { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; color: var(--attention-ink); }
-.fc-compose__box { display: grid; gap: 6px; min-width: 0; }
-.fc-bubble--held { display: flex; gap: 8px; align-items: flex-start; background: var(--attention-tint); color: var(--attention-ink); }
-.fc-bubble--held .ic { margin-top: 3px; flex: none; }
-.fc-ctx { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding: 3px 4px 3px 10px; border-radius: var(--radius-pill); background: var(--surface-2); font-size: 12px; }
-.fc-ctx__x { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: var(--ink-muted); cursor: pointer; }
-.fc-drawer__h { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
-.fc-drawer__a { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; }
-.fc-modes { display: inline-flex; padding: 2px; border-radius: var(--radius-pill); background: var(--surface-2); }
-.fc-modes button { padding: 4px 10px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink-muted); font: inherit; font-size: 12px; font-weight: 600; }
-.fc-modes button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
-.fc-ul { display: grid; gap: 4px; padding-left: 18px; list-style: disc; }
-.fc-ol { display: grid; gap: 4px; padding-left: 22px; list-style: decimal; }
-.fc-pre { max-width: 100%; margin: 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-family: var(--font-mono); font-size: 12.5px; line-height: 18px; white-space: pre; overflow-x: auto; }
-.fc-tool__out { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 11.5px; font-weight: 650; color: var(--ink-muted); }
-.fc-state { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; line-height: 18px; color: var(--ink-muted); }
-.fc-state b { color: var(--ink); font-weight: 650; }
-`;
-
-/**
- * The console's own, beside the card's, for the chat wherever it is drawn. Issue #1292: a message's line breaks
- * (`.fc-said`) and an answer card's quote (`.fc-answer`) are the FleetChat cards' own rules now, copied above.
- */
-export const CHAT_TEXT_CSS = `
-/* Issue #1242: a card that says what a change does, a row each; its narrow column holds one beside no other. */
-.fc-card .wf-props { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.fc-card .wf-props dd.fc-said { display: block; font-weight: 400; }
-.fc-card__a { align-items: center; }  /* a word beside its button */
-.fc-chat .banner { margin-bottom: var(--space-4); }
-.fc-chat [data-chat-status] { margin-top: 8px; }
-`;
-
-/** The chat page's own: the card's three columns, the conversation scrolling in its panel, one column when narrow. */
-export const CHAT_CONSOLE_CSS = `
-/* Issue #1235: a form card asks; it is not an approval, so its ring is the line's, not attention's. */
-.fc-ask { box-shadow: inset 0 0 0 1px var(--line-strong); }
-.fc-ask__choices { display: flex; flex-wrap: wrap; gap: 8px; }
-.fc-ask__choice { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; height: auto; min-height: 32px; max-width: 100%; text-align: left; white-space: normal; }
-.fc-ask__choice[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--focus); }
-.fc-ask__d { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--ink-muted); }
-.fc-ask__roles { display: grid; gap: 8px; }
-.fc-ask__role { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.fc-ask__role .code { min-width: 72px; font-size: 12.5px; }
-.fc-ask__role .select { flex: 1; min-width: 0; max-width: 100%; }
-.fc-log { min-height: 240px; max-height: calc(100vh - 380px); overflow-y: auto; }
-@media (max-width: 1180px) {
-  .fc-layout { grid-template-columns: minmax(0, 1fr); }
-  .fc-layout > #p-chat { order: -1; }
-  .fc-log { max-height: none; }
-}
-`;
 
 /**
  * The dock on every page (`chat-dock.mjs`), the console's own: the card draws the sidebar and the overlay inside a mock-up
@@ -149,14 +55,13 @@ export const CHAT_DOCK_CSS = `
 .fc-dockbar__waiting .count { box-shadow: 0 0 0 2px var(--surface); }
 .fc-dockbar { overflow: hidden; }
 .fc-dockbar__in { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; height: 100%; padding: var(--space-4) var(--space-5); background: var(--surface); box-shadow: inset 1px 0 0 var(--line); }
-.fc-dockbar__in h2 { margin: 0; font-size: 16px; }
+.as-name { margin: 0; font-size: 15px; line-height: 20px; }
 .fc-dockbar__body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.fc-dockbar__body .fc-chat { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.fc-dockbar__body .fc-log { flex: 1; min-height: 0; max-height: none; overflow-y: auto; align-content: start; }
-.fc-dockbar__body .fc-compose { margin-top: var(--space-3); padding-top: var(--space-3); }
-.fc-dockbar__body .fc-drawer__h { margin-bottom: var(--space-3); }
-.fc-dockbar__body .fc-drawer__h > .fc-note { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.fc-modes__page { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: var(--radius-pill); color: var(--ink-muted); font-size: 12px; font-weight: 600; text-decoration: none; }
+.fc-dockbar__body .as-chat { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.fc-dockbar__body .as-msgs { flex: 1; min-height: 0; overflow-y: auto; align-content: start; }
+.fc-dockbar__body .as-sugg { flex-wrap: nowrap; flex: none; overflow-x: auto; scrollbar-width: none; }
+.fc-dockbar__body .as-sugg > * { flex: none; }
+.fc-dockbar__body .as-in { flex: none; }
 .page--chat-open { padding-right: 420px; }
 .page--chat-open > .fc-dockbar { position: fixed; z-index: 30; top: 0; right: 0; bottom: 0; width: 420px; }
 .page--chat-overlay > .fc-dockbar { position: fixed; z-index: 60; top: 5vh; left: 50%; transform: translateX(-50%); width: min(880px, calc(100vw - 32px)); height: 90vh; border-radius: var(--radius-lg); }
@@ -199,8 +104,5 @@ export const CHAT_DOCK_PHONE_CSS = `
 }
 `;
 
-/** Global: the card's rules and the dock's, for every page an operator may open the dock on. */
-export const FLEET_CHAT_CSS = `${CHAT_DESIGN_CSS}${CHAT_TEXT_CSS}${CHAT_DOCK_CSS}`;
-
-/** The chat page's own (`PAGE_CSS.chat`, scoped to it): the three columns and the log's height. */
-export const CHAT_CSS = CHAT_CONSOLE_CSS;
+/** For every page an operator may open the dock on, and its own page's head. */
+export const FLEET_CHAT_CSS = CHAT_DOCK_CSS;

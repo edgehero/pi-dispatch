@@ -101,7 +101,7 @@ test("a viewer's and an agent's Home read none of an always-on automation's word
   // The fleet chat's read of Home is its operator's, as its read of Needs you is (`REQ-FLEET-CHAT`); a viewer's chat reads none.
   asked.length = 0;
   await load(fleet, { role: "operator", chat: true });
-  assert.deepEqual(asked, [[id("2"), id("1")]], "the fleet chat's read for an operator");
+  assert.deepEqual(asked, [[id("2"), id("1")]], "the Assistant's read for an operator");
   asked.length = 0;
   await load(fleet, { role: "viewer", chat: true });
   assert.deepEqual(asked, [], "and none for a viewer's");

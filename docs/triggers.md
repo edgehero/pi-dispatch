@@ -84,7 +84,7 @@ stop the follow-ups on their task.
 
 In the console both are on the trigger's page, under What starts it. **Switch off** applies at once, with an Undo.
 **Switch on** and a name show a preview and wait for your Confirm. `dispatch_trigger_off`, `dispatch_trigger_on` and
-`dispatch_trigger_name` do the same from pi, and the [fleet chat](fleet-chat.md#what-it-changes) can switch one off when you
+`dispatch_trigger_name` do the same from pi, and the [Assistant](fleet-chat.md#what-it-changes) can switch one off when you
 ask it and propose the other two. An agent with the write grant may switch one off alone, as it may pause the fleet, and
 never on.
 
@@ -681,7 +681,7 @@ needs version 10; `maxSubscriptionUsd` needs version 11; `weights` in a `modelSe
 or `secretsProfile` on an answer rule or on the `zeroTouch` section, need version 12; `"awaitInput": true` without
 `"resume": true` (a fresh-mode question) needs version 13; a `residents` block, even an empty one, needs version 14;
 a resident entry that lists more than four models, or has `pages`, needs version 15; a resident entry with
-`console` (the [fleet chat](fleet-chat.md)) needs version 16; [a cron trigger on a repository](#a-cron-trigger-on-a-repository),
+`console` (the [Assistant](fleet-chat.md)) needs version 16; [a cron trigger on a repository](#a-cron-trigger-on-a-repository),
 a model role that lists `candidates` ([model roles](model-roles.md#candidates-what-each-host-has)), or a resident entry
 with `starter` ([starters](starters.md)), needs version 17; a resident entry with `messages` or `forgeRead`
 ([its messages](residents.md#its-messages)) needs version 18; `locks` (named locks) needs version 19; `thinkingLevel`
@@ -1744,7 +1744,7 @@ run costs. Give such a schedule a `maxMinutes`, or a cap.
 - an always-on automation, a merge grant's review and a follow-up;
 - a chained job: it keeps its parent's turns where they are a number, and never its parent's `"none"`, since an agent wrote its task;
 - a run an agent starts by itself: `dispatch_run`, or a Fire now or a re-run that no person confirmed, also where the trigger
-  itself says `"none"`. One you confirm, on a page or on the fleet chat's card, is yours and has no turn limit where you said so.
+  itself says `"none"`. One you confirm, on a page or on the Assistant's card, is yours and has no turn limit where you said so.
 
 The run that goes on once you answer a question or report a To do is yours too: it takes its trigger's limits as they are then,
 `"none"` among them, and the page where you answer says so before you confirm. A follow-up that asked goes on with a follow-up's.

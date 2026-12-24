@@ -6,9 +6,9 @@ Cards:
 WorkAssistant (gen_work.py) stays the side panel, and the parts of all three are its own."""
 from gen_work18 import *
 
-PAGE19 = ("**Planned (#1364).** The page is `/chat`, where the fleet chat's page is today. It replaces FleetChat, FleetChatOverlay, "
+PAGE19 = ("**Built by #1364.** The page is `/chat`, where the fleet chat's page was. It replaced FleetChat, FleetChatOverlay, "
           "FleetChatStates and FleetChatEngine. What machines read keeps its name: the address, the `fleet-chat` role, `console: true`.")
-CHG19 = ("**Planned (#1364).** It replaces FleetChatConfirm. What it does alone stays each action's own mark, as the owner decided on 24 Dec. "
+CHG19 = ("**Built by #1364.** It replaced FleetChatConfirm. What it does alone stays each action's own mark, as the owner decided on 24 Dec. "
          "The nine tools of the terminal extension always wait for Confirm (10 Dec). The set of questions (#1566), a protected file (#1571) "
          "and a goal's decision (#1573) are drawn as their issues build them.")
 

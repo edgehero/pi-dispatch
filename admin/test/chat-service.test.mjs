@@ -70,7 +70,7 @@ async function service({ fleetChat = RUNNING, reads = {}, execute = async () => 
   return { chat, executed, r };
 }
 
-test("issue #1219 (the lab): a pause names its target, and a pause that would stop the fleet chat itself is a proposal, never done alone", { skip }, async () => {
+test("issue #1219 (the lab): a pause names its target, and a pause that would stop the Assistant itself is a proposal, never done alone", { skip }, async () => {
   const entries = { "fleet-chat": { console: true, worker: "mini1" }, labeler: { worker: "mini2" } };
   const { chat, executed } = await service({ extra: { residents: { block: () => ({ entries }), read: async () => ({ residents: [] }) } } });
   const who = person();
@@ -82,7 +82,7 @@ test("issue #1219 (the lab): a pause names its target, and a pause that would st
   assert.match((await chat.tool({ turn: t.turn, call: "c2", tool: "dispatch_pause", input: { fleet: true, queue: "pi-jobs" } })).error, /not both/);
   const whole = await chat.tool({ turn: t.turn, call: "c3", tool: "dispatch_pause", input: { fleet: true } });
   assert.deepEqual([whole.value.kind, whole.value.action, whole.value.body], ["proposal", "fleet-pause", {}]);
-  assert.match(whole.value.why, /would also stop the fleet chat/);
+  assert.match(whole.value.why, /would also stop the Assistant/);
   for (const queue of ["pi-jobs", "pi-jobs@mini1"]) {
     const own = await chat.tool({ turn: t.turn, call: `c-${queue}`, tool: "dispatch_pause", input: { queue } });
     assert.deepEqual([own.value.kind, own.value.action], ["proposal", "queue-pause"], queue);
@@ -107,12 +107,12 @@ test("issue #1219: stopsTheChat, by action and target, and where the residents b
   assert.equal(stopsTheChat({ action: "queue-pause", body: { queue: "pi-jobs@mini9" } }, chatOn), false);
   assert.equal(stopsTheChat({ action: "resident-pause", body: { name: "fleet-chat" } }, chatOn), true);
   assert.equal(stopsTheChat({ action: "cancel-active", body: {} }, chatOn), false);
-  assert.equal(stopsTheChat({ action: "queue-pause", body: { queue: "pi-jobs@mini1" } }, residents({ other: { worker: "mini1" } })), false, "no fleet chat declared");
+  assert.equal(stopsTheChat({ action: "queue-pause", body: { queue: "pi-jobs@mini1" } }, residents({ other: { worker: "mini1" } })), false, "no Assistant declared");
   assert.equal(stopsTheChat({ action: "queue-pause", body: { queue: "pi-jobs@mini9" } }, { block: () => ({ unreadable: true }) }), true, "not known: taken to reach it");
   assert.equal(stopsTheChat({ action: "resident-pause", body: { name: "labeler" } }, { block: () => { throw new Error("x"); } }), false);
 });
 
-test("a person's message: turn and conversation made, chat:turn and chat:in written, the message kept; a key held back; nothing sent while the fleet chat does not run (#1191)", { skip }, async () => {
+test("a person's message: turn and conversation made, chat:turn and chat:in written, the message kept; a key held back; nothing sent while the Assistant does not run (#1191)", { skip }, async () => {
   // Its own clock, a millisecond on at each look: a person's conversations are ordered by the time each was last used, and
   // two begun in one millisecond of the machine's clock have no order to assert.
   let at = Date.now();
@@ -160,7 +160,7 @@ test("a person's message: turn and conversation made, chat:turn and chat:in writ
   assert.deepEqual(await down.chat.startTurn({ person: who, text: "hi" }), { refusal: "the fleet is paused", status: 503, state: "fleet-paused" });
 });
 
-test("the fleet chat's tools: a read as an operator reads, outside text labelled and the conversation marked; a write alone only while clean, else a proposal; a person-only action never written (#1191)", { skip }, async () => {
+test("the Assistant's tools: a read as an operator reads, outside text labelled and the conversation marked; a write alone only while clean, else a proposal; a person-only action never written (#1191)", { skip }, async () => {
   const { chat, executed } = await service({ reads: { run: { jobId: "gh-4f21", outcome: "awaiting-input", question: "Which branch should I use?" }, queue: { paused: false } } });
   const who = person();
   const t = await chat.startTurn({ person: who, text: "what is going on?" });
@@ -191,7 +191,7 @@ test("the fleet chat's tools: a read as an operator reads, outside text labelled
   assert.match(after.value.why, /text from outside entered this conversation/);
   assert.equal(executed.length, 1, "nothing more executed");
   // A tool that is not one, and a turn that is over.
-  assert.match((await chat.tool({ turn: t.turn, call: "c6", tool: "dispatch_secret_set", input: {} })).error, /not one of the fleet chat's tools/);
+  assert.match((await chat.tool({ turn: t.turn, call: "c6", tool: "dispatch_secret_set", input: {} })).error, /not one of the Assistant's tools/);
   assert.match((await chat.tool({ turn: "tnosuchturn0000", call: "c7", tool: "dispatch_status", input: {} })).error, /that turn is over/);
   // A write's input past what its tool offers is refused before anything is judged.
   assert.match((await chat.tool({ turn: t.turn, call: "c9", tool: "dispatch_cancel", input: { allHeld: true } })).error, /allHeld is not one of this tool's inputs/);
@@ -233,7 +233,7 @@ test("the setup: instructions that keep outside text as data, the operate skill,
   assert.match(inputRefusal(CHAT_TOOLS.find((t) => t.name === "dispatch_runs").input, { limit: 500 }), /from 1 to 50/);
 });
 
-test("the fleet chat's state for the console: none declared, paused, quiet, the kill switch, a spent hold, running (#1191)", async () => {
+test("the Assistant's state for the console: none declared, paused, quiet, the kill switch, a spent hold, running (#1191)", async () => {
   const block = (extra = {}) => ({ entries: { "fleet-chat": { console: true, side: "model", ...extra } } });
   const at = new Date(1_000_000).toISOString();
   const state = (status, paused = null, entries = block()) => fleetChatState({ residents: { block: () => entries, read: async () => ({ residents: [{ status, paused }] }) }, now: 1_000_000 + 1_000 });
@@ -311,7 +311,7 @@ test("what reaches a page is scrubbed as the console's pages scrub text: a kept 
   assert.equal((await chat.note({ person: who, conv: t.conv, text: "x", key: "<b>" })).status, 400, "a key is a card's own");
 });
 
-test("a message sent from the dock about a page: the fleet chat reads the page first; the kept message, its text and the conversation's title are what the person typed (#1191)", { skip }, async () => {
+test("a message sent from the dock about a page: the Assistant reads the page first; the kept message, its text and the conversation's title are what the person typed (#1191)", { skip }, async () => {
   const { chat, r } = await service();
   const who = person();
   const t = await chat.startTurn({ person: who, text: "what runs here?", about: { title: "Run gh-1", path: "/run?id=gh-1" } });
@@ -477,7 +477,7 @@ test("issue #1235: only the newest card with no message of the person's after it
   assert.equal(askStates([askMessage("m3", "c3", { ...ASK_CARD, choices: [{ key: "a", label: "only one" }] })]).size, 0);
 });
 
-test("issue #1235: a card is asked by its tool, and answered as the person's message: its words kept, the card's question said to the fleet chat", { skip }, async () => {
+test("issue #1235: a card is asked by its tool, and answered as the person's message: its words kept, the card's question said to the Assistant", { skip }, async () => {
   const { chat, r, executed } = await service();
   const who = person();
   const t = await chat.startTurn({ person: who, text: "set me up" });
@@ -529,7 +529,7 @@ test("issue #1254: the chat reads a roadmap by reference (no reason, no goals, n
   assert.equal((await chat.tool({ turn: t.turn, call: "w1b", tool: "dispatch_roadmap_move", input: { project: "web", refs: [R(1), R(2)], lane: "next", position: 1 } })).value.kind, "done");
   assert.equal((await chat.tool({ turn: t.turn, call: "w2", tool: "dispatch_roadmap_pin", input: { project: "web", ref: R(1) } })).value.kind, "done");
   assert.equal((await chat.tool({ turn: t.turn, call: "w3", tool: "dispatch_roadmap_unpin", input: { project: "web", ref: R(2) } })).value.kind, "done");
-  assert.deepEqual(executed.map((e) => [e[0], e[3].actor.role]), [["dispatch_roadmap_move", "agent"], ["dispatch_roadmap_move", "agent"], ["dispatch_roadmap_pin", "agent"], ["dispatch_roadmap_unpin", "agent"]], "each written by the fleet chat as an agent");
+  assert.deepEqual(executed.map((e) => [e[0], e[3].actor.role]), [["dispatch_roadmap_move", "agent"], ["dispatch_roadmap_move", "agent"], ["dispatch_roadmap_pin", "agent"], ["dispatch_roadmap_unpin", "agent"]], "each written by the Assistant as an agent");
   assert.deepEqual(executed.slice(0, 2).map((e) => e[1]), [{ project: "web", ref: R(2), lane: "now", above: R(1) }, { project: "web", refs: [R(1), R(2)], lane: "next", position: 1 }], "the place and the items reach the console's move as the chat sent them");
   // The Undo's own shape is not the chat's: the tool offers no places, and no lane off the roadmap.
   for (const [call, input] of [["w4", { project: "web", places: [{ ref: R(2), lane: "next" }], lane: "next" }], ["w5", { project: "web", ref: R(2), lane: null }]]) assert.match(JSON.stringify(await chat.tool({ turn: t.turn, call, tool: "dispatch_roadmap_move", input })), /is not one of this tool's inputs|lane is text/);
@@ -620,7 +620,7 @@ test("issue #1292: trigger, pause window, limit, project, pin and central list w
   assert.match((await chat.tool({ turn: t.turn, call: "x8", tool: "dispatch_trigger_add", input: { kind: "learning", form: { id: "edge", model: "a/b", sourceDigest: "a".repeat(64) } } })).error, /sourceDigest is not one of this tool.s inputs/, "a draft never carries a digest");
   assert.match((await chat.tool({ turn: t.turn, call: "x9", tool: "dispatch_trigger_add", input: { kind: "watch", flow: "triage", form: watchForm } })).error, /put "flow" in form/);
   assert.match((await chat.tool({ turn: t.turn, call: "x3", tool: "dispatch_list_move", input: { list: "q1", ref: R, lane: "now", places: [] } })).error, /places is not one of this tool's inputs/);
-  for (const name of ["dispatch_list_add", "dispatch_list_edit", "dispatch_list_delete"]) assert.match((await chat.tool({ turn: t.turn, call: `x-${name}`, tool: name, input: {} })).error, /not one of the fleet chat's tools/, name);
+  for (const name of ["dispatch_list_add", "dispatch_list_edit", "dispatch_list_delete"]) assert.match((await chat.tool({ turn: t.turn, call: `x-${name}`, tool: name, input: {} })).error, /not one of the Assistant's tools/, name);
   assert.match(FLEET_CHAT_INSTRUCTIONS, /Adding, changing or deleting a central list is the person's: describe it and link Projects > Lists \(\/projects\/lists\)/);
   // The image takes at most 96 tools.
   assert.ok(CHAT_TOOLS.length <= 96, String(CHAT_TOOLS.length));

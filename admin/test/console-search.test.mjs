@@ -205,7 +205,7 @@ test("one live load for an operator's and a viewer's tab reads for what either d
   assert.deepEqual(own, ["gh-w13"]);
 });
 
-test("the page a fleet chat reads looks at no title, and says so in place of saying that none has the words", async () => {
+test("the page an Assistant reads looks at no title, and says so in place of saying that none has the words", async () => {
   const { data } = await tasksData({ query: "view=list&q=exports" });
   assert.notEqual(data.workTitles, undefined);
   const { loadPageData, pagePanels } = await import("../src/console/pages.mjs");

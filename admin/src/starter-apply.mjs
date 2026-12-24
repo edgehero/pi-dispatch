@@ -92,7 +92,7 @@ export function ledgerFilesOf(s) {
 
 /** Why a fleet chat card may not carry this apply, or null: a source other than the built-in starters is a person's. */
 export function starterProposalRefusal(body) {
-  if (body?.source !== undefined && body.source !== "builtin") return "A starter from a folder or a repository is yours to add, on the starter's own page: the fleet chat proposes built-in starters only.";
+  if (body?.source !== undefined && body.source !== "builtin") return "A starter from a folder or a repository is yours to add, on the starter's own page: the Assistant proposes built-in starters only.";
   return null;
 }
 
@@ -378,7 +378,7 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       ...(planned.some((p) => p.egressNeeds.length > 0) ? [`Some parts reach ${[...new Set(planned.flatMap((p) => p.egressNeeds))].join(", ")}: add the hosts to egress, or those runs say they could not.`] : []),
       `Its skills go to ${listed(planned.map((p) => `starters/${p.name}`))} on this computer. A worker on another machine that runs them needs the same folder`,
       "Nothing of the same name exists, so nothing is overwritten",
-      ...(typeof ctx.asked?.chat === "string" ? ["Asked by the fleet chat, in your conversation: read it before you confirm."] : []),
+      ...(typeof ctx.asked?.chat === "string" ? ["Asked by the Assistant, in your conversation: read it before you confirm."] : []),
     ];
     return {
       target: paths.triggersPath,

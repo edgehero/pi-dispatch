@@ -887,7 +887,7 @@ test("the run page's children carry a reason only when it is a token", async () 
   assert.ok(!html.includes("/repos/acme/secret"), "no child's free text on the page");
 });
 
-test("issue #1165: a choice question's labels are read only for a load that draws its buttons or answers from them: the task open beside the board and the fleet chat, never Needs you's own list (#1357)", async () => {
+test("issue #1165: a choice question's labels are read only for a load that draws its buttons or answers from them: the task open beside the board and the Assistant, never Needs you's own list (#1357)", async () => {
   const { loadPageData } = await import("../src/console/pages.mjs");
   const QID = "e".repeat(64);
   const choiceRow = { target: "acme/web#1", kind: "github", jobId: "gh-ask", parkedAt: 1, ageMs: 0, answered: false, chainCount: null, project: null, question: { id: QID, state: "open", mode: "fresh", options: "choice", choiceKeys: ["fix", "skip"], cue: "decision", generation: 1 } };

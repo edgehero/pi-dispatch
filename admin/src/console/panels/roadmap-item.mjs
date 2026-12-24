@@ -49,7 +49,7 @@ export const ROADMAP_ITEM_WORDS = Object.freeze({
   historyNote: `From the roadmap's log, its newest ${ROADMAP_ITEM_LOG_ROWS} rows; a pin is kept in its audit file alone.`,
   offNone: "Every open item of the last read is on a lane.",
   offUnread: "Not read yet: the open items show after the next read of the forge.",
-  makeNote: "Make a new item opens an issue on the forge, after a preview. An operator makes one here; the fleet chat or an agent only proposes one, which a person confirms.",
+  makeNote: "Make a new item opens an issue on the forge, after a preview. An operator makes one here; the Assistant or an agent only proposes one, which a person confirms.",
   noRoadmap: "No roadmap kept yet.",
   notMember: "No item of this project.",
   notOn: "Not on the roadmap.",

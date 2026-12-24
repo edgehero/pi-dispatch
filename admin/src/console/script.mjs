@@ -5417,26 +5417,30 @@ ${FIT_JS}
     var startDock = function () {
       if (dockStarted) return;
       dockStarted = true;
-      var said = function (words) { var body = chatDock.querySelector("[data-chat-dock-body]"); if (body) { var p = document.createElement("p"); p.className = "fc-note"; p.textContent = words; body.replaceChildren(p); } };
+      var said = function (words) { var body = chatDock.querySelector("[data-chat-dock-body]"); if (body) { var p = document.createElement("p"); p.className = "as-line"; p.textContent = words; body.replaceChildren(p); } };
       var go = function () {
         try {
           dockApi = window.piDispatchChatDock({ dock: chatDock, person: pagePerson, personHeader: PERSON_HEADER, onAuth: function () { probe(); } });
           if (dockWantsFocus) { dockWantsFocus = false; dockFocus(); }
           dockTell();
         }
-        catch (e) { said("The fleet chat could not start in this browser; reload the page."); }
+        catch (e) { said("The Assistant could not start in this browser; reload the page."); }
       };
       if (typeof window.piDispatchChatDock === "function") return go();
       var dockJs = document.createElement("script"); dockJs.src = "/static/chat.js";
       dockJs.onload = go;
-      dockJs.onerror = function () { said("The fleet chat's script could not load; reload the page."); };
+      dockJs.onerror = function () { said("The Assistant's script could not load; reload the page."); };
       document.head.appendChild(dockJs);
+    };
+    var overlayOut = function () { return false; };
+    var dockPressed = function (mode) {
+      var pressed = chatDock.querySelectorAll("button[data-chat-mode]");
+      for (var i = 0; i < pressed.length; i++) if (pressed[i].hasAttribute("aria-pressed")) pressed[i].setAttribute("aria-pressed", pressed[i].getAttribute("data-chat-mode") === mode ? "true" : "false");
     };
     var dockMode = function (mode) {
       ["open", "overlay", "closed"].forEach(function (m) { if (dockPage && dockPage.classList) dockPage.classList.toggle("page--chat-" + m, m === mode); });
       chatDock.setAttribute("data-mode", mode);
-      var pressed = chatDock.querySelectorAll("button[data-chat-mode]");
-      for (var i = 0; i < pressed.length; i++) if (pressed[i].hasAttribute("aria-pressed")) pressed[i].setAttribute("aria-pressed", pressed[i].getAttribute("data-chat-mode") === mode ? "true" : "false");
+      dockPressed(mode);
       askToggles(mode === "closed" ? "false" : "true");
       if (typeof pageName === "string" && pageName !== "") { try { document.cookie = "pd_chat_dock=" + encodeURIComponent(pageName + ":" + mode) + "; Path=/; SameSite=Strict; Max-Age=31536000"; } catch (e) { /* the mode holds for this page only */ } }
       if (mode !== "closed") startDock();
@@ -5459,6 +5463,9 @@ ${FIT_JS}
         return;
       }
       var want = t.getAttribute("data-chat-mode");
+      // The page behind an Assistant opened with the keys: a press on it goes back to what was there. Any other choice is kept.
+      if (t.classList.contains("fc-dockbar__scrim") && overlayOut()) return;
+      overBefore = null;
       // The rail's button, narrow: the drawer opens, as the top bar's does.
       if (want === "open" && mode === "open" && dockNarrow()) { dockOpener = t; dockShown(true); startDock(); setTimeout(dockFocus, 0); return; }
       dockMode(want);
@@ -5466,6 +5473,36 @@ ${FIT_JS}
       // Closed: the keyboard goes to the button that opens it again.
       if (want === "closed") { var rail = chatDock.querySelector(".fc-dockbar__rail button"); if (rail) setTimeout(function () { rail.focus(); }, 0); }
     });
+    // Cmd K, or Ctrl K (issue #1364): the Assistant over the page, the cursor in its box, and back on Escape or the same keys again.
+    // It is a glance: the kept choice (sidebar or closed) is not touched, and what had the keyboard gets it back.
+    var overBefore = null;
+    var overShow = function (mode) {
+      ["open", "overlay", "closed"].forEach(function (m) { if (dockPage && dockPage.classList) dockPage.classList.toggle("page--chat-" + m, m === mode); });
+      chatDock.setAttribute("data-mode", mode);
+      dockPressed(mode);
+      askToggles(mode === "closed" ? "false" : "true");
+    };
+    var overClose = function () {
+      var was = overBefore;
+      overBefore = null;
+      overShow(was.mode);
+      dockShown(was.shown);
+      var to = was.focus && was.focus.isConnected && typeof was.focus.focus === "function" && was.focus !== document.body ? was.focus : null;
+      if (to) to.focus();
+    };
+    document.addEventListener("keydown", function (e) {
+      if (!e || e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || (e.metaKey && e.ctrlKey) || String(e.key).toLowerCase() !== "k") return;
+      // A dialog of the page's own keeps the keyboard.
+      if (document.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      if (overBefore !== null) return overClose();
+      if (chatDock.getAttribute("data-mode") === "overlay") return dockFocus();
+      overBefore = { mode: chatDock.getAttribute("data-mode"), shown: Boolean(dockPage && dockPage.classList.contains("page--chat-shown")), focus: document.activeElement };
+      overShow("overlay");
+      startDock();
+      setTimeout(dockFocus, 0);
+    });
+    overlayOut = function () { if (overBefore === null) return false; overClose(); return true; };
     document.addEventListener("click", function (e) {
       var t = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-chat-say]") : null;
       // A press that asks for another tab is the link's own.
@@ -5488,6 +5525,7 @@ ${FIT_JS}
       // A menu or a preview of the page's own takes its own Escape: the person menu's handler, which runs first, has
       // already shut it and marked the key handled.
       if (e.defaultPrevented || document.querySelector("details.wf-menu[open]")) return;
+      if (overlayOut()) return;
       if (chatDock.getAttribute("data-mode") === "overlay") { dockMode("open"); return; }
       if (chatDock.getAttribute("data-mode") === "open" && dockNarrow() && dockPage.classList.contains("page--chat-shown")) {
         dockShown(false);
@@ -5501,13 +5539,23 @@ ${FIT_JS}
     if (chatDock.getAttribute("data-mode") === "open" && dockNarrow()) dockShown(false);
     if (dockShowing()) startDock();
   }
-  // Issue #1191: the fleet chat's page loads its own script, the AI SDK's chat state over the console's chat routes.
+  // Issue #1191: the Assistant's page loads its own script, the AI SDK's chat state over the console's chat routes.
   if (page === "chat") {
-    var chatPanel = document.querySelector("#p-chat [data-chat-seed]");
+    // Sidebar and Overlay on its own page (issue #1364): the choice is kept as the dock keeps it, and the browser goes back to the page
+    // of this console it came from, or Home.
+    document.addEventListener("click", function (e) {
+      var t = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-chat-go]") : null;
+      if (!t || typeof pageName !== "string" || pageName === "") return;
+      try { document.cookie = "pd_chat_dock=" + encodeURIComponent(pageName + ":" + t.getAttribute("data-chat-go")) + "; Path=/; SameSite=Strict; Max-Age=31536000"; } catch (x) { /* it opens as it was kept */ }
+      var from = null;
+      try { from = document.referrer ? new URL(document.referrer) : null; } catch (x) { from = null; }
+      location.assign(from && from.origin === location.origin && from.pathname !== "/chat" && from.pathname !== "/login" ? from.pathname + from.search : "/");
+    });
+    var chatPanel = document.querySelector("#p-wap-chat [data-chat-seed]");
     if (chatPanel) {
       var chatJs = document.createElement("script"); chatJs.src = "/static/chat.js";
       chatJs.onload = function () {
-        try { window.piDispatchChat({ panel: chatPanel, list: document.getElementById("p-chat-list"), person: pagePerson, personHeader: PERSON_HEADER, onAuth: function () { probe(); } }); }
+        try { window.piDispatchChat({ panel: chatPanel, list: document.getElementById("p-wap-list"), person: pagePerson, personHeader: PERSON_HEADER, onAuth: function () { probe(); } }); }
         catch (e) { var said = chatPanel.querySelector("[data-chat-status]"); if (said) { said.textContent = "The chat could not start in this browser; reload the page."; said.hidden = false; } }
       };
       chatJs.onerror = function () { var said = chatPanel.querySelector("[data-chat-status]"); if (said) { said.textContent = "The chat's script could not load; reload the page."; said.hidden = false; } };

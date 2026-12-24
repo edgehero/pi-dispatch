@@ -115,7 +115,7 @@ test("a record is one line: marker, seq, type, MAC, base64; the recorder counts 
 	assert.deepEqual([a.seq, a.type, a.payload], [1, "ready", {}]);
 	assert.deepEqual([b.seq, b.type, b.payload.part.delta], [2, "chunk", "two jobs\nrun"]);
 	assert.equal(lines[1].split("\n").length, 2, "a newline in the text never breaks the line");
-	assert.throws(() => chatRecordLine(KEY, 3, "exit", {}), /not a fleet chat record type/);
+	assert.throws(() => chatRecordLine(KEY, 3, "exit", {}), /not an Assistant record type/);
 	assert.deepEqual(CHAT_OUT_TYPES, ["ready", "chunk", "call", "done", "fail"]);
 });
 

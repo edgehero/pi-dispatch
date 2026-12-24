@@ -178,7 +178,7 @@ if a step ran or ended in between, nothing is changed and the console says so.
 
 Pause applies at once and spends nothing. Resume, of a dispatcher or a workflow, opens a paid preview of what it may spend,
 and clears only the pause you saw in it. Cancel is red and cannot be undone. Each is yours alone: an agent token cannot, and
-the fleet chat can only say so.
+the Assistant can only say so.
 
 ## What it costs and where it is kept
 

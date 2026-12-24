@@ -180,7 +180,7 @@ export function residentPauseKindWords(kind) {
  * fleet chat acted for, a person's name a sentence on the tool path would hand a model where it never named one before.
  */
 export function residentPauseWords(row, { names = true, forName = names } = {}) {
-	if (row?.kind === "person" && row.by === FLEET_CHAT_PAUSE_BY) return `the fleet chat's pause${forName && pauseName(row.for) ? `, for ${row.for}` : ""}`;
+	if (row?.kind === "person" && row.by === FLEET_CHAT_PAUSE_BY) return `the Assistant's pause${forName && pauseName(row.for) ? `, for ${row.for}` : ""}`;
 	return `${residentPauseKindWords(row?.kind)}${names && pauseName(row?.by) ? `, by ${row.by}` : ""}`;
 }
 

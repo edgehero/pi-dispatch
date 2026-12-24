@@ -81,7 +81,7 @@ export const LIST_GOALS_HIDDEN = "This list has goals; they are shown to operato
 export const LIST_NO_DRIVE = "A list's lanes are its own: no project's roadmap changes, and a list's Now starts nothing (drive starts from a project's Now).";
 /** Issue #1346: the forms' checkbox for `projectEdits`, its hint, and the note on a list's row when it is off. */
 export const LIST_PROJECT_EDITS_LABEL = "Its projects' jobs and always-on automations may move and pin its items";
-export const LIST_PROJECT_EDITS_HINT = "People, operators' agents and the fleet chat always can.";
+export const LIST_PROJECT_EDITS_HINT = "People, operators' agents and the Assistant always can.";
 export const LIST_PROJECT_EDITS_OFF_NOTE = "its projects' jobs and always-on automations may not move its items";
 /** The ids of Add a list's and Change's folds, which a link opens too (script.mjs, `openNamedFold`). */
 export const LIST_ADD_ID = "wl-add";

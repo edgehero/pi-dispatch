@@ -5,11 +5,11 @@ import { FLEET_CHAT_PAUSE_BY, RESIDENT_PAUSE_KINDS, parsePausedRow, residentPaus
 
 const AT = "2026-12-06T13:08:00.000Z";
 
-test("the words name the fleet chat and whom it acted for, a person by name, and the worker's pauses as before (#1234)", () => {
+test("the words name the Assistant and whom it acted for, a person by name, and the worker's pauses as before (#1234)", () => {
 	assert.equal(FLEET_CHAT_PAUSE_BY, "fleet-chat");
-	assert.equal(residentPauseWords({ by: "fleet-chat", for: "rob", at: AT, kind: "person" }), "the fleet chat's pause, for rob");
-	assert.equal(residentPauseWords({ by: "fleet-chat", at: AT, kind: "person" }), "the fleet chat's pause", "a row an older console wrote holds no for");
-	assert.equal(residentPauseWords({ by: "fleet-chat", for: "rob", at: AT, kind: "person" }, { names: false }), "the fleet chat's pause", "a viewer reads no name");
+	assert.equal(residentPauseWords({ by: "fleet-chat", for: "rob", at: AT, kind: "person" }), "the Assistant's pause, for rob");
+	assert.equal(residentPauseWords({ by: "fleet-chat", at: AT, kind: "person" }), "the Assistant's pause", "a row an older console wrote holds no for");
+	assert.equal(residentPauseWords({ by: "fleet-chat", for: "rob", at: AT, kind: "person" }, { names: false }), "the Assistant's pause", "a viewer reads no name");
 	assert.equal(residentPauseWords({ by: "alice", at: AT, kind: "person" }), "a person's pause, by alice");
 	assert.equal(residentPauseWords({ by: "alice", at: AT, kind: "person" }, { names: false }), "a person's pause");
 	assert.equal(residentPauseWords({ by: "mini3", at: AT, kind: "exit-2" }), "it exited 2, a refusal a restart would not change, by mini3");
@@ -18,7 +18,7 @@ test("the words name the fleet chat and whom it acted for, a person by name, and
 	assert.equal(residentPauseWords({ by: "fleet-chat", at: AT, kind: "crash-loop" }), "a crash loop: it failed more often than its restart window allows, by fleet-chat");
 	assert.equal(residentPauseKindWords("later"), "a pause of a kind this console does not know");
 	// On the tool path a sentence reaches a model: whom the fleet chat acted for is left out, `by` is said as before.
-	assert.equal(residentPauseWords({ by: "fleet-chat", for: "rob", at: AT, kind: "person" }, { forName: false }), "the fleet chat's pause");
+	assert.equal(residentPauseWords({ by: "fleet-chat", for: "rob", at: AT, kind: "person" }, { forName: false }), "the Assistant's pause");
 	assert.equal(residentPauseWords({ by: "alice", at: AT, kind: "person" }, { forName: false }), "a person's pause, by alice");
 });
 

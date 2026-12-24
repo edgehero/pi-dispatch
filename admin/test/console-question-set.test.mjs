@@ -185,7 +185,7 @@ test("asked again, a set says how many there were, and an answered one what was 
   assert.equal(answeredWords({ item: "acme/api#131", said: { set: { asks: false, questions: 1 } } }), "Answered the question on api#131");
 });
 
-test("the fleet chat drafts no answer to a set, and says where a person answers it", async () => {
+test("the Assistant drafts no answer to a set, and says where a person answers it", async () => {
   const q = { id: "a".repeat(64), state: "open", mode: "resume", cue: "decision", options: "free-text", generation: 1 };
   const parked = (questions) => ({ snapshot: { parked: [{ kind: "github", target: "acme/api#131", jobId: "gh-2f6a", reason: "awaiting-input", question: q, answered: false, pendingScan: { jobId: null } }] }, requestTexts: { texts: { [q.id]: { text: "x", ...(questions ? { request: { questions } } : {}) } } }, parkedChecks: {} });
   const target = (questions) => answerTargetForChat({ jobId: "gh-2f6a" }, { pages: { loadPageData: async () => parked(questions) }, pageDeps: {}, readOnly: () => false }, { role: "operator", person: "alice" });

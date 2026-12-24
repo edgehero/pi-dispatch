@@ -121,9 +121,9 @@ roadmap's run is the run that asked.
   now, your notes, five earlier choices, or `AGENTS.md` or `README.md` in a newer commit. Where the members themselves found too little, it is not.
 - A project in the roadmap's own `advise` mode asks you about the whole update at once, and no council looks at that.
 
-## From the fleet chat
+## From the Assistant
 
-The [fleet chat](fleet-chat.md#what-it-changes) can let a council decide less, at once and with an Undo, or with a card where
+The [Assistant](fleet-chat.md#what-it-changes) can let a council decide less, at once and with an Undo, or with a card where
 the change does more than that. Letting it decide more, and the decision notes it drafts for you, are cards you confirm. Members,
 models, a higher cap or mode and starting a council are yours alone, on the page. Neither the chat nor any other tool can put
 security, or money over a cap, in what a council decides.

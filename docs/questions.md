@@ -114,7 +114,7 @@ before you decide on it.
 
 **An image is an operator's.** The worker cleans the job's secrets out of text, a caption among it, and cannot read
 pixels, so nothing has checked what a screenshot shows. A file a request names is therefore shown and served to operators
-alone, on every page and at its own address; viewers, `/api/state` and agents, an operator's fleet chat among them, read
+alone, on every page and at its own address; viewers, `/api/state` and agents, an operator's Assistant among them, read
 how many images there are. It goes with
 the run's other kept files, after `PI_ARTIFACTS_RETENTION_DAYS`; its caption and name stay. The fields are offered only
 where the worker also writes `PI_REQUEST_IMAGES`, which a worker of this release does wherever it writes
@@ -164,7 +164,7 @@ every question has an answer.
 
 **What a set does not do.** An [answer rule](answer-rules.md) drafts no answer to one and says `choice-question`, as for a
 choice question. A project's [council](council.md) does not vote on one, as on no question in words, so it comes to you. The
-[fleet chat](fleet-chat.md#answering-for-you) drafts no card for one and says where to answer it. An
+[Assistant](fleet-chat.md#answering-for-you) drafts all its answers as one card, which you confirm. An
 [always-on automation](#questions-a-resident-asks) asks one question at a time.
 
 A set needs a worker of this release, which writes `PI_REQUEST_QUESTIONS` wherever it writes `PI_REQUEST_FIELDS`, and a job
@@ -242,7 +242,7 @@ on in the saved conversation. While the comment trigger is [switched off](trigge
 none, and the reply says so and that the To do is still open. An operator reports one in the console, on [its task's
 page](console.md#a-to-do-on-its-task), beside the board or on the page of the run that asked. [`pi-dispatch chat`](chat.md#a-to-do)
 with the address of its issue or pull request, or the id of the run that asked, does the same in a terminal, and the
-[fleet chat](fleet-chat.md#answering-for-you) may write a report or a day down on a card that the operator confirms:
+[Assistant](fleet-chat.md#answering-for-you) may write a report or a day down on a card that the operator confirms:
 
 | An operator | What happens |
 |---|---|
@@ -421,7 +421,7 @@ same places with the same fixed words: in Needs you, on Home and in Tasks, as an
 its page), where it is answered, under the board's Needs you lane, and in the Always on tab's Needs a look. What differs:
 
 - **Answered in the console only**, with the same action, `question-answer`, by an operator, never a tool (the
-  [fleet chat](fleet-chat.md#answering-for-you) may draft an answer as a card, which the operator confirms). It starts no
+  [Assistant](fleet-chat.md#answering-for-you) may draft an answer as a card, which the operator confirms). It starts no
   run and spends nothing: the preview says so, its confirm is not a paid one, and its button reads Send the answer. An
   operator reads the question's words in Tasks > Needs you and on the board, and answers it on the resident's page. A
   read-only console shows the words too, and no choice.

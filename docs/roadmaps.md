@@ -173,9 +173,9 @@ Timeline and Lists; a link to one of the old pages' panels by its anchor (`#p-ro
   shows its preview and waits for your Confirm. Then, each folded: when and how it runs (its automation, its schedule,
   the daily hour, and 15 minutes after an event; its flow, folder and model; its pinned issue), and your goals in a box
   of their own, with **Save goals** (always a preview and a Confirm), **Clear the goals**, and **Draft them with the
-  fleet chat** where one is declared (**Edit goals** on the goals opens it). **Last update** at its head opens the newest
+  Assistant** where one is declared (**Edit goals** on the goals opens it). **Last update** at its head opens the newest
   update's own page ([an update's own page](#an-updates-own-page)). In drive mode, [drive's shadow record](#drives-shadow) as a bar with what it would start and its
-  switches, and its record folded; what the fleet chat may do here (read and say what is next; move, add or pin an item;
+  switches, and its record folded; what the Assistant may do here (read and say what is next; move, add or pin an item;
   apply a request, one into Now included, or a proposal, or keep the roadmap as it is; switch drive's real starts on at
   the bar, or off, or stop every project's drive; propose a new issue, which you confirm; draft the goals); and what
   never happens, in any mode.
@@ -257,7 +257,7 @@ Each item has a page of its own, at `/projects/<id>/roadmap/<item>`, its referen
 - **Not on the roadmap**: the project's other open items that no lane holds, each with when it last changed and **Add
   to a lane**, which opens that item's own page; then **Add by reference** and **Make a new item**, the tab's own forms
   (see [Adding and making items](#adding-and-making-items)), and what was asked of the host that keeps the roadmap. A
-  new item is made by an operator here, after its preview; the fleet chat or an agent only proposes one, which a person
+  new item is made by an operator here, after its preview; the Assistant or an agent only proposes one, which a person
   confirms. While something asked of the host waits, the page reads itself again every few seconds, never while you have
   written in one of its boxes or have a preview open.
 
@@ -266,8 +266,8 @@ console that takes no changes draws no form either.
 
 ### A plan from a goal
 
-A goal of up to 8 tasks for this project, written in [New task](console.md#a-goal-as-several-tasks) or drafted by the fleet
-chat, becomes a **plan** once a person confirms it (issue #1310, [the delivery chain](workflows.md#the-delivery-chain)). The
+A goal of up to 8 tasks for this project, written in [New task](console.md#a-goal-as-several-tasks) or drafted by the
+Assistant, becomes a **plan** once a person confirms it (issue #1310, [the delivery chain](workflows.md#the-delivery-chain)). The
 host that keeps the roadmap takes it on its next tick, as it takes an add or a make: it opens each issue with pi-dispatch's own
 identity, says what waits on what ("blocked by" on Forgejo and within one GitHub repository, "Needs #12" in the text on GitLab
 and Azure DevOps, between two GitHub repositories and between two forges),
@@ -363,7 +363,7 @@ On a project's own timeline an operator drags a row by its label up or down with
 as a drag on the lanes does, with its Undo; its bar's dates stay the flow's forecast. A line shows where it will land,
 and Escape puts it back. A move to another lane is made on the lanes or from the item's Move.
 
-The tab opens with the lanes first, unless you (or an agent, the fleet chat included: `dispatch_roadmap_view`) made the
+The tab opens with the lanes first, unless you (or an agent, the Assistant included: `dispatch_roadmap_view`) made the
 timeline the project's default with **Open it on the timeline first** under it. An address that names a view
 (`?view=lanes` or `?view=timeline`) opens that one first.
 
@@ -408,11 +408,11 @@ A repository whose closed lists do not answer keeps what the last read found for
 and the page says that repository did not answer (it is not called cut); its open items are read as before. What a read keeps is
 in the facts below ([Where it is kept](#where-it-is-kept)), with when the roadmap first held each item.
 
-### Elsewhere in the console, and in the fleet chat
+### Elsewhere in the console, and in the Assistant
 
 - A project's Overview shows its Now and its goals, with the way to its roadmap; Home and Projects show each project's
   Now.
-- The fleet chat reads a roadmap and says what is next (`dispatch_roadmap`); with no project named it reads every
+- The Assistant reads a roadmap and says what is next (`dispatch_roadmap`); with no project named it reads every
   roadmap and every central list at once, so "what is next across the fleet" needs no project id. It edits the roadmap as you do, at once:
   it moves items (Now included), pins and unpins them, and applies or keeps as is what waits (`dispatch_roadmap_move`,
   `dispatch_roadmap_pin`, `dispatch_roadmap_unpin`, `dispatch_roadmap_apply`, `dispatch_roadmap_dismiss`). A move
@@ -495,7 +495,7 @@ resident (or pinned there).
 - Every start is written to the roadmap's audit file before the job is queued, the issue gets a note that drive started
   the run, and the run's record says so.
 - **Switch real starts off** stops one project's starts. **Stop every project's drive** stops them all; an agent may
-  do either, the fleet chat included (`dispatch_roadmap_drive_off`, `dispatch_roadmap_drive_stop`), and a job or a
+  do either, the Assistant included (`dispatch_roadmap_drive_off`, `dispatch_roadmap_drive_stop`), and a job or a
   resident may switch its project's off. Only a person resumes drive, and setting the project's mode to anything but
   drive switches real starts off. A run drive queued that is
   not running yet is refused when it is picked up (`roadmap-drive-off`) once drive may no longer start it, and
@@ -543,7 +543,7 @@ A central list is a roadmap that is no one project's: "Launch" across the web, a
 four lanes, Now, Next, Later and Not planned, and its items are the open items of the projects it names, as each
 project's own last read holds them, so a list reads no forge of its own. The console's Lists tab (Projects, Lists,
 `/projects/lists`) declares, draws and moves lists, the Projects section's Timeline draws each list as a header row of
-its own, and jobs and residents edit it as below. The fleet chat reads every list with every roadmap (`dispatch_roadmap`
+its own, and jobs and residents edit it as below. The Assistant reads every list with every roadmap (`dispatch_roadmap`
 with no project named) and moves, pins and unpins a list's items at once (`dispatch_list_move`, `dispatch_list_pin`,
 `dispatch_list_unpin`, [fleet-chat.md](fleet-chat.md)); declaring, changing and deleting a list stay a person's.
 
@@ -594,7 +594,7 @@ with no project named) and moves, pins and unpins a list's items at once (`dispa
   offer no `list` for it, and a move or a pin that names it anyway, a resident's `"list"` among them, is refused
   (`no-project-edits`). A project whose own roadmap is off or in advise mode, and that no other list lets its jobs
   edit, is offered no roadmap tool at all, as before central lists. People on the Lists tab, operators' agents and the
-  fleet chat still move and pin its items. The switch is on the list, not on a project: the list's declaration is
+  Assistant still move and pin its items. The switch is on the list, not on a project: the list's declaration is
   where the grant is made, only the console writes it, and a new key in a project's `roadmap` settings would make an
   older worker refuse the whole `projects.json`. Who may move its items says which it is, and the list's row in the table
   of every list notes a list that is off. The console and the worker go together for it ([upgrading.md](upgrading.md)).

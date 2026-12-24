@@ -194,7 +194,7 @@ async function pageData(d, name, query, who) {
   return settled(dl, () => d.pages.loadPageData(name, query ?? {}, { ...(d.pageDeps ?? {}), deadline: { ms } }, whoOf(who, d)));
 }
 
-const noPages = { unavailable: "this console hands the fleet chat no page reads" };
+const noPages = { unavailable: "this console hands the Assistant no page reads" };
 
 // ── Needs you ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -926,7 +926,7 @@ export async function pageForChat(input, d, who) {
   // Refused before the page's own read is made, as the console's route refuses it before its load: a page the role does
   // not open is never read for it. The renderer's 403 below is the same rule once more.
   if (meta.auth === "operator" && role !== "operator") return { refusal: `${meta.title} is ${CHAT_OPERATORS_ONLY}` };
-  if (["devices", "artifact"].includes(at.name) && role === "agent") return { refusal: `${meta.title} is a person's page: an agent's session does not open it` };
+  if (["devices", "artifact", "chat"].includes(at.name) && role === "agent") return { refusal: `${meta.title} is a person's page: an agent's session does not open it` };
   const data = await pageData(d, at.name, at.query, who);
   if (unreadOf(data)) return { page: at.name, path: at.path, title: meta.title, unread: unreadOf(data) };
   const drawn = await pages.renderPage(at.name, { data, session: { role, name: typeof who?.person === "string" ? who.person : null }, query: at.query, readOnly: Boolean(d.readOnly?.()), theme: null });

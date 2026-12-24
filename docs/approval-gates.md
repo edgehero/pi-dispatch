@@ -134,7 +134,7 @@ edits), or move the trigger to another place in the file (one added above it doe
 **End this request.** The console takes no decision on such a request: it would be refused, and the amount it would name is
 the trigger's now, not the one asked for. In place of Approve, Decline and the choices it offers **End this request**,
 wherever the request is drawn (Needs you, Home, the board and its task). It is a person's alone: a viewer, an agent and the
-fleet chat do not get it. Its preview says: "This ends the request. Nothing is approved and nothing starts. The task can run
+Assistant do not get it. Its preview says: "This ends the request. Nothing is approved and nothing starts. The task can run
 again." The audit log keeps it as `approval-end` with your token's name, the task's story says that a person ended it, and it
 has no undo: the task asks again if its next run needs an approval. A request that still follows its trigger cannot be ended
 this way; approve or decline it. To decide one after all, put its trigger back as it was and where it was.

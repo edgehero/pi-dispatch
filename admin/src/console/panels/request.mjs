@@ -349,7 +349,7 @@ export function answeredHtml(p, view) {
     const sentParts = todo ? todoReportFacts(answer?.report ?? null, todoWordsOf(view, p.question.id)?.report ?? p.question.todoWords?.report) : [];
     const report = sentParts.length === 0 ? null : html`<dl class="wf-props">${sentParts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
     const title = todo && answer !== null ? `Reported ${item} as ${answer.said?.label === "Done" ? "done" : "something that cannot be done"}` : answeredWords({ item: p.target, said: answer?.said ?? null, amount: Number.isSafeInteger(got?.raiseMicros) ? `$${formatMicros(got.raiseMicros)}` : null });
-    const by = chat ? html`${given.by} confirmed it on the fleet chat's card, ${exactTimeHtml(given.at)}: the fleet chat drafted it. Only operators read this. ` : answer === null ? null : html`Sent by ${answer.by}. `;
+    const by = chat ? html`${given.by} confirmed it on the Assistant's card, ${exactTimeHtml(given.at)}: the Assistant drafted it. Only operators read this. ` : answer === null ? null : html`Sent by ${answer.by}. `;
     const row = answer === null ? null : html` ${auditRowHtml(got.auditSeq, view)}`;
     const run = runLinkOf(view, id);
     if (got?.plan && active === null) {

@@ -26,7 +26,7 @@ try {
 	importError = error;
 	harnessReady = false;
 }
-if (!harnessReady && process.env.PI_DISPATCH_REQUIRE_LOADER_TESTS === "1") throw new Error(`the fleet chat proof is REQUIRED here but pi or the harness could not be imported.\n${importError}`);
+if (!harnessReady && process.env.PI_DISPATCH_REQUIRE_LOADER_TESTS === "1") throw new Error(`the Assistant proof is REQUIRED here but pi or the harness could not be imported.\n${importError}`);
 const skip = harnessReady ? false : `pi or @ai-sdk/harness-pi not installed (node ${process.version}); CI runs these`;
 
 test("a real harness turn under the runner's meter: a signed call answered by a signed result, the parts as records, done with the answer, no write or shell tool offered (#1191)", { skip, timeout: 60_000 }, async () => {
@@ -139,5 +139,5 @@ test("the image declares fleetChat, and verify-image.sh proves it with the baked
 	const docker = readFileSync(fileURLToPath(new URL("../../Dockerfile", import.meta.url)), "utf8");
 	const script = readFileSync(fileURLToPath(new URL("../../verify-image.sh", import.meta.url)), "utf8");
 	assert.match(docker, /LABEL dev\.pi-dispatch\.capabilities="[^"\n]*\bfleetChat\b/);
-	assert.match(script, /\n\t\t\tfleetChat\)[\s\S]*?--network none[\s\S]*?fleet-chat-smoke\.mjs[\s\S]*?fleet chat capability holds/);
+	assert.match(script, /\n\t\t\tfleetChat\)[\s\S]*?--network none[\s\S]*?fleet-chat-smoke\.mjs[\s\S]*?Assistant capability holds/);
 });

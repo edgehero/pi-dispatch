@@ -166,6 +166,11 @@ class Node {
     for (const n of nodes) p.insertBefore(n, next);
   }
 
+  replaceWith(...nodes) {
+    this.before(...nodes);
+    this.remove();
+  }
+
   before(...nodes) {
     const p = this.parentNode;
     if (!p) return;
@@ -534,6 +539,11 @@ class Document extends Node {
   }
 
   createElement(name) {
+    return new Element(this, String(name).toLowerCase());
+  }
+
+  /** An SVG element: the same here, for the one glyph set the console draws (issue #1364). */
+  createElementNS(_ns, name) {
     return new Element(this, String(name).toLowerCase());
   }
 
