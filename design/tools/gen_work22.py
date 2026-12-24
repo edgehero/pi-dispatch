@@ -85,7 +85,7 @@ def hostretire_page():
     line_ = pick_("Its jobs in line", "refuse while there are any", "A job that only this machine may run stays, and holds it.", more=("move to machines that can run them",))
     steps_ = wcard("Retire mini2", rows_([(sm("pause"), "It takes no new job", "its own queue pauses"), (sm("clock"), "It finishes the jobs it runs", "1 job now", "past your deadline it is called off, and it works on"),
                                           (sm("cancel"), "Its services stop and go", "its worker, its network proxy and its metrics timer"), (sm("done"), "Its queue and its name go from Valkey", "its folder, images, logs and run records stay on it")]) +
-                   line_ + field("Wait for its jobs at most, in minutes", "30", "1 to 240. A job is never ended for it.") + acts(btn("Retire mini2", "danger")) +
+                   line_ + field("Wait for its jobs at most, in minutes", "30", "1 to 240. A job is never ended for it.") + acts(btn("Retire it", "danger")) +
                    note("The preview is refused until what is bound above is settled, but for the jobs that run or stand in line.") + note("It cannot be taken back. Its run records keep its name."), id_="p-whr-steps")
     rename = wcard("Rename mini2", props([("Moves", "its own queue, and whether that is paused"), ("Keeps the old name", "run records from before, and an automation that names it until you change it")]) +
                    field("New name", "mac-studio", "Letters, digits, dots, dashes and underscores.") + acts(btn("Preview the rename", "", "edit")) +
@@ -97,7 +97,7 @@ def hostretire_page():
         (None, "It is being renamed now", "Fleet shows it under its new name once its worker has started again.", ""),
         ("fix", "An upgrade of the fleet is open", "It counts on every machine it has, so neither starts.", link("Open the upgrade")),
         ("fix", "It was called off", "A job still ran at the deadline. Nothing was ended, and the machine works on. The form stands below it.", ""),
-        ("fix", "It is gone", "No row, so it stopped beating. Its last run and what is left are named, with what was begun there and never ended. The jobs in line move and its keys go; its services stay on the machine.", btn("Retire mini4", "danger")),
+        ("fix", "It is gone", "No row, so it stopped beating. Its last run and what is left are named, with what was begun there and never ended. The jobs in line move and its keys go; its services stay on the machine.", btn("Retire it", "danger")),
         ("ready", "It retired", "2 hours ago, by ops, each step with how it ended, one it could not take down included.", ""),
         ("fix", "Its beat is late", "After 90 seconds without one it counts as gone, and can be retired without it.", link("Its jobs in line")),
         (None, "It has no name", "Other machines cannot tell it apart. Give it one first.", ""),
