@@ -627,9 +627,6 @@ async function runJobInner(job, deps) {
 		// declaration. Before the mint and every reserve, and before any request is decided or claimed: the job waits for
 		// a worker that reads the file (`newer-release`), never refused, so neither the delivery nor the decision is lost.
 		if (approval.newer === true) throw new NewerReleaseHold("the triggers file");
-		// Issue #1571: an answer to a question, while another run of its item waits for an approval, which nothing else may run beside. It waits for
-		// that to be over: refused, the answer would be gone, and the question asked again of somebody who gave it.
-		if (["approval-pending", "approval-request-unbound"].includes(approval.refused) && (job.questionContinuation !== undefined || job.console?.question !== undefined)) throw new ItemBusyHold();
 		if (!approval.ok) {
 			await deps.comment?.(job, `Refused: ${approval.refused}. Check the pending approval and current trigger declaration. Not run.`);
 			return { outcome: "policy", reason: approval.refused, ...(approval.audit ? { approval: approval.audit } : {}), budgetReserved: false, exitCode: null, turns: null, tokens: null };

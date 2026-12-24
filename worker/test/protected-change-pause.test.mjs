@@ -116,7 +116,7 @@ test("an answer given on the console names its question, so it decides no approv
 	assert.equal(await comes(p, "go left", { console: console_, parkedReply: true }), undefined);
 	assert.equal(await comes(p, "something else", { console: { by: "ops" }, parkedReply: true }), requestId);
 	const found = await p.runtime.before({ ...p.job(2), approvalRequestId: undefined, id: "gh-reply", trigger: { matched: { index: 1, type: "comment" }, comment: { body: "go left" } } });
-	assert.equal(found.refused, "approval-request-unbound", "it waits behind that approval (processor-approval.test.mjs)");
+	assert.equal(found.refused, "approval-request-unbound", "its run is refused beside that approval, and the answer goes back to its question (processor-question.test.mjs)");
 	assert.equal((await p.request(requestId)).state, "pending");
 }));
 

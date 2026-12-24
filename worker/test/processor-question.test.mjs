@@ -760,6 +760,8 @@ test("issue #1470: a run refused before its container gives the answer back, wha
 		// And in it.
 		"the day's run cap": ({ d }) => ({ options: { getSettings: () => ({ ...SETTINGS, dailyCap: 1 }) }, caps: { day: 1, week: null, month: null }, redis: { ...d.deps().redis, ...full } }),
 		"a pending approval": () => ({ data: { gates: ["deploy"], resume: true }, approvalRuntime: { before: async () => ({ refused: "approval-pending" }), finish: async () => ({ ok: true }) } }),
+		// Issue #1571: a comment is what an answer comes with, and another run of the item asked for the approval.
+		"another run's change that waits": () => ({ data: { gates: ["protected-change"], resume: true }, approvalRuntime: { before: async () => ({ refused: "approval-request-unbound" }), finish: async () => ({ ok: true }) } }),
 		"an image that is gone": () => ({ imagePreflight: async () => ({ missing: "job:2" }) }),
 	};
 	for (const kind of KINDS) {
