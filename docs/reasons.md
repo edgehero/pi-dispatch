@@ -1884,7 +1884,8 @@ What to do: nothing yet. Follow the recovery's own run.
 
 ### recovery-host-lost
 
-The run stopped on a worker that has not come back, and its checkpoint is on that worker. It could not be continued.
+The run stopped, and the worker that holds its checkpoint did not continue it in time: the worker has not come back, or the
+run waited there for seven days.
 
 What to do: check that worker, then run the job again.
 
@@ -2934,6 +2935,15 @@ What to do: Use a supported pinned model on the connection's direct provider end
 Stopped before starting: the subscription usage and paid-overage state could not be established. No container was started and nothing was spent.
 
 What to do: Run `pi-dispatch auth usage` for this connection on its owner host; check authentication and the bounded usage endpoint before retrying.
+
+### subscription-usage-unread
+
+How much of the subscription this job's AI model runs on is used could not be read for six hours. The job was not
+started, because without that reading nobody can say whether the plan or its paid extra usage would pay. The wait itself
+cost nothing. An earlier try of the same job may have run before it: its log and its cost are in the run's record.
+
+What to do: if an earlier try ran, look at what it left. Then run `pi-dispatch auth usage` for the connection on its owner host. It says what the provider answers. Then
+run the job again. See [when the usage cannot be read](subscription-auth.md#when-the-usage-cannot-be-read).
 
 ### subscription-quota
 

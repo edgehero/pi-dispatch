@@ -387,6 +387,22 @@ worker first invalidates cached availability and paid-overage facts across this 
 not label an ordinary provider throttle as plan exhaustion. A failed usage read leaves the fresh observation
 required, and an older in-flight response cannot clear a newer invalidation.
 
+### When the usage cannot be read
+
+Before a job starts on a Claude plan, the worker may have to read how much of the plan is used. When the provider does
+not answer, answers with an error that passes (429 or 5xx), or answers something unreadable, the job waits. It uses no
+attempt and spends nothing. The console says that the plan's usage could not be read, and names the connection.
+
+- The worker asks again after a minute, then less often, at most every five minutes.
+- After six hours the job ends with [`subscription-usage-unread`](reasons.md#subscription-usage-unread). Between two
+  questions at most ten minutes count, so a worker that was off for a day does not use the hours up, and one that is
+  busy and asks late still gets there. The hours start again only when the usage was read.
+- A job that goes on from a [checkpoint](durable-runs.md) does not end this way. It keeps waiting, with its checkpoint,
+  until the deadline every such job has.
+- A job that waits can be cancelled as any other.
+- A sign-in that was refused or has expired, and a connection that changed, do not pass by themselves. For those the job
+  is tried again as for any other start that failed, and then ends.
+
 When upgrading an existing connection, upgrade both the worker and job image before selecting 0.3.11,
 then stage it and update the connection’s adapter, active root and digest together. The credential store
 matches the exact adapter identifier: changing the policy alone requires `pi-dispatch auth login claude-main`

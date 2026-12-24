@@ -14609,6 +14609,16 @@ instead of drifting.
   models, the renewed token), `worker/test/subscription-limit.test.mjs` (the read confirms, fails, names no state, cannot be recorded; no proof of
   the tools; ChatGPT's coded refusal; room; no tools; a recovery on a full plan), `worker/test/processor-durable.test.mjs`
   (with a checkpoint and without), `worker/test/model-selection-index.test.mjs` (a random pool).
+- **A plan's usage that cannot be read costs no attempt (2026-12-24, #1593)**: when the reading a job needs before it
+  starts fails for a passing reason (the network, a timeout, a 429, a 5xx, an unreadable answer), the job waits, free, as
+  `subscription-usage`, and never starts without the reading. The console says so and names the connection; an agent
+  reads the kind. It looks again after a minute, slower as it lasts, at most every five minutes, and holds no slot, lock
+  or trial meanwhile. After six hours it ends `failed` as `subscription-usage-unread`, the wait itself free. Between two
+  looks at most ten minutes count, and only a usage that was read ends the count, so looks that come late still reach the
+  end and a worker that was off does not. A recovery does not end so: it waits, with its checkpoint, to its own deadline
+  (`REQ-RUN-RECOVERY`). The words are true too of a job whose earlier attempt ran a container. A refused or expired sign-in, an adapter with no usage read and a changed binding keep their result.
+  Acceptance: `worker/test/subscription-usage-hold.test.mjs` (each passing and each other answer, six hours, late looks, a
+  worker that was off, a recovery, a cancel, a stored reset, a trial), `admin/test/wait-words.test.mjs` (the words).
 - **Quota reserve (2026-11-22, #1008)**: one runaway job must not use the rest of an account's window and stop every
   job until it resets. An operator may set `PI_QUOTA_RESERVE_PERCENT` (an integer 1 to 99, env only, unset is off) on
   a host that owns a Claude connection. When a window admission counts for a job's Claude route stands at or above
@@ -16796,3 +16806,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1361, after a review of the engines together) | **`REQ-MACHINE-LABELS` AMENDED**: of the machines that can run a job, the one that keeps the sign-in to an MCP server it names has it. **UNCHANGED, checked**: `REQ-HOST-FAULT-RUNS-AGAIN-ONCE`, which now also holds for a job that changes its queue. |
 | 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on: a run that waits for its machine is a state of its own with its Cancel, a run's page says what it needs of its host, and System says which machine starts no new job for its disk. A question closed with no answer is not called answered. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, one line: Run again and Fork are refused for a run that waits for its machine. |
 | 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A limit after the tools ran never repeats the work". **`REQ-RUN-RECOVERY` UNCHANGED, checked**: the exit was one it recovers from already, and what changes is the end where it cannot. |
+| 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A plan's usage that cannot be read costs no attempt". |

@@ -447,6 +447,9 @@ export const PODMAN_RESTART_HOLD_EXPIRED = "podman-service-restart-hold-expired"
  */
 export const SUBSCRIPTION_LIMIT_AFTER_TOOLS = "subscription-limit-after-tools";
 
+/** The reason a job ends with when its subscription plan's usage could not be read for six hours (issue #1593). */
+export const SUBSCRIPTION_USAGE_UNREAD = "subscription-usage-unread";
+
 // The infra-terminal sentence (issue #288). FIXED, never err.message: the message classes that reach
 // a failedReason carry host paths and library words (the #310 record), and for a local job this text
 // lands verbatim in the service log through the adapter's stdout fallthrough. The worker log already
@@ -472,6 +475,7 @@ export const FAILED_COMMENT_BY_REASON = Object.freeze({
 	// Issue #448 (gate round 2 of PR #473): the hold's own ending, so the comment names the cause and the fix.
 	[PODMAN_RESTART_HOLD_EXPIRED]: "Failed before it started: rootful Podman's service on this worker kept running with a containers.conf older than its files (or a file's change time stayed ahead of the host's clock) for an hour, so the job was held and never run. Nothing was spent. Ask the operator to restart it while no local job runs (`sudo systemctl restart podman.service`), then run the job again.",
 	[SUBSCRIPTION_LIMIT_AFTER_TOOLS]: "Failed: the subscription this job's AI model runs on refused it for a limit after the job had begun to work, so it is not started again from the beginning, which could do the same work twice. Partial work may exist. Look at what it left, then run the job again when the limit has reset.",
+	[SUBSCRIPTION_USAGE_UNREAD]: "Failed: how much of the subscription this job's AI model runs on is used could not be read for six hours, so the job was not started. Waiting for it cost nothing. If an earlier try of this job ran, look at what it left before you run the job again. Ask the operator to run `pi-dispatch auth usage` on the worker that owns the connection, then run the job again.",
 });
 
 /**
@@ -487,9 +491,9 @@ export const FAILED_COMMENT_BY_PROVIDER_FAILURE = Object.freeze({
 });
 
 // Issue #645: a recovery that waited past its deadline for the host holding its run's checkpoint, taken back off the
-// queue by the host-lost sweep. Fixed text, like every failure sentence here. It says what happened and what is lost
+// queue by the host-lost sweep. That host may be gone, or there and waiting for seven days (issue #1593): true of both. Fixed text, like every failure sentence here. It says what happened and what is lost
 // (the work since the run's start is on that host, not gone), and sends the operator to the host, the one fix.
-export const RECOVERY_HOST_LOST_COMMENT = "Failed: this run stopped on a worker that has not come back, and its checkpoint lives on that worker, so it could not be continued and will not be retried further. Ask the operator to check that worker, then run the job again.";
+export const RECOVERY_HOST_LOST_COMMENT = "Failed: this run stopped, and the worker that holds its checkpoint did not continue it in time, so it will not be retried further. Ask the operator to check that worker, then run the job again.";
 
 // ── The pickup gate's (worker/src/index.mjs re-exports both names) ──────────────────────────────────────────────────────
 

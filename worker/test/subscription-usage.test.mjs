@@ -247,7 +247,7 @@ test("an unavailable usage read names its branch to the processor as a token, ne
 		await f.quota.invalidate(f.identity, { observedAt: NOW });
 		f.setUsage(() => fetch(f));
 		const result = await f.runtime.prepare(job, { deadlineAt: NOW + 60_000, attemptId: "names-its-branch" });
-		assert.deepEqual(result, { ok: false, managed: true, reason: "auth-usage-unavailable", unavailable: true, why });
+		assert.deepEqual(result, { ok: false, managed: true, reason: "auth-usage-unavailable", unavailable: true, connection: "claude", why });
 		assert.deepEqual(f.calls, ["usage"], "no access snapshot is prepared");
 	}
 });

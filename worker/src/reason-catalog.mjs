@@ -49,6 +49,7 @@ import {
 	REFUSAL_COMMENTS,
 	SIZE_REFUSAL_COMMENTS,
 	SUBSCRIPTION_LIMIT_AFTER_TOOLS,
+	SUBSCRIPTION_USAGE_UNREAD,
 	TERMINAL_COMMENTS,
 	modelUnknownComment,
 } from "./comment-tables.mjs";
@@ -317,6 +318,7 @@ const ROWS = [
 	["auth-binding-changed", "Stopped before starting: the configured subscription connection cannot authorize this job (auth-binding-changed). No container was started and nothing was spent.", "Run `pi-dispatch auth status` on the connection owner host, check its adapter, quota and finite model policy, then reconnect or authorize one ordinary trial when appropriate."],
 	["auth-model-unverified", "Stopped before starting: this subscription connection has no verified physical model and endpoint for the requested route. No container was started and nothing was spent.", "Use a supported pinned model on the connection's direct provider endpoint and check the reviewed model list."],
 	["auth-usage-unavailable", "Stopped before starting: the subscription usage and paid-overage state could not be established. No container was started and nothing was spent.", "Run `pi-dispatch auth usage` for this connection on its owner host; check authentication and the bounded usage endpoint before retrying."],
+	[SUBSCRIPTION_USAGE_UNREAD, FAILED_COMMENT_BY_REASON[SUBSCRIPTION_USAGE_UNREAD], "Run `pi-dispatch auth usage` for the connection on its owner host: it says what the provider answers. Then run the job again. A job that meets this again waits again, at no cost."],
 	["subscription-quota", "Stopped before starting: the configured subscription connection cannot authorize this job (subscription-quota). No container was started and nothing was spent.", "Run `pi-dispatch auth status` on the connection owner host, check its adapter, quota and finite model policy, then reconnect or authorize one ordinary trial when appropriate."],
 	["subscription-extra-usage", "Stopped before starting: the configured subscription connection cannot authorize this job (subscription-extra-usage). No container was started and nothing was spent.", "Run `pi-dispatch auth status` on the connection owner host, check its adapter, quota and finite model policy, then reconnect or authorize one ordinary trial when appropriate."],
 	["subscription-stale-binding", "Stopped before starting: this subscription admission used an obsolete connection owner or credential generation. No container was started and nothing was spent.", "Reload connection status on its owner host and retry through the current reviewed binding; do not copy an old credential snapshot."],

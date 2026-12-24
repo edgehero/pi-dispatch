@@ -25299,6 +25299,32 @@ read the row as invalid).
   exit 1); worker/src/processor.mjs -> notQueued; worker/test/subscription-limit.test.mjs,
   worker/test/subscription-runtime.test.mjs, worker/test/subscription-usage.test.mjs,
   worker/test/subscription-retest.test.mjs, worker/test/subscription-sign-in.test.mjs, worker/test/lost-lock.test.mjs.
+- **A usage read that fails before the start is waited for (2026-12-24, #1593)**: `prepare` answered
+  `auth-usage-unavailable`, or threw, and both were an attempt spent: a provider that was down for some minutes failed
+  the job. A passing fault now makes a free wait, `subscription-usage`. Passing is a closed list
+  (`subscription-usage-wait.mjs`): no reason named, no answer, a timeout, a 429, a 5xx, an answer that is no JSON, a
+  stream that broke off, a reading that lost its write to another each time, and any error that calls itself transient.
+  Not on it, with the result they had: a sign-in a person must see to, a changed binding, an adapter with no usage read,
+  a 401, a 403 or another 4xx, this host's own files where the error does not call itself transient, and any word the
+  list does not know. `auth-response-invalid` passes only from the usage read, which `prepare` marks on the error
+  (`usageOf`, the connection's id): from a renewal it says that the renewal is uncertain.
+  An attempt that is being stopped never waits, since the stop cut the reading short. The sorting is in index.mjs around
+  `prepare`, not in it, so a resident, which has its own pace, sees what it saw.
+  The job keeps the time held and its last look. Each look adds the time since the last one, at most ten minutes of it, and
+  only a usage that was read ends the count (`usageRead`: the job may start, or waits on the quota or the reserve). A
+  worker that was off for a day so adds ten minutes, and looks that a busy queue makes late still reach the end. The pace
+  is a quarter of the time held, between one minute and five. After six hours it ends as `subscription-usage-unread`;
+  the wait reserved and spent nothing, and its words allow for an earlier attempt that did. Six hours because a plan's
+  short window is five: an outage longer than that is for a person. Every pickup gives back its slots, its locks and a
+  retest trial before it waits. A stored exhaustion with a reset ahead is asked first (`check`), so such a job waits on
+  the reset as it did. A recovery
+  never ends so: work stands behind it, so it waits to its own deadline (`DES-RECOVERY-ROUTED-TO-CHECKPOINT-HOST`), its
+  checkpoint kept, as it did before. Rejected: the Podman hold's count, afresh after a gap of ten minutes (on a busy
+  queue every look comes late, so it would never end); starting without the reading, which can spend paid extra usage
+  nobody allowed; drawing another model of a random pool, since an unread plan is no proof of a used-up one. **Code
+  evidence**: worker/src/subscription-usage-wait.mjs; worker/src/index.mjs -> `prepareSubscriptionAuth`, the
+  `SubscriptionWait` branch; worker/src/community-auth-adapters.mjs -> usage; worker/test/subscription-usage-hold.test.mjs;
+  worker/test/community-auth-adapters.test.mjs.
 - **Quota reserve (2026-11-22, #1008)**: `check()` judges `PI_QUOTA_RESERVE_PERCENT` right after `quota.admit`
   succeeds, on Claude routes, against the status admission returned (already narrowed to the route's windows by
   `statusForModel`), through one exported rule, `quotaReserveBlock`, which doctor's lines use too. After admission, so
@@ -28969,3 +28995,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1361, after a review of the engines together) | **`DES-HOST-REGISTRY` UNCHANGED, checked**: the row's MCP sign-ins get one more reader, the choice of a job's machine. |
 | 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on a run that still goes on: how a run that waits for its machine is told from one that failed, why the queue's row is read beside the record, why Run again and Fork are refused meanwhile, and that a question closed with no answer is no answer. `DES-HOST-FAULT-IS-NOT-THE-TASKS` is UNCHANGED, checked. |
 | 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet "A limit after the tools ran": the third answer of `observe`, who may repeat work, why the end is returned, what another binding is, a sign-in's own id and who compares it, and how a scheduled job that stalled after it stays ended. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**, NEW bullet "A returned failure that ends the job". **`DES-MODEL-FAILOVER` UNCHANGED, checked**: a safe retry still needs proof that no tool ran, so no switch and no redraw is lost. |
+| 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet "A usage read that fails before the start is waited for": what passes, how the time held is counted, why six hours and why not for a recovery, and what was rejected. |

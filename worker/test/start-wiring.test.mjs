@@ -7612,7 +7612,7 @@ test("issue #645: the host-lost sweep is built over the recovery queues and the 
 	await settleDurable();
 	const lines = parseLines(bootLines.slice(from));
 	assert.equal(posted.length, 1);
-	assert.match(posted[0], /^Failed: this run stopped on a worker that has not come back/);
+	assert.match(posted[0], /^Failed: this run stopped, and the worker that holds its checkpoint did not continue it in time/);
 	assert.deepEqual(lines.filter((l) => l.event === "on_failure").map((l) => l.jobId), [id], "the operator is paged");
 	assert.deepEqual(out.records.map((r) => [r.jobId, r.outcome, r.reason, r.endedAt]), [[id, "failed", "recovery-host-lost", new Date(DURABLE_NOW).toISOString()]], "and the history says the run ended");
 });

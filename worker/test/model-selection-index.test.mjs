@@ -376,3 +376,14 @@ test("issue #1106: the provider's message is kept only off a verified line that 
 	await assert.rejects(f.run, { name: "InfraRetry" });
 	assert.equal(buildRecord(f.records.at(-1)).providerMessage, said);
 });
+
+for (const [name, prepare] of [
+	["an answer that says the usage could not be read", async () => ({ ok: false, managed: true, unavailable: true, reason: "auth-usage-unavailable", why: "unavailable" })],
+	["the adapter's own passing error", async () => { throw Object.assign(new Error("auth-usage-unavailable"), { code: "auth-usage-unavailable", transient: true }); }],
+]) test(`issue #1593: a usage read that fails before the start uses no attempt: ${name}`, async () => {
+	const f = fixture({ runtime: runtime({ prepare }) });
+	f.queued.updateData = async (data) => { f.queued.data = data; };
+	await assert.rejects(f.run, { name: "DelayedError" });
+	assert.equal(f.records.length, 0);
+	assert.deepEqual(f.seen.at(-1), { delayed: NOW + 60_000 });
+});

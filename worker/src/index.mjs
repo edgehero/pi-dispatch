@@ -4,6 +4,7 @@ import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
 import { limitMayRepeatTools } from "./subscription-limit.mjs";
+import { SUBSCRIPTION_USAGE_RECHECK_MS, SUBSCRIPTION_USAGE_WAIT, passingUsageAnswer, passingUsageError, usageHold, usageRead } from "./subscription-usage-wait.mjs";
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
 import { selectRandomModelJob } from "./model-selection.mjs";
 import { identityForModelSelection, readModelSelection, armModelSelection, allowModelSelectionQuotaReselection, markModelSelectionNeverStarted } from "./model-selection-state.mjs";
@@ -27,7 +28,7 @@ import { BACKEND_NOT_REGISTERED } from "./backend-registry.mjs";
 import { CANCEL_ACK_TTL_MS, cancelAckKey, cancelReqKey, agentCancelReqKey, agentCancelAckKey } from "./cancel-state.mjs";
 import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, NewerReleaseHold, TERMINAL_COMMENTS, councilSaid, runJob, checkDraftAnswerSource } from "./processor.mjs";
 import { answersOnly } from "./question-runtime.mjs";
-import { CANCELLED_BEFORE_START_COMMENT, LOCK_COMMENTS, SIZE_REFUSAL_COMMENTS, SUBSCRIPTION_LIMIT_AFTER_TOOLS, lockWaitExpiredComment } from "./comment-tables.mjs";
+import { CANCELLED_BEFORE_START_COMMENT, LOCK_COMMENTS, SIZE_REFUSAL_COMMENTS, SUBSCRIPTION_LIMIT_AFTER_TOOLS, SUBSCRIPTION_USAGE_UNREAD, lockWaitExpiredComment } from "./comment-tables.mjs";
 import { attemptComment, refusalNetText } from "./refusal-net.mjs";
 import { NETNS_KEEPER_YOUNG_HOLD_MAX_MS, netnsKeeperCrashLoopSentence, netnsKeeperLoopAgainSentence } from "./netns-keeper.mjs";
 import { PODMAN_RESTART_HOLD_EXPIRED, PODMAN_RESTART_HOLD_MAX_MS, PODMAN_RESTART_HOLD_RECHECK_MS } from "./runtime-observations.mjs";
@@ -1754,6 +1755,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		let selectionError = null;
 		let selectionRefused = null;
 		let selectionWait = null;
+		// Issue #1593: a usage that was read ends the count of an earlier wait for one. A write that fails leaves the count as it
+		// was, which can only end a later wait sooner, and never fails the pickup.
+		const endUsageHold = async (answer) => {
+			if (!usageRead(answer) || job.data?.subscriptionUsageHeldMs === undefined) return;
+			await job.updateData({ ...job.data, subscriptionUsageHeldMs: undefined, subscriptionUsageLastMs: undefined }).catch(() => {});
+		};
 		let failoverSnapshot = null;
 		let chosenModel = null;
 		// Issue #1030: the failover walk's primary as `provider/model`, for the processor to keep its declared key out of a
@@ -1929,6 +1936,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				}
 				if (selectedEffective && !selectionRefused && !selectionWait && deps?.subscriptionRuntime) {
 					const subscription = await deps.subscriptionRuntime.check(selectedEffective);
+					if (!subscription.ok) await endUsageHold(subscription);
 					if (!subscription.ok) {
 						if (subscription.unavailable) throw new Error("subscription state unavailable");
 						if (subscription.wait) {
@@ -2185,6 +2193,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// Issue #1592: this attempt met its subscription's limit after its tools ran, by this host's own reading (`runContainer`
 		// below), so nothing may start the job again from the beginning.
 		let limitAfterTools = false;
+		// Issue #1593: which answer of a plan's usage reading held this pickup, a token for the log.
+		let usageUnreadWhy = null;
 		const releaseUnstartedTrial = async () => {
 			if (subscriptionPreparedFor === null || typeof deps?.subscriptionRuntime?.releaseUnstartedTrial !== "function") return;
 			try { await deps.subscriptionRuntime.releaseUnstartedTrial(subscriptionPreparedFor, { attemptId: subscriptionAttemptId }); }
@@ -2737,8 +2747,21 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				...(deps?.subscriptionRuntime ? {
 					prepareSubscriptionAuth: async (j, { renewable = false } = {}) => {
 						subscriptionPreparedFor = j;
-						try { return await deps.subscriptionRuntime.prepare(j, { deadlineAt: subscriptionDeadlineAt, signal, renewable, attemptId: subscriptionAttemptId }); }
-						catch (cause) { throw new InfraRetry(`subscription authentication could not be prepared${preparedCodeNote(cause)}`, { cause, reason: "container-never-started", budgetReserved: false }); }
+						// Issue #1593: a plan whose usage could not be read for a passing reason is waited for, at no cost. How long is the
+						// catch's to say, which has the job's count (`until` here is only a valid one). Never for an attempt that is
+						// being stopped: the stop is what cut the reading short.
+						const passing = (connection, why) => {
+							usageUnreadWhy = typeof why === "string" && RECORD_REASON_RE.test(why) ? why : "error";
+							return { ok: false, managed: true, wait: SUBSCRIPTION_USAGE_WAIT, until: now() + SUBSCRIPTION_USAGE_RECHECK_MS, connection };
+						};
+						try {
+							const answer = await deps.subscriptionRuntime.prepare(j, { deadlineAt: subscriptionDeadlineAt, signal, renewable, attemptId: subscriptionAttemptId });
+							await endUsageHold(answer);
+							return signal?.aborted !== true && passingUsageAnswer(answer) ? passing(answer.connection, answer.why) : answer;
+						} catch (cause) {
+							if (signal?.aborted !== true && passingUsageError(cause)) return passing(cause.usageOf, cause.code);
+							throw new InfraRetry(`subscription authentication could not be prepared${preparedCodeNote(cause)}`, { cause, reason: "container-never-started", budgetReserved: false });
+						}
 					},
 					validateSubscriptionAuth: (snapshots) => deps.subscriptionRuntime.validate(snapshots),
 					// Issue #888, part 3: a running job's snapshot renewed to a later deadline (subscription-runtime.mjs `extend`),
@@ -3132,6 +3155,17 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					const allowed = await allowModelSelectionQuotaReselection(redis, randomSelectionId, randomSelection, { beforeStart: true, quotaConfirmed: true, now });
 					if (allowed.ok) { randomSelection = allowed.state; reconsider = true; }
 				}
+				// Issue #1593: the plan's usage could not be read. The time held is on the job, and at six hours it ends with its own
+				// reason, but for a recovery, which its own deadline bounds. A trial this attempt claimed goes back first.
+				const unread = error.wait === SUBSCRIPTION_USAGE_WAIT ? usageHold({ held: job.data?.subscriptionUsageHeldMs, last: job.data?.subscriptionUsageLastMs, now: now(), recovery: Boolean(job.data?.recoveryOf) }) : null;
+				if (unread !== null) await releaseUnstartedTrial();
+				if (unread?.expired) {
+					const expired = Object.assign(new UnrecoverableError(`held ${Math.round(unread.heldMs / 60_000)} min for a subscription's usage to be read, and it was not`), { reason: SUBSCRIPTION_USAGE_UNREAD, provider: selectedEffective?.provider ?? job.data?.provider ?? null, model: selectedEffective?.model ?? job.data?.model ?? null, budgetReserved: false });
+					await settleSteer({ error: expired });
+					recordAfterGate({ job, error: expired, startedAt, endedAt: new Date().toISOString() });
+					throw expired;
+				}
+				if (unread !== null) await job.updateData({ ...job.data, subscriptionUsageHeldMs: unread.heldMs, subscriptionUsageLastMs: now() });
 				await releaseAllHolds();
 				// Issue #1298: the model the subscription held, by the job the processor ran.
 				const named = modelWaitOf(selectedEffective ?? job.data, error.wait, error.wait === "subscription-auth" ? error.until : error.resetAt, chosenModel);
@@ -3141,6 +3175,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1008: a reading prepare took just now put the account at or above the quota reserve. Never a
 				// reselection: the reserve is not exhaustion, and a committed draw waits on it.
 				if (error.wait === "subscription-reserve") await deferTo(job, token, error.until, "subscription-reserve", { project, resetAt: error.resetAt, connection: error.connection, ...named });
+				if (unread !== null) {
+					deps?.log?.("subscription_usage_hold", { jobId: job.id, connection: error.connection, reason: usageUnreadWhy, heldForMs: unread.heldMs, delayMs: unread.until - now() });
+					await deferTo(job, token, unread.until, "subscription-usage", { project, connection: error.connection, ...named });
+				}
 			}
 			if (error?.holdUntilRestart === true) {
 				const heldAt = now();

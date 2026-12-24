@@ -187,10 +187,16 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		const preview = await check(job);
 		if (!preview.ok) return preview;
 		for (const row of preview.managed) if (row.needsUsage) {
-			const result = await usage(row.id, { signal });
+			let result;
+			try { result = await usage(row.id, { signal }); }
+			catch (error) {
+				// Issue #1593: which connection's reading it was, for the wait's words, and that it was a reading at all.
+				if (error !== null && typeof error === "object" && Object.isExtensible(error)) error.usageOf = row.id;
+				throw error;
+			}
 			// Issue #1172: `why` says which answer it was for the processor's retry message: the record's refusal,
 			// `auth-binding-changed`, or the adapter's own reason or kind. A token only, so no adapter text reaches a log.
-			if (result.kind !== "observation") return { ok: false, managed: true, reason: "auth-usage-unavailable", unavailable: true, why: [result.reason, result.kind].find((value) => typeof value === "string" && RECORD_REASON_RE.test(value)) ?? "unknown" };
+			if (result.kind !== "observation") return { ok: false, managed: true, reason: "auth-usage-unavailable", unavailable: true, connection: row.id, why: [result.reason, result.kind].find((value) => typeof value === "string" && RECORD_REASON_RE.test(value)) ?? "unknown" };
 		}
 		const checked = await check(job, { attemptId, consumeTrial: trial !== false });
 		if (!checked.ok) return checked;

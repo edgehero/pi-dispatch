@@ -1631,6 +1631,15 @@ Release numbers come from the git tags.
 
 A trigger with `run.recover` goes on from its checkpoint instead ([a limit while a job runs](subscription-auth.md#a-limit-while-a-job-runs)).
 
+#### A plan's usage that cannot be read just then (#1593)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey `defer:job:<id>` | A new reason, `subscription-usage`: the job waits, at no cost, until its plan's usage can be read ([when the usage cannot be read](subscription-auth.md#when-the-usage-cannot-be-read)). Until now such a job used up its attempts within minutes. An older console still shows the job, under "A reason this console does not know". |
+| Queued jobs | Two new numbers on a job that waits this way, `subscriptionUsageHeldMs` (how long it waited) and `subscriptionUsageLastMs` (the last question). No version: an older worker ignores them. |
+| Run records | A new reason, [`subscription-usage-unread`](reasons.md#subscription-usage-unread), after six hours of waiting. Not for a job that goes on from a checkpoint, which keeps its own deadline. Additive, no version. |
+| Mixed versions | An older worker that takes such a job tries it again and fails it, as before. |
+
 #### Allow and block lists, and refused hosts (#1416)
 
 | Stored state | What changes and how to move it |
