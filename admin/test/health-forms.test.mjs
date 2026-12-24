@@ -89,6 +89,8 @@ test("each box is refused under its own name, and a page that is out of date bef
   }
   const held = world(HELD());
   assert.equal(held.forms.preview("health-set", NEW, WHO).field, "sourceId", "a taken name is changed from its own form");
+  const { ruleDigest: _none, ...withoutRule } = drawn(HELD(), "ci", { limit: "9", closeAfter: "9h" });
+  assert.equal(held.forms.preview("health-set", withoutRule, WHO).field, "ruleId", "a rule the page did not draw is never written over");
   assert.equal(held.forms.preview("health-set", drawn(HELD(), "ci", { limit: "9", sourceDigest: "0".repeat(64) }), WHO).status, 409);
   assert.equal(held.forms.preview("health-set", drawn(HELD(), "ci", { limit: "9", ruleDigest: "0".repeat(64) }), WHO).status, 409);
   const full = { ...HELD(), watchSources: { "web-health": source(Array.from({ length: 16 }, (_, i) => ({ ...SEC, id: `t${i}` }))) } };
