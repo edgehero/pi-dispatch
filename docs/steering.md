@@ -87,24 +87,16 @@ back, and the command says so.
 
 ## From the console and the panel
 
-**The operator console.** The page of a running job whose trigger has `steer` (`/run?id=<job id>`) has an **Inbox**
-panel: every message sent to the run, with its id, whether it is a steer or a follow-up, where it came from (`cli`,
-`console`, `panel` or `forge`), its state (the table above, plus `withdrawn`), when it was sent and its size. It
-never shows a message's text, to anyone. Both roles see the list; an operator also gets two forms, **Steer** and
-**Follow-up**, while the job is running and its run takes messages, and a **Withdraw** button on each message that is
-still `queued` or `written`.
-
-Sending is the console's usual two steps ([`console.md`](console.md#actions)): the preview shows your message exactly
-as the run will get it (after the cleanup described under [What the agent sees](#what-the-agent-sees)), says that it
-spends from the run's existing reservation (nothing new is reserved), and Confirm sends it. The message is signed
-with your token's name, which the agent sees in place of "the command line". The console refuses, before sending
-anything, exactly what the command line refuses (the job is not running, the run is not accepting messages, the text
-is empty or too long), and a run that finished or went quiet between your preview and your confirm refuses the
-confirm, with nothing sent. A withdraw's preview says which kind it is: guaranteed for a `queued` message, best effort
-for a `written` one. The panel updates itself, so you watch the state move from `queued` to `written` to `delivered`.
-The audit log records the job, the message id and a hash of the message, never the text. On the page of a run that
-was [recovered](durable-runs.md) the panel says which recovery job the run continues as, with a link, and a message
-sent from either page goes to that running job.
+**The operator console.** The page of a running job whose automation has `steer` has a **Message pi** card with one form for a
+steer or a follow-up, and under it the **Inbox**: every message sent to the run with where it came from (`cli`, `console`,
+`panel` or `forge`) and its state (the table above, plus `withdrawn`), and a **Withdraw** on each that is still `queued` or
+`written`. Both roles see the list, and nobody sees a message's text in it. Sending and withdrawing are an operator's, each
+with a preview first, and refuse what the command line refuses. The preview shows your message exactly as the run will get
+it (after the cleanup described under [What the agent sees](#what-the-agent-sees)), and it is signed with your token's name,
+which the agent sees in place of "the command line". The page updates itself, so you watch the state move from `queued` to
+`written` to `delivered`. On the page of a run that was [recovered](durable-runs.md) the card says which job the run goes on
+as, with a link, and a message sent from either page goes to that running job. How each step looks is in
+[console.md](console.md#steering-a-running-job).
 
 **The `/dispatch` panel.** On the ACTIVE row of a steer-armed job (its selected row shows `t steer · T follow-up`),
 press `t` to write a steer or `T` for a follow-up. The footer becomes an input; Enter sends, Esc cancels with
@@ -116,9 +108,7 @@ the command line.
 
 **A terminal.** `pi-dispatch chat <job id>` follows a running job's transcript in your terminal and steers it from a
 message box (Enter for a steer, `/later <text>` for a follow-up, `/withdraw <id>`), through the console's own actions,
-so every rule above holds there too; Ctrl+C detaches and the run goes on ([`chat.md`](chat.md)). The run page's
-**Message pi** card holds the form for both kinds while the run takes messages
-([`console.md`](console.md#the-chat-panel)).
+so every rule above holds there too; Ctrl+C detaches and the run goes on ([`chat.md`](chat.md)).
 
 There is no tool for your pi session's model to send a message: steering a run is something a person does, never
 something an agent asks for.
@@ -267,7 +257,7 @@ resumed or recovered run carries it like any other part of the conversation.
 When a run ends (completed, stopped, failed for good), its inbox is closed before its run record is written. Any
 message that had not reached the agent becomes `late`, and anything sent after that is refused as `closed`. A late
 message from an operator (the command line, the console or the panel) is only reported: `pi-dispatch steer` says
-`late` if it sees it within its wait, the console's Inbox panel shows it as `late`, and the run record counts it. No new job is started for it; start one yourself if the message still matters.
+`late` if it sees it within its wait, the console's Inbox shows it as `late`, and the run record counts it. No new job is started for it; start one yourself if the message still matters.
 
 A late **comment** is never dropped silently. When the run ends:
 
