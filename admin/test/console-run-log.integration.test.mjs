@@ -3,7 +3,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { makeLogSink, makeRecordWriter } from "@edgehero/pi-dispatch/run-history";
 import { endedRecord } from "./helpers/run-ended-goldens.mjs";
@@ -14,7 +14,8 @@ import { tempDir } from "./helpers/temp-dir.mjs";
  * deployment of this test's own, with a run's record and its captured log written by the worker's own writers. Who reads a line,
  * who does not, and that nothing else this console sends, stores or prints holds one (INT-CONSOLE-RUN-LOG).
  *
- * The Valkey (VALKEY_TEST_URL, its database 7) is only read, by the console: this file writes no key.
+ * The Valkey is VALKEY_TEST_URL's database 10, which no other file of the admin suite takes. The console writes one key there, the
+ * mirror of its audit log; the tests read it, and take it away when they end.
  */
 const BASE = process.env.VALKEY_TEST_URL;
 const live = { skip: BASE ? false : "needs VALKEY_TEST_URL", timeout: 120_000 };
@@ -25,18 +26,24 @@ const MARK = "RAW-LINE-9c1e2f4d";
 const DEPLOYMENT_KEY = "deployment-model-key-1b2c3d4e5f";
 const SHAPED = `ghp_${"a1B2".repeat(9)}`;
 
+const STORE = BASE ? Object.assign(new URL(BASE), { pathname: "/10" }) : null;
+const inStore = async (ask) => {
+  const { default: IORedis } = await import("ioredis");
+  const redis = new IORedis(String(STORE), { maxRetriesPerRequest: 1 });
+  try { return await ask(redis); } finally { redis.disconnect(); }
+};
+after(() => (STORE === null ? null : inStore((redis) => redis.del("console:audit"))));
+
 function deployment({ readOnly = false } = {}) {
   const dir = tempDir("console-run-log-");
-  const url = new URL(BASE);
-  url.pathname = "/7";
   const logsDir = join(dir, "logs");
   mkdirSync(logsDir);
-  writeFileSync(join(dir, ".env"), `VALKEY_URL=${url}\nPI_WORKER_NAME=mini1\nPI_LOGS_DIR=${logsDir}\nPI_CONSOLE_LISTEN=127.0.0.1:0\nANTHROPIC_API_KEY=${DEPLOYMENT_KEY}\n${readOnly ? "PI_CONSOLE_READ_ONLY=1\n" : ""}`);
+  writeFileSync(join(dir, ".env"), `VALKEY_URL=${STORE}\nPI_WORKER_NAME=mini1\nPI_LOGS_DIR=${logsDir}\nPI_CONSOLE_LISTEN=127.0.0.1:0\nANTHROPIC_API_KEY=${DEPLOYMENT_KEY}\n${readOnly ? "PI_CONSOLE_READ_ONLY=1\n" : ""}`);
   chmodSync(join(dir, ".env"), 0o600);
   writeFileSync(join(dir, "triggers.json"), '{ "triggers": [] }\n');
   const record = makeRecordWriter({ logsDir });
   const write = (over) => record(endedRecord({ loaded: null, startedAt: new Date(Date.now() - 600_000).toISOString(), endedAt: new Date(Date.now() - 60_000).toISOString(), ...over }));
-  const env = { PATH: process.env.PATH, HOME: dir, VALKEY_URL: String(url), PI_DISPATCH_DEPLOYMENT_FILE: join(dir, "no-pointer.json"), ...(process.env.NODE_OPTIONS && { NODE_OPTIONS: process.env.NODE_OPTIONS, DIAL_GUARD_OWN: process.env.DIAL_GUARD_OWN ?? "", DIAL_GUARD_LOG: process.env.DIAL_GUARD_LOG ?? "" }) };
+  const env = { PATH: process.env.PATH, HOME: dir, VALKEY_URL: String(STORE), PI_DISPATCH_DEPLOYMENT_FILE: join(dir, "no-pointer.json"), ...(process.env.NODE_OPTIONS && { NODE_OPTIONS: process.env.NODE_OPTIONS, DIAL_GUARD_OWN: process.env.DIAL_GUARD_OWN ?? "", DIAL_GUARD_LOG: process.env.DIAL_GUARD_LOG ?? "" }) };
   return { dir, logsDir, env, write };
 }
 
@@ -169,6 +176,8 @@ test("a raw log reaches the operator who asked, and no other person, answer, fil
 
     // Neither this server's output nor any file it wrote (the audit log among them) holds a line, or a secret of it.
     assert.ok(!c.out().includes(MARK) && !c.out().includes(DEPLOYMENT_KEY), "the server's own output");
+    const kept = await inStore(async (redis) => JSON.stringify([await redis.keys("*"), await redis.lrange("console:audit", 0, -1)]));
+    assert.ok(kept.includes("console:audit") && !kept.includes(MARK) && !kept.includes(DEPLOYMENT_KEY), "the audit's mirror in Valkey");
     for (const file of everyFile(dep.dir)) {
       if (/worker\.(?:out|log)$|\.env$|gh-(?:link|pipe)\.log$/.test(file)) continue;
       assert.ok(!readFileSync(file, "utf8").includes(MARK), file);

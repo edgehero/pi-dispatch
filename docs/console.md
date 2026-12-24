@@ -2799,6 +2799,7 @@ meanwhile turns into it by itself:
   each its value or a placeholder where the venue tells, the name the automation's own secret took from the bundle, and
   folded under **Its sandbox** the venue, an OpenShell policy's mode, providers, placeholders and rule hosts, private
   endpoints, and why the bundle, the live transcript or steering was skipped. What its forge token could reach is not recorded yet (#1311).
+  A run refused before its container started could read nothing, and it says so.
 - **Kept files**, as [A run's artifacts](#a-runs-artifacts) says.
 - **About this attempt**, at the side: the task, the attempt, what started it, how long it took, turns, model and cost, and
   folded under them:

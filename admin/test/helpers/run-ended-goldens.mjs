@@ -117,6 +117,9 @@ const FAILED_WORK = () => {
   const [later, first] = endedWork().runs;
   return endedWork({ pr: null, checks: null, review: "none", spentMicros: 2_020_000, runs: [later, { ...first, outcome: "failed", reason: "cost-cap", settledMicros: 1_840_000 }] });
 };
+const REFUSED = (over = {}) => endedRecord({
+  outcome: "policy", reason: "over-budget", budgetReserved: true, exitCode: null, turns: null, tokens: null, usage: null, dollars: null, mainCredential: null, artifacts: null, loaded: null, progress: null, skillSteps: null, resources: null, session: null, bundle: null, ...over,
+});
 const UNREAD = () => { throw new Error("ECONNREFUSED"); };
 
 export const RUN_ENDED_DRAW = Object.freeze({
@@ -131,6 +134,8 @@ export const RUN_ENDED_DRAW = Object.freeze({
   // It failed: why, and what to do, stand first; its raw log is on the machine it ran on.
   "run-ended-failed.operator": () => drawEnded({ record: FAILED({ host: "build3" }), work: { record: FAILED_WORK() }, runLog: { state: () => ({ state: "elsewhere", host: "build3" }) } }),
   "run-ended-failed.viewer": () => drawEnded({ role: "viewer", record: FAILED(), work: { record: FAILED_WORK() } }),
+  // The day's limit refused it before its container started: nothing was handed to it.
+  "run-ended-refused.operator": () => drawEnded({ record: REFUSED(), work: { record: endedWork({ pr: null, checks: null, review: "none" }) }, runLog: { state: () => ({ state: "none" }) }, fleet: { toolLog: async () => ({ absent: true }) } }),
   // On OpenShell, its policy, placeholders and a skipped transcript and steering; an earlier attempt's log is here.
   "run-ended-openshell.operator": () => drawEnded({ record: endedRecord({ backend: "openshell", host: "mini2", liveSkipped: "venue-copies", steerSkipped: "venue-copies", openshell: { mode: "copy", providers: 1, placeholders: 2, ruleHosts: ["api.anthropic.com", "github.com"], ruleHostCount: 2 }, secretsProfile: "web-prod", bundle: { id: "web-prod", variables: ["EXPORT_API_KEY", "SENTRY_DSN"], shadowed: [], placeholders: 1, plain: 1, placeholderNames: ["EXPORT_API_KEY"] } }), runLog: { state: () => ({ state: "here", elsewhere: "mini2" }) } }),
   // One that recovered, with a parent, a child and two siblings.

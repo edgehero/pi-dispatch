@@ -187,13 +187,13 @@ const ctxOf = (role, data) => ({ query: { id: "gh-1" }, session: { name: role, r
 test("the console's run page shows the variables received, the shadowed names, the openshell counts and a skip's sentence, escaped", async () => {
   const page = async (extra, role = "operator") => (await pagePanels("run", ctxOf(role, { run: { record: { jobId: "gh-1", kind: "github", target: "acme/web#1", ...extra }, source: "local" } }))).map((p) => p.html).join("");
   const got = await page({ bundle: { id: "shop", variables: ["B_TOKEN", "A_URL"], shadowed: ["A_URL"], placeholders: 1, plain: 1 } });
-  assert.match(got, /<dt>Secret bundle<\/dt><dd>Variables received: B_TOKEN \(from bundle shop\); shadowed by the trigger&#39;s own run\.secrets: A_URL; 1 as a placeholder, 1 as a value<\/dd>/);
-  assert.match(got, /The trigger's value won; the bundle's was not passed: A_URL/);
+  const said = (html) => [...parseDocument(`<html><body>${html}</body></html>`).querySelectorAll(".wf-next li")].map((li) => li.textContent);
+  assert.ok(said(got).includes("1 variable of the secret bundle shopB_TOKEN. A_URL: the automation's own won, the bundle's was not passed. 1 as a placeholder, 1 as a value"), said(got).join("\n"));
   const viewer = await page({ bundle: { id: "shop", variables: ["B_TOKEN", "A_URL"], shadowed: ["A_URL"], placeholders: 1, plain: 1 } }, "viewer");
-  assert.doesNotMatch(viewer, /B_TOKEN|A_URL|Secret bundle|Variables received/, "viewer streams omit the secrets panel on the server");
-  assert.match(await page({ bundleSkipped: "head-unverified" }), /<dt>Bundle skipped<\/dt><dd>head-unverified: the forge would not say whose pull request this is/);
+  assert.doesNotMatch(viewer, /B_TOKEN|A_URL|secret bundle/i, "a viewer is sent no What the agent could read");
+  assert.match(said(await page({ bundleSkipped: "head-unverified" })).join("\n"), /^Its project\'s secret bundle was not givenhead-unverified: the forge would not say whose pull request this is/m);
   const none = await page({});
-  assert.ok(!none.includes("Secret bundle") && !none.includes("Bundle skipped"), "a run outside a bundled project draws neither row");
+  assert.ok(!/secret bundle/i.test(none), "a run outside a bundled project draws neither line");
   for (const hostile of [{ bundle: { id: "<script>", variables: [], shadowed: [] } }, { bundleSkipped: "<b>x</b>" }]) assert.equal(await page(hostile), none, JSON.stringify(hostile));
 });
 

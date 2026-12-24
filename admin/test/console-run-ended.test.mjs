@@ -54,6 +54,20 @@ test("a log folder that did not answer and a title that was not read hold an ope
   for (const over of [{ role: "viewer" }, { role: "agent" }, { chat: true }]) assert.equal((await endedData(over)).data.rawLog, undefined, JSON.stringify(over));
 });
 
+test("what the agent could read names nothing for a run that ended before its container, and only for one of those", async () => {
+  const read = async (over) => String((await endedPanels({ record: endedRecord(over) }))["p-wr-could"]);
+  const never = { outcome: "policy", reason: "over-budget", budgetReserved: true, exitCode: null, turns: null, tokens: null, usage: null, dollars: null, loaded: null };
+  const refused = await read(never);
+  assert.match(refused, /<p>Nothing: it was refused before its container started\.<\/p>/);
+  assert.doesNotMatch(refused, /Its model key|Its forge token|variables? of the secret bundle|resolved through the profile/);
+  const skipped = await read({ ...never, bundle: null, bundleSkipped: "fork" });
+  assert.match(skipped, /secret bundle was not given/, "why its bundle was skipped is still said");
+  for (const over of [{}, { outcome: "failed", reason: "timeout", exitCode: 137 }, { ...never, exitCode: 1 }, { ...never, reason: "operator-cancel" }]) {
+    const html = await read(over);
+    assert.match(html, /Its model key.*Its forge token/s, JSON.stringify(over)); assert.doesNotMatch(html, /Nothing: it was/);
+  }
+});
+
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const TOKENS = { operator: `pdc_${"o".repeat(43)}`, viewer: `pdc_${"v".repeat(43)}` };
 

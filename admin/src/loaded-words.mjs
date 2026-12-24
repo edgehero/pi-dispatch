@@ -264,7 +264,7 @@ const hasNoExit = (record) => record?.exitCode === null || record?.exitCode === 
  * not it kept its count slot, as `over-budget` does. A cancel is said only of a run that spent nothing (`refusedBeforeSpend`):
  * one that holds its reservation may have been anywhere, and the banner beside it says "if it had started".
  */
-function endedBeforeContainer(record, loaded) {
+export function endedBeforeContainer(record, loaded = loadedOf(record)) {
   if (record?.outcome !== "policy" || !hasNoExit(record) || typeof loaded?.baseSha === "string") return false;
   return !isCancel(record) || refusedBeforeSpend(record);
 }
