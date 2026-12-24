@@ -20,7 +20,16 @@ the harness guarantees, what the flow must not rely on, and how to test it witho
 
 ## Set it up
 
-Copy the example to a folder of its own, make it a git repository with a commit, and edit `priorities.md`.
+**In the console.** Open Spend, Budget split, and fill in **Portfolio manager**: the folder it runs in (a git repository with a
+commit), its floor, your priorities, and where its report goes. The preview shows every file it writes. One Confirm then writes the
+flow and your priorities to `portfolio-manager/` beside your triggers file, puts the folder in a project (`ops`, unless it is in one
+already), gives that project its floor, lets the portfolio job write plans, and adds the weekly schedule last. If a step cannot be
+written, no schedule is there yet and nothing starts. Set it up again to finish it. You need an envelope first.
+
+The flow is written on the console's own machine. Another machine that runs the schedule needs the same folder. The report's token or
+webhook is a secret reference; never paste the token itself.
+
+**By hand.** Copy the example to a folder of its own, make it a git repository with a commit, and edit `priorities.md`.
 The [example's README](../examples/portfolio-manager/README.md) has the commands.
 
 Put the manager's folder in a project with a floor. Its own job is governed like any other: it pays from its
@@ -147,14 +156,16 @@ The full rules are `REQ-DELEGATED-ALLOCATION`, `INT-ENVELOPE-FILE-CONTRACT` and 
 
 ## Turn it off
 
+Spend, Budget split, **Portfolio manager** has a button for each of these.
+
 - **Stop the manager only.** Delete its trigger to stop its runs. Removing only `"portfolio": true` leaves a
   weekly job that still runs and costs: any plan it writes is refused as `plan-not-portfolio`, and the split
   stays as it is.
 - **Stop every plan.** Set `enabled` to false with `dispatch_envelope_set`. The neutral split returns, and a
   portfolio job is refused as `portfolio-no-envelope` before it costs anything. An operator plan is refused too.
 - **Remove the split.** Follow "Several hosts" in [allocation](allocation.md#several-hosts): remove
-  `PI_ENVELOPE_FILE` from every host, then delete the split and its digest:
-  `valkey-cli DEL alloc:plan alloc:envelope:expected`.
+  `PI_ENVELOPE_FILE` from every host, then press **Remove the split**. It refuses while a machine still names an envelope, and names
+  that machine. Without a console: `valkey-cli DEL alloc:plan alloc:envelope:expected`.
 
 ## What the snapshot holds
 

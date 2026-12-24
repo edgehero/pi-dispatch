@@ -1,4 +1,6 @@
 import { SETUP_ACTION_NAMES } from "../src/setup-actions.mjs";
+import { MANAGER_FIELDS } from "../src/portfolio-manager.mjs";
+import { PLAN_FORM_FIELDS } from "../src/subscription-plans.mjs";
 import { makeSandboxService, SANDBOX_END_TIMEOUT, SANDBOX_END_UNCONFIRMED } from "../src/sandbox-data.mjs";
 import { restoreLines } from "../src/console/backup-words.mjs";
 import { ANSWERS as SET_ANSWERS, ANSWER_TEXT as SET_ANSWER_TEXT, SET as QUESTION_SET } from "./helpers/question-set-goldens.mjs";
@@ -227,6 +229,7 @@ function deployment(valkeyUrl = "redis://127.0.0.1:1/0") {
     scopedLimitsPath: join(dir, "scoped-limits.json"),
     projectsFile: join(dir, "projects.json"),
     envelopeFile: null,
+    subscriptionsPath: join(dir, "subscriptions.json"),
     logsDir: join(dir, "logs"),
     valkeyUrl,
   };
@@ -237,6 +240,7 @@ function deployment(valkeyUrl = "redis://127.0.0.1:1/0") {
   json(paths.pauseWindowsPath, { windows: [{ scope: "*", from: "01:00", to: "02:00" }] });
   json(paths.scopedLimitsPath, { version: 1, limits: [{ scope: "acme/web", day: 10 }] });
   json(paths.projectsFile, { version: 1, projects: [{ id: "web", members: ["github:acme/web"] }] });
+  json(paths.subscriptionsPath, { version: 1, subscriptions: [{ id: "kimi", vendor: "Moonshot", provider: "kimi-coding", models: ["*"], price: { amount: 19, currency: "USD", per: "month" }, sharedWithOtherProducts: false, hypothetical: false, counterfactualModel: { provider: "moonshotai", id: "kimi-k2" }, windows: [{ per: "month", rolling: false, unit: null, limit: null, scope: null }] }] });
   return { dir, paths };
 }
 
@@ -385,7 +389,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1359 (row 11): work on other machines.
     "trigger-fire-elsewhere": "trigger-fire-elsewhere", "triggers-copy": "triggers-copy", "triggers-put-back": "triggers-put-back", "resident-log-read": "resident-log-read",
     // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
-    "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "dollar-counter-restore": "dollar-counter-restore", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
+    "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "dollar-counter-restore": "dollar-counter-restore", "plan-save": "plan-save", "plan-remove": "plan-remove", "portfolio-manager-setup": "portfolio-manager-setup", "split-remove": "split-remove", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
     "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
@@ -512,7 +516,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
-    "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
+    "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
@@ -583,7 +587,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1571: a change to a protected file, approved and taken back. Issue #1567: a waiting sandbox kept a day longer, or freed.
   // Issue #1264: a host's sign-in to an MCP server and its end.
   // Issue #1361: a spend counter that was lost.
-  assert.equal(ACTIONS.length, 224 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 228 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -595,7 +599,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "plan-remove", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "split-remove", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -783,6 +787,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-metrics-timer", { target: "mini1", payload: { input: { on: false }, before: { on: true, everyMin: 15 } } }, twice("Turn it back on, every 15 minutes"), { action: "host-metrics-timer", body: { host: "mini1", on: "1", everyMin: "15" } }, "Turn it off", "The metrics timer on mini1 is off"],
     ["host-metrics-timer", { target: "mini1", payload: { input: { on: false }, before: { on: true, everyMin: 7 } } }, twice("Turn it back on, every 7 minutes"), null, "Turn it off", "The metrics timer on mini1 is off"],
     ["dollar-counter-restore", { target: "budget:usd:2026-12-24", plan: { window: "day", from: 0, to: 4_800_000 } }, twice("A counter is not lowered from here: money that was spent stays counted until its window ends."), null, "Raise it to $4.80", "Raised today's spend counter to $4.80"],
+    ["plan-save", { target: "/s.json", plan: { id: "kimi", was: null, back: null } }, twice("Remove kimi again"), { action: "plan-remove", body: { id: "kimi" } }, "Add kimi", "Added the plan kimi"],
+    ["plan-save", { target: "/s.json", plan: { id: "kimi", was: "kimi", back: { was: "kimi", id: "kimi", amount: "19" } } }, twice("Change kimi back"), { action: "plan-save", body: { was: "kimi", id: "kimi", amount: "19" } }, "Change kimi", "Changed the plan kimi"],
+    ["plan-remove", { target: "/s.json", plan: { id: "kimi", was: null, back: { was: "kimi", id: "kimi", amount: "19" } } }, twice("Add kimi again"), { action: "plan-save", body: { id: "kimi", amount: "19" } }, "Remove kimi", "Removed the plan kimi"],
+    ["portfolio-manager-setup", { target: "/t.json", plan: { project: "ops" } }, twice("Turn it off on this page: delete its schedule. Its project and its floor stay."), null, "Set it up", "Set up the portfolio manager, paid from ops"],
+    ["split-remove", { target: "alloc:plan", plan: {} }, twice("A split comes back when a machine names an envelope again, from its default weights."), null, "Remove the split", "Removed the budget split"],
     ["fleet-upgrade-start", { target: "fleet", payload: { record: { to: "5.9.0" } } }, twice("Stop it on Fleet, then put a machine back to the release it had"), null, "Upgrade the fleet", "Started the fleet upgrade to 5.9.0; Fleet shows each step"],
     ["fleet-upgrade-stop", { target: "fleet" }, twice("Go on with it"), { action: "fleet-upgrade-go-on", body: {} }, "Stop it", "Stopped the fleet upgrade. The queues are still paused"],
     ["fleet-upgrade-go-on", { target: "fleet" }, twice("Stop it"), { action: "fleet-upgrade-stop", body: {} }, "Go on", "The fleet upgrade goes on"],
@@ -1204,6 +1213,8 @@ const FILE_CASES = [
   ["project-add", { id: "api", members: "github:acme/api" }, "projectsFile", (j) => j.projects.some((p) => p.id === "api")],
   ["project-edit", { id: "web", name: "Web shop" }, "projectsFile", (j) => j.projects[0].name === "Web shop"],
   ["project-delete", { id: "web" }, "projectsFile", (j) => j.projects.length === 0],
+  ["plan-save", { id: "zai", vendor: "Z.ai", provider: "zai", amount: "30", w1per: "5h", w1rolling: true, w1unit: "prompts", w1min: "1500", w1limit: "2000" }, "subscriptionsPath", (j) => j.subscriptions.length === 2 && j.subscriptions[1].windows[0].limit[1] === 2000],
+  ["plan-remove", { id: "kimi" }, "subscriptionsPath", (j) => j.subscriptions.length === 0],
 ];
 
 /** A file's JSON with every null and empty-object value dropped: an Undo's write may leave `"name": null` or `{}` behind. */
@@ -9992,6 +10003,39 @@ test("every request of a machine and every button of the fleet upgrade is a pers
     assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
   }
   assert.deepEqual([hostRequests.asked, touched], [[], []], "no machine was asked and nothing was read");
+});
+
+test("the portfolio manager and the split over their routes: a person sets one up and removes the other, and no one else (#1361)", async () => {
+  const { paths } = deployment();
+  const asked = [];
+  const step = { step: "schedule", file: paths.triggersPath, before: "{}\n", after: "{ }\n", said: "its schedule" };
+  const portfolioManager = {
+    plan: (body) => { asked.push(["plan", body]); return { project: "ops", floorMicros: 1_000_000, capMicros: 2_000_000, channel: "none", steps: [step], files: [{ name: "priorities.md", text: "<b>mine</b>", before: { text: null } }], digest: "d1" }; },
+    write: async (body, digest) => { asked.push(["write", body, digest]); return { ok: true }; },
+    readSplit: async () => ({ state: "remove", split: { plan: "p", expected: "e" }, silent: ["old"], machines: 2 }),
+    removeSplit: async (split) => { asked.push(["remove", split]); return { ok: true }; },
+  };
+  const c = await start({ paths, a: { portfolioManager } });
+  const body = { folder: "/srv/pm", floorUsd: "1", priorities: "<b>mine</b>" };
+  const both = await c.both("portfolio-manager-setup", body);
+  assert.equal(both.confirm.status, 200, both.confirm.text);
+  assert.match(JSON.stringify(both.preview), /up to \$2\.00 until it ends/);
+  assert.match(JSON.stringify(both.preview), /less than one run holds/);
+  assert.match(both.preview.html, /&lt;b&gt;mine&lt;\/b&gt;/, "what a person typed is shown as text");
+  assert.deepEqual(asked, [["plan", body], ["write", body, "d1"]], "the Confirm writes what the preview was asked, by its digest");
+  const gone = await c.both("split-remove", {});
+  assert.equal(gone.confirm.status, 200, gone.confirm.text);
+  assert.match(JSON.stringify(gone.preview), /old does not say/);
+  assert.deepEqual(asked.at(-1), ["remove", { plan: "p", expected: "e" }]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target], ["split-remove", "alloc:plan"]);
+  const count = asked.length;
+  const ro = await start({ paths, a: { portfolioManager }, readOnly: true });
+  const saved = { id: "zai", vendor: "Z.ai", provider: "zai", amount: "30" };
+  for (const [name, b] of [["portfolio-manager-setup", body], ["split-remove", {}], ["plan-save", saved], ["plan-remove", { id: "kimi" }]]) {
+    for (const token of [AGENT_TOKEN, VIEW_TOKEN]) assert.equal((await c.act(name, b, await c.cookieFor(token))).status, 403, `${name}: ${token === AGENT_TOKEN ? "an agent token" : "a viewer"}`);
+    assert.equal((await ro.act(name, b)).status, 403, `${name}: a read-only console`);
+  }
+  assert.equal(asked.length, count);
 });
 
 test("a lost spend counter over its routes: the preview names each machine, the Confirm writes once, and only a person asks (#1361)", async () => {

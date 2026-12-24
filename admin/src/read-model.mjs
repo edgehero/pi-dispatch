@@ -2364,6 +2364,50 @@ export async function raiseCounter({ url, window, held, toMicros, redisFn = make
   }
 }
 
+/**
+ * Removes a split (issue #1361, `split-remove`): KEYS the applied split and the digest it was made for, ARGV the text a preview read
+ * in each (`""` for no key). Deletes both only while both are still that, so a split a worker wrote since is left; returns 1 or 0.
+ */
+export const REMOVE_SPLIT_SCRIPT = `if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] or (redis.call('GET', KEYS[2]) or '') ~= ARGV[2] then return 0 end
+redis.call('DEL', KEYS[1], KEYS[2])
+return 1`;
+
+/** The applied split and its digest as Valkey holds them, null for no key; a Valkey that does not answer throws. */
+export async function readRawSplit({ url, redisFn = makeRedisClient, prefix = null, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS }) {
+  const keys = allocKeys(prefix);
+  const redis = await writeClient(url, redisFn, connectTimeoutMs);
+  try {
+    const [plan, expected] = await Promise.all([redis.get(keys.plan), redis.get(keys.expected)]);
+    return { plan: plan ?? null, expected: expected ?? null };
+  } finally {
+    try {
+      redis?.disconnect();
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/** `split` (`readRawSplit`'s answer) removed: `{ ok }`, `{ invalid }`, or `writeClient`'s `valkeyNotSent`. */
+export async function removeRawSplit({ url, split, redisFn = makeRedisClient, prefix = null, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS }) {
+  const keys = allocKeys(prefix);
+  const redis = await writeClient(url, redisFn, connectTimeoutMs);
+  try {
+    const removed = Number(await redis.eval(REMOVE_SPLIT_SCRIPT, 2, keys.plan, keys.expected, split.plan ?? "", split.expected ?? ""));
+    return removed === 1 ? { ok: true } : { invalid: "The split changed since this preview. Nothing was changed. Look again." };
+  } catch (err) {
+    if (err?.valkeyMayStillRun === true) return { invalid: "Valkey did not answer, so the split may or may not be removed now. Reload this page before you try again.", partial: true };
+    if (refusedByValkey(err)) return { invalid: `Valkey refused the change (${boundedText(err?.message ?? String(err))}). Nothing was changed.` };
+    throw err;
+  } finally {
+    try {
+      redis?.disconnect();
+    } catch {
+      // already closed
+    }
+  }
+}
+
 /** One counter's raw value, null for no key; a Valkey that does not answer throws. */
 export async function readRawCounter({ url, key, redisFn = makeRedisClient, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS }) {
   const redis = await writeClient(url, redisFn, connectTimeoutMs);

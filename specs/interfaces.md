@@ -15733,6 +15733,8 @@ grammar lives in `worker/src/deferred-start.mjs` (`@edgehero/pi-dispatch/deferre
 
 ## INT-SUBSCRIPTIONS-FILE-CONTRACT
 
+- **Written from the console too (AMENDED 2026-12-24, #1361).** `plan-save` and `plan-remove` write one entry through
+  `writeSubscriptions`, which validates the whole file first (`REQ-OPERATOR-CONSOLE-ACTIONS`). The shape is unchanged.
 - **Producer/Consumer**: operator → admin extension; the worker exports the validator and reads nothing.
   pi-ai's rate table never states a subscription plan's price: at 0.80.7 `kimi-coding`, `zai` and
   `zai-coding-cn` shipped all-zero tables, so prepaid runs recorded cost 0 and read as free; at the 0.99.1
@@ -23544,6 +23546,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1361, a plan from the console) | **`INT-SUBSCRIPTIONS-FILE-CONTRACT` AMENDED**: the console writes an entry of it. `INT-ENVELOPE-FILE-CONTRACT` and `INT-TRIGGERS-FILE-CONTRACT` UNCHANGED, checked: the portfolio manager's set-up writes what a person could. |
 | 2026-12-24 (#1361, a lost spend counter) | **`INT-HOST-REQUESTS` AMENDED**: the operation `counted-dollars`, a look at what a machine's own runs put into the open dollar windows, with why a sum is not whole. The record's `dollars.reservedIn` UNCHANGED, checked |
 | 2026-12-24 (#1312) | **NEW `INT-METRICS-FILE`**: `pi-dispatch metrics [--out <file>]`, its metrics, labels and bounds, the rule that missing evidence is no number, and the write by rename. `INT-CAPACITY-REPORT` and `INT-RUN-OUTCOME` UNCHANGED, checked: they are read as they are. |
 | 2026-12-22 (#1563, pi 1.11.0) | `INT-SDK-SESSION-OPTIONS` records the re-verification: options, `model`, `excludeTools` and the built-in tool names UNCHANGED, checked. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED** in one sentence: a Google AI Ultra job runs on one of the plan's models, five since `gemini-helium`. `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-RESIDENT-RUNTIME-CONTRACT` and `INT-CONTAINER-JOB-INPUTS` UNCHANGED, checked: no record field, job input or mount changes. |

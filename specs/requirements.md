@@ -5977,6 +5977,17 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-24 (#1361): plans, the portfolio manager and the split.** Four actions, a person's alone:
+  - `plan-save` (the fields of one entry of `subscriptions.json`; `was` names the plan it changes) and `plan-remove` (`id`), destructive.
+    The preview says whether its runs stop counting as paid, or still do for a plan only considered (`INT-SUBSCRIPTIONS-FILE-CONTRACT`).
+    A file that could not be read or does not load is never written over.
+  - `portfolio-manager-setup` (`folder`, `project`, `floorUsd`, `priorities`, `channel`, `repo`, `issue`, `secret`, `model`). Every file is
+    judged before one is written, and the schedule is written last, so a set-up that stops half way starts nothing, says what it wrote,
+    and is finished by asking again. The preview names what each run may cost and holds. What looks like a token or an address in place
+    of a secret reference is refused. It needs an envelope, and refuses where an automation already writes the split.
+  - `split-remove`, destructive: deletes the applied split and its digest while both are what the preview read. It shall refuse unless the
+    list of machines was read whole and none names an envelope, and names the one that does.
+  - Tests: `admin/test/portfolio-manager.test.mjs`, `admin/test/subscription-plans.test.mjs`.
 - **AMENDED 2026-12-24 (#1361): a lost spend counter.** `dollar-counter-restore` (`window`: `day`, `week` or `month`), a person's alone,
   raises the deployment's counter of that window to what the machines' own runs counted in it and their running jobs hold.
   - It shall only ever raise. The write is one script that goes on only while the counter holds exactly what was read, and only up.
@@ -15788,6 +15799,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1361, plans, the portfolio manager and the split) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `plan-save`, `plan-remove`, `portfolio-manager-setup` and `split-remove`, a person's alone. `REQ-DELEGATED-ALLOCATION` UNCHANGED, checked: the set-up writes through the envelope's one writer, and the split is only removed where no machine is governed by one. |
 | 2026-12-24 (#1361, a lost spend counter) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `dollar-counter-restore`, a person's button that raises a counter Valkey lost to what every machine's own runs counted in it, never down, and refuses by name where a machine is missing |
 | 2026-12-24 (#1594) | **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: no job that finishes shortens how long another is kept. Until now a finished local, scheduled or watch job removed every delivery's job older than its own day or week, and a job with a count all but the newest 5,000 (a watch's, 10,000), so a delivery sent again after that ran and was paid again. The 31 days, a local job's day and week, the semantic window, the ids and `REQ-QUEUE-BURST-NO-DROP` are UNCHANGED, checked. |
 | 2026-12-22 (#1563, pi 1.11.0) | `REQ-UPSTREAM-CONTRACT-TESTS` records the review. **`REQ-MODEL-POLICY` AMENDED**, NEW bullet "Typed overlay entries": an image or decision entry is never a job's main model and may be on its list; an entry on another type's api refuses its provider. `REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED in two sentences: the Google AI Ultra plan's models, five since `gemini-helium`. `REQ-RESIDENT-SERVICES` names `nace-ai/drex-max-v2` in its example, pi 1.11.0 having removed `nace-ai/drex-max`. UNCHANGED, checked: `REQ-TRIGGER-SECRETS` (`POWERSHELL_TELEMETRY_OPTOUT` steers nothing, pinned with its reason) and every refusal class. |

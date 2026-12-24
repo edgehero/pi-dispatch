@@ -1582,7 +1582,10 @@ Release numbers come from the git tags.
 |---|---|
 | Host requests | NEW operation `counted-dollars`, a look: what a machine's own runs put into the dollar windows. A worker of an earlier release does not know it, and then the button that raises a lost counter names that machine and refuses. |
 | Valkey keys | `budget:usd:*` UNCHANGED, checked: a raised counter has the same value and lifetime a reserve gives it. |
-| Audit log | One new action name: `dollar-counter-restore`. An earlier release shows the row under its bare name. |
+| `subscriptions.json`, `projects.json`, `envelope.json`, triggers file | UNCHANGED in format, checked. The console can now write a plan, and sets up the portfolio manager in the other three. |
+| `portfolio-manager/` beside the triggers file | NEW folder, only where the console set the manager up: its flow and your priorities. A set-up you made by hand stays as it is, and the console finds it. |
+| `alloc:plan`, `alloc:envelope:expected` | UNCHANGED in format, checked. A button can delete them once no machine names an envelope. |
+| Audit log | Five new action names: `dollar-counter-restore`, `plan-save`, `plan-remove`, `portfolio-manager-setup` and `split-remove`. An earlier release shows a row under its bare name. |
 | Job data, run records, triggers file, `.env` | UNCHANGED, checked. |
 
 #### Machine labels, and a job placed by its venue (#1321)

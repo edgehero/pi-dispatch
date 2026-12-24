@@ -60,3 +60,8 @@ console.log("[built admin/dist/sandbox-session-monitor.mjs]");
 // the worker's, the one source, beside dist/ in the published tarball (`ship-starters.mjs` says why a copy and not a mirror).
 const shipped = shipStarters({ from: join(here, "../worker/starters"), to: join(here, "starters") });
 console.log(`[copied ${shipped.length} built-in starters to admin/starters]`);
+
+// Issue #1361: the portfolio manager's flow, which its set-up on Spend writes (`portfolio-manager.mjs`), copied from the example, its
+// one source, the same way.
+const managerFiles = shipStarters({ from: join(here, "../examples/portfolio-manager/.pi/skills/portfolio-manager"), to: join(here, "manager") });
+console.log(`[copied ${managerFiles.length} files of the portfolio manager to admin/manager]`);

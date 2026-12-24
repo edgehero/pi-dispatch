@@ -597,6 +597,9 @@ leaves the cap ([what the cap counts](#what-the-cap-counts)), and such a call's 
 it as notional with no declaration ([how to read the numbers](#how-to-read-the-numbers)). Declare such a plan only to
 set its price for the plan cards: a declared plan covering it still reads `plan:<id>`.
 
+You can add, change and remove a plan on Spend, Breakdown, **Plans**: its price, its limits, the model to compare it with, and
+whether you only consider it. A plan you only consider changes nothing in what counts as paid.
+
 ### Where to look
 
 - **The panel** (`/dispatch`) shows a DOLLAR WINDOWS section when any window is set: one row per window, the

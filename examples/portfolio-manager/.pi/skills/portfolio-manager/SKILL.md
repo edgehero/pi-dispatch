@@ -39,7 +39,8 @@ From the snapshot, note:
 
 ## Step 2: read the priorities
 
-Run `cat /workspace/priorities.md`. This file is the operator's instructions to you. It has one section per
+Run `cat /job/pi/skills/portfolio-manager/priorities.md`. If that file does not exist, run `cat /workspace/priorities.md`.
+This file is the operator's instructions to you. It has one section per
 project id, with the goal this month, deadlines as dates, "on fire" notes, labels to count and a minimum weight.
 
 ## Step 3 (optional): read numbers from GitHub

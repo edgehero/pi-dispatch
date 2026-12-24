@@ -26,11 +26,13 @@
 
 import { spawn as nodeSpawn } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const SNAPSHOT_PATH = "/job/portfolio.json";
 export const PLAN_PATH = "/outbox/priorities.json";
 export const PRIORITIES_PATH = "/workspace/priorities.md";
+/** Where the console's set-up keeps them: beside this script. Read first; the workspace's own is the example's. */
+export const OWN_PRIORITIES_PATH = fileURLToPath(new URL("./priorities.md", import.meta.url));
 /** How long one post may take before it is given up. */
 export const POST_TIMEOUT_MS = 30_000;
 /**
@@ -321,6 +323,18 @@ function option(argv, name, fallback) {
 	return at >= 0 && typeof argv[at + 1] === "string" ? argv[at + 1] : fallback;
 }
 
+/** The first of `paths` that is there; the last one's own error where none is. */
+function readFirst(paths, readFile) {
+	for (const path of paths.slice(0, -1)) {
+		try {
+			return readFile(path, "utf8");
+		} catch {
+			// The next one.
+		}
+	}
+	return readFile(paths.at(-1), "utf8");
+}
+
 /**
  * Build, print and post the report. Returns the exit code, which is 0 on every path: see the header. Every input is
  * injectable: `env`, `now`, `readFile`, `spawn` (gh), `fetch` (the webhook), `out` (stdout lines) and `timeoutMs`
@@ -339,7 +353,8 @@ export async function main(argv = process.argv.slice(2), { env = process.env, no
 
 		let front = {};
 		try {
-			front = frontMatter(readFile(option(argv, "--priorities", PRIORITIES_PATH), "utf8"));
+			const named = option(argv, "--priorities", null);
+			front = frontMatter(named === null ? readFirst([OWN_PRIORITIES_PATH, PRIORITIES_PATH], readFile) : readFile(named, "utf8"));
 		} catch {
 			// No priorities file: no GitHub channel, the webhook may still be set.
 		}
