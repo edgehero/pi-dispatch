@@ -60,7 +60,7 @@ export const RUN_ACTIONS_DRAW = Object.freeze({
   "run-actions-fork-refused.operator": () => drawActions(refusedFork("fork-await-input-unsupported")),
   "run-actions-not-started.operator": () => drawActions({ record: endedRecord({ outcome: "failed", reason: "container-never-started", exitCode: 125, artifacts: null, tokens: null, usage: null, dollars: null, loaded: null }), data: { rerunCheck: { ...CHECK, fork: { refusal: "fork-never-started" } }, forkPoints: { refusal: "fork-source-missing" } } }),
   // Its automation lists another model by now, so the form asks for one; and the run draws on no paid balance.
-  "run-actions-model-gone.operator": () => drawActions({ data: { rerunCheck: { ...CHECK, pool: null, model: "local/qwen", reserve: { ...held(0), zeroRated: true }, fork: { ...CHECK.fork, models: ["anthropic/claude-opus-5-6"], listed: false } } } }),
+  "run-actions-model-gone.operator": () => drawActions({ data: { rerunCheck: { ...CHECK, pool: null, model: "local/qwen", reserve: { ...held(0), zeroRated: true }, fork: { ...CHECK.fork, models: ["anthropic/claude-opus-5-6"], listed: false, reserve: null } } } }),
   // The queue did not answer: the forms stand and say that the preview looks again.
   "run-actions-unread.operator": () => drawActions({ data: { rerunCheck: { unreachable: true } } }),
   "run-actions-long-names.operator": () => drawActions({ data: { rerunCheck: { ...CHECK, pool: null, model: longRef, fork: { ...CHECK.fork, model: longRef, models: [longRef, `${longRef}-2`] } }, forkPoints: { ok: true, entries: [{ id: "e".repeat(128), parentId: null, type: "message", role: "assistant", positions: ["before", "at"] }] } } }),
