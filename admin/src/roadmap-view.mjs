@@ -9,7 +9,7 @@
  */
 import { makeDriveStore, makeDriveSwitch } from "@edgehero/pi-dispatch/roadmap-drive";
 import { ROADMAP_LOG_MAX, makeRoadmapAudit, makeRoadmapStore } from "@edgehero/pi-dispatch/roadmap-store";
-import { answerBefore, answerOf, decisionDigest, openDecisions } from "@edgehero/pi-dispatch/roadmap-decisions";
+import { answerBefore, answerOf, decisionDigest, misread, openDecisions, replacedBy, sameLine, sameWords, settledOfDecision } from "@edgehero/pi-dispatch/roadmap-decisions";
 import { makeRoadmapAsks } from "@edgehero/pi-dispatch/roadmap-asks";
 import { makePlans } from "@edgehero/pi-dispatch/goal-plan";
 import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
@@ -48,14 +48,29 @@ function openBy(facts) {
 
 /**
  * A project's decisions as its goal's pages draw them (issue #1573): what is open, the one that holds up the most first, each with the
- * digest its answer names and what a person decided before a fact changed; what a person decided; and what the last update left out.
+ * digest its answer names and what was decided `before`; what a person decided; and what the last update left out.
+ *
+ * `before` is what the answer would take the place of (`replaces`), or what stands under the id in other words, with `then`, how it was asked
+ * where that is otherwise: `question` or `choices`. Of a decided one: `stillAsked` in these words, `askedAgain` where it is open, `asksNow` the
+ * question that has its id now, and `held` where runs are not told it, since they would read it under an open question.
  */
 export function decisionsShown(record, facts = null) {
-  const open = openDecisions(record, openBy(facts) ?? undefined).map((d) => ({ ...d, digest: decisionDigest(d), before: answerBefore(record, d) }));
-  // How the roadmap words a decided one now, where that is otherwise than what the person read: its answer stands, and says so.
-  const now = (e) => record.list.find((d) => answerOf(record, d) === e && d.question !== e.question)?.question ?? null;
-  return { at: record.at, jobId: record.jobId, open, decided: record.decided.map((e) => ({ ...e, asksNow: now(e), stillAsked: record.list.some((d) => answerOf(record, d) === e), askedAgain: open.some((d) => d.before === e) })), left: record.left };
+  const befores = new Map();
+  const open = openDecisions(record, openBy(facts) ?? undefined).map((d) => {
+    const e = answerBefore(record, d);
+    const replaces = e !== null && replacedBy(record, d) === e;
+    if (e !== null) befores.set(e, { question: d.question, replaces });
+    return { ...d, digest: decisionDigest(d), before: e === null ? null : { ...e, replaces, then: sameWords(d, e) ? null : sameLine(d.question, e.question) ? "choices" : "question" } };
+  });
+  const decided = record.decided.map((e) => {
+    const by = befores.get(e) ?? null;
+    return { ...e, stillAsked: record.list.some((d) => answerOf(record, d) === e), askedAgain: by?.replaces === true, asksNow: by?.replaces === false ? by.question : null, held: misread(record, e) };
+  });
+  return { at: record.at, jobId: record.jobId, open, decided, left: record.left };
 }
+
+/** `row` of `decisionsShown` with `reaches` on each decided one: whether the project's runs are told it, by its settled list (`settled`); null where that was not read. */
+export const decidedReach = (row, settled) => ({ ...row, decided: row.decided.map((e) => ({ ...e, reaches: settled === null ? null : !e.held && settled.some((k) => k.id === settledOfDecision(e).id && k.answer === e.answer) })) });
 
 export function makeRoadmapService({ redis, logsDir, fs, host = "console", now = () => Date.now() }) {
   // A console with no logs directory reads the roadmap and refuses every write: an unrecorded change never applies.

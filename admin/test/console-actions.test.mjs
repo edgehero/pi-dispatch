@@ -8678,6 +8678,7 @@ test("issue #1573: a goal's decision is a person's to answer and to take back, t
   assert.deepEqual([entry.id, entry.answer, entry.way, entry.by, entry.at], ["D1", "Free until March", "choice", "alice", T0 + 5]);
   assert.deepEqual(settled.map((e) => [e.source, e.answer]), [["goal", "Free until March"]]);
   assert.deepEqual([lastWrite(c).kind, lastWrite(c).target], ["decision-answer", "web"]);
+  assert.deepEqual(entry.took, ["same"], "what the project's list lost by it");
   assert.ok(!/Free until March|export/.test(JSON.stringify(c.audit.rows)), "the audit row holds neither the question nor the answer");
   // Decided once: a second answer is refused, and so is one that was read before the roadmap asked it otherwise.
   assert.equal((await c.act("decision-answer", body)).status, 409);
@@ -8693,8 +8694,29 @@ test("issue #1573: a goal's decision is a person's to answer and to take back, t
   const back = await c.both("decision-undo", inverse.body);
   assert.equal(back.confirm.status, 200, back.confirm.text);
   assert.ok(back.preview.summary.includes("It waits for a person again"), JSON.stringify(back.preview.summary));
+  assert.ok(back.preview.summary.includes("The answer web kept for this question before does not come back"), JSON.stringify(back.preview.summary));
   assert.deepEqual([record().decided, settled], [[], []]);
   assert.equal((await c.act("decision-undo", inverse.body)).status, 404, "once");
+  // One that took the place of nothing says nothing of it, and one that pushed the oldest off a full list does.
+  const others = (n) => Array.from({ length: n }, (_, i) => ({ id: `${String(i).padStart(16, "0")}-1`, question: `Other ${i}?`, answer: "Yes", at: 100 - i, by: "operator", source: "answer", flow: "fix" }));
+  for (const [kept, says] of [[[], []], [others(25), ["The oldest answer of web's full list, which this one pushed out, does not come back"]]]) {
+    settled = kept;
+    const given = await c.both("decision-answer", body);
+    assert.equal(given.confirm.status, 200, given.confirm.text);
+    const undo = await c.both("decision-undo", given.confirm.json().change.inverse.body);
+    assert.deepEqual(undo.preview.summary.filter((l) => /does not come back/.test(l)), says);
+    assert.equal(undo.confirm.status, 200);
+    assert.deepEqual([record().decided, settled.length], [[], kept.length === 0 ? 0 : 24]);
+  }
+  settled = [];
+  // An answer to another question under the id of a decided one takes the place of nothing, and its preview says so.
+  ask([Q1, Q2], [{ id: "D1", question: "Who pays?", asked: "0".repeat(16), answer: "We do", way: "words", at: T0, by: "ops" }]);
+  const under = (await c.act("decision-answer", body)).json();
+  assert.ok(under.summary.some((l) => /^"We do", decided on .*, stays the answer to "Who pays\?"$/.test(l)), JSON.stringify(under.summary));
+  assert.equal((await c.confirm("decision-answer", under.ticket)).status, 200);
+  assert.deepEqual(record().decided.map((e) => e.answer), ["Free until March", "We do"]);
+  settled = [];
+  ask([Q1, Q2]);
   // What cannot be kept for the project is not decided either, and the other way round it is said.
   for (const [why, says] of [["moved", /was not shown|were not shown/], ["newer", /Upgrade the console/], ["contended", /nothing was changed/]]) {
     const p = (await c.act("decision-answer", body)).json();
@@ -8712,6 +8734,9 @@ test("issue #1573: a goal's decision is a person's to answer and to take back, t
   kv.set(key, JSON.stringify({ v: 2 }));
   assert.equal((await c.act("decision-answer", body)).status, 409);
   ask([Q1, Q2]);
+  writeFileSync(paths.projectsFile, "{");
+  const lost = await c.act("decision-answer", body);
+  assert.deepEqual([lost.status, /valkey/i.test(lost.text)], [409, false], "a projects file that cannot be read is no fault of Valkey's");
   keep("off");
   assert.equal((await c.act("decision-answer", body)).status, 409, "a roadmap that is off asks nobody");
 });

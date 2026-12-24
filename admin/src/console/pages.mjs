@@ -123,7 +123,7 @@ import { roadmapUpdateChanges, roadmapUpdateCrumb, roadmapUpdateHeadEnd, roadmap
 import { LISTS_WORDS, listsBoard, listsChanged, listsCrumb, listsIndex, listsWho } from "./panels/lists.mjs";
 import { isListId } from "@edgehero/pi-dispatch/roadmap-lists";
 import { ROADMAP_REF_RE } from "@edgehero/pi-dispatch/roadmap-plan";
-import { ROADMAP_ITEM_LOG_ROWS, ROADMAP_LOG_ROWS } from "../roadmap-view.mjs";
+import { ROADMAP_ITEM_LOG_ROWS, ROADMAP_LOG_ROWS, decidedReach } from "../roadmap-view.mjs";
 import { driveStartsOf, nowOf } from "../goal-view.mjs";
 import { lanesOf as goalLanesMap } from "./panels/goal.mjs";
 import { AUTOMATION_FILTERS, AUTOMATIONS_WORDS, automationsAsk, automationsCount, automationsKinds, automationsList, automationsNever, automationsTemplates, automationsTitleEnd, automationsViewer, automationsWeek } from "./panels/automation.mjs";
@@ -2242,6 +2242,12 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const got = await askedOr(() => deps.fleet.settledAnswers.project(q.id), { unread: true });
     data.projectSettled = got.unread ? { unread: true } : { count: got.settled.length, ...(findingsLoad(who) ? { answers: got.settled } : {}) };
   };
+  /** What a project keeps for its runs, or null where that was not read. */
+  const settledListOf = async (id) => {
+    if (typeof deps.fleet?.settledAnswers?.project !== "function") return null;
+    const got = await askedOr(() => deps.fleet.settledAnswers.project(id), { unread: true });
+    return Array.isArray(got?.settled) ? got.settled : null;
+  };
   // Issue #1254: a project's Roadmap tab reads its store. A read that does not answer is said, never drawn as an empty roadmap.
   const roadmapRead = async () => {
     if (!deps.roadmap) return;
@@ -2308,7 +2314,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const words = (who?.role === "operator" || (who?.live === true && who?.role === undefined)) && who?.chat !== true;
       const ids = name === "project-roadmap" ? [q.id] : data.snapshot.goalDecisions.rows.filter((r) => r.unread === true || r.open > 0).map((r) => r.project);
       if (words && ids.length > 0) {
-        const got = await askedOr(() => deps.roadmap.decisions(ids, { words: true }), { unreadable: "timeout" });
+        const read = await askedOr(() => deps.roadmap.decisions(ids, { words: true }), { unreadable: "timeout" });
+        // What the project's runs are still told of what was decided: that list has bounds of its own. Beside the decided ones alone.
+        const got = name === "project-roadmap" && Array.isArray(read?.rows) && read.rows.some((r) => r.decided?.length > 0) ? { rows: await Promise.all(read.rows.map(async (r) => (Array.isArray(r.decided) ? decidedReach(r, await settledListOf(r.project)) : r))) } : read;
         data.goalDecisions = who?.readOnly === true && Array.isArray(got?.rows) ? { rows: got.rows.map((r) => (Array.isArray(r.open) ? { ...r, open: r.open.map(({ choices: _choices, suggested: _suggested, ...d }) => d) } : r)) } : got;
         const refs = [...new Set((Array.isArray(got?.rows) ? got.rows : []).flatMap((r) => (Array.isArray(r.open) ? r.open : [])).flatMap((d) => d.unblocks).map((ref) => ref.toLowerCase()))];
         if (refs.length > 0 && typeof deps.fleet?.workTitles === "function") data.decisionTitles = await askedOr(() => deps.fleet.workTitles(refs), { unreachable: true });

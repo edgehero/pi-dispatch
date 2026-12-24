@@ -11,7 +11,7 @@ import { loadPageData, parsePageQuery } from "../src/console/pages.mjs";
 import { decisionsCount, decisionsSentence, decisionsWait } from "../src/console/panels/goal-decisions.mjs";
 import { projectGoals } from "../src/console/panels/roadmap.mjs";
 import { decisionsShown, makeRoadmapService } from "../src/roadmap-view.mjs";
-import { ASKED, decidedRecord, decisionWorld, drawDecisions, laterRecord, recordOf } from "./helpers/decision-goldens.mjs";
+import { ASKED, decidedRecord, decisionWorld, drawDecisions, laterRecord, mixedRecord, recordOf, settledOf } from "./helpers/decision-goldens.mjs";
 import { NEEDS_NOW, needsFleet } from "./helpers/needs-goldens.mjs";
 import { tasksSnapshot } from "./helpers/task-goldens.mjs";
 import { parseDocument } from "./helpers/script-dom.mjs";
@@ -19,6 +19,7 @@ import { parseDocument } from "./helpers/script-dom.mjs";
 // Issue #1573: the decisions a goal waits for, on Home and on the project's Roadmap: which stands first, who reads what, and that no
 // word of them, nor a way to answer, reaches anyone but a person.
 
+const HOUR = 3_600_000;
 const textOf = (node) => (node?.nodeType === 3 ? node.data ?? node.textContent : [...(node?.childNodes ?? [])].map(textOf).join(" "));
 const text = (html, id) => { const el = parseDocument(html).getElementById(id); return el === null || el === undefined ? null : textOf(el).replace(/\s+/g, " ").trim(); };
 const panel = (html, id) => new RegExp(`<section id="${id}" data-panel>([^]*?)</section>`).exec(html)?.[1] ?? null;
@@ -69,19 +70,22 @@ test("the project's Roadmap lists what is open and what was decided, says what a
   const records = { billing: laterRecord() };
   const page = (await drawDecisions({ page: "project-roadmap", query: "id=billing", records })).html;
   const card = text(page, "p-wrm-decisions");
-  assert.match(card, /3 open/);
+  assert.match(card, /4 open/);
   assert.match(card, /What changed The partner's contract asks us to charge from February\. It was decided: Free until March, by ops,/);
   assert.match(card, /asked again: it stands above, open/);
   assert.match(card, /Which customers are first\? asked no more/);
-  assert.match(card, /The roadmap words it now: Refunds at first: who does them\?/);
+  // D4 in other words is a question nobody answered: open, and its old answer stands by its own question.
+  assert.match(card, /D4 now asks: Refunds at first: who does them\?/);
+  assert.ok(!/Runs no longer get|No job gets|could not be read/.test(card), "and each of them still reaches the project's runs");
+  assert.match(card, /while its list holds it: 25 answers at most, and none once no run has read them for 35 days/);
   assert.deepEqual([...panel(page, "p-wrm-decisions").matchAll(/data-action="decision-undo"/g)].length, 3);
   assert.match(text(page, "p-wrm-changed"), /Asked no more: Is a trial 14 or 30 days\?/, "what an update left out stands under What changed");
-  assert.match(text(page, "p-wrm-waiting"), /No change to this roadmap waits for you\. 3 decisions do/);
+  assert.match(text(page, "p-wrm-waiting"), /No change to this roadmap waits for you\. 4 decisions do/);
   // And on the project's Overview, beside its goal, for every role.
   const { snapshot } = await decisionWorld({ records });
   for (const role of ["operator", "viewer", "agent"]) {
     const view = { role, now: NEEDS_NOW, query: { id: "billing" }, data: { snapshot, now: NEEDS_NOW } };
-    assert.match(String(projectGoals(view)), /<a class="link" href="\/projects\/billing\/roadmap#p-wrm-decisions">Its goal waits for 3 decisions<\/a>/, role);
+    assert.match(String(projectGoals(view)), /<a class="link" href="\/projects\/billing\/roadmap#p-wrm-decisions">Its goal waits for 4 decisions<\/a>/, role);
     assert.ok(!/Its goal waits/.test(String(projectGoals({ ...view, query: { id: "web" } }))), "and not where it waits for none");
   }
 });
@@ -110,6 +114,7 @@ test("a viewer, an agent, a read-only console, the fleet chat and /api/state: ho
   const shut = await drawDecisions({ readOnly: true, records });
   assert.match(text(shut.html, "p-wh-goal"), /Who answers customers in the first week\?/);
   assert.ok(!/Us, by mail|decision-answer|type="submit"/.test(panel(shut.html, "p-wh-goal")));
+  assert.ok(!/Yours to decide|Suggested:/.test(text(shut.html, "p-wh-goal")), "and it does not say that nothing is suggested");
   assert.ok(shut.data.goalDecisions.rows[0].open.every((d) => !("choices" in d) && !("suggested" in d)), "nor does the load hold them");
   // The fleet chat's read for a person who is an operator holds no word either: its answer goes to a model.
   const w = await decisionWorld({ records });
@@ -166,10 +171,50 @@ test("the service: the last read decides what an item still unblocks, counts are
   assert.equal(worded.open[0].digest, decisionDigest(worded.open[0]), "each with the digest its answer names");
 });
 
-test("an update that asks a decided one in other words leaves its answer standing, and asks it again only for a named change", () => {
+test("a decided one stands while the roadmap asks it in the same words, and comes back in them only for a named change", () => {
   const settled = decidedRecord();
   const again = askedNow(settled, [{ ...ASKED[1], why: "Said otherwise." }], { at: NEEDS_NOW });
   assert.deepEqual(openDecisions(again), []);
   assert.deepEqual(openDecisions(askedNow(settled, [{ ...ASKED[1], changed: "The contract moved." }], { at: NEEDS_NOW })).map((d) => d.id), ["D1"]);
   assert.ok(decisionsOf(decisionsText(decidedNow(recordOf(), recordOf().list[1], { answer: "Free until March", way: "choice", at: NEEDS_NOW, by: "ops" }))).decided.length > 0);
+});
+
+test("an open question under the id of a decided one is open on Home, on the Roadmap and in the count, with what was decided beside it", async () => {
+  // The next update leaves the decided D1 out and numbers the open D3 as D1, a brand new question as D2 and a reworded D4.
+  const next = askedNow(decidedRecord(), [{ ...ASKED[2], id: "D1" }, { ...ASKED[4], id: "D0", question: "Who signs the contract?" }, { ...ASKED[3], question: "Refunds at first: who does them?" }], { at: NEEDS_NOW - HOUR });
+  const world = await decisionWorld({ records: { billing: next } });
+  assert.deepEqual(world.snapshot.goalDecisions.rows.map((r) => r.open), [3], "the count every role reads");
+  const home = (await drawDecisions({ world })).html;
+  assert.match(text(home, "p-headline"), /billing's goal waits for 3 decisions/);
+  for (const [html, id] of [[home, "p-wh-goal"], [(await drawDecisions({ page: "project-roadmap", query: "id=billing", world })).html, "p-wrm-decisions"]]) {
+    const card = text(html, id);
+    assert.equal(panel(html, id).split('data-action="decision-answer"').length - 1, 3, id);
+    assert.match(card, /Who answers customers in the first week\?.*It was decided: Free until March, by ops, 4m ago ?\. It was asked then: Charge for exports at launch, or later\?/, id);
+    assert.match(card, /It was decided: The 12 in the pilot, by sam, .*It was asked then: Which customers are first\?/, id);
+    assert.match(card, /It was decided: Ops until March\. After that in the app\., by ops, .*It was asked then: How do refunds go at first\?/, id);
+    assert.ok(!/Asked again/.test(card), `${id}: nobody asked it again`);
+  }
+  const { data } = await drawDecisions({ page: "project-roadmap", query: "id=billing", world });
+  assert.deepEqual(data.goalDecisions.rows[0].left.map((l) => l.id), ["D2", "D5", "D6"], "one that only got another id is not asked no more");
+});
+
+test("a decided row says when its answer no longer reaches runs: off the project's list, or held back while the question is open in other words; and says so where that was not read", async () => {
+  const on = async (record, settled) => { const { html, data } = await drawDecisions({ page: "project-roadmap", query: "id=billing", records: { billing: record }, settled }); return { card: text(html, "p-wrm-decisions"), reach: Object.fromEntries(data.goalDecisions.rows[0].decided.map((e) => [e.id, e.reaches])) }; };
+  const record = decidedRecord();
+  assert.deepEqual((await on(record, null)).reach, { D0: true, D1: true, D4: true });
+  const pushed = await on(record, { settled: settledOf(record, ["D0"]) });
+  assert.deepEqual(pushed.reach, { D0: false, D1: true, D4: true });
+  assert.equal(pushed.card.split("Runs no longer get this answer").length - 1, 1);
+  assert.match(pushed.card, /Which customers are first\?.*Runs no longer get this answer/);
+  assert.deepEqual((await on(record, { settled: settledOf(record).map((e) => (e.id.toLowerCase().startsWith("goal-d1-") ? { ...e, answer: "Another" } : e)) })).reach.D1, false, "another answer under its id is not this one");
+  const mixed = await on(mixedRecord(), null);
+  assert.deepEqual([mixed.reach.D1, mixed.reach.D4], [false, true]);
+  assert.match(mixed.card, /It was decided: Free until March, by ops, 4m ago ?\. Its choices were others then\./);
+  assert.match(mixed.card, /No job gets this answer while the roadmap asks the question otherwise/);
+  for (const unread of [{ unread: true }, { settled: null }]) {
+    const lost = await on(record, unread);
+    assert.deepEqual(lost.reach, { D0: null, D1: null, D4: null });
+    assert.match(lost.card, /Whether runs still get each of these could not be read\./);
+    assert.ok(!/Runs no longer get/.test(lost.card));
+  }
 });

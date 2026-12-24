@@ -28,6 +28,11 @@ const MOVED = "The roadmap asks this otherwise now, or asks it no more. Nothing 
 const GONE = "This answer does not stand any more: someone took it back, or a newer one took its place. Read the list again.";
 const DECIDED = "Someone decided this already. Nothing was changed.";
 
+/** What an Undo does not bring back: what the answer took off the project's settled list as it was given. */
+const TOOK_LINES = Object.freeze({
+  same: (project) => `The answer ${project} kept for this question before does not come back`,
+  full: (project) => `The oldest answer of ${project}'s full list, which this one pushed out, does not come back`,
+});
 const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
 
 /** Its project's decisions as they stand, `{ row }` with the operator's words, or a refusal. */
@@ -41,7 +46,7 @@ async function decisionsOf(project, ctx) {
 /** Whether `project` keeps a roadmap now, by the projects file this console reads; a refusal where it does not, or that was not read. */
 function keepsRoadmap(project, ctx) {
   const got = ctx.a.rm?.readProjects?.({ projectsPath: ctx.a.paths?.projectsFile ?? null, ...(ctx.fs ? { fs: ctx.fs } : {}) });
-  if (!Array.isArray(got?.projects) || got.unreadable || got.invalid) return refuse("The projects file could not be read, so nothing was changed. Try again in a moment.", 503);
+  if (!Array.isArray(got?.projects) || got.unreadable || got.invalid) return refuse("The projects file could not be read, so nothing was changed. Try again in a moment.");
   const mode = got.projects.find((p) => p?.id === project)?.roadmap?.mode;
   return mode === undefined || mode === "off" ? refuse(`Project ${project} keeps no roadmap now, so nothing waits for this answer. Nothing was changed.`) : null;
 }
@@ -65,7 +70,8 @@ async function placeFor(project, entry, ctx, but = []) {
   const list = await Promise.resolve().then(() => ctx.a.fleet.settledAnswers.project(project)).catch(() => ({ unread: true }));
   if (!Array.isArray(list?.settled)) return { ...refuse(`What project ${project} keeps already could not be read, so what this would replace is not known. Nothing was changed.`, 503), state: "valkey" };
   const gone = replacedBy(list.settled, projectEntries([entry], { source: "goal" }));
-  return { lines: gone.filter((g) => !but.includes(g.entry.id)).map(goneLine(project)), replaces: gone.map((g) => g.entry.id) };
+  const others = gone.filter((g) => !but.includes(g.entry.id));
+  return { lines: others.map(goneLine(project)), took: [...new Set(others.map((g) => g.why))], replaces: gone.map((g) => g.entry.id) };
 }
 
 /** What the store answered, as the console says it. */
@@ -98,16 +104,16 @@ const answer = {
       return refuse(own.why === "empty" ? "Pick a choice, or write your own answer. Nothing was changed." : own.why === "long" ? `Your answer is longer than ${DECISION_WORDS_MAX} characters. Nothing was changed.` : own.why === "ask" ? "This is a question, and nothing answers one here: write what you decide. To ask something, start a task. Nothing was changed." : own.why === undefined ? MOVED : `Your answer holds ${own.why}. Nothing was changed.`, 400);
     }
     const now = ctx.now();
-    const place = await placeFor(project, settledOfDecision({ id: d.id, question: d.question, answer: own.answer, at: now }), ctx, d.before === null ? [] : [settledOfDecision(d.before).id]);
+    const place = await placeFor(project, settledOfDecision({ id: d.id, question: d.question, answer: own.answer, at: now }), ctx, d.before?.replaces ? [settledOfDecision(d.before).id] : []);
     if (place.refusal) return place;
     return {
       target: project,
-      payload: { project, decision, digest, answer: own.answer, way: picked ? "choice" : "words", replaces: place.replaces },
+      payload: { project, decision, digest, answer: own.answer, way: picked ? "choice" : "words", replaces: place.replaces, took: place.took },
       plan: { project, decision, answer: quoted(own.answer) },
       summary: [
         `Decide ${decision} for ${project}'s goal: ${quoted(own.answer)}`,
         `Asked: ${d.question}`,
-        ...(d.before === null ? [] : [`This takes the place of "${quoted(d.before.answer)}", decided on ${dayOf(d.before.at)}`]),
+        ...(d.before === null ? [] : d.before.replaces ? [`This takes the place of "${quoted(d.before.answer)}", decided on ${dayOf(d.before.at)}`] : [`"${quoted(d.before.answer)}", decided on ${dayOf(d.before.at)}, stays the answer to "${quoted(d.before.question)}"`]),
         `Later runs and reviews of ${project} get this answer, and so does the next roadmap update`,
         ...place.lines,
         "Nothing on the roadmap moves by it",
@@ -119,7 +125,7 @@ const answer = {
     const p = entry.payload;
     const off = keepsRoadmap(p.project, ctx);
     if (off !== null) return { invalid: off.refusal };
-    return outcomeOf(await ctx.a.roadmap.decide(p.project, { id: p.decision, digest: p.digest, answer: p.answer, way: p.way, by: byOf(ctx), settle: settleBy(p.project, p.replaces, ctx) }));
+    return outcomeOf(await ctx.a.roadmap.decide(p.project, { id: p.decision, digest: p.digest, answer: p.answer, way: p.way, took: p.took, by: byOf(ctx), settle: settleBy(p.project, p.replaces, ctx) }));
   },
 };
 
@@ -147,6 +153,7 @@ const undo = {
         e.askedAgain ? "It is asked again already, and stays open" : e.stillAsked ? `It waits for a person again${back === null ? "" : `, and until then "${quoted(e.before.answer)}" stands, decided on ${dayOf(e.before.at)}`}` : `The last roadmap update asks it no more, so nobody is asked again${back === null ? "" : `. "${quoted(e.before.answer)}" stands again, decided on ${dayOf(e.before.at)}`}`,
         `Later runs and reviews of ${project} no longer get this answer, nor does the next roadmap update`,
         ...place.lines,
+        ...(e.took ?? []).map((why) => TOOK_LINES[why](project)),
         "A run that works now keeps the answers it started with",
       ],
     };

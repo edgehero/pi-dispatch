@@ -615,9 +615,9 @@ const overlayUnread = (s) => {
  */
 const dayUnread = (s) => s !== null && typeof s === "object" && (s.failures24h === null || s.runsDay === null || s.runsDay?.partial === true || s.spendByHour === null);
 
-/** Whether the lanes of work, which a page asked its snapshot for, were not read whole; no snapshot is its own mark. */
 /** Whether the decisions the goals wait for (issue #1573) were not read, whole or for one project, or an operator's words of them. */
 const decisionsUnread = (d) => Boolean(d.snapshot?.goalDecisions?.unreadable) || Boolean(d.goalDecisions?.unreadable) || (d.snapshot?.goalDecisions?.rows ?? []).some((r) => r?.unread === true);
+/** Whether the lanes of work, which a page asked its snapshot for, were not read whole; no snapshot is its own mark. */
 const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "whole";
 
 /**

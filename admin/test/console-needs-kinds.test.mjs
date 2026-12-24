@@ -9,9 +9,11 @@ import { countNeeds, loadPageData, parsePageQuery } from "../src/console/pages.m
 import { needsCountOf, needsItemsOf, needsOf, projectsByJob, waitingOf } from "../src/console/panels/overview.mjs";
 import { navParkedCount } from "../src/console/shell.mjs";
 import { decisionWorld, drawDecisions } from "./helpers/decision-goldens.mjs";
+import { WORKFLOW_ID } from "./helpers/dispatcher-fixture.mjs";
+import { ITEM, task } from "./helpers/folder-task-goldens.mjs";
 import { NEEDS_NOW, drawNeeds, goneSnapshot, manySnapshot, needsData, needsFleet, needsSnapshot, raisedSnapshot } from "./helpers/needs-goldens.mjs";
 import { CHANGE_ROW } from "./helpers/protected-change-goldens.mjs";
-import { TESTS_MISSING, reviewedSnapshot, tasksSnapshot } from "./helpers/task-goldens.mjs";
+import { REVIEWED, TASKS_NOW, TESTS_MISSING, reviewedSnapshot, tasksSnapshot } from "./helpers/task-goldens.mjs";
 import { parseDocument } from "./helpers/script-dom.mjs";
 import { todoRecord, todoSnapshot } from "./helpers/todo-acts-goldens.mjs";
 
@@ -48,7 +50,16 @@ test("a To do is done and a change to a protected file approved, whatever kind o
   assert.deepEqual([needTab({ decide: 0, do: 2, change: 1 }, undefined), needTab({ decide: 0, do: 0, change: 1 }, undefined), needTab({ decide: 0, do: 0, change: 0 }, undefined), needTab({ decide: 3, do: 0, change: 0 }, "change")], ["do", "change", "decide", "change"], "the first that holds something, unless one is asked for");
 });
 
-const WORLDS = { story: () => needsSnapshot(), raised: () => raisedSnapshot(), many: () => manySnapshot(), gone: () => goneSnapshot(), reviewed: () => reviewedSnapshot(), change: () => tasksSnapshot({ parked: [CHANGE_ROW] }), todo: () => todoSnapshot(todoRecord()) };
+/** A workflow that stopped for a person, a task whose end somebody said and whose last round left something, and a task on this computer that came to nothing. */
+const endedSnapshot = () => tasksSnapshot({
+  list: REVIEWED.map((f) => (f.followUp?.word === "stopped" ? { ...f, followUp: { ...f.followUp, why: "ended", end: { choice: "last", sent: true, at: TASKS_NOW - 240_000 } } } : f)),
+  running: [], waiting: [], parked: [],
+  folder: [{ item: ITEM, task: task({ change: null, said: undefined, run: { n: 1, state: "ended", at: task().at, by: "ops", on: "folder", jobId: "folder-task-ops-15-1", queuedAt: task().at, endedAt: task().at, outcome: "completed", reason: "stop", ran: true } }) }],
+  over: { workflowsStopped: { rows: [{ dispatcher: "release-watch", wf: WORKFLOW_ID, reason: "workflow-steps-spent", step: 2, at: TASKS_NOW - 600_000, spentMicros: 90_000, wakeEvents: ["deploys"] }] } },
+});
+/** The kinds a world is here for. */
+const HOLDS = { ended: ["workflow-stopped", "task-ended", "folder-ended"] };
+const WORLDS = { ended: endedSnapshot, story: () => needsSnapshot(), raised: () => raisedSnapshot(), many: () => manySnapshot(), gone: () => goneSnapshot(), reviewed: () => reviewedSnapshot(), change: () => tasksSnapshot({ parked: [CHANGE_ROW] }), todo: () => todoSnapshot(todoRecord()) };
 
 test("one count everywhere: the tabs' numbers add up to it, each is the rows of its tab, and the badge, the kept count, the fleet chat, the state and an agent's copy say the same", async () => {
   for (const [name, world] of Object.entries(WORLDS)) {
@@ -60,9 +71,13 @@ test("one count everywhere: the tabs' numbers add up to it, each is the rows of 
     const { data, query } = await needsData({ snapshot: s });
     const items = needsItemsOf(need, { role: "operator", now: NEEDS_NOW, data, query }, projectsByJob(s, waitingOf(s)?.rows ?? []));
     assert.deepEqual(Object.fromEntries(Object.keys(NEED_GROUPS).map((g) => [g, items.filter((it) => needGroupOf(it) === g).length])), got.kinds, `${name}: each item of the list is in the tab that counts it`);
+    for (const kind of HOLDS[name] ?? []) assert.equal(items.filter((it) => it.kind === kind).length, 1, `${name}: ${kind} is one of them, once`);
     const kept = countNeeds(s, NEEDS_NOW);
     assert.deepEqual([kept.count, kept.kinds], [got.count, got.kinds], `${name}: what the reader keeps for the sidebar and search`);
     assert.equal(navParkedCount(data).count, got.count, `${name}: the badge`);
+    // Where the one search lands, on Tasks for its words, and on the page that refuses them, which draws the kept number alone.
+    const found = await loadPageData("tasks", parsePageQuery("tasks", new URLSearchParams("view=list&q=520")).query, { fleet: { ...needsFleet(s), parkedCount: async () => kept }, now: () => NEEDS_NOW, deployment: { folder: "pi-dispatch" } }, { role: "viewer" });
+    assert.deepEqual([navParkedCount(found), navParkedCount({ parkedCount: kept })].map((n) => [n.count, n.atLeast]), Array(2).fill([got.count, got.atLeast]), `${name}: the one search`);
     const state = stateOf(s, "agent", { now: NEEDS_NOW, needs: kept }).needsYou;
     assert.deepEqual(state, { count: got.count, atLeast: got.atLeast, ...got.kinds }, `${name}: /api/state`);
     for (const role of ["operator", "viewer", "agent"]) {

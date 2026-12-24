@@ -12,6 +12,8 @@
  * read how many are open. They are never in Needs you's number: a decision holds up a goal, a request holds up a run.
  */
 import { DECISION_WORDS_MAX } from "@edgehero/pi-dispatch/roadmap-decisions";
+import { WORK_KEPT_MS } from "@edgehero/pi-dispatch/retention";
+import { SETTLED_MAX } from "@edgehero/pi-dispatch/settled";
 import { hrefOf } from "../addresses.mjs";
 import { html, linesOf } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -45,9 +47,12 @@ export const DECISION_WORDS = Object.freeze({
   title: "Decisions",
   none: "No decision is open.",
   decided: "Decided",
-  decidedNote: "Later runs and reviews of the project get each as a settled answer, and so does the next roadmap update.",
+  decidedNote: `Later runs and reviews of the project get each as a settled answer while its list holds it: ${SETTLED_MAX} answers at most, and none once no run has read them for ${WORK_KEPT_MS / 86_400_000} days. The next roadmap update gets each from here.`,
   noMore: "asked no more",
   askedAgain: "asked again: it stands above, open",
+  gone: "Runs no longer get this answer",
+  held: "No job gets this answer while the roadmap asks the question otherwise",
+  reachUnread: "Whether runs still get each of these could not be read.",
 });
 
 const operatorOf = (view) => view?.role === "operator";
@@ -114,8 +119,9 @@ const suggestedOf = (d) => (Array.isArray(d.choices) ? d.choices : []).find((c) 
 
 /** One of the list: its id, its question and what the roadmap suggests. It picks which stands open, and decides nothing. */
 function pickHtml(d, i, name) {
-  const says = d.before ? DECISION_WORDS.again : d.suggested === undefined ? DECISION_WORDS.yours : `Suggested: ${d.suggested}`;
-  return html`<label class="wq-opt"><input class="sr" type="radio" name="${name}" value="${String(i + 1)}"${i === 0 ? html` checked` : null}><span class="wq-key wdc-id" title="${d.id}">${d.id}</span><span><b>${d.question}</b><small>${says}</small></span></label>`;
+  // A console that takes no change is handed no choice and no suggestion, so it does not say that there is none.
+  const says = d.before?.replaces ? DECISION_WORDS.again : !Array.isArray(d.choices) ? null : d.suggested === undefined ? DECISION_WORDS.yours : `Suggested: ${d.suggested}`;
+  return html`<label class="wq-opt"><input class="sr" type="radio" name="${name}" value="${String(i + 1)}"${i === 0 ? html` checked` : null}><span class="wq-key wdc-id" title="${d.id}">${d.id}</span><span><b>${d.question}</b>${says === null ? null : html`<small>${says}</small>`}</span></label>`;
 }
 
 /** What a decision unblocks: each item's task, with its title where this page read it. */
@@ -129,7 +135,7 @@ function unblocksHtml(d, titles) {
 
 /** The one that stands open: what it asks and its answer's own form, or on a console that takes no change what it asks alone. */
 function openHtml(d, row, view, id) {
-  const words = html`<h3 class="wq-q" id="${id}-q">${d.question}</h3><p>${d.why}</p>${d.changed === undefined ? null : html`<p class="ny__short"><b>${DECISION_WORDS.changed}</b> ${d.changed}</p>`}${d.before ? line(html`It was decided: ${d.before.answer}, by ${d.before.by}, ${timeHtml(d.before.at, view.now)}.`) : null}`;
+  const words = html`<h3 class="wq-q" id="${id}-q">${d.question}</h3><p>${d.why}</p>${d.changed === undefined ? null : html`<p class="ny__short"><b>${DECISION_WORDS.changed}</b> ${d.changed}</p>`}${d.before ? line(html`It was decided: ${d.before.answer}, by ${d.before.by}, ${timeHtml(d.before.at, view.now)}.${d.before.then === "question" ? html` It was asked then: ${d.before.question}` : d.before.then === "choices" ? " Its choices were others then." : null}`) : null}`;
   const facts = html`<dl>${unblocksHtml(d, view.data?.decisionTitles?.titles ?? null)}<div><dt>${DECISION_WORDS.from}</dt><dd>${row.project}'s roadmap${Number.isFinite(row.at) ? html`, ${timeHtml(row.at, view.now)}` : null}. ${DECISION_WORDS.whose}</dd></div></dl>`;
   const choices = canAct(view) && Array.isArray(d.choices) ? d.choices : [];
   if (choices.length === 0) return html`<div class="wq-why" role="group" aria-labelledby="${id}-q">${words}${facts}${view?.readOnly === true ? line(DECISION_WORDS.readOnly) : null}</div>`;
@@ -180,8 +186,8 @@ function decidedHtml(row, view) {
   const list = Array.isArray(row.decided) ? row.decided : [];
   if (list.length === 0) return null;
   const act = canAct(view);
-  const rows = list.map((e) => html`<tr data-slot-here><td>${ui.mark("ready")}</td><td><span class="wt__t"><b title="${e.id}">${e.question}</b>${e.asksNow ? html`<small>The roadmap words it now: ${e.asksNow}</small>` : null}${e.changed === undefined ? null : html`<small>${DECISION_WORDS.changed}: ${e.changed}</small>`}${e.stillAsked ? null : html`<small>${e.askedAgain ? DECISION_WORDS.askedAgain : DECISION_WORDS.noMore}</small>`}</span></td><td>${linesOf(e.answer)}</td><td>${e.by}, ${timeHtml(e.at, view.now)}</td><td>${act ? html`<div class="tk__acts">${ui.actForm({ action: "decision-undo", hidden: [["project", row.project], ["decision", e.id], ["at", String(e.at)]], label: "Undo", kind: ["sm", "ghost"] })}</div>` : null}</td></tr>`);
-  return html`<h3 class="wf-h3">${DECISION_WORDS.decided}</h3><div class="wt-wrap" role="region" aria-label="${DECISION_WORDS.decided}" tabindex="0" data-slot-above><table class="wt"><thead><tr><th scope="col" aria-label="What it is"></th><th scope="col">Decision</th><th scope="col">Answer</th><th scope="col">Who and when</th><th scope="col" aria-label="What you can do"></th></tr></thead><tbody>${rows}</tbody></table></div>${line(DECISION_WORDS.decidedNote)}`;
+  const rows = list.map((e) => html`<tr data-slot-here><td>${ui.mark("ready")}</td><td><span class="wt__t"><b title="${e.id}">${e.question}</b>${e.asksNow ? html`<small>${e.id} now asks: ${e.asksNow}</small>` : null}${e.changed === undefined ? null : html`<small>${DECISION_WORDS.changed}: ${e.changed}</small>`}${e.stillAsked || e.asksNow ? null : html`<small>${e.askedAgain ? DECISION_WORDS.askedAgain : DECISION_WORDS.noMore}</small>`}${e.reaches === false ? html`<small>${e.held ? DECISION_WORDS.held : DECISION_WORDS.gone}</small>` : null}</span></td><td>${linesOf(e.answer)}</td><td>${e.by}, ${timeHtml(e.at, view.now)}</td><td>${act ? html`<div class="tk__acts">${ui.actForm({ action: "decision-undo", hidden: [["project", row.project], ["decision", e.id], ["at", String(e.at)]], label: "Undo", kind: ["sm", "ghost"] })}</div>` : null}</td></tr>`);
+  return html`<h3 class="wf-h3">${DECISION_WORDS.decided}</h3><div class="wt-wrap" role="region" aria-label="${DECISION_WORDS.decided}" tabindex="0" data-slot-above><table class="wt"><thead><tr><th scope="col" aria-label="What it is"></th><th scope="col">Decision</th><th scope="col">Answer</th><th scope="col">Who and when</th><th scope="col" aria-label="What you can do"></th></tr></thead><tbody>${rows}</tbody></table></div>${line(DECISION_WORDS.decidedNote)}${list.some((e) => e.reaches === null) ? line(DECISION_WORDS.reachUnread) : null}`;
 }
 
 /** `p-wrm-decisions`: one project's, on its Roadmap, with what was decided; not drawn where its roadmap has asked none. */
