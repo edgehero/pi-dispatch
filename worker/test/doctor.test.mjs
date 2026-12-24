@@ -10767,6 +10767,8 @@ test("doctor.mjs reads no service key from this shell outside the resolver: ever
 		// The shallow call scanner attributes deploymentSettingsOf(env, ...) to its new outer helper too.
 		// cooldownModelRefs receives parsed deployment facts, never env; this is deliberately not a service-key relation.
 		cooldownModelRefs: async () => (await import("../src/model-observation.mjs")).cooldownModelRefs([], {}),
+		// #1610: a sized trigger with no project, so both PI_JOB_* defaults are read.
+		triggerSizeFacts: async (e) => (await import("../src/trigger-size-doctor.mjs")).triggerSizeFacts({ entries: [{ on: { type: "label" }, run: { kind: "github", memory: "1g" } }], env: e }),
 		// #717: exercise every branch of proposal config so the computed provider-key reads and the
 		// overlay/endpoint path reads are covered even when the feature is normally dormant.
 		doctorModelProposalChecks: async (e) => {
