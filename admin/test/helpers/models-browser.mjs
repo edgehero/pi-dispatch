@@ -101,7 +101,7 @@ export async function startModelsBrowserFixture(dir, { url = process.env.VALKEY_
     const pageDeps = { now, fleet, modelsView, connections, env };
     server = createConsoleServer({ config, now, sessions, cookies, tickets: makeConfirmTickets({ now }), limiter: makeLoginLimiter({ now }), audit, readTokens: () => ({ file: tokens }), findToken, pageDeps, actionDeps: { modelRoles, rm, paths, fleet, env }, log: () => {} });
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-    return { origin: `http://127.0.0.1:${server.address().port}`, paths, redis, state, records, tokens, modelsView,
+    return { server, origin: `http://127.0.0.1:${server.address().port}`, paths, redis, state, records, tokens, modelsView,
       document: () => JSON.parse(readFileSync(paths.triggersPath, "utf8")), saveDocument: save,
       pickup: (role, project = null) => resolveModelRoles({ provider: "anthropic", model: `role:${role}` }, makeReadModelRoles({ triggersPath: paths.triggersPath })(), project),
       audit: () => readConsoleAudit({ logsDir: paths.logsDir, positions: true }), verifyAudit: () => verifyConsoleAudit({ logsDir: paths.logsDir, withLast: true }),

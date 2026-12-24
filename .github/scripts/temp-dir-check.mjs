@@ -3,7 +3,7 @@
  *
  * THE DEFECT THIS EXISTS FOR IS SLOW, NOT LOUD. Thirty test files made about two hundred
  * `mkdtempSync(join(tmpdir(), ...))` calls and most never removed them. One local `npm test` left
- * about a thousand new entries in `$TMPDIR`; `contract-tests` runs the suite three times per job, so
+ * about a thousand new entries in `$TMPDIR`; `contract-tests` ran the suite three times per job, so
  * a CI run left several thousand. On a runner the temp dir dies with the job. On a maintainer's
  * machine it stays, and several gated rounds in one day filled about 7 GB and pushed the disk under
  * the threshold the nested labs need.
@@ -49,8 +49,7 @@ const TEST_DIRS = ["image/runner/test", "worker/test", "receiver/test", "admin/t
  *     `doctor.mjs`'s `pi-doctor-skills-`). Only `*.test.mjs` is scanned, so a test driving those paths
  *     leaks through production code and the oracle is the sole detector.
  *   - a test that TIMES OUT. `node --test` kills the file wrapper before root `after()` hooks run, so
- *     the directory survives (measured). Nothing in this tree sets a per-test timeout except
- *     `test-count-check.mjs`, whose runs are not the measured ones.
+ *     the directory survives (measured). The run this job measures sets no per-test timeout.
  * Since it is textual, it also matches inside a string literal or a comment. A false positive costs one
  * rename; the alternative is parsing, which `dated-fixture-check.mjs` already records as a four-round trap.
  */

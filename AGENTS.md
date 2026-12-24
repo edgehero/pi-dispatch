@@ -132,6 +132,10 @@ Two consequences worth internalising before you design anything:
   (canary)`. The sixth is `the rootless podman venue holds its declarations` from `podman-conformance.yml`
   (issue #432; it ran advisory under #354 until it had passed on every PR of a round). `enforce_admins` is
   **on**, so a red build is unmergeable by the owner too.
+  - **`pinned assumptions still hold` is two jobs side by side and a small one over them** (issue #1589): `contract-tests`
+    runs the suite once and checks that every test it ran was reported, `console-browsers` runs the console in a real
+    browser, and `pinned-assumptions`, which carries the required name, passes only where both did. It runs after a red or a
+    cancelled one too (`always()`), since a required job that is skipped reports as passed.
   - **The long ones run on a release, not on every pull request** (the owner's decision of 2026-12-09, to stop
     spending runners). `pinned assumptions still hold`, `the job image holds its contract`, `the rootless podman venue
     holds its declarations`, the advisory openshell lane and the advisory crash drill run on a pull request that moves
