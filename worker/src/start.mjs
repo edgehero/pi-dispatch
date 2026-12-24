@@ -5459,6 +5459,7 @@ export async function startWorker(
 				workerInstalled: async () => { const seen = await unitHere("worker"); return seen.installed ? null : seen.system !== false ? "foreign-service" : "missing-service"; },
 				residents: () => { const entries = residentEntriesNow(); return entries === null ? null : Object.values(entries).filter((entry) => entry.worker === config.workerName).map((entry) => entry.name); },
 				connections: async () => (subscriptions ? (await subscriptions.auth.status()).filter((row) => row.ownerHost === config.workerName).map((row) => row.id) : []),
+				mcpSignIns: () => mcpAuth?.status() ?? [],
 				questions: questionStore,
 				folderTasks: folderTaskStore,
 				proxyJobs: () => runningJobRows(worker.runningJobs?.list?.() ?? [], Number(now())),

@@ -38,7 +38,7 @@ async function machine({ hold = false, triggersFile, valkeyUrl = url, over = {},
 	await w.waitUntilReady();
 	const wired = wireMachine({
 		config: { workerName: host, workerNameDeclared: true, backends: [], valkeyUrl, triggersFile: triggersFile === undefined ? `${dir}/triggers.json` : triggersFile }, env: { VALKEY_URL: url }, redis, connection: () => parseConnection(url), deployDir: dir, home: dir, cliPath: "/nowhere", own: "0.0.0", managed: true, platform: "darwin",
-		restart: { schedule: (how) => { restarts.push(how); return true; } }, supervisor: () => supervisor, workers: () => [w], runningJobs: () => [], residents: () => [], connections: async () => [], questions: makeQuestionStore({ redis }), folderTasks: { rows: async () => [] },
+		restart: { schedule: (how) => { restarts.push(how); return true; } }, supervisor: () => supervisor, workers: () => [w], runningJobs: () => [], residents: () => [], connections: async () => [], mcpSignIns: () => [], questions: makeQuestionStore({ redis }), folderTasks: { rows: async () => [] },
 		launch: async () => { launched.push(1); return true; }, spawnFn: () => { throw new Error("nothing is spawned here"); }, log: (event, fields) => logs.push([event, fields]), ...over,
 	});
 	return { host, dir, q, w, supervisor, wired, started, ends, faults, restarts, launched, logs, async close() {
@@ -121,6 +121,29 @@ test("what comes while it waits holds it as it would have held the plan: a job, 
 			await until(() => m.started.includes("next"), "work is taken again");
 		} finally { await m.close(); }
 	}
+});
+
+test("a plan and an MCP server that are signed in on this machine hold both; another machine's and one nobody asks for do not", opts, async () => {
+	const row = (server, over = {}) => ({ server, ownerHost: "", state: "connected", ...over });
+	const made = async (over) => {
+		const [dir, host] = [tempDir("machine-wiring-"), `signs-t${process.pid}x${++n}`];
+		fs.writeFileSync(`${dir}/.env`, `PI_WORKER_NAME=${host}\n`, { mode: 0o600 });
+		return machine({ dir, host, valkeyUrl: "redis://10.9.9.9:6400", over: { ...over(host), consoleInstalled: async () => false, workerInstalled: async () => null, envFile: { dir, fs, uid: process.getuid(), processEnv: {}, platform: "darwin", bootCheck: () => {} } } });
+	};
+	const m = await made(() => ({ connections: async () => ["team"] }));
+	const free = await made((host) => ({ mcpSignIns: () => [row("linear", { ownerHost: "other", state: "other-host" }), row("old", { ownerHost: host, state: "left-over" })] }));
+	const unread = await made(() => ({ mcpSignIns: () => { throw new Error("mcp.json"); } }));
+	const servers = await made((host) => ({ mcpSignIns: () => [row("notion", { ownerHost: host, state: "disconnected" }), row("linear", { ownerHost: host })] }));
+	try {
+		const asks = { rename: () => ({ to: `${m.host}-new` }), retire: () => ({ jobs: "none", deadlineMin: 5 }) };
+		for (const [op, input] of Object.entries(asks)) {
+			const said = async (w) => { const got = await w.wired.operations[op].plan(input()); return [got.reason, ...(got.plan?.bound ?? []).map((r) => [r.what, r.names])]; };
+			assert.deepEqual(await said(m), ["machine-bound", ["subscription", ["team"]]], op);
+			assert.deepEqual(await said(servers), ["machine-bound", ["mcp-sign-in", ["notion", "linear"]]], op);
+			assert.deepEqual(await said(unread), ["bound-unread"], op);
+			assert.notEqual((await said(free))[0], "machine-bound", op);
+		}
+	} finally { for (const w of [m, free, unread, servers]) await w.close(); }
 });
 
 test("a worker that starts again while its machine is retired takes no job, and hands the rest on", opts, async () => {

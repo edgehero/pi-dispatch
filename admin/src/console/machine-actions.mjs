@@ -53,6 +53,7 @@ const BOUND = Object.freeze({
   sandbox: ["kept sandbox is on it", "kept sandboxes are on it", "end it on Sandboxes"],
   recovery: ["run's checkpoint is kept on it", "runs' checkpoints are kept on it", "let it recover, or cancel it"],
   subscription: ["plan is signed in on it", "plans are signed in on it", "move the connection to another machine first"],
+  "mcp-sign-in": ["MCP server is signed in from it", "MCP servers are signed in from it", "name another machine in the server's signIn in mcp.json and sign in there, or take the entry out"],
   approval: ["run waits for an approval there", "runs wait for an approval there", "answer it on To do"],
   question: ["question waits for an answer there", "questions wait for an answer there", "answer it on To do"],
   "folder-task": ["task on a folder is open there", "tasks on a folder are open there", "close it first"],

@@ -96,7 +96,9 @@ export const NAME_VALUES = Object.freeze({
 });
 /** The files that hold it. `holds`: the machine's owner changes them first. */
 export const NAME_FILES = Object.freeze({
-	".env PI_WORKER_NAME": "moved", "triggers.json residents.*.worker": "holds", "triggers.json run.worker": "kept", "auth-connections.json ownerHost": "holds", "sandbox manifests": "holds", "run history and audit": "kept",
+	".env PI_WORKER_NAME": "moved", "triggers.json residents.*.worker": "holds", "triggers.json run.worker": "kept", "auth-connections.json ownerHost": "holds", "mcp.json mcpServers.*.signIn.host": "holds", "sandbox manifests": "holds", "run history and audit": "kept",
+	// The first is another machine's to a restore that asks (its seal key and image list stay out), the second is made at the first look under a new name.
+	"backup manifests": "kept", "console-seal-pins.json": "kept",
 });
 
 const HELD_STATES = Object.freeze(["waiting", "paused", "prioritized", "delayed"]);
@@ -171,9 +173,9 @@ export async function giveJobsAway(redis, host, { open }) {
 		}, { dataOf: (job, over) => { if (!over || job.data?.recover === undefined) return job.data; const { recover: _recover, ...data } = job.data; return data; } });
 		const went = Object.entries(await redis.hgetall(hostMovingKey(host)));
 		await moveClaims(redis, host, (ids) => went.find(([id]) => ids.some((one) => typeof one === "string" && one !== "" && id.endsWith(one)))?.[1] ?? QUEUE);
+		await carryIds(redis, from, async ({ id, data }) => at(await place(id, data)));
 		return got;
 	} finally {
-		await carryIds(redis, from, async ({ id, data }) => at(await place(id, data)));
 		await Promise.all([from, ...queues.values()].map((q) => q.close().catch(() => {})));
 	}
 }
@@ -355,8 +357,8 @@ export async function boundInValkey(redis, host, { open, gone = false, questions
 	}
 }
 
-/** What this machine itself holds, from its own files: `residents`, `automations`, `sandboxes` and `connections` the names each read gave. */
-export const boundHere = ({ running = [], residents = [], automations = [], sandboxes = [], connections = [] }) => [row("running", running), row("resident", residents), row("automation", automations), row("sandbox", sandboxes), row("subscription", connections)].filter((r) => r.count > 0);
+/** What this machine itself holds, from its own files: `residents`, `automations`, `sandboxes`, `connections` and `signIns` (MCP servers) the names each read gave. */
+export const boundHere = ({ running = [], residents = [], automations = [], sandboxes = [], connections = [], signIns = [] }) => [row("running", running), row("resident", residents), row("automation", automations), row("sandbox", sandboxes), row("subscription", connections), row("mcp-sign-in", signIns)].filter((r) => r.count > 0);
 
 /** Two lists of bound rows as one, in `order`, a kind in both said once with the larger count. */
 export function mergeBound(order, ...lists) {

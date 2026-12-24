@@ -33,7 +33,7 @@ export const MACHINE_LIMITS = Object.freeze({
  * it is, which hold a retirement alone, as a rename says them. The last three wait for a person, and what the answer starts goes to
  * this very machine: under another name nobody would take it.
  */
-export const MACHINE_BOUND = Object.freeze(["running", "queued", "pinned", "retrying", "preparing", "resident", "automation", "sandbox", "recovery", "subscription", "approval", "question", "folder-task"]);
+export const MACHINE_BOUND = Object.freeze(["running", "queued", "pinned", "retrying", "preparing", "resident", "automation", "sandbox", "recovery", "subscription", "mcp-sign-in", "approval", "question", "folder-task"]);
 /** The steps of a retirement, as its record and its end say them. */
 export const RETIRE_STEPS = Object.freeze(["pause", "wait", "jobs", "worker", "proxy", "timer", "queue", "keys"]);
 /** Why a retirement was called off: past its deadline, something came to be bound meanwhile, that was not read, its worker ended with a job running, or its journal could not be written. */

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { MACHINE_BOUND } from "../src/machine-contract.mjs";
-import { NAME_KEYS, NAME_QUEUES, fleetUpgrading, hostChangingKey, markChanging, mergeBound } from "../src/machine-names.mjs";
+import { NAME_FILES, NAME_KEYS, NAME_QUEUES, fleetUpgrading, hostChangingKey, markChanging, mergeBound } from "../src/machine-names.mjs";
 
 // Issue #1361 (DES-MACHINE-LEAVES-NOTHING-UNREAD): every key that carries a machine's name is in the one table a rename and a
 // retirement work from. This reads the source, so a key added elsewhere fails here until somebody says what becomes of it.
@@ -90,6 +90,33 @@ test("every queue of one machine is in the table", () => {
 	for (const [, text] of src) for (const m of text.matchAll(/`(\$\{[A-Z_]+\}|pi-[a-z-]+)@\$\{/g)) built.add(m[1] === "${QUEUE}" ? "pi-jobs" : m[1]);
 	assert.equal(built.size, NAME_QUEUES.length, [...built].join(", "));
 	assert.deepEqual(NAME_QUEUES.map((q) => q.of("worker-a")), ["pi-jobs@worker-a", "pi-sandbox-prepare@worker-a", "pi-host-requests@worker-a"]);
+});
+
+/** What a worker, a receiver or the command compares with this machine's own name: a file's field by its row in `NAME_FILES`, or what else it is. */
+const COMPARED = {
+	"auth-connections.json ownerHost": ["entry.ownerHost", "row.ownerHost"], "mcp.json mcpServers.*.signIn.host": ["server.signIn.host", "signIn.host"],
+	"triggers.json residents.*.worker": ["entry.worker"], "triggers.json run.worker": ["run.worker", "t.run.worker"], "backup manifests": ["manifest.host"],
+	"a row, a request or a lease in Valkey, or a job's data": ["answer.holder.host", "ask.host", "draft.host", "found.request.host", "h.name", "holder.host", "job.data.worker", "known.host", "m.host", "opened.host", "prior.request.host", "q.host", "r.host", "read.request.host", "record.host", "record.worker", "request.host", "row.draft.host", "status.host", "task.change.host", "task.host", "v.host"],
+	"the journal of the change itself, or its Confirm": ["journal.from", "journal.host", "journal.to", "planned.before", "confirm.name"],
+	"another host altogether: a proxy's list": ["b.allow", "b.block"], "the name itself": ["config.workerName"],
+};
+function comparedWithTheName(files) {
+	const own = "(?:(?:config\\.workerName|workerName|hostName|host)(?![\\w.(])|workerName\\(env\\))";
+	const found = new Map();
+	for (const [file, text] of files) for (const re of [`([\\w.?)]+\\??\\.\\w+)\\s*[!=]==\\s*${own}`, `(?<![\\w.])${own}\\s*[!=]==\\s*([\\w.?]+\\.\\w+)`]) for (const m of text.matchAll(new RegExp(re, "g"))) {
+		const field = m[1].replace(/[?)]/g, "").replace(/^\./, "");
+		if (field.includes(".")) found.set(field, file);
+	}
+	return found;
+}
+test("every field of a file that a machine compares with its own name is in the table of files", () => {
+	const known = new Set(Object.values(COMPARED).flat());
+	const strange = (files) => [...comparedWithTheName(files)].filter(([field]) => !known.has(field)).map(([field, file]) => `${field} in ${file}`);
+	assert.deepEqual(strange(src), [], "say in NAME_FILES what a rename and a retirement do with it, or here why it is no file's");
+	const there = comparedWithTheName(src);
+	assert.deepEqual([...known].filter((field) => !there.has(field)), [], "nothing is listed that is not there");
+	for (const file of ["auth-connections.json ownerHost", "mcp.json mcpServers.*.signIn.host", "triggers.json residents.*.worker", "triggers.json run.worker", "backup manifests"]) assert.ok(Object.hasOwn(NAME_FILES, file), file);
+	for (const text of ["if (server.keeper?.host !== config.workerName) return;", "rows.filter((x) => host === x.keptOn);", "entry.home === workerName(env)"]) assert.equal(strange([["next.mjs", text]]).length, 1, text);
 });
 
 test("whoever puts a job on one machine's queue is known here: a new one asks whether its work is bound to the machine", () => {

@@ -47,7 +47,7 @@ const runtimesOf = (config) => [...(config.backends.includes("local") ? ["docker
 /**
  * The worker's half: `{ operations, changing(), start(), close() }`. `parts` is what `start.mjs` already holds.
  */
-export function wireMachine({ config, env, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, questions, folderTasks, proxyJobs, now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined }) {
+export function wireMachine({ config, env, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, mcpSignIns, questions, folderTasks, proxyJobs, now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined }) {
 	const host = config.workerName;
 	const run = runner(spawnFn, env);
 	const bins = runtimesOf(config);
@@ -70,13 +70,19 @@ export function wireMachine({ config, env, redis, connection, deployDir, cliPath
 		try { text = fs.readFileSync(config.triggersFile, "utf8"); } catch (error) { if (error?.code === "ENOENT") return []; throw error; }
 		return automationsOn(parseTriggersDocument(text, config.triggersFile).triggers, host);
 	};
+	/**
+	 * The MCP servers whose sign-in this machine holds (`signIn.host` in the overlay's mcp.json, #1264), signed in or not. The name is
+	 * part of what binds the grant, so under another one it is no grant, and jobs would wait for a machine that is not there. One that no
+	 * entry asks for any more is used by nothing. Throws where mcp.json does not read.
+	 */
+	const signIns = () => mcpSignIns().filter((row) => row.ownerHost === host && row.state !== "left-over").map((row) => row.server);
 	/** What is bound here: this machine's own files and Valkey's, each of which must have been read. */
 	const bound = async ({ leaving = false } = {}) => {
 		const mine = residents();
 		const kept = config.sandboxDir ? keptRuns(config.sandboxDir, { set: config.sandboxDirSet, fs }) : [];
 		if (mine === null || kept === null) throw new Error("what is bound here was not read");
 		const running = (runningJobs() ?? []).map((j, i) => publishedJobId(j?.id) ?? `unnamed-${i + 1}`);
-		return mergeBound(MACHINE_BOUND, await boundInValkey(redis, host, { open, questions: () => openQuestions(questions), tasks: () => folderTasks.rows() }), boundHere({ running, residents: mine, automations: leaving ? automations() : [], sandboxes: kept.map((r) => r.name), connections: await connections() }));
+		return mergeBound(MACHINE_BOUND, await boundInValkey(redis, host, { open, questions: () => openQuestions(questions), tasks: () => folderTasks.rows() }), boundHere({ running, residents: mine, automations: leaving ? automations() : [], sandboxes: kept.map((r) => r.name), connections: await connections(), signIns: signIns() }));
 	};
 	const under = () => readJournal(deployDir, { fs });
 	const shared = { host, named: config.workerNameDeclared === true, managed, dir: deployDir, fs, valkeyHere, bound, lock, now, log, upgrading: () => fleetUpgrading(redis) };
@@ -180,13 +186,13 @@ export async function renameBeforeStart({ env, dir = process.cwd(), fs = nodeFs,
 			if (said === "dropped") await letGo(redis, journal);
 			return said === "dropped" ? said : await ownName({ ...files, redis, open });
 		} catch (error) {
+			if (said === "dropped") return said; // the name is free by itself within a day, and this worker goes on
 			if (first) log("machine_rename_waits", { why: "valkey", code: typeof error?.code === "string" ? error.code : "error" });
 		} finally { if (!connect) redis.disconnect?.(); }
 		await wait(3_000);
 	}
 }
 
-			if (said === "dropped") return said; // the name is free by itself within a day, and this worker goes on
 /**
  * `pi-dispatch machine finish`: the rest of a retirement or a rename, in the deployment folder. `env` is the deployment's own, resolved by
  * the caller. Answers the exit code: 0 done, 1 not all of it (the same command goes on), 2 nothing to finish here.
