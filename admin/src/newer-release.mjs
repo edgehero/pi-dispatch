@@ -10,7 +10,7 @@
  * Reading a newer record's other fields could add a dollar figure whose meaning that release changed.
  */
 import { pauseWindowsVersionRefusal } from "@edgehero/pi-dispatch/pause-windows";
-import { RECORD_CORE_FIELDS, recordReadable } from "@edgehero/pi-dispatch/run-history";
+import { RECORD_CORE_FIELDS, fromNewerRelease, readableRecords } from "@edgehero/pi-dispatch/run-history";
 
 /**
  * The refusal for a write over the parsed pause-windows document `doc` when a newer pi-dispatch wrote it, else null:
@@ -36,32 +36,7 @@ export const NEWER_RECORD_SENTENCE = "Written by a newer pi-dispatch; only its c
  */
 export const NEWER_RECORD_MODEL_NOTE = `This run record was written by a newer pi-dispatch, so only the fields every release reads the same way are given (${RECORD_CORE_FIELDS.join(", ")}); its other fields, such as its cost, model and reason, are left out because that release may give them another meaning`;
 
-/**
- * Whether `record` is a run record this build may read only as its stable core: an object whose `v` is above the version
- * this build knows, or is not a version at all (`0`, `"2"`, `1.5`, `null`: no release writes one, so nothing says what
- * the record's other fields mean). Such a record is "from a newer release" for every fold and page here, which is the
- * safe reading: it is cut to its core and left out of every sum, never read whole. A record whose `v` is missing
- * (version 1) or one this build knows is not (`recordReadable`). Anything that is not an object is not one either; each
- * fold keeps its own rule for such a value. Named apart from the worker's `newerRecord(a, b)`, the later of two records.
- */
-export function fromNewerRelease(record) {
-  return record !== null && typeof record === "object" && !Array.isArray(record) && !recordReadable(record);
-}
-
-/**
- * The records a fold may read: `{ records, newerSkipped }`, every value of `records` that is not a newer record, in
- * order, and how many newer ones were left out. Values that are not records pass through untouched, so a fold that
- * already skips them keeps doing so in its own way.
- */
-export function readableRecords(records) {
-  const out = [];
-  let newerSkipped = 0;
-  for (const record of Array.isArray(records) ? records : []) {
-    if (fromNewerRelease(record)) newerSkipped++;
-    else out.push(record);
-  }
-  return { records: out, newerSkipped };
-}
+export { fromNewerRelease, readableRecords };
 
 /** "N record(s) from a newer pi-dispatch not read", the worker's own words for a partial fold, or null for none. */
 export function newerSkippedSentence(n) {

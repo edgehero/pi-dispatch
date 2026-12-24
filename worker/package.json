@@ -117,6 +117,8 @@
     "./outcome-record": "./src/outcome-record.mjs",
     "./outcome-store": "./src/outcome-store.mjs",
     "./outcomes": "./src/outcomes.mjs",
+    "./cost-fold": "./src/cost-fold.mjs",
+    "./spend-money": "./src/spend-money.mjs",
     "./work-record": "./src/work-record.mjs",
     "./work-lanes": "./src/work-lanes.mjs",
     "./item-closed": "./src/item-closed.mjs",

@@ -42,10 +42,11 @@ import {
 import { buildGraphModel } from "./graph-model.mjs";
 import { readGraphTriggers } from "./graph-triggers.mjs";
 import { INSIGHTS_SPLIT_REFUSALS } from "./insights-html.mjs";
-import { costsSinceMs, foldCosts, foldTriggerCosts, hasLedger, recordInProject, recordInRepo, matchesGlob, meteredRunMicros, recordNotionalMicros, recordNotionalProviders, repoKeyOf, projectKeyOf, refusedBeforeSpend } from "./costs.mjs";
+import { costsSinceMs, foldCosts, foldTriggerCosts, recordInProject, recordInRepo, matchesGlob, repoKeyOf, projectKeyOf } from "./costs.mjs";
 import { sizeBits, outsideEdit, expectedOther, historyBehind, splitTotalMicros } from "./render.mjs";
 import { escapeInterpreted } from "./panel.mjs";
-import { deploymentWindowsAt, meteredMicros, reservedInOf, valkeyEndpointTag } from "@edgehero/pi-dispatch/dollar-budget";
+import { valkeyEndpointTag } from "@edgehero/pi-dispatch/dollar-budget";
+import { heldMoneyOf, inProject, recordInstant, recordSpendOf, spendChartsOf, spendSummaryOf } from "@edgehero/pi-dispatch/spend-money";
 import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { SUGGEST_WINDOW_DAYS } from "@edgehero/pi-dispatch/size-suggest";
 import { coverageNotes, historyNotes, hostCaveats, hostFacts, noRunText, notSharedWhy } from "@edgehero/pi-dispatch/capacity-cli";
@@ -53,7 +54,6 @@ import { coverageNotes, historyNotes, hostCaveats, hostFacts, noRunText, notShar
 // insights payload carries are words the page never derives and the panel and enforcement cannot drift.
 import { parseHostBackends } from "@edgehero/pi-dispatch/backends";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER } from "@edgehero/pi-dispatch/config";
-import { parseLiveJobs, parseJobsMore } from "@edgehero/pi-dispatch/live-jobs";
 import { deploymentDollarCaps } from "./dollar-windows.mjs";
 import { fromNewerRelease, readableRecords } from "./newer-release.mjs";
 import { windowState } from "@edgehero/pi-dispatch/budget";
@@ -554,9 +554,7 @@ export function projectSizing(paths, { hostBudgets = null, projectIds = null, no
 }
 
 const INSIGHTS_DAY_MS = 24 * 60 * 60 * 1000;
-const safeAmount = (n) => Number.isSafeInteger(n) && n >= 0;
-const recordInstant = (r) => Date.parse(r?.endedAt ?? r?.startedAt ?? "");
-const inProject = (records, project) => records.filter((r) => !project || recordInProject(r, project));
+export { heldMoneyOf, recordSpendOf, spendChartsOf, spendSummaryOf };
 
 /**
  * How many of `records` a newer pi-dispatch wrote within a fold's scope (issue #761): up to `nowMs`, as every fold here
@@ -568,174 +566,6 @@ const inProject = (records, project) => records.filter((r) => !project || record
  */
 function newerInScope(records, { nowMs, project = null }) {
   return records.filter((r) => fromNewerRelease(r) && recordInstant(r) <= nowMs && (!project || recordInProject(r, project))).length;
-}
-
-/** A live row can omit money because it predates the field, not because every job reserved zero. */
-export function heldMoneyOf(hosts, { nowMs, project = null } = {}) {
-  const day = Math.floor(nowMs / INSIGHTS_DAY_MS);
-  let heldMicros = 0;
-  let heldJobs = 0;
-  const unknownHosts = [];
-  for (const host of Array.isArray(hosts) ? hosts : []) {
-    const parsed = parseLiveJobs(host.jobs);
-    const more = parseJobsMore(host.jobsMore);
-    let unknown = parsed.jobs === null || parsed.dropped > 0 || more === null || more > 0;
-    const seen = new Set();
-    for (const job of parsed.jobs ?? []) {
-      if (project && job.p !== project) continue;
-      if (seen.has(job.id)) continue;
-      seen.add(job.id);
-      if (!safeAmount(job.h) || !safeAmount(job.ha)) {
-        unknown = true;
-        continue;
-      }
-      if (Math.floor(job.ha / INSIGHTS_DAY_MS) !== day) continue;
-      heldMicros += job.h;
-      if (job.h > 0) heldJobs++;
-    }
-    if (unknown) unknownHosts.push(host.name);
-  }
-  return { heldMicros: safeAmount(heldMicros) ? heldMicros : null, heldJobs, unknownHosts };
-}
-
-/**
- * Enforcement settlement is not a history price: without a dollar reservation the worker writes unreserved/0 even
- * when a paid run reports money. Keep genuine settlements (including refunds and floors), otherwise use recorded
- * prices. Plans retain their recorded API equivalent; old zero-price plan rows need a declared counterfactual.
- *
- * Issue #1008: the calls a record says a subscription with no paid extra usage carried (`recordNotionalProviders`) billed
- * nothing, so their list price is no spend, whether a declared plan covers them or not (a plan prices the plan cards,
- * never a billed amount). It leaves the amount the worker's way (`recordNotionalMicros`: the cost less `costNotional`,
- * with or without a usage ledger, which is what the settlement charged), the ledger rows of those providers take no part
- * in the sum below, and it comes back as `notionalMicros`, present only when above 0, so a page can say it apart. A
- * settled amount is already billed only. A `costNotional` above the cost names nothing: billed in full, as the worker's
- * floor settles it.
- */
-export function recordSpendOf(record, { subscriptions = [], pricing } = {}) {
-  const dollars = record?.dollars;
-  const usage = record?.usage;
-  // The fold's ledger rule (`hasLedger`): a damaged row is skipped, and a ledger with none left is the whole-run cost.
-  const rows = hasLedger(record) ? usage.models.filter((row) => row !== null && typeof row === "object" && !Array.isArray(row)) : null;
-  const notional = recordNotionalProviders(record);
-  const notionalSum = notional ? recordNotionalMicros(record).notionalMicros : 0;
-  const notionalPart = notionalSum > 0 ? { notionalMicros: notionalSum } : {};
-  const covered = (row) => subscriptions.find((sub) => !sub.hypothetical && sub.provider === row?.provider && sub.models?.some((glob) => matchesGlob(row?.model, glob)));
-  if (safeAmount(dollars?.settledMicros) && dollars.basis !== "unreserved") return { micros: dollars.settledMicros, ledgerMicros: dollars.settledMicros, floor: dollars.basis === "floor", estimated: false, unknown: false, ...notionalPart };
-  const ledgerMicros = dollars?.basis === "unreserved" ? 0 : null;
-  if (refusedBeforeSpend(record)) return { micros: 0, ledgerMicros: ledgerMicros ?? 0, floor: false, estimated: false, unknown: false };
-  const toMicros = meteredMicros;
-  let estimated = record?.tokens?.metered !== true;
-  let missing = false;
-  let planUnknown = false;
-  let repricedPlan = false;
-  let knownRows = 0;
-  let rowMicros = 0;
-  for (const row of rows ?? []) {
-    if (notional?.has(row?.provider)) continue;
-    let cost = toMicros(row?.cost);
-    const plan = covered(row);
-    if (plan && cost === 0) {
-      const priced = plan.counterfactualModel && pricing?.reprice?.({ input: row.input ?? 0, output: row.output ?? 0, cacheRead: row.cacheRead ?? 0, cacheWrite: row.cacheWrite ?? 0, cacheWrite1h: row.cacheWrite1h ?? 0 }, plan.counterfactualModel);
-      cost = toMicros(priced?.usd);
-      if (cost !== null) { estimated = true; repricedPlan = true; }
-      else planUnknown = true;
-    }
-    if (cost === null) missing = true;
-    else { knownRows++; rowMicros += cost; }
-  }
-  const recorded = toMicros(record?.tokens?.cost);
-  const recordedMicros = recorded === null ? null : recorded - notionalSum;
-  let micros = repricedPlan || planUnknown ? knownRows > 0 ? rowMicros : null : recordedMicros ?? (knownRows > 0 ? rowMicros : null);
-  // Before ledgers, a plan's flat zero is no API baseline either. Its cache split cannot be reconstructed to reprice it.
-  if (!rows && recorded === 0 && subscriptions.some((sub) => !sub.hypothetical && sub.provider === record?.provider && sub.models?.some((glob) => matchesGlob(record?.model, glob)))) { micros = null; missing = true; }
-  if (micros === null || !safeAmount(micros)) return { micros: null, ledgerMicros, floor: true, estimated, unknown: true, ...notionalPart };
-  const facade = pricing ?? { getPricedModel: () => null, isZeroRated: () => false, piAiVersion: () => null };
-  const at = recordInstant(record);
-  const cost = foldCosts({ records: [record], subscriptions: [], pricing: facade, nowMs: Number.isFinite(at) ? at : 0 }).provenance.total;
-  return { micros, ledgerMicros, floor: cost.floor === true || missing || usage?.truncated > 0, estimated, unknown: missing, ...notionalPart };
-}
-
-function spendAccumulator(readable) {
-  return { settledMicros: readable ? 0 : null, ledgerMicros: readable ? 0 : null, settledFloor: !readable, settledEstimated: false, unpriced: 0, known: 0, records: 0 };
-}
-function addRecordSpend(sum, record, opts) {
-  const amount = recordSpendOf(record, opts);
-  sum.records++;
-  // Issue #1008: the list price nobody was billed for, beside the amount and never in it; the key only once there is some.
-  if (amount.notionalMicros > 0) sum.notionalMicros = (sum.notionalMicros ?? 0) + amount.notionalMicros;
-  if (amount.micros === null) sum.unpriced++;
-  else { sum.settledMicros += amount.micros; sum.known++; if (amount.unknown) sum.unpriced++; }
-  sum.settledFloor ||= amount.floor;
-  sum.settledEstimated ||= amount.estimated;
-  if (amount.ledgerMicros === null) sum.ledgerMicros = null;
-  else if (sum.ledgerMicros !== null) sum.ledgerMicros += amount.ledgerMicros;
-}
-function finishSpend(sum) {
-  if (sum.records > 0 && sum.known === 0 || !safeAmount(sum.settledMicros)) sum.settledMicros = null;
-  if (!safeAmount(sum.ledgerMicros)) sum.ledgerMicros = null;
-  delete sum.known;
-  delete sum.records;
-  return sum;
-}
-
-/**
- * The named windows stay independent of the chart filter: today's counter is always today's counter.
- *
- * Which records are today's (issue #807). The deployment's day counter holds a run's money in the UTC day the run
- * RESERVED in, and a run can reserve before midnight and end after it. By its end time alone it is in today's records
- * while its money is in yesterday's counter, so the remainder drops by its amount and, below zero, the page says
- * "reconciliation mismatch" on a deployment where nothing is wrong. So where the remainder is judged against the
- * deployment's own day counter (the day's basis is the deployment's and its day counter is configured and read) and `valkeyTag`
- * names the Valkey that counter is read from (`valkeyEndpointTag`), a record whose `dollars.reservedIn` (`reservedInOf`)
- * names a day and that Valkey is today's exactly when that day is today's bucket (`deploymentWindowsAt`, the worker's
- * own key rule), whenever it ended. Every other record keeps the end-time rule (`recordInstant`): one written before
- * `reservedIn`; one with no day in it (its day counter held less than its settled amount, or no deployment day window
- * held it); one tagged with another Valkey, whose day is about another counter; a malformed one; and every record under
- * a project's own day window, which `reservedIn` never names. Without a counter, or with one that could not be read,
- * nothing is reconciled, and the records' "used today" and settled amount keep agreeing with the overview's settled today. Holds already count by the day they reserved in
- * (`heldMoneyOf`), so both sides of the remainder pick the day the same way. `recordInstant <= nowMs` still bounds every
- * record, as every fold here cuts. A tag that differs where the endpoint is the same (a worker that pinned `localhost`
- * to `127.0.0.1`) only leaves a record on the end-time rule, which is how the page counted before.
- */
-export function spendSummaryOf({ records, hosts, budget, project = null, nowMs, jobCapMicros = null, subscriptions = [], pricing, valkeyTag = null }) {
-  const rows = budget?.dollars?.windows ?? [];
-  const scoped = project ? rows.filter((r) => r.ledger === "scope" && r.name === `project:${project}`) : [];
-  const deployment = rows.filter((r) => r.ledger === "deployment");
-  const window = (kind) => {
-    const own = scoped.find((r) => r.window === kind);
-    const row = own ?? deployment.find((r) => r.window === kind);
-    return { usedMicros: row?.counterMicros ?? null, capMicros: row?.capMicros ?? null, basis: own ? `project:${project}` : "deployment", projectFallback: Boolean(project && !own) };
-  };
-  // A newer release's record carries no money this build can read (issue #761); `newerSkipped` counts it.
-  const { records: all, newerSkipped } = readableRecords(records);
-  const today = window("day");
-  const counterConfigured = rows.some((r) => r.window === "day" && (r.ledger === "deployment" || r.ledger === "scope" && r.name === `project:${project}`));
-  const dayStart = Math.floor(nowMs / INSIGHTS_DAY_MS) * INSIGHTS_DAY_MS;
-  const reserveDay = today.basis === "deployment" && counterConfigured && today.usedMicros !== null ? deploymentWindowsAt(nowMs).day.bucket : null;
-  const isToday = (r) => {
-    const at = recordInstant(r);
-    if (!(at <= nowMs)) return false;
-    // A null `valkeyTag` (no URL, or one that does not parse) matches no record: `reservedInOf` keeps only a real tag.
-    const reserved = reserveDay === null ? null : reservedInOf(r?.dollars?.reservedIn);
-    return reserved?.day !== undefined && reserved.valkey === valkeyTag ? reserved.day === reserveDay : at >= dayStart;
-  };
-  const settled = spendAccumulator(Array.isArray(records));
-  for (const r of all) if (isToday(r)) addRecordSpend(settled, r, { subscriptions, pricing });
-  finishSpend(settled);
-  const held = heldMoneyOf(hosts, { nowMs, project: scoped.some((r) => r.window === "day") ? project : null });
-  const remainder = today.usedMicros !== null && held.heldMicros !== null && settled.ledgerMicros !== null ? today.usedMicros - settled.ledgerMicros - held.heldMicros : null;
-  if (!counterConfigured) today.usedMicros = settled.settledMicros !== null && held.heldMicros !== null && safeAmount(settled.settledMicros + held.heldMicros) ? settled.settledMicros + held.heldMicros : null;
-  const micros = all.filter((r) => recordInstant(r) >= nowMs - INSIGHTS_DAY_MS && recordInstant(r) <= nowMs).map((r) => meteredRunMicros(r, { subscriptions, ...(pricing ? { pricing } : {}) })).filter((n) => n !== null);
-  return {
-    basis: scoped.length > 0 ? `project:${project}` : "deployment",
-    projectFallback: Boolean(project && scoped.length === 0),
-    week: window("week"),
-    today: { ...today, ...settled, counterConfigured, counterAvailable: counterConfigured && today.usedMicros !== null, usedSource: counterConfigured ? today.usedMicros !== null ? "counter" : "unknown-counter" : "records", usedFloor: !counterConfigured && (settled.settledFloor || held.unknownHosts.length > 0), usedEstimated: !counterConfigured && settled.settledEstimated, ...held, unattributedMicros: remainder, reconciliationMismatch: remainder !== null && remainder < 0 },
-    tokens: { used: budget?.tokens?.spent ?? null, cap: budget?.tokens?.cap ?? null },
-    average: { costMicros: micros.length > 0 ? Number((micros.reduce((sum, n) => sum + BigInt(n), 0n) + BigInt(Math.floor(micros.length / 2))) / BigInt(micros.length)) : null, runs: micros.length, largestMicros: micros.length > 0 ? Math.max(...micros) : null },
-    jobCapMicros,
-    ...(newerSkipped > 0 ? { newerSkipped } : {}),
-  };
 }
 
 /**
@@ -973,28 +803,4 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   const writer = Array.isArray(scanned) && scanned.find((r) => r.jobId === out.allocation.state?.jobId);
   if (writer && out.allocation.state) Object.assign(out.allocation.state, { provider: writer.provider ?? null, model: writer.model ?? null });
   return out;
-}
-
-/** Daily settled charges and equal cost bins retain their own source, rather than borrowing fold-time plan prices. */
-export function spendChartsOf({ records, sinceMs, nowMs, jobCapMicros, subscriptions = [], pricing, heldMicros = null }) {
-  const days = new Map();
-  const today = new Date(nowMs).toISOString().slice(0, 10);
-  for (let at = Math.floor(sinceMs / INSIGHTS_DAY_MS) * INSIGHTS_DAY_MS; at <= nowMs; at += INSIGHTS_DAY_MS) {
-    const date = new Date(at).toISOString().slice(0, 10);
-    days.set(date, { date, ...spendAccumulator(Array.isArray(records)), heldMicros: date === today ? heldMicros : 0, today: date === today });
-  }
-  const costs = [];
-  // A newer release's record carries no money this build can read (issue #761): skipped, as `spendSummaryOf` skips it.
-  for (const r of readableRecords(records).records) {
-    const at = recordInstant(r);
-    if (!(at >= sinceMs && at <= nowMs)) continue;
-    const day = days.get(new Date(at).toISOString().slice(0, 10));
-    if (day) addRecordSpend(day, r, { subscriptions, pricing });
-    const cost = meteredRunMicros(r, { subscriptions, ...(pricing ? { pricing } : {}) });
-    if (cost !== null) costs.push(cost);
-  }
-  const histogram = safeAmount(jobCapMicros) && jobCapMicros > 0 ? Array.from({ length: 10 }, (_, i) => ({ fromMicros: i * jobCapMicros / 10, toMicros: (i + 1) * jobCapMicros / 10, runs: 0 })) : [];
-  for (const cost of costs) if (histogram.length) histogram[Math.min(histogram.length - 1, Math.floor(cost * histogram.length / jobCapMicros))].runs++;
-  for (const day of days.values()) finishSpend(day);
-  return { daily: [...days.values()], histogram, largestRangeMicros: costs.length ? Math.max(...costs) : null, meteredRangeRuns: costs.length, overJobCapRuns: safeAmount(jobCapMicros) ? costs.filter((n) => n > jobCapMicros).length : null };
 }

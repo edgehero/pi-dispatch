@@ -307,3 +307,31 @@ export async function readCapacityRecords({ redis = null, logsDir, sinceMs, nowM
 		},
 	};
 }
+
+/**
+ * From when on `read` (a `readCapacityRecords` answer) holds EVERY machine's runs: `{ fromMs, partial, others }`, for a
+ * surface that adds money or runs up over a window and must say when it may be too low (issues #1312, #1361). A window that
+ * starts before `fromMs`, or a `partial` read, is not whole.
+ *
+ *   - Another machine's runs are in the mirror alone, so where there is one (`others`: a live row, a mirrored record or a
+ *     local record of another host) the mirror's own start counts, and with no mirror nothing is whole.
+ *   - This machine's runs are in its own files, so a young or absent mirror takes nothing from a deployment of one.
+ *   - A mirror that did not answer leaves nothing whole: it may have named a machine nothing else does.
+ *   - `partial`: a record was there and was not read (too large, or a newer release's).
+ *
+ * `live` is the registry rows' names, or null where the registry was not read whole: then another machine is assumed.
+ */
+export function recordsWholeFrom(read, { localHost = null, live = null, nowMs }) {
+	const { coverage, mirrorState } = read;
+	// A folder that is not there is a machine that never ran a job, unless the mirror holds a run: then its files are gone.
+	const local = coverage.local ?? (coverage.mirror === null ? read.localAbsent : null) ?? null;
+	const names = new Set([...(live ?? []), ...coverage.localHosts, ...(coverage.mirror?.hosts ?? [])]);
+	names.delete(localHost);
+	const others = live === null || names.size > 0;
+	const partial = coverage.skipped > 0 || (coverage.newerSkipped ?? 0) > 0;
+	if (mirrorState.startsWith("unreachable") || (local === null && coverage.mirror === null)) return { fromMs: nowMs, partial: true, others };
+	if (!others) return { fromMs: local?.fromMs ?? coverage.mirror.fromMs, partial, others };
+	if (coverage.mirror === null) return { fromMs: nowMs, partial: true, others };
+	// This machine's own files may be reaped sooner than the mirror's copies of its runs, or not be here at all.
+	return { fromMs: Math.max(coverage.mirror.fromMs, local?.fromMs ?? 0), partial, others };
+}
