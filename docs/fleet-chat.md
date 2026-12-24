@@ -256,7 +256,7 @@ column keeps at least 490 px beside it (issue #1495). A page that lays out its o
 | Running | Nothing; the box is open. | Ask. |
 | No fleet chat declared | *No fleet chat is declared.* | Add a resident entry with `console: true` (above). |
 | Paused | *The fleet chat is paused.* | Resume it on its resident page. |
-| The fleet is paused | *The fleet is paused.* | Resume the fleet from Fleet. |
+| The fleet is paused | *Everything is paused.* | Resume everything from Fleet. |
 | Day hold spent | *The fleet chat's day hold is spent.* | Wait for 00:00 UTC, or raise its `dayHoldUsd`. |
 | Stopped or refused | *The fleet chat is not running*, or *its start was refused*, with why. | See its resident page and doctor. |
 | No Valkey client | *The fleet chat cannot be reached.* | Give the console its Valkey (`VALKEY_URL`). |

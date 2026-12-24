@@ -576,7 +576,7 @@ While the console answers it says "Previewing" with Confirm greyed. Then it list
 reads "maxTurns: **30** to **40**"), the diff for a file, what a paid action will reserve, and a line saying how the
 change can be undone. Where a write puts it back it reads **Undo:** and that write (deleting the trigger you add,
 setting a setting back to the value it had, resuming the queue you pause, withdrawing the message you send, and for
-Resume fleet pausing again exactly what was paused before it: the whole fleet, or the one queue that was, of every queue
+Resume everything pausing again exactly what was paused before it: the whole fleet, or the one queue that was, of every queue
 the resume reaches, which is every queue a fleet pause reaches, the queue of a host that has stopped and left the
 registry included, so its preview names and counts that queue's jobs too). A re-run's way back is cancelling the run it
 queues before it starts, and only the confirm knows that run's id, so its bar says "Cancel the new run before it starts:
@@ -584,14 +584,14 @@ the banner after it is queued offers it." and the banner after it does (below). 
 and what you can do instead: for a deleted line, copy it from this preview, since the console keeps no copy (for a
 deleted trigger that names secrets, its secret references come from your own copy of the file, since the preview does
 not show them); for a retry, the job keeps the attempts it made, so the console does not take it out of its queue, but
-Cancel stops it once it runs; for Resume fleet on a fleet where more than one queue but not all of them were paused,
+Cancel stops it once it runs; for Resume everything on a fleet where more than one queue but not all of them were paused,
 pause those again, each with its own Pause, since no single write pauses only them (the line names them, and never offers
-Pause fleet, which would stop the hosts you had left running; when none was paused it says "No queue of the fleet was
+Pause everything, which would stop the hosts you had left running; when none was paused it says "No queue of the fleet was
 paused, so there is nothing to pause again.", and when the fleet did not answer the preview or could not be read, it
 says which queues were paused is not known; when the preview could not read every queue (the look for the queues did not
 finish, or the fleet has more than the 200 a preview reads), it says which ones were paused is not fully known; and past
 20 paused queues it asks you to pause them again by hand, naming the first 20); for a setting whose old value the form
-cannot send back (an empty one, say), set it back by hand. The Confirm button says what it does ("Pause the fleet",
+cannot send back (an empty one, say), set it back by hand. The Confirm button says what it does ("Pause everything",
 "Delete trigger row 2", "Retry for up to $2.00", "Retry (zero-rated)" for a job that cannot spend), yellow for an
 action that spends and red for one the console counts as destructive: a pause of the fleet or a queue (which Resume
 undoes, but which stops work), a cancel, a removal and a delete. The bar counts down the preview's 5 minutes, and at
@@ -639,7 +639,7 @@ The bar's other states:
 - **No answer at all**: the bar says the change may or may not have been made. Reload to see; the audit log says
   which. The same confirmation is never sent twice.
 
-**After a write** the page reloads and a banner at its top says what happened ("Paused the fleet", "Changed
+**After a write** the page reloads and a banner at its top says what happened ("Paused everything", "Changed
 maxTurns from 30 to 40"), who did it and its audit row, linked to that row on the audit page ("3 audit rows, from row
 41" for a bulk action, linked to the first), with the Undo line again. Where the change has a way back, the banner's
 **Undo** button opens that write's own preview with the old values filled in, so nothing is undone without you
@@ -935,7 +935,7 @@ opens the page it pointed at.
 | `/parked/rules` | Operators only: each [answer rule](answer-rules.md) with what it drafts, how its drafts did in 30 days, how much it may do, today's answers sent from a draft and the rule as `triggers.json` holds it; and the standing answers. A person changes, narrows, adds or deletes a rule here, and adds a standing answer, each through a preview. Needs you links it where it says how a request reaches you. |
 | `/spend?range=30d` | Spend's four linked views: Spend, Budget split (`/spend/budget-split`), Capacity (`/spend/capacity`) and Breakdown (`/spend/breakdown`); its Flows map is Automations > Map (`/automation/map`), where `/spend/flows` answers. All are viewer-readable, drawn once per load, with supported range/project/path choices preserved. Budget split actions and plan reasons are operator-only. See [Spend views](insights.md). |
 | `/fleet` | Fleet's Machines ([Machines](#machines)): a card for each machine with what it may run, its slots, memory and labels, its release and doctor's counts, how many jobs wait for it, and the one thing that keeps it from work with its action; four filters (label, venue, state, version); and what is in line with what would start each. Above them, whether anything is paused, with Pause everything and Resume everything in the page's head. |
-| `/fleet/jobs` | Fleet's Jobs ([Jobs](#jobs)): the running jobs with leftover slots, every queue with its counts and its own Pause, the held and delayed jobs, the failed ones, what a pause of everything does, and the schedules. It says the fleet is paused only when every queue was read and is paused: a queue Valkey answered with an error is counted as not read and named with what Valkey answered ("Part paused: 2 of 3 queues are paused, 1 not read", "No queue that was read is paused: 1 of 3 not read"), never taken as paused or as running. Over a host registry that was not read whole the heading claims nothing of the whole fleet either, since a host's own queue may exist that nobody read: "No queue that was read is paused: the machines were not read whole", or "Every queue that was read is paused: ...". Pause everything is offered unless the whole fleet is known paused, Resume everything once any of it is, and both whenever some queue's state is not known: a queue answered with an error, no queue read, or a host registry not read whole. With nothing read at all the page still offers an operator both ([The overview](#the-overview)). Two Valkeys, this console's and the deployment's, are named on page load. |
+| `/fleet/jobs` | Fleet's Jobs ([Jobs](#jobs)): the running jobs with leftover slots and those that wait paused for an answer, every queue with its counts and its own Pause, the held and delayed jobs, the failed ones, what a pause of everything does, and the schedules. It says the fleet is paused only when every queue was read and is paused: a queue Valkey answered with an error is counted as not read and named with what Valkey answered ("Part paused: 2 of 3 queues are paused, 1 not read", "No queue that was read is paused: 1 of 3 not read"), never taken as paused or as running. Over a host registry that was not read whole the heading claims nothing of the whole fleet either, since a host's own queue may exist that nobody read: "No queue that was read is paused: the machines were not read whole", or "Every queue that was read is paused: ...". Pause everything is offered unless the whole fleet is known paused, Resume everything once any of it is, and both whenever some queue's state is not known: a queue answered with an error, no queue read, or a host registry not read whole. With nothing read at all the page still offers an operator both ([The overview](#the-overview)). Two Valkeys, this console's and the deployment's, are named on page load. |
 | `/automation/residents` | Always on, the always-on part of Automations opened whole, its own tab (issue #1359, the WorkResidentEdit card; [residents](residents.md#adding-one-in-the-console)), every always-on automation but the [fleet chat](fleet-chat.md) (issue #1292: its state is in the chat's header and under Settings): four numbers (how many and on which machines, how many run and how many are in a crash loop or paused, today's money settled against the day holds, what they reserve outside the job slots, the fleet chat's share said where it is in it); **All of them**, what needs a look first and the two of one exchange together, each with what it does now (its purpose an operator's alone, a pause and whose, a crash loop), its state, its machine, today's money of its day hold and its one action (Pause, or Resume over a stored pause); beside it **Needs a look** (a crash loop, a refusal, an exit 2, an egress grant that does not hold or is unconfirmed, a worker name two machines carry, questions it asks, a spent day, then one a person paused), with Resume for the first a person resumes and Open for the first answered on its page. Resume's preview opens under both. **New always-on automation** in its head, an operator's. A Valkey that did not answer every read draws each it could not read as Not known. Viewers see no purpose, reason code or button. The facts update live. |
 | `/automation/residents/new` | New always-on automation (issue #1359), operators only: from nothing, what it does, its model with its provider first, its name (never `new`, this page's own), its command, its day's money and whether its page may ask, beside what is filled in (this release's job image on the console's machine by its digest, that machine, venue `local`, a new folder beside the deployment, its models' hosts, 1 GiB and 0.5 cores), each of which `?fill=1` opens to change; Preview it shows what it reaches and reads and that its folder is made at the Confirm. `?from=starter` leads to Starters, where a desk is applied. |
 | `/automation/residents/<name>` | An always-on automation's Overview (issue #1359, the WorkResident card), under its views Overview, Messages, Edit (an operator's) and History: its status line (its state, how long, its machine, its beat and the day's money, then the sentence its state needs: a crash loop, a pause and whose, the fleet chat's for whom, a refusal and what to fix, a spent day, a grant that does not hold); **Needs you** while one of its questions waits, the very item Home and the board draw ([residents](residents.md#its-questions), a [To do](residents.md#a-to-do) among them, ticked, held until a day and reported here, its report free and in its inbox: its #1238 fields where it asked with them, a choice a button with its own preview, a question in words answered here, each word whole within the panel's share and past it cut with a link to `?question=<id>`, which draws that one whole), and what was answered today, by whom and whether it is in its inbox; **Its page** ([residents](residents.md#its-living-page)) in each state, its summary with its tone, its numbers, tables, lists and text, an item linked only for a repository it reads and a run only where it exists, a viewer its tone and time, an agent token its counts, with how its page works and what page.json may hold folded at its foot; beside them **What it did** (an operator's from its machine's audit, else its segments and questions), **Spend** (today against its day hold, this week since Monday, what its running segment holds), **Pages it keeps** ([residents](residents.md#its-pages)) and **What it gets**, folded: where it runs (its image and command for an operator, its machine, size, lease, beat and restarts), its models with their input rates, its Model login and keys by name (more than two under one line), what it reaches (a grant that does not hold said too), what it reads (its feed, its forge read and this hour's count, its messages, its exchange). Pause in its head needs no Confirm; Resume and Restart do; Message it leads to the box on Messages. A name that is no resident's name is refused; one the triggers file does not hold is the 404 below. A `?message=` drawn before the move answers 308 to Messages. |
@@ -1012,7 +1012,13 @@ labels (an older worker), nothing is said, since it may have them.
 #### Jobs
 
 **Running** has every running job, and each slot a cancelled job still holds, with **Free the slot**. **Queues** has the shared
-queue and each machine's own, with the pause of that one queue.
+queue and each machine's own, with the pause of that one queue beside its state.
+
+A job whose [sandbox waits for an answer](questions.md#a-sandbox-that-waits) is not a running one and is not stuck: its queue
+still counts it as active, but it takes no slot. It stands apart under Running, as **Paused, waiting for your answer**, with what
+it holds: its memory, and the lock it keeps with until when, or nothing once it sleeps on disk. **Open the question** goes to
+its task. Running, the queues' counts, the pause card and a machine's slots all leave it out and say how many there are. Where what the
+sandboxes say could not be read, the page says that some of the running jobs may be paused.
 
 Held and delayed lists all waiting jobs within the reader's bounds (200 per queue list and 64 queues), grouped by the worker's
 recorded reason. A truncated read says that rows may be missing, and a read that left out a queue's list, or could not
@@ -1024,7 +1030,8 @@ A held job opens on its date, its checks' answers and its limits, with Start now
 ([Changing a held job](#changing-a-held-job)). Failed jobs show their record's target, reason and next step;
 a record without a reason is distinct from no record. Queue error text remains scrubbed and operator-only. A failed job
 whose work has been done since (see Needs you, below) names the run that did it and offers Remove but no Retry, since
-a retry would do the work again and pay for it. Retry all counts only the others, and a bulk Retry leaves such jobs out
+a retry would do the work again and pay for it. **Retry all** and **Remove all** stand in one row and act on the queue and the
+repository that row names, or on every failed job. Retry all counts only the others, and a bulk Retry leaves such jobs out
 and says how many; when the run records cannot be read it leaves none out and says it could not tell.
 Jobs also says when Needs you has set a retry aside because the work is in line or running, another failure is
 newer, or the automation or its follow-ups are switched off. You can still retry or remove those jobs there.
@@ -1058,9 +1065,16 @@ fixes, and read-only consoles offer no mutations.
 ### Locks
 
 Fleet's Locks tab (`/fleet/locks`) shows the named locks ([named locks](locks.md)): every lock a trigger names in
-`run.locks`, the triggers naming it (each a link to its page), its state (free, held, its holder's host stopped, kept
-by a container not confirmed gone, a claim no worker wrote, or not known when Valkey does not answer), the run holding
-it with its host and the claim's time left, and how many wait. Who waits lists each lock's line oldest first, by when
+`run.locks`, the triggers naming it (each a link to its page), its state, the run holding it with its machine and the claim's
+time left, and how many wait. The state is free, held, its holder's machine stopped, kept by a container not confirmed gone, or a
+claim no worker wrote. What was not read is said as that: a claim or a line Valkey answers with an error is "not read", never
+free and never nobody, and a holder whose machine's row was not read is not said to be on a stopped one.
+
+A lock that a run keeps while its [sandbox waits for an answer](locks.md#while-a-question-waits) says so: what the question asks
+(an operator reads that), with a link to it, since when, and until when at most. **Free it now** closes that sandbox, after a
+preview; the question stays open. A lock that was given back while its job waits is free, and is drawn as free.
+
+Who waits lists each lock's line oldest first, by when
 each job was made, with how long it has waited and when it gives up; cancel a waiting job on its run page. A waiting
 run's own page, Overview and the waitlists say the same: the lock to an operator, "a named lock" to anyone else, the
 run holding it, its place in line, when it gives up, and that it holds no project slot, with a link to this tab.
@@ -1144,7 +1158,7 @@ kind of wait alone, a host whose clock is out of step or whose registry row has 
 draws in running text (a host with the longest name a worker can have, its queue paused and holding a job waiting for
 its slot, another such host gone from the registry with a job left in its queue, a 176-character cron trigger next in
 Scheduled, and a long doctor result), and the preview bar under the Hosts card with the longest names in it (Resume
-fleet with two such hosts' queues paused, which its lines and its Undo name, and one such queue's Pause, which its
+everything with two such hosts' queues paused, which its lines and its Undo name, and one such queue's Pause, which its
 lines, its Undo and its Confirm button name). The one shell (the sidebar and the top line) is checked too, at 320
 and 375 pixels as mobile-emulated windows and at 759, 760, 761, 800, 940, 1024, 1059, 1060, 1179, 1180, 1181, 1280,
 1440, 1600 and 1760, for an operator, a viewer, a read-only console and the longest name a token can have, with the
@@ -1265,7 +1279,7 @@ that code means and, for a key of another type or a permission, what an operator
 deadline cut a read of a Valkey that may be answering; and "This console failed while it read the deployment" where
 the console's own code failed, which is not Valkey's doing, and whose cause the console's log names. A page that could not read the
 deployment offers no change, with one exception, the kill switch: Fleet, its Jobs and the System page's Hosts card still show an
-operator **Pause the fleet** and **Resume the fleet** under their sentence, with "The kill switch works without a read:
+operator **Pause everything** and **Resume everything** under their sentence, with "The kill switch works without a read:
 a pause reaches every queue it finds, and its answer names them." A Valkey that stopped answering is when the fleet has
 to be stopped, and the switch needs no read of the page's: a console started during the outage had no Pause on any page.
 A viewer and an agent's session see no form there, and a read-only console draws none. The same holds for one read
@@ -1395,7 +1409,7 @@ holds another kind of value. Trying again does not change that: remove or repair
 `dispatch_pause` and `dispatch_resume` tools name the same queues in their refusal ("By queue: ..."), without the Valkey's address.
 When the host registry or the look for queues could not be read whole, the list of queues it
 switched may be short. The answer then starts by saying so, before the lists, so the audit row keeps it, and ends with what to do: other queues may exist and were not
-paused. What to do depends on why the list is short. A read that got no answer, or host rows not read in time, wait on Valkey: pause the fleet again once Valkey answers. A read Valkey answered with an error does not: the answer names the key that was read (`host:live`, a host's row such as `host:h:hostw`, or the look for queues) and the code of the reply, and says what that code supports ([what an error reply's code means](service.md#what-an-error-replys-code-means)). For a key that holds another kind of value, or a permission this Valkey user lacks: "Valkey answers host:live with WRONGTYPE. Waiting does not change that: remove or repair that key, then pause again" (or "fix this Valkey user's ACL"; for `NOAUTH` and `WRONGPASS`, "fix the Valkey user and password"). For a Valkey that was busy or loading: "A later read may succeed: pause the fleet again". For any other code, to pause again once the list can be read whole, with no claim about waiting. When one read was answered with an error and another got no answer, it says both. The preview says the host registry could not be read whole on a line of its own, with what Valkey answered. It says so even when every queue it found was paused, then in the banner after "Paused the fleet", and the
+paused. What to do depends on why the list is short. A read that got no answer, or host rows not read in time, wait on Valkey: pause the fleet again once Valkey answers. A read Valkey answered with an error does not: the answer names the key that was read (`host:live`, a host's row such as `host:h:hostw`, or the look for queues) and the code of the reply, and says what that code supports ([what an error reply's code means](service.md#what-an-error-replys-code-means)). For a key that holds another kind of value, or a permission this Valkey user lacks: "Valkey answers host:live with WRONGTYPE. Waiting does not change that: remove or repair that key, then pause again" (or "fix this Valkey user's ACL"; for `NOAUTH` and `WRONGPASS`, "fix the Valkey user and password"). For a Valkey that was busy or loading: "A later read may succeed: pause the fleet again". For any other code, to pause again once the list can be read whole, with no claim about waiting. When one read was answered with an error and another got no answer, it says both. The preview says the host registry could not be read whole on a line of its own, with what Valkey answered. It says so even when every queue it found was paused, then in the banner after "Paused everything", and the
 audit log keeps it in a second row on the same ticket (for an agent's session one closed word: `queues-may-be-short`, or `queues-may-be-short-key` and `queues-may-be-short-permission` where the cause is one waiting does not end); the `/dispatch` panel and command, the agent tools (whose answer then carries `queuesShortLasting`, "key" or "permission", beside `queuesMayBeShort`) and `pi-dispatch pause` say it
 too. A console started while Valkey does not answer knows only `pi-jobs`, so a pause also goes to this host's own queue,
 `pi-jobs@<name>`, when the deployment's `.env` sets `PI_WORKER_NAME`, the name the worker service runs. None is added when the `.env`
@@ -1404,7 +1418,7 @@ be read or the names differ. It goes only to the deployment's Valkey: the `.env`
 differ, else the one the kill switch reaches (the environment's when the `.env` names none). A resume reaches it only once it
 exists, and the pause's preview lists it by name and reads it only once it exists, so neither writes anything for it; a single
 queue's preview of it before then says it does not exist yet and to pause the fleet to reach it. The restart banner says that
-Pause the fleet and Resume the fleet take the name the `.env` holds now. A host without a name has no queue of its own, and the
+Pause everything and Resume everything take the name the `.env` holds now. A host without a name has no queue of its own, and the
 projects and triggers files name no host. The previews of a failed job's and a
 steer's actions say within 10 and 5 seconds that they could not read, and a stop of the console waits for the confirms it is still carrying out, takes no new one (it says it is stopping and nothing
 was changed), and ends within about a second of the last of them, never later than 10, with its lock released. While Valkey stays down,
@@ -1485,7 +1499,7 @@ value it read from the `.env` at start, those a bad line kept from being read in
 and every error page that shows the navigation bar, carries a banner, "This console needs a restart", for operators and
 viewers alike. It names the settings that changed but never their values, and a refused database by its number. A path
 written another way that names the same file is not a change. The console's log says the same once, and says again when it
-is over (a change put back). One exception: Pause the fleet and Resume the fleet read `VALKEY_URL` and `PI_WORKER_NAME` from the `.env` each
+is over (a change put back). One exception: Pause everything and Resume everything read `VALKEY_URL` and `PI_WORKER_NAME` from the `.env` each
 time you use them, so they already act on the Valkey and this host's queue it names now while everything else still reads
 the old values, and the banner says so.
 
@@ -1651,11 +1665,11 @@ System page the caps sit beside the [waitlists](#waitlists) and the hosts, under
   workers connected than beat, "2 connected" with no host registered (the workers the queue sees), "none registered"
   when it cannot say, and "as last seen" when the registry could not be read. Beside it, whether the fleet is paused
   (or, when only some of its queues are, how many: "Partly paused: 2 host queues", "Partly paused: the shared queue", or
-  both; the Waitlists' Queues line and each host's row name them), and **Pause fleet** until the whole fleet is paused,
-  **Resume fleet** once any of it is (so a fleet partly paused offers both, as Fleet does), and both whenever some
+  both; the Waitlists' Queues line and each host's row name them), and **Pause everything** until the whole fleet is paused,
+  **Resume everything** once any of it is (so a fleet partly paused offers both, as Fleet does), and both whenever some
   queue's state is not known: a queue Valkey answered with an error, no queue read, or a host registry not read whole.
-  When the card could not read the deployment at all, it says so and still offers an operator Pause the fleet and
-  Resume the fleet under that sentence, the one change a page that read nothing offers. A worker is online when its
+  When the card could not read the deployment at all, it says so and still offers an operator Pause everything and
+  Resume everything under that sentence, the one change a page that read nothing offers. A worker is online when its
   host checked in within the last minute (every worker checks in every 15 seconds). When none has and the queue sees no
   worker connected either, the card starts with "No worker online: jobs queue but nothing runs them", with a link to
   Fleet. A host's check-in age is how long ago Valkey last refreshed the host's registry row, which every check-in does,
@@ -1687,7 +1701,7 @@ Below 1,200 pixels (about 1,450 with the sidebar beside the page) the two column
 phone everything is one column, Needs you first.
 
 **What a viewer sees.** The same cards, numbers and ids, with no button that changes something (Retry, Cancel, a
-host's pause, Pause fleet), none of the waitlists' links (their Open Fleet, Edit and Chain) and no command to copy; a
+host's pause, Pause everything), none of the waitlists' links (their Open Fleet, Edit and Chain) and no command to copy; a
 row of Needs you opens its run's page or Fleet, and the "No worker online" warning's Open Fleet is there too. Why a
 job waits is said in the worker's own words for both roles, a reason this console has no words for (one a newer worker
 recorded) included, as its word with "no explanation yet", since saying no reason was recorded would be false; a wait
@@ -2766,7 +2780,7 @@ so a host that changed since the preview refuses and nothing is done. A restart 
 
 Two more are buttons on other pages and done by the console itself: **Pin** on a host's page beside a kept workspace
 past its window (Sandboxes' own Pin), and **Resume the deployment's Valkey** on Fleet and its Jobs where this console's own
-environment and the deployment's `.env` name two Valkeys, so Resume the fleet refuses: it resumes every queue on the
+environment and the deployment's `.env` name two Valkeys, so Resume everything refuses: it resumes every queue on the
 `.env`'s Valkey, the one the workers read, and nothing on the other, as `pi-dispatch resume --valkey-url <it>` does.
 Two more are host requests on other pages: **Update pi on** *host* on Updates, for the pi the host's worker account
 runs as its own ([Updates](#updates)), and **Run canary** on Models, a paid model canary on the host that kept the
@@ -3511,7 +3525,7 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | New task | Draft it, Stop the draft | Asks pi to write a task from your words ([a draft by pi](#a-draft-by-pi)), for at most the amount the button says; it opens and starts nothing. Stop ends one, for nothing where it had not begun. No Undo: what a draft used is spent. A person's action, which no tool reaches. |
 | New task | Create task, Only open the issue | Opens an issue on a project's forge and starts the automation you picked on it, or opens it alone ([New task](#new-task)). Create task costs what its run costs, up to the limit the preview shows; opening the issue alone is free. No Undo: the issue stays on the forge, and its run can be cancelled. A person's action, which no tool reaches. |
 | System | Cancel | A job in the Waitlists that never started ([below](#cancelling-a-queued-job)). |
-| System | Pause, Resume | One host's queue, on its Hosts row, or with Pause fleet and Resume fleet the whole fleet, as on Fleet (below). |
+| System | Pause, Resume | One host's queue, on its Hosts row, or with Pause everything and Resume everything the whole fleet, as on Fleet (below). |
 | Fleet, Jobs | Cancel | Stops a running job on whichever host runs it, or removes a held one. A running job that no worker acknowledges is reported as not cancelled, never as done. A held job whose removal was asked for and not answered within the time limit, or whose hold was cleared while the job itself could not be removed, is reported as a change that did not finish, never as nothing changed. A held job's preview comes within 10 seconds whatever Valkey does (past that it says the fleet did not answer within 10 seconds, and that nothing was changed), and its answer within its own time limit. |
 | Fleet, Jobs | Change when it starts | A held job's date, its check, or both ([below](#changing-a-held-job)). |
 | Fleet, Jobs | Retry | Puts a failed job back in the queue. The worker runs it again from the start, through every budget check, so it can cost money. The job keeps the attempts it made, so it has no Undo: Cancel stops it once it runs. |
@@ -3886,10 +3900,13 @@ person starts it.
 
 **Change when it starts**, under a held job on Fleet's Jobs, gives it another date, takes its date away, gives it another
 [wait check](wait-for.md) or none. The date is written with its zone (`2026-12-08T18:00Z`, `2026-12-08T18:00+01:00`) or as a
-day alone. A check is one that every machine that may take the job has; the job's own stays unless you pick another. The preview
+day alone. The field shows the time the job waits for now, and is empty once that time has passed; leave it as it is to change the
+check alone. A check is one that every machine that may take the job has; the job's own stays unless you pick another. The preview
 says what the wait was and what it becomes, how many checks were used, and that nothing is reserved while it waits. The worker
-then looks at the job at once and holds it to its new wait. With no date and no check left the change is refused: press **Start
-now** for that, whose preview says what the start reserves. A date that a label on the issue gave is changed at the label.
+then looks at the job at once and holds it to its new wait. A change never starts a job by itself: with nothing left to wait for it is
+refused, and a time that has already passed is nothing to wait for. Press **Start now** for that, whose preview says what the
+start reserves. This is judged again when the change is written. A new check starts with no unclear answers counted against it. A
+date that a label on the issue gave is changed at the label, until that date has come.
 
 It is a person's action: no agent token and no tool reaches it. It is refused, with nothing changed, for a job that started, was
 cancelled or was changed since the preview, and for one that waits for an approval, a lock or a slot, whose wait is no date and

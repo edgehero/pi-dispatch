@@ -477,7 +477,7 @@ egress proxy refused ([allow and block a host](egress.md#allow-and-block-a-host)
 it reached before.
 
 - **Every egress proxy is recreated once.** Run `pi-dispatch up` on each host and say yes to the new rules and the replacement;
-  on rootless Podman with Quadlet units, `pi-dispatch service install --force`, which does not ask. Pause the fleet
+  on rootless Podman with Quadlet units, `pi-dispatch service install --force`, which does not ask. Pause everything
   first: it cuts what running jobs have open. Run `pi-dispatch egress render` too where you declare model or private endpoints.
 - **If you run compose yourself, take four files and not two.** Before `docker compose up -d`: run `pi-dispatch init`, which writes
   `egress-blocklist.conf` where it is missing (without it Docker makes a folder in its place, and nothing is blocked for
