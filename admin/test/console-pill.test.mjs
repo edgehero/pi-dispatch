@@ -81,8 +81,8 @@ test("each read of these pages that fails is said by a panel and by the pill, in
     ["run", "id=gh-1", "operator", () => ({ redis: mirrorDown(), records: [RUN] }), [/p-chain: .*The search for child runs was incomplete: part of the run history could not be read/], (d) => [d.childrenIncomplete]],
     // The open shells behind an operator's Workspace row.
     ["run", "id=gh-1", "operator", () => ({ redis: failing(healthy(HOST), ["time"]), records: [RUN] }), [/p-workspace: .*Some shell or browser status could not be read/], (d) => [d.workspace.sessionsUnknown]],
-    // A run refused before it started draws the snapshot too: the hosts, behind a registry that did not answer.
-    ["run", "id=gh-2", "operator", () => ({ redis: failing(healthy(HOST), ["smembers"]), records: [REFUSED] }), [/p-why: .*the hosts could not be read/], (d) => [Boolean(d.snapshot.queue.fleetDegraded)]],
+    // A run refused before it started draws the snapshot too: the machines, behind a registry that did not answer.
+    ["run", "id=gh-2", "operator", () => ({ redis: failing(healthy(HOST), ["smembers"]), records: [REFUSED] }), [/p-why: .*the machines could not be read/], (d) => [Boolean(d.snapshot.queue.fleetDegraded)]],
     // And its doctor results, behind the same two cards.
     ["run", "id=gh-2", "operator", () => ({ redis: failing(healthy(HOST), ["mget"]), records: [REFUSED] }), [/p-host: .*Newest failing doctor check could not be read/], (d) => [Boolean(d.snapshot.doctor.unreachable)]],
     // Sandboxes: the report arrived, its open shells did not.

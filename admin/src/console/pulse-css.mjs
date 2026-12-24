@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "8855eda7e66465a5d1b78a72519c0cefc0e28e47da5febc621aa1dcf116ca0f5";
+export const PULSE_CSS_SHA256 = "0f9de0b3549d4899181b5dc768af2b1ae73df39de2aa1e529f8e9c6726ad3667";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1368,6 +1368,12 @@ input.cst-n { width: 76px; }
 .wt--slot th:first-child { width: 18px; }  /* the status slot's column is as wide as its mark */
 .wt .wf-check { white-space: nowrap; }
 .wt--slot td > .tk__acts { flex-wrap: nowrap; }
+/* a table of many columns, in a page of two: its columns stand closer on a laptop, so its last one is not cut off */
+@media (max-width: 1360px) {
+  .wt--close th, .wt--close td { padding-inline: 4px; }
+  .wt--close .wt__t { min-width: 136px; }
+  .wt--close .wt__t .code { white-space: normal; overflow-wrap: anywhere; }  /* a model's long name wraps too */
+}
 .wt__r .code, .wt__r.code, .wf-fold summary > b .code { white-space: normal; overflow-wrap: anywhere; }  /* a delivery's job id is 39 letters and may be longer: it wraps in its column and in a fold's head */
 .wt--why td { vertical-align: top; }
 .wt--why td:first-child, .wt--why th:first-child { width: 34px; color: var(--ink-muted); text-align: left; }

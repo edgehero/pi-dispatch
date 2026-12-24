@@ -251,7 +251,7 @@ export const CHAT_DRAW = Object.freeze({
   // A new conversation, the first.
   "chat-new.operator": () => draw("", { chat: chatService({ conversations: [] }) }),
   // FleetChatStates: the fleet switch stopped it, its day hold is spent, none is declared, no Valkey client.
-  "chat-fleet-paused.operator": () => draw(`conv=${CHAT_CONV.id}`, { chat: chatService({ state: { running: false, state: "fleet-paused", name: "fleet-chat", sentence: "the fleet is paused, and the fleet chat with it: resume the fleet from Fleet", entry: ENTRY } }) }),
+  "chat-fleet-paused.operator": () => draw(`conv=${CHAT_CONV.id}`, { chat: chatService({ state: { running: false, state: "fleet-paused", name: "fleet-chat", sentence: "the fleet is paused, and the fleet chat with it: resume everything from Fleet", entry: ENTRY } }) }),
   "chat-spent.operator": () => draw("", { chat: chatService({ state: { running: false, state: "spent", name: "fleet-chat", sentence: "the fleet chat's day hold is spent: it answers again after 00:00 UTC", entry: ENTRY } }) }),
   "chat-none.operator": () => draw("", { declared: false, chat: chatService({ state: { running: false, state: "none", sentence: "no fleet chat is declared: give one resident entry console: true (docs/fleet-chat.md)" }, conversations: [] }) }),
   "chat-no-valkey.operator": () => draw("", { chat: null }),

@@ -30,8 +30,8 @@ import { fleetTrouble, pauseState, twoValkeys } from "./jobs.mjs";
 import { hostResidentsLine } from "./residents.mjs";
 
 /** A machines panel with no row: the registry as it was last read, and one read in part whose rows did not answer. */
-export const HOSTS_LAST_EMPTY_TEXT = "No host was registered when the registry was last read.";
-export const HOSTS_PART_EMPTY_TEXT = "No host's row answered in time when the registry was last read, so no host is shown.";
+export const HOSTS_LAST_EMPTY_TEXT = "No machine was registered when the registry was last read.";
+export const HOSTS_PART_EMPTY_TEXT = "No machine's row answered in time when the registry was last read, so no machine is shown.";
 
 /** The most jobs in line the page draws; the rest are on Jobs. */
 export const LINE_MAX = 12;
@@ -168,10 +168,12 @@ const slotsKnown = (s, h) => !rowLastSeen(s, h) && beating(h) && Array.isArray(h
 function slotsHtml(s, h) {
   if (!slotsKnown(s, h)) return html`<div class="mc__s"><span class="muted">${FLEET_WORDS.slotsUnknown}${Number(h.jobsMore) > 0 ? `: ${h.jobs.length + Number(h.jobsMore)} jobs run on it` : ""}</span></div>`;
   const total = Number(h.concurrency);
-  const held = h.jobs.filter((j) => j.o).length;
-  const busy = h.jobs.length - held;
-  const words = `${h.jobs.length} of ${plural(total, "slot")} busy`;
-  const dots = [...Array(busy).fill("busy"), ...Array(held).fill("held"), ...Array(Math.max(0, total - h.jobs.length)).fill("free")];
+  // A job that waits paused for an answer (`w`) gave its slot back, whatever memory it keeps.
+  const taken = h.jobs.filter((j) => j.w !== true);
+  const held = taken.filter((j) => j.o).length;
+  const busy = taken.length - held;
+  const words = `${taken.length} of ${plural(total, "slot")} busy`;
+  const dots = [...Array(busy).fill("busy"), ...Array(held).fill("held"), ...Array(Math.max(0, total - taken.length)).fill("free")];
   return html`<div class="mc__s">${dots.length <= 32 ? html`<span class="wf-slots" aria-hidden="true">${dots.map((kind) => html`<span class="wf-slot wf-slot--${kind}"></span>`)}</span>` : null}<span class="muted">${words}</span></div>`;
 }
 

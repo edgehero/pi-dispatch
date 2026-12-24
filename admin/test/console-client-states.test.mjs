@@ -41,7 +41,7 @@ const stateTest = (name, fn) => test(name, () => trapGlobalFetch(fn));
  * `flash` is the session's last write, which the shell draws as the done banner.
  */
 function fleetPage({ flash = null, maxStreams = 4 } = {}) {
-  const state = html`<section id="p-fleet-state" data-panel><h2>Fleet</h2>${actForm("fleet-pause", { label: "Pause the fleet" })}</section>`;
+  const state = html`<section id="p-fleet-state" data-panel><h2>Fleet</h2>${actForm("fleet-pause", { label: "Pause everything" })}</section>`;
   const failed = html`<section id="p-fleet-failed" data-panel><h2>Failed jobs</h2><div class="scroll"><table class="grid"><tbody><tr><td>gh-1</td><td class="acts">${actForm("retry-failed", { hidden: [["jobId", "gh-1"], ["queue", "jobs"]], label: "Retry" })}</td></tr></tbody></table></div>${editor("Retry failed jobs in bulk", actForm("retry-all-failed", { fields: field("repo", "Repository"), label: "Preview retry of all" }))}</section>`;
   const windows = html`<section id="p-fleet-windows" data-panel><h2>Pause windows</h2>${actForm("pause-windows", { fields: area("windows", "Pause windows, as JSON", { type: "json" }), label: "Preview the windows" })}</section>`;
   const ctx = { session: OPERATOR, readOnly: false, data: { parkedCount: 3, now: NOW }, query: {}, theme: null, flash, maxStreams };
@@ -61,7 +61,7 @@ function gridPage() {
   const hostPause = actForm("queue-pause", { hidden: [["queue", "pi-jobs@build3"]], label: "Pause build3" });
   const row = html`<div class="cards-4" data-slot-after>${card("p-needs", retry)}${card("p-waiting", cancel)}${card("p-active", "")}${card("p-spend", "")}</div>`;
   const columns = html`<div class="cols"><div class="stack">${card("p-wrt-chart", "")}</div><div class="stack">${card("p-hosts", hostPause)}</div></div>`;
-  const nested = html`<div class="cols" data-slot-after><div class="cards-4" data-slot-after>${card("p-inner", actForm("fleet-pause", { label: "Pause the fleet" }))}</div></div>`;
+  const nested = html`<div class="cols" data-slot-after><div class="cards-4" data-slot-after>${card("p-inner", actForm("fleet-pause", { label: "Pause everything" }))}</div></div>`;
   const ctx = { session: OPERATOR, readOnly: false, data: { parkedCount: 0, now: NOW }, query: {}, theme: null, maxStreams: 4 };
   return String(page({ title: "pi-dispatch console: Overview", name: "overview", body: shellHtml("overview", ctx, html`${row}${columns}${nested}`), live: "overview", query: "" }));
 }
@@ -378,7 +378,7 @@ stateTest(T.previewing, async () => {
   assert.equal(slot.parentElement.id, "main");
   assert.deepEqual(["[data-panel]", "td"].map((q) => slot.closest(q) === null), [true, true], "never inside a panel or a table cell");
   assert.ok(shown(slot));
-  assert.equal(text(slot.querySelector("[data-slot-title]")), "Previewing: Pause the fleet");
+  assert.equal(text(slot.querySelector("[data-slot-title]")), "Previewing: Pause everything");
   assert.equal(slot.querySelector("[data-confirm]").disabled, true, "Confirm waits for a ticket");
   assert.equal(slot.querySelector(".confirm").getAttribute("aria-busy"), "true");
   assert.ok(shown(slot.querySelector(".confirm__ghost")), "the grey lines");
@@ -397,9 +397,9 @@ stateTest(T.previewing, async () => {
   const inFolder = formOf(run, "fleet-pause");
   inFolder.setAttribute("data-action", "run-enqueue");
   run.submit(inFolder);
-  assert.equal(text(slotOf(run).querySelector("[data-slot-title]")), "Previewing: Pause the fleet. It looks for changes in the folder first, which may take half a minute");
+  assert.equal(text(slotOf(run).querySelector("[data-slot-title]")), "Previewing: Pause everything. It looks for changes in the folder first, which may take half a minute");
   // The first preview's answer arrives after the slot moved on: it is dropped.
-  await w.fetch.calls[0].answer(200, { ok: true, ticket: "tk-0", html: bar({ title: "Pause the fleet" }) });
+  await w.fetch.calls[0].answer(200, { ok: true, ticket: "tk-0", html: bar({ title: "Pause everything" }) });
   assert.equal(text(slot.querySelector("[data-slot-title]")), "Previewing: Retry");
   assert.equal(slot.querySelector("[data-confirm]").disabled, true);
   assert.ok(skeleton.includes("data-slot-title"), "the skeleton was read as the server drew it");
@@ -453,9 +453,9 @@ test("a preview brings the slot into view and gives its title the focus, whereve
     assert.equal(title().getAttribute("tabindex"), "-1", `${action}: focusable by script, never in the tab order`);
   }
   // The answer replaces the title that held the focus: the focus goes to the bar's heading, never to the page's body.
-  await g.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause the fleet" }) });
+  await g.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause everything" }) });
   const heading = gslot.querySelector(".confirm__h");
-  assert.equal(text(heading), "Pause the fleet");
+  assert.equal(text(heading), "Pause everything");
   assert.ok(g.document.activeElement === heading, "the bar's heading holds the focus");
   assert.equal(heading.getAttribute("tabindex"), "-1");
   // A reader who moved on before the answer keeps their place: an answer takes no focus it did not have.
@@ -567,7 +567,7 @@ test("closing the slot gives the focus back to the button that opened it, else t
   assert.ok(w.document.activeElement === panel, "the card that asked");
   assert.equal(panel.getAttribute("tabindex"), "-1", "focusable by script, never in the tab order");
   // The done banner's Undo: back on the Undo button.
-  const change = { summary: "Paused the fleet", by: "ops", auditSeq: 44, count: 1, undo: "Resume it with the button here.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet", at: NOW };
+  const change = { summary: "Paused everything", by: "ops", auditSeq: 44, count: 1, undo: "Resume it with the button here.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet", at: NOW };
   const b = boot(fleetPage({ flash: change }));
   const undo = b.document.querySelector('main > .banner form[data-action="fleet-resume"] button');
   undo.click();
@@ -829,7 +829,7 @@ test("a bar's times are shown as the page's are: each <time> the answer drew get
   const slot = slotOf(w);
   w.submit(formOf(w, "fleet-pause"));
   const at = '<time datetime="2026-10-08T15:39:08.000Z">2026-10-08 15:39 UTC</time>';
-  await w.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", html: `${bar({ title: "Pause the fleet" })}<p>In a pause window until ${at}</p>` });
+  await w.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", html: `${bar({ title: "Pause everything" })}<p>In a pause window until ${at}</p>` });
   const time = slot.querySelector("time[datetime]");
   assert.ok(time, "the answer's time is in the slot");
   assert.equal(time.getAttribute("title"), "2026-10-08 15:39 UTC", "rewritten as the page's own times are");
@@ -939,7 +939,7 @@ stateTest(T.refusedPreview, async () => {
   await w.fetch.open("/api/act/fleet-pause/preview").answer(502, "<html>Bad gateway</html>");
   const line = slot.querySelector("[data-slot-message]");
   assert.deepEqual([shown(line), text(line)], [true, "The console refused the request (502)."]);
-  assert.equal(text(slot.querySelector("[data-slot-title]")), "Pause the fleet", "titled for what was asked, no longer previewing");
+  assert.equal(text(slot.querySelector("[data-slot-title]")), "Pause everything", "titled for what was asked, no longer previewing");
   assert.deepEqual([shown(slot.querySelector(".confirm__ghost")), slot.querySelector(".confirm").hasAttribute("aria-busy"), slot.querySelector(".confirm").classList.contains("confirm--busy")], [false, false, false]);
   assert.equal(slot.querySelector("[data-confirm]").disabled, true);
   slot.querySelector("[data-cancel]").click();
@@ -1034,10 +1034,10 @@ stateTest(T.refusedConfirm, async () => {
 });
 
 stateTest(T.done, async () => {
-  const change = { summary: "Paused the fleet", by: "ops", auditSeq: 44, count: 1, undo: "Resume it with the button here.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet", at: NOW };
+  const change = { summary: "Paused everything", by: "ops", auditSeq: 44, count: 1, undo: "Resume it with the button here.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet", at: NOW };
   const w = boot(fleetPage({ flash: change }));
   const banner = w.document.querySelector("main > .banner");
-  assert.equal(text(banner.querySelector(".banner__t")), "Paused the fleet");
+  assert.equal(text(banner.querySelector(".banner__t")), "Paused everything");
   assert.match(text(banner.querySelector(".banner__s")), /^Changed by ops\. Audit row 44\. Undo: Resume it with the button here\.$/);
   assert.equal(banner.querySelector("a.link").getAttribute("href"), "/settings/audit?seq=44#seq-44");
   const undo = banner.querySelector('form[data-action="fleet-resume"]');
@@ -1105,7 +1105,7 @@ stateTest(T.heldShow, async () => {
   const w = boot(fleetPage());
   const panel = w.document.getElementById("p-fleet-state");
   w.submit(formOf(w, "fleet-pause"));
-  await w.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause the fleet" }) });
+  await w.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause everything" }) });
   w.streams[0].emit("panel", { id: "p-fleet-state", html: "<h2>Fleet</h2><p>one</p>" });
   const show = panel.querySelector(".held [data-held-show]");
   assert.ok(show, "the note carries Show it now");
@@ -1149,7 +1149,7 @@ stateTest(T.heldShow, async () => {
   // From the preview: closing it lands the update; the focus is kept in the panel.
   const pv = boot(fleetPage());
   pv.submit(formOf(pv, "fleet-pause"));
-  await pv.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause the fleet" }) });
+  await pv.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause everything" }) });
   pv.streams[0].emit("panel", { id: "p-fleet-state", html: "<h2>Fleet</h2><p>one</p>" });
   const fromPreview = pv.document.querySelector("#p-fleet-state [data-held-show]");
   fromPreview.focus();
@@ -1160,7 +1160,7 @@ stateTest(T.heldShow, async () => {
   // A Confirm already sent stays: only its answer can say what happened, so the panel waits for it.
   const c = boot(fleetPage());
   c.submit(formOf(c, "fleet-pause"));
-  await c.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause the fleet" }) });
+  await c.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause everything" }) });
   slotOf(c).querySelector("[data-confirm]").click();
   c.streams[0].emit("panel", { id: "p-fleet-state", html: "<h2>Fleet</h2><p>paused</p>" });
   c.document.querySelector("#p-fleet-state [data-held-show]").click();
@@ -1890,7 +1890,7 @@ stateTest(T.bothClosed, async () => {
     await w.fetch.open("/api/act/fleet-pause/preview").answer(401, { error: "sign in first", ended: "idle" });
     const slot = slotOf(w);
     const line = slot.querySelector("[data-slot-message]");
-    assert.deepEqual([shown(slot), shown(line), text(line), text(slot.querySelector("[data-slot-title]")), slot.querySelector("[data-confirm]").disabled], [true, true, CONFIRM_SIGNED_OUT, "Pause the fleet", true]);
+    assert.deepEqual([shown(slot), shown(line), text(line), text(slot.querySelector("[data-slot-title]")), slot.querySelector("[data-confirm]").disabled], [true, true, CONFIRM_SIGNED_OUT, "Pause everything", true]);
     assert.equal(calls(w, "/api/whoami").length, 1, "the write joins the question already out");
     await w.fetch.open("/api/whoami").answer(...answer);
     assert.deepEqual([w.location.reloads, w.location.assigned], [reloads, assigned], `${JSON.stringify(answer)}: the write asked for a reload, so the stream limit is not the answer`);

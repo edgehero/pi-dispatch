@@ -175,7 +175,7 @@ export function chatList(view) {
 export function chatStateBanner(state) {
   if (state === null) return ui.banner({ status: "attention", icon: "info", title: "The fleet chat cannot be reached", body: CHAT_NO_VALKEY_WORDS });
   if (state.running) return null;
-  const title = { none: "No fleet chat is declared", unknown: "Whether a fleet chat runs is not known", paused: "The fleet chat is paused", "fleet-paused": "The fleet is paused", spent: "The fleet chat's day hold is spent", refused: "The fleet chat's start was refused", stopped: "The fleet chat is not running", "no-login": "No model login yet", "login-expired": "Login expired", waiting: "Waiting for the subscription's limit to reset" }[state.state] ?? "The fleet chat is not running";
+  const title = { none: "No fleet chat is declared", unknown: "Whether a fleet chat runs is not known", paused: "The fleet chat is paused", "fleet-paused": "Everything is paused", spent: "The fleet chat's day hold is spent", refused: "The fleet chat's start was refused", stopped: "The fleet chat is not running", "no-login": "No model login yet", "login-expired": "Login expired", waiting: "Waiting for the subscription's limit to reset" }[state.state] ?? "The fleet chat is not running";
   const sentence = typeof state.sentence === "string" ? `${state.sentence.charAt(0).toUpperCase()}${state.sentence.slice(1)}.` : null;
   // Issue #1218: a login to add or renew links to Setup, where a key or a subscription sign-in is made.
   const login = state.state === "no-login" || state.state === "login-expired";

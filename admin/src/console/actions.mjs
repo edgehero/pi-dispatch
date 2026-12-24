@@ -435,7 +435,7 @@ export function reserveText(r) {
   if (r.pool) return poolReserveText(r);
   if (r.drawn) return drawnReserveText(r);
   if (r.zeroRated) return "It holds 1 job slot and $0.00: every model it may call is zero-rated.";
-  if (r.unreserved) return `It holds 1 job slot and $0.00 in the dollar windows: every model it may call runs on a subscription with no paid extra usage, which bills nothing (as the hosts publish their connections now). Its ${Number.isSafeInteger(r.capMicros) ? `$${formatMicros(r.capMicros)} ` : ""}job cap still applies to any call that could be billed.`;
+  if (r.unreserved) return `It holds 1 job slot and $0.00 in the dollar windows: every model it may call runs on a subscription with no paid extra usage, which bills nothing (as the machines publish their connections now). Its ${Number.isSafeInteger(r.capMicros) ? `$${formatMicros(r.capMicros)} ` : ""}job cap still applies to any call that could be billed.`;
   // Issue #1456 (the WorkConfirm card's No limit): its automation lifted its own dollar cap, and what still stops it is said.
   if (r.noLimit && !Number.isSafeInteger(r.dollarsMicros)) return `It holds 1 job slot. ${NO_LIMIT_CONFIRM.noCap}`;
   if (r.noLimit) return `It holds 1 job slot and $${formatMicros(r.dollarsMicros)} (this deployment's cap, PI_MAX_COST_USD) in each dollar window that applies, until it settles. ${NO_LIMIT_CONFIRM.lifts} What can still stop it: that $${formatMicros(r.dollarsMicros)}, ${NO_LIMIT_CONFIRM.rest}`;
@@ -660,7 +660,7 @@ export const SNAPSHOT_TIMEOUT_SENTENCE = "the fleet did not answer within 10 sec
 /**
  * The snapshot a fleet or queue switch previews from (issue #737): its per-queue rows (`queueCounts`) over the queues the
  * kill switch flips, the registry's and every queue that exists (the reader's `switchQueues`), not the registry's alone.
- * Resume fleet resumes a stopped host's queue too, so a preview over the registry's queues hid that queue's jobs, and
+ * Resume everything resumes a stopped host's queue too, so a preview over the registry's queues hid that queue's jobs, and
  * its Undo left it running when it had been paused; and the reader's `pauseQueue` takes any queue of that union, so a queue
  * preview over the registry's alone refused, as "not a queue this deployment drains", the one-queue Undo of a resume.
  */
@@ -1635,7 +1635,7 @@ const configActions = [
         expect: p.expect,
         diff: diffHtmlOf(p.beforeText, p.afterText, { file: p.target }),
         payload: { files: p.files, change: p.change },
-        summary: [p.title, ...(Array.isArray(p.summary) ? p.summary : []), "This host’s envelope file is written. Every host re-bases the split with no step; a host with another copy refuses governed jobs as envelope-mismatch until it has this envelope.", ...(expectedLine ? [expectedLine] : [])],
+        summary: [p.title, ...(Array.isArray(p.summary) ? p.summary : []), "This machine’s envelope file is written. Every machine re-bases the split with no step; a machine with another copy refuses governed jobs as envelope-mismatch until it has this envelope.", ...(expectedLine ? [expectedLine] : [])],
         // The envelope's own digests (the parsed envelope's, the worker's comparison), as the tool's audit row has them.
         beforeDigest: p.beforeDigest ?? null,
         afterDigest: p.digest ?? null,
@@ -1698,7 +1698,7 @@ const configActions = [
         target: "allocation",
         expect: { envelopeDigest: env.read.digest },
         payload: { row, index: at, previousPlanId: alloc?.state?.planId ?? null },
-        summary: [`Revert the allocation to ${`row ${at + 1}`} (writer operator-revert)`, `${String(row.at ?? "-")}: ${String(row.outcome ?? "-")}${row.planId ? `, plan ${String(row.planId)}` : ", the neutral split"}`, ...Object.entries(row.weights).map(([k, w]) => `${k}: weight ${String(w)}`), "Every host uses this split from its next pickup. The envelope still bounds it; a refusal changes nothing.", "Revert ignores minIntervalHours and maxStepPct. It is refused while delegation is off or this host’s envelope is not the applied one.", "A row without a plan restores today’s neutral split, not that row’s weights. The portfolio job keeps running and its next due plan may change this split."],
+        summary: [`Revert the allocation to ${`row ${at + 1}`} (writer operator-revert)`, `${String(row.at ?? "-")}: ${String(row.outcome ?? "-")}${row.planId ? `, plan ${String(row.planId)}` : ", the neutral split"}`, ...Object.entries(row.weights).map(([k, w]) => `${k}: weight ${String(w)}`), "Every machine uses this split from its next pickup. The envelope still bounds it; a refusal changes nothing.", "Revert ignores minIntervalHours and maxStepPct. It is refused while delegation is off or this machine’s envelope is not the applied one.", "A row without a plan restores today’s neutral split, not that row’s weights. The portfolio job keeps running and its next due plan may change this split."],
       };
     },
     async apply(entry, ctx) {
@@ -1723,8 +1723,8 @@ const ENVELOPE_EXPECTED_READ_MS = 2_500;
  * file's, nor the applied split's, nor this change's. `unread`: it could not be read.
  */
 export const ENVELOPE_EXPECTED_LINES = Object.freeze({
-  same: "alloc:envelope:expected already holds this envelope's digest: an earlier write of this change recorded it and did not write this host's file. Confirming writes the file.",
-  other: (digest) => `alloc:envelope:expected holds another digest (${digest}) than this host's file: a write that did not finish, or one made on another host. Confirming replaces it.`,
+  same: "alloc:envelope:expected already holds this envelope's digest: an earlier write of this change recorded it and did not write this machine's file. Confirming writes the file.",
+  other: (digest) => `alloc:envelope:expected holds another digest (${digest}) than this machine's file: a write that did not finish, or one made on another machine. Confirming replaces it.`,
   unread: "Whether alloc:envelope:expected holds another digest could not be read from Valkey.",
 });
 
@@ -2193,9 +2193,9 @@ function cancelNote(res) {
 }
 
 /** Issue #1336: what still applies to a job started now, every time. */
-export const START_NOW_STILL_LINE = "Still applies: host slots, scoped limits, the budget and the model limits, checked at its pickup as for any job.";
+export const START_NOW_STILL_LINE = "Still applies: machine slots, scoped limits, the budget and the model limits, checked at its pickup as for any job.";
 /** Issue #1336: what a host that does not know Start now does with the job. */
-export const START_NOW_OLDER_LINE = "A host older than this console's release does not know Start now: there the job holds to its date, or asks its check again.";
+export const START_NOW_OLDER_LINE = "A machine older than this console's release does not know Start now: there the job holds to its date, or asks its check again.";
 
 /**
  * Issue #1336: a Start now preview's lines, from `planStartNow`'s plan: what is skipped (the date, or the wait check and
@@ -2240,7 +2240,8 @@ export function heldChangeLines(p, limits, now) {
     const [a, b] = [at(p.was.at), at(p.will.at)];
     const wait = p.will.at === null ? "" : `, in ${ageText(p.will.at - now)}`;
     lines.push({ text: `Its time: ${a.text} becomes ${b.text}${wait}.`, bar: html`Its time: ${a.bar} becomes ${b.bar}${wait}.` });
-  } else if (p.will.at !== null) lines.push({ text: `Its time stays ${at(p.will.at).text}.`, bar: html`Its time stays ${at(p.will.at).bar}.` });
+  } else if (p.will.at !== null && p.will.at <= now) lines.push({ text: `Its time, ${at(p.will.at).text}, has passed.`, bar: html`Its time, ${at(p.will.at).bar}, has passed.` });
+  else if (p.will.at !== null) lines.push({ text: `Its time stays ${at(p.will.at).text}.`, bar: html`Its time stays ${at(p.will.at).bar}.` });
   if (p.ownAfter !== null && p.ownAfter > now) lines.push({ text: `Its automation's own time stays too: ${utcText(p.ownAfter)}. It waits for the later of the two.`, bar: html`Its automation's own time stays too: ${exactTimeHtml(p.ownAfter)}. It waits for the later of the two.` });
   const was = p.was.checks.join(", ") || "none";
   const will = p.will.checks.join(", ") || "none";
@@ -2477,7 +2478,10 @@ const jobActions = [
     async preview(body, ctx) {
       const jobId = jobIdOf(body);
       const queue = str(body, "queue", { max: 200 });
-      const after = body?.after === undefined || body?.after === null ? null : str(body, "after", { max: 64 }) ?? "";
+      // The time as the form showed it (`shown`): sent back as it was, it is not one a person gave. It is the later of a request's date
+      // and its automation's own time, so taking it for a new date would move the date too.
+      const given = body?.after === undefined || body?.after === null ? null : str(body, "after", { max: 64 }) ?? "";
+      const after = given !== null && given === (str(body, "shown", { max: 64 }) ?? null) ? null : given;
       const check = str(body, "check", { max: 64 }) ?? HELD_CHECK_KEEP;
       const limits = heldLimitsOf(ctx.a.env ?? {}, await heldHosts(ctx));
       const now = Number(typeof ctx.now === "function" ? ctx.now() : Date.now());
@@ -2489,8 +2493,8 @@ const jobActions = [
       const lines = heldChangeLines(p, limits, now);
       return {
         target: jobId,
-        // Whether Undo can put it back: the old time is still ahead, by more than a preview's life.
-        payload: { jobId, queue: p.queue, after, check, was: p.was, back: p.was.at === null || p.was.at > now + 10 * 60_000 },
+        // Whether Undo can put it back: its time is not one that moves, or the old one is still ahead, by more than a preview's life.
+        payload: { jobId, queue: p.queue, after, check, was: p.was, timed: p.was.at !== p.will.at, back: p.was.at === p.will.at || p.was.at === null || p.was.at > now + 10 * 60_000 },
         expect: { queue: p.queue, why: p.why, recordedAt: p.recordedAt, digest: p.digest },
         summary: [`Change when held job ${jobId}${p.target ? ` (${p.target})` : ""} starts`, ...lines.map((l) => (typeof l === "string" ? l : l.text))],
         barLines: lines.map((l) => (typeof l === "string" ? l : l.bar)),
@@ -3152,7 +3156,7 @@ function queuesNamed(names) {
 export const SWITCH_SHORT_LINES = Object.freeze({
   // Issue #1035: the registry, which names each live host's queue. Only the confirm said so; the preview listed the
   // queues it found as if they were all of them.
-  registry: "The host registry could not be read whole, so a host's queue may be missing here and these counts are floors; the switch flips every queue it finds",
+  registry: "The machine registry could not be read whole, so a machine's queue may be missing here and these counts are floors; the switch flips every queue it finds",
   incomplete: "The look for the fleet's queues did not finish, so a queue may be missing here and these counts are floors; the switch flips every queue it finds",
   truncated: "The fleet holds more queues than one preview reads, so these counts are of the queues it read, and floors; the switch itself flips every queue",
 });
@@ -3259,7 +3263,7 @@ function ownQueueProblemLines(ctx) {
   } catch {
     problem = null;
   }
-  return typeof problem === "string" && problem !== "" ? [`This host's queue is not added: ${problem}`] : [];
+  return typeof problem === "string" && problem !== "" ? [`This machine's queue is not added: ${problem}`] : [];
 }
 
 /**
@@ -3283,7 +3287,7 @@ function residentsLines(ctx, snapshot, { paused, queue = null }) {
 }
 
 /** The pause preview's line for this host's own queue that no discovery found and so was not read (issue #964). */
-export const SWITCH_OWN_UNREAD = (names) => `Not read, so not in these counts: ${names.join(", ")}, this host's own queue, which the look for queues did not find`;
+export const SWITCH_OWN_UNREAD = (names) => `Not read, so not in these counts: ${names.join(", ")}, this machine's own queue, which the look for queues did not find`;
 
 /**
  * Issue #1293 (PR 6): the plan of a resume on the deployment's Valkey alone, where this console's own environment and the
@@ -3291,7 +3295,7 @@ export const SWITCH_OWN_UNREAD = (names) => `Not read, so not in these counts: $
  * so it is the one `pi-dispatch resume --valkey-url <it>` resumes, and nothing is resumed on the other. `{ plan }`, or
  * `{ refusal }` where they agree now (the fleet's own Resume does it) or the plan names no deployment Valkey.
  */
-export const DEPLOYMENT_RESUME_AGREES = "This console and the deployment's .env name the same Valkey now, so Resume the fleet resumes it; nothing was changed";
+export const DEPLOYMENT_RESUME_AGREES = "This console and the deployment's .env name the same Valkey now, so Resume everything resumes it; nothing was changed";
 function deploymentResumePlan(plan) {
   if (!plan?.refused) return { refusal: DEPLOYMENT_RESUME_AGREES, status: 409 };
   if (typeof plan.deploymentShown !== "string") return { refusal: String(plan.refused) };
@@ -3352,7 +3356,7 @@ function fleetSwitch({ name, kind, paused, deployment = false }) {
           const listed = [...all.map((row) => String(row.queue)), ...unread, ...errored.map((e) => e.queue)];
           switchLines = [...Array.from({ length: Math.ceil(listed.length / 20) }, (_, i) => `Queues: ${listed.slice(i * 20, (i + 1) * 20).join(", ")}`), ...(unread.length > 0 ? [SWITCH_OWN_UNREAD(unread)] : []), ...(errored.length > 0 ? [SWITCH_ERRORED_LINE(errored)] : []), `${plural(sum("active"), "running job")} ${sum("active") === 1 ? "keeps" : "keep"} running`, `${plural(sum("delayed"), "delayed job")} and ${s.snapshot.held?.unreachable || !Array.isArray(s.snapshot.held?.rows) ? "an unknown number of" : `${s.snapshot.held.truncated ? "at least " : ""}${s.snapshot.held.rows.length + (Number.isSafeInteger(s.snapshot.held.more) ? s.snapshot.held.more : 0)}`} held ${s.snapshot.held?.rows?.length === 1 && !s.snapshot.held?.truncated && !s.snapshot.held?.more ? "job waits" : "jobs wait"} until a resume`, "Audited as fleet-pause"];
         // No "Undo" line here (issue #1035): the confirm view and the tool's dialog add the action's own, and with this
-        // one a preview without a snapshot said "Undo: Resume the fleet" twice.
+        // one a preview without a snapshot said "Undo: Resume everything" twice.
         } else switchLines = [...(s.silent ? [SWITCH_SILENT_LINE] : []), SWITCH_UNREAD_LINES.pause, "Audited as fleet-pause"];
       }
       if (!paused) {
@@ -3424,7 +3428,7 @@ function fleetSwitch({ name, kind, paused, deployment = false }) {
         ...(r.res?.blind || r.res?.incomplete ? { short: true } : {}),
       }));
       // Issue #964: a switch that reached every queue it knew, over a set of queues that may be short, is said as that,
-      // never as a flat "Paused the fleet": `note` goes after the banner's past tense (`changeOf`) and into a second `ok`
+      // never as a flat "Paused everything": `note` goes after the banner's past tense (`changeOf`) and into a second `ok`
       // row of its own (`auditedWrite`'s `note`), and `queuesMayBeShort` is the machine fact an agent reads.
       const short = results.some((r) => r.short);
       // WHY it may be short (issue #1035, `switchShortCause`): a read that got no answer waits on Valkey, a read Valkey
@@ -3503,7 +3507,7 @@ function erroredOf(list) {
  * One queue's pause or resume refused for this host's own queue before it exists (issue #964): this host's worker drains
  * it once it starts, so "not a queue this deployment drains" was not true of it, and nothing exists to switch yet.
  */
-export const ownQueueAbsentRefusal = (queue, paused) => `${queue} does not exist yet (this host's worker creates it when it starts); ${paused ? "pause the fleet to reach it" : "there is nothing to resume"}, and nothing was changed`;
+export const ownQueueAbsentRefusal = (queue, paused) => `${queue} does not exist yet (this machine's worker creates it when it starts); ${paused ? "pause everything to reach it" : "there is nothing to resume"}, and nothing was changed`;
 
 /** One queue's pause or resume. */
 function queueSwitch({ name, kind, paused }) {
@@ -3610,10 +3614,10 @@ export const UNDO_SENTENCES = Object.freeze({
 
 /** The body that puts a held job's old time and check back (issue #1361), or null where it cannot: a time that passed, or several checks at once. */
 function heldChangeBack(out) {
-  const { jobId, queue, was, check, back } = out?.payload ?? {};
+  const { jobId, queue, was, check, back, timed = true } = out?.payload ?? {};
   if (typeof jobId !== "string" || !was || back !== true) return null;
   if (check !== HELD_CHECK_KEEP && was.checks.length > 1) return null;
-  return { action: "held-change", body: { jobId, queue, after: was.at === null ? "" : new Date(was.at).toISOString(), check: check === HELD_CHECK_KEEP ? HELD_CHECK_KEEP : was.checks[0] ?? HELD_CHECK_NONE } };
+  return { action: "held-change", body: { jobId, queue, ...(timed ? { after: was.at === null ? "" : new Date(was.at).toISOString() } : {}), check: check === HELD_CHECK_KEEP ? HELD_CHECK_KEEP : was.checks[0] ?? HELD_CHECK_NONE } };
 }
 
 /** An Undo said in the bar, and in the banner after the write without pointing at the preview that is gone by then. */
@@ -3711,7 +3715,7 @@ function settingBack(out, key) {
  * fleet (`pausedBefore`: how many queues the resume flips, the snapshot's `queueCounts` read over `SWITCH_READ`, and
  * which were paused). The whole fleet is `fleet-pause` and one queue `queue-pause`; any other set is one no write
  * carries (`fleet-pause` takes no list), so it has no inverse and the sentence names the queues to pause by hand.
- * NEVER `fleet-pause` FOR A PART: Resume fleet is offered on a fleet partly paused, and an Undo that paused every queue
+ * NEVER `fleet-pause` FOR A PART: Resume everything is offered on a fleet partly paused, and an Undo that paused every queue
  * stopped the hosts the operator had left running, the opposite of a way back. An unread fleet names no set at all.
  *
  * NOR OVER A SHORT READ (issue #737): a preview whose scan for the queues did not finish, or that read only the first
@@ -3724,7 +3728,7 @@ function resumeBack(out) {
   if (!b || !Number.isSafeInteger(b.queues) || !Array.isArray(b.paused)) return { undo: UNDO_SENTENCES.resumeUnread, inverse: null };
   if (b.short === true) return { undo: UNDO_SENTENCES.resumeShort, inverse: null };
   if (b.paused.length === 0) return { undo: "No queue of the fleet was paused, so there is nothing to pause again.", inverse: null };
-  if (b.paused.length === b.queues) return { undo: "Pause the fleet again", inverse: { action: "fleet-pause", body: {} } };
+  if (b.paused.length === b.queues) return { undo: "Pause everything again", inverse: { action: "fleet-pause", body: {} } };
   if (b.paused.length === 1) return { undo: `Pause queue ${b.paused[0]} again`, inverse: { action: "queue-pause", body: { queue: b.paused[0] } } };
   if (b.paused.length > SWITCH_QUEUES_NAMED) return { undo: resumeManyUndo(b.paused.length), inverse: null };
   return { undo: `Pause queues ${b.paused.join(", ")} again, each with its own Pause: no single write pauses only those.`, inverse: null };
@@ -3951,17 +3955,17 @@ const WRITE_RULES = {
   },
   "package-adopt": {
     fields: ["name", "version"], danger: false,
-    undo: (out) => `Put each host back as it was, at ${out.payload.from}`,
+    undo: (out) => `Put each machine back as it was, at ${out.payload.from}`,
     inverse: (out) => ({ action: "package-undo", body: { name: out.payload.name } }),
     confirmLabel: (out) => `Adopt ${out.target}`,
-    done: (out) => `Asked every host to adopt ${out.target}`,
+    done: (out) => `Asked every machine to adopt ${out.target}`,
   },
   "package-undo": {
     fields: ["name"], danger: false,
     undo: () => "Adopt it again from the Updates page, while its canary's run is retained",
     inverse: () => null,
     confirmLabel: () => "Undo",
-    done: (out) => `Asked every host to go back to ${out.target}`,
+    done: (out) => `Asked every machine to go back to ${out.target}`,
   },
   // Issue #1193: a resident's entry, a person's Confirm (resident-plans.mjs). Each Undo is the inverse write.
   "resident-add": {
@@ -4060,7 +4064,7 @@ const WRITE_RULES = {
     undo: (out) => out.plan.undo,
     inverse: (out) => out.plan.inverse,
     confirmLabel: (out) => (out.plan.follows === undefined ? `Confirm: change ${out.plan.row}` : `Change it, follow-ups on ${eachCostLabel(out.plan.each)}`),
-    done: (out) => `Changed ${out.plan.row} in this host's triggers file; no run was started`,
+    done: (out) => `Changed ${out.plan.row} in this machine's triggers file; no run was started`,
   },
   "run-enqueue": {
     fields: ["folder", "flow", "task"], danger: false, atConfirm: true,
@@ -4068,12 +4072,12 @@ const WRITE_RULES = {
     inverse: (out, body, result) => rerunCancel(result) ? { action: "cancel-queued", body: { jobId: result.jobId, queue: result.queue } } : null,
     confirmLabel: (out) => paidLabel("Start run", out.reserve), done: () => "Queued the local run",
   },
-  "sandbox-prepare": { fields: ["repo", "index", "ref", "host", "pin"], danger: false, undo: () => "The host sweeps the prepared clone when its retention window ends. No shell starts until you open it.", inverse: () => null, confirmLabel: () => "Prepare sandbox", done: (out) => `Requested sandbox preparation on ${out.payload.params.host}` },
-  "sandbox-pin": { fields: ["host", "id"], danger: false, undo: () => "The workspace is swept after its host's pin window. Restore an earlier deadline only from that host.", inverse: () => null, confirmLabel: () => "Pin workspace", done: (out) => `Requested a pin for ${out.payload.params.id}` },
+  "sandbox-prepare": { fields: ["repo", "index", "ref", "host", "pin"], danger: false, undo: () => "The machine sweeps the prepared clone when its retention window ends. No shell starts until you open it.", inverse: () => null, confirmLabel: () => "Prepare sandbox", done: (out) => `Requested sandbox preparation on ${out.payload.params.host}` },
+  "sandbox-pin": { fields: ["host", "id"], danger: false, undo: () => "The workspace is swept after its machine's pin window. Restore an earlier deadline only from that machine.", inverse: () => null, confirmLabel: () => "Pin workspace", done: (out) => `Requested a pin for ${out.payload.params.id}` },
   "sandbox-end": { fields: ["host", "id", "nonce", "containerId"], danger: true, undo: () => "Open a new shell from the kept workspace; the ended shell's processes cannot be restored.", inverse: () => null, confirmLabel: () => "End this shell", done: (out) => `Ended the shell for ${out.payload.params.id}` },
   "device-remove": { fields: ["id"], danger: true, undo: () => "That browser signs in again with a token or a link, and can ask to be remembered again.", inverse: () => null, confirmLabel: () => "Stop remembering it", done: (out) => `Stopped remembering ${out.payload.label} for ${out.payload.name}` },
   "sessions-end-all": { fields: [], danger: true, undo: () => "Everyone signs in again with a token or a link; every token still works.", inverse: () => null, confirmLabel: () => "Sign everyone out", done: () => "Signed everyone out" },
-  "sandbox-host-set": { fields: ["host", "target", "deployment", "nodePath", "cliPath", "shell"], danger: false, undo: () => "Edit this host's terminal target again. Import the changed file into the opener on your own computer.", inverse: () => null, confirmLabel: () => "Save terminal target", done: (out) => `Saved terminal target for ${out.payload.params.host}` },
+  "sandbox-host-set": { fields: ["host", "target", "deployment", "nodePath", "cliPath", "shell"], danger: false, undo: () => "Edit this machine's terminal target again. Import the changed file into the opener on your own computer.", inverse: () => null, confirmLabel: () => "Save terminal target", done: (out) => `Saved terminal target for ${out.payload.params.host}` },
   "zero-touch-group": { fields: ["runId"], danger: false, undo: () => "A completed classification cannot be withdrawn; it never answers the question.", inverse: none, confirmLabel: () => "Start grouping job", done: () => "Queued the capped question grouping job" },
   "zero-touch-name": { fields: ["groupId", "name"], danger: false, undo: () => "Rename the group again from Zero touch.", inverse: none, confirmLabel: () => "Save group name", done: () => "Saved the group name" },
   "zero-touch-instruction": { fields: ["runId", "groupId", "index", "sentence"], danger: false, atConfirm: true, undo: () => "Remove this sentence while the trigger still matches the confirmed change.", inverse: (out, body, result) => result?.fixId ? { action: "zero-touch-undo", body: { fixId: result.fixId } } : null, confirmLabel: () => "Add instruction sentence", done: () => "Added the instruction sentence and linked its cause" },
@@ -4089,7 +4093,7 @@ const WRITE_RULES = {
   // cooldown the worker set comes back only from the model's next failure.
   "start-now": { fields: ["jobId", "queue"], danger: false, undo: say(UNDO_SENTENCES.startedNow), inverse: none, confirmLabel: (out) => paidLabel("Start now", out.reserve), done: (out) => `Asked held job ${out.payload.jobId} to start now` },
   // Issue #1361: Undo is the same change back, where the old time is still ahead and it had at most one check of its own to name.
-  "held-change": { fields: ["jobId", "queue", "after", "check"], danger: false, undo: (out) => (heldChangeBack(out) === null ? UNDO_SENTENCES.heldChanged : "Change it back to what it waited for"), inverse: (out) => heldChangeBack(out), confirmLabel: () => "Change when it starts", done: (out) => `Changed when held job ${out.payload.jobId} starts` },
+  "held-change": { fields: ["jobId", "queue", "after", "shown", "check"], danger: false, undo: (out) => (heldChangeBack(out) === null ? UNDO_SENTENCES.heldChanged : "Change it back to what it waited for"), inverse: (out) => heldChangeBack(out), confirmLabel: () => "Change when it starts", done: (out) => `Changed when held job ${out.payload.jobId} starts` },
   "cooldown-clear": { fields: ["model"], danger: false, undo: say(UNDO_SENTENCES.cooldownCleared), inverse: none, confirmLabel: () => "Clear the cooldown", done: (out) => `Cleared the cooldown of ${out.payload.model}` },
   "retry-failed": { fields: ["jobId", "queue"], danger: false, undo: say(UNDO_SENTENCES.retried), inverse: none, confirmLabel: (out) => paidLabel("Retry", out.reserve), done: (out) => `Retried failed job ${out.payload.jobId}` },
   "remove-failed": { fields: ["jobId", "queue"], danger: true, undo: say(UNDO_SENTENCES.removed), inverse: none, confirmLabel: () => "Remove the job", done: (out) => `Removed failed job ${out.payload.jobId}` },
@@ -4163,10 +4167,10 @@ const WRITE_RULES = {
     done: (out) => `Sent a ${out.payload.plan.mode === "followUp" ? "follow-up" : "steer"} to running job ${out.payload.plan.jobId}`,
   },
   "steer-withdraw": { fields: ["jobId", "id"], danger: false, undo: say(UNDO_SENTENCES.withdrawn), inverse: none, confirmLabel: confirmWord, done: (out) => `Withdrew message ${out.payload.plan.id} from job ${out.payload.plan.jobId}` },
-  "fleet-pause": { fields: [], danger: true, undo: say("Resume the fleet"), inverse: () => ({ action: "fleet-resume", body: {} }), confirmLabel: () => "Pause the fleet", done: say("Paused the fleet") },
-  "fleet-resume": { fields: [], danger: false, undo: (out) => resumeBack(out).undo, inverse: (out) => resumeBack(out).inverse, confirmLabel: () => "Resume", done: say("Resumed the fleet") },
+  "fleet-pause": { fields: [], danger: true, undo: say("Resume everything"), inverse: () => ({ action: "fleet-resume", body: {} }), confirmLabel: () => "Pause everything", done: say("Paused everything") },
+  "fleet-resume": { fields: [], danger: false, undo: (out) => resumeBack(out).undo, inverse: (out) => resumeBack(out).inverse, confirmLabel: () => "Resume", done: say("Resumed everything") },
   // Issue #1293 (PR 6): a pause reaches both Valkeys, so the fleet's Pause is this one's Undo.
-  "fleet-resume-deployment": { fields: [], danger: false, undo: () => "Pause the fleet again: a pause reaches both Valkeys", inverse: () => ({ action: "fleet-pause", body: {} }), confirmLabel: () => "Resume the deployment's Valkey", done: say("Resumed the deployment's Valkey") },
+  "fleet-resume-deployment": { fields: [], danger: false, undo: () => "Pause everything again: a pause reaches both Valkeys", inverse: () => ({ action: "fleet-pause", body: {} }), confirmLabel: () => "Resume the deployment's Valkey", done: say("Resumed the deployment's Valkey") },
   "queue-pause": { fields: ["queue"], danger: true, undo: (out) => `Resume queue ${out.payload.queue}`, inverse: (out) => ({ action: "queue-resume", body: { queue: out.payload.queue } }), confirmLabel: (out) => `Pause queue ${out.payload.queue}`, done: (out) => `Paused queue ${out.payload.queue}` },
   "queue-resume": { fields: ["queue"], danger: false, undo: (out) => `Pause queue ${out.payload.queue} again`, inverse: (out) => ({ action: "queue-pause", body: { queue: out.payload.queue } }), confirmLabel: () => "Resume", done: (out) => `Resumed queue ${out.payload.queue}` },
   "pause-windows": { fields: ["windows"], danger: false, undo: (out) => pauseListBack(out).undo, inverse: (out) => pauseListBack(out).inverse, confirmLabel: confirmWord, done: say("Replaced the pause windows") },
@@ -4528,8 +4532,8 @@ const deviceActions = [{
     const live = listed.devices.filter((d) => d.ended === undefined).length;
     const open = typeof ctx.deps.sessions?.size === "function" ? ctx.deps.sessions.size() : 0;
     // Said before the confirm: a record that cannot be read cannot be ended here, only refused in memory, so the host's command is the way to end it for good.
-    const unread = listed.unreadable > 0 ? [`${plural(listed.unreadable, "remembered browser")} cannot be read now (${listed.unreadableIds.join(", ")}): this console can refuse only those it holds a session for, and only while it runs; pi-dispatch-console sessions end-all on the host ends ${listed.unreadable === 1 ? "it" : "them"} for good.`] : [];
-    return { summary: ["Sign everyone out", `${plural(open, "session")} ${open === 1 ? "ends" : "end"} now, ${plural(live, "remembered browser")} ${live === 1 ? "is" : "are"} forgotten, and every sign-in link not opened yet stops working, viewer invitations included.`, ...unread, "Every token still works. You are signed out too: sign in again with your token, or run ./pi-dispatch console on the host."], payload: {}, target: "everyone" };
+    const unread = listed.unreadable > 0 ? [`${plural(listed.unreadable, "remembered browser")} cannot be read now (${listed.unreadableIds.join(", ")}): this console can refuse only those it holds a session for, and only while it runs; pi-dispatch-console sessions end-all on the machine ends ${listed.unreadable === 1 ? "it" : "them"} for good.`] : [];
+    return { summary: ["Sign everyone out", `${plural(open, "session")} ${open === 1 ? "ends" : "end"} now, ${plural(live, "remembered browser")} ${live === 1 ? "is" : "are"} forgotten, and every sign-in link not opened yet stops working, viewer invitations included.`, ...unread, "Every token still works. You are signed out too: sign in again with your token, or run ./pi-dispatch console on the machine."], payload: {}, target: "everyone" };
   },
   apply(entry, ctx) {
     const { deps } = ctx;
@@ -4566,7 +4570,7 @@ const deviceActions = [{
     }
     const problems = [
       ...(left.length > 0 ? [`${plural(left.length, "remembered browser")} could not be forgotten (${left.join(", ")}); remove ${left.length === 1 ? "it" : "them"} with pi-dispatch-console device revoke once doctor passes`] : []),
-      ...(unreadable.size > 0 ? [`${plural(unreadable.size, "remembered browser")} could not be read (${[...unreadable].join(", ")}); ${unheld ? "this console could not refuse them all in memory either" : "this console refuses those it held a session for while it runs"}, and pi-dispatch-console sessions end-all on the host ends them for good`] : []),
+      ...(unreadable.size > 0 ? [`${plural(unreadable.size, "remembered browser")} could not be read (${[...unreadable].join(", ")}); ${unheld ? "this console could not refuse them all in memory either" : "this console refuses those it held a session for while it runs"}, and pi-dispatch-console sessions end-all on the machine ends them for good`] : []),
       ...(links.unreadable ? ["the sign-in links folder could not be read, so a link not opened yet may still work; an operator should run pi-dispatch doctor"] : links.left > 0 ? [`${plural(links.left, "sign-in link")} could not be removed from the codes folder; an operator should run pi-dispatch doctor`] : []),
     ];
     if (problems.length > 0) return { invalid: `Everyone else was signed out, but ${problems.join(", and ")}`, partial: true };
@@ -4667,7 +4671,7 @@ const packageActions = [
       const planning = Promise.resolve().then(async () => ctx.a.rm.planTriggerFire({ index: at, triggersPath: ctx.a.paths.triggersPath, url: ctx.a.paths.valkeyUrl, ...(await reserveInputsLive(ctx)), grantsEnv: ctx.a.grantsEnv ?? process.env, fs: ctx.fs, now: ctx.now, lookAlready: true }));
       planning.catch(() => {});
       const row = stagedRow(await ctx.a.updates.read(), canary.name);
-      if (!row) return { refusal: `${canary.name} is not staged on this host, so there is nothing for a candidate to replace. Nothing was queued.` };
+      if (!row) return { refusal: `${canary.name} is not staged on this machine, so there is nothing for a candidate to replace. Nothing was queued.` };
       if (row.adapter) return { refusal: `${canary.name} is a reviewed subscription adapter, whose identity depends on its exact tree. It moves with a pi-dispatch release. Nothing was queued.` };
       if (row.version === canary.version) return { refusal: `${canary.version} is the version already staged, so a canary would try nothing new. Nothing was queued.` };
       const result = await planning;
@@ -4693,9 +4697,9 @@ const packageActions = [
       const checked = adoptable(await ctx.a.updates.read(), pkg);
       if (checked.refusal) return checked;
       const { row } = checked;
-      const fleet = row.standings?.length ? "every host" : "each host";
+      const fleet = row.standings?.length ? "every machine" : "each machine";
       return { target: `${pkg.name}@${pkg.version}`, payload: { ...pkg, from: row.version },
-        summary: [`Stages ${pkg.name} at exactly ${pkg.version} on ${fleet}, and pins that version in each host's pi-packages.json`, `Jobs that start after this load it; running jobs keep ${row.version}`, "A host that is offline adopts it when it returns, and the page shows it as pending until then", "Triggers that set run.packages to false are not affected", "Dependencies are resolved again on each host, so a tree can differ from the one the canary ran. The page says when it does"] };
+        summary: [`Stages ${pkg.name} at exactly ${pkg.version} on ${fleet}, and pins that version in each machine's pi-packages.json`, `Jobs that start after this load it; running jobs keep ${row.version}`, "A machine that is offline adopts it when it returns, and the page shows it as pending until then", "Triggers that set run.packages to false are not affected", "Dependencies are resolved again on each machine, so a tree can differ from the one the canary ran. The page says when it does"] };
     },
     async apply(entry, ctx) {
       const { name, version, from } = entry.payload;
@@ -4717,7 +4721,7 @@ const packageActions = [
       const desired = row?.desired;
       if (desired?.op !== "adopt" || !desired.from) return { refusal: `There is no adoption of ${name} to undo. Nothing was changed.` };
       return { target: `${name}@${desired.from}`, payload: { name, version: desired.from, undoOf: desired.generation, from: desired.version },
-        summary: [`Puts ${name} back as it was on each host: ${desired.from}, with that host's pi-packages.json restored`, "Jobs that start after this load it; running jobs keep what they have", "A host that never took the adoption changes nothing"] };
+        summary: [`Puts ${name} back as it was on each machine: ${desired.from}, with that machine's pi-packages.json restored`, "Jobs that start after this load it; running jobs keep what they have", "A machine that never took the adoption changes nothing"] };
     },
     async apply(entry, ctx) {
       const { name, version, undoOf, from } = entry.payload;
@@ -4784,9 +4788,9 @@ function adoptable(facts, { name, version }) {
   // A confirm does not write after one of its own reads went unanswered (issue #961).
   if (updatesUnread(facts) || facts?.factsUnread === true) return { unread: true, refusal: UPDATES_UNREAD_SENTENCE, status: 503 };
   const row = stagedRow(facts, name);
-  if (!row) return { refusal: `${name} is not staged on this host. Nothing was changed.` };
+  if (!row) return { refusal: `${name} is not staged on this machine. Nothing was changed.` };
   if (row.adapter) return { refusal: `${name} is a reviewed subscription adapter, whose identity depends on its exact tree. It moves with a pi-dispatch release. Nothing was changed.` };
-  if (row.desired?.op === "adopt" && row.desired.version === version) return { refusal: `${name} ${version} is already adopted. Each host's state is on the page. Nothing was changed.` };
+  if (row.desired?.op === "adopt" && row.desired.version === version) return { refusal: `${name} ${version} is already adopted. Each machine's state is on the page. Nothing was changed.` };
   if (row.version === version) return { refusal: `${version} is the version already staged. Nothing was changed.` };
   // No completed canary among records that could not all be read is "not known", never "none ran" (issue #961).
   if (row.newest === version && row.canary?.state !== "completed" && facts?.recordsPartial === true) return { refusal: `Some recent runs could not be read, so whether a canary of ${name} ${version} completed is not known. Reload and try again. Nothing was changed.` };
@@ -5356,7 +5360,7 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
     // Issue #1175: a write that threw may have landed; dropping the question reads costs one read.
     if (action.forgetsQuestions === true && started) forgetKept(deps, "forgetQuestions");
     if (action.movesTask === true && started) forgetKept(deps, "forgetLanes");
-    if (action.name.startsWith("setup-")) { deps.actionDeps?.setup?.discard?.(entry.payload?.setupRef); return refuse(ctx, "confirm", 500, "Host setup did not return a complete result. Some effects may have landed; inspect the host before retrying.", "partial"); }
+    if (action.name.startsWith("setup-")) { deps.actionDeps?.setup?.discard?.(entry.payload?.setupRef); return refuse(ctx, "confirm", 500, "Host setup did not return a complete result. Some effects may have landed; inspect the machine before retrying.", "partial"); }
     if (entry.payload?.privateRef) deps.actionDeps?.privateInputs?.discard?.(entry.payload.privateRef);
     // It reached a Valkey that then stopped answering. Whether it ran is not known here, and may not be decided yet, so
     // neither "nothing was changed" nor "it will be made" is true.

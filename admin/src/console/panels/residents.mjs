@@ -74,7 +74,7 @@ export const RESIDENT_STATE_MEANING = Object.freeze({
   paused: ["Stopped by a person's pause, after an exit 2, or while the fleet's kill switch holds; a pause of its own stays until a person resumes it.", "Resume, or Fleet's resume for the kill switch"],
   "crash-loop": ["Stopped: a failure would have been one restart more than its window allows.", "Resume"],
   stopped: ["Not running for a planned reason: its worker is stopping, or its entry was removed.", "none"],
-  refused: ["Its entry or this host cannot serve it now, for the closed reason it names; its worker tries again on its own.", "Fix what its card says to fix: the next try starts it"],
+  refused: ["Its entry or this machine cannot serve it now, for the closed reason it names; its worker tries again on its own.", "Fix what its card says to fix: the next try starts it"],
   elsewhere: ["Its lease is held by a worker other than the one its entry names, or its holder's name is one two workers carry, and that holder has not reported it yet: the holder runs it, and a worker without its lease starts nothing. Once the holder reports, its own state shows, with who holds the lease. Worker names must be unique.", "none"],
 });
 
@@ -85,7 +85,7 @@ export const RESIDENT_STATE_MEANING = Object.freeze({
  */
 export const RESIDENT_REFUSAL_FIX = Object.freeze({
   "credentials-not-built": "A worker of an earlier release refused credentials it does not run: run this release on the entry's worker",
-  "console-not-local": "The fleet chat runs on the console's host: name that host's worker in its entry",
+  "console-not-local": "The fleet chat runs on the console's machine: name that machine's worker in its entry",
   "egress-host-not-allowed": "Add the host to egress-allowlist.conf, or remove it from egress",
   "egress-provider-host": "A writer may not reach a model provider's host: remove that host from egress",
   "private-endpoint-unknown": "Declare the endpoint in private-endpoints.json",
@@ -94,11 +94,11 @@ export const RESIDENT_REFUSAL_FIX = Object.freeze({
   "project-unknown": "Add the project to the projects file",
   "folder-overlap": "Keep its folder and exchange directories apart from the deployment's folders, the stores no local job may use (the subscription store, the kept sandboxes, the envelope's folder), the artifacts store, the settings file's folder, every trigger's folder and skills folder, and every other resident's",
   "folder-unreadable": "Keep its folder and exchange directories apart from the deployment's folders, the stores no local job may use (the subscription store, the kept sandboxes, the envelope's folder), the artifacts store, the settings file's folder, every trigger's folder and skills folder, and every other resident's",
-  "host-budget": "Free room on this host: one job of the default size must still fit beside it",
+  "host-budget": "Free room on this machine: one job of the default size must still fit beside it",
   "egress-not-ready": "Run pi-dispatch up, then pi-dispatch egress render and the reload it prints",
-  "egress-off": "Residents need the egress policy: turn it on from the host's page",
-  "image-capability": "Build the image from this release's job image, on this host, and pin its digest",
-  "image-missing": "Build the image from this release's job image, on this host, and pin its digest",
+  "egress-off": "Residents need the egress policy: turn it on from the machine's page",
+  "image-capability": "Build the image from this release's job image, on this machine, and pin its digest",
+  "image-missing": "Build the image from this release's job image, on this machine, and pin its digest",
   "venue-unsupported": "Add the venue to PI_BACKENDS",
   "runtime-unavailable": "Valkey or the runtime did not answer; it tries again",
   "history-unwritable": "Let the worker write its logs folder and PI_RESIDENTS_DIR",
@@ -125,13 +125,13 @@ export const RESIDENT_REFUSAL_FIX = Object.freeze({
   "credential-expired": "The writer's token could not be renewed in time: run its resolver by hand",
   "model-endpoint-undeclared": "A listed model's server (its overlay baseUrl) is on a port other than 443: declare it in model-endpoints.json, then pi-dispatch egress render and the reload it prints",
   "egress-grant-too-long": "Its hosts, private endpoints and model endpoints come to more than 14: list fewer",
-  "starter-missing": "Its starter is not applied on this host: apply it on Starters, or delete the desk",
-  "auth-reauth-required": "Its subscription sign-in needs signing in again: sign in on its owner host (Connections, or pi-dispatch auth login)",
-  "auth-refresh-uncertain": "Its subscription sign-in needs signing in again: sign in on its owner host (Connections, or pi-dispatch auth login)",
-  "auth-snapshot-too-short": "Its subscription sign-in needs signing in again: sign in on its owner host (Connections, or pi-dispatch auth login)",
-  "auth-binding-changed": "Its subscription sign-in needs signing in again: sign in on its owner host (Connections, or pi-dispatch auth login)",
-  "subscription-stale-binding": "Its subscription sign-in needs signing in again: sign in on its owner host (Connections, or pi-dispatch auth login)",
-  "auth-owner-host": "Its subscription connection belongs to another host: run it on that host's worker",
+  "starter-missing": "Its starter is not applied on this machine: apply it on Starters, or delete the desk",
+  "auth-reauth-required": "Its subscription sign-in needs signing in again: sign in on its owner machine (Connections, or pi-dispatch auth login)",
+  "auth-refresh-uncertain": "Its subscription sign-in needs signing in again: sign in on its owner machine (Connections, or pi-dispatch auth login)",
+  "auth-snapshot-too-short": "Its subscription sign-in needs signing in again: sign in on its owner machine (Connections, or pi-dispatch auth login)",
+  "auth-binding-changed": "Its subscription sign-in needs signing in again: sign in on its owner machine (Connections, or pi-dispatch auth login)",
+  "subscription-stale-binding": "Its subscription sign-in needs signing in again: sign in on its owner machine (Connections, or pi-dispatch auth login)",
+  "auth-owner-host": "Its subscription connection belongs to another machine: run it on that machine's worker",
   "auth-adapter-unavailable": "Its Claude sign-in's reviewed adapter is not staged as its connection names it: run pi-dispatch import-pi --with-packages",
   "auth-adapter-conflicting": "Its Claude sign-in's reviewed adapter is not staged as its connection names it: run pi-dispatch import-pi --with-packages",
   "auth-adapter-unapproved": "Its Claude sign-in's reviewed adapter is not staged as its connection names it: run pi-dispatch import-pi --with-packages",
@@ -141,8 +141,8 @@ export const RESIDENT_REFUSAL_FIX = Object.freeze({
   "auth-usage-unavailable": "The subscription's store or usage could not be read; it tries again",
   "subscription-observation-required": "The subscription's store or usage could not be read; it tries again",
   "auth-policy-invalid": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
-  "auth-policy-google-client": "The connections file has a Google AI Ultra row without a valid client, which stops every subscription on its host: fix the row's client",
-  "auth-policy-unpaid-terms": "The connections file has a Google AI Ultra row that does not accept Google's Unpaid Services terms, which stops every subscription on its host: fix or remove the row",
+  "auth-policy-google-client": "The connections file has a Google AI Ultra row without a valid client, which stops every subscription on its machine: fix the row's client",
+  "auth-policy-unpaid-terms": "The connections file has a Google AI Ultra row that does not accept Google's Unpaid Services terms, which stops every subscription on its machine: fix or remove the row",
   "auth-model-unverified": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
   "auth-capability-unsupported": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
   "auth-endpoint-unsupported": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
@@ -157,7 +157,7 @@ export const RESIDENT_REFUSAL_FIX = Object.freeze({
 });
 
 /** A refused resident's sentence for a viewer, who reads no reason code: what holds it, and that its worker tries again. */
-export const REFUSED_VIEWER_TEXT = "Refused: its entry or its host cannot serve it now, and its worker tries again on its own. What to fix is for operators.";
+export const REFUSED_VIEWER_TEXT = "Refused: its entry or its machine cannot serve it now, and its worker tries again on its own. What to fix is for operators.";
 
 /** What its worker last said, as a sentence's tail, where its status is only that (`residentLastSaid`). */
 const LAST_SAID_TEXT = "No beat or uptime is read from a status this old.";
@@ -259,7 +259,7 @@ export function residentRestart(r, view) {
  * Where a resident runs elsewhere (issue #1153, the row's `elsewhere`, the worker's rule over its lease), in words: held
  * by another worker name, or under its own by one of two workers carrying that name. Null where it does not.
  */
-export const TWIN_TEXT = (host) => `Two workers carry the name ${host}: the one holding its lease runs it, and the other starts nothing. Give each host its own PI_WORKER_NAME.`;
+export const TWIN_TEXT = (host) => `Two workers carry the name ${host}: the one holding its lease runs it, and the other starts nothing. Give each machine its own PI_WORKER_NAME.`;
 const elsewhereText = (r) => (r.elsewhere?.why === "twin" ? TWIN_TEXT(r.elsewhere.host) : `Held by ${r.elsewhere.host}${r.host ? `, not ${r.host}, the worker its entry names` : ""}: ${r.elsewhere.host} keeps it while its own triggers file names it there.`);
 
 /** A viewer's and an agent's words for a grant that does not hold: what the resident reaches meanwhile, not why. */
@@ -299,9 +299,9 @@ export function stateSentence(r, view, unsure, { running = true } = {}) {
       if (!running) return r.elsewhere ? { tone: "idle", icon: "fleet", text: elsewhereText(r) } : null;
       const up = r.segment ? html` for ${ageText(view.now - Date.parse(r.segment.startedAt))}` : null;
       const beat = Number.isSafeInteger(r.heartbeatAgeMs) ? `, beat ${ageText(r.heartbeatAgeMs)} ago` : "";
-      return { tone: "running", icon: "running", text: html`Running${up} on ${r.elsewhere?.host ?? r.host ?? "its host"}${beat}.${r.elsewhere ? html` ${elsewhereText(r)}` : null}` };
+      return { tone: "running", icon: "running", text: html`Running${up} on ${r.elsewhere?.host ?? r.host ?? "its machine"}${beat}.${r.elsewhere ? html` ${elsewhereText(r)}` : null}` };
     }
-    case "starting": return { tone: "idle", icon: "hourglass", text: `Starting on ${r.host ?? "its host"}: its hold and network are being made.` };
+    case "starting": return { tone: "idle", icon: "hourglass", text: `Starting on ${r.host ?? "its machine"}: its hold and network are being made.` };
     case "restarting": return { tone: "attention", icon: "rerun", text: `Restarting after a crash or a missed beat${Number.isSafeInteger(r.restarts) ? `: ${plural(r.restarts, "restart")}${Number.isSafeInteger(r.restartsWithinMinutes) ? ` in ${r.restartsWithinMinutes} minutes` : ""}${Number.isSafeInteger(r.restartsMax) ? `, stops past ${r.restartsMax}` : ""}` : ""}.` };
     case "crash-loop": return { tone: "failed", icon: "failed", text: crashLoopText(r, { unsure }) };
     case "paused": {
@@ -317,7 +317,7 @@ export function stateSentence(r, view, unsure, { running = true } = {}) {
       const unoffered = operator && r.reason === "auth-model-not-offered" ? notOfferedRefs(list(r.models).map((m) => m?.ref)) : [];
       if (unoffered.length > 0) return { tone: "refused", icon: "refused", text: html`Refused (<span class="code">${r.reason}</span>): its sign-in does not offer ${unoffered.map((ref, i) => html`${i > 0 ? ", " : null}<span class="code">${ref}</span>`)}. Change its entry's models to ones the sign-in offers (doctor lists them). Its worker tries again on its own.` };
       const fix = operator && typeof r.reason === "string" ? RESIDENT_REFUSAL_FIX[r.reason] ?? null : null;
-      if (operator && typeof r.reason === "string") return { tone: "refused", icon: "refused", text: html`Refused (<span class="code">${r.reason}</span>). ${fix ?? "A reason this console does not know: doctor on its host says more"}. Its worker tries again on its own.` };
+      if (operator && typeof r.reason === "string") return { tone: "refused", icon: "refused", text: html`Refused (<span class="code">${r.reason}</span>). ${fix ?? "A reason this console does not know: doctor on its machine says more"}. Its worker tries again on its own.` };
       return { tone: "refused", icon: "refused", text: REFUSED_VIEWER_TEXT };
     }
     case "stopped": return { tone: "idle", icon: "cancel", text: `Stopped: ${RESIDENT_STATE_MEANING.stopped[0].charAt(0).toLowerCase()}${RESIDENT_STATE_MEANING.stopped[0].slice(1)}` };
@@ -361,9 +361,9 @@ export function residentReservations(snapshot) {
  * container on one of those hosts the item says so rather than pass its share off as the listed residents'.
  */
 function reservedItem(snapshot, chat = null) {
-  if (!Array.isArray(snapshot?.hostBudgets) || snapshot?.queue?.fleetDegraded) return html`<span>${ui.icon("layers", { size: "sm" })}what they reserve <b>not known</b>: the host registry could not be read whole</span>`;
+  if (!Array.isArray(snapshot?.hostBudgets) || snapshot?.queue?.fleetDegraded) return html`<span>${ui.icon("layers", { size: "sm" })}what they reserve <b>not known</b>: the machine registry could not be read whole</span>`;
   const published = residentReservations(snapshot);
-  if (published.length === 0) return html`<span>${ui.icon("layers", { size: "sm" })}what they reserve <b>not said</b>: no host's worker publishes it</span>`;
+  if (published.length === 0) return html`<span>${ui.icon("layers", { size: "sm" })}what they reserve <b>not said</b>: no machine's worker publishes it</span>`;
   const hosts = published.filter((h) => h.count > 0);
   if (hosts.length === 0) return html`<span>${ui.icon("layers", { size: "sm" })}<b>nothing</b> reserved now</span>`;
   const mem = hosts.reduce((n, h) => n + h.memMiB, 0);
@@ -413,7 +413,7 @@ export const RESIDENT_LOGIN_WORDS = Object.freeze({
   none: "no subscription sign-in in this segment",
 });
 
-export const RESIDENTS_VIEWER_TEXT = "You see each resident's state, host, segments, heartbeat, restarts and spend, of its living page its state, its time and its questions' fixed words, and on its page the job lines its feed copy holds, a job's folder by its last part. Its entry and its own folders, the credentials it holds by name, its egress hosts, the reason codes behind its state and behind each segment's end, the words its living page holds, its audit rows, Pause, Resume and the answers to its questions are for operators.";
+export const RESIDENTS_VIEWER_TEXT = "You see each resident's state, machine, segments, heartbeat, restarts and spend, of its living page its state, its time and its questions' fixed words, and on its page the job lines its feed copy holds, a job's folder by its last part. Its entry and its own folders, the credentials it holds by name, its egress machines, the reason codes behind its state and behind each segment's end, the words its living page holds, its audit rows, Pause, Resume and the answers to its questions are for operators.";
 
 export function residentsViewer(view) {
   return view.role === "operator" ? html`` : html`<p class="collapsed">${ui.icon("eye", { size: "sm" })}<b>Viewer.</b> ${RESIDENTS_VIEWER_TEXT}</p>`;
@@ -426,7 +426,7 @@ export function residentsViewer(view) {
  */
 const NEED_LINES = Object.freeze({
   "crash-loop": () => ({ tone: "failed", icon: "failed", said: "stopped in a crash loop: it failed more often than its restart window allows", act: "resume", reasoned: true }),
-  refused: () => ({ tone: "refused", icon: "refused", said: "is refused: its entry or its host cannot serve it now", act: "open", reasoned: true }),
+  refused: () => ({ tone: "refused", icon: "refused", said: "is refused: its entry or its machine cannot serve it now", act: "open", reasoned: true }),
   "exit-2": () => ({ tone: "attention", icon: "pause", said: "exited 2, a refusal a restart would not change, and stays stopped until a person resumes it", act: "resume", reasoned: true }),
   // Issue #1157: what it reaches meanwhile, as its page says it (an operator also what failed), and since when.
   "egress-lost": (r, operator) => {
@@ -435,7 +435,7 @@ const NEED_LINES = Object.freeze({
     return { tone: "attention", icon: "globe", said: html`runs with its egress grant lost since ${clockOf(lost.at)}: ${words}`, act: "open", why: operator && typeof lost.why === "string" ? lost.why : null };
   },
   "egress-unread": (r) => ({ tone: "attention", icon: "globe", said: html`runs with its egress grant unconfirmed since ${clockOf(r.egressUnread.since)}: ${RESIDENT_EGRESS_UNREAD_TEXT}`, act: "open" }),
-  twin: (r) => ({ tone: "attention", icon: "fleet", said: `is held under the worker name ${r.elsewhere.host}, which two workers carry, and the one without its lease starts nothing: give each host its own PI_WORKER_NAME`, act: "open" }),
+  twin: (r) => ({ tone: "attention", icon: "fleet", said: `is held under the worker name ${r.elsewhere.host}, which two workers carry, and the one without its lease starts nothing: give each machine its own PI_WORKER_NAME`, act: "open" }),
 });
 
 /**
@@ -556,7 +556,7 @@ export function residentGroups(rows) {
 /** Two residents of one exchange, side by side with an arrow between (issue #1167). */
 function residentPair([a, b], rs, view) {
   const hosts = [...new Set([a.host, b.host].filter(Boolean))];
-  return html`<section class="rc-pair" aria-label="${`${a.name} and ${b.name}, one exchange`}"><h2 class="rc-pair__h">${ui.icon("chain", { size: "sm" })}<b class="code">${a.name}</b> and <b class="code">${b.name}</b> share one exchange<span>${hosts.length ? `on ${hosts.join(" and ")}` : "hosts not known"}</span></h2><div class="rc-pair__g">${residentCard(a, view, unsureOf(rs, a))}<span class="rc-arrow" aria-hidden="true">${ui.icon("chev-r")}</span>${residentCard(b, view, unsureOf(rs, b))}</div></section>`;
+  return html`<section class="rc-pair" aria-label="${`${a.name} and ${b.name}, one exchange`}"><h2 class="rc-pair__h">${ui.icon("chain", { size: "sm" })}<b class="code">${a.name}</b> and <b class="code">${b.name}</b> share one exchange<span>${hosts.length ? `on ${hosts.join(" and ")}` : "machines not known"}</span></h2><div class="rc-pair__g">${residentCard(a, view, unsureOf(rs, a))}<span class="rc-arrow" aria-hidden="true">${ui.icon("chev-r")}</span>${residentCard(b, view, unsureOf(rs, b))}</div></section>`;
 }
 
 export function residentsList(view) {
@@ -683,7 +683,7 @@ export function hostFleetChatNote(view, host) {
   if (r === null || typeof host !== "string" || (r.elsewhere?.host ?? r.host) !== host) return null;
   const word = (RESIDENT_STATE_WORDS[r.state] ?? RESIDENT_STATE_WORDS.unknown)[2];
   const now = RESIDENT_KEEPING_STATES.includes(r.state) ? "counted among them while it runs" : `reserving nothing now (${word.toLowerCase()})`;
-  return html`<a href="${residentHref(r.name)}" class="code">${r.name}</a> on this host is the fleet chat, the console's own helper: ${now}, and in no resident list.`;
+  return html`<a href="${residentHref(r.name)}" class="code">${r.name}</a> on this machine is the fleet chat, the console's own helper: ${now}, and in no resident list.`;
 }
 
 /**
@@ -713,7 +713,7 @@ export function hostResidentsLine(h, view = null) {
 
 /**
  * Fleet's bar line where the triggers file declares residents: the kill switch covers them (`DES-RESIDENT-SUPERVISOR`,
- * "Stop paths"), and the line names only those it reaches now (`residentsSwitchNote`): Pause the fleet stops the ones
+ * "Stop paths"), and the line names only those it reaches now (`residentsSwitchNote`): Pause everything stops the ones
  * that run, and Resume starts again the ones it holds that have no pause of their own.
  */
 export function fleetResidentsNote(view) {
@@ -723,11 +723,11 @@ export function fleetResidentsNote(view) {
   const chat = residentsOf(view)?.rows?.find(isFleetChat)?.name ?? null;
   const names = (ns) => {
     const others = ns.filter((n) => n !== chat);
-    return [...(others.length > 0 ? [`${others.length === 1 ? "resident" : "residents"} ${others.join(", ")}`] : []), ...(ns.includes(chat) ? [`the fleet chat (${chat})`] : [])].join(" and ");
+    return [...(others.length > 0 ? [`the always-on ${others.length === 1 ? "automation" : "automations"} ${others.join(", ")}`] : []), ...(ns.includes(chat) ? [`the fleet chat (${chat})`] : [])].join(" and ");
   };
   const parts = note.unknown
-    ? [`The kill switch covers residents too (${note.unknown.map((n) => (n === chat ? `the fleet chat (${n})` : n)).join(", ")}): which of them run now could not be read.`]
-    : [...(note.stops.length > 0 ? [`The kill switch covers residents too: Pause the fleet stops ${names(note.stops)}, a forge credential withdrawn first.`] : []), ...(note.held.length > 0 ? [`The kill switch holds ${names(note.held)}: Resume starts ${note.held.length === 1 ? "it" : "them"} again.`] : [])];
+    ? [`Pause everything stops the always-on automations too (${note.unknown.map((n) => (n === chat ? `the fleet chat (${n})` : n)).join(", ")}): which of them run now could not be read.`]
+    : [...(note.stops.length > 0 ? [`Pause everything also stops ${names(note.stops)}, a forge credential withdrawn first.`] : []), ...(note.held.length > 0 ? [`The pause holds ${names(note.held)}: Resume everything starts ${note.held.length === 1 ? "it" : "them"} again.`] : [])];
   const named = note.unknown ?? [...note.stops, ...note.held];
   const link = chat !== null && named.length > 0 && named.every((n) => n === chat) ? html`<a href="${residentHref(chat)}">The fleet chat</a>` : html`<a href="${hrefOf("residents")}">Always on</a>`;
   return html`<p class="muted">${parts.join(" ")} ${link}</p>`;

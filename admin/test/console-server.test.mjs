@@ -2240,7 +2240,7 @@ test("a page GET takes the session's flash once and hands it to renderPage with 
   const c = await start({ pages, config: { maxStreams: 3 } });
   const { cookie } = await c.login();
   const id = cookie.split("=")[1];
-  const change = { summary: "Paused the fleet", by: "alice", auditSeq: 7, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} } };
+  const change = { summary: "Paused everything", by: "alice", auditSeq: 7, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} } };
   c.sessions.setFlash(id, change);
   assert.equal((await c.send({ method: "HEAD", path: "/", headers: { cookie } })).status, 200);
   assert.deepEqual(seen.at(-1), { flash: null, maxStreams: 3 }, "HEAD takes nothing");
@@ -2262,7 +2262,7 @@ test("the flash waits through a page whose read failed inside the REAL loadPageD
   const fleet = { snapshot: async () => (down ? Promise.reject(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" })) : {}) };
   const c = await start({ pages, pageDeps: { fleet, now: T0 } });
   const { cookie } = await c.login();
-  const change = { summary: "Paused the fleet", by: "alice", auditSeq: 7, count: 1 };
+  const change = { summary: "Paused everything", by: "alice", auditSeq: 7, count: 1 };
   c.sessions.setFlash(cookie.split("=")[1], change);
   assert.equal((await c.send({ path: "/", headers: { cookie } })).status, 200, "the page is drawn: loadPageData swallowed the throw");
   assert.deepEqual(seen.at(-1), { name: "overview", flash: null, readFailed: true }, "its panels say the fleet could not be read, so the banner waits");

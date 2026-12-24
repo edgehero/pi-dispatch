@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFER_BUCKETS, DEFER_BUCKET_WORDS, DEFER_TIME_MAX_MS, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
+import { DEFER_BUCKETS, DEFER_TIME_MAX_MS, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { HOST_SKEW_CLAIM_MS } from "@edgehero/pi-dispatch/host-registry";
 import {
   COUNT_WINDOWS_UTC_TEXT, DAY_FLOOR_TEXT, FREE_SLOT_TEXT, HOSTS_EMPTY, HOST_NO_EXPIRY_TEXT, NEEDS_EMPTY,
@@ -12,7 +12,7 @@ import {
   JOBS_UNREAD_TEXT, JOBS_UNREAD_WORDS, NOT_BEATING_WORDS, SPEND_SUM_TEXT, WAITING_CUT_TEXT, waitingSentence,
   CAPS_EMPTY_TEXT, LAST_SEEN_WORDS, BEAT_NOT_READ_WORDS, needsItemsOf, needsNotes, needsOf, OLDER_MACHINE_TEXT,
 } from "../src/console/panels/overview.mjs";
-import { BEAT_FRESH_MS } from "../src/console/panels/common.mjs";
+import { BEAT_FRESH_MS, WAIT_BUCKET_WORDS } from "../src/console/panels/common.mjs";
 import { HOME_WORDS, homeActivity, homeFlow, homeNext, homeWeek, homeWork, homeYou } from "../src/console/panels/home.mjs";
 import { schedulerRunOf } from "../src/console/kit.mjs";
 import { waitingLine } from "../src/console/actions.mjs";
@@ -168,8 +168,8 @@ const LOST = Object.freeze({
 });
 
 /** Needs you's line for the host registry it could not read, with no worker the queue sees connected, and with one. */
-const REGISTRY_UNREAD_NO_WORKER = "The host registry could not be read and the queue sees no worker connected, so failing doctors are not counted and whether a worker is online is not known.";
-const REGISTRY_UNREAD_SEEN = "The host registry could not be read, so failing doctors are not counted.";
+const REGISTRY_UNREAD_NO_WORKER = "The machine registry could not be read and the queue sees no worker connected, so failing doctors are not counted and whether a worker is online is not known.";
+const REGISTRY_UNREAD_SEEN = "The machine registry could not be read, so failing doctors are not counted.";
 
 test("the headline counts what needs the person, or says All clear, or on a first run how many steps remain", () => {
   assert.equal(String(overviewHeadline(viewOf(snapshot()))), "Needs you: 1 question and 2 to fix. 4 jobs running.");
@@ -249,10 +249,10 @@ test("no worker online is no All clear: the headline leads with it and Needs you
 
 test("a host registry that could not be read is no All clear and no whole to fix, whatever BullMQ sees: the headline names it", () => {
   const blind = { ...snapshot(CALM), ...LOST.registry };
-  assert.equal(String(overviewHeadline(viewOf(blind))), "The host registry could not be read, so what needs you is not known. 4 jobs running.");
+  assert.equal(String(overviewHeadline(viewOf(blind))), "The machine registry could not be read, so what needs you is not known. 4 jobs running.");
   const card = draw(homeYou, blind);
   assert.ok(!card.includes("All clear") && !card.includes(HOME_WORDS.clearSub) && card.includes(REGISTRY_UNREAD_NO_WORKER));
-  assert.equal(String(overviewHeadline(viewOf({ ...blind, failed: { rows: [{ jobId: "gh-f1", queue: "pi-jobs" }], more: 0 } }))), "Needs you: 1 to fix. The host registry could not be read, so more may need you. 4 jobs running.");
+  assert.equal(String(overviewHeadline(viewOf({ ...blind, failed: { rows: [{ jobId: "gh-f1", queue: "pi-jobs" }], more: 0 } }))), "Needs you: 1 to fix. The machine registry could not be read, so more may need you. 4 jobs running.");
   const floor = draw(homeYou, { ...blind, failed: { rows: [{ jobId: "gh-f1", queue: "pi-jobs" }], more: 0 } });
   assert.ok(floor.includes("gh-f1") && floor.includes(REGISTRY_UNREAD_NO_WORKER), "what was read, and that more may need you");
   // BullMQ's own list sees a worker: that one is online is known, and that is all it says. The registry is still not
@@ -261,9 +261,9 @@ test("a host registry that could not be read is no All clear and no whole to fix
   for (const seen of [{ ...blind, queue: { ...blind.queue, workers: 2 } }, { ...blind, queue: { ...blind.queue, workers: 2 }, doctor }, { ...blind, queue: { ...blind.queue, workers: 3 }, doctor, hostBudgets: [] }]) {
     const head = String(overviewHeadline(viewOf(seen)));
     const seenCard = draw(homeYou, seen);
-    assert.equal(head, "The host registry could not be read, so what needs you is not known. 4 jobs running.");
+    assert.equal(head, "The machine registry could not be read, so what needs you is not known. 4 jobs running.");
     assert.ok(!seenCard.includes("All clear") && !seenCard.includes(HOME_WORDS.clearSub), "no All clear and no 0 over the unread registry");
-    assert.match(seenCard, /host registry (was read in part|could not be read)/);
+    assert.match(seenCard, /machine registry (was read in part|could not be read)/);
     assert.ok(seenCard.includes(REGISTRY_UNREAD_SEEN) && !seenCard.includes(REGISTRY_UNREAD_NO_WORKER) && !seenCard.includes(NO_WORKER_TEXT), "a worker is online, and only the doctors go uncounted");
     assert.ok(!seenCard.includes("<span>doctor fails</span>"), "no failing host's row drawn from a registry not read");
   }
@@ -438,7 +438,7 @@ test("In line: how many wait, the oldest's age, and the count of each reason, th
   assert.match(out, /<p class="kpi"><b>11<\/b><span>jobs waiting to start<\/span><\/p>/);
   // Every bucket with a job, in the leaf's order: the reader's own two (due, unknown) beside the worker's.
   const shorts = [...out.matchAll(/<li class="rowpill">.*?<span>([^<]+)<\/span><span class="end">/g)].map((m) => m[1]);
-  assert.deepEqual(shorts, DEFER_BUCKETS.map((b) => DEFER_BUCKET_WORDS[b].short));
+  assert.deepEqual(shorts, DEFER_BUCKETS.map((b) => WAIT_BUCKET_WORDS[b].short));
   assert.match(out, /<span>Due, not taken<\/span><span class="end"><b>2<\/b><\/span>/);
   assert.match(out, /<span>Unknown reason<\/span><span class="end"><b>1<\/b><\/span>/);
   assert.match(out, /<span>No reason recorded<\/span><span class="end"><b>1<\/b><\/span>/, "a reason recorded is not counted as none");
@@ -448,9 +448,9 @@ test("In line: how many wait, the oldest's age, and the count of each reason, th
   assert.match(out, /<p class="card__sub">Waiting longest: <a href="\/run\?id=[^"]+">/, "the longest wait has a name and a reason");
   const one = draw(overviewWaiting, snapshot({ waiting: waitingOf([WAITING[3]]) }));
   assert.match(one, /<b>1<\/b><span>job waiting to start<\/span>/);
-  for (const b of WAITING_MAIN_BUCKETS) assert.ok(one.includes(`<span>${DEFER_BUCKET_WORDS[b].short}</span>`), b);
+  for (const b of WAITING_MAIN_BUCKETS) assert.ok(one.includes(`<span>${WAIT_BUCKET_WORDS[b].short}</span>`), b);
   assert.equal((one.match(/See why/g) ?? []).length, 1, "only the row with a job links to its group");
-  assert.ok(!one.includes(DEFER_BUCKET_WORDS.pause.short), "a reason with no job is not listed beyond the main four");
+  assert.ok(!one.includes(WAIT_BUCKET_WORDS.pause.short), "a reason with no job is not listed beyond the main four");
   assert.match(draw(overviewWaiting, snapshot({ waiting: waitingOf([]) })), /<b>0<\/b><span>nothing is waiting<\/span>/);
   // A floor is said in the label, the big number a count alone; a cut read that found no job is not "nothing is waiting".
   const floor = draw(overviewWaiting, snapshot({ waiting: waitingOf(WAITING, { truncated: true }) }));
@@ -472,7 +472,7 @@ test("In line: how many wait, the oldest's age, and the count of each reason, th
 
 test("In line under a cut read: every number a floor, each reason's count N or more or a dash, never a whole count", () => {
   const ends = (out) => Object.fromEntries([...out.matchAll(/<li class="rowpill">.*?<span>([^<]+)<\/span><span class="end">(.*?)<\/span>(?:<a class="rowpill__act"[^>]*>[^<]*<\/a>)?<\/li>/g)].map((m) => [m[1], m[2]]));
-  const short = (b) => DEFER_BUCKET_WORDS[b].short;
+  const short = (b) => WAIT_BUCKET_WORDS[b].short;
   // Found jobs, then cut (at the queue bound, or inside a queue: one rule for both).
   for (const extra of [{ truncated: true, queuesCut: 2 }, { truncated: true, queuesCut: 0 }]) {
     const out = draw(overviewWaiting, snapshot({ waiting: waitingOf([WAITING[0], WAITING[0], WAITING[3]], extra) }));
@@ -564,7 +564,7 @@ test("Running: a host that has not beaten within the minute has no slot drawn fr
   // No host beats and the queue sees no worker: the headline says no worker is online, and no card draws a slot free.
   const gone = snapshot({ ...CALM, active: [], queue: { ...snapshot().queue, workers: 0 }, hostBudgets: snapshot().hostBudgets.map((h) => ({ ...h, staleMs: 5 * M, ttlAgeMs: 5 * M })) });
   assert.ok(String(overviewHeadline(viewOf(gone))).startsWith(NO_WORKER_TEXT));
-  for (const [what, render] of [["Running", overviewActive], ["Hosts", overviewHosts]]) {
+  for (const [what, render] of [["Running", overviewActive], ["Machines", overviewHosts]]) {
     const card = draw(render, gone);
     assert.ok(!/\d+ free/.test(card) && !card.includes('<i class="sl"></i>'), `${what}: no slot free`);
   }
@@ -857,7 +857,7 @@ test("Waitlists: every reason's jobs in the worker's order, each with its projec
   const out = draw(overviewWaitlists, snapshot());
   assert.match(out, /<svg class="wbar" height="\d+" role="img" aria-label="In line by reason">/);
   const titles = [...out.matchAll(/<p class="wl__h">.*?<b>([^<]+)<\/b>/g)].map((m) => m[1]);
-  assert.deepEqual(titles, DEFER_BUCKETS.map((b) => DEFER_BUCKET_WORDS[b].title));
+  assert.deepEqual(titles, DEFER_BUCKETS.map((b) => WAIT_BUCKET_WORDS[b].title));
   // A slot a gone job holds: nothing here frees it, so no button says so; a link to the host, on Fleet until the host
   // page exists, and the sentence that says how the slot frees.
   // Issue #1298: the job's id opens its run, and the row says what a person can do (the slots), beside its own button.
@@ -1040,8 +1040,8 @@ test("Waitlists: a job in the queue of a host the registry no longer names says 
   const waiting = waitingOf([stray], { byQueue: [{ queue: "pi-jobs", inLine: 0, scheduled: 0, truncated: false }, { queue: "pi-jobs@zeta", inLine: 1, scheduled: 0, truncated: false }, { queue: "pi-jobs@old", inLine: 0, scheduled: 0, truncated: false }] });
   for (const role of ["operator", "viewer"]) {
     const out = draw(overviewWaitlists, snapshot({ waiting }), { role });
-    assert.ok(out.includes('. It is in <span class="code">pi-jobs@zeta</span>, whose host is not in the registry'), role);
-    assert.ok(out.includes('<span class="qp"><b class="code">@zeta</b>1 in line, its host not in the registry</span>'), `${role}: the queue the waiting read found it in`);
+    assert.ok(out.includes('. It is in <span class="code">pi-jobs@zeta</span>, whose machine is not in the registry'), role);
+    assert.ok(out.includes('<span class="qp"><b class="code">@zeta</b>1 in line, its machine not in the registry</span>'), `${role}: the queue the waiting read found it in`);
     assert.ok(!out.includes("@old"), `${role}: a queue with nothing in line is not listed`);
   }
   // A host the registry names is no stray; a registry that could not be read judges none.
@@ -1057,17 +1057,17 @@ test("waitingSentence fills the worker's own sentence; a hole, an instant past t
     const out = String(waitingSentence(row({ bucket, why, known: true, ...fill })));
     assert.doesNotMatch(out, /[{}]|unknown/, why);
   }
-  assert.equal(String(waitingSentence(row({ bucket: "slot", why: "host-slot", known: true }))), DEFER_BUCKET_WORDS.slot.title, "no host: the title");
-  assert.equal(String(waitingSentence(row({ bucket: "check", why: "wait-after", known: true, untilAt: 9e15, dueAt: null }))), DEFER_BUCKET_WORDS.check.title);
-  assert.equal(String(waitingSentence(row({ bucket: "zzz" }))), DEFER_BUCKET_WORDS.none.title);
+  assert.equal(String(waitingSentence(row({ bucket: "slot", why: "host-slot", known: true }))), WAIT_BUCKET_WORDS.slot.title, "no host: the title");
+  assert.equal(String(waitingSentence(row({ bucket: "check", why: "wait-after", known: true, untilAt: 9e15, dueAt: null }))), WAIT_BUCKET_WORDS.check.title);
+  assert.equal(String(waitingSentence(row({ bucket: "zzz" }))), WAIT_BUCKET_WORDS.none.title);
   assert.equal(waitingSentence(null), null);
-  assert.equal(String(waitingSentence(row({ bucket: "slot", why: "<b>new</b>", known: false }))), DEFER_BUCKET_WORDS.slot.title, "a token outside the charset is not one");
-  assert.equal(String(waitingSentence(row({ bucket: "none", why: null, known: false }))), DEFER_BUCKET_WORDS.none.title, "no record: no reason was recorded");
+  assert.equal(String(waitingSentence(row({ bucket: "slot", why: "<b>new</b>", known: false }))), WAIT_BUCKET_WORDS.slot.title, "a token outside the charset is not one");
+  assert.equal(String(waitingSentence(row({ bucket: "none", why: null, known: false }))), WAIT_BUCKET_WORDS.none.title, "no record: no reason was recorded");
   assert.equal(String(waitingSentence(row({ bucket: "unknown", why: "newer-reason", known: false }))), `Recorded reason: <span class="code">newer-reason</span>, ${NO_EXPLANATION}`, "a reason recorded is said so");
   assert.equal(String(waitingSentence(row({ bucket: "due", why: "host-slot", known: true, host: "build3", dueAt: at(15, 30) }))), 'Due since <time datetime="2026-10-08T15:30:00.000Z" data-time="exact">2026-10-08 15:30 UTC</time>; no worker has taken it', "past its due: the reader's own sentence, whatever was recorded");
-  assert.equal(String(waitingSentence(row({ bucket: "due", dueAt: null }))), DEFER_BUCKET_WORDS.due.title, "no due instant: the title");
+  assert.equal(String(waitingSentence(row({ bucket: "due", dueAt: null }))), WAIT_BUCKET_WORDS.due.title, "no due instant: the title");
   // The reader's `known` decides: a reason it did not mark either way is no token, and one it marked unknown is.
-  assert.equal(String(waitingSentence(row({ bucket: "slot", why: "host-slot", known: null, host: "build3" }))), DEFER_BUCKET_WORDS.slot.title);
+  assert.equal(String(waitingSentence(row({ bucket: "slot", why: "host-slot", known: null, host: "build3" }))), WAIT_BUCKET_WORDS.slot.title);
   assert.match(String(waitingSentence(row({ bucket: "unknown", why: "host-slot", known: false, host: "build3" }))), /^Recorded reason: <span class="code">host-slot<\/span>/);
 });
 
@@ -1097,7 +1097,7 @@ test("hostSkewText: a host's clock against this console's, both ways, only past 
   assert.equal(hostSkewText({ name: "x", skewMs: 90_000, staleMs: 100_000, ttlAgeMs: null }), null);
 });
 
-test("Hosts: each host's beat, venues, slots, doctor, queue and pause; the fleet's state and Pause fleet in the head", () => {
+test("Hosts: each host's beat, venues, slots, doctor, queue and pause; the fleet's state and Pause everything in the head", () => {
   const snap = snapshot();
   snap.hostBudgets[0] = { ...snap.hostBudgets[0], staleMs: 2 * M, skewMs: 108_000, ttlAgeMs: 12_000 };
   snap.hostBudgets[1] = { ...snap.hostBudgets[1], staleMs: 75_000, skewMs: 0, ttlAgeMs: 75_000 };
@@ -1105,9 +1105,9 @@ test("Hosts: each host's beat, venues, slots, doctor, queue and pause; the fleet
   const out = draw(overviewHosts, snap);
   // mini1 beats late: the head says what it counts, the hosts registered, those beating and BullMQ's connected. build3's
   // clock runs behind, but Valkey refreshed its row 12s ago: it beats, and its beat's age is Valkey's.
-  assert.match(out, /<h2>Hosts<\/h2><span class="card__sub">3 registered, 2 beating, 3 connected<\/span>/);
+  assert.match(out, /<h2>Machines<\/h2><span class="card__sub">3 registered, 2 beating, 3 connected<\/span>/);
   assert.match(out, /aria-label="beating"><\/span><span class="hostrow__n"><b>build3<\/b>[^]*?<span class="hostrow__beat"><svg[^>]*><use href="#i-beat"><\/use><\/svg>12s<\/span>/, "the skewed host beats, 12s ago");
-  assert.match(out, /<form class="act" data-action="fleet-pause" autocomplete="off"><button class="btn btn--sm btn--danger" type="submit"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"><\/use><\/svg>Pause fleet<\/button><\/form>/);
+  assert.match(out, /<form class="act" data-action="fleet-pause" autocomplete="off"><button class="btn btn--sm btn--danger" type="submit"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"><\/use><\/svg>Pause everything<\/button><\/form>/);
   assert.match(out, /<span class="hostrow__n"><b>build3<\/b><span>podman<\/span><\/span>/);
   assert.match(out, /<span class="hostrow__beat tone-attention">.*?1m 15s<\/span>|<span class="hostrow__beat tone-attention">.*?1m<\/span>/, "a late beat in the attention ink");
   assert.match(out, /Doctor: Docker daemon unreachable, 3 days old, stale/);
@@ -1124,14 +1124,14 @@ test("Hosts: each host's beat, venues, slots, doctor, queue and pause; the fleet
   assert.match(out, /data-action="queue-resume" autocomplete="off"><input type="hidden" name="queue" value="pi-jobs@mini2"><button class="btn btn--sm btn--round btn--paid" type="submit" aria-label="Resume mini2">/);
   const noQueue = draw(overviewHosts, snapshot({ queueCounts: [{ queue: "pi-jobs", paused: false, counts: {} }] }));
   assert.ok(!noQueue.includes("queue-pause"));
-  // The fleet paused: Resume fleet, paid, and no Pause; partly paused: named, with both, as Fleet offers them.
+  // The fleet paused: Resume everything, paid, and no Pause; partly paused: named, with both, as Fleet offers them.
   const paused = draw(overviewHosts, snapshot({ queue: { ...snapshot().queue, pausedState: true } }));
-  assert.match(paused, /data-action="fleet-resume".*?btn--paid.*?Resume fleet/);
+  assert.match(paused, /data-action="fleet-resume".*?btn--paid.*?Resume everything/);
   assert.ok(!paused.includes('data-action="fleet-pause"'));
   const partly = draw(overviewHosts, snapshot({ queue: { ...snapshot().queue, pausedPartial: true } }));
-  assert.match(partly, /Partly paused: 1 host queue</, "how many, never which: the Queues line and the host's row name it");
-  assert.match(partly, /<span class="end">.*?data-action="fleet-pause".*?Pause fleet<\/button><\/form><form class="act" data-action="fleet-resume" autocomplete="off"><button class="btn btn--sm btn--paid" type="submit">.*?Resume fleet<\/button><\/form>/);
-  assert.ok(!out.includes('data-action="fleet-resume"'), "nothing paused: no Resume fleet");
+  assert.match(partly, /Partly paused: 1 machine queue</, "how many, never which: the Queues line and the host's row name it");
+  assert.match(partly, /<span class="end">.*?data-action="fleet-pause".*?Pause everything<\/button><\/form><form class="act" data-action="fleet-resume" autocomplete="off"><button class="btn btn--sm btn--paid" type="submit">.*?Resume everything<\/button><\/form>/);
+  assert.ok(!out.includes('data-action="fleet-resume"'), "nothing paused: no Resume everything");
   // A viewer: no write at all.
   assert.ok(!draw(overviewHosts, snap, { role: "viewer" }).includes("data-action"));
 });
@@ -1141,19 +1141,19 @@ test("Hosts: a partial pause says how many queues are paused, never their names,
   const headOf = (queueCounts) => /<div class="card__head">[^]*?<\/div>/.exec(draw(overviewHosts, snapshot({ queue: { ...snapshot().queue, pausedPartial: true }, queueCounts })))?.[0] ?? "";
   const chip = (queueCounts) => /<span class="chip tone-attention"><svg[^]*?<\/svg>([^<]*)<\/span>/.exec(headOf(queueCounts))?.[1] ?? null;
   const qc = snapshot().queueCounts;
-  assert.equal(chip(qc), "Partly paused: 1 host queue");
+  assert.equal(chip(qc), "Partly paused: 1 machine queue");
   const many = [...qc.map((q) => (q.queue === "pi-jobs@build3" ? { ...q, paused: true } : q)), { queue: `pi-jobs@${long}`, paused: true, counts: {} }];
-  assert.equal(chip(many), "Partly paused: 3 host queues");
+  assert.equal(chip(many), "Partly paused: 3 machine queues");
   assert.ok(!headOf(many).includes(long) && !headOf(many).includes("@"), "no queue named in the head");
   assert.equal(chip(qc.map((q) => ({ ...q, paused: q.queue === "pi-jobs" }))), "Partly paused: the shared queue");
-  assert.equal(chip(qc.map((q) => (q.queue === "pi-jobs" ? { ...q, paused: true } : q))), "Partly paused: the shared queue and 1 host queue");
+  assert.equal(chip(qc.map((q) => (q.queue === "pi-jobs" ? { ...q, paused: true } : q))), "Partly paused: the shared queue and 1 machine queue");
   assert.equal(chip(qc.map((q) => ({ ...q, paused: false }))), "Partly paused: some queues", "a partial pause no queue count shows");
   // Each paused queue is named where there is room: the Waitlists' Queues line.
   assert.ok(draw(overviewWaitlists, snapshot({ queueCounts: many })).includes(`<span class="qp"><b class="code">@${long}</b>paused</span>`));
 });
 
 test("Hosts: the head's count says what it counts: beating hosts, all three where they differ, BullMQ's connected with no row", () => {
-  const head = (snap) => /<h2>Hosts<\/h2><span class="card__sub">([^<]+)<\/span>/.exec(draw(overviewHosts, snap))?.[1] ?? null;
+  const head = (snap) => /<h2>Machines<\/h2><span class="card__sub">([^<]+)<\/span>/.exec(draw(overviewHosts, snap))?.[1] ?? null;
   assert.equal(head(snapshot()), "3 beating", "every registered host beats, and BullMQ sees no more");
   assert.equal(head(snapshot({ queue: { ...snapshot().queue, workers: 5 } })), "3 registered, 3 beating, 5 connected");
   const late = snapshot().hostBudgets.map((h, i) => (i === 0 ? { ...h, staleMs: BEAT_FRESH_MS + 1, ttlAgeMs: BEAT_FRESH_MS + 1 } : h));
@@ -1244,7 +1244,7 @@ test("first run: the progress, each step's tile, word and sentence, and an opera
   // Issue #1293: every command folds below the step's way in ("Or on the host"): Access for the viewer's invitation, a
   // host's own button where one can ask it, and a line that says why where none can.
   assert.match(out, /<p class="su-alt"><a class="link" href="\/settings\/access#p-dev-invite">Invite a viewer on Access<\/a><\/p><details class="fallback">/);
-  assert.match(out, /<p class="su-alt">This console has no host setup grant, so this step is done on the host\.<\/p><details class="fallback">/);
+  assert.match(out, /<p class="su-alt">This console has no host setup grant, so this step is done on the machine\.<\/p><details class="fallback">/);
   assert.match(out, /<form class="act" data-action="egress-start" autocomplete="off"><input type="hidden" name="host" value="build3">/);
   assert.ok(!/<div class="cmd">/.test(out.replace(/<details class="fallback">[^]*?<\/details>/g, "")), "no copy line outside a fold");
   for (const argv of [FIRST_RUN_COMMANDS.token, FIRST_RUN_COMMANDS.service, FIRST_RUN_COMMANDS.worker, FIRST_RUN_COMMANDS.up, FIRST_RUN_COMMANDS.doctor]) assert.ok(out.includes(`<span>${argv[1]}</span>`), argv.join(" "));
@@ -1271,10 +1271,10 @@ test("first run: Do it from pi, and the overview's panels as they will read, in 
   assert.match(pi, /<h2>Do it from pi<\/h2><\/div><p class="muted su-p">The guided setup in pi walks through every step and asks before each one\. It never asks for the provider key\.<\/p><details class="fallback"><summary>[^]*?Or on the host<\/summary><div class="fallback__b"><div class="cmd"><code><span>\/dispatch<\/span> <span>setup<\/span><\/code>/);
   const empty = draw(overviewSetupEmpty, fresh({ waiting: waitingOf([]) }));
   assert.match(empty, /<h2>Home and System, once it runs<\/h2><span class="card__sub">each panel says what it is waiting for<\/span>/);
-  for (const [title, words] of [["Needs you", NEEDS_EMPTY.title], ["In line", WAITING_EMPTY.title], ["Running", RUNNING_EMPTY.title], ["Spend today", SPEND_EMPTY.title], ["Hosts", HOSTS_EMPTY.title]]) assert.ok(empty.includes(`<b>${title}</b> ${words}</p>`), title);
+  for (const [title, words] of [["Needs you", NEEDS_EMPTY.title], ["In line", WAITING_EMPTY.title], ["Running", RUNNING_EMPTY.title], ["Spend today", SPEND_EMPTY.title], ["Machines", HOSTS_EMPTY.title]]) assert.ok(empty.includes(`<b>${title}</b> ${words}</p>`), title);
   // A host that beats, a job in line or one running before the first record: the preview says so, as step 4 does.
   const some = draw(overviewSetupEmpty, fresh({ hostBudgets: [{ name: "mini1", concurrency: "2", jobs: [], staleMs: 2000 }], waiting: waitingOf([WAITING[3]]), active: [snapshot().active[0]] }));
-  for (const words of ["<b>Hosts</b> 1 host registered</p>", "<b>In line</b> 1 job waiting to start</p>", "<b>Running</b> 1 job running</p>"]) assert.ok(some.includes(words), words);
+  for (const words of ["<b>Machines</b> 1 machine registered</p>", "<b>In line</b> 1 job waiting to start</p>", "<b>Running</b> 1 job running</p>"]) assert.ok(some.includes(words), words);
   assert.ok(!some.includes(HOSTS_EMPTY.title));
   assert.ok(draw(overviewSetupEmpty, fresh({ waiting: { unreachable: true } })).includes("<b>In line</b> could not be read</p>"));
   const cut = draw(overviewSetupEmpty, fresh({ waiting: waitingOf([], { truncated: true, queuesCut: 2 }) }));

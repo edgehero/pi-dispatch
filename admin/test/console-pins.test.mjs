@@ -24,7 +24,7 @@ test("Home's Pinned: each pin by its kind, who pinned it, Open, and Unpin for an
   assert.match(op, /<span class="pin__f"><img src="\/api\/artifact\?id=gh-9575&amp;name=after\.png&amp;host=mini1" alt="after\.png" loading="lazy"><\/span>/);
   // Issue #1356: the WorkHome card's row: who pinned it and where, then what the pin follows.
   assert.match(op, /Pinned by triage itself, build3\. Follows its latest copy\./);
-  assert.match(op, /Pinned by an agent, ops-bot, mini1\. That one file, until its host&#39;s retention removes it\./);
+  assert.match(op, /Pinned by an agent, ops-bot, mini1\. That one file, until its machine&#39;s retention removes it\./);
   assert.equal((op.match(/data-action="artifact-unpin"/g) ?? []).length, 4);
   assert.match(op, /name="pin" value="resident\|build3\|triage\|decisions\.html"/);
   for (const role of ["viewer"]) assert.doesNotMatch(text(homePins(view(role, OVERVIEW_PINS))), /artifact-unpin/, role);
@@ -51,7 +51,7 @@ test("Pin beside a kept file for an operator, Pinned where the pins hold it, not
   assert.equal(pinControl(view("viewer", OVERVIEW_PINS), { ...where, name: "new.html" }), null);
   assert.match(text(pinControl(view("viewer", OVERVIEW_PINS), where)), /Pinned/, "a viewer sees what is pinned");
   assert.equal(pinControl(view("operator", { unread: "x" }), where), null);
-  assert.equal(pinControl(view("operator", OVERVIEW_PINS), { ...where, host: null }), null, "a host not known pins nothing");
+  assert.equal(pinControl(view("operator", OVERVIEW_PINS), { ...where, host: null }), null, "a machine not known pins nothing");
 });
 
 test("an agent's copy: each pin's id, place, kind and the role that pinned it, never who by name (#1192)", () => {

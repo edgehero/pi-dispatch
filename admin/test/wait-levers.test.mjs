@@ -217,6 +217,11 @@ test("a held job's change, pure: its time is the requester's date or the trigger
   const read = forgeData(4, { deferredStart: { at: inHours(-1), source: "comment", read: inHours(-1) }, waitFor: [{ profile: "ci-green" }] });
   const reread = heldChangeOf(read, { check: "nightly-ok" }, LIMITS);
   assert.deepEqual([reread.data.deferredStart, reread.data.waitFor], [read.deferredStart, [{ profile: "nightly-ok" }]]);
+  // So it is where the date came and nobody wrote that it was read: a new time is its trigger's, and the date behind it stays as it was.
+  const came = forgeData(5, { deferredStart: { at: inHours(-1), source: "comment" }, waitFor: [{ profile: "ci-green" }] });
+  const given = heldChangeOf(came, { after: iso(inHours(5)) }, LIMITS);
+  assert.deepEqual([given.was.at, given.data.deferredStart, given.data.waitFor], [null, came.deferredStart, [{ after: iso(inHours(5)) }, { profile: "ci-green" }]]);
+  assert.deepEqual(heldChangeOf(came, { after: "", check: "nightly-ok" }, LIMITS).data.waitFor, [{ profile: "nightly-ok" }]);
 });
 
 test("a held job's change refuses what its worker would end it for, what its item says, and what would start it", () => {
@@ -224,8 +229,20 @@ test("a held job's change refuses what its worker would end it for, what its ite
   const time = forgeData(1, { waitFor: [{ after: iso(inHours(2)) }] });
   const console_ = forgeData(1, { deferredStart: { at: inHours(24), source: "console" } });
   const refused = (data, change, limits = LIMITS) => heldChangeOf(data, change, limits).refusal;
-  assert.equal(refused(check, { check: HELD_CHECK_NONE }), "none", "a job with no wait left is one its worker ends as skewed");
-  assert.equal(refused(time, { after: "" }), "none");
+  assert.equal(refused(check, { check: HELD_CHECK_NONE }), "now", "with no wait left it would start: that is Start now, which says what it reserves");
+  assert.equal(refused(time, { after: "" }), "now");
+  // A time that has passed is no wait (the worker's own gate is asked in held-change-gate.test.mjs).
+  const passed = forgeData(1, { waitFor: [{ after: iso(inHours(-1)) }, { profile: "ci-green" }] });
+  assert.equal(refused(passed, { check: HELD_CHECK_NONE }), "now");
+  assert.equal(refused(passed, { after: "" }), "same", "an empty field over a time that has passed changes nothing");
+  assert.deepEqual(heldChangeOf(passed, { after: "", check: "nightly-ok" }, LIMITS).data.waitFor, [{ after: iso(inHours(-1)) }, { profile: "nightly-ok" }]);
+  // A date that has come, by a comment or a label, is behind the job: its automation's check changes like any other.
+  for (const source of ["comment", "label"]) {
+    const come = forgeData(1, { deferredStart: { at: inHours(-1), source }, waitFor: [{ profile: "ci-green" }] });
+    const other = heldChangeOf(come, { after: "", check: "nightly-ok" }, LIMITS);
+    assert.deepEqual([other.data?.deferredStart, other.data?.waitFor], [come.deferredStart, [{ profile: "nightly-ok" }]], source);
+    assert.equal(refused(come, { check: HELD_CHECK_NONE }), "now", source);
+  }
   assert.equal(refused(console_, { after: "" }), "now", "that is Start now, which says what it reserves");
   assert.equal(refused(forgeData(1, { deferredStart: { at: inHours(24), source: "console" }, waitFor: [{ profile: "ci-green" }] }), { check: HELD_CHECK_NONE }), "none", "its trigger's wait never becomes empty");
   assert.equal(refused(forgeData(1, { deferredStart: { at: inHours(24), source: "label", label: "pi:after:2026-12-02" } }), { after: iso(inHours(30)) }), "label");
@@ -250,7 +267,8 @@ test("the checks a held job can take are those every machine that may take it ca
   assert.deepEqual(waitChecksOf("pi-jobs", hosts), ["ci"], "any machine takes a shared job, and one without the check ends it");
   assert.deepEqual(waitChecksOf("pi-jobs@a", hosts), ["ci", "jira"]);
   assert.deepEqual(waitChecksOf("pi-jobs@b", [{ name: "b", caps: [] }]), [], "a machine that says it has none has none");
-  for (const rows of [null, [], [...hosts, { name: "c", caps: null }], [...hosts, { name: "c", caps: [], notRead: true }]]) assert.equal(waitChecksOf("pi-jobs", rows), null);
+  // A worker of an earlier release says nothing of its checks: the reader gives it no capability and `capsSeen` false.
+  for (const rows of [null, [], [...hosts, { name: "c", caps: [], capsSeen: false }], [...hosts, { name: "c", caps: [], notRead: true }]]) assert.equal(waitChecksOf("pi-jobs", rows), null);
   assert.equal(waitChecksOf("pi-jobs@gone", hosts), null);
 });
 
@@ -263,7 +281,7 @@ test("changing a held job: the plan names was and will be; the confirm writes it
     const next = now + 18_000_000;
     await v.queue.add("github", forgeData(3, { waitFor: [{ after: iso(old) }, { profile: "ci-green" }] }), { jobId, delay: 120_000 });
     await writeRecord(v.redis, jobId, { why: "wait-hold", at: now, until: now + 120_000 });
-    await v.redis.hset(`wait:job:${jobId}`, { since: String(now - 60_000), after: String(old), checks: "14", "a:ci-green": "exit 1", label: "old" });
+    await v.redis.hset(`wait:job:${jobId}`, { since: String(now - 60_000), after: String(old), checks: "14", faults: "4", "a:ci-green": "exit 1", label: "old" });
     await v.redis.set(startNowKey(jobId), "x", "PX", 60_000);
     const limits = { ...LIMITS, declared: ["nightly-ok"] };
     const change = { after: iso(next), check: "nightly-ok" };
@@ -277,6 +295,7 @@ test("changing a held job: the plan names was and will be; the confirm writes it
     assert.equal(await job.getState(), "waiting", "woken, so its worker holds it to the new wait now");
     const hold = await v.redis.hgetall(`wait:job:${jobId}`);
     assert.deepEqual([hold.after, hold.checks, hold["a:ci-green"], hold.since], [String(next), "14", undefined, String(now - 60_000)], "the checks it used stay used");
+    assert.equal(hold.faults, undefined, "how often in a row the old check could not tell is not the new one's");
     assert.ok(Number(hold.wakeAt) >= now, "marked woken, so a dated job reads its new date");
     assert.equal(await v.redis.exists(startNowKey(jobId)), 0, "an older Start now would skip the new wait");
     // Sent again with the same preview: it left the delayed set.
@@ -302,6 +321,26 @@ test("changing a held job refuses one that changed since the preview, one that w
     assert.equal((await changeHeldJob({ ...ask, expect })).invalid, heldChangeRefusal("changed", { jobId }));
     const job = await v.queue.getJob(jobId);
     assert.deepEqual([job.data, await job.getState(), await v.redis.exists(`wait:job:${jobId}`)], [theirs, "delayed", 0]);
+    // Another change that lands between this one's last read and its write: the write itself compares the job's data.
+    const second = (await planHeldChange({ ...ask, queue: v.name })).plan;
+    const between = forgeData(4, { waitFor: [{ after: iso(now + 8_500_000) }] });
+    const racing = (...args) => {
+      const client = makeRedisClient(...args);
+      const write = client.eval.bind(client);
+      client.eval = async (...a) => { await (await v.queue.getJob(jobId)).updateData(between); return write(...a); };
+      return client;
+    };
+    const raced = await changeHeldJob({ ...ask, expect: { queue: v.name, why: second.why, recordedAt: second.recordedAt, digest: second.digest }, redisFn: racing });
+    assert.equal(raced.invalid, heldChangeRefusal("changed", { jobId }));
+    const kept = await v.queue.getJob(jobId);
+    assert.deepEqual([kept.data, await kept.getState()], [between, "delayed"], "theirs stands, and nothing was woken");
+    // What it would still wait for is judged at the write: a time ahead at the preview and passed by the press leaves nothing.
+    await kept.updateData(forgeData(4, { waitFor: [{ after: iso(now + 600_000) }, { profile: "ci-green" }] }));
+    const drop = { ...ask, after: null, check: HELD_CHECK_NONE };
+    const third = (await planHeldChange({ ...drop, queue: v.name })).plan;
+    const late = await changeHeldJob({ ...drop, expect: { queue: v.name, why: third.why, recordedAt: third.recordedAt, digest: third.digest }, now: () => now + 700_000 });
+    assert.equal(late.invalid, heldChangeRefusal("now", { jobId }));
+    assert.equal(await (await v.queue.getJob(jobId)).getState(), "delayed");
     await writeRecord(v.redis, jobId, { why: "host-slot", at: now + 5, until: now + 120_000 });
     assert.deepEqual(await planHeldChange({ ...ask, queue: v.name }), { refusal: heldChangeRefusal("reason", { jobId }), status: 409 });
     const waiting = v.id("inline");

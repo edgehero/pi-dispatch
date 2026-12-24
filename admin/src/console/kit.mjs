@@ -1081,9 +1081,11 @@ export function sumStrip(items, { label }) {
  * (confirm, confirm-paid, confirm-danger), ghost is quiet, sm and lg size it, round makes it an icon alone whose
  * `label` is its accessible name. A disabled link has no `href` and says `aria-disabled`. `scripted` is a submit that works
  * only once the script has armed it (`data-answerer-control`): without one a form that holds a person's words sends nothing.
+ * `action` on a submit is the act that button asks for where a form's fields serve two (Retry all beside Remove all): the form's own
+ * `data-action` is its first button's.
  * `say` on a link to the fleet chat opens the chat beside this page instead, with those words in its box and nothing sent.
  */
-export function btn({ kind = null, label, href = null, icon: glyph = null, type = "button", disabled = false, scripted = false, id = null, name = null, value = null, say = null }) {
+export function btn({ kind = null, label, href = null, icon: glyph = null, type = "button", disabled = false, scripted = false, id = null, name = null, value = null, say = null, action = null }) {
   const kinds = kind === null ? [] : Array.isArray(kind) ? kind : [kind];
   for (const k of kinds) if (!BTN_KINDS.includes(k)) throw new RangeError(`kit.btn: unknown kind ${JSON.stringify(k)} (one of ${BTN_KINDS.join(", ")})`);
   const cls = classes("btn", ...kinds.map((k) => `btn--${k}`));
@@ -1095,7 +1097,8 @@ export function btn({ kind = null, label, href = null, icon: glyph = null, type 
     return disabled ? html`<a class="${cls}"${named} aria-disabled="true">${content}</a>` : html`<a class="${cls}" href="${hrefOf(href, "btn")}"${named}${say === null ? null : html` data-chat-say="${say}"`}>${content}</a>`;
   }
   if (!BUTTON_TYPES.has(type)) throw new RangeError(`kit.btn: unknown type ${JSON.stringify(type)}`);
-  return html`<button class="${cls}" type="${type}"${named}${name === null ? null : html` name="${name}"`}${value === null ? null : html` value="${value}"`}${scripted ? html` data-answerer-control disabled` : disabled ? html` disabled` : null}>${content}</button>`;
+  if (action !== null && (type !== "submit" || !ACTION_RE.test(action))) throw new RangeError(`kit.btn: an action is a name a submit posts, not ${JSON.stringify(action)}`);
+  return html`<button class="${cls}" type="${type}"${named}${name === null ? null : html` name="${name}"`}${value === null ? null : html` value="${value}"`}${action === null ? null : html` data-action-is="${action}"`}${scripted ? html` data-answerer-control disabled` : disabled ? html` disabled` : null}>${content}</button>`;
 }
 
 /**

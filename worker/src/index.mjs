@@ -45,7 +45,7 @@ import { pauseHolds } from "./pause-windows.mjs";
 import { resolveJobSize } from "./job-size.mjs";
 import { BUDGET_RECHECK_MS, HOST_BUDGET_TICK_MS, NEVER_FITS_RECHECK_MS, makeHostBudget, misfitOf } from "./host-budget.mjs";
 import { governedDollars } from "./allocation.mjs";
-import { WAIT_AFTER_MAX_DEFAULT_MS, WAIT_INTERVAL_FLOOR_MS, afterMs, unreadableConditions, waitArmed, waitBackoffMs, waitLabel, waitProfileNames } from "./wait-for.mjs";
+import { WAIT_AFTER_MAX_DEFAULT_MS, WAIT_INTERVAL_FLOOR_MS, afterHolds, afterMs, unreadableConditions, waitArmed, waitBackoffMs, waitLabel, waitProfileNames } from "./wait-for.mjs";
 import { answerOf, makeWaitState } from "./wait-state.mjs";
 import { makeAskTimes } from "./ask-time.mjs";
 import { ITEM_CLOSED_REASON, isOnItem } from "./item-closed.mjs";
@@ -1105,7 +1105,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 
 			// The pause gate's boundary guard, for its reason: a tick landing on the instant must run rather
 			// than busy-defer to a moment already past.
-			if (holdUntil !== null && holdUntil > nowMs + 1000) {
+			if (afterHolds(holdUntil, nowMs)) {
 				// `isJobLive` is what stops a vanished holder's lease becoming a tombstone that refuses this
 				// target for the rest of the hold. Optional: an unwired probe means the holder cannot be
 				// checked, which ADMITS and says so -- one duplicate run beats one dropped delivery, which is

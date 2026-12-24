@@ -72,7 +72,7 @@ test("the drawn pages: the Residents tab and its summary, Home's Always on, Auto
   const auto = await RESIDENTS_DRAW["automation-fleet-chat.operator"]();
   assert.doesNotMatch(auto, /\/automation\/residents\/fleet-chat/, "the Automations list lists no fleet chat");
   assert.match(text(auto), /Always on All of them .*\btriage\b.* Running .*\blabeler\b.* Running/, "its two always-on automations");
-  assert.match(text(await RESIDENTS_DRAW["host-fleet-chat.operator"]()), /3 residents reserve 2\.5 GiB and 1\.25 cores[^]* fleet-chat on this host is the fleet chat, the console's own helper: counted among them while it runs, and in no resident list\./);
+  assert.match(text(await RESIDENTS_DRAW["host-fleet-chat.operator"]()), /3 residents reserve 2\.5 GiB and 1\.25 cores[^]* fleet-chat on this machine is the fleet chat, the console's own helper: counted among them while it runs, and in no resident list\./);
   const page = await RESIDENTS_DRAW["resident-fleet-chat.operator"]();
   assert.match(page, /<h1>fleet-chat<\/h1>/, "its own page keeps working");
   assert.match(text(page), /The fleet chat: the console's own helper, opened with the chat button on an operator's pages, so no resident list draws it\./);
@@ -182,7 +182,7 @@ test("Fleet's host row says when its count holds the fleet chat, and the kill sw
   assert.match(String(hostResidentsLine(host(3))), /outside the slots<\/span>/, "no view: as before");
   // The kill switch's line: the fleet chat by that name, and with it alone the link goes to its own page.
   const all = String(fleetResidentsNote(v));
-  assert.match(all, /residents labeler, triage and the fleet chat \(fleet-chat\)/);
+  assert.match(all, /automations labeler, triage and the fleet chat \(fleet-chat\)/);
   assert.match(all, /href="\/automation\/residents"/);
   const alone = String(fleetResidentsNote(view("operator", { ...SNAP, rows: [SNAP.rows[1]] })));
   assert.match(alone, /stops the fleet chat \(fleet-chat\)/);

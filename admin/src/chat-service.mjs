@@ -1097,7 +1097,7 @@ function fleetChatStateOf(row, name, now, staleMs) {
   if (paused) return { running: false, state: "paused", name, sentence: "the fleet chat is paused: resume it on its resident page" };
   if (!status) return { running: false, state: "stopped", name, sentence: "the fleet chat's worker has not started it yet" };
   if (now - Date.parse(status.at) > staleMs) return { running: false, state: "stopped", name, sentence: "the fleet chat's worker has gone quiet, so nothing answers now" };
-  if (status.state === "paused" && status.reason === "kill-switch") return { running: false, state: "fleet-paused", name, sentence: "the fleet is paused, and the fleet chat with it: resume the fleet from Fleet" };
+  if (status.state === "paused" && status.reason === "kill-switch") return { running: false, state: "fleet-paused", name, sentence: "everything is paused, and the fleet chat with it: resume everything from Fleet" };
   if ((status.state === "running" || status.state === "restarting") && status.reason === "hold-spent") return { running: false, state: "spent", name, sentence: "the fleet chat's day hold is spent: it answers again after 00:00 UTC" };
   // Issue #1218 (the FleetChatStates card): a model login that is not there yet, one that needs signing in again, and a
   // subscription's quota or reserve wait, each in words that say what to do.

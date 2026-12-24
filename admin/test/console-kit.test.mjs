@@ -195,19 +195,19 @@ test("chip, count, dot and tile: the Status card's row, the Shell's nav count an
 // ---- actions -----------------------------------------------------------------------------------------------------------------
 
 test("btn: the Actions card's buttons, the confirm bar's, a round icon button, a submit and a disabled link", () => {
-  const card = onCard("Actions", `<a class="btn btn--primary" href="#">Open Fleet</a><a class="btn" href="#">Spend</a><a class="btn btn--answer" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg>Answer</a><a class="btn btn--paid" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Re-run</a><a class="btn btn--danger" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause fleet</a><a class="btn btn--ghost" href="#">See why</a><button class="btn" type="button" disabled>Re-run</button>`);
+  const card = onCard("Actions", `<a class="btn btn--primary" href="#">Open Fleet</a><a class="btn" href="#">Spend</a><a class="btn btn--answer" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg>Answer</a><a class="btn btn--paid" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Re-run</a><a class="btn btn--danger" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause everything</a><a class="btn btn--ghost" href="#">See why</a><button class="btn" type="button" disabled>Re-run</button>`);
   const kit = [
     ui.btn({ kind: "primary", label: "Open Fleet", href: "/fleet" }),
     ui.btn({ label: "Spend", href: "/spend" }),
     ui.btn({ kind: "answer", label: "Answer", icon: "parked", href: "/parked" }),
     ui.btn({ kind: "paid", label: "Re-run", icon: "rerun", href: "/run?id=gh-f0c2" }),
-    ui.btn({ kind: "danger", label: "Pause fleet", icon: "pause", href: "/fleet" }),
+    ui.btn({ kind: "danger", label: "Pause everything", icon: "pause", href: "/fleet" }),
     ui.btn({ kind: "ghost", label: "See why", href: "#why" }),
     ui.btn({ label: "Re-run", disabled: true }),
   ].map(out).join("");
   assert.equal(kit, fromCard(hrefs(card, "/fleet", "/spend", "/parked", "/run?id=gh-f0c2", "/fleet", "#why")));
-  const act = `<button class="btn btn--confirm" type="button">Confirm</button><button class="btn btn--ghost" type="button">Cancel</button><button class="btn btn--confirm-paid" type="button">Re-run for up to $2.00</button><button class="btn btn--confirm-danger" type="button">Pause the fleet</button>`;
-  assert.equal([ui.btn({ kind: "confirm", label: "Confirm" }), ui.btn({ kind: "ghost", label: "Cancel" }), ui.btn({ kind: "confirm-paid", label: "Re-run for up to $2.00" }), ui.btn({ kind: "confirm-danger", label: "Pause the fleet" })].map(out).join(""), act);
+  const act = `<button class="btn btn--confirm" type="button">Confirm</button><button class="btn btn--ghost" type="button">Cancel</button><button class="btn btn--confirm-paid" type="button">Re-run for up to $2.00</button><button class="btn btn--confirm-danger" type="button">Pause everything</button>`;
+  assert.equal([ui.btn({ kind: "confirm", label: "Confirm" }), ui.btn({ kind: "ghost", label: "Cancel" }), ui.btn({ kind: "confirm-paid", label: "Re-run for up to $2.00" }), ui.btn({ kind: "confirm-danger", label: "Pause everything" })].map(out).join(""), act);
   // FleetScreen's round pause button: the icon alone, its label the accessible name.
   assert.equal(out(ui.btn({ kind: ["sm", "round"], icon: "pause", label: "Pause build3" })), fromCard(onCard("FleetScreen", `<button class="btn btn--sm btn--round" type="button" aria-label="Pause build3"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg></button>`)));
   assert.equal(out(ui.btn({ kind: ["primary", "lg"], label: "Sign in", type: "submit", id: "sign-in", name: "go", value: "1" })), `<button class="btn btn--primary btn--lg" type="submit" id="sign-in" name="go" value="1">Sign in</button>`);
@@ -965,10 +965,10 @@ test("waitBar: the Waitlists card's bar, a segment per reason in proportion, alt
 test("actForm: a write's form, its hidden fields typed as the script reads them, then the kit's button; no preview area", () => {
   // Needs you's Retry, a paid act (the card's plain link is the console's two-step write).
   assert.equal(out(ui.actForm({ action: "retry-failed", hidden: [["jobId", "gh-5d10"], ["queue", "pi-jobs"]], label: "Retry", kind: ["sm", "paid"] })), `<form class="act" data-action="retry-failed" autocomplete="off"><input type="hidden" name="jobId" value="gh-5d10"><input type="hidden" name="queue" value="pi-jobs"><button class="btn btn--sm btn--paid" type="submit">Retry</button></form>`);
-  // The Actions card's Pause fleet, the card's link as the form's button, and FleetScreen's round pause of a host, destructive
+  // The Actions card's Pause everything, the card's link as the form's button, and FleetScreen's round pause of a host, destructive
   // both.
-  const fleet = fromCard(onCard("Actions", `<a class="btn btn--danger" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause fleet</a>`)).replace(`<a `, `<button `).replace(` href="#"`, ` type="submit"`).replace(`</a>`, `</button>`);
-  assert.equal(out(ui.actForm({ action: "fleet-pause", label: "Pause fleet", kind: ["danger"], icon: "pause" })), `<form class="act" data-action="fleet-pause" autocomplete="off">${fleet}</form>`);
+  const fleet = fromCard(onCard("Actions", `<a class="btn btn--danger" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause everything</a>`)).replace(`<a `, `<button `).replace(` href="#"`, ` type="submit"`).replace(`</a>`, `</button>`);
+  assert.equal(out(ui.actForm({ action: "fleet-pause", label: "Pause everything", kind: ["danger"], icon: "pause" })), `<form class="act" data-action="fleet-pause" autocomplete="off">${fleet}</form>`);
   const host = fromCard(onCard("FleetScreen", `<button class="btn btn--sm btn--round" type="button" aria-label="Pause build3"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg></button>`)).replace(`btn--round"`, `btn--round btn--danger"`).replace(`type="button"`, `type="submit"`);
   assert.equal(out(ui.actForm({ action: "queue-pause", hidden: [{ name: "queue", value: "pi-jobs@build3" }], label: "Pause build3", kind: ["sm", "round", "danger"], icon: "pause" })), `<form class="act" data-action="queue-pause" autocomplete="off"><input type="hidden" name="queue" value="pi-jobs@build3">${host}</form>`);
   assert.equal(out(ui.actForm({ action: "cancel-queued", hidden: [["jobId", "gh-c9e1"], ["queue", "pi-jobs@build3"]], label: "Cancel" })), `<form class="act" data-action="cancel-queued" autocomplete="off"><input type="hidden" name="jobId" value="gh-c9e1"><input type="hidden" name="queue" value="pi-jobs@build3"><button class="btn btn--sm" type="submit">Cancel</button></form>`, "small by default");
@@ -1242,7 +1242,7 @@ test("RESERVED_IDS is every id the page frame draws and the script finds by name
   // without, on the sign-in pages and on every error page.
   const frameIds = new Set();
   const pages = [String(loginPage({ notice: "idle" })), String(loginCodePage())];
-  const flash = { summary: "Paused the fleet", by: "ops", auditSeq: 41, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet-pause", at: 0 };
+  const flash = { summary: "Paused everything", by: "ops", auditSeq: 41, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet-pause", at: 0 };
   for (const name of Object.keys(PAGES)) {
     for (const role of ["viewer", "operator"]) {
       for (const readOnly of [false, true]) {

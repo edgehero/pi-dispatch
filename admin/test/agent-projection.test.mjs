@@ -132,12 +132,12 @@ test("the overview, System, Fleet, its Jobs, Parked and a host's page drawn for 
   };
   const SAYS = {
     // Issue #1298: the waiting jobs too, whose set of queues may be short while the registry is unread.
-    overview: ["The parked runs, the host registry, the waiting jobs and the tasks could not be read, so what needs you is not known.", "The parked runs could not be read, so the questions are not counted."],
+    overview: ["The parked runs, the machine registry, the waiting jobs and the tasks could not be read, so what needs you is not known.", "The parked runs could not be read, so the questions are not counted."],
     // Issue #1356: the Hosts card, on the System page now.
-    system: ["The hosts could not be read, so what they hold is not known."],
-    fleet: ["The machines could not be read", "The hosts could not be read, so what they hold is not known."],
+    system: ["The machines could not be read, so what they hold is not known."],
+    fleet: ["The machines could not be read", "The machines could not be read, so what they hold is not known."],
     // Issue #1361: the jobs, the queues and the venues are views of their own.
-    jobs: ["The hosts could not be read, so their own queues are not listed and what they hold is not counted.", "No queue that was read is paused: the machines were not read whole"],
+    jobs: ["The machines could not be read, so their own queues are not listed and what they hold is not counted.", "No queue that was read is paused: the machines were not read whole"],
     // Issue #1357: Tasks' Needs you, whose list is a floor over what was not read, and never "Nothing needs you".
     parked: ["Nothing that could be read waits for a person.", "The parked runs could not be read, so the questions are not counted.", "The questions and approvals could not be read, so what was checked is not known."],
     host: ["Not known: the hosts could not be read, so nothing here says whether hosta is live."],

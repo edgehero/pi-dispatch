@@ -134,7 +134,7 @@ const COULD_NOT = [REGISTRY_UNREAD_TEXT, HOSTS_UNREAD_TEXT, HOSTS_UNREAD, "The h
 test("the pages' sentence for a registry read in part promises nothing about waiting: a row Valkey answers with an error is not read on the next try either (#1036)", () => {
   assert.doesNotMatch(REGISTRY_PART_TEXT, /in time|try again|once Valkey answers|did not answer/);
   // And it says "as it was last seen" only of a host that was read before: one never read here has no row at all.
-  assert.equal(REGISTRY_PART_TEXT, "The host registry was read in part: some hosts' rows were not read. A host read before is as it was last seen, and one never read here has no row.");
+  assert.equal(REGISTRY_PART_TEXT, "The machine registry was read in part: some machines' rows were not read. A machine read before is as it was last seen, and one never read here has no row.");
 });
 
 test("/fleet and the overview over a registry read in part say so, draw the rows that were read, and never say it could not be read (#1062)", async () => {
@@ -149,7 +149,7 @@ test("/fleet and the overview over a registry read in part say so, draw the rows
   for (const never of [HOSTS_LAST_EMPTY_TEXT, FLEET_WORDS.none, ...COULD_NOT]) assert.ok(!all(empty).includes(never), never);
   const overview = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...overviewSnapshot().queue, fleetDegraded: "1 of 4 host rows not read", registryReadInPart: true }, hostsReadAt: NOW - 1_000 }));
   for (const id of ["p-active", "p-hosts"]) assert.ok(overview[id].includes(REGISTRY_PART_TEXT), overview[id]);
-  assert.match(all(overview), /The host registry was read in part(, so| and the queue sees no worker connected, so) failing doctors are not counted/);
+  assert.match(all(overview), /The machine registry was read in part(, so| and the queue sees no worker connected, so) failing doctors are not counted/);
   for (const never of COULD_NOT) assert.ok(!all(overview).includes(never), never);
 });
 
@@ -208,8 +208,8 @@ test("over a registry read in part a row it did not read is not counted, dated o
   // No row read beats and the queue sees no worker: whether one is online is not known, never judged on "at least 0".
   const silent = partRows.map((h) => ({ ...h, ttlAgeMs: undefined, beatAt: undefined, staleMs: 600_000 }));
   const quiet = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...base.queue, workers: 0, fleetDegraded: "1 of 2 host rows not read", registryReadInPart: true }, hostsReadAt: NOW - 1_000, hostBudgets: silent }));
-  assert.ok(quiet["p-hosts"].includes(`Hosts ${NO_BEAT_READ}`) && !quiet["p-hosts"].includes("at least 0"), quiet["p-hosts"]);
-  assert.ok(quiet["p-wh-you"].includes("The host registry was read in part and the queue sees no worker connected, so failing doctors are not counted and whether a worker is online is not known."), quiet["p-wh-you"]);
+  assert.ok(quiet["p-hosts"].includes(`Machines ${NO_BEAT_READ}`) && !quiet["p-hosts"].includes("at least 0"), quiet["p-hosts"]);
+  assert.ok(quiet["p-wh-you"].includes("The machine registry was read in part and the queue sees no worker connected, so failing doctors are not counted and whether a worker is online is not known."), quiet["p-wh-you"]);
   const whole = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...base.queue, fleetDegraded: "registry" }, hostsReadAt: NOW - 60_000 }));
   assert.ok(lastSeenCount(whole["p-hosts"]) > base.hostBudgets.length, "wholly unread: every row and the head are as last seen");
   assert.doesNotMatch(whole["p-hosts"], /mini1 \S+ \d+s /, "and no row is drawn with a beat of now");

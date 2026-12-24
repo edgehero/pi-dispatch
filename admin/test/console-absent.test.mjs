@@ -66,8 +66,8 @@ test("a refused run's two cards say could not be read of a read that failed, and
 
   // The hosts were not read at all: that, of the host, its floor and its queue.
   const hostsUnread = await cards({ redis: failing(healthy(HOST), ["smembers"]), records: [REFUSED] });
-  assert.match(hostsUnread.why, /Venue floor \(PI_BACKEND_FLOOR\) not known: the hosts could not be read/);
-  assert.match(hostsUnread.host, /Heartbeat not known: the hosts could not be read Newest failing doctor check could not be read Queue waiting not known: the hosts could not be read Queue running not known: the hosts could not be read/);
+  assert.match(hostsUnread.why, /Venue floor \(PI_BACKEND_FLOOR\) not known: the machines could not be read/);
+  assert.match(hostsUnread.host, /Heartbeat not known: the machines could not be read Newest failing doctor check could not be read Queue waiting not known: the machines could not be read Queue running not known: the machines could not be read/);
   // Some hosts' rows did not answer in time: the registry's own words for it.
   const inPart = await cards({ redis: failing(healthy(HOST), ["hgetall"]), records: [REFUSED] });
   assert.match(inPart.host, /Heartbeat not read this time: the host registry was read in part .*Queue waiting not read this time: the host registry was read in part/);
@@ -77,7 +77,7 @@ test("a refused run's two cards say could not be read of a read that failed, and
   assert.match(doctorUnread.host, /Heartbeat \d+s ago Newest failing doctor check could not be read Queue waiting no queue of this host is listed/);
   // No snapshot: nothing was read of the host.
   const noSnapshot = await cards({ redis: healthy(HOST), queue: failingQueue(["getJobCounts"]), records: [REFUSED] });
-  assert.match(noSnapshot.why, /Venue floor \(PI_BACKEND_FLOOR\) not known: the hosts could not be read .*Newest doctor result could not be read/);
+  assert.match(noSnapshot.why, /Venue floor \(PI_BACKEND_FLOOR\) not known: the machines could not be read .*Newest doctor result could not be read/);
   assert.match(noSnapshot.host, /Heartbeat could not be read Newest failing doctor check could not be read Queue waiting could not be read Queue running could not be read/);
   for (const [what, got] of [["hosts unread", hostsUnread], ["read in part", inPart], ["doctor unread", doctorUnread], ["no snapshot", noSnapshot]]) {
     assert.deepEqual([got.pill, got.marked], [true, true], `${what}: Not live`);

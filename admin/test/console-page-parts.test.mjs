@@ -340,7 +340,7 @@ const LONG_SUBS = [
   [/^Optional, each: a priority, what it blocks, an effect for each choice, /, "a question's own fields in the fold of how an always-on automation's page works, the WorkResident card's words"],
   [/^Valkey answered this page's read with [A-Z]+, /, "a failed read's sentence: what it was and what ends it"],
   [/^Whether a queue is paused could not be read: /, "a failed read's sentence: which queue, and what a waiting job there waits for"],
-  [/^The host registry was read in part\. /, "a failed read's sentence: which machine is missing, and what ends it"],
+  [/^The machine registry was read in part\. /, "a failed read's sentence: which machine is missing, and what ends it"],
   [/^Agent writes today on .* The read is partial /, "a read that is short says so beside its count"],
   [/^What is not committed in the folder (?:could not be listed|is more than a copy takes)/, "a refusal's sentence: what cannot go along, and what to do"],
   [/^(?:assets\/generated\/a-rather-long-name-of-a-file-\d+\.json(?:, | and )?)+/, "the names of a person's own files"],

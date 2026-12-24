@@ -303,8 +303,8 @@ test("a queue Valkey answers with an error is named where its counts are missing
 });
 
 test("a host row Valkey answers with an error is named with its key and its code, and each page says what that leaves unknown and nothing more (#1036)", async () => {
-  const sentence = "The host registry was read in part. The row of build4 was not read: this console never read it, so it has no row. Valkey answers host:h:build4 with WRONGTYPE: the key holds another kind of value. Waiting does not change that: an operator has to remove or repair that key first.";
-  const unasked = "The queue of build4 was not asked: a host's own queue is named by its row, and this console never read that row. A job running there is not listed here.";
+  const sentence = "The machine registry was read in part. The row of build4 was not read: this console never read it, so it has no row. Valkey answers host:h:build4 with WRONGTYPE: the key holds another kind of value. Waiting does not change that: an operator has to remove or repair that key first.";
+  const unasked = "The queue of build4 was not asked: a machine's own queue is named by its row, and this console never read that row. A job running there is not listed here.";
   const fleet = await page("fleet", "", ROW_ERRORED());
   assert.deepEqual(fleet.data.snapshot.queue.unreadHosts, [{ name: "build4", error: "WRONGTYPE" }]);
   const jobs = await page("jobs", "", ROW_ERRORED());
@@ -352,7 +352,7 @@ test("a row that was read before and is not now is drawn as it was last seen, an
   broken = true;
   const after = await drawn("fleet", "", deps, "operator");
   assert.deepEqual(after.data.snapshot.hostBudgets.map((h) => [h.name, h.notRead === true]), [["build3", false], ["build4", true]]);
-  assert.ok(after.words.includes("The host registry was read in part. The row of build4 was not read: it is as it was last seen. Valkey answers host:h:build4 with WRONGTYPE: the key holds another kind of value."));
+  assert.ok(after.words.includes("The machine registry was read in part. The row of build4 was not read: it is as it was last seen. Valkey answers host:h:build4 with WRONGTYPE: the key holds another kind of value."));
   // Its queue is still asked (the last row names it), so no list is a floor for it.
   assert.deepEqual([after.data.snapshot.activeUnreachable, unaskedQueuesText(after.data.snapshot)], [false, null]);
   const host = await drawn("host", "name=build4", deps, "operator");
@@ -367,8 +367,8 @@ test("the words of a reply's code promise only what its class supports, and the 
   assert.equal(erroredReadSentence("host:h:a", "ERR"), "Valkey answers host:h:a with ERR.");
   const snapshot = (unreadHosts, more = 0) => ({ hostsReadAt: NOW, hostBudgets: [{ name: "hosta", notRead: true }, { name: "hostb" }], queue: { fleetDegraded: "x", registryReadInPart: true, unreadHosts, ...(more ? { unreadHostsMore: more } : {}) } });
   assert.equal(registryPartText(snapshot([{ name: "hosta", error: null }, { name: "hostw", error: "WRONGTYPE" }, { name: "hostx", error: "WRONGTYPE" }])),
-    `The host registry was read in part. The rows of hosta, hostw and hostx were not read: hosta is as it was last seen; hostw and hostx were never read here, so they have no row. Valkey answers ${hostKey("hostw")} and ${hostKey("hostx")} with WRONGTYPE: the key holds another kind of value. Waiting does not change that: an operator has to remove or repair that key first.`);
-  assert.equal(registryPartText(snapshot([{ name: "hosta", error: null }], 2)), "The host registry was read in part. The row of hosta was not read, nor were 2 more hosts': it is as it was last seen.");
+    `The machine registry was read in part. The rows of hosta, hostw and hostx were not read: hosta is as it was last seen; hostw and hostx were never read here, so they have no row. Valkey answers ${hostKey("hostw")} and ${hostKey("hostx")} with WRONGTYPE: the key holds another kind of value. Waiting does not change that: an operator has to remove or repair that key first.`);
+  assert.equal(registryPartText(snapshot([{ name: "hosta", error: null }], 2)), "The machine registry was read in part. The row of hosta was not read, nor were 2 more machines': it is as it was last seen.");
   // A read that names no host says both cases, and a name is never written with a capital of the sentence's.
   assert.equal(registryPartText(snapshot([])), REGISTRY_PART_TEXT);
   assert.doesNotMatch(registryPartText(snapshot([{ name: "hostw", error: null }])), /Hostw/);

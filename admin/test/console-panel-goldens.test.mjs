@@ -57,7 +57,8 @@ import { LIVE_NOTES, READ_ONLY_TITLE } from "../src/console/shell.mjs";
 import { RESTART_TITLE } from "../src/console/restart-notice.mjs";
 import { UNDO_SENTENCES } from "../src/console/actions.mjs";
 import { PERSON_CHANGED } from "../src/console/server.mjs";
-import { DEFER_BUCKETS, DEFER_BUCKET_WORDS } from "@edgehero/pi-dispatch/defer-reasons";
+import { DEFER_BUCKETS } from "@edgehero/pi-dispatch/defer-reasons";
+import { WAIT_BUCKET_WORDS } from "../src/console/panels/common.mjs";
 import { FREE_SLOT_TEXT, HOST_NO_EXPIRY_TEXT } from "../src/console/panels/overview.mjs";
 import { assertClean } from "./helpers/console-pages-harness.mjs";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
@@ -189,7 +190,7 @@ test("the confirm states: the slot open right after the wrapper of the card that
   const paid = pages["confirm-preview-paid.operator"];
   assert.ok(paid.includes(">Retry for up to $2.00</button>") && paid.includes("It holds 1 job slot and $2.00 (the per-job cap)"), "the paid label and the reserve");
   assert.ok(paid.includes(`<span>No undo: ${UNDO_SENTENCES.retried}</span>`), "retry's Undo is the retried sentence, muted after No undo");
-  assert.ok(pages["confirm-preview-danger.operator"].includes(">Pause the fleet</button>"), "the danger label");
+  assert.ok(pages["confirm-preview-danger.operator"].includes(">Pause everything</button>"), "the danger label");
   assert.ok(pages["confirm-bulk-preview.operator"].includes(">Retry 3, at least $4.00</button>") && pages["confirm-bulk-preview.operator"].includes("2 more match and are <b>not in this action</b>"), "the bulk label, each reserve, how many more");
   assert.ok(pages["confirm-bulk-results.operator"].includes(">3 audit rows, from row 44</a>") && pages["confirm-bulk-results.operator"].includes("data-reload>Reload</button>"), "the rows the confirm wrote, and Reload");
   assert.ok(pages["confirm-preview.operator"].includes('<span class="ticket">Preview expires in <b data-expires="300000">5:00</b></span>'), "the expiry");
@@ -212,7 +213,7 @@ test("the confirm states: the slot open right after the wrapper of the card that
   assert.equal(slotOf(rerun).open, false, "confirm-done-rerun: the slot closed");
   assert.ok(rerun.includes('<form data-action="cancel-queued" class="undo" autocomplete="off">') && rerun.includes('value="cron:nightly:1760010000000"'), "the Undo form cancels the new job");
   // What happened, in the past tense, the act's own summary staying the preview's.
-  assert.ok(pages["confirm-done.operator"].includes('<p class="banner__t">Paused the fleet</p>') && pages["confirm-done-no-undo.operator"].includes('<p class="banner__t">Cancelled held job gh-h41c</p>'));
+  assert.ok(pages["confirm-done.operator"].includes('<p class="banner__t">Paused everything</p>') && pages["confirm-done-no-undo.operator"].includes('<p class="banner__t">Cancelled held job gh-h41c</p>'));
 });
 
 test("the live states: the pill and exactly one note each, the page dimmed when shown as last seen, the kept-still note in the held panel", async () => {
@@ -315,7 +316,7 @@ test("the overview's states: all clear, the first run for each role, each kind o
   for (const b of DEFER_BUCKETS) {
     assert.ok(Object.hasOwn(actions, b), `the waitlist state of bucket ${b} has its actions written down here`);
     const list = panelOf(pages[`waitlist-${b}.operator`], "p-waitlists");
-    const titles = DEFER_BUCKETS.filter((x) => list.includes(`<b>${esc(DEFER_BUCKET_WORDS[x].title)}</b>`));
+    const titles = DEFER_BUCKETS.filter((x) => list.includes(`<b>${esc(WAIT_BUCKET_WORDS[x].title)}</b>`));
     assert.deepEqual(titles, [b], `waitlist-${b}: its bucket alone`);
     const drawn = [...list.matchAll(/<(?:a class="btn[^"]*" href="[^"]*"|button class="btn[^"]*" type="submit")>([A-Za-z0-9 -]+)<\/(?:a|button)>/g)].map((m) => m[1]).filter((w) => w !== "Spend");
     assert.deepEqual([...new Set(drawn)].sort(), [...actions[b]].sort(), `waitlist-${b}: its actions`);
@@ -339,12 +340,12 @@ test("the overview's states: all clear, the first run for each role, each kind o
   const long = pages["system-host-long-names.operator"];
   assert.ok(panelOf(pages["overview-host-long-names.operator"], "p-wh-you").includes(`${host}&#39;s doctor fails`), "Needs you names the long host");
   const hosts = panelOf(long, "p-hosts");
-  assert.ok(hosts.includes("Partly paused: 1 host queue</span>"), "the head counts the paused queue, never names it");
+  assert.ok(hosts.includes("Partly paused: 1 machine queue</span>"), "the head counts the paused queue, never names it");
   assert.ok(hosts.includes(`<b>${host}</b>`) && hosts.includes(`<span class="code">@${host}</span> paused, `) && hosts.includes(`aria-label="Resume ${host}"`), "the host, its paused queue and its resume");
   const waitlists = panelOf(long, "p-waitlists");
   assert.ok(waitlists.includes(`<span class="wl__t">${host} has no free job slot. <span class="code">gh-4a7e</span> still holds one of its slots. What you can do: `), "a job waiting for the long host's slot");
-  assert.ok(waitlists.includes(`. It is in <span class="code">pi-jobs@${gone}</span>, whose host is not in the registry`), "a job in a gone host's queue");
-  assert.ok(waitlists.includes(`<span class="qp"><b class="code">@${host}</b>paused, 1 delayed</span>`) && waitlists.includes(`<span class="qp"><b class="code">@${gone}</b>1 in line, its host not in the registry</span>`), "both queues in the Queues line");
+  assert.ok(waitlists.includes(`. It is in <span class="code">pi-jobs@${gone}</span>, whose machine is not in the registry`), "a job in a gone host's queue");
+  assert.ok(waitlists.includes(`<span class="qp"><b class="code">@${host}</b>paused, 1 delayed</span>`) && waitlists.includes(`<span class="qp"><b class="code">@${gone}</b>1 in line, its machine not in the registry</span>`), "both queues in the Queues line");
   assert.ok(waitlists.includes(`Scheduled: <span class="code">${cron}</span> <time`), "the cron trigger next in Scheduled");
 });
 

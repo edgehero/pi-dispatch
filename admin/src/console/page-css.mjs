@@ -352,7 +352,7 @@ export { SHELL_LAYOUT };
  *   which pushed a 375 px page sideways by up to 250 px. The bar breaks every name in it as the page does (below): its
  *   title, its Undo line and that line's sentence (a flex item, which shrinks only below its content when told), and
  *   its note may shrink and break anywhere, and a button's label (Confirm's names what it changes: "Pause queue
- *   pi-jobs@<a 64-character host>") wraps inside the button, which grows down from its one-line 38 px. Resume fleet's
+ *   pi-jobs@<a 64-character host>") wraps inside the button, which grows down from its one-line 38 px. Resume everything's
  *   Undo line naming two 64-character queues was 624 px wide at 375 px and 1,554 at 1,440, and a long host's Pause
  *   label 811 px;
  * - A COMMAND IN A COPY BOX WRAPS (`.cmd`, everywhere the kit draws one): bundle.css keeps it on one line and scrolls

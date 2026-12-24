@@ -9543,11 +9543,13 @@ function triggerListOf(triggers) {
  */
 /**
  * Issue #1394: the named locks (`INT-NAMED-LOCK-KEYS`) as the console's Locks page draws them, for every lock the triggers
- * file at `triggersPath` names: `{ locks: [{ name, triggers, holder, holderOdd, claimLeftMs, waiting, line }], unread,
+ * file at `triggersPath` names: `{ locks: [{ name, triggers, holder, holderOdd, claimUnread, claimLeftMs, waiting, line }], unread,
  * unreachable }`.
  *   - `triggers`: `[{ index, type }]`, the entries naming it, from the file through the loaders' own parse;
  *   - `holder`: the claim's `{ host, jobId }`, or null for a free lock; `holderOdd` a claim whose value no worker writes;
- *   - `claimLeftMs`: the claim's time left; `waiting`: how many are in its line; `line`: its first `LOCK_LINE_SHOWN`, oldest
+ *   - `claimUnread`, true and only there: Valkey answered the claim with an error (a key of another type), so who holds it is not
+ *     known. Never a free lock: a worker that meets that answer lets no job take it either;
+ *   - `claimLeftMs`: the claim's time left; `waiting`: how many are in its line, null where that was not read; `line`: its first `LOCK_LINE_SHOWN`, oldest
  *     first, `{ jobId, madeAt, since }` (`since` when it first met the lock, where its facts say);
  *   - `unread`: the triggers file could not be read or does not load, so which locks exist is not known;
  *   - `unreachable`: Valkey did not answer within the bound, so who holds them is not known.
@@ -9575,6 +9577,8 @@ export async function readLocks(redis, { triggersPath, fs = nodeFs, timeoutMs = 
   const locks = names.map((name, n) => {
     const [claim, pttl, count, range, facts] = [0, 1, 2, 3, 4].map((k) => reply(n * 5 + k));
     const holder = holderOf(claim);
+    // An answer that is an error, or none: a free lock's claim is answered with null.
+    const claimUnread = !Array.isArray(replies[n * 5]) || Boolean(replies[n * 5][0]);
     const line = [];
     const list = Array.isArray(range) ? range : [];
     for (let i = 0; i + 1 < list.length; i += 2) {
@@ -9585,7 +9589,7 @@ export async function readLocks(redis, { triggersPath, fs = nodeFs, timeoutMs = 
       line.push({ jobId, madeAt: Number.isSafeInteger(madeAt) && madeAt >= 0 ? madeAt : null, since: fact ? Number(fact[1]) : null });
     }
     const left = Number(pttl);
-    return { name, triggers: declared.get(name), holder, holderOdd: typeof claim === "string" && holder === null, claimLeftMs: Number.isSafeInteger(left) && left >= 0 ? left : null, waiting: Number.isSafeInteger(Number(count)) ? Number(count) : null, line };
+    return { name, triggers: declared.get(name), holder, holderOdd: typeof claim === "string" && holder === null, ...(claimUnread ? { claimUnread: true } : {}), claimLeftMs: Number.isSafeInteger(left) && left >= 0 ? left : null, waiting: count !== null && Number.isSafeInteger(Number(count)) ? Number(count) : null, line };
   });
   return { locks, unread: false, unreachable: false };
 }

@@ -2307,7 +2307,7 @@ ${FIT_JS}
     if (!t || t.disabled || (typeof slot.contains === "function" && !slot.contains(t))) return;
     if (t.hasAttribute("data-confirm")) confirmNow();
     else if (t.hasAttribute("data-put")) putInForm(t);
-    else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotForm.querySelector("[data-action-is]") ? actionOf(slotForm) : slotAction, slotLabel, slotOpener, true); }
+    else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotForm.querySelector("input[data-action-is]") ? actionOf(slotForm) : slotAction, slotLabel, slotOpener, true); }
     else if (t.hasAttribute("data-reload")) { if (!t.hasAttribute("href")) { if (slotEnded !== null) toLogin(slotEnded); else if (slotMade) reloadDone(); else location.reload(); } }
     else closeSlot();
   });
@@ -3031,7 +3031,8 @@ ${FIT_JS}
     if (box && el.form) needBoxes(el.form);
   });
   // Issue #1470: a way of a request's form may be an action of its own (data-action-is), as a To do's Ordered is beside its Done. The
-  // form's own stands while nothing is picked, and is what the form is found by after a swap.
+  // form's own stands while nothing is picked, and is what the form is found by after a swap. A button may name its act too (issue
+  // #1361): one row of fields serves Retry all and Remove all.
   function actionOf(form) {
     var rows = typeof form.querySelectorAll === "function" ? form.querySelectorAll("input[type=radio][data-action-is]") : [];
     for (var i = 0; i < rows.length; i++) if (rows[i].checked) return rows[i].getAttribute("data-action-is");
@@ -3356,7 +3357,8 @@ ${FIT_JS}
       if (step && !step.disabled) { step.checked = !step.checked; tickPressed(form, step); }
       return;
     }
-    var action = actionOf(form);
+    var pressed = submitterOf(form, ev);
+    var action = (pressed && typeof pressed.getAttribute === "function" && pressed.getAttribute("data-action-is")) || actionOf(form);
     if (!/^[a-z0-9-]{1,40}$/.test(action) || !slot) return;
     // Issue #1294: a Move menu's button moves at once with an Undo, as a drop does (boardMove, below); so do the board's
     // Add box and each Not on the roadmap button. Making a new item writes on the forge, so it previews as any form.
@@ -3369,7 +3371,7 @@ ${FIT_JS}
     }
     // The same press again while it is applied, or while the page is read again after it: one change, one answer.
     if (slotQuiet && (slotConfirming || form === slotForm)) return;
-    preview(form, action, submitText(form, ev), submitterOf(form, ev));
+    preview(form, action, submitText(form, ev), pressed);
   });
   // ---- a set of questions (issue #1566, WorkQuestions) ----
   // One question at a time, with Submit as the last step. A question counts once a person pressed Use this answer (or took what pi

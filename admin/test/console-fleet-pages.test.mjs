@@ -8,7 +8,12 @@ import * as venues from "../src/console/panels/venues.mjs";
 import { PAGES, loadPageData, pagePanels, pageQueryString, parsePageQuery } from "../src/console/pages.mjs";
 import { hostBackendsField, parseHostBackends } from "@edgehero/pi-dispatch/backends";
 import { venuesView } from "../src/read-model.mjs";
-import { parseDocument } from "./helpers/script-dom.mjs";
+import { html, page as pageHtml } from "../src/console/html.mjs";
+import { PULSE_CSS } from "../src/console/pulse-css.mjs";
+import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
+import { shellHtml } from "../src/console/shell.mjs";
+import { drawAsks } from "./helpers/fleet-goldens.mjs";
+import { Event, parseDocument, runConsoleScript, trapGlobalFetch } from "./helpers/script-dom.mjs";
 
 // Issue #1361: Fleet's four pages, Machines, Jobs, Locks and Venues. What the one old page and a venue's own page did is held here too,
 // at the place it moved to. Locks has its own file (console-locks.test.mjs).
@@ -31,7 +36,8 @@ const view = (snapshot = base(), role = "operator", extra = {}) => ({ now: NOW, 
 const draw = (fn, v) => String(fn(v) ?? "").replace(/\s+/g, " ").replace(/> </g, "><");
 const text = (markup) => parseDocument(`<html><body>${markup}</body></html>`).body.textContent.replace(/\s+/g, " ").trim();
 const say = (fn, v) => text(draw(fn, v));
-const actions = (markup) => [...markup.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]);
+// The acts a page offers: each form's own, and those of a form whose buttons each name theirs.
+const actions = (markup) => [...markup.matchAll(/<form[^>]*data-action="([a-z-]+)"[^>]*>(.*?)<\/form>/g)].flatMap((m) => { const named = [...m[2].matchAll(/<button[^>]*data-action-is="([a-z-]+)"/g)].map((b) => b[1]); return named.length > 0 ? named : [m[1]]; });
 
 // ---- the pages ------------------------------------------------------------------------------------------------------------------
 
@@ -333,7 +339,7 @@ test("queues: each one's counts and its own Pause or Resume; one Valkey answered
   assert.match(text(out), /pi-jobs@mini1 ?Not read: Valkey answered WRONGTYPE\. ?Not known ?not read ?not read/);
   assert.match(text(out), /1 of 3 paused, 1 not read/);
   // How many each queue holds: a whole list counts, one cut at its bound was read and only the count is not known, a failed one was not read.
-  const heldCell = (held) => /shared by 1 machine ?Running ?1 ?1 ?1 ?(not known|not read|[0-9]) ?0 ?Pause/.exec(say(jobs.jobsQueues, view(base({ held }))))?.[1];
+  const heldCell = (held) => /shared by 1 machine ?Running ?Pause ?1 ?1 ?1 ?(not known|not read|[0-9]) ?0/.exec(say(jobs.jobsQueues, view(base({ held }))))?.[1];
   assert.deepEqual([{ rows: [] }, { rows: [], more: 3 }, { rows: [], truncated: true }, { unreachable: true }].map(heldCell), ["0", "not known", "not known", "not read"]);
   const unread = base({ hostBudgets: [], hostsReadAt: null });
   unread.queue.fleetDegraded = "registry unreadable";
@@ -370,13 +376,75 @@ test("Change when it starts: the job's own time and check stand in it, only chec
   assert.match(form(s), /value="ci"/); assert.doesNotMatch(form(s), /value="qa"/, "one machine without it would end the job");
   s.waiting.rows[0].queue = "pi-jobs@build3";
   assert.match(form(s), /value="qa"/, "its own machine has it");
+  s.waiting.rows[0].why = "deferred-start";
   s.held.rows[0].from = "label start-friday";
   assert.equal(form(s), "");
   assert.match(say(jobs.jobsHeld, view(s)), /change the label there/);
   delete s.held.rows[0].from;
   s.waiting.rows[0].why = "lock-busy";
   assert.equal(form(s), "", "a lock is no date and no check");
+  // A label's date that has come is behind the job: it waits for its automation's check, which can be changed here.
+  s.held.rows[0] = { ...s.held.rows[0], from: "label start-friday", after: NOW - MIN };
+  s.waiting.rows[0].why = "wait-hold";
+  assert.match(form(s), /name="after" value=""/, "a time that has passed is not one to send back");
+  assert.doesNotMatch(say(jobs.jobsHeld, view(s)), /change the label there/);
+  // A machine whose worker is too old to say which checks it has is not one that has none.
+  s.waiting.rows[0].queue = "pi-jobs";
+  s.hostBudgets.push(machine("old1", { caps: [], capsSeen: false }));
+  assert.match(form(s), /Which checks its machine has is not known/);
+  s.hostBudgets.pop();
+  s.hostBudgets[1].caps = [];
+  assert.match(form(s), /No check is on every machine that may take it/);
 });
+
+/** Jobs' two cards that have fields, in a page run by the console's own script. */
+function jobsPage(snapshot) {
+  const v = view(snapshot);
+  const cards = html`<section id="p-wj-held" data-panel>${jobs.jobsHeld(v)}</section><section id="p-wj-failed" data-panel>${jobs.jobsFailed(v)}</section>`;
+  const ctx = { session: { name: "ops", role: "operator" }, readOnly: false, data: { parkedCount: 0, now: NOW }, query: {}, theme: null, flash: null, maxStreams: 4 };
+  return runConsoleScript(CONSOLE_SCRIPT, String(pageHtml({ title: "pi-dispatch console: Jobs", name: "jobs", body: shellHtml("jobs", ctx, cards), live: "jobs", query: "" })));
+}
+const picked = (select, value) => {
+  for (const o of select.querySelectorAll("option")) o.liveSelected = o.value === value;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+};
+
+test("Change when it starts, through the page's script: an emptied time is sent as none, one left alone says what it showed, and so does a passed one", () => trapGlobalFetch(() => {
+  const body = (after, type) => {
+    const s = base({ hostBudgets: [machine("build3", { caps: ["w:ci", "w:qa"] })] });
+    s.held.rows = [{ jobId: "gh-1", waitedMs: MIN, checks: 0, after, answers: [{ profile: "ci", answer: "hold" }] }];
+    s.waiting.rows = [{ jobId: "gh-1", queue: "pi-jobs", why: "wait-hold", bucket: "check", attemptsMade: 0, stalled: 0 }];
+    const w = jobsPage(s);
+    const form = w.document.querySelector('form[data-action="held-change"]');
+    type(w, form);
+    w.submit(form);
+    return w.fetch.calls.find((c) => c.url === "/api/act/held-change/preview").body;
+  };
+  const time = (w, form, value) => w.type(form.querySelector('input[name="after"]'), value);
+  const shown = "2026-12-08T13:00:00Z";
+  const job = { jobId: "gh-1", queue: "pi-jobs" };
+  assert.deepEqual(body(NOW + 60 * MIN, (w, form) => time(w, form, "")), { ...job, shown, after: "", check: ":keep" });
+  assert.deepEqual(body(NOW + 60 * MIN, (w, form) => picked(form.querySelector("select"), "qa")), { ...job, shown, after: shown, check: "qa" });
+  assert.deepEqual(body(NOW - MIN, (w, form) => picked(form.querySelector("select"), "qa")), { ...job, after: "", check: "qa" }, "a passed time is not sent back as one");
+}));
+
+test("several failed jobs at once: one row of fields serves both buttons, each asking for its own act with what the row says", () => trapGlobalFetch(async () => {
+  const s = base({ failed: { rows: [{ jobId: "gh-f", queue: "pi-jobs", hasRecord: true, attemptsMade: 1, attempts: 1 }] } });
+  for (const [label, action] of [["Retry all 1", "retry-all-failed"], ["Remove all 1", "remove-all-failed"]]) {
+    const w = jobsPage(s);
+    const forms = w.document.querySelectorAll("form.wf-tools__f");
+    assert.equal(forms.length, 1);
+    const button = forms[0].querySelectorAll("button[type=submit]").find((b) => b.textContent.trim() === label);
+    w.type(forms[0].querySelector('input[name="repo"]'), "acme/web");
+    w.submit(forms[0], button);
+    const asked = w.fetch.calls.filter((c) => c.url.startsWith("/api/act/"));
+    assert.deepEqual(asked.map((c) => [c.url, c.body.repo]), [[`/api/act/${action}/preview`, "acme/web"]]);
+    // Preview again asks for the same act.
+    await w.fetch.open(`/api/act/${action}/preview`).answer(409, { refusal: "no", html: '<div class="confirm"><button type="button" data-again>Preview again</button></div>' });
+    w.document.querySelector("[data-again]").click();
+    assert.equal(w.fetch.calls.filter((c) => c.url === `/api/act/${action}/preview`).length, 2, label);
+  }
+}));
 
 test("delayed jobs are all listed; Cancel is offered for none that started, stalled, recovers or is a schedule's next start; a cut read is a floor", () => {
   const s = base();
@@ -504,4 +572,31 @@ test("every panel of the pages escapes what a machine, a job, a label or an auto
     assert.doesNotMatch(draw(fn, { now: NOW, role: "viewer", query: {}, data: {} }), /=>|=&gt;|\bundefined\b|\bnull\b|NaN/, `${name} with nothing read`);
   }
   assert.ok(drawn >= 30, `the census reaches the panels (${drawn})`);
+});
+
+test("a job whose sandbox waits for an answer is no running one: Running, the queues, the pause and a machine's slots leave it out and say so, with what it keeps", async () => {
+  const panel = (page, id) => { const m = new RegExp(`<section[^>]*id="${id}"[^]*?</section>`).exec(page); assert.ok(m, id); return m[0]; };
+  const drawn = String(await drawAsks("jobs"));
+  const active = panel(drawn, "p-wj-active");
+  assert.match(text(active), /^Running1, 1 slot held by a cancelled job, and 3 paused/);
+  const [atWork, waits] = active.split("Paused, waiting for your answer");
+  assert.ok(atWork.includes("gh-e802") && !/gh-c41f|gh-b3d7|local-9e20/.test(atWork), "none of the three stands among the running ones");
+  assert.match(text(waits), /gh-b3d7on mini1, 26m.*?nothing: it sleeps on disk, so its memory is free for other jobs/);
+  assert.match(text(waits), /gh-c41fon mini1, 6m.*?no slot; 2 GiB of memory, and the lock web-test-stack until 15:48 UTC/);
+  assert.match(text(waits), /local-9e20on mini2, since when is not known.*?no slot; 4 GiB of memory; whether it keeps a lock is not known/);
+  assert.equal([...waits.matchAll(/href="\/tasks\/[^"]*"[^>]*>(?:<svg[^]*?<\/svg>)?Open the question/g)].length, 2, "the way to each question that was read");
+  assert.match(text(panel(drawn, "p-wj-queues")), /pi-jobs@mini1.*?00and 2 asking.*?pi-jobs@mini2.*?00and 1 asking/);
+  assert.match(text(panel(drawn, "p-wj-pause")), /Running: 1a pause stops none of them; 3 more wait for your answer/);
+  assert.match(text(panel(String(await drawAsks("fleet")), "p-wf-machines")), /mini1.*?0 of 4 slots busy.*?mini2.*?0 of 2 slots busy/);
+  // A viewer reads the same and answers nothing.
+  const viewer = panel(String(await drawAsks("jobs", { role: "viewer" })), "p-wj-active");
+  assert.match(text(viewer), /Paused, waiting for an answer 3, not counted as running/);
+  assert.deepEqual([actions(viewer), /webhook/.test(viewer)], [[], false]);
+});
+
+// The widths themselves are a browser's: measured at 1280 px over every state of the page, where the last column was cut off.
+test("Jobs: the tables of many columns stand closer on a laptop, so Retry and Remove are not cut off", async () => {
+  const page = String(await drawAsks("jobs"));
+  for (const label of ["Queues", "Jobs that wait for another reason", "Failed jobs"]) assert.match(page, new RegExp(`aria-label="${label}"[^>]*><table class="wt wt--close[ "]`), label);
+  assert.match(PULSE_CSS, /@media \(max-width: 1360px\) \{\s*\.wt--close th, \.wt--close td \{ padding-inline: 4px; \}/);
 });

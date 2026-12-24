@@ -175,7 +175,7 @@ export const TIMELINE_WAIT_WORDS = Object.freeze({
   check: Object.freeze({ glyph: "clock", short: "held on a check", word: "check", long: "waits on a time or a check" }),
   retry: Object.freeze({ glyph: "rerun", short: "retry backoff", word: "retry", long: "waits to retry" }),
   pause: Object.freeze({ glyph: "pause", short: "pause window", word: "window", long: "waits out a pause window" }),
-  ready: Object.freeze({ glyph: "hourglass", short: "host getting ready", word: "not ready", long: "waits for its host to get ready" }),
+  ready: Object.freeze({ glyph: "hourglass", short: "machine getting ready", word: "not ready", long: "waits for its machine to get ready" }),
   paused: Object.freeze({ glyph: "queue", short: "queue paused", word: "paused", long: "its queue is paused" }),
   due: Object.freeze({ glyph: "bell", short: "due, not taken", word: "due", long: "due, and no worker has taken it" }),
   unknown: Object.freeze({ glyph: "tag", short: "unknown reason", word: "unknown", long: "a reason this console does not know" }),
@@ -195,12 +195,12 @@ export const PARKED_TAIL_TEXT = "waiting for you";
 export const NO_PROJECT_TEXT = "no project";
 
 /** The row of the jobs in the shared queue, which any host may take, last in the host grouping. */
-export const ANY_HOST_TEXT = "any host";
+export const ANY_HOST_TEXT = "any machine";
 
 /**
  * The row of what ran or runs on a host the record or the registry did not name, when it is not only shared-queue work.
  */
-export const HOST_NOT_KNOWN_TEXT = "host not known";
+export const HOST_NOT_KNOWN_TEXT = "machine not known";
 
 // ---- geometry -------------------------------------------------------------------------------------------------------
 
@@ -912,7 +912,7 @@ function shape(i, { by, now, start, nowX, xOf }) {
       s.bare = own(null);
       if (s.variants.length === 0) s.variants.push(s.bare);
     }
-    s.title = () => `${i.jobId}: running${i.host ? ` on ${i.host}` : ""} since ${whenText(i.startAt, now)} UTC${i.host ? "" : ", host not known"}`;
+    s.title = () => `${i.jobId}: running${i.host ? ` on ${i.host}` : ""} since ${whenText(i.startAt, now)} UTC${i.host ? "" : ", machine not known"}`;
   } else if (i.kind === "parked") {
     if (i.recorded) {
       s.variants = [own(inner(12 + labelPx(id) + 8) ? { text: id, sub: null, side: "in" } : null)];

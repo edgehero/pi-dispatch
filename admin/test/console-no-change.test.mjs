@@ -284,16 +284,16 @@ test("the two pages the rule had missed: the answer rules' standing answer form,
   assert.deepEqual(SPLIT_FORMS.filter((form) => formsOf(read).includes(form)).length >= 2 && !wordsOf(read).includes("offers no change"), true, "a split that was read: its forms");
   const unread = await drawSpend("insights-budget-split", { payload: allocationUnread() });
   assert.deepEqual(SPLIT_FORMS.filter((form) => formsOf(unread).includes(form)), [], "no form under a split that could not be read");
-  assert.ok(wordsOf(unread).includes("The budget split could not be read") && wordsOf(unread).includes("Valkey could not be read, so this page offers no change. What a change to the envelope file would meet is not known: the hosts that read it, what runs and what waits. Reload to try again."));
+  assert.ok(wordsOf(unread).includes("The budget split could not be read") && wordsOf(unread).includes("Valkey could not be read, so this page offers no change. What a change to the envelope file would meet is not known: the machines that read it, what runs and what waits. Reload to try again."));
   const viewer = await drawSpend("insights-budget-split", { role: "viewer", payload: allocationUnread() });
   assert.ok(!wordsOf(viewer).includes("offers no change") && SPLIT_FORMS.every((form) => !formsOf(viewer).includes(form)));
 });
 
 test("the sentence is true of its cause: a Valkey that did not answer, one that answered with an error, and a page whose deadline cut the read", async () => {
   assert.deepEqual(DEPLOYMENT_UNREAD_WORDS, { silent: "Valkey could not be read", error: "Valkey answered this page's read with an error", late: "This page could not read the deployment in time", fault: "This console failed while it read the deployment" });
-  const says = (why, file = "triggers file") => `${DEPLOYMENT_UNREAD_WORDS[why]}, so ${why === "late" ? "it" : "this page"} offers no change. What a change to the ${file} would meet is not known: the hosts that read it, what runs and what waits. Reload to try again.`;
+  const says = (why, file = "triggers file") => `${DEPLOYMENT_UNREAD_WORDS[why]}, so ${why === "late" ? "it" : "this page"} offers no change. What a change to the ${file} would meet is not known: the machines that read it, what runs and what waits. Reload to try again.`;
   // Issue #1073: an error names its code and its class, and a code whose cause waiting does not end asks for no reload.
-  const saysCode = (code, file = "triggers file") => `Valkey answered this page's read with ${code}, so this page offers no change. ${code} is a key of another type: the key holds another kind of value. Waiting does not change that: an operator has to remove or repair that key first. What a change to the ${file} would meet is not known: the hosts that read it, what runs and what waits.`;
+  const saysCode = (code, file = "triggers file") => `Valkey answered this page's read with ${code}, so this page offers no change. ${code} is a key of another type: the key holds another kind of value. Waiting does not change that: an operator has to remove or repair that key first. What a change to the ${file} would meet is not known: the machines that read it, what runs and what waits.`;
   // Nothing answered.
   const silent = await drawn("trigger-edit", "index=0", on(DOWN()), "operator");
   // Issue #1359 row 4: the Edit tab says it twice, where its fields' form and what its jobs get's form would be.

@@ -93,7 +93,7 @@ test("levers: pages as links where the reader can open them, a command for an op
 	const operator = String(leversHtml(levers, { href, operator: true }));
 	assert.match(operator, /<a class="link" href="\/config#cf-scoped-limits">Change the limit<\/a>/);
 	assert.ok(!operator.includes("Gone"), "a page the reader cannot open is left out");
-	assert.match(operator, /Let one job try it now: <span class="code">pi-dispatch auth trial c<\/span> on its host/);
+	assert.match(operator, /Let one job try it now: <span class="code">pi-dispatch auth trial c<\/span> on its machine/);
 	assert.ok(!String(leversHtml(levers, { href })).includes("pi-dispatch auth"), "a viewer is given no command");
 	assert.equal(leversHtml([], { href }), null);
 	const chained = row({ why: "chained", bucket: "run", holder: "gh-0" });
@@ -270,28 +270,28 @@ test("a queued job's run page reads the subscriptions' state when its wait names
 test("a size that fits no slot says the job's size and the host's limit it does not fit, with the levers that exist (#1338)", () => {
 	const host = explainWait(row({ why: "size-never-fits", host: "build3", memMiB: 8192, cpuCenti: 200, fit: "memory", fitBy: "host", fitLimit: 4096 }), { role: "operator" });
 	assert.equal(partsText(host.blocker), "Needs 8 GiB of memory; build3's job budget gives at most 4 GiB");
-	assert.deepEqual(host.levers.map((l) => [l.label, l.page, l.anchor ?? null]), [["Open build3", "host", null], ["Change its project's size", "config", "cf-scoped-limits"], ["See the other hosts", "fleet", null]]);
+	assert.deepEqual(host.levers.map((l) => [l.label, l.page, l.anchor ?? null]), [["Open build3", "host", null], ["Change its project's size", "config", "cf-scoped-limits"], ["See the other machines", "fleet", null]]);
 	const share = explainWait(row({ why: "size-never-fits", host: "build3", memMiB: 2048, cpuCenti: 150, fit: "cpu", fitBy: "share", fitLimit: 100 }));
 	assert.equal(partsText(share.blocker), "Needs 1.5 CPUs; its project's share of build3 gives at most 1 CPU");
 	assert.equal(share.levers[1].label, "Change its project's size or share");
-	assert.equal(partsText(explainWait(row({ why: "size-never-fits", memMiB: 1536, cpuCenti: 100, fit: "memory", fitBy: "host", fitLimit: 1024 })).blocker), "Needs 1536 MiB of memory; this host's job budget gives at most 1 GiB");
+	assert.equal(partsText(explainWait(row({ why: "size-never-fits", memMiB: 1536, cpuCenti: 100, fit: "memory", fitBy: "host", fitLimit: 1024 })).blocker), "Needs 1536 MiB of memory; this machine's job budget gives at most 1 GiB");
 	// An older worker's record names none of the numbers: today's sentence alone, nothing guessed.
 	const older = explainWait(row({ why: "size-never-fits", host: "build3" }));
 	assert.equal(older.blocker, null);
-	assert.equal(partsText(older.why), "Its size fits no slot on build3; another host may take it");
+	assert.equal(partsText(older.why), "Its size fits no slot on build3; another machine may take it");
 	assert.equal(explainWait(row({ why: "size-never-fits", memMiB: 8192, cpuCenti: 200, fit: "disk", fitBy: "host", fitLimit: 1 })).blocker, null);
 });
 
 test("newer-release says what is newer, its versions where known, and the release the host runs; the host page is the lever (#1339)", () => {
 	const job = explainWait(row({ why: "newer-release", bucket: "ready", host: "build3", newer: "job-data", declared: 19, reads: 18, release: "5.6.0" }));
-	assert.equal(partsText(job.blocker), "Its job data was written by a newer pi-dispatch (version 19; this host reads up to 18). build3 runs pi-dispatch 5.6.0");
+	assert.equal(partsText(job.blocker), "Its job data was written by a newer pi-dispatch (version 19; this machine reads up to 18). build3 runs pi-dispatch 5.6.0");
 	assert.deepEqual(job.levers.map((l) => l.page), ["host", "updates"], "the host's page, never a command on this page");
 	assert.equal(job.levers.some((l) => l.kind === "cli"), false);
 	const settings = explainWait(row({ why: "newer-release", bucket: "ready", newer: "settings", release: "5.6.0" }));
-	assert.equal(partsText(settings.blocker), "The settings overlay was written by a newer pi-dispatch, version not known. This host runs pi-dispatch 5.6.0");
+	assert.equal(partsText(settings.blocker), "The settings overlay was written by a newer pi-dispatch, version not known. This machine runs pi-dispatch 5.6.0");
 	// An older worker's record names no kind: the host alone, as before.
-	assert.equal(partsText(explainWait(row({ why: "newer-release", bucket: "ready", host: "build3" })).blocker), "Host build3");
-	assert.equal(partsText(explainWait(row({ why: "newer-release", bucket: "ready", host: "build3", newer: "x" })).blocker), "Host build3");
+	assert.equal(partsText(explainWait(row({ why: "newer-release", bucket: "ready", host: "build3" })).blocker), "Machine build3");
+	assert.equal(partsText(explainWait(row({ why: "newer-release", bucket: "ready", host: "build3", newer: "x" })).blocker), "Machine build3");
 });
 
 test("Upgrade is a newer-release row's own lever where this console's release is newer than its host's and the page may ask it (#1339, #1293 PR 8)", () => {

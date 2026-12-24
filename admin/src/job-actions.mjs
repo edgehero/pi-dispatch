@@ -1853,7 +1853,8 @@ export async function planHeldChange({ url, jobId, queue = null, after = null, c
  * the time and the words a page draws, no answer of a check it no longer waits for, and the wake that lets a dated job read its
  * new date at its next pickup (`takeWake`). The rest, its lease and its next look, the worker's gate writes when it picks it up.
  * KEYS: the delayed set, the job, its hold, its Start now mark. ARGV: id, data as read, data now, the time or "", the label, the
- * instant, then each answer field to drop.
+ * instant, "1" where a check is new, then each answer field to drop. A new check starts with no fault of the one before it; how
+ * often the job was checked stays, since that is the job's own bound.
  */
 const HELD_CHANGE_LUA = `if redis.call('ZSCORE', KEYS[1], ARGV[1]) == false then return -1 end
 if redis.call('HGET', KEYS[2], 'data') ~= ARGV[2] then return -2 end
@@ -1862,7 +1863,8 @@ redis.call('DEL', KEYS[4])
 if redis.call('HGET', KEYS[3], 'since') then
   if ARGV[4] == '' then redis.call('HDEL', KEYS[3], 'after') else redis.call('HSET', KEYS[3], 'after', ARGV[4]) end
   redis.call('HSET', KEYS[3], 'label', ARGV[5], 'wakeAt', ARGV[6])
-  for i = 7, #ARGV do redis.call('HDEL', KEYS[3], ARGV[i]) end
+  if ARGV[7] == '1' then redis.call('HDEL', KEYS[3], 'faults') end
+  for i = 8, #ARGV do redis.call('HDEL', KEYS[3], ARGV[i]) end
 end
 return 1`;
 
@@ -1896,11 +1898,12 @@ export async function changeHeldJob({ url, jobId, after = null, check = HELD_CHE
     const ready = await within(work, timeoutMs, () => ({ unreachable: "timed out reaching the queue" }));
     if (!ready.held) return ready;
     const { held, change, at } = ready;
+    const fresh = change.will.checks.some((name) => !change.was.checks.includes(name));
     const holds = Math.max(change.will.at ?? 0, change.ownAfter ?? 0);
     const dropped = change.was.checks.filter((name) => !change.will.checks.includes(name)).map((name) => `a:${name}`);
     let wrote;
     try {
-      wrote = await within(Promise.resolve().then(() => redis.eval(HELD_CHANGE_LUA, 4, queueKeyOf(held.q, QUEUE_KEY.delayed), queueKeyOf(held.q, jobId), jobKey(jobId), startNowKey(jobId), jobId, held.raw, JSON.stringify(change.data), holds > 0 ? String(holds) : "", waitLabel(change.data) ?? "", String(at), ...dropped)), timeoutMs, () => Promise.reject(new Error("timed out")));
+      wrote = await within(Promise.resolve().then(() => redis.eval(HELD_CHANGE_LUA, 4, queueKeyOf(held.q, QUEUE_KEY.delayed), queueKeyOf(held.q, jobId), jobKey(jobId), startNowKey(jobId), jobId, held.raw, JSON.stringify(change.data), holds > 0 ? String(holds) : "", waitLabel(change.data) ?? "", String(at), fresh ? "1" : "", ...dropped)), timeoutMs, () => Promise.reject(new Error("timed out")));
     } catch {
       return { invalid: jobLast("the change may or may not have been written (Valkey did not answer in time); look at the job", jobId), partial: true };
     }

@@ -246,6 +246,8 @@ function agentLocks(value) {
     triggers: (Array.isArray(l.triggers) ? l.triggers : []).slice(0, 500).filter((t) => int(t?.index) !== null).map((t) => ({ index: t.index, type: typeof t.type === "string" && /^[a-z_]{1,20}$/.test(t.type) ? t.type : null })),
     holder: l.holder && HOST.test(l.holder.host ?? "") && JOB.test(l.holder.jobId ?? "") ? { host: l.holder.host, jobId: l.holder.jobId } : null,
     holderOdd: l.holderOdd === true,
+    // Only where Valkey answered its claim with an error: who holds it is not known, which is not free.
+    ...(l.claimUnread === true ? { claimUnread: true } : {}),
     claimLeftMs: int(l.claimLeftMs),
     waiting: int(l.waiting),
     line: (Array.isArray(l.line) ? l.line : []).slice(0, 50).filter((w) => JOB.test(w?.jobId ?? "")).map((w) => ({ jobId: w.jobId, madeAt: int(w.madeAt), since: int(w.since) })),
@@ -348,7 +350,7 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // agent of a console.
   if (key === "settled" || key === "projectSettled") return undefined;
   // Nor its finish line, Done means: a person's words, the issue's and what reviews found beside them.
-  if (key === "finishLine" || key === "questionPauses") return undefined;
+  if (key === "finishLine" || key === "questionPauses" || key === "pausedAsks") return undefined;
   // Issue #1310: an automation's own review (a trigger row's `review`), a skill's name and an amount, rebuilt; the same name on a
   // work record is the forge's review word, a string the rules below keep or drop.
   if (key === "review" && value !== null && typeof value === "object" && !Array.isArray(value) && "flow" in value) return typeof value.flow === "string" && /^[a-z0-9_-]{1,64}$/.test(value.flow) ? { flow: value.flow, ...(typeof value.maxCostUsd === "string" && /^[0-9]{1,6}(\.[0-9]{1,6})?$/.test(value.maxCostUsd) && { maxCostUsd: value.maxCostUsd }) } : undefined;

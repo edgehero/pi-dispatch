@@ -77,7 +77,7 @@ test("the Doctor card's Run doctor is an operator's on a console that acts, its 
   assert.doesNotMatch(String(hostDoctor(view({ role: "viewer" }))), /data-action="host-doctor"|<span>doctor<\/span>/);
   const ro = String(hostDoctor(view({ readOnly: true })));
   assert.doesNotMatch(ro, /data-action="host-doctor"/);
-  assert.match(ro, /This console is read-only, so it asks no host for this\./);
+  assert.match(ro, /This console is read-only, so it asks no machine for this\./);
   assert.match(ro, DOCTOR_FOLDED, "a person on that host still has the command");
 });
 
@@ -146,7 +146,7 @@ test("Fleet offers Run doctor on every machine whose result is old and whose wor
   assert.match(block("mini1"), DOCTOR_FORM("mini1"), "this console's own host, whose worker takes no request, under the grant: the setup child does it");
   assert.match(block("mini2"), DOCTOR_FORM("mini2"), "a worker that takes requests");
   assert.doesNotMatch(block("old"), /data-action="host-doctor"/);
-  assert.match(block("old"), /old&#39;s worker \(version 5\.6\.1\) takes no requests from the console, so this is done on the host\./);
+  assert.match(block("old"), /old&#39;s worker \(version 5\.6\.1\) takes no requests from the console, so this is done on the machine\./);
   for (const name of ["mini1", "mini2", "old"]) assert.match(block(name), DOCTOR_FOLDED, `${name}: the command folded`);
 });
 
@@ -193,7 +193,7 @@ test("a leftover's Remove names its container as its runtime lists it, Remove al
   assert.doesNotMatch(viewer, /data-action=|<span>docker<\/span>|<span>--pin<\/span>/);
   const ro = String(hostSandboxes(view({ readOnly: true })));
   assert.doesNotMatch(ro, /data-action=/);
-  assert.match(ro, /This console is read-only, so it asks no host for this\./);
+  assert.match(ro, /This console is read-only, so it asks no machine for this\./);
   assert.match(ro, FOLDED("<span>pi-job-gh-4a7e</span>"), "a person on that host still has the command");
   assert.match(ro, /this console is read-only, so it pins nothing/);
 });
@@ -243,7 +243,7 @@ test("Update pi is a button on each host of Updates' pi on each host, its comman
   assert.doesNotMatch(html, /yours to update/);
   const ro = String(updatesHosts(view({ readOnly: true })));
   assert.doesNotMatch(ro, /data-action="host-pi-update"/);
-  assert.match(ro, /This console is read-only, so it asks no host for this\./);
+  assert.match(ro, /This console is read-only, so it asks no machine for this\./);
   assert.match(ro, FOLDED("<span>update</span>"), "a person on that host still has the command");
   const viewer = String(updatesHosts(view({ role: "viewer" })));
   assert.doesNotMatch(viewer, /data-action=|<span>update<\/span>/);

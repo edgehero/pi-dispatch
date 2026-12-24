@@ -217,7 +217,7 @@ test("runMatches: each field, positive and negative", () => {
   assert.equal(runMatches(rec("manual:nightly:1", AT), parseRunFilter({ trigger: "nightly" }).filter), true, "a manual fire of the scheduler too");
 });
 
-test("parseRunFilter: every priced bare model id is a filter that finds its run, a leading @ or ~ included; the hostile shapes stay refused (#668)", async () => {
+test("parseRunFilter: every priced bare model id is a filter that finds its run, a leading @ or ~ included; the machineile shapes stay refused (#668)", async () => {
   const { listPricedModels } = await import("@edgehero/pi-dispatch/pricing");
   const ids = [...new Set(listPricedModels().map((m) => m.id))];
   assert.ok(ids.some((id) => id.startsWith("@")), "the catalog has an @ id, so the walk proves something");
@@ -271,7 +271,7 @@ test("readRunsPage: local and mirror merged newest first; paging by a score curs
   const redis = await prefixed("page");
   const logsDir = tempDir("pd-641-page-");
   try {
-    // Twelve runs a minute apart: the even ones on this host's disk, the odd ones mirrored by another host, and one
+    // Twelve runs a minute apart: the even ones on this machine's disk, the odd ones mirrored by another host, and one
     // (r04) on both, the same record, which the merge shows once.
     const all = Array.from({ length: 12 }, (_, i) => rec(`r${String(i).padStart(2, "0")}`, AT - (12 - i) * MIN, { host: i % 2 ? "hostb" : "hosta" }));
     for (const [i, r] of all.entries()) {
@@ -563,7 +563,7 @@ test("readParkedRuns: a later run on the same kind + target answers a parked one
   assert.equal(by["repeat:nightly:1760443200000"].chainCount, 2, "a cron run's key is its scheduler id");
   assert.equal(by["gh-11b"].answered, false, "an EARLIER run is not an answer");
   assert.equal(by["gh-11b"].chainCount, null, "a corrupt counter is unknown, never a guess");
-  assert.ok(readParkedRuns({ runs, now: AT }).every((p) => p.chainCount === null), "no sessions dir on this host: unknown");
+  assert.ok(readParkedRuns({ runs, now: AT }).every((p) => p.chainCount === null), "no sessions dir on this machine: unknown");
   assert.deepEqual(readParkedRuns({ runs: null, now: AT }), []);
   assert.equal(readParkedRuns({ runs, now: () => AT })[0].ageMs, 5 * MIN, "a clock function too");
 });
@@ -804,7 +804,7 @@ const breakHost = async (redis, name) => {
 };
 const ROW_WORDS = "1 of 2 host rows not read, of which Valkey answered with an error: hostw (WRONGTYPE)";
 
-test("createFleetReader on a real Valkey: a host whose row is not a hash is named in queue.unreadHosts with WRONGTYPE, the other hosts are read, and its queue's lists are floors until its row was read once (#1036, VALKEY_TEST_URL)", { skip: live, timeout: 30_000 }, async () => {
+test("createFleetReader on a real Valkey: a host whose row is not a hash is named in queue.unreadHosts with WRONGTYPE, the other machines are read, and its queue's lists are floors until its row was read once (#1036, VALKEY_TEST_URL)", { skip: live, timeout: 30_000 }, async () => {
   const { stateOf } = await import("../src/console/live.mjs");
   const { hostsForAgent } = await import("../src/tool-reads.mjs");
   const redis = await prefixed("row1036");
@@ -859,7 +859,7 @@ test("createFleetReader on a real Valkey: a host whose row is not a hash is name
 // Issue #1036: the reader wrote the marks of a registry read in part on both sides of an await, and a snapshot read
 // them off the reader at its end. It took rows that publish `consumers`, as every worker's does: that await is the
 // read of their queues, a round trip, and with rows that publish none it never yielded.
-test("createFleetReader on a real Valkey: two snapshots that overlap each say what their own registry read saw, the host not read named and the lists floors, while the other is mid-read (#1036, VALKEY_TEST_URL)", { skip: live, timeout: 30_000 }, async () => {
+test("createFleetReader on a real Valkey: two snapshots that overlap each say what their own registry read saw, the machine not read named and the lists floors, while the other is mid-read (#1036, VALKEY_TEST_URL)", { skip: live, timeout: 30_000 }, async () => {
   const { parseConsumerHealth } = await import("../../worker/src/consumer-health.mjs");
   const redis = await prefixed("overlap1036");
   const logsDir = tempDir("pd-1036-overlap-");
@@ -921,7 +921,7 @@ test("createFleetReader on a real Valkey: two snapshots that overlap each say wh
     await evalGate.arrived;
     // The first is assembled now, while the second is mid-read: it says what ITS read saw.
     queueGate.reopen();
-    assert.deepEqual(marksOf(await first), PART, "the host that was not read is named, and the lists it could be in are floors");
+    assert.deepEqual(marksOf(await first), PART, "the machine that was not read is named, and the lists it could be in are floors");
     evalGate.reopen();
     assert.deepEqual(marksOf(await second), PART);
 
@@ -1093,7 +1093,7 @@ test("the registry's error keys, each held: readHosts' code beside unreachable, 
   }
 });
 
-test("createFleetReader: a registry read in part names every host it did not read up to the bound and counts the rest, and one with no last row makes the lists floors (#1036)", async () => {
+test("createFleetReader: a registry read in part names every machine it did not read up to the bound and counts the rest, and one with no last row makes the lists floors (#1036)", async () => {
   const logsDir = tempDir("pd-1036-many-");
   const names = Array.from({ length: UNREAD_HOSTS_MAX + 3 }, (_, i) => `late${String(i).padStart(2, "0")}`);
   let registry = async () => ({ hosts: [{ name: "hosta", routes: true }], incomplete: `${names.length} of ${names.length + 1} host rows not read`, unreadHosts: names, hostErrors: { late01: "WRONGTYPE", late02: "<script>" } });
@@ -1869,7 +1869,7 @@ test("createFleetReader: a full wide window that ends inside a span makes that s
   assert.deepEqual([full.runsDay.floor, full.spendByHour.floor, full.softHoldToday.floor], [true, true, true], "all 1000 inside today: every fold a floor");
 });
 
-test("createFleetReader: each host row carries the registry's ttlAgeMs, skewMs and noExpiry, re-checked; hostsReadAt is the last good read (#737)", async () => {
+test("createFleetReader: each machine row carries the registry's ttlAgeMs, skewMs and noExpiry, re-checked; hostsReadAt is the last good read (#737)", async () => {
   const logsDir = tempDir("pd-737-hosts-clock-");
   let t = AT;
   let hosts = [
@@ -2233,7 +2233,7 @@ test("createFleetReader: a read names a queue whose read Valkey answered with an
  * `state` says what each queue's reads answer (true: paused, false: running, "errored": the paused read is answered
  * with WRONGTYPE, "uncounted": the counts are, "both": both are, "lost": the connection failed with no answer), looked up at each read, so
  * a reader that keeps its queues reads what `state` says now. `probe` is the client that names them: an empty registry
- * and a scan that finds the host queues.
+ * and a scan that finds the machine queues.
  */
 function fleetOf1064(state) {
   const reply = () => Promise.reject(Object.assign(new Error("WRONGTYPE Operation against a key holding the wrong kind of value"), { name: "ReplyError" }));
@@ -2266,7 +2266,7 @@ const machinesForms = (view) => switchForms(`${fleetHead(view) ?? ""}${fleetStat
 const panelView = (snapshot, over = {}) => ({ role: "operator", readOnly: false, now: AT, query: {}, data: { snapshot }, ...over });
 
 // Issue #1035: the bar read `queueCounts` alone, where an errored queue has no row, so over every READ queue paused it
-// said "The fleet is paused" and offered Resume with no Pause; and with no read queue paused, Pause with no Resume.
+// said "Everything is paused" and offered Resume with no Pause; and with no read queue paused, Pause with no Resume.
 test("the Fleet bar and the overview's Hosts head over the five paused states of a fleet with a queue Valkey answered with an error: never the fleet paused over a queue nobody read, the queue named, and both switches whenever a state is not known (#1035)", async () => {
   const redis = { on() {}, async get() { return null; }, async mget(...keys) { return keys.map(() => null); }, async smembers() { return []; }, async hgetall() { return {}; }, async zrevrangebyscore() { return []; }, async exists() { return 0; }, disconnect() {} };
   const logsDir = tempDir("pd-1035-bar-");
@@ -2327,8 +2327,8 @@ test("without a snapshot Fleet and the overview's Hosts card offer Pause and Res
     for (const out of [bar, hosts]) {
       assert.deepEqual(switchForms(out), ["fleet-pause", "fleet-resume"], out);
       assert.ok(out.includes(`<p class="banner__t">${KILL_SWITCH_UNREAD_TEXT}</p>`), out);
-      assert.match(out, /data-action="fleet-pause" autocomplete="off"><button class="btn btn--danger" type="submit">.*?Pause the fleet<\/button>/);
-      assert.match(out, /data-action="fleet-resume" autocomplete="off"><button class="btn btn--paid" type="submit">.*?Resume the fleet<\/button>/);
+      assert.match(out, /data-action="fleet-pause" autocomplete="off"><button class="btn btn--danger" type="submit">.*?Pause everything<\/button>/);
+      assert.match(out, /data-action="fleet-resume" autocomplete="off"><button class="btn btn--paid" type="submit">.*?Resume everything<\/button>/);
     }
     // The sentence leads; the forms come under it.
     assert.ok(bar.indexOf("could not be read") < bar.indexOf("data-action"));
@@ -2365,7 +2365,7 @@ test("without a snapshot Fleet and the overview's Hosts card offer Pause and Res
     assert.deepEqual(await forms({ rows: { "host:h:hostw": answeredWith("WRONGTYPE") } }), [true, true, RUNNING_PART, ["fleet-resume", "fleet-pause"], ["fleet-pause", "fleet-resume"]], "a registry read in part: hostw's queue may exist and be paused");
     assert.deepEqual(await forms({ index: noAnswer }), [true, false, RUNNING_PART, ["fleet-resume", "fleet-pause"], ["fleet-pause", "fleet-resume"]], "a registry not read at all");
     // Every queue that was read is paused: Resume alone over a whole read, and Pause as well over a registry read in
-    // part, for the host's queue the read did not ask.
+    // part, for the machine's queue the read did not ask.
     allPaused = true;
     assert.deepEqual(await forms({}), [false, false, "Everything is paused", ["fleet-resume"], ["fleet-resume"]]);
     assert.deepEqual(await forms({ rows: { "host:h:hostw": answeredWith("WRONGTYPE") } }), [true, true, "Every queue that was read is paused: the machines were not read whole", ["fleet-resume", "fleet-pause"], ["fleet-pause", "fleet-resume"]]);
@@ -2561,7 +2561,7 @@ function lookupFleet({ held = {}, hosts = [], scan = { names: [], incomplete: nu
 }
 
 test("createFleetReader: the by-id job lookup asks every queue the kill switch flips, so a job waiting on a stopped host's queue is found, and a lookup that is not whole is no absence (#737)", async () => {
-  // The registry no longer names the host; its queue, and the job waiting in it, are still there.
+  // The registry no longer names the machine; its queue, and the job waiting in it, are still there.
   const gone = lookupFleet({ held: { "pi-jobs@gone": { "gh-wait": "waiting" } }, scan: { names: ["pi-jobs@gone"], incomplete: null } });
   try {
     const s = await gone.reader.snapshot({ switchQueues: true });
@@ -2588,7 +2588,7 @@ test("createFleetReader: the by-id job lookup asks every queue the kill switch f
   }
 });
 
-test("a job waiting on a host queue the registry no longer names keeps its run page, never the run-not-found page (#737)", async () => {
+test("a job waiting on a machine queue the registry no longer names keeps its run page, never the run-not-found page (#737)", async () => {
   const { loadPageData, renderPage } = await import("../src/console/pages.mjs");
   const { reader } = lookupFleet({ held: { "pi-jobs@gone": { "gh-wait": "waiting" } }, scan: { names: ["pi-jobs@gone"], incomplete: null } });
   try {
@@ -2841,7 +2841,7 @@ test("a miss over the kept discovery waits for a new scan that takes most of its
   });
   try {
     assert.equal((await reader.jobStatus("gh-warm")).found, false);
-    // Inside the kept set's window, a host queue and its job appear, and the next scan takes 1.2 s of its 2 s.
+    // Inside the kept set's window, a machine queue and its job appear, and the next scan takes 1.2 s of its 2 s.
     clock.now = AT + WAITING_DISCOVERY_TTL_MS / 2;
     names = ["pi-jobs@late"];
     held["pi-jobs@late"] = { "gh-late": "waiting" };
@@ -3073,7 +3073,7 @@ test("a later unclear lookup clears a remembered absence, and live loads never s
   }
 });
 
-test("the live run facts allowlist excludes queue payload text, validates fields and resolves the host's venue (#747)", async () => {
+test("the live run facts allowlist excludes queue payload text, validates fields and resolves the machine's venue (#747)", async () => {
   const logsDir = tempDir("pd-747-live-facts-");
   const settingsFile = join(logsDir, "settings.json");
   writeFileSync(settingsFile, JSON.stringify({ maxTurns: 40, provider: "anthropic", model: "claude" }));
@@ -3694,7 +3694,7 @@ test("createFleetReader: a fleet pause and resume on a Valkey that does not answ
   const awakeResumer = endingReader(known.mk, [], { ownQueueNamesFn: () => ["pi-jobs@hosta"], discoverHostQueuesFn: async () => ["pi-jobs@hosta"] });
   assert.deepEqual((await awakeResumer.resume()).results[0].res.queues, ["pi-jobs", "pi-jobs@hosta"]);
   await awakeResumer.dispose();
-  // No own queue handed in, or a name that is not a host queue's, adds none.
+  // No own queue handed in, or a name that is not a machine queue's, adds none.
   for (const names of [[], ["pi-jobs-other"], null]) {
     const other = switchQueues();
     const plain = frozenReader(names, other.mk);
@@ -3911,7 +3911,7 @@ test("createFleetReader: one queue's switch over a registry it could not read re
   const reader = endingReader(mk, [], { readLiveHostsFn: async () => ({ unreachable: "registry down" }) });
   await reader.snapshot();
   await settle();
-  assert.deepEqual(await reader.pauseQueue({ queue: "pi-jobs@gone", paused: true }), { invalid: "\"pi-jobs@gone\" is not a queue this deployment drains (pi-jobs); the host registry could not be read, so a host's queue may be missing from that list. Nothing was changed" });
+  assert.deepEqual(await reader.pauseQueue({ queue: "pi-jobs@gone", paused: true }), { invalid: "\"pi-jobs@gone\" is not a queue this deployment drains (pi-jobs); the machine registry could not be read, so a machine's queue may be missing from that list. Nothing was changed" });
   assert.ok(!built.some((q) => q.name === "pi-jobs@gone"), "and no queue is built for it");
   await reader.dispose();
 });
@@ -4053,12 +4053,12 @@ test("createFleetReader on a real Valkey: a first snapshot that fell in a freeze
   }
 });
 
-test("createFleetReader on a real Valkey: a host queue first read in a freeze lists its schedules once Valkey answers, where it read as none until a restart (#986, VALKEY_TEST_URL)", { skip: live, timeout: 30_000 }, async () => {
+test("createFleetReader on a real Valkey: a machine queue first read in a freeze lists its schedules once Valkey answers, where it read as none until a restart (#986, VALKEY_TEST_URL)", { skip: live, timeout: 30_000 }, async () => {
   const r = await readerOverProxy("host");
   const host = `h986-${process.pid}-${Date.now().toString(36)}`;
   try {
     await r.seed(host, "nightly-986");
-    // The shared queue has read its schedulers once, so its own child is past its INFO: only the host's queue is new.
+    // The shared queue has read its schedulers once, so its own child is past its INFO: only the machine's queue is new.
     assert.deepEqual((await r.reader.snapshot()).schedulers, []);
     r.fleet.registry = async () => ({ hosts: [{ name: host, routes: true }] });
     // The host's queue is built and connected by a read that asks it for no schedule.
@@ -4067,7 +4067,7 @@ test("createFleetReader on a real Valkey: a host queue first read in a freeze li
     r.proxy.freeze();
     await assert.rejects(r.reader.snapshot(), /Command timed out/);
     await soon(() => r.heard.length > 0);
-    assert.deepEqual(r.heard, [`pi-jobs@${host}: Command timed out`], "the host queue's scheduler child, and no other");
+    assert.deepEqual(r.heard, [`pi-jobs@${host}: Command timed out`], "the machine queue's scheduler child, and no other");
     r.proxy.thaw();
     const snap = await r.reader.snapshot();
     assert.deepEqual([snap.schedulers.map((s) => s.key), snap.schedulersReadInPart], [["nightly-986"], false]);
@@ -4077,7 +4077,7 @@ test("createFleetReader on a real Valkey: a host queue first read in a freeze li
   }
 });
 
-test("createFleetReader on a real Valkey: schedulersReadInPart while a host queue's schedules cannot be read or the registry was never read, and not on a list that is whole (#986, VALKEY_TEST_URL)", { skip: live, timeout: 30_000 }, async () => {
+test("createFleetReader on a real Valkey: schedulersReadInPart while a machine queue's schedules cannot be read or the registry was never read, and not on a list that is whole (#986, VALKEY_TEST_URL)", { skip: live, timeout: 30_000 }, async () => {
   const { stateOf } = await import("../src/console/live.mjs");
   const r = await readerOverProxy("short");
   const host = `h986-${process.pid}-${Date.now().toString(36)}`;
@@ -4085,14 +4085,14 @@ test("createFleetReader on a real Valkey: schedulersReadInPart while a host queu
   const short = (snap) => [snap.schedulers.map((s) => s.key), snap.schedulersReadInPart, stateOf(snap, "viewer", { now: AT }).schedulersReadInPart];
   try {
     await r.seed(host, "nightly-986");
-    // Never read: only the shared queue is known, so the host's schedule is not in the list and the list says so.
+    // Never read: only the shared queue is known, so the machine's schedule is not in the list and the list says so.
     r.fleet.registry = async () => { throw new Error("WRONGTYPE"); };
     const never = await r.reader.snapshot();
     assert.deepEqual([...short(never), never.hostsReadAt, Boolean(never.queue.fleetDegraded)], [[], true, true, null, true]);
-    // Read: the host's queue is asked, and the list is whole.
+    // Read: the machine's queue is asked, and the list is whole.
     r.fleet.registry = async () => ({ hosts: [{ name: host, routes: true }] });
     assert.deepEqual(short(await r.reader.snapshot()), [["nightly-986"], false, false]);
-    // The host queue's scheduler read alone fails (Valkey answers it with an error): the rest of the snapshot is read.
+    // The machine queue's scheduler read alone fails (Valkey answers it with an error): the rest of the snapshot is read.
     await r.direct.rename(repeatKey, `${repeatKey}-aside`);
     await r.direct.set(repeatKey, "not a sorted set");
     const lost = await r.reader.snapshot();
@@ -4114,7 +4114,7 @@ test("createFleetReader on a real Valkey: the shared queue's scheduler read that
   const repeatKey = `bull:${r.prefix}pi-jobs:repeat`;
   try {
     assert.deepEqual((await r.reader.snapshot()).schedulers, []);
-    // Valkey answers the shared queue's scheduler read with an error. A host queue's is kept as not read; this one is not.
+    // Valkey answers the shared queue's scheduler read with an error. A machine queue's is kept as not read; this one is not.
     await r.direct.set(repeatKey, "not a sorted set");
     await assert.rejects(r.reader.snapshot(), /WRONGTYPE/);
     await r.direct.del(repeatKey);
@@ -4130,7 +4130,7 @@ test("createFleetReader: one queue's pause over a registry that could not be rea
   const { built, asked, mk } = switchQueues();
   const reader = endingReader(mk, [], { readLiveHostsFn: async () => { throw new Error(words); } });
   const gone = await reader.pauseQueue({ queue: "pi-jobs@gone", paused: true });
-  assert.deepEqual(gone, { invalid: "\"pi-jobs@gone\" is not a queue this deployment drains (pi-jobs); the host registry could not be read, so a host's queue may be missing from that list. Nothing was changed" });
+  assert.deepEqual(gone, { invalid: "\"pi-jobs@gone\" is not a queue this deployment drains (pi-jobs); the machine registry could not be read, so a machine's queue may be missing from that list. Nothing was changed" });
   assert.ok(!gone.invalid.includes("10.9.8.7"), "the registry read's own error stays out of a page's sentence");
   assert.deepEqual([built.map((q) => q.name), asked], [["pi-jobs"], []], "no queue was built or flipped for it");
   await reader.dispose();
@@ -4143,7 +4143,7 @@ test("createFleetReader: a fleet pause names a held queue discovery no longer fi
   const reader = endingReader(mk, [], { readLiveHostsFn: () => registry(), discoverHostQueuesFn: async () => found });
   await reader.snapshot({ switchQueues: true });
   await settle();
-  // Now neither the registry nor the scan names the two host queues the reader holds: a pause still pauses them, and says so.
+  // Now neither the registry nor the scan names the two machine queues the reader holds: a pause still pauses them, and says so.
   registry = () => Promise.resolve({ hosts: [] });
   found = [];
   const paused = (await reader.pause()).results[0].res;
@@ -4239,7 +4239,7 @@ test("the fleet reader says of a sandbox request that was not confirmed whether 
   // Answered at every step: the request is pending, and nothing is said of what was asked.
   assert.deepEqual(await reading(queueOf()), { id: request.id, state: "pending" });
   assert.deepEqual(asked.splice(0), ["getJob", "set", "add", "getJob"]);
-  const unknown = { id: request.id, state: "unknown", message: "the host request could not be confirmed; refresh its status before preparing again" };
+  const unknown = { id: request.id, state: "unknown", message: "the machine request could not be confirmed; refresh its status before preparing again" };
   // The lookup got no answer: nothing but a read had been asked.
   assert.deepEqual(await reading(queueOf({ getJob: () => (asked.push("getJob"), Promise.reject(lost())) })), { ...unknown, asked: false });
   assert.deepEqual(asked.splice(0), ["getJob"]);

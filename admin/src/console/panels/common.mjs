@@ -166,10 +166,20 @@ const titled = (title, body) => html`<h2>${title}</h2>${body}`;
 // ---- unread is not empty (issue #844) --------------------------------------------------------------------------------
 
 /** In place of a host fact where nothing was read about the hosts: never "none", "gone" or a zero. */
-export const HOSTS_UNREAD = "not known: the hosts could not be read";
+export const HOSTS_UNREAD = "not known: the machines could not be read";
 
 /** The same as a sentence of its own. */
-export const HOSTS_UNREAD_TEXT = "The hosts could not be read, so what they hold is not known. The next refresh tries again.";
+export const HOSTS_UNREAD_TEXT = "The machines could not be read, so what they hold is not known. The next refresh tries again.";
+
+/**
+ * Issue #1361: whether some job at work may wait paused for an answer and nobody could say: its question was not read, and no
+ * machine's row names the job. Jobs says so, since such a job is no running one.
+ */
+export const pausesNotRead = (d) => {
+  const rows = (x) => (Array.isArray(x) ? x : []);
+  const named = new Set(rows(d?.snapshot?.hostBudgets).flatMap((h) => rows(h?.jobs)).map((j) => j?.id));
+  return (Boolean(d?.snapshot?.parkedUnreachable) || d?.questionPauses?.unread === true) && rows(d?.snapshot?.active).some((row) => !named.has(row?.jobId));
+};
 
 /**
  * Whether NOTHING was read about the hosts: no snapshot at all, or one whose registry read failed before any had
@@ -199,7 +209,7 @@ export const registryReadInPart = (snapshot) => Boolean(snapshot?.queue?.fleetDe
  * current and is drawn as such.
  */
 /** A beat count over a registry read in part (issue #1062) whose floor is 0: no "at least 0". */
-export const NO_BEAT_READ = "no host's beat was read";
+export const NO_BEAT_READ = "no machine's beat was read";
 
 export const rowLastSeen = (snapshot, h) => Boolean(snapshot?.queue?.fleetDegraded) && (snapshot?.queue?.registryReadInPart !== true || h?.notRead === true);
 
@@ -210,7 +220,7 @@ export const rowLastSeen = (snapshot, h) => Boolean(snapshot?.queue?.fleetDegrad
  * "Were not read", not "did not answer in time": a row Valkey answered with an error did answer. It said "so those
  * hosts are as they were last seen" of every host not read, which is false of one never read here (issue #1036).
  */
-export const REGISTRY_PART_TEXT = "The host registry was read in part: some hosts' rows were not read. A host read before is as it was last seen, and one never read here has no row.";
+export const REGISTRY_PART_TEXT = "The machine registry was read in part: some machines' rows were not read. A machine read before is as it was last seen, and one never read here has no row.";
 
 /** A reply's code as the snapshot may hold it: one word of letters, digits and `_`, anything else null. */
 const codeOf = (value) => (typeof value === "string" && /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(value) ? value : null);
@@ -269,18 +279,18 @@ export function registryPartText(snapshot) {
   const unread = unreadHostsOf(snapshot);
   if (unread.length === 0) return REGISTRY_PART_TEXT;
   const more = unreadHostsMore(snapshot);
-  const nor = more > 0 ? `, nor ${more === 1 ? "was 1 more host's" : `were ${more} more hosts'`}` : "";
+  const nor = more > 0 ? `, nor ${more === 1 ? "was 1 more machine's" : `were ${more} more machines'`}` : "";
   const codes = unreadHostCodes(unread);
   const tail = codes === null ? "" : ` ${codes}`;
   // One host: "it". A sentence never opens with a host's name, which is written as it is and takes no capital.
-  if (unread.length === 1) return `The host registry was read in part. The row of ${unread[0].name} was not read${nor}: ${unread[0].kept ? "it is as it was last seen" : "this console never read it, so it has no row"}.${tail}`;
+  if (unread.length === 1) return `The machine registry was read in part. The row of ${unread[0].name} was not read${nor}: ${unread[0].kept ? "it is as it was last seen" : "this console never read it, so it has no row"}.${tail}`;
   const kept = unread.filter((u) => u.kept).map((u) => u.name);
   const never = unread.filter((u) => !u.kept).map((u) => u.name);
   const became = [
     ...(kept.length > 0 ? [`${listed(kept)} ${kept.length === 1 ? "is as it was" : "are as they were"} last seen`] : []),
     ...(never.length > 0 ? [`${listed(never)} ${never.length === 1 ? "was never read here, so it has" : "were never read here, so they have"} no row`] : []),
   ].join("; ");
-  return `The host registry was read in part. The rows of ${listed(unread.map((u) => u.name))} were not read${nor}: ${became}.${tail}`;
+  return `The machine registry was read in part. The rows of ${listed(unread.map((u) => u.name))} were not read${nor}: ${became}.${tail}`;
 }
 
 /**
@@ -335,8 +345,8 @@ export function hostQueuesUnasked(snapshot) {
 export function unaskedQueuesText(snapshot) {
   if (!registryReadInPart(snapshot)) return null;
   const never = unreadHostsOf(snapshot).filter((u) => !u.kept).map((u) => u.name);
-  if (never.length === 0) return unreadHostsMore(snapshot) > 0 ? "A host's own queue may not have been asked: it is named by the host's row, and not every row was read. A job running there is not listed here." : null;
-  return `${never.length === 1 ? `The queue of ${never[0]} was` : `The queues of ${listed(never)} were`} not asked: a host's own queue is named by its row, and this console never read ${never.length === 1 ? "that row" : "those rows"}. A job running there is not listed here.`;
+  if (never.length === 0) return unreadHostsMore(snapshot) > 0 ? "A machine's own queue may not have been asked: it is named by the machine's row, and not every row was read. A job running there is not listed here." : null;
+  return `${never.length === 1 ? `The queue of ${never[0]} was` : `The queues of ${listed(never)} were`} not asked: a machine's own queue is named by its row, and this console never read ${never.length === 1 ? "that row" : "those rows"}. A job running there is not listed here.`;
 }
 
 /**
@@ -462,9 +472,17 @@ export function waitingPausedUnread(w, of = null) {
  * neither `slot` nor `paused`; that bucket's words are "A reason this console does not know", which is false of it
  * (the job recorded no reason; what is not known is its queue's flag), so a page draws it under its own.
  */
+/**
+ * A sentence of the worker's tables as a page says it: a computer that runs jobs is a machine on every page (issue #1361), where the
+ * worker's own words, which its CLI and its logs print too, say host. A `{host}` placeholder stands.
+ */
+export const machineWords = (text) => text.replace(/(?<!\{)\b([Hh])ost(s?)\b/g, (all, h, s) => `${h === "H" ? "M" : "m"}achine${s}`);
 export const PAUSED_UNKNOWN_BUCKET = "slot-or-pause";
 export const WAIT_BUCKETS = Object.freeze(DEFER_BUCKETS.flatMap((b) => (b === "paused" ? [b, PAUSED_UNKNOWN_BUCKET] : [b])));
-export const WAIT_BUCKET_WORDS = Object.freeze({ ...DEFER_BUCKET_WORDS, [PAUSED_UNKNOWN_BUCKET]: Object.freeze({ title: "A free slot or a pause: the queue's paused flag could not be read", short: "Slot or pause, not known" }) });
+export const WAIT_BUCKET_WORDS = Object.freeze({
+  ...Object.fromEntries(Object.entries(DEFER_BUCKET_WORDS).map(([bucket, w]) => [bucket, Object.freeze({ title: machineWords(w.title), short: machineWords(w.short) })])),
+  [PAUSED_UNKNOWN_BUCKET]: Object.freeze({ title: "A free slot or a pause: the queue's paused flag could not be read", short: "Slot or pause, not known" }),
+});
 /** The reason a page draws a waiting row under (`WAIT_BUCKETS`). */
 export const waitBucketOf = (row) => (row?.pausedUnknown === true ? PAUSED_UNKNOWN_BUCKET : Object.hasOwn(DEFER_BUCKET_WORDS, row?.bucket) ? row.bucket : "none");
 
@@ -735,7 +753,7 @@ const PAGE_UNREAD = Object.freeze({
   // Issue #1361: Machines draws the line and doctor's counts; Jobs the queues, the held, delayed and failed jobs and the
   // schedules, and says of each that it was not read ("The held jobs could not be read.").
   fleet: (d) => partUnread(d.snapshot, ["waiting", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0,
-  jobs: (d) => partUnread(d.snapshot, ["waiting", "failed", "held"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot),
+  jobs: (d) => partUnread(d.snapshot, ["waiting", "failed", "held"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || pausesNotRead(d),
   setup: (d) => partUnread(d.snapshot, ["doctor"]) || Boolean(d.snapshot?.triggers?.unreadable),
   // Issue #1136: the residents' Valkey reads (a row they did not answer is drawn "Not known"), and on a resident's own
   // page its files on its host where they were there and could not be read; issue #1167: its living page and its
@@ -949,7 +967,7 @@ export const canAct = (view) => view?.role === "operator" && !view?.readOnly;
 
 /**
  * The kill switch's two forms for a page that could NOT read the deployment (issue #1035), under its unread sentence:
- * Pause the fleet and Resume the fleet, with the sentence that says why they are there with nothing read, or null for
+ * Pause everything and Resume everything, with the sentence that says why they are there with nothing read, or null for
  * a view that draws no write control (`canAct`: a viewer, an agent's session, a read-only console).
  *
  * THE ONE EXCEPTION to the rule that a page which could not read the deployment offers no change. Every other form is
@@ -970,7 +988,7 @@ export function killSwitchUnreadForms(view) {
     title: KILL_SWITCH_UNREAD_TEXT,
     // In a row of their own that wraps (`formrow`): side by side in the banner's action row, which does not wrap, the
     // two buttons ran 8 px past a 375 px screen.
-    actions: html`<div class="formrow">${ui.actForm({ action: "fleet-pause", label: "Pause the fleet", kind: ["danger"], icon: "pause" })}${ui.actForm({ action: "fleet-resume", label: "Resume the fleet", kind: ["paid"], icon: "play" })}</div>`,
+    actions: html`<div class="formrow">${ui.actForm({ action: "fleet-pause", label: "Pause everything", kind: ["danger"], icon: "pause" })}${ui.actForm({ action: "fleet-resume", label: "Resume everything", kind: ["paid"], icon: "play" })}</div>`,
   });
 }
 
@@ -1100,7 +1118,7 @@ export const RELOAD_TEXT = "Reload to try again.";
  */
 export function noChangeText(view, file = "triggers file") {
   const why = deploymentUnreadWhy(view) ?? "silent";
-  return unreadText(view, { then: `so ${why === "late" ? "it" : "this page"} offers no change`, more: `What a change to the ${file} would meet is not known: the hosts that read it, what runs and what waits.`, retry: RELOAD_TEXT });
+  return unreadText(view, { then: `so ${why === "late" ? "it" : "this page"} offers no change`, more: `What a change to the ${file} would meet is not known: the machines that read it, what runs and what waits.`, retry: RELOAD_TEXT });
 }
 
 // ---- host operations (issue #1293, INT-HOST-REQUESTS) ----------------------------------------------------------------------
@@ -1122,7 +1140,7 @@ export function hostAskBlocked(view, host) {
   // always sets it, null for none): not known, so the preview asks.
   if (!row || row.notRead === true || row.hostRequests === undefined || hostRequestsOf(row) !== null) return null;
   if (view?.data?.setupGranted === true && view?.data?.snapshot?.doctorSelf === host) return null;
-  return `${host}'s worker${typeof row.version === "string" && row.version !== "" ? ` (version ${row.version})` : ""} takes no requests from the console, so this is done on the host.`;
+  return `${host}'s worker${typeof row.version === "string" && row.version !== "" ? ` (version ${row.version})` : ""} takes no requests from the console, so this is done on the machine.`;
 }
 
 /**
@@ -1136,11 +1154,11 @@ export function hostOperation(view, { action, host, label, argv, commands = null
   // `commands` (PR 8): several lines in the one fold, where the host does it in more than one command.
   const lines = Array.isArray(commands) ? commands : Array.isArray(argv) ? [argv] : null;
   const fold = lines ? ui.fallback(lines, { host: typeof host === "string" && host !== "" ? `On ${host}.` : null }) : null;
-  if (typeof host !== "string" || host === "") return html`<p class="${cls}">The host is not known here, so this is done on the host.</p>${fold}`;
-  if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it asks no host for this.</p>${fold}`;
+  if (typeof host !== "string" || host === "") return html`<p class="${cls}">The machine is not known here, so this is done on the machine.</p>${fold}`;
+  if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it asks no machine for this.</p>${fold}`;
   // A page that could not read the deployment asks no host either (issue #988's rule): the request travels through the
   // same Valkey, and nothing here says whether the host is there to answer.
-  if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page asks no host for this. Reload to try again.</p>${fold}`;
+  if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page asks no machine for this. Reload to try again.</p>${fold}`;
   const blocked = hostAskBlocked(view, host);
   if (blocked !== null) return html`<p class="${cls}">${blocked}</p>${fold}`;
   return html`${ui.actForm({ action, hidden: [["host", host], ...hidden], label, kind, icon, fields })}${fold}`;
@@ -1158,7 +1176,7 @@ export function settingHosts(view) {
 }
 
 /** The restart a `.env` change asks for, as a choice: once its jobs finish (the default), now, or later. */
-const RESTART_CHOICES = Object.freeze([{ value: "drained", label: "Restart once its jobs finish" }, { value: "now", label: "Restart now" }, { value: "later", label: "Restart later, from the host's page" }]);
+const RESTART_CHOICES = Object.freeze([{ value: "drained", label: "Restart once its jobs finish" }, { value: "now", label: "Restart now" }, { value: "later", label: "Restart later, from the machine's page" }]);
 const CONSOLE_RESTART_CHOICES = Object.freeze([{ value: "now", label: "Restart the console now" }, { value: "later", label: "Restart the console later" }]);
 
 /**
@@ -1171,19 +1189,19 @@ const CONSOLE_RESTART_CHOICES = Object.freeze([{ value: "now", label: "Restart t
  */
 export function hostSettingForm(view, { id, action = "host-env-set", key, host = null, hosts = null, values = null, number = null, value = null, label, button = "Preview the change", restart = action === "host-env-set", consoleKey = false, cls = "hd-p" }) {
   if (view?.role !== "operator") return null;
-  if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it changes no host's settings.</p>`;
-  if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page changes no host's settings. Reload to try again.</p>`;
+  if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it changes no machine's settings.</p>`;
+  if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page changes no machine's settings. Reload to try again.</p>`;
   const named = typeof host === "string" && host !== "" ? host : null;
   const picks = named === null ? (Array.isArray(hosts) ? hosts : settingHosts(view)) : [named];
-  if (picks.length === 0) return html`<p class="${cls}">No host is known here to change it on.</p>`;
+  if (picks.length === 0) return html`<p class="${cls}">No machine is known here to change it on.</p>`;
   if (named !== null) {
     const blocked = hostAskBlocked(view, named);
-    if (blocked !== null) return html`<p class="${cls}">${blocked.replace(/so this is done on the host\.$/, "so its settings are not changed from here.")}</p>`;
+    if (blocked !== null) return html`<p class="${cls}">${blocked.replace(/so this is done on the machine\.$/, "so its settings are not changed from here.")}</p>`;
   }
   const control = Array.isArray(values)
     ? ui.select({ id: `${id}-value`, name: "value", options: values, value })
     : ui.input({ id: `${id}-value`, name: "value", type: number ? "number" : "text", value: value === null ? null : String(value), code: !number });
-  const hostField = named === null ? ui.field({ label: "Host", id: `${id}-host`, control: ui.select({ id: `${id}-host`, name: "host", options: picks, value: picks[0] }) }) : null;
+  const hostField = named === null ? ui.field({ label: "Machine", id: `${id}-host`, control: ui.select({ id: `${id}-host`, name: "host", options: picks, value: picks[0] }) }) : null;
   const restartField = restart ? ui.field({ label: "Then", id: `${id}-restart`, control: ui.select({ id: `${id}-restart`, name: "restart", options: consoleKey ? CONSOLE_RESTART_CHOICES : RESTART_CHOICES, value: consoleKey ? "now" : "drained" }) }) : null;
   const fields = html`${hostField}${ui.field({ label, id: `${id}-value`, control })}${restartField}`;
   return html`<div class="${cls}">${ui.actForm({ action, hidden: [...(named === null ? [] : [["host", named]]), ["key", key]], label: button, icon: "edit", fields })}</div>`;
@@ -1218,9 +1236,9 @@ const SECRET_MODES = Object.freeze([{ value: "add", label: "Add a value (it is n
  */
 export function hostSecretForm(view, { id, key = null, keys = null, host, set = null, cls = "cn-env-form", button = null }) {
   if (view?.role !== "operator") return null;
-  if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it sets no host's secrets.</p>`;
-  if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page sets no host's secrets. Reload to try again.</p>`;
-  if (typeof host !== "string" || host === "") return html`<p class="${cls}">No host is known here to set it on.</p>`;
+  if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it sets no machine's secrets.</p>`;
+  if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page sets no machine's secrets. Reload to try again.</p>`;
+  if (typeof host !== "string" || host === "") return html`<p class="${cls}">No machine is known here to set it on.</p>`;
   const blocked = hostSealBlocked(view, host);
   if (blocked !== null) return html`<p class="${cls}">${blocked}</p>`;
   const mode = set === true ? "replace" : "add";
@@ -1230,7 +1248,7 @@ export function hostSecretForm(view, { id, key = null, keys = null, host, set = 
   const label = button ?? (mode === "replace" ? "Preview replacing it" : "Preview adding it");
   // `keys` (the Provider API keys card on another host): the slot picked from a list, `{ value, label }`, else `key` fixed.
   const keyField = Array.isArray(keys) ? ui.field({ label: "Provider", id: `${id}-key`, control: ui.select({ id: `${id}-key`, name: "key", options: keys, value: keys[0]?.value ?? null }) }) : html`<input type="hidden" name="key" value="${key}">`;
-  return html`<div class="${cls}"><form class="act" data-action="host-secret-${mode}" data-secret-form autocomplete="off"><input type="hidden" name="host" value="${host}">${keyField}${ui.field({ label: "Change", id: `${id}-mode`, control: modeControl })}${ui.field({ label: Array.isArray(keys) ? "New API key" : `New value of ${key}`, id: `${id}-value`, control: valueControl, hint: "Write-only: it is never shown back. Sealed to the host's key when you confirm." })}${restartField}<button class="btn btn--sm" type="submit" data-secret-submit>${ui.icon("key", { size: "sm" })}<span data-secret-label>${label}</span></button></form></div>`;
+  return html`<div class="${cls}"><form class="act" data-action="host-secret-${mode}" data-secret-form autocomplete="off"><input type="hidden" name="host" value="${host}">${keyField}${ui.field({ label: "Change", id: `${id}-mode`, control: modeControl })}${ui.field({ label: Array.isArray(keys) ? "New API key" : `New value of ${key}`, id: `${id}-value`, control: valueControl, hint: "Write-only: it is never shown back. Sealed to the machine's key when you confirm." })}${restartField}<button class="btn btn--sm" type="submit" data-secret-submit>${ui.icon("key", { size: "sm" })}<span data-secret-label>${label}</span></button></form></div>`;
 }
 
 /**

@@ -48,10 +48,10 @@ export const FLEET_CARD_SNAPSHOT = (over = {}) => snapshot({ waiting: waiting([w
 
 const capacity = () => ({ window: { fromMs: NOW - 7 * 24 * HOUR, toMs: NOW, bucketMs: HOUR }, truncated: false, coverage: ["History from the fleet run mirror"], hosts: [{ name: "build3", slots: 3, fromMs: NOW - 6 * 24 * HOUR, truncated: false, facts: { busy: "64%", idle: "36%", missing: "14%", avg: "1.4", peak: 3, slots: 3, full: "21%", wait: "p50 9s, p95 1m (12 runs)", memory: "memory 60% of the 24 GiB budget", cpu: "CPU 58% of the 12 core budget", cpuUsed: "42% of the host's 13 CPUs", projects: ["web 32h", "billing 14h"] }, caveats: ["1 orphaned container counted as busy"], notes: "Jobs only, not a machine utilization measurement", buckets: Array.from({ length: 168 }, (_, i) => ({ fromMs: NOW - (168 - i) * HOUR, coveredMs: i < 24 ? 0 : HOUR, busyMs: i < 24 ? 0 : 35 * MIN, fullMs: i % 9 ? 0 : 10 * MIN, peak: i < 24 ? 0 : 1 + i % 3, avgMilli: i < 24 ? 0 : 500 + i % 4 * 500 })) }] });
 
-async function draw(page, { role = "operator", name = page === "venues" ? null : "build3", q = null, locks = null, snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, asks = [], consoleVersion = null, zones = null, elsewhere = null, setupGranted = false } = {}) {
+async function draw(page, { role = "operator", name = page === "venues" ? null : "build3", q = null, locks = null, snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, over = {}, asks = [], consoleVersion = null, zones = null, elsewhere = null, setupGranted = false } = {}) {
   const parsed = parsePageQuery(page, new URLSearchParams(q ?? (name === null || ["fleet", "jobs", "locks"].includes(page) ? "" : { name })));
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0, ...(locks === null ? {} : { locks: async () => locks }) }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks, setupGranted: () => setupGranted, ...(consoleVersion ? { consoleVersion } : {}), ...(zones === null ? {} : { scheduleZones: async () => zones }), ...(elsewhere === null ? {} : { elsewhereAsks: async () => elsewhere }) });
+  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0, ...(locks === null ? {} : { locks: async () => locks }), ...over }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks, setupGranted: () => setupGranted, ...(consoleVersion ? { consoleVersion } : {}), ...(zones === null ? {} : { scheduleZones: async () => zones }), ...(elsewhere === null ? {} : { elsewhereAsks: async () => elsewhere }) }, { role, readOnly });
   const result = await renderPage(page, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200, `${page}/${q ?? name}`);
   return String(result.html);
@@ -98,7 +98,43 @@ const lock = (over = {}) => ({ name: "billing", triggers: [{ index: 1, type: "la
 const LOCKS = () => ({ unread: false, unreachable: false, locks: [lock(), lock({ name: "web-test-stack", triggers: [{ index: 0, type: "label" }], holder: { host: "build3", jobId: "gh-578" }, claimLeftMs: 31 * MIN, waiting: 2, line: [{ jobId: "gh-580", machine: null }, { jobId: "gh-581", machine: "mini1" }] })] });
 const LONG_LOCKS = () => ({ unread: false, unreachable: false, locks: Array.from({ length: 40 }, (_, i) => lock({ name: `a-lock-with-the-longest-name-${String(i).padStart(2, "0")}` })) });
 
+/**
+ * Issue #1361 over #1567: jobs at work that run nothing, since their sandbox waits paused for an answer. gh-c41f on mini1 keeps its
+ * memory and, for nine minutes more, the lock `web-test-stack`; gh-b3d7 beside it sleeps on disk; and local-9e20 waits by its
+ * machine's row alone, its question not among the ones read. The fleet's four pages draw the same three.
+ */
+export const ASKING = "c4".repeat(32);
+export const ASLEEP = "b3".repeat(32);
+const asked = (id, jobId, target) => ({ target, project: "web", kind: "github", jobId, answered: false, chainCount: 0, pendingScan: { jobId: null }, answering: false, reason: "awaiting-input", parkedAt: new Date(NOW - 26 * MIN).toISOString(), ageMs: 26 * MIN, question: { id, state: "open", mode: "fresh", cue: "decision", cueWords: "Needs a decision", options: "free-text", generation: 1, askCount: 1 }, request: null });
+export const PAUSE_WORDS = () => ({
+  [ASKING]: { generation: 1, state: "lock", live: true, runId: "gh-c41f", host: "mini1", since: NOW - 6 * MIN, until: NOW + 9 * MIN, most: NOW + 47 * HOUR, keep: false, lock: { name: "web-test-stack", waiting: 2 }, hold: null },
+  [ASLEEP]: { generation: 1, state: "asleep", live: true, runId: "gh-b3d7", host: "mini1", since: NOW - 26 * MIN, until: NOW + 19 * HOUR, most: NOW + 47 * HOUR, keep: false, lock: null, hold: null },
+});
+export const asksSnapshot = (over = {}) => {
+  const waits = { "gh-c41f": { w: true }, "gh-b3d7": { w: true, m: null }, "local-9e20": { w: true, m: 4096 } };
+  return snapshot({
+    hostBudgets: snapshot().hostBudgets.map((h) => ({ ...h, jobs: h.jobs.map((j) => ({ ...j, ...waits[j.id] })) })),
+    parked: [asked(ASKING, "gh-c41f", "acme/web#12"), asked(ASLEEP, "gh-b3d7", "acme/web#14")],
+    ...over,
+  });
+};
+export const asksReads = (words = PAUSE_WORDS()) => ({
+  questionPause: { read: async (id) => (words === null ? { unread: true } : { pause: words[id] ?? null }), ofRun: async () => ({ pause: null }) },
+  requestTexts: async ({ questions }) => ({ texts: Object.fromEntries(questions.map((id) => [id, { text: id === ASKING ? "Keep the old <b>webhook</b> while the new one is tried?\nThe rest of the question." : "Which of the two?" }])) }),
+});
+export const asksLocks = (over = {}) => ({ unread: false, unreachable: false, locks: [lock(), lock({ name: "web-test-stack", triggers: [{ index: 0, type: "label" }], holder: { host: "mini1", jobId: "gh-c41f" }, claimLeftMs: 31 * MIN, waiting: 2, line: [{ jobId: "gh-budget", madeAt: NOW - 40 * MIN, since: NOW - 4 * MIN }, { jobId: "gh-b3d7", madeAt: NOW - 12 * MIN, since: NOW - 2 * MIN }], ...over })] });
+export const drawAsks = (page, { over, words, ...opts } = {}) => draw(page, { snap: asksSnapshot(over), over: asksReads(words), ...(page === "locks" ? { locks: asksLocks() } : {}), ...opts });
+
 const states = {
+  "jobs-asks.operator": () => drawAsks("jobs"),
+  "jobs-asks.viewer": () => drawAsks("jobs", { role: "viewer" }),
+  "fleet-asks.operator": () => drawAsks("fleet"),
+  "locks-asks.operator": () => drawAsks("locks"),
+  "locks-asks.viewer": () => drawAsks("locks", { role: "viewer" }),
+  // The question's word not read: the machine's row still says that the job waits, so its lock is not drawn as a running job's.
+  "locks-asks-unread.operator": () => drawAsks("locks", { words: null }),
+  // Valkey answered the claim with an error: who holds the lock is not known, and it is never drawn free.
+  "locks-claim-unread.operator": () => draw("locks", { q: { lock: "billing" }, locks: { ...LOCKS(), locks: LOCKS().locks.map((l) => (l.name === "billing" ? { ...l, claimUnread: true, waiting: null } : l)) } }),
   "jobs-schedules-held.operator": () => draw("jobs", { snap: snapshot({ hostBudgets: HELD_HOSTS(), doctorSelf: "mini1", triggers: APART_TRIGGERS }), zones: ZONES, elsewhere: [] }),
   "jobs-schedules-held.viewer": () => draw("jobs", { role: "viewer", snap: snapshot({ hostBudgets: HELD_HOSTS(), doctorSelf: "mini1", triggers: APART_TRIGGERS }), zones: ZONES }),
   "jobs-schedules-apart.operator": () => draw("jobs", { snap: snapshot({ doctorSelf: "mini1", triggers: APART_TRIGGERS }), zones: ZONES, elsewhere: [] }),

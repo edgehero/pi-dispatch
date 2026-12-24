@@ -27,6 +27,9 @@ export const acts = (parts) => (parts.some((p) => p !== null && p !== undefined)
 /** A page's words where no snapshot was read, in the words of the cause (issue #1073). */
 export const fleetUnreadText = (view) => unreadText(view, { lead: "The deployment's Valkey could not be read", retry: NEXT_REFRESH_TEXT });
 
+/** The same buttons in a table's cell, where they stand under each other once the row's words need the room. */
+export const cellActs = (parts) => (parts.some((p) => p !== null && p !== undefined) ? html`<div class="formrow">${spaced(parts)}</div>` : null);
+
 /** The name of a column that holds a row's status mark. */
 export const WHAT_IT_IS = "What it is";
 /**
@@ -90,7 +93,7 @@ const leverLinked = (r, l, ctx) => waitActionsOf(r, ctx).some((a) => (a.action =
 export const waitHtml = (view, r) => html`${waitingSentence(r)}${waitMoreHtml(r, { ctx: ctxOf(view), href: (name, query) => ui.pageHref(view.pages ?? WAIT_LINKS, name, query), operator: operatorOf(view), drop: (l) => l.page === "fleet" || l.page === "jobs" || (canAct(view) && leverLinked(r, l, upgradeLeverCtx(view))) })}`;
 /** Whether `cancel-queued` takes it: it never started or stalled, recovers no run, and is no schedule's next start. */
 export const cancellable = (r) => r.attemptsMade === 0 && r.stalled === 0 && r.recovery !== true && r.schedulerNext !== true;
-const LEVER_KIND = Object.freeze({ "start-now": ["paid", "play"], "cooldown-clear": ["ghost", null], "host-upgrade": [null, "rerun"] });
+const LEVER_KIND = Object.freeze({ "start-now": [null, "play"], "cooldown-clear": ["ghost", "rerun"], "host-upgrade": [null, "rerun"] });
 /** What a person may do on the row itself (issues #1336, #1337, #1339): its reason's own lever, then Cancel. */
 export const waitActs = (view, r) => (canAct(view) ? [...waitActionsOf(r, upgradeLeverCtx(view)).map((l) => act(view, l.action, l.label, l.fields, { kind: LEVER_KIND[l.action]?.[0] ?? null, icon: LEVER_KIND[l.action]?.[1] ?? null })), cancellable(r) ? jobAct(view, "cancel-queued", "Cancel", r, { kind: "ghost", icon: "cancel" }) : null].filter(Boolean) : []);
 

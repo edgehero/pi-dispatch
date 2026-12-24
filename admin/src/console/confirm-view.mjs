@@ -135,7 +135,7 @@ export function countdownText(ms) {
  *     values in bold), then `reserve` (the reserve sentence, `reserveText`), the `diff` (a fragment from `diffHtmlOf` or
  *     `textHtml`), and the Undo line (`undoLineHtml`);
  *   - `waits`, hidden until Confirm is pressed: what its answer then waits for, where that can take seconds;
- *   - Confirm in the act's fill with `confirmLabel` ("Retry for up to $2.00", "Pause the fleet"), Cancel, and the expiry.
+ *   - Confirm in the act's fill with `confirmLabel` ("Retry for up to $2.00", "Pause everything"), Cancel, and the expiry.
  *     An act that is itself a cancel (a workflow's, issue #1359) names its way out `wayOut` ("Keep it"), so the bar never
  *     holds two buttons that say Cancel.
  *
@@ -347,7 +347,7 @@ export function doneBannerHtml(change) {
   const c = change ?? {};
   const inverse = c.inverse && typeof c.inverse === "object" && typeof c.inverse.action === "string" && /^[a-z0-9-]{1,40}$/.test(c.inverse.action) ? c.inverse : null;
   // The Undo is the banner's last sentence, so it ends with its full stop as the CardsAndBanners card's does ("<b>Undo:</b>
-  // set maxTurns back to 30."); an act's words ("Resume the fleet") are a sentence here, where the bar's are a button's.
+  // set maxTurns back to 30."); an act's words ("Resume everything") are a sentence here, where the bar's are a button's.
   const undo = c.undo ? (inverse || c.undoElsewhere === true ? html` <b>Undo:</b> ${stopped(String(c.undo))}` : html` No undo: ${stopped(String(c.undo))}`) : null;
   const did = (Array.isArray(c.lines) ? c.lines : []).map((line) => html`${stopped(capitalised(String(line)))} `);
   const todo = typeof c.todo === "string" && c.todo !== "" ? c.todo : null;

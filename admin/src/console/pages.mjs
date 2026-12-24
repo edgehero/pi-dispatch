@@ -88,6 +88,7 @@ import { artifactDescription, artifactPanel, artifactTitleEnd } from "./panels/a
 import { CHAT_PANELS } from "./panels/chat.mjs";
 import { FLEET_WORDS, MACHINE_STATES } from "./panels/fleet.mjs";
 import { fleetItems } from "./panels/fleet-parts.mjs";
+import { activeAsks } from "./panels/paused-jobs.mjs";
 import { STARTERS_PANELS, STARTER_LAYOUT, STARTER_PANELS, starterLayoutOf } from "./panels/starters.mjs";
 import { BACKEND_NAMES } from "@edgehero/pi-dispatch/backends";
 import { isRequirableLabel } from "@edgehero/pi-dispatch/capabilities";
@@ -1804,6 +1805,15 @@ async function together(reads) {
   if (thrown) throw thrown.reason;
 }
 
+/** What a question asks, on one line: its set's first question, else the first line of its text; null where it holds neither. */
+function askedInOneLine(value) {
+  const words = [value?.request?.questions?.[0]?.question, value?.text].find((x) => typeof x === "string" && x.trim() !== "");
+  if (words === undefined) return null;
+  const line = words.trim().split("\n")[0].trim();
+  return line.length > ASKED_LINE_MAX ? `${line.slice(0, ASKED_LINE_MAX - 3).trimEnd()}...` : line;
+}
+const ASKED_LINE_MAX = 160;
+
 /** How many open questions a page of many asks the wait of (issue #1567): the rest read as a run that ended, which is what most are. */
 const PAUSES_READ_MAX = 50;
 
@@ -3193,14 +3203,20 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // works now, by run: closed words and times of the worker's, for every role but an agent's.
   const pausesRead = async () => {
     if (who?.chat === true || who?.role === "agent" || typeof deps.fleet?.questionPause?.read !== "function") return;
+    // Issue #1361: Jobs and Locks say of each job at work whether it waits, for every role, and Locks what an operator is asked.
+    const atWork = ["jobs", "locks"].includes(name) ? activeAsks(data.snapshot).slice(0, PAUSES_READ_MAX) : null;
     // Every other page that draws requests says of each whether its answer goes to a run that waits; a task's own page has the line too.
-    const lists = ["overview", "tasks", "parked"].includes(name) && who?.role !== "viewer" ? (Array.isArray(data.snapshot?.parked) ? data.snapshot.parked : []).filter((p) => p?.question?.mode === "fresh" && p.question.state === "open").slice(0, PAUSES_READ_MAX) : null;
+    const lists = atWork !== null ? atWork : ["overview", "tasks", "parked"].includes(name) && who?.role !== "viewer" ? (Array.isArray(data.snapshot?.parked) ? data.snapshot.parked : []).filter((p) => p?.question?.mode === "fresh" && p.question.state === "open").slice(0, PAUSES_READ_MAX) : null;
     if (lists?.length === 0 || lists === null && (name !== "task" || typeof boardQuery?.open !== "string")) return;
     const ids = (lists ?? requestsOf(data.snapshot, boardQuery.open)).map((p) => p.question?.id).filter((id) => typeof id === "string");
     const job = lists === null && ids.length === 0 ? cardOf(data.snapshot, boardQuery.open)?.jobs[0] ?? null : null;
     const asks = [...ids.map((id) => ["byQuestion", id, () => deps.fleet.questionPause.read(id)]), ...(job === null ? [] : [["byRun", job, () => deps.fleet.questionPause.ofRun(job)]])];
     data.questionPauses = { byQuestion: {}, byRun: {} };
-    await Promise.all(asks.map(async ([by, id, read]) => { const got = await askedOr(read, { unread: true }); if (got.pause) data.questionPauses[by][id] = got.pause; }));
+    await Promise.all(asks.map(async ([by, id, read]) => { const got = await askedOr(read, { unread: true }); if (got.pause) data.questionPauses[by][id] = got.pause; if (got.unread) data.questionPauses.unread = true; }));
+    if (name === "locks" && imagesLoad(who) && typeof deps.fleet?.requestTexts === "function") {
+      const got = await askedOr(() => deps.fleet.requestTexts({ questions: ids }), { unreachable: true });
+      data.pausedAsks = Object.fromEntries(Object.entries(got?.texts ?? {}).map(([id, t]) => [id, askedInOneLine(t)]).filter(([, words]) => words !== null));
+    }
   };
   // Issue #1568: and its finish line, Done means, by the same rule: the lines are an operator's load's, and every other role reads
   // how many there are, how many the last review found not true yet, and how many findings became issues.
