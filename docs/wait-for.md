@@ -270,7 +270,10 @@ started, which takes a held one too and whose preview says why the job waits
 ([Cancelling a queued job](console.md#cancelling-a-queued-job)). `pi-dispatch cancel` and the console's queued-job
 cancel also delete the job's defer record (trap 4); the other doors leave it to expire on its own, unread.
 
-To run a held or dated job now instead, the console's **Start now** on its line, on Fleet or on its run page skips its
+To give a held job another date or another check, use **Change when it starts** on Fleet's Jobs in the console
+([Changing a held job](console.md#changing-a-held-job)).
+
+To run a held or dated job now instead, the console's **Start now** on its line, on Fleet's Jobs or on its run page skips its
 date, or its wait check as if it had answered yes, at its next pickup; host slots, limits, the budget and the model
 limits still apply, and the run's record says a person started it now
 ([Starting a held job now](console.md#starting-a-held-job-now)). A host older than the console's release holds the job
@@ -363,13 +366,13 @@ and never stops the move: if it cannot be written, the job waits exactly as befo
 `defer_reason_unwritten` once per outage for each queue it drains (a worker with a host queue drains two, the shared
 one and its own) and `defer_reason_restored` when a write works again. The console's reader of the waiting jobs reads
 it and never reads a job's data: the console's System page counts the waiting jobs by reason and lists each one with why
-it waits ([Waitlists](console.md#waitlists)), and its preview of a queued job's cancel, which loads only the one job it
+it waits ([In line](console.md#in-line)), and its preview of a queued job's cancel, which loads only the one job it
 would cancel, says why that job waits in the same words, the worker's own. A delayed job with no record says "No
 reason was recorded"; one whose record names a reason this console does not know (a newer worker's) shows that
 reason's word with "no explanation yet"; one more than 10 seconds past the time it was due, which no worker has taken,
 says "Due since <time>; no worker has taken it", whatever it recorded. The hold's own record (`wait:job:<id>`) now
 also keeps your `after` instant and each check's last answer (`go`, `hold`, `fault`, `refuse` or `unclear`) with its
-time, and the console's reader carries both with each held job: the Waitlists say how long a held job has been held
+time, and the console's reader carries both with each held job: the System page's In line says how long a held job has been held
 and, to an operator, each check's last answer.
 
 ### 5. Whoever clears the condition chooses the commit
@@ -400,7 +403,7 @@ of the month.
 | The CLI | `pi-dispatch run --trigger <cron id> --after 2026-12-01` |
 | The console | the optional **Run after** field on a trigger's Fire now and on a forge or cron run's Re-run |
 
-The job waits in the delayed set, unstarted and unbilled, and shows on the Waitlists as "Dated: starts after ..." with
+The job waits in the delayed set, unstarted and unbilled, and shows in In line as "Dated: starts after ..." with
 where its date came from (`label pi:after:2026-12-01`, `comment`, `console` or `CLI`) and the usual Cancel. It starts
 within a minute after the date. When it wakes it **reads the item once more** and starts against it as it is then: its
 title and body as they are now, and for a pull request the head as it is now. For a label request the read also decides
@@ -412,7 +415,7 @@ whether it runs at all:
 - the date moved: it holds again until the new date.
 
 A dated request never starts before its date, not even by a second. Removing a label wakes the hold at once, so the row
-leaves the Waitlists within moments rather than at the date. A
+leaves In line within moments rather than at the date. A
 comment, a console start and a CLI fire check no label: a comment is its own request with its own date, and never takes
 the item's date label. A cron trigger fired with `--after` reads its trigger again at the date and runs it as the
 triggers file says then, or ends `deferred-start-trigger-gone` when the file no longer has it.

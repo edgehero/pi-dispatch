@@ -30,7 +30,7 @@ export function stoppedWords(record) {
     "put-back": "One machine was put back, so the others wait for you.",
     "pause-failed": "Not every queue could be paused, so no machine was touched.",
     "resume-failed": "Every machine is done, and not every queue could be resumed.",
-    "resumed-meanwhile": "Somebody resumed a queue before every job was done. Go on pauses the fleet again.",
+    "resumed-meanwhile": "Somebody resumed a queue before every job was done. Go on pauses everything again.",
     "units-by-hand": `${host} runs jobs on Podman. If its services are Quadlet units, run pi-dispatch service install --force there now, then go on.`,
     "console-by-hand": `This console could not restart itself into ${record.to}. Restart it on ${host}, then go on.`,
     "doctor-failed": `Doctor on ${host} fails on something it did not fail on before: ${(m?.found ?? []).join("; ")}. Its page says what settles it; go on takes it as it is.`,
@@ -308,7 +308,7 @@ export const FLEET_UPGRADE_WRITE_RULES = Object.freeze({
   "fleet-upgrade-start": rule(["version", "hosts"], true, "Stop it on Fleet, then put a machine back to the release it had", "Upgrade the fleet", (out) => `Started the fleet upgrade to ${out.payload?.record?.to ?? "that release"}; Fleet shows each step`),
   "fleet-upgrade-stop": rule([], false, "Go on with it", "Stop it", () => "Stopped the fleet upgrade. The queues are still paused", () => ({ action: "fleet-upgrade-go-on", body: {} })),
   "fleet-upgrade-go-on": rule([], false, "Stop it", "Go on", () => "The fleet upgrade goes on", () => ({ action: "fleet-upgrade-stop", body: {} })),
-  "fleet-upgrade-end": rule([], false, "Pause the fleet again, then start the upgrade anew: machines that are done are left out.", "End it and resume", () => "Ended the fleet upgrade; the queues run again"),
+  "fleet-upgrade-end": rule([], false, "Pause everything again, then start the upgrade anew: machines that are done are left out.", "End it and resume", () => "Ended the fleet upgrade; the queues run again"),
   "fleet-upgrade-rerun": rule([], false, "Cancel a run on its own page before it starts", "Run them again", (_out, _body, { done, count }) => (done === count ? `Queued ${plural(count, "run")} again` : `Queued ${done} of ${count} runs again`)),
   "fleet-upgrade-back": rule(["host"], true, "Upgrade the machine again from its page.", "Put it back", (out) => `${out.target} is going back to the release it had; Fleet shows each step`),
 });

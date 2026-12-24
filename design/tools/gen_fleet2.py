@@ -120,14 +120,14 @@ PP_BAR = f"""<section class="card fl-bar card--ring tone-attention" id="p-fleetb
       <span><b>0</b> waiting</span><span class="tinted tone-attention"><b>3</b> in paused queues</span><span><b>2</b> active</span><span><b>6</b> delayed</span><span><b>2</b> held</span><span class="tinted tone-failed"><b>2</b> awaiting retry</span>
     </div>
     <div class="fl-bar__btns">
-      <button class="btn btn--paid" type="button" aria-expanded="true">{ic('play', 'ic ic--sm')}Resume the fleet</button>
-      <button class="btn btn--danger" type="button">{ic('pause', 'ic ic--sm')}Pause the fleet</button>
+      <button class="btn btn--paid" type="button" aria-expanded="true">{ic('play', 'ic ic--sm')}Resume everything</button>
+      <button class="btn btn--danger" type="button">{ic('pause', 'ic ic--sm')}Pause everything</button>
     </div>
   </div>
   {banner("attention", "attention", "Two Valkeys: this console and the service disagree",
           f"VALKEY_URL is {code(VK_SHELL)} in this shell and {code(VK_FILE)} in …/pi-dispatch/.env (what the service uses). A pause reaches both. A resume reaches neither until they agree.", small=True)}
   <div class="pp-refusal tone-refused" role="region" aria-live="polite" aria-label="Preview">
-    <p class="pp-refusal__h">{ic('refused')}Refused: Resume the fleet</p>
+    <p class="pp-refusal__h">{ic('refused')}Refused: Resume everything</p>
     <p>VALKEY_URL is {code(VK_SHELL)} in this shell and {code(VK_FILE)} in …/pi-dispatch/.env (what the service uses): resume would start jobs on one of them, so it resumes neither. Make them agree (the .env is what the service reads), or run:</p>
     {cmd("pi-dispatch resume --valkey-url " + VK_FILE)}
     <p class="pp-refusal__f"><b>Nothing was changed.</b> A single queue can still be resumed below: it is named on the Valkey this console read it from.<button class="btn btn--sm btn--ghost" type="button">Close</button></p>
@@ -234,8 +234,8 @@ def state_row(tone, icon, title, sentence, act=""):
   <div><p class="pp-st__t">{title}</p><p class="pp-st__s">{sentence}</p>{act}</div></li>"""
 
 PP_STATES = card("Other states of this page", f"""<ul class="pp-sts">
-  {state_row("ok", "play", "The fleet is running", "Every queue accepts jobs. The bar offers only Pause the fleet.")}
-  {state_row("failed", "pause", "Paused: the kill switch is on", "Nothing new starts on any queue; running jobs finish. The bar offers only Resume the fleet, which is paid.")}
+  {state_row("ok", "play", "The fleet is running", "Every queue accepts jobs. The bar offers only Pause everything.")}
+  {state_row("failed", "pause", "Paused: the kill switch is on", "Nothing new starts on any queue; running jobs finish. The bar offers only Resume everything, which is paid.")}
   {state_row("failed", "failed", "The kill switch did not reach every queue",
              f"{code(VK_SHELL)} done; {code(VK_FILE)} stopped after pi-jobs, pi-jobs@build3, failed at pi-jobs@mini1. Look at the fleet and try again.")}
   {state_row("attention", "attention", "The host registry could not be read", "This shows the fleet as it was last seen. Every count keeps its last value and says when it was read.")}
@@ -293,7 +293,7 @@ Fleet when it is part paused: two of four queues are paused, the console and the
 
 **How a person uses it.**
 - **The tabs.** Hosts and Venues, as on FleetScreen; Hosts is current.
-- **The fleet bar.** It is ringed yellow and says *Part paused* with which queues start nothing new and which keep going. Its counts add *in paused queues*. Both switches are offered: *Resume the fleet* (paid, amber outline, because queued jobs start spending) and *Pause the fleet* (danger).
+- **The fleet bar.** It is ringed yellow and says *Part paused* with which queues start nothing new and which keep going. Its counts add *in paused queues*. Both switches are offered: *Resume everything* (paid, amber outline, because queued jobs start spending) and *Pause everything* (danger).
 - **Two Valkeys.** When `VALKEY_URL` differs between the console's environment and the deployment's `.env`, a yellow line says so in the repo's words. A pause reaches both; a resume is refused, and the refusal opens where the preview would, with the command that resumes one Valkey on purpose. Nothing was changed.
 - **Queues.** Paused rows are tinted and say *Paused* with the pause glyph. Their sub-line says the host still takes shared jobs. *Resume* on a row is paid; its preview names how many jobs wait in it and why no single reserve figure applies.
 - **Failed jobs.** Each row quotes its run record's sentence. The bulk editor filters by queue or repository; *Retry all* opens a preview that lists each job with its reserve, then the bulk reserve, including the case where one job's reserve is unknown. *Why each failed* shows the queue's own text in a collapsed row per job.

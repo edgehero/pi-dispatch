@@ -32,12 +32,12 @@
  * A date that has already passed at a FIRST pickup of a job enqueued that way runs now: the delivery is fresh.
  */
 
-import { DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, datedStartOf, deferredStartBeyondMaxComment, deferredStartOf, isDateLabel, labelsMatchRequires, withoutDeferredKeyPart } from "./deferred-start.mjs";
+import { DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, dateHolds, datedStartOf, deferredStartBeyondMaxComment, deferredStartOf, isDateLabel, labelsMatchRequires, withoutDeferredKeyPart } from "./deferred-start.mjs";
 import { semanticItemOfId } from "./forges.mjs";
 import { jobIsLive, lostJobsOf } from "./host-lost.mjs";
 import { cronJobId } from "./trigger-identity.mjs";
 import { semanticWindowKeyOf } from "./bullmq-internals.mjs";
-import { waitBackoffMs } from "./wait-for.mjs";
+import { afterHolds, waitBackoffMs } from "./wait-for.mjs";
 
 /** The re-read's first wait after a failed read of a wake, and the ceiling its backoff climbs to. */
 export const DEFERRED_REREAD_BASE_MS = 60_000;
@@ -279,7 +279,7 @@ export async function deferredStartGate(ctx) {
 		}
 		if (claim.replaced) {
 			// The holder of the old date ends when it wakes and finds the lease taken; waking it now ends it now, rather
-			// than leaving a row on the Waitlists until a date nobody asked for any more.
+			// than leaving a row in the console's In line until a date nobody asked for any more.
 			await promoteHeldDated([{ jobId: claim.replaced, queueName: claim.queueName }], { deps, waitState });
 			deps?.log?.("deferred_start_moved", { jobId: job.id, from: claim.replaced });
 		}
@@ -306,7 +306,7 @@ export async function deferredStartGate(ctx) {
 	// milliseconds early defers to the instant), the wait gate's one-second tolerance for the trigger's own `after`.
 	// Issue #1336: a person's Start now is the date come, as if the clock had reached it. The trigger's own `after` is not
 	// the date's: past this gate its tier holds the job as it always did (`wait-after`).
-	const beforeDate = (atMs) => !startedNow && (atMs > nowMs || (holdUntil ?? 0) > nowMs + 1000);
+	const beforeDate = (atMs) => !startedNow && (dateHolds(atMs, nowMs) || afterHolds(holdUntil ?? null, nowMs));
 	// A first pickup before the date holds; nothing to read yet.
 	if (!held && beforeDate(dated.at)) return await holdUntilDate(dated.at, { first: true });
 	// A held job picked up before its date reads its item only when something woke it to (`noteWake`: a wake notice, a

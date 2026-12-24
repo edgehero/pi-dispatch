@@ -102,6 +102,8 @@ async function world() {
     readHostArtifactsManifestFn: readHostArtifactsManifest, openHostArtifactTransferFn: openHostArtifactTransfer, nowFn: () => NOW,
   });
   const records = { [RUN]: recordOf(RUN, "mini1"), [FAR]: recordOf(FAR, "mini2") };
+  // The mirror's copy of each, which the file route reads for anyone but an operator.
+  redis.get = async (key) => { const id = Object.keys(records).find((r) => key.endsWith(r)); return id === undefined ? null : JSON.stringify(records[id]); };
   const fleet = {
     ...reader,
     snapshot: async () => ({ ...SNAPSHOT, work: LANES }),
@@ -361,7 +363,7 @@ test("Tasks: the image is in the panel of the open task for an operator alone, i
   }
 });
 
-test("the fleet chat reads a page as its person, an operator too, and no name or caption of a request's images reaches the model: how many, as for any agent", async () => {
+test("the Assistant reads a page as its person, an operator too, and no name or caption of a request's images reaches the model: how many, as for any agent", async () => {
   const w = await world();
   closers.push(w.close);
   const d = { pages, readOnly: () => false, pageDeps: { fleet: w.fleet, env: {}, now: () => NOW, deployment: { folder: "pi-dispatch" }, selfHost: () => "mini1", artifactSettings: () => ({ renderHtml: false, scripts: false }) } };

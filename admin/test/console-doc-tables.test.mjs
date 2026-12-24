@@ -114,7 +114,7 @@ test("docs/triggers.md's example refusal for a pull_request trigger is the trigg
 test("docs/console.md's Live updates names every live page and each read interval as LIVE_DEFAULTS sets them", () => {
   const section = read("docs/console.md").split("\n## Live updates\n")[1].split("\n- **Live**")[0].replace(/\s+/g, " ");
   // Each page by the word the sentence calls it, in the list and in an interval's group.
-  const LISTED = { setup: "setup", overview: "Home", tasks: "Tasks", task: "task", "task-new": "New task", system: "System", timeline: "Timeline", runs: "runs", sandboxes: "Sandboxes", run: "run", parked: "Needs you", fleet: "fleet", host: "host", residents: "Always on", resident: "resident", "resident-messages": "resident's Messages", "resident-history": "resident's History", "project-skills": "skills", council: "council" };
+  const LISTED = { setup: "setup", overview: "Home", tasks: "Tasks", task: "task", "task-new": "New task", system: "System", timeline: "Timeline", runs: "runs", sandboxes: "Sandboxes", run: "run", parked: "Needs you", fleet: "fleet", jobs: "jobs", host: "host", residents: "Always on", resident: "resident", "resident-messages": "resident's Messages", "resident-history": "resident's History", "project-skills": "skills", council: "council" };
   const GROUPED = { setup: "the setup page", run: "the run page", tasks: "the Tasks page", task: "a task's page", "task-new": "the New task page", resident: "a resident's page", "resident-messages": "its Messages", "resident-history": "its History", sandboxes: "Sandboxes", runs: "runs", parked: "Needs you", "project-skills": "a project's Skills", council: "a project's council" };
   const live = Object.entries(PAGES).filter(([, page]) => page.live).map(([name]) => name);
   for (const name of live) assert.ok(Object.hasOwn(LISTED, name), `a live page with no word here: ${name}`);
@@ -194,7 +194,6 @@ test("each row of that table says what to do on the page its line's own buttons 
   const offered = `up to ${HOSTS_OFFERED} of the hosts that lack it`;
   assert.ok(rows.get("host-differs").todo.includes(offered), offered);
   assert.ok(read("specs/requirements.md").includes(offered), "the requirement");
-  assert.ok(read("design/legacy/components/LoadedStates/README.md").includes(offered), "the card");
   assert.deepEqual(loadedVerdict(S.hostDiffers(), HOST_LOADS).fixes.map((fix) => fix.label), ["Open build3", "Open mini1"]);
   // A scheduled run's way to its fix, which is not the trigger's page.
   assert.match(rows.get("no-flow").todo, /a scheduled run keeps no row, so its button opens the Automations list on its schedules, where it stands under its name/);

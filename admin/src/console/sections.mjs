@@ -11,7 +11,7 @@
  * every page, never a section, and the sign-in and error pages are in none.
  *
  * Tabs the designs draw that are not built yet are left out here, not drawn dead: Needs you's With the council and Settled
- * (#1240, #1241), Runs' Kept pages, Projects' Timeline and a project's Roadmap (#1254) and Council (#1242). Each joins its
+ * (#1240, #1241), Runs' Outcomes (#1308), Projects' Timeline and a project's Roadmap (#1254) and Council (#1242). Each joins its
  * row with the page that holds it.
  */
 
@@ -20,10 +20,10 @@ export const SECTIONS = Object.freeze([
   Object.freeze({ id: "home", label: "Home", icon: "home", page: "overview", tabs: Object.freeze([]) }),
   Object.freeze({ id: "tasks", label: "Tasks", icon: "issue", page: "tasks", tabs: Object.freeze([["tasks", "Board", null, "layers"], ["parked", "Needs you"]]) }),
   Object.freeze({ id: "system", label: "System", icon: "fleet", page: "system", tabs: Object.freeze([]) }),
-  Object.freeze({ id: "runs", label: "Runs", icon: "runs", page: "runs", tabs: Object.freeze([["runs", "Runs"], ["sandboxes", "Sandboxes", "operator"], ["zero-touch", "Zero touch"]]) }),
+  Object.freeze({ id: "runs", label: "Runs", icon: "runs", page: "runs", tabs: Object.freeze([["runs", "Runs"], ["zero-touch", "Zero touch"], ["kept-pages", "Kept pages"], ["sandboxes", "Sandboxes", "operator"]]) }),
   Object.freeze({ id: "projects", label: "Projects", icon: "folder", page: "projects", tabs: Object.freeze([["projects", "All projects"], ["projects-timeline", "Timeline"], ["projects-lists", "Lists"]]) }),
   Object.freeze({ id: "automation", label: "Automation", icon: "bolt", page: "automation", tabs: Object.freeze([["automation", "All"], ["automation-map", "Map"], ["trigger-check", "Check an event"], ["watch", "Watch"], ["dispatchers", "Dispatchers"], ["residents", "Always on"], ["starters", "Starters"]]) }),
-  Object.freeze({ id: "fleet", label: "Fleet", icon: "fleet", page: "fleet", tabs: Object.freeze([["fleet", "Hosts"], ["fleet#p-venues", "Venues"], ["locks", "Locks"]]) }),
+  Object.freeze({ id: "fleet", label: "Fleet", icon: "fleet", page: "fleet", tabs: Object.freeze([["fleet", "Machines"], ["jobs", "Jobs"], ["locks", "Locks"], ["venues", "Venues"]]) }),
   Object.freeze({ id: "spend", label: "Spend", icon: "spend", page: "insights", tabs: Object.freeze([["insights", "Spend"], ["insights-budget-split", "Budget split"], ["insights-capacity", "Capacity"], ["insights-breakdown", "Breakdown"], ["models", "Models"]]) }),
   Object.freeze({ id: "settings", label: "Settings", icon: "config", page: "config", tabs: Object.freeze([["secrets", "Secrets"], ["connections", "Connections"], ["devices", "Access"], ["audit", "Audit log", "operator"], ["updates", "Updates"]]) }),
 ]);

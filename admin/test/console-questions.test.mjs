@@ -113,7 +113,7 @@ test("the run page's Question card: the outcome stays the run's own, the card sa
   const continued = { question: { ...questionViewOf(record({ state: "claimed", answer: { at: T0, actorKind: "forge", decision: "approved", continuation: "gh-question-eeeeeeeeeeee-2" } })), target: "acme/web#1360", kind: "github" } };
   assert.match(String(runQuestion(view("viewer", continued))), /answered, and its flow continued with the answer, as <a[^>]*href="\/run\?id=gh-question-eeeeeeeeeeee-2"/);
   const merged = { question: { ...questionViewOf(record({ state: "closed", closed: { cause: "merged", at: T0 } })), target: "acme/web#1360", kind: "github" } };
-  assert.match(String(runQuestion(view("viewer", merged))), /closed because its item was merged\./);
+  assert.match(String(runQuestion(view("viewer", merged))), /<dt>State<\/dt><dd><span>closed because its item was merged<\/span>/);
   // Issue #1566: which set of the task's this run asked, by the generations of its question; a question asked alone counts none.
   const third = { question: { ...questionViewOf(record({ generation: 3, state: "closed", closed: { cause: "merged", at: T0 } })), target: "acme/web#1360", kind: "github" } };
   const ofSet = (questions) => { const v = view("viewer", third); v.data.run.record.request = { priority: "normal", questions }; return String(runQuestion(v)); };
@@ -128,7 +128,7 @@ test("the run page's Question card: the outcome stays the run's own, the card sa
   assert.equal(String(runQuestion({ ...view("viewer", open), data: { run: { record: run("gh-plain") } } })), "", "a run that touched no question draws no card");
 });
 
-test("only a person answers or withdraws a question: withdraw is person-only; an answer is chat-card, which the fleet chat only drafts and no tool applies", async () => {
+test("only a person answers or withdraws a question: withdraw is person-only; an answer is chat-card, which the Assistant only drafts and no tool applies", async () => {
   assert.equal(actionAgentPolicy("question-withdraw").mode, "person");
   assert.deepEqual([...actionAgentPolicy("question-withdraw").tools], [], "question-withdraw: no tool entry point");
   // Issue #1292 (the owner's decision, 2026-12-07): the fleet chat drafts an answer as a card the person confirms in their
@@ -262,7 +262,7 @@ test("the console's day counts for a question come from the record store's const
   assert.ok(NEED_STATES.some(([, title, text]) => title === "Expired" && text.includes(`A question closes after ${days} days`)));
   assert.ok(QUESTION_STATE_WORDS.expired.includes(`${days} days`));
   assert.ok(QUESTION_STATE_WORDS.unknown.includes(`${FORGE_JOB_RETENTION_DAYS} days`));
-  for (const file of ["../src/console/panels/parked.mjs", "../src/console/panels/needs.mjs", "../src/console/panels/run.mjs"]) {
+  for (const file of ["../src/console/panels/parked.mjs", "../src/console/panels/needs.mjs", "../src/console/panels/run-actions.mjs"]) {
     const source = readFileSync(new URL(file, import.meta.url), "utf8");
     assert.doesNotMatch(source, /(?:after|unanswered after|within|job's) (?:30|31) days/, `${file}: a question's days are derived`);
   }
@@ -270,9 +270,9 @@ test("the console's day counts for a question come from the record store's const
 
 test("issue #1436: the run page says a cancel of the run that carried its answer ended a question, and an agent's apart", () => {
   const card = (closed) => String(runQuestion({ page: "run", role: "viewer", readOnly: false, query: { id: "gh-ask" }, env: {}, now: T0, pages: PAGES, data: { now: T0, run: { record: run("gh-ask", { question: { id: QID, generation: 2, role: "ask", mode: "fresh", cue: "owner-decision" } }) }, question: { question: questionViewOf(record({ state: "withdrawn", closed: { at: T0, ...closed } })) } } }));
-  assert.match(card({ cause: "cancel" }), /: withdrawn by an operator, who cancelled the run that carried its answer\./);
-  assert.match(card({ cause: "cancel", agent: true }), /: withdrawn by an agent, which cancelled the run that carried its answer\./);
-  assert.match(card({ cause: "operator" }), /: withdrawn by an operator\./);
+  assert.match(card({ cause: "cancel" }), /<span>withdrawn by an operator, who cancelled the run that carried its answer<\/span>/);
+  assert.match(card({ cause: "cancel", agent: true }), /<span>withdrawn by an agent, which cancelled the run that carried its answer<\/span>/);
+  assert.match(card({ cause: "operator" }), /<span>withdrawn by an operator<\/span>/);
 });
 
 test("the run page offers an operator Withdraw on an answered question, beside what a cancel of its queued run does", async () => {
@@ -301,13 +301,13 @@ test("issue #1165: the run page's Question card lists a choice question's choice
   const view = (role, question) => ({ page: "run", role, readOnly: false, query: { id: "gh-ask" }, env: {}, now: T0, pages: PAGES, data: { now: T0, run: { record: run("gh-ask", { question: { id: QID, generation: 2, role: "ask", mode: "fresh", cue: "decision" } }) }, question } });
   const answered = { ...questionViewOf(record({ cue: "decision", options: "choice", choiceKeys: ["fix", "review"], state: "answered", answer: { at: T0, actorKind: "forge", choice: "review", continuation: "gh-question-eeeeeeeeeeee-2" } })), target: "acme/web#1360", kind: "github" };
   const operator = String(runQuestion(view("operator", { question: { ...answered, choices: CHOICES } })));
-  assert.match(operator, /The choices it offered \(an operator's view only\):/);
-  assert.ok(operator.includes('<li><span class="mono">fix</span> Fix &lt;it&gt; now</li>'), operator);
-  assert.ok(operator.includes('<li><span class="mono">review</span> Ask for a review, <b>chosen</b></li>'), operator);
+  assert.match(operator, /The choices it offered/);
+  assert.ok(operator.includes('<li><span class="code">fix</span> Fix &lt;it&gt; now</li>'), operator);
+  assert.ok(operator.includes('<li><span class="code">review</span> Ask for a review, <b>chosen</b></li>'), operator);
   // A viewer's card says nothing of the choices, even from a load that holds the labels (one load can serve both roles).
   for (const question of [answered, { ...answered, choices: CHOICES }]) {
     const viewer = String(runQuestion(view("viewer", { question })));
-    assert.match(viewer, /<b>Awaiting decision<\/b>/);
+    assert.doesNotMatch(viewer, /Awaiting decision/, "it was answered, so it awaits nothing (issue #1360)");
     for (const word of ["Fix &lt;it&gt; now", "Ask for a review", "choices it offered", ">fix<", ">review<"]) assert.ok(!viewer.includes(word), word);
   }
 });

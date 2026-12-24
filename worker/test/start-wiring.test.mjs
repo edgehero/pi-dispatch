@@ -7800,7 +7800,7 @@ test("issue #1416: a job is refused where the proxy does not hold a host everyon
 
 // Issue #1361: a retirement that was cut short goes on at the next start, and its worker must take no job meanwhile.
 test("issue #1361: a machine that is being retired starts and takes no job", { skip }, async () => {
-	const { RETIRE_HOLD } = await import("../src/machine-wiring.mjs");
+	const { RETIRE_HOLD } = await import("../src/consumer-supervision.mjs");
 	for (const [said, held] of [["hold", [RETIRE_HOLD]], ["go", []]]) {
 		const holds = [];
 		await runStart({
@@ -9879,7 +9879,10 @@ test("issue #1358: a booted worker takes a folder's task by its own roots and pr
 			writeFileSync(join(site.folder, "index.html"), "<h1>Mine, not committed</h1>\n");
 			// The worker answers on its channel a moment after it is up.
 			let work;
-			for (let i = 0; i < 100 && work === undefined; i += 1) ({ work } = await readFolderLook({ redis, hosts: [host], folder: site.folder, exact: true, timeoutMs: 1_000 }));
+			for (let i = 0; i < 100 && work === undefined; i += 1) {
+				if (i > 0) await new Promise((r) => setTimeout(r, 100));
+				({ work } = await readFolderLook({ redis, hosts: [host], folder: site.folder, exact: true, timeoutMs: 1_000 }));
+			}
 			const { item } = await tasks.add({ project, folder: site.folder, by: "ops", title: "Shrink it", flow: "tidy", uncommitted: true, work: work.digest });
 			const queue = makeQueue(parseConnection(process.env.VALKEY_TEST_URL), { name: `pi-jobs@${host}` });
 			const until = async (ready) => {

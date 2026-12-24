@@ -171,7 +171,7 @@ test("a workflow step whose dispatcher a person paused records dispatcher-paused
 	const ref = { dispatcherId: "release-watch", wfId: "wf-1", step: 1, attempt: 0 };
 	const answers = [
 		{ deferUntil: NOW + 300_000, why: "dispatcher-paused", dispatcher: "release-watch" },
-		{ deferUntil: NOW + 7 * 3600_000 },
+		{ deferUntil: NOW + 7 * 3600_000, window: "0123456789abcdef" },
 	];
 	const redis = withDeferRecords(fakeRedis());
 	const processor = mod.makeProcessor({
@@ -189,12 +189,28 @@ test("a workflow step whose dispatcher a person paused records dispatcher-paused
 	await assert.rejects(() => processor(first.job, "tok", new AbortController().signal), (err) => err.name === "DelayedError");
 	const paused = deferRecordOf(redis, "wf-step-1");
 	assert.deepEqual([paused.why, paused.bucket, paused.until, paused.dispatcher], ["dispatcher-paused", "pause", NOW + 300_000, "release-watch"]);
-	// A pause window over the step (its runtime's own judgement) is a pause window, to its end, and names no dispatcher.
+	// A pause window over the step (its runtime's own judgement) is a pause window, to its end, and names that window and no dispatcher.
 	const second = spyJob({ kind: "dispatcher-step", workflowStep: ref });
 	second.job.id = "wf-step-2";
 	await assert.rejects(() => processor(second.job, "tok", new AbortController().signal), (err) => err.name === "DelayedError");
 	const windowed = deferRecordOf(redis, "wf-step-2");
-	assert.deepEqual([windowed.why, windowed.until, Object.hasOwn(windowed, "dispatcher")], ["pause-window", NOW + 7 * 3600_000, false]);
+	assert.deepEqual([windowed.why, windowed.until, windowed.window, Object.hasOwn(windowed, "dispatcher")], ["pause-window", NOW + 7 * 3600_000, "0123456789abcdef", false]);
+	// Issue #1586: a dispatcher's decision waits the same way.
+	const decided = mod.makeProcessor({
+		cancelJob: () => {},
+		stopContainer: () => {},
+		redis,
+		getSettings: () => ({ provider: "anthropic", model: "m", maxTurns: 30, dailyCap: 10, weeklyCap: null, monthlyCap: null, concurrency: 3, softHoldPct: null }),
+		now: () => NOW,
+		recordRun: () => {},
+		timeoutMs: 100000,
+		deps: { dispatcherRuntime: { resolve: async () => ({ deferUntil: NOW + 3600_000, window: "fedcba9876543210" }) }, log: () => {} },
+	});
+	const third = spyJob({ kind: "dispatcher-decision", dispatcherDecision: { dispatcherId: "infra-dispatch", eventId: "ev-1" } });
+	third.job.id = "decision-1";
+	await assert.rejects(() => decided(third.job, "tok", new AbortController().signal), (err) => err.name === "DelayedError");
+	const held = deferRecordOf(redis, "decision-1");
+	assert.deepEqual([held.why, held.until, held.window], ["pause-window", NOW + 3600_000, "fedcba9876543210"]);
 });
 
 test("the pause gate records the window that holds the job, by its digest, where the wiring hands pauseHold (issue #1298)", { skip }, async () => {
@@ -227,4 +243,12 @@ test("createWorker hands pauseHold to the processor, and start.mjs hands it to c
 	assert.match(create, /\n\t+pauseHold,\n/, "and passes it on to makeProcessor");
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	assert.match(start, /pauseHold: \(job, now\) => pauseHoldOf\(pauseWindows\.current, job, now\),/);
+});
+
+test("start.mjs hands both dispatcher runtimes the windows over everything, from the live-reloaded file (issue #1586)", () => {
+	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	for (const make of ["makeDispatcherRuntime({ store", "makeWorkflowRuntime({ store"]) {
+		const call = start.slice(start.indexOf(make), start.indexOf("\n", start.indexOf(make)));
+		assert.match(call, /pauseHold: \(at\) => pauseHoldOfEverything\(pauseWindows\.current, at\)/, make);
+	}
 });

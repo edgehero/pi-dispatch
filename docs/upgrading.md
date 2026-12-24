@@ -477,7 +477,7 @@ egress proxy refused ([allow and block a host](egress.md#allow-and-block-a-host)
 it reached before.
 
 - **Every egress proxy is recreated once.** Run `pi-dispatch up` on each host and say yes to the new rules and the replacement;
-  on rootless Podman with Quadlet units, `pi-dispatch service install --force`, which does not ask. Pause the fleet
+  on rootless Podman with Quadlet units, `pi-dispatch service install --force`, which does not ask. Pause everything
   first: it cuts what running jobs have open. Run `pi-dispatch egress render` too where you declare model or private endpoints.
 - **If you run compose yourself, take four files and not two.** Before `docker compose up -d`: run `pi-dispatch init`, which writes
   `egress-blocklist.conf` where it is missing (without it Docker makes a folder in its place, and nothing is blocked for
@@ -510,6 +510,108 @@ it reached before.
 
 What it stores is [below](#next-release).
 
+**Fleet has four views** ([console.md](console.md#machines), #1361): Machines (`/fleet`), Jobs (`/fleet/jobs`), Venues
+(`/fleet/venues`) and Locks (`/fleet/locks`). There is nothing to do.
+
+- **What was on one page is on two.** Running, queues, held, delayed and failed jobs, the schedules and the pause itself are on
+  Jobs; the machines, with doctor's first problem of each, stay on `/fleet`. The rest of a machine's checks are on its own page.
+- **An old link still leads to what it named**: `/fleet#p-failed`, `#p-held` and the others go to their place on Jobs or Venues, and
+  `/fleet/venue?name=` to that venue. The console's script follows a `#` part; without scripts it opens Machines.
+- **A held job can get another time or another check** ([how](console.md#changing-a-held-job)). The audit log names it
+  `held-change`.
+- **A viewer reads less of a machine's trouble on Fleet**: that a check failed, not its text. The machine's page is as it was.
+
+### Pause windows hold dispatchers, and end on time when the clock changes
+
+- **A pause window for everything (`"scope": "*"`) now holds dispatchers** (#1586): their decisions and workflow steps wait
+  until it ends. They ran and spent during it, although it was meant to hold them. If you want a dispatcher to go on during
+  quiet hours, give your windows the repositories and folders they are for in place of `"*"`.
+- **On the night the clocks change a window now follows the clock** (#1587). It could end up to an hour early, so that jobs
+  started in it, or up to an hour late ([how it works](pause-windows.md#how-it-works)).
+
+Upgrade every worker, and the console with them. Decisions and steps wait in the line all workers share, so while one worker
+still runs an earlier release it can take them during a window and spend, although System of this release says they are held.
+The files do not change.
+
+### System and Zero touch in the one layout
+
+**System** says in one sentence how the factory runs, then lists every problem with its fix, the machines, what is in line and
+why, every limit and Pause everything (#1360, [System](console.md#system)). New on it: every pause that is on, the next one and
+the next three schedules, and the limits of single projects, repositories and folders. **Zero touch** has its numbers, the questions, each
+project and the fixes in the same layout ([Zero touch](console.md#zero-touch)). Both keep their address and every action they
+had, and a link to one of the old cards by its anchor lands on what took its part. Nothing is stored differently, and nothing
+needs doing.
+
+### Runs and a kept page in the one layout, and a list of every kept page
+
+**Runs** has its filters, the last 24 hours and the list in the same layout, with the questions runs keep asking beside them for
+an operator (#1360, [Finding runs](console.md#finding-runs)). A **kept page** has its facts, Pin and the files kept with it
+beside the page, and says what a button on it may send
+([a kept file](console.md#a-kept-file-inside-the-console)). Every address, filter and link of both is as it was, and so are the
+frame a kept page runs in and what it may ask for.
+
+**Runs > Kept pages** is new (#1271): every page and file the hosts keep, newest first
+([every kept page and file](console.md#every-kept-page-and-file)). It needs the worker and the console of this release. A host
+that runs an earlier worker is named on the page as one that cannot list what it keeps; its files still open from their run's
+page. An earlier console never asks for the list. Nothing new is stored in Valkey or on disk.
+
+### Sandboxes in the one layout, and a port from the console
+
+**Runs > Sandboxes** has its workspaces in one list, and each opens on a card of its own with everything that can be done with
+it (#1360, [Opening a sandbox](console.md#opening-a-sandbox)). Its address and every action are as they were, and a link to one
+of the old cards by its anchor lands on what took its part.
+
+New on it is **Publish a port**. To use it, **install the opener again on each computer you open sandboxes from**
+(`pi-dispatch opener install --config sandbox-hosts.json` with this release): an opener of an earlier release refuses a link
+with a port and opens no terminal, and may show nothing. Links without a port open with either. The host must run with its
+egress policy off, as `--publish` always needed. A host of this release also refuses a port that something there already
+uses, before it starts anything; an earlier one leaves that to docker or podman.
+
+### A sandbox that waits, on Sandboxes and on its run's page
+
+[A sandbox that waits for an answer](questions.md#a-sandbox-that-waits) (#1567) is no longer on its task's page alone (#1360). It needs
+the console alone, and nothing new is stored:
+
+- **Runs > Sandboxes** lists every one, over all hosts, under **Waiting for an answer**: its task, the memory and the lock it
+  keeps, how long it waits yet, **Keep a day longer** and **Free it now**.
+- **Its run's page** says that it waits, where it said that pi was at work, and takes the answer. **Message pi** is not offered
+  while nothing in the sandbox can read one.
+- **System, Fleet and a host's own page** count such a job in no slot, as the worker does. A host's queue still counts it as running, and
+  its line says so.
+
+### A run's page in the one layout, and its raw log
+
+A run's page is drawn anew (#1360), at the one address it had from start to end: [while it goes
+on](console.md#the-page-of-a-run-that-still-goes-on) it opens with the state it is in and the one thing that moves it on, and
+[once it ended](console.md#the-page-of-an-ended-run) with how it ended and what to do. Everything the old page said is on it,
+most of it folded at its side, and a link to an old card by its anchor lands on what took its part. It needs the console
+alone, and nothing new is stored. What an operator may look for:
+
+- **Message pi**, **Inbox**, **Its question**, **Run again** and **Fork** are cards of their own. Every action, its preview and
+  its Confirm are as they were. Run again and Fork are offered only where the preview would take the run now; where it
+  would not, the reason stands there instead. **A run that ended before its container started can no longer be forked**.
+- **Two identical forks start one job.** Within 10 minutes, a second fork with the same run, point, message, provider, model
+  and thinking level is refused with the job that is there. Before, each press started its own. A console of an earlier
+  release beside this one keeps its own rules: a fork it starts is not held against a fork from this one.
+- **A run that is still at work or in line cannot be run again or forked**, nor can one that goes on as a recovery. Before,
+  the preview took it and a second run started beside the first.
+- **An answer is judged again at Confirm.** One whose question was withdrawn, answered or replaced since the preview queues
+  nothing.
+- **Why a run was refused** and its host are one card now, and a viewer reads it too: the rule, the machine, its queue and
+  its doctor result, which Fleet already shows a viewer. The command and Run again stay an operator's.
+- **A run at work** has its last steps under Progress and its transcript under Live. The card with the transcript's last
+  lines is gone, since the transcript stands beside it.
+- **The command `pi-dispatch chat`** stands under What pi did once a run ended. On a run that asks a person it is there only
+  where this console would take the answer.
+
+**Where a worker runs with `PI_CAPTURE_JOB_LOGS=1`, know that an operator of the console on that same machine can now read the
+end of a run's raw log in the browser**, also of runs from before the upgrade and on a read-only console. Until now it took a
+terminal there. No viewer and no agent token can, and the secrets the console finds in the deployment's `.env` and known token
+shapes are blanked out, but a secret that only the job held may still stand in it ([the raw log](console.md#the-raw-log)).
+There is no switch for the page apart from the capture: a machine that captures none shows none.
+
+### MCP servers that need a sign-in
+
 **MCP servers that take only an OAuth sign-in** ([mcp.md](mcp.md#sign-in-to-a-server), #1264) work from this release: a person
 signs in once from Connections, one machine keeps the sign-in, and a job gets a short-lived token. Nothing changes until an
 entry in `mcp.json` says `signIn`.
@@ -517,6 +619,15 @@ entry in `mcp.json` says `signIn`.
 - **Add `signIn` only once every worker and the job image run this release.** An earlier worker refuses an entry with a key it
   does not know, so a job it takes that names the server is refused as `mcp-server-unknown`. An earlier image is refused as
   `job-image-mcp-sign-in-unsupported`.
+
+**The fleet chat is now the Assistant** ([the Assistant](fleet-chat.md), #1364): the same helper with a new name and look, opened
+with Ask pi or ⌘K on every page. Nothing you set up is renamed: its entry, `/chat`, its role, its token and `/fleet-chat` stay.
+
+- **Upgrade the job image, its worker and the console together**, as [the order](#the-order) has it. With an earlier job image it
+  answers as before and says no cost under an answer. An earlier console shows its earlier page.
+- **It can bring nine more changes**: start a run in a folder, run a job again, try failed jobs again or clear them, cancel a job
+  that waits, change a setting, change what may be spent or how it is split, and put a split back. Each one waits for your Confirm.
+- **A viewer may now open `/chat`** and read its rules. It shows a viewer no conversation, no state and no amount.
 
 ## 5.8.1: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
 
@@ -1563,6 +1674,15 @@ Release numbers come from the git tags.
 | Mixed versions | A worker of an earlier release cleans nothing and holds nothing. It does not read `host:retry-slot:*`: a job given back that it takes from the shared queue is counted a second time against the limit on runs. A `disk-clean` or `image-adopt` request to one is refused as unknown. |
 | Rolling back | Nothing to undo. A job that waited for its machine stays failed: retry it by hand. |
 
+#### Fleet's four views, and a held job changed (#1361)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Audit log | One new action name: `held-change`. An older console draws the row by its name. |
+| Job data, `triggers.json`, `projects.json` | UNCHANGED, checked: a changed time or check is written in the fields a held job already has, so an older worker reads it. |
+| Links and bookmarks | Nothing to move: every old address and anchor of Fleet leads to its new place. |
+| Rolling back | Nothing to undo. A held job changed here keeps its new time or check. |
+
 #### What a machine can be asked to do, and the fleet upgrade (#1361)
 
 | Stored state | What changes and how to move it |
@@ -1635,6 +1755,14 @@ upgrade **every worker**: a delivery that was already forgotten cannot be brough
 | Triggers file, job data, run records | This feature moves no version. A run record may carry one of the new reasons, `mcp-sign-in-*` and `job-image-mcp-sign-in-unsupported`. |
 | Audit log | Two new actions, `host-mcp-login` and `host-mcp-logout`. What a person pastes or types is in neither. |
 | Rolling back | Take `signIn` entries out of `mcp.json` first, and sign out where you want the access ended. An earlier release never reads `mcp-auth/`; it does not guard the folder from a local job either, so sign out or move it away if a local job's folder is above it. |
+
+#### The Assistant (#1364)
+
+| Stored state | What changes |
+|---|---|
+| Valkey keys | No new key. `chat:meta:<person>:<conv>` gains `spentMicros`, `planMicros` and `spentFloor`, what the conversation's answers cost. A message in `chat:msgs:*` gains the time it was kept (`metadata.at`) and, on an answer, one `data-console-spent` part; a card's note may hold `left`, for Not now. An earlier console passes over the amounts and the times, and draws a card put away with Not now as *Confirmed in your session.*, though nothing was changed: its note under it says it was left as it is. A conversation an earlier console kept opens as it did, with no amount. |
+| `chat:out:<turn>` | A `done` or `fail` record's `usage` gains `costMicros`, `planMicros` and `floor`, from this release's job image. |
+| Audit log | No new kind. The nine changes above are written as the console's own, with the person's name and the conversation in `asked`. |
 
 #### Projects, problems and one search in the console (#1449)
 
@@ -3145,7 +3273,7 @@ loop. A stored pause or the kill switch still holds it: Resume or Fleet starts i
 | Valkey keys | New `chat:in` (a stream of what people ask the fleet chat, the last 1000), `chat:out:<turn>` (each answer as it streams, an hour after its last part) and `chat:turn:<turn>` (which person and conversation a turn is, an hour). Not backed up: a lost one ends the answer in flight. |
 | Console tokens file | The fleet chat's worker writes one entry, `fleet-chat` with the role `fleet-chat`, at each start and removes it before each stop. A console of this release signs it in under that role, which reaches the fleet chat's two routes and nothing else; a console of an earlier release keeps the entry and signs nobody in with it. |
 | Valkey keys | New `chat:convs:<person>`, `chat:meta:<person>:<conv>` and `chat:msgs:<person>:<conv>`: each person's fleet chat conversations (the newest 50, each with its newest 200 messages), kept 90 days after their last use. Back them up to keep past conversations ([backup](backup.md)). |
-| Console | New page `/chat`, operators only: the [fleet chat](fleet-chat.md#the-chat-page), and, where a fleet chat is declared, the chat docked beside every page with a chat button in the top bar. It loads its own script, `/static/chat.js`, served by the console itself; a proxy in front of the console that allows only named paths must allow it. The dock's open or closed choice is a browser cookie, `pd_chat_dock`, which names the person; nothing else reads it. |
+| Console | New page `/chat`, operators only: the [fleet chat](fleet-chat.md#the-assistant-beside-a-page-over-it-or-as-its-own-page), and, where a fleet chat is declared, the chat docked beside every page with a chat button in the top bar. It loads its own script, `/static/chat.js`, served by the console itself; a proxy in front of the console that allows only named paths must allow it. The dock's open or closed choice is a browser cookie, `pd_chat_dock`, which names the person; nothing else reads it. |
 | Console audit log | A `write` row the fleet chat made on its own carries `for`, the person whose message asked, after `asked` (`fleet-chat:<conv>`). A console of an earlier release verifies such a row as it verifies any row: it reads past a key it does not judge. |
 | Job image | New capability `fleetChat`: the runner hosts the fleet chat's built-in command ([the fleet chat](fleet-chat.md)). It gates no job. The image carries the AI SDK harness packages (`ai`, `@ai-sdk/harness`, `@ai-sdk/harness-pi`, `@ai-sdk/sandbox-just-bash`) beside pi; a job never loads them. |
 

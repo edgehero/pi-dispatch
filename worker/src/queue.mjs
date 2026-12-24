@@ -1,7 +1,7 @@
 import { answerStartsChecked } from "./approval-first.mjs";
 import { makeApprovalStore } from "./approval-state.mjs";
+import { forkAskOf, validateFork } from "./fork-job.mjs";
 import { councilHears, councilWordOf } from "./council-said.mjs";
-import { validateFork } from "./fork-job.mjs";
 import { followUpOfJob } from "./follow-up.mjs";
 import { NEW_TASK_STARTED_BY, laneFlowOf, newTaskOfJob } from "./new-task-job.mjs";
 import { DRIVE_STARTED_BY } from "./roadmap-drive.mjs";
@@ -989,11 +989,15 @@ const forgeJobOpts = () => ({
  * so two runs that both ended holding the message (replicas a comment fanned out to) make one job between them.
  * Returns `{ jobId }` (an id bullmq already held answers the same, by design); throws what `queue.add` throws, and
  * the caller falls back to a reply.
+ *
+ * `once` (issue #1360) names what only one job at a time may stand for: the console's answer to one ask of a question. With no
+ * ttl BullMQ holds it from the add until that job ends or is removed, in the add's own script, so two confirms at one moment
+ * queue one answer. The second is told who holds it: `{ jobId, heldBy }`, and nothing was added.
  */
-export async function enqueueLateForgeJob(queue, kind, fields, { dataVersions } = {}) {
+export async function enqueueLateForgeJob(queue, kind, fields, { dataVersions, once = null } = {}) {
 	const { jobId, data } = forgeJobOf(kind, fields, { dataVersions });
-	await queue.add(kind, data, { jobId, ...forgeJobOpts() });
-	return { jobId };
+	const added = await queue.add(kind, data, { jobId, ...(once === null ? {} : { deduplication: { id: once } }), ...forgeJobOpts() });
+	return once !== null && added?.id && added.id !== jobId ? { jobId, heldBy: added.id } : { jobId };
 }
 
 /**
@@ -1201,7 +1205,7 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
 		...(replica !== undefined && { replica }),
 		...(replicas !== undefined && { replicas }),
 	}), dataVersion, dataVersions);
-	const dedupId = semanticWindowIdOf(kind, { repo, target, flow, command, trigger, startedBy, newTask: tasked, fork, deferredStart, replica });
+	const dedupId = semanticWindowIdOf(kind, { repo, target, flow, command, trigger, startedBy, newTask: tasked, fork, provider, model, thinkingLevel, deferredStart, replica });
 	return { jobId, data, dedupId };
 }
 
@@ -1211,7 +1215,7 @@ function forgeJobOf(kind, { repo, projectId, azure, target, flow, command, trigg
  * whether it is held when a person asks what an event would meet (issue #1325). `newTask` is the validated form
  * (`newTaskOfJob`), or null.
  */
-export function semanticWindowIdOf(kind, { repo, target, flow, command, trigger, startedBy, newTask = null, fork, deferredStart, replica }) {
+export function semanticWindowIdOf(kind, { repo, target, flow, command, trigger, startedBy, newTask = null, fork, provider, model, thinkingLevel, deferredStart, replica }) {
 	// A close-triggered job (issue #231) leads the semantic key's flow slot with `closed:`. Without it,
 	// a label/comment/PR job on the same target and flow inside the 10-minute window silently swallows
 	// the close job -- and because a swallowed close job writes no run record, the once trigger it was
@@ -1238,7 +1242,8 @@ export function semanticWindowIdOf(kind, { repo, target, flow, command, trigger,
 	// A dated request (issue #1126) adds `:after:<ms>` (or `:after:x`) before the replica part, so it never joins an
 	// undated job, a changed date passes the window under a new key, and two deliveries of one date still join. Nothing
 	// for an undated request, whose id stays the string it has always been; `semanticItemOfId` reads the item either way.
-	return `${semanticItemOf(kind, repo, target)}:${flowSlot}${fork !== undefined ? `:fork:${fork.id}` : ""}${deferredStartKeyPart(deferredStart)}${replica !== undefined ? `:r${replica}` : ""}`;
+	// Issue #1360: a fork's part is what it asks for and never its own random id, so the same fork confirmed twice joins the first.
+	return `${semanticItemOf(kind, repo, target)}:${flowSlot}${fork !== undefined ? `:fork:${forkAskOf({ fork, provider, model, thinkingLevel })}` : ""}${deferredStartKeyPart(deferredStart)}${replica !== undefined ? `:r${replica}` : ""}`;
 }
 
 /**

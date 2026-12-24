@@ -497,7 +497,7 @@ test("the previews of a re-run, a parked answer and Fire now end at their bound 
   const rerun = await timed(planRerun({ ...common, jobId: "gh-1", now: at }));
   assert.deepEqual(rerun.res, { refusal: "could not read the run or its job (no answer within 0.06 seconds); nothing was queued", unread: true });
   const parked = await timed(planParkedAnswer({ ...common, jobId: "gh-1", text: "yes", by: "rob", triggersPath, runsFn: async () => [], now: at }));
-  assert.deepEqual(parked.res, { refusal: "could not read the parked run or its job (no answer within 0.06 seconds); nothing was queued" });
+  assert.deepEqual(parked.res, { refusal: "could not read the parked run or its job (no answer within 0.06 seconds); nothing was queued", unread: true });
   const fire = await timed(planTriggerFire({ index: 0, triggersPath, url: "redis://x", env: {}, grantsEnv: {}, queueFn, parseConnectionFn, admissionFn: async () => ({}), planTimeoutMs: BOUND, now: at }));
   assert.deepEqual(fire.res, { unreachable: "The deployment's queue could not be read. Nothing was queued." });
   for (const { ms } of [rerun, parked, fire]) assert.ok(ms < 1500, `${ms} ms`);

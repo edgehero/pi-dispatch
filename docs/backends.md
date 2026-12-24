@@ -698,7 +698,7 @@ holds nothing a webhook or an issue chose; up to 32 listed and the total counted
 sandbox was given (the job's own, made only when it has a secret and the policy a rule, and one per bundle host) and
 how many keys they bound as placeholders. Counts only for credentials, never a name or a value. The console's run page
 and the panel's run detail show them ([`console.md`](console.md)). Whether an MCP server connected is not in this field: a
-run's page says it in its Loaded card ([`console.md`](console.md#what-a-run-loaded)).
+run's page says it under What it loaded ([`console.md`](console.md#what-a-run-loaded)).
 
 **git push.** The clone's remote carries no token, so a forge job's exec gets a git credential helper (through
 `GIT_CONFIG_COUNT`) that prints the forge token's placeholder as the password, the supervisor rewriting it in a request to
@@ -861,7 +861,7 @@ the TOML above in the fix), and upstream's warning, quoted. The CI lane runs a b
 
 ## Inspecting a venue in the console
 
-Fleet shows a short matrix. Open `/fleet/venue?name=<venue>` for all fourteen declarations, their asserters,
+Fleet's Venues (`/fleet/venues`) compares the four. `/fleet/venues?name=<venue>` opens one with all fourteen declarations, their asserters,
 arming switches, host observations and every published floor asking for each property, including non-blessing
 hosts. A conditional enforced word counts as asserted where its host observation fails. The page names whether
 the venue meets each floor. Its four-venue comparison also shows capabilities and credential custody.

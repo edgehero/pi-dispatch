@@ -1,7 +1,7 @@
 {
   "card": "Actions",
   "pr": 2,
-  "words": "7d2994f7639b83edff5442490cf18bbaa81e58fe16a4b84c28bbb88cedea3472",
+  "words": "011a90cbbb226bab1d19314a1a8827d921c4bed45614fec8060570815191feab",
   "elements": [
     {"el":"Button kinds: primary, answer, paid, danger, ghost","kind":"readme","status":"real","source":"admin/src/console/kit.mjs#BTN_KINDS"},
     {"el":"One solid pill per card for the step forward","kind":"readme","status":"real","source":"admin/src/console/kit.mjs#btn","golden":["login.anonymous"],"shows":"btn btn--primary"},

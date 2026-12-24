@@ -132,7 +132,7 @@ const VIEW = { name: "vic", role: "viewer" };
 
 test("an initial Sandboxes stream never replays a warm view over a fresher HTTP document, even within the data TTL; cursor reconnects keep their cadence", async () => {
   let value = "old shell list", reads = 0;
-  const h = hubOn({ pageMinMs: { sandboxes: 5000 }, load: async () => { reads++; return { value }; }, pagePanels: async (_page, { data }) => [{ id: "p-sb-open", html: data.value }] });
+  const h = hubOn({ pageMinMs: { sandboxes: 5000 }, load: async () => { reads++; return { value }; }, pagePanels: async (_page, { data }) => [{ id: "p-wsb-open", html: data.value }] });
   try {
     const warm = fakeRes();
     const leave = h.hub.subscribe({ res: warm, sessionId: "s1", session: OP, page: "sandboxes" });
@@ -166,7 +166,7 @@ test("new Sandboxes subscriptions joining an older in-flight load coalesce a fre
     const captured = { value };
     if (reads === 2) { signalOld(); await oldRead; }
     return captured;
-  }, pagePanels: async (_page, { data }) => [{ id: "p-sb-open", html: data.value }] });
+  }, pagePanels: async (_page, { data }) => [{ id: "p-wsb-open", html: data.value }] });
   try {
     const warm = fakeRes(), leaves = [];
     leaves.push(h.hub.subscribe({ res: warm, sessionId: "s1", session: OP, page: "sandboxes" }));
@@ -197,7 +197,7 @@ test("failed fresh Sandboxes loads retain HTTP panels and invalidate the old dat
       reads++;
       if (mode === "throw") throw new Error("unavailable");
       return { value, ...(mode === "readFailed" ? { readFailed: true } : {}) };
-    }, pagePanels: async (_page, { data }) => [{ id: "p-sb-open", html: data.value }] });
+    }, pagePanels: async (_page, { data }) => [{ id: "p-wsb-open", html: data.value }] });
     try {
       const warm = fakeRes(); h.hub.subscribe({ res: warm, sessionId: "s1", session: OP, page: "sandboxes" });
       await h.hub.tick(); warm.take();
@@ -1844,26 +1844,26 @@ test("a good render over a snapshot with a part missing is told unread, never fr
   let snapshot = { active: [], activeUnreachable: true };
   const h = hubOn({ load: async () => ({ snapshot }), pagePanels: async (pageName, ctx) => [{ id: "p-a", html: dataWords(ctx.data.snapshot) }] });
   const res = fakeRes();
-  h.hub.subscribe({ res, sessionId: "s1", session: OP, page: "fleet", query: {} });
+  h.hub.subscribe({ res, sessionId: "s1", session: OP, page: "jobs", query: {} });
   await h.hub.tick();
   assert.deepEqual(namesIn(res.take()), ["unread", "panel"], "the panel says it could not read: not Live over it");
   for (let i = 0; i < 3; i++) await h.hub.tick();
   assert.deepEqual(namesIn(res.take()), [], "a lasting partial failure: the state said once, no fresh between");
   // A second tab on the held view is told the same before the view's panels.
   const tab = fakeRes();
-  h.hub.subscribe({ res: tab, sessionId: "s1", session: OP, page: "fleet", query: {} });
+  h.hub.subscribe({ res: tab, sessionId: "s1", session: OP, page: "jobs", query: {} });
   assert.deepEqual(namesIn(tab.take()), ["unread", "panel"]);
-  // Each part Fleet draws holds it alone: the registry too (as last seen too).
+  // Each part Fleet's Jobs draws holds it alone: the registry too (as last seen too).
   snapshot = { queue: { fleetDegraded: "registry" }, hostsReadAt: T0 };
   await h.hub.tick();
   assert.deepEqual(namesIn(res.take()), [], "the registry");
-  // The parked runs are no part of Fleet (issue #988: the rule holds the three parts page by page), so over them
+  // The parked runs are no part of Jobs (issue #988: the rule holds the three parts page by page), so over them
   // alone its stream is fresh: it was told unread on a page that says nowhere what it lacks. Parked's stream is not.
   snapshot = { parkedUnreachable: "timeout" };
   const parkedTab = fakeRes();
   const leaveParked = h.hub.subscribe({ res: parkedTab, sessionId: "s1", session: OP, page: "parked", query: {} });
   await h.hub.tick();
-  assert.deepEqual(namesIn(res.take()).filter((name) => name !== "panel"), ["fresh"], "Fleet draws no parked run");
+  assert.deepEqual(namesIn(res.take()).filter((name) => name !== "panel"), ["fresh"], "Jobs draws no parked run");
   assert.deepEqual(namesIn(parkedTab.take()).filter((name) => name !== "panel"), ["unread"], "Parked does");
   leaveParked();
   snapshot = { active: [], activeUnreachable: true };
@@ -2433,10 +2433,10 @@ test("integration: every real page renders through the server, and a real live s
     for (const id of (await realPages.pagePanels(name, { query: name === "run" ? { id: "job-1" } : {}, session: { name: "alice", role: "operator" }, data: await realPages.loadPageData(name, name === "run" ? { id: "job-1" } : {}, pageDeps), readOnly: false })).map((p) => p.id)) {
       // A screen's panels are sections; the frame's (issue #737: the Parked count inside its navigation pill, the
       // overview's headline under its title) are spans, and a title bar's own (issue #1357, a task's) is a div.
-      // The Zero touch page draws its rate card alone while its report is not ready, as it is on this console, which
+      // The Zero touch page draws its numbers alone while its report is not ready, as it is on this console, which
       // wires no such read (issue #988).
-      if (name === "zero-touch" && id.startsWith("p-zt-") && id !== "p-zt-rate") continue;
-      assert.match(res.text, new RegExp(`<${SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head"].includes(id) ? "div" : "section"} id="${id}" data-panel>`), `${path}: panel ${id} is a live region`);
+      if (name === "zero-touch" && id.startsWith("p-wzt-") && id !== "p-wzt-numbers") continue;
+      assert.match(res.text, new RegExp(`<${SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wf-head", "p-wj-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section"} id="${id}" data-panel>`), `${path}: panel ${id} is a live region`);
     }
   }
   // This fleet reads no queue, transcript or progress, so an id no record holds cannot be told absent: the run page, 503.
@@ -2457,19 +2457,19 @@ test("integration: every real page renders through the server, and a real live s
       req.on("error", reject);
       req.end();
     });
-  const opStream = await open(op, "/api/events?page=fleet");
-  const viewStream = await open(viewer, "/api/events?page=fleet");
+  const opStream = await open(op, "/api/events?page=jobs");
+  const viewStream = await open(viewer, "/api/events?page=jobs");
   assert.deepEqual([opStream.status, viewStream.status], [200, 200]);
   await hub.tick();
-  for (let i = 0; i < 100 && !(opStream.text.includes("p-failed") && viewStream.text.includes("p-failed")); i += 1) await new Promise((r) => setTimeout(r, 5));
+  for (let i = 0; i < 100 && !(opStream.text.includes("p-wj-failed") && viewStream.text.includes("p-wj-failed")); i += 1) await new Promise((r) => setTimeout(r, 5));
   const opPanels = panelsIn(opStream.text);
   const viewPanels = panelsIn(viewStream.text);
-  assert.deepEqual(opPanels.map((p) => p.id).sort(), (await realPages.pagePanels("fleet", { query: {}, session: { role: "operator" }, data: { snapshot: SNAPSHOT, now: T0 }, readOnly: false })).map((p) => p.id).sort());
+  assert.deepEqual(opPanels.map((p) => p.id).sort(), (await realPages.pagePanels("jobs", { query: {}, session: { role: "operator" }, data: { snapshot: SNAPSHOT, now: T0 }, readOnly: false })).map((p) => p.id).sort());
   // Each stream got its own role's render of the same data.
-  const data = await realPages.loadPageData("fleet", {}, pageDeps);
-  const expect = async (role) => (await realPages.pagePanels("fleet", { query: {}, session: { role }, data, readOnly: false })).find((p) => p.id === "p-failed").html;
-  assert.equal(opPanels.find((p) => p.id === "p-failed").html, await expect("operator"));
-  assert.equal(viewPanels.find((p) => p.id === "p-failed").html, await expect("viewer"));
+  const data = await realPages.loadPageData("jobs", {}, pageDeps);
+  const expect = async (role) => (await realPages.pagePanels("jobs", { query: {}, session: { role }, data, readOnly: false })).find((p) => p.id === "p-wj-failed").html;
+  assert.equal(opPanels.find((p) => p.id === "p-wj-failed").html, await expect("operator"));
+  assert.equal(viewPanels.find((p) => p.id === "p-wj-failed").html, await expect("viewer"));
   assert.ok(!viewStream.text.includes("token for alice"), "the viewer's stream never carries BullMQ's free text");
   hub.close();
   await Promise.all([opStream.done, viewStream.done]);

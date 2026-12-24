@@ -397,10 +397,10 @@ export async function todoCheckOf(fleet, question, { now = Date.now, lookup = {}
 }
 
 /**
- * Whether run `id` (with `record`) can be offered a re-run (issue #710): `fleet.rerunCheck`, the planner's own cheap
- * refusals over the record and the job's retained data (`rerunRefusalOf`), reused by the run page's live loop for
+ * Whether run `id` (with `record`) can be run again and forked now (issues #710 and #1360): `fleet.rerunCheck`, the planners'
+ * own judgements (`judgeRerun`, `judgeFork`), reused by the run page's live loop for
  * `PARK_CHECK_CACHE_MS` per run id while `record` is the same one, as `parkedAnswerCheckOf` is (an unreadable answer
- * and a refusal for the short floor), and asked with the load's `lookup` as it is. `{ refusal }`, `{ ok: true }`, `{ unreachable: true }`, or null
+ * and a refusal for the short floor), and asked with the load's `lookup` as it is. `{ refusal }`, `{ ok: true, ... }`, `{ unreachable: true }`, or null
  * without the reader.
  */
 export async function rerunCheckOf(fleet, id, record, { now = Date.now, lookup = {} } = {}) {
@@ -419,9 +419,10 @@ export async function sandboxCheckOf(fleet, id, record, { now = Date.now } = {})
 /**
  * The chat facts of run `id` with `record` (its run record or null), read through `fleet`: `{ unreachable: true }` when
  * the queue cannot be read, else `{ found, jobState, activeJobId, queuedJobId, newer, answeringJobId, state, mode,
- * says }` (`found` true, false, or null for a lookup whose set of queues was not whole). Only a run with no record asks
- * the lookup to tell an absence (`tellAbsent`): a record shows the run whatever the queue says, so `found` is then null
- * for a miss over a set read before the question. `lookup` is the question the lookup is asked with (`{ live }` or
+ * says }` (`found` true, false, or null for a lookup whose set of queues was not whole). A run with no record asks
+ * the lookup to tell an absence (`tellAbsent`), and so does one whose record says that it waits for its machine (`hostWait`), which a
+ * removed job no longer does: any other record shows the run whatever the queue says, so `found` is then null for a miss over a set
+ * read before the question. `lookup` is the question the lookup is asked with (`{ live }` or
  * `{ asked }`, pages.mjs `loadPageData`; none for `/api/run`, a request asked now): a request's miss costs at most one
  * keyspace scan, shared by its load's other lookups, and a live load's costs none (the reader's `lookUp`).
  * The newer-run search is a runs-page read, so the run page's live loop asks for it only when the mode depends on it
@@ -438,7 +439,7 @@ export async function chatFactsOf(fleet, id, record, { searchNewer = "always", n
   if (typeof fleet?.jobStatus !== "function") return null;
   let status;
   try {
-    status = await fleet.jobStatus(id, { ...lookup, tellAbsent: !record });
+    status = await fleet.jobStatus(id, { ...lookup, tellAbsent: !record || record.hostWait !== undefined });
   } catch {
     status = { unreachable: true };
   }
@@ -490,7 +491,7 @@ export async function chatFactsOf(fleet, id, record, { searchNewer = "always", n
   const { mode, says } = chatModeOf(facts);
   // `found` is the lookup's own: true, false (no queue holds the job, every queue asked), or null (none of the queues
   // read holds it, and they were not all of them), so a run-not-found answer is drawn from a whole lookup alone.
-  return { found: status.found === true ? true : status.found === false ? false : null, jobState, activeJobId, queuedJobId, newer, answeringJobId, state: runStateOf(facts), mode, says };
+  return { found: status.found === true ? true : status.found === false ? false : null, jobState, ...(["waits", "cancelled", "none", "unread"].includes(status.machineWait) ? { machineWait: status.machineWait } : {}), activeJobId, queuedJobId, newer, answeringJobId, state: runStateOf(facts), mode, says };
 }
 
 /** Issue #917: `{ question }` for a record that names a question, read from the question store; `{}` for every other run. */

@@ -118,7 +118,7 @@ export function runPathTitle(target) {
 }
 
 /**
- * The short link beside a run page's id (the RunEnded and RunLive cards' title line), or null when the run has none
+ * The short link beside a run page's id (its title line), or null when the run has none
  * (`runPathOf`). `run` is the run record, or a running job's facts (`runLiveFacts`): `kind` and `target` are read.
  * A link and nothing more: the page offers Copy only in its command boxes (the clipboard needs a secure context, which
  * the script tells), and a link is copied as any link is.

@@ -15,7 +15,7 @@ Spend, Breakdown and Capacity offer 24 hours, 7 days (the default), 30 days, 90 
 
 The sums are over every machine's runs, from this machine's run records and [the run mirror](multi-host.md). Where they are one machine's alone, or some could not be read, or the mirror began after the range did, the page says so and marks the sums ≥, at least this much. Raise `PI_LOG_RETENTION_DAYS` (30 as it comes) for 90 whole days; the console reads it from the deployment's `.env`, as the worker does, so restart it after a change. History is bounded by the 92-day scan cap too. A day nobody could read is a "?", never an empty bar. Reload to refresh: the numbers are at most 30 seconds old, and new after any change you confirm in this console.
 
-A run record a newer pi-dispatch wrote (issue #761) is left out of every total, chart and count on these pages. Each view says how many it left out ("2 records from a newer pi-dispatch not read: the totals leave them out."), of the selected project alone when one is selected. The runs list and the run's own page still show which run it was, how it ended and when ([console.md](console.md#the-run-pages-outcome)).
+A run record a newer pi-dispatch wrote (issue #761) is left out of every total, chart and count on these pages. Each view says how many it left out ("2 records from a newer pi-dispatch not read: the totals leave them out."), of the selected project alone when one is selected. The runs list and the run's own page still show which run it was, how it ended and when ([console.md](console.md#a-run-a-newer-release-recorded)).
 
 ## Merged changes and what one cost
 

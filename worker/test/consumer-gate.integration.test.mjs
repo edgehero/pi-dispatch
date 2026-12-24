@@ -66,6 +66,12 @@ test("issue #1567: idle does not wait for a job that waits paused, and does for 
 		b.supervisor.hold("machine-retire");
 		b.slots.leave("asks");
 		assert.equal(await Promise.race([b.supervisor.idle("machine-retire", { everyMs: 20 }), wait(2_000)]), true, "it waits paused");
+		// From here the machine is let go of, so an answer may not wake it: the stop would end what it had just gone on with.
+		const wakes = (reason) => { b.supervisor.hold(reason); const held = b.supervisor.wakesHeld(); b.supervisor.release(reason); return held; };
+		assert.equal(b.supervisor.wakesHeld(), true);
+		b.supervisor.release("machine-retire");
+		assert.deepEqual([b.supervisor.wakesHeld(), wakes("disk"), wakes("machine-rename")], [false, false, true]);
+		b.supervisor.hold("machine-retire");
 		b.slots.waits("asks", false);
 		let said;
 		void b.supervisor.idle("machine-retire", { everyMs: 20 }).then((v) => { said = v; });

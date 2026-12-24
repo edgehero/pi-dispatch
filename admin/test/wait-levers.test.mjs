@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { clearModelCooldown, planCooldownClear, planStartNow, startNowJob, startNowRefusal } from "../src/read-model.mjs";
+import { changeHeldJob, clearModelCooldown, planCooldownClear, planHeldChange, planStartNow, startNowJob, startNowRefusal } from "../src/read-model.mjs";
+import { HELD_CHECK_KEEP, HELD_CHECK_NONE, heldChangeOf, heldChangeRefusal, waitChecksOf } from "../src/held-change.mjs";
 import { makeQueue } from "@edgehero/pi-dispatch/queue";
 import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
 import { deferHsetArgs, deferKey } from "@edgehero/pi-dispatch/defer-reasons";
@@ -9,7 +10,7 @@ import { modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
 import { parseStartNow, startNowKey } from "@edgehero/pi-dispatch/wait-state";
 
 /**
- * Issues #1336 and #1337: the console's Start now and Clear cooldown planners and funnels against a LIVE Valkey and the
+ * Issues #1336, #1337 and #1361: the console's Start now, Clear cooldown and held job's change planners and funnels against a LIVE Valkey and the
  * pinned BullMQ (5.80.4): the mark the worker's wait gate reads and the promote, a wait that moved since the preview
  * refused with nothing written, a cooldown deleted only while it is the one the preview read, and the jobs it held
  * woken. Each test's queue is a host queue of its own (`pi-jobs@wl-<now>-<n>-<random>`, which `openFleet` finds), job ids
@@ -150,7 +151,7 @@ test("Clear cooldown: the plan reads the cooldown; the confirm deletes it only a
   try {
     const until = Date.now() + 3_600_000;
     await v.redis.set(key, JSON.stringify({ kind: "rate-limited", until }), "PX", 3_600_000);
-    const planned = await planCooldownClear({ url: URL_, model: ref });
+    const planned = await planCooldownClear({ url: URL_, model: ref, now: Date.now });
     assert.deepEqual(planned, { plan: { model: ref, kind: "rate-limited", until } });
     // Two jobs wait on models: one held by this model's cooldown, one by another's.
     const held = v.id("cooling");
@@ -162,10 +163,10 @@ test("Clear cooldown: the plan reads the cooldown; the confirm deletes it only a
     }
     // A newer failure since the preview: another end, refused with the key untouched.
     await v.redis.set(key, JSON.stringify({ kind: "rate-limited", until: until + 1 }), "PX", 3_600_000);
-    const again = await clearModelCooldown({ url: URL_, model: ref, expect: { until } });
+    const again = await clearModelCooldown({ url: URL_, model: ref, expect: { until }, now: Date.now });
     assert.match(again.invalid, /failed again since the preview/);
     assert.equal(await v.redis.exists(key), 1);
-    const cleared = await clearModelCooldown({ url: URL_, model: ref, expect: { until: until + 1 } });
+    const cleared = await clearModelCooldown({ url: URL_, model: ref, expect: { until: until + 1 }, now: Date.now });
     assert.equal(cleared.ok, true, JSON.stringify(cleared));
     assert.equal(cleared.woken, 1);
     assert.equal(await v.redis.exists(key), 0, "the cooldown is gone");
@@ -173,15 +174,178 @@ test("Clear cooldown: the plan reads the cooldown; the confirm deletes it only a
     assert.equal(await (await v.queue.getJob(elsewhere)).getState(), "delayed", "a job another model holds sleeps on");
     // A row whose end has passed (its key outlived it): nothing to clear, as for one that is gone.
     await v.redis.set(key, JSON.stringify({ kind: "rate-limited", until: Date.now() - 1000 }), "PX", 60_000);
-    const ended = await planCooldownClear({ url: URL_, model: ref });
+    const ended = await planCooldownClear({ url: URL_, model: ref, now: Date.now });
     assert.deepEqual([ended.status, ended.refusal], [409, `${ref}'s cooldown has ended; nothing to clear`]);
     await v.redis.set(key, "not json", "PX", 60_000);
-    assert.match((await planCooldownClear({ url: URL_, model: ref })).refusal, /is not one this console can read/);
+    assert.match((await planCooldownClear({ url: URL_, model: ref, now: Date.now })).refusal, /is not one this console can read/);
     await v.redis.del(key);
     // Gone now: nothing to clear.
-    const gone = await planCooldownClear({ url: URL_, model: ref });
+    const gone = await planCooldownClear({ url: URL_, model: ref, now: Date.now });
     assert.deepEqual([gone.status, gone.refusal], [409, `${ref} is not cooling down; nothing to clear`]);
-    assert.match((await clearModelCooldown({ url: URL_, model: ref, expect: { until } })).invalid, /ended or was cleared since the preview/);
+    assert.match((await clearModelCooldown({ url: URL_, model: ref, expect: { until }, now: Date.now })).invalid, /ended or was cleared since the preview/);
+  } finally {
+    await v.done();
+  }
+});
+
+// ── Issue #1361: change when a held job starts ───────────────────────────────────────────────────────────────────────
+
+const NOW = Date.parse("2026-12-01T10:00:00Z");
+const LIMITS = { now: NOW, datedMaxMs: 60 * 86_400_000, afterMaxMs: 30 * 86_400_000, declared: ["ci-green", "nightly-ok"] };
+const iso = (ms) => new Date(ms).toISOString();
+const inHours = (h) => NOW + h * 3_600_000;
+
+test("a held job's change, pure: its time is the requester's date or the trigger's own, its check a declared one, and the rest of its data stays", () => {
+  const held = forgeData(1, { waitFor: [{ after: iso(inHours(2)) }, { profile: "ci-green" }], trigger: { matched: { index: 2 } } });
+  const moved = heldChangeOf(held, { after: iso(inHours(5)) }, LIMITS);
+  assert.deepEqual(moved.data, { ...held, waitFor: [{ after: iso(inHours(5)) }, { profile: "ci-green" }] }, "nothing else moves");
+  assert.deepEqual([moved.was, moved.will], [{ at: inHours(2), checks: ["ci-green"] }, { at: inHours(5), checks: ["ci-green"] }]);
+  assert.deepEqual(heldChangeOf(held, { check: "nightly-ok" }, LIMITS).data.waitFor, [{ after: iso(inHours(2)) }, { profile: "nightly-ok" }]);
+  assert.deepEqual(heldChangeOf(held, { check: HELD_CHECK_NONE }, LIMITS).data.waitFor, [{ after: iso(inHours(2)) }]);
+  assert.deepEqual(heldChangeOf(held, { after: "" }, LIMITS).data.waitFor, [{ profile: "ci-green" }], "no time, its check stays");
+  // A dated job: the date moves, its trigger's own wait stays beside it, and what else the date carries is kept.
+  const dated = forgeData(2, { deferredStart: { at: inHours(24), source: "comment" }, waitFor: [{ after: iso(inHours(3)) }, { profile: "ci-green" }] });
+  const later = heldChangeOf(dated, { after: "2026-12-04T09:00+01:00" }, LIMITS);
+  assert.deepEqual(later.data.deferredStart, { at: Date.parse("2026-12-04T08:00:00Z"), source: "comment" });
+  assert.deepEqual([later.data.waitFor, later.ownAfter], [dated.waitFor, inHours(3)]);
+  // No date on a dated job with a check: the date has come, and the check decides.
+  assert.deepEqual(heldChangeOf(dated, { after: "" }, LIMITS).data.deferredStart, { at: NOW, source: "comment" });
+  // A dated job with no wait of its own can take a check.
+  const plain = forgeData(3, { deferredStart: { at: inHours(24), source: "console" } });
+  assert.deepEqual(heldChangeOf(plain, { check: "ci-green" }, LIMITS).data.waitFor, [{ profile: "ci-green" }]);
+  // Its item was read again at its date: what it waits for now is its trigger's own wait, never the date behind it.
+  const read = forgeData(4, { deferredStart: { at: inHours(-1), source: "comment", read: inHours(-1) }, waitFor: [{ profile: "ci-green" }] });
+  const reread = heldChangeOf(read, { check: "nightly-ok" }, LIMITS);
+  assert.deepEqual([reread.data.deferredStart, reread.data.waitFor], [read.deferredStart, [{ profile: "nightly-ok" }]]);
+  // So it is where the date came and nobody wrote that it was read: a new time is its trigger's, and the date behind it stays as it was.
+  const came = forgeData(5, { deferredStart: { at: inHours(-1), source: "comment" }, waitFor: [{ profile: "ci-green" }] });
+  const given = heldChangeOf(came, { after: iso(inHours(5)) }, LIMITS);
+  assert.deepEqual([given.was.at, given.data.deferredStart, given.data.waitFor], [null, came.deferredStart, [{ after: iso(inHours(5)) }, { profile: "ci-green" }]]);
+  assert.deepEqual(heldChangeOf(came, { after: "", check: "nightly-ok" }, LIMITS).data.waitFor, [{ profile: "nightly-ok" }]);
+});
+
+test("a held job's change refuses what its worker would end it for, what its item says, and what would start it", () => {
+  const check = forgeData(1, { waitFor: [{ profile: "ci-green" }] });
+  const time = forgeData(1, { waitFor: [{ after: iso(inHours(2)) }] });
+  const console_ = forgeData(1, { deferredStart: { at: inHours(24), source: "console" } });
+  const refused = (data, change, limits = LIMITS) => heldChangeOf(data, change, limits).refusal;
+  assert.equal(refused(check, { check: HELD_CHECK_NONE }), "now", "with no wait left it would start: that is Start now, which says what it reserves");
+  assert.equal(refused(time, { after: "" }), "now");
+  // A time that has passed is no wait (the worker's own gate is asked in held-change-gate.test.mjs).
+  const passed = forgeData(1, { waitFor: [{ after: iso(inHours(-1)) }, { profile: "ci-green" }] });
+  assert.equal(refused(passed, { check: HELD_CHECK_NONE }), "now");
+  assert.equal(refused(passed, { after: "" }), "same", "an empty field over a time that has passed changes nothing");
+  assert.deepEqual(heldChangeOf(passed, { after: "", check: "nightly-ok" }, LIMITS).data.waitFor, [{ after: iso(inHours(-1)) }, { profile: "nightly-ok" }]);
+  // A date that has come, by a comment or a label, is behind the job: its automation's check changes like any other.
+  for (const source of ["comment", "label"]) {
+    const come = forgeData(1, { deferredStart: { at: inHours(-1), source }, waitFor: [{ profile: "ci-green" }] });
+    const other = heldChangeOf(come, { after: "", check: "nightly-ok" }, LIMITS);
+    assert.deepEqual([other.data?.deferredStart, other.data?.waitFor], [come.deferredStart, [{ profile: "nightly-ok" }]], source);
+    assert.equal(refused(come, { check: HELD_CHECK_NONE }), "now", source);
+  }
+  assert.equal(refused(console_, { after: "" }), "now", "that is Start now, which says what it reserves");
+  assert.equal(refused(forgeData(1, { deferredStart: { at: inHours(24), source: "console" }, waitFor: [{ profile: "ci-green" }] }), { check: HELD_CHECK_NONE }), "none", "its trigger's wait never becomes empty");
+  assert.equal(refused(forgeData(1, { deferredStart: { at: inHours(24), source: "label", label: "pi:after:2026-12-02" } }), { after: iso(inHours(30)) }), "label");
+  for (const after of ["tomorrow", "2026-12-04T09:00", "2026-02-30"]) assert.equal(refused(time, { after }), "shape", after);
+  assert.equal(refused(time, { after: iso(NOW) }), "past");
+  assert.equal(refused(time, { after: iso(NOW + LIMITS.afterMaxMs + 1000) }), "beyond");
+  assert.equal(heldChangeOf(console_, { after: iso(NOW + LIMITS.afterMaxMs + 1000) }, LIMITS).refusal, undefined, "a date has its own, longer bound");
+  assert.equal(refused(console_, { after: iso(NOW + LIMITS.datedMaxMs + 1000) }), "beyond");
+  assert.equal(refused(check, { check: "no-such" }), "check");
+  assert.equal(refused(check, { check: "no such; rm" }), "check");
+  assert.equal(heldChangeOf(check, { check: "no-such" }, { ...LIMITS, declared: null }).refusal, undefined, "with no list to hold it to, its worker decides");
+  assert.equal(refused(check, {}), "same");
+  assert.equal(refused(time, { after: iso(inHours(2)) }), "same");
+  assert.equal(refused({ kind: "local", folder: "/x", deferredStart: { at: inHours(24), source: "cli" } }, { check: "ci-green" }), "schedule");
+  assert.equal(refused(forgeData(1), { check: "ci-green" }), "reason");
+  assert.equal(refused(forgeData(1, { deferredStart: { invalid: true, source: "comment" } }), { after: iso(inHours(3)) }), "reason");
+  for (const kind of ["none", "now", "label", "beyond", "past", "shape", "check", "same", "schedule", "reason", "moved", "changed", "unread", "notHeld"]) assert.match(heldChangeRefusal(kind, { jobId: "gh-1" }), /nothing was changed \(job gh-1\)$/, kind);
+});
+
+test("the checks a held job can take are those every machine that may take it can ask, and not known where a machine did not say", () => {
+  const hosts = [{ name: "a", caps: ["l:arm", "w:ci", "w:jira"] }, { name: "b", caps: ["w:ci"] }];
+  assert.deepEqual(waitChecksOf("pi-jobs", hosts), ["ci"], "any machine takes a shared job, and one without the check ends it");
+  assert.deepEqual(waitChecksOf("pi-jobs@a", hosts), ["ci", "jira"]);
+  assert.deepEqual(waitChecksOf("pi-jobs@b", [{ name: "b", caps: [] }]), [], "a machine that says it has none has none");
+  // A worker of an earlier release says nothing of its checks: the reader gives it no capability and `capsSeen` false.
+  for (const rows of [null, [], [...hosts, { name: "c", caps: [], capsSeen: false }], [...hosts, { name: "c", caps: [], notRead: true }]]) assert.equal(waitChecksOf("pi-jobs", rows), null);
+  assert.equal(waitChecksOf("pi-jobs@gone", hosts), null);
+});
+
+test("changing a held job: the plan names was and will be; the confirm writes its data and its hold in one step and wakes it", live, async () => {
+  const v = await setup();
+  try {
+    const jobId = v.id("change");
+    const now = Date.now();
+    const old = now + 7_200_000;
+    const next = now + 18_000_000;
+    await v.queue.add("github", forgeData(3, { waitFor: [{ after: iso(old) }, { profile: "ci-green" }] }), { jobId, delay: 120_000 });
+    await writeRecord(v.redis, jobId, { why: "wait-hold", at: now, until: now + 120_000 });
+    await v.redis.hset(`wait:job:${jobId}`, { since: String(now - 60_000), after: String(old), checks: "14", faults: "4", "a:ci-green": "exit 1", label: "old" });
+    await v.redis.set(startNowKey(jobId), "x", "PX", 60_000);
+    const limits = { ...LIMITS, declared: ["nightly-ok"] };
+    const change = { after: iso(next), check: "nightly-ok" };
+    const { plan } = await planHeldChange({ url: URL_, jobId, queue: v.name, ...change, limits });
+    assert.deepEqual([plan.was, plan.will, plan.checked, plan.why], [{ at: old, checks: ["ci-green"] }, { at: next, checks: ["nightly-ok"] }, 14, "wait-hold"]);
+    assert.ok(!JSON.stringify(plan).includes("SECRET"), "the job's data never leaves the planner");
+    const expect = { queue: v.name, why: plan.why, recordedAt: plan.recordedAt, digest: plan.digest };
+    assert.deepEqual(await changeHeldJob({ url: URL_, jobId, ...change, limits, expect }), { ok: true, jobId, queue: v.name, woken: true });
+    const job = await v.queue.getJob(jobId);
+    assert.deepEqual([job.data.waitFor, job.data.title], [[{ after: iso(next) }, { profile: "nightly-ok" }], "SECRET TITLE"]);
+    assert.equal(await job.getState(), "waiting", "woken, so its worker holds it to the new wait now");
+    const hold = await v.redis.hgetall(`wait:job:${jobId}`);
+    assert.deepEqual([hold.after, hold.checks, hold["a:ci-green"], hold.since], [String(next), "14", undefined, String(now - 60_000)], "the checks it used stay used");
+    assert.equal(hold.faults, undefined, "how often in a row the old check could not tell is not the new one's");
+    assert.ok(Number(hold.wakeAt) >= now, "marked woken, so a dated job reads its new date");
+    assert.equal(await v.redis.exists(startNowKey(jobId)), 0, "an older Start now would skip the new wait");
+    // Sent again with the same preview: it left the delayed set.
+    assert.equal((await changeHeldJob({ url: URL_, jobId, ...change, limits, expect })).invalid, heldChangeRefusal("moved", { jobId }));
+  } finally {
+    await v.done();
+  }
+});
+
+test("changing a held job refuses one that changed since the preview, one that waits for something else, and one in line, writing nothing", live, async () => {
+  const v = await setup();
+  try {
+    const jobId = v.id("race");
+    const now = Date.now();
+    await v.queue.add("github", forgeData(4, { waitFor: [{ after: iso(now + 7_200_000) }] }), { jobId, delay: 120_000 });
+    await writeRecord(v.redis, jobId, { why: "wait-after", at: now, until: now + 120_000 });
+    const ask = { url: URL_, jobId, after: iso(now + 9_000_000), check: HELD_CHECK_KEEP, limits: LIMITS };
+    const { plan } = await planHeldChange({ ...ask, queue: v.name });
+    const expect = { queue: v.name, why: plan.why, recordedAt: plan.recordedAt, digest: plan.digest };
+    // Someone else's change in between: the same record, other data.
+    const theirs = forgeData(4, { waitFor: [{ after: iso(now + 8_000_000) }] });
+    await (await v.queue.getJob(jobId)).updateData(theirs);
+    assert.equal((await changeHeldJob({ ...ask, expect })).invalid, heldChangeRefusal("changed", { jobId }));
+    const job = await v.queue.getJob(jobId);
+    assert.deepEqual([job.data, await job.getState(), await v.redis.exists(`wait:job:${jobId}`)], [theirs, "delayed", 0]);
+    // Another change that lands between this one's last read and its write: the write itself compares the job's data.
+    const second = (await planHeldChange({ ...ask, queue: v.name })).plan;
+    const between = forgeData(4, { waitFor: [{ after: iso(now + 8_500_000) }] });
+    const racing = (...args) => {
+      const client = makeRedisClient(...args);
+      const write = client.eval.bind(client);
+      client.eval = async (...a) => { await (await v.queue.getJob(jobId)).updateData(between); return write(...a); };
+      return client;
+    };
+    const raced = await changeHeldJob({ ...ask, expect: { queue: v.name, why: second.why, recordedAt: second.recordedAt, digest: second.digest }, redisFn: racing });
+    assert.equal(raced.invalid, heldChangeRefusal("changed", { jobId }));
+    const kept = await v.queue.getJob(jobId);
+    assert.deepEqual([kept.data, await kept.getState()], [between, "delayed"], "theirs stands, and nothing was woken");
+    // What it would still wait for is judged at the write: a time ahead at the preview and passed by the press leaves nothing.
+    await kept.updateData(forgeData(4, { waitFor: [{ after: iso(now + 600_000) }, { profile: "ci-green" }] }));
+    const drop = { ...ask, after: null, check: HELD_CHECK_NONE };
+    const third = (await planHeldChange({ ...drop, queue: v.name })).plan;
+    const late = await changeHeldJob({ ...drop, expect: { queue: v.name, why: third.why, recordedAt: third.recordedAt, digest: third.digest }, now: () => now + 700_000 });
+    assert.equal(late.invalid, heldChangeRefusal("now", { jobId }));
+    assert.equal(await (await v.queue.getJob(jobId)).getState(), "delayed");
+    await writeRecord(v.redis, jobId, { why: "host-slot", at: now + 5, until: now + 120_000 });
+    assert.deepEqual(await planHeldChange({ ...ask, queue: v.name }), { refusal: heldChangeRefusal("reason", { jobId }), status: 409 });
+    const waiting = v.id("inline");
+    await v.queue.add("github", forgeData(5), { jobId: waiting });
+    assert.deepEqual(await planHeldChange({ ...ask, jobId: waiting, queue: v.name }), { refusal: heldChangeRefusal("notHeld", { jobId: waiting, state: "waiting" }), status: 409 });
   } finally {
     await v.done();
   }

@@ -41,7 +41,7 @@ const stateTest = (name, fn) => test(name, () => trapGlobalFetch(fn));
  * `flash` is the session's last write, which the shell draws as the done banner.
  */
 function fleetPage({ flash = null, maxStreams = 4 } = {}) {
-  const state = html`<section id="p-fleet-state" data-panel><h2>Fleet</h2>${actForm("fleet-pause", { label: "Pause the fleet" })}</section>`;
+  const state = html`<section id="p-fleet-state" data-panel><h2>Fleet</h2>${actForm("fleet-pause", { label: "Pause everything" })}</section>`;
   const failed = html`<section id="p-fleet-failed" data-panel><h2>Failed jobs</h2><div class="scroll"><table class="grid"><tbody><tr><td>gh-1</td><td class="acts">${actForm("retry-failed", { hidden: [["jobId", "gh-1"], ["queue", "jobs"]], label: "Retry" })}</td></tr></tbody></table></div>${editor("Retry failed jobs in bulk", actForm("retry-all-failed", { fields: field("repo", "Repository"), label: "Preview retry of all" }))}</section>`;
   const windows = html`<section id="p-fleet-windows" data-panel><h2>Pause windows</h2>${actForm("pause-windows", { fields: area("windows", "Pause windows, as JSON", { type: "json" }), label: "Preview the windows" })}</section>`;
   const ctx = { session: OPERATOR, readOnly: false, data: { parkedCount: 3, now: NOW }, query: {}, theme: null, flash, maxStreams };
@@ -61,7 +61,7 @@ function gridPage() {
   const hostPause = actForm("queue-pause", { hidden: [["queue", "pi-jobs@build3"]], label: "Pause build3" });
   const row = html`<div class="cards-4" data-slot-after>${card("p-needs", retry)}${card("p-waiting", cancel)}${card("p-active", "")}${card("p-spend", "")}</div>`;
   const columns = html`<div class="cols"><div class="stack">${card("p-wrt-chart", "")}</div><div class="stack">${card("p-hosts", hostPause)}</div></div>`;
-  const nested = html`<div class="cols" data-slot-after><div class="cards-4" data-slot-after>${card("p-inner", actForm("fleet-pause", { label: "Pause the fleet" }))}</div></div>`;
+  const nested = html`<div class="cols" data-slot-after><div class="cards-4" data-slot-after>${card("p-inner", actForm("fleet-pause", { label: "Pause everything" }))}</div></div>`;
   const ctx = { session: OPERATOR, readOnly: false, data: { parkedCount: 0, now: NOW }, query: {}, theme: null, maxStreams: 4 };
   return String(page({ title: "pi-dispatch console: Overview", name: "overview", body: shellHtml("overview", ctx, html`${row}${columns}${nested}`), live: "overview", query: "" }));
 }
@@ -378,7 +378,7 @@ stateTest(T.previewing, async () => {
   assert.equal(slot.parentElement.id, "main");
   assert.deepEqual(["[data-panel]", "td"].map((q) => slot.closest(q) === null), [true, true], "never inside a panel or a table cell");
   assert.ok(shown(slot));
-  assert.equal(text(slot.querySelector("[data-slot-title]")), "Previewing: Pause the fleet");
+  assert.equal(text(slot.querySelector("[data-slot-title]")), "Previewing: Pause everything");
   assert.equal(slot.querySelector("[data-confirm]").disabled, true, "Confirm waits for a ticket");
   assert.equal(slot.querySelector(".confirm").getAttribute("aria-busy"), "true");
   assert.ok(shown(slot.querySelector(".confirm__ghost")), "the grey lines");
@@ -397,9 +397,9 @@ stateTest(T.previewing, async () => {
   const inFolder = formOf(run, "fleet-pause");
   inFolder.setAttribute("data-action", "run-enqueue");
   run.submit(inFolder);
-  assert.equal(text(slotOf(run).querySelector("[data-slot-title]")), "Previewing: Pause the fleet. It looks for changes in the folder first, which may take half a minute");
+  assert.equal(text(slotOf(run).querySelector("[data-slot-title]")), "Previewing: Pause everything. It looks for changes in the folder first, which may take half a minute");
   // The first preview's answer arrives after the slot moved on: it is dropped.
-  await w.fetch.calls[0].answer(200, { ok: true, ticket: "tk-0", html: bar({ title: "Pause the fleet" }) });
+  await w.fetch.calls[0].answer(200, { ok: true, ticket: "tk-0", html: bar({ title: "Pause everything" }) });
   assert.equal(text(slot.querySelector("[data-slot-title]")), "Previewing: Retry");
   assert.equal(slot.querySelector("[data-confirm]").disabled, true);
   assert.ok(skeleton.includes("data-slot-title"), "the skeleton was read as the server drew it");
@@ -453,9 +453,9 @@ test("a preview brings the slot into view and gives its title the focus, whereve
     assert.equal(title().getAttribute("tabindex"), "-1", `${action}: focusable by script, never in the tab order`);
   }
   // The answer replaces the title that held the focus: the focus goes to the bar's heading, never to the page's body.
-  await g.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause the fleet" }) });
+  await g.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause everything" }) });
   const heading = gslot.querySelector(".confirm__h");
-  assert.equal(text(heading), "Pause the fleet");
+  assert.equal(text(heading), "Pause everything");
   assert.ok(g.document.activeElement === heading, "the bar's heading holds the focus");
   assert.equal(heading.getAttribute("tabindex"), "-1");
   // A reader who moved on before the answer keeps their place: an answer takes no focus it did not have.
@@ -567,7 +567,7 @@ test("closing the slot gives the focus back to the button that opened it, else t
   assert.ok(w.document.activeElement === panel, "the card that asked");
   assert.equal(panel.getAttribute("tabindex"), "-1", "focusable by script, never in the tab order");
   // The done banner's Undo: back on the Undo button.
-  const change = { summary: "Paused the fleet", by: "ops", auditSeq: 44, count: 1, undo: "Resume it with the button here.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet", at: NOW };
+  const change = { summary: "Paused everything", by: "ops", auditSeq: 44, count: 1, undo: "Resume it with the button here.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet", at: NOW };
   const b = boot(fleetPage({ flash: change }));
   const undo = b.document.querySelector('main > .banner form[data-action="fleet-resume"] button');
   undo.click();
@@ -829,7 +829,7 @@ test("a bar's times are shown as the page's are: each <time> the answer drew get
   const slot = slotOf(w);
   w.submit(formOf(w, "fleet-pause"));
   const at = '<time datetime="2026-10-08T15:39:08.000Z">2026-10-08 15:39 UTC</time>';
-  await w.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", html: `${bar({ title: "Pause the fleet" })}<p>In a pause window until ${at}</p>` });
+  await w.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", html: `${bar({ title: "Pause everything" })}<p>In a pause window until ${at}</p>` });
   const time = slot.querySelector("time[datetime]");
   assert.ok(time, "the answer's time is in the slot");
   assert.equal(time.getAttribute("title"), "2026-10-08 15:39 UTC", "rewritten as the page's own times are");
@@ -939,7 +939,7 @@ stateTest(T.refusedPreview, async () => {
   await w.fetch.open("/api/act/fleet-pause/preview").answer(502, "<html>Bad gateway</html>");
   const line = slot.querySelector("[data-slot-message]");
   assert.deepEqual([shown(line), text(line)], [true, "The console refused the request (502)."]);
-  assert.equal(text(slot.querySelector("[data-slot-title]")), "Pause the fleet", "titled for what was asked, no longer previewing");
+  assert.equal(text(slot.querySelector("[data-slot-title]")), "Pause everything", "titled for what was asked, no longer previewing");
   assert.deepEqual([shown(slot.querySelector(".confirm__ghost")), slot.querySelector(".confirm").hasAttribute("aria-busy"), slot.querySelector(".confirm").classList.contains("confirm--busy")], [false, false, false]);
   assert.equal(slot.querySelector("[data-confirm]").disabled, true);
   slot.querySelector("[data-cancel]").click();
@@ -1034,10 +1034,10 @@ stateTest(T.refusedConfirm, async () => {
 });
 
 stateTest(T.done, async () => {
-  const change = { summary: "Paused the fleet", by: "ops", auditSeq: 44, count: 1, undo: "Resume it with the button here.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet", at: NOW };
+  const change = { summary: "Paused everything", by: "ops", auditSeq: 44, count: 1, undo: "Resume it with the button here.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet", at: NOW };
   const w = boot(fleetPage({ flash: change }));
   const banner = w.document.querySelector("main > .banner");
-  assert.equal(text(banner.querySelector(".banner__t")), "Paused the fleet");
+  assert.equal(text(banner.querySelector(".banner__t")), "Paused everything");
   assert.match(text(banner.querySelector(".banner__s")), /^Changed by ops\. Audit row 44\. Undo: Resume it with the button here\.$/);
   assert.equal(banner.querySelector("a.link").getAttribute("href"), "/settings/audit?seq=44#seq-44");
   const undo = banner.querySelector('form[data-action="fleet-resume"]');
@@ -1105,7 +1105,7 @@ stateTest(T.heldShow, async () => {
   const w = boot(fleetPage());
   const panel = w.document.getElementById("p-fleet-state");
   w.submit(formOf(w, "fleet-pause"));
-  await w.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause the fleet" }) });
+  await w.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause everything" }) });
   w.streams[0].emit("panel", { id: "p-fleet-state", html: "<h2>Fleet</h2><p>one</p>" });
   const show = panel.querySelector(".held [data-held-show]");
   assert.ok(show, "the note carries Show it now");
@@ -1149,7 +1149,7 @@ stateTest(T.heldShow, async () => {
   // From the preview: closing it lands the update; the focus is kept in the panel.
   const pv = boot(fleetPage());
   pv.submit(formOf(pv, "fleet-pause"));
-  await pv.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause the fleet" }) });
+  await pv.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause everything" }) });
   pv.streams[0].emit("panel", { id: "p-fleet-state", html: "<h2>Fleet</h2><p>one</p>" });
   const fromPreview = pv.document.querySelector("#p-fleet-state [data-held-show]");
   fromPreview.focus();
@@ -1160,7 +1160,7 @@ stateTest(T.heldShow, async () => {
   // A Confirm already sent stays: only its answer can say what happened, so the panel waits for it.
   const c = boot(fleetPage());
   c.submit(formOf(c, "fleet-pause"));
-  await c.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause the fleet" }) });
+  await c.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause everything" }) });
   slotOf(c).querySelector("[data-confirm]").click();
   c.streams[0].emit("panel", { id: "p-fleet-state", html: "<h2>Fleet</h2><p>paused</p>" });
   c.document.querySelector("#p-fleet-state [data-held-show]").click();
@@ -1744,9 +1744,11 @@ stateTest(T.unread, async () => {
   assert.doesNotMatch(fleetPage(), /data-unread/, "only on a failed read");
   // A snapshot that was read with a part missing is drawn so too, each part alone; a snapshot read whole is not.
   const pillAttr = (snapshot) => / data-unread>/.test(String(shellHtml("fleet", { ...ctx, data: { snapshot, now: NOW } }, html``)));
-  // Each part FLEET DRAWS (issue #988: the three parts are held page by page): the active jobs and the registry. The
+  // Each part A PAGE DRAWS (issue #988: the three parts are held page by page). Fleet's Machines draws the registry, and
+  // since issue #1361 its running jobs are on Jobs, which holds both. The
   // parked runs are none of its cards', so they do not mark it; the overview draws them, and they mark it.
-  assert.deepEqual([{ activeUnreachable: true }, { parkedUnreachable: "timeout" }, { queue: { fleetDegraded: "registry" }, hostsReadAt: NOW - 1000 }, { queue: { fleetDegraded: "registry" }, hostsReadAt: null }].map(pillAttr), [true, false, true, true]);
+  assert.deepEqual([{ activeUnreachable: true }, { parkedUnreachable: "timeout" }, { queue: { fleetDegraded: "registry" }, hostsReadAt: NOW - 1000 }, { queue: { fleetDegraded: "registry" }, hostsReadAt: null }].map(pillAttr), [false, false, true, true]);
+  assert.match(String(shellHtml("jobs", { ...ctx, data: { snapshot: { activeUnreachable: true }, now: NOW } }, html``)), / data-unread>/);
   assert.match(String(shellHtml("overview", { ...ctx, data: { snapshot: { parkedUnreachable: "timeout" }, now: NOW } }, html``)), / data-unread>/);
   assert.deepEqual([{}, { activeUnreachable: false, parkedUnreachable: null, parked: [], active: [], queue: { fleetDegraded: null } }].map(pillAttr), [false, false]);
   const d = boot(drawn);
@@ -1888,7 +1890,7 @@ stateTest(T.bothClosed, async () => {
     await w.fetch.open("/api/act/fleet-pause/preview").answer(401, { error: "sign in first", ended: "idle" });
     const slot = slotOf(w);
     const line = slot.querySelector("[data-slot-message]");
-    assert.deepEqual([shown(slot), shown(line), text(line), text(slot.querySelector("[data-slot-title]")), slot.querySelector("[data-confirm]").disabled], [true, true, CONFIRM_SIGNED_OUT, "Pause the fleet", true]);
+    assert.deepEqual([shown(slot), shown(line), text(line), text(slot.querySelector("[data-slot-title]")), slot.querySelector("[data-confirm]").disabled], [true, true, CONFIRM_SIGNED_OUT, "Pause everything", true]);
     assert.equal(calls(w, "/api/whoami").length, 1, "the write joins the question already out");
     await w.fetch.open("/api/whoami").answer(...answer);
     assert.deepEqual([w.location.reloads, w.location.assigned], [reloads, assigned], `${JSON.stringify(answer)}: the write asked for a reload, so the stream limit is not the answer`);
@@ -2129,23 +2131,22 @@ stateTest(T.link, async () => {
   }
 });
 
-// ---- the runs page: the search field and the filter bar (RunsScreen, RunsPhone, Shell's Search) -----------------------
+// ---- the runs page: the search field and the filter bar (WorkRuns, Shell's Search) -----------------------
 
 /**
- * The runs page's filter bar as the kit draws its parts (`panels/runs.mjs` `runsFilters` builds the real one): the
- * search pill, the Filters toggle, a row of project pills, a closed list in a field and Apply, in a GET form marked
- * `data-collapsible`.
+ * A filter bar as the runs page and the audit log draw theirs, in little: the search pill, a list in a field and Apply, in a GET
+ * form. `runsFind` (`panels/runs.mjs`) builds the runs page's own, which the fold's test below draws.
  */
 function filterBar({ q = null, outcome = "" } = {}) {
   const list = ui.field({ label: "Outcome", id: "f-outcome", control: ui.select({ id: "f-outcome", name: "outcome", value: outcome, options: [{ value: "", label: "Any" }, { value: "failed", label: "failed" }] }) });
-  return html`<form class="filterbar" method="get" action="/runs" data-collapsible>${ui.searchPill({ id: ui.SEARCH_ID, name: "q", value: q })}${ui.filterToggle({ count: outcome === "" ? 0 : 1 })}${ui.chipRow([ui.fpill({ label: "All", count: 3, href: "/runs", on: true })], { label: "Project" })}${list}${ui.btn({ label: "Apply", type: "submit" })}</form>`;
+  return html`<form class="filterbar" method="get" action="/runs">${ui.searchPill({ id: ui.SEARCH_ID, name: "q", value: q })}${list}${ui.btn({ label: "Apply", type: "submit" })}</form>`;
 }
 
 /** The runs page in the shell, its filters a live panel above the table's, for `role`, on a read-only console or not. */
 function runsPage({ role = "operator", readOnly = false, bar = filterBar() } = {}) {
   const session = role === "operator" ? OPERATOR : { name: "watcher", role: "viewer" };
   const ctx = { session, readOnly, data: { parkedCount: 0, now: NOW }, query: {}, theme: null, maxStreams: 4 };
-  const inner = html`<section id="p-filters" data-panel>${bar}</section><section id="p-runs" data-panel><p>runs</p></section>`;
+  const inner = html`<section id="p-wrs-find" data-panel>${bar}</section><section id="p-runs" data-panel><p>runs</p></section>`;
   return String(page({ title: "pi-dispatch console: Runs", name: "runs", body: shellHtml("runs", ctx, inner), live: "runs", query: "" }));
 }
 
@@ -2168,37 +2169,31 @@ stateTest("the runs page puts the focus in its search field when it opens at #q 
   assert.ok(e.document.getElementById("q") && e.document.activeElement !== e.document.getElementById("q"), "the 404's field is not the runs page's to focus");
 });
 
-stateTest("a filter bar folds on a phone behind its toggle, which the script shows and which opens and closes it; without the script every filter shows", async () => {
-  // As the server draws it, which is what a browser without the script shows: nothing folded, the toggle hidden.
-  const drawn = parseDocument(runsPage());
-  assert.ok(!drawn.querySelector(".filterbar").classList.contains("filterbar--collapsible"), "no fold without the script");
-  assert.ok(!shown(drawn.querySelector("[data-filter-toggle]")), "and no button that would do nothing");
-  const w = boot(runsPage());
-  const bar = w.document.querySelector(".filterbar");
-  const toggle = w.document.querySelector("[data-filter-toggle]");
-  assert.ok(bar.classList.contains("filterbar--collapsible") && shown(toggle), "folded, its toggle shown");
-  assert.equal(toggle.getAttribute("aria-expanded"), "false");
-  toggle.click();
-  assert.ok(!bar.classList.contains("filterbar--collapsible") && toggle.getAttribute("aria-expanded") === "true", "opened");
-  toggle.click();
-  assert.ok(bar.classList.contains("filterbar--collapsible") && toggle.getAttribute("aria-expanded") === "false", "closed again");
-  // A live update swaps the panel (its counts changed): the new bar is as the person left it, open, and the toggle that
-  // had the focus has it again.
-  toggle.click();
-  toggle.focus();
-  w.streams[0].emit("panel", { id: "p-filters", html: String(filterBar({ outcome: "failed" })) });
-  const bar2 = w.document.querySelector(".filterbar");
-  const toggle2 = w.document.querySelector("[data-filter-toggle]");
-  assert.ok(bar2 !== bar && toggle2 !== toggle, "the panel was swapped");
-  assert.ok(!bar2.classList.contains("filterbar--collapsible") && toggle2.getAttribute("aria-expanded") === "true" && shown(toggle2), "still open");
-  assert.ok(w.document.activeElement === toggle2, "the focus on the new toggle");
-  toggle2.click();
-  w.document.body.focus();
-  w.streams[0].emit("panel", { id: "p-filters", html: String(filterBar()) });
-  assert.ok(w.document.querySelector(".filterbar").classList.contains("filterbar--collapsible"), "closed, it stays closed");
-  // A bar that is not marked foldable is left as drawn, and its toggle, if it had one, hidden.
-  const plain = boot(runsPage({ bar: html`<form class="filterbar" method="get" action="/runs">${ui.searchPill({ id: ui.SEARCH_ID, name: "q" })}${ui.filterToggle()}</form>` }));
-  assert.ok(!plain.document.querySelector(".filterbar").classList.contains("filterbar--collapsible") && !shown(plain.document.querySelector("[data-filter-toggle]")));
+stateTest("the runs page's More filters fold opens with no script, stays as the person left it when a live update swaps the panel, and holds the panel while one of its fields is changed (issue #1360)", async () => {
+  const { runsFind } = await import("../src/console/panels/runs.mjs");
+  const find = (over = {}, filter = {}) => runsFind({ page: "runs", role: "viewer", readOnly: false, query: { filter, before: null }, env: {}, now: NOW, data: { subscriptions: [], runsWindow: { byOutcome: { completed: 3 }, byProject: [], values: { host: ["mini1", "mini2"] }, ...over } } });
+  // A details element of the server's own: no script opens it, and none is needed.
+  const drawn = parseDocument(runsPage({ bar: find() })).querySelector("details.wr-more");
+  assert.ok(drawn && !drawn.hasAttribute("open"), "closed as it is drawn");
+  const w = boot(runsPage({ bar: find() }));
+  const fold = () => w.document.querySelector("details.wr-more");
+  assert.equal(fold().hasAttribute("open"), false, "the script opens nothing by itself");
+  fold().setAttribute("open", "");
+  const before = fold();
+  w.streams[0].emit("panel", { id: "p-wrs-find", html: String(find({ byOutcome: { completed: 4 } })) });
+  assert.ok(fold() !== before, "swapped: its counts changed");
+  assert.ok(fold().hasAttribute("open"), "still open");
+  // A list chosen inside the fold and not applied is the reader's: the update waits.
+  const options = w.document.getElementById("rf-host").querySelectorAll("option");
+  options[0].liveSelected = false;
+  options[1].liveSelected = true;
+  const held = fold();
+  w.streams[0].emit("panel", { id: "p-wrs-find", html: String(find({ byOutcome: { completed: 5 } })) });
+  assert.ok(fold() === held && w.document.getElementById("rf-host").value === "mini1", "not swapped under a chosen host");
+  // Closed again, it stays closed.
+  const c = boot(runsPage({ bar: find() }));
+  c.streams[0].emit("panel", { id: "p-wrs-find", html: String(find({ byOutcome: { completed: 4 } })) });
+  assert.ok(!c.document.querySelector("details.wr-more").hasAttribute("open"));
 });
 
 stateTest("a filter bar in use keeps its live panel still and says so, a viewer's and a read-only console's too: a field focused, a search half typed, a list chosen and not applied", async () => {
@@ -2208,9 +2203,9 @@ stateTest("a filter bar in use keeps its live panel still and says so, a viewer'
     const f = boot(runsPage({ role, readOnly }));
     const q = f.document.getElementById("q");
     q.focus();
-    f.streams[0].emit("panel", { id: "p-filters", html: fresh });
+    f.streams[0].emit("panel", { id: "p-wrs-find", html: fresh });
     assert.ok(f.document.getElementById("q") === q, `${role}: not swapped under the focused field`);
-    const note = f.document.getElementById("p-filters").firstElementChild;
+    const note = f.document.getElementById("p-wrs-find").firstElementChild;
     assert.equal(note.className, "held", `${role} ${readOnly}: the kept-still note, first in the panel`);
     assert.equal(text(note), String(heldNoteHtml()).replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim(), `${role} ${readOnly}: the server's own note`);
     q.blur();
@@ -2219,7 +2214,7 @@ stateTest("a filter bar in use keeps its live panel still and says so, a viewer'
     // Typed into: the half typed search is the reader's, after the focus leaves too.
     const t = boot(runsPage({ role, readOnly }));
     t.type(t.document.getElementById("q"), "gh-2f");
-    t.streams[0].emit("panel", { id: "p-filters", html: fresh });
+    t.streams[0].emit("panel", { id: "p-wrs-find", html: fresh });
     t.document.getElementById("q").blur();
     t.tick(0);
     assert.equal(t.document.getElementById("q").value, "gh-2f", `${role}: the typed search kept`);
@@ -2228,11 +2223,11 @@ stateTest("a filter bar in use keeps its live panel still and says so, a viewer'
     const options = s.document.getElementById("f-outcome").querySelectorAll("option");
     options[0].liveSelected = false;
     options[1].liveSelected = true;
-    s.streams[0].emit("panel", { id: "p-filters", html: String(filterBar()) });
+    s.streams[0].emit("panel", { id: "p-wrs-find", html: String(filterBar()) });
     assert.equal(s.document.getElementById("f-outcome").value, "failed", `${role}: the chosen list kept`);
     // Nothing in use: the update lands at once.
     const n = boot(runsPage({ role, readOnly }));
-    n.streams[0].emit("panel", { id: "p-filters", html: fresh });
+    n.streams[0].emit("panel", { id: "p-wrs-find", html: fresh });
     assert.equal(n.document.getElementById("f-outcome").value, "failed", `${role}: swapped`);
   }
   // A list whose markup marks no option chosen shows the browser's first: choosing another is a change, and holds.
@@ -2241,11 +2236,11 @@ stateTest("a filter bar in use keeps its live panel still and says so, a viewer'
   const kinds = b.document.getElementById("f-kind").querySelectorAll("option");
   kinds[0].liveSelected = false;
   kinds[1].liveSelected = true;
-  b.streams[0].emit("panel", { id: "p-filters", html: String(bare()) });
+  b.streams[0].emit("panel", { id: "p-wrs-find", html: String(bare()) });
   assert.equal(b.document.getElementById("f-kind").value, "github", "the chosen list kept");
   // Left at the browser's first option, it is not in use, and the update lands.
   const a = boot(runsPage({ bar: bare() }));
-  a.streams[0].emit("panel", { id: "p-filters", html: String(bare("on")) });
+  a.streams[0].emit("panel", { id: "p-wrs-find", html: String(bare("on")) });
   assert.equal(a.document.getElementById("f-kind").value, "github", "swapped: the server's new choice");
 });
 
@@ -2260,9 +2255,9 @@ stateTest("an explicitly held native GET picker keeps focused text, dirty text a
       const options = w.document.getElementById("draft-host").querySelectorAll("option");
       options[0].liveSelected = false; options[1].liveSelected = true;
     }
-    w.streams[0].emit("panel", { id: "p-filters", html: String(pickers(true)) });
+    w.streams[0].emit("panel", { id: "p-wrs-find", html: String(pickers(true)) });
     assert.ok(w.document.getElementById("draft-ref") === ref, `${type}: original form survives the update`);
-    assert.match(text(w.document.getElementById("p-filters")), /old host publication/);
+    assert.match(text(w.document.getElementById("p-wrs-find")), /old host publication/);
     if (type === "text") assert.equal(ref.value, "feature/draft");
     if (type === "textarea") assert.equal(w.document.getElementById("draft-note").value, "unfinished");
     if (type === "select") assert.equal(w.document.getElementById("draft-host").value, "build3");
@@ -2271,7 +2266,7 @@ stateTest("an explicitly held native GET picker keeps focused text, dirty text a
     options[0].liveSelected = true; options[1].liveSelected = false;
     ref.focus(); ref.blur(); w.tick(0);
     assert.ok(w.document.getElementById("draft-ref") !== ref, `${type}: reverted and unfocused form releases the newest update`);
-    assert.match(text(w.document.getElementById("p-filters")), /new host publication/);
+    assert.match(text(w.document.getElementById("p-wrs-find")), /new host publication/);
   }
 });
 
@@ -2400,6 +2395,8 @@ test("the script's closed lists are written in from their one source each, never
   // to a route the script builds itself from a closed list (`askOpenOf`), never one the page wrote.
   // Sign-out's only one is its 200's (issue #737): an unconfirmed sign-out stays on the page.
   assert.deepEqual(CONSOLE_SCRIPT.match(/location\.assign\(.*?\);/g), ['location.assign(query.length ? "/login?" + query.join("&") : "/login");', 'location.assign(ownPage(r.body && r.body.next));', 'location.assign(ownPage(a.body && a.body.next));', 'location.assign(r.body && r.body.device === "unerased" ? "/login?ended=device-kept" : "/login");', 'location.assign(to);', 'location.assign(shape.open);', 'location.assign(base + destination.search);',
+    // Issue #1364: Sidebar or Overlay on the Assistant's page goes back to the page it was opened from, this console's own alone.
+    'location.assign(from && from.origin === location.origin && from.pathname !== "/chat" && from.pathname !== "/login" ? from.pathname + from.search : "/");',
     // Issue #1358: New task's, each to its own page with a choice of the page's own lists or an ask's checked id, and the two
     // links the server drew (Close's, and the sidebar's that N follows).
     'location.assign("/tasks/new?" + to.toString());', 'location.assign("/tasks/new" + (of && of.value !== "" ? "?project=" + encodeURIComponent(of.value) : ""));', 'location.assign(close.getAttribute("href"));', 'location.assign(link.getAttribute("href"));',

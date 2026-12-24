@@ -407,6 +407,19 @@ test("issue #1567: memory somebody needs puts it to sleep, and its answer goes o
 	assert.deepEqual([result.turns, result.tokens.total, result.pauseClosed], [5, 24, undefined]);
 });
 
+test("issue #1422: a full disk closes one that sleeps too, and its answer starts nothing here; it is asked for no memory a second time", async () => {
+	const w = world({ plan: (at) => {
+		if (at.looks === 2) at.board.wanted({ memMiB: 512 });
+		if (at.looks !== 6) return;
+		assert.deepEqual([at.view().state, at.board.size], ["asleep", 1]);
+		at.board.wanted({ memMiB: 512 });
+		at.answer();
+		at.board.closeAll("disk");
+	} });
+	assert.equal((await w.run()).pauseClosed, true);
+	assert.deepEqual([w.view().why, count(w, "sleep"), count(w, "claim"), w.did.some((step) => step.startsWith("wake:")), w.board.size], ["disk", 1, 0, false, 0]);
+});
+
 test("issue #1567: a run that slept and whose new container never came gives the answer back, and ends on its question with what it had used", async () => {
 	for (const never of [() => Promise.reject(new Error("no container")), () => Promise.resolve({ code: 125 }), () => Promise.resolve({ code: 137, aborted: true, started: false })]) {
 		const w = world({ plan: (at) => (at.looks === 1 ? at.board.wanted({ memMiB: 1 }) : at.looks === 3 && at.answer()) });
@@ -493,6 +506,7 @@ test("issue #1567: the store never throws, and a queued run that cannot read whe
 	assert.equal(await store.standing(ID, 1), "woken");
 	await store.put(ID, { generation: 1, state: "woken", runId: "r1", moved: 4 });
 	assert.deepEqual([(await store.ofRun("r1")).state, await store.ofRun("r2")], ["woken", null], "a page that knows the run finds what it waited on");
+	assert.equal((await store.ofRun("r1")).id, ID, "and which question it was");
 	redis.kept.set(pauseOfRunKey("r2"), ID);
 	assert.equal(await store.ofRun("r2"), null, "but never another run's wait under the same question");
 	for (const bad of ["{", "null", '{"v":2}', '{"v":1,"generation":1,"state":"dancing"}']) assert.equal(pauseViewOf(bad), null);

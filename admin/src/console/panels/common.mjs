@@ -6,7 +6,7 @@
  * action controls and the PATHS rule) are stated once, in `../panels.mjs`'s header. The names exported at the end of
  * this module are shared between the screens' modules only; `../panels.mjs` does not re-export them.
  */
-import { CHAT_REFUSALS, parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
+import { CHAT_REFUSALS, QUEUED_STATES, parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { DEFER_BUCKETS, DEFER_BUCKET_WORDS } from "@edgehero/pi-dispatch/defer-reasons";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { hostKey } from "@edgehero/pi-dispatch/host-registry";
@@ -19,7 +19,9 @@ import { classifiedRows, refusedBeforeSpend } from "../../costs.mjs";
 import { beatAgeOf } from "../../doctor-view.mjs";
 import { fmtCost, usd2 } from "../../panel.mjs";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
-import { resolveWorkerCount, forgeLinkOf, progressStaleFor } from "../../read-model.mjs";
+import { HOST_FAULT_CAUSES } from "@edgehero/pi-dispatch/host-lost";
+import { goesOnRefusal, LATER_TRY, rerunRefusalOf, WAITS_FOR_MACHINE } from "../../job-actions.mjs";
+import { resolveWorkerCount, forgeLinkOf, laterTryWorks, progressStaleFor } from "../../read-model.mjs";
 import { parseRunFilter } from "../../run-filter.mjs";
 import { outcomeNote } from "../../loaded-words.mjs";
 // The one vocabulary the panel reads too (issue #710): outcome words and tones, the venue label, the Spend and Held titles.
@@ -30,6 +32,7 @@ import { fileCaseOfView } from "../../file-case.mjs";
 import { mirrorUnread } from "../../mirror-words.mjs";
 import { SCHEDULES_PART_TEXT } from "../../trigger-list.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { runPauseOf } from "../pause-part.mjs";
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -166,10 +169,20 @@ const titled = (title, body) => html`<h2>${title}</h2>${body}`;
 // ---- unread is not empty (issue #844) --------------------------------------------------------------------------------
 
 /** In place of a host fact where nothing was read about the hosts: never "none", "gone" or a zero. */
-export const HOSTS_UNREAD = "not known: the hosts could not be read";
+export const HOSTS_UNREAD = "not known: the machines could not be read";
 
 /** The same as a sentence of its own. */
-export const HOSTS_UNREAD_TEXT = "The hosts could not be read, so what they hold is not known. The next refresh tries again.";
+export const HOSTS_UNREAD_TEXT = "The machines could not be read, so what they hold is not known. The next refresh tries again.";
+
+/**
+ * Issue #1361: whether some job at work may wait paused for an answer and nobody could say: its question was not read, and no
+ * machine's row names the job. Jobs says so, since such a job is no running one.
+ */
+export const pausesNotRead = (d) => {
+  const rows = (x) => (Array.isArray(x) ? x : []);
+  const named = new Set(rows(d?.snapshot?.hostBudgets).flatMap((h) => rows(h?.jobs)).map((j) => j?.id));
+  return (Boolean(d?.snapshot?.parkedUnreachable) || d?.questionPauses?.unread === true) && rows(d?.snapshot?.active).some((row) => !named.has(row?.jobId));
+};
 
 /**
  * Whether NOTHING was read about the hosts: no snapshot at all, or one whose registry read failed before any had
@@ -189,7 +202,6 @@ export const hostsAsLastRead = (snapshot) => Boolean(snapshot?.queue?.fleetDegra
 
 /** A list of hosts' names over such a read, or none, with the words that say so (issue #1073). */
 export const HOSTS_AS_LAST_READ = "as the registry was last read";
-export const NO_HOST_AS_LAST_READ = "no host when the registry was last read";
 
 /** Whether the snapshot's registry was read in part (issue #1062): it answered, some hosts' rows did not in time. */
 export const registryReadInPart = (snapshot) => Boolean(snapshot?.queue?.fleetDegraded) && snapshot?.queue?.registryReadInPart === true;
@@ -200,7 +212,7 @@ export const registryReadInPart = (snapshot) => Boolean(snapshot?.queue?.fleetDe
  * current and is drawn as such.
  */
 /** A beat count over a registry read in part (issue #1062) whose floor is 0: no "at least 0". */
-export const NO_BEAT_READ = "no host's beat was read";
+export const NO_BEAT_READ = "no machine's beat was read";
 
 export const rowLastSeen = (snapshot, h) => Boolean(snapshot?.queue?.fleetDegraded) && (snapshot?.queue?.registryReadInPart !== true || h?.notRead === true);
 
@@ -211,7 +223,7 @@ export const rowLastSeen = (snapshot, h) => Boolean(snapshot?.queue?.fleetDegrad
  * "Were not read", not "did not answer in time": a row Valkey answered with an error did answer. It said "so those
  * hosts are as they were last seen" of every host not read, which is false of one never read here (issue #1036).
  */
-export const REGISTRY_PART_TEXT = "The host registry was read in part: some hosts' rows were not read. A host read before is as it was last seen, and one never read here has no row.";
+export const REGISTRY_PART_TEXT = "The machine registry was read in part: some machines' rows were not read. A machine read before is as it was last seen, and one never read here has no row.";
 
 /** A reply's code as the snapshot may hold it: one word of letters, digits and `_`, anything else null. */
 const codeOf = (value) => (typeof value === "string" && /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(value) ? value : null);
@@ -270,18 +282,18 @@ export function registryPartText(snapshot) {
   const unread = unreadHostsOf(snapshot);
   if (unread.length === 0) return REGISTRY_PART_TEXT;
   const more = unreadHostsMore(snapshot);
-  const nor = more > 0 ? `, nor ${more === 1 ? "was 1 more host's" : `were ${more} more hosts'`}` : "";
+  const nor = more > 0 ? `, nor ${more === 1 ? "was 1 more machine's" : `were ${more} more machines'`}` : "";
   const codes = unreadHostCodes(unread);
   const tail = codes === null ? "" : ` ${codes}`;
   // One host: "it". A sentence never opens with a host's name, which is written as it is and takes no capital.
-  if (unread.length === 1) return `The host registry was read in part. The row of ${unread[0].name} was not read${nor}: ${unread[0].kept ? "it is as it was last seen" : "this console never read it, so it has no row"}.${tail}`;
+  if (unread.length === 1) return `The machine registry was read in part. The row of ${unread[0].name} was not read${nor}: ${unread[0].kept ? "it is as it was last seen" : "this console never read it, so it has no row"}.${tail}`;
   const kept = unread.filter((u) => u.kept).map((u) => u.name);
   const never = unread.filter((u) => !u.kept).map((u) => u.name);
   const became = [
     ...(kept.length > 0 ? [`${listed(kept)} ${kept.length === 1 ? "is as it was" : "are as they were"} last seen`] : []),
     ...(never.length > 0 ? [`${listed(never)} ${never.length === 1 ? "was never read here, so it has" : "were never read here, so they have"} no row`] : []),
   ].join("; ");
-  return `The host registry was read in part. The rows of ${listed(unread.map((u) => u.name))} were not read${nor}: ${became}.${tail}`;
+  return `The machine registry was read in part. The rows of ${listed(unread.map((u) => u.name))} were not read${nor}: ${became}.${tail}`;
 }
 
 /**
@@ -336,8 +348,8 @@ export function hostQueuesUnasked(snapshot) {
 export function unaskedQueuesText(snapshot) {
   if (!registryReadInPart(snapshot)) return null;
   const never = unreadHostsOf(snapshot).filter((u) => !u.kept).map((u) => u.name);
-  if (never.length === 0) return unreadHostsMore(snapshot) > 0 ? "A host's own queue may not have been asked: it is named by the host's row, and not every row was read. A job running there is not listed here." : null;
-  return `${never.length === 1 ? `The queue of ${never[0]} was` : `The queues of ${listed(never)} were`} not asked: a host's own queue is named by its row, and this console never read ${never.length === 1 ? "that row" : "those rows"}. A job running there is not listed here.`;
+  if (never.length === 0) return unreadHostsMore(snapshot) > 0 ? "A machine's own queue may not have been asked: it is named by the machine's row, and not every row was read. A job running there is not listed here." : null;
+  return `${never.length === 1 ? `The queue of ${never[0]} was` : `The queues of ${listed(never)} were`} not asked: a machine's own queue is named by its row, and this console never read ${never.length === 1 ? "that row" : "those rows"}. A job running there is not listed here.`;
 }
 
 /**
@@ -463,9 +475,17 @@ export function waitingPausedUnread(w, of = null) {
  * neither `slot` nor `paused`; that bucket's words are "A reason this console does not know", which is false of it
  * (the job recorded no reason; what is not known is its queue's flag), so a page draws it under its own.
  */
+/**
+ * A sentence of the worker's tables as a page says it: a computer that runs jobs is a machine on every page (issue #1361), where the
+ * worker's own words, which its CLI and its logs print too, say host. A `{host}` placeholder stands.
+ */
+export const machineWords = (text) => text.replace(/(?<!\{)\b([Hh])ost(s?)\b/g, (all, h, s) => `${h === "H" ? "M" : "m"}achine${s}`);
 export const PAUSED_UNKNOWN_BUCKET = "slot-or-pause";
 export const WAIT_BUCKETS = Object.freeze(DEFER_BUCKETS.flatMap((b) => (b === "paused" ? [b, PAUSED_UNKNOWN_BUCKET] : [b])));
-export const WAIT_BUCKET_WORDS = Object.freeze({ ...DEFER_BUCKET_WORDS, [PAUSED_UNKNOWN_BUCKET]: Object.freeze({ title: "A free slot or a pause: the queue's paused flag could not be read", short: "Slot or pause, not known" }) });
+export const WAIT_BUCKET_WORDS = Object.freeze({
+  ...Object.fromEntries(Object.entries(DEFER_BUCKET_WORDS).map(([bucket, w]) => [bucket, Object.freeze({ title: machineWords(w.title), short: machineWords(w.short) })])),
+  [PAUSED_UNKNOWN_BUCKET]: Object.freeze({ title: "A free slot or a pause: the queue's paused flag could not be read", short: "Slot or pause, not known" }),
+});
 /** The reason a page draws a waiting row under (`WAIT_BUCKETS`). */
 export const waitBucketOf = (row) => (row?.pausedUnknown === true ? PAUSED_UNKNOWN_BUCKET : Object.hasOwn(DEFER_BUCKET_WORDS, row?.bucket) ? row.bucket : "none");
 
@@ -556,12 +576,14 @@ export function noticesShort(report) {
 
 /**
  * The kept workspace Sandboxes was opened for (`sandboxPicked`, the id and host its query names), where the report
- * holds a row for it: the card that says what its run loaded is drawn for that row alone.
+ * holds one row for it: the card that says what its run loaded is drawn for that row alone. Two hosts' workspaces of one
+ * id draw neither (issue #1360), and a prepared one has no run to quote.
  */
 const pickedWorkspace = (d) => {
   const want = d.sandboxPicked;
   if (want === null || typeof want !== "object" || typeof want.id !== "string") return false;
-  return (Array.isArray(d.sandboxes?.hosts) ? d.sandboxes.hosts : []).some((h) => (!want.host || h?.name === want.host) && (Array.isArray(h?.rows) ? h.rows : []).some((r) => (r?.id ?? r?.jobId) === want.id));
+  const found = (Array.isArray(d.sandboxes?.hosts) ? d.sandboxes.hosts : []).filter((h) => !want.host || h?.name === want.host).flatMap((h) => (Array.isArray(h?.rows) ? h.rows : []).filter((r) => (r?.id ?? r?.jobId) === want.id));
+  return found.length === 1 && found[0].prepared !== true;
 };
 
 /**
@@ -622,7 +644,7 @@ export const overlayRefused = (read) => read !== null && typeof read === "object
 
 /**
  * A settings overlay the snapshot holds and that was not read: a file nobody could read, or a view that holds no
- * overlay, which the overview's Caps card says could not be read. A file that does not exist is an empty overlay,
+ * overlay, which the System page's Limits say could not be read. A file that does not exist is an empty overlay,
  * read; one that was read and is refused does not load (`overlayRefused`), and the card says that.
  */
 const overlayUnread = (s) => {
@@ -657,13 +679,14 @@ const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "wh
  * own, held to the real readers over a Valkey that fails a read, and no sentence is new. A key the data lacks is a
  * read the page did not make, never a mark: the loader sets each key a page reads.
  *
- *   - system (issue #1356, the overview's machinery): the waiting jobs and the doctor results, which In line, Waitlists
- *     and the Hosts card draw, the waiting set's marks below, and the settings overlay where nobody could read it,
- *     which its Caps card draws.
- *   - overview, fleet: the waiting jobs, the failed jobs and the doctor results, which their cards draw; on the
- *     overview the day's fold
+ *   - system (issue #1360): the waiting jobs and the doctor results, which In line, Needs a look and Machines draw, the
+ *     waiting set's marks below, the settings overlay where nobody could read it, and what its Limits, its Scheduled next
+ *     and its Needs a look stand on besides (`systemUnread`).
+ *   - overview: the waiting jobs, the failed jobs and the doctor results, which its cards draw, and the day's fold
  *     (`dayUnread`), which its other unread sentences come from (the day's failures, the run history, the spend
- *     per hour); on Fleet the held jobs, which its Held card and its header draw.
+ *     per hour).
+ *   - fleet, jobs (issue #1361): the waiting jobs on both; on Machines the doctor results, on Jobs the held and the
+ *     failed jobs.
  *   - setup: the doctor results, which four of its steps are told from, and a triggers file that could not be read
  *     (one that does not load, or does not exist, is read and says so).
  *   - parked: the answer rules' results (any state but "ok", drawn as one banner where the parked runs were read), the
@@ -683,8 +706,8 @@ const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "wh
  *     read it.
  *   - host: the run records of a host that has no row, the waiting jobs and the doctor results; and, since issues
  *     #1037 and #1064, the waiting set's marks and an errored queue this host's jobs can be in.
- *   - overview, fleet, since the same issues and #986: the waiting set's marks (a list or a paused flag not read, a
- *     set of queues that may be short), a queue Valkey answered with an error, and a schedule list read in part.
+ *   - overview, fleet, jobs, since the same issues and #986: the waiting set's marks (a list or a paused flag not read, a
+ *     set of queues that may be short), a queue Valkey answered with an error, and, on Jobs, a schedule list read in part.
  *
  *   - project-skills (issue #1355): the projects file where it could not be read, what the workers kept of the
  *     repositories, the triggers file, which says what starts each skill, and the registry, which says whose overlay and
@@ -709,9 +732,8 @@ const PAGE_UNREAD = Object.freeze({
   // and a schedule list read in part (`schedulersReadInPart`).
   // Issue #1136: the residents too, which Needs you counts and says could not be read whole (`residentsReadWhole`).
   // Issue #1192: and the pins, whose card says they could not be read.
-  // Issue #1356: an errored queue, a schedule list read in part and the settings overlay are Waitlists', the Hosts card's
-  // and the Caps card's, which the System page draws now.
-  // A paused flag not read is said in words by In line and Waitlists alone (the overview's timeline names it only in a
+  // Issue #1360: an errored queue, a schedule list read in part and the settings overlay are the System page's to say.
+  // A paused flag not read is said in words by its In line alone (the overview's timeline names it only in a
   // row's hover title, which no reader of the page's words sees), so the overview keeps the floor's mark only.
   // Issue #1356: Home also draws the lanes of work in flight (#1309), whose strip says when they were not read whole (a
   // snapshot without them was not asked for them, and says nothing of them), the day's runs (What pi did), the running jobs ("pi
@@ -727,13 +749,15 @@ const PAGE_UNREAD = Object.freeze({
   // Issue #1358: the board behind it, and what New task itself says it could not read: the projects, the triggers file, and what
   // became of the task its address names. An operator's alone, as the page is.
   "task-new": (d, operator) => PAGE_UNREAD.tasks(d, operator) || (operator && (d.newTask === null || d.newTask?.projects === null || d.newTask?.triggersUnread === true || Boolean(d.newTask?.asked?.unreadable) || Boolean(d.newTask?.drafted?.unreadable))),
-  // Issue #1356: the System page holds the overview's machinery: In line and Waitlists (the waiting jobs and their marks,
-  // an errored queue, a schedule list read in part), the Hosts card (the doctor results) and Caps (the settings overlay).
   // Issue #1356: the timeline's notes: the day's runs (unread or read in part), the waiting jobs and their floor.
   timeline: (d) => partUnread(d.snapshot, ["waiting"]) || waitingFloorMarked(d.snapshot) || d.snapshot?.runsDay === null || d.snapshot?.runsDay?.partial === true,
-  system: (d) => partUnread(d.snapshot, ["waiting", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || overlayUnread(d.snapshot),
-  // The held jobs too: Fleet's own card says "The held jobs could not be read." and its header "held jobs unreadable".
-  fleet: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor", "held"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot),
+  // Issue #1360: the System page: In line (the waiting jobs and their marks, a schedule list read in part), an errored queue,
+  // Needs a look (the doctor results) and Limits (the settings overlay), and what `systemUnread` names.
+  system: (d) => partUnread(d.snapshot, ["waiting", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || overlayUnread(d.snapshot) || systemUnread(d.snapshot),
+  // Issue #1361: Machines draws the line and doctor's counts; Jobs the queues, the held, delayed and failed jobs and the
+  // schedules, and says of each that it was not read ("The held jobs could not be read.").
+  fleet: (d) => partUnread(d.snapshot, ["waiting", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0,
+  jobs: (d) => partUnread(d.snapshot, ["waiting", "failed", "held"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || pausesNotRead(d),
   setup: (d) => partUnread(d.snapshot, ["doctor"]) || Boolean(d.snapshot?.triggers?.unreadable),
   // Issue #1136: the residents' Valkey reads (a row they did not answer is drawn "Not known"), and on a resident's own
   // page its files on its host where they were there and could not be read; issue #1167: its living page and its
@@ -757,12 +781,20 @@ const PAGE_UNREAD = Object.freeze({
   runs: (d) => historyPartUnread(d.runsPage) || windowUnread(d.runsWindow),
   run: (d, operator) => {
     // The jobs in line on its item, read while it waits on a person (#1239): one not read whole says so under its request.
-    if (operator && d.waiting !== undefined && d.run?.record && lineUnread(d.waiting)) return true;
+    if (operator && d.waiting !== undefined && (d.run?.record || runPauseOf(d)?.own) && lineUnread(d.waiting)) return true;
     if (operator && d.councilsUnreachable === true) return true;
+    // Issue #1567: whether the sandbox of a run at work waits, which its state's card says it could not read, for every role.
+    if (d.questionPauses?.unread === true) return true;
+    // And what it asked, which that card says to the operator who would answer it.
+    if (operator && runPauseOf(d)?.own && unreached(d.question)) return true;
+    // Issue #1360: an ended run's task's title, and whether this machine holds its raw log: both an operator's.
+    if (operator && (unreached(d.workTitles) || d.rawLog?.state === "unread")) return true;
+    // Issue #1360: what Run again and Fork stand on.
+    if (operator && runActionsUnread(d)) return true;
     const record = d.run?.record !== null && typeof d.run?.record === "object" ? d.run.record : null;
-    // A run refused before it started (run.mjs `refusedBeforeStart`): nothing ran, so its page draws no transcript,
-    // progress, chat or loaded parts, and two cards more, the host with its doctor result and its queue from a
-    // snapshot, and how often the same reason refused from the day's window.
+    // A run refused before it started (`refusedBeforeStart`): nothing ran, so its page draws no transcript, progress, chat or
+    // loaded parts, and why it was refused (`runRefused`, run-live.mjs), for every role: its machine with the doctor result and the
+    // queue from a snapshot, and how often the same reason refused from the day's window. One a person cancelled says none of it.
     const refused = record !== null && record.outcome === "policy" && refusedBeforeSpend(record);
     if (Boolean(d.run?.unreadable) || unreached(d.inbox)) return true;
     // Issue #1309: the work record, which the This work card says it could not read (or that a newer release wrote, which
@@ -770,14 +802,14 @@ const PAGE_UNREAD = Object.freeze({
     if (d.work?.unread === true || d.work?.newer === true) return true;
     // An inbox that was found and is a steer-armed run's: its messages, or whether it takes one now, not read.
     if (d.inbox?.found === true && d.inbox.steer === true && (d.inbox.entries === null || d.inbox.open === null)) return true;
-    // Three reads only an operator's cards are drawn from (`RUN_VIEWER_PANELS` holds none of them): the search for
-    // child runs, which the Chain card says was incomplete, and which anyone's banner says only where it counts the
-    // runs queued (`queuedText`: a child found, or a request refused); the open shells behind the Workspace row; and
-    // a refused run's two cards. On a viewer's or an agent's page nothing says them, so they are no mark there.
+    // Two reads only an operator's cards are drawn from (`RUN_VIEWER_PANELS` holds neither): the search for child runs,
+    // which Related runs says was incomplete, and which anyone's outcome says only where it counts the runs queued
+    // (`queuedText`: a child found, or a request refused); and the open shells behind the Workspace row. On a viewer's or
+    // an agent's page nothing says them, so they are no mark there.
     const bannerCounts = (Array.isArray(d.children) && d.children.length > 0) || Number(record?.chainRefused) > 0;
     if (d.childrenIncomplete === true && (operator || bannerCounts)) return true;
     if (operator && shellsShort(d) === "unread") return true;
-    if (refused) return operator && (d.snapshot === null || unreached(d.snapshot?.doctor) || windowUnread(d.runsWindow));
+    if (refused) return refusedRunOf(d) !== null && (d.snapshot === null || unreached(d.snapshot?.doctor) || windowUnread(d.runsWindow));
     if ([d.transcript, d.chat, d.chatAnswer].some(unreached) || d.chatAnswer?.unread === true || d.chat?.says === CHAT_REFUSALS.parkedUnknown) return true;
     // Issue #1201: the run's tool log, which an operator's Live transcript card says it could not read once the stream
     // is gone (run.mjs `failedCallsKept`); a viewer's and an agent's page never read it.
@@ -791,16 +823,23 @@ const PAGE_UNREAD = Object.freeze({
   sandboxes: (d) => {
     // A report that did not arrive is the page's primary read failing (`readFailed`), which the rule knows on any page.
     if (Boolean(d.sandboxes?.sessionsUnavailable) || noticesShort(d.sandboxes) === "unread") return true;
+    // Issue #1360: the sandboxes that wait for an answer, whole or in part: `unread` is that the read failed, or how many of them did.
+    const waits = d.pausedSandboxes;
+    if (waits?.unread === true || waits?.unread > 0 || waits?.questionsUnread === true || waits?.hostsUnread === true) return true;
     // Two reads that one card each says were not read: the record of the run a kept workspace came from, on the card
     // of the kept workspace the page was opened for; and the hosts' doctor runs, on the card of a sandbox being
     // prepared (`plan`). On a page without that card nothing says so, and the pill is the page's.
     if ((d.sandboxRunUnread === true && pickedWorkspace(d)) || (unreached(hostLoadsOf(d)) && Boolean(d.sandboxes?.plan))) return true;
-    // Two reads that answer in words: the gateway's where its read failed (`pages.mjs`; a registry it refuses says
-    // something else), and the report's where the deployment's configuration could not be read (`sandbox-data.mjs`;
-    // a triggers file that does not exist, or a host that published no settings, says something else).
-    return [d.browserGateways?.problem, d.sandboxes?.refusal].some((words) => /could not be read/.test(String(words ?? "")));
+    // By a mark (issue #1360): the terminal targets, the browser terminals' enrollment, which has a `problem` only where it could
+    // not be used, whatever that says, and who drives a shell in the browser, whose read answers with no words.
+    if (d.sandboxHostsUnread === true || Boolean(d.browserGateways?.problem) || shellsShort({ browserGateways: d.browserGateways }) === "unread") return true;
+    // A read that answers in words: the report's, where the deployment's configuration could not be read (`sandbox-data.mjs`; a
+    // triggers file that does not exist, or a host that published no settings, says something else).
+    return /could not be read/.test(String(d.sandboxes?.refusal ?? ""));
   },
-  host: (d) => {
+  host: (d, operator) => {
+    // The terminal targets, which an operator's cards say could not be read (issue #1360).
+    if (operator && d.sandboxHostsUnread === true) return true;
     // The host panel's own rule, which it draws for a host with no row alone: there the run records are all that can
     // say when the host was last seen.
     if ((d.host === null || d.host === undefined) && hostHistoryUnread(d.hostHistory)) return true;
@@ -821,7 +860,7 @@ const PAGE_UNREAD = Object.freeze({
  * active list or over the run history, Fleet and a host over the parked runs.
  *
  *   - overview: all three (its Hosts and Running cards, its Needs you card and the day beside it).
- *   - fleet, host: the registry and the active jobs. Neither draws a parked run. A host's page lacks a running job
+ *   - jobs, host: the registry and the active jobs; fleet: the registry. None draws a parked run. A host's page lacks a running job
  *     only where its own row names one that is not drawn, or cannot say (`hostActiveGap`).
  *   - setup: the registry, which its "Start a worker" step is told from.
  *   - parked (Tasks' Needs you): the parked runs, and the registry, since its list holds a machine whose doctor fails and an
@@ -840,11 +879,18 @@ const PAGE_UNREAD = Object.freeze({
  */
 const residentsUnread = (s) => s?.residents !== null && typeof s?.residents === "object" && (Boolean(s.residents.unreadable) || s.residents.unknown === true || s.residents.state === "file-unreadable" || s.residents.state === "file-invalid");
 
+/**
+ * What System (issue #1360) says could not be read beside what every page of the machinery reads: the always-on automations
+ * behind Needs a look, the pause windows of Scheduled next, the scoped limits and the dollar ledgers of Limits, and, where
+ * a soft hold is set, how many starts it refused today.
+ */
+const systemUnread = (s) => residentsUnread(s) || Boolean(s?.pauseWindows?.unreadable) || Boolean(s?.scopedLimits?.unreadable) || Boolean(s?.dollars?.unreachable) || (Number.isInteger(s?.settings?.overlay?.softHoldPct) && s.softHoldToday === null);
+
 const PAGE_PARTS = Object.freeze({
   // Issue #1356: the running jobs are Running's (the System page's) and the timeline's (the Timeline page's) now; the
   // overview's headline counts them as a floor or not known, which is no read it says failed.
   overview: ["registry", "parked"],
-  // Issue #1356: the Hosts card and Running; the timeline the running jobs, whose read it says when it failed (it says
+  // Issue #1360: Machines and the state's sentence; the timeline the running jobs, whose read it says when it failed (it says
   // nothing of the registry, so the registry is no mark there).
   system: ["registry", "active"],
   timeline: ["active"],
@@ -852,7 +898,9 @@ const PAGE_PARTS = Object.freeze({
   tasks: [],
   task: [],
   "task-new": [],
-  fleet: ["registry", "active"],
+  // Issue #1361: Machines draws no running job, Jobs all of them.
+  fleet: ["registry"],
+  jobs: ["registry", "active"],
   host: ["registry", "active"],
   setup: ["registry"],
   parked: ["parked", "registry"],
@@ -868,10 +916,11 @@ const PAGE_PARTS = Object.freeze({
 });
 const EVERY_PART = Object.freeze(["registry", "active", "parked"]);
 
-/** A run page's snapshot is a refused run's, and its two cards an operator's: the one place that page draws the hosts. */
+/** A run page's snapshot is a refused run's, for why it was refused: the one place that page draws the hosts. Not one a person
+ * cancelled, whose card says nothing of them. */
 const refusedRunOf = (data) => {
   const record = data.run?.record !== null && typeof data.run?.record === "object" ? data.run.record : null;
-  return record !== null && record.outcome === "policy" && refusedBeforeSpend(record) ? record : null;
+  return record !== null && record.outcome === "policy" && refusedBeforeSpend(record) && outcomeWord(record.outcome, recordReason(record)).word !== "cancelled" ? record : null;
 };
 
 /**
@@ -879,7 +928,7 @@ const refusedRunOf = (data) => {
  * page that draws the hosts. One READ IN PART (issue #1062) is where the page draws a row that read did not reach, or
  * says what it could not tell for want of one:
  *
- *   - overview, fleet: always. Their cards list the hosts and say which rows were not read.
+ *   - overview, fleet, jobs: always. Their cards list the hosts and say which rows were not read.
  *   - setup: where no row that was read beats, so its "Start a worker" step says whether a worker runs is not known;
  *     with one beating the step is done and says nothing of the registry (`firstRunState`'s rule).
  *   - host: where its row is one that read did not reach, or it has no row and that read did not read it or may
@@ -889,7 +938,7 @@ const refusedRunOf = (data) => {
  */
 function registryUnreadOn(page, data, s) {
   if (!s.queue?.fleetDegraded) return false;
-  if (s.queue.registryReadInPart !== true || page === "overview" || page === "fleet") return true;
+  if (s.queue.registryReadInPart !== true || ["overview", "fleet", "jobs"].includes(page)) return true;
   const rows = Array.isArray(s.hostBudgets) ? s.hostBudgets : [];
   const reached = (name) => rows.some((h) => h?.name === name && h.notRead !== true);
   if (page === "setup") return !rows.some((h) => h?.notRead !== true && beatFresh(h));
@@ -931,11 +980,59 @@ export function dataUnread(data, page = data?.page, role = null) {
   if (typeof page === "string" && Object.hasOwn(PAGE_UNREAD, page) && data !== null && typeof data === "object" && PAGE_UNREAD[page](data, operator)) return true;
   const s = data?.snapshot;
   if (s === null || typeof s !== "object") return false;
-  const parts = typeof page !== "string" || !Object.hasOwn(PAGE_PARTS, page) ? EVERY_PART : page === "run" ? (operator && refusedRunOf(data) !== null ? ["registry"] : []) : PAGE_PARTS[page];
+  const parts = typeof page !== "string" || !Object.hasOwn(PAGE_PARTS, page) ? EVERY_PART : page === "run" ? (refusedRunOf(data) !== null ? ["registry"] : []) : PAGE_PARTS[page];
   // The active jobs on a host's page: only where its Jobs card says something of them is missing (`hostActiveGap`).
   const hostName = page === "host" ? (typeof data.hostName === "string" && data.hostName !== "" ? data.hostName : typeof data.host?.name === "string" ? data.host.name : null) : null;
   const activeUnread = s.activeUnreachable === true && (hostName === null || hostActiveGap(s, hostName) !== null);
   return (parts.includes("registry") && registryUnreadOn(page, data, s)) || (parts.includes("active") && activeUnread) || (parts.includes("parked") && Boolean(s.parkedUnreachable));
+}
+
+/**
+ * Issue #1422: whether the run of this page failed because its machine lost it and runs once more by itself. The queue's own row says
+ * so, and is believed: it is gone once the job ran again or ended, and says it when a person cancelled, which a machine that is away has
+ * not written down. The run's record (`hostWait`) says it only where the queue did not answer, since the one read here may be of before.
+ */
+export function waitsForMachine(data) {
+  const r = data?.run?.record, chat = data?.chat ?? null, job = chat?.jobState ?? null;
+  if (r === null || typeof r !== "object" || r.outcome !== "failed") return false;
+  if (chat?.machineWait === "waits") return true;
+  const asked = chat !== null && chat.unreachable !== true && (job === null ? chat.found === false : job === "failed" ? !["unread", undefined].includes(chat.machineWait) : job !== "unknown");
+  return !asked && HOST_FAULT_CAUSES.includes(r.hostWait);
+}
+
+/**
+ * What the page's reads say of its run, as `goesOnRefusal` takes it: its own read of the queue (`chatFactsOf`) or, where that failed, a
+ * progress key that says a later try is at work, as the planners judge it; null where neither says.
+ */
+function liveOfRun(data) {
+  const chat = data?.chat ?? null;
+  if (waitsForMachine(data)) return { own: WAITS_FOR_MACHINE, active: null, queued: null };
+  if (chat !== null && typeof chat === "object" && chat.unreachable !== true && chat.jobState !== "unknown") return { own: chat.jobState ?? null, active: chat.activeJobId ?? null, queued: chat.queuedJobId ?? null };
+  return laterTryWorks(data) ? LATER_TRY : null;
+}
+
+/**
+ * Issue #1360: why nothing new starts from this run's page, for Run again and Fork alike, or null: it is a council, which looked at a
+ * request once, or it still goes on, at work or in line under its own id or as its recovery. The planners' own sentences.
+ */
+export function noNextRun(data) {
+  const r = data?.run?.record;
+  if (r === null || typeof r !== "object" || r === undefined) return null;
+  return r.purpose === "council" ? rerunRefusalOf(r, Number.NaN) : goesOnRefusal(r, liveOfRun(data));
+}
+
+/**
+ * Issue #1360: whether what Run again and Fork stand on was not read on this load, which an operator's page says beside them: the
+ * re-run check (`rerunCheck`; not of a task pi-dispatch keeps itself, which runs again on its own page), or the saved session.
+ */
+export function runActionsUnread(data) {
+  const r = data?.run?.record;
+  if (r === null || typeof r !== "object" || noNextRun(data) !== null) return false;
+  const own = r.kind === "local" && localShort(r.target) !== null;
+  // Whether it still goes on: a read of the queue that failed refuses nothing, and is said. Of a run refused before it started the
+  // page reads no more than its record, and the preview says it.
+  if (refusedRunOf(data) === null && (data.chat?.unreachable === true || data.chat?.jobState === "unknown")) return true;
+  return (!own && (data.rerunCheck?.unreachable === true || data.rerunCheck?.unread === true)) || ["fork-source-unavailable", "fork-source-unreadable"].includes(data.forkPoints?.refusal);
 }
 
 // ---- action forms (issue #642) ---------------------------------------------------------------------------------------
@@ -945,7 +1042,7 @@ export const canAct = (view) => view?.role === "operator" && !view?.readOnly;
 
 /**
  * The kill switch's two forms for a page that could NOT read the deployment (issue #1035), under its unread sentence:
- * Pause the fleet and Resume the fleet, with the sentence that says why they are there with nothing read, or null for
+ * Pause everything and Resume everything, with the sentence that says why they are there with nothing read, or null for
  * a view that draws no write control (`canAct`: a viewer, an agent's session, a read-only console).
  *
  * THE ONE EXCEPTION to the rule that a page which could not read the deployment offers no change. Every other form is
@@ -966,7 +1063,7 @@ export function killSwitchUnreadForms(view) {
     title: KILL_SWITCH_UNREAD_TEXT,
     // In a row of their own that wraps (`formrow`): side by side in the banner's action row, which does not wrap, the
     // two buttons ran 8 px past a 375 px screen.
-    actions: html`<div class="formrow">${ui.actForm({ action: "fleet-pause", label: "Pause the fleet", kind: ["danger"], icon: "pause" })}${ui.actForm({ action: "fleet-resume", label: "Resume the fleet", kind: ["paid"], icon: "play" })}</div>`,
+    actions: html`<div class="formrow">${ui.actForm({ action: "fleet-pause", label: "Pause everything", kind: ["danger"], icon: "pause" })}${ui.actForm({ action: "fleet-resume", label: "Resume everything", kind: ["paid"], icon: "play" })}</div>`,
   });
 }
 
@@ -1096,7 +1193,7 @@ export const RELOAD_TEXT = "Reload to try again.";
  */
 export function noChangeText(view, file = "triggers file") {
   const why = deploymentUnreadWhy(view) ?? "silent";
-  return unreadText(view, { then: `so ${why === "late" ? "it" : "this page"} offers no change`, more: `What a change to the ${file} would meet is not known: the hosts that read it, what runs and what waits.`, retry: RELOAD_TEXT });
+  return unreadText(view, { then: `so ${why === "late" ? "it" : "this page"} offers no change`, more: `What a change to the ${file} would meet is not known: the machines that read it, what runs and what waits.`, retry: RELOAD_TEXT });
 }
 
 // ---- host operations (issue #1293, INT-HOST-REQUESTS) ----------------------------------------------------------------------
@@ -1118,7 +1215,7 @@ export function hostAskBlocked(view, host) {
   // always sets it, null for none): not known, so the preview asks.
   if (!row || row.notRead === true || row.hostRequests === undefined || hostRequestsOf(row) !== null) return null;
   if (view?.data?.setupGranted === true && view?.data?.snapshot?.doctorSelf === host) return null;
-  return `${host}'s worker${typeof row.version === "string" && row.version !== "" ? ` (version ${row.version})` : ""} takes no requests from the console, so this is done on the host.`;
+  return `${host}'s worker${typeof row.version === "string" && row.version !== "" ? ` (version ${row.version})` : ""} takes no requests from the console, so this is done on the machine.`;
 }
 
 /**
@@ -1132,11 +1229,11 @@ export function hostOperation(view, { action, host, label, argv, commands = null
   // `commands` (PR 8): several lines in the one fold, where the host does it in more than one command.
   const lines = Array.isArray(commands) ? commands : Array.isArray(argv) ? [argv] : null;
   const fold = lines ? ui.fallback(lines, { host: typeof host === "string" && host !== "" ? `On ${host}.` : null }) : null;
-  if (typeof host !== "string" || host === "") return html`<p class="${cls}">The host is not known here, so this is done on the host.</p>${fold}`;
-  if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it asks no host for this.</p>${fold}`;
+  if (typeof host !== "string" || host === "") return html`<p class="${cls}">The machine is not known here, so this is done on the machine.</p>${fold}`;
+  if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it asks no machine for this.</p>${fold}`;
   // A page that could not read the deployment asks no host either (issue #988's rule): the request travels through the
   // same Valkey, and nothing here says whether the host is there to answer.
-  if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page asks no host for this. Reload to try again.</p>${fold}`;
+  if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page asks no machine for this. Reload to try again.</p>${fold}`;
   const blocked = hostAskBlocked(view, host);
   if (blocked !== null) return html`<p class="${cls}">${blocked}</p>${fold}`;
   return html`${ui.actForm({ action, hidden: [["host", host], ...hidden], label, kind, icon, fields })}${fold}`;
@@ -1154,7 +1251,7 @@ export function settingHosts(view) {
 }
 
 /** The restart a `.env` change asks for, as a choice: once its jobs finish (the default), now, or later. */
-const RESTART_CHOICES = Object.freeze([{ value: "drained", label: "Restart once its jobs finish" }, { value: "now", label: "Restart now" }, { value: "later", label: "Restart later, from the host's page" }]);
+const RESTART_CHOICES = Object.freeze([{ value: "drained", label: "Restart once its jobs finish" }, { value: "now", label: "Restart now" }, { value: "later", label: "Restart later, from the machine's page" }]);
 const CONSOLE_RESTART_CHOICES = Object.freeze([{ value: "now", label: "Restart the console now" }, { value: "later", label: "Restart the console later" }]);
 
 /**
@@ -1167,19 +1264,19 @@ const CONSOLE_RESTART_CHOICES = Object.freeze([{ value: "now", label: "Restart t
  */
 export function hostSettingForm(view, { id, action = "host-env-set", key, host = null, hosts = null, values = null, number = null, value = null, label, button = "Preview the change", restart = action === "host-env-set", consoleKey = false, cls = "hd-p" }) {
   if (view?.role !== "operator") return null;
-  if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it changes no host's settings.</p>`;
-  if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page changes no host's settings. Reload to try again.</p>`;
+  if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it changes no machine's settings.</p>`;
+  if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page changes no machine's settings. Reload to try again.</p>`;
   const named = typeof host === "string" && host !== "" ? host : null;
   const picks = named === null ? (Array.isArray(hosts) ? hosts : settingHosts(view)) : [named];
-  if (picks.length === 0) return html`<p class="${cls}">No host is known here to change it on.</p>`;
+  if (picks.length === 0) return html`<p class="${cls}">No machine is known here to change it on.</p>`;
   if (named !== null) {
     const blocked = hostAskBlocked(view, named);
-    if (blocked !== null) return html`<p class="${cls}">${blocked.replace(/so this is done on the host\.$/, "so its settings are not changed from here.")}</p>`;
+    if (blocked !== null) return html`<p class="${cls}">${blocked.replace(/so this is done on the machine\.$/, "so its settings are not changed from here.")}</p>`;
   }
   const control = Array.isArray(values)
     ? ui.select({ id: `${id}-value`, name: "value", options: values, value })
     : ui.input({ id: `${id}-value`, name: "value", type: number ? "number" : "text", value: value === null ? null : String(value), code: !number });
-  const hostField = named === null ? ui.field({ label: "Host", id: `${id}-host`, control: ui.select({ id: `${id}-host`, name: "host", options: picks, value: picks[0] }) }) : null;
+  const hostField = named === null ? ui.field({ label: "Machine", id: `${id}-host`, control: ui.select({ id: `${id}-host`, name: "host", options: picks, value: picks[0] }) }) : null;
   const restartField = restart ? ui.field({ label: "Then", id: `${id}-restart`, control: ui.select({ id: `${id}-restart`, name: "restart", options: consoleKey ? CONSOLE_RESTART_CHOICES : RESTART_CHOICES, value: consoleKey ? "now" : "drained" }) }) : null;
   const fields = html`${hostField}${ui.field({ label, id: `${id}-value`, control })}${restartField}`;
   return html`<div class="${cls}">${ui.actForm({ action, hidden: [...(named === null ? [] : [["host", named]]), ["key", key]], label: button, icon: "edit", fields })}</div>`;
@@ -1214,9 +1311,9 @@ const SECRET_MODES = Object.freeze([{ value: "add", label: "Add a value (it is n
  */
 export function hostSecretForm(view, { id, key = null, keys = null, host, set = null, cls = "cn-env-form", button = null }) {
   if (view?.role !== "operator") return null;
-  if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it sets no host's secrets.</p>`;
-  if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page sets no host's secrets. Reload to try again.</p>`;
-  if (typeof host !== "string" || host === "") return html`<p class="${cls}">No host is known here to set it on.</p>`;
+  if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it sets no machine's secrets.</p>`;
+  if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page sets no machine's secrets. Reload to try again.</p>`;
+  if (typeof host !== "string" || host === "") return html`<p class="${cls}">No machine is known here to set it on.</p>`;
   const blocked = hostSealBlocked(view, host);
   if (blocked !== null) return html`<p class="${cls}">${blocked}</p>`;
   const mode = set === true ? "replace" : "add";
@@ -1226,7 +1323,7 @@ export function hostSecretForm(view, { id, key = null, keys = null, host, set = 
   const label = button ?? (mode === "replace" ? "Preview replacing it" : "Preview adding it");
   // `keys` (the Provider API keys card on another host): the slot picked from a list, `{ value, label }`, else `key` fixed.
   const keyField = Array.isArray(keys) ? ui.field({ label: "Provider", id: `${id}-key`, control: ui.select({ id: `${id}-key`, name: "key", options: keys, value: keys[0]?.value ?? null }) }) : html`<input type="hidden" name="key" value="${key}">`;
-  return html`<div class="${cls}"><form class="act" data-action="host-secret-${mode}" data-secret-form autocomplete="off"><input type="hidden" name="host" value="${host}">${keyField}${ui.field({ label: "Change", id: `${id}-mode`, control: modeControl })}${ui.field({ label: Array.isArray(keys) ? "New API key" : `New value of ${key}`, id: `${id}-value`, control: valueControl, hint: "Write-only: it is never shown back. Sealed to the host's key when you confirm." })}${restartField}<button class="btn btn--sm" type="submit" data-secret-submit>${ui.icon("key", { size: "sm" })}<span data-secret-label>${label}</span></button></form></div>`;
+  return html`<div class="${cls}"><form class="act" data-action="host-secret-${mode}" data-secret-form autocomplete="off"><input type="hidden" name="host" value="${host}">${keyField}${ui.field({ label: "Change", id: `${id}-mode`, control: modeControl })}${ui.field({ label: Array.isArray(keys) ? "New API key" : `New value of ${key}`, id: `${id}-value`, control: valueControl, hint: "Write-only: it is never shown back. Sealed to the machine's key when you confirm." })}${restartField}<button class="btn btn--sm" type="submit" data-secret-submit>${ui.icon("key", { size: "sm" })}<span data-secret-label>${label}</span></button></form></div>`;
 }
 
 /**
@@ -1421,6 +1518,7 @@ function capMicrosOf(record) {
  */
 export const BEAT_FRESH_MS = MIN;
 
+export const NO_MACHINE_STARTS = "No machine starts a new job: their disks are nearly full";
 /** Whether every machine of a registry read whole holds its new jobs for its own disk (issue #1422): nothing is paused, and nothing starts. */
 export const everyHostHolds = (s) => s?.queue?.fleetDegraded ? false : Array.isArray(s?.hostBudgets) && s.hostBudgets.length > 0 && s.hostBudgets.every((h) => Boolean(h?.consumerHealth?.hold));
 
@@ -1544,9 +1642,9 @@ function outcomeText(r) {
 export const NO_REASON_SHORT = shortSentence(NO_REASON_FAILED);
 
 /**
- * A run's outcome as a list cell (issue #737, the DataTable and RunsScreen cards): the outcome's badge, then for a run
- * that did not complete why, in one short sentence (`<span class="reason">`). The runs table's Outcome column and the
- * run page's chain draw this one cell.
+ * A run's outcome as a list cell (issue #737, the DataTable card): the outcome's badge, then for a run
+ * that did not complete why, in one short sentence (`<span class="reason">`). The run page's chain and an automation's
+ * History draw this one cell; the runs table says the same in words (`outcomeParts`).
  *   - A completed run is quiet: the badge in the idle tone with its check, and nothing more, so the runs that need a
  *     person stand out of a list that is mostly completed ones.
  *   - A word that says why (awaiting input, cancelled: `outcomeWord(...).says`) draws the badge alone.
@@ -1560,24 +1658,39 @@ export const NO_REASON_SHORT = shortSentence(NO_REASON_FAILED);
  * text, so a reason that is no token is shown to nobody, in either role. Every other string is the catalog's own.
  */
 export function outcomeCell(record, { link = true } = {}) {
+  const { word, quiet, note, why } = outcomeParts(record, { link });
+  // Issue #800: a run that completed without what it needed does not stay quiet in a list that is mostly completed ones.
+  if (note) return ui.badge("attention", word);
+  if (quiet) return ui.badge("idle", word, { icon: ui.STATUS.ok.icon });
+  const badge = ui.outcomeBadge(record?.outcome, record?.reason);
+  return why === null ? badge : html`${badge}<span class="reason">${why}</span>`;
+}
+
+/**
+ * The same as words, for a row that has a status mark and no badge (issue #1360, the WorkRuns card): `word`, capitalised;
+ * `quiet` for a completed run and `note` for one that completed without what it needed; `why`, the reason's sentence and its
+ * link, or null where the word says why by itself. One rule for both, so the two cannot say different things of a run.
+ */
+export function outcomeParts(record, { link = true } = {}) {
   const outcome = record?.outcome;
   const raw = record?.reason;
   const w = outcomeWord(outcome, raw);
   const key = outcomeKey(outcome, raw);
-  // Issue #800: a run that completed without what it needed does not stay quiet in a list that is mostly completed ones.
+  const named = w.known ? w.word : cell(outcome);
+  // A word this release does not know is the record's own, shown as it is.
+  const word = w.known ? String(named).charAt(0).toUpperCase() + String(named).slice(1) : String(named);
   const note = key === "completed" ? outcomeNote(record) : null;
-  if (note !== null) return ui.badge("attention", note);
-  if (key === "completed") return ui.badge("idle", w.word.charAt(0).toUpperCase() + w.word.slice(1), { icon: ui.STATUS.ok.icon });
-  const badge = ui.outcomeBadge(outcome, raw);
-  if (w.says) return badge;
+  if (note !== null) return { word: note, quiet: false, note: true, why: null };
+  if (key === "completed") return { word, quiet: true, note: false, why: null };
+  if (w.says) return { word, quiet: false, note: false, why: null };
   const token = recordReason(record);
-  if (token === null) return html`${badge}<span class="reason">${NO_REASON_SHORT}</span>`;
+  if (token === null) return { word, quiet: false, note: false, why: NO_REASON_SHORT };
   const said = reasonWords(token, typeof record.why === "string" ? record.why : null);
   const text = said.known ? said.short : html`<span class="code">${token}</span>, ${NO_EXPLANATION}`;
   // An outcome this release does not know has no key: its link names the reason alone, which the filter takes.
   const query = key === null ? { reason: token } : { outcome: key, reason: token };
   const href = link && parseRunFilter(query).filter ? `/runs?${new URLSearchParams(query)}` : null;
-  return html`${badge}<span class="reason">${href === null ? text : html`<a href="${href}" title="${token}">${text}</a>`}</span>`;
+  return { word, quiet: false, note: false, why: href === null ? text : html`<a href="${href}" title="${token}">${text}</a>` };
 }
 
 // ---- a token cut (the outcome banner's and the failed jobs list's) ---------------------------------------------------
@@ -1649,3 +1762,9 @@ export const RESIDENT_WORDS_WHOLE = "Read all of it on its page";
 
 /** Where a resident's question is read whole: its page, with that question drawn in full. */
 export const residentQuestionHref = (name, id) => `${hrefOf("resident", { name, question: id })}#lp-q-${id.slice(0, 12)}`;
+
+/**
+ * Whether `cancel-queued` would plan this row: it never started, never stalled, recovers no run, is no scheduler's next.
+ * A count Valkey holds malformed reads null, and is not 0.
+ */
+export const cancellable = (row) => row.attemptsMade === 0 && row.stalled === 0 && row.recovery !== true && row.schedulerNext !== true && RUN_ID_RE.test(String(row.jobId)) && typeof row.queue === "string";

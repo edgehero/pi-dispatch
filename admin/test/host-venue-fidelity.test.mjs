@@ -11,20 +11,7 @@ import {
   hostRow,
   hostState,
 } from "../src/console/panels/host.mjs";
-import {
-  venueProperties,
-  venueServes,
-  venueCompare,
-  venueSummary,
-} from "../src/console/panels/venue.mjs";
-import {
-  hostBackendsField,
-  parseHostBackends,
-} from "@edgehero/pi-dispatch/backends";
-import {
-  HOST_DETAIL_CSS,
-  VENUE_DETAIL_CSS,
-} from "../src/console/host-venue-css.mjs";
+import { HOST_DETAIL_CSS } from "../src/console/host-venue-css.mjs";
 
 const AT = Date.UTC(2026, 9, 29, 12);
 const HOUR = 3600000;
@@ -180,73 +167,6 @@ test("Host budget uses large slot markers, split design meters, a visible legend
   assert.doesNotMatch(unknown, /class="hd-held"/);
 });
 
-const venueView = () =>
-  view({
-    query: { name: "openshell" },
-    data: {
-      snapshot: {
-        hostBudgets: [
-          {
-            name: "build3",
-            backends: parseHostBackends(
-              hostBackendsField({
-                backends: ["local", "openshell"],
-                backendFloor: { credentialTransit: "enforced" },
-                openshellEngine: "docker",
-                gatewayWord: "remote",
-              }),
-            ),
-          },
-        ],
-      },
-    },
-  });
-
-test("Venue declaration rows keep all 14 properties, asserters and effective host-floor words in the design callout", () => {
-  const out = draw(venueProperties, venueView());
-  assert.equal((out.match(/<span class="vd-p">/g) ?? []).length, 14);
-  assert.match(out, /class="vd-decl"/);
-  assert.match(out, /class="vd-floorl"/);
-  assert.match(
-    out,
-    /build3 asks for enforced; on this host the venue has asserted/,
-  );
-  assert.match(out, /Asserted by OpenShell/);
-  assert.match(out, /this venue falls below it/);
-  assert.doesNotMatch(out, /No published floor asks for this property/);
-});
-
-test("Venue feature cards and full comparison use descriptive labels, feature chips, selected cells and a shared legend", () => {
-  const v = venueView();
-  const serves = draw(venueServes, v);
-  assert.match(serves, /class="vd-serves"/);
-  for (const text of [
-    "Live transcript",
-    "Steering",
-    "Recovery",
-    "Sandbox shell",
-    "with the image",
-  ])
-    assert.ok(serves.includes(text), text);
-  const comparison = draw(venueCompare, v);
-  assert.match(comparison, /class="vd-c vd-cur"/);
-  assert.match(comparison, /class="vd-split"/);
-  assert.match(comparison, /class="vd-p"/);
-  assert.match(comparison, /class="vd-legend"/);
-  assert.match(comparison, /Credentials held by/);
-  assert.match(comparison, /the venue(?:'|&#39;)s egress layer/);
-  assert.match(comparison, /the container/);
-  const summary = draw(venueSummary, v);
-  assert.match(summary, /Published by/);
-  assert.match(summary, /Held by the venue(?:'|&#39;)s egress layer/);
-  assert.match(summary, /build3/);
-  assert.doesNotMatch(
-    summary,
-    /class="seg"/,
-    "the switch belongs to the title bar, not duplicated in the summary",
-  );
-});
-
 test("Host stale warning and Doctor sections use the design hierarchy without inserting alternate-state examples as current facts", () => {
   const v = view();
   v.data.snapshot.hostBudgets[0].staleMs = 180000;
@@ -280,7 +200,7 @@ test("Host stale warning and Doctor sections use the design hierarchy without in
   assert.equal((doctor.match(/data-copy/g) ?? []).length, 1);
 });
 
-test("The detail CSS retains design slot, KPI, sticky comparison and phone treatments from the existing card source", () => {
+test("The detail CSS retains design slot, KPI and phone treatments from the existing card source", () => {
   const source = readFileSync(
     new URL("../../design/tools/gen_fleet2.py", import.meta.url),
     "utf8",
@@ -293,8 +213,6 @@ test("The detail CSS retains design slot, KPI, sticky comparison and phone treat
     assert.ok(source.includes(rule));
     assert.ok(HOST_DETAIL_CSS.includes(rule));
   }
-  assert.match(VENUE_DETAIL_CSS, /position: sticky; left: 0/);
-  assert.match(VENUE_DETAIL_CSS, /\.wf-head__end \.seg\{flex-wrap:wrap/);
 });
 
 test("an orphan found during boot names its observation time, never a cancellation or a failed stop", () => {
@@ -326,38 +244,6 @@ test("an orphan found during boot names its observation time, never a cancellati
   v.data.snapshot.hostBudgets[0].jobs[0].id = "gh-ended";
   assert.match(draw(hostJobs, v), /Cancelled at <time/);
   assert.match(draw(hostSandboxes, v), /Its stop did not take at <time/);
-});
-
-test("mobile venue declarations pair the question with its word and give the asserter a full row without duplicate data labels", () => {
-  const out = draw(venueProperties, venueView());
-  const rows = [...out.matchAll(/<tr>(.*?)<\/tr>/g)]
-    .map((m) => m[1])
-    .filter((row) => row.includes('data-l="Property"'));
-  assert.equal(rows.length, 14);
-  for (const row of rows) {
-    assert.match(row, /data-l="Property"[^]*class="vd-p"/);
-    assert.match(row, /data-l="Word"[^]*class="chip vw/);
-    assert.match(row, /data-l="Who provides it"[^]*class="vd-mean"/);
-  }
-  // Keep semantic headers for the desktop table and assistive technology. Only generated phone labels disappear.
-  assert.match(out, /<th scope="col">Property<\/th>/);
-  const phone = VENUE_DETAIL_CSS.slice(
-    VENUE_DETAIL_CSS.lastIndexOf("@media (max-width: 760px)"),
-  );
-  assert.match(
-    phone,
-    /\.vd-tbl \.tbl--stack td\[data-l\]::before \{ content: none; \}/,
-  );
-  assert.match(phone, /td:nth-child\(1\) \{ grid-column: 1; grid-row: 1;/);
-  assert.match(phone, /td:nth-child\(2\) \{ grid-column: 2; grid-row: 1;/);
-  assert.match(
-    phone,
-    /td:nth-child\(3\) \{ grid-column: 1 \/ -1; grid-row: 2;/,
-  );
-  assert.ok(
-    !phone.includes(".vd-cmp"),
-    "the horizontally scrolling comparison keeps its separate design",
-  );
 });
 
 test("a digested boot orphan keeps neutral observed wording and its runtime listing fallback", () => {

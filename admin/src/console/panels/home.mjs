@@ -111,7 +111,7 @@ export function homeGreeting(session, now) {
 }
 
 /** A card in the WorkHome card's frame: its head (title, a sub line, an end) and its body. */
-function wfCard({ title, help = null, sub = null, end = null, body, cls = "", label = null }) {
+export function wfCard({ title, help = null, sub = null, end = null, body, cls = "", label = null }) {
   return html`<div class="wf-card${cls ? ` ${cls}` : ""}"${label === null ? null : html` aria-label="${label}"`}><div class="wf-card__h"><h2>${title}</h2>${help === null ? null : ui.tip(help)}${sub !== null ? html`<span class="wf-card__sub">${sub}</span>` : null}${end !== null ? html`<span class="wf-card__end">${end}</span>` : null}</div>${body}</div>`;
 }
 
@@ -133,7 +133,7 @@ function homePanel(title, render) {
  * A project's tag in the card's colour (`projectSlot`). `cut` is for a column of tags (the runs in short): there an id past
  * the column's width is cut with an ellipsis (`rsum__name`), with the whole id in the tag's title.
  */
-function ptagHtml(project, s, { cut = false } = {}) {
+export function ptagHtml(project, s, { cut = false } = {}) {
   if (typeof project !== "string") return null;
   const slot = projectSlot(project, s);
   const cls = `wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}`;
@@ -302,7 +302,7 @@ export const homeWork = homePanel(HOME_WORDS.workTitle, (s, view) => {
     const age = Number.isSafeInteger(row.startedAt) && Number.isFinite(view.now) ? html`<span>${ageText(view.now - row.startedAt)}</span>` : null;
     return html`<li class="wf-row"><div class="wf-row__m"><div class="tk__top">${ui.mark()}${ptagHtml(row.project, s)}<a class="link" href="${(workItemOfRun(row) === null ? null : hrefTo(view, "task", { item: workItemOfRun(row) })) ?? hrefTo(view, "run", { id: row.jobId }) ?? "#"}"><span class="tk__ref"${!council && shortRef(ref) === ref ? null : html` title="${ref}"`}>${council ? "A council" : shortRef(ref)}</span></a></div>${say}${stepHtml(p, view.now, operator)}</div><div class="wf-row__n">${age}${limit}<span>${HOME_WORDS.spentLater}</span></div></li>`;
   });
-  const more = active.length > HOME_WORK_MAX ? html`<p class="wf-sys__l">And ${count(active.length - HOME_WORK_MAX)} more on <a class="link" href="${hrefTo(view, "system") ?? "/system"}#p-active">System</a>.</p>` : null;
+  const more = active.length > HOME_WORK_MAX ? html`<p class="wf-sys__l">And ${count(active.length - HOME_WORK_MAX)} more on <a class="link" href="${hrefTo(view, "system") ?? "/system"}#p-ws-machines">System</a>.</p>` : null;
   // A list of running jobs not read whole (issue #962): no "Nothing is running" and no whole count, but what was read.
   const unread = activeUnreadText(s, active.length);
   const sub = unread === null ? count(active.length) : active.length === 0 ? "not known" : `${count(active.length)} or more`;
@@ -343,7 +343,7 @@ export function homePins(view) {
       ? html`<span class="pin__f"><iframe class="pin__if" data-src="${frameHref}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${pin.name}" loading="lazy" data-artifact-frame data-asked-by="${frameHref.split("?")[1]}"></iframe></span>`
       : image ? html`<span class="pin__f"><img src="${artifactFileHref(subject, pin.name, pin.host)}" alt="${pin.name}" loading="lazy"></span>`
       : file ? html`<a class="link" href="${artifactFileHref(subject, pin.name, pin.host)}" download="${pin.name}">Download ${pin.name}</a>` : null;
-    const follows = pin.kind === "resident" ? "Follows its latest copy." : "That one file, until its host's retention removes it.";
+    const follows = pin.kind === "resident" ? "Follows its latest copy." : "That one file, until its machine's retention removes it.";
     const open = !files ? null : html`<a class="link" href="${page ? artifactPageHref(subject, pin.name, pin.host) : artifactFileHref(subject, pin.name, pin.host)}">Open</a>`;
     const unpin = acts ? ui.actForm({ action: "artifact-unpin", hidden: [["pin", pin.id]], label: "Unpin", kind: ["sm", "ghost"], icon: "minus" }) : null;
     return html`<li class="pin${page ? " pin--page" : image ? " pin--image" : file ? " pin--file" : ""}">${frame}<span><b>${pin.name}</b><small>${pinnedBy(pin)}, ${pin.host}. ${follows}</small></span><span class="tk__acts">${open}${unpin}</span></li>`;
@@ -451,7 +451,7 @@ const weekNote = (view) => {
  * that say where the number comes from and what was not read.
  */
 /** Separate "On plans" line for Home's spend panel (issue #1457): plan windows and list price, never added to Paid. */
-function homePlansLine(s, view, notionalMicros) {
+export function homePlansLine(s, view, notionalMicros) {
   const subRaw = s?.subscriptionAuth;
   const active = subRaw ? subscriptionAuthView(subRaw, { now: view.now }).connections.filter((c) => c.active === true && c.provider !== null) : [];
   const planParts = active.map((c) => `${providerPlanOrKey(c.provider, { subscription: true })}: ${planWindowSummary(c)}`);

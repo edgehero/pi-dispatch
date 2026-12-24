@@ -31,7 +31,7 @@ import { keepBox } from "../project-keep.mjs";
 import { TODO_WORDS, returnedHtml, todoDayText, todoReportFacts, todoReportedText, todoWays, todoWordsOf } from "../todo-part.mjs";
 import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
 import { askedAgainAt, waitingSinceOf } from "../../work-view.mjs";
-import { comesFirst, waitsPaused } from "../pause-part.mjs";
+import { comesFirst, runPauseOf, waitsPaused } from "../pause-part.mjs";
 import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -134,11 +134,25 @@ function forgeButton(p, view, label, kind = ["sm"]) {
 }
 
 /**
+ * The request of a run whose sandbox waits for its answer (issue #1567), as the same row, or null. That run is not over, so it has no
+ * record: its question is what says that it asked, on what and when. It is this wait's own alone: one asked again since is another.
+ */
+export function pausedRequestOf(data) {
+  const waits = runPauseOf(data), question = data?.question?.question ?? null;
+  if (waits?.own !== true || question === null || question.id !== waits.pause.id || question.generation !== waits.pause.generation) return null;
+  if (question.state !== "open" || question.mode !== "fresh" || question.askedRunId !== data.questionPauses.of) return null;
+  const answering = data.questionAnswering ?? null, asked = Number.isSafeInteger(question.askedAt) ? question.askedAt : waits.pause.since;
+  return { ...(answering === null ? {} : { answering: answering.jobId, answeringBy: answering.by ?? null }), kind: question.kind ?? null, target: typeof question.target === "string" ? question.target : null, jobId: question.askedRunId, project: typeof data.activeRun?.project === "string" ? data.activeRun.project : null, parkedAt: asked, ...(Number.isSafeInteger(asked) ? { waitingSince: Math.min(questionOpenSince(question), asked) } : {}), answered: false, chainCount: null, pendingScan: { jobId: null }, reason: "awaiting-input", ...(data.council ? { council: data.council } : {}), question, request: Array.isArray(question.set) && question.set.length > 0 ? { questions: question.set.length } : null };
+}
+
+/**
  * The request a run waits on, from its own page's data (issue #1239), as the parked row every request here is drawn from; or
  * null for a run that waits on none. Its record says what it asked, and the run page's Chat facts whether it still waits: a
  * question asked without a conversation waits while its record is open and its current ask is this run's.
  */
 export function requestOfRun(data) {
+  const waiting = pausedRequestOf(data);
+  if (waiting !== null) return waiting;
   const record = data?.run?.record ?? null;
   if (record === null || typeof record !== "object" || typeof record.jobId !== "string") return null;
   const question = data.question?.question ?? null;
@@ -369,7 +383,7 @@ export function answeredHtml(p, view) {
     const sentParts = todo ? todoReportFacts(answer?.report ?? null, todoWordsOf(view, p.question.id)?.report ?? p.question.todoWords?.report) : [];
     const report = sentParts.length === 0 ? null : html`<dl class="wf-props">${sentParts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
     const title = todo && answer !== null ? `Reported ${item} as ${answer.said?.label === "Done" ? "done" : "something that cannot be done"}` : answeredWords({ item: p.target, said: answer?.said ?? null, amount: Number.isSafeInteger(got?.raiseMicros) ? `$${formatMicros(got.raiseMicros)}` : null });
-    const by = chat ? html`${given.by} confirmed it on the fleet chat's card, ${exactTimeHtml(given.at)}: the fleet chat drafted it. Only operators read this. ` : answer === null ? null : html`Sent by ${answer.by}. `;
+    const by = chat ? html`${given.by} confirmed it on the Assistant's card, ${exactTimeHtml(given.at)}: the Assistant drafted it. Only operators read this. ` : answer === null ? null : html`Sent by ${answer.by}. `;
     const row = answer === null ? null : html` ${auditRowHtml(got.auditSeq, view)}`;
     const run = runLinkOf(view, id);
     if (got?.plan && active === null) {

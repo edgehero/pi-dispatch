@@ -32,7 +32,8 @@ import { subscriptionAuthStore, withoutSubscriptionEnv } from "./subscription-cr
  *   - OUT, records on stderr, one per line: `\x1epifc <seq> <type> <mac> <base64 JSON>\n`, where
  *     `mac = hex(HMAC-SHA256(key, "pi-dispatch-fleet-chat-out\0" + seq + "\0" + type + "\0" + base64))`, `type` one of
  *     `ready` (`{}`, once the command listens), `chunk` (`{ turn, part }`, one AI SDK UI message stream part), `call`
- *     (`{ turn, call, tool, input }`), `done` (`{ turn, conv, message, usage, saved }`) and `fail` (`{ turn, reason }`).
+ *     (`{ turn, call, tool, input }`), `done` (`{ turn, conv, message, usage, saved }`) and `fail` (`{ turn, reason, usage? }`).
+ *     `usage` is the turn's tokens and, where the meter runs, its money (`turnSpend`); an ended turn's money was spent too.
  *     stderr carries nothing else the worker parses (transcript-mirror.mjs says why not stdout), and the record's marker
  *     never starts a line pi, node or a shell writes.
  *
@@ -120,7 +121,7 @@ export function encodeChatFrame(key, seq, payload) {
 
 /** One outbound record line. */
 export function chatRecordLine(key, seq, type, payload) {
-	if (!CHAT_OUT_TYPES.includes(type)) throw new TypeError(`not a fleet chat record type: ${type}`);
+	if (!CHAT_OUT_TYPES.includes(type)) throw new TypeError(`not an Assistant record type: ${type}`);
 	const b64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64");
 	return `${CHAT_RECORD_MARKER}${seq} ${type} ${chatRecordMac(key, seq, type, b64)} ${b64}\n`;
 }
@@ -296,18 +297,43 @@ const usageOf = (u) => {
 };
 
 /**
+ * Issue #1364: what one turn spent, from the process meter's totals before and after it (`usage-meter.mjs` `snapshot()`): one turn
+ * runs at a time, so what the totals grew by is that turn's. `{ costMicros, planMicros, floor }`: whole micro-dollars rounded up, the
+ * part of them a subscription's plan covers (its list price, an estimate), and whether a call had no price or did not report one, so
+ * that the amount is the least it was. Null where there is no meter, or where its totals do not say.
+ */
+export function turnSpend(before, after) {
+	if (!isObject(before) || !isObject(after)) return null;
+	const grew = (key) => (Number.isFinite(after[key] ?? 0) && Number.isFinite(before[key] ?? 0) ? (after[key] ?? 0) - (before[key] ?? 0) : NaN);
+	// A sum of dollars carries a float's dust: a billionth of a dollar is not a micro-dollar to round up to.
+	const micros = (key) => Math.ceil(grew(key) * 1e6 - 1e-3);
+	const costMicros = micros("cost");
+	const planMicros = micros("costNotional");
+	if (!Number.isSafeInteger(costMicros) || costMicros < 0 || !Number.isSafeInteger(planMicros) || planMicros < 0) return null;
+	return { costMicros: costMicros + 0, planMicros: Math.min(planMicros, costMicros) + 0, floor: ["unpriced", "costUnreported", "unresolved"].some((key) => !(grew(key) <= 0)) };
+}
+
+/**
  * The chat itself, every collaborator a seam: `makeAgent({ setup, tools })` builds the HarnessAgent (production:
  * `createHarnessAgentFactory`), `makeSandbox(setup)` the sandbox its pi reads in, `tool(spec, execute)` wraps one
  * console tool as an AI SDK tool, `store` the conversations, `send(type, payload)` the recorder.
  * `handle(frame)` takes each decoded frame; `end()` is the channel's EOF. `idle()` resolves once no turn runs.
  */
-export function createFleetChat({ makeAgent, makeSandbox, tool, store, send, log = () => {}, toolTimeoutMs = CHAT_TOOL_TIMEOUT_MS, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createFleetChat({ makeAgent, makeSandbox, tool, store, send, meter = null, log = () => {}, toolTimeoutMs = CHAT_TOOL_TIMEOUT_MS, setTimer = setTimeout, clearTimer = clearTimeout }) {
 	let setup = null;
 	let agent = null;
 	let sandbox = null;
 	let running = null;
 	let done = Promise.resolve();
 	const pending = new Map();
+	/** The meter's totals now, or null: a chat that cannot say what it spent still answers. */
+	const totals = () => {
+		try {
+			return meter?.() ?? null;
+		} catch {
+			return null;
+		}
+	};
 
 	const settleCalls = (turn, why) => {
 		for (const [call, p] of pending) {
@@ -370,6 +396,7 @@ export function createFleetChat({ makeAgent, makeSandbox, tool, store, send, log
 		running = { turn, abort };
 		let session = null;
 		let detached = false;
+		const from = totals();
 		try {
 			const { agent: a, sandbox: box } = await ensureAgent();
 			const resumeFrom = store.load(conv);
@@ -402,11 +429,13 @@ export function createFleetChat({ makeAgent, makeSandbox, tool, store, send, log
 			} catch (error) {
 				log("fleet_chat_state_unsaved", { conv, code: typeof error?.code === "string" ? error.code : "error" });
 			}
-			send("done", { turn, conv, message: fitMessage(final), usage, saved });
+			const spent = turnSpend(from, totals());
+			send("done", { turn, conv, message: fitMessage(final), usage: spent === null ? usage : { ...usage, ...spent }, saved });
 		} catch (error) {
 			const reason = abort.signal.aborted ? "stopped" : modelNotOffered(error) ? "model-not-offered" : /model|provider|api key|cost|cap|allowed/i.test(String(error?.message ?? "")) ? "model" : "error";
 			log("fleet_chat_turn_failed", { turn, reason, message: String(error?.message ?? error).slice(0, 300) });
-			send("fail", { turn, reason });
+			const spent = turnSpend(from, totals());
+			send("fail", { turn, reason, ...(spent === null ? {} : { usage: spent }) });
 			// A session a failed turn leaves would hold its live pi session and its temp folder (in a resident's RAM /tmp) for
 			// the rest of the segment. Destroyed, the conversation resumes next time from the state its last good turn kept.
 			if (session !== null && !detached) {
@@ -578,10 +607,10 @@ export async function createDocsSandbox(setup) {
  * #1397 a Google AI Ultra plan, whose `oauth` stand-in `subscriptionAuthStore` gives the harness's runtime), with the
  * subscribed provider ids and the registration guard's `mirrorCreated`, else null (#1245).
  */
-export function createFleetChatCommand({ frames, key, write = (line) => writeAllSync(2, line), stateDir, model, modelsPath = null, log = () => {}, factories = null, makeSandbox = createDocsSandbox, fs = nodeFs, pollMs = CHAT_POLL_MS, beatPath = null, beatMs = CHAT_BEAT_MS, subscription = null }) {
+export function createFleetChatCommand({ frames, key, write = (line) => writeAllSync(2, line), stateDir, model, modelsPath = null, log = () => {}, factories = null, makeSandbox = createDocsSandbox, fs = nodeFs, pollMs = CHAT_POLL_MS, beatPath = null, beatMs = CHAT_BEAT_MS, subscription = null, meter = null }) {
 	const factory = (pi) => {
 		pi.registerCommand(FLEET_CHAT_COMMAND, {
-			description: "The fleet chat: answers a person's messages in the console (pi-dispatch).",
+			description: "The Assistant: answers a person's messages in the console (pi-dispatch).",
 			handler: async () => {
 				const recorder = createChatRecorder({ key, write });
 				const built = factories ?? (await createHarnessAgentFactory({ model, modelsPath, fs, subscription }));
@@ -598,7 +627,7 @@ export function createFleetChatCommand({ frames, key, write = (line) => writeAll
 				beat();
 				const beating = setInterval(beat, beatMs);
 				beating.unref?.();
-				const chat = createFleetChat({ makeAgent: built.makeAgent, makeSandbox, tool: built.tool, store: createChatStore({ dir: stateDir, fs, log }), send: recorder.send, log });
+				const chat = createFleetChat({ makeAgent: built.makeAgent, makeSandbox, tool: built.tool, store: createChatStore({ dir: stateDir, fs, log }), send: recorder.send, meter, log });
 				const reader = frames.open();
 				let ended = false;
 				const decoder = createChatFrameDecoder({

@@ -30,34 +30,62 @@ AUTO_TABS = ["Overview", "Tasks", "Edit", "Merging", "History"]
 
 # ---------------------------------------------------------------- WorkJobs
 def jobs_page():
-    queues = wcard("Queues", wt([("Queue", False), ("State", False), ("Waiting", True), ("Running", True), ("Delayed", True), ("Held", True), ("Failed", True), ("", False)], [
-        [code("pi-jobs") + " <small class='muted'>shared by 3 hosts</small>", badge("ok", "Running"), "0", "0", "3", "2", "1", btn("Pause", "", "pause")],
-        [code("pi-jobs@build3"), badge("ok", "Running"), "1", "1", "0", "0", "0", btn("Pause", "", "pause")],
-        [code("pi-jobs@mini1"), badge("ok", "Running"), "0", "2", "0", "0", "1", btn("Pause", "", "pause")],
-        [code("pi-jobs@mini2"), badge("held", "Paused"), "1", "1", "0", "0", "0", btn("Resume", "", "play")]]) +
-        note("Pause stops new starts on one queue; running jobs finish. Valkey redis://127.0.0.1:6399/0, the same the hosts use."),
-        id_="p-wj-queues", sub="1 of 4 paused")
+    link = lambda ref: f'<a class="link" href="#">{ref}</a>'
+    # A queue's button stands with its state, so a narrow window cuts a number off its row and never the button.
+    state = lambda b, press: f'<div class="formrow">{b} {press}</div>'
+    queues = wcard("Queues", wt([("Queue", False), ("State", False), ("Waiting", True), ("Running", True), ("Delayed", True), ("Held", True), ("Failed", True)], [
+        [code("pi-jobs") + " <small class='muted'>shared by 3 machines</small>", state(badge("ok", "Running"), btn("Pause", "", "pause")), "0", "0", "12", "3", "1"],
+        [code("pi-jobs@build3"), state(badge("ok", "Running"), btn("Pause", "", "pause")), "1", "1", "0", "0", "0"],
+        [code("pi-jobs@mini1"), state(badge("ok", "Running"), btn("Pause", "", "pause")), "0", "2<span class='reason'>and 2 asking</span>", "0", "0", "1"],
+        [code("pi-jobs@mini2"), state(badge("held", "Paused"), btn("Resume", "", "play")), "1", "1", "0", "0", "0"],
+        [code("pi-jobs@old1") + "<span class='reason'>Not read: Valkey answered WRONGTYPE.</span>", badge("attention", "Not known"), *['<span class="nr">not read</span>'] * 5]], "wt--close") +
+        note("Pause stops new starts on one queue; running jobs finish. Valkey redis://127.0.0.1:6399/0, the same the machines use."),
+        id_="p-wj-queues", sub="1 of 4 paused, 1 not read")
     active = wcard("Running", wt([("Job", False), ("Task", False), ("Machine", False), ("For", True), ("Progress", False), ("", False)], [
-        [code("gh-8d14"), '<a class="link" href="#">web#520</a> Date format for exports', "mini1", "14m", "step 3 of 5, changing the code", btn("Cancel", "ghost", "cancel")],
-        [code("gh-5e7a"), '<a class="link" href="#">api#165</a> Clear error for expired keys', "mini2", "3m", "follow-up 1 of 3, turn 4 of 30", btn("Cancel", "ghost", "cancel")],
-        [code("gh-c61d"), '<a class="link" href="#">api#140</a> Rate limit docs page: api&#39;s council votes', "mini1", "40s", "1 of 3 voted", btn("Cancel", "ghost", "cancel")],
-        [code("gh-3c90"), '<a class="link" href="#">billing#261</a> Usage metering', "build3", "41m", "this worker reports no progress", btn("Cancel", "ghost", "cancel")],
-        [code("gh-4a7e"), '<a class="link" href="#">billing#259</a> Refund export', "build3", "5h", "cancelled 10:59, still holds a slot", btn("Free the slot", "", "rerun")]]) +
-        note("A cancelled job that still holds a slot: build3 has one slot fewer for new jobs until it is freed."),
-        id_="p-wj-active", sub="4, and 1 slot held")
-    held = wcard("Held and delayed", wt([("Job", False), ("Task", False), ("Starts when", False), ("", False)], [
-        [code("gh-77c1"), '<a class="link" href="#">web#533</a> New checkout tests', "after 07:00 UTC, in 15h · checks on web#415 passed: not yet", btn("Cancel", "ghost", "cancel")],
-        [code("cron"), "Tidy the site folder", "dated: 03:00 UTC, in 11h", btn("Start now", "", "play")],
-        [code("gh-5e02"), '<a class="link" href="#">api#163</a> Retry exports on HTTP 429', "a retry, after 14:40 UTC", btn("Cancel", "ghost", "cancel")],
-        [code("gh-b7c2"), '<a class="link" href="#">api#170</a> Deploy to staging', "the lock staging-stack, held by gh-9a41; first in line", btn("Cancel", "ghost", "cancel")],
-        [code("gh-6c18"), '<a class="link" href="#">billing#262</a> Weekly usage report', "a plan: its automation runs on claude-opus-5-5 alone, on Claude Max, which needs signing in again", btn("Cancel", "ghost", "cancel")]]) +
-        acts(btn("Cancel all held", "ghost", "cancel")) + note("A job whose pool can still draw does not wait here: it draws among the models that can run. Only one held to a single model, or to plans that are all full, waits for a plan."), id_="p-wj-held", sub="5")
+        [code("gh-8d14"), link("web#520") + " Date format for exports", "mini1", "14m", "step 3 of 5, changing the code", btn("Cancel", "ghost", "cancel")],
+        [code("gh-5e7a"), link("api#165") + " Clear error for expired keys", "mini2", "3m", "follow-up 1 of 3, turn 4 of 30", btn("Cancel", "ghost", "cancel")],
+        [code("gh-c61d"), link("api#140") + " Rate limit docs page: api&#39;s council votes", "mini1", "40s", "1 of 3 voted", btn("Cancel", "ghost", "cancel")],
+        [code("gh-3c90"), link("billing#261") + " Usage metering", "build3", "41m", "this worker reports no progress", btn("Cancel", "ghost", "cancel")],
+        [code("gh-4a7e"), link("billing#259") + " Refund export", "build3", "5h", "cancelled 10:59, still holds a slot", btn("Free the slot", "", "rerun")]]) +
+        note("A cancelled job that still holds a slot: build3 has one slot fewer for new jobs until it is freed.") +
+        '<h3 class="wf-h4">' + mark("ask") + ' Paused, waiting for your answer <span class="muted">2, not counted as running</span></h3>' +
+        wt([("Job", False), ("Task", False), ("What it holds", False), ("", False)], [
+        [code("gh-2f18") + "<span class='reason'>on mini1, 9m</span>", link("billing#264") + " Usage metering", "no slot; 4 GiB of memory, and the lock billing-db until 10:30", btn("Open the question", "", "chev-r") + btn("Cancel", "ghost", "cancel")],
+        [code("gh-71aa") + "<span class='reason'>on mini1, 3h</span>", link("web#527") + " Newsletter signup", "nothing: it sleeps on disk, so its memory went to another job", btn("Open the question", "", "chev-r") + btn("Cancel", "ghost", "cancel")]]) +
+        note("Its sandbox is kept, so an answer goes on in the same conversation. It keeps its memory until a job needs it, and then it sleeps on disk."),
+        id_="p-wj-active", sub="4, 1 slot held by a cancelled job, and 2 paused")
+    conds = ('<ul class="wf-next">' + li("clock", "After 07:00 UTC, 9 Dec", "in 15h") + li("hourglass", "ci-green", "not yet, last asked 15:36") + "</ul>")
+    heldjob = fold(f'{code("gh-77c1")} web#533 New checkout tests', conds + note("Waits for " + code("after 2026-12-09T07:00:00Z + ci-green") + ". It starts when both are met; a check spends nothing, and 24 hours or 96 checks end the wait.") +
+                   acts(btn("Change when it starts", "", "edit"), btn("Cancel", "ghost", "cancel")), open_=True, sub="held 2h 14m, 14 of 96 checks")
+    jira = fold(f'{code("gh-91a0")} api#140 Rate limit docs page', '<ul class="wf-next">' + li("attention", "jira", "could not tell, 1 time; 5 in a row end the wait") + "</ul>" + acts(btn("Start now", "", "play"), btn("Change when it starts", "", "edit"), btn("Cancel", "ghost", "cancel")), sub="held 6h 2m, 38 of 96 checks")
+    dated = fold("Tidy the site folder, ops", '<ul class="wf-next">' + li("clock", "After 03:00 UTC, 9 Dec", "in 11h; asked for in the console by ops") + "</ul>" + acts(btn("Start now", "", "play"), btn("Change when it starts", "", "edit"), btn("Cancel", "ghost", "cancel")), sub="dated, held 40m")
+    why = wt([("Job", False), ("Task", False), ("Why it waits", False), ("", False)], [
+        [code("gh-5e02"), link("api#163") + " Retry exports on HTTP 429", "a retry: attempt 2 of 3, in 4m", btn("Cancel", "ghost", "cancel")],
+        [code("gh-b7c2"), link("api#170") + " Deploy to staging", "the lock staging-stack, held by gh-9a41; first in line", btn("Cancel", "ghost", "cancel")],
+        [code("gh-2c5b"), link("web#544") + " Shorter export names", "claude-sonnet-5-5 cools down until 15:40, gpt-6.2-sol is at its hourly cap until 16:00; it starts on the first that frees", btn("Clear cooldown", "ghost", "rerun") + btn("Cancel", "ghost", "cancel")],
+        [code("gh-6c18"), link("billing#262") + " Weekly usage report", "a plan: its automation runs on claude-opus-5-5 alone, on Claude Max, which needs signing in again", btn("Cancel", "ghost", "cancel")],
+        [code("gh-0f3e"), link("api#171") + " Train the triage set", "no machine can run it: it asks for the label gpu", btn("Cancel", "ghost", "cancel")]], "wt--close")
+    defer = fold("What can delay a job, and when it asks again", nexts([
+        ("pause", "A pause window", "moved to the window&#39;s end; it reserves nothing"), ("rerun", "A retry", "from 60 seconds, and longer each time"), ("lock", "A lock or a busy folder", "again every 5 seconds, oldest first"),
+        ("hourglass", "A machine without room", "about every 9 seconds, and it keeps its place"), ("attention", "No machine can run it", "every 60 seconds, for a machine that can")]), sub="5 of 31 shown here")
+    held = wcard("Held and delayed", f'<h3 class="wf-h4">Held on a time or a check <span class="muted">3, longest first</span></h3>{jira}{heldjob}{dated}' + acts(btn("Cancel all held", "ghost", "cancel")) +
+        f'<h3 class="wf-h4">Delayed for another reason <span class="muted">5</span></h3>{why}' +
+        note("4 more delayed entries are schedules&#39; next starts, under Schedules. A job whose pool can still draw does not wait here: it draws among the models that can run.") + defer, id_="p-wj-held", sub="12 delayed: 3 held, 5 for another reason, 4 schedules")
+    change = confirm("safe", "Change when gh-77c1 starts", ["web#533 New checkout tests, held 2h 14m", "Its time: 07:00 UTC, 9 Dec becomes 18:00 UTC, 8 Dec, in 2h", "Its check ci-green stays, with 14 of 96 checks used", "It reserves nothing while it waits, and up to its $2.00 job cap when it starts",
+                                                            "Audited as held-change, with your name"], "Change it back to 07:00 UTC, 9 Dec", "Change when it starts")
+    edit = wcard("A held job, changed", f"""<div class="field"><label for="wj-at">Not before</label><input class="input" id="wj-at" value="2026-12-08T18:00:00Z"><p class="hint">A date and time with its zone. Empty: no time.</p></div>
+  <div class="field"><label for="wj-ck">And its check</label><select class="select" id="wj-ck"><option>ci-green, as it is</option><option>jira</option><option>No check</option></select></div>""" + acts(btn("Preview the change", "primary", "eye")) + change, id_="p-wj-change", sub="what Change when it starts opens")
     failed = wcard("Failed", wt([("Job", False), ("Queue", False), ("Attempts", False), ("Why, and what next", False), ("", False)], [
         [code("gh-5d10"), code("pi-jobs"), "3 of 3", "The job image is missing on build3, so the container never started. Pull the image, then retry.", btn("Retry", "", "rerun") + btn("Remove", "ghost")],
-        [code("gh-2b07"), code("pi-jobs@mini1"), "1 of 1", "Work was done on web#511 since it failed, so a retry could undo it.", btn("Remove", "ghost")]]) +
-        acts(btn("Retry all 1", "", "rerun"), btn("Remove all 2", "ghost")) +
+        [code("gh-2b07"), code("pi-jobs@mini1"), "1 of 1", "Work was done on web#511 since it failed, so a retry could undo it.", btn("Remove", "ghost")]], "wt--close") +
+        '<div class="wf-tools__f mc-fs"><label class="mc-f"><span>Queue</span><select class="select"><option>Every queue</option><option>pi-jobs</option></select></label><label class="mc-f"><span>Repository</span><input class="input" placeholder="owner/name"></label>' + btn("Retry all 1", "", "rerun") + btn("Remove all 2", "ghost") + "</div>" +
+        fold("Why each failed, in the queue&#39;s own words", f'<p>{code("gh-5d10")} docker run exited 125: Unable to find image pi-dispatch-job:5.6.1 locally</p><p>{code("gh-2b07")} job stalled more than allowable limit</p>', sub="operators only") +
         note("Retry keeps the model the job drew: on OpenRouter it reserves the job&#39;s cap again ($2.00 here), on a plan it holds no dollars, and its preview says which. Kept by the queue until retried or removed."),
         id_="p-wj-failed", sub="2")
+    bulk = confirm("paid", "Retry 2 failed jobs in pi-jobs", ["gh-5d10, 3 attempts, reserves $2.00", "gh-6e21, 2 attempts, web#418, its reserve is not known", "Each is looked at again and retried by itself, through every check before a start",
+                                                              "Together $2.00 for the one whose reserve is known: the total is at least this"], "Cancel each from In line, before a machine starts it", "Retry 2 jobs, at least $2.00")
+    after = nexts([("done", "gh-5d10", "back in line"), ("attention", "gh-6e21", "not done: it waits now, so it changed since the preview")]) + acts(btn("Reload", "ghost", "rerun"))
+    bulk_ = wcard("Several at once", bulk + '<h3 class="wf-h4">After it</h3>' + after, id_="p-wj-bulk", sub="what Retry all opens")
     # The schedules of the Automations list (gen_work11 RULES), by their names there.
     sched = wcard("Schedules", nexts([("clock", "Tidy the site folder, ops", "0 4 * * * · next 03:00 UTC, in 11h · stalls 0 of 3"),
                                       ("attention", "Docs nightly, docs", "0 6 * * * · next 05:00 UTC · refused every night: its job cap is above docs&#39;s day cap"),
@@ -65,24 +93,30 @@ def jobs_page():
                                       ("clock", "Weekly report, ops", "0 7 * * 1 · next Mon 06:00 UTC · stalls 0 of 3")]), id_="p-wj-sched")
     pause = wcard("Pause everything: its preview", nexts([
         ("pause", "Pauses 4 queues", "pi-jobs, pi-jobs@build3, pi-jobs@mini1, pi-jobs@mini2"),
-        ("running", "4 running jobs keep running", "3 delayed and 2 held jobs wait until you resume"),
+        ("running", "4 running jobs keep running", "8 delayed and held jobs wait until you resume"),
         ("cancel", "Always-on automations stop", "5 stop; labeler&#39;s forge token is withdrawn first"),
         ("info", "Left as it is", "ops-desk and release-desk, already stopped"),
         ("audit", "Audited as fleet-pause", "Undo: Resume everything. The preview holds for 5 minutes.")]) +
         acts(btn("Pause everything", "danger", "pause"), btn("Cancel", "ghost")), id_="p-wj-pause")
+    resume = wcard("Resume, which can cost money", confirm("paid", "Resume pi-jobs@mini2", ["Its waiting jobs start again: 1 waits", "Each reserves up to its own job cap and one slot when a machine starts it, so no one amount is the reserve", "On redis://127.0.0.1:6399/0, where it was seen paused. Audited as queue-resume"],
+                                                            "Pause pi-jobs@mini2", "Resume pi-jobs@mini2"), id_="p-wj-resume", sub="one queue, or everything")
     tiles = "".join([
         state_tile("fix", "Part paused", "mini2&#39;s own queue is paused: it takes no job queued for it, and still takes shared jobs from pi-jobs. The top line says so.", btn("Resume mini2", "", "play")),
         state_tile("fix", "Everything paused", "By ops at 14:20. Nothing new starts anywhere; running jobs finish.", btn("Resume everything", "primary", "play")),
         state_tile("fix", "Two Valkeys", "The console reads :6399 and the deployment&#39;s .env names :6400. A pause reaches both; Resume everything is refused here.", btn("Resume the deployment&#39;s Valkey", "", "play")),
+        state_tile("fix", "A pause that stopped halfway", ":6399 is paused. On :6400 it stopped after pi-jobs, at pi-jobs@mini1. Look at the queues and press it again.", btn("Pause everything", "danger", "pause")),
+        state_tile("fix", "No machine starts a new job", "Every machine&#39;s disk is nearly full. No person paused it: each starts again by itself once it has room.", ""),
         state_tile(None, "Not known", "Valkey does not answer: counts show as last seen at 14:02. Pause everything is still offered.", ""),
+        state_tile(None, "The machines could not be read", "Their own queues are not listed, so each count is at least what is drawn.", ""),
+        state_tile(None, "More held than one read takes", "12 more are held. Not every one was read, so the number is at least this.", ""),
+        state_tile("ask", "What a paused sandbox holds", "A run that waits for your answer takes no slot and counts as no running job. Under Running it says the memory and the lock it keeps, or that it sleeps on disk.", ""),
+        state_tile(None, "As a viewer", "Every list and its counts, with Valkey answers in place of its address. No button and no name of a check; why a job failed is shown to operators only.", ""),
     ])
-    states = wcard("This page in its other states", f'<div class="stts">{tiles}</div>', id_="p-wj-states")
+    states = wcard("This page in its other states", f'<div class="stts">{tiles}</div>', id_="p-wj-states", sub="each is drawn in place, where it holds")
     inner = (head("Fleet", "Every job the queues hold: running, waiting, held, failed, and what runs on a schedule.", end=btn("Pause everything", "danger", "pause", sm=False)) +
              views(FLEET_VIEWS, "Jobs", "Fleet views") +
-             f'<div class="wf-cols"><div class="wf-stack">{active}{queues}{held}{failed}</div><div class="wf-stack">{pause}{sched}</div></div>' + states)
+             f'<div class="wf-cols"><div class="wf-stack">{active}{queues}{held}{failed}</div><div class="wf-stack">{pause}{sched}{edit}{resume}{bulk_}</div></div>' + states)
     return wshell("Fleet", ["System", "Fleet", "Jobs"], inner)
-
-
 
 
 # ---------------------------------------------------------------- WorkProjectSettings
@@ -335,10 +369,10 @@ CSS5 = """
 
 README5 = {
     "WorkJobs": rd("System > Fleet > Jobs: every job the queues hold, running, held, delayed and failed, each queue with Pause and Resume, the schedules, and Pause everything with its preview.",
-                   "- **Running**: job, task, machine, how long, progress; Cancel; Free the slot for a cancelled job that still holds one.\n- **Held and delayed**: what each waits for; Cancel, Start now for a dated job, Cancel all held.\n- **Failed**: why and what next; Retry with its reserve, Remove, Retry all and Remove all; a job with work done since offers Remove only.\n- **Queues**: waiting, running, delayed, held, failed; Pause or Resume one queue.\n- **Pause everything**: its preview names every queue, what keeps running, the always-on automations it stops and leaves out, the audit name and Undo.\n- **Other states**: part paused, everything paused, two Valkeys, Valkey not answering.",
-                   ["p-wj-active", "p-wj-held", "p-wj-failed", "p-wj-queues", "p-wj-pause", "p-wj-sched", "p-wj-states"],
-                   "The queues in Valkey, each job's record and reason, the hosts' slots, the scheduler, the kill switch and its ticket.",
-                   "It keeps FleetScreen's jobs, queues, held and failed lists and FleetPartPaused whole, as the Jobs view of Fleet.", P5),
+                   "- **Running**: job, task, machine, how long, progress; Cancel; Free the slot for a cancelled job that still holds one. Under it, and in no count of what runs, the jobs that wait paused for an answer (#1567): the memory and the lock each keeps, or that it sleeps on disk, and the way to its question.\n- **Queues**: waiting, running, delayed, held, failed; Pause or Resume one queue. A queue Valkey answered with an error is a row that says so.\n- **Held and delayed**: the held first, longest first: each with its time and its checks, what each check last answered, how long it has waited and how many of its 96 checks are used; Change when it starts, Start now, Cancel, Cancel all held. Then the delayed by why they wait, a retry with its attempt, and what can delay a job, folded. The schedules' next starts are counted apart.\n- **A held job, changed**: another time or none, and the check kept, another one or none, never both none; its preview names what was and what will be. It starts nothing early by itself.\n- **Failed**: why and what next; Retry with its reserve, Remove, Retry all and Remove all, over every queue or one, and one repository; each failure in the queue's own words for operators; a job with work done since offers Remove only.\n- **Several at once**: the preview lists each job with its reserve and the total, an unknown reserve named; afterwards what became of each.\n- **Pause everything**: its preview names every queue, what keeps running, the always-on automations it stops and leaves out, the audit name and Undo.\n- **Resume** costs money, so its preview says how many jobs wait and why no one amount is the reserve.\n- **Other states**: part paused, everything paused, two Valkeys, a pause that stopped halfway, every disk nearly full, Valkey not answering, machines not read, more held than one read takes, a viewer.",
+                   ["p-wj-active", "p-wj-queues", "p-wj-held", "p-wj-failed", "p-wj-pause", "p-wj-sched", "p-wj-change", "p-wj-resume", "p-wj-bulk", "p-wj-states"],
+                   "The queues in Valkey, each job's record and reason, the wait gate's own record of a held job, the machines' slots, what a worker says of a sandbox that waits, the scheduler, the kill switch and its ticket.",
+                   "It keeps FleetScreen's jobs, queues, held and failed lists and FleetPartPaused whole, as the Jobs view of Fleet. `p-wj-change`, `p-wj-resume`, `p-wj-bulk` and `p-wj-states` are the card's: on the page each opens where its button is, or is drawn in place where it holds.", "**Built (#1361, part of #1352).** `/fleet/jobs`, with what a sandbox that waits for an answer holds (#1567)."),
     "WorkProjectSettings": rd("A project's Settings tab: its council, health targets, job size, what its runs load, members, share of the budget, limits, secrets and Delete.",
                               "- **Council** (#1242, #1241): every setting is a control a person sets here: the mode (Off, Advise, Shadow; Decide has a press of its own), 2 to 5 members with their model and what each looks for, the quorum, rounds and caps, the decision model, which says what kind a request is, what it may decide, a switch a class with roadmap among them and the floor locked, and the decision notes, which pi can draft. Preview changes opens one bar for all of them; turning it off, or a change that only narrows, applies at once, with Undo. With the fleet chat beside the page its cards are one column up to 1,800 px. Under it, Let the council decide, closed, with how far to go; then the shadow record with the miss and what councils cost, what it knows about the project and you, and what no council decides.\n- **The council's changes, and when it may decide** (`p-wps-council-states`): the preview; open, with the danger preview; deciding, with how much it settled of what it may and Back to shadow, which needs no Confirm; back in shadow by itself, with why; decide written in the file without the switch; refused while a machine runs an older release, or while a run may go on with no dollar cap; no council; a viewer.\n- **Defaults this project opts out of**: the relay, follow-ups, Draft a fix, the custom view snapshot, an agent switching merging back to shadow; on unless the project turns one off.\n- **Settled for the whole project** (#1568): the answers a person kept for all its tasks with the box beside an answer, the newest first, with when and on which task each was given. Let pi ask again takes one off: one preview, free. The task it was given on keeps it. A viewer reads how many.\n- **Network** (#1416): what api allows and blocks beyond everyone's list, and what was refused today; Change opens Fleet > Network.\n- **Health targets** (#1316): each target, its limit and now; Change targets.\n- **Job size**: given against used, a suggestion, Preview this size.\n- **What its runs load**, per machine, where machines differ.\n- **Members**, **Share of the budget**, **Limits**, **Secrets**, and **Delete** with what refuses it.",
                               ["p-wps-council", "p-wps-defaults", "p-wps-settled", "p-wps-network", "p-wps-health", "p-wps-kinds", "p-wps-size", "p-wps-loads", "p-wps-members", "p-wps-alloc", "p-wps-limits", "p-wps-bundle", "p-wps-delete", "p-wps-council-states"],

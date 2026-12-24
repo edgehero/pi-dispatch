@@ -45,7 +45,7 @@ import { pauseHolds } from "./pause-windows.mjs";
 import { resolveJobSize } from "./job-size.mjs";
 import { BUDGET_RECHECK_MS, HOST_BUDGET_TICK_MS, NEVER_FITS_RECHECK_MS, makeHostBudget, misfitOf } from "./host-budget.mjs";
 import { governedDollars } from "./allocation.mjs";
-import { WAIT_AFTER_MAX_DEFAULT_MS, WAIT_INTERVAL_FLOOR_MS, afterMs, unreadableConditions, waitArmed, waitBackoffMs, waitLabel, waitProfileNames } from "./wait-for.mjs";
+import { WAIT_AFTER_MAX_DEFAULT_MS, WAIT_INTERVAL_FLOOR_MS, afterHolds, afterMs, unreadableConditions, waitArmed, waitBackoffMs, waitLabel, waitProfileNames } from "./wait-for.mjs";
 import { answerOf, makeWaitState } from "./wait-state.mjs";
 import { makeAskTimes } from "./ask-time.mjs";
 import { ITEM_CLOSED_REASON, isOnItem } from "./item-closed.mjs";
@@ -962,7 +962,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// it would turn the removal of a date label, a cancel, into "run now". So it ends `deferred-start-pending` with a
 		// record and no comment, and wakes the hold, which reads the item and ends or holds on as the item now says. Free
 		// (one read of the item's index), before anything is held or spent. To run now instead, the date label comes off,
-		// the hold leaves the Waitlists, and then the job label goes on again (docs/wait-for.md).
+		// the hold leaves the console's In line, and then the job label goes on again (docs/wait-for.md).
 		// Issue #1309 part 4: when this job was asked for, as far as it knows alone (its queue time, or a later Start now), and
 		// the one way it ends because another live job carries its request: that time, and every time a request joined THIS
 		// job, go to the other one first (ask-time.mjs), so a job whose item closed is judged by the newest of them. False
@@ -1105,7 +1105,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 
 			// The pause gate's boundary guard, for its reason: a tick landing on the instant must run rather
 			// than busy-defer to a moment already past.
-			if (holdUntil !== null && holdUntil > nowMs + 1000) {
+			if (afterHolds(holdUntil, nowMs)) {
 				// `isJobLive` is what stops a vanished holder's lease becoming a tombstone that refuses this
 				// target for the rest of the hold. Optional: an unwired probe means the holder cannot be
 				// checked, which ADMITS and says so -- one duplicate run beats one dropped delivery, which is
@@ -3511,7 +3511,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: resolved.newer, delayMs: NEWER_RELEASE_RECHECK_MS });
 				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { ...newerOf(resolved.newer) });
 			}
-			if (resolved.deferUntil) await deferTo(job, token, resolved.deferUntil, "pause-window");
+			if (resolved.deferUntil) await deferTo(job, token, resolved.deferUntil, "pause-window", { window: resolved.window });
 			if (resolved.result) {
 				await recordWatchOutcome({ job, result: resolved.result, startedAt: new Date(now()).toISOString(), endedAt: new Date(now()).toISOString() });
 				return resolved.result;
@@ -3569,7 +3569,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			}
 			// Issue #1298: the workflow's own dispatcher paused by a person is its own reason, never a pause window.
 			if (resolved.deferUntil && resolved.why === "dispatcher-paused") await deferTo(job, token, resolved.deferUntil, "dispatcher-paused", { dispatcher: resolved.dispatcher });
-			if (resolved.deferUntil) await deferTo(job, token, resolved.deferUntil, "pause-window");
+			if (resolved.deferUntil) await deferTo(job, token, resolved.deferUntil, "pause-window", { window: resolved.window });
 			if (resolved.result) {
 				await recordWatchOutcome({ job, result: resolved.result, startedAt: new Date(now()).toISOString(), endedAt: new Date(now()).toISOString() });
 				return resolved.result;
@@ -3873,8 +3873,8 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			shuttingDown: () => shutdownRequested,
 			leaveSlot: (jobId) => slots.leave(jobId),
 			leftSlotWaits: (jobId, waits) => slots.waits(jobId, waits),
-			// Issue #1567: this process takes no job any more, since it restarts or stops, and an answer is no reason to begin one either.
-			wakesHeld: () => consumerSupervisor.stopping(),
+			// Issue #1567: this process takes no job any more, since it restarts, stops or is retired, and an answer is no reason to begin one either.
+			wakesHeld: () => consumerSupervisor.wakesHeld(),
 			// Issue #287: the name the cancel poll writes into its ack, so the operator's terminal can say
 			// WHICH host took the cancel. `name` is already the registry/client identity; "" for a
 			// deployment that never declared one, and the ack's reader prints it as such.

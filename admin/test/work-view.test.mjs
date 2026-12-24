@@ -76,7 +76,7 @@ test("issue #1309: the service follows a pull request's join to its issue, and a
   assert.deepEqual(await down.ofItem("github:acme/web#516"), { unread: true });
 });
 
-test("issue #1309: dispatch_work answers by reference for an agent and the fleet chat alike, with no check name, and refuses what is not a reference", async () => {
+test("issue #1309: dispatch_work answers by reference for an agent and the Assistant alike, with no check name, and refuses what is not a reference", async () => {
   const stored = { "work:i:github:acme/web#516": JSON.stringify(RECORD()) };
   const fleet = { work: makeWorkService({ redis: { get: async (key) => stored[key] ?? null } }), dispose: async () => {} };
   const agent = await readWorkTool("GitHub:Acme/Web#516", { fleet });

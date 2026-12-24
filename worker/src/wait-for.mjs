@@ -286,6 +286,14 @@ export function unreadableConditions(job) {
 	});
 }
 
+/** How close to a trigger's own `after` a pickup lets the job go on: a tick landing on the instant runs, and does not defer to it again. */
+export const WAIT_AFTER_GUARD_MS = 1000;
+
+/** Whether an `after` instant (`afterMs`, null for none) still holds a job at `nowMs`: the gate's one test of it. */
+export function afterHolds(untilMs, nowMs) {
+	return untilMs !== null && untilMs > nowMs + WAIT_AFTER_GUARD_MS;
+}
+
 /** A profile name this worker will put in a log line and a public comment. See `waitLabel`. */
 function isDeclarableName(value) {
 	return typeof value === "string" && PROFILE_NAME.test(value);

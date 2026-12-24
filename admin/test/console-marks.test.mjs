@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { waitingLine } from "../src/console/actions.mjs";
 import { dataUnread, erroredReadSentence, hostPartCase, registryPartText, REGISTRY_PART_TEXT, schedulesCount, unaskedQueuesText, WAIT_BUCKETS, WAITING_CUT_TEXT, WAITING_QUEUES_SHORT_TEXT, waitingFloor, waitingPausedUnread } from "../src/console/panels/common.mjs";
-import { ACTIVE_UNREAD_TEXT } from "../src/console/panels/fleet.mjs";
+import { ACTIVE_UNREAD_TEXT } from "../src/console/panels/jobs.mjs";
 import { HOST_ACTIVE_UNREAD_TEXT } from "../src/console/panels/host.mjs";
 import { WAITLISTS_CALM } from "../src/console/panels/overview.mjs";
 import { readHostLoadsView } from "../src/host-loads-view.mjs";
@@ -44,7 +44,7 @@ const card = (got, id) => { const at = got.whole.indexOf(`id="${id}"`); const en
 test("the pill holds the three parts of a snapshot page by page: a part no card of a page draws does not mark it", () => {
   const registry = { queue: { fleetDegraded: "Command timed out" }, hostsReadAt: null };
   const marks = { registry, active: { activeUnreachable: true }, parked: { parkedUnreachable: "the run mirror could not be read" } };
-  const drawnBy = { overview: ["registry", "active", "parked"], system: ["registry", "active"], timeline: ["active"], fleet: ["registry", "active"], host: ["registry", "active"], setup: ["registry"], parked: ["registry", "parked"], runs: [], sandboxes: [], run: [] };
+  const drawnBy = { overview: ["registry", "active", "parked"], system: ["registry", "active"], timeline: ["active"], fleet: ["registry"], jobs: ["registry", "active"], host: ["registry", "active"], setup: ["registry"], parked: ["registry", "parked"], runs: [], sandboxes: [], run: [] };
   for (const [name, parts] of Object.entries(drawnBy)) {
     // Needs you lists what the lanes raise too (issue #1357), so the lanes are read here: what is asked is one part at a time.
     for (const [part, snapshot] of Object.entries(marks)) assert.equal(dataUnread({ page: name, snapshot: name === "parked" ? { ...snapshot, work: { read: "whole" } } : snapshot }, name), parts.includes(part), `/${name}: the ${part}`);
@@ -68,9 +68,13 @@ test("the pill knows who looks: a read only an operator's cards say does not mar
   const counted = { page: "run", run: { record: { ...RUN, chainRefused: 2 } }, children: [], childrenIncomplete: true, inbox: { found: false } };
   assert.deepEqual(["operator", "viewer", "agent"].map((role) => dataUnread(counted, "run", role)), [true, true, true]);
   assert.deepEqual(["operator", "viewer", "agent"].map((role) => dataUnread({ ...counted, run: { record: RUN } }, "run", role)), [true, false, false]);
-  // A run refused before it started: its two cards are an operator's, and so are the reads behind them.
+  // A run refused before it started: why it was refused is every role's (#1360), and so are the reads behind it.
   const refused = () => ({ redis: failing(healthy(HOST), ["mget"]), records: [REFUSED] });
-  assert.deepEqual([(await page("run", "id=gh-2", refused(), "operator")).pill, (await page("run", "id=gh-2", refused(), "viewer")).pill, (await page("run", "id=gh-2", refused(), "agent")).pill], [true, false, false]);
+  assert.deepEqual([(await page("run", "id=gh-2", refused(), "operator")).pill, (await page("run", "id=gh-2", refused(), "viewer")).pill, (await page("run", "id=gh-2", refused(), "agent")).pill], [true, true, true]);
+  // Its machine's row, which the same card says could not be read.
+  const partial = { page: "run", run: { record: REFUSED }, inbox: { found: false }, runsWindow: { total: 1, byReason: {} }, snapshot: { queue: { fleetDegraded: true }, doctor: { hosts: [] } } };
+  assert.deepEqual(["operator", "viewer", "agent"].map((role) => dataUnread(partial, "run", role)), [true, true, true]);
+  assert.deepEqual(["operator", "viewer", "agent"].map((role) => dataUnread({ ...partial, run: { record: RUN } }, "run", role)), [false, false, false], "the control: an ended run's page says nothing of it");
 });
 
 test("a host's page is Not live over the fleet's running jobs only where its Jobs card says a job of its own is missing", async () => {
@@ -90,7 +94,7 @@ test("a host's page is Not live over the fleet's running jobs only where its Job
   }
   // Fleet draws the whole list, and Running and the timeline (the System and Timeline pages' since #1356): Not live
   // either way. Home lists them in "pi is working on" (#1356), which says the list is not whole: Not live too.
-  assert.deepEqual([(await page("fleet", "", state([]))).pill, (await page("system", "", state([]))).pill, (await page("timeline", "", state([]))).pill, (await page("overview", "", state([]))).pill], [true, true, true, true]);
+  assert.deepEqual([(await page("jobs", "", state([]))).pill, (await page("system", "", state([]))).pill, (await page("timeline", "", state([]))).pill, (await page("overview", "", state([]))).pill], [true, true, true, true]);
 });
 
 test("a host with no row whose run files could not be listed says its run records could not be read, never that no record names it", async () => {
@@ -129,15 +133,15 @@ test("why the waiting rows are a floor: a list not read, a set of queues that ma
 
 test("a set of queues that may be short makes every reader of the waiting jobs say a floor, in one sentence, and never nothing waits (#1037)", async () => {
   const overview = await page("overview", "", QUEUES_SHORT());
-  // Issue #1356: In line and Waitlists on the System page, the timeline on the overview.
+  // Issue #1360: In line on the System page.
   const system = await page("system", "", QUEUES_SHORT());
   assert.equal(overview.data.snapshot.waiting.queuesShort, true, "the reader's own mark");
   assert.equal(overview.data.snapshot.waiting.truncated, false, "and nothing else makes it a floor (vacuous otherwise)");
-  // In line: no count of none, each reason a dash, the sentence; the Waitlists: the same cause, and no calm line.
-  assert.match(card(system, "p-waiting"), /jobs waiting: not known/);
-  assert.ok(card(system, "p-waiting").includes(WAITING_QUEUES_SHORT_TEXT));
-  assert.doesNotMatch(card(system, "p-waiting"), /Nothing is waiting|Free slot 0/);
-  assert.ok(card(system, "p-waitlists").includes(`${WAITING_QUEUES_SHORT_TEXT} The counts are a floor.`));
+  // In line: no count of none, the cause once, and no calm line.
+  assert.match(card(system, "p-ws-line"), /In line not known/);
+  assert.match(card(system, "p-ws-state"), /what waits is not known/);
+  assert.doesNotMatch(card(system, "p-ws-line"), /Nothing is waiting|0 jobs/);
+  assert.equal(card(system, "p-ws-line").split(`${WAITING_QUEUES_SHORT_TEXT} The counts are a floor.`).length - 1, 1);
   // Issue #1356: the timeline is its own page.
   const timeline = await page("timeline", "", QUEUES_SHORT());
   assert.ok(!system.words.includes(WAITLISTS_CALM) && !timeline.words.includes("No run in this window, and nothing in line."));
@@ -146,9 +150,9 @@ test("a set of queues that may be short makes every reader of the waiting jobs s
   const NOTHING = "No run in this window, and nothing in line.";
   assert.ok(!(await page("timeline", "", QUEUES_SHORT({ records: [] }))).words.includes(NOTHING));
   assert.ok((await page("timeline", "", { redis: healthy(ROUTED), records: [] })).words.includes(NOTHING), "the sentence of a read that showed none (vacuous otherwise)");
-  // Fleet's Delayed card, a host's Jobs card, for every role.
+  // Held and delayed on Fleet's Jobs, a host's Jobs card, for every role.
   for (const role of ["operator", "viewer", "agent"]) {
-    for (const [name, qs, id] of [["fleet", "", "p-delayed"], ["host", "name=build3", "p-hostjobs"]]) {
+    for (const [name, qs, id] of [["jobs", "", "p-wj-held"], ["host", "name=build3", "p-hostjobs"]]) {
       const got = await page(name, qs, QUEUES_SHORT(), role);
       assert.ok(card(got, id).includes(WAITING_QUEUES_SHORT_TEXT), `/${name} for ${role}: ${card(got, id).slice(0, 200)}`);
       assert.deepEqual([got.pill, got.marked], [true, true], `/${name} for ${role}: the look for queues is a read that failed`);
@@ -196,10 +200,10 @@ test("the Models tool gives waiting as null where the waiting jobs were not read
 
 test("a list Valkey answers with an error is named with its code where the waiting jobs are drawn, and marks the pill; a list of another host's queue is none of a host's page", async () => {
   const said = "A list of waiting jobs could not be read: pi-jobs (Valkey answered WRONGTYPE). Jobs waiting there may be missing here.";
-  for (const [name, qs, id] of [["system", "", "p-waiting"], ["system", "", "p-waitlists"], ["fleet", "", "p-delayed"], ["host", "name=build3", "p-hostjobs"]]) {
+  for (const [name, qs, id] of [["system", "", "p-ws-line"], ["jobs", "", "p-wj-held"], ["host", "name=build3", "p-hostjobs"]]) {
     const got = await page(name, qs, LIST_ERRORED());
     assert.deepEqual(got.data.snapshot.waiting.listsUnread, [{ queue: "pi-jobs", error: "WRONGTYPE" }]);
-    assert.ok(card(got, id).includes(said.slice(0, id === "p-waitlists" ? said.indexOf(" Jobs") : undefined)), `/${name} ${id}: ${card(got, id).slice(-300)}`);
+    assert.ok(card(got, id).includes(said), `/${name} ${id}: ${card(got, id).slice(-300)}`);
     assert.deepEqual([got.pill, got.marked], [true, true], `/${name}`);
   }
   // build3's own wait list: said on build3's page, and neither said nor marked on another host's.
@@ -213,43 +217,43 @@ test("a list Valkey answers with an error is named with its code where the waiti
 });
 
 test("a job whose queue's paused flag was not read is drawn under neither a free slot nor a reason this console does not know (#1036)", async () => {
-  // Issue #1356: In line and Waitlists on the System page; the timeline's title on the overview.
+  // Issue #1360: In line on the System page; the timeline's title on its own.
   const overview = await page("system", "", QUEUE_ERRORED(WAITING_JOB));
   const home = await page("timeline", "", QUEUE_ERRORED(WAITING_JOB));
   const row = overview.data.snapshot.waiting.rows.find((r) => r.jobId === "gh-77");
   assert.deepEqual([row.bucket, row.pausedUnknown, overview.data.snapshot.waiting.pausedUnread], ["unknown", true, [{ queue: "pi-jobs@build3", error: "WRONGTYPE" }]], "the reader's own row and mark");
   // In line: one job, under its own reason; a free slot has none of it, and the unknown reason has none of it either.
-  assert.match(card(overview, "p-waiting"), /1 job waiting to start Free slot 0 Another run 0 Time or check 0 Retry backoff 0 Slot or pause, not known 1 /);
-  assert.doesNotMatch(card(overview, "p-waiting"), /Unknown reason/);
-  assert.ok(card(overview, "p-waiting").includes("Whether a queue is paused could not be read: pi-jobs@build3 (Valkey answered WRONGTYPE). A job in its wait list waits for a free slot or on a pause, and which is not known."));
-  // The Waitlists: its own group, its own line, no calm line; the timeline's title says the same.
-  assert.match(card(overview, "p-waitlists"), /A free slot or a pause: the queue's paused flag could not be read 1 gh-77 Waits for a free slot or on a pause: whether its queue is paused could not be read/);
+  assert.match(card(overview, "p-ws-line"), /> In line 1 job A free slot or a pause: the queue's paused flag could not be read 1 /);
+  assert.doesNotMatch(card(overview, "p-ws-line"), /Unknown reason|Waiting for a free slot 0/);
+  assert.ok(card(overview, "p-ws-line").includes("Whether a queue is paused could not be read: pi-jobs@build3 (Valkey answered WRONGTYPE). A job in its wait list waits for a free slot or on a pause, and which is not known."));
+  // What the queue holds is said once: the jobs the waiting read found in it, and that its own counts were not read.
+  assert.match(card(overview, "p-ws-line"), /What each queue holds 1 not read pi-jobs 0 @build3 1 in line, its counts not read Not read, so/);
+  // Its own fold, its own line, no calm line; the timeline's title says the same.
+  assert.match(card(overview, "p-ws-line"), /A free slot or a pause: the queue's paused flag could not be read 1 gh-77 Waits for a free slot or on a pause: whether its queue is paused could not be read/);
   assert.doesNotMatch(overview.words, /A reason this console does not know|a reason this console does not know/);
   assert.ok(!overview.words.includes(WAITLISTS_CALM), "nothing waits for a slot is not known");
   assert.match(home.whole, /gh-77: waits for a free slot or on a pause; whether its queue is paused could not be read/);
-  // Fleet's Delayed card and the host's Jobs card: the same group and line.
-  const fleet = await page("fleet", "", QUEUE_ERRORED(WAITING_JOB));
-  assert.match(card(fleet, "p-delayed"), /A free slot or a pause: the queue's paused flag could not be read .*gh-77 Waits for a free slot or on a pause: whether its queue is paused could not be read/);
-  assert.doesNotMatch(card(fleet, "p-delayed"), /A reason this console does not know/);
+  // Fleet's Jobs and the host's Jobs card: the same group and line.
+  const fleet = await page("jobs", "", QUEUE_ERRORED(WAITING_JOB));
+  assert.match(card(fleet, "p-wj-held"), /A free slot or a pause: the queue's paused flag could not be read gh-77 no task recorded Waits for a free slot or on a pause: whether its queue is paused could not be read/);
+  assert.doesNotMatch(card(fleet, "p-wj-held"), /A reason this console does not know/);
   const host = await page("host", "name=build3", QUEUE_ERRORED(WAITING_JOB));
   assert.match(card(host, "p-hostjobs"), /gh-77 .*Waits for a free slot or on a pause: whether its queue is paused could not be read/);
   for (const got of [overview, fleet, host]) assert.deepEqual([got.pill, got.marked], [true, true]);
   // The flag alone not read (the queue's own calls answer): a read that failed, said and marked without any other.
-  const flagOnly = await page("fleet", "", { redis: erroringKey(healthy({ ...ROUTED, ...WAITING_JOB }), /^bull:pi-jobs@build3:meta$/), records: [RUN] });
+  const flagOnly = await page("jobs", "", { redis: erroringKey(healthy({ ...ROUTED, ...WAITING_JOB }), /^bull:pi-jobs@build3:meta$/), records: [RUN] });
   assert.deepEqual([flagOnly.data.snapshot.queueErrors, flagOnly.data.snapshot.waiting.truncated, flagOnly.pill, flagOnly.marked], [{}, false, true, true]);
-  assert.ok(card(flagOnly, "p-delayed").includes("Whether a queue is paused could not be read: pi-jobs@build3 (Valkey answered WRONGTYPE)."));
+  assert.ok(card(flagOnly, "p-wj-held").includes("Whether a queue is paused could not be read: pi-jobs@build3 (Valkey answered WRONGTYPE)."));
   // The cancel preview's line for that row.
   assert.deepEqual(waitingLine(row).text, "Waits for a free slot or on a pause: whether its queue is paused could not be read");
   assert.ok(WAIT_BUCKETS.includes("slot-or-pause") && WAIT_BUCKETS.indexOf("slot-or-pause") === WAIT_BUCKETS.indexOf("paused") + 1);
 });
 
 test("a schedule list read in part is a floor: at least N schedules, more may be registered, and a next fire that is not known (#986)", async () => {
-  const fleet = await page("fleet", "", SCHEDULES_PART());
+  const fleet = await page("jobs", "", SCHEDULES_PART());
   assert.deepEqual([fleet.data.snapshot.schedulersReadInPart, fleet.data.snapshot.schedulers.length], [true, 0]);
-  assert.match(card(fleet, "p-delayed"), /no cron schedule was read; /);
-  assert.ok(card(fleet, "p-delayed").includes(SCHEDULES_PART_TEXT));
-  assert.match(card(fleet, "p-schedules"), /Schedules no schedule was read .*No schedule was read\./);
-  assert.ok(card(fleet, "p-schedules").includes(SCHEDULES_PART_TEXT));
+  assert.match(card(fleet, "p-wj-sched"), /Schedules no schedule was read .*No schedule was read\./);
+  assert.ok(card(fleet, "p-wj-sched").includes(SCHEDULES_PART_TEXT));
   assert.doesNotMatch(fleet.words, /No schedule is registered|at least 0/);
   assert.deepEqual([fleet.pill, fleet.marked], [true, true]);
   // With some read: "at least".
@@ -259,7 +263,7 @@ test("a schedule list read in part is a floor: at least N schedules, more may be
   // The overview's scheduled line, the Automations list and the trigger's own page.
   // Issue #1356: the machinery's cards, on the System page.
   const overview = await page("system", "", SCHEDULES_PART());
-  assert.ok(card(overview, "p-waitlists").includes(`Scheduled: not known. ${SCHEDULES_PART_TEXT}`));
+  assert.ok(card(overview, "p-ws-line").includes(`Scheduled next No pause starts within a week. ${SCHEDULES_PART_TEXT}`));
   assert.deepEqual([overview.pill, overview.marked], [true, true]);
   const triggers = await page("automation", "", SCHEDULES_PART());
   assert.equal(triggers.data.triggerList.schedulesReadInPart, true);
@@ -275,27 +279,29 @@ test("a schedule list read in part is a floor: at least N schedules, more may be
   const whole = { redis: healthy(ROUTED), records: [RUN], triggers: TRIGGERS };
   assert.match((await page("trigger-history", "index=0", whole)).words, /Health not known \(schedule not published\)/);
   assert.match((await page("automation", "", whole)).words, /Next none is published: its machine's doctor says why/);
-  assert.match(card(await page("fleet", "", whole), "p-schedules"), /Schedules 0 schedules .*No schedule is registered\./);
+  assert.match(card(await page("jobs", "", whole), "p-wj-sched"), /Schedules 0 schedules .*No schedule is registered\./);
 });
 
-test("a queue Valkey answers with an error is named where its counts are missing: Fleet, the overview's queue row and its Hosts card, and its host's page (#1064)", async () => {
+test("a queue Valkey answers with an error is named where its counts are missing: Fleet, System's queues, problems and machines, and its host's page (#1064)", async () => {
   const line = "Not read, so not in these counts: pi-jobs@build3 (Valkey answered WRONGTYPE); whether it is paused is not known.";
   // Issue #1356: the machinery's cards, on the System page.
   const overview = await page("system", "", QUEUE_ERRORED());
   assert.deepEqual(overview.data.snapshot.queueErrors, { "pi-jobs@build3": "WRONGTYPE" });
-  assert.match(card(overview, "p-waitlists"), /Queues pi-jobs 0 @build3 not read Not read, so not in these counts: pi-jobs@build3 \(Valkey answered WRONGTYPE\)/);
-  assert.ok(card(overview, "p-hosts").includes(`A queue was not read ${line}`));
-  assert.match(card(overview, "p-hosts"), /@build3 not read \(Valkey answered WRONGTYPE\)/, "on its host's row");
+  assert.match(card(overview, "p-ws-line"), /What each queue holds 1 not read pi-jobs 0 @build3 not read Not read, so not in these counts: pi-jobs@build3 \(Valkey answered WRONGTYPE\)/);
+  assert.ok(card(overview, "p-ws-problems").includes(line));
+  assert.match(card(overview, "p-ws-machines"), /@build3 not read \(Valkey answered WRONGTYPE\)/, "on its host's row");
   const fleet = await page("fleet", "", QUEUE_ERRORED());
-  assert.ok(card(fleet, "p-fleetbar").includes(line));
-  assert.match(card(fleet, "p-queues"), /pi-jobs@build3 Not read: Valkey answered WRONGTYPE\. Not known not read not read not read not read not read/);
-  assert.match(card(fleet, "p-delayed"), /or more delayed jobs/, "the delayed count leaves that queue out");
+  assert.ok(card(fleet, "p-wf-state").includes(line));
+  const jobs = await page("jobs", "", QUEUE_ERRORED());
+  assert.ok(card(jobs, "p-wj-pause").includes(line));
+  assert.match(card(jobs, "p-wj-queues"), /pi-jobs@build3 Not read: Valkey answered WRONGTYPE\. Not known not read not read not read not read not read/);
+  assert.match(card(jobs, "p-wj-held"), /Held and delayed at least \d+ delayed/, "the delayed count leaves that queue out");
   const host = await page("host", "name=build3", QUEUE_ERRORED());
   assert.ok(card(host, "p-hoststate").includes(line), card(host, "p-hoststate"));
-  for (const got of [overview, fleet, host]) assert.deepEqual([got.pill, got.marked], [true, true]);
+  for (const got of [overview, fleet, jobs, host]) assert.deepEqual([got.pill, got.marked], [true, true]);
   // Its counts alone answered with an error: paused or running as its flag reads, never "not known".
   const counts = { redis: healthy(ROUTED), queue: queuesWith(["pi-jobs"], ["getJobCounts"]), records: [RUN] };
-  assert.match(card(await page("fleet", "", counts), "p-queues"), /pi-jobs Not read: Valkey answered WRONGTYPE for its counts\. Running not read/);
+  assert.match(card(await page("jobs", "", counts), "p-wj-queues"), /pi-jobs Not read: Valkey answered WRONGTYPE for its counts\. Running not read/);
   // Another host's page draws nothing that queue is missing from: not said, not marked.
   const other = await page("host", "name=build9", QUEUE_ERRORED(), "viewer");
   assert.doesNotMatch(other.words, /Not read, so not in these counts/);
@@ -303,18 +309,20 @@ test("a queue Valkey answers with an error is named where its counts are missing
 });
 
 test("a host row Valkey answers with an error is named with its key and its code, and each page says what that leaves unknown and nothing more (#1036)", async () => {
-  const sentence = "The host registry was read in part. The row of build4 was not read: this console never read it, so it has no row. Valkey answers host:h:build4 with WRONGTYPE: the key holds another kind of value. Waiting does not change that: an operator has to remove or repair that key first.";
-  const unasked = "The queue of build4 was not asked: a host's own queue is named by its row, and this console never read that row. A job running there is not listed here.";
+  const sentence = "The machine registry was read in part. The row of build4 was not read: this console never read it, so it has no row. Valkey answers host:h:build4 with WRONGTYPE: the key holds another kind of value. Waiting does not change that: an operator has to remove or repair that key first.";
+  const unasked = "The queue of build4 was not asked: a machine's own queue is named by its row, and this console never read that row. A job running there is not listed here.";
   const fleet = await page("fleet", "", ROW_ERRORED());
   assert.deepEqual(fleet.data.snapshot.queue.unreadHosts, [{ name: "build4", error: "WRONGTYPE" }]);
-  assert.ok(card(fleet, "p-fleetbar").includes(sentence) && card(fleet, "p-hosts").includes(sentence), card(fleet, "p-hosts").slice(0, 400));
+  const jobs = await page("jobs", "", ROW_ERRORED());
+  assert.ok(card(fleet, "p-wf-state").includes(sentence) && card(jobs, "p-wj-pause").includes(sentence), card(fleet, "p-wf-state").slice(0, 400));
   // The running jobs were read for every queue that was asked: the card says whose queue was not, and promises nothing.
-  assert.ok(card(fleet, "p-active").includes(unasked));
-  assert.ok(!fleet.words.includes(ACTIVE_UNREAD_TEXT) && !/as they were last seen|next refresh tries again/.test(card(fleet, "p-active") + card(fleet, "p-hosts")));
+  assert.ok(card(jobs, "p-wj-active").includes(unasked));
+  assert.ok(!jobs.words.includes(ACTIVE_UNREAD_TEXT) && !/as they were last seen|next refresh tries again/.test(card(jobs, "p-wj-active") + card(fleet, "p-wf-machines") + card(fleet, "p-wf-state")));
+  for (const got of [fleet, jobs]) assert.deepEqual([got.pill, got.marked], [true, true]);
   // Issue #1356: the machinery's cards, on the System page.
   const overview = await page("system", "", ROW_ERRORED());
-  assert.ok(card(overview, "p-hosts").includes(`Registry read in part ${sentence}`));
-  assert.ok(card(overview, "p-active").includes(unasked));
+  assert.ok(card(overview, "p-ws-problems").includes(sentence));
+  assert.ok(card(overview, "p-ws-machines").includes(unasked));
   // The host's own page: its row's key and code, in its headline, its state card and each card that has no row to draw.
   const there = await page("host", "name=build4", ROW_ERRORED());
   assert.match(there.words, /Not known: the row of build4 was not read, so nothing here says whether it is live\./);
@@ -332,10 +340,10 @@ test("a host row Valkey answers with an error is named with its key and its code
   assert.equal(hostPartCase(gone.data.snapshot, "build9"), null);
   assert.equal(hostPartCase(gone.data.snapshot, "build4"), "unread");
   // A venue's lists of hosts say which host they lack.
-  const venue = await page("venue", "name=local", ROW_ERRORED());
-  assert.match(venue.words, /Blessed on Not known for build4, whose row was not read Default on Not known for build4, whose row was not read/);
-  assert.ok(venue.words.includes(sentence));
-  assert.doesNotMatch(venue.words, /no live host|No live host/);
+  const venue = await page("venues", "name=local", ROW_ERRORED());
+  assert.match(card(venue, "p-wvn-list"), /local Docker not known for build4, whose row was not read not known for build4, whose row was not read/);
+  assert.ok(card(venue, "p-wvn-list").includes(sentence));
+  assert.doesNotMatch(card(venue, "p-wvn-list"), / none /);
 });
 
 test("a row that was read before and is not now is drawn as it was last seen, and the page says that of it alone", async () => {
@@ -350,7 +358,7 @@ test("a row that was read before and is not now is drawn as it was last seen, an
   broken = true;
   const after = await drawn("fleet", "", deps, "operator");
   assert.deepEqual(after.data.snapshot.hostBudgets.map((h) => [h.name, h.notRead === true]), [["build3", false], ["build4", true]]);
-  assert.ok(after.words.includes("The host registry was read in part. The row of build4 was not read: it is as it was last seen. Valkey answers host:h:build4 with WRONGTYPE: the key holds another kind of value."));
+  assert.ok(after.words.includes("The machine registry was read in part. The row of build4 was not read: it is as it was last seen. Valkey answers host:h:build4 with WRONGTYPE: the key holds another kind of value."));
   // Its queue is still asked (the last row names it), so no list is a floor for it.
   assert.deepEqual([after.data.snapshot.activeUnreachable, unaskedQueuesText(after.data.snapshot)], [false, null]);
   const host = await drawn("host", "name=build4", deps, "operator");
@@ -365,8 +373,8 @@ test("the words of a reply's code promise only what its class supports, and the 
   assert.equal(erroredReadSentence("host:h:a", "ERR"), "Valkey answers host:h:a with ERR.");
   const snapshot = (unreadHosts, more = 0) => ({ hostsReadAt: NOW, hostBudgets: [{ name: "hosta", notRead: true }, { name: "hostb" }], queue: { fleetDegraded: "x", registryReadInPart: true, unreadHosts, ...(more ? { unreadHostsMore: more } : {}) } });
   assert.equal(registryPartText(snapshot([{ name: "hosta", error: null }, { name: "hostw", error: "WRONGTYPE" }, { name: "hostx", error: "WRONGTYPE" }])),
-    `The host registry was read in part. The rows of hosta, hostw and hostx were not read: hosta is as it was last seen; hostw and hostx were never read here, so they have no row. Valkey answers ${hostKey("hostw")} and ${hostKey("hostx")} with WRONGTYPE: the key holds another kind of value. Waiting does not change that: an operator has to remove or repair that key first.`);
-  assert.equal(registryPartText(snapshot([{ name: "hosta", error: null }], 2)), "The host registry was read in part. The row of hosta was not read, nor were 2 more hosts': it is as it was last seen.");
+    `The machine registry was read in part. The rows of hosta, hostw and hostx were not read: hosta is as it was last seen; hostw and hostx were never read here, so they have no row. Valkey answers ${hostKey("hostw")} and ${hostKey("hostx")} with WRONGTYPE: the key holds another kind of value. Waiting does not change that: an operator has to remove or repair that key first.`);
+  assert.equal(registryPartText(snapshot([{ name: "hosta", error: null }], 2)), "The machine registry was read in part. The row of hosta was not read, nor were 2 more machines': it is as it was last seen.");
   // A read that names no host says both cases, and a name is never written with a capital of the sentence's.
   assert.equal(registryPartText(snapshot([])), REGISTRY_PART_TEXT);
   assert.doesNotMatch(registryPartText(snapshot([{ name: "hostw", error: null }])), /Hostw/);

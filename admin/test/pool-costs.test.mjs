@@ -195,10 +195,10 @@ test("issue #1457: a drawn run names its model and its plan or key on Run rows, 
     env: {},
     query: { filter: {} },
     data: { runsPage: { runs: [planRun, paidRun], nextCursor: null, hostOk: true, mirrorState: "off" } },
-  }).table;
+  });
   const dataRows = table.rows.filter((r) => r.cells);
-  assert.equal(plain(dataRows[0].cells[8]), "gemini-3.5-flash-lite on Google AI Ultra");
-  assert.equal(plain(dataRows[1].cells[8]), "gpt-5 on OpenRouter");
+  assert.equal(plain(dataRows[0].cells[3]), "- gemini-3.5-flash-lite on Google AI Ultra");
+  assert.equal(plain(dataRows[1].cells[3]), "- gpt-5 on OpenRouter");
 
   // Run page
   const planCostPanel = plain(runCostPanel({ role: "operator", now: NOW, data: { run: { record: planRun }, subscriptions: [] } }));

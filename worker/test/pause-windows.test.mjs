@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePauseWindows, loadPauseWindows, parseScopeString, pauseHoldOf, pauseHolds, pauseUntilMs, pauseWindowDigest, qualifiedScopeOf, scopeOf, unqualifiedScope } from "../src/pause-windows.mjs";
+import { parsePauseWindows, loadPauseWindows, parseScopeString, pauseHoldOf, pauseHoldOfEverything, pauseHolds, pauseUntilMs, pauseWindowDigest, qualifiedScopeOf, scopeOf, unqualifiedScope, pauseRunEnd, windowEndAt, windowStartAfter } from "../src/pause-windows.mjs";
 import { FORGE_KINDS } from "../src/forges.mjs";
 
 const wrap = (windows) => JSON.stringify({ windows });
@@ -258,4 +258,139 @@ test("a pause holds a job until a second before it ends, so a boundary tick neve
 	assert.equal(pauseHolds({ until: at + 1001 }, at), true);
 	assert.equal(pauseHolds({ until: at + 1000 }, at), false);
 	assert.equal(pauseHolds({ until: at }, at), false);
+});
+
+// ── the next start (issue #1360) ────────────────────────────────────────────────────────────────────────
+
+test("windowStartAfter names the first start after an instant, never the window that is open, in the window's own zone", () => {
+	const [daily] = parse([{ scope: "*", from: "18:00", to: "20:00" }]);
+	assert.equal(windowStartAfter(daily, UTC(2026, 10, 8, 15)), UTC(2026, 10, 8, 18));
+	assert.equal(windowStartAfter(daily, UTC(2026, 10, 8, 18)), UTC(2026, 10, 9, 18), "the start itself is not after itself");
+	assert.equal(windowStartAfter(daily, UTC(2026, 10, 8, 19)), UTC(2026, 10, 9, 18), "open now: the next day's");
+	// 02:00 in Amsterdam is 00:00 UTC in summer time and 01:00 after the clocks go back on 25 October 2026.
+	const [night] = parse([{ scope: "*", from: "02:00", to: "06:00", tz: "Europe/Amsterdam" }]);
+	assert.equal(windowStartAfter(night, UTC(2026, 10, 8, 15)), UTC(2026, 10, 9, 0));
+	assert.equal(windowStartAfter(night, UTC(2026, 10, 25, 15)), UTC(2026, 10, 26, 1));
+});
+
+test("windowStartAfter keeps a window's weekdays and dates, and is null where no start falls within the days asked", () => {
+	// 8 October 2026 is a Thursday.
+	const [monday] = parse([{ scope: "*", from: "09:00", to: "10:00", days: ["mon"] }]);
+	assert.equal(windowStartAfter(monday, UTC(2026, 10, 8, 15)), UTC(2026, 10, 12, 9));
+	assert.equal(windowStartAfter(monday, UTC(2026, 10, 8, 15), { days: 3 }), null);
+	const [thursday] = parse([{ scope: "*", from: "09:00", to: "10:00", days: ["thu"] }]);
+	assert.equal(windowStartAfter(thursday, UTC(2026, 10, 8, 15)), UTC(2026, 10, 15, 9), "a week later, inside the default");
+	const [dated] = parse([{ scope: "*", from: "22:00", to: "06:00", dateFrom: "2026-10-10", dateTo: "2026-10-10" }]);
+	assert.equal(windowStartAfter(dated, UTC(2026, 10, 8, 15)), UTC(2026, 10, 10, 22));
+	assert.equal(windowStartAfter(dated, UTC(2026, 10, 10, 23)), null, "its one night has started");
+	const [past] = parse([{ scope: "*", from: "22:00", to: "06:00", dateTo: "2026-10-01" }]);
+	assert.equal(windowStartAfter(past, UTC(2026, 10, 8, 15)), null);
+});
+
+test("windowStartAfter and windowEndAt agree: a minute into the start it names, the window is open", () => {
+	const formatters = new Map();
+	for (const w of parse([{ scope: "*", from: "22:00", to: "06:00", tz: "America/New_York", days: ["fri", "sun"] }, { scope: "acme/web", from: "00:00", to: "12:00", tz: "Asia/Tokyo" }])) {
+		const start = windowStartAfter(w, UTC(2026, 10, 8, 15), { formatters });
+		assert.equal(windowEndAt(w, start - 60_000), null);
+		assert.ok(windowEndAt(w, start + 60_000) > start);
+	}
+	assert.equal(formatters.size, 2, "the caller's formatter cache is used");
+});
+
+test("near a clock change windowStartAfter names the minute windowEndAt opens at, in spring and in autumn", () => {
+	const amsterdam = (from, to) => parse([{ scope: "*", from, to, tz: "Europe/Amsterdam" }])[0];
+	// 25 October 2026: 02:59 is followed by 02:00 again, at 01:00 UTC. 01:30 is still summer time.
+	assert.equal(windowStartAfter(amsterdam("01:30", "05:00"), UTC(2026, 10, 24, 20)), UTC(2026, 10, 24, 23, 30));
+	assert.equal(windowStartAfter(amsterdam("02:30", "05:00"), UTC(2026, 10, 24, 20)), UTC(2026, 10, 25, 0, 30), "the first of the two");
+	assert.equal(windowStartAfter(amsterdam("03:30", "05:00"), UTC(2026, 10, 24, 20)), UTC(2026, 10, 25, 2, 30));
+	// 29 March 2026: 01:59 is followed by 03:00, at 01:00 UTC. 02:30 is never shown, so the window opens with the change.
+	assert.equal(windowStartAfter(amsterdam("01:30", "05:00"), UTC(2026, 3, 28, 20)), UTC(2026, 3, 29, 0, 30));
+	assert.equal(windowStartAfter(amsterdam("02:30", "05:00"), UTC(2026, 3, 28, 20)), UTC(2026, 3, 29, 1));
+	assert.equal(windowStartAfter(amsterdam("03:30", "05:00"), UTC(2026, 3, 28, 20)), UTC(2026, 3, 29, 1, 30));
+	// Sydney goes back at 03:00 on 5 April 2026, 16:00 UTC the day before: the clock is back inside a window that had ended.
+	const [sydney] = parse([{ scope: "*", from: "22:00", to: "02:30", tz: "Australia/Sydney" }]);
+	assert.equal(windowStartAfter(sydney, UTC(2026, 4, 4, 15, 40)), UTC(2026, 4, 4, 16));
+	// And against windowEndAt itself, asked every five minutes, over windows and zones either side of Greenwich.
+	const formatters = new Map();
+	const holds = (w, at) => (windowEndAt(w, at, formatters) ?? 0) > at;
+	const step = 5 * 60_000;
+	for (const [tz, change] of [["Europe/Amsterdam", UTC(2026, 3, 29, 1)], ["Europe/Amsterdam", UTC(2026, 10, 25, 1)], ["America/New_York", UTC(2026, 3, 8, 7)], ["America/New_York", UTC(2026, 11, 1, 6)], ["Australia/Sydney", UTC(2026, 4, 4, 16)], ["Australia/Sydney", UTC(2026, 10, 3, 16)], ["Australia/Lord_Howe", UTC(2026, 4, 4, 15)]]) {
+		for (const [from, to] of [["00:30", "01:30"], ["22:00", "02:30"], ["21:00", "01:45"], ["01:30", "02:30"], ["02:30", "03:30"], ["23:00", "02:15"], ["14:00", "02:30"]]) {
+			const [w] = parse([{ scope: "*", from, to, tz }]);
+			for (const now of [change - 4 * 3_600_000, change - 3_600_000, change - 1_800_000, change + 900_000]) {
+				let opens = now + step;
+				while (!(holds(w, opens) && !holds(w, opens - step))) opens += step;
+				assert.equal(windowStartAfter(w, now, { formatters }), opens, `${tz} ${from} to ${to}, asked at ${new Date(now).toISOString()}`);
+			}
+		}
+	}
+});
+
+test("pauseRunEnd follows a scope's windows that meet, to the end of the last, and no further than it is asked to", () => {
+	const hour = 3_600_000;
+	const at = UTC(2026, 10, 8, 23);
+	const [evening, night, gap] = parse([{ scope: "*", from: "20:00", to: "00:00" }, { scope: "*", from: "00:00", to: "06:00" }, { scope: "*", from: "06:01", to: "08:00" }]);
+	assert.deepEqual(pauseRunEnd([evening], at), { until: at + hour, more: false });
+	assert.deepEqual(pauseRunEnd([night, evening, gap], at), { until: at + 7 * hour, more: false }, "a minute's gap ends it");
+	assert.equal(pauseRunEnd([night, gap], at), null);
+	assert.equal(pauseRunEnd([], at), null);
+	const [day] = parse([{ scope: "*", from: "06:00", to: "20:00" }]);
+	assert.deepEqual(pauseRunEnd([evening, night, day], at), { until: UTC(2026, 10, 16, 0), more: true }, "never open: a week looked at");
+	assert.deepEqual(pauseRunEnd([evening, night], at, { withinMs: hour }), { until: at + hour, more: true });
+	assert.deepEqual(pauseRunEnd([evening], at, { withinMs: hour }), { until: at + hour, more: false }, "one that ends where the look does ends");
+	// Bounded by count too: 240 windows of six minutes that meet all day.
+	const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+	const short = parse(Array.from({ length: 240 }, (_, i) => ({ scope: "*", from: hhmm(i * 6), to: hhmm(i * 6 + 6) })));
+	assert.deepEqual(pauseRunEnd(short, UTC(2026, 10, 8, 0)), { until: UTC(2026, 10, 8, 0) + 101 * 6 * 60_000, more: true });
+});
+
+test("on the night a clock changes a window holds while the clock shows a time inside it, and ends when it no longer does (issue #1587)", () => {
+	const end = (tz, from, to, at) => { const e = windowEndAt(parse([{ scope: "*", from, to, tz }])[0], at); return e === null ? null : new Date(e).toISOString().slice(0, 16); };
+	const ams = "Europe/Amsterdam";
+	// 29 March 2026: 01:59 is followed by 03:00, at 01:00 UTC. The window of the issue, asked at its first minute and its last.
+	assert.equal(end(ams, "00:30", "01:30", UTC(2026, 3, 28, 23, 30)), "2026-03-29T00:30");
+	assert.equal(end(ams, "00:30", "01:30", UTC(2026, 3, 29, 0, 29)), "2026-03-29T00:30");
+	assert.equal(end(ams, "00:30", "01:30", UTC(2026, 3, 29, 0, 30)), null);
+	assert.equal(end(ams, "22:00", "02:30", UTC(2026, 3, 28, 22)), "2026-03-29T01:00", "a `to` the clock skips: the window ends with the change");
+	assert.equal(end(ams, "22:00", "06:00", UTC(2026, 3, 28, 22)), "2026-03-29T04:00");
+	// 25 October 2026: 02:59 is followed by 02:00 again, at 01:00 UTC. A `to` shown twice ends it twice.
+	assert.equal(end(ams, "22:00", "02:30", UTC(2026, 10, 24, 21)), "2026-10-25T00:30", "the first 02:30");
+	assert.equal(end(ams, "22:00", "02:30", UTC(2026, 10, 25, 0, 45)), null, "between the two the clock is past it");
+	assert.equal(end(ams, "22:00", "02:30", UTC(2026, 10, 25, 1)), "2026-10-25T01:30", "and back inside, to the second");
+	assert.equal(end(ams, "02:30", "05:00", UTC(2026, 10, 25, 0, 30)), "2026-10-25T01:00", "a clock that goes back out of the window ends it there");
+	assert.equal(end(ams, "02:30", "05:00", UTC(2026, 10, 25, 1, 30)), "2026-10-25T04:00");
+	assert.equal(end("Australia/Sydney", "20:00", "08:00", UTC(2026, 10, 3, 11)), "2026-10-03T21:00");
+});
+
+test("windowEndAt against the clock itself, minute by minute over both changes of a year in zones that change at other hours (issue #1587)", () => {
+	const MIN = 60_000;
+	const NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+	const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+	const nights = [["Europe/Amsterdam", UTC(2026, 3, 28, 12)], ["Europe/Amsterdam", UTC(2026, 10, 24, 12)], ["America/New_York", UTC(2026, 3, 7, 17)], ["America/New_York", UTC(2026, 10, 31, 16)], ["Australia/Sydney", UTC(2026, 4, 4, 2)], ["Australia/Sydney", UTC(2026, 10, 3, 2)], ["America/Havana", UTC(2026, 3, 7, 17)], ["America/Havana", UTC(2026, 10, 31, 16)], ["Australia/Lord_Howe", UTC(2026, 4, 4, 2)], ["Asia/Beirut", UTC(2026, 3, 28, 10)]];
+	const cuts = [[30, 90], [90, 150], [150, 210], [120, 180], [150, 60], [178, 172], [160, 126], [1320, 150], [1320, 360], [60, 1410], [0, 30], [1410, 0]];
+	for (const [tz, from] of nights) {
+		const clock = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+		// Two and a half days: a window that is on in the first day ends inside it.
+		const shown = Array.from({ length: 3600 }, (_, i) => { const p = Object.fromEntries(clock.formatToParts(from + i * MIN).map((x) => [x.type, Number(x.value)])); return { min: (p.hour % 24) * 60 + p.minute, day: Date.UTC(p.year, p.month - 1, p.day) / 86_400_000 }; });
+		const formatters = new Map();
+		for (const [i, [a, b]] of cuts.entries()) {
+			const days = i % 4 === 3 ? ["sat", "sun"] : null;
+			const [w] = parse([{ scope: "*", from: hhmm(a), to: hhmm(b), tz, ...(days ? { days } : {}) }]);
+			const runs = (day) => days === null || days.includes(NAMES[(day + 4) % 7]);
+			const on = shown.map(({ min, day }) => (a < b ? min >= a && min < b && runs(day) : (min >= a && runs(day)) || (min < b && runs(day - 1))));
+			const ends = new Array(on.length).fill(null);
+			for (let m = on.length - 2; m >= 0; m--) if (on[m]) ends[m] = on[m + 1] ? ends[m + 1] : from + (m + 1) * MIN;
+			for (let m = i % 5; m < 1500; m += 5) assert.equal(windowEndAt(w, from + m * MIN + 17_000, formatters), ends[m], `${tz} ${hhmm(a)} to ${hhmm(b)} at ${new Date(from + m * MIN).toISOString()}`);
+		}
+	}
+});
+
+test("pauseHoldOfEverything holds work with no scope by the windows over everything alone, and names the one that ends last (issue #1586)", () => {
+	const at = UTC(2026, 10, 8, 12);
+	const [day, late, repo, folder] = parse([{ scope: "*", from: "09:00", to: "17:00" }, { scope: "*", from: "11:00", to: "19:00" }, { scope: "acme/web", from: "09:00", to: "23:00" }, { scope: "/srv/site", from: "09:00", to: "23:00" }]);
+	assert.deepEqual(pauseHoldOfEverything([day, late, repo, folder], at), { until: UTC(2026, 10, 8, 19), window: pauseWindowDigest(late) });
+	assert.equal(pauseHoldOfEverything([repo, folder], at), null);
+	assert.equal(pauseHoldOfEverything([day], UTC(2026, 10, 8, 18)), null);
+	for (const none of [[], null, undefined]) assert.equal(pauseHoldOfEverything(none, at), null);
+	assert.equal(pauseUntilMs([day], { kind: "local" }, at), null, "a job with no folder is still under no window of its own");
 });

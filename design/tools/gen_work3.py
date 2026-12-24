@@ -239,36 +239,109 @@ LIVE = [("14:02", "read", "Read <code class='wf-mono'>src/export/format.ts</code
         ("14:15", "running", "Running <code class='wf-mono'>npm run test:export</code> …")]
 
 
+def live_step(glyph, title, text, who):
+    return f'<li class="ch">{sm(glyph)}<b>{title}</b><small>{text}</small><span>{who}</span></li>'
+
+
+def live_side():
+    """The side of a run with no record yet: what the queue and its host hold, and nothing they do not."""
+    return f"""<aside class="wf-card wf-side2" id="p-wrl-facts" data-panel aria-label="About this attempt">
+  {props([("Task", '<a class="link" href="#">web#520</a> Date format for exports'), ("Attempt", code("gh-8d14") + " · " + code("/run/acme/web/520")),
+          ("Started by", '<a class="link" href="#">row 3</a>'), ("Machine", "mini1, local"), ("Model", "openai-codex / gpt-6.2-sol"),
+          ("Started", "14m ago, 8s after it was queued"), ("Limit", "120 turns"), ("Its cost", "said when it ends")])}
+  {fold("Or follow it from your own pi", f'<p>{code("pi-dispatch chat gh-8d14")}</p>', sub="the same session")}
+  {fold("Under the hood", props([("Kind", "issue"), ("Flow", code("frontend-fix")), ("Queue", code("pi-dispatch")), ("Queued", "14m ago")]) + note("What it loaded, its tokens, its sandbox&#39;s policy and which of its secrets were placeholders are written when it ends."), sub="queue, sandbox")}
+</aside>"""
+
+
+def live_refused():
+    body = props([("The rule that said no", code("egress-proxy-down")), ("Host", "build3, last beat 9s ago"), ("Its doctor", "The egress proxy does not answer"), ("In its queue", "3 waiting, 1 working"),
+                  ("The same reason", "4 times in the last 24 hours"), ("Spent", "nothing")])
+    return wcard("Why it was refused", say("The network proxy of build3 is down, so nothing would have reached the network.", "", "fix") + acts(btn("Start the proxy", "primary", "play"), btn("Run again", "", "rerun")) + body +
+                 '<p class="wf-sys__l">Never started, so there is no workspace to open. <a class="link" href="#">What this reason means</a></p>', id_="p-wrl-refused")
+
+
+def live_journey():
+    steps_ = "".join([live_step("attention", "It was refused", "Before its container started. Nothing was spent.", "pi-dispatch"),
+                      live_step("doctor", "The cause", "egress-proxy-down, on build3.", "pi-dispatch says it"),
+                      live_step("play", "Put it right", "Start the proxy, here or on the machine.", "you"),
+                      live_step("rerun", "Run it again", "Its automation starts it on the next event too.", "you, or its automation")])
+    return wcard("What happens next", f'<ol class="chs chs--plain chs--4">{steps_}</ol>', id_="p-wrl-journey", sub="and who moves each step on")
+
+
+def live_recovery():
+    rows = "".join(f"<li>{code(i)}<span>{t}</span><span class='muted'>{m}</span></li>" for i, t, m in [
+        ("gh-7be0", "attempt 1, on mini2: its host was lost", "$1.12"), ("gh-7be0.r1", "recovery 1 of 2, on mini1: goes on from checkpoint 3", "said when it ends")])
+    calls = props([("Checkpoints", "3 written, 0 failed, 1 skipped"), ("Resumed from", "checkpoint 3, turn 18"), ("Replayed", "2 calls, answered from the record"), ("Interrupted", "1 call: pi was told it may have half happened"),
+                   ("Not started", "0 calls"), ("Waited for a slot", "42s")])
+    return wcard("Recovery", f'<ul class="wf-att">{rows}</ul>{calls}', id_="p-recovery", sub="attempt 2 of 3")
+
+
+def live_gate():
+    marks = [("ok", "The trigger grants it", "Held by the trigger now"), ("ok", "Who started it", "Written by someone with write access"), ("ok", "The run finished clean", "Completed, with its flow"),
+             ("ok", "The pull request is the run&#39;s", "Opened by this worker, on the default branch"), ("ok", "Every file is inside its paths", "3 files, 41 lines, all inside its paths"),
+             ("ok", "The checks passed", "Passed"), ("ok", "A second agent reviewed it", "Approved"), ("ok", "The switch is off", "Off")]
+    li = "".join(f"<li>{sm('done')}<span><b>{t}</b><small>{x}</small></span></li>" for _, t, x in marks)
+    return wcard("Merge gate", say("<b>Would merge. Left for a person: shadow mode.</b>") + props([("Head", code("4f2a1c0")), ("Pull request", '<a class="link" href="#">#533</a>'), ("Checked", "6m ago"), ("A person&#39;s verdict", "Still open")]) +
+                 f'<ul class="wf-next">{li}</ul>', id_="p-run-merge", sub="shadow")
+
+
+def live_workspace():
+    return wcard("Workspace", say("<b>Try it before you merge.</b> Its workspace is kept on mini1 until 18:00.") + acts(btn("Open in browser", "", "terminal"), btn("Watch", "ghost", "eye")) +
+                 props([("Open now", "you, a shell since 14:20 · End"), ("Folder", code("/workspace"))]) +
+                 fold("Or in your own terminal", f'<p>{code("pi-dispatch sandbox open gh-8d14")}</p>', sub="copy") +
+                 fold("Found something?", "<p>Add it to the automation&#39;s instructions, or fork this run with a message.</p>"), id_="p-workspace")
+
+
+def live_viewer():
+    return wcard("The same run, as a viewer reads it", say("You are a viewer: you read this run, and an operator acts on it.") + steps_list(STEPS_WEB, 2) +
+                 props([("Turn", "18 of 120"), ("Calls", "31, 1 failed"), ("Now", "bash, 34s"), ("Machine", "mini1, local")]) +
+                 note("The steps its skill declares, the counts and the times, the machine and how it ended. Never pi&#39;s words, what a call was given or gave back, the chat, the cost, the workspace or a button."), id_="p-wrl-viewer")
+
+
 def runlive_page():
     rows = "".join(f'<li class="lv{" lv--now" if i == len(LIVE) - 1 else ""}"><span class="lv__t">{t}</span>{sm(g if g != "read" else "eye")}<span>{x}</span></li>' for i, (t, g, x) in enumerate(LIVE))
-    live = wcard("Live", f'<ol class="lvs">{rows}</ol><p class="wf-sys__l">pi&#39;s own words and the tools it ran, as they happen. A viewer sees the steps and times, not the text.</p>',
+    live = wcard("Live", f'<ol class="lvs">{rows}</ol><p class="wf-sys__l">pi&#39;s own words and the tools it ran, as they happen. A call&#39;s arguments and result are folded; a failed one is open.</p>',
                  end='<div class="seg" role="group" aria-label="Scrolling"><button aria-pressed="true">Follow</button><button aria-pressed="false">Hold</button></div>', id_="p-wrl-live")
-    prog = wcard("Progress", steps_list(STEPS_WEB, 2) + '<p class="wf-sys__l">The steps frontend-fix declares (#1355). 14m so far; the last run of this skill took 22m.</p>', sub="step 3 of 5", id_="p-wrl-progress")
+    prog = wcard("Progress", steps_list(STEPS_WEB, 2) + props([("Turn", "18 of 120"), ("Calls", "31, 1 failed"), ("Now", "bash, 34s"), ("Last word", "9s ago")]) +
+                 '<p class="wf-sys__l">The steps its skill declares, as pi reports them.</p>', sub="step 3 of 5", id_="p-wrl-progress")
     steer = wcard("Message pi", f"""<textarea class="wf-compose__t wf-box" rows="3" aria-label="Message pi">Keep the old format behind a setting for one release.</textarea>
   <div class="tk__acts">{btn("Send", "primary", "steer")}<span class="muted">pi reads it before its next step. A message cannot change what the job may do.</span></div>""", id_="p-wrl-steer")
-    side = f"""<aside class="wf-card wf-side2" id="p-wrl-facts" data-panel aria-label="Attempt gh-8d14">
-  {props([("Task", '<a class="link" href="#">web#520</a> Date format for exports'), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'),
-          ("Machine", "mini1, local · 2 of 4 slots busy"), ("Model", code("gpt-6.2-sol") + " on ChatGPT Pro, drawn from strong (29%)"), ("Started", "14m ago"), ("Limit", "no dollars on a plan; up to $20.00 at list price, said when the run ends")])}
-  <div class="tk__acts">{btn("Open a terminal", "", "terminal")}<span class="muted">operators; attaches to this attempt on mini1</span></div>
-  {fold("Or follow it from your own pi", code("pi-dispatch chat gh-8d14"), sub="")}
-  {fold("Under the hood", props([("Session", code("pi/issue-520")), ("Loaded", "2 skills, 1 MCP server"), ("Image", code("pi-job 5.6.1"))]), sub="session, loaded")}
-</aside>"""
     tiles = "".join([
-        state_tile("fix", "Could not start", "No machine has the label <code class='wf-mono'>big-disk</code>. Nothing ran and nothing was spent.", btn("Change the labels", "", "edit")),
-        state_tile("ask", "Needs you", "pi asks: &#34;Keep the old date format for API clients?&#34; The question leads the page; the answer box is under it.", btn("Answer", "primary")),
-        state_tile(None, "Recovering", "mini2 restarted mid-run. Attempt 2 goes on from checkpoint 3 of 4; nothing is spent twice.", '<a class="link" href="#">Both attempts</a>'),
-        state_tile(None, "In a sandbox", "It ran in OpenShell on mini2. The cost is a floor until the sandbox reports its last tokens.", ""),
-        state_tile(None, "Waiting for a lock", "staging-stack is held by gh-9a41, web#540&#39;s deploy, since 09:43. First in line; gives up in 1h 22m. It holds no project slot.", '<a class="link" href="#">Locks</a>'),
-        state_tile("ready", "Ended, workspace kept", "Its workspace stays until 18:00. Open a shell on it in your own terminal.", btn("Open a shell", "", "terminal")),
-        state_tile("ready", "At the merge gate", "Class normal. Checks at 4f2a1c0: 3 of 3 passed, review approved. Its grant is in shadow, so merging is yours.", btn("Merge on GitHub", "primary", "pr") + btn("Run again", "ghost", "rerun")),
+        state_tile(None, "In line", "Every slot of mini1 is busy. It starts when one frees.", btn("Open System", "", "fleet")),
+        state_tile(None, "Waiting for a lock", "staging-stack is held by gh-9a41 since 09:43. It holds no slot while it waits.", btn("Open the locks", "", "")),
+        state_tile(None, "Waiting for a sign-in", "The MCP server it needs is signed in on mini2, which is not up.", btn("Open Connections", "", "")),
+        state_tile(None, "Held for a date", "Not before 2 Jan 09:00.", btn("Start now", "", "play")),
+        state_tile("fix", "Could not start", "Its reason in one sentence, the page that puts it right, and Run again once it is.", btn("Start the proxy", "", "play")),
+        state_tile("ask", "Needs you", "The question leads the page, and the answer is under it.", btn("Answer", "")),
+        state_tile(None, "Being answered", "An answer was sent, and waits in line for a slot.", ""),
+        state_tile(None, "Answered", "It goes on as gh-2f6b.", btn("Open gh-2f6b", "", "")),
+        state_tile(None, "Recovering", "Its host was lost. It goes on from checkpoint 3 as recovery 1 of 2.", btn("Open the recovery", "", "")),
+        state_tile("fix", "Waits for its machine", "Its machine stopped answering while it ran, so this try did not fail by itself. The same run goes once more, by itself, when that machine is well again. Cancel stops that.", btn("Open mini1", "", "fleet")),
+        state_tile(None, "The queue could not be read", "Whether it still runs is not known. The page tries again by itself.", ""),
+        state_tile(None, "No reason was kept", "It failed, and its record holds no reason. The page says so.", btn("Open System", "", "fleet")),
+        state_tile(None, "A paused run", "Its line leads, as below: how long pi keeps its place, and what holds it up. The request stands under it.", ""),
+        state_tile(None, "Whether it waits is not known", "The page says so, never that pi is at work.", ""),
     ])
+    wait = lambda tag, tone, title, text, act="": f'<li><span class="wq-pill tone-{tone}">{tag}</span><span><b>{title}</b><small>{text}</small></span>{act}</li>'
+    both, free = f'<span>{btn("Keep a day longer", "")}{btn("Free it now", "")}</span>', f'<span>{btn("Free it now", "")}</span>'
+    paused = ('<h3 class="wf-h3">While its sandbox waits for an answer</h3><ul class="wq-lines">' + "".join([
+        wait("Paused", "parked", "pi keeps its place for 23h 34m", "Its sandbox is paused: no CPU, no job slot, no model cost. It wakes when you send.", both),
+        wait("Gave its turn", "parked", "pi keeps its place for 23h 34m", "Another job has its turn, so that one goes first. pi wakes when it is its turn again.", both),
+        wait("Holds a lock", "refused", "pi keeps its place for 12 minutes", "It holds staging-stack, and 2 jobs wait for it. After 15 minutes the sandbox closes and the lock is free. Your answer then starts a new run.", free),
+        wait("Asleep", "idle", "pi keeps its place for 19h", "Another job needed the memory, so the sandbox sleeps on disk. pi wakes with the same files and conversation.", both),
+        wait("Closing", "idle", "Its question is closed", "Nobody answers it any more, so its sandbox closes in a moment."),
+        wait("Answered", "idle", "pi goes on with your answer", "The answer was sent, and its worker has not taken it yet. pi wakes when it does."),
+        wait("Working", "running", "pi goes on with your answer", "main got 3 commits while it waited. pi reads those first.")]) + "</ul>" +
+        '<p class="wf-sys__l">Cancel ends this run and closes its sandbox. The question stays open, and an answer then starts a new run.</p>')
     asked = dict(T["you"][0], details=[], links=[], checked=[])
     answer = f"""<div class="wf-cols wf-cols--task"><div class="wf-stack">{wcard("When it needs you", need(asked, "full") + note("The same request as on its task (WorkTask), and the same preview. Its details, links, the council&#39;s votes and pi-dispatch&#39;s checks follow here too, under the choices."), id_="p-wrl-answer", sub="the page of gh-2f6a")}</div>
   <div class="wf-stack">{wcard("Send answer opens its preview", answer_bar() + fold("Or answer from your own pi", f'<p class="wf-sys__l">{code("pi-dispatch chat gh-2f6a")} on a machine that keeps its session.</p>'), id_="p-wrl-confirm")}</div></div>"""
-    states = wcard("This page in its other states", f'<div class="stts">{tiles}</div><p class="wf-sys__l">Same page, same place: the state leads in one sentence with its one action; the rest stays where it is above.</p>', id_="p-wrl-states")
+    states = wcard("This page in its other states", f'<div class="stts">{tiles}</div>{paused}<p class="wf-sys__l">Same page, same place: the state leads in one sentence with its one action; the rest stays where it is above. One table holds every state and every wait the worker knows.</p>', id_="p-wrl-state")
+    more = f"""<div class="wf-cols wf-cols--even"><div class="wf-stack">{live_refused()}{live_recovery()}{live_viewer()}</div><div class="wf-stack">{live_gate()}{live_workspace()}</div></div>"""
     inner = (head("Date format for exports", f'<span class="tk__ref">web#520</span> attempt gh-8d14 · {badge("running", "Working")} · Change the code, step 3 of 5',
                   end=btn("Cancel", "ghost", "cancel")) +
-             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{prog}{live}{steer}</div>{side}</div>' + answer + states)
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{prog}{live}{steer}</div>{live_side()}</div>' + answer + states + live_journey() + more)
     return wshell("Runs", ["System", "Runs", "gh-8d14"], inner)
 
 
@@ -421,25 +494,103 @@ def security_page():
 
 
 # ---------------------------------------------------------------- WorkZeroTouch (#1314)
+ZT_CAUSES = [("parked", "parked", "Questions", "A person answered a question a run asked.", "The questions they ask"),
+             ("shield", "attention", "Approvals", "A person approved or declined a request, a limit raise mostly.", "Raise the limit that asks"),
+             ("failed", "failed", "Failed or refused, then re-run", "A person started a failed or refused run again.", "What failed"),
+             ("refused", "refused", "Refused until config was fixed", "A person changed the setup because of the refusal.", "The fixes"),
+             ("steer", "running", "Steered", "A person's message reached the run while it worked.", "Say it in its instructions"),
+             ("cancel", "idle", "Cancelled", "A person cancelled the run while it worked.", "What was cancelled")]
+ZT_PROJECTS = [("web", 58, 9, 24, "2 days", [5, 1, 2, 0, 1, 0]), ("api", 64, 13, 33, "waiting now", [9, 2, 2, 0, 0, 0]), ("billing", 41, 13, 28, "1 day", [2, 2, 3, 5, 1, 0]),
+               ("ops", 34, 1, 5, "9 days", [0, 0, 0, 0, 0, 1]), ("shop", 17, 2, 21, "4 days", [1, 0, 0, 0, 1, 0])]
+
+
+def zt_level(rate):
+    return ("ok", "done", "Under goal") if rate < 5 else ("attention", "attention", "Above goal") if rate < 30 else ("failed", "attention", "High")
+
+
+def zt_bar(counts, whole, name):
+    at, out = 0, ""
+    for (_, tone, label, _, _), n in zip(ZT_CAUSES, counts):
+        if not n: continue
+        x, w = at / whole * 100, n / whole * 100
+        at += n
+        out += f'<g class="tone-{tone}"><rect x="{x:.1f}%" y="0" width="{w:.1f}%" height="22" rx="5"/>' + (f'<text x="{x + w / 2:.1f}%" y="16" text-anchor="middle">{n}</text>' if w >= 5 else "") + "</g>"
+    said = ", ".join(f"{c[2]} {n}" for c, n in zip(ZT_CAUSES, counts) if n)
+    return f'<svg class="wzt-cb" height="22" role="img" aria-label="{name}: {said}">{out}</svg>'
+
+
+def zt_row(name, runs, touched, before, since, most, sub=False):
+    rate = touched / runs * 100
+    tone, glyph, word = zt_level(rate)
+    diff = round(rate) - before
+    lead = '<span class="ic ic--sm"></span>' if sub else sm("chev-r")
+    return (f'{lead}<span>{f"<b>{name}</b>" if sub else ptag(name)}<small>{touched} of {runs} runs</small></span>'
+            f'<span><svg class="pbar tone-{tone}" height="10" role="meter" aria-valuenow="{rate:.0f}" aria-valuemin="0" aria-valuemax="100" aria-label="{name}: {rate:.0f}% of runs needed a person, goal under 5%"><rect class="pbar__bed" width="100%" height="10" rx="5"/>'
+            f'<rect class="pbar__fill" width="{min(rate / 40 * 100, 100):.1f}%" height="10" rx="5"/><line class="wzt-goal" x1="12.5%" x2="12.5%" y1="-4" y2="14"/></svg><span class="wzt-mv"><b>{rate:.0f}%</b><span class="wzt-lv tone-{tone}">{sm(glyph)}{word}</span></span></span>'
+            f'<span>{"down" if diff < 0 else "up"} {abs(diff)} points<small>from {before}%</small></span><span>{since}<small>most often: {most}</small></span>')
+
+
+def zt_projects():
+    most = {"web": "questions", "api": "questions", "billing": "config fixed", "ops": "cancelled", "shop": "questions"}
+    rows = ""
+    for name, runs, touched, before, since, _ in ZT_PROJECTS:
+        subs = (f'<ul><li class="wzt-row">{zt_row("acme/api", 39, 12, 42, "waiting now", "questions", True)}</li><li class="wzt-row">{zt_row("acme/api-docs", 25, 1, 9, "12 days", "re-run", True)}</li></ul>'
+                f'<p><a class="link" href="#">Open as runs</a></p>') if name == "api" else ""
+        rows += f'<li><details class="wzt-p"{" open" if name == "api" else ""}><summary class="wzt-row">{zt_row(name, runs, touched, before, since, most[name])}</summary>{subs}</details></li>'
+    head_ = '<div class="wzt-row wzt-row--head" aria-hidden="true"><span></span><span>Project</span><span>Needed a person</span><span>Against 30 days before</span><span>Last touch</span></div>'
+    return wcard("By project", f'{head_}<ul class="wzt-ps">{rows}</ul>{note("The tick is the goal, 5%. A project opens to its repositories and folders. A run counts once, however often a person stepped in.")}', sub="38 of 214 runs needed a person", id_="p-wzt-projects")
+
+
 def zerotouch_page():
-    nums = stats([("Touches per 10 attempts", "1.8", "was 2.6 a month ago", "ok"), ("Attempts with no person", "71%", "of 214"),
-                  ("Questions", "14", "6 of them the same one", "attention"), ("Approvals", "6", "limit raises, mostly")], id_="p-wzt-numbers")
-    proj = wcard("By project", wt([("Project", False), ("Attempts", True), ("Touched", True), ("Most often", False)], [
-        [ptag("api"), "81", "29%", "which test command to run"], [ptag("web"), "64", "22%", "a limit raise for browser tests"],
-        [ptag("billing"), "38", "34%", "a setup problem on build3"], [ptag("docs"), "19", "11%", "where a page should live"], [ptag("ops"), "12", "0%", "none"]]), id_="p-wzt-projects")
-    asks = wcard("A question runs keep asking", f"""{say("<b>Export tests command</b>, a group sam named: 6 runs this week in api, in 6 different tasks.", "", "ask")}
+    trend = [31, 30, 28, 24, 23, 21, 19, 18]
+    y = lambda r: 56 - r / 32 * 56
+    line = " ".join(f"{i * 200 / 7:.1f},{y(r):.1f}" for i, r in enumerate(trend))
+    spark = (f'<div class="wzt-trend"><svg class="wzt-spark" viewBox="-4 -4 208 64" preserveAspectRatio="none" role="img" aria-label="Touch rate each week: {", ".join(f"{r}%" for r in trend)}; goal under 5%"><line class="wzt-spark__goal" x1="0" x2="200" y1="{y(5):.1f}" y2="{y(5):.1f}"/>'
+             f'<polyline class="wzt-spark__l" points="{line}"/></svg><p class="wzt-spark__ax"><span>20 Oct</span><span>goal, dashed</span><span>now</span></p></div>')
+    st = lambda l, v, s_, extra="": f'<div class="wf-stat"><span>{l}</span><b>{v}</b><small>{s_}</small>{extra}</div>'
+    seg = '<div class="seg" role="group" aria-label="Window"><a href="#">7 days</a><a href="#" aria-current="page">30 days</a><a href="#">90 days</a></div>'
+    nums = f"""<div id="p-wzt-numbers" data-panel><div class="wzt-bar">{seg}<p class="wf-sys__l">The whole 30 days are covered. 2 runs stopped before they started, and are not counted.</p></div>
+  <div class="wf-stats wf-stats--4"><div class="wf-stat wzt-rate"><span>Touches per 10 attempts</span><b>1.8</b><small>18%, down 6 points from 24%</small>{badge("attention", "Above goal")}{spark}</div>
+  {st("Attempts with no person", "82%", "176 of 214. The goal is over 95%")}{st("Questions", "17", "6 of them the same one")}
+  {st("Approvals", "5", "limit raises, mostly")}{st("Zero-touch streak", "9 days", "ops, the longest now. 30 days make a zero-touch project")}
+  {st("Waited for a person", "41h", 'median 34m. 1 waits now: <a class="link code" href="#">gh-2f6a</a>, 26m')}{st("Answered from a draft", "6", "sent by a person, so each still counts")}</div></div>"""
+    group = lambda n, name, repo, runs, acts_: f"""<li><div class="wzt-q__h"><span><b>{name}</b><small>{repo}</small></span>{badge("ok" if acts_ is None else "awaiting", "Fixed" if acts_ is None else f"{n} runs")}</div>
+  <p class="wf-sys__l">Asked in {runs}.</p>{f'<div class="tk__acts">{acts_}</div>' if acts_ else '<p class="wf-sys__l">Fixed 24 Nov, none since. <a class="link" href="#p-wzt-fixed">See the fix</a></p>'}</li>"""
+    lk = lambda *ids: ", ".join(f'<a class="link code" href="#">{i}</a>' for i in ids)
+    asks = wcard("A question runs keep asking", f"""<ol class="wzt-qs">
+  <li><div class="wzt-q__h"><span><b>Export tests command</b><small>acme/api, named by sam</small></span>{badge("awaiting", "6 runs")}</div>
+  <p class="wf-sys__l">Asked in {lk("gh-71c2", "gh-6a0e", "gh-5d19")} and 3 more.</p>
   <h4 class="wf-h4">Drafted by run gh-d3a1, for Fix api issues&#39; instructions</h4>
   {yaml_block("Run the export tests with npm run test:export.\nnpm test skips them: they need the EXPORT_DB fixture.", "Drafted sentence")}
   {props([("Room left", "1,412 of 2,000 characters"), ("Tried on", "5 kept runs: 4 completed without asking, 1 asked the same group; $0.82 against $0.95")])}
-  <div class="tk__acts">{btn("Add to instructions", "primary", "done")}{btn("Edit first", "", "edit")}{btn("Try on kept runs", "", "play")}</div>
-  <p class="wf-sys__l">Groups show a name, counts and run links, never the question text. The draft was a paid job, $0.04. A replay holds every other start while it runs.</p>""", id_="p-wzt-asks")
-    fixed = wcard("Fixes and how they do", nexts([("done", "web: where the screenshots go", "helping: 0.31 asks a run before, 0.04 since 2 Dec"),
-                                              ("clock", "billing: refund test limit", "observing: 4 of 10 runs so far"),
-                                              ("attention", "api: staging URL", "no change: 0.12 before, 0.11 since · Undo")]), id_="p-wzt-fixed")
-    rules = wcard("What counts as a touch", nexts([("parked", "A question or an approval", "answered from a draft still counts"), ("refused", "A failure a person restarts", ""),
-                                                   ("info", "Not a touch", "a merge (always a person&#39;s), a review you asked for")]), id_="p-wzt-rules")
+  <div class="tk__acts">{btn("Add to instructions", "primary", "done")}{btn("Edit first", "", "edit")}{btn("Try on kept runs", "", "play")}{btn("Rename", "ghost")}</div></li>
+  {group(2, "2 similar questions, not named yet", "acme/web", lk("gh-1b9d", "gh-0c4e"), btn("Name this group"))}
+  {group(5, "Package manager", "acme/web", lk("gh-09fa", "gh-7f21"), None)}</ol>
+  {fold("1 question in no group yet", f'<p>{lk("gh-ungrouped")}: not grouped yet.</p><div class="tk__acts">{btn("Preview grouping job", "paid")}</div><p class="wf-sys__l">A small paid job groups them by meaning. You name each group.</p>')}
+  <p class="wf-sys__l">Groups show a name, counts and run links, never the question text. The draft was a paid job, $0.04. A replay holds every other start while it runs.</p>""", sub="operators only", id_="p-wzt-asks")
+    ba = lambda l, v, w, tone: f'<p class="wzt-ba"><span>{l}</span><svg class="pbar tone-{tone}" height="8" role="img" aria-label="{l}: {v}"><rect class="pbar__bed" width="100%" height="8" rx="4"/>' + (f'<rect class="pbar__fill" width="{w}%" height="8" rx="4"/>' if w else "") + f"</svg><b>{v}</b></p>"
+    fx = lambda tone, word, what, sub_, before, after, act="": f'<li><div class="wzt-q__h"><span><b>{what}</b><small>{sub_}</small></span>{badge(tone, word)}</div>{ba("Before", before, 100, "attention")}{ba("After", after, round(after / before * 100), "idle" if tone == "held" else tone)}{act}</li>'
+    fixed = wcard("Fixes and how they do", '<ol class="wzt-fx">' +
+                  fx("ok", "Helping", "web: which package manager", "Trigger 3, since 24 Nov. The same 14 days before and after", 5, 0) +
+                  fx("held", "Observing", "billing: a secret it could not read", "Setup changed 29 Nov. 4 of 10 runs so far", 4, 0) +
+                  fx("attention", "No change", "api: staging URL", "Trigger 7, since 2 Dec", 3, 3, f'<div class="tk__acts">{btn("Undo", "", "rerun")}</div>') + "</ol>", id_="p-wzt-fixed")
+    totals = [17, 5, 7, 5, 3, 1]
+    # The counts in words under each project's bar: a thin part has no room for its number, and a colour is no word.
+    short = ["questions", "approvals", "re-run", "config fixed", "steered", "cancelled"]
+    said = lambda c: " &middot; ".join(f"{w} {n}" for w, n in zip(short, c) if n)
+    bars = "".join(f'<li><span><b>{n}</b><small>{t} of {r}</small></span>{zt_bar(c, 13, n)}<small>{said(c)}</small></li>' for n, r, t, _, _, c in ZT_PROJECTS)
+    whys = "".join(f'<li class="tone-{tone}">{sm(g)}<span><b>{l}</b><small>{d}</small><a class="link" href="#">{f}</a></span><b>{n}</b></li>' for (g, tone, l, d, f), n in zip(ZT_CAUSES, totals))
+    rules = wcard("What counts as a touch", f"""<ul class="wzt-cbs"><li><span><b>Every project</b><small>38 of 214</small></span>{zt_bar(totals, 38, "Every project")}</li></ul>
+  <ul class="wzt-why">{whys}</ul>{fold("By project", f'<ul class="wzt-cbs">{bars}</ul>')}
+  <p class="wf-sys__l">Not a touch: a merge (always a person&#39;s), reading a run, opening a sandbox, or a start by a label or a schedule.</p>""", id_="p-wzt-rules")
+    states = wcard("The page in its other states", f"""<div class="stts">
+  {f'<article class="stt">{mark(None)}<div><b>As a viewer</b><p>The numbers, projects, causes and fixes. No question groups, no name on a fix, no instruction text, and no Sandboxes tab.</p></div></article>'}
+  {f'<article class="stt">{mark("fix")}<div><b>Partly covered</b><p>Counted from 18 Nov, when tracking started. Older runs are not counted as untouched.</p></div></article>'}
+  {f'<article class="stt">{mark("fix")}<div><b>2 actions wait to be settled</b><p>They ran and their touches were not recorded, so no rate shows until then.</p><div class="tk__acts">{btn("Preview settling", "")}</div></div></article>'}
+  {f'<article class="stt">{mark(None)}<div><b>Tracking has not started</b><p>A worker turns it on when it starts. No rate, count or streak shows before that.</p></div></article>'}
+</div>""")
     inner = (head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Zero touch", "Runs views") + nums +
-             f'<div class="wf-cols"><div class="wf-stack">{asks}{proj}</div><div class="wf-stack">{fixed}{rules}</div></div>')
+             f'<div class="wf-cols"><div class="wf-stack">{asks}{zt_projects()}</div><div class="wf-stack">{fixed}{rules}</div></div>' + states)
     return wshell("Runs", ["System", "Runs", "Zero touch"], inner)
 
 
@@ -763,6 +914,15 @@ def goal_page():
 TIP_CSS = ".sh-tip { min-height: 264px; }\n"
 
 # The lanes (.rms, .rm), the timeline (.gt-*) and its legend (.rm-legend) are bundle.css's since #1363 builds WorkRoadmap.
+# The line of a sandbox that waits for an answer (#1567): WorkQuestions', and the cards that draw it beside it.
+WAIT_CSS = """.wq-lines li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
+.wq-lines li > span:nth-child(2) { display: grid; flex: 1 1 280px; gap: 2px; min-width: 0; }
+.wq-lines li > span:nth-child(3) { display: flex; flex-wrap: wrap; gap: 8px; }
+.wq-lines b { font-size: 15px; line-height: 22px; }
+.wq-lines small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wq-pill { flex: 0 0 118px; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--tone-tint); color: var(--tone-ink); font-size: 13px; line-height: 18px; font-weight: 650; }
+"""
+
 CSS3 = """
 .lvs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .lv { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 19px; }
@@ -825,11 +985,12 @@ README3 = {
                     "Each part draws what its page reads. The shell itself reads the session (name, role, whether this browser is remembered, and when it signed in, which #1356 adds), the projects file and the work lanes for the sidebar's list, the Parked count for the Tasks badge, and the machines' problems for the health dot; all three are one read, kept for a moment, so no page reads more for them (#1449).",
                     "One shell and one kit keep forty pages alike, and let a builder check a page against its card part by part. It replaces the Components group's Shell card and the pill bar #1257 drew.\n\n**Added on 15 Dec.** The ? popover, open, with its rules, from #1325's carry-over item; the card's own long paragraphs moved behind one. The console draws it since #1325: on Home's Needs you, Tasks' Needs you, a project's Skills and a trigger's steps.",
                     "**Built (#1356, #1325, #1449).** Every page of the console is drawn in this shell. Its status marks, the ? of a card head and its rule for a time came with #1325; the projects, the health dot and the one search with #1449."),
-    "WorkRunLive": rd("An attempt while it runs: its declared steps, what pi does live, a message to pi, and its facts; then the same page in each other state.",
-                      "- **Progress**: the steps its skill declares (#1355), the one it is on, and how long the last run of this skill took.\n- **Live**: pi's words and the tools it ran, as they happen; Follow or Hold the scroll. A viewer sees steps and times, not text.\n- **Message pi**: read before its next step; it cannot change what the job may do.\n- **The side**: task, what started it, machine, model, time and its limit (what it spent shows when the run ends); Open a terminal (operators) and Under the hood, folded.\n- **When it needs you**: the request leads the page, the same Needs you item its task draws, with the choices, and Send answer opens its preview: what it posts, that the session goes on, what it holds before the first token, Post and resume for up to its limit, and Withdraw until it starts again, which takes the answer back so the request waits for you again. The same part as on the task (WorkTask). The terminal route is folded under it.\n- **Other states**, each leading with one sentence and one action: could not start, needs you, recovering, in a sandbox, ended with its workspace kept, at the merge gate.",
-                      ["p-wrl-progress", "p-wrl-live", "p-wrl-steer", "p-wrl-facts", "p-wrl-answer", "p-wrl-confirm", "p-wrl-states"],
-                      "The run record and its progress (#644, #1355), the live transcript the run page reads today, steering, the attach command, the recovery track, the sandbox's cost floor, the kept workspace and the merge gate (#834).",
-                      "It replaces RunLive and the Run* state cards with one page whose top line changes with the state, so a person learns one page.\n\n**Added for #1357.** The request on its run's page and the answer's preview, from the carry-over list: Send answer went straight through before."),
+    "WorkRunLive": rd("An attempt while it runs, and the same page in every state it can be in before it has ended.",
+                      "- **The head**: the task's title for an operator, its reference for a viewer, the state, and where it is: the step it is on, what it waits for, or the run it goes on as. Cancel stands at its end, quiet, while there is something to cancel.\n- **The state** (`p-wrl-state`) leads in one sentence with its one action, for a run that waits, asks, was answered, recovers or could not be read. One table holds every state: each wait the worker knows, each way a run is held for a person, and each family of refusals, with its sentence and the one page or press that moves it on. A test fails when the worker learns a word the table does not have. A run at work needs no such line: its progress leads.\n- **A paused run** (#1567): its sandbox waits for an answer. The state's card has the same line as its task (WorkQuestions): paused, gave its turn, in line, holds a lock, asleep, answered, or going on with the answer; how long pi keeps its place, Keep a day longer and Free it now. The request stands on this page and is answered here, with the page's one solid button; where it cannot be read, Open its task. No Message pi, since nothing in it reads one, and no Live over the transcript. Progress stops at the pause: the time it waits is never counted as work. Cancel ends the run, closes the sandbox and leaves the question open. A viewer reads the line and no word of the question. Once it ended asking, the line under the request says why the sandbox closed, or why it never waited in one.\n- **Progress**: the steps its skill declares (#1355) and the one it is on; the turn, the calls with how many failed, the call that runs now with its timer, and when it last said something. A skill that reports nothing yet says so.\n- **Live**: pi's words and the tools it ran, as they happen, filtered by kind; Follow or Hold the scroll. A call's arguments and result are folded, and a failed one is open. For operators: a viewer reads the steps and the times.\n- **Message pi**: read before its next step; it cannot change what the job may do (WorkRunActions).\n- **The side**: the task, the attempt with its short address, the automation's row that started it or that this is not known, the machine and its venue, the model, when it started, and its turn limit. Folded: the command that follows it from your own pi, and Under the hood. What a run spent, loaded and was allowed is written when it ends, and the side says that rather than a guess.\n- **When it needs you**: the request leads the page, the same Needs you item its task draws, with the choices, and Send answer opens its preview: what it posts, that the session goes on, what it holds before the first token, Post and resume for up to its limit, and Withdraw until it starts again, which takes the answer back so the request waits for you again. The same part as on the task (WorkTask). The terminal route is folded under it.\n- **Why it was refused** (`p-wrl-refused`): the rule that said no, the machine with its beat, its doctor and its queue, how often the same reason stood in the last 24 hours, its docs page, and that there is no workspace to open. The one action puts the cause right.\n- **What happens next** (`p-wrl-journey`), for a run that failed or was refused: its steps, and who moves each of them on.\n- **Recovery** (`p-recovery`): each attempt with its machine and what it cost, once; checkpoints written, failed and skipped; where it went on from; the calls replayed, interrupted and not started.\n- **Merge gate** (`p-run-merge`, #834): each condition with what was found, merged by the gate or left for a person, and what that person did.\n- **Workspace** (`p-workspace`), for operators: why you would open it, for each way a run ends; who has a shell on it; Open in browser, Watch, and the command. While the run works it says that it opens when it ends.\n- **A viewer** reads the states, steps and times, and no words of pi's, no cost of this attempt, no workspace and no button.",
+                      ["p-wrl-progress", "p-wrl-live", "p-wrl-steer", "p-wrl-facts", "p-wrl-answer", "p-wrl-confirm", "p-wrl-state", "p-wrl-journey", "p-wrl-refused", "p-recovery", "p-wrl-viewer", "p-run-merge", "p-workspace"],
+                      "The run's place in its queue and why it waits, its progress (#644, #1355), the live transcript, its host's row, the request it asks, the recovery track, the kept workspace and the merge gate (#834), and what its worker last said of a sandbox that waits for an answer (#1567).",
+                      "It replaces RunLive and the Run* state cards with one page whose top line changes with the state, so a person learns one page.\n\n**Added for #1357.** The request on its run's page and the answer's preview, from the carry-over list: Send answer went straight through before.\n\n**Changed by #1360.** Three things the card drew are not on the page, since nothing holds them: how long the last run of a skill took, how many of a machine's slots are busy, and a terminal on an attempt that still works. A shell opens on the workspace a run leaves.",
+                      "**Built (#1360), part of #1352**, at a run's one address (`/run?id=`, and `/run/<repository>/<number>` for the newest). When it ends the page becomes WorkRun's, open in front of you."),
     "WorkHost": rd("One machine in full: what is wrong now and how to fix it, its jobs, its room, where jobs run on it, its week, labels, versions and the doctor.",
                    "- **Now** leads: the problem in a sentence, the fix as a button the machine's worker carries out (#1293), Check again; the command folded.\n- **Jobs on build3**: what runs, waits and why.\n- **Room**: slots, memory and CPU promised against the machine's budget. **Where jobs run here**: each venue, what it declares and serves, when it was checked.\n- **Last 7 days**, **Labels and versions** (#1321), **Doctor**.\n- **Pause its own queue** (shared jobs still come), **Run the doctor**, each with a preview; the **Settings** tab is WorkHostSettings.",
                    ["p-who-now", "p-who-jobs", "p-who-room", "p-who-venues", "p-who-week", "p-who-labels", "p-who-doctor"],
@@ -852,10 +1013,11 @@ README3 = {
                        "Secret profiles and bundles with their resolvers, roles, pinned versions per host, the hash-chained audit log.",
                        "It replaces SecretsScreen, UpdatesScreen and AuditScreen as sections of one Settings page (#1293)."),
     "WorkZeroTouch": rd("System > Runs > Zero touch: how often an attempt needed a person, where, and the fix for a question runs keep asking.",
-                        "- **The numbers**: touches per 10 attempts and the trend, attempts with no person, questions, approvals.\n- **A question runs keep asking**: a group a person named, never the question text; a sentence drafted by a run for the automation's instructions, with the room left and its replay on kept runs; Add to instructions, Edit first, Try on kept runs.\n- **Fixes and how they do**: each fix's verdict (helping, observing, no change, worse, unknown); Undo on no change or worse.\n- **By project**, **What counts as a touch**.",
+                        "- **The numbers**, over 7, 30 or 90 days: touches per 10 attempts with the week by week line, the 5% goal and a word (*Under goal*, *Above goal*, *High* from 30%); attempts with no person; questions; approvals; the zero-touch streak, whose 30 days make a zero-touch project; the hours runs waited for a person, the median and what waits now; what was answered from a draft.\n- **A question runs keep asking**: each group, named by a person, never the question text. Name this group, Add to instructions with the exact change to the triggers file, and the paid job that groups what is in no group. A fixed group stays, with *none since*.\n- **By project**: a meter with the goal's tick, the change against the window before, the last touch and the most common cause. A project opens to its repositories and to Open as runs.\n- **Fixes and how they do**: each fix's count before and after over equal spans, and its word; Undo removes the sentence.\n- **What counts as a touch**: the six causes as one bar, each with its count and a link to its fix, and by project in a fold, the counts in words under each bar.\n- **As a viewer**: no question groups, no name on a fix, no instruction text, no Sandboxes tab.",
                         ["p-wzt-numbers", "p-wzt-asks", "p-wzt-projects", "p-wzt-fixed", "p-wzt-rules"],
-                        "Zero touch's counts and named question groups, a drafted fix and its replay on kept runs, verdicts (#1314).",
-                        "A number to drive to zero, and the one action that lowers it, on one page.", "**Planned (#1314).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
+                        "Touch facts and run records, question groups and the fixes log (#777, on this page since #1360). From #1314: a sentence drafted by a run, the room left for it, its replay on kept runs, and a verdict by how often each run asks.",
+                        "A number to drive to zero, and the one action that lowers it, on one page. A person writes every name and every sentence.",
+                        "**Built by #1360.** The drafted sentence, Room left, Tried on, Edit first, Try on kept runs and the verdicts *worse* and *unknown* wait for #1314; the page shows one tile naming it. The deployment's 214 runs, 38 touches, trend, groups and fixes are sample data."),
     "WorkKnowledge": rd("Project > Knowledge: standing answers with their sources, the ones to re-confirm, and notes pi proposes from an attempt.",
                         "- **Standing answers**: question, answer, source, how often used; a mark when its source changed.\n- **Proposed by pi**: a note from an attempt with its source; Adopt, Edit then adopt, Dismiss.\n- **To re-confirm**: answers whose source changed or whose review date passed (`reviewAfterDays`); Re-confirm or Edit. A stale answer is held back from drafts and the council.",
                         ["p-wk-answers", "p-wk-proposed", "p-wk-reconfirm"],
@@ -924,6 +1086,6 @@ CARDS3 = [
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS3:
         out = page()
-        write(name, card_marker(GROUP, h, w, subtitle), title, out, PAGE_CSS + CSS2 + CSS3 + (TIP_CSS if name == "WorkShell" else ""))
+        write(name, card_marker(GROUP, h, w, subtitle), title, out, PAGE_CSS + CSS2 + CSS3 + (TIP_CSS if name == "WorkShell" else WAIT_CSS if name == "WorkRunLive" else ""))
         readme(name, README3[name])
     print("work first, the remaining pages, written")

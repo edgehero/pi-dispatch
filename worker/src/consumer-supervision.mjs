@@ -1,6 +1,10 @@
 import { gateConsumer, observeConsumer } from "./bullmq-internals.mjs";
 import { CONSUMER_HEALTH_VERSION, CONSUMER_ROLES } from "./consumer-health.mjs";
 
+/** Why a worker takes no new job while its machine is retired, or given another name (machine-wiring.mjs): each ends this process. */
+export const RETIRE_HOLD = "machine-retire";
+export const RENAME_HOLD = "machine-rename";
+
 /** All consumers share one fatal callback; a socket close that will reconnect is not a fatal event. */
 export function makeConsumerSupervisor({ onFatal = () => {}, now = Date.now, monotonic = () => performance.now() } = {}) {
 	const entries = new Map();
@@ -86,6 +90,8 @@ export function makeConsumerSupervisor({ onFatal = () => {}, now = Date.now, mon
 		},
 		/** Whether this process takes no job any more. */
 		stopping: () => stopping,
+		/** Whether a job that waits paused may not go on here (issue #1567): this process ends, or a hold is on that ends it once nothing runs. */
+		wakesHeld: () => stopping || holds.has(RETIRE_HOLD) || holds.has(RENAME_HOLD),
 		stop() {
 			stopping = true;
 			for (const entry of entries.values()) {

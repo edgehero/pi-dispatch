@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { childrenOf, loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { HOSTS_UNREAD, HOSTS_UNREAD_TEXT } from "../src/console/panels/common.mjs";
-import { RUNS_EMPTY, RUNS_HOST_UNREADABLE, RUNS_HOST_MISSING, RUNS_HOST_MISSING_EMPTY, RUNS_HOST_MIRROR_UNREAD, RUNS_MIRROR_DEGRADED, RUNS_MIRROR_DEGRADED_EMPTY, RUNS_MIRROR_OFF, RUNS_NONE_WITHOUT_HOST, runsFilters, runsFiltersModel, runsSummary, runsSummaryModel, runsTableModel, RUNS_MIRROR_CUT, RUNS_MIRROR_CUT_EMPTY } from "../src/console/panels/runs.mjs";
+import { RUNS_EMPTY, RUNS_HOST_UNREADABLE, RUNS_HOST_MISSING, RUNS_HOST_MISSING_EMPTY, RUNS_HOST_MIRROR_UNREAD, RUNS_MIRROR_DEGRADED, RUNS_MIRROR_DEGRADED_EMPTY, RUNS_MIRROR_OFF, RUNS_NONE_WITHOUT_HOST, runsFind, runsFiltersModel, runsList, runsSummaryModel, runsTableModel, RUNS_MIRROR_CUT, RUNS_MIRROR_CUT_EMPTY } from "../src/console/panels/runs.mjs";
 import { TRANSCRIPT_UNREAD_TEXT, childSearchText, queuedText } from "../src/console/panels/run.mjs";
 import { PROJECT_HOLDS_PART, PROJECT_HOLDS_UNREAD, PROJECT_RUNS_UNREAD, PROJECT_SIZING_PART } from "../src/console/panels/project.mjs";
 import { HELD_PART_TEXT, SPEND_PANELS, heldLabel } from "../src/console/panels/spend.mjs";
@@ -43,16 +43,16 @@ test("/runs: the All chip, the project chips and the settled spend are floors ov
     const view = runsView({ runsWindow: { ...WINDOW, ...mark } });
     const m = runsFiltersModel(view);
     assert.deepEqual(m.projects.map((p) => [p.count, p.floor]), [[4, true], [4, true]], JSON.stringify(mark));
-    assert.match(wordsOf(runsFilters(view)), /All at least 4 /);
+    assert.match(wordsOf(runsFind(view)), /All at least 4 /);
     assert.equal(runsSummaryModel(view).spentFloor, true);
-    assert.match(wordsOf(runsSummary(view)), /at least \$0\.11 settled spend/);
+    assert.match(wordsOf(runsList(view)), /settled spend \$0\.11 at least/);
   }
   const whole = runsView({ runsWindow: WINDOW });
   assert.deepEqual(runsFiltersModel(whole).projects.map((p) => p.floor), [false, false]);
-  assert.ok(!wordsOf(runsFilters(whole)).includes("at least"), "a window read whole counts what it counts");
-  assert.match(wordsOf(runsFilters(whole)), /All 4 /);
-  assert.match(wordsOf(runsSummary(whole)), / \$0\.11 settled spend/);
-  assert.ok(!wordsOf(runsSummary(whole)).includes("at least"));
+  assert.ok(!wordsOf(runsFind(whole)).includes("at least"), "a window read whole counts what it counts");
+  assert.match(wordsOf(runsFind(whole)), /All 4 /);
+  assert.match(wordsOf(runsList(whole)), /settled spend \$0\.11 /);
+  assert.ok(!wordsOf(runsList(whole)).includes("at least"));
 });
 
 test("/runs: an empty page over a mirror that was not read says so, and \"No run matches.\" only of sides that answered", async () => {
@@ -90,7 +90,7 @@ test("/runs: an empty page over a mirror that was not read says so, and \"No run
   const outage = wordsOf(await drawPanelState("runs-outage.viewer"));
   assert.ok(outage.includes(RUNS_MIRROR_DEGRADED_EMPTY) && !outage.includes(RUNS_EMPTY), "the page in an outage");
   assert.match(outage, /All at least \d/);
-  assert.match(outage, /at least \$\d+\.\d\d settled spend/);
+  assert.match(outage, /settled spend \$\d+\.\d\d at least/);
   assert.ok(wordsOf(await drawPanelState("runs-empty.viewer")).includes(RUNS_EMPTY), "the control: a mirror that answered with none");
 });
 
@@ -110,10 +110,10 @@ test("the run page: a transcript that could not be read is said so at each place
 
 test("the run page: a refused run's floor line says the hosts could not be read when they were not, and \"not published\" of a read registry", async () => {
   const refused = { run: { record: record({ outcome: "policy", reason: "job-image-missing", tokens: null, dollars: null, budgetReserved: false, exitCode: null }), source: "local" }, chat: { state: "finished", mode: "none" }, transcript: { exists: false } };
-  const floor = (words) => /Venue floor \(PI_BACKEND_FLOOR\) (.*?) Same reason/.exec(words)?.[1];
+  const floor = (words) => /Its venue's floor (.*?) Nothing was spent\./.exec(words)?.[1];
   assert.equal(floor(await runPage({ ...refused, snapshot: null })), HOSTS_UNREAD);
   assert.equal(floor(await runPage({ ...refused, snapshot: { queue: { fleetDegraded: "ECONNREFUSED" }, hostsReadAt: null, hostBudgets: [] } })), HOSTS_UNREAD, "a registry never read");
-  assert.equal(floor(await runPage({ ...refused, snapshot: { queue: {}, hostsReadAt: NOW, hostBudgets: [{ name: "mini1" }] } })), "This host has not published a floor.");
+  assert.equal(floor(await runPage({ ...refused, snapshot: { queue: {}, hostsReadAt: NOW, hostBudgets: [{ name: "mini1" }] } })), "this host has published none");
 });
 
 test("the child run search is incomplete when a page threw, was no list, or was read without a side of the history", async () => {
@@ -146,17 +146,18 @@ test("the run page says an incomplete child search was incomplete, and \"No chil
   assert.match(childSearchText({ childrenSearched: 0, childrenIncomplete: true }), /incomplete.*not known\. 0 runs were searched\.$/);
   assert.match(childSearchText({ childrenSearched: 100, childrenIncomplete: true }, { found: 1 }), /incomplete.*may be more than these\. 100 runs were searched\.$/);
   const finished = { chat: { state: "finished", mode: "none" }, transcript: { exists: false } };
-  for (const rec of [record(), record({ parentJobId: "gh-0" })]) {
+  for (const rec of [record({ parentJobId: null }), record({ parentJobId: "gh-0" })]) {
     const data = { ...finished, run: { record: rec, source: "local" } };
     const unread = await runPage({ ...data, childrenSearched: 0, childrenIncomplete: true });
     assert.match(unread, /The search for child runs was incomplete/);
-    assert.ok(!unread.includes(none) && !unread.includes("No parent or child runs"), "nothing said of runs that were not read");
+    assert.ok(!unread.includes(none) && !unread.includes("no parent, no child"), "nothing said of runs that were not read");
     const read = await runPage({ ...data, childrenSearched: 50, childrenIncomplete: false });
     assert.match(read, /No child run among the 50 newest runs\./);
     assert.ok(!read.includes("incomplete"));
   }
-  assert.match(await runPage({ ...finished, run: { record: record(), source: "local" }, childrenSearched: 0, childrenIncomplete: true }), /No parent run; child runs not known/);
-  assert.match(await runPage({ ...finished, run: { record: record(), source: "local" } }), /No parent or child runs/);
+  assert.match(await runPage({ ...finished, run: { record: record(), source: "local" }, childrenSearched: 0, childrenIncomplete: true }), /Related runs child runs not known/);
+  assert.match(await runPage({ ...finished, run: { record: record({ parentJobId: null }), source: "local" } }), /Related runs no parent, no child found/);
+  assert.match(await runPage({ ...finished, run: { record: record(), source: "local" } }), /Related runs its parent is not recorded/, "a record without the field says nothing of a parent (issue #1360)");
   // Children this host holds are listed, and the note says there may be more.
   const some = await runPage({ ...finished, run: { record: record({ parentJobId: "gh-0" }), source: "local" }, children: [{ jobId: "gh-kid", outcome: "completed", reason: null, startedAt: null }], childrenSearched: 100, childrenIncomplete: true });
   assert.match(some, /gh-kid .*there may be more than these/);

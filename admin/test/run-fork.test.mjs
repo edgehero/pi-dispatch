@@ -146,3 +146,33 @@ test("a managed fork carries the current merge policy and requires a fresh previ
   assert.match(result.refusal, /trigger or fork destination changed/);
   assert.equal(enqueued, false);
 });
+
+test("the preview says a run like it is at work, first the very same fork, and the confirm looks for none (issue #1360)", async () => {
+  const like = (id, over = {}) => ({ id, timestamp: 5, data: { kind: "github", repo: "owner/repo", target: { type: "issue", number: 7 }, flow: "fix", ...over } });
+  let first = null;
+  const looked = [];
+  const over = (jobs) => ({ url: "redis://unused", alreadyFn: async ({ names, match }) => { looked.push(names); const got = jobs().find(match); return got ? { jobId: got.id, queuedAt: 5 } : null; } });
+  first = (await planRunFork({ ...request, ...deps(), message: "again" })).plan;
+  const same = like("gh-same", { provider: first.job.provider, model: first.job.model, fork: { ...first.job.fork, id: "d".repeat(32) } });
+  const got = await planRunFork({ ...request, ...deps(over(() => [like("gh-other", { flow: "tidy" }), like("gh-like")])), message: "again" });
+  assert.deepEqual(got.already, { jobId: "gh-like", queuedAt: 5 });
+  const alike = { ...deps(), url: "redis://unused", alreadyFn: async ({ match }) => ([same].filter(match), { jobId: "gh-like", queuedAt: 5 }) };
+  assert.deepEqual((await planRunFork({ ...request, ...alike, message: "again" })).already, { jobId: "gh-same", queuedAt: 5, same: true });
+  assert.equal((await planRunFork({ ...request, ...alike, message: "another" })).already.same, undefined, "another message is another fork");
+  looked.length = 0;
+  await enqueueRunFork(first, { ...deps(over(() => [])), enqueueFn: async () => ({ ok: true }) });
+  assert.deepEqual(looked, []);
+});
+
+test("a confirm that could not read its source says so, and a run that may still go on is said with the plan (issue #1360)", async () => {
+  const { plan } = await planRunFork({ ...request, ...deps() });
+  const never = () => { throw new Error("must not queue"); };
+  assert.deepEqual(await enqueueRunFork(plan, deps({ planRerunFn: async () => ({ refusal: "no answer", unread: true }), enqueueFn: never })), { unreachable: "no answer" });
+  assert.deepEqual(await enqueueRunFork(plan, deps({ planRerunFn: async () => ({ refusal: "gh-1 is at work again" }), enqueueFn: never })), { refusal: "gh-1 is at work again" });
+  const base = await deps().planRerunFn();
+  assert.equal((await planRunFork({ ...request, ...deps({ planRerunFn: async () => ({ ...base, goesOnUnread: true }) }) })).goesOnUnread, true);
+  // Not read at the confirm: no fork starts beside a run that may go on, but for one whose preview said that it may.
+  const blind = { planRerunFn: async () => ({ ...base, goesOnUnread: true }) };
+  assert.deepEqual(await enqueueRunFork(plan, deps({ ...blind, enqueueFn: never })), { unreachable: true });
+  assert.deepEqual(await enqueueRunFork(plan, { ...deps({ ...blind, enqueueFn: async () => ({ ok: true }) }), goesOnUnread: true }), { ok: true });
+});

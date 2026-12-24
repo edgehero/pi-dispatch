@@ -19,7 +19,7 @@
  * ignoring it would run the job now, the one outcome the person who wrote the label asked not to have.
  */
 
-import { parseAfterInstant } from "./wait-for.mjs";
+import { afterHolds, afterMs, parseAfterInstant, waitProfileNames } from "./wait-for.mjs";
 
 /** The default horizon: how far out a dated request may ask to start. Sixty days, the issue's own example bound. */
 export const DEFERRED_START_MAX_DEFAULT_MS = 60 * 24 * 3600 * 1000;
@@ -37,7 +37,7 @@ export const DATE_LABEL_MAX_LENGTH = 64;
 // `after`, in any case. Matched on the trimmed name, so a label Azure trimmed and one a person padded detect alike.
 const DATE_LABEL_DETECT = /^pi\s*[:_-]\s*after/i;
 
-// A label quoted back to a person (the Waitlists' source, a log line): only this charset, so a label carries no markup,
+// A label quoted back to a person (the console's In line, a log line): only this charset, so a label carries no markup,
 // mention, link or control byte into a panel. A date label outside it still holds; it is just not quoted.
 const QUOTABLE_LABEL = /^pi:after:[0-9A-Za-z:+.-]{1,40}$/;
 
@@ -319,3 +319,19 @@ export function deferredStartWakeData({ kind, repo, projectId, azure, target, tr
 
 /** Whether `data` is a wake notice: any job carrying `deferredStartWake` is one, and is never run. */
 export const isDeferredStartWake = (data) => data !== null && typeof data === "object" && data.deferredStartWake !== undefined;
+
+/** Whether a requested date still holds a job at `nowMs`: strictly, since a dated request never starts before its date. */
+export function dateHolds(atMs, nowMs) {
+	return atMs > nowMs;
+}
+
+/**
+ * Whether the wait gate would still hold a job with this data if a worker picked it up at `nowMs`: a date nobody read yet that is
+ * ahead, its trigger's own `after` ahead, or a check to ask. The gate's own tests of the three (`deferred-gate.mjs`, index.mjs), in
+ * one place for whoever changes a held job's wait (issue #1361): a job this says no to starts at its next pickup.
+ */
+export function waitsForSomething(job, nowMs) {
+	const dated = deferredStartOf(job);
+	if (dated !== null && dated.invalid !== true && dated.read === undefined && dateHolds(dated.at, nowMs)) return true;
+	return afterHolds(afterMs(job), nowMs) || waitProfileNames(job).length > 0;
+}

@@ -53,6 +53,15 @@ export const goesOf = (jobKey) => `goes:${jobKey}`;
 /** How long that word stands, past the question's own life. */
 export const WOKEN_TTL_MS = PAUSE_ENDED_TTL_MS;
 export const pausedRunKey = (queue, jobId) => `${PREFIX}run:${queue}:${jobId}`;
+/**
+ * A lost job goes to another queue (machine-names.mjs `moveJobs`): the word that it waited paused goes ahead of it, for as long as it stands, so that
+ * whoever takes it there ends it on its question. Answers the way back, for a job that did not go; the word it left behind ends by itself.
+ */
+export async function carryPausedRun(redis, from, to, jobId) {
+	const there = pausedRunKey(to, jobId);
+	const carried = Number(await redis.copy(pausedRunKey(from, jobId), there)) === 1;
+	return async () => void (carried && (await redis.del(there)));
+}
 /** Which question the run `runId` waits or waited on, for a page that knows the run alone: once answered, its question is in no list. */
 export const pauseOfRunKey = (runId) => `${PREFIX}of:${runId}`;
 const QUESTION_ID = /^[0-9a-f]{64}$/;
@@ -133,11 +142,11 @@ export function makeQuestionPauseStore({ redis, now = () => Date.now(), log = ()
 			return Number(await redis.eval(PUT_VIEW, 2, pauseKey(id), pauseOfRunKey(runId), JSON.stringify({ v: 1, at: now(), ...view }), ttl, runId, view.generation, view.state, PAUSE_LIVE_STATES.join(" "), id, PAUSE_ENDED_TTL_MS)) === 1;
 		}),
 		read: (id) => quiet("read", null, async () => pauseViewOf(await redis.get(pauseKey(id)))),
-		/** The same of the question the run `runId` waited on last, null where it waited on none. */
+		/** The same of the question the run `runId` waited on last, with that question's `id`; null where it waited on none. */
 		ofRun: (runId) => quiet("of-run", null, async () => {
 			const id = await redis.get(pauseOfRunKey(runId));
 			const view = id === null || !QUESTION_ID.test(id) ? null : pauseViewOf(await redis.get(pauseKey(id)));
-			return view?.runId === runId ? view : null;
+			return view?.runId === runId ? { ...view, id } : null;
 		}),
 		/** A person's `keep` or `free` of the wait on `generation`, for the host that holds the sandbox: pressed as pi goes on, it is not for what pi asks next. */
 		command: (id, generation, what) => quiet("command", false, async () => QUESTION_ID.test(id ?? "") && Number.isSafeInteger(generation) && ["keep", "free"].includes(what) && (await redis.set(pauseCommandKey(id), commandText(what, generation), "PX", PAUSE_COMMAND_TTL_MS)) === "OK"),

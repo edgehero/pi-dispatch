@@ -5,7 +5,7 @@ import { waitingKeys, waitingWords } from "../src/console/chat-parts.mjs";
 import { chatWaitingOf } from "../src/console/chat-api.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 
-// The fleet chat on every page (issue #1191, FleetChatSidebar and FleetChatOverlay): the person's dock mode from a
+// The fleet chat on every page (issue #1191, the WorkAssistant card): the person's dock mode from a
 // cookie that names them, whether a fleet chat is declared, and what the shell draws for whom.
 
 const cookie = (person, mode) => `theme=dark; ${CHAT_DOCK_COOKIE}=${encodeURIComponent(`${person}:${mode}`)}; other=1`;
@@ -20,7 +20,7 @@ test("the dock's mode: the person's own choice from the cookie that names them, 
   assert.equal(dockModeOf(cookie("ops", "closed"), "Not A Name"), "open");
 });
 
-test("a fleet chat is declared by a resident entry with console: true; a file not read or not loaded declares none (#1191)", () => {
+test("an Assistant is declared by a resident entry with console: true; a file not read or not loaded declares none (#1191)", () => {
   assert.equal(fleetChatDeclared({ block: () => ({ entries: { triage: { side: "writer" }, "fleet-chat": { console: true } } }) }), true);
   assert.equal(fleetChatDeclared({ block: () => ({ entries: { triage: { side: "writer" } } }) }), false);
   assert.equal(fleetChatDeclared({ block: () => ({ unreadable: "EACCES" }) }), false);
@@ -40,7 +40,7 @@ test("the button and the dock's frame: a link to the page where no script runs, 
   assert.match(String(chatDockHtml({ canConfirm: false })), /data-can-confirm="false"/);
 });
 
-test("the shell draws the button and the dock for an operator where a fleet chat is declared, in the person's mode; never for a viewer, never where none is declared, and on the chat page the button alone (#1191)", async () => {
+test("the shell draws the button and the dock for an operator where an Assistant is declared, in the person's mode; never for a viewer, never where none is declared, and on the chat page the button alone (#1191)", async () => {
   const draw = async (name, { role = "operator", fleetChat = { declared: true, dock: "open" }, qs = "" } = {}) => {
     const parsed = parsePageQuery(name, new URLSearchParams(qs));
     const data = await loadPageData(name, parsed.query, { now: () => 1_800_000_000_000, env: {}, fleet: { parkedCount: async () => 0, snapshot: async () => ({}) }, residents: { block: () => ({ entries: {} }), read: async () => ({ residents: [] }) } }, { role, person: "ops" });
@@ -53,7 +53,7 @@ test("the shell draws the button and the dock for an operator where a fleet chat
   assert.match(docked, /<aside id="fc-dock"/);
   assert.match(await draw("residents", { fleetChat: { declared: true, dock: "closed" } }), /<div class="wf page--chat-closed">[^]*data-mode="closed"/);
   const none = await draw("residents", { fleetChat: { declared: false, dock: "open" } });
-  assert.doesNotMatch(none, /wf-askbtn|wf-ask"|fc-dock/, "no fleet chat declared: nothing drawn, nothing moves");
+  assert.doesNotMatch(none, /wf-askbtn|wf-ask"|fc-dock/, "no Assistant declared: nothing drawn, nothing moves");
   assert.match(none, /<div class="wf">/);
   assert.doesNotMatch(await draw("residents", { role: "viewer", fleetChat: null }), /wf-askbtn|wf-ask"|fc-dock/);
   const chatPage = await draw("chat");
@@ -66,7 +66,7 @@ test("the shell draws the button and the dock for an operator where a fleet chat
 
 test("the rail's count: the person's cards waiting, with words for a screen reader the button names, nothing at zero, for an unread count or on a console that takes no changes (#1221)", () => {
   const two = String(chatDockHtml({ mode: "closed", waiting: 2 }));
-  assert.match(two, new RegExp(`<button type="button" class="roundbtn" data-chat-mode="open" aria-label="Open the fleet chat" title="Open the fleet chat" aria-describedby="${CHAT_WAITING_ID}">`));
+  assert.match(two, new RegExp(`<button type="button" class="roundbtn" data-chat-mode="open" aria-label="Open the Assistant" title="Open the Assistant \\(⌘K or Ctrl K\\)" aria-describedby="${CHAT_WAITING_ID}">`));
   assert.match(two, /<span id="fc-dock-waiting" class="fc-dockbar__waiting" data-chat-waiting><span class="count tone-attention"><span aria-hidden="true">2<\/span><span class="sr">2 approvals waiting<\/span><\/span><\/span><\/div>/);
   assert.match(String(dockWaitingHtml(1)), /<span class="sr">1 approval waiting<\/span>/);
   for (const none of [0, null, undefined, -1, 1.5, Number.NaN]) {

@@ -165,7 +165,7 @@ function countText(kind, n, alone) {
 export const AUDIT_OUTCOME_UNKNOWN_TEXT = "No outcome follows this write on its ticket: whatever made it stopped before it said, so the change may or may not have been made. Look at what it changes.";
 
 /** Under who made a write the fleet chat asked for, on its card in their conversation (issue #1292). */
-export const AUDIT_THROUGH_CHAT = "through the fleet chat";
+export const AUDIT_THROUGH_CHAT = "through the Assistant";
 
 /** One table row of the log (`kit.tbl`'s `{ cells, mark, id }`). */
 function rowOf({ entry, pos, state, outcome = null }, chain, used) {

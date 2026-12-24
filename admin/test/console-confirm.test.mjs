@@ -129,7 +129,7 @@ test("every state the slot can show is drawn from CONFIRM_CLASSES and the kit's 
     v.confirmSlotHtml(),
     v.confirmSlotHtml({ open: true, inner: v.unchangedBarHtml({ summary: ["no change: the file already says this"] }) }),
     v.previewBarHtml({ title: "Retry", lines: ["a"], reserve: "It holds 1 job slot.", diff: v.textHtml("x"), undo: "u", confirmLabel: "Retry for up to $2.00", paid: true, expiresAt: 300000, now: 0 }),
-    v.previewBarHtml({ title: "Pause", danger: true, undo: "Resume the fleet" }),
+    v.previewBarHtml({ title: "Pause", danger: true, undo: "Resume everything" }),
     v.previewBarHtml({ title: "Set", diff: v.diffHtmlOf("{\"a\":1}", "{\"a\":2}", { file: "/x/settings.json" }) }),
     v.diffHtmlOf(long, long.replace(/line (\d+)/g, "other $1")),
     v.diffHtmlOf(Array.from({ length: 30 }, (_, i) => `l${i}`).join("\n"), Array.from({ length: 30 }, (_, i) => (i === 15 ? "changed" : `l${i}`)).join("\n")),
@@ -213,7 +213,7 @@ test("the bar's Undo line: one inline run, the act alone in bold, or a muted No 
   const { html } = await import("../src/console/html.mjs");
   const line = (h) => /<p class="confirm__undo">([^]*?)<\/p>/.exec(String(h))[1];
   const icon = '<svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"></use></svg>';
-  assert.equal(line(v.previewBarHtml({ title: "Pause", danger: true, undo: "Resume the fleet" })), `${icon}<span>Undo: <b>Resume the fleet</b></span>`);
+  assert.equal(line(v.previewBarHtml({ title: "Pause", danger: true, undo: "Resume everything" })), `${icon}<span>Undo: <b>Resume everything</b></span>`);
   assert.equal(line(v.previewBarHtml({ title: "Cancel", danger: true, undo: "A cancelled run stays cancelled.", undoable: false })), `${icon}<span>No undo: A cancelled run stays cancelled.</span>`);
   assert.ok(!String(v.previewBarHtml({ title: "x" })).includes("confirm__undo"), "no Undo, no line");
   // A line may carry markup (a change's values in bold); a string is escaped as ever.
@@ -257,10 +257,10 @@ test("the done banner: attention while fewer jobs landed than it listed, a muted
   assert.equal(body(all), 'Changed by alice. <a class="link" href="/settings/audit?seq=41#seq-41">3 audit rows, from row 41</a>. No undo: A retried job keeps the attempts it made, so the console does not remove it from its queue; once it runs, Cancel stops it.');
   assert.ok(!all.includes("41 to 45") && !all.includes("<b>Undo"), "never a range another writer's row can sit inside");
   assert.match(String(v.doneBannerHtml({ ...base, summary: "Retried failed jobs: 2 of 3 done", done: 2 })), /^<div class="banner tone-attention" role="status" data-done>/);
-  const one = String(v.doneBannerHtml({ ...base, count: 1, done: 1, auditLast: 41, undo: "Resume the fleet", inverse: { action: "fleet-resume", body: {} } }));
+  const one = String(v.doneBannerHtml({ ...base, count: 1, done: 1, auditLast: 41, undo: "Resume everything", inverse: { action: "fleet-resume", body: {} } }));
   // The Undo is the banner's last sentence: it ends with a full stop, as the CardsAndBanners card's does, and one that
   // already has one keeps exactly one.
-  assert.equal(body(one), 'Changed by alice. <a class="link" href="/settings/audit?seq=41#seq-41">Audit row 41</a>. <b>Undo:</b> Resume the fleet.');
+  assert.equal(body(one), 'Changed by alice. <a class="link" href="/settings/audit?seq=41#seq-41">Audit row 41</a>. <b>Undo:</b> Resume everything.');
   assert.match(one, /^<div class="banner tone-ok"/);
   assert.ok(body(v.doneBannerHtml({ ...base, undo: "Put it back.", inverse: { action: "fleet-resume", body: {} } })).endsWith("<b>Undo:</b> Put it back."), "never two");
   assert.ok(body(v.doneBannerHtml({ ...base, undo: "Do it by hand" })).endsWith(" No undo: Do it by hand."), "No undo's sentence too");

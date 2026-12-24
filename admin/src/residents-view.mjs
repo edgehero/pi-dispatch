@@ -859,7 +859,7 @@ export function residentsSwitchLines(residents, { paused, queue = null, queues =
 
 /**
  * The Fleet bar's line on residents (issue #1136): what the kill switch would do to them now, naming only those it
- * reaches. Pause the fleet stops the residents that run (running, starting or restarting); Resume starts again those it
+ * reaches. Pause everything stops the residents that run (running, starting or restarting); Resume starts again those it
  * holds (stopped by the kill switch, with no pause of their own). Null where it reaches none, or no row was read whole.
  */
 export function residentsSwitchNote(residents) {

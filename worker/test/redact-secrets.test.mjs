@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EGRESS_ENV_KEYS, MIN_SECRET_LENGTH, NON_SECRET_ENV_KEYS, REDACTED, makeRedactor, redactCutEnd, secretValuesOf } from "../src/redact-secrets.mjs";
+import { EGRESS_ENV_KEYS, MIN_SECRET_LENGTH, NON_SECRET_ENV_KEYS, REDACTED, deploymentSecretValues, makeRedactor, redactCutEnd, secretValuesOf } from "../src/redact-secrets.mjs";
+import { buildContainerEnv } from "../src/env-allowlist.mjs";
 import { egressEnv } from "../src/egress.mjs";
+import { PROVIDER_KEY_NAMES } from "../src/provider-key-names.mjs";
 
 // Issue #643: the live transcript's redaction. Built from this job's secret values and known token shapes; a match is
 // `[redacted]`. Every rule below has a case that fails when the rule is removed.
@@ -216,4 +218,56 @@ test("holdsTokenShape: a pasted key or token, and nothing the redactor's other r
 	for (const text of ["use sk-ant-abcdefghijklmnopqrstuvwx", "ghp_abcdefghijklmnop1234", "pdc_abcdefghijklmnopqrstu", "AKIAABCDEFGHIJKLMNOP"]) assert.equal(holdsTokenShape(text), true, text);
 	for (const text of ["the forge said bearer authentication failed, why?", "clone of ssh://git@github.com/a/b fails", "Authorization: Basic is what it wants", "sk-learn and ghp_test", "the task-abcdefghijklmnopqrstu id", ""]) assert.equal(holdsTokenShape(text), false, text);
 	assert.equal(holdsTokenShape("ghp_abcdefghijklmnop1234"), true, "asked twice, the same answer: no shape keeps a position");
+});
+
+test("no text makes the redactor slow: 256 KB of any worst case takes a moment (issue #1360)", () => {
+	const redact = makeRedactor({ values: ["a-deployment-secret-value", "another-secret-value"] });
+	const units = ["a.", "a-", "a", "sk-", "sk-ant-", "ghp_", "authorization:", "authorization: ", "Authorization=a ", "bearer ", "bearer", " ", "\t", "://", "a://", "a://u:", "@", "-----BEGIN ", "a.\n", "authorization:\n", "sk-\n"];
+	for (const head of ["", "authorization: ", "bearer ", "a://"]) for (const unit of units) for (const tail of ["", " x", "\"x", "@"]) {
+		const text = head + unit.repeat(Math.ceil((256 * 1024) / unit.length)) + tail;
+		const began = performance.now();
+		redact(text);
+		const took = performance.now() - began;
+		// Some 5 ms each; before issue #1360 one long line of `a.` took 19 seconds, and `authorization:` with a word after it 12.
+		assert.ok(took < 1000, `${JSON.stringify([head, unit, tail])}: ${Math.round(took)} ms`);
+	}
+});
+
+test("a scheme of any length still loses its userinfo, and a long run after Authorization goes whole whatever follows it", () => {
+	const redact = makeRedactor();
+	for (const scheme of ["https", "a", "git+ssh", `x${"-very".repeat(20)}`, "1", "9".repeat(60)]) assert.equal(redact(`see ${scheme}://bob:hunter2@h/x`), `see ${scheme}://${REDACTED}@h/x`, scheme.slice(0, 20));
+	for (const text of ["mail bob@example.org", "https://h/a@b", "https://h?to=a@b", "x:// a@b"]) assert.equal(redact(text), text);
+	const long = "Zq9.".repeat(300);
+	assert.equal(redact(`authorization:${long} said the server`), `authorization:${REDACTED} said the server`);
+	assert.equal(redact(`authorization: ${long.slice(0, 1023)}\nnext`), `authorization: ${REDACTED}\nnext`);
+	assert.equal(redact("authorization: required before anything"), "authorization: required before anything".replace("before", REDACTED), "a scheme's credential, as before");
+});
+
+test("a deployment's secret values: by their name, by a password in a URL, and everything it hands to its jobs, whatever its name", () => {
+	const taken = deploymentSecretValues([
+		["PI_FORWARD_ENV", " STAGING_LOGIN , HOME,MISSING,,DB "], ["STAGING_LOGIN", "bob-the-builder"], ["DB", "postgres-main-1"], ["HOME", "/home/somebody"],
+		["DB_PWD", "pwd-of-the-db"], ["PWD_FILE", "pwd-in-front"], ["PWD", "/srv/deployment"], ["OLDPWD", "/srv/elsewhere"],
+		["ANTHROPIC_API_KEY", "a-model-key-1"], ["CACHE", "redis://u:in-a-url-1@h"], ["PI_JOB_IMAGE", "ghcr.io/a/b"], ["PI_MAX_TOKENS", "20000000"], ["EMPTY_KEY", ""], ["GONE_KEY", undefined],
+		["APP_PRIVATE_KEY", "first-line-1\nsecond-line-2"], ["ONE_LINE_KEY", "escaped-line-1\\nescaped-line-2"],
+	]);
+	for (const value of ["bob-the-builder", "postgres-main-1", "pwd-of-the-db", "pwd-in-front", "a-model-key-1", "redis://u:in-a-url-1@h", "in-a-url-1", "first-line-1", "second-line-2", "escaped-line-1", "escaped-line-2"]) assert.ok(taken.includes(value), value);
+	for (const value of ["/home/somebody", "/srv/deployment", "/srv/elsewhere", "ghcr.io/a/b", "20000000", "", " STAGING_LOGIN , HOME,MISSING,,DB "]) assert.ok(!taken.includes(value), value);
+	assert.deepEqual(deploymentSecretValues(), []);
+	// A forge's host is no secret, and a password somebody wrote into its URL is.
+	assert.deepEqual(deploymentSecretValues([["GITLAB_HOST", "https://git.example.com"]]), []);
+	assert.ok(deploymentSecretValues([["GITLAB_HOST", "https://bot:host-password-1@git.example.com"]]).includes("host-password-1"));
+});
+
+test("a deployment's list and a job's cannot drift apart: what the live transcript takes for a secret of the deployment's, its list holds", () => {
+	const hostEnv = { ANTHROPIC_API_KEY: "sk-ant-provider-1", STAGING_LOGIN: "bob-the-builder", DB: "postgres-main-1", REGISTRY: "https://ci:registry-pass@r.example.org", HOME: "/home/somebody" };
+	const forwardEnv = ["STAGING_LOGIN", "DB", "REGISTRY"];
+	const job = buildContainerEnv({ provider: "anthropic", model: "claude-sonnet-4-5", hostEnv, forwardEnv, jobId: "gh-1" });
+	const ofJob = secretValuesOf(job);
+	assert.ok(["sk-ant-provider-1", "bob-the-builder", "postgres-main-1", "registry-pass"].every((value) => ofJob.includes(value)), JSON.stringify(ofJob));
+	const ofDeployment = deploymentSecretValues([["PI_FORWARD_ENV", forwardEnv.join(",")], ...Object.entries(hostEnv)]);
+	assert.deepEqual(ofJob.filter((value) => !ofDeployment.includes(value)), []);
+	// Every name pi reads a provider's key by is one a deployment's list knows, so a new provider's is not missed.
+	const names = [...new Set(Object.values(PROVIDER_KEY_NAMES).flat())];
+	assert.ok(names.length > 20);
+	assert.deepEqual(names.filter((name) => !deploymentSecretValues([[name, "a-value-of-it"]]).includes("a-value-of-it")), []);
 });

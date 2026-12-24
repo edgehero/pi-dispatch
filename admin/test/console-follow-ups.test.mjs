@@ -331,7 +331,7 @@ test("a change of an opted-out project that keeps every member out of them is th
   assert.deepEqual([out.free, out.danger, button("project-delete", out)], [true, true, "Delete project web"]);
 });
 
-test("where no automation sends them, or the triggers file does not load, an opt-out that ends says that; the fleet chat, a kept page and a tool are refused it either way", async () => {
+test("where no automation sends them, or the triggers file does not load, an opt-out that ends says that; the Assistant, a kept page and a tool are refused it either way", async () => {
   const projects = [{ id: "web", members: ["github:acme/web", "github:acme/api"], followUps: false }];
   const off = world(followEntry({}, { mode: "off" }), { projects });
   const none = await actionNamed("project-edit").preview({ id: "web", members: ["github:acme/web"] }, off.ctx);
@@ -645,7 +645,7 @@ test("a press that applies at once opens and scrolls nothing on its way, and the
 });
 
 test("a change a person confirmed lands the same way, whatever the page and whatever it cost; one of which only some was made, from its Reload", async () => {
-  for (const [state, action, url] of [["task-follow-stopped.operator", "task-end", "/tasks/github%3Aacme%2Fweb%23704"], ["trigger-follow-up-shadow.operator", "trigger-follow-up", "/automation/triggers/0"], ["fleet-running.operator", "retry-failed", "/fleet"]]) {
+  for (const [state, action, url] of [["task-follow-stopped.operator", "task-end", "/tasks/github%3Aacme%2Fweb%23704"], ["trigger-follow-up-shadow.operator", "trigger-follow-up", "/automation/triggers/0"], ["jobs-running.operator", "retry-failed", "/fleet/jobs"]]) {
     const page = fs.readFileSync(new URL(`./fixtures/console/panels/${state}.html`, import.meta.url), "utf8");
     const w = runConsoleScript(CONSOLE_SCRIPT, page, { url, scrollY: 900 });
     w.submit(w.document.querySelectorAll(`form[data-action="${action}"]`).find((f) => !f.hasAttribute("data-at-once")));
@@ -654,7 +654,7 @@ test("a change a person confirmed lands the same way, whatever the page and what
     await w.fetch.open(`/api/act/${action}/confirm`).answer(200, { ok: true });
     assert.deepEqual([w.location.reloads, w.history.state, w.history.scrollRestoration], [1, { done: 900 }, "manual"], state);
   }
-  const bulk = runConsoleScript(CONSOLE_SCRIPT, fs.readFileSync(new URL("./fixtures/console/panels/fleet-running.operator.html", import.meta.url), "utf8"), { url: "/fleet", scrollY: 700 });
+  const bulk = runConsoleScript(CONSOLE_SCRIPT, fs.readFileSync(new URL("./fixtures/console/panels/jobs-running.operator.html", import.meta.url), "utf8"), { url: "/fleet/jobs", scrollY: 700 });
   bulk.submit(bulk.document.querySelectorAll('form[data-action="retry-all-failed"]')[0]);
   await bulk.fetch.open("/api/act/retry-all-failed/preview").answer(200, { ticket: "tk-b", html: atOnceBar({ paid: true }) });
   slotOf(bulk).querySelector("[data-confirm]").click();

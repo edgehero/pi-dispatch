@@ -1,3 +1,4 @@
+import { ageText, machineWords, utcText } from "../src/console/panels/common.mjs";
 import { SETUP_ACTION_NAMES } from "../src/setup-actions.mjs";
 import { MANAGER_FIELDS } from "../src/portfolio-manager.mjs";
 import { PLAN_FORM_FIELDS } from "../src/subscription-plans.mjs";
@@ -38,7 +39,7 @@ import { requestSandboxEnd } from "@edgehero/pi-dispatch/sandbox-sessions";
 import { ENVELOPE_EXPECTED_LINES, PACKAGE_MOVED_SENTENCE, PACKAGE_NOT_TAKEN_SENTENCE, UPDATES_UNREAD_SENTENCE } from "../src/console/actions.mjs";
 import { switchPartialWords, actionNamed, agentFailure, AGENT_QUEUES_SHORT, AGENT_QUEUES_SHORT_LASTING, agentShortWord, AGENT_REFUSED, AGENT_UNCONFIRMED, PAUSE_SNAPSHOT_TIMEOUT_MS, START_USED } from "../src/console/actions.mjs";
 import { GOAL_FIELDS } from "../src/goal-view.mjs";
-import { ACTIONS, DELETE_LINE_MOVED, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK } from "../src/console/actions.mjs";
+import { ACTIONS, planForCard, DELETE_LINE_MOVED, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK, heldChangeLines, heldLabelText } from "../src/console/actions.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { makeConfirmTickets } from "../src/console/confirm.mjs";
 import { CONFIRM_SLOT_ID, doneBannerHtml, PARTIAL_NOTE } from "../src/console/confirm-view.mjs";
@@ -49,7 +50,8 @@ import { FLASH_MAX_BYTES, makeSessionStore } from "../src/console/sessions.mjs";
 import { makeLoginLimiter } from "../src/console/guards.mjs";
 import { readJobsData } from "../src/console/job-data.mjs";
 import { openRequest } from "./helpers/open-request.mjs";
-import { fleetActive, fleetFailed, fleetHeld, fleetQueues, configTriggers, runSummary, runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
+import { configTriggers, runActionsPanel, runWorkspace } from "../src/console/panels.mjs";
+import { jobsActive, jobsFailed, jobsHeld, jobsQueues } from "../src/console/panels/jobs.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 // After the action table, which the host modules' own imports reach back into (issue #1293 PR 5).
 import { makePrivateInputs } from "../src/private-inputs.mjs";
@@ -362,7 +364,7 @@ const esc = (s) => String(html`${s}`);
 /** Check the policy disclosure separately, then retain the confirm bar's exact shape assertions. */
 function confirmHtml(preview) {
   assert.ok(["unattended", "confirm", "chat-card", "person"].includes(preview.agent?.mode));
-  const titles = { unattended: "Agent may act alone", confirm: "Person confirms for an agent", "chat-card": "Person only, or on the fleet chat's card", person: "Person only" };
+  const titles = { unattended: "Agent may act alone", confirm: "Person confirms for an agent", "chat-card": "Person only, or on the Assistant's card", person: "Person only" };
   const prefix = `<p class="agent-policy"><b>${titles[preview.agent.mode]}:</b> ${esc(preview.agent.reason)}</p>`;
   assert.ok(preview.html.startsWith(prefix), "the displayed policy and reason are exactly the evaluated transition");
   return preview.html.slice(prefix.length);
@@ -427,6 +429,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "cancel-all-held": "held-cancel-all",
     "cancel-queued": "cancel-queued",
     "start-now": "start-now",
+    "held-change": "held-change",
     "task-create": "task-create",
     // Issue #1310: a goal, its plan's close and a refused task tried again.
     "plan-create": "plan-create", "plan-close": "plan-close", "plan-task-again": "plan-task-again",
@@ -523,7 +526,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
     "host-mcp-login": ["host", "server"], "host-mcp-logout": ["host", "server"],
     "github-app-create": ["shape", "webhookUrl", "org", "name"], "github-app-callback": ["id", "address"], "github-app-write": ["id"], "github-app-installation": ["id", "installation"], "github-app-share": ["id", "host"], "github-app-end": ["id"],
-    "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "cooldown-clear": ["model"],
+    "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "held-change": ["jobId", "queue", "after", "shown", "check"], "cooldown-clear": ["model"],
     "task-draft": ["project", "repository", "folder", "words", "again"],
     "task-draft-stop": ["draft"],
     "folder-task-create": ["project", "folder", "title", "body", "doneWhen", "flow", "model", "maxTurns", "image", "uncommitted"],
@@ -587,7 +590,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1571: a change to a protected file, approved and taken back. Issue #1567: a waiting sandbox kept a day longer, or freed.
   // Issue #1264: a host's sign-in to an MCP server and its end.
   // Issue #1361: a spend counter that was lost.
-  assert.equal(ACTIONS.length, 228 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 229 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -627,6 +630,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     held: "The job leaves its queue; a redelivery of the same event queues it again.",
     cancelledQueued: "The job leaves its queue before it starts; a redelivery of the same event, or its trigger's next fire, queues it again.",
     startedNow: "A start cannot be taken back; cancel the job from its run page before a worker takes it, or stop its run once it has started.",
+    heldChanged: "Change it again from its row on Jobs: what it waited for before is not a wait it can go back to.",
     cooldownCleared: "The cooldown is not set back; the model's next failure sets a new one as usual.",
     removed: "The queue's copy is gone; the run records its attempts wrote stay.",
     answer: "pi has your answer and goes on with it.",
@@ -680,10 +684,10 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["starter-upgrade", { summary: ["Upgrade Light dev help to 5.8.0"], plan: { name: "dev-light", label: "Light dev help", to: "5.8.0", inverseBody: { name: "dev-light" } } }, twice("Roll back, one step"), { action: "starter-rollback", body: { name: "dev-light" } }, "Upgrade Light dev help", "Upgraded Light dev help; the worker loads its triggers on its next tick"],
     ["starter-upgrade", { summary: ["Record what Light dev help wrote"], plan: { name: "dev-light", label: "Light dev help", to: "5.7.9", inverseBody: null } }, twice("Nothing changes but the ledger, which now says what was written; there is nothing to roll back to."), null, "Record Light dev help", "Recorded Light dev help; the worker loads its triggers on its next tick"],
     ["starter-rollback", { plan: { name: "dev-light", label: "Light dev help", to: "5.7.9" } }, twice("Upgrade it again"), { action: "starter-upgrade", body: { name: "dev-light" } }, "Roll back Light dev help", "Rolled back Light dev help to 5.7.9; nothing older is kept"],
-    ["fleet-chat-declare", { plan: { name: "fleet-chat", inverseBody: { name: "fleet-chat" } } }, twice("Switch the fleet chat off again (delete its entry)"), { action: "resident-delete", body: { name: "fleet-chat" } }, "Switch on the fleet chat", "Switched on the fleet chat; its worker starts it on its next tick"],
+    ["fleet-chat-declare", { plan: { name: "fleet-chat", inverseBody: { name: "fleet-chat" } } }, twice("Switch the Assistant off again (delete its entry)"), { action: "resident-delete", body: { name: "fleet-chat" } }, "Switch on the Assistant", "Switched on the Assistant; its worker starts it on its next tick"],
     ["model-role-edit", { plan: { scope: "default", role: "editor", inverseBody: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, payload: { body: { scope: "default", role: "editor" } } }, twice("Restore the previous mapping for default/editor; another role edit is refused if this mapping has changed"), { action: "model-role-edit", body: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, "Save role mapping", "Changed model role default/editor; no run was started"],
-    ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Put trigger row 3 back as it was", inverse: { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } } } }, twice("Put trigger row 3 back as it was"), { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } }, "Confirm: change trigger row 3", "Changed trigger row 3 in this host's triggers file; no run was started"],
-    ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write", inverse: null } }, twice("Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write"), null, "Confirm: change trigger row 3", "Changed trigger row 3 in this host's triggers file; no run was started"],
+    ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Put trigger row 3 back as it was", inverse: { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } } } }, twice("Put trigger row 3 back as it was"), { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } }, "Confirm: change trigger row 3", "Changed trigger row 3 in this machine's triggers file; no run was started"],
+    ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write", inverse: null } }, twice("Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write"), null, "Confirm: change trigger row 3", "Changed trigger row 3 in this machine's triggers file; no run was started"],
     ["merge-grant-on", { plan: { row: "trigger row 1", inverseDigest: "d".repeat(64) }, payload: { index: 0, mode: "merge" } }, twice("Back to shadow for trigger row 1; a pull request already merged stays merged"), { action: "merge-grant-shadow", body: { index: 0, pageDigest: "d".repeat(64) } }, "Turn shadow off for trigger row 1", "trigger row 1's merge grant now merges; no run was started"],
     ["merge-grant-shadow", { plan: { row: "trigger row 1", inverseDigest: "e".repeat(64) }, payload: { index: 0, mode: "shadow" } }, twice("Turn shadow off for trigger row 1 again"), { action: "merge-grant-on", body: { index: 0, pageDigest: "e".repeat(64) } }, "Back to shadow for trigger row 1", "trigger row 1's merge grant is back in shadow mode; nothing merges"],
     // Issue #1293 (PR 7): the triggers file's person-only forms carry their planner's own Undo, and Re-base its key's.
@@ -751,9 +755,9 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["run-enqueue", { reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Start run for up to $2.00", "Queued the local run"],
     ["standing-answer-add", {}, twice("Remove the standing answer by hand from triggers.json after reviewing any draft that cited it."), null, "Adopt standing answer", "Adopted the standing answer"],
     ["answer-draft-drop", {}, twice("Write your own answer on the run page. Dropping a draft never changes the parked question."), null, "Drop draft", "Dropped the draft; the question still waits for you"],
-    ["sandbox-prepare", { payload: { params: { host: "mini1" } } }, twice("The host sweeps the prepared clone when its retention window ends. No shell starts until you open it."), null, "Prepare sandbox", "Requested sandbox preparation on mini1"],
+    ["sandbox-prepare", { payload: { params: { host: "mini1" } } }, twice("The machine sweeps the prepared clone when its retention window ends. No shell starts until you open it."), null, "Prepare sandbox", "Requested sandbox preparation on mini1"],
     // Issue #1293: a host's operations; a restart cannot be taken back, and doctor changes nothing to put back.
-    ["host-doctor", { target: "mini1" }, twice("Doctor changes nothing on the host, so there is nothing to put back; a later run replaces its result."), null, "Run doctor", "Started doctor on mini1; its result shows here when it publishes"],
+    ["host-doctor", { target: "mini1" }, twice("Doctor changes nothing on the machine, so there is nothing to put back; a later run replaces its result."), null, "Run doctor", "Started doctor on mini1; its result shows here when it publishes"],
     // Issue #1359 (row 11): Fire now on another machine's schedule cancels the run it queued there; a copy keeps the file it
     // replaced on that machine, never here; a log's read changes nothing.
     ["trigger-fire-elsewhere", { target: "tidy-site@mini2", reserve: r(2_000_000), payload: { host: "mini2", plan: { schedulerId: "tidy-site", name: "Tidy the site folder" } } }, twice(U.rerunBefore), null, "Fire now for up to $2.00", "Asked mini2's worker to fire Tidy the site folder once; it is in line there"],
@@ -767,10 +771,10 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-restart", { target: "mini1", danger: false }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart when its jobs finish", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
     ["host-restart", { target: "mini1", danger: true }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart now", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
     ["receiver-restart", { target: "mini1" }, twice("A restart cannot be taken back."), null, "Restart the receiver", "mini1's service manager restarted the receiver. Connections shows its beat once it is back; one that stops again at boot drops off the list."],
-    ["egress-start", { target: "mini1" }, twice("Stopping the proxy is left to the host: this page cannot tell that no job still needs it."), null, "Start the proxy", "Started the egress proxy on mini1"],
+    ["egress-start", { target: "mini1" }, twice("Stopping the proxy is left to the machine: this page cannot tell that no job still needs it."), null, "Start the proxy", "Started the egress proxy on mini1"],
     // Issue #1293 (PR 6): a removed container cannot be brought back; an import is replaced by the next; a pause reaches both Valkeys.
-    ["host-leftover-remove", { target: "mini1", payload: { input: { name: "pi-job-gh-1" } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove it", "Removed pi-job-gh-1 on mini1; the host budget gives its room back within seconds"],
-    ["host-leftover-remove", { target: "mini1", payload: { input: { all: true } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove them", "Removed the leftovers on mini1; the host budget gives their room back within seconds"],
+    ["host-leftover-remove", { target: "mini1", payload: { input: { name: "pi-job-gh-1" } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove it", "Removed pi-job-gh-1 on mini1; the machine budget gives its room back within seconds"],
+    ["host-leftover-remove", { target: "mini1", payload: { input: { all: true } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove them", "Removed the leftovers on mini1; the machine budget gives their room back within seconds"],
     // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
     ["host-rename", { target: "mini1", payload: { input: { to: "attic" } } }, twice("Rename attic back to mini1 once it runs under its new name"), null, "Rename it", "Asked mini1 to become attic; Fleet shows it under that name once its worker has started again"],
     ["host-retire", { target: "mini1" }, twice("A retired machine is not brought back from here: install the service there again."), null, "Retire it", "mini1 is leaving the fleet: it finishes its jobs first, and Fleet says how it ended"],
@@ -795,18 +799,18 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["fleet-upgrade-start", { target: "fleet", payload: { record: { to: "5.9.0" } } }, twice("Stop it on Fleet, then put a machine back to the release it had"), null, "Upgrade the fleet", "Started the fleet upgrade to 5.9.0; Fleet shows each step"],
     ["fleet-upgrade-stop", { target: "fleet" }, twice("Go on with it"), { action: "fleet-upgrade-go-on", body: {} }, "Stop it", "Stopped the fleet upgrade. The queues are still paused"],
     ["fleet-upgrade-go-on", { target: "fleet" }, twice("Stop it"), { action: "fleet-upgrade-stop", body: {} }, "Go on", "The fleet upgrade goes on"],
-    ["fleet-upgrade-end", { target: "fleet" }, twice("Pause the fleet again, then start the upgrade anew: machines that are done are left out."), null, "End it and resume", "Ended the fleet upgrade; the queues run again"],
+    ["fleet-upgrade-end", { target: "fleet" }, twice("Pause everything again, then start the upgrade anew: machines that are done are left out."), null, "End it and resume", "Ended the fleet upgrade; the queues run again"],
     ["fleet-upgrade-rerun", { target: "fleet", targets: [{ reserve: r(1_000_000) }, { reserve: r(1_000_000) }], reserve: { bulk: true, slots: 2, dollarsMicros: 2_000_000, unknown: 0 } }, twice("Cancel a run on its own page before it starts"), null, "Run again 2 for up to $2.00", "Queued 1 of 2 runs again", { done: 1, count: 2 }],
     ["fleet-upgrade-back", { target: "mini1" }, twice("Upgrade the machine again from its page."), null, "Put it back", "mini1 is going back to the release it had; Fleet shows each step"],
-    ["host-import-pi", { target: "mini1" }, twice("The import replaces the overlay's copy each time; to change what jobs load, change the host's own pi setup and import again."), null, "Import", "Started the import on mini1; its staged packages show on Connections when it finishes"],
+    ["host-import-pi", { target: "mini1" }, twice("The import replaces the overlay's copy each time; to change what jobs load, change the machine's own pi setup and import again."), null, "Import", "Started the import on mini1; its staged packages show on Connections when it finishes"],
     // Issue #1293 (PR 6c): pi keeps no copy of what it replaced; money a canary's replay spent stays spent.
     ["host-pi-update", { target: "mini1" }, twice("An update is not taken back from this page: pi keeps no copy of the version it replaced."), null, "Update pi", "Started pi update on mini1; Updates shows what changed when it finishes"],
     ["host-canary", { target: "mini1", reserve: { canary: true, dollarsMicros: 1_500_000, shareMicros: 750_000, runs: 2 } }, twice("Money a replay spent stays spent. The role map is not changed, so there is nothing to put back."), null, "Run the canary for up to $1.50", "Started a canary on mini1; its replays show on Models as each one finishes"],
     // Issue #1322 (#1293 PR 11): a backup changes nothing it copies; a restore is not taken back here.
-    ["host-backup", { target: "mini1" }, twice("A backup changes nothing it copies, so there is nothing to put back. A backup folder is removed on the host."), null, "Back up now", "Asked mini1's worker to back up. Its services stop while it copies; its Backup card says how it ended once they are back"],
-    ["host-backup", { target: "mini1", danger: true }, twice("A backup changes nothing it copies, so there is nothing to put back. A backup folder is removed on the host."), null, "Back up now, interrupting the jobs", "Asked mini1's worker to back up. Its services stop while it copies; its Backup card says how it ended once they are back"],
+    ["host-backup", { target: "mini1" }, twice("A backup changes nothing it copies, so there is nothing to put back. A backup folder is removed on the machine."), null, "Back up now", "Asked mini1's worker to back up. Its services stop while it copies; its Backup card says how it ended once they are back"],
+    ["host-backup", { target: "mini1", danger: true }, twice("A backup changes nothing it copies, so there is nothing to put back. A backup folder is removed on the machine."), null, "Back up now, interrupting the jobs", "Asked mini1's worker to back up. Its services stop while it copies; its Backup card says how it ended once they are back"],
     ["host-restore", { target: "mini1", payload: { input: { backup: "2026-12-01T080000Z", jobs: "drain" } } }, twice("A restore is not taken back from this page: Back up now first to keep what is there now."), null, "Restore", "Asked mini1's worker to restore 2026-12-01T080000Z. Its services stop while it puts the files back; its Backup card says how it ended once they are back"],
-    ["fleet-resume-deployment", { target: "fleet" }, twice("Pause the fleet again: a pause reaches both Valkeys"), { action: "fleet-pause", body: {} }, "Resume the deployment's Valkey", "Resumed the deployment's Valkey"],
+    ["fleet-resume-deployment", { target: "fleet" }, twice("Pause everything again: a pause reaches both Valkeys"), { action: "fleet-pause", body: {} }, "Resume the deployment's Valkey", "Resumed the deployment's Valkey"],
     // Issue #1293 (PR 6b): a subscription connection on the host that owns it.
     ["host-auth-login", { target: "mini2/claude-work", payload: { host: "mini2", connection: "claude-work" } }, twice("A sign-in replaces the connection's credentials on its host; to undo it, sign the connection out."), null, "Start the sign-in", "Started the sign-in of claude-work on mini2; answer what it asks on this page"],
     ["host-auth-logout", { target: "mini2/claude-work", payload: { host: "mini2", connection: "claude-work" } }, twice("Signing out cannot be taken back; sign the connection in again."), null, "Sign it out", "Signed claude-work out on mini2"],
@@ -839,11 +843,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     // PR 8: an upgrade's Undo is the upgrade back to the versions it replaced, as Undo's own body; Undo's has none.
     ["host-upgrade", { target: "mini1", payload: { undo: false, from: "5.6.0", to: "5.7.0" } }, twice("Upgrade mini1 back to 5.6.0"), { action: "host-upgrade", body: { host: "mini1", version: "5.6.0", undo: true } }, "Upgrade", "Asked mini1's worker to upgrade to 5.7.0: it installs, checks, restarts its receiver and then itself once its jobs finish. Fleet shows 5.7.0 when it is back; if it does not come back, preview the upgrade again to see how it ended."],
     ["host-upgrade", { target: "mini1", payload: { undo: true, from: "5.7.0", to: "5.6.0" } }, twice("This is the way back already; upgrading again is the way forward."), null, "Put it back", "Asked mini1's worker to put back 5.6.0: it installs, checks, restarts its receiver and then itself once its jobs finish. Fleet shows 5.6.0 when it is back."],
-    ["sandbox-pin", { payload: { params: { id: "gh-1" } } }, twice("The workspace is swept after its host's pin window. Restore an earlier deadline only from that host."), null, "Pin workspace", "Requested a pin for gh-1"],
+    ["sandbox-pin", { payload: { params: { id: "gh-1" } } }, twice("The workspace is swept after its machine's pin window. Restore an earlier deadline only from that machine."), null, "Pin workspace", "Requested a pin for gh-1"],
     ["sandbox-end", { payload: { params: { id: "gh-1" } } }, twice("Open a new shell from the kept workspace; the ended shell's processes cannot be restored."), null, "End this shell", "Ended the shell for gh-1"],
     ["device-remove", { payload: { id: "0123456789ab", name: "rob", label: "Chrome on macOS" } }, twice("That browser signs in again with a token or a link, and can ask to be remembered again."), null, "Stop remembering it", "Stopped remembering Chrome on macOS for rob"],
     ["sessions-end-all", { payload: {} }, twice("Everyone signs in again with a token or a link; every token still works."), null, "Sign everyone out", "Signed everyone out"],
-    ["sandbox-host-set", { payload: { params: { host: "mini1" } } }, twice("Edit this host's terminal target again. Import the changed file into the opener on your own computer."), null, "Save terminal target", "Saved terminal target for mini1"],
+    ["sandbox-host-set", { payload: { params: { host: "mini1" } } }, twice("Edit this machine's terminal target again. Import the changed file into the opener on your own computer."), null, "Save terminal target", "Saved terminal target for mini1"],
     ["zero-touch-group", {}, twice("A completed classification cannot be withdrawn; it never answers the question."), null, "Start grouping job", "Queued the capped question grouping job"],
     ["zero-touch-name", {}, twice("Rename the group again from Zero touch."), null, "Save group name", "Saved the group name"],
     ["zero-touch-instruction", {}, twice("Remove this sentence while the trigger still matches the confirmed change."), null, "Add instruction sentence", "Added the instruction sentence and linked its cause"],
@@ -884,6 +888,10 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["folder-task-put-back", { target: "local:ops#15" }, twice("It is done once, and what pi made of these files is gone. Make the task again to have it done again."), null, "Put them back", "Asked its machine to put back what ops-15 wrote over"],
     ["folder-task-drop", { target: "local:ops#15" }, twice("What pi changed is gone. Make the task again to have it done again."), null, "Drop it", "Dropped ops-15"],
     ["start-now", { payload: { jobId: "gh-s1", queue: "pi-jobs" }, reserve: { unknown: true } }, twice(U.startedNow), null, "Start now (reserve unknown)", "Asked held job gh-s1 to start now"],
+    ["held-change", { payload: { jobId: "gh-s1", queue: "pi-jobs", check: "jira", was: { at: null, checks: ["ci"] }, timed: true, back: true } }, twice("Change it back to what it waited for"), { action: "held-change", body: { jobId: "gh-s1", queue: "pi-jobs", after: "", check: "ci" } }, "Change when it starts", "Changed when held job gh-s1 starts"],
+    // Its time was not changed: Undo names none, so a time given since stays.
+    ["held-change", { payload: { jobId: "gh-s1", queue: "pi-jobs", check: "jira", was: { at: T0, checks: ["ci"] }, timed: false, back: true } }, twice("Change it back to what it waited for"), { action: "held-change", body: { jobId: "gh-s1", queue: "pi-jobs", check: "ci" } }, "Change when it starts", "Changed when held job gh-s1 starts"],
+    ["held-change", { payload: { jobId: "gh-s1", queue: "pi-jobs", check: "jira", was: { at: null, checks: ["ci", "docs"] }, back: true } }, twice(U.heldChanged), null, "Change when it starts", "Changed when held job gh-s1 starts"],
     ["cooldown-clear", { payload: { model: "openai/gpt-a" } }, twice(U.cooldownCleared), null, "Clear the cooldown", "Cleared the cooldown of openai/gpt-a"],
     ["remove-failed", { payload: { jobId: "gh-5d10" } }, twice(U.removed), null, "Remove the job", "Removed failed job gh-5d10"],
     ["retry-all-failed", bulk([r(1_500_000), r(1_500_000)], { queue: "pi-jobs" }), twice(U.retried), null, "Retry 2 for up to $3.00", "Retried 2 failed jobs in pi-jobs", { done: 2, count: 2 }],
@@ -898,8 +906,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["trigger-fire", { target: "daily", reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Fire now for up to $2.00", "Fired cron trigger daily once"],
     ["roadmap-update-now", { target: "roadmap-web", reserve: r(2_000_000), payload: { project: "web" } }, twice(U.rerunBefore), null, "Update now for up to $2.00", "Queued an update of web's roadmap"],
     ["package-canary", { target: "pi-lint@1.4.3", reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Run the canary for up to $2.00", "Queued a canary of pi-lint@1.4.3"],
-    ["package-adopt", { target: "pi-lint@1.4.3", payload: { name: "pi-lint", from: "1.4.2" } }, twice("Put each host back as it was, at 1.4.2"), { action: "package-undo", body: { name: "pi-lint" } }, "Adopt pi-lint@1.4.3", "Asked every host to adopt pi-lint@1.4.3"],
-    ["package-undo", { target: "pi-lint@1.4.2" }, twice("Adopt it again from the Updates page, while its canary's run is retained"), null, "Undo", "Asked every host to go back to pi-lint@1.4.2"],
+    ["package-adopt", { target: "pi-lint@1.4.3", payload: { name: "pi-lint", from: "1.4.2" } }, twice("Put each machine back as it was, at 1.4.2"), { action: "package-undo", body: { name: "pi-lint" } }, "Adopt pi-lint@1.4.3", "Asked every machine to adopt pi-lint@1.4.3"],
+    ["package-undo", { target: "pi-lint@1.4.2" }, twice("Adopt it again from the Updates page, while its canary's run is retained"), null, "Undo", "Asked every machine to go back to pi-lint@1.4.2"],
     ["rerun", { target: "gh-r", reserve: r(2_000_000) }, twice(U.rerunBefore), null, "Re-run for up to $2.00", "Queued a re-run of gh-r"],
     ["rerun", { target: "gh-r", reserve: zero }, twice(U.rerunBefore), null, "Re-run (zero-rated)", "Queued a re-run of gh-r"],
     // Issue #1357: an answer's Undo is Withdraw until its run starts; the banner names the job its confirm queued.
@@ -928,21 +936,21 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "steer" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send", "Sent a steer to running job gh-s"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "followUp" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send follow-up", "Sent a follow-up to running job gh-s"],
     ["steer-withdraw", { payload: { plan: { id, jobId: "gh-s" } } }, twice(U.withdrawn), null, "Confirm", `Withdrew message ${id} from job gh-s`],
-    ["fleet-pause", { payload: {} }, twice("Resume the fleet"), { action: "fleet-resume", body: {} }, "Pause the fleet", "Paused the fleet"],
+    ["fleet-pause", { payload: {} }, twice("Resume everything"), { action: "fleet-resume", body: {} }, "Pause everything", "Paused everything"],
     // A resume's way back is exactly what was paused before it: the whole fleet, one queue, or a set no write carries.
-    ["fleet-resume", { payload: {}, pausedBefore: { queues: 3, paused: ["pi-jobs", "pi-jobs@alpha", "pi-jobs@beta"] } }, twice("Pause the fleet again"), { action: "fleet-pause", body: {} }, "Resume", "Resumed the fleet"],
-    ["fleet-resume", { payload: {}, pausedBefore: { queues: 3, paused: ["pi-jobs@beta"] } }, twice("Pause queue pi-jobs@beta again"), { action: "queue-pause", body: { queue: "pi-jobs@beta" } }, "Resume", "Resumed the fleet"],
-    ["fleet-resume", { payload: {}, pausedBefore: { queues: 7, paused: ["pi-jobs@alpha", "pi-jobs@beta"] } }, twice("Pause queues pi-jobs@alpha, pi-jobs@beta again, each with its own Pause: no single write pauses only those."), null, "Resume", "Resumed the fleet"],
-    ["fleet-resume", { payload: {}, pausedBefore: { queues: 3, paused: [] } }, twice("No queue of the fleet was paused, so there is nothing to pause again."), null, "Resume", "Resumed the fleet"],
-    ["fleet-resume", { payload: {}, pausedBefore: null }, twice(U.resumeUnread), null, "Resume", "Resumed the fleet"],
-    ["fleet-resume", { payload: {} }, twice(U.resumeUnread), null, "Resume", "Resumed the fleet"],
+    ["fleet-resume", { payload: {}, pausedBefore: { queues: 3, paused: ["pi-jobs", "pi-jobs@alpha", "pi-jobs@beta"] } }, twice("Pause everything again"), { action: "fleet-pause", body: {} }, "Resume", "Resumed everything"],
+    ["fleet-resume", { payload: {}, pausedBefore: { queues: 3, paused: ["pi-jobs@beta"] } }, twice("Pause queue pi-jobs@beta again"), { action: "queue-pause", body: { queue: "pi-jobs@beta" } }, "Resume", "Resumed everything"],
+    ["fleet-resume", { payload: {}, pausedBefore: { queues: 7, paused: ["pi-jobs@alpha", "pi-jobs@beta"] } }, twice("Pause queues pi-jobs@alpha, pi-jobs@beta again, each with its own Pause: no single write pauses only those."), null, "Resume", "Resumed everything"],
+    ["fleet-resume", { payload: {}, pausedBefore: { queues: 3, paused: [] } }, twice("No queue of the fleet was paused, so there is nothing to pause again."), null, "Resume", "Resumed everything"],
+    ["fleet-resume", { payload: {}, pausedBefore: null }, twice(U.resumeUnread), null, "Resume", "Resumed everything"],
+    ["fleet-resume", { payload: {} }, twice(U.resumeUnread), null, "Resume", "Resumed everything"],
     // A short read (the queue scan did not finish, or more queues than a preview reads) saw part of the set: by hand,
     // even where every queue it read was paused, or only one.
-    ["fleet-resume", { payload: {}, pausedBefore: { queues: 3, paused: ["pi-jobs", "pi-jobs@alpha", "pi-jobs@beta"], short: true } }, twice(U.resumeShort), null, "Resume", "Resumed the fleet"],
-    ["fleet-resume", { payload: {}, pausedBefore: { queues: 3, paused: ["pi-jobs@beta"], short: true } }, twice(U.resumeShort), null, "Resume", "Resumed the fleet"],
+    ["fleet-resume", { payload: {}, pausedBefore: { queues: 3, paused: ["pi-jobs", "pi-jobs@alpha", "pi-jobs@beta"], short: true } }, twice(U.resumeShort), null, "Resume", "Resumed everything"],
+    ["fleet-resume", { payload: {}, pausedBefore: { queues: 3, paused: ["pi-jobs@beta"], short: true } }, twice(U.resumeShort), null, "Resume", "Resumed everything"],
     // Past SWITCH_QUEUES_NAMED paused queues no sentence names them all: by hand, and the banner says no list was kept.
-    ["fleet-resume", { payload: {}, pausedBefore: { queues: 40, paused: Array.from({ length: 21 }, (_, i) => `pi-jobs@h${i}`) } }, ["Pause the 21 queues that were paused again, each with its own Pause: no single write pauses only those, and this preview names only the first 20.", "Pause the 21 queues that were paused again, each with its own Pause: no single write pauses only those, and the console kept no list of them."], null, "Resume", "Resumed the fleet"],
-    ["fleet-resume", { payload: {}, pausedBefore: { queues: 40, paused: Array.from({ length: 20 }, (_, i) => `pi-jobs@h${i}`) } }, twice(`Pause queues ${Array.from({ length: 20 }, (_, i) => `pi-jobs@h${i}`).join(", ")} again, each with its own Pause: no single write pauses only those.`), null, "Resume", "Resumed the fleet"],
+    ["fleet-resume", { payload: {}, pausedBefore: { queues: 40, paused: Array.from({ length: 21 }, (_, i) => `pi-jobs@h${i}`) } }, ["Pause the 21 queues that were paused again, each with its own Pause: no single write pauses only those, and this preview names only the first 20.", "Pause the 21 queues that were paused again, each with its own Pause: no single write pauses only those, and the console kept no list of them."], null, "Resume", "Resumed everything"],
+    ["fleet-resume", { payload: {}, pausedBefore: { queues: 40, paused: Array.from({ length: 20 }, (_, i) => `pi-jobs@h${i}`) } }, twice(`Pause queues ${Array.from({ length: 20 }, (_, i) => `pi-jobs@h${i}`).join(", ")} again, each with its own Pause: no single write pauses only those.`), null, "Resume", "Resumed everything"],
     ["queue-pause", { payload: { queue: "pi-jobs" } }, twice("Resume queue pi-jobs"), { action: "queue-resume", body: { queue: "pi-jobs" } }, "Pause queue pi-jobs", "Paused queue pi-jobs"],
     ["queue-resume", { payload: { queue: "pi-jobs" } }, twice("Pause queue pi-jobs again"), { action: "queue-pause", body: { queue: "pi-jobs" } }, "Resume", "Resumed queue pi-jobs"],
     ["resident-pause", { payload: { name: "triage" } }, twice("Resume triage, with Confirm"), { action: "resident-resume", body: { name: "triage" } }, "Pause triage", "Paused resident triage"],
@@ -957,7 +965,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["resident-message", { payload: { name: "triage", id: "c".repeat(32), text: "x" } }, twice(`Withdraw message ${"c".repeat(32)} while it is queued or delivered; once delivered, triage may have read it`), { action: "resident-message-withdraw", body: { name: "triage", id: "c".repeat(32) } }, "Send to triage", "Sent a message to resident triage"],
     ["resident-message-withdraw", { payload: { name: "triage", id: "c".repeat(32), delivered: true } }, twice(U.withdrawn), null, "Withdraw", `Withdrew message ${"c".repeat(32)} from resident triage, which it may have read`],
     ["resident-message-withdraw", { payload: { name: "triage", id: "c".repeat(32), delivered: false } }, twice(U.withdrawn), null, "Withdraw", `Withdrew message ${"c".repeat(32)} from resident triage`],
-    ["artifact-pin", { target: "resident|mini2|triage|decisions.html", payload: { pin: { kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain" } } }, twice("Unpin decisions.html"), { action: "artifact-unpin", body: { pin: "resident|mini2|triage|decisions.html" } }, "Pin it", "Pinned decisions.html to Overview"],
+    ["artifact-pin", { target: "resident|mini2|triage|decisions.html", payload: { pin: { kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain" } } }, twice("Unpin decisions.html"), { action: "artifact-unpin", body: { pin: "resident|mini2|triage|decisions.html" } }, "Pin it", "Pinned decisions.html to Home"],
     ["artifact-unpin", { target: "run|mini1|gh-9575|report.html", payload: { pin: { kind: "run", host: "mini1", subject: "gh-9575", name: "report.html", type: "text/plain" }, hold: false } }, twice("Pin report.html again"), { action: "artifact-pin", body: { id: "gh-9575", name: "report.html", host: "mini1" } }, "Unpin it", "Unpinned report.html"],
     ["model-pool-check", { target: "row 1 pool", payload: { index: 0, rowDigest: "a".repeat(64), capMicros: 50_000, candidates: ["anthropic/claude-opus-5-5"] }, reserve: { dollarsMicros: 50_000 } }, twice("A check that started cannot be withdrawn; cancel a queued one from Runs"), null, "Check for up to $0.05", "Queued 1 model pool check of row 1"],
     ["pause-windows", { beforeText: json({ windows: [windows] }), extra: { before: [windows] } }, twice("Put the previous pause windows back"), { action: "pause-windows", body: { windows: [windows] } }, "Confirm", "Replaced the pause windows"],
@@ -2474,10 +2482,10 @@ test("the confirm button says what it does: a paid act's most, a destructive act
   assert.equal((await label("retry-failed", { jobId: "gh-z" })).confirmLabel, "Retry, 1 job slot", "no per-job cap: the slot is what it holds");
   writeFileSync(paths.settingsFile, `${JSON.stringify({ maxTurns: 30, maxCostUsd: "2" }, null, 2)}\n`);
   const danger = await label("fleet-pause");
-  assert.deepEqual([danger.confirmLabel, danger.danger, danger.undo], ["Pause the fleet", true, "Resume the fleet"]);
+  assert.deepEqual([danger.confirmLabel, danger.danger, danger.undo], ["Pause everything", true, "Resume everything"]);
   assert.match(confirmHtml(danger), /^<div class="confirm confirm--danger"><p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-attention">/);
-  assert.match(danger.html, /<button class="btn btn--confirm-danger" type="button" data-confirm>Pause the fleet<\/button>/);
-  assert.ok(danger.html.includes("<use href=\"#i-rerun\"></use></svg><span>Undo: <b>Resume the fleet</b></span></p>"), "the act alone in bold, in one run with \"Undo:\"");
+  assert.match(danger.html, /<button class="btn btn--confirm-danger" type="button" data-confirm>Pause everything<\/button>/);
+  assert.ok(danger.html.includes("<use href=\"#i-rerun\"></use></svg><span>Undo: <b>Resume everything</b></span></p>"), "the act alone in bold, in one run with \"Undo:\"");
   assert.equal((await label("queue-pause", { queue: "pi-jobs" })).confirmLabel, "Pause queue pi-jobs");
   assert.equal((await label("cancel-active", { jobId: "gh-1" })).confirmLabel, "Cancel the run");
   assert.equal((await label("cancel-all-held")).confirmLabel, "Cancel 2 held jobs");
@@ -2725,7 +2733,7 @@ test("a waiting job's line is the worker's own sentence filled from its row: tim
     const [text, bar] = said({ ...full, why, bucket });
     assert.ok(!/[{}]/.test(text) && !/[{}]/.test(bar), `${why}: ${text}`);
     assert.notEqual(text, DEFER_BUCKET_WORDS[bucket].title, `${why}: its own sentence`);
-    assert.equal(text.split(/build3|gh-parent|local-gpu|2026-10-15 12:12 UTC|\b[23]\b/).join("{}"), sentence.replace(/\{[a-z]+\}/g, "{}") + (why === "subscription-quota" || why === "subscription-reserve" ? ". Reset time unknown." : ""), `${why}: the worker's words plus the explicitly separate reset evidence`);
+    assert.equal(text.split(/build3|gh-parent|local-gpu|2026-10-15 12:12 UTC|\b[23]\b/).join("{}"), machineWords(sentence).replace(/\{[a-z]+\}/g, "{}") + (why === "subscription-quota" || why === "subscription-reserve" ? ". Reset time unknown." : ""), `${why}: the worker's words, a machine where it says host, plus the explicitly separate reset evidence`);
   }
 });
 
@@ -2833,6 +2841,93 @@ test("start-now: the preview says what is skipped and what still applies, paid; 
   assert.deepEqual([(await c.act("start-now", { jobId: "gh-s1" })).status, (await c.act("start-now", { jobId: "gh-s1" })).json().error], [409, plan.refusal]);
   plan = { unreachable: "connect ECONNREFUSED 10.9.8.7:6379" };
   const down = await c.act("start-now", { jobId: "gh-s1" });
+  assert.deepEqual([down.status, down.json().error], [503, "the held job could not be read (is Valkey reachable?); nothing was changed"]);
+  assert.ok(!down.text.includes("10.9.8.7"));
+});
+
+test("held-change: a check with no time left ahead is asked at once, and the preview says its go starts the job; a label's date is read again (#1361)", () => {
+  const limits = { waitMaxMs: 10 * 86_400_000, maxChecks: 96, checksOf: () => ["ci-green", "nightly"] };
+  const plan = (o) => ({ queue: "pi-jobs", was: { at: T0 + 1000, checks: ["ci-green"] }, will: { at: null, checks: ["ci-green"] }, ownAfter: null, labelled: false, checked: 3, sinceAt: T0 - 1000, ...o });
+  const lines = (o) => heldChangeLines(plan(o), limits, T0).map((l) => l.text ?? l);
+  const asked = "No time is left to wait for, so its check is asked at once: if it says go, the job starts.";
+  assert.ok(lines({}).includes(asked), "the time taken away");
+  assert.ok(lines({ was: { at: null, checks: ["ci-green"] }, will: { at: null, checks: ["nightly"] } }).includes(asked), "another check");
+  assert.ok(lines({ was: { at: T0 - 5, checks: ["ci-green"] }, will: { at: T0 - 5, checks: ["nightly"] } }).includes(asked), "a time that has passed");
+  assert.ok(lines({ will: { at: null, checks: ["ci-green", "nightly"] } }).includes("No time is left to wait for, so its checks are asked at once: if they say go, the job starts."));
+  assert.ok(!lines({ will: { at: T0 + 5000, checks: ["ci-green"] } }).some((l) => l.includes("asked at once")), "a time ahead");
+  assert.ok(!lines({ ownAfter: T0 + 5000 }).some((l) => l.includes("asked at once")), "its automation's own time ahead");
+  const label = "Its date is a label on its item, which is read again at once: if the label now names a time that has passed, the job starts.";
+  assert.ok(lines({ labelled: true, will: { at: T0 + 1000, checks: [] } }).includes(label));
+  assert.ok(!lines({ will: { at: T0 + 1000, checks: [] } }).includes(label));
+});
+
+test("a held job's label in a preview: every instant in it is a time a person reads (#1361)", () => {
+  assert.equal(heldLabelText("ci-green + after 2026-12-24T23:34:17.969Z"), `ci-green + after ${utcText(Date.parse("2026-12-24T23:34:17.969Z"))}`);
+  assert.equal(heldLabelText("after 2026-99-99T00:00:00Z"), "after 2026-99-99T00:00:00Z");
+  assert.deepEqual([heldLabelText(undefined), heldLabelText("")], ["its wait", "its wait"]);
+});
+
+test("held-change: the preview says what was and what will be, with nothing reserved; Undo changes it back; a person's alone (#1361)", async () => {
+  const { paths } = deployment();
+  const HOUR = 3_600_000;
+  const plans = [];
+  const writes = [];
+  const base = { jobId: "gh-h1", queue: "pi-jobs@build3", why: "wait-hold", recordedAt: T0 - 1000, digest: "d".repeat(64), target: "acme/web#4", was: { at: T0 + 2 * HOUR, checks: ["ci-green"] }, will: { at: T0 + 5 * HOUR, checks: ["ci-green"] }, dated: false, ownAfter: null, checked: 14, sinceAt: T0 - 2 * HOUR, waiting: {} };
+  let plan = { plan: base };
+  let done = { ok: true, jobId: "gh-h1", queue: "pi-jobs@build3", woken: true };
+  const rm = { ...RM, planHeldChange: async (args) => (plans.push(args), plan), changeHeldJob: async (args) => (writes.push(args), done) };
+  const fleet = { snapshot: async () => ({ hostBudgets: [{ name: "build3", caps: ["w:ci-green", "w:nightly"] }] }) };
+  const c = await start({ paths, a: { rm, fleet, env: { PI_WAIT_PROFILES: JSON.stringify({ "ci-green": "/opt/checks/SECRET-PATH.sh" }) } } });
+  const after = new Date(T0 + 5 * HOUR).toISOString();
+  const p = await c.act("held-change", { jobId: "gh-h1", after, check: ":keep" });
+  assert.equal(p.status, 200, p.text);
+  const pj = p.json();
+  assert.deepEqual([pj.kind, pj.paid, pj.danger, pj.confirmLabel, pj.undo], ["held-change", false, false, "Change when it starts", "Change it back to what it waited for"]);
+  assert.deepEqual(pj.summary, [
+    "Change when held job gh-h1 (acme/web#4) starts",
+    `Its time: ${utcText(T0 + 2 * HOUR)} becomes ${utcText(T0 + 5 * HOUR)}, in ${ageText(5 * HOUR)}.`,
+    "Its check ci-green stays, with 14 of 96 checks used.",
+    "It reserves nothing while it waits. When it starts, every limit is checked as for any job.",
+  ]);
+  assert.deepEqual([plans[0].queue, plans[0].after, plans[0].check, plans[0].limits.checksOf("pi-jobs@build3")], [null, after, ":keep", ["ci-green", "nightly"]]);
+  assert.ok(!p.text.includes("SECRET-PATH"), "a check's path is never said");
+  // The time as the form showed it, sent back as it was, is not one a person gave; one emptied is, and takes the time away.
+  await c.act("held-change", { jobId: "gh-h1", after: "2026-12-08T18:00:00Z", shown: "2026-12-08T18:00:00Z", check: "nightly" });
+  assert.deepEqual([plans.at(-1).after, plans.at(-1).check], [null, "nightly"]);
+  await c.act("held-change", { jobId: "gh-h1", after: "", shown: "2026-12-08T18:00:00Z", check: ":keep" });
+  assert.equal(plans.at(-1).after, "");
+  const ok = await c.both("held-change", { jobId: "gh-h1", after, check: ":keep" });
+  assert.equal(ok.confirm.status, 200, ok.confirm.text);
+  assert.deepEqual([writes[0].after, writes[0].check, writes[0].expect], [after, ":keep", { queue: "pi-jobs@build3", why: "wait-hold", recordedAt: T0 - 1000, digest: "d".repeat(64) }]);
+  assert.deepEqual(ok.confirm.json().change.inverse, { action: "held-change", body: { jobId: "gh-h1", queue: "pi-jobs@build3", after: new Date(T0 + 2 * HOUR).toISOString(), check: ":keep" } });
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target, row.outcome], ["held-change", "gh-h1", "ok"]);
+  // Past the longest wait: its check is asked once. A date its automation sets itself stays, and is said.
+  plan = { plan: { ...base, dated: true, will: { at: T0 + 30 * HOUR, checks: ["nightly"] }, ownAfter: T0 + HOUR } };
+  const far = (await c.act("held-change", { jobId: "gh-h1", after: "2026-12-01", check: "nightly" })).json().summary.join("\n");
+  assert.match(far, /Its automation's own time stays too: .* It waits for the later of the two\./);
+  assert.match(far, /Its check: ci-green becomes nightly, with 14 of 96 checks used\./);
+  assert.match(far, /It will have been held longer than 1d 0h by then, so its check is asked once: if that does not say go, the job ends\./);
+  // An old time that is behind it cannot be put back: said, and no Undo offered.
+  plan = { plan: { ...base, was: { at: T0 - HOUR, checks: ["ci-green"] } } };
+  const gone = await c.both("held-change", { jobId: "gh-h1", after, check: ":keep" });
+  assert.deepEqual([gone.confirm.json().change.inverse, (await c.act("held-change", { jobId: "gh-h1", after, check: ":keep" })).json().undo], [null, UNDO_SENTENCES.heldChanged]);
+  // It moved since the preview: the funnel's sentence and a failed row. A wake that did not take is said.
+  done = { ok: true, jobId: "gh-h1", queue: "pi-jobs@build3", woken: false };
+  assert.match((await c.both("held-change", { jobId: "gh-h1", after, check: ":keep" })).confirm.json().note, /at its old time first/);
+  done = { invalid: "it moved since the preview: a worker took it or it is no longer held; nothing was changed (job gh-h1)" };
+  const moved = await c.both("held-change", { jobId: "gh-h1", after, check: ":keep" });
+  assert.deepEqual([moved.confirm.status, moved.confirm.json().error, lastWrite(c).outcome], [409, done.invalid, "failed"]);
+  // No machine said which checks it has: the console cannot hold a new one to that, and says so.
+  plan = { plan: { ...base, will: { at: base.was.at, checks: ["nightly"] } } };
+  const blind = await start({ paths, a: { rm, fleet: { snapshot: async () => ({ hostBudgets: [{ name: "build3", caps: null }] }) } } });
+  assert.match((await blind.act("held-change", { jobId: "gh-h1", check: "nightly" })).json().summary.join("\n"), /Which checks its machine has is not known here/);
+  assert.equal((await c.act("held-change", { jobId: "gh-h1", after }, await c.cookieFor(AGENT_TOKEN))).status, 403, "a person's alone");
+  assert.equal((await c.act("held-change", { jobId: "gh-h1", after }, await c.cookieFor(VIEW_TOKEN))).status, 403);
+  const ro = await start({ paths, a: { rm }, readOnly: true });
+  assert.equal((await ro.act("held-change", { jobId: "gh-h1", after })).status, 403);
+  plan = { unreachable: "connect ECONNREFUSED 10.9.8.7:6379" };
+  const down = await c.act("held-change", { jobId: "gh-h1", after });
   assert.deepEqual([down.status, down.json().error], [503, "the held job could not be read (is Valkey reachable?); nothing was changed"]);
   assert.ok(!down.text.includes("10.9.8.7"));
 });
@@ -3133,6 +3228,13 @@ test("managed forks use single-use paid confirmation, preserve point binding and
   assert.equal((await c.confirm("run-fork", ticket)).status, 409);
   assert.equal(applied, 1);
   assert.doesNotMatch(JSON.stringify(c.audit.rows), new RegExp(message));
+  // Issue #1360: Confirm hears whether the preview said that it could not read whether the run still goes on.
+  const heard = [];
+  for (const goesOnUnread of [true, undefined]) {
+    const plain = { ...rm, planRunFork: async (args) => ({ ...(await rm.planRunFork(args)), ...(goesOnUnread ? { goesOnUnread } : {}) }), enqueueRunFork: async (_plan, deps) => (heard.push(deps.goesOnUnread), { ok: true, jobId: "gh-fork", queue: "pi-jobs" }) };
+    assert.equal((await (await start({ paths, a: { rm: plain } })).both("run-fork", { jobId: "gh-source", point: "abc123:before", message })).confirm.status, 200);
+  }
+  assert.deepEqual(heard, [true, false]);
 });
 
 test("a re-run's Undo is decided at the confirm: the bar says the banner will offer it, and the banner's Undo is a cancel-queued form for the job it queued", async () => {
@@ -3478,8 +3580,9 @@ test("a queue whose paused flag was read and whose counts alone Valkey answers w
     const LINE = "Not read, so not in these counts: pi-jobs@hostb (Valkey answered ERR for its counts; it is paused), pi-jobs@hostc (Valkey answered WRONGTYPE), pi-jobs@hostd (Valkey answered WRONGTYPE for its counts; it is running); whether the other is paused is not known";
     assert.equal(queueErrorsLine(queueErrorsOf(s)), LINE);
     // The page's bar and the status line say the same sentence, off the snapshot and off the status read.
-    const { fleetBar } = await import("../src/console/panels/fleet.mjs");
-    assert.ok(String(fleetBar({ data: { snapshot: s }, session: { role: "operator" } })).includes(LINE), String(fleetBar({ data: { snapshot: s }, session: { role: "operator" } })));
+    const { jobsPause } = await import("../src/console/panels/jobs.mjs");
+    const said = String(jobsPause({ data: { snapshot: s }, session: { role: "operator" } }));
+    assert.ok(said.includes(LINE), said);
     const state = await RM.readQueueState({ url: "redis://unused", ...seams });
     assert.deepEqual([state.queueErrors, state.queueErrorsPaused, state.pausedState], [s.queueErrors, s.queueErrorsPaused, false]);
     const { renderStatus } = await import("../src/render.mjs");
@@ -3697,6 +3800,9 @@ test("retry-all-failed leaves out a job whose work a later run has done since, s
     const q = (await blind.act("retry-all-failed", {})).json();
     assert.deepEqual(q.targets.map((t) => t.jobId), ["gh-a", "gh-b"]);
     assert.equal(q.summary.at(-1), SUPERSEDED_UNREAD_SENTENCE);
+    // Issue #1364: the Assistant's card is worked out by the same preview, and says it too.
+    const planned = await planForCard({ actionDeps: { rm, paths, env: {}, readJobsData: async () => new Map(), ...(f ? { fleet: f } : {}) }, now: () => Date.now(), config: {}, log: () => {} }, "retry-all-failed", {}, { id: null, name: "ops", role: "operator" });
+    assert.equal(planned.out?.supersededUnread, true, planned.refusal);
   }
 });
 
@@ -4216,7 +4322,7 @@ test("issue #1357: End this request previews what it does, asks nothing of the q
   const ro = await start({ paths, a: { rm }, readOnly: true });
   assert.equal((await ro.act("approval-end", { requestId })).status, 403);
   assert.deepEqual(calls, [], "refused before anything is read");
-  assert.deepEqual([actionAgentPolicy("approval-end").mode, [...actionAgentPolicy("approval-end").tools]], ["person", []], "no tool, and no card of the fleet chat's");
+  assert.deepEqual([actionAgentPolicy("approval-end").mode, [...actionAgentPolicy("approval-end").tools]], ["person", []], "no tool, and no card of the Assistant's");
 });
 
 // Issue #1240: Decide now. The record first, by the worker's own function, so that one of a person and a finishing council wins;
@@ -4289,7 +4395,7 @@ test("issue #1240: Decide now previews what it stops and what stays, takes the r
   const ro = await start({ paths, a: { rm, fleet }, readOnly: true });
   assert.equal((await ro.act("council-take-over", { council })).status, 403);
   assert.deepEqual(calls, [], "refused before anything is read");
-  assert.deepEqual([actionAgentPolicy("council-take-over").mode, [...actionAgentPolicy("council-take-over").tools]], ["person", []], "no tool, and no card of the fleet chat's");
+  assert.deepEqual([actionAgentPolicy("council-take-over").mode, [...actionAgentPolicy("council-take-over").tools]], ["person", []], "no tool, and no card of the Assistant's");
 });
 
 test("issue #1175: a confirmed answer or withdrawal drops the question reads and the hub's kept loads, then redraws; one not known to have landed drops them too; a refused one does not", async () => {
@@ -4468,7 +4574,7 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
     assert.equal(await both(name, body), 200, name);
     assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "change-approve", "change-take-back", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete", "starter-undo", "project-add", "project-edit", "project-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, ends what it waits for, or says whose project it is");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "held-change", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "change-approve", "change-take-back", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete", "starter-undo", "project-add", "project-edit", "project-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, ends what it waits for, or says whose project it is");
 });
 
 test("issue #1470: a To do's report says the limit of the run it starts, what pi misses and what the item will read; a tick and a hold say who sees them, and a person alone does any of them", async () => {
@@ -5061,7 +5167,7 @@ test("resident-message-withdraw over its route: a queued message never reaches i
   assert.equal((await c.act("resident-message-withdraw", { name: w.name, id: delivered.id }, await c.cookieFor(AGENT_TOKEN))).status, 403);
 });
 
-test("a pause the fleet chat made on its own is called the fleet chat's in the resume preview, for whom it acted, and resumes like any (#1234)", live, async () => {
+test("a pause the Assistant made on its own is called the Assistant's in the resume preview, for whom it acted, and resumes like any (#1234)", live, async () => {
   const { makeResidentsService } = await import("../src/residents-view.mjs");
   const { readResidentPauses, setResidentPaused } = await import("@edgehero/pi-dispatch/resident-view");
   const w = residentWorld();
@@ -5072,15 +5178,15 @@ test("a pause the fleet chat made on its own is called the fleet chat's in the r
   assert.deepEqual((await real.pause({ name: w.name, by: "fleet-chat", for: "rob" })).row, { by: "fleet-chat", at: new Date(T0).toISOString(), kind: "person", for: "rob" });
   const p = await c.act("resident-resume", { name: w.name });
   assert.equal(p.status, 200, p.text);
-  assert.equal(p.json().summary[1], "It is stopped by a stored pause: the fleet chat's pause, for rob at 2026-10-15 12:00 UTC");
+  assert.equal(p.json().summary[1], "It is stopped by a stored pause: the Assistant's pause, for rob at 2026-10-15 12:00 UTC");
   assert.doesNotMatch(String(p.json().summary), /a person's pause/);
   const ok = await c.confirm("resident-resume", p.json().ticket);
   assert.equal(ok.status, 200, ok.text);
   assert.equal((await readResidentPauses(w.redis)).pauses[w.name], undefined, "the row with its for compares and clears as any");
   // A row an older console wrote (no for) still reads as the fleet chat's; a person's names the person.
   await setResidentPaused(w.redis, w.name, { by: "fleet-chat", kind: "person", now: () => T0 });
-  assert.equal((await c.act("resident-resume", { name: w.name })).json().summary[1], "It is stopped by a stored pause: the fleet chat's pause at 2026-10-15 12:00 UTC");
-  assert.match(String((await c.act("resident-pause", { name: w.name })).json().summary), /is already paused: the fleet chat's pause at 2026-10-15 12:00 UTC; nothing was changed/);
+  assert.equal((await c.act("resident-resume", { name: w.name })).json().summary[1], "It is stopped by a stored pause: the Assistant's pause at 2026-10-15 12:00 UTC");
+  assert.match(String((await c.act("resident-pause", { name: w.name })).json().summary), /is already paused: the Assistant's pause at 2026-10-15 12:00 UTC; nothing was changed/);
 });
 
 test("resident-resume while the kill switch holds it, read from the queues' flags: refused naming Fleet with or without a pause of its own, both queues paused at once; unread, refused (#1136)", live, async () => {
@@ -5238,7 +5344,7 @@ test("the controls: drawn for an operator, never for a viewer or on a read-only 
     parked: [{ jobId: "gh-4", kind: "github", target: "o/r#2", parkedAt: 1, ageMs: 1, pendingScan: { jobId: null } }],
     triggers: { triggers: [] },
   };
-  const panels = [fleetQueues, fleetActive, fleetHeld, fleetFailed, (v) => openRequest(snapshot.parked, { role: v.role, readOnly: v.readOnly, now: 10, data: { parkedChecks: v.data.parkedChecks } })];
+  const panels = [jobsQueues, jobsActive, jobsHeld, jobsFailed, (v) => openRequest(snapshot.parked, { role: v.role, readOnly: v.readOnly, now: 10, data: { parkedChecks: v.data.parkedChecks } })];
   // The open request's answer form follows the planner's check the page read for the row (issue #737), as the page hands it.
   const view = (role, readOnly = false) => ({ data: { snapshot, now: 10, parkedChecks: { "gh-4": { ok: true } } }, role, readOnly, env: {}, now: 10, query: {} });
   assert.match(String(configTriggers(view("operator"))), /href="\/automation\/triggers\/new"/, "an empty trigger list offers its editor");
@@ -5263,7 +5369,7 @@ test("the controls: drawn for an operator, never for a viewer or on a read-only 
 });
 
 test("the run's Actions say a cron run is fired again from its trigger for a scheduler's run only, never a hand-fired one", () => {
-  const context = (jobId) => ({ data: { run: { record: { jobId, startedAt: null } } }, role: "operator", readOnly: false, env: {}, now: 0, query: {} });
+  const context = (jobId) => ({ data: { run: { record: { jobId, kind: "local", startedAt: null } } }, role: "operator", readOnly: false, env: {}, now: 0, query: {} });
   const says = (jobId) => /A cron run is fired again with Fire now on its trigger's page/.test(String(runActionsPanel(context(jobId))));
   assert.equal(says("repeat:nightly:1760500000000"), true);
   for (const jobId of ["manual:nightly:1760500000000", "manual:nightly:1760500000001", "gh-1"]) assert.equal(says(jobId), false, jobId);
@@ -5304,6 +5410,13 @@ async function freshValkey() {
   return {
     redis,
     q,
+    /** A run that has ended is on no list of jobs to come (issue #1360: one still in line starts nothing new). */
+    async ended(jobId) {
+      for (const queue of opened) {
+        const took = await redis.lrem(`bull:${queue.name}:wait`, 0, jobId) + await redis.zrem(`bull:${queue.name}:prioritized`, jobId);
+        if (took > 0) await redis.multi().zadd(`bull:${queue.name}:completed`, Date.now(), jobId).hset(`bull:${queue.name}:${jobId}`, { finishedOn: Date.now(), returnvalue: JSON.stringify({ outcome: "completed" }) }).exec();
+      }
+    },
     async done() {
       for (const queue of opened) await queue.close().catch(() => {});
       await redis.flushdb().catch(() => {});
@@ -5529,11 +5642,11 @@ test("a fleet pause or resume that switched every queue it knew over a set that 
     };
     const paused = await rowsOf(() => c.both("fleet-pause", {}));
     assert.equal(paused.res.confirm.status, 200, paused.res.confirm.text);
-    assert.equal(paused.res.confirm.json().change.summary, "Paused the fleet, but the list of queues may be short: the host registry or the look for queues could not be read whole, so other queues may exist and were not paused. Pause the fleet again once Valkey answers");
+    assert.equal(paused.res.confirm.json().change.summary, "Paused everything, but the list of queues may be short: the host registry or the look for queues could not be read whole, so other queues may exist and were not paused. Pause the fleet again once Valkey answers");
     assert.deepEqual(paused.rows, [["write", "ok", null], ["write", "ok", switchShortNote(true)], ["write-applied", "ok", null]]);
     assert.equal(await shared.isPaused(), true);
     const resumed = await rowsOf(() => c.both("fleet-resume", {}));
-    assert.equal(resumed.res.confirm.json().change.summary, "Resumed the fleet, but the list of queues may be short: the host registry or the look for queues could not be read whole, so other queues may exist and were not resumed. Resume the fleet again once Valkey answers");
+    assert.equal(resumed.res.confirm.json().change.summary, "Resumed everything, but the list of queues may be short: the host registry or the look for queues could not be read whole, so other queues may exist and were not resumed. Resume the fleet again once Valkey answers");
     assert.deepEqual(resumed.rows, [["write", "ok", null], ["write", "ok", switchShortNote(false)], ["write-applied", "ok", null]]);
     // An agent session's row carries the closed word, and its answer the machine fact.
     const agent = await c.cookieFor(AGENT_TOKEN);
@@ -5544,7 +5657,7 @@ test("a fleet pause or resume that switched every queue it knew over a set that 
     // A whole read is the flat success it always was, with its one row.
     registry = { hosts: [] };
     const whole = await rowsOf(() => c.both("fleet-pause", {}));
-    assert.equal(whole.res.confirm.json().change.summary, "Paused the fleet");
+    assert.equal(whole.res.confirm.json().change.summary, "Paused everything");
     assert.deepEqual(whole.rows, [["write", "ok", null], ["write-applied", "ok", null]]);
   } finally {
     await fleet.dispose();
@@ -5576,7 +5689,7 @@ test("a console started on a Valkey that does not answer: its pause says first t
     // pause landed at the thaw is not asserted: it was sent and not confirmed, and may or may not have been made.
     const again = (await c.both("fleet-pause", {})).confirm;
     assert.equal(again.status, 200, again.text);
-    assert.equal(again.json().change.summary, "Paused the fleet");
+    assert.equal(again.json().change.summary, "Paused everything");
     // Read through a client of the test's own, never `fleet.snapshot()`: a reader whose first read ran during a freeze
     // can stay unable to read a queue's schedulers after it (issue #986), while its kill switch works.
     assert.deepEqual(await Promise.all(queues.map((q) => q.isPaused())), [true, true, true]);
@@ -5825,13 +5938,13 @@ test("this host's own queue that does not exist yet: a fleet preview and a resum
     assert.equal((await c.both("fleet-resume", {})).confirm.status, 200);
     assert.equal(await v.redis.exists("bull:pi-jobs@hostq:meta"), 0, "the resume wrote nothing for it");
     // One queue's preview: this host's worker drains it once it starts, so it is not "not a queue this deployment drains".
-    assert.equal((await c.act("queue-pause", { queue: "pi-jobs@hostq" })).json().error, "pi-jobs@hostq does not exist yet (this host's worker creates it when it starts); pause the fleet to reach it, and nothing was changed");
-    assert.equal((await c.act("queue-resume", { queue: "pi-jobs@hostq" })).json().error, "pi-jobs@hostq does not exist yet (this host's worker creates it when it starts); there is nothing to resume, and nothing was changed");
+    assert.equal((await c.act("queue-pause", { queue: "pi-jobs@hostq" })).json().error, "pi-jobs@hostq does not exist yet (this machine's worker creates it when it starts); pause everything to reach it, and nothing was changed");
+    assert.equal((await c.act("queue-resume", { queue: "pi-jobs@hostq" })).json().error, "pi-jobs@hostq does not exist yet (this machine's worker creates it when it starts); there is nothing to resume, and nothing was changed");
     assert.match((await c.act("queue-pause", { queue: "pi-jobs@ghost" })).json().error, /^"pi-jobs@ghost" is not a queue this deployment drains/);
     const preview = await c.act("fleet-pause", {});
     assert.equal(preview.status, 200, preview.text);
     assert.ok(preview.json().summary.includes("Queues: pi-jobs, pi-jobs@hostq"), preview.text);
-    assert.ok(preview.json().summary.includes("Not read, so not in these counts: pi-jobs@hostq, this host's own queue, which the look for queues did not find"), preview.text);
+    assert.ok(preview.json().summary.includes("Not read, so not in these counts: pi-jobs@hostq, this machine's own queue, which the look for queues did not find"), preview.text);
     // A BullMQ queue built to read it would have written its meta key, which every later scan lists as a queue.
     assert.equal(await v.redis.exists("bull:pi-jobs@hostq:meta"), 0, "the preview wrote nothing");
     assert.equal((await c.confirm("fleet-pause", preview.json().ticket)).status, 200);
@@ -5849,7 +5962,7 @@ test("a fleet switch preview says when this host's queue is left out, as the CLI
   try {
     const fleet = { snapshot: async () => ({ queueCounts: [{ queue: "pi-jobs", paused: true, counts: {} }], held: { rows: [] } }) };
     const c = await start({ paths, a: { fleet, killSwitchPlanFn: () => ({ urls: ["redis://h/0"], disagreement: null }), ownQueueProblemFn: () => RM.deploymentOwnQueue({ dir }).problem } });
-    const line = "This host's queue is not added: the deployment's .env could not be read (EACCES), so PI_WORKER_NAME cannot be told";
+    const line = "This machine's queue is not added: the deployment's .env could not be read (EACCES), so PI_WORKER_NAME cannot be told";
     for (const name of ["fleet-pause", "fleet-resume"]) assert.ok((await c.act(name, {})).json().summary.includes(line), name);
     chmodSync(join(dir, ".env"), 0o600);
     assert.ok(!(await c.act("fleet-pause", {})).json().summary.some((l) => l.startsWith("This host's queue")), "none where its name was read");
@@ -5963,6 +6076,7 @@ test("rerun on Valkey: the preview shows the reserve; the confirm queues the reb
     const original = { repo: "org/repo", target: { type: "issue", number: 7, title: "T", body: "B" }, flow: "fix", maxCostUsd: "9", trigger: { event: "issues", action: "labeled", deliveryId: "orig-1", sender: { id: 9 }, matched: { index: 0, type: "label", label: "pi" } } };
     const { jobId } = await enqueueForgeJob(shared, "github", original);
     writeRecord(paths.logsDir, { jobId, kind: "github", target: "org/repo#7", outcome: "failed", reason: "exit-1" });
+    await v.ended(jobId);
     const c = await start({ paths });
     const p = (await c.act("rerun", { jobId })).json();
     assert.equal(p.reserve.dollarsMicros, 1_250_000);
@@ -6289,7 +6403,7 @@ test("a canary's preview refuses what could prove nothing, for free", async () =
   const planned = { plan: { index: 0, schedulerId: "daily", queue: "pi-jobs", fileDigest: "a".repeat(64), schedule: { data: { packages: false } }, reserve: { slots: 1, dollarsMicros: 0, capMicros: 0, zeroRated: true } } };
   const rm = { ...RM, planTriggerFire: async () => planned };
   const preview = async (row, input = { index: 0, name: "pi-lint", version: "1.4.3" }) => (await (await start({ paths, a: { rm, updates: updatesDeps(row).updates } })).act("package-canary", input));
-  assert.match((await preview(null)).text, /not staged on this host/);
+  assert.match((await preview(null)).text, /not staged on this machine/);
   assert.match((await preview(updatesRow({ adapter: true }))).text, /reviewed subscription adapter/);
   assert.match((await preview(updatesRow({ version: "1.4.3" }))).text, /already staged/);
   assert.match((await preview(updatesRow())).text, /run\.packages to false/);
@@ -6357,7 +6471,7 @@ test("Undo takes back the adoption it was shown, and only that one", async () =>
   assert.equal((await c.act("package-undo", { name: "pi-lint" }, viewer)).status, 403);
   const p = await c.act("package-undo", { name: "pi-lint" });
   assert.equal(p.status, 200, p.text);
-  assert.match(p.json().html, /A host that never took the adoption changes nothing/);
+  assert.match(p.json().html, /A machine that never took the adoption changes nothing/);
   assert.equal((await c.confirm("package-undo", p.json().ticket)).status, 200);
   const { at, by, ...row } = u.asked[0];
   assert.deepEqual(row, { name: "pi-lint", version: "1.4.2", op: "undo", undoOf: 5, from: "1.4.3", expectGeneration: 5 });
@@ -9588,7 +9702,7 @@ test("host operations over their routes: the host's plan in words, the ticket bi
   assert.equal(doctor.preview.agent.mode, "person");
   assert.equal(doctor.preview.danger, false);
   assert.equal(doctor.preview.summary[0], "Run doctor on mini1 now");
-  assert.ok(doctor.preview.summary.includes("mini1's worker runs the full doctor there, as its own scheduled run does, and stops it at 120 seconds if it has not finished. Doctor changes nothing on the host; its result replaces the one this page shows."));
+  assert.ok(doctor.preview.summary.includes("mini1's worker runs the full doctor there, as its own scheduled run does, and stops it at 120 seconds if it has not finished. Doctor changes nothing on the machine; its result replaces the one this page shows."));
   assert.ok(doctor.preview.summary.includes("Its last result was published 1h 0m ago, by the worker."), doctor.preview.summary.join(" | "));
   assert.equal(doctor.preview.beforeDigest, HOST_DIGEST, "the ticket binds the host's plan digest");
   assert.equal(doctor.confirm.status, 200, doctor.confirm.text);
@@ -9598,7 +9712,7 @@ test("host operations over their routes: the host's plan in words, the ticket bi
   const drained = await c.both("host-restart", { host: "mini1", mode: "drained", deadlineMin: "45" });
   assert.equal(drained.preview.danger, false, "a drained restart waits for the jobs it runs");
   assert.deepEqual(drained.preview.summary.slice(0, 2), ["Restart the worker on mini1 once its jobs finish", "It stops taking jobs now and waits up to 45 minutes for the 1 job it runs: gh-1 (1m). Past 45 minutes it restarts anyway, and what still runs is interrupted."]);
-  assert.ok(drained.preview.summary.includes("Only this worker stops taking jobs: the shared queue is not paused, so other hosts go on taking them."));
+  assert.ok(drained.preview.summary.includes("Only this worker stops taking jobs: the shared queue is not paused, so other machines go on taking them."));
   assert.ok(drained.preview.summary.includes("It then exits 75, and its systemd user service starts it again; this page sees it back when its start time changes."));
   assert.ok(drained.preview.summary.includes("A restart cannot be taken back, and money already spent stays spent."));
   assert.equal(drained.preview.confirmLabel, "Restart when its jobs finish");
@@ -9620,7 +9734,7 @@ test("host operations over their routes: the host's plan in words, the ticket bi
   assert.equal(lastWrite(c).kind, "receiver-restart");
 
   const proxy = await c.both("egress-start", { host: "mini1" });
-  assert.deepEqual(proxy.preview.summary, ["Start the egress proxy on mini1", "mini1's worker starts its stopped proxy (docker) after checking it is this deployment's and local to the host. Jobs behind the egress policy can reach their providers again."]);
+  assert.deepEqual(proxy.preview.summary, ["Start the egress proxy on mini1", "mini1's worker starts its stopped proxy (docker) after checking it is this deployment's and local to the machine. Jobs behind the egress policy can reach their providers again."]);
   assert.equal(proxy.confirm.status, 200, proxy.confirm.text);
   assert.equal(lastWrite(c).kind, "egress-start");
 
@@ -9718,7 +9832,7 @@ test("host-upgrade over its routes: every package and version, the pi pin, what 
   ]);
   for (const line of [
     "The console service on mini1 is not restarted by this, so it runs its old release until it is restarted on its own.",
-    "Other hosts run other releases: mini2 (5.6.0). Until each moves, a worker older than 5.7.0 defers what only 5.7.0 writes, and doctor says the versions differ.",
+    "Other machines run other releases: mini2 (5.6.0). Until each moves, a worker older than 5.7.0 defers what only 5.7.0 writes, and doctor says the versions differ.",
     "Its receiver moves with it. A receiver elsewhere that stays older drops the run fields it does not know, and an upgraded worker refuses such a job before it spends (trigger-skew).",
     "The job image is not part of this: the release's image goes first, since a newer worker settles a capped job on an older image at the floor (an overcharge, never an undercharge).",
     "5.7.1 is the newest published release; preview that one from mini1's page to go there instead.",
@@ -9759,7 +9873,7 @@ test("host-upgrade refuses: going back outside Undo, an Undo that is not a going
     ["foreign-package", "The registry answered with another package or another version than the one asked, so nothing was installed. Check the registry mini1 reads."],
     ["not-npm-install", "mini1's worker does not run from an npm install in its deployment folder (a git checkout or a linked package), so the console cannot upgrade it: upgrade it the way it was installed. Nothing was changed."],
     ["npm-unavailable", "No npm of this account's alone sits beside the node that runs mini1's worker, so the console cannot upgrade it. Nothing was changed."],
-    ["not-managed", "No service manager runs mini1's worker, so nothing would start it again after it stops. Install it as a service on that host first; nothing was changed."],
+    ["not-managed", "No service manager runs mini1's worker, so nothing would start it again after it stops. Install it as a service on that machine first; nothing was changed."],
   ]) {
     const r = await (await start({ paths, a: { hostRequests: upgradeFake({ "upgrade:plan": { state: "refused", reason } }), upgradeFacts } })).act("host-upgrade", { host: "mini1", version: "5.7.0" });
     assert.deepEqual([r.status, r.json().error], [409, words], reason);
@@ -9930,7 +10044,7 @@ test("Import pi packages over its routes: what it stages by name and count, a da
   assert.equal(both.preview.summary[0], "Import pi packages on mini1");
   assert.ok(both.preview.summary.includes("It copies models.json (definitions only), 2 skills, APPEND_SYSTEM.md, the MCP servers a job may connect."), both.preview.summary.join(" | "));
   assert.ok(both.preview.summary.includes("Extensions that load in every job from now on: lint. Their code runs against each job's input; vet each one."));
-  assert.ok(both.preview.summary.includes("Packages staged at the version the host runs, loaded in every job but those whose trigger turns packages off: pi-web and 2 more."));
+  assert.ok(both.preview.summary.includes("Packages staged at the version the machine runs, loaded in every job but those whose trigger turns packages off: pi-web and 2 more."));
   assert.ok(both.preview.summary.includes("1 admin extension is never copied: it could start paid jobs from inside one."));
   assert.ok(both.preview.summary.includes("Its sign-ins, settings and sessions are never copied."));
   assert.equal(both.preview.confirmLabel, "Import");
@@ -10089,7 +10203,7 @@ test("Update pi over its routes: the host's pi and the look's newest with its ch
   assert.ok(both.preview.summary.includes("mini1's worker runs pi update --all for the pi its account runs as its own, now 1.7.0: pi and every package it has installed, from the registry, as that account. It stops the update at 10 minutes if it has not finished."), both.preview.summary.join(" | "));
   assert.ok(both.preview.summary.includes("The newest pi its last look found is 1.8.0, and pi-dispatch's checks on it pass."));
   assert.ok(both.preview.summary.some((l) => l.startsWith("No job changes: every job runs the pi of its image, never this one, so a running job ends on the pi it started with.")), "running jobs keep their pi until they end");
-  assert.ok(both.preview.summary.includes("Staged packages with a newer version, which the host's own pi may move to: pi-web 1.1.0 (its canary completed), pi-lint 2.1.0 (no canary of it has run)."), both.preview.summary.join(" | "));
+  assert.ok(both.preview.summary.includes("Staged packages with a newer version, which the machine's own pi may move to: pi-web 1.1.0 (its canary completed), pi-lint 2.1.0 (no canary of it has run)."), both.preview.summary.join(" | "));
   assert.equal(both.preview.summary.at(-1), "An update is not taken back from this page: pi keeps no copy of the version it replaced.");
   assert.equal(both.preview.confirmLabel, "Update pi");
   assert.equal(both.confirm.status, 200, both.confirm.text);
@@ -11582,7 +11696,7 @@ test("artifact-pin over its route: the file found where its page would find it, 
   const c = await start({ paths, a: { pins, fleet: PIN_FLEET, residents: PIN_RESIDENTS } });
   const { preview, confirm } = await c.both("artifact-pin", { id: "gh-9575", name: "report.html" });
   assert.equal(preview.agent.mode, "unattended");
-  assert.deepEqual(preview.summary, ["Pin report.html, gh-9575's file on mini1, to Overview", "Every console shows it, to every operator and viewer, until someone unpins it", "It is that one file; once mini1's retention removes it, the pin says it is no longer kept", "A page or text is drawn in the sealed frame, 150 pixels high", "1 of 8 pins, shared by people, agents and residents", "Audited as artifact-pin"]);
+  assert.deepEqual(preview.summary, ["Pin report.html, gh-9575's file on mini1, to Home", "Every console shows it, to every operator and viewer, until someone unpins it", "It is that one file; once mini1's retention removes it, the pin says it is no longer kept", "A page or text is drawn in the sealed frame, 150 pixels high", "1 of 8 pins, shared by people, agents and residents", "Audited as artifact-pin"]);
   assert.equal(confirm.status, 200, confirm.text);
   const pin = pins.pins.get("run|mini1|gh-9575|report.html");
   assert.deepEqual([pin.type, pin.by, typeof pin.at], ["text/plain", { role: "operator", who: "alice" }, "number"]);
@@ -11593,7 +11707,7 @@ test("artifact-pin over its route: the file found where its page would find it, 
   assert.equal(page.summary[2], "It follows triage's latest copy of decisions.html");
   for (let i = 0; pins.pins.size < 8; i++) pins.pins.set(`run|mini1|gh-${i}|a.txt`, { id: `run|mini1|gh-${i}|a.txt`, kind: "run", host: "mini1", subject: `gh-${i}`, name: "a.txt", type: "text/plain", by: { role: "agent", who: "bot" }, at: T0 });
   const ninth = await c.act("artifact-pin", { id: "gh-9575", name: "after.png" });
-  assert.deepEqual([ninth.status, ninth.json().error], [409, "Overview holds 8 pins, shared by people, agents and residents: unpin one first; nothing was changed"]);
+  assert.deepEqual([ninth.status, ninth.json().error], [409, "Home holds 8 pins, shared by people, agents and residents: unpin one first; nothing was changed"]);
   assert.equal((await c.act("artifact-pin", { id: "gh-9575", name: "gone.html" })).status, 404);
   assert.equal((await c.act("artifact-pin", { id: "gh-1", name: "a.txt" })).status, 404);
   assert.equal((await c.act("artifact-pin", { id: "gh-9575", resident: "triage", name: "a.txt" })).status, 400);
@@ -11613,7 +11727,7 @@ test("artifact-unpin over its route: the pin goes and the file stays; a person's
   const id = "resident|mini2|triage|decisions.html";
   pins.pins.set(id, { id, kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain", by: { role: "resident", who: "triage" }, at: T0 });
   const { preview, confirm } = await c.both("artifact-unpin", { pin: id });
-  assert.deepEqual(preview.summary, ["Unpin decisions.html, triage's page on mini2", "It leaves Overview on every console; the file itself is not touched", "triage pinned it: it may not pin it again for 7 days", "Audited as artifact-unpin"]);
+  assert.deepEqual(preview.summary, ["Unpin decisions.html, triage's page on mini2", "It leaves Home on every console; the file itself is not touched", "triage pinned it: it may not pin it again for 7 days", "Audited as artifact-unpin"]);
   assert.equal(confirm.status, 200, confirm.text);
   assert.equal(pins.pins.has(id), false);
   const [[, holdUntil, at]] = pins.removed;
@@ -11667,7 +11781,7 @@ test("issue #1359: a resident's add and change are paid confirms named for it, f
   assert.deepEqual(["resident-add", "resident-edit", "resident-delete"].map((name) => [name, ACTIONS.find((a) => a.name === name).paid, ACTIONS.find((a) => a.name === name).mayBeFree === true]), [["resident-add", true, true], ["resident-edit", true, true], ["resident-delete", false, false]]);
 });
 
-test("a resident's entry and the fleet chat's switch through the ticket, audit and CAS pipeline: defaults filled, exact Undo, a refused clash, person-only for the switch (issue #1193)", async (t) => {
+test("a resident's entry and the Assistant's switch through the ticket, audit and CAS pipeline: defaults filled, exact Undo, a refused clash, person-only for the switch (issue #1193)", async (t) => {
   const { dir, paths } = deployment();
   t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
   const original = { version: 16, triggers: [], residents: {} };
@@ -11719,7 +11833,7 @@ test("a resident's entry and the fleet chat's switch through the ticket, audit a
   assert.deepEqual([chat.console, chat.command, chat.dayHoldUsd], [true, "/fleet-chat", "2"]);
   assert.equal(JSON.parse(read(paths.triggersPath)).version, 16);
   assert.match((await c.act("fleet-chat-declare", { models: ["anthropic/claude-sonnet-5-5"] })).text, /declared already/);
-  assert.equal((await c.act("fleet-chat-declare", { models: ["x/y"] }, await c.cookieFor(AGENT_TOKEN))).status, 403, "switching the fleet chat on is a person's");
+  assert.equal((await c.act("fleet-chat-declare", { models: ["x/y"] }, await c.cookieFor(AGENT_TOKEN))).status, 403, "switching the Assistant on is a person's");
 });
 
 test("a delete of a pair through the ticket, audit and CAS pipeline: unpair in one write with a second audit row naming the entries, and its Undo by names alone (issue #1359)", async (t) => {
@@ -11835,7 +11949,7 @@ test("a starter's upgrade and its roll back through the ticket, audit and CAS pi
   assert.deepEqual(back.confirm.json().change.inverse, { action: "starter-upgrade", body: { name: "founder-weekly" } });
 });
 
-test("a fleet chat proposal of a resident's entry sets no person-only field, at any depth or spelling, and gives only a desk's command (issue #1193)", () => {
+test("an Assistant proposal of a resident's entry sets no person-only field, at any depth or spelling, and gives only a desk's command (issue #1193)", () => {
   assert.equal(residentProposalRefusal({ name: "d", command: "/desk triage", models: ["a/b"], dayHoldUsd: "1" }), null);
   for (const body of [{ image: "x@sha256:" }, { reads: { egress: ["evil.example"] } }, { Secrets: {} }, { secrets_profile: "p" }, { folder: "/" }, { console: true }, { forge: {} }, { privateEndpoints: ["nas"] }]) assert.match(residentProposalRefusal(body) ?? "", /cannot set/, JSON.stringify(body));
   for (const command of ["/fleet-chat", "/desk ../etc", "/desk x; rm -rf /", "desk x"]) assert.match(residentProposalRefusal({ command }) ?? "", /desk's command/, command);
@@ -11844,9 +11958,9 @@ test("a fleet chat proposal of a resident's entry sets no person-only field, at 
   assert.equal(residentProposalRefusal({ command: "/desk triage every=10" }), null);
 });
 
-test("issue #1266: a fleet chat proposal never declares a message pair or an item read, at any spelling or depth, while a person's own form may", async (t) => {
+test("issue #1266: an Assistant proposal never declares a message pair or an item read, at any spelling or depth, while a person's own form may", async (t) => {
   for (const body of [{ messages: { people: true } }, { messages: { to: ["labeler"] } }, { Messages: {} }, { forgeRead: true }, { forge_read: false }, { pages: { messages: {} } }]) {
-    assert.match(residentProposalRefusal({ name: "d", command: "/desk triage", ...body }) ?? "", /the fleet chat cannot set .* on a resident: only a person can/, JSON.stringify(body));
+    assert.match(residentProposalRefusal({ name: "d", command: "/desk triage", ...body }) ?? "", /the Assistant cannot set .* on a resident: only a person can/, JSON.stringify(body));
   }
   assert.ok(RESIDENT_ENTRY_FIELDS.includes("messages") && RESIDENT_ENTRY_FIELDS.includes("forgeRead"), "a person's form carries them, and a delete's Undo keeps them");
   const { dir, paths } = deployment();
@@ -11857,11 +11971,11 @@ test("issue #1266: a fleet chat proposal never declares a message pair or an ite
   const body = { name: "sorter", purpose: "sorts", command: "/desk triage", starter: "dev-team", models: ["anthropic/claude-haiku-5-5"], dayHoldUsd: "0.30", pages: {}, messages: { people: true } };
   const asked = await actions.preview("resident-add", body, { surface: "console", role: "operator", asked: { chat: "c1" } });
   assert.equal(asked.status, 403);
-  assert.match(asked.refusal, /the fleet chat cannot set messages on a resident/);
+  assert.match(asked.refusal, /the Assistant cannot set messages on a resident/);
   const { messages: _messages, ...noMessages } = body;
   const read = await actions.preview("resident-add", { ...noMessages, forgeRead: true }, { surface: "console", role: "operator", asked: { chat: "c1" } });
   assert.equal(read.status, 403);
-  assert.match(read.refusal, /the fleet chat cannot set forgeRead on a resident/);
+  assert.match(read.refusal, /the Assistant cannot set forgeRead on a resident/);
   const { starter: _starter, ...noStarter } = body;
   const own = await actions.preview("resident-add", { ...noStarter, command: "/triage --since 1h" }, { surface: "console", role: "operator", asked: null });
   assert.equal(own.refusal, undefined, own.refusal);
@@ -13124,7 +13238,7 @@ test("issue #1242: the chat's Undo opens for the body the console kept for that 
   const ask = (name, body, by = `chat=${CHAT_CONV}&card=call_1`) => c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: by });
   const before = read(d.paths.projectsFile);
   for (const [what, got, status, said] of [
-    ["a wider body", await ask("council-undo", { project: "web", add: ["scope", "product"] }), 409, /not the Undo on the fleet chat's line/],
+    ["a wider body", await ask("council-undo", { project: "web", add: ["scope", "product"] }), 409, /not the Undo on the Assistant's line/],
     ["another project", await ask("council-undo", { project: "docs", add: ["scope"] }), 409, /not the Undo/],
     ["a call that changed nothing", await ask("council-undo", kept.body, `chat=${CHAT_CONV}&card=call_2`), 404, /made no such change/],
     ["no line", await ask("council-undo", kept.body, `chat=${CHAT_CONV}`), 403, /pressed on the line/],
@@ -13139,7 +13253,7 @@ test("issue #1242: the chat's Undo opens for the body the console kept for that 
   assert.equal(read(d.paths.projectsFile), before);
   const p = await ask("council-undo", kept.body);
   assert.equal(p.status, 200, p.text);
-  assert.match(p.json().html, /Undo of what <b>the fleet chat<\/b> did/);
+  assert.match(p.json().html, /Undo of what <b>the Assistant<\/b> did/);
   assert.match(p.json().html, /It may decide scope requests too: this widens its mandate/);
   const twin = await ask("council-undo", kept.body);
   assert.equal((await c.act("council-undo", kept.body)).status, 200, "a person at the console's own page needs no line for it");
@@ -13173,7 +13287,7 @@ test("issue #1242: what a person, or an agent, chooses for a roadmap's request i
   assert.equal(state.answered.at(-1), null);
 });
 
-test("issue #1242: the fleet chat's council cards open their previews in the person's conversation, and the write is the person's", async () => {
+test("issue #1242: the Assistant's council cards open their previews in the person's conversation, and the write is the person's", async () => {
   const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
   const d = councilDeployment();
   const conv = "c4f21a9e0d3b7c6e5a10";
@@ -13182,7 +13296,7 @@ test("issue #1242: the fleet chat's council cards open their previews in the per
   for (const [name, body] of [["council-mandate", { project: "web", add: ["product"] }], ["council-notes", { project: "web", notes: "Ask me about prices." }], ["council-narrow", { project: "web", remove: ["scope"] }]]) {
     const r = await ask(name, body);
     assert.equal(r.status, 200, `${name}: ${r.text}`);
-    assert.match(r.json().html, /Asked by <b>the fleet chat<\/b>/);
+    assert.match(r.json().html, /Asked by <b>the Assistant<\/b>/);
   }
   const mandate = await ask("council-mandate", { project: "web", add: ["product"] });
   assert.equal((await c.confirm("council-mandate", mandate.json().ticket)).status, 200);
@@ -13200,7 +13314,7 @@ async function chatConsole(paths, a = {}) {
   return Object.assign(c, { asks: (name, body, by = `chat=${CHAT_CONV}`) => c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: by }) });
 }
 
-test("issue #1441: a card of the fleet chat that adds an always-on automation, or applies a starter, opens its preview, and its Confirm writes", async (t) => {
+test("issue #1441: a card of the Assistant that adds an always-on automation, or applies a starter, opens its preview, and its Confirm writes", async (t) => {
   const image = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
   const { dir, paths } = deployment();
   t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
@@ -13222,7 +13336,7 @@ test("issue #1441: a card of the fleet chat that adds an always-on automation, o
     assert.deepEqual([other.status, other.json().error], [404, PAGE_ASK_CHAT_NOT_YOURS], `${name}: another person's conversation`);
     const p = await c.asks(name, body);
     assert.equal(p.status, 200, `${name}: ${p.text}`);
-    assert.match(p.json().html, /Asked by <b>the fleet chat<\/b>/);
+    assert.match(p.json().html, /Asked by <b>the Assistant<\/b>/);
     const done = await c.confirm(name, p.json().ticket);
     assert.equal(done.status, 200, `${name}: ${done.text}`);
     assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome, lastWrite(c).actor.name, lastWrite(c).asked], [name, "ok", "alice", `fleet-chat:${CHAT_CONV}`]);
@@ -13230,7 +13344,7 @@ test("issue #1441: a card of the fleet chat that adds an always-on automation, o
   assert.deepEqual(JSON.parse(read(paths.triggersPath)).residents ?? {}, {}, "added and taken away again");
 });
 
-test("issue #1441: no card of the fleet chat opens an action that is a person's alone, over the whole action table, whatever its body; each other action goes past that", async () => {
+test("issue #1441: no card of the Assistant opens an action that is a person's alone, over the whole action table, whatever its body; each other action goes past that", async () => {
   const { CHAT_PERSON_REFUSAL, PAGE_ASK_NOT_THIS } = await import("../src/console/page-ask.mjs");
   const c = await chatConsole(deployment().paths);
   const alone = ACTIONS.filter((action) => action.agent.mode === "person");
@@ -13290,7 +13404,7 @@ test("issue #1310: a goal's preview keeps nothing, its confirm keeps its plan fo
   assert.equal((await c.act("plan-close", { project: "api", plan: plan.id })).status, 400, "closed already");
 });
 
-test("issue #1359, the owner's decision 2: no card of the fleet chat opens a new automation's Confirm; its card fills New automation's form, which only a person saves", async () => {
+test("issue #1359, the owner's decision 2: no card of the Assistant opens a new automation's Confirm; its card fills New automation's form, which only a person saves", async () => {
   const { CHAT_FILL_REFUSAL } = await import("../src/console/page-ask.mjs");
   const c = await chatConsole(deployment().paths);
   const before = c.audit.rows.length;
@@ -13399,7 +13513,7 @@ test("issue #1358: only a signed-in person's own confirm: no viewer, no agent to
   assert.equal((await ro.act("task-create", body())).status, 403);
   assert.deepEqual(await asks(), []);
   const { actionAgentPolicy } = await import("../src/action-policy.mjs");
-  assert.deepEqual([actionAgentPolicy("task-create").mode, actionAgentPolicy("task-create").tools ?? []], ["person", []], "no tool and no fleet chat card makes one");
+  assert.deepEqual([actionAgentPolicy("task-create").mode, actionAgentPolicy("task-create").tools ?? []], ["person", []], "no tool and no Assistant card makes one");
 });
 
 test("issue #1358: an automation edited or removed between the page and the preview is refused, and no other is taken in its place", live, async (t) => {
@@ -13588,7 +13702,7 @@ test("issue #1358: only a signed-in person's own confirm buys a draft or stops o
     for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.notEqual((await c.confirm(name, mine.ticket, await c.cookieFor(token))).status, 200, "a person's ticket is theirs");
     assert.notEqual((await c.post(`/api/act/${name}/preview`, sent, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 200, "a kept page never asks for one");
     assert.equal((await ro.act(name, sent)).status, 403);
-    assert.deepEqual([actionAgentPolicy(name).mode, actionAgentPolicy(name).tools ?? []], ["person", []], "no tool and no fleet chat card");
+    assert.deepEqual([actionAgentPolicy(name).mode, actionAgentPolicy(name).tools ?? []], ["person", []], "no tool and no Assistant card");
   }
   assert.deepEqual([(await kept()).map((d) => d.state), queued.length], [["pending"], 1]);
 });
@@ -14049,7 +14163,7 @@ async function undoWorld({ line = {}, more = [], fs, ...over } = {}) {
   return { ...w, a: { ...w.a, starters }, triggers, names: triggers().map((t, i) => automationName(t, i, () => `trigger row ${i + 1}`)), body: { names: ["dev-team"] } };
 }
 
-test("a starter's Undo names the tasks in line of each automation it removes, cancels them after the file is written, and says how many; from the fleet chat's card too (#1543)", async () => {
+test("a starter's Undo names the tasks in line of each automation it removes, cancels them after the file is written, and says how many; from the Assistant's card too (#1543)", async () => {
   const cancelled = [];
   const line = {
     0: [{ jobId: "gh-d4f0", own: true, item: "github:acme/web#433" }, { jobId: "gh-e1a2", own: true, item: "github:acme/web#440" }, { jobId: "gh-9999", own: false, item: "github:acme/web#9" }],
@@ -14618,10 +14732,10 @@ test("the envelope preview says in one line what alloc:envelope:expected holds w
   assert.match(`${beforeDigest} ${afterDigest}`, /^[0-9a-f]{16} [0-9a-f]{16}$/);
   // An earlier write of this change recorded its digest and wrote no file.
   answer = { state: null, expected: afterDigest, log: [] };
-  assert.deepEqual(await lines(), ["alloc:envelope:expected already holds this envelope's digest: an earlier write of this change recorded it and did not write this host's file. Confirming writes the file."]);
+  assert.deepEqual(await lines(), ["alloc:envelope:expected already holds this envelope's digest: an earlier write of this change recorded it and did not write this machine's file. Confirming writes the file."]);
   // A digest nobody here knows: a write that did not finish, or another host's.
   answer = { state: { envelopeDigest: beforeDigest }, expected: "0123456789abcdef", log: [] };
-  assert.deepEqual(await lines(), ["alloc:envelope:expected holds another digest (01234567) than this host's file: a write that did not finish, or one made on another host. Confirming replaces it."]);
+  assert.deepEqual(await lines(), ["alloc:envelope:expected holds another digest (01234567) than this machine's file: a write that did not finish, or one made on another machine. Confirming replaces it."]);
   answer = { state: null, expected: "not a digest", log: [] };
   assert.deepEqual(await lines(), [ENVELOPE_EXPECTED_LINES.other("?")]);
   // The envelope the fleet runs on, by this host's file or by the applied split: what every envelope change replaces.
@@ -14997,7 +15111,7 @@ test("a pause previewed without a snapshot says its Undo once, as one previewed 
   assert.equal(without.status, 200, without.text);
   assert.ok(without.json().summary.includes(SWITCH_UNREAD_LINES.pause));
   assert.deepEqual(undoLines(without), [0, 1], "no line of its own: the confirm view says the action's Undo");
-  assert.ok(without.json().html.includes("Undo: <b>Resume the fleet</b>"), without.json().html);
+  assert.ok(without.json().html.includes("Undo: <b>Resume everything</b>"), without.json().html);
   const read = await start({ paths, a: { fleet: { snapshot: async () => ({ queueCounts: [{ queue: "pi-jobs", paused: false, counts: { active: 0, delayed: 0 } }], held: { rows: [] }, queue: {} }) } } });
   assert.deepEqual(undoLines(await read.act("fleet-pause", {})), [0, 1]);
 });
@@ -15033,17 +15147,17 @@ test("a fleet pause or resume over a list that may be short says why in its bann
   const kept = (text) => [...text].slice(0, 200).join("");
   const CASES = [
     // what, the reads, the note a pause says, the registry's preview line (null: the registry was read), the agent's word and the answer's class
-    ["the index holds another kind of value", { index: answeredWith("WRONGTYPE") }, "the list of queues may be short: Valkey answers host:live with WRONGTYPE. Waiting does not change that: remove or repair that key, then pause again; other queues may exist and were not paused", "The host registry could not be read whole (Valkey answers host:live with WRONGTYPE), so a host's queue may be missing here and these counts are floors; the switch flips every queue it finds", "queues-may-be-short-key", "key"],
-    ["this Valkey user may not read the index", { index: answeredWith("NOPERM") }, "the list of queues may be short: Valkey answers host:live with NOPERM. Waiting does not change that: fix this Valkey user's ACL, then pause again; other queues may exist and were not paused", "The host registry could not be read whole (Valkey answers host:live with NOPERM), so a host's queue may be missing here and these counts are floors; the switch flips every queue it finds", "queues-may-be-short-permission", "permission"],
-    ["Valkey is busy for a moment", { index: answeredWith("BUSY") }, "the list of queues may be short: Valkey answers host:live with BUSY. A later read may succeed: pause the fleet again; other queues may exist and were not paused", "The host registry could not be read whole (Valkey answers host:live with BUSY), so a host's queue may be missing here and these counts are floors; the switch flips every queue it finds", "queues-may-be-short", undefined],
-    ["a code of no class", { index: answeredWith("READONLY") }, "the list of queues may be short: Valkey answers host:live with READONLY. Pause the fleet again once the list can be read whole; other queues may exist and were not paused", "The host registry could not be read whole (Valkey answers host:live with READONLY), so a host's queue may be missing here and these counts are floors; the switch flips every queue it finds", "queues-may-be-short", undefined],
+    ["the index holds another kind of value", { index: answeredWith("WRONGTYPE") }, "the list of queues may be short: Valkey answers host:live with WRONGTYPE. Waiting does not change that: remove or repair that key, then pause again; other queues may exist and were not paused", "The machine registry could not be read whole (Valkey answers host:live with WRONGTYPE), so a machine's queue may be missing here and these counts are floors; the switch flips every queue it finds", "queues-may-be-short-key", "key"],
+    ["this Valkey user may not read the index", { index: answeredWith("NOPERM") }, "the list of queues may be short: Valkey answers host:live with NOPERM. Waiting does not change that: fix this Valkey user's ACL, then pause again; other queues may exist and were not paused", "The machine registry could not be read whole (Valkey answers host:live with NOPERM), so a machine's queue may be missing here and these counts are floors; the switch flips every queue it finds", "queues-may-be-short-permission", "permission"],
+    ["Valkey is busy for a moment", { index: answeredWith("BUSY") }, "the list of queues may be short: Valkey answers host:live with BUSY. A later read may succeed: pause the fleet again; other queues may exist and were not paused", "The machine registry could not be read whole (Valkey answers host:live with BUSY), so a machine's queue may be missing here and these counts are floors; the switch flips every queue it finds", "queues-may-be-short", undefined],
+    ["a code of no class", { index: answeredWith("READONLY") }, "the list of queues may be short: Valkey answers host:live with READONLY. Pause the fleet again once the list can be read whole; other queues may exist and were not paused", "The machine registry could not be read whole (Valkey answers host:live with READONLY), so a machine's queue may be missing here and these counts are floors; the switch flips every queue it finds", "queues-may-be-short", undefined],
     // Issue #1072: a registry read that got no answer is a preview that reads nothing more, so it has no registry line,
     // and says why it has no counts (`SWITCH_SILENT_LINE`); the switch itself is what it was.
     ["the index got no answer", { index: noAnswer }, "the list of queues may be short: the host registry or the look for queues could not be read whole, so other queues may exist and were not paused. Pause the fleet again once Valkey answers", null, "queues-may-be-short", undefined],
-    ["one host's row holds another kind of value", { rows: { "host:h:hostw": answeredWith("WRONGTYPE") } }, "the list of queues may be short: Valkey answers host:h:hostw with WRONGTYPE. Waiting does not change that: remove or repair that key, then pause again; other queues may exist and were not paused", "The host registry could not be read whole (Valkey answers host:h:hostw with WRONGTYPE), so a host's queue may be missing here and these counts are floors; the switch flips every queue it finds", "queues-may-be-short-key", "key"],
+    ["one host's row holds another kind of value", { rows: { "host:h:hostw": answeredWith("WRONGTYPE") } }, "the list of queues may be short: Valkey answers host:h:hostw with WRONGTYPE. Waiting does not change that: remove or repair that key, then pause again; other queues may exist and were not paused", "The machine registry could not be read whole (Valkey answers host:h:hostw with WRONGTYPE), so a machine's queue may be missing here and these counts are floors; the switch flips every queue it finds", "queues-may-be-short-key", "key"],
     ["this Valkey user may not look for queues", { scan: answeredWith("NOPERM") }, "the list of queues may be short: Valkey answers the look for queues with NOPERM. Waiting does not change that: fix this Valkey user's ACL, then pause again; other queues may exist and were not paused", null, "queues-may-be-short-permission", "permission"],
     ["the look for queues got no answer", { scan: noAnswer }, "the list of queues may be short: the host registry or the look for queues could not be read whole, so other queues may exist and were not paused. Pause the fleet again once Valkey answers", null, "queues-may-be-short", undefined],
-    ["a row answered with an error and the look for queues unanswered", { rows: { "host:h:hostw": answeredWith("NOAUTH") }, scan: noAnswer }, "the list of queues may be short: Valkey answers host:h:hostw with NOAUTH. Waiting does not change that: fix the Valkey user and password. Another read got no answer: pause the fleet again once Valkey answers and that is put right; other queues may exist and were not paused", "The host registry could not be read whole (Valkey answers host:h:hostw with NOAUTH), so a host's queue may be missing here and these counts are floors; the switch flips every queue it finds", "queues-may-be-short-permission", "permission"],
+    ["a row answered with an error and the look for queues unanswered", { rows: { "host:h:hostw": answeredWith("NOAUTH") }, scan: noAnswer }, "the list of queues may be short: Valkey answers host:h:hostw with NOAUTH. Waiting does not change that: fix the Valkey user and password. Another read got no answer: pause the fleet again once Valkey answers and that is put right; other queues may exist and were not paused", "The machine registry could not be read whole (Valkey answers host:h:hostw with NOAUTH), so a machine's queue may be missing here and these counts are floors; the switch flips every queue it finds", "queues-may-be-short-permission", "permission"],
   ];
   try {
     for (const [what, reads, note, registryLine, word, lasting] of CASES) {
@@ -15056,19 +15170,19 @@ test("a fleet pause or resume over a list that may be short says why in its bann
       // A person: the banner says it after "Paused the fleet", and the second row keeps the sentence.
       const paused = await rowsOf(() => c.both("fleet-pause", {}));
       assert.equal(paused.res.confirm.status, 200, `${what}: ${paused.res.confirm.text}`);
-      assert.equal(paused.res.confirm.json().change.summary, `Paused the fleet, but ${note}`, what);
+      assert.equal(paused.res.confirm.json().change.summary, `Paused everything, but ${note}`, what);
       assert.deepEqual(paused.rows, [["write", "ok", null], ["write", "ok", kept(note)], ["write-applied", "ok", null]], what);
       assert.deepEqual([paused.res.confirm.json().queuesMayBeShort, paused.res.confirm.json().queuesShortLasting], [true, lasting], what);
       // The preview's own line for the registry (the look for queues has had its line since issue #964).
-      assert.equal(paused.res.preview.summary.find((line) => line.startsWith("The host registry")) ?? null, registryLine, `${what}: ${JSON.stringify(paused.res.preview.summary)}`);
+      assert.equal(paused.res.preview.summary.find((line) => line.startsWith("The machine registry")) ?? null, registryLine, `${what}: ${JSON.stringify(paused.res.preview.summary)}`);
       assert.equal(paused.res.preview.summary.includes(SWITCH_SILENT_LINE), silent, `${what}: ${JSON.stringify(paused.res.preview.summary)}`);
       await fleet.snapshot();
       const resumed = await rowsOf(() => c.both("fleet-resume", {}));
-      assert.equal(resumed.res.confirm.json().change.summary, `Resumed the fleet, but ${resumeNote}`, what);
+      assert.equal(resumed.res.confirm.json().change.summary, `Resumed everything, but ${resumeNote}`, what);
       assert.deepEqual(resumed.rows, [["write", "ok", null], ["write", "ok", kept(resumeNote)], ["write-applied", "ok", null]], what);
       // What to put right is inside what the row keeps, whatever follows it.
       if (lasting !== undefined) assert.match(kept(resumeNote), /Waiting does not change that: (?:remove or repair that key|fix this Valkey user's ACL|fix the Valkey user and password)[,.]/, what);
-      assert.equal(resumed.res.preview.summary.find((line) => line.startsWith("The host registry")) ?? null, registryLine, what);
+      assert.equal(resumed.res.preview.summary.find((line) => line.startsWith("The machine registry")) ?? null, registryLine, what);
       assert.equal(resumed.res.preview.summary.includes(SWITCH_SILENT_LINE), silent, what);
       // An agent's session: a closed word in its row, by the class where the cause stays, and the class in its answer.
       const byAgent = await rowsOf(async () => c.confirm("fleet-pause", (await c.act("fleet-pause", {}, agent)).json().ticket, agent));
@@ -15081,8 +15195,8 @@ test("a fleet pause or resume over a list that may be short says why in its bann
     how = {};
     await fleet.snapshot();
     const whole = await rowsOf(() => c.both("fleet-pause", {}));
-    assert.equal(whole.res.confirm.json().change.summary, "Paused the fleet");
-    assert.deepEqual([whole.rows, whole.res.preview.summary.some((line) => line.startsWith("The host registry")), whole.res.confirm.json().queuesShortLasting], [[["write", "ok", null], ["write-applied", "ok", null]], false, undefined]);
+    assert.equal(whole.res.confirm.json().change.summary, "Paused everything");
+    assert.deepEqual([whole.rows, whole.res.preview.summary.some((line) => line.startsWith("The machine registry")), whole.res.confirm.json().queuesShortLasting], [[["write", "ok", null], ["write-applied", "ok", null]], false, undefined]);
   } finally {
     await fleet.dispose();
   }
@@ -15170,12 +15284,22 @@ test("a re-run confirm whose re-plan went unanswered says Valkey could not be re
   assert.deepEqual(lastTwo(c), [["write", "ok", null], ["write", "failed", "Valkey could not be reached"]]);
   assert.equal(unread.queued(), 0);
   assert.deepEqual(unread.looks, [undefined, false], "the preview looks for a run like it; the confirm's re-plan does not");
+  // Issue #1360: whether the run still goes on was not read at the confirm. The preview did not warn of a second run beside it, so none starts;
+  // where the preview said so and the person confirmed it, that stands.
+  const blind = second({ plan, goesOnUnread: true });
+  const b = await (await start({ paths, a: { rm: blind.rm } })).both("rerun", { jobId: "local-r" });
+  assert.deepEqual([b.confirm.status, b.confirm.json().error, blind.queued()], [503, VALKEY_UNREACHABLE, 0]);
+  const warned = second({ plan, goesOnUnread: true });
+  const w = await (await start({ paths, a: { rm: { ...warned.rm, planRerun: async () => ({ plan, goesOnUnread: true }) } } })).both("rerun", { jobId: "local-r" });
+  assert.deepEqual([w.confirm.status, warned.queued()], [200, 1], w.confirm.text);
   // A read that answered, with another plan or with a refusal of its own: that is a change.
-  for (const answer of [{ plan: { ...plan, job: { ...plan.job, flow: "other" } } }, { refusal: "the queue no longer holds local-r's data" }]) {
+  // Issue #1360: a refusal is the planner's own sentence, the one a new preview would give.
+  const changed = "The re-run source or current trigger changed; preview the run again before enqueueing.";
+  for (const [answer, says] of [[{ plan: { ...plan, job: { ...plan.job, flow: "other" } } }, changed], [{ refusal: "the queue no longer holds local-r's data" }, "the queue no longer holds local-r's data"]]) {
     const moved = second(answer);
     const m = await (await start({ paths, a: { rm: moved.rm } })).both("rerun", { jobId: "local-r" });
     assert.equal(m.confirm.status, 409, m.confirm.text);
-    assert.equal(m.confirm.json().error, "The re-run source or current trigger changed; preview the run again before enqueueing.");
+    assert.equal(m.confirm.json().error, says);
     assert.equal(moved.queued(), 0);
   }
 });

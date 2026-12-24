@@ -515,7 +515,7 @@ test("the route table: every route declares auth and write, writes are POST, and
   // Issue #1191: and the chat's, none an action: a message, a Stop and a tool call write nothing of the deployment's by
   // themselves (a write the fleet chat asks for goes through the console's own action, under its read-only switch).
   assert.deepEqual(ROUTES.filter((r) => r.readJson).map((r) => [r.path, r.auth, r.write]), [["/api/chat/tool", "fleet-chat", false], ["/api/chat", "operator", false], ["/api/chat/stop", "operator", false], ["/api/chat/note", "operator", false], ["/api/trigger-check", "viewer", false], ["/api/triggers-file-check", "viewer", false]], "the event checker, the whole-file check and the chat's are the read-only JSON POSTs, never an operator action");
-  assert.deepEqual(ROUTES.filter((r) => r.auth === "fleet-chat").map((r) => r.path), ["/api/chat/setup", "/api/chat/tool"], "the fleet chat's session reaches these and nothing else");
+  assert.deepEqual(ROUTES.filter((r) => r.auth === "fleet-chat").map((r) => r.path), ["/api/chat/setup", "/api/chat/tool"], "the Assistant's session reaches these and nothing else");
   assert.deepEqual(lookupRoute("PUT", "/login"), { allow: ["GET", "HEAD", "POST"] });
   assert.equal(lookupRoute("HEAD", "/healthz").route.path, "/healthz");
   assert.equal(lookupRoute("GET", "/missing"), null);
@@ -2145,7 +2145,7 @@ test("ERROR_SENTENCES: one per kind, frozen, each tile a STATUS_KINDS status and
   // The host sentence never claims 127.0.0.1 alone, since PI_CONSOLE_ALLOWED_HOSTS may add names.
   assert.ok(!/127\.0\.0\.1 only/.test(ERROR_SENTENCES.host.sentence));
   // Every operator-only screen uses the generic role refusal; pin the protected set so new pages need review.
-  assert.deepEqual(Object.entries(realPages.PAGES).filter(([, p]) => p.auth === "operator").map(([n]) => n), ["sandboxes", "task-new", "answer-rules", "resident-new", "resident-edit", "trigger-add", "audit", "chat"]);
+  assert.deepEqual(Object.entries(realPages.PAGES).filter(([, p]) => p.auth === "operator").map(([n]) => n), ["sandboxes", "task-new", "answer-rules", "resident-new", "resident-edit", "trigger-add", "audit"], "the Assistant's page is not among them since issue #1364: a viewer reads its rules there");
 });
 
 const SOMEONE = Object.freeze({ name: "alice-nav-mark", role: "operator" });
@@ -2240,7 +2240,7 @@ test("a page GET takes the session's flash once and hands it to renderPage with 
   const c = await start({ pages, config: { maxStreams: 3 } });
   const { cookie } = await c.login();
   const id = cookie.split("=")[1];
-  const change = { summary: "Paused the fleet", by: "alice", auditSeq: 7, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} } };
+  const change = { summary: "Paused everything", by: "alice", auditSeq: 7, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} } };
   c.sessions.setFlash(id, change);
   assert.equal((await c.send({ method: "HEAD", path: "/", headers: { cookie } })).status, 200);
   assert.deepEqual(seen.at(-1), { flash: null, maxStreams: 3 }, "HEAD takes nothing");
@@ -2262,7 +2262,7 @@ test("the flash waits through a page whose read failed inside the REAL loadPageD
   const fleet = { snapshot: async () => (down ? Promise.reject(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" })) : {}) };
   const c = await start({ pages, pageDeps: { fleet, now: T0 } });
   const { cookie } = await c.login();
-  const change = { summary: "Paused the fleet", by: "alice", auditSeq: 7, count: 1 };
+  const change = { summary: "Paused everything", by: "alice", auditSeq: 7, count: 1 };
   c.sessions.setFlash(cookie.split("=")[1], change);
   assert.equal((await c.send({ path: "/", headers: { cookie } })).status, 200, "the page is drawn: loadPageData swallowed the throw");
   assert.deepEqual(seen.at(-1), { name: "overview", flash: null, readFailed: true }, "its panels say the fleet could not be read, so the banner waits");

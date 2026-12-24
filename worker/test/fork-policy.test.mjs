@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { forkAskOf } from "../src/fork-job.mjs";
 import { forkPolicyDigest, makeCheckForkPolicy } from "../src/fork-policy.mjs";
 
 const entry = { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true, models: ["anthropic/claude-haiku-4-5"] } };
@@ -28,4 +29,14 @@ test("missing, replaced or foreign trigger identity refuses rather than retainin
 	for (const changed of [{ ...job, kind: "gitlab" }, { ...job, trigger: { matched: { index: 1, type: "comment" } } }, { ...job, trigger: { matched: { index: 0, type: "label" } } }, { ...job, trigger: undefined }]) {
 		assert.ok(forkPolicyDigest({ triggersPath: "/triggers", job: changed, fs }).refused);
 	}
+});
+
+test("two forks are one request when the run, the point, the message, the model and the thinking level are the same, and the key holds no word of it (issue #1360)", () => {
+	const asked = { provider: "anthropic", model: "m", thinkingLevel: "high", fork: { id: "a".repeat(32), fromJob: "gh-1", fromEntry: "u1", position: "before", message: "SECRET words" } };
+	const ask = forkAskOf(asked);
+	assert.match(ask, /^[0-9a-f]{32}$/);
+	assert.equal(forkAskOf({ ...asked, maxTurns: 4, fork: { ...asked.fork, id: "b".repeat(32) } }), ask, "its own id makes it no other request");
+	const others = [{ provider: "other" }, { model: "n" }, { thinkingLevel: undefined }, ...[{ fromJob: "gh-2" }, { fromEntry: "u2" }, { position: "at" }, { message: "SECRET word" }, { message: undefined }].map((over) => ({ fork: { ...asked.fork, ...over } }))];
+	assert.equal(new Set([ask, ...others.map((over) => forkAskOf({ ...asked, ...over }))]).size, others.length + 1);
+	assert.equal(forkAskOf({ ...asked, fork: { ...asked.fork, message: "" } }), forkAskOf({ ...asked, fork: { ...asked.fork, message: undefined } }), "no message is no message");
 });

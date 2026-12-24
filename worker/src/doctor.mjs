@@ -6466,7 +6466,7 @@ export function consoleChecks(env, { cwd = process.cwd(), fs = nodeFs, uid = pro
 		// Issue #1191: the fleet chat's own token, which its worker writes and withdraws, is no newer release's entry: said
 		// as what it is, never as something to upgrade for.
 		const workerMade = keptTokens(read.file).filter((t) => WORKER_TOKEN_ROLES.includes(t.role));
-		if (workerMade.length > 0) checks.push({ ok: true, label: `console: the fleet chat's own token (${workerMade.map((t) => t.name).join(", ")}), made by its worker at each start and withdrawn before each stop` });
+		if (workerMade.length > 0) checks.push({ ok: true, label: `console: the Assistant's own token (${workerMade.map((t) => t.name).join(", ")}), made by its worker at each start and withdrawn before each stop` });
 		const kept = keptTokens(read.file).filter((t) => !WORKER_TOKEN_ROLES.includes(t.role)).length;
 		if (kept > 0) {
 			const said = kept === 1 ? "1 token carries a role this pi-dispatch does not know, so a console of this release signs it in nowhere" : `${kept} tokens carry a role this pi-dispatch does not know, so a console of this release signs them in nowhere`;

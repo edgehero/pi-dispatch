@@ -22,6 +22,17 @@ test("a key's or a token's shape is taken out, whole, also where it is cut off o
 	for (const text of ["const key = loadKey();\n", "import { env } from './env';", "-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----", "see https://example.org/a?b=c", "ghp_short", "naïve ‌ joiner"]) assert.equal(withoutKeys(text), text);
 });
 
+test("no text of a repository makes the rules slow: 256 KB of any worst case takes a moment (issue #1360)", () => {
+	for (const unit of ["a.", "a-", "a", "sk-", "eyJ", "eyJaaaaaaaa.", "authorization:", "authorization: ", "bearer ", " ", "://", "a://u", "@", "-----BEGIN ", "-----BEGIN PRIVATE KEY-----", "a.\n"]) for (const tail of ["", " x"]) {
+		const text = unit.repeat(Math.ceil((256 * 1024) / unit.length)) + tail;
+		const began = performance.now();
+		withoutKeys(text);
+		const took = performance.now() - began;
+		assert.ok(took < 1000, `${JSON.stringify([unit, tail])}: ${Math.round(took)} ms`);
+	}
+	assert.equal(withoutKeys(`x${"-very".repeat(20)}://ops:hunter22@db.lan`), `x${"-very".repeat(20)}://[redacted]@db.lan`);
+});
+
 test("a reader that holds back names no such file, opens none, and says that it did without saying what", () => {
 	const files = { "README.md": `# Web\ntoken ${TOKEN}\n`, ".env": "A=1", "src/a.js": "export const a = 1;\n", [`docs/${TOKEN}.md`]: "x" };
 	const opened = [];

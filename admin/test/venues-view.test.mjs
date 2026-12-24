@@ -79,27 +79,26 @@ test("venuesView: every venue in table order, the hosts that bless it and defaul
 // ---- the console ----------------------------------------------------------------------------------------------------
 
 const ctxOf = (data) => ({ query: {}, session: { name: "ops", role: "viewer" }, data: { now: AT, env: {}, ...data }, readOnly: false });
-const fleetHtml = async (rows) => (await pagePanels("fleet", ctxOf({ snapshot: { queue: { counts: {} }, hostBudgets: rows } }))).map((p) => p.html).join("");
+const venuesHtml = async (rows) => (await pagePanels("venues", ctxOf({ snapshot: { queue: { counts: {} }, hostBudgets: rows } }))).map((p) => p.html).join("");
 
-test("Fleet keeps a short venue matrix and details carry questions, asserters, serves and floors", async () => {
-  const fleet = await fleetHtml(ROWS);
-  assert.match(fleet, /aria-label="Venue properties and what each venue serves"/);
-  for (const title of ["Egress", "Local folders", "Steering", "Live transcript", "Recovery", "Credentials held by"]) assert.ok(fleet.includes(title), `${title}: the short Fleet comparison keeps its meaningful columns`);
-  assert.match(fleet, /fleet\/venue\?name=openshell-bind/);
-  assert.match(fleet, /mini1/);
+test("the Venues view compares every venue, and one venue's part carries its questions, asserters, serves and floors", async () => {
+  const page = await venuesHtml(ROWS);
+  for (const title of ["egress allowlist", "local folders in place", "Steering", "Live transcript", "Recovery", "Credentials are held by"]) assert.ok(page.includes(title), `${title}: the comparison keeps its meaningful columns`);
+  assert.match(page, /fleet\/venues\?name=openshell-bind/);
+  assert.match(page, /mini1/);
   for (const name of BACKEND_NAMES) {
-    const panels = await pagePanels("venue", { query: { name }, session: { role: "viewer" }, data: { snapshot: { hostBudgets: ROWS }, now: AT } });
+    const panels = await pagePanels("venues", { query: { name }, session: { role: "viewer" }, data: { snapshot: { hostBudgets: ROWS }, now: AT } });
     const detail = panels.map((p) => p.html).join("");
     for (const property of PROPERTY_NAMES) assert.ok(detail.includes(PROPERTIES[property].question.replace(/'/g, "&#39;")), `${name}.${property}`);
-    assert.match(detail, /What it serves/);
-    assert.match(detail, /Compare venues/);
+    assert.ok(detail.includes(`What ${name} can do`));
+    assert.match(detail, /Compared: what each promises/);
     assert.match(detail, /mini1/);
     for (const p of venuesView(ROWS).venues.find((v) => v.name === name).properties) if (p.assertedBy) assert.ok(detail.includes(p.assertedBy.replace(/'/g, "&#39;")), `${name}.${p.property} asserter`);
   }
 });
 
 test("the Venues panel escapes a host's name and never reads one as markup", async () => {
-  const html = await fleetHtml([row(`<b>${HOSTILE}</b>`, "blessed=local")]);
+  const html = await venuesHtml([row(`<b>${HOSTILE}</b>`, "blessed=local")]);
   assert.ok(!html.includes("<b>evil"), "escaped");
   assert.doesNotMatch(html, /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/, "no control byte reaches the page");
 });
@@ -107,9 +106,8 @@ test("the Venues panel escapes a host's name and never reads one as markup", asy
 test("the run lists carry the run's venue, local for a record that names none", async () => {
   const runsPage = { runs: [{ jobId: "gh-1", target: "acme/web#1", backend: "openshell", outcome: "completed", endedAt: "2026-10-21T11:00:00Z" }, { jobId: "gh-2", target: "acme/web#2", outcome: "completed", endedAt: "2026-10-21T11:01:00Z" }], next: null };
   const html = (await pagePanels("runs", { ...ctxOf({ runsPage, subscriptions: [] }), query: { filter: {} } })).map((p) => p.html).join("");
-  assert.match(html, /<th scope="col" class="hide-phone">Venue<\/th>/);
-  assert.match(html, /<td class="hide-phone" data-l="Venue"><span class="vtag">openshell<\/span><\/td>/);
-  assert.match(html, /<td class="hide-phone" data-l="Venue"><span class="vtag">local<\/span><\/td>/);
+  assert.match(html, /<td class="wr-host"><span class="wt__r">[^<]*<small>openshell<\/small><\/span><\/td>/);
+  assert.match(html, /<td class="wr-host"><span class="wt__r">[^<]*<small>local<\/small><\/span><\/td>/);
   assert.match(html, /<div class="field"><label for="rf-backend">Venue<\/label><select id="rf-backend" class="select" name="backend">/, "and the filter's list");
 });
 
@@ -188,8 +186,8 @@ test("every VENUES line fits at 140, 80, 60 and 47 framed and coloured; a hostil
 test("a row that blesses an OpenShell venue and carries no os part is not published, never the failed-boot sentence", async () => {
   const rows = [row("hand1", "blessed=openshell")];
   assert.deepEqual(venuesView(rows).venues.find((x) => x.name === "openshell").openshell, [{ host: "hand1", engine: null, gateway: null, modes: [], unpublished: true }]);
-  const html = await fleetHtml(rows);
-  assert.match(html, /hand1: not published/);
+  const html = await venuesHtml(rows);
+  assert.match(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), / hand1 not published not published not published /);
   assert.ok(!html.includes(GATEWAY_TEXT.unknown.replace(/'/g, "&#39;")) && !html.includes(GATEWAY_TEXT.unknown), "not the unknown word's sentence");
   const comp = await openVenues(rows);
   comp.handleInput("\x1b[B");

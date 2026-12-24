@@ -807,8 +807,8 @@ test("/dispatch chat is a command: in the usage, the help line and the completio
 test("the built extension bundle inlines chat-fork but no pi-tui, no terminal chat view and no chat CLI", { timeout: 120_000 }, async () => {
   // The bundle build.mjs makes, in memory (nothing written to admin/dist): same entry, same externals. The admin's
   // only pi-tui use is keys.mjs's RUNTIME require through the host pi (`piRequire`), never an inlined copy, and the
-  // chat-fork import must not change that: the terminal chat's pi-tui view lives in chat-view.mjs, which chat-cli.mjs
-  // loads, so neither may be reached.
+  // chat-fork import must not change that: the terminal chat's pi-tui view lives in src/chat-view.mjs, which chat-cli.mjs
+  // loads, so neither may be reached. Nor may the Assistant's service, which only a console runs.
   const { build } = await import("esbuild");
   const res = await build({
     entryPoints: [fileURLToPath(new URL("../src/index.ts", import.meta.url))],
@@ -825,7 +825,7 @@ test("the built extension bundle inlines chat-fork but no pi-tui, no terminal ch
   const inputs = Object.keys(res.metafile.inputs);
   assert.ok(inputs.some((p) => /src\/chat-fork\.mjs$/.test(p)), "chat-fork is inlined");
   assert.ok(inputs.some((p) => /src\/dispatch-chat\.mjs$/.test(p)));
-  assert.deepEqual(inputs.filter((p) => /pi-tui|chat-view\.mjs|chat-cli\.mjs|console-client\.mjs/.test(p)), []);
+  assert.deepEqual(inputs.filter((p) => /pi-tui|src\/chat-view\.mjs|chat-cli\.mjs|console-client\.mjs|chat-service\.mjs/.test(p)), []);
   const text = res.outputFiles[0].text;
   assert.equal((text.match(/piRequire\("@earendil-works\/pi-tui"\)/g) ?? []).length, 1, "pi-tui is still reached once, at run time, through the host pi");
 });
@@ -840,7 +840,7 @@ test("chatIo: the deployment's env, a read-only reader, the panel's planner, the
     const paths = { valkeyUrl: "redis://127.0.0.1:1/5", logsDir: "/nowhere/logs", triggersPath: "/nowhere/triggers.json", settingsFile: "/nowhere/settings.json" };
     const io = mod.chatIo(paths, { ui: {}, cwd: "/w" }, () => {}, {
       readerFn: (p, o) => ((seen.reader = [p, o]), { reader: true }),
-      planFn: async (a) => ((seen.plan = a), { plan: true }),
+      planFn: async (a) => ((seen.plan = a), { plan: { job: a.text } }),
       enqueueFn: async (plan, o) => ((seen.enqueue = [plan, o]), { ok: true }),
       dashboardFn: async (p, c, n, o) => {
         seen.dash = o;
@@ -851,13 +851,19 @@ test("chatIo: the deployment's env, a read-only reader, the panel's planner, the
     assert.deepEqual(io.openReader(), { reader: true });
     assert.equal(seen.reader[0], paths);
     assert.equal(seen.reader[1].readOnly, true, "the lookup's reader is read-only");
-    await io.planAnswer({ jobId: "j1", text: "t" });
+    const { plan } = await io.planAnswer({ jobId: "j1", text: "t" });
     assert.equal(seen.plan.from, "panel", "signed as the panel, whose trail says the /dispatch panel answered");
     assert.equal(seen.plan.by, undefined, "no token name is claimed");
     assert.deepEqual([seen.plan.url, seen.plan.logsDir, seen.plan.triggersPath, seen.plan.jobId, seen.plan.text], [paths.valkeyUrl, paths.logsDir, paths.triggersPath, "j1", "t"]);
     assert.equal(seen.plan.env, io.env);
     await io.enqueueAnswer("PLAN");
     assert.deepEqual(seen.enqueue, ["PLAN", { url: paths.valkeyUrl }]);
+    // Issue #1360: the write is given how its plan was made, over the same words, to plan it again at the moment it adds.
+    await io.enqueueAnswer(plan);
+    const first = seen.plan;
+    seen.plan = null;
+    assert.deepEqual(await seen.enqueue[1].again(), { plan: { job: "t" } });
+    assert.deepEqual([seen.plan.jobId, seen.plan.text, seen.plan.from], [first.jobId, first.text, first.from]);
     await io.openDashboard({ initialTail: "jA" });
     assert.deepEqual(seen.dash, { initialTail: "jA" });
     assert.equal(io.forkIo.agentDir, process.env.PI_CODING_AGENT_DIR, "pi's agent dir as pi resolves it: PI_CODING_AGENT_DIR first");

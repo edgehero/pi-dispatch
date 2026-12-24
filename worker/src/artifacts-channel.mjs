@@ -33,12 +33,21 @@
  * only to a request that says `operator: true`, so a reader that does not know the rule gets no byte of one. The key is
  * sent for a marked file alone: a host of an earlier release, which has none, refuses a request with a key it does not know.
  *
+ * THE LIST (issue #1271): what this host keeps, newest first, a page of entries at a time, for the console's Kept pages. The
+ * one request with no subject. The host names every folder itself, from its own store, and holds each to the rules above;
+ * an entry says whose file it is, its name, size and type, when it was kept and until when, never a digest or a path. It is
+ * bounded in names looked at and the time that takes, folders read, bytes read and entries sent. `cut` says which bound it
+ * stopped at: `"older"` where it looked at every folder and read the newest, `"any"` where it did not look at them all, so the
+ * newest can be missing too. `unread` says how many folders it could not take. A file a request named is left out whole
+ * unless the request says `operator: true`, and nothing in the answer tells that one was. An earlier host answers
+ * `invalid-request` (`host-earlier`).
+ *
  * A LEAF: node builtins and `artifacts-record.mjs` only, so the console imports the readers without the worker.
  */
 import { constants, promises as fsPromises } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
-import { ARTIFACT_NAME_RE, ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, RESIDENT_PAGES_STORE, artifactRunDirOf, artifactsManifestOf, residentPagesDirOf, residentPagesManifestOf } from "./artifacts-record.mjs";
+import { ARTIFACT_NAME_RE, ARTIFACT_RUN_DIR_RE, ARTIFACT_TYPES, ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, RESIDENT_PAGES_STORE, artifactRunDirOf, artifactsManifestOf, residentPagesDirOf, residentPagesManifestOf } from "./artifacts-record.mjs";
 
 /** The channel a host listens on (`<prefix><host>`) and the one a reader waits on (`<prefix><nonce>`). */
 export const ARTIFACTS_REQUEST_PREFIX = "artifacts:request:";
@@ -51,6 +60,28 @@ export const ARTIFACTS_CHUNK_BYTES = 192 * 1024;
 export const ARTIFACTS_REPLY_MAX = 256 * 1024 + 1024;
 /** Requests one host serves at once; the next is answered `host-busy`. */
 export const ARTIFACTS_HOST_CONCURRENCY = 4;
+/**
+ * The list's bounds (issue #1271): entries a page, names looked at and for how long, folders read, bytes of manifests read,
+ * lists at once. A look is a folder's name and its own time, no file opened: a list over 100000 took a second where measured.
+ */
+export const ARTIFACTS_LIST_MAX = 100;
+export const ARTIFACTS_LIST_NAMES_MAX = 100_000;
+export const ARTIFACTS_LIST_LOOK_MS = 2500;
+export const ARTIFACTS_LIST_FOLDERS_MAX = 2000;
+export const ARTIFACTS_LIST_BYTES_MAX = 32 * 1024 * 1024;
+export const ARTIFACTS_LIST_CONCURRENCY = 1;
+/**
+ * Its times, from its start and inside the five seconds its reader waits (`ARTIFACTS_READ_MS`): past the first it reads no
+ * further manifest, and at the second it answers with what it read, whatever the disk still owes it.
+ */
+export const ARTIFACTS_LIST_READ_MS = 4000;
+export const ARTIFACTS_LIST_END_MS = 4500;
+/** Disk calls that outlived their list before no further list is made: each holds one of the process's few file threads. */
+export const ARTIFACTS_LIST_STUCK_MAX = 2;
+/** How far past its reader's clock a kept time may be, as the console's ages take one ("now", when.mjs). Past it, it is not believed. */
+export const ARTIFACTS_LIST_AHEAD_MS = 60_000;
+/** Folders one list looks at, and manifests it reads, side by side. */
+const ARTIFACTS_LIST_AT_ONCE = 16;
 /** How long a reader waits for one reply unless told otherwise. */
 export const ARTIFACTS_READ_MS = 5000;
 
@@ -66,12 +97,65 @@ const token = () => randomBytes(16).toString("hex");
 const objectOf = (v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? v : null);
 const keysAre = (m, keys) => Object.keys(m).length === keys.length && keys.every((k) => Object.hasOwn(m, k));
 const isMissing = (e) => e?.code === "ENOENT";
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const isTime = (v) => typeof v === "string" && ISO.test(v) && Number.isFinite(Date.parse(v));
+
+/** Whose a list's entry is, as one word: `resident:<name>` or `run:<id>`, or null where it names neither or both. */
+function whoseOf(e) {
+	const run = Object.hasOwn(e, "run");
+	if (run === Object.hasOwn(e, "resident")) return null;
+	if (!run) return residentPagesDirOf(e.resident) === null ? null : `resident:${e.resident}`;
+	return typeof e.run === "string" && RUN.test(e.run) && artifactRunDirOf(e.run) !== null ? `run:${e.run}` : null;
+}
+
+/** Whether a kept time (ISO, or millis) is later than the reader's clock `asOf` (millis) allows: a host's clock was ahead. */
+export const keptAhead = (at, asOf) => (typeof at === "number" ? at : Date.parse(at)) > asOf + ARTIFACTS_LIST_AHEAD_MS;
+
+/**
+ * The list's order (issue #1271): the newest first, then whose, then the name. The console merges its hosts by it too. A time
+ * that is still to come at `asOf`, the reader's clock, is no newest: such entries stand behind every other one.
+ */
+export function keptOrder(a, b, asOf = Infinity) {
+	const letters = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+	return keptAhead(a.at, asOf) - keptAhead(b.at, asOf) || Date.parse(b.at) - Date.parse(a.at) || letters(whoseOf(a), whoseOf(b)) || letters(a.name, b.name);
+}
+
+/** One entry of a list REBUILT from what a host sent, or null for anything out of shape. */
+function keptEntryOf(raw) {
+	const e = objectOf(raw);
+	if (e === null) return null;
+	const left = Object.hasOwn(e, "left");
+	const request = Object.hasOwn(e, "request");
+	const subject = Object.hasOwn(e, "run") ? "run" : "resident";
+	if (whoseOf(e) === null || !keysAre(e, [subject, "name", "size", "type", "at", "until", ...(left ? ["left"] : []), ...(request ? ["request"] : [])])) return null;
+	if ((left && (e.left !== true || subject !== "resident")) || (request && (e.request !== true || subject !== "run"))) return null;
+	if (typeof e.name !== "string" || !ARTIFACT_NAME_RE.test(e.name) || !Number.isSafeInteger(e.size) || e.size < 0 || !ARTIFACT_TYPES.includes(e.type)) return null;
+	if (!isTime(e.at) || (e.until !== null && !isTime(e.until))) return null;
+	return { [subject]: e[subject], name: e.name, size: e.size, type: e.type, at: e.at, until: e.until, ...(left ? { left: true } : {}), ...(request ? { request: true } : {}) };
+}
+
+/** A list's request, or null: `limit`, its reader's clock (`asOf`), the last entry it holds (`after`) and whether an operator asks. */
+function listRequestOf(m) {
+	const paged = Object.hasOwn(m, "after");
+	const operator = Object.hasOwn(m, "operator");
+	if (!keysAre(m, ["id", "op", "limit", "asOf", ...(paged ? ["after"] : []), ...(operator ? ["operator"] : [])]) || (operator && m.operator !== true)) return null;
+	if (!Number.isSafeInteger(m.limit) || m.limit < 1 || m.limit > ARTIFACTS_LIST_MAX || !isTime(m.asOf)) return null;
+	let after = null;
+	if (paged) {
+		const a = objectOf(m.after);
+		const whose = a === null ? null : whoseOf(a);
+		if (whose === null || !keysAre(a, ["at", Object.hasOwn(a, "run") ? "run" : "resident", "name"]) || !isTime(a.at) || typeof a.name !== "string" || !ARTIFACT_NAME_RE.test(a.name)) return null;
+		after = Object.hasOwn(a, "run") ? { at: a.at, run: a.run, name: a.name } : { at: a.at, resident: a.resident, name: a.name };
+	}
+	return { op: "list", limit: m.limit, asOf: Date.parse(m.asOf), after, operator };
+}
 
 /**
  * The request `m` as a host takes it, or null when it breaks a rule. Its `id` is the caller's to check. It names a run
  * (`run`) or, since issue #1162, a resident (`resident`), exactly one of them, its key in the subject's place.
  */
 function requestOf(m) {
+	if (m.op === "list") return listRequestOf(m);
 	const subject = typeof m.resident === "string" && !Object.hasOwn(m, "run") ? "resident" : "run";
 	if (subject === "run" && (typeof m.run !== "string" || !RUN.test(m.run) || artifactRunDirOf(m.run) === null)) return null;
 	if (subject === "resident" && residentPagesDirOf(m.resident) === null) return null;
@@ -108,15 +192,17 @@ async function readAt(file, length, position) {
 
 /**
  * The subject's manifest and folder, `{ missing }` when either is not there, or `{ error }`: a run's (`req.run`), or a
- * resident's pages (`req.resident`, issue #1162), whose store folder must be a plain folder too.
+ * resident's pages (`req.resident`, issue #1162), whose store folder must be a plain folder too. A list (issue #1271) names a
+ * run by the folder it found (`req.folder`), which the manifest's own id must name, and spends from `budget`, the bytes it
+ * may still read: `{ spent: true }` for a manifest past it.
  */
-async function manifestOf(fs, storeDir, req) {
+async function manifestOf(fs, storeDir, req, budget = null) {
 	if (typeof req.resident === "string") {
 		const store = await plainFolder(fs, join(storeDir, RESIDENT_PAGES_STORE));
 		if (store === null) return { missing: true };
 		if (!store) return { error: "artifacts-unreadable" };
 	}
-	const runDir = join(storeDir, typeof req.resident === "string" ? residentPagesDirOf(req.resident) : artifactRunDirOf(req.run));
+	const runDir = join(storeDir, typeof req.resident === "string" ? residentPagesDirOf(req.resident) : req.folder ?? artifactRunDirOf(req.run));
 	const folder = await plainFolder(fs, runDir);
 	if (folder === null) return { missing: true };
 	if (!folder) return { error: "artifacts-unreadable" };
@@ -125,6 +211,7 @@ async function manifestOf(fs, storeDir, req) {
 		file = await fs.open(join(runDir, ARTIFACTS_MANIFEST), OPEN_FLAGS);
 		const st = await file.stat();
 		if (!st.isFile() || st.size > ARTIFACTS_MANIFEST_MAX_BYTES) return { error: "artifacts-unreadable" };
+		if (budget !== null && (budget.left -= st.size) < 0) return { spent: true };
 		// One byte past what `fstat` said, so a manifest that grew since is caught at the bound rather than cut.
 		const bytes = await readAt(file, st.size + 1, 0);
 		if (bytes.length > ARTIFACTS_MANIFEST_MAX_BYTES) return { error: "artifacts-unreadable" };
@@ -134,12 +221,171 @@ async function manifestOf(fs, storeDir, req) {
 		}
 		const manifest = artifactsManifestOf(bytes.toString("utf8"));
 		// Two job ids can share a folder (`a:b` and `a_b`), so the manifest must name this one.
-		return manifest !== null && manifest.jobId === req.run ? { manifest, runDir } : { error: "artifacts-unreadable" };
+		const named = typeof req.folder === "string" ? artifactRunDirOf(manifest?.jobId) === req.folder : manifest?.jobId === req.run;
+		return manifest !== null && named ? { manifest, runDir } : { error: "artifacts-unreadable" };
 	} catch (e) {
 		return isMissing(e) ? { missing: true } : { error: "artifacts-unreadable" };
 	} finally {
 		await file?.close().catch(() => {});
 	}
+}
+
+/**
+ * What the store at `storeDir` keeps, newest first (issue #1271): `{ entries, more, cut, unread, ahead }`, at most `limit` entries
+ * behind `after` (`keptOrder` at `asOf`, the reader's clock), the files a request named only for `operator`. `ahead` counts the
+ * files whose time is still to come (`keptAhead`). The host's side of a list, and how a console reads the store on its own
+ * machine, so the two are held to one set of rules. Throws where the store itself is no plain folder or cannot be listed.
+ *
+ * IT ENDS, WHATEVER THE DISK DOES. A slow disk is read until `ARTIFACTS_LIST_READ_MS`, and at `endMs` the list answers with what
+ * it has. A disk call still open then cannot be taken back: it holds one of the process's file threads (four, unless its
+ * environment says more) until the disk answers. So the caller keeps `stuck`, one Map for all its lists, and a list goes
+ * past what an earlier one is still waiting for: a folder that hangs is counted `unread` and costs one thread, not one more
+ * for every list, and a store that hangs is refused at once. With `ARTIFACTS_LIST_STUCK_MAX` open none is made. Each is
+ * forgotten when the disk answers it.
+ */
+export async function listKeptFiles({ fs = fsPromises, storeDir, limit = ARTIFACTS_LIST_MAX, after = null, operator = false, asOf = Date.now(), stuck = new Map(), now = () => performance.now(), endMs = ARTIFACTS_LIST_END_MS }) {
+	if (stuck.size >= ARTIFACTS_LIST_STUCK_MAX) throw new Error("the artifacts store has not answered an earlier list");
+	const list = { open: new Set(), ended: false, answer: null };
+	const work = readKeptFiles(list, { fs, storeDir, limit, after, operator, asOf, stuck, now });
+	// Heard here, so a list that fails once nobody waits for it is no unhandled rejection.
+	const done = work.then((value) => ({ value }), (error) => ({ error }));
+	let timer;
+	const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), endMs); });
+	const got = await Promise.race([done, late]);
+	clearTimeout(timer);
+	if (got?.error) throw got.error;
+	if (got) return got.value;
+	list.ended = true;
+	for (const path of list.open) stuck.set(path, list);
+	if (list.answer === null) throw new Error("the artifacts store did not answer in time");
+	return list.answer();
+}
+
+/**
+ * `listKeptFiles`' reading. It fills `list` for the caller that may have to end it: `open`, the paths the disk was asked for and
+ * has not answered, and `answer`, its result as far as it is, once every folder's time is known. With `ended` it asks no more.
+ */
+async function readKeptFiles(list, { fs, storeDir, limit, after, operator, asOf, stuck, now }) {
+	const out = { entries: [], more: false, cut: false, unread: 0, ahead: 0 };
+	const start = now();
+	// One thing asked of the disk, known by its path while it is open; `HUNG` where an earlier list still waits for it.
+	const HUNG = Symbol("hung");
+	const asked = async (path, ask) => {
+		if (list.ended) throw new Error("the list has ended");
+		if (stuck.has(path)) return HUNG;
+		list.open.add(path);
+		try { return await ask(); } finally {
+			list.open.delete(path);
+			if (stuck.get(path) === list) stuck.delete(path);
+		}
+	};
+	const needed = (got) => {
+		if (got === HUNG) throw new Error("the artifacts store has not answered an earlier list");
+		return got;
+	};
+	const root = needed(await asked(storeDir, () => plainFolder(fs, storeDir)));
+	if (root === null) return out;
+	if (!root) throw new Error("the artifacts store is no plain folder");
+	const until = start + ARTIFACTS_LIST_LOOK_MS;
+	let looked = 0;
+	const foldersOf = async (at, subjectOfName) => {
+		let dir;
+		try { dir = needed(await asked(at, () => fs.opendir(at))); } catch (e) {
+			if (isMissing(e)) return [];
+			throw e;
+		}
+		const folders = [];
+		let batch = [];
+		const time = async () => {
+			await Promise.all(batch.map(async ({ name, subject }) => {
+				let st;
+				const path = join(at, name);
+				try { st = await asked(path, () => fs.lstat(path)); } catch (e) { if (!isMissing(e)) out.unread++; return; }
+				if (st === HUNG) out.unread++;
+				else if (st.isDirectory()) folders.push({ name, subject, mtimeMs: st.mtimeMs, ahead: keptAhead(st.mtimeMs, asOf) });
+				else if (st.isSymbolicLink()) out.unread++;
+			}));
+			batch = [];
+		};
+		// Every folder's time before any manifest: a folder's names come in no order of time, so one not looked at can be the
+		// newest. The names are taken one by one, so that a hung one of them is known by its own path and not by the store's.
+		const names = dir[Symbol.asyncIterator]();
+		try {
+			for (;;) {
+				const next = needed(await asked(at, () => names.next()));
+				if (next.done) break;
+				if (looked >= ARTIFACTS_LIST_NAMES_MAX || now() >= until) { out.cut = "any"; break; }
+				looked++;
+				const subject = subjectOfName(next.value.name);
+				if (subject !== null && batch.push({ name: next.value.name, subject }) >= ARTIFACTS_LIST_AT_ONCE) await time();
+			}
+		} finally {
+			// The iterator closes the folder it has begun, and `close` one it has not.
+			await names.return?.();
+			await dir.close?.().catch(() => {});
+		}
+		await time();
+		// The newest folder first: its own time is when it was written, so a bound on what is read leaves the oldest out. One
+		// whose time is still to come has none to go by, and is read after the rest.
+		return folders.sort((a, b) => a.ahead - b.ahead || b.mtimeMs - a.mtimeMs || (a.name < b.name ? -1 : 1));
+	};
+	const kept = { entries: [], last: null };
+	const order = (a, b) => keptOrder(a, b, asOf);
+	// `kept.last` is the last entry of a page that was cut to its size: nothing behind it can be on the page, so nothing behind it is held.
+	const trim = () => {
+		kept.entries.sort(order);
+		if (kept.entries.length <= limit) return;
+		out.more = true;
+		kept.entries = kept.entries.slice(0, limit);
+		kept.last = kept.entries.at(-1);
+	};
+	const residentsDir = join(storeDir, RESIDENT_PAGES_STORE);
+	const residents = await asked(residentsDir, () => plainFolder(fs, residentsDir));
+	if (residents === false || residents === HUNG) out.unread++;
+	const pages = residents === true ? await foldersOf(residentsDir, (name) => (residentPagesDirOf(name) === null ? null : { resident: name })) : [];
+	const folders = [
+		...pages,
+		...await foldersOf(storeDir, (name) => (ARTIFACT_RUN_DIR_RE.test(name) ? { folder: name } : null)),
+	];
+	// Folder `n` was not read. Residents' folders stand first, so where no run's was read the newest can be missing, and so it can
+	// where one left out has a time that says nothing.
+	const leftOut = (n) => { if (out.cut !== "any") out.cut = n <= pages.length || folders.at(-1).ahead ? "any" : "older"; };
+	if (folders.length > ARTIFACTS_LIST_FOLDERS_MAX) leftOut(ARTIFACTS_LIST_FOLDERS_MAX);
+	const budget = { left: ARTIFACTS_LIST_BYTES_MAX };
+	const read = folders.slice(0, ARTIFACTS_LIST_FOLDERS_MAX);
+	let next = 0;
+	list.answer = () => {
+		if (next < read.length) leftOut(next);
+		trim();
+		return { ...out, entries: kept.entries };
+	};
+	for (; next < read.length && now() < start + ARTIFACTS_LIST_READ_MS; next += ARTIFACTS_LIST_AT_ONCE) {
+		const batch = read.slice(next, next + ARTIFACTS_LIST_AT_ONCE);
+		const found = await Promise.all(batch.map(({ name, subject }) => asked(join(typeof subject.resident === "string" ? residentsDir : storeDir, name), () => manifestOf(fs, storeDir, subject, budget))));
+		if (list.ended) return out;
+		for (const [n, got] of found.entries()) {
+			const { subject } = batch[n];
+			if (got === HUNG) { out.unread++; continue; }
+			const { manifest, missing, spent } = got;
+			if (spent) { leftOut(next + n); continue; }
+			if (missing) continue;
+			if (!manifest) { out.unread++; continue; }
+			for (const f of manifest.files) {
+				if (f.request === true && operator !== true) continue;
+				const entry = keptEntryOf(typeof subject.resident === "string"
+					? { resident: subject.resident, name: f.name, size: f.size, type: f.type, at: f.changedAt, until: f.keepUntil, ...(f.leftAt === null ? {} : { left: true }) }
+					: { run: manifest.jobId, name: f.name, size: f.size, type: f.type, at: manifest.createdAt, until: manifest.keepUntil, ...(f.request === true ? { request: true } : {}) });
+				// A manifest that passes and an entry that does not differ by a time no calendar has, or a run id no request takes.
+				if (entry === null) { out.unread++; break; }
+				if (keptAhead(entry.at, asOf)) out.ahead++;
+				if (after !== null && order(after, entry) >= 0) continue;
+				if (kept.last === null || order(kept.last, entry) > 0) kept.entries.push(entry);
+			}
+			if (kept.entries.length > 4 * ARTIFACTS_LIST_MAX) trim();
+		}
+		if (budget.left < 0) { next = read.length; break; }
+	}
+	return list.answer();
 }
 
 /** One chunk of a listed file, by the manifest's entry and never by the request's name. */
@@ -178,13 +424,15 @@ async function chunkOf(fs, storeDir, req) {
  * when the subscription fails or takes longer than `timeoutMs`; the worker logs that and boots anyway. A request that
  * does not parse, or has no valid `id`, gets no reply; one that breaks another rule gets `invalid-request`.
  */
-export async function serveArtifacts({ redis, host, storeDir, fs = fsPromises, timeoutMs = 5000 }) {
+export async function serveArtifacts({ redis, host, storeDir, fs = fsPromises, timeoutMs = 5000, listEndMs = ARTIFACTS_LIST_END_MS }) {
 	if (typeof host !== "string" || !HOST.test(host)) throw new TypeError("invalid artifacts host");
 	if (typeof storeDir !== "string" || storeDir === "") throw new TypeError("invalid artifacts store");
 	const sub = redis.duplicate();
 	sub.on("error", () => {});
 	const channel = ARTIFACTS_REQUEST_PREFIX + host;
 	let active = 0;
+	let listing = 0;
+	const stuck = new Map();
 	let closed = false;
 	const receive = async (from, body) => {
 		if (closed || from !== channel || typeof body !== "string" || body.length > ARTIFACTS_REQUEST_MAX || Buffer.byteLength(body) > ARTIFACTS_REQUEST_MAX) return;
@@ -194,11 +442,13 @@ export async function serveArtifacts({ redis, host, storeDir, fs = fsPromises, t
 		const req = requestOf(m);
 		let result;
 		if (req === null) result = { error: "invalid-request" };
-		else if (active >= ARTIFACTS_HOST_CONCURRENCY) result = { error: "host-busy" };
+		else if (active >= ARTIFACTS_HOST_CONCURRENCY || (req.op === "list" && listing >= ARTIFACTS_LIST_CONCURRENCY)) result = { error: "host-busy" };
 		else {
 			active++;
+			if (req.op === "list") listing++;
 			try {
-				if (req.op === "chunk") result = await chunkOf(fs, storeDir, req);
+				if (req.op === "list") result = { list: await listKeptFiles({ fs, storeDir, limit: req.limit, after: req.after, operator: req.operator, asOf: req.asOf, stuck, endMs: listEndMs }) };
+				else if (req.op === "chunk") result = await chunkOf(fs, storeDir, req);
 				else {
 					const found = await manifestOf(fs, storeDir, req);
 					result = found.manifest ? { manifest: found.manifest } : found;
@@ -207,6 +457,7 @@ export async function serveArtifacts({ redis, host, storeDir, fs = fsPromises, t
 				result = { error: "artifacts-unreadable" };
 			} finally {
 				active--;
+				if (req.op === "list") listing--;
 			}
 		}
 		let reply = JSON.stringify(result);
@@ -288,6 +539,70 @@ export async function readHostArtifactsManifest({ redis, host, jobId, resident, 
 				const manifest = typeof subject.resident === "string" ? residentPagesManifestOf(text) : artifactsManifestOf(text);
 				const named = manifest !== null && (typeof subject.resident === "string" ? manifest.resident === subject.resident : manifest.jobId === jobId);
 				resolve(named ? { manifest } : { error: "artifacts-unreadable" });
+			});
+			Promise.resolve()
+				.then(() => sub.subscribe(channel))
+				.then(() => redis.publish(ARTIFACTS_REQUEST_PREFIX + host, JSON.stringify(request)))
+				.catch(() => resolve({ error: "host-unavailable" }));
+		});
+	} catch {
+		return { error: "host-unavailable" };
+	} finally {
+		clearTimeout(timer);
+		try { sub?.disconnect(); } catch {}
+	}
+}
+
+/** A list a host sent as its reader takes it, or null for one that breaks any rule of it: the whole answer, never a part. */
+function listOf(raw, { limit, asOf, after, operator }) {
+	const l = objectOf(raw);
+	if (l === null || !keysAre(l, ["entries", "more", "cut", "unread", "ahead"]) || !Array.isArray(l.entries) || l.entries.length > limit) return null;
+	if (typeof l.more !== "boolean" || ![false, "older", "any"].includes(l.cut) || ![l.unread, l.ahead].every((n) => Number.isSafeInteger(n) && n >= 0)) return null;
+	const entries = [];
+	let last = after;
+	for (const raw of l.entries) {
+		const entry = keptEntryOf(raw);
+		if (entry === null || (entry.request === true && !operator) || (last !== null && keptOrder(last, entry, asOf) >= 0)) return null;
+		entries.push(entry);
+		last = entry;
+	}
+	// `more` with nothing sent has no entry to ask behind, so a reader could never get past it.
+	if (l.more && entries.length === 0) return null;
+	return { entries, more: l.more, cut: l.cut, unread: l.unread, ahead: l.ahead };
+}
+
+/**
+ * Ask `host` for a page of what it keeps (issue #1271): at most `limit` entries behind `after`, the last entry a reader
+ * holds (`{ at, run | resident, name }`), in the order of the reader's clock `asOf` (millis), and the files a request named only where `operator` is true, which a caller passes
+ * for an operator's page alone. Resolves to `{ list: { entries, more, cut, unread, ahead } }`, rebuilt and held to its order, or
+ * `{ error }`: `artifacts-unreadable` for an answer that breaks a rule, `host-earlier` for a host from before the list,
+ * `host-busy`, or `host-unavailable` for no answer. Never throws, and closes its own subscription.
+ */
+export async function readHostArtifactsList({ redis, host, limit = ARTIFACTS_LIST_MAX, after = null, operator = false, asOf = Date.now(), timeoutMs = ARTIFACTS_READ_MS, random = token } = {}) {
+	if (!redis || typeof host !== "string" || !HOST.test(host)) return { error: "host-unavailable" };
+	let sub;
+	let timer;
+	try {
+		const id = random();
+		const request = { id, op: "list", limit, asOf: Number.isFinite(asOf) ? new Date(asOf).toISOString() : null, ...(after === null ? {} : { after }), ...(operator === true ? { operator: true } : {}) };
+		const asked = requestOf(request);
+		if (asked === null) return { error: "invalid-request" };
+		const channel = ARTIFACTS_REPLY_PREFIX + id;
+		sub = redis.duplicate();
+		sub.on("error", () => {});
+		return await new Promise((resolve) => {
+			timer = setTimeout(() => resolve({ error: "host-unavailable" }), timeoutMs);
+			sub.on("message", (from, body) => {
+				if (from !== channel) return;
+				const r = replyOf(body);
+				if (r === null) return;
+				const common = commonOf(r);
+				// A list has no subject to be missing, so that word answers another question.
+				if (common?.missing) return;
+				if (common !== null) return resolve(common.error === "invalid-request" ? { error: "host-earlier" } : common);
+				if (!keysAre(r, ["list"])) return;
+				const list = listOf(r.list, asked);
+				resolve(list === null ? { error: "artifacts-unreadable" } : { list });
 			});
 			Promise.resolve()
 				.then(() => sub.subscribe(channel))

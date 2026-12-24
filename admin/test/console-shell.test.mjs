@@ -105,7 +105,7 @@ test("every page, both roles: the sidebar's eight items in order, aria-current o
       const here = SECTIONS.find((s) => s.id === PAGES[name].section)?.page;
       if (PAGES[name].auth === "operator" && role !== "operator") assert.deepEqual(current, [], `${name}.${role}: the refused page has no item to mark`);
       // Issue #1191: the fleet chat's page is none of the items, so it marks none.
-      else if (name === "chat") assert.deepEqual(current, [], `${name}.${role}: no item is the fleet chat`);
+      else if (name === "chat") assert.deepEqual(current, [], `${name}.${role}: no item is the Assistant`);
       else assert.deepEqual(current, [PAGES[here].path], `${name}.${role}: the one current item`);
       // The phone's tab bar: Home, Tasks and System (the System page), with no fleet chat declared; the System tab lights
       // for the System page and each System section.
@@ -182,7 +182,7 @@ test("frameHtml marks a section's item current only where the page stands for on
 test("the head and the crumbs: the page's title, its section and System above it, and a kept file's way back to whose it is", async () => {
   const crumbs = (page) => /<nav class="wf-crumbs" aria-label="Where you are">([^]*?)<\/nav>/.exec(page)?.[1] ?? null;
   const sep = ' <span aria-hidden="true">/</span> ';
-  assert.match((await draw("runs")).html, /<div class="wf-head"><div class="wf-head__lead"><h1>Runs<\/h1><\/div><\/div>/);
+  assert.match((await draw("runs")).html, /<div class="wf-head"><div class="wf-head__lead"><h1>Runs<\/h1><p class="wf-sub">[^<]+<\/p><\/div><\/div>/);
   assert.equal(crumbs((await draw("runs")).html), `<span>System</span>${sep}<span aria-current="page">Runs</span>`, "a System section's first page: System, then the page");
   assert.equal(crumbs((await draw("parked")).html), `<a href="/tasks">Tasks</a>${sep}<span aria-current="page">Needs you</span>`, "a section's view: its section, then its own name");
   assert.equal(crumbs((await draw("projects")).html), `<span aria-current="page">Projects</span>`, "a Work section's first page: the page alone");
@@ -199,8 +199,8 @@ test("the head and the crumbs: the page's title, its section and System above it
   for (const absent of ['class="legacy"', 'id="p-audit', 'class="wf-head__end"', "Drawn at"]) assert.ok(!refused.includes(absent), absent);
   // The run detail: its crumbs go back to Runs, and its head names the run.
   const run = (await draw("run")).html;
-  assert.equal(crumbs(run), `<span>System</span>${sep}<a href="/runs">Runs</a>${sep}<span aria-current="page">gh-1</span>`);
-  assert.match(run, /<div class="wf-head__lead"><h1>gh-1<\/h1><div class="wf-sub">/);
+  assert.equal(crumbs(run), `<div id="p-wr-crumbs" data-panel><span>System</span>${sep}<a href="/runs">Runs</a>${sep}<span aria-current="page">gh-1</span></div>`, "a panel: they change as the run ends");
+  assert.match(run, /<div class="wf-head__lead"><div id="p-wr-title" data-panel><h1>gh-1<\/h1><\/div><div class="wf-sub">/);
   // Issue #1259: Settings' pages go back to Settings, a project's pages to every project, a resident's to Automations.
   for (const name of ["secrets", "connections", "updates", "devices", "audit"]) assert.ok(crumbs((await draw(name)).html).startsWith(`<span>System</span>${sep}<a href="/settings">Settings</a>${sep}<span aria-current="page">`), `${name} returns to Settings`);
   for (const name of ["project", "project-home", "project-runs"]) assert.ok(crumbs((await draw(name)).html).startsWith(`<a href="/projects">Projects</a>${sep}<span aria-current="page">`), `${name} returns to Projects`);
@@ -392,13 +392,13 @@ test("the Parked count: Tasks' badge, from the snapshot or the reader's count, d
     const panels = await pagePanels(name, ctx);
     assert.deepEqual(panels.map((p) => p.id), ids, `${name}: pagePanels lists panelIds`);
     const page = String((await renderPage(name, ctx)).html);
-    // The Zero touch page draws its rate card alone while its report is not ready, here one that was not read (issue
-    // #988; tracking that has not started, issue #962): the other seven would hold the same sentence, or nothing.
-    const left = name === "zero-touch" ? panels.filter((p) => p.id.startsWith("p-zt-") && p.id !== "p-zt-rate") : [];
-    assert.equal(left.length, name === "zero-touch" ? 7 : 0, name);
+    // The Zero touch page draws its numbers alone while its report is not ready, here one that was not read (issue
+    // #988; tracking that has not started, issue #962): the other four would hold the same sentence, or nothing.
+    const left = name === "zero-touch" ? panels.filter((p) => p.id.startsWith("p-wzt-") && p.id !== "p-wzt-numbers") : [];
+    assert.equal(left.length, name === "zero-touch" ? 4 : 0, name);
     for (const p of panels) {
       // A title bar's own panel (issue #1357: a task's Open on its forge and Message pi) stands in it, before any banner.
-      const tag = SHELL_PANEL_IDS.includes(p.id) && p.id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head"].includes(p.id) ? "div" : "section";
+      const tag = SHELL_PANEL_IDS.includes(p.id) && p.id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wf-head", "p-wj-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(p.id) ? "div" : "section";
       assert.equal(page.includes(`<${tag} id="${p.id}" data-panel>${p.html}</${tag}>`), !left.includes(p), `${name}: ${p.id} is the page's own`);
     }
   }
@@ -623,7 +623,7 @@ test("the live notes: four, each hidden in its box, the limit's from the console
 // never on one an anonymous visitor is.
 test("the restart banner on every page for every role, under the read-only banner, and on a signed-in error page alone (#845)", async () => {
   const notice = restartNoticeOf(restartReasons({ start: { values: { VALKEY_URL: "a" }, problem: null }, now: { values: { VALKEY_URL: "b" }, problem: null } }));
-  const banner = `<div class="banner banner--sm tone-attention" role="status"><span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-rerun"></use></svg></span><div><p class="banner__t">${RESTART_TITLE}</p><p class="banner__s"><span class="code">VALKEY_URL</span> has changed in the deployment&#39;s .env since this console started, and the console keeps the value it started with until it is restarted. Pause the fleet and Resume the fleet already use the <span class="code">VALKEY_URL</span> the .env names now; the pages read the one the console started with.</p></div></div>`;
+  const banner = `<div class="banner banner--sm tone-attention" role="status"><span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-rerun"></use></svg></span><div><p class="banner__t">${RESTART_TITLE}</p><p class="banner__s"><span class="code">VALKEY_URL</span> has changed in the deployment&#39;s .env since this console started, and the console keeps the value it started with until it is restarted. Pause everything and Resume everything already use the <span class="code">VALKEY_URL</span> the .env names now; the pages read the one the console started with.</p></div></div>`;
   assert.equal(String(restartBannerHtml(notice)), banner);
   for (const none of [null, undefined, {}, { title: RESTART_TITLE, reasons: [] }, "restart"]) assert.equal(restartBannerHtml(none), null, String(none));
   for (const name of Object.keys(PAGES)) {
@@ -637,7 +637,7 @@ test("the restart banner on every page for every role, under the read-only banne
       assert.equal(count((await draw(name, { role, restart: null })).html, RESTART_TITLE), 0, `${name}.${role}: none without a notice`);
     }
   }
-  const flash = { summary: "Paused the fleet", by: "ops", auditSeq: 41, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet-pause", at: 0 };
+  const flash = { summary: "Paused everything", by: "ops", auditSeq: 41, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet-pause", at: 0 };
   const all = (await draw("fleet", { readOnly: true, flash, restart: notice })).html;
   assert.ok(all.indexOf(READ_ONLY_TITLE) < all.indexOf(banner) && all.indexOf(banner) < all.indexOf(String(doneBannerHtml(flash))), "read-only, then restart, then done");
   // The error pages: drawn with the signed-in bar, the banner under the title; without a session (the sign-in bar), none.
@@ -660,7 +660,7 @@ test("the restart banner on every page for every role, under the read-only banne
 test("the read-only banner on every page of a read-only console; the done banner once from the session's flash", async () => {
   const banner = `<div class="banner banner--sm tone-attention" role="status"><span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-shield"></use></svg></span><div><p class="banner__t">${READ_ONLY_TITLE}</p><p class="banner__s">It was started with <code class="wf-mono">PI_CONSOLE_READ_ONLY=1</code>, so every change is refused and no page shows a form. Operators still see reasons, transcripts and the audit log.</p></div></div>`;
   assert.equal(READ_ONLY_TITLE, "This console is read-only");
-  const flash = { summary: "Paused the fleet", by: "ops", auditSeq: 41, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet-pause", at: 0 };
+  const flash = { summary: "Paused everything", by: "ops", auditSeq: 41, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet-pause", at: 0 };
   for (const name of Object.keys(PAGES)) {
     for (const role of ROLES) {
       for (const readOnly of [false, true]) {
@@ -813,7 +813,7 @@ test("the script closes the person menu on Escape (focus back on its summary, th
   d.docListeners.get("keydown")({ key: "Escape", preventDefault: () => (prevented = true) });
   assert.equal(d.more.open, false);
   assert.equal(d.summary.focused, true, "the keyboard keeps its place");
-  assert.equal(prevented, true, "so the fleet chat's own Escape leaves the dock as it is");
+  assert.equal(prevented, true, "so the Assistant's own Escape leaves the dock as it is");
   prevented = false;
   d.docListeners.get("keydown")({ key: "Escape", preventDefault: () => (prevented = true) });
   assert.equal(prevented, false, "a shut menu leaves Escape to the rest of the page");

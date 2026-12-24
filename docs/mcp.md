@@ -147,7 +147,7 @@ pi-dispatch mcp status
 pi-dispatch mcp logout notion
 ```
 
-Only a person can sign in or out. No agent can, and neither can the fleet chat.
+Only a person can sign in or out. No agent can, and neither can the Assistant.
 
 **An app of your own.** Some vendors register nobody by themselves. The sign-in then asks for a client id and secret: create
 an OAuth app at the vendor, give it the return address `http://127.0.0.1:47264/callback`, and enter its id and secret when

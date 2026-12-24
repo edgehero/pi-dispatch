@@ -2421,8 +2421,8 @@ test("the image check end to end through the supervisor: a writer needs credenti
 	}
 });
 
-test("the fleet chat: its relay attached once its container runs, and its token withdrawn at the head of its stop; another resident's stop never touches it (#1191)", async () => {
-	const chatEntry = { purpose: "the fleet chat", image: IMAGE, command: "/fleet-chat", folder: "/srv/fleet-chat", worker: "mini2", venue: "local", models: ["anthropic/claude-sonnet-5-5"], dayHoldUsd: "4", secrets: { ANTHROPIC_API_KEY: "op://vault/anthropic" }, console: true, heartbeat: false };
+test("the Assistant: its relay attached once its container runs, and its token withdrawn at the head of its stop; another resident's stop never touches it (#1191)", async () => {
+	const chatEntry = { purpose: "the Assistant", image: IMAGE, command: "/fleet-chat", folder: "/srv/fleet-chat", worker: "mini2", venue: "local", models: ["anthropic/claude-sonnet-5-5"], dayHoldUsd: "4", secrets: { ANTHROPIC_API_KEY: "op://vault/anthropic" }, console: true, heartbeat: false };
 	const h = harness({ entries: validateResidents({ "fleet-chat": chatEntry }, "triggers.json"), money: true, chat: true });
 	await h.sup.boot();
 	const attach = h.calls.find((c) => c[0] === "chat-attach");
@@ -2444,11 +2444,11 @@ test("the fleet chat: its relay attached once its container runs, and its token 
 	o.t += RESIDENT_TICK_MS;
 	await o.sup.tick();
 	assert.ok(o.names().includes("stop"));
-	assert.ok(!o.names().includes("chat-attach") && !o.names().includes("chat-withdraw"), "another resident's never touch the fleet chat's token");
+	assert.ok(!o.names().includes("chat-attach") && !o.names().includes("chat-withdraw"), "another resident's never touch the Assistant's token");
 });
 
-test("an edit that takes console off the running fleet chat still withdraws what its start made: judged by the attach, not the new entry (#1191)", async () => {
-	const chatEntry = { purpose: "the fleet chat", image: IMAGE, command: "/fleet-chat", folder: "/srv/fleet-chat", worker: "mini2", venue: "local", models: ["anthropic/claude-sonnet-5-5"], dayHoldUsd: "4", secrets: { ANTHROPIC_API_KEY: "op://vault/anthropic" }, console: true, heartbeat: false };
+test("an edit that takes console off the running Assistant still withdraws what its start made: judged by the attach, not the new entry (#1191)", async () => {
+	const chatEntry = { purpose: "the Assistant", image: IMAGE, command: "/fleet-chat", folder: "/srv/fleet-chat", worker: "mini2", venue: "local", models: ["anthropic/claude-sonnet-5-5"], dayHoldUsd: "4", secrets: { ANTHROPIC_API_KEY: "op://vault/anthropic" }, console: true, heartbeat: false };
 	const h = harness({ entries: validateResidents({ "fleet-chat": chatEntry }, "triggers.json"), money: true, chat: true });
 	await h.sup.boot();
 	assert.ok(h.names().includes("chat-attach"));
@@ -2459,7 +2459,7 @@ test("an edit that takes console off the running fleet chat still withdraws what
 	await h.sup.tick();
 	const names = h.names(from);
 	assert.ok(names.includes("chat-withdraw"), names.join(","));
-	assert.ok(names.indexOf("chat-withdraw") < names.indexOf("stop"), "first, as every stop of the fleet chat");
+	assert.ok(names.indexOf("chat-withdraw") < names.indexOf("stop"), "first, as every stop of the Assistant");
 });
 
 // ── Issue #1218: a model side on a ChatGPT or Claude subscription ────────────────────────────────────────────────────────

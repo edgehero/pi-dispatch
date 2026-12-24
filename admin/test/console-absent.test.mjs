@@ -30,71 +30,66 @@ const between = (words, from, to) => {
 };
 const FILE_STATES = ["absent", "unreadable", "invalid"];
 
-test("a refused run's two cards say could not be read of a read that failed, and of a host, a doctor result or a queue that is not there that there is none", async () => {
+test("a refused run's card says could not be read of a read that failed, and of a host, a doctor result or a queue that is not there that there is none", async () => {
   const published = doctorKeys("build3", [{ ok: true, label: "valkey answers" }, { ok: false, label: "the job image is present", fix: "pull it" }]);
   const cards = async (make, role = "operator") => {
     const got = await drawn("run", "id=gh-2", consoleOn(make), role);
-    return { ...got, why: role === "operator" ? between(got.words, "Why it was refused", "Read the rule") : null, host: role === "operator" ? between(got.words, "The host Host", "Open Fleet") : null };
+    return { ...got, why: between(got.words, "Why it was refused", "Nothing was spent.") };
   };
   // Everything read, and everything there: the facts themselves.
   const whole = await cards({ redis: healthy({ ...HOST, ...published }), records: [RUN, REFUSED] });
-  assert.match(whole.why, /Venue floor \(PI_BACKEND_FLOOR\) This host has not published a floor\. Same reason in the last 24 hours 1 Newest doctor result 1 failing, 0 warnings, 1 passing, 1m ago/);
-  assert.match(whole.host, /Heartbeat \d+s ago Newest failing doctor check the job image is present Queue waiting no queue of this host is listed Queue running no queue of this host is listed/);
+  assert.match(whole.why, /The same reason 1 in the last 24 hours Its machine build3, last beat \d+s ago Its queue no queue of this host is listed Its doctor the job image is present\. 1 failing, 0 warnings, 1 passing, 1m ago Its venue's floor this host has published none/);
   assert.deepEqual([saysUnread(whole.words), whole.pill], [false, false]);
   // Read, and the host published no doctor result: none, which is not a read that failed.
   const noDoctor = await cards({ redis: healthy(HOST), records: [RUN, REFUSED] });
-  assert.match(noDoctor.why, /Newest doctor result no doctor result published/);
-  assert.match(noDoctor.host, /Heartbeat \d+s ago Newest failing doctor check no doctor result published/);
+  assert.match(noDoctor.why, /last beat \d+s ago .*Its doctor no doctor result published/);
   assert.deepEqual([saysUnread(noDoctor.words), noDoctor.pill], [false, false]);
   // Read, and the host has no row (it left, or this is another deployment's record): the cards said "could not be
   // read" five times of that.
   const noRow = await cards({ redis: healthy(), records: [REFUSED] });
-  assert.match(noRow.why, /Venue floor \(PI_BACKEND_FLOOR\) not known: no live registry row for build3 Same reason in the last 24 hours 1 Newest doctor result no doctor result published/);
-  assert.match(noRow.host, /Heartbeat no live registry row for build3 Newest failing doctor check no doctor result published Queue waiting no queue of this host is listed Queue running no queue of this host is listed/);
+  assert.match(noRow.why, /The same reason 1 in the last 24 hours Its machine build3, no live registry row for build3 Its queue no queue of this host is listed Its doctor no doctor result published Its venue's floor not known: no live registry row for build3/);
   assert.deepEqual([saysUnread(noRow.words), noRow.pill, noRow.marked], [false, false, false]);
   // Read, and the host's newest result is one this console's reader refuses (not JSON): it does not load, which is
   // neither "none published" nor a read that failed.
   const refusedResult = await cards({ redis: healthy({ ...HOST, ...Object.fromEntries(Object.keys(published).map((key) => [key, "{ not a doctor result"])) }), records: [RUN, REFUSED] });
-  assert.match(refusedResult.why, /Newest doctor result its newest result does not load/);
-  assert.match(refusedResult.host, /Newest failing doctor check its newest result does not load/);
+  assert.match(refusedResult.why, /Its doctor its newest result does not load/);
   assert.ok(!refusedResult.words.includes("no doctor result published"), "a result that is there is not none");
   assert.deepEqual([saysUnread(refusedResult.words), refusedResult.pill, refusedResult.marked], [false, false, false]);
   // A reason with no other run in the day is counted, as 0.
   const old = await cards({ redis: healthy(HOST), records: [{ ...REFUSED, startedAt: iso(3 * 86_400_000), endedAt: iso(3 * 86_400_000 - 1000) }] });
-  assert.match(old.why, /Same reason in the last 24 hours 0 Newest doctor result/);
+  assert.match(old.why, /The same reason 0 in the last 24 hours Its machine/);
   assert.equal(saysUnread(old.words), false);
 
   // The hosts were not read at all: that, of the host, its floor and its queue.
   const hostsUnread = await cards({ redis: failing(healthy(HOST), ["smembers"]), records: [REFUSED] });
-  assert.match(hostsUnread.why, /Venue floor \(PI_BACKEND_FLOOR\) not known: the hosts could not be read/);
-  assert.match(hostsUnread.host, /Heartbeat not known: the hosts could not be read Newest failing doctor check could not be read Queue waiting not known: the hosts could not be read Queue running not known: the hosts could not be read/);
+  assert.match(hostsUnread.why, /Its machine build3, not known: the machines could not be read Its queue not known: the machines could not be read Its doctor could not be read Its venue's floor not known: the machines could not be read/);
   // Some hosts' rows did not answer in time: the registry's own words for it.
   const inPart = await cards({ redis: failing(healthy(HOST), ["hgetall"]), records: [REFUSED] });
-  assert.match(inPart.host, /Heartbeat not read this time: the host registry was read in part .*Queue waiting not read this time: the host registry was read in part/);
+  assert.match(inPart.why, /Its machine build3, not read this time: the host registry was read in part Its queue not read this time: the host registry was read in part/);
   // The doctor results alone were not read: of them, and of nothing else.
   const doctorUnread = await cards({ redis: failing(healthy({ ...HOST, ...published }), ["mget"]), records: [REFUSED] });
-  assert.match(doctorUnread.why, /This host has not published a floor\. .*Newest doctor result could not be read/);
-  assert.match(doctorUnread.host, /Heartbeat \d+s ago Newest failing doctor check could not be read Queue waiting no queue of this host is listed/);
+  assert.match(doctorUnread.why, /last beat \d+s ago Its queue no queue of this host is listed Its doctor could not be read Its venue's floor this host has published none/);
   // No snapshot: nothing was read of the host.
   const noSnapshot = await cards({ redis: healthy(HOST), queue: failingQueue(["getJobCounts"]), records: [REFUSED] });
-  assert.match(noSnapshot.why, /Venue floor \(PI_BACKEND_FLOOR\) not known: the hosts could not be read .*Newest doctor result could not be read/);
-  assert.match(noSnapshot.host, /Heartbeat could not be read Newest failing doctor check could not be read Queue waiting could not be read Queue running could not be read/);
+  assert.match(noSnapshot.why, /Its machine build3, could not be read Its queue could not be read Its doctor could not be read Its venue's floor not known: the machines could not be read/);
   for (const [what, got] of [["hosts unread", hostsUnread], ["read in part", inPart], ["doctor unread", doctorUnread], ["no snapshot", noSnapshot]]) {
     assert.deepEqual([got.pill, got.marked], [true, true], `${what}: Not live`);
-    for (const absent of ["no live registry row", "no doctor result published"]) assert.ok(what === "read in part" || !`${got.why} ${got.host}`.includes(absent), `${what}: never "${absent}" of what was not read`);
+    for (const absent of ["no live registry row", "no doctor result published"]) assert.ok(what === "read in part" || !got.why.includes(absent), `${what}: never "${absent}" of what was not read`);
   }
   // The fleet's mirror did not answer: the count is of this host's runs alone, which is a floor, and says why. It was
   // said bare, under a Not live pill, with nothing on the page to say what was not read.
   const floor = await cards({ redis: failing(healthy(HOST), ["zrevrangebyscore"]), records: [RUN, REFUSED] });
-  assert.match(floor.why, /Same reason in the last 24 hours at least 1 : part of the run history could not be read Newest doctor result/);
+  assert.match(floor.why, /The same reason at least 1 in the last 24 hours: part of the run history could not be read Its machine/);
   assert.deepEqual([floor.data.runsWindow.partial, floor.pill, floor.marked], [true, true, true]);
   assert.ok(!/at least/.test(`${whole.why} ${noRow.why} ${old.why}`), "a count over a window read whole is itself");
-  // A viewer's page draws neither card.
-  const viewer = await drawn("run", "id=gh-2", consoleOn({ redis: healthy(), records: [REFUSED] }), "viewer");
-  assert.ok(!viewer.words.includes("Why it was refused") && !viewer.words.includes("Heartbeat"));
+  // A viewer reads the same facts, as on Fleet, and neither the button to run it again nor the command.
+  const viewer = await cards({ redis: failing(healthy(HOST), ["smembers"]), records: [REFUSED] }, "viewer");
+  assert.match(viewer.why, /Its machine build3, not known: the machines could not be read/);
+  assert.deepEqual([viewer.pill, viewer.marked], [true, true], "so the pill is Not live for a viewer too");
+  assert.ok(!viewer.words.includes("Run again") && !viewer.words.includes("pi-dispatch doctor"));
 });
 
-test("a registry that answered once and not again: the refused run's cards say it was not read this time, never that a host has no row", async () => {
+test("a registry that answered once and not again: the refused run's card says it was not read this time, never that a host has no row", async () => {
   // The first load reads the registry; then it stops answering, time passes, and a host registers that the last read
   // did not see. The rows are as they were last seen, and "no live registry row" is a read's answer, not theirs.
   const clock = { at: NOW }, registry = { down: false };
@@ -104,12 +99,12 @@ test("a registry that answered once and not again: the refused run's cards say i
   const deps = consoleOn({ redis, records: [RUN, REFUSED, { ...REFUSED, jobId: "gh-3", host: "otherhost" }], now: () => clock.at });
   const cards = async (id) => {
     const got = await drawn("run", `id=${id}`, deps, "operator");
-    return { ...got, why: between(got.words, "Why it was refused", "Read the rule"), host: between(got.words, "The host Host", "Open Fleet") };
+    return { ...got, why: between(got.words, "Why it was refused", "Nothing was spent.") };
   };
   // Read: the host that has a row has a beat, and the one that has none has none.
   const first = { known: await cards("gh-2"), other: await cards("gh-3") };
-  assert.match(first.known.host, /Heartbeat \d+s ago /);
-  assert.match(first.other.host, /Heartbeat no live registry row for otherhost .*Queue waiting no queue of this host is listed/);
+  assert.match(first.known.why, /Its machine build3, last beat \d+s ago /);
+  assert.match(first.other.why, /Its machine otherhost, no live registry row for otherhost Its queue no queue of this host is listed/);
   assert.deepEqual([first.known.pill, first.other.pill, saysUnread(first.other.words)], [false, false, false]);
   registry.down = true;
   const joined = registryKeys({ build3: {}, otherhost: { version: "5.4.2", concurrency: "2", beatAt: String(Date.now()), jobs: "[]", jobsMore: "0" } });
@@ -118,13 +113,13 @@ test("a registry that answered once and not again: the refused run's cards say i
   for (const later of [14_000, 34_000]) {
     clock.at = NOW + later;
     const other = await cards("gh-3");
-    assert.ok(other.host.includes(`Heartbeat ${UNREAD} `) && other.host.includes(`Queue waiting ${UNREAD} Queue running ${UNREAD}`), `${later} ms on: ${other.host}`);
-    assert.ok(other.why.includes(`Venue floor (PI_BACKEND_FLOOR) ${UNREAD}`), `${later} ms on: ${other.why}`);
+    assert.ok(other.why.includes(`Its machine otherhost, ${UNREAD} Its queue ${UNREAD}`), `${later} ms on: ${other.why}`);
+    assert.ok(other.why.includes(`Its venue's floor ${UNREAD}`), `${later} ms on: ${other.why}`);
     assert.ok(!other.words.includes("no live registry row") && !other.words.includes("no queue of this host is listed"), `${later} ms on: none is not said of a registry that was not read`);
     assert.deepEqual([other.pill, other.marked], [true, true], `${later} ms on`);
     // A host whose row is as last seen: its beat is not this read's to tell.
     const known = await cards("gh-2");
-    assert.ok(known.host.includes(`Heartbeat ${UNREAD} `) && !/Heartbeat \d+s ago/.test(known.host), `${later} ms on: ${known.host}`);
+    assert.ok(known.why.includes(`Its machine build3, ${UNREAD} `) && !/last beat \d+s ago/.test(known.why), `${later} ms on: ${known.why}`);
   }
 });
 

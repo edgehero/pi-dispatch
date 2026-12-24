@@ -18,22 +18,15 @@
  * It imports no worker module itself: the html builder, the kit and the page table, all console modules. The page
  * table is read inside the functions only, never at load, since `pages.mjs` reaches this module back through the shell.
  */
-import { capitalised, SAYS_NOTHING_CHANGED, stopped } from "../words.mjs";
+import { capitalised, plural, SAYS_NOTHING_CHANGED, stopped } from "../words.mjs";
 import { hasControls } from "../panel.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { PAGES } from "./pages.mjs";
 import { resolverPathShown } from "./secrets-privacy.mjs";
 
-/**
- * A count with the words that agree with it, "1 job" or "3 jobs", "1 job waits" or "3 jobs wait", never "job(s)"
- * (issue #737: the design's copy rules). ONE RULE for every count a bar, a banner or an action's sentence
- * says: the count and every word whose form follows it (the noun, and a verb after it) are one call, so a sentence
- * cannot pair "1" with "wait" or "0" with "window". `many` defaults to `one` with an "s", which serves a bare noun; a
- * phrase with a verb names both forms. The read model's `plural` is the same rule for nouns; the console's modules
- * import no read-model code, so they share this one (`actions.mjs` re-exports it).
- */
-export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** The count rule of every sentence here (`words.mjs`), re-exported where it always was. */
+export { plural };
 
 /** A sentence with its full stop: as it is when it already ends with one (or with ? or !), else with "." added. */
 
@@ -135,7 +128,7 @@ export function countdownText(ms) {
  *     values in bold), then `reserve` (the reserve sentence, `reserveText`), the `diff` (a fragment from `diffHtmlOf` or
  *     `textHtml`), and the Undo line (`undoLineHtml`);
  *   - `waits`, hidden until Confirm is pressed: what its answer then waits for, where that can take seconds;
- *   - Confirm in the act's fill with `confirmLabel` ("Retry for up to $2.00", "Pause the fleet"), Cancel, and the expiry.
+ *   - Confirm in the act's fill with `confirmLabel` ("Retry for up to $2.00", "Pause everything"), Cancel, and the expiry.
  *     An act that is itself a cancel (a workflow's, issue #1359) names its way out `wayOut` ("Keep it"), so the bar never
  *     holds two buttons that say Cancel.
  *
@@ -347,7 +340,7 @@ export function doneBannerHtml(change) {
   const c = change ?? {};
   const inverse = c.inverse && typeof c.inverse === "object" && typeof c.inverse.action === "string" && /^[a-z0-9-]{1,40}$/.test(c.inverse.action) ? c.inverse : null;
   // The Undo is the banner's last sentence, so it ends with its full stop as the CardsAndBanners card's does ("<b>Undo:</b>
-  // set maxTurns back to 30."); an act's words ("Resume the fleet") are a sentence here, where the bar's are a button's.
+  // set maxTurns back to 30."); an act's words ("Resume everything") are a sentence here, where the bar's are a button's.
   const undo = c.undo ? (inverse || c.undoElsewhere === true ? html` <b>Undo:</b> ${stopped(String(c.undo))}` : html` No undo: ${stopped(String(c.undo))}`) : null;
   const did = (Array.isArray(c.lines) ? c.lines : []).map((line) => html`${stopped(capitalised(String(line)))} `);
   const todo = typeof c.todo === "string" && c.todo !== "" ? c.todo : null;

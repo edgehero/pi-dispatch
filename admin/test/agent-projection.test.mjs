@@ -116,7 +116,7 @@ test("an agent's copy keeps every mark that says something was not read: the reg
   assert.deepEqual(agentReadProjection({ fleetDegraded: "a", parkedUnreachable: "b", switchIncomplete: "the look for queues did not finish" }), { fleetDegraded: "unread", parkedUnreachable: "unread" });
 });
 
-test("the overview, System, Fleet, Parked and a host's page drawn for an agent over a registry and a parked scan that failed each say unread, as a viewer's do, and none is drawn Live (#1036)", async () => {
+test("the overview, System, Fleet, its Jobs, Parked and a host's page drawn for an agent over a registry and a parked scan that failed each say unread, as a viewer's do, and none is drawn Live (#1036)", async () => {
   const dir = tempDir("pd-1036-agent-unread-");
   mkdirSync(join(dir, "logs"));
   writeFileSync(join(dir, "triggers.json"), JSON.stringify({ triggers: [] }));
@@ -132,10 +132,12 @@ test("the overview, System, Fleet, Parked and a host's page drawn for an agent o
   };
   const SAYS = {
     // Issue #1298: the waiting jobs too, whose set of queues may be short while the registry is unread.
-    overview: ["The parked runs, the host registry, the waiting jobs and the tasks could not be read, so what needs you is not known.", "The parked runs could not be read, so the questions are not counted."],
+    overview: ["The parked runs, the machine registry, the waiting jobs and the tasks could not be read, so what needs you is not known.", "The parked runs could not be read, so the questions are not counted."],
     // Issue #1356: the Hosts card, on the System page now.
-    system: ["The hosts could not be read, so what they hold is not known."],
-    fleet: ["Registry not read", "The hosts could not be read, so what they hold is not known.", "not known: the hosts could not be read"],
+    system: ["The machines could not be read, so what they hold is not known."],
+    fleet: ["The machines could not be read", "The machines could not be read, so what they hold is not known."],
+    // Issue #1361: the jobs, the queues and the venues are views of their own.
+    jobs: ["The machines could not be read, so their own queues are not listed and what they hold is not counted.", "No queue that was read is paused: the machines were not read whole"],
     // Issue #1357: Tasks' Needs you, whose list is a floor over what was not read, and never "Nothing needs you".
     parked: ["Nothing that could be read waits for a person.", "The parked runs could not be read, so the questions are not counted.", "The questions and approvals could not be read, so what was checked is not known."],
     host: ["Not known: the hosts could not be read, so nothing here says whether hosta is live."],
@@ -148,12 +150,12 @@ test("the overview, System, Fleet, Parked and a host's page drawn for an agent o
     const lost = [...unreadMarks(raw).keys()].filter((path) => { const v = markAt(copy, path); return !(v === true || (typeof v === "string" && v !== "") || (Array.isArray(v) && v.length > 0)); });
     assert.deepEqual(lost, [], "no unread mark of the snapshot is lost to an agent");
     assert.ok(unreadMarks(raw).size >= 4, "the snapshot carries marks to hold");
-    for (const [name, query] of [["overview", ""], ["system", ""], ["fleet", ""], ["parked", ""], ["host", "name=hosta"]]) {
+    for (const [name, query] of [["overview", ""], ["system", ""], ["fleet", ""], ["jobs", ""], ["parked", ""], ["host", "name=hosta"]]) {
       const agent = await drawn(name, query, "agent");
       const viewer = await drawn(name, query, "viewer");
       for (const sentence of SAYS[name]) assert.ok(agent.text.includes(sentence), `${name}, an agent's page says: ${sentence}`);
       for (const sentence of SAYS[name]) assert.ok(viewer.text.includes(sentence), `${name}, a viewer's page says the same: ${sentence}`);
-      for (const never of ["No host is registered", "No live registry row for hosta", "No run is waiting on a person", "connect ECONNREFUSED", "said by Valkey"]) assert.ok(!agent.text.includes(never), `${name}: ${never}`);
+      for (const never of ["No host is registered", "No machine is registered", "No live registry row for hosta", "No run is waiting on a person", "connect ECONNREFUSED", "said by Valkey"]) assert.ok(!agent.text.includes(never), `${name}: ${never}`);
       // The pill: drawn over data that could not be read whole, so the page's script holds it at Not live.
       for (const page of [agent, viewer]) assert.match(page.pill, /class="live live--off"[^>]* data-unread/, `${name}: ${page.pill}`);
       assert.deepEqual([agent.data.snapshot.queue.fleetDegraded, agent.data.snapshot.parkedUnreachable, agent.data.snapshot.queue.fleetError], ["unread", "unread", "NOPERM"], name);

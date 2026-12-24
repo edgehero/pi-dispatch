@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { issueBranch } from "./branch.mjs";
 
 export const FORK_THINKING_LEVELS = Object.freeze(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
@@ -21,6 +22,17 @@ export function validateFork(value) {
 	if (![id, fromJob, fromEntry, position, sourceDigest, rootKey].every((field) => typeof field === "string")) return bad();
 	if (Object.keys(value).some((k) => !["id", "fromJob", "fromEntry", "position", "sourceDigest", "rootKey", "message"].includes(k)) || !KEY.test(id ?? "") || !ID.test(fromJob ?? "") || !ENTRY.test(fromEntry ?? "") || !["before", "at"].includes(position) || !/^[0-9a-f]{64}$/.test(sourceDigest ?? "") || !KEY.test(rootKey ?? "") || (message !== undefined && (typeof message !== "string" || Buffer.byteLength(message) > 16_384 || message.includes("\0")))) return bad();
 	return { id, fromJob, fromEntry, position, sourceDigest, rootKey, ...(message !== undefined ? { message } : {}) };
+}
+
+/**
+ * What a fork asks for, as 32 hex digits (issue #1360): the run and the point it goes on from, the message, the model and the
+ * thinking level. Two forks alike in all of it are one request, which the queue's 10-minute window takes once
+ * (`semanticWindowIdOf`), and one with anything different is another. A digest and never the parts: the message is a person's
+ * words, and the window's key is read and listed.
+ */
+export function forkAskOf({ fork, provider, model, thinkingLevel } = {}) {
+	const asked = [fork.fromJob, fork.fromEntry, fork.position, fork.message ?? "", provider ?? "", model ?? "", thinkingLevel ?? ""];
+	return createHash("sha256").update(JSON.stringify(asked)).digest("hex").slice(0, 32);
 }
 
 export function forkBranch(job) {

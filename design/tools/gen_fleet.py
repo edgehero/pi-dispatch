@@ -35,7 +35,7 @@ def num(v):
 # stops those that run, so labeler, stopped by its crash loop's own pause, is not named.
 _reserving = [r for r in RESIDENTS.values() if r["host"] == "mini2" and r["state"] in ("starting", "running", "restarting")]
 _runs = sorted(n for n, r in RESIDENTS.items() if r["state"] in ("starting", "running", "restarting"))
-RES_KILL = (f'<p class="muted">The kill switch covers residents too: Pause the fleet stops {"resident" if len(_runs) == 1 else "residents"} {", ".join(_runs)}, '
+RES_KILL = (f'<p class="muted">The kill switch covers residents too: Pause everything stops {"resident" if len(_runs) == 1 else "residents"} {", ".join(_runs)}, '
             f'a forge credential withdrawn first. <a href="#">Residents</a></p>')
 RES_SWITCH = (f"The kill switch covers residents: {'resident' if len(_runs) == 1 else f'{len(_runs)} residents'} {', '.join(_runs)} {'stops' if len(_runs) == 1 else 'stop'} too, any forge credential "
               f"withdrawn first, and {'starts' if len(_runs) == 1 else 'start'} again when the switch is resumed.")
@@ -51,15 +51,15 @@ FLEETBAR = f"""<section class="card fl-bar" id="p-fleetbar" data-panel aria-labe
     <div class="fl-bar__stats">
       <span><b>0</b> waiting</span><span><b>4</b> active</span><span><b>3</b> delayed</span><span><b>1</b> held</span><span class="tinted tone-failed"><b>1</b> awaiting retry</span>
     </div>
-    <button class="btn btn--danger" type="button" aria-expanded="true">{ic('pause', 'ic ic--sm')}Pause the fleet</button>
+    <button class="btn btn--danger" type="button" aria-expanded="true">{ic('pause', 'ic ic--sm')}Pause everything</button>
   </div>
-  {confirm("danger", "Pause the fleet",
+  {confirm("danger", "Pause everything",
            ["Pause every queue of the fleet: <b>nothing new starts</b>, running jobs finish.",
             "Queues: <span class='code'>pi-jobs</span>, <span class='code'>pi-jobs@build3</span>, <span class='code'>pi-jobs@mini1</span>, <span class='code'>pi-jobs@mini2</span>.",
             "4 running jobs keep running. 3 delayed jobs and 1 held job wait until you resume.",
             RES_SWITCH,
             "Valkey <span class='code'>redis://127.0.0.1:6399/0</span>. Audited as <b>fleet-pause</b>."],
-           "Resume the fleet", "Pause the fleet")}
+           "Resume everything", "Pause everything")}
 </section>"""
 
 QROWS = [("pi-jobs", "shared by 3 hosts", "running", 0, 0, 3, 0, 1),
@@ -251,7 +251,7 @@ Fleet is where an operator keeps the fleet healthy and unsticks the queue: the k
 
 **How a person uses it.**
 - **The tabs.** Fleet's tabs, Hosts and Venues (#1257 moved Residents to Automation); Hosts is current. Residents is Automation's tab now (ResidentsScreen).
-- **The fleet bar.** It says in one line whether the fleet runs and how many jobs wait, run, are delayed, held or await retry. *Pause the fleet* is the kill switch. It is outlined in red, and its preview opens under it, naming every queue, what keeps running, the Valkey address and the undo ("Resume the fleet"), with a ticket that expires in 5 minutes. Only the confirm button is filled red.
+- **The fleet bar.** It says in one line whether the fleet runs and how many jobs wait, run, are delayed, held or await retry. *Pause everything* is the kill switch. It is outlined in red, and its preview opens under it, naming every queue, what keeps running, the Valkey address and the undo ("Resume everything"), with a ticket that expires in 5 minutes. Only the confirm button is filled red.
 - **Queues.** Each queue's state with waiting, active, delayed, paused and failed counts, and a Pause per queue.
 - **Active jobs.** Every running job with its project, target, host, start, run time and progress (phases or turns where reported, stripes where the worker reports none). An orphaned hold such as gh-4a7e is flagged in yellow with what it costs ("build3 runs 1 job where it could run 2") and *Free the slot*.
 - **Held.** Each held job with its conditions as a checklist (time, CI green) and whether each is met.
@@ -381,7 +381,7 @@ readme("FleetViewer", """
 Fleet as a viewer sees it: whether the fleet runs, what is in its queues, what runs where, and each host's health. Nothing on it acts.
 
 **How a person uses it.**
-- **The fleet bar** says the fleet is running, with the waiting, active, delayed, held and awaiting-retry counts. There is no *Pause the fleet*.
+- **The fleet bar** says the fleet is running, with the waiting, active, delayed, held and awaiting-retry counts. There is no *Pause everything*.
 - **The tabs**, Fleet's tabs, Hosts and Venues (#1257 moved Residents to Automation), as on the operator's page.
 - **Active jobs**, **Queues**, **Held**, **Failed jobs**, **Schedules**, **Hosts**, **Doctor** and **Venues**, read as on the operator's page, with the bar's line that the kill switch covers the residents too and mini2's residents' reservation.
 - One line under the bar says what is the operator's.
@@ -389,7 +389,7 @@ Fleet as a viewer sees it: whether the fleet runs, what is in its queues, what r
 **Panels.** `p-fleet-tabs`, `p-fleetbar`, `p-fl-viewer`, `p-active`, `p-queues`, `p-held`, `p-failed`, `p-schedules`, `p-hosts`, `p-doctor`, `p-venues`.
 
 **Who sees what.** Left out for a viewer:
-- every action: *Pause the fleet*, each queue's *Pause*, *Cancel*, *Free the slot*, *Cancel all held*, *Retry*, *Remove* and their bulk forms, and each host's pause;
+- every action: *Pause everything*, each queue's *Pause*, *Cancel*, *Free the slot*, *Cancel all held*, *Retry*, *Remove* and their bulk forms, and each host's pause;
 - the Valkey address (the bar says "Valkey answers", as the overview's first run does);
 - a failed job's reason and next step (`failedReason` is the operator's, in a detail view only);
 - a held job's check name (the waiting reason is said in the worker's vocabulary, as on the overview);
@@ -419,7 +419,7 @@ FLEETBAR_PHONE = f"""<section class="card fp-bar" id="p-fleetbar" data-panel ari
     <div><dt>waiting</dt><dd>0</dd></div><div><dt>active</dt><dd>4</dd></div><div><dt>delayed</dt><dd>3</dd></div>
     <div><dt>held</dt><dd>1</dd></div><div class="tone-failed"><dt>retry</dt><dd>1</dd></div>
   </dl>
-  <button class="btn btn--danger fp-kill" type="button">{ic('pause', 'ic ic--sm')}Pause the fleet</button>
+  <button class="btn btn--danger fp-kill" type="button">{ic('pause', 'ic ic--sm')}Pause everything</button>
 </section>"""
 
 HOSTS_PHONE = card("Hosts", '<ul class="fp-hosts">' + "".join(host_phone(*h) for h in HOST_ROWS) + "</ul>"
@@ -483,14 +483,14 @@ Fleet on a phone. The question on a phone is "is it running, and is anything stu
 
 **How a person uses it.**
 - **The tabs**, Fleet's tabs, Hosts and Venues (#1257 moved Residents to Automation), as on desktop.
-- **The fleet bar**: whether the fleet runs, the waiting, active, delayed, held and retry counts, that the kill switch covers the residents too, and *Pause the fleet* as the one action, outlined red as on desktop. Its preview opens under it, as on desktop.
+- **The fleet bar**: whether the fleet runs, the waiting, active, delayed, held and retry counts, that the kill switch covers the residents too, and *Pause everything* as the one action, outlined red as on desktop. Its preview opens under it, as on desktop.
 - **Hosts** as compact rows: the lamp, the venues, the slots as dots, and the heartbeat age. A late heartbeat says so in words.
 - **Active jobs**: each run's id, project, host and time running, with the orphaned hold flagged.
 - **Queues and waiting jobs** as counts with a line each: queues, delayed, held (with what it waits for), failed (with its attempts) and the doctor checks that need a look. Each opens its list on the full page.
 
 **Panels.** `p-fleet-tabs`, `p-fleetbar`, `p-hosts`, `p-active`, `p-queues`.
 
-**Who sees what.** A viewer gets the same card without *Pause the fleet*, and the failed row without a reason, as on FleetViewer.
+**Who sees what.** A viewer gets the same card without *Pause everything*, and the failed row without a reason, as on FleetViewer.
 
 **Fixture note.** The same fixture as FleetScreen, from the same rows (`QROWS`, `ACTIVE_ROWS`, `HOST_ROWS`).
 """)

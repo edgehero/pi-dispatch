@@ -27,12 +27,12 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | DispatcherWorkflow | WorkWatchLearn | one that follows something in steps |
 | DispatchersScreen | WorkWatchLearn | every dispatcher, with none chosen |
 | ErrorPage | WorkSignIn | error pages |
-| FleetChat | WorkAssistant | the whole page |
-| FleetChatConfirm | WorkAssistant | a write's preview and Confirm |
-| FleetChatEngine | WorkAssistant | what it may do |
-| FleetChatOverlay | WorkAssistant | Ask pi, ⌘K |
+| FleetChat | WorkAssistantPage | the whole page |
+| FleetChatConfirm | WorkAssistantChanges | the marks, a card for each change, an answer |
+| FleetChatEngine | WorkAssistantPage | How it is built, Every change it can bring |
+| FleetChatOverlay | WorkAssistantPage | Ask pi, ⌘K |
 | FleetChatSidebar | WorkAssistant | the panel beside a page |
-| FleetChatStates | WorkAssistant | its states |
+| FleetChatStates | WorkAssistantPage | its states, What it never does, Who may use it |
 | FleetPartPaused | WorkJobs | part paused |
 | FleetPhone | none | the phone is not designed now (#1352) |
 | FleetScreen | WorkJobs | jobs, queues, schedules; machines on WorkFleet |
@@ -74,7 +74,7 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | RoadmapStates | WorkRoadmapRun | the roadmap in its other states |
 | RoadmapUpdate | WorkRoadmapRun | the whole page |
 | RunChatStates | WorkRunActions | Message pi, Inbox, when not offered |
-| RunEnded | WorkRun | the outcome |
+| RunEnded | WorkRun | the whole page; its actions on WorkRunActions |
 | RunLive | WorkRunLive | the whole page |
 | RunLivePhone | none | the phone is not designed now (#1352) |
 | RunLoaded | WorkRun | What it loaded |
@@ -82,7 +82,7 @@ Nothing here is regenerated: `design/tools/build.py` deletes any of these a gene
 | RunParked | WorkRunLive | needs you |
 | RunRecovered | WorkRunLive | recovering |
 | RunRefused | WorkRunLive | could not start |
-| RunSandboxed | WorkRunLive | in a sandbox |
+| RunSandboxed | WorkRun | what the agent could read, its sandbox and secrets; its lineage in the facts |
 | RunViewer | WorkRunLive | as a viewer |
 | RunWorkspace | WorkRunLive | ended, workspace kept |
 | RunWorkspaceStates | WorkRunLive | ended, workspace kept |

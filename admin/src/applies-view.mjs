@@ -341,7 +341,7 @@ const AT = Object.freeze({
   endpoints: { label: "Connections", page: "connections", anchor: "p-endpoints" },
   privateEndpoints: { label: "Connections", page: "connections", anchor: "p-private-endpoints" },
   fleet: { label: "Fleet", page: "fleet" },
-  venues: { label: "Fleet", page: "fleet", anchor: "p-venues" },
+  venues: { label: "Venues", page: "venues" },
   updates: { label: "Updates", page: "updates" },
   connections: { label: "Connections", page: "connections" },
   spend: { label: "Spend", page: "insights" },

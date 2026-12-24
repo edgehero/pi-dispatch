@@ -10,7 +10,7 @@ import { FLEET_CARD_SNAPSHOT } from "./helpers/fleet-goldens.mjs";
 
 const LOG_ASK = Object.freeze({ host: "build3", op: "resident-log", key: "triage:current", id: "b2".repeat(16), at: NOW - 40_000, by: "ops", state: "applied", reason: "ready", plan: { name: "triage", segments: [], more: 0, current: 42, shown: { segment: 42, lines: ["LOG-LINE-CANARY"], size: 20, cut: false, dropped: 0, long: 0 } } });
 
-async function loaded(who) {
+async function loaded({ page = "jobs", ...who }) {
   let calls = 0;
   const deps = {
     now: () => NOW,
@@ -20,15 +20,15 @@ async function loaded(who) {
     hostAsks: () => [],
     elsewhereAsks: async () => { calls += 1; return [LOG_ASK]; },
   };
-  const parsed = parsePageQuery("fleet", "");
-  const data = await loadPageData("fleet", parsed.query, deps, who);
+  const parsed = parsePageQuery(page, "");
+  const data = await loadPageData(page, parsed.query, deps, who);
   return { calls, carries: JSON.stringify(data).includes("LOG-LINE-CANARY") };
 }
 
-test("an operator's page loads the requests it sent; a viewer's, an agent's, a read-only console's and the fleet chat's never do", async () => {
+test("an operator's page loads the requests it sent; a viewer's, an agent's, a read-only console's and the Assistant's never do", async () => {
   assert.deepEqual(await loaded({ role: "operator" }), { calls: 1, carries: true });
   assert.deepEqual(await loaded({ live: true }), { calls: 1, carries: true }, "the live hub's load an operator's stream shows");
-  for (const who of [{ role: "viewer" }, { role: "agent" }, { role: "operator", chat: true }, { role: "operator", readOnly: true }, { live: true, role: "viewer" }]) {
+  for (const who of [{ role: "viewer" }, { role: "agent" }, { role: "operator", chat: true }, { role: "operator", readOnly: true }, { live: true, role: "viewer" }, { role: "operator", page: "fleet" }]) {
     assert.deepEqual(await loaded(who), { calls: 0, carries: false }, JSON.stringify(who));
   }
 });

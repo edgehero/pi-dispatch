@@ -86,10 +86,7 @@ import { timeWords } from "./when.mjs";
  *     (`[data-copy]`, drawn hidden) is shown, on load and in each swapped panel, only where the clipboard can be
  *     written (`navigator.clipboard` in a secure context), and copies the text of its box's `<code>`.
  *   - the RUNS page (issue #737, PR 4): the search field `#q` (`kit.mjs` `SEARCH_ID`) takes the focus when the page
- *     opens at `#q` (`shell.mjs` `SEARCH_HREF`) and when the fragment changes to it. Every `.filterbar[data-collapsible]` (on any page, and in each
- *     swapped panel) folds on a phone: the script adds `filterbar--collapsible` and shows its `[data-filter-toggle]`,
- *     which opens and closes it and says so in `aria-expanded`; a bar's state is kept by its panel's id across a swap.
- *     Without the script every filter shows and the toggle stays hidden. Every `form.filterbar` (the audit log's too)
+ *     opens at `#q` (`shell.mjs` `SEARCH_HREF`) and when the fragment changes to it. Every `form.filterbar` (the audit log's too)
  *     sends only its fields in use: its empty fields are disabled while the browser reads the form and enabled a tick
  *     later; without the script they are sent empty, which the page reads as no filter.
  *   - a LIVE page (issue #641; `data-live` on the body): opens `/api/events?page=<data-live>&<data-query>` with
@@ -208,7 +205,7 @@ import { RESIDENT_NAME_RE } from "@edgehero/pi-dispatch/container-names";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { RUN_ID_RE } from "../read-model.mjs";
 import { SET_WORDS } from "./question-set-part.mjs";
-import { BECAUSE_RUN_PATH_SOURCE, OLD_PANEL_ANCHORS, OLD_SPEND_ANCHORS, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
+import { BECAUSE_RUN_PATH_SOURCE, OLD_PAGE_ANCHORS, OLD_PANEL_ANCHORS, OLD_SPEND_ANCHORS, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
 import { FIT_JS } from "../graph-html.mjs";
 import { AT_ONCE_WAITS, CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID } from "./confirm-view.mjs";
 import { PAGES } from "./pages.mjs";
@@ -941,33 +938,6 @@ export const CONSOLE_SCRIPT = `"use strict";
       if (location.hash === SEARCH_HASH) focusSearch();
     });
   }
-  // A filter bar marked data-collapsible folds on a phone: with filterbar--collapsible bundle.css shows only its search
-  // and its toggle there (and the whole bar above a phone, where it hides the toggle), and the toggle, drawn hidden
-  // (kit.mjs filterToggle), opens and closes it, saying which in aria-expanded. Without this script the class is never
-  // set and the toggle never shown, so every filter shows. Whether a bar is open is kept by its panel's id: a live
-  // update that swaps the panel (its counts changed) draws the bar folded, and swapPanel folds it again as the person
-  // left it.
-  var filtersOpen = Object.create(null);
-  function foldBars(root) {
-    var bars = root && typeof root.querySelectorAll === "function" ? root.querySelectorAll(".filterbar[data-collapsible]") : [];
-    for (var i = 0; i < bars.length; i++) foldBar(bars[i]);
-  }
-  function foldBar(bar) {
-    var toggle = typeof bar.querySelector === "function" ? bar.querySelector("[data-filter-toggle]") : null;
-    if (!toggle || !bar.classList || typeof toggle.addEventListener !== "function") return;
-    var panel = typeof bar.closest === "function" ? bar.closest("[data-panel]") : null;
-    var key = panel && panel.id ? panel.id : "";
-    var set = function (open) {
-      filtersOpen[key] = open;
-      if (open) bar.classList.remove("filterbar--collapsible");
-      else bar.classList.add("filterbar--collapsible");
-      toggle.setAttribute("aria-expanded", open ? "true" : "false");
-    };
-    set(filtersOpen[key] === true);
-    toggle.hidden = false;
-    toggle.addEventListener("click", function () { set(filtersOpen[key] !== true); });
-  }
-  try { foldBars(document); } catch (e) { /* every filter stays shown */ }
   try { openLaneInView(); } catch (e) { /* the board stays at its first lane */ }
   // A filter bar's GET (the runs page's, the audit log's) carries only the fields in use: each named field that is
   // empty, a list left at "Any" included, is disabled as the form is sent, and a disabled control is not sent, so the
@@ -999,12 +969,22 @@ export const CONSOLE_SCRIPT = `"use strict";
   // what took its part (addresses.mjs OLD_PANEL_ANCHORS). A fragment never reaches the server, so the page swaps it in place
   // and brings that panel into view, only where the page draws it and nothing of the old id; a fold of the new id would then
   // open below, as for any link to one.
-  var OLD_PANEL_ANCHORS = ${JSON.stringify({ ...OLD_PANEL_ANCHORS, ...OLD_SPEND_ANCHORS })};
+  var OLD_PANEL_ANCHORS = ${JSON.stringify({ ...OLD_PANEL_ANCHORS, ...Object.fromEntries(Object.entries(OLD_SPEND_ANCHORS).map(([id, to]) => [id, to.split(" ")])) })};
+  // Issue #1361: and one of Fleet's old page, whose cards are pages of their own now: to the page that has it.
+  var OLD_PAGE_ANCHORS = ${JSON.stringify(OLD_PAGE_ANCHORS)};
+  // Issue #1360: the run page keeps every state's panels in place, those of another state empty: an empty one is gone to a reader.
+  function emptyOrGone(id) { var el = document.getElementById(id); return !el || (el.hasAttribute("data-panel") && !el.firstChild); }
   function moveOldAnchor() {
     var id = location.hash.length > 1 ? location.hash.slice(1) : "";
-    var to = id && own(OLD_PANEL_ANCHORS, id) && !document.getElementById(id) ? OLD_PANEL_ANCHORS[id].split(" ").filter(function (x) { return document.getElementById(x); })[0] : null;
-    if (!to) return;
-    var target = document.getElementById(to);
+    if (!id || !emptyOrGone(id)) return;
+    var here = own(OLD_PAGE_ANCHORS, location.pathname) ? OLD_PAGE_ANCHORS[location.pathname] : null;
+    var to = here && own(here, id) ? here[id] : own(OLD_PANEL_ANCHORS, id) ? OLD_PANEL_ANCHORS[id] : null;
+    // A list names the places it may be at, by the page's state: the first the page draws.
+    if (Array.isArray(to)) to = to.filter(function (at) { return !emptyOrGone(at); })[0] || null;
+    if (to && to.charAt(0) === "/") { location.replace(to); return; }
+    if (to && to.charAt(0) === "#") to = to.slice(1);
+    var target = to ? document.getElementById(to) : null;
+    if (!target || (document.getElementById(id) && !target.firstChild)) return;
     history.replaceState(history.state, "", location.pathname + location.search + "#" + to);
     if (typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "start" });
   }
@@ -1588,6 +1568,22 @@ ${FIT_JS}
   // Issue #1192: the kept page's ask the slot holds ({ frame, action, body }), else null: Try again and Preview again
   // ask as the page did, never as a form (the frame is no form), and with the page named again.
   var slotAsk = null;
+  // Issue #1364: a card of the Assistant's is told how its preview went. Refused for good (not there, not allowed, another state), it offers
+  // a new one; a console that did not answer in time is no refusal, and the same card is tried again. A Confirm that was refused is not said
+  // so: its bar has the words, and what it asked for may have been made in part.
+  function askTold(r) {
+    var frame = slotAsk && slotAsk.frame;
+    if (!frame || typeof frame.hasAttribute !== "function" || !frame.hasAttribute("data-chat-ask") || (!r.ok && [400, 403, 404, 409].indexOf(r.status) < 0)) return;
+    try { frame.dispatchEvent(new CustomEvent(r.ok ? "pi-dispatch-previewed" : "pi-dispatch-refused")); } catch (e) { /* the card keeps its button */ }
+  }
+  // The card as it stands on the page: its message may have been drawn again since it asked, and a preview after a node that is gone shows nowhere.
+  function cardNow(frame) {
+    if (frame.isConnected !== false) return frame;
+    var by = frame.hasAttribute("data-chat-key") ? "data-chat-key" : "data-chat-undo-of";
+    var all = document.querySelectorAll("[" + by + "]");
+    for (var i = 0; i < all.length; i++) if (all[i].getAttribute(by) === frame.getAttribute(by)) return all[i];
+    return frame;
+  }
   var slotPreviewController = null;
   function abortSetupPreview() {
     if (slotPreviewController) slotPreviewController.abort();
@@ -1779,7 +1775,7 @@ ${FIT_JS}
   // NO CHANGE THIS SCRIPT MAKES OUTSIDE THE OPEN SLOT MOVES IT IN THE WINDOW (issue #737): a panel swapped (above the
   // slot, its height is the slot's place), the kept-still note put into the panel the slot holds, a live note shown or
   // hidden, the stale note's words, the sign-out banner. Each moves what is under it, and the slot with its Confirm went
-  // below the fold a moment after the answer: at 1440 px the Hosts card, which changes every tick, took its kept-still
+  // below the fold a moment after the answer: at 1440 px the System page's Machines, which changes every tick, took its kept-still
   // note about 200 ms after the answer and pushed Pause's Confirm from 956 to 1020 px of a 1000 px window. So the page is
   // scrolled by what the slot moved. It is never brought into view again here (issue #1357): a slot taller than the
   // window opens at its foot, and a reader who scrolled up to its lines would be pulled back down on every tick. Only
@@ -2053,7 +2049,7 @@ ${FIT_JS}
   }
   // The focus back where the reader was before the slot opened (issue #737): the button that opened it; else, when the
   // stream swapped that button's panel while the slot held it, the same button in the swapped card (sameButton: on
-  // the overview the Hosts card is drawn anew on every tick, so its button was always replaced and the focus always
+  // the System page Machines is drawn anew on every tick, so its button was always replaced and the focus always
   // fell to the card); else the card that asked, focusable by script alone as the slot's title is. Without it, Close
   // and Cancel removed the control that held the focus and the browser gave it to the page's body, so the next Tab
   // started from the top of the page, in another panel.
@@ -2311,7 +2307,7 @@ ${FIT_JS}
     if (!t || t.disabled || (typeof slot.contains === "function" && !slot.contains(t))) return;
     if (t.hasAttribute("data-confirm")) confirmNow();
     else if (t.hasAttribute("data-put")) putInForm(t);
-    else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotForm.querySelector("[data-action-is]") ? actionOf(slotForm) : slotAction, slotLabel, slotOpener, true); }
+    else if (t.hasAttribute("data-again")) { if (slotAsk) askAction(slotAsk.frame, slotAsk.action, slotAsk.body, true); else if (slotForm) preview(slotForm, slotForm.querySelector("input[data-action-is]") ? actionOf(slotForm) : slotAction, slotLabel, slotOpener, true); }
     else if (t.hasAttribute("data-reload")) { if (!t.hasAttribute("href")) { if (slotEnded !== null) toLogin(slotEnded); else if (slotMade) reloadDone(); else location.reload(); } }
     else closeSlot();
   });
@@ -2336,7 +2332,9 @@ ${FIT_JS}
   function inUse(panel) {
     if (panel.id === "p-wrt-chart" && historyUi && historyUi.held()) return true;
     if (slot && (!slot.hidden || slotQuiet) && slotOwner === panel) return true;
-    if (panel.querySelector("details[open] form[data-action]")) return true;
+    // A fold marked data-live-fold holds buttons and nothing a person types (issue #1360, the System page's): the swap keeps
+    // it open (foldsIn), so an open one holds nothing back.
+    if (panel.querySelector("details[open]:not([data-live-fold]) form[data-action]")) return true;
     // Issue #1356: a Needs you item's More from pi, opened to read: a swap would fold it shut under the reader. The fold
     // itself, never a detail inside it, whose first one is drawn open while More from pi is shut.
     if (panel.querySelector(".ny__more > details[open]")) return true;
@@ -2380,7 +2378,7 @@ ${FIT_JS}
   }
   // The ONE panel swap, for a stream's panel and a held one's update alike. IT NEVER DROPS THE FOCUS (issue #737): a
   // focused button holds no panel, so the swap replaces it and the browser hands the focus to the page's body. On the
-  // overview the Hosts card is drawn anew on every tick, so a keyboard reader on its Pause buttons was sent back to the
+  // System page Machines is drawn anew on every tick, so a keyboard reader on its Pause buttons was sent back to the
   // top of the page each tick and never reached the rows past the first.
   function swapPanel(el, markup) {
     delete pending[el.id];
@@ -2389,10 +2387,15 @@ ${FIT_JS}
     var keep = focusIn(el);
     var places = placesIn(el);
     var folds = foldsIn(el);
+    // Issue #1360: an ended run's page that turns into one at work again. Its transcript was a closed fold under What pi did, and
+    // is now the page's Live part, whose summary is hidden while it is open: opened once, as this swap empties What pi did.
+    var again = el.id === "p-wr-did" && !!el.firstChild && !markup ? document.getElementById("transcript") : null;
+    if (again) again.setAttribute("open", "");
     outside(function () {
       el.innerHTML = markup;
       // First of all, so whatever below looks at where a thing is finds it where the reader had it.
       keepFolds(el, folds);
+      try { fillRunLog(el); } catch (e) { /* the raw log's box stays empty until it is asked for again */ }
       keepPlaces(el, places);
       // This panel's fresh server state is authoritative (including expiry/not-kept reasons). A previous entry's
       // connection status must not overwrite it when question/tail slots are refilled after another panel swap.
@@ -2402,7 +2405,6 @@ ${FIT_JS}
       try { setInit(el); } catch (e) { /* the set's questions stand one after another */ }
       try { localTimes(el); } catch (e) { /* the swapped panel's times stay UTC */ }
       try { copyButtons(el); } catch (e) { /* the swapped panel's Copy buttons stay hidden */ }
-      try { foldBars(el); } catch (e) { /* the swapped panel's filters stay shown */ }
       try { fillRunSlots(); } catch (e) { /* transcript entries remain in their static box */ }
       try { loadFrames(el); } catch (e) { /* the swapped panel's frames stay empty */ }
       if (el.id === "p-wn-next") { newTaskEnded(); newTaskReadings(); }
@@ -2441,7 +2443,7 @@ ${FIT_JS}
   // page draws the same one). There alone: elsewhere a fold's state can be the server's to say.
   function foldsIn(el) {
     var out = [];
-    if (typeof el.closest !== "function" || !(el.closest(".wf-panel") || String(el.id).indexOf("p-wt-") === 0 || el.querySelector(".ny__acc"))) return out;
+    if (typeof el.closest !== "function" || !(el.closest(".wf-panel") || String(el.id).indexOf("p-wt-") === 0 || el.querySelector(".ny__acc") || el.querySelector("[data-live-fold]"))) return out;
     var folds = el.querySelectorAll("details.wf-fold");
     var seen = Object.create(null);
     for (var i = 0; i < folds.length; i++) {
@@ -3033,7 +3035,8 @@ ${FIT_JS}
     if (box && el.form) needBoxes(el.form);
   });
   // Issue #1470: a way of a request's form may be an action of its own (data-action-is), as a To do's Ordered is beside its Done. The
-  // form's own stands while nothing is picked, and is what the form is found by after a swap.
+  // form's own stands while nothing is picked, and is what the form is found by after a swap. A button may name its act too (issue
+  // #1361): one row of fields serves Retry all and Remove all.
   function actionOf(form) {
     var rows = typeof form.querySelectorAll === "function" ? form.querySelectorAll("input[type=radio][data-action-is]") : [];
     for (var i = 0; i < rows.length; i++) if (rows[i].checked) return rows[i].getAttribute("data-action-is");
@@ -3358,7 +3361,8 @@ ${FIT_JS}
       if (step && !step.disabled) { step.checked = !step.checked; tickPressed(form, step); }
       return;
     }
-    var action = actionOf(form);
+    var pressed = submitterOf(form, ev);
+    var action = (pressed && typeof pressed.getAttribute === "function" && pressed.getAttribute("data-action-is")) || actionOf(form);
     if (!/^[a-z0-9-]{1,40}$/.test(action) || !slot) return;
     // Issue #1294: a Move menu's button moves at once with an Undo, as a drop does (boardMove, below); so do the board's
     // Add box and each Not on the roadmap button. Making a new item writes on the forge, so it previews as any form.
@@ -3371,7 +3375,7 @@ ${FIT_JS}
     }
     // The same press again while it is applied, or while the page is read again after it: one change, one answer.
     if (slotQuiet && (slotConfirming || form === slotForm)) return;
-    preview(form, action, submitText(form, ev), submitterOf(form, ev));
+    preview(form, action, submitText(form, ev), pressed);
   });
   // ---- a set of questions (issue #1566, WorkQuestions) ----
   // One question at a time, with Submit as the last step. A question counts once a person pressed Use this answer (or took what pi
@@ -4376,7 +4380,7 @@ ${FIT_JS}
   newTaskEnded();
   homeHint();
 
-  // ---- a kept page's buttons (issue #1192, the ArtifactButtonPreview and ArtifactStates cards) ----
+  // ---- a kept page's buttons (issue #1192, the WorkKeptPage card) ----
   // A page in the console's sealed frame can only post a message: it has no origin of its own ("null"), so the frame
   // that sent it is known by \`source\` alone, and a message from any other window is not the page's and is ignored. A
   // message of one of two closed shapes is acted on, anything else is dropped and counted for the strip, and nothing
@@ -4446,11 +4450,12 @@ ${FIT_JS}
   }
   // Confirm is armed a second after the bar arrives, and then only once the pointer is not over the slot: the bar is drawn
   // above the frame and pushes the page down, so a pointer that was clicking in the page may now rest on Confirm. A
-  // pointer over it at the second arms it when it leaves; a keyboard reaches Confirm by Tab once armed.
+  // pointer over it at the second arms it when it leaves; a keyboard reaches Confirm by Tab once armed. A card of the Assistant's
+  // (issue #1364) waits the second only: a person pressed its button, and the bar opens where their pointer is.
   function askArm(mine) {
     if (mine !== slotGen || slotTicket === null) return;
     var over = false;
-    try { over = typeof slot.matches === "function" && slot.matches(":hover"); } catch (e) { over = false; }
+    try { over = !slotAsk.frame.hasAttribute("data-chat-ask") && typeof slot.matches === "function" && slot.matches(":hover"); } catch (e) { over = false; }
     if (!over) return slotDisable("[data-confirm]", false);
     var left = function () {
       slot.removeEventListener("pointerleave", left);
@@ -4468,13 +4473,14 @@ ${FIT_JS}
     var panel = typeof frame.closest === "function" ? frame.closest("section[data-panel]") : null;
     // Issue #1191: a fleet chat card's preview opens right after the card, in the conversation.
     var chatCard = typeof frame.hasAttribute === "function" && frame.hasAttribute("data-chat-ask");
-    var above = chatCard ? frame : panel ? panel.querySelector("[data-artifact-ask]") : null;
+    var above = chatCard ? cardNow(frame) : panel ? panel.querySelector("[data-artifact-ask]") : null;
     var mine = openSlot(frame, action, action, null, above);
     slotAsk = { frame: frame, action: action, body: body };
     post("/api/act/" + action + "/preview", body, true, undefined, asked).then(function (r) {
       if (mine !== slotGen) return;
       var b = r.body || {};
       if (signedOut(r)) return;
+      askTold(r);
       if (typeof b.html === "string") {
         answerBar(b);
         if (r.ok && b.unchanged !== true && typeof b.ticket === "string") {
@@ -5095,6 +5101,37 @@ ${FIT_JS}
     });
     es.addEventListener("end", streamEnded);
   }
+  // ---- a run's raw log (issue #1360): asked for on a click, once, and never kept by the browser ----
+  // The answer is text of a stranger's making: it is written as text, never as markup. An update of the panel draws an empty
+  // box again, so what was read is written back into it.
+  var runLog = null;
+  function fillRunLog(el) {
+    var out = el && typeof el.querySelector === "function" ? el.querySelector("[data-run-log-out]") : null;
+    if (!out || !runLog) return;
+    var said = el.querySelector("[data-run-log-said]");
+    if (said) said.textContent = runLog.said;
+    out.textContent = runLog.text;
+    out.hidden = runLog.text === "";
+  }
+  document.addEventListener("click", function (ev) {
+    var link = ev.target && ev.target.closest ? ev.target.closest("[data-run-log]") : null;
+    if (!link || typeof fetch !== "function" || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button) return;
+    ev.preventDefault();
+    var panel = function () { return document.getElementById("p-wr-props"); };
+    if (runLog && runLog.asking) return;
+    var path = link.getAttribute("href");
+    runLog = { asking: true, said: "Reading it.", text: "" };
+    fillRunLog(panel());
+    fetch(path, { cache: "no-store", credentials: "same-origin", headers: { accept: "text/plain" } }).then(function (res) {
+      if (res.ok) return res.text().then(function (text) { return { said: res.headers.get("x-run-log-said") || "", text: text }; });
+      return res.json().then(function (body) { return { said: "Not shown: " + (body && typeof body.error === "string" ? body.error : "the console refused it") + ".", text: "" }; });
+    }).catch(function () { return { said: "Not shown: the console did not answer. Try again.", text: "" }; }).then(function (got) {
+      runLog = got;
+      fillRunLog(panel());
+      var out = panel() ? panel().querySelector("[data-run-log-out]") : null;
+      if (out) out.scrollTop = out.scrollHeight;
+    });
+  });
   // ---- the run transcript: entries share the page's stream (issue #747) ----
   var tbox = document.querySelector("[data-transcript]");
   var tjob = tbox ? tbox.getAttribute("data-job") : null;
@@ -5119,18 +5156,22 @@ ${FIT_JS}
   // clone it: its form, held input, and the independent transcript box survive the next state change.
   function placeRunChat() {
     var chat = document.getElementById("p-chat");
+    var asked = document.getElementById("p-question");
+    var draft = document.getElementById("p-answer-draft");
     var main = document.querySelector(".run-main");
-    var side = document.querySelector(".run-side");
-    if (!chat || !main || !side || typeof chat.querySelector !== "function") return;
-    var target = chat.querySelector(".ny--full") ? main : side;
-    if (chat.parentNode !== target && typeof target.insertBefore === "function") target.insertBefore(chat, target.firstChild);
+    var live = main && typeof main.querySelector === "function" ? main.querySelector(".run-did") : null;
+    if (!chat || !live || typeof chat.querySelector !== "function" || typeof main.insertBefore !== "function") return;
+    // Else it stands after the Live card, as the page is drawn (PAGE_LAYOUT.run). The draft answer goes with the request, in either panel.
+    var full = !!chat.querySelector(".ny--full");
+    if ((main.firstChild === chat) !== full) main.insertBefore(chat, full ? main.firstChild : live.nextSibling);
+    var by = !full && asked && asked.querySelector(".ny--full") ? asked : chat;
+    if (draft && by.nextSibling !== draft) main.insertBefore(draft, by.nextSibling);
   }
   function fillRunSlots() {
     placeRunChat();
     if (!tbox) return;
     var entries = transcriptEntries();
     var question = document.querySelector("[data-run-question]");
-    var tail = document.querySelector("[data-run-tail]");
     var tools = document.querySelector("[data-recovery-tools]");
     if (question) {
       var answer = "";
@@ -5143,10 +5184,6 @@ ${FIT_JS}
         }
       }
       question.textContent = answer;
-    }
-    if (tail) {
-      tail.textContent = "";
-      entries.slice(-3).forEach(function (entry) { var clone = entry.cloneNode(true); clone.hidden = false; tail.appendChild(clone); });
     }
     if (tools) {
       tools.textContent = "";
@@ -5392,6 +5429,11 @@ ${FIT_JS}
   // a cookie that names this person (read by the server as it draws the next page), and its script loaded once the dock
   // is open. Escape over the page returns an overlay to the sidebar; the top bar's button opens and closes it.
   var chatDock = document.getElementById("fc-dock");
+  // The keys as this person's keyboard has them (drawn as a Mac's).
+  if (!/Mac|iPhone|iPad/.test(String(navigator.platform || navigator.userAgent || ""))) {
+    var chatKeys = document.querySelectorAll("[data-chat-keys]");
+    for (var ck = 0; ck < chatKeys.length; ck++) chatKeys[ck].textContent = "Ctrl K";
+  }
   if (chatDock) {
     var dockPage = chatDock.parentElement;
     var dockStarted = false;
@@ -5427,26 +5469,46 @@ ${FIT_JS}
     var startDock = function () {
       if (dockStarted) return;
       dockStarted = true;
-      var said = function (words) { var body = chatDock.querySelector("[data-chat-dock-body]"); if (body) { var p = document.createElement("p"); p.className = "fc-note"; p.textContent = words; body.replaceChildren(p); } };
+      var said = function (words) { var body = chatDock.querySelector("[data-chat-dock-body]"); if (body) { var p = document.createElement("p"); p.className = "as-line"; p.textContent = words; body.replaceChildren(p); } };
       var go = function () {
         try {
-          dockApi = window.piDispatchChatDock({ dock: chatDock, person: pagePerson, personHeader: PERSON_HEADER, onAuth: function () { probe(); } });
+          dockApi = window.piDispatchChatDock({ dock: chatDock, who: pageName, person: pagePerson, personHeader: PERSON_HEADER, onAuth: function () { probe(); } });
           if (dockWantsFocus) { dockWantsFocus = false; dockFocus(); }
           dockTell();
         }
-        catch (e) { said("The fleet chat could not start in this browser; reload the page."); }
+        catch (e) { said("The Assistant could not start in this browser; reload the page."); }
       };
       if (typeof window.piDispatchChatDock === "function") return go();
       var dockJs = document.createElement("script"); dockJs.src = "/static/chat.js";
       dockJs.onload = go;
-      dockJs.onerror = function () { said("The fleet chat's script could not load; reload the page."); };
+      dockJs.onerror = function () { said("The Assistant's script could not load; reload the page."); };
       document.head.appendChild(dockJs);
+    };
+    var overlayOut = function () { return false; };
+    // Over the page the Assistant is a dialog: what is under it takes no key and no press until it goes (issue #1364).
+    var dockModal = function () {
+      var over = chatDock.getAttribute("data-mode") === "overlay";
+      if (over) { chatDock.setAttribute("role", "dialog"); chatDock.setAttribute("aria-modal", "true"); }
+      else { chatDock.removeAttribute("role"); chatDock.removeAttribute("aria-modal"); }
+      var beside = dockPage && dockPage.children ? [].slice.call(dockPage.children) : [];
+      var skip = document.querySelector("a.skip");
+      if (skip) beside.push(skip);
+      for (var i = 0; i < beside.length; i++) {
+        var node = beside[i];
+        if (node === chatDock || (node.classList && node.classList.contains("fc-dockbar__scrim"))) continue;
+        if (over && !node.hasAttribute("inert")) { node.setAttribute("inert", ""); node.setAttribute("data-chat-under", ""); }
+        else if (!over && node.hasAttribute("data-chat-under")) { node.removeAttribute("inert"); node.removeAttribute("data-chat-under"); }
+      }
+    };
+    var dockPressed = function (mode) {
+      var pressed = chatDock.querySelectorAll("button[data-chat-mode]");
+      for (var i = 0; i < pressed.length; i++) if (pressed[i].hasAttribute("aria-pressed")) pressed[i].setAttribute("aria-pressed", pressed[i].getAttribute("data-chat-mode") === mode ? "true" : "false");
     };
     var dockMode = function (mode) {
       ["open", "overlay", "closed"].forEach(function (m) { if (dockPage && dockPage.classList) dockPage.classList.toggle("page--chat-" + m, m === mode); });
       chatDock.setAttribute("data-mode", mode);
-      var pressed = chatDock.querySelectorAll("button[data-chat-mode]");
-      for (var i = 0; i < pressed.length; i++) if (pressed[i].hasAttribute("aria-pressed")) pressed[i].setAttribute("aria-pressed", pressed[i].getAttribute("data-chat-mode") === mode ? "true" : "false");
+      dockPressed(mode);
+      dockModal();
       askToggles(mode === "closed" ? "false" : "true");
       if (typeof pageName === "string" && pageName !== "") { try { document.cookie = "pd_chat_dock=" + encodeURIComponent(pageName + ":" + mode) + "; Path=/; SameSite=Strict; Max-Age=31536000"; } catch (e) { /* the mode holds for this page only */ } }
       if (mode !== "closed") startDock();
@@ -5469,6 +5531,9 @@ ${FIT_JS}
         return;
       }
       var want = t.getAttribute("data-chat-mode");
+      // An Assistant opened with the keys: a press on the page behind it, or on its Close, goes back to what was there. Any other choice is kept.
+      if ((want === "closed" || t.classList.contains("fc-dockbar__scrim")) && overlayOut()) return;
+      overBefore = null;
       // The rail's button, narrow: the drawer opens, as the top bar's does.
       if (want === "open" && mode === "open" && dockNarrow()) { dockOpener = t; dockShown(true); startDock(); setTimeout(dockFocus, 0); return; }
       dockMode(want);
@@ -5476,6 +5541,37 @@ ${FIT_JS}
       // Closed: the keyboard goes to the button that opens it again.
       if (want === "closed") { var rail = chatDock.querySelector(".fc-dockbar__rail button"); if (rail) setTimeout(function () { rail.focus(); }, 0); }
     });
+    // Cmd K, or Ctrl K (issue #1364): the Assistant over the page, the cursor in its box, and back on Escape or the same keys again.
+    // It is a glance: the kept choice (sidebar or closed) is not touched, and what had the keyboard gets it back.
+    var overBefore = null;
+    var overShow = function (mode) {
+      ["open", "overlay", "closed"].forEach(function (m) { if (dockPage && dockPage.classList) dockPage.classList.toggle("page--chat-" + m, m === mode); });
+      chatDock.setAttribute("data-mode", mode);
+      dockPressed(mode);
+      dockModal();
+      askToggles(mode === "closed" ? "false" : "true");
+    };
+    var overClose = function () {
+      var was = overBefore;
+      overBefore = null;
+      overShow(was.mode);
+      dockShown(was.shown);
+      var to = was.focus && was.focus.isConnected && typeof was.focus.focus === "function" && was.focus !== document.body ? was.focus : null;
+      if (to) to.focus();
+    };
+    document.addEventListener("keydown", function (e) {
+      if (!e || e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || (e.metaKey && e.ctrlKey) || String(e.key).toLowerCase() !== "k") return;
+      // A dialog of the page's own keeps the keyboard.
+      if (document.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      if (overBefore !== null) return overClose();
+      if (chatDock.getAttribute("data-mode") === "overlay") return dockFocus();
+      overBefore = { mode: chatDock.getAttribute("data-mode"), shown: Boolean(dockPage && dockPage.classList.contains("page--chat-shown")), focus: document.activeElement };
+      overShow("overlay");
+      startDock();
+      setTimeout(dockFocus, 0);
+    });
+    overlayOut = function () { if (overBefore === null) return false; overClose(); return true; };
     document.addEventListener("click", function (e) {
       var t = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-chat-say]") : null;
       // A press that asks for another tab is the link's own.
@@ -5498,6 +5594,7 @@ ${FIT_JS}
       // A menu or a preview of the page's own takes its own Escape: the person menu's handler, which runs first, has
       // already shut it and marked the key handled.
       if (e.defaultPrevented || document.querySelector("details.wf-menu[open]")) return;
+      if (overlayOut()) return;
       if (chatDock.getAttribute("data-mode") === "overlay") { dockMode("open"); return; }
       if (chatDock.getAttribute("data-mode") === "open" && dockNarrow() && dockPage.classList.contains("page--chat-shown")) {
         dockShown(false);
@@ -5510,14 +5607,33 @@ ${FIT_JS}
     // Loaded where it shows: open on a wide window, or the overlay; narrow, when the person opens it.
     if (chatDock.getAttribute("data-mode") === "open" && dockNarrow()) dockShown(false);
     if (dockShowing()) startDock();
+    dockModal();
   }
-  // Issue #1191: the fleet chat's page loads its own script, the AI SDK's chat state over the console's chat routes.
+  // Issue #1191: the Assistant's page loads its own script, the AI SDK's chat state over the console's chat routes.
   if (page === "chat") {
-    var chatPanel = document.querySelector("#p-chat [data-chat-seed]");
+    // Sidebar and Overlay on its own page (issue #1364): the choice is kept as the dock keeps it, and the browser goes back to the page
+    // of this console it came from, or Home.
+    document.addEventListener("click", function (e) {
+      var t = e && e.target && typeof e.target.closest === "function" ? e.target.closest("[data-chat-go]") : null;
+      if (!t || typeof pageName !== "string" || pageName === "") return;
+      try { document.cookie = "pd_chat_dock=" + encodeURIComponent(pageName + ":" + t.getAttribute("data-chat-go")) + "; Path=/; SameSite=Strict; Max-Age=31536000"; } catch (x) { /* it opens as it was kept */ }
+      var from = null;
+      try { from = document.referrer ? new URL(document.referrer) : null; } catch (x) { from = null; }
+      location.assign(from && from.origin === location.origin && from.pathname !== "/chat" && from.pathname !== "/login" ? from.pathname + from.search : "/");
+    });
+    var chatPanel = document.querySelector("#p-wap-chat [data-chat-seed]");
+    // Its own page has the box already: the keys go there.
+    document.addEventListener("keydown", function (e) {
+      if (!e || e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || (e.metaKey && e.ctrlKey) || String(e.key).toLowerCase() !== "k" || document.querySelector("dialog[open]")) return;
+      var box = document.querySelector("#p-wap-chat textarea:not([disabled])");
+      if (!box) return;
+      e.preventDefault();
+      box.focus();
+    });
     if (chatPanel) {
       var chatJs = document.createElement("script"); chatJs.src = "/static/chat.js";
       chatJs.onload = function () {
-        try { window.piDispatchChat({ panel: chatPanel, list: document.getElementById("p-chat-list"), person: pagePerson, personHeader: PERSON_HEADER, onAuth: function () { probe(); } }); }
+        try { window.piDispatchChat({ panel: chatPanel, list: document.getElementById("p-wap-list"), who: pageName, person: pagePerson, personHeader: PERSON_HEADER, onAuth: function () { probe(); } }); }
         catch (e) { var said = chatPanel.querySelector("[data-chat-status]"); if (said) { said.textContent = "The chat could not start in this browser; reload the page."; said.hidden = false; } }
       };
       chatJs.onerror = function () { var said = chatPanel.querySelector("[data-chat-status]"); if (said) { said.textContent = "The chat's script could not load; reload the page."; said.hidden = false; } };

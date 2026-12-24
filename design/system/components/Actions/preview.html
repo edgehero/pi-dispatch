@@ -17,7 +17,7 @@
 <main class="page cmp">
 <section class="card">
   <div class="card__head"><h2>Buttons</h2><span class="card__sub">one solid pill per card; paid and destructive are outlined until confirm</span></div>
-  <div class="cmp-row"><a class="btn btn--primary" href="#">Open Fleet</a><a class="btn" href="#">Spend</a><a class="btn btn--answer" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg>Answer</a><a class="btn btn--paid" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Re-run</a><a class="btn btn--danger" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause fleet</a><a class="btn btn--ghost" href="#">See why</a><button class="btn" type="button" disabled>Re-run</button></div>
+  <div class="cmp-row"><a class="btn btn--primary" href="#">Open Fleet</a><a class="btn" href="#">Spend</a><a class="btn btn--answer" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"/></svg>Answer</a><a class="btn btn--paid" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg>Re-run</a><a class="btn btn--danger" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"/></svg>Pause everything</a><a class="btn btn--ghost" href="#">See why</a><button class="btn" type="button" disabled>Re-run</button></div>
 </section>
 <div class="stack">
 <p class="agent-policy"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"/></svg><b>Agent may act alone</b><span>Pausing narrows execution. Its Undo resumes and needs a person.</span></p>
@@ -39,11 +39,11 @@
   <div class="confirm__act"><button class="btn btn--confirm-paid" type="button">Re-run for up to $2.00</button><button class="btn btn--ghost" type="button">Cancel</button><span class="ticket">Preview expires in <b>4:52</b></span></div>
 </div>
 <div class="confirm confirm--danger" role="region" aria-live="polite" aria-label="Preview">
-  <p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg>Pause the fleet</p>
+  <p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-attention"/></svg>Pause everything</p>
   <ul class="confirm__list"><li>Pauses every queue: nothing new starts</li><li>Running jobs finish</li><li>Valkey <span class="code">redis://127.0.0.1:6399/0</span></li></ul>
   
-  <p class="confirm__undo"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><span>Undo: <b>Resume the fleet</b></span></p>
-  <div class="confirm__act"><button class="btn btn--confirm-danger" type="button">Pause the fleet</button><button class="btn btn--ghost" type="button">Cancel</button><span class="ticket">Preview expires in <b>4:52</b></span></div>
+  <p class="confirm__undo"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"/></svg><span>Undo: <b>Resume everything</b></span></p>
+  <div class="confirm__act"><button class="btn btn--confirm-danger" type="button">Pause everything</button><button class="btn btn--ghost" type="button">Cancel</button><span class="ticket">Preview expires in <b>4:52</b></span></div>
 </div>
 </div>
 </main>

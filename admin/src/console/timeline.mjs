@@ -38,7 +38,7 @@
  * of a pill of another bucket drawn at its due before it, only between the lead and the latest bucket start (`slot`'s,
  * the narrowest word that waits for a time; the widest words' starts are the lead itself), and it says its time. The
  * name is what gives way, never the word or the time: it is cut to what the pill leaves it (the title and the
- * Waitlists card name it whole). Without the rule a job due near the end was a sliver with no word on it; with a word
+ * System page's In line name it whole). Without the rule a job due near the end was a sliver with no word on it; with a word
  * and no time, a job due tomorrow at 07:00 was drawn at 16:25 saying "check", which read as a check at 16:25; drawn
  * just right of now with no time, a job due tomorrow read as one about to start; placed for a long name's whole width,
  * a long name lost its word ("no reason" from 12 characters at every zoom); and with two starts, at its due where its
@@ -71,7 +71,7 @@
  * last, which is the in-line work right of now, the part of the row a person came for. What fits nowhere is counted in
  * the row's `more` and its aria-label, never dropped silently. A waiting job runs to the window's end, so each takes a
  * lane of its own right of now: a row with more waiting jobs than lanes shows some and counts the rest, and the
- * Waitlists card beside it lists every one.
+ * System page's In line lists them.
  *
  * NO PACKING PASS OPENS A LANE PAST THE CAP. The first pass asks only whether the row fits in `TIMELINE_LANES_MAX`
  * lanes, and stops at the first item that does not. It once packed into as many lanes as the row needed, and since a
@@ -163,7 +163,7 @@ export const TIMELINE_WORDS = Object.freeze({
  * Each waiting bucket's glyph and words: `short` is the pill's own line, `word` the line of a pill too narrow for it
  * and, with its due time, of a pill moved left of its due (every waiting pill holds its word: its name gives way
  * first), `long` its title's. Each glyph is its
- * bucket's alone: the waitlist bar draws a bucket as its glyph and a count, with no word to tell two glyphs apart. The
+ * bucket's alone: a chip draws a bucket as its glyph and a count, with no word to tell two glyphs apart. The
  * keys are the worker leaf's `DEFER_BUCKETS`, pinned by the timeline test, so a bucket added there fails here until it
  * has words. The sprite has no overdue clock and no question mark of its own, so `due` has the bell (its time came and
  * nothing answered; the clock is `check`'s) and `unknown` the tag (a reason recorded as a token: the sprite's one
@@ -175,7 +175,7 @@ export const TIMELINE_WAIT_WORDS = Object.freeze({
   check: Object.freeze({ glyph: "clock", short: "held on a check", word: "check", long: "waits on a time or a check" }),
   retry: Object.freeze({ glyph: "rerun", short: "retry backoff", word: "retry", long: "waits to retry" }),
   pause: Object.freeze({ glyph: "pause", short: "pause window", word: "window", long: "waits out a pause window" }),
-  ready: Object.freeze({ glyph: "hourglass", short: "host getting ready", word: "not ready", long: "waits for its host to get ready" }),
+  ready: Object.freeze({ glyph: "hourglass", short: "machine getting ready", word: "not ready", long: "waits for its machine to get ready" }),
   paused: Object.freeze({ glyph: "queue", short: "queue paused", word: "paused", long: "its queue is paused" }),
   due: Object.freeze({ glyph: "bell", short: "due, not taken", word: "due", long: "due, and no worker has taken it" }),
   unknown: Object.freeze({ glyph: "tag", short: "unknown reason", word: "unknown", long: "a reason this console does not know" }),
@@ -195,12 +195,12 @@ export const PARKED_TAIL_TEXT = "waiting for you";
 export const NO_PROJECT_TEXT = "no project";
 
 /** The row of the jobs in the shared queue, which any host may take, last in the host grouping. */
-export const ANY_HOST_TEXT = "any host";
+export const ANY_HOST_TEXT = "any machine";
 
 /**
  * The row of what ran or runs on a host the record or the registry did not name, when it is not only shared-queue work.
  */
-export const HOST_NOT_KNOWN_TEXT = "host not known";
+export const HOST_NOT_KNOWN_TEXT = "machine not known";
 
 // ---- geometry -------------------------------------------------------------------------------------------------------
 
@@ -912,7 +912,7 @@ function shape(i, { by, now, start, nowX, xOf }) {
       s.bare = own(null);
       if (s.variants.length === 0) s.variants.push(s.bare);
     }
-    s.title = () => `${i.jobId}: running${i.host ? ` on ${i.host}` : ""} since ${whenText(i.startAt, now)} UTC${i.host ? "" : ", host not known"}`;
+    s.title = () => `${i.jobId}: running${i.host ? ` on ${i.host}` : ""} since ${whenText(i.startAt, now)} UTC${i.host ? "" : ", machine not known"}`;
   } else if (i.kind === "parked") {
     if (i.recorded) {
       s.variants = [own(inner(12 + labelPx(id) + 8) ? { text: id, sub: null, side: "in" } : null)];
@@ -1017,7 +1017,7 @@ function waitTitle(i, now) {
  * `short`, else its `word`. A pill moved left of its due (`shape`): its word and its due time (`dueLine`), since where
  * it starts is not when. Either way the last of those lines is always drawn, and where even it does not fit beside the
  * name, the name is what gives way, cut to what the pill leaves it (down to none, on a narrow future far from its due;
- * the title and the Waitlists card name it whole): a long name never takes the words that say what the job waits for.
+ * the title and the System page's In line name it whole): a long name never takes the words that say what the job waits for.
  * A reason this console has no words for is its token, the specific line of the `unknown` bucket, whose words are true
  * of it where the token does not fit.
  */

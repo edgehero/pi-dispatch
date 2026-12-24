@@ -76,15 +76,15 @@ test("a secret's form says why where it cannot be offered: a host with no seal k
   assert.match(text(hostSecretForm(v(), { id: "x", key: "WEBHOOK_SECRET", host: "old1" })), /old1's worker \(version 5\.6\.1\) takes no requests from the console, so no secret is sent to it from here\./);
   assert.match(String(hostSecretForm(v(), { id: "x", key: "WEBHOOK_SECRET", host: "before" })), /data-action="host-secret-add"/, "a row read before the field is asked: the preview says");
   assert.match(String(hostSecretForm(v(), { id: "x", key: "WEBHOOK_SECRET", host: "mini1" })), /data-action="host-secret-add"/);
-  assert.match(text(hostSecretForm(v({ readOnly: true }), { id: "x", key: "WEBHOOK_SECRET", host: "mini1" })), /This console is read-only, so it sets no host's secrets\./);
+  assert.match(text(hostSecretForm(v({ readOnly: true }), { id: "x", key: "WEBHOOK_SECRET", host: "mini1" })), /This console is read-only, so it sets no machine's secrets\./);
   assert.equal(hostSecretForm(v({ role: "viewer" }), { id: "x", key: "WEBHOOK_SECRET", host: "mini1" }), null);
   assert.equal(webhookSecretForm(v(), { id: "x", key: "WEBHOOK_SECRET", host: "keyless" }), null, "no Generate where nothing can be sealed");
 });
 
 test("a settings form says why where it cannot be offered: read-only, a page that could not read the deployment, a host that takes no requests", () => {
   assert.equal(hostSettingForm({ role: "viewer" }, { id: "x", key: "PI_EGRESS", host: "mini1", label: "Egress" }), null);
-  assert.match(text(hostSettingForm({ role: "operator", readOnly: true }, { id: "x", key: "PI_EGRESS", host: "mini1", label: "Egress" })), /This console is read-only, so it changes no host's settings\./);
-  assert.match(text(hostSettingForm({ role: "operator", data: { readFailed: true, snapshot: null } }, { id: "x", key: "PI_EGRESS", host: "mini1", label: "Egress" })), /could not be read, so this page changes no host's settings/);
+  assert.match(text(hostSettingForm({ role: "operator", readOnly: true }, { id: "x", key: "PI_EGRESS", host: "mini1", label: "Egress" })), /This console is read-only, so it changes no machine's settings\./);
+  assert.match(text(hostSettingForm({ role: "operator", data: { readFailed: true, snapshot: null } }, { id: "x", key: "PI_EGRESS", host: "mini1", label: "Egress" })), /could not be read, so this page changes no machine's settings/);
 });
 
 test("the restart banner: Restart the console where a manager runs it, the command folded where none does, nothing for a viewer or a read-only console", () => {

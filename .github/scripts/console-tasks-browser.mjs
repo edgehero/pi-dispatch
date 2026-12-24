@@ -103,7 +103,7 @@ const LANDS = Object.freeze([
 	{ what: "Needs you", path: "/parked?raised&kind=do", page: "needs-raised-do", action: "follow-up-stop", atOnce: true },
 	{ what: "a task", path: "/tasks/github%3Aacme%2Fweb%23704", page: "task-follow-stopped", action: "task-end" },
 	{ what: "an automation", path: "/automation/triggers/0", page: "trigger-follow-up", action: "trigger-follow-up", atOnce: true },
-	{ what: "Fleet", path: "/fleet", page: "fleet-running", action: "retry-failed" },
+	{ what: "Jobs", path: "/fleet/jobs", page: "jobs-running", action: "retry-failed" },
 	{ what: "With the council", path: "/parked?council", page: "needs-council", action: "council-take-over", take: true },
 ]);
 /** What the console says after Decide now: who has the request, and the way to it. */

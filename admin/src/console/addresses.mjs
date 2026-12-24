@@ -29,6 +29,8 @@ export const PAGE_PATHS = Object.freeze({
   sandboxes: "/runs/sandboxes",
   "zero-touch": "/runs/zero-touch",
   run: "/run",
+  // Issue #1271: every kept file, whichever host keeps it; `/runs/kept` is one of them.
+  "kept-pages": "/runs/kept-pages",
   artifact: "/runs/kept",
   // Issue #1357: every task as a board of the six lanes or a list, one open beside it. Needs you keeps the Parked inbox's address.
   tasks: "/tasks",
@@ -45,8 +47,10 @@ export const PAGE_PATHS = Object.freeze({
   models: "/spend/models",
   fleet: "/fleet",
   host: "/fleet/host",
-  venue: "/fleet/venue",
+  // Issue #1361: Fleet's other views, each a page of its own (the WorkJobs, WorkLocks and WorkVenues cards).
+  jobs: "/fleet/jobs",
   locks: "/fleet/locks",
+  venues: "/fleet/venues",
   trigger: "/automation/triggers/:index",
   // Issue #1359: one automation's other tabs (the WorkAutomation card), each under its row.
   "trigger-tasks": "/automation/triggers/:index/tasks",
@@ -260,6 +264,8 @@ export const OLD_ADDRESSES = Object.freeze({
   // Issue #1359: the Flows map moved from Spend to Automations, Map.
   "/insights/flows": "automation-map",
   "/spend/flows": "automation-map",
+  // Issue #1361: a venue's own page is Venues now, with that venue in full (`?name=`, kept).
+  "/fleet/venue": "venues",
   "/fleet/residents": "residents",
   "/fleet/resident": "resident",
   // Issue #1359: the Triggers list is the Automations list now, a rule's page still under it.
@@ -329,6 +335,84 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-list-lanes": "p-wl-board",
   "p-list-about": "p-wl-board",
   "p-list-changes": "p-wl-changed",
+  // Issue #1360: the System holding page's cards. Fleet draws a `p-active` of its own, where a link to it stays as it is.
+  "p-waiting": "p-ws-line",
+  "p-waitlists": "p-ws-line",
+  "p-active": "p-ws-machines",
+  "p-hosts": "p-ws-machines",
+  "p-caps": "p-ws-limits",
+  // Issue #1360: the runs page's cards of #737 and the kept page's of #1192. A project's Runs tab keeps `p-runs`.
+  "p-filters": "p-wrs-find",
+  "p-summary": "p-wrs-list",
+  "p-runs": "p-wrs-list",
+  "p-artifact": "p-wkp-page",
+  // Issue #1360: Sandboxes' cards of #771. The workspace picker is the list itself, whose rows open one.
+  "p-sb-run": "p-wsb-kept",
+  "p-sb-new": "p-wsb-fresh",
+  "p-sb-open": "p-wsb-open",
+  "p-sb-kept": "p-wsb-kept",
+  "p-sb-browser": "p-wsb-how",
+  // Issue #1360: Zero touch's cards of #777.
+  "p-zt-rate": "p-wzt-numbers",
+  "p-zt-streak": "p-wzt-numbers",
+  "p-zt-wait": "p-wzt-numbers",
+  "p-zt-handled": "p-wzt-numbers",
+  "p-zt-projects": ["p-wzt-projects", "p-wzt-numbers"],
+  "p-zt-causes": ["p-wzt-rules", "p-wzt-numbers"],
+  "p-zt-questions": ["p-wzt-asks", "p-wzt-numbers"],
+  "p-zt-fixes": ["p-wzt-fixed", "p-wzt-numbers"],
+  "zt-counting": "p-wzt-numbers",
+  // Issue #1360: a run's cards of #747. A list names where its part is by the run's state, and the script takes the first the page
+  // draws. #p-chat stays a live page's own; where that page has no chat, its state says why, and an ended one's What pi did. In line, it,
+  // the transcript and the workspace are the state's one line, which says when each comes. A refused run's banner says that it has no workspace.
+  "p-outcome": ["p-wr-outcome", "p-wrl-state", "p-wrl-refused", "p-wrl-progress"],
+  "p-why": ["p-wrl-refused", "p-wr-outcome", "p-wrl-state"],
+  "p-host": ["p-wrl-refused", "p-wr-props", "p-wrl-facts"],
+  "p-progress": ["p-wr-did", "p-wrl-progress"],
+  "p-chat": ["p-wr-did", "p-wrl-state", "p-wrl-refused"],
+  "p-transcript": "p-wrl-state",
+  "p-workspace": ["p-wrl-state", "p-wrl-refused"],
+  "p-terminal": ["p-wr-did", "p-wrl-facts", "p-chat"],
+  "p-tail": ["p-wr-did", "p-transcript"],
+  "p-secrets": ["p-wr-could", "p-wrl-facts"],
+  "p-sandbox": ["p-wr-could", "p-wrl-facts"],
+  "p-record": ["p-wr-props", "p-wrl-state", "p-wrl-facts"],
+  "p-rest": ["p-wr-props", "p-wrl-state", "p-wrl-facts"],
+  "p-run": ["p-wr-props", "p-wrl-facts"],
+  "p-loaded": ["p-wr-props", "p-wrl-facts"],
+  "p-cost": ["p-wr-props", "p-wrl-facts"],
+  "p-models": ["p-wr-props", "p-wrl-facts"],
+  "p-resources": ["p-wr-props", "p-wrl-facts"],
+  "p-session": ["p-wr-props", "p-wrl-facts"],
+  "p-chain": ["p-wr-props", "p-wrl-facts"],
+});
+
+/**
+ * Issue #1361: the panels that stood on Fleet's one page, and on a venue's own, by the address a link to one opens now: where that
+ * address draws no panel of the old id, the page's script goes to what took its part (`script.mjs`). A value of its own page is
+ * `#<panel>`; another page's is its whole address. `/fleet/venue` answers with `/fleet/venues`, and a browser keeps the fragment.
+ */
+export const OLD_PAGE_ANCHORS = Object.freeze({
+  [PAGE_PATHS.fleet]: Object.freeze({
+    "p-fleetbar": `${PAGE_PATHS.jobs}#p-wj-pause`,
+    "p-queues": `${PAGE_PATHS.jobs}#p-wj-queues`,
+    "p-active": `${PAGE_PATHS.jobs}#p-wj-active`,
+    "p-held": `${PAGE_PATHS.jobs}#p-wj-held`,
+    "p-delayed": `${PAGE_PATHS.jobs}#p-wj-held`,
+    "p-failed": `${PAGE_PATHS.jobs}#p-wj-failed`,
+    "p-schedules": `${PAGE_PATHS.jobs}#p-wj-sched`,
+    "p-hosts": "#p-wf-machines",
+    "p-doctor": "#p-wf-machines",
+    "p-venues": `${PAGE_PATHS.venues}#p-wvn-list`,
+  }),
+  [PAGE_PATHS.venues]: Object.freeze({
+    "p-venue": "#p-wvn-list",
+    "p-venue-serves": "#p-wvn-serves",
+    "p-venue-hosts": "#p-wvn-gateway",
+    "p-venue-props": "#p-wvn-one",
+    "p-venue-fix": "#p-wvn-one",
+    "p-venue-compare": "#p-wvn-compare",
+  }),
 });
 
 /**
