@@ -277,7 +277,7 @@ const states = {
   "host-retire-late.operator": () => draw("host-retire", { changes: {}, snap: snapshot({ hostBudgets: [host({ staleMs: 80_000, ttlAgeMs: 80_000 })] }) }),
   "host-retire-no-name.operator": () => draw("host-retire", { changes: {}, snap: snapshot({ hostBudgets: [host({ routes: "false" })] }) }),
   "host-retire-older.operator": () => draw("host-retire", { changes: {}, snap: snapshot({ hostBudgets: [host({ hostRequests: null })] }) }),
-  "host-retire-unread.operator": () => draw("host-retire", { machine: { down: true }, changes: { leaving: { unread: true }, upgrade: { unread: true } } }),
+  "host-retire-unread.operator": () => draw("host-retire", { machine: { down: true }, changes: { leaving: { unread: true } } }),
   "host-retire-read-only.operator": () => draw("host-retire", { readOnly: true, changes: { leaving: bound() } }),
   "host-retire-no-snapshot.operator": () => draw("host-retire", { fleet: noSnapshotFleet(), changes: { leaving: { unread: true }, upgrade: { unread: true } } }),
   "host-retire-long.operator": () => draw("host-retire", { name: LONG, snap: LONG_SNAPSHOT(), changes: { leaving: bound({ bound: [{ what: "queued", count: 60, names: Array.from({ length: 5 }, (_, i) => `gh-an-id-that-is-as-long-as-a-delivery-id-can-be-0123456789-${i}`) }] }) } }),

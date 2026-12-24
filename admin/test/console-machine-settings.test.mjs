@@ -34,7 +34,10 @@ test("every setting is one form of its own, sent for this machine; one of its .e
   assert.deepEqual(all.filter((f) => f.action === "host-setting-set").map((f) => f.fields.key), ["hostDescription", "hostLabels", "concurrency"]);
   for (const f of all.filter((x) => !["valkey-listen", "console-restart"].includes(x.action))) assert.equal(f.fields.host, "build3", f.action);
   // Each act of the brief has its place, once.
-  for (const action of ["host-rename", "host-venue-check", "sandbox-host-set", "host-image-list", "receiver-restart", "host-doctor", "host-leftover-remove", "host-log-read", "host-upgrade", "egress-start", "host-proxy-reload", "host-proxy-rules", "host-image-pull", "valkey-listen", "console-restart"]) assert.ok(all.some((f) => f.action === action), action);
+  for (const action of ["host-venue-check", "sandbox-host-set", "host-image-list", "receiver-restart", "host-doctor", "host-leftover-remove", "host-log-read", "host-upgrade", "egress-start", "host-proxy-reload", "host-proxy-rules", "host-image-pull", "valkey-listen", "console-restart"]) assert.ok(all.some((f) => f.action === action), action);
+  // Its name changes on the page that retires it (#1361), one link from here.
+  assert.ok(!all.some((f) => f.action === "host-rename"));
+  assert.match(markup, /<a [^>]*href="\/fleet\/host\/retire\?name=build3"[^>]*>Rename or retire it<\/a>/);
 });
 
 test("labels and the description: what it has stands in the field, what a machine says of itself does not, and an emptied field takes it away (#1321)", async () => {

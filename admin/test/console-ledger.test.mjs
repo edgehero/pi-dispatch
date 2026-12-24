@@ -49,7 +49,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   SecretsScreen: 751, ConnectionsScreen: 784, ProjectDetail: 751, UpdatesScreen: 790, DevicesScreen: 849,
   ConfigScreen: 750,
   SpendScreen: 749, SpendBudgetSplit: 749, SpendCapacity: 749, SpendBreakdown: 749, SpendPhone: 749,
-  WorkFleet: 1361, WorkJobs: 1361, WorkLocks: 1361, WorkVenues: 1361,
+  WorkFleet: 1361, WorkJobs: 1361, WorkLocks: 1361, WorkVenues: 1361, WorkHostAdd: 1361, WorkHostRetire: 1361, WorkUpgrade: 1361,
   // Issue #1361: a machine's own page and its Settings, which took the HostDetail card, with the disk of #1422 on both.
   WorkHost: 1361, WorkHostSettings: 1361, WorkDisk: 1422,
   ModelPoolChecks: 1108,
@@ -440,7 +440,7 @@ test("Fleet redesign ledger claims carry visible evidence in the panel they desc
 }));
 
 test("every Fleet redesign state is evidenced by its card ledger, beyond merely naming its panels", () => {
-  const represented = new Set(ELEMENTS.filter(({ card }) => ["WorkFleet", "WorkJobs", "WorkLocks", "WorkVenues", "WorkHost", "WorkHostSettings", "WorkDisk"].includes(card)).flatMap(({ e }) => e.shows ? e.golden ?? [] : []));
+  const represented = new Set(ELEMENTS.filter(({ card }) => ["WorkFleet", "WorkJobs", "WorkLocks", "WorkVenues", "WorkHost", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkDisk"].includes(card)).flatMap(({ e }) => e.shows ? e.golden ?? [] : []));
   assert.deepEqual(FLEET_PANEL_STATES.filter((key) => !represented.has(`panels/${key}`)), [], "each rendered state must prove a visible piece in a card ledger");
 });
 

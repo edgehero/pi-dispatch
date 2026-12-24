@@ -1,0 +1,247 @@
+{
+  "card": "WorkHostAdd",
+  "pr": 1361,
+  "words": "b8948cd1a369e3de4cd33440998892e8e3cd2cf3cf4eb1d3f66fb4f327a239a2",
+  "elements": [
+    {
+      "el": "p-wha-valkey",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-add.mjs#addValkey",
+      "golden": [
+        "panels/host-add.operator"
+      ],
+      "shows": [
+        "Also listen on",
+        "Preview the address"
+      ]
+    },
+    {
+      "el": "p-wha-install",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-add.mjs#addInstall",
+      "golden": [
+        "panels/host-add-step.operator"
+      ],
+      "shows": [
+        "PI_WORKER_NAME=build4",
+        "The password is not shown here."
+      ]
+    },
+    {
+      "el": "p-wha-wait",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-add.mjs#addWait",
+      "golden": [
+        "panels/host-add-step.operator"
+      ],
+      "shows": [
+        "Not seen yet",
+        "NOAUTH or WRONGPASS"
+      ]
+    },
+    {
+      "el": "p-wha-checks",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/host-add.mjs#addChecks",
+      "golden": [
+        "panels/host-add-joined.operator"
+      ],
+      "shows": [
+        "Others",
+        "Copy the triggers file to build3"
+      ]
+    },
+    {
+      "el": "p-wha-states",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "The card's own list of states: the page draws each in place, where it holds; the goldens below show them."
+    },
+    {
+      "el": "**1. Valkey**: the address it also listens on, a button only in a console on Valkey's own machine that may set it up; the trust line stands under it.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wha-valkey",
+      "source": "admin/src/console/panels/host-add.mjs#addValkey",
+      "golden": [
+        "panels/host-add.operator"
+      ],
+      "shows": [
+        "Whoever holds the address with its password can do anything in this fleet."
+      ]
+    },
+    {
+      "el": "**2. On the new machine**: its name, then what is typed there: install, three lines of its .env, and its services. The password is never shown: the page says where it stands.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wha-install",
+      "source": "admin/src/console/panels/host-add.mjs#addInstall",
+      "golden": [
+        "panels/host-add-step.operator"
+      ],
+      "shows": [
+        "npx pi-dispatch up",
+        "npx pi-dispatch service install",
+        "VALKEY_PASSWORD="
+      ]
+    },
+    {
+      "el": "**3. First beat**: not seen yet with what doctor says there and what each means, or joined.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wha-wait",
+      "source": "admin/src/console/panels/host-add.mjs#addWait",
+      "golden": [
+        "panels/host-add-step.operator"
+      ],
+      "shows": [
+        "npx pi-dispatch doctor",
+        "ECONNREFUSED or a timeout"
+      ]
+    },
+    {
+      "el": "**4. After it joins**: release, image, clock, triggers file, projects, dollar caps and model keys beside the others, with Copy the triggers file where it differs.",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wha-checks",
+      "source": "admin/src/console/panels/host-add.mjs#addChecks",
+      "golden": [
+        "panels/host-add-joined.operator"
+      ],
+      "shows": [
+        "others also have openai",
+        "not known for every machine"
+      ]
+    },
+    {
+      "el": "This deployment's own .env, the host registry with each machine's prints, and doctor's results (docs/multi-host.md).",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wha-checks",
+      "source": "admin/src/console/panels/host-add.mjs#addChecks",
+      "golden": [
+        "panels/host-add-joined.operator"
+      ],
+      "shows": [
+        "Doctor ran on it",
+        "what it saw"
+      ]
+    },
+    {
+      "el": "**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "The card's sample deployment, never a value of the console's."
+    },
+    {
+      "el": "host-add.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wha-install",
+      "source": "admin/src/console/panels/host-add.mjs#addInstall",
+      "golden": [
+        "panels/host-add.operator"
+      ],
+      "shows": [
+        "Show its step"
+      ]
+    },
+    {
+      "el": "host-add-step.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wha-valkey",
+      "source": "admin/src/console/panels/host-add.mjs#addValkey",
+      "golden": [
+        "panels/host-add-step.operator"
+      ],
+      "shows": [
+        "It listens on"
+      ]
+    },
+    {
+      "el": "host-add-joined.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wha-wait",
+      "source": "admin/src/console/panels/host-add.mjs#addWait",
+      "golden": [
+        "panels/host-add-joined.operator"
+      ],
+      "shows": [
+        "build3 joined",
+        "Its labels and settings"
+      ]
+    },
+    {
+      "el": "host-add-elsewhere.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wha-valkey",
+      "source": "admin/src/console/panels/host-add.mjs#addValkey",
+      "golden": [
+        "panels/host-add-elsewhere.operator"
+      ],
+      "shows": [
+        "It is on the network already.",
+        "valkey.lan:6399"
+      ]
+    },
+    {
+      "el": "host-add-no-setup.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wha-valkey",
+      "source": "admin/src/console/panels/host-add.mjs#addValkey",
+      "golden": [
+        "panels/host-add-no-setup.operator"
+      ],
+      "shows": [
+        "service install --console --host-setup"
+      ]
+    },
+    {
+      "el": "host-add-closed.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wha-valkey",
+      "source": "admin/src/console/panels/host-add.mjs#addValkey",
+      "golden": [
+        "panels/host-add-closed.operator"
+      ],
+      "shows": [
+        "The change did not finish, so it was closed again"
+      ]
+    },
+    {
+      "el": "host-add-unread.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wha-wait",
+      "source": "admin/src/console/panels/host-add.mjs#addWait",
+      "golden": [
+        "panels/host-add-unread.operator"
+      ],
+      "shows": [
+        "Whether it is here is not known."
+      ]
+    },
+    {
+      "el": "host-add-read-only.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wha-valkey",
+      "source": "admin/src/console/panels/host-add.mjs#addValkey",
+      "golden": [
+        "panels/host-add-read-only.operator"
+      ],
+      "shows": [
+        "This console is read-only, so it does not change the address."
+      ]
+    }
+  ]
+}

@@ -26,8 +26,8 @@ import {
   registryPartText, registryReadInPart, rowLastSeen, timeHtml, unaskedQueuesText, unreadHostText, upgradeAskedLine, upgradeFold, upgradeOfferOf, waitingFloor, waitingPausedUnread,
 } from "./common.mjs";
 import { labelsOf, machineProblems, waitsFor } from "./fleet.mjs";
-import { WHAT_IT_IS, act, acts, cellActs, doctorOf, jobAct, list, note, operatorOf, ref, runLink, said as cellSaid, tableOf, taskOf, venueHref, waitActs, waitHtml, waitIcon, whileJobEnded } from "./fleet-parts.mjs";
-import { askBlocked, ask, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, pullImage, readOf, said, says, settingsHref, venueLinks } from "./machine-parts.mjs";
+import { WHAT_IT_IS, act, acts, cellActs, doctorOf, jobAct, list, note, operatorOf, ref, runLink, tableOf, taskOf, venueHref, waitActs, waitHtml, waitIcon, whileJobEnded } from "./fleet-parts.mjs";
+import { ask, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, pullImage, readOf, said, says, settingsHref } from "./machine-parts.mjs";
 import { HOST_NO_EXPIRY_TEXT, JOBS_UNREAD_TEXT, REGISTRY_UNREAD_TEXT, hostSkewText } from "./overview.mjs";
 import { answerWords, askMark, pausedJob, questionHref } from "./paused-jobs.mjs";
 

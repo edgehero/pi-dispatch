@@ -535,6 +535,10 @@ test("cmd: an argument list, each argument a plain word or POSIX single-quoted, 
   assert.equal(codeText(ui.cmd(["FOO=bar", "x", "a=b", "--model=a/b", "=ls", "=", "x="])), `'FOO=bar' x a=b --model=a/b '=ls' '=' x=`);
   assert.equal(codeText(ui.cmd(["=x"])), `'=x'`);
   assert.equal(codeText(ui.cmd(["pi-dispatch"])), "pi-dispatch");
+  // Several commands of one step (issue #1361): each its own list, joined so that one that fails ends the line, and an argument that is
+  // `&&` itself stays an argument.
+  assert.equal(codeText(ui.cmd([["mkdir", "pi"], ["cd", "a b"], ["echo", "&&"]])), "mkdir pi && cd 'a b' && echo '&&'");
+  for (const bad of [[["mkdir"], []], [["mkdir"], "cd"], [["mkdir"], [7]], ["mkdir", ["cd"]]]) assert.throws(() => ui.cmd(bad), TypeError, JSON.stringify(bad));
   // A whole command line as one string, an empty list, and an argument that is not a string are refused.
   for (const bad of ["pi-dispatch chat gh-1", [], null, [7], ["pi-dispatch", null]]) assert.throws(() => ui.cmd(bad), TypeError, JSON.stringify(bad));
 });

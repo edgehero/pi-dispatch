@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
 import { FLEET_UPGRADE_LIMITS, backProblem, goOn, leftImage, machinesFor, newFleetUpgrade, oldImages, pausesAgain, putBack } from "../fleet-upgrade.mjs";
-import { plural } from "./confirm-view.mjs";
+import { plural } from "../words.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 import { machineReasonWords } from "./machine-actions.mjs";
 import { pausedCloseLines } from "./paused-close.mjs";

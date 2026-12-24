@@ -29,7 +29,9 @@
         "panels/dock-read-only",
         "panels/event-check-readonly",
         "panels/fleet-read-only",
+        "panels/host-add-read-only",
         "panels/host-read-only",
+        "panels/host-retire-read-only",
         "panels/host-settings-read-only",
         "panels/jobs-read-only",
         "panels/kept-pages-readonly",
@@ -81,8 +83,39 @@
         "panels/tasks-read-only",
         "panels/trigger-gets-read-only",
         "panels/updates-readonly",
+        "panels/upgrade-read-only",
         "panels/watch-board-read-only",
         "panels/zero-touch-readonly"
+      ]
+    },
+    {
+      "kind": "env",
+      "snippet": "PI_WORKER_NAME=build4",
+      "until": "D",
+      "reason": "The step on a machine that has no pi-dispatch yet, so no worker there can carry out a request: a person types it there (issue #1361, #1293's section D).",
+      "pages": [
+        "host-add",
+        "panels/host-add-elsewhere",
+        "panels/host-add-step"
+      ]
+    },
+    {
+      "kind": "env",
+      "snippet": "VALKEY_URL=redis://10.0.0.5:6379",
+      "until": "D",
+      "reason": "The step on a machine that has no pi-dispatch yet, so no worker there can carry out a request: a person types it there (issue #1361, #1293's section D).",
+      "pages": [
+        "host-add",
+        "panels/host-add-step"
+      ]
+    },
+    {
+      "kind": "env",
+      "snippet": "VALKEY_URL=redis://valkey.lan:6399",
+      "until": "D",
+      "reason": "The step on a machine that has no pi-dispatch yet, so no worker there can carry out a request: a person types it there (issue #1361, #1293's section D).",
+      "pages": [
+        "panels/host-add-elsewhere"
       ]
     },
     {
@@ -144,6 +177,36 @@
         "panels/sandboxes-waiting-readonly",
         "panels/sandboxes-waiting-unread",
         "sandboxes"
+      ]
+    },
+    {
+      "kind": "dotenv",
+      "snippet": "It is the line VALKEY_PASSWORD in the .env of the deployment folder on a machine that is in the fleet.",
+      "until": "D",
+      "reason": "Where the password for that step stands: a page is kept, copied and photographed, so it is never shown on one (issue #1361).",
+      "pages": [
+        "panels/host-add-elsewhere"
+      ]
+    },
+    {
+      "kind": "dotenv",
+      "snippet": "It is the line VALKEY_PASSWORD in the .env of the deployment folder on mini1.",
+      "until": "D",
+      "reason": "Where the password for that step stands: a page is kept, copied and photographed, so it is never shown on one (issue #1361).",
+      "pages": [
+        "host-add",
+        "panels/host-add-step"
+      ]
+    },
+    {
+      "kind": "dotenv",
+      "snippet": "Then set these three lines in the .env of that folder, in place of what stands there:",
+      "until": "D",
+      "reason": "The step on a machine that has no pi-dispatch yet, so no worker there can carry out a request: a person types it there (issue #1361, #1293's section D).",
+      "pages": [
+        "host-add",
+        "panels/host-add-elsewhere",
+        "panels/host-add-step"
       ]
     },
     {

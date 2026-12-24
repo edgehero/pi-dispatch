@@ -15,7 +15,7 @@ import { onWords, overWords, stoppedWords, waitingWords } from "../fleet-upgrade
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { props, wfCard } from "./automation-page.mjs";
-import { HOSTS_UNREAD_TEXT, canAct, hostAskBlocked, hostsUnread, plural, registryReadInPart, timeHtml } from "./common.mjs";
+import { HOSTS_UNREAD_TEXT, hostAskBlocked, hostsUnread, plural, registryReadInPart, timeHtml } from "./common.mjs";
 import { act, acts, linkHost, list, note, operatorOf, runLink, tableOf } from "./fleet-parts.mjs";
 import { said, says } from "./machine-parts.mjs";
 

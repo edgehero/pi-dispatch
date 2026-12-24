@@ -849,6 +849,7 @@ export function cmd(argv, { host = null } = {}) {
   if (!Array.isArray(argv) || argv.length === 0) throw new TypeError("kit.cmd: a command is a non-empty argument list");
   // Several commands in one box, each run only where the one before it ended well.
   const all = Array.isArray(argv[0]) ? argv : [argv];
+  if (!all.every((one) => Array.isArray(one) && one.length > 0)) throw new TypeError("kit.cmd: each command is a non-empty argument list");
   const words = all.flatMap((one, n) => [...(n === 0 ? [] : ["&&"]), ...one.map((a, i) => shellWord(a, i === 0, "cmd"))]);
   const line = words.map((w, i) => html`${i === 0 ? null : " "}<span>${w}</span>`);
   const box = html`<div class="cmd"><code>${line}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy</button></div>`;

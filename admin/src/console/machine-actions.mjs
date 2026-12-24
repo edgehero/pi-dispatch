@@ -50,7 +50,7 @@ export const BOUND_WORDS = Object.freeze({
   retrying: ["lost job waits for it to come back", "lost jobs wait for it to come back", "cancel it, or let it run again"],
   preparing: ["sandbox is being prepared", "sandboxes are being prepared", "let it finish"],
   resident: ["always-on automation runs on it", "always-on automations run on it", "give it another machine in the triggers file"],
-  automation: ["automation that is on names it", "automations that are on name it", "switch it off, or give it another machine (run.worker) in the triggers file"],
+  automation: ["automation that is on names it", "automations that are on name it", "switch it off, or change its machine (run.worker) on its page"],
   sandbox: ["kept sandbox is on it", "kept sandboxes are on it", "end it on Sandboxes"],
   recovery: ["run's checkpoint is kept on it", "runs' checkpoints are kept on it", "let it recover, or cancel it"],
   subscription: ["plan is signed in on it", "plans are signed in on it", "move the connection to another machine first"],

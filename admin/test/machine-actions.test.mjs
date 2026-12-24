@@ -130,7 +130,7 @@ test("a live machine is not retired while this console's own triggers file sends
   w.ctx.a.goneMachines = { automations: async (host) => { assert.equal(host, "mini1"); if (names === null) throw new Error("it does not read"); return names; } };
   const held = await act("host-retire").preview(BODIES["host-retire"], w.ctx);
   assert.deepEqual([held.status, held.payload], [409, undefined]);
-  assert.match(held.refusal, /^The triggers file of this console's own machine still sends work to mini1, so it is not retired\. 2 automations that are on name it: nightly, fix\. To settle it: switch it off, or give it another machine[^]*Nothing was changed\.$/);
+  assert.match(held.refusal, /^The triggers file of this console's own machine still sends work to mini1, so it is not retired\. 2 automations that are on name it: nightly, fix\. To settle it: switch it off, or change its machine \(run\.worker\) on its page\. Nothing was changed\.$/);
   names = null;
   assert.equal((await act("host-retire").preview(BODIES["host-retire"], w.ctx)).status, 503, "a file that does not read is no such answer");
   names = [];

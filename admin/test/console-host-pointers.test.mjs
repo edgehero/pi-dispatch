@@ -258,13 +258,14 @@ test("no golden points a person at a file, a variable or a command but those lis
 /**
  * The pages issue #1293's section D names, which keep their pointers for good: signing in before a session exists (the
  * sign-in pages), a console that cannot read Valkey (the 503 page) and its own Valkey address changed under it (the
- * restart notice), host setup that needs root (a venue's page), and the 421 page's tunnel. Two D entries are held to
+ * restart notice), host setup that needs root (a venue's page), the 421 page's tunnel, and (issue #1361) the step on a machine that
+ * has no pi-dispatch yet, which no worker can carry out (Add a machine). Two D entries are held to
  * their words instead of their pages: the read-only switch, which shows wherever a console is read-only, and (issue
  * #1293 PR 6c) the sandbox gateway's "enabled by hand per host", which shows wherever the browser terminal is described
  * and is followed there by why: it needs its own HTTPS origin and an enrollment of the console's sign-in origins, which
  * no browser may make (REQ-SANDBOX-BROWSER-GATEWAY).
  */
-const SECTION_D_PAGES = /^(?:login|login-code|panels\/login-[a-z-]+|error-503|error-421|panels\/venue-[a-z-]+|panels\/restart-needed(?:-managed)?)$/;
+const SECTION_D_PAGES = /^(?:login|login-code|panels\/login-[a-z-]+|error-503|error-421|panels\/venue-[a-z-]+|(?:panels\/)?host-add(?:-[a-z-]+)?|panels\/restart-needed(?:-managed)?)$/;
 const SECTION_D_WORDS = Object.freeze(["PI_CONSOLE_READ_ONLY=1", "It is off by default and enabled by hand per host."]);
 
 test("section D is what stays outside the browser for good, and every other entry names the pull request that removes it", () => {

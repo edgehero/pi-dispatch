@@ -1,0 +1,182 @@
+/**
+ * What the pages that change the fleet read and say (issue #1361): the reader beside the snapshot (`fleet-changes-read.mjs`), and the
+ * words of the pages to add, retire, rename and upgrade where a wrong one would send a person the wrong way.
+ */
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
+import { hostChangingKey } from "@edgehero/pi-dispatch/machine-names";
+import { hostRetiredKey } from "@edgehero/pi-dispatch/machine-journal";
+import { makeGoneMachines } from "../src/gone-machines.mjs";
+import { ENDED_SHOWN_MS, makeFleetChangeReads, valkeyPlace } from "../src/console/fleet-changes-read.mjs";
+import { newFleetUpgrade } from "../src/fleet-upgrade.mjs";
+import { FLEET_DRAW } from "./helpers/fleet-goldens.mjs";
+import { retired } from "./helpers/fleet-change-fixture.mjs";
+import { wordsOf } from "./helpers/real-console.mjs";
+
+const AT = 1_800_000_000_000;
+/** Redis as the reader uses it, over a Map, with what was asked of it. */
+function mapRedis(entries = {}) {
+  const kept = new Map(Object.entries(entries)), asked = [];
+  return {
+    kept, asked,
+    scan: async (_cursor, _match, pattern) => { asked.push("scan"); return ["0", [...kept.keys()].filter((k) => k.startsWith(pattern.slice(0, -1)))]; },
+    mget: async (...keys) => { asked.push("mget"); return keys.map((k) => kept.get(k) ?? null); },
+    get: async (key) => kept.get(key) ?? null,
+  };
+}
+
+test("valkeyPlace: host and port without the password, what is this machine alone, and null for text that is no address", () => {
+  assert.deepEqual(valkeyPlace(null), { host: "127.0.0.1", port: 6379, local: true });
+  assert.deepEqual(valkeyPlace("redis://:s3cret@10.0.0.5:6380/2"), { host: "10.0.0.5", port: 6380, local: false });
+  assert.deepEqual(valkeyPlace("rediss://valkey.lan"), { host: "valkey.lan", port: 6379, local: false });
+  assert.equal(valkeyPlace("redis://[::1]:6379").local, true);
+  for (const bad of ["10.0.0.5:6379", "http://10.0.0.5", "redis://", "nonsense"]) assert.equal(valkeyPlace(bad), null, bad);
+});
+
+test("valkey: a file that was not read is unread, an address of this very machine is here, and only a local one asks how its change ended", () => {
+  const of = (env, over = {}) => makeFleetChangeReads({ readEnv: () => ({ env, unread: [] }), self: () => "m1", hostSetup: () => true, finished: () => "closed", interfaces: () => ({ en0: [{ address: "10.0.0.5" }] }), ...over }).valkey();
+  assert.deepEqual(of({ PI_VALKEY_LISTEN: "10.0.0.5" }), { host: "127.0.0.1", port: 6379, local: true, here: true, listen: "10.0.0.5", self: "m1", hostSetup: true, finished: "closed" });
+  assert.deepEqual([of({ VALKEY_URL: "redis://10.0.0.5:6379" }).here, of({ VALKEY_URL: "redis://10.0.0.5:6379" }).finished], [true, null]);
+  assert.equal(of({ VALKEY_URL: "redis://10.0.0.6:6379" }).here, false);
+  assert.deepEqual(of({}, { readEnv: () => ({ env: {}, unread: ["VALKEY_URL"] }) }), { unread: true });
+  assert.deepEqual(of({}, { readEnv: () => { throw new Error("EACCES"); } }), { unread: true });
+  assert.deepEqual(of({ VALKEY_URL: "not an address" }), { unread: true });
+  // A console that cannot tell its own name says so, and does not throw.
+  assert.equal(of({}, { self: () => { throw new Error("no name"); } }).self, null);
+});
+
+test("changes: who is renamed or retired and how a retirement ended, a day long; a live load scans nothing, and a failed read is unread", async () => {
+  let now = AT;
+  const redis = mapRedis({
+    [hostChangingKey("m1")]: "rename", [hostChangingKey("m2")]: "retire", [hostChangingKey("m3")]: "another-word",
+    [hostRetiredKey("m2")]: JSON.stringify(retired({ host: "m2", at: AT - 1000 })), [hostRetiredKey("m4")]: JSON.stringify(retired({ host: "m4", at: AT - 1000 })),
+    [hostRetiredKey("m5")]: JSON.stringify(retired({ host: "m5", at: AT - ENDED_SHOWN_MS })), [hostRetiredKey("m6")]: "{not json", [hostRetiredKey("m7")]: JSON.stringify(retired({ host: "another", at: AT })),
+  });
+  const reads = makeFleetChangeReads({ redis, now: () => now });
+  // A live load knows only the rows' names, and scans no keyspace.
+  assert.deepEqual(await reads.changes([{ name: "m1" }], { live: true }), { changing: [{ host: "m1", op: "rename" }], ended: [] });
+  assert.deepEqual(redis.asked, ["mget"]);
+  const got = await reads.changes([{ name: "m1" }]);
+  assert.deepEqual(got.changing, [{ host: "m1", op: "rename" }, { host: "m2", op: "retire" }]);
+  assert.deepEqual(got.ended.map((r) => r.host), ["m4"], "not one that leaves again, that is a day old, that does not read or that is of another");
+  // One scan (of two kinds of key) a minute, however often a person asks.
+  await reads.changes([]);
+  assert.equal(redis.asked.filter((x) => x === "scan").length, 2);
+  now += 60_000;
+  await reads.changes([]);
+  assert.equal(redis.asked.filter((x) => x === "scan").length, 4);
+  redis.mget = async () => { throw new Error("down"); };
+  assert.deepEqual(await reads.changes([]), { unread: true });
+  assert.deepEqual(await makeFleetChangeReads({}).changes([]), { unread: true });
+  assert.deepEqual(await makeFleetChangeReads({ redis: mapRedis(), now: () => now }).changes([]), { changing: [], ended: [] });
+});
+
+test("leaving: unread is never free, for each part that did not read", async () => {
+  assert.deepEqual(await makeFleetChangeReads({}).leaving("m1"), { unread: true });
+  const redis = mapRedis();
+  const gone = (over) => ({ facts: async () => ({ facts: { live: false, bound: [], failed: 0, cut: 0, upgrading: false } }), ...over });
+  assert.deepEqual(await makeFleetChangeReads({ redis, gone: gone() }).leaving("m1"), { live: false, bound: [], failed: 0, cut: 0, upgrading: false, changing: null });
+  assert.deepEqual(await makeFleetChangeReads({ redis, gone: gone({ facts: async () => ({ unknown: true }) }) }).leaving("m1"), { unknown: true, changing: null });
+  assert.deepEqual(await makeFleetChangeReads({ redis, gone: gone({ facts: async () => { throw new Error("down"); } }) }).leaving("m1"), { unread: true });
+  assert.deepEqual(await makeFleetChangeReads({ redis: { ...redis, get: async () => { throw new Error("down"); } }, gone: gone() }).leaving("m1"), { unread: true });
+  // What a page that stays open asks again within five seconds is the answer it had, and whether it is changing is read each time.
+  let asked = 0, now = AT;
+  const reads = makeFleetChangeReads({ redis, now: () => now, gone: gone({ facts: async () => { asked += 1; return { unknown: true }; } }) });
+  await reads.leaving("m1"); await reads.leaving("m1");
+  redis.kept.set(hostChangingKey("m1"), "retire");
+  assert.deepEqual([await reads.leaving("m1"), asked], [{ unknown: true, changing: "retire" }, 1]);
+  now += 5_000;
+  await reads.leaving("m1");
+  assert.equal(asked, 2);
+});
+
+test("upgrade: the record with what is left once it is over, a refused run that ran again not among them", async () => {
+  const record = { ...newFleetUpgrade({ to: "5.9.0", by: "ann", at: 1_000, pausedBefore: [], machines: [{ name: "m1", from: "5.8.1" }] }) };
+  const service = (over = {}) => ({ version: "5.9.0", consoleManaged: () => true, read: async () => ({ record }), skewed: async (...at) => { service.at = at; return { runs: [{ jobId: "a" }, { jobId: "b" }], short: true }; }, reruns: async () => ({ a: "a.r1" }), ...over });
+  const of = (svc) => makeFleetChangeReads({ upgrade: () => svc, self: () => "m1" }).upgrade();
+  assert.deepEqual(await of(service()), { record, stranded: false, unreadable: false, version: "5.9.0", managed: true, self: "m1" });
+  const over = { ...record, state: "ended", resumedAt: 2_000, endedAt: 3_000 };
+  assert.deepEqual((await of(service({ read: async () => ({ record: over }) }))).left, { runs: ["b"], claimed: 1, short: true });
+  assert.deepEqual(service.at, [1_000, 3_000]);
+  // The record was read and the runs were not: the first is drawn, the second says so.
+  const half = await of(service({ read: async () => ({ record: over }), skewed: async () => { throw new Error("down"); } }));
+  assert.deepEqual([half.record.state, half.left], ["ended", { unread: true }]);
+  assert.deepEqual(await of(service({ read: async () => { throw new Error("down"); } })), { unread: true });
+  assert.deepEqual(await of(null), { unread: true });
+});
+
+const BASE = process.env.VALKEY_TEST_URL;
+if (!BASE && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("fleet-changes REQUIRES VALKEY_TEST_URL when PI_DISPATCH_REQUIRE_WORKER_TESTS=1");
+const skip = BASE ? false : "needs VALKEY_TEST_URL";
+const live = BASE ? (() => { const u = new URL(BASE); u.pathname = "/8"; return u.toString(); })() : null;
+const client = live ? makeRedisClient(live) : null;
+const KEYS = ["pd-fc-a", "pd-fc-b"].flatMap((n) => [hostChangingKey(n), hostRetiredKey(n)]);
+after(async () => { if (client) { await client.del(...KEYS); client.disconnect(); } });
+
+test("over a real Valkey: a name nobody has is unknown, and a retirement is found by its key alone", { skip }, async () => {
+  await client.del(...KEYS);
+  await client.set(hostChangingKey("pd-fc-a"), "retire");
+  await client.set(hostRetiredKey("pd-fc-b"), JSON.stringify(retired({ host: "pd-fc-b", at: Date.now() })));
+  const reads = makeFleetChangeReads({ redis: client, gone: makeGoneMachines({ redis: client, url: live }) });
+  const got = await reads.changes([]);
+  assert.ok(got.changing.some((c) => c.host === "pd-fc-a" && c.op === "retire"));
+  assert.ok(got.ended.some((r) => r.host === "pd-fc-b"));
+  assert.deepEqual(await reads.leaving("pd-fc-nobody"), { unknown: true, changing: null });
+});
+
+// ---- the pages ------------------------------------------------------------------------------------------------------------------
+
+const drawn = async (state) => { const page = await FLEET_DRAW[state](); return page.slice(page.indexOf("<main"), page.indexOf("</main>")); };
+const actions = (page) => [...page.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]);
+const say = async (state) => wordsOf(await drawn(state)).replace(/\s+/g, " ");
+
+test("Retire: no button on the machine that holds Valkey, while it leaves, is renamed or an upgrade is open, or where nothing was read", async () => {
+  const ops = ["host-retire", "host-rename", "host-retire-gone"];
+  const has = async (state) => actions(await drawn(state)).filter((a) => ops.includes(a));
+  for (const state of ["valkey", "changing", "renaming", "upgrading", "unread", "no-snapshot", "read-only", "retired"]) assert.deepEqual(await has(`host-retire-${state}.operator`), [], state);
+  assert.deepEqual((await has("host-retire.operator")).sort(), ["host-rename", "host-retire"]);
+  assert.deepEqual(await has("host-retire-gone.operator"), ["host-retire-gone"]);
+});
+
+test("Retire: what was not read is not known, never nothing bound", async () => {
+  const unread = await say("host-retire-unread.operator");
+  assert.match(unread, /It was not read\./);
+  assert.doesNotMatch(unread, /Nothing that this page can see/);
+  assert.match(await say("host-retire-free.operator"), /Nothing that this page can see/);
+});
+
+test("Add: the step names the address, the release and the name, and no password; it is not drawn before there is an address", async () => {
+  const step = await say("host-add-step.operator");
+  for (const words of ["@edgehero/pi-dispatch@5.9.0", "PI_WORKER_NAME=build4", "VALKEY_URL=redis://10.0.0.5:6379"]) assert.ok(step.includes(words), words);
+  assert.match(await drawn("host-add-step.operator"), /VALKEY_PASSWORD=<\/pre>/);
+  for (const state of ["no-setup", "unread", "read-only"]) assert.doesNotMatch(await say(`host-add-${state}.operator`), /PI_WORKER_NAME=/, state);
+  // Valkey's address is a button only in a console that may set its machine up.
+  assert.ok(actions(await drawn("host-add-closed.operator")).includes("valkey-listen"));
+  for (const state of ["no-setup", "elsewhere", "read-only"]) assert.ok(!actions(await drawn(`host-add-${state}.operator`)).includes("valkey-listen"), state);
+});
+
+test("Upgrade: each state's own buttons, and none where a newer console keeps it or it was not read", async () => {
+  const has = async (state) => [...new Set(actions(await drawn(`upgrade-${state}.operator`)).filter((a) => a.startsWith("fleet-upgrade-")))].sort();
+  assert.deepEqual(await has("none"), ["fleet-upgrade-start"]);
+  assert.deepEqual(await has("running"), ["fleet-upgrade-stop"]);
+  assert.deepEqual(await has("stopped"), ["fleet-upgrade-back", "fleet-upgrade-end", "fleet-upgrade-go-on"]);
+  assert.ok((await has("stranded")).includes("fleet-upgrade-go-on"));
+  for (const state of ["unread", "newer-console", "busy", "read-only", "no-snapshot"]) assert.deepEqual(await has(state), [], state);
+  assert.match(await say("upgrade-unread.operator"), /It was not read\./);
+  assert.match(await say("upgrade-newer-console.operator"), /A newer console keeps this upgrade/);
+  for (const state of ["none", "running", "done"]) assert.match(await say(`upgrade-${state}.operator`), /What stays yours/, state);
+});
+
+test("Fleet: a viewer sees that the fleet changes, with no link, no reason and no way out; unread is said", async () => {
+  const viewer = await drawn("fleet-changing.viewer");
+  assert.match(wordsOf(viewer), /The upgrade to 5\.9\.0 stands still/);
+  assert.doesNotMatch(viewer, /fleet\/(?:host\/retire|upgrade|add)/);
+  assert.doesNotMatch(wordsOf(viewer), /Quadlet|service install/);
+  assert.match(await drawn("fleet-changing.operator"), /fleet\/upgrade/);
+  assert.match(await say("fleet-changes-unread.operator"), /could not be read|not read/);
+});
+
+test("a machine that is gone: its page links an operator to its retirement", async () => {
+  assert.match(await drawn("host-gone.operator"), /fleet\/host\/retire\?name=/);
+});

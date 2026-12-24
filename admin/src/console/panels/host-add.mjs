@@ -13,7 +13,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { VALKEY_FINISHED_WORDS } from "../valkey-words.mjs";
-import { props, wfCard } from "./automation-page.mjs";
+import { wfCard } from "./automation-page.mjs";
 import { HOSTS_UNREAD_TEXT, beatAgeOf, canAct, hostsUnread, registryReadInPart, rowLastSeen, timeHtml } from "./common.mjs";
 import { copyActs, copyTargetsOf } from "./elsewhere-parts.mjs";
 import { acts, doctorOf, hostHref, list, note, operatorOf, tableOf } from "./fleet-parts.mjs";

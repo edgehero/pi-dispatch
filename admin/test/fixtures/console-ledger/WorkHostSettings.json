@@ -1,7 +1,7 @@
 {
   "card": "WorkHostSettings",
   "pr": 1361,
-  "words": "bddd60e0453e166a014c0b7fe3fcca00085a4e9ba543f87c98f7416aa4cebb4f",
+  "words": "b0a847e32850c3942a3469dfa593e1308dc279945884549173f38683fc8faea6",
   "elements": [
     {
       "el": "p-whs-ident",
@@ -12,7 +12,7 @@
         "panels/host-settings.operator"
       ],
       "shows": [
-        "Rename it",
+        "Rename or retire it",
         "Only people read it."
       ]
     },
@@ -183,7 +183,7 @@
       "reason": "The card's own list of states: the page draws each in place, where it holds; the goldens below show them."
     },
     {
-      "el": "**Identity**: Rename, one line of description and the labels (#1321). An emptied field takes the value away. The description is for people alone.",
+      "el": "**Identity**: one line of description and the labels (#1321), with a link to rename or retire the machine (WorkHostRetire). An emptied field takes the value away. The description is for people alone.",
       "kind": "readme",
       "status": "new",
       "panel": "p-whs-ident",
