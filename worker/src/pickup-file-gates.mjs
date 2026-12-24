@@ -17,7 +17,7 @@ import { MERGE_POLICY_COMMENTS } from "./comment-tables.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { makeCheckMergePolicy, mergePolicyJobProblem } from "./merge-policy.mjs";
 import { makeCheckModelSelectionPolicy } from "./model-selection-policy.mjs";
-import { decideQuestionPickup, isAnswerCandidate, makeCheckQuestionPolicy } from "./question-runtime.mjs";
+import { decideQuestionPickup, isAnswerCandidate, makeCheckQuestionPolicy, savedAnswerQuestion } from "./question-runtime.mjs";
 import { makeCheckOnceSpent, makeCheckPrivateEndpoints, makeCheckWaitSkew } from "./triggers-file.mjs";
 import { parseTriggers as loaderParseTriggers } from "./triggers.mjs";
 import { cronJobId } from "./trigger-identity.mjs";
@@ -87,7 +87,7 @@ export function makePickupFileGates({ triggersPath, fs = nodeFs, allowedModels, 
 		// `runJob`'s first check (worker/src/processor.mjs): a console answer, a continuation, or a forge comment that may
 		// answer, by the processor's own test, with the job's id as the processor gives it.
 		async question(job, { queueJobId, queuedAt }) {
-			if (job.questionAnswer === undefined && job.questionContinuation === undefined && !isAnswerCandidate(job)) return null;
+			if (job.questionAnswer === undefined && job.questionContinuation === undefined && !isAnswerCandidate(job) && savedAnswerQuestion(job) === null) return null;
 			if (store === null) return { unknown: true };
 			const decided = await decideQuestionPickup({ ...job, id: jobIdOf(job, queueJobId) }, { queuedAt: Number.isSafeInteger(queuedAt) ? queuedAt : null, store, checkPolicy, now });
 			if (decided.error) return { unknown: true };

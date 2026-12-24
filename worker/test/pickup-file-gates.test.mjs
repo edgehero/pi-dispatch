@@ -564,6 +564,10 @@ test("the question decision reads and never writes: a bind, a retry's rebind, a 
 	assert.deepEqual(Object.keys(await decide(cont, () => ({ refused: "question-policy-changed" }))).sort(), ["refused", "withdraw"]);
 	assert.deepEqual(await decide((await KINDS.plainComment(d)).job), { pass: true });
 	assert.equal((await decide({ ...cont, data: { ...cont.data, questionContinuation: { ...cont.data.questionContinuation, generation: 9 } } })).refused, "question-superseded");
+	// Issue #1601: an answer to a saved conversation that names its question, judged with the same three reads.
+	const saved = (named) => ({ id: "gh-saved-1", timestamp: AT, data: { ...answer.data, parkedReply: true, console: { by: "rob", question: named } } });
+	assert.equal((await decide(saved({ id: bound.bind.id, generation: 1 }))).refused, "question-already-answered");
+	assert.equal((await decide(saved({ id: "0".repeat(64), generation: 1 }))).refused, "question-superseded");
 	assert.deepEqual(writes, [], "no write was asked for");
 });
 
