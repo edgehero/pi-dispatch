@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "a1138a1e595e798200eabf50f5036a12a1311780f8d327106c47afb2054b86cf";
+export const PULSE_CSS_SHA256 = "5cd3c54cf58083d82b882c4ca292828843ea8a2ca5b4261b0b1ae811bf479bb6";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -636,7 +636,7 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .wf-ptag { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px 0 6px; border-radius: 6px; background: var(--surface-2); color: var(--ink); font-size: 11px; font-weight: 750; white-space: nowrap; }
 .wf-ptag::before { flex: none; content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--ink-faint); }
 /* a name longer than its card or its column wraps in its tag, never past the edge */
-.tk__top .wf-ptag, .ny__top .wf-ptag, .wf-props .wf-ptag { max-width: 100%; height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; }
+.tk__top .wf-ptag, .ny__top .wf-ptag, .wl2 .wf-ptag, .wf-props .wf-ptag { max-width: 100%; height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; }
 /* a project's colour is its slot, the first four projects in the projects file's order; after the faint default */
 .wf-pdot--1, .wf-ptag--1::before { background: var(--running); }
 .wf-pdot--2, .wf-ptag--2::before { background: var(--ok); }
