@@ -19,7 +19,7 @@ import { availableParallelism } from "node:os";
 import { DelayedError, UnrecoverableError, Worker } from "bullmq";
 import { assertJudgedConnection, onValkeyError } from "./connection.mjs";
 import { drainFailedConsumer, makeConsumerSupervisor, makeConsumerFailureShutdown } from "./consumer-supervision.mjs";
-import { ruleFinishedJobs } from "./bullmq-internals.mjs";
+import { endsWithItsClient, ruleFinishedJobs } from "./bullmq-internals.mjs";
 import { finishedJobRule } from "./retention.mjs";
 import { jobContainerName } from "./backend-local.mjs";
 import { scrubCredentials } from "./redact.mjs";
@@ -4055,6 +4055,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			...(name ? { name } : {}),
 			...(limiter ? { limiter } : {}),
 		});
+		endsWithItsClient(worker);
 		// Issue #468: an error of this worker is one line, its message, never BullMQ's console.error of the whole object
 		// (which carried a failed AUTH's password in `command.args` before connection.mjs scrubbed it).
 		onValkeyError(worker, `worker ${queueName}`);

@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { makeRedisClient, parseConnection } from "../src/connection.mjs";
+import { enqueueHostRequest, makeHostRequestsQueue } from "../src/host-requests.mjs";
 import { enqueueForgeJob, makeQueue } from "../src/queue.mjs";
 import { enqueueSandboxPreparation, makeSandboxPrepareQueue } from "../src/sandbox-prepare-requests.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -23,6 +24,7 @@ const WORKER = fileURLToPath(new URL("./fixtures/lost-connection-worker.mjs", im
 async function running(t, { jobMs, requestMs = 0 }) {
 	const jobs = makeQueue(parseConnection(url));
 	const requests = makeSandboxPrepareQueue(parseConnection(url), { host: "lost" });
+	const hostRequests = makeHostRequestsQueue(parseConnection(url), { host: "lost" });
 	const redis = makeRedisClient(url);
 	const clear = async () => { const mine = (await redis.keys("*")).filter((key) => !/^run:(?:inbox|steer):/.test(key)); if (mine.length > 0) await redis.del(...mine); };
 	await clear();
@@ -30,7 +32,7 @@ async function running(t, { jobMs, requestMs = 0 }) {
 	const child = fork(WORKER, [url, tempDir("lost-connection-"), String(jobMs), String(requestMs)], { stdio: ["ignore", "ignore", "inherit", "ipc"] });
 	const ended = new Promise((resolve) => child.on("exit", (code, signal) => resolve({ code, signal })));
 	child.on("message", (m) => seen.push(m));
-	t.after(async () => { child.kill("SIGKILL"); await ended; await clear(); await Promise.all([jobs.close(), requests.close()]); redis.disconnect(); });
+	t.after(async () => { child.kill("SIGKILL"); await ended; await clear(); await Promise.all([jobs.close(), requests.close(), hostRequests.close()]); redis.disconnect(); });
 	const said = (event, name) => seen.find((m) => m.event === event && (name === undefined || m.name === name || m.id === name));
 	const until = async (event, name, ms = 20_000) => {
 		for (const end = performance.now() + ms; !said(event, name); await new Promise((r) => { setTimeout(r, 20); })) if (performance.now() > end) throw new Error(`not seen in time: ${event} ${name ?? ""}; seen: ${JSON.stringify(seen).slice(0, 900)}`);
@@ -49,7 +51,8 @@ async function running(t, { jobMs, requestMs = 0 }) {
 	const exit = (ms) => { let timer; return Promise.race([ended, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`the process did not end within ${ms} ms; seen: ${JSON.stringify(seen).slice(0, 900)}`)), ms); })]).finally(() => clearTimeout(timer)); };
 	/** How many connections the worker has open, as it counts them itself. */
 	const sockets = async () => { const at = seen.length; child.send({ count: true }); for (;;) { const m = seen.slice(at).find((x) => x.event === "sockets"); if (m) return m.open; await new Promise((r) => { setTimeout(r, 20); }); } };
-	return { child, seen, until, exit, request, sockets };
+	const askHost = async () => assert.equal((await enqueueHostRequest(hostRequests, { id: randomBytes(16).toString("hex"), host: "lost", by: "rob", op: "doctor", phase: "plan" })).state, "pending");
+	return { child, seen, until, exit, request, askHost, sockets };
 }
 
 test("the job queue's blocking connection ends for good: the running job finishes, and then the worker restarts", opts, async (t) => {
@@ -67,6 +70,8 @@ test("a restart asked for meanwhile, once the jobs are done, does not end the jo
 	w.child.send({ end: ["shared", "blocking"] });
 	await w.until("log", "consumer_failed");
 	w.child.send({ restartIn: 30_000 });
+	await w.until("pickup-stopped");
+	assert.equal(w.seen.some((m) => m.event === "container-ended"), false, "the restart began while the job ran");
 	const { signal } = await w.exit(20_000);
 	assert.equal(signal, null);
 	assert.equal((await w.until("container-ended")).aborted, false);
@@ -98,4 +103,14 @@ test("a sandbox connection ends for good, at rest or in a request: a new consume
 		w.child.kill("SIGTERM");
 		assert.deepEqual(await w.exit(15_000), { code: 0, signal: null });
 	}
+});
+
+test("the host request consumer's connection ends for good in a request: a stop still ends the process", opts, async (t) => {
+	const w = await running(t, { jobMs: 60_000, requestMs: 800 });
+	await w.askHost();
+	await w.until("host-request");
+	w.child.send({ end: ["host", "queue"] });
+	w.child.kill("SIGTERM");
+	assert.deepEqual(await w.exit(15_000), { code: 0, signal: null });
+	assert.ok(await w.until("host-request-ended"));
 });

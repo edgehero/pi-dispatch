@@ -24,6 +24,7 @@
  */
 import { Worker } from "bullmq";
 import { randomBytes } from "node:crypto";
+import { endsWithItsClient } from "./bullmq-internals.mjs";
 import { makeQueue } from "./queue.mjs";
 import { assertJudgedConnection, onValkeyError } from "./connection.mjs";
 import { TOKEN_NAME_RE } from "./console-tokens.mjs";
@@ -276,6 +277,7 @@ export function startHostRequestsWorker({ connection, host, operations, now = Da
 		// (`shown`): the whole answer is the one kept apart above, read by the console where the job is gone.
 		return known && keptApart(known) ? withoutLines(result) : result;
 	}, { lockDuration: 30_000, ...workerOptions, connection, concurrency: 1, maxStalledCount: 0 });
+	endsWithItsClient(worker);
 	onValkeyError(worker, "host request worker");
 	return worker;
 }

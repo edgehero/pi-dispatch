@@ -1,11 +1,12 @@
 /**
  * One worker process for lost-connection.integration.test.mjs (issue #1595): the real `createWorker` with its processor, and the real
- * sandbox consumer wired as start.mjs wires it, over the Valkey at argv[2]. The container and the forge are stand-ins. It tells its
+ * sandbox and host request consumers wired as start.mjs wires them, over the Valkey at argv[2]. The container and the forge are stand-ins. It tells its
  * parent what happens and does what the parent asks: end a client for good, or a restart once its jobs are done.
  */
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { parseConnection, makeRedisClient } from "../../src/connection.mjs";
+import { startHostRequestsWorker } from "../../src/host-requests.mjs";
 import { createWorker } from "../../src/index.mjs";
 import { startSandboxPrepareWorker } from "../../src/sandbox-prepare-requests.mjs";
 import { makeWorkerRestart } from "../../src/worker-restart.mjs";
@@ -44,13 +45,16 @@ const startSandbox = () => {
 	sandbox.on("error", () => {});
 };
 startSandbox();
-closers.push({ close: () => sandbox.close() });
-const restart = makeWorkerRestart({ supervisor: worker.consumerSupervisor, workers: () => [worker], atRest: () => worker.leftJobsRest(), stop: () => worker.stop?.(), log: deps.log });
+const slow = async () => { say("host-request"); await sleep(Number(requestMs)); say("host-request-ended"); return { state: "refused", reason: "unavailable" }; };
+const host = startHostRequestsWorker({ connection: parseConnection(url), host: "lost", operations: { plan: slow, apply: slow } });
+host.on("error", () => {});
+closers.push({ close: () => sandbox.close() }, { close: () => host.close() });
+const restart = makeWorkerRestart({ supervisor: { stop: () => { worker.consumerSupervisor.stop(); say("pickup-stopped"); } }, workers: () => [worker], atRest: () => worker.leftJobsRest(), stop: () => worker.stop?.(), log: deps.log });
 process.on("message", ({ end, restartIn, count }) => {
 	if (count) return void say("sockets", { open: process.getActiveResourcesInfo().filter((kind) => kind === "TCPSocketWrap").length });
 	if (restartIn) return void restart.schedule({ mode: "drained", deadlineMs: restartIn });
-	const of = end[0] === "sandbox" ? sandbox : worker;
+	const of = { sandbox, host, shared: worker }[end[0]];
 	(end[1] === "blocking" ? of.blockingConnection : of.connection)._client.disconnect();
 });
-await Promise.all([worker.waitUntilReady(), sandbox.waitUntilReady()]);
+await Promise.all([worker.waitUntilReady(), sandbox.waitUntilReady(), host.waitUntilReady()]);
 say("ready");

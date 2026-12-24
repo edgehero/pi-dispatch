@@ -96,7 +96,7 @@ test("the installed BullMQ's text says what the module says (a bump that moves o
 	// Issue #1361: the mark a stall check leaves, which fails the job at its next pickup, and that a moved job takes along.
 	assert.ok(bullmqFile("commands/moveStalledJobsToWait-9.lua").includes('"defa", failedReason'), "the mark's field");
 	assert.ok(job.includes("job.deferredFailure = json.defa;"), "job.js reads it");
-	// Issue #1595: a command is tried again for ever on a client that ended, without a pause once the worker closes (`observeConsumer`).
+	// Issue #1595: a command is tried again for ever on a client that ended, without a pause once the worker closes (`endsWithItsClient`).
 	const worker = bullmqFile("classes/worker.js");
 	assert.ok(worker.includes("async retryIfFailed(fn, opts) {") && worker.includes("const maxRetries = opts.maxRetries || Infinity;"), "worker.js: tried again without a limit");
 	assert.ok(worker.includes("if (opts.delayInMs && !this.closing && !this.closed) {"), "worker.js: no pause while it closes");
@@ -443,6 +443,12 @@ test("BullMQ's internals have one owner: no other source file spells a key, a fi
 	// The owner itself is seen, so the walk reached it and the module carries the shapes the scan is looking for.
 	const own = new Set(hits.filter((h) => h.path === MODULE_PATH).map((h) => h.what));
 	for (const what of ["a cron run parser", "a quoted job hash field", "the delayed score's shift", "BullMQ's three-part custom id rule", "a scheduler key's bound"]) assert.ok(own.has(what), `the module itself matches ${what}`);
+});
+
+test("issue #1595: every Worker this project builds gives up on a client that ended, so none of them can keep the process from ending", () => {
+	const built = ownerScanSources().filter((f) => f.path.includes("/src/")).flatMap((f) => { return [...f.code.matchAll(/(?:const )?(\w+) = new Worker(?:Class)?\(/g)].map((m) => ({ path: f.path, wrapped: f.code.indexOf(`endsWithItsClient(${m[1]});`, m.index) > 0 })); });
+	assert.deepEqual(built.map((b) => b.path).sort(), ["worker/src/host-requests.mjs", "worker/src/index.mjs", "worker/src/sandbox-prepare-requests.mjs"], "a new one belongs in this list, and calls endsWithItsClient");
+	assert.deepEqual(built.filter((b) => !b.wrapped), []);
 });
 
 test("the one-owner scan is not vacuous: each pattern catches a spelling the source trees once had", () => {
