@@ -161,9 +161,13 @@ def hostsettings_page():
         acts(btn("Read the worker&#39;s log", "ghost", "runs")) + fold("The worker&#39;s log", '<pre class="as-pre">14:02:11 egress proxy: no answer on 127.0.0.1:3128\n14:02:12 billing#260 refused: egress-proxy-down</pre>' + note("The last 200 lines, read 1m ago. This console forgets them after 10 minutes."), open_=True, sub="read 1m ago"), id_="p-whs-services")
     proxy = wcard("Network proxy", props([("State", "does not answer, says doctor 2m ago"), ("Rules", "the shipped ones and yours")]) +
                   acts(btn("Start", "primary", "play"), btn("Reload the rules", "", "rerun"), btn("Take the new rules", "ghost", "rerun")) +
-                  note("Take the new rules restarts it, which cuts the tunnels of running jobs. Your own lines stay."), id_="p-whs-proxy")
+                  note("Take the new rules restarts it, which cuts the tunnels of running jobs. Your own lines stay.") +
+                  wt([("", False), ("Now", False), ("New", False)], [ask("Jobs go through it", "on", '<span class="formrow"><span class="wf-box wf-box--sm">on</span>' + btn("Preview", "", "eye") + "</span>")]) +
+                  note("Off: a job reaches any address it likes. It holds once the worker restarts."), id_="p-whs-proxy")
     image = wcard("Image and keys", props([("Job image", code("pi-job:5.6.1"))]) + acts(btn("Pull 5.9.0", "", "rerun")) +
-                  props([("Model keys here", "anthropic; a job on openai is refused here"), ("Subscriptions it owns", "none"), ("Always-on here", "none")]) + acts('<a class="link" href="#">Add a key</a>'), id_="p-whs-image")
+                  props([("Model keys here", "anthropic; a job on openai is refused here"), ("Subscriptions it owns", "none"), ("Always-on here", "none")]) + acts('<a class="link" href="#">Add a key</a>') +
+                  fold("Extensions of its own", wt([("", False), ("Now", False), ("New", False)], [ask("Its overlay may load them", "off", '<span class="formrow"><span class="wf-box wf-box--sm">off</span>' + btn("Preview", "", "eye") + "</span>")]) +
+                       note("The overlay is this machine&#39;s own folder of pi settings. An extension in it runs inside every job here."), sub="off"), id_="p-whs-image")
     images = wcard("Images it may remove", '<ul class="wf-checks">' + "".join(f'<li><label><input type="checkbox"{" checked" if on else ""}> <span>{code(n)}<small>{s}</small></span></label></li>' for n, s, on in [
         ("acme/pi-job:2025-11", "yours, no job ran in it for 30 days", True), ("acme/pi-job:2025-12", "yours", False), ("4b1e09c2", "no name any more", False)]) + "</ul>" + save() +
         note("pi-dispatch removes the images it pulled itself. One you built or pulled stays until you tick it here. It never removes one an automation names."), id_="p-whs-images")
@@ -175,6 +179,7 @@ def hostsettings_page():
         state_tile(None, "An older worker", "It takes no requests, so each change is a step on the machine itself. Upgrade it first.", btn("Upgrade build3", "", "rerun")),
         state_tile(None, "A console with no worker beside it", "This console runs where no worker does. Its machine&#39;s name still opens this page: This console is drawn, and the rest says that no worker runs here.", ""),
         state_tile("fix", "Valkey listens on 127.0.0.1 alone", "The change did not finish, so it was closed again: Valkey did not come back on 10.0.0.5. The other machines cannot reach it until you choose the address again.", ""),
+        state_tile(None, "Its images were not asked for", "The list is read on the machine when you ask, and kept here for 10 minutes.", btn("Show its images", "", "eye")),
         state_tile(None, "Not published", "A machine with an older worker does not say it. It reads not known, never none.", ""),
         state_tile(None, "Read-only", "Every value, and no button.", ""),
         state_tile(None, "As a viewer", "This tab is an operator&#39;s. A viewer has the Overview.", "")), id_="p-whs-states", sub="each is drawn in place, where it holds")
@@ -208,9 +213,9 @@ README21 = {
                            "- **What it does by itself** (#1422): the three marks of its disk, with the numbers to change.\n"
                            "- **Requests**: each with who asked, when, and how it ended: done, refused with its reason, or no answer.\n"
                            "- **Services**: worker, receiver, doctor, leftover containers, the metrics file, and the end of the worker's log, forgotten after 10 minutes.\n"
-                           "- **Network proxy**: Start, Reload the rules, Take the new rules.\n"
-                           "- **Image and keys**: pull the job image of this release, which keys are here, the sign-ins it owns.\n"
-                           "- **Images it may remove** (#1422): the images a person built or pulled, to tick.\n"
+                           "- **Network proxy**: Start, Reload the rules, Take the new rules, and whether jobs go through it at all.\n"
+                           "- **Image and keys**: pull the job image of this release, which keys are here, the sign-ins it owns, and whether its own overlay may load extensions.\n"
+                           "- **Images it may remove** (#1422): the images a person built or pulled, to tick. The machine lists them when a person asks.\n"
                            "- **Valkey's address**: only on Valkey's own machine, in a console that may set the machine up.\n"
                            "- **This console**: on the machine it runs on.",
                            ["p-whs-ident", "p-whs-room", "p-whs-venues", "p-whs-folders", "p-whs-terminal", "p-wdk-alone", "p-whs-requests", "p-whs-services", "p-whs-proxy", "p-whs-image", "p-whs-images", "p-whs-valkey", "p-whs-console", "p-whs-states"],
