@@ -31,6 +31,7 @@ import { FOLDER_KEPT_LIMITS, committed, keepFiles, keptDirOf, newKeptId, notComm
 import { FOLDER_KEPT_NAMED } from "./folder-tasks.mjs";
 import { digestOf, openPlain, readFolderPath } from "./folder-tree.mjs";
 import { localItemOf, localShort } from "./local-item.mjs";
+import { knownUmask } from "./umask.mjs";
 
 /** Why a file of the folder is not as pi found it. `case`: the disk has it under another spelling of its name. */
 export const FOLDER_MISFIT_WHY = Object.freeze(["changed", "gone", "there", "case", "link", "git", "special", "folder"]);
@@ -572,17 +573,19 @@ async function putBack({ root, journal, undone, fs }) {
 
 /**
  * Write the change of `item` into `folder` (`writeSet`), for the digest `by` confirmed (`lookAtChange`'s), with what of their own it writes
- * over kept first, as of `now`.
+ * over kept first, as of `now`. `umask` is this process's own file mask, for what is new in the folder: handed in, never read here (issue #1611).
  */
-export async function applyChange({ root, item, folder, expected, by, host = "worker", now = Date.now(), fs = nodeFsp, umask = process.umask(), limits = FOLDER_KEPT_LIMITS }) {
+export async function applyChange({ root, item, folder, expected, by, host = "worker", now = Date.now(), fs = nodeFsp, umask, limits = FOLDER_KEPT_LIMITS }) {
+	const mask = knownUmask(umask);
 	const set = await changeSet({ root, item, fs });
-	return set === null ? { stale: true } : writeSet({ root, set, folder, expected, by, host, now, keeps: { limits }, fs, umask });
+	return set === null ? { stale: true } : writeSet({ root, set, folder, expected, by, host, now, keeps: { limits }, fs, umask: mask });
 }
 
 /** Put back what an Apply of `item` kept under `id`, for the digest `by` confirmed (`lookAtKept`'s). */
-export async function putKeptBack({ root, item, id, folder, expected, by, host = "worker", now = Date.now(), fs = nodeFsp, umask = process.umask() }) {
+export async function putKeptBack({ root, item, id, folder, expected, by, host = "worker", now = Date.now(), fs = nodeFsp, umask }) {
+	const mask = knownUmask(umask);
 	const set = await keptSet({ root, item, id, fs });
-	return set === null ? { stale: true } : writeSet({ root, set, folder, expected, by, host, now, fs, umask });
+	return set === null ? { stale: true } : writeSet({ root, set, folder, expected, by, host, now, fs, umask: mask });
 }
 
 const alive = (pid) => {

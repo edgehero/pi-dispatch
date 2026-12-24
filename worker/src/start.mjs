@@ -1333,6 +1333,9 @@ export async function startWorker(
 		machineBeforeWorker: machineBeforeWorkerFn = machineBeforeWorker,
 	} = {},
 ) {
+	// Issue #1611: Node reads this process's file mask by setting it to 0 and back, and a file another thread makes in between is open to
+	// everyone on this machine. So it is read once, here, before the worker makes anything, and handed to whoever needs it.
+	const umask = process.umask();
 	const config = loadConfigFn(env);
 	// Issue #1293: this deployment's `.env` as it read when the worker started (`restart-needed.mjs`), read again every
 	// minute for the names `restartNeeded` publishes. The file beside the process, as the service reads it.
@@ -2832,7 +2835,7 @@ export async function startWorker(
 	// Issue #1358: the runs of tasks with no forge, each on a copy of its folder (folder-task-runtime.mjs), and the Apply of what they changed.
 	folderTasks = makeFolderTaskRuntime({ tasks: folderTaskStore, changesDir: folderChangesDir, host: config.workerName ?? "worker", redact: publishRedactor(secretValuesIn(env)), log });
 	const folderApply = makeFolderApply({
-		tasks: folderTaskStore, changesDir: folderChangesDir, host: config.workerName ?? "worker", now, log,
+		tasks: folderTaskStore, changesDir: folderChangesDir, host: config.workerName ?? "worker", umask, now, log,
 		refuses: makeRefusesFolder({ projects: () => projects.current, roots: config.dispatchRunRoots }),
 		// The slot a job that works in the folder itself takes (index.mjs), so neither ever writes under the other.
 		hold: (folder) => {
@@ -5657,7 +5660,7 @@ export async function startWorker(
 			// Issue #1361 (DES-MACHINE-LEAVES-NOTHING-UNREAD): what this machine is asked to do about itself, put together in
 			// machine-wiring.mjs from what is held here.
 			const machine = wireMachineFn({
-				config, env, redis, connection: valkeyConn, deployDir, cliPath: cliEntry, own: WORKER_VERSION, uid, managed: env.PI_SERVICE_MANAGED === "1", restart: hostRestart, receiver: hostReceiver, envFile: hostEnvFile, disk: diskKeeping, now, log,
+				config, env, redis, connection: valkeyConn, deployDir, cliPath: cliEntry, own: WORKER_VERSION, uid, managed: env.PI_SERVICE_MANAGED === "1", umask, restart: hostRestart, receiver: hostReceiver, envFile: hostEnvFile, disk: diskKeeping, now, log,
 				supervisor: () => worker.consumerSupervisor,
 				runningJobs: () => worker.runningJobs?.list?.() ?? [],
 				lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }),
@@ -5721,7 +5724,7 @@ export async function startWorker(
 				importPi: { overlayDir: config.globalPiDir, boundMs: HOST_LIMITS.importBoundMs, spawner: importRuns, survey: () => surveyImportPi({ from: agentDirFrom(env), packagesFile: env.PI_PACKAGES_FILE || join(deployDir, "pi-packages.json") }) },
 				auth: authOps,
 				// PR 8: Upgrade, with the restart, the receiver's planner and the boot identity the operations hold.
-				upgrade: setupPlatform ? (shared) => wiredHostUpgrade(shared, { files: { triggers: config.triggersFile, settings: config.settingsFile, pauseWindows: config.pauseWindowsFile, projects: config.projectsFile }, host: config.workerName, deployDir, env, service, serviceDeps, home: homedir(), log }) : null,
+				upgrade: setupPlatform ? (shared) => wiredHostUpgrade(shared, { files: { triggers: config.triggersFile, settings: config.settingsFile, pauseWindows: config.pauseWindowsFile, projects: config.projectsFile }, host: config.workerName, deployDir, umask, env, service, serviceDeps, home: homedir(), log }) : null,
 				// Issue #1293 (PR 6c): this account's own pi, updated under the setup lock (`lock` above), and the model canary.
 				piUpdate: makePiUpdate({ host: config.workerName, env, spawner: piUpdateRuns, readLook: readOwnLook, tested: piAiVersion(), publish: (record) => publishPiUpdate(redis, record), afterUpdate: () => void lookRuns?.runOnce?.(), now, log }),
 				canary: makeCanaryRuns({ spawner: canaryRuns, cliPath: cliEntry, config, env, busy: () => canaryBusy(redis), deploymentCapUsd: () => getSettings().maxCostUsd, now, log }),

@@ -13,6 +13,7 @@ import { carryIds } from "../src/machine-queue.mjs";
 import { drainForRetire, finishRetire, makeRetire, retireAtStart, retireGone, goneRefusal } from "../src/machine-retire.mjs";
 import { QUEUE, hostQueueName, makeQueue } from "../src/queue.mjs";
 import { validHostResult } from "../src/setup-contract.mjs";
+import { closeAfter } from "./helpers/close-after.mjs";
 import { killedAfter } from "./helpers/killed-after.mjs";
 import { runMachineFinish } from "../src/machine-wiring.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -24,11 +25,12 @@ if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Erro
 const skip = url ? false : "needs VALKEY_TEST_URL";
 const at = 1_800_000_000_000;
 const redis = url ? makeRedisClient(url) : null;
+const left = closeAfter();
 const shared = `retire-shared-${process.pid}`;
 const made = new Set([shared]);
 const names = new Set();
 /** The shared queue of these tests is one of their own: other suites use `pi-jobs` on the same Valkey. */
-const open = (name) => { const real = name === QUEUE ? shared : name; made.add(real); return makeQueue(parseConnection(url), { name: real }); };
+const open = (name) => { const real = name === QUEUE ? shared : name; made.add(real); return left.keep(makeQueue(parseConnection(url), { name: real })); };
 let n = 0;
 /** The wait for who read a machine's row before it went: nobody has here. */
 const again = async () => {};
@@ -36,6 +38,7 @@ const again = async () => {};
 const WRITES = ["eval", "del", "srem", "hset", "set", "renamenx"];
 after(async () => {
 	if (!redis) return;
+	await left.closeAll();
 	for (const name of made) { const q = open(name); await q.obliterate({ force: true }).catch(() => {}); await q.close(); }
 	// Other suites read every machine there is on this Valkey, so none of these stays.
 	for (const name of names) for (const { of, set } of NAME_KEYS) if (typeof of === "function") { await redis.del(of(name), hostRetiredKey(name)); if (set) await redis.srem(set, name); }
@@ -161,7 +164,7 @@ test("a worker that starts with the journal takes no job; one whose job was cut 
 	assert.equal(await start(), "go-on");
 	await m.own.resume();
 	const { Worker } = await import("bullmq");
-	const w = new Worker(m.own.name, null, { connection: parseConnection(url), autorun: false });
+	const w = left.keep(new Worker(m.own.name, null, { connection: parseConnection(url), autorun: false }));
 	const job = await w.getNextJob("token");
 	assert.equal(job.id, `${m.host}-a`);
 	await m.own.pause();
@@ -262,7 +265,7 @@ test("the same delivery sent again after a retirement starts nothing, whatever i
 	const m = await machine();
 	const idOf = (x) => `${m.host}-${x}`, windowOf = (x) => ({ id: idOf(`w${x}`), ttl: 60_000 });
 	const add = (q, x, over = {}) => q.add("github", { kind: "github", body: "x".repeat(50) }, { jobId: idOf(x), removeOnComplete: { age: 600 }, removeOnFail: { age: 600 }, ...over });
-	const w = new Worker(m.own.name, async (job) => { if (job.id === idOf("failed")) throw new Error("no"); return { outcome: "completed" }; }, { connection: parseConnection(url), drainDelay: 0.2 });
+	const w = left.keep(new Worker(m.own.name, async (job) => { if (job.id === idOf("failed")) throw new Error("no"); return { outcome: "completed" }; }, { connection: parseConnection(url), drainDelay: 0.2 }));
 	const over = new Promise((resolve) => { let left = 2; for (const e of ["completed", "failed"]) w.on(e, () => { if ((left -= 1) === 0) resolve(); }); });
 	await add(m.own, "done", { deduplication: windowOf(1) });
 	await add(m.own, "failed");
@@ -319,7 +322,7 @@ test("the ids of many finished deliveries go along in steps, to the queue each w
 test("a run a gone machine had begun is given up and said, and one whose lock still runs holds it", { skip }, async () => {
 	const m = await machine({ jobs: ["a", "b"] });
 	const { Worker } = await import("bullmq");
-	const w = new Worker(m.own.name, null, { connection: parseConnection(url), autorun: false, lockDuration: 60_000 });
+	const w = left.keep(new Worker(m.own.name, null, { connection: parseConnection(url), autorun: false, lockDuration: 60_000 }));
 	const job = await w.getNextJob("token");
 	await redis.del(hostKey(m.host));
 	const go = () => retireGone({ again, redis, host: m.host, jobs: "move", by: "alice", open, now: () => at });
@@ -332,7 +335,7 @@ test("a run a gone machine had begun is given up and said, and one whose lock st
 	await nothingLeft(m);
 	// A paid run is never started again by itself: the machine that takes it ends it as a run whose worker died.
 	const ran = [], failed = [];
-	const next = new Worker(shared, async (j) => { ran.push(j.id); }, { connection: parseConnection(url), maxStalledCount: 0 });
+	const next = left.keep(new Worker(shared, async (j) => { ran.push(j.id); }, { connection: parseConnection(url), maxStalledCount: 0 }));
 	next.on("failed", (j, err) => failed.push([j.id, err.message]));
 	for (let i = 0; i < 200 && failed.length === 0; i += 1) await new Promise((r) => setTimeout(r, 25));
 	await next.close();

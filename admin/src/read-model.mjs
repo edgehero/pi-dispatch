@@ -2421,12 +2421,14 @@ const ALLOCATION_READS = Object.freeze(["get", "exists", "lrange"]);
 export function writeTracking(redis) {
   let wrote = false;
   let writes = 0;
+  let unmade = 0;
   let lost = null;
   // Each error a command of this client rejected with, and whether that command was a write.
   const rejected = new WeakMap();
   const noted = (err, write) => {
     if (err !== null && typeof err === "object") {
       if (!rejected.has(err)) rejected.set(err, write);
+      if (write && err.valkeyMayStillRun !== true) unmade += 1;
       if (lost === null && err.valkeyMayStillRun === true) lost = err;
     }
     return err;
@@ -2457,6 +2459,11 @@ export function writeTracking(redis) {
     redis: client,
     get wrote() {
       return wrote;
+    },
+    // Issue #1608: whether a write of this call may stand, for a store that keeps its client's error to itself: one was asked
+    // for, and it was neither refused by Valkey nor refused before it reached a socket. One still waiting may stand.
+    get mayStand() {
+      return writes > unmade;
     },
     unsent(err) {
       if (err === null || typeof err !== "object" || !rejected.has(err) || refusedByValkey(err)) return err;
