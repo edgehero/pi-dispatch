@@ -7,12 +7,18 @@
  *   1. the journal is written (machine-journal.mjs)
  *   2. `.env` names the new name
  *   3. the worker restarts. Before it is seen under the new name it looks once more whether that is its own (`ownName`): where another
- *      has it, the old name is put back and it goes on under that. Then it takes the new name's queue and writes its keys
+ *      has it, the old name is put back and it goes on under that. Where it is its own the journal says `on`, and only then does this
+ *      worker take the new name's queue and write its keys
  *   4. what is left under the old name in Valkey is moved or removed (machine-names.mjs), and the journal goes
  *
  * A crash before 2 leaves the old name whole: the next start finds the journal under the old name and does 2 and 3 itself. One
  * after 2 leaves the new name, and the next start does 4. So the machine never has two names, and a job that came onto the old
  * queue in between is moved with it. Step 4 is tried again every 15 seconds until Valkey has taken all of it.
+ *
+ * FROM `on` IT ONLY GOES FORWARD. Jobs may be under the new name from there, so the old one is never put back: that would leave them
+ * on a queue nobody reads. What looks like another worker under the new name may be this machine's own connection from before its
+ * power went, and that ends by itself. So this worker takes no job, says what it waits for in its log and in the journal (doctor
+ * says it with the command that ends it), and looks again for as long as it takes.
  *
  * REFUSED while anything is bound to the machine (`machine-bound`, the plan names it), on the machine that holds Valkey
  * (`holds-valkey`), for a name something already goes by (`name-taken`), and for a worker with no name of its own
@@ -113,20 +119,29 @@ export function makeRename({ host, named, managed, manager, dir, env, fs, valkey
 
 /**
  * What the worker does at its start with a rename's journal, before it takes a job: `"none"`, `"go-on"` (this process has the new
- * name: `finishRename` does the rest), `"restart"` (the file names the new name now, so this process must start again) or
- * `"dropped"` (the file has the new name and this process still has not, so something else names it: the old name is put back).
+ * name: `finishRename` does the rest), `"restart"` (the file names the new name now, so this process must start again),
+ * `"dropped"` (the file has the new name and this process still has not, so something else names it: the old name is put back) or
+ * `"wait"` (the same of a rename that only goes forward, or its file cannot be written now: this process takes no job).
  */
 export function renameAtStart({ dir, workerName, env, fs, lock = () => ({ release() {} }), log = () => {} }) {
 	const { journal } = readJournal(dir, { fs });
 	if (!journal || journal.op !== "rename") return "none";
 	if (workerName === journal.to) return "go-on";
 	const locked = lock();
-	if (locked?.refusal) { log("machine_rename_waits", { from: journal.from, to: journal.to, why: locked.refusal }); return "none"; }
+	const waits = (why, word) => { log("machine_rename_waits", { from: journal.from, to: journal.to, why }); return journal.on ? noteWait(dir, word, { fs }) : "none"; };
+	if (locked?.refusal) return waits(locked.refusal, "setup-lock");
 	try {
 		dropCutEnvEdit(env);
-		const back = journal.tried || workerName !== journal.from;
+		const back = !journal.on && (journal.tried || workerName !== journal.from);
 		const planned = planNameChange(env, back ? journal.from : journal.to);
-		if (planned.refusal) { log("machine_rename_waits", { from: journal.from, to: journal.to, why: planned.refusal }); return "none"; }
+		if (planned.refusal) return waits(planned.refusal, "env");
+		if (journal.on) {
+			// The file has it already, and this process still goes by another: the service gets that one from elsewhere.
+			if (planned.unchanged) return waits("name-shadowed", "name-shadowed");
+			const { state } = writeEnvChange(planned, env);
+			log("machine_rename_again", { from: journal.from, to: journal.to, state });
+			return state === "applied" ? "restart" : waits("env", "env");
+		}
 		if (!back) {
 			writeJournal(dir, { ...journal, tried: true, lock: locked?.text }, { fs });
 			const wrote = planned.unchanged ? { state: "unchanged" } : writeEnvChange(planned, env);
@@ -147,14 +162,42 @@ export async function letGo(redis, journal) {
 	await Promise.all([redis.del(hostChangingKey(journal.from)), ...(journal.token === undefined ? [] : [freeName(redis, journal.to, journal.token)])]).catch(() => {});
 }
 
-/**
- * Step 3's look, before this worker is seen under its new name: `"go-on"`, or `"restart"` where another has the name and the old one
- * is in the file again. Nothing under the old name was moved before the first start that went on, so it is whole.
- */
-export async function ownName({ dir, redis, open, env, fs, lock = () => ({ release() {} }), log = () => {}, ...look }) {
+/** What this worker waits for, in the journal, where doctor reads it. A write that fails is no reason to go on: the log has it. */
+function noteWait(dir, why, { fs }) {
 	const { journal } = readJournal(dir, { fs });
-	if (journal?.op !== "rename" || journal.token === undefined) return "go-on";
-	if ((await claimName(redis, journal.to, journal.token)) && !(await nameInUse(redis, journal.to, { open, ...look }))) return "go-on";
+	if (journal?.on && journal.waits !== why) try { writeJournal(dir, { ...journal, waits: why }, { fs }); } catch {}
+	return "wait";
+}
+
+/** The journal's word that this rename only goes forward, before anything goes by the new name. */
+function forwardOnly(dir, { fs }) {
+	const { journal } = readJournal(dir, { fs });
+	if (journal?.op !== "rename" || (journal.on && journal.waits === undefined)) return;
+	const { waits, ...rest } = journal;
+	writeJournal(dir, { ...rest, on: true }, { fs });
+}
+
+/**
+ * Step 3's look, before this worker is seen under its new name: `"go-on"`; `"restart"` where another has the name and the old one is in
+ * the file again, which is whole while the journal does not say `on`; or `"wait"` where it does: no job is taken, and the caller looks
+ * again. `take` holds the name even where another rename has it (`pi-dispatch machine finish`), and only for one that goes forward.
+ */
+export async function ownName({ dir, redis, open, env, fs, take = false, lock = () => ({ release() {} }), log = () => {}, ...look }) {
+	const { journal } = readJournal(dir, { fs });
+	if (journal?.op !== "rename") return "go-on";
+	const held = journal.token === undefined || (await claimName(redis, journal.to, journal.token, { force: take && journal.on === true }));
+	const other = held && journal.token !== undefined ? await nameInUse(redis, journal.to, { open, ...look }) : false;
+	if (held && !other) {
+		try { forwardOnly(dir, { fs }); return "go-on"; } catch (error) {
+			log("machine_rename_waits", { from: journal.from, to: journal.to, why: "journal", code: typeof error?.code === "string" ? error.code : "error" });
+			return "wait";
+		}
+	}
+	if (journal.on) {
+		const why = held ? "name-in-use" : "name-reserved";
+		log("machine_rename_waits", { from: journal.from, to: journal.to, why, ...(other?.at?.length > 0 ? { at: other.at } : {}) });
+		return noteWait(dir, why, { fs });
+	}
 	const locked = lock();
 	if (locked?.refusal) { log("machine_rename_waits", { from: journal.from, to: journal.to, why: locked.refusal }); return "restart"; }
 	try {
@@ -172,6 +215,7 @@ export async function ownName({ dir, redis, open, env, fs, lock = () => ({ relea
 export async function finishRenameOnce({ dir, redis, open, fs, again, dropClaims = async () => true, afterwards = async () => {}, log = () => {} }) {
 	const { journal } = readJournal(dir, { fs });
 	if (!journal || journal.op !== "rename") return true;
+	forwardOnly(dir, { fs });
 	if (journal.token) await claimName(redis, journal.to, journal.token);
 	let moved = 0;
 	const settle = async () => {

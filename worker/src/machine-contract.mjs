@@ -37,6 +37,8 @@ export const MACHINE_BOUND = Object.freeze(["running", "queued", "pinned", "retr
 /** The steps of a retirement, as its record and its end say them. */
 export const RETIRE_STEPS = Object.freeze(["pause", "wait", "jobs", "worker", "proxy", "timer", "queue", "keys"]);
 /** Why a retirement was called off: past its deadline, something came to be bound meanwhile, that was not read, its worker ended with a job running, or its journal could not be written. */
+/** What a worker that only goes forward waits for before it takes a job under its new name; `machine-doctor.mjs` says each in words. */
+export const RENAME_WAITS = Object.freeze(["name-in-use", "name-reserved", "name-shadowed", "setup-lock", "env"]);
 export const RETIRE_OFF = Object.freeze(["deadline", "machine-bound", "bound-unread", "job-interrupted", "journal"]);
 export const RETIRE_STEP_STATES = Object.freeze(["done", "nothing", "failed"]);
 const RUN_STATES = Object.freeze(["applied", "partial", "refused", "unknown"]);

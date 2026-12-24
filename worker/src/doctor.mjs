@@ -94,6 +94,8 @@ import { hostDescriptionProblem } from "./host-labels.mjs";
 import { machineNeedChecks, machineWaitChecks, readMachineWaits, venueServedElsewhere } from "./machine-needs-doctor.mjs";
 import { jobNeeds } from "./capabilities.mjs";
 import { configuredMcpAuth } from "./mcp-auth-config.mjs";
+import { machineChangeChecks } from "./machine-doctor.mjs";
+import { readJournal as readMachineJournal } from "./machine-journal.mjs";
 import { mcpSignInChecks } from "./mcp-sign-in-doctor.mjs";
 import { namedLockChecks, readNamedLocks } from "./named-locks-doctor.mjs";
 import { forgejoMergeNetworkChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
@@ -3828,6 +3830,7 @@ export async function collectChecks(shellVars, seams) {
 		}
 		checks.push(...machineNeedChecks({ ...live, asks: machineAsks }));
 	}
+	checks.push(...machineChangeChecks(readMachineJournal(cwd)));
 	checks.push(...machineWaitChecks({ waits: fleet.machineWaits ?? null, hosts: (fleet.hosts ?? []).map((h) => ({ name: printable(h.name) })), whole: !fleet.incomplete && !fleet.unreachable }));
 	// Issue #1394: each named lock the triggers file names, who holds it and how many wait (named-locks-doctor.mjs), from the
 	// Valkey the worker pins. Nothing at all where the file names none.

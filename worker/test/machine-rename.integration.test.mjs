@@ -10,6 +10,7 @@ import { hostKey } from "../src/host-registry.mjs";
 import { MACHINE_JOURNAL_FILE, readJournal } from "../src/machine-journal.mjs";
 import { NAME_KEYS, NAME_QUEUES, boundInValkey, claimName, freeName, jobsOn, nameClaimKey, nameKnown, nameTaken, removeQueues } from "../src/machine-names.mjs";
 import { finishRenameOnce, makeRename, ownName, renameAtStart } from "../src/machine-rename.mjs";
+import { runMachineFinish } from "../src/machine-wiring.mjs";
 import { hostQueueName, makeQueue } from "../src/queue.mjs";
 import { validHostResult } from "../src/setup-contract.mjs";
 import { killedAfter } from "./helpers/killed-after.mjs";
@@ -269,10 +270,13 @@ test("a start under the new name looks once more: another that lives there keeps
 	assert.equal(await start(own), "go-on");
 	await beats(own.to, 1);
 	assert.equal(await start(own), "go-on");
+	assert.equal(readJournal(own.dir).journal.on, true, "and from here on it only goes forward");
 	// One that beats on.
+	const beaten = await renamed();
+	await beats(beaten.to, 1);
 	let t = 1;
-	assert.equal(await start(own, { wait: async () => { t += 1; await beats(own.to, t); } }), "restart");
-	await back(own, "a row that beats on is another's");
+	assert.equal(await start(beaten, { wait: async () => { t += 1; await beats(beaten.to, t); } }), "restart");
+	await back(beaten, "a row that beats on is another's");
 	// One that is connected.
 	const m = await renamed();
 	const w = new Worker(hostQueueName(m.to), async () => {}, { connection: parseConnection(url) });
@@ -286,5 +290,128 @@ test("a start under the new name looks once more: another that lives there keeps
 	assert.equal(await start(late), "restart");
 	await back(late, "another rename has the name");
 	assert.equal(await redis.get(nameClaimKey(late.to)), "f".repeat(32), "and keeps it");
-	for (const x of [own, m, late]) { await redis.del(...NAME_KEYS.filter((k) => k.of).flatMap((k) => [k.of(x.from), k.of(x.to)]), nameClaimKey(x.to)); for (const { set } of NAME_KEYS) if (set) await redis.srem(set, x.from, x.to); }
+	for (const x of [own, beaten, m, late]) { await redis.del(...NAME_KEYS.filter((k) => k.of).flatMap((k) => [k.of(x.from), k.of(x.to)]), nameClaimKey(x.to)); for (const { set } of NAME_KEYS) if (set) await redis.srem(set, x.from, x.to); }
+});
+
+/** A worker's connection under a name, as this machine's own from before its power went looks to Valkey. */
+async function oldConnection(name) {
+	const { Worker } = await import("bullmq");
+	const w = new Worker(hostQueueName(name), async () => {}, { connection: parseConnection(url), autorun: false });
+	await w.waitUntilReady();
+	return w;
+}
+const clear = async (...machines) => { for (const x of machines) { await redis.del(...NAME_KEYS.filter((k) => k.of).flatMap((k) => [k.of(x.from), k.of(x.to)]), nameClaimKey(x.to)); for (const { set } of NAME_KEYS) if (set) await redis.srem(set, x.from, x.to); } };
+const idsOn = async (name) => { const q = open(hostQueueName(name)); try { return (await jobsOn(q)).waiting.map((j) => j.id).sort(); } finally { await q.close(); } };
+
+test("jobs came while it was renamed, and it is cut at any step from its first start under the new name: it only goes forward from there, whatever stands under that name", { skip, timeout: 300_000 }, async () => {
+	const ends = { restart: 0, wait: 0 };
+	for (let kill = 0, over = false; !over; kill += 1) {
+		const m = await machine();
+		const { op } = renameOf(m);
+		await op.apply({ to: m.to }, (await op.plan({ to: m.to })).digest, { by: "alice" });
+		const own = open(hostQueueName(m.from));
+		for (const [i, id] of ["one", "two"].entries()) await own.add("job", { id }, { jobId: id, timestamp: at + i });
+		const life = killedAfter(kill);
+		const files = life.watch(fs, { only: ["writeFileSync", "renameSync", "rmSync", "writeSync", "openSync"] });
+		try {
+			const look = { waitMs: 20, everyMs: 10 };
+			const first = await ownName({ dir: m.dir, redis, open, env: m.env(files), fs: files, ...look });
+			if (life.dead()) throw Object.assign(new Error("its journal was not written"), { code: "KILLED" });
+			assert.equal(first, "go-on");
+			await finishRenameOnce({ again, dir: m.dir, redis: life.watch(redis, { only: WRITES, later: true }), open, fs: files });
+			over = !life.dead();
+		} catch (error) { assert.equal(error.code, "KILLED", error.stack); }
+		if (over) { assert.deepEqual([await idsOn(m.to), await idsOn(m.from)], [["one", "two"], []]); await own.close(); await clear(m); break; }
+		// It comes up again, with its old connection still there, or with its reservation taken by another meanwhile.
+		const stolen = kill % 2 === 1;
+		const w = stolen ? null : await oldConnection(m.to);
+		if (stolen) await redis.set(nameClaimKey(m.to), "f".repeat(32));
+		const said = [];
+		const start = () => ownName({ dir: m.dir, redis, open, env: m.env(), fs, waitMs: 20, everyMs: 10, log: (event, f) => said.push([event, f.why]) });
+		const { journal } = readJournal(m.dir);
+		if (journal === null) { over = true; assert.deepEqual(await idsOn(m.to), ["one", "two"]); await w?.close(); await own.close(); await clear(m); break; }
+		const got = await start();
+		ends[got] += 1;
+		if (got === "restart") {
+			assert.notEqual(journal.on, true, `kill ${kill}`);
+			assert.deepEqual([m.name(), await idsOn(m.from), await idsOn(m.to)], [m.from, ["one", "two"], []], `kill ${kill}: the old name is whole`);
+			await w?.close();
+		} else {
+			const why = stolen ? "name-reserved" : "name-in-use";
+			assert.deepEqual([got, journal.on, m.name(), readJournal(m.dir).journal.waits, said], ["wait", true, m.to, why, [["machine_rename_waits", why]]], `kill ${kill}`);
+			assert.equal(await start(), "wait", "for as long as it takes");
+			await w?.close();
+			if (stolen) await redis.del(nameClaimKey(m.to));
+			let last = "wait";
+			for (let i = 0; i < 50 && last === "wait"; i += 1) last = await start();
+			assert.deepEqual([last, readJournal(m.dir).journal.waits], ["go-on", undefined]);
+			assert.equal(await finishRenameOnce({ again, dir: m.dir, redis, open, fs }), true);
+			assert.deepEqual([await idsOn(m.to), await idsOn(m.from)], [["one", "two"], []], `kill ${kill}: every job on the queue somebody reads`);
+		}
+		await own.close();
+		await clear(m);
+	}
+	assert.ok(ends.restart > 0 && ends.wait > 8, JSON.stringify(ends));
+});
+
+test("under a name it only goes forward to: a file somebody changed is written again, a name from elsewhere is waited out, and neither puts the old one back", { skip }, async () => {
+	const m = await machine();
+	const { op } = renameOf(m);
+	await op.apply({ to: m.to }, (await op.plan({ to: m.to })).digest, { by: "alice" });
+	assert.equal(await ownName({ dir: m.dir, redis, open, env: m.env(), fs, waitMs: 20, everyMs: 10 }), "go-on");
+	const start = (workerName, over = {}) => renameAtStart({ dir: m.dir, workerName, env: m.env(), fs, ...over });
+	writeFileSync(join(m.dir, ".env"), readFileSync(join(m.dir, ".env"), "utf8").replace(`PI_WORKER_NAME=${m.to}`, `PI_WORKER_NAME=${m.from}`));
+	assert.deepEqual([start(m.from), m.name()], ["restart", m.to]);
+	for (let i = 0; i < 3; i += 1) assert.deepEqual([start(m.from), m.name(), readJournal(m.dir).journal.waits], ["wait", m.to, "name-shadowed"]);
+	assert.deepEqual([start(m.from, { lock: () => ({ refusal: "setup-busy" }) }), readJournal(m.dir).journal.waits], ["wait", "setup-lock"]);
+	assert.equal(start(m.to), "go-on");
+	await clear(m);
+});
+
+test("one that cannot write down that it only goes forward does not go on", { skip }, async () => {
+	const m = await machine();
+	const { op } = renameOf(m);
+	await op.apply({ to: m.to }, (await op.plan({ to: m.to })).digest, { by: "alice" });
+	const own = open(hostQueueName(m.from));
+	await own.add("job", {}, { jobId: "one" });
+	const full = { ...fs, fsyncSync: () => { throw Object.assign(new Error("x"), { code: "ENOSPC" }); } };
+	const said = [];
+	assert.equal(await ownName({ dir: m.dir, redis, open, env: m.env(), fs: full, waitMs: 20, everyMs: 10, log: (event, f) => said.push([f.why, f.code]) }), "wait");
+	assert.deepEqual(said, [["journal", "ENOSPC"]]);
+	await assert.rejects(finishRenameOnce({ again, dir: m.dir, redis, open, fs: full }), { code: "ENOSPC" });
+	assert.deepEqual([await idsOn(m.from), await idsOn(m.to)], [["one"], []]);
+	await own.obliterate({ force: true });
+	await own.close();
+	await clear(m);
+});
+
+test("pi-dispatch machine finish holds the name against another's reservation, and never against a worker that has it", { skip }, async () => {
+	const m = await machine();
+	const { op } = renameOf(m);
+	await op.apply({ to: m.to }, (await op.plan({ to: m.to })).digest, { by: "alice" });
+	const own = open(hostQueueName(m.from));
+	await own.add("job", {}, { jobId: "one" });
+	assert.equal(await ownName({ dir: m.dir, redis, open, env: m.env(), fs, waitMs: 20, everyMs: 10 }), "go-on");
+	await redis.set(nameClaimKey(m.to), "f".repeat(32));
+	const run = async (running) => {
+		const out = [];
+		const service = async () => ({ serviceUnitState: async () => ({ installed: true, running }), runService: async () => 0 });
+		const code = await runMachineFinish({ env: { PI_WORKER_NAME: m.to, VALKEY_URL: url }, shellEnv: {}, dir: m.dir, home: m.dir, backends: ["local"], spawnFn: () => { throw new Error("no program here"); }, service, look: { waitMs: 20, everyMs: 10 }, out: (t) => out.push(t) });
+		return [code, out.join("")];
+	};
+	// Its worker runs: the person's word goes to Valkey, and the jobs are that worker's to move.
+	const [busy, said] = await run(true);
+	assert.deepEqual([busy, await redis.get(nameClaimKey(m.to)), await idsOn(m.from)], [1, readJournal(m.dir).journal.token, ["one"]]);
+	assert.match(said, /its worker, which runs, does the rest by itself\. The name is held for this machine now/);
+	const w = await oldConnection(m.to);
+	await redis.set(nameClaimKey(m.to), "f".repeat(32));
+	const [no, why] = await run(false);
+	assert.deepEqual([no, await idsOn(m.from)], [1, ["one"]]);
+	assert.match(why, /^Another worker goes by the name .*give that one another name in its console, or stop its worker there: pi-dispatch service stop\./);
+	await w.close();
+	await new Promise((r) => setTimeout(r, 200));
+	assert.equal((await run(false))[0], 0);
+	assert.deepEqual([await idsOn(m.to), readJournal(m.dir).journal], [["one"], null]);
+	await own.close();
+	await clear(m);
 });

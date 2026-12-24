@@ -6,14 +6,17 @@
  * `lock` is the setup lock the writer held (setup-lock.mjs). A writer that was ended there left it behind, and whoever goes on
  * removes that very one, or the deployment would take no setup step again.
  *
- * Private, written whole and renamed into place. One that does not read is said and stops both, never guessed at: a person
+ * Of a rename, `on` says that it only goes forward: written before the first thing goes by the new name, a job or this worker
+ * itself. `waits` is what its worker waits for since, so doctor can say it.
+ *
+ * Private, written whole, on the disk and then renamed into place. One that does not read is said and stops both, never guessed at: a person
  * looks at it. How a retirement went is `host:retired:<name>`, kept 30 days, since the machine that did it is gone.
  */
 import { randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
-import { RETIRE_JOBS, RETIRE_OFF, RETIRE_STEPS, RETIRE_STEP_STATES, machineName } from "./machine-contract.mjs";
-import { isSetupLockText, removeDeadSetupLock } from "./setup-lock.mjs";
+import { RENAME_WAITS, RETIRE_JOBS, RETIRE_OFF, RETIRE_STEPS, RETIRE_STEP_STATES, machineName } from "./machine-contract.mjs";
+import { freeOwnSetupLock, isSetupLockText, removeDeadSetupLock } from "./setup-lock.mjs";
 
 export const MACHINE_JOURNAL_FILE = ".pi-dispatch-machine.json";
 export const RETIRED_TTL_S = 30 * 86_400;
@@ -27,7 +30,7 @@ const byName = (v) => typeof v === "string" && /^[a-z0-9][a-z0-9._-]{0,31}$/.tes
 export function journalOf(v) {
 	if (!object(v) || v.v !== 1 || !time(v.at) || !byName(v.by) || (v.lock !== undefined && !isSetupLockText(v.lock))) return null;
 	const lock = v.lock === undefined ? {} : { lock: v.lock };
-	if (v.op === "rename") return machineName(v.from) && machineName(v.to) && v.from !== v.to && typeof v.tried === "boolean" && (v.token === undefined || /^[a-f0-9]{32}$/.test(v.token)) ? { v: 1, op: "rename", from: v.from, to: v.to, at: v.at, by: v.by, tried: v.tried, ...(v.token === undefined ? {} : { token: v.token }), ...lock } : null;
+	if (v.op === "rename") return machineName(v.from) && machineName(v.to) && v.from !== v.to && typeof v.tried === "boolean" && (v.token === undefined || /^[a-f0-9]{32}$/.test(v.token)) && (v.on === undefined || v.on === true) && (v.waits === undefined || (v.on === true && RENAME_WAITS.includes(v.waits))) ? { v: 1, op: "rename", from: v.from, to: v.to, at: v.at, by: v.by, tried: v.tried, ...(v.token === undefined ? {} : { token: v.token }), ...(v.on === true ? { on: true } : {}), ...(v.waits === undefined ? {} : { waits: v.waits }), ...lock } : null;
 	// `drained`: the worker's own jobs are over, so the rest may stop it. `paused`: a person had paused the machine before.
 	const flags = ["drained", "paused"].filter((k) => v[k] !== undefined);
 	if (v.op === "retire") return machineName(v.host) && RETIRE_JOBS.includes(v.jobs) && time(v.until) && flags.every((k) => typeof v[k] === "boolean") ? { v: 1, op: "retire", host: v.host, jobs: v.jobs, until: v.until, at: v.at, by: v.by, ...Object.fromEntries(flags.map((k) => [k, v[k]])), ...lock } : null;
@@ -52,22 +55,31 @@ export function readJournal(dir, { fs = nodeFs } = {}) {
 	}
 }
 
+/** The folder itself, so the name of a file just renamed into it lasts too. Not every system opens one. */
+function syncFolder(dir, fs) {
+	let fd;
+	try { fd = fs.openSync(dir, "r"); fs.fsyncSync(fd); } catch {} finally { if (fd !== undefined) fs.closeSync(fd); }
+}
+
 export function writeJournal(dir, journal, { fs = nodeFs } = {}) {
 	if (journalOf(journal) === null) throw new TypeError("not a machine journal");
 	const path = join(dir, MACHINE_JOURNAL_FILE);
 	const tmp = `${path}.${process.pid}-${randomBytes(4).toString("hex")}.tmp`;
-	fs.writeFileSync(tmp, `${JSON.stringify(journal, null, 2)}\n`, { mode: 0o600, flag: "wx" });
+	const fd = fs.openSync(tmp, "wx", 0o600);
 	try {
+		// On the disk before anything goes by it: a machine that loses its power finds what this one says, or the one before it.
+		try { fs.writeFileSync(fd, `${JSON.stringify(journal, null, 2)}\n`); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
 		fs.renameSync(tmp, path);
+		syncFolder(dir, fs);
 	} catch (error) {
 		fs.rmSync(tmp, { force: true });
 		throw error;
 	}
 }
-/** Free the deployment of the lock its journal's writer left as it was ended. True where one went. */
+/** Free the deployment of the lock its journal's writer left as it was ended, or a worker that had no journal yet. True where one went. */
 export function freeJournalLock(dir, { fs = nodeFs, ...opts } = {}) {
 	const { journal } = readJournal(dir, { fs });
-	return journal?.lock !== undefined && removeDeadSetupLock(dir, journal.lock, { fs, ...opts });
+	return (journal?.lock !== undefined && removeDeadSetupLock(dir, journal.lock, { fs, ...opts })) || freeOwnSetupLock(dir, "worker", { fs, ...opts });
 }
 export const removeJournal = (dir, { fs = nodeFs } = {}) => fs.rmSync(join(dir, MACHINE_JOURNAL_FILE), { force: true });
 

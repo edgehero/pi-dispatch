@@ -94,3 +94,46 @@ test("a journal with a lock that is none does not read", () => {
 	assert.throws(() => writeJournal(w.dir, { ...rename, lock: "x" }));
 	assert.equal(readJournal(w.dir).journal.lock, w.text);
 });
+
+const forward = { ...rename, on: true, token: "b".repeat(32) };
+/** Valkey with one name's reservation, and who is connected under the name: by turns, the last one for good. */
+const valkey = (holds) => ({ eval: async () => (holds.length > 1 ? holds.shift() : holds[0]), hget: async () => null, del: async () => 1 });
+
+test("a worker that only goes forward takes no job until the name is its own: it looks again and says so once, for as long as it takes", async () => {
+	const w = site({ name: "new", journal: forward });
+	const said = [], waits = [];
+	let clock = 0;
+	const redis = valkey([0, 0, 0, 0, 1]);
+	const got = await renameBeforeStart({
+		env: { PI_WORKER_NAME: "new", VALKEY_URL: "redis://127.0.0.1:1" }, dir: w.dir, connect: () => redis, now: () => clock,
+		look: { open: () => ({ getWorkers: async () => [], close: async () => {} }) },
+		wait: async (ms) => { waits.push(ms); clock += waits.length === 3 ? 600_000 : ms; }, log: (event, f) => said.push([event, f.why]),
+	});
+	assert.equal(got, "go-on");
+	assert.equal(waits.length, 4);
+	assert.deepEqual(said.filter(([e]) => e === "machine_rename_waits"), [["machine_rename_waits", "name-reserved"], ["machine_rename_waits", "name-reserved"]], "at once, and again after ten minutes");
+	assert.deepEqual([readJournal(w.dir).journal.on, readJournal(w.dir).journal.waits, /^PI_WORKER_NAME=new$/m.test(w.env())], [true, undefined, true]);
+});
+
+test("under another name than the one it goes forward to, this process ends after a minute and the next one looks: it takes no job", async () => {
+	const w = site({ name: "new", journal: forward });
+	const waits = [];
+	assert.equal(await renameBeforeStart({ env: { PI_WORKER_NAME: "old" }, dir: w.dir, connect: () => { throw new Error("nothing is asked of Valkey"); }, wait: async (ms) => waits.push(ms) }), "restart");
+	assert.deepEqual([waits, readJournal(w.dir).journal.waits, /^PI_WORKER_NAME=new$/m.test(w.env())], [[60_000], "name-shadowed", true]);
+});
+
+test("dropped under a third name somebody wrote: it starts again under its own, whose queue has its jobs", async () => {
+	const w = site({ name: "third", journal: { ...rename, token: "b".repeat(32) } });
+	assert.equal(await renameBeforeStart({ env: { PI_WORKER_NAME: "third" }, dir: w.dir, connect: () => valkey([1]) }), "restart");
+	assert.deepEqual([readJournal(w.dir).journal, /^PI_WORKER_NAME=old$/m.test(w.env())], [null, true]);
+});
+
+test("a worker ended between its lock and its journal: the next one frees that lock, and no other kind's", async () => {
+	const dir = tempDir("machine-lock-");
+	const path = join(dir, SETUP_LOCK_FILE);
+	for (const [by, there] of [["worker", false], ["setup", true]]) {
+		assert.ok(acquireSetupLock(dir, { pid: dead(), by }).text);
+		await renameBeforeStart({ env: { PI_WORKER_NAME: "old" }, dir });
+		assert.equal(existsSync(path), there, by);
+	}
+});

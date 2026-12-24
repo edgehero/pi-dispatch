@@ -167,14 +167,26 @@ export async function machineBeforeWorker({ config, deployDir, connection, fs = 
 /**
  * `pi-dispatch worker`'s first step: a rename that was cut short (`renameAtStart`), and whether the new name is this machine's own
  * (`ownName`), judged before anything of the worker is built. Valkey is waited for: without it this worker could do nothing either.
+ * So is a name that is not free yet, by a rename that only goes forward: said once, and then every ten minutes.
  */
-export async function renameBeforeStart({ env, dir = process.cwd(), fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, log = () => {}, connect = null, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+export async function renameBeforeStart({ env, dir = process.cwd(), fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, log = () => {}, connect = null, look = {}, now = Date.now, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
 	if (freeJournalLock(dir, { fs, uid })) log("machine_lock_freed", {});
 	const { journal } = readJournal(dir, { fs });
 	if (journal?.op !== "rename") return "none";
-	const files = { dir, env: { dir, fs, uid, platform, processEnv: env, bootCheck: () => {} }, fs, lock: () => acquireSetupLockNamingStale(dir), log };
+	let lastSaid = null;
+	const rarely = (event, fields) => {
+		const what = JSON.stringify([event, fields]);
+		if (what === lastSaid?.what && now() - lastSaid.at < 600_000) return;
+		lastSaid = { what, at: now() };
+		log(event, fields);
+	};
+	const files = { dir, env: { dir, fs, uid, platform, processEnv: env, bootCheck: () => {} }, fs, lock: () => acquireSetupLockNamingStale(dir, { by: "worker" }), log: rarely };
 	const said = renameAtStart({ ...files, workerName: env.PI_WORKER_NAME ?? "" });
+	// What this process was started with does not change in it: the next one may have the name.
+	if (said === "wait") { await wait(60_000); return "restart"; }
 	if (said !== "go-on" && said !== "dropped") return said;
+	// Under a third name, which a person wrote: the file has the machine's own again, so the next start reads its queue.
+	const dropped = env.PI_WORKER_NAME === journal.from ? "dropped" : "restart";
 	const url = env.VALKEY_URL ?? DEFAULT_VALKEY_URL;
 	for (let first = true; ; first = false) {
 		const context = deploymentValkeyContext({ env, cwd: dir, platform });
@@ -184,9 +196,11 @@ export async function renameBeforeStart({ env, dir = process.cwd(), fs = nodeFs,
 		try {
 			if (!connect) await redis.connect();
 			if (said === "dropped") await letGo(redis, journal);
-			return said === "dropped" ? said : await ownName({ ...files, redis, open });
+			if (said === "dropped") return dropped;
+			const own = await ownName({ ...files, redis, open, ...look });
+			if (own !== "wait") return own;
 		} catch (error) {
-			if (said === "dropped") return said; // the name is free by itself within a day, and this worker goes on
+			if (said === "dropped") return dropped; // the name is free by itself within a day, and this worker goes on
 			if (first) log("machine_rename_waits", { why: "valkey", code: typeof error?.code === "string" ? error.code : "error" });
 		} finally { if (!connect) redis.disconnect?.(); }
 		await wait(3_000);
@@ -197,12 +211,12 @@ export async function renameBeforeStart({ env, dir = process.cwd(), fs = nodeFs,
  * `pi-dispatch machine finish`: the rest of a retirement or a rename, in the deployment folder. `env` is the deployment's own, resolved by
  * the caller. Answers the exit code: 0 done, 1 not all of it (the same command goes on), 2 nothing to finish here.
  */
-export async function runMachineFinish({ env, shellEnv = env, dir = process.cwd(), home = homedir(), platform = process.platform, uid = process.geteuid?.(), fs = nodeFs, spawnFn = nodeSpawn, backends = ["local", "podman"], service = () => import("./service.mjs"), moduleDir, out = () => {}, now = Date.now, log = () => {} }) {
+export async function runMachineFinish({ env, shellEnv = env, dir = process.cwd(), home = homedir(), platform = process.platform, uid = process.geteuid?.(), fs = nodeFs, spawnFn = nodeSpawn, backends = ["local", "podman"], service = () => import("./service.mjs"), moduleDir, out = () => {}, now = Date.now, log = () => {}, look = {} }) {
 	const { journal, unread } = readJournal(dir, { fs });
 	if (unread) { out("The record of what was under way does not read (.pi-dispatch-machine.json). Look at it before anything else.\n"); return 2; }
 	if (journal === null) { out("Nothing to finish: no rename and no retirement is under way in this folder.\n"); return 2; }
 	freeJournalLock(dir, { fs, uid });
-	const locked = acquireSetupLockNamingStale(dir);
+	const locked = acquireSetupLockNamingStale(dir, { by: "worker" });
 	if (locked.refusal === "setup-lock-stale") { out(`The process that held this deployment's lock is gone. Remove ${join(dir, SETUP_LOCK_FILE)}, then run pi-dispatch machine finish again.\n`); return 1; }
 	if (locked.refusal) { out(`Another change of this deployment holds its lock (${locked.refusal}). Try again when it is done.\n`); return 1; }
 	if (journal.op === "rename" && env.PI_WORKER_NAME !== journal.to) { locked.release(); out(`${journal.from} is taking the name ${journal.to}. Its worker does that when it starts again: pi-dispatch service restart\n`); return 1; }
@@ -223,8 +237,18 @@ export async function runMachineFinish({ env, shellEnv = env, dir = process.cwd(
 		await redis.ping();
 		// Not into a journal the worker still writes: it waits for its jobs, and this run then does nothing.
 		const fresh = readJournal(dir, { fs }).journal;
-		if (fresh && (fresh.op === "rename" || fresh.drained || !(await state()).running)) writeJournal(dir, { ...fresh, lock: locked.text }, { fs });
+		const runs = (await state()).running === true;
+		if (journal.op === "rename" && runs) {
+			// The worker writes that journal and moves the jobs. What a person adds is the name, where another rename holds it.
+			if (fresh?.on && fresh.token) await claimName(redis, fresh.to, fresh.token, { force: true });
+			out(`${journal.from} is taking the name ${journal.to}, and its worker, which runs, does the rest by itself${fresh?.on && fresh.token ? `. The name is held for this machine now, also where another machine was taking it` : ""}. What it waits for is in its log (machine_rename_waits) and in pi-dispatch doctor.\n`);
+			return fresh === null ? 0 : 1;
+		}
+		if (fresh && (fresh.op === "rename" || fresh.drained || !runs)) writeJournal(dir, { ...fresh, lock: locked.text }, { fs });
 		if (journal.op === "rename") {
+			const own = await ownName({ dir, redis, open, fs, log, take: true, env: { dir, fs, uid, platform, processEnv: shellEnv, bootCheck: () => {} }, ...look });
+			if (own === "wait") { out(`Another worker goes by the name ${journal.to}, so nothing was moved. Where that is this machine's own from before it went down, its connection ends by itself within minutes. Where another machine has the name, give that one another name in its console, or stop its worker there: pi-dispatch service stop. Then run pi-dispatch machine finish again.\n`); return 1; }
+			if (own === "restart") { out(readJournal(dir, { fs }).journal === null ? `Another machine has the name ${journal.to}, so this one is ${journal.from} again. Start its worker: pi-dispatch service restart\n` : "The .env could not be written. Run pi-dispatch machine finish again to go on.\n"); return 1; }
 			const ended = await finishRenameOnce({ dir, redis, open, fs, log, dropClaims: dropClaims(world) });
 			out(ended ? `${journal.from} is ${journal.to} now, and nothing goes by the old name.\n` : "A job still runs under the old name, or Docker did not answer. Run pi-dispatch machine finish again in a minute.\n");
 			return ended ? 0 : 1;

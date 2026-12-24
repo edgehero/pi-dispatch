@@ -279,14 +279,14 @@ local cur = redis.call('GET', KEYS[1])
 if cur and cur ~= ARGV[1] then return 0 end
 redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
 return 1`;
-/** Take the name, or hold it on: false where another rename has it. */
-export const claimName = async (redis, name, token) => Number(await redis.eval(CLAIM_NAME, 1, nameClaimKey(name), token, String(NAME_CLAIM_MS))) === 1;
+/** Take the name, or hold it on: false where another rename has it. `force` takes it from that one, by the word of a person at this machine. */
+export const claimName = async (redis, name, token, { force = false } = {}) => (force && (await redis.set(nameClaimKey(name), token, "PX", NAME_CLAIM_MS)) === "OK") || Number(await redis.eval(CLAIM_NAME, 1, nameClaimKey(name), token, String(NAME_CLAIM_MS))) === 1;
 export const freeName = (redis, name, token) => redis.eval("-- machine-name-free\nif redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end\nreturn 0", 1, nameClaimKey(name), token);
 
 /**
  * At a start under a new name, before this worker is seen anywhere: whether another live one has it. A worker connected to its queue,
  * or a row that beats on, is another's: this machine has one worker, and this is it. The one before it may still be going, so each is
- * given the time of a beat and more.
+ * given the time of a beat and more. False, or `{ at }`: the addresses that worker is connected from, where one is.
  */
 export async function nameInUse(redis, name, { open, waitMs = 20_000, everyMs = 1_000, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
 	const queue = open(hostQueueName(name));
@@ -294,10 +294,11 @@ export async function nameInUse(redis, name, { open, waitMs = 20_000, everyMs = 
 	try {
 		const first = await beat();
 		for (let waited = 0; ; waited += everyMs) {
-			const [last, there] = [await beat(), (await queue.getWorkers()).length > 0];
-			if (last !== null && last !== first) return true;
-			if (!there && last === null) return false;
-			if (waited >= waitMs) return there;
+			const [last, there] = [await beat(), await queue.getWorkers()];
+			const other = { at: [...new Set(there.map((w) => String(w?.addr ?? "").replace(/:\d+$/, "")).filter((a) => /^[0-9a-fA-F.:[\]]{3,45}$/.test(a)))].slice(0, 3) };
+			if (last !== null && last !== first) return other;
+			if (there.length === 0 && last === null) return false;
+			if (waited >= waitMs) return there.length > 0 && other;
 			await wait(everyMs);
 		}
 	} finally { await queue.close().catch(() => {}); }
