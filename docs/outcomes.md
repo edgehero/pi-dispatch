@@ -80,3 +80,4 @@ made by hand and merged like that is not seen.
 ## Turning it off
 
 `PI_OUTCOMES=0` on a worker stops it for that worker's runs. Looks already asked for are still taken.
+Where every worker is off, Models in the console says so and offers an operator each machine's own setting to turn it on again.

@@ -36,7 +36,7 @@ const STARTED = { ...RUN, triggerIndex: 0, triggerType: "label" };
  * The pages that offer a change to the files, each with the file its sentence names. An automation's switch is on each of its
  * tabs, its Overview here, and the forms that change its fields are on its Edit tab (issue #1359).
  */
-const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["trigger-edit", "index=1", "triggers file"], ["trigger-history", "index=0", "triggers file"], ["trigger-history", "index=1", "triggers file"], ["trigger-add", "", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"]];
+const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["trigger-edit", "index=1", "triggers file"], ["trigger-history", "index=0", "triggers file"], ["trigger-history", "index=1", "triggers file"], ["trigger-add", "", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"], ["models-edit", "", "triggers file"]];
 /** What an operator is offered where every read answers: each page's change forms by their action, and the Add button. */
 /**
  * Its Edit tab (#1359 row 5, the WorkAutomationEdit card): its parts as one form (`trigger-environment-edit`), and the job image, the
@@ -47,9 +47,9 @@ const EDIT_FORMS = ["trigger-environment-edit", "trigger-off", "trigger-run-set"
 const EDIT_FORMS_REVIEWED = [...EDIT_FORMS, "trigger-run-set"];
 /** Its History tab: Delete at its foot (the WorkAutomationHistory card), and its switch in the head. */
 const HISTORY_FORMS = ["automation-delete", "trigger-off"];
-const OFFERED = { "trigger?index=0": ["trigger-off"], "trigger-edit?index=0": EDIT_FORMS_REVIEWED, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["automation-add", "automation-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "limit-add", "project-delete", "project-edit", "project-follow-ups"], "models?": ["model-role-edit"] };
+const OFFERED = { "trigger?index=0": ["trigger-off"], "trigger-edit?index=0": EDIT_FORMS_REVIEWED, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["automation-add", "automation-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "limit-add", "project-delete", "project-edit", "project-follow-ups"], "models?": [], "models-edit?": ["model-role-edit"] };
 /** How often a page says it offers no change: once where each form, or group of forms, would have been. */
-const SAID = { trigger: 1, "trigger-edit": 1, "trigger-history": 1, "trigger-add": 1, automation: 1, project: 2, models: 1 };
+const SAID = { trigger: 1, "trigger-edit": 1, "trigger-history": 1, "trigger-add": 1, automation: 1, project: 2, models: 1, "models-edit": 1 };
 const between = (words, from, to) => { const at = words.indexOf(from); const end = at < 0 ? -1 : words.indexOf(to, at); return at < 0 ? "" : words.slice(at, end < 0 ? at + 600 : end); };
 const actionsOf = (whole) => [...whole.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]).sort();
 const addButton = (whole) => /<a class="btn btn--primary" href="\/automation\/triggers\/new">/.test(whole);
@@ -307,7 +307,7 @@ test("the sentence is true of its cause: a Valkey that did not answer, one that 
   // (The snapshot answers a quarter of a second on, whole; the page's deadline here is 40 ms.)
   const slow = on({ redis: healthy(HOST) });
   const late = (...args) => new Promise((resolve, reject) => { setTimeout(() => slow.fleet.snapshot(...args).then(resolve, reject), 250); });
-  for (const [page, qs, file] of [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"]]) {
+  for (const [page, qs, file] of [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"], ["models-edit", "", "triggers file"]]) {
     const query = parsePageQuery(page, new URLSearchParams(qs)).query;
     const data = await loadPageData(page, query, { ...slow, fleet: { ...slow.fleet, snapshot: late, fileViews: slow.fleet.fileViews }, deadline: { ms: 40 } }, { role: "operator" });
     assert.deepEqual([data.snapshot, data.readFailed, data.snapshotFailure, deploymentUnreadWhy({ data })], [null, true, { kind: "late" }, "late"], page);

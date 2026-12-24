@@ -10,7 +10,7 @@ import { DEFAULT_NOTICE_DAYS } from "../../model-checks-file.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { deploymentUnread, changesOffered, plural, runLink, settingHosts, triggerNameAt } from "./common.mjs";
+import { canAct, deploymentUnread, changesOffered, noChangeText, plural, runLink, settingHosts, triggerNameAt } from "./common.mjs";
 import { tableOf } from "./fleet-parts.mjs";
 import { canRun, code, comparisonDays, editHref, editOffered, list, modelsOf, MODELS_WORDS, roleModels, roleTitle, poolShares, roleUsers, weightsUnread } from "./models.mjs";
 import { NOT_KNOWN, acts, box, card, facts, field, fold, note, pick, say, send, stateTiles, tick, usd, when, wholeTime } from "./spend-parts.mjs";
@@ -91,7 +91,9 @@ export function modelsEditRole(view) {
   const adding = offered && (q.add === "1" || roles.length === 0);
   const role = adding ? null : roles.find((r) => r.role === q.role && r.scope === (q.scope ?? "default")) ?? roles[0] ?? null;
   const nav = roles.length === 0 ? null : tabs("Roles", [...roles.map((r) => [roleTitle(r), `${editHref({ role: r.role, scope: r.scope })}#p-wme-role`, r === role]), ...(offered ? [["A new role", `${editHref({ add: "1" })}#p-wme-role`, adding]] : [])]);
-  if (role === null && !adding) return card("Change a role", say("No role is set, so every automation names its own model or takes the deployment's."));
+  // Said once a page, where its first form would have been.
+  const why = canAct(view) && !changesOffered(view) ? note(noChangeText(view)) : null;
+  if (role === null && !adding) return card("Change a role", html`${say("No role is set, so every automation names its own model or takes the deployment's.")}${why}`);
   if (adding) {
     const scopes = [...new Set(["default", ...list(m.scopes), ...roles.map((r) => r.scope)])];
     return card("Change a role", html`${nav}${roleForm(null, { more: html`${field("Its name", box("role", "", { placeholder: "editor", maxlength: "32" }), { hint: "Lowercase letters, digits and -" })}${field("Where", pick("scope", scopes.map((s) => [s, scopeWord(s)]), "default"))}` })}${note(MODELS_EDIT_WORDS.role)}`);
@@ -102,7 +104,7 @@ export function modelsEditRole(view) {
     ["Used by", roleUsers(view, role)],
     overrides.length === 0 ? null : ["Project override", html`${overrides.map((r, i) => html`${i > 0 ? "; " : null}${r.scope} ${r.model === role.model ? "keeps" : "has"} ${r.model}`)}`],
   ]);
-  if (!offered) return card("Change a role", html`${nav}${about}`);
+  if (!offered) return card("Change a role", html`${nav}${about}${why}`);
   return card("Change a role", html`${nav}${roleForm(role, { about })}${ui.actForm({ action: "model-role-edit", hidden: [["scope", role.scope], ["role", role.role], ["remove", "true", "json"]], label: "Take the role away", kind: ["sm", "ghost"] })}${note(MODELS_EDIT_WORDS.role)}`);
 }
 

@@ -14,7 +14,7 @@ import { readProjectView } from "../../src/project-view.mjs";
 import { projectsRead, readTaskTriggers, taskPlaces } from "../../src/new-task-view.mjs";
 import { readModelsView } from "../../src/models-view.mjs";
 import { planTriggerFire } from "../../src/trigger-fire.mjs";
-import { configLocationsOf, createFleetReader, readCapacity, readProjects, readSubscriptions, readSettingsView, readTriggerEditor, scanRunRecords, WIDE_RUNS_CUT_TEXT } from "../../src/read-model.mjs";
+import { configLocationsOf, createFleetReader, readCapacity, readModelDelivery, readProjects, readSubscriptions, readSettingsView, readTriggerEditor, scanRunRecords, WIDE_RUNS_CUT_TEXT } from "../../src/read-model.mjs";
 import { makeSandboxService } from "../../src/sandbox-data.mjs";
 import { triggerListOf } from "../../src/trigger-list.mjs";
 import { answeredWith, downQueue, downRedis, keyedRedis, quietQueue, registryKeys } from "./fleet-reader-fakes.mjs";
@@ -85,7 +85,9 @@ export function consoleOn({ redis, queue = quietQueue(), records = [], logs = "f
     selfHost: () => "build3",
     setupGranted: () => false,
     watch: fleet.watch,
-    modelsView: (snapshot, { within, comparisonDays = null } = {}) => readModelsView({ paths, env, deploymentDir: dir, now: now(), snapshot, fleet, redis, within, comparisonDays }),
+    modelsView: (snapshot, { within, comparisonDays = null } = {}) => readModelsView({ paths, env, deploymentDir: dir, now: now(), snapshot, fleet, redis, within, comparisonDays,
+      // The comparison dials a client of its own, which here would wait out a deadline on every page.
+      reads: { delivery: (io) => readModelDelivery({ ...io, redisFn: () => redis }) } }),
     triggerEditor: () => readTriggerEditor({ paths, env, deploymentDir: dir }),
     // Fire now's check, as `cli.mjs` wires it: the real planner over the real triggers file and the queue this console
     // is on, which here knows a schedule for every cron id (`getJobScheduler`) unless the queue itself says otherwise.
