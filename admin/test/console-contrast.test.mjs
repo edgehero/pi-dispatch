@@ -467,10 +467,8 @@ const PAGE_COLOURS = Object.freeze({
     [".tbl .tbl-group > th", "background", "var(--surface-2)", ["ink-muted on surface-2"]],
     [".tbl .tbl-group > th", "color", "var(--ink-muted)", ["ink-muted on surface-2"]],
   ],
-  "question card": [
-    [".qcard__body", "background", "var(--parked-tint)", ["ink on parked-tint"]],
-    [".qcard__body", "color", "var(--ink)", ["ink on parked-tint"]],
-  ],
+  // Its question on the parked tint went with the card that drew it (#1360): a rule that sets a colour here is new.
+  "question card": [],
 });
 
 /** bundle.css's rules for the runs page: its filter row, its chips, its day's counts and its rows. */

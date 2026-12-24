@@ -1,7 +1,8 @@
 /** Run cards and the browser-owned transcript slots (#747), scoped to the run page by page-css.mjs. */
 import { QCARD_CSS } from "./parked-css.mjs";
-import { WORKSPACE_CSS } from "./workspace-css.mjs";
-export const RUN_CSS = `${QCARD_CSS}${WORKSPACE_CSS}
+export const RUN_CSS = `${QCARD_CSS}
+/* Ids and commands wrap inside a card on a phone rather than widening it. */
+.code { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 /* Keep fact values readable inside a narrow desktop card as well as on a phone. */
 .facts, .facts--3 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
 .facts--1 { grid-template-columns: minmax(0, 1fr); }
@@ -32,7 +33,6 @@ export const RUN_CSS = `${QCARD_CSS}${WORKSPACE_CSS}
 .card .plain { list-style: none; padding: 0; }
 .card .scroll { max-width: 100%; overflow-x: auto; }
 .card .grid { font-size: 12px; }
-.card .table-wrap { max-width: 100%; overflow-x: auto; }
 .card table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .card th, .card td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; overflow-wrap: break-word; }
 .card th { white-space: nowrap; }
@@ -44,13 +44,11 @@ export const RUN_CSS = `${QCARD_CSS}${WORKSPACE_CSS}
 /* And the card's spacing between its parts (its .wf-card is a grid with a 12px gap; a run page card is a block). */
 .card h3.wf-h3 { margin: var(--space-4) 0 var(--space-3); font-size: 12px; }
 .card .wf-att + .wf-sys__l, .card .wf-steps + .wf-sys__l { margin-top: var(--space-3); }
-.run-at { font-size: 12px; color: var(--ink-faint); white-space: nowrap; }
 .rowpill .end { display: inline-flex; align-items: center; gap: 8px; }
 /* While it has not ended, what it is doing comes first (the WorkRunLive card); what becomes of it waits below. */
 .run-main:has(#p-wr-did:empty) > :is(#p-workspace, #p-wr-review, #p-wr-work, #p-wr-could, #p-artifacts, #p-run-merge, #p-actions) { order: 1; }
 .run-phase { margin: 0 0 8px; font-size: 13px; font-weight: 650; color: var(--ink-muted); }
 .run-note { display: flex; align-items: center; gap: 8px; margin-top: var(--space-4); padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; color: var(--ink-muted); }
-.run-inbox { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; }
 .tx__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 12px; }
 .tx { max-height: 70vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .tx__e { min-width: 0; }

@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "43fffb0aba26b4c457c2e7542685a0c7c26633caed112e2b211eb54842134c1c";
+export const PULSE_CSS_SHA256 = "4a3763076c6e8fc0b406980a59a1e9f2fe4ddadb7eaa832326403b3f473e4872";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -441,8 +441,6 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .tx__e--error .tx__k { color: var(--failed-ink); }
 .tx__e--note, .tx__e--compaction, .tx__e--restart, .tx__e--skipped, .tx__e--end { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
 .tx__trunc { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 650; color: var(--attention-ink); }
-.tx__fork { position: absolute; right: 8px; top: 6px; }
-.tx__e--forkpoint { box-shadow: inset 0 0 0 2px var(--parked); }
 
 /* ============ segmented control ============ */
 .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--radius-pill); background: var(--surface-2); }

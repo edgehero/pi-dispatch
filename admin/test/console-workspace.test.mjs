@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runActionsPanel } from "../src/console/panels/run.mjs";
 import { runSaid } from "./helpers/run-said.mjs";
 import { runWorkspace, runWorkspaceState } from "../src/console/panels/run-live.mjs";
 import { gatewayRunFacts } from "../src/console/gateway-run-facts.mjs";
-import { WORKSPACE_CSS, WORKSPACE_CSS_SHA256 } from "../src/console/workspace-css.mjs";
 import { WORKSPACE_DRAW, workspaceFixture } from "./helpers/workspace-goldens.mjs";
 import { assertClean } from "./helpers/console-pages-harness.mjs";
 import { parsePageQuery, pageQueryString, dataQueryOf, loadPageData, pagePanels } from "../src/console/pages.mjs";
@@ -163,10 +160,6 @@ test("viewer-only live page loads never read private workspace inventory", async
   assert.equal(reads, 2); assert.equal(refreshed.workspace?.retained, true);
 });
 
-test("workspace scoped CSS is the exact published generator source and all state pages obey console structure", async () => {
-  const generator = readFileSync(new URL("../../design/tools/gen_workspace.py", import.meta.url), "utf8");
-  const css = /\nCSS = """([\s\S]*?)"""/.exec(generator)?.[1];
-  assert.equal(WORKSPACE_CSS, css);
-  assert.equal(WORKSPACE_CSS_SHA256, createHash("sha256").update(css).digest("hex"));
+test("all workspace state pages obey console structure", async () => {
   for (const [name, draw] of Object.entries(WORKSPACE_DRAW)) assertClean(name, await draw());
 });

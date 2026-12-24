@@ -169,7 +169,7 @@ The original #753 proposals are implemented by #770 (Zero touch), #771 (native s
 | Levels | `meterrow`, `pbar`, `capbars` / `cap`, `ring`, `sd`, `phases`, `pnone` |
 | Timeline | `tl-wrap`, `tl`, `tl__h`, `tl__r` and the SVG classes `tp--*`, `tnow`, `tl-future`, `dep`, `gapline`, `tail` |
 | Waitlists and hosts | `wl`, `wl__g`, `wbar`, `qrow`, `qp`, `hosts`, `hostrow` |
-| Transcript | `tx`, `tx__e` (`--user`, `--assistant`, `--error`, `--note`, `--compaction`, `--restart`, `--skipped`, `--end`, `--forkpoint`), `tx__fork` |
+| Transcript | `tx`, `tx__e` (`--user`, `--assistant`, `--error`, `--note`, `--compaction`, `--restart`, `--skipped`, `--end`) |
 | Fields | `field` (`--err`), `input` (`--code`), `select`, `textarea`, `cmd`, `seg` (links, buttons, or labels around radio inputs in a form), `tabs` |
 | States | the Confirm states and Live states cards: previewing, no change, reserve sentences, refusals, bulk results, live, reconnecting, not live, kept still while in use, shown as last seen |
 
