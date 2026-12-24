@@ -102,6 +102,39 @@ test("a machine held with no image left to measure its disk is told to pull one,
   assert.deepEqual(card(full, "p-wdk-now").actions, ["host-disk-clean"]);
 });
 
+test("a held disk that was not read is not an engine without an image: a pull is offered only where the worker takes one", async () => {
+  const snap = one({ ...calm, consumerHealth: { ...healthy, hold } }, { doctor: fine });
+  const both = async (volumes, held) => {
+    const markup = await drawFleetPage("host", { machine: { disk: { ...NO_IMAGE_DISK(), volumes, hold: { ...NO_IMAGE_DISK().hold, volumes: held } } }, snap });
+    return ["p-who-now", "p-wdk-now"].map((id) => card(markup, id));
+  };
+  const none = { id: "docker", read: false, free: null, total: null, unmeasured: true }, silent = { id: "docker", read: false, free: null, total: null };
+  const jobs = { id: "jobs", read: true, free: 4 * GB, total: 200 * GB }, quiet = { id: "jobs", read: false, free: null, total: null };
+  for (const got of await both([none], ["docker"])) { assert.match(got.text, /Docker has no image left/); assert.ok(got.actions.includes("host-image-pull")); }
+  // Docker did not answer; and two disks hold it, of which one has an image to do with it and the other does not.
+  for (const [volumes, held] of [[[silent], ["docker"]], [[none, jobs], ["docker", "jobs"]], [[none, quiet], ["docker", "jobs"]]]) {
+    for (const got of await both(volumes, held)) {
+      assert.doesNotMatch(got.text, /has no image left, so|Docker has no image left\./, JSON.stringify(volumes));
+      assert.ok(got.actions.includes("host-disk-clean") && !got.actions.includes("host-image-pull"), JSON.stringify(volumes));
+    }
+  }
+  const [, unread] = await both([silent], ["docker"]);
+  assert.match(unread.text, /No new job starts here\. The free space of its disk could not be measured at the last look\. Running jobs finish\./);
+  const [, mixed] = await both([none, jobs], ["docker", "jobs"]);
+  assert.match(mixed.text, /The free space of Docker's own disk could not be measured at the last look\. The disk of .* has 4\.0 GB left; jobs start again at /);
+  // A machine that publishes no release: the way to its Settings, which name the image and the command, and no button that cannot work.
+  const older = { machine: { disk: NO_IMAGE_DISK() }, snap: one({ ...calm, version: null, consumerHealth: { ...healthy, hold } }, { doctor: fine }) };
+  const markup = await drawFleetPage("host", older);
+  for (const id of ["p-who-now", "p-wdk-now"]) {
+    assert.ok(!card(markup, id).actions.includes("host-image-pull"), id);
+    assert.match(card(markup, id).html, /href="\/fleet\/host\/settings\?name=build3#p-whs-image">Its job image, in Settings</, id);
+  }
+  const image = card(await drawFleetPage("host-settings", older), "p-whs-image");
+  assert.match(image.text, /It does not publish its release, so which image to pull is not known here\./);
+  assert.match(image.text, /podman pull ghcr\.io\/edgehero\/pi-dispatch-job:4\.3\.1/);
+  assert.ok(!image.actions.includes("host-image-pull"));
+});
+
 test("no row: each case says which it is, and nothing is asked of a machine no worker beats on", async () => {
   const gone = { hostBudgets: [], active: [], doctor: { hosts: [], more: 0 } };
   const now = async (over, opts = {}) => { const markup = await drawFleetPage("host", { snap: fleetSnapshot({ ...gone, ...over }), ...opts }); return { ...card(markup, "p-who-now"), markup }; };

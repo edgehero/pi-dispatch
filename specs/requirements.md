@@ -5109,10 +5109,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
       that ends it here. A page without a row shall say which it is: not read, gone, retired, a console with no worker, or a name no
       worker published and no run names; "gone" and "no run names it" are said only of a read that showed it (#844). A row not read
       this time is drawn as it was last seen and says so.
-      A machine that starts no job for its disk says at how much free space jobs start again; where no volume that holds it was
-      measured, because Docker has no image left, no clean-up is offered and the page names the step that ends it, pulling the job
-      image. A volume or a part that was not measured is "not measured" and its disk is not split. A leftover is called a cancelled job
-      only where its id says so: one found before its worker started, or published as a digest, is a leftover container.
+      A machine that starts no job for its disk says at how much free space jobs start again; where each volume that holds it is one
+      Docker has no image left to measure with (`unmeasured`), no clean-up is offered and the page names the step that ends it,
+      pulling the job image of the release it may go to or runs, or the way to its Settings where it publishes none. A held volume that
+      did not read for another cause is said as that, never as an engine without an image. A volume or a part that was not measured is
+      "not measured" and its disk is not split. A leftover is a job that ended whose container was not seen to stop, on Fleet, Jobs and
+      here, and is never called cancelled, since no row says why it ended; one found before its worker started, or published as a
+      digest, is a leftover container. Every form of this page and of Machine settings shall send each field its action needs
+      (`admin/test/console-machine-forms.test.mjs`).
       Room shall count what paused sandboxes hold (#1567). The seven days use one-hour buckets, show no history separately, and are
       read on the first load only, never on a live tick. Doctor is drawn in full, its parts from `DOCTOR_SECTIONS`, with every stale,
       hand-run, truncated, unreadable and missing state.
@@ -6102,11 +6106,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
     password Valkey shall listen on 127.0.0.1 alone, whoever starts it and whenever, and that shall be said with the reason.
   - **AMENDED 2026-12-24 (#1422, #1361): a machine's own disk**, three more, a person's alone: `host-disk-clean` (`host`), destructive, whose preview
     shall name the images and count the kept sandboxes that go, say why the rest stays, and say what could not be read and so does not go;
+    on a machine that starts no job for its disk it shall say that the waiting jobs, paid ones too, start by themselves once there is room, and where that is
+    not known say so;
     `host-image-list` (`host`), a read that its press confirms itself, the answer kept ten minutes by this console and on no disk; and
     `host-image-adopt` (`host`, `ids`, `was`), the ticks a person changed since they were drawn and no other, with an Undo. A change of which one half
     landed shall say which half.
   - **What a stop of the worker closes (AMENDED 2026-12-24, #1567)**: the preview of a restart, an upgrade (one machine's and the fleet's), a rename, a retirement,
-    a backup and a restore shall say how many sandboxes that wait for an answer it closes, and that their questions stay open; where the machine's row
+    a backup, a restore, and a setting or a secret of its `.env` whose write restarts it shall say how many sandboxes that wait for an answer it closes, and that their questions stay open; where the machine's row
     was not read it shall say so, never that none waits. Tests: `admin/test/disk-actions.test.mjs`.
   - `fleet-upgrade-start` (`version`, `hosts`) and `fleet-upgrade-back` (`host`), destructive; `fleet-upgrade-stop`, `fleet-upgrade-go-on`, and
     `fleet-upgrade-end`, which resumes the queues and so is paid.
@@ -16831,3 +16837,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on: a run that waits for its machine is a state of its own with its Cancel, a run's page says what it needs of its host, and System says which machine starts no new job for its disk. A question closed with no answer is not called answered. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, one line: Run again and Fork are refused for a run that waits for its machine. |
 | 2026-12-24 (#1361 with #1422 and #1567, a machine's disk, and what a stop closes) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `host-disk-clean`, `host-image-list` and `host-image-adopt`, a person's, and the line on sandboxes that wait in the preview of every action that stops a worker. **UNCHANGED, checked**: `REQ-QUESTION-PAUSE`, whose worker closes them as before. |
 | 2026-12-24 (#1361 with #1422, #1321 and #1567, a machine's page and its Settings) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): Machine replaces Host, and Machine settings is NEW. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a machine's description, its labels and what it asks of a venue sent empty are taken away, and three places name the page a button stands on now. **UNCHANGED, checked**: `REQ-MACHINE-LABELS` (who may write a label or a description), `REQ-QUESTION-PAUSE`, `REQ-CONSOLE-SECURITY` (a viewer has no form, no command, no path and no name of a held check). |
+| 2026-12-24 (#1361 with #1422 and #1567, after a review of a machine's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, clause (f): which image is pulled for a machine that cannot measure its disk, a held disk that did not read for another cause, and a leftover, which is a job that ended and never a cancelled one. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: what a clean-up says on a machine that starts no job, and the line on sandboxes that wait for a setting or a secret whose write restarts the worker. **UNCHANGED, checked**: `REQ-QUESTION-PAUSE`, whose worker closes them as before. |

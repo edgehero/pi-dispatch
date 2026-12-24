@@ -993,7 +993,7 @@ opens the view that has it now.
 Each machine is one card. Its first line says **Healthy**, or the most pressing thing that keeps it from work, with the one
 button for it; what else is wrong is named under it. In this order: its worker stopped taking jobs, its beat is late, it takes
 no new job because its disk is nearly full, doctor finds something failing, it runs an older release than this console, it runs
-with older settings than its `.env` says, its own queue is paused, a cancelled job still holds a slot, doctor's result is old,
+with older settings than its `.env` says, its own queue is paused, a job that ended still holds a slot, doctor's result is old,
 unreadable or missing.
 
 - **A nearly full disk is no pause.** The card says how much room is left and at how much jobs start again. Running jobs
@@ -1013,8 +1013,8 @@ labels (an older worker), nothing is said, since it may have them.
 
 #### Jobs
 
-**Running** has every running job, and each slot a cancelled job still holds, with **Free the slot**. **Queues** has the shared
-queue and each machine's own, with the pause of that one queue beside its state.
+**Running** has every running job, and each slot that a job that ended still holds, because its container was not seen to stop,
+with **Free the slot**. **Queues** has the shared queue and each machine's own, with the pause of that one queue beside its state.
 
 A job whose [sandbox waits for an answer](questions.md#a-sandbox-that-waits) is not a running one and is not stuck: its queue
 still counts it as active, but it takes no slot. It stands apart under Running, as **Paused, waiting for your answer**, with what
@@ -1058,16 +1058,19 @@ doctor** and **Pause its own queue** stand beside its name.
   container, so only Remove all reaches it, never a guessed container name. Under them stand its queues, each with its worker's
   last look and last job: a heartbeat alone does not prove a queue is served.
 - **Disk**: what is free of what, and what takes it: what pi-dispatch may remove, what it keeps and why, and other files on the
-  machine. **Free space now** cleans up at once; its preview names each thing by itself, with its size where that is known. A
-  machine that takes no new job says why and at how much free space jobs start again. A disk or a kind that could not be
-  measured is "not measured", never 0. When Docker has no image left there is nothing to measure with, so a clean-up cannot
-  end the hold and **Pull the job image** stands there instead.
+  machine. **Free space now** cleans up at once; its preview names the job images that go and those that stay, how many
+  kept sandboxes go, and how much build cache may go. It gives no size for an image. A machine that takes no new job says why and
+  at how much free space jobs start again; there the preview says that the jobs that wait start by themselves once there is room,
+  paid ones too. A disk or a kind that could not be measured is "not measured", never 0. When Docker has no image left there is
+  nothing to measure with, so a clean-up cannot end the hold and **Pull the job image** stands there instead (a link to the
+  machine's Settings where it does not publish its release).
 - **Where jobs run here**: each venue, whether the machine allows it, what the machine asks of a venue and whether it meets
   that, and when it was checked for real.
 - **Kept sandboxes**: the worker's own list, read at most once a minute, the newest 32 with the rest counted. Whether a shell is
   open is not in it: run `pi-dispatch sandbox --list` there for that. Keeping none is said, and a list that was not published
   is never shown as an empty one. A local or Podman run has **Open**, with the shell command folded below, and **Pin** where its
-  time is over; OpenShell has no shell to open.
+  time is over; OpenShell has no shell to open. Each keeps the run's clone, `prompt.md` and `event.json`, and with them the text
+  of the issue.
 - **Room**: its slots, its memory and CPU (promised to jobs, held by paused sandboxes, held by a leftover, and free), how the
   budget was set, who waits for room, one project's share, and the CPU reserve. Sandboxes that wait for an answer are counted
   with what they hold; a nearly full disk closes them, and their questions stay open.
@@ -2750,8 +2753,8 @@ change, each with its audit row:
 - **Read the worker's log** (`host-log-read`) and **Check a venue for real** (`venue-check`), on the machine's Settings.
 - **Rename a machine** (`host-rename`), on the machine's Settings ([rename or retire a machine](multi-host.md#rename-or-retire-a-machine)).
 - **Remove a leftover**, and **Remove all leftovers**, on the machine's page under Jobs: a job
-  container whose stop did not take, or one left from before the worker started. The preview is the host's own list of
-  what its runtimes show in this deployment's job namespace and no job running there holds (a sandbox or a resident
+  container that was not seen to stop when its job ended, or one left from before the worker started. The preview is the
+  host's own list of what its runtimes show in this deployment's job namespace and no job running there holds (a sandbox or a resident
   service is never in it), each with its runtime, at most 32 at a time; a runtime that could not be listed is named. The
   worker asks again right before each removal whether a job took it, then removes it, and the answer says what happened
   to each. A danger confirm: a removed container cannot be brought back. The host budget gives its room back within

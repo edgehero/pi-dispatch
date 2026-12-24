@@ -66,6 +66,16 @@ export function disksOf(record) {
   return disks.sort((a, b) => Number(b.ids.includes("docker")) - Number(a.ids.includes("docker")));
 }
 
+/**
+ * Whether what holds this machine's jobs back is an engine that has no image left to measure its disk with, and nothing else: then a
+ * pull is what ends it, and no clean-up. The worker's own rule (`pullHeld`, `disk-guard.mjs`), which refuses a pull in every other
+ * case: a disk that did not answer is `read: false` without it, and says nothing of an image.
+ */
+export function holdUnmeasured(record) {
+  const held = (record?.volumes ?? []).filter((v) => record.hold?.volumes.includes(v.id));
+  return held.length > 0 && held.every((v) => v.unmeasured === true);
+}
+
 /** The disk the marks are said of where a sentence needs one: the one that holds its jobs back, else the smallest that was read. */
 export function markedDisk(record) {
   const read = disksOf(record).filter((d) => d.marks !== null);

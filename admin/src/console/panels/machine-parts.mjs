@@ -2,12 +2,13 @@
  * What a machine's two pages share (issue #1361, the WorkHost and WorkHostSettings cards): which machine, why there is no row of it,
  * a request to its worker as a button, the one line that says why no request can be sent, and a card's one fold of commands.
  */
+import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { VENUE_LABEL } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import {
-  HOSTS_UNREAD_TEXT, REGISTRY_PART_TEXT, canAct, deploymentUnread, hostAskBlocked, hostDescriptionOf, hostHistoryUnread, hostPartCase, hostsUnread, timeHtml, unreadHostText,
+  HOSTS_UNREAD_TEXT, REGISTRY_PART_TEXT, canAct, deploymentUnread, hostAskBlocked, hostDescriptionOf, hostHistoryUnread, hostPartCase, hostsUnread, timeHtml, unreadHostText, upgradeOfferOf,
 } from "./common.mjs";
 import { act, doctorOf, fleetUnreadText, list, note, operatorOf, venueHref } from "./fleet-parts.mjs";
 
@@ -43,6 +44,17 @@ export function askBlocked(view) {
 /** A request to this machine's worker as a button, or null where none can be sent. */
 export const ask = (view, action, label, { hidden = [], ...options } = {}) => (canAct(view) && askBlocked(view) === null ? act(view, action, label, [["host", nameOf(view)], ...hidden], options) : null);
 export const blockedNote = (view) => { const why = askBlocked(view); return why === null ? null : note(why); };
+/** The release whose job image is pulled for it: the one it may go to, else its own; null where it publishes none. */
+export function pullRelease(view, h) {
+  const release = upgradeOfferOf(view, h)?.to ?? h?.version;
+  return typeof release === "string" && UPGRADE_VERSION_RE.test(release) ? release : null;
+}
+/** Pull that release's job image, or the way to its Settings where which one is not known. */
+export function pullImage(view) {
+  const release = pullRelease(view, machineOf(view));
+  if (release !== null) return ask(view, "host-image-pull", "Pull the job image", { hidden: [["release", release]], icon: "rerun" });
+  return canAct(view) && askBlocked(view) === null ? html`<a class="link" href="${settingsHref(nameOf(view))}#p-whs-image">Its job image, in Settings</a>` : null;
+}
 /** The commands of a card's buttons, for a person on the machine: an operator's alone. */
 export const byHand = (view, commands) => (operatorOf(view) && commands.length > 0 ? ui.fallback(commands, { host: `On ${nameOf(view)}, in its deployment folder.` }) : null);
 

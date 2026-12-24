@@ -1084,6 +1084,34 @@
       "shows": [
         "60 in line"
       ]
+    },
+    {
+      "el": "host-disk-held-unread.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wdk-now",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-disk-held-unread.operator"
+      ],
+      "shows": [
+        "The free space of Docker's own disk could not be measured at the last look.",
+        "Free space now"
+      ]
+    },
+    {
+      "el": "host-no-release.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wdk-now",
+      "source": "admin/src/console/panels/host-room.mjs#hostDisk",
+      "golden": [
+        "panels/host-no-release.operator"
+      ],
+      "shows": [
+        "Pull the job image: the next look measures it again.",
+        "Its job image, in Settings"
+      ]
     }
   ]
 }

@@ -26,7 +26,7 @@ import { labelsOf, machineProblems } from "./fleet.mjs";
 import { acts, doctorOf, list, note, tableOf } from "./fleet-parts.mjs";
 import { concurrencyAboveBudget, restartAsked } from "./host.mjs";
 import { budgetNowText } from "./host-room.mjs";
-import { ask, askBlocked, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, readOf, said, says } from "./machine-parts.mjs";
+import { ask, askBlocked, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, pullRelease, readOf, said, says } from "./machine-parts.mjs";
 import { residentsOf } from "./residents.mjs";
 
 export const RESTART_DEADLINE_DEFAULT_MIN = 30;
@@ -314,9 +314,7 @@ function subscriptionsOf(view, host) {
 export function settingsImage(view) {
   const h = machineOf(view);
   if (h === null) return html``;
-  const target = typeof h.version === "string" ? h.version : null;
-  const offer = upgradeOfferOf(view, h);
-  const release = offer?.to ?? target;
+  const release = pullRelease(view, h);
   const pull = release === null ? null : ask(view, "host-image-pull", `Pull ${release}`, { hidden: [["release", release]], icon: "rerun" });
   const residents = residentsOf(view);
   const here = residents === null ? null : list(residents.rows).filter((r) => (r.elsewhere?.host ?? r.host) === h.name);
@@ -325,7 +323,7 @@ export function settingsImage(view) {
   const now = on === null ? notKnown : on ? "on" : "off";
   return wfCard({
     title: "Image and keys",
-    body: html`${props([["Job image", h.image ? code(h.image) : "not published"]])}${acts([pull])}${props([
+    body: html`${props([["Job image", h.image ? code(h.image) : "not published"]])}${acts([pull])}${release === null ? html`${note("It does not publish its release, so which image to pull is not known here.")}${h.image ? byHand(view, [[list(h.backends?.blessed)[0] === "podman" ? "podman" : "docker", "pull", h.image]]) : null}` : null}${props([
       ["Model keys here", !Array.isArray(h.credProviders) ? "not published" : h.credProviders.length === 0 ? "none, so a job on a paid model is refused here" : `${h.credProviders.join(", ")}; a job on another provider is refused here`],
       ["Subscriptions it owns", subscriptionsOf(view, h.name)],
       ["Always-on here", here === null ? "not known" : here.length === 0 ? "none" : line(here.map((r, i) => html`${i > 0 ? ", " : null}<a class="link" href="${hrefOf("resident", { name: r.name })}">${r.name}</a>`))],

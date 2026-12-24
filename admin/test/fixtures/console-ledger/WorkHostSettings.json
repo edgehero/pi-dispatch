@@ -492,6 +492,19 @@
       "shows": [
         "It was not read."
       ]
+    },
+    {
+      "el": "host-settings-no-release.operator",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-whs-image",
+      "source": "admin/src/console/panels/host-settings.mjs#settingsImage",
+      "golden": [
+        "panels/host-settings-no-release.operator"
+      ],
+      "shows": [
+        "It does not publish its release, so which image to pull is not known here."
+      ]
     }
   ]
 }

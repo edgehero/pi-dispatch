@@ -13,6 +13,7 @@ import { consumerHealthText } from "@edgehero/pi-dispatch/consumer-health";
 import { DOCTOR_SECTIONS } from "@edgehero/pi-dispatch/doctor-results";
 import { hostQueueName } from "@edgehero/pi-dispatch/queue";
 import { doctorByText, doctorCountsText, doctorProblems, doctorStale } from "../../doctor-view.mjs";
+import { holdUnmeasured } from "../../machine-view.mjs";
 import { venuesView } from "../../read-model.mjs";
 import { VENUE_LABEL, listed, queueErrorsLine } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -26,7 +27,7 @@ import {
 } from "./common.mjs";
 import { labelsOf, machineProblems, waitsFor } from "./fleet.mjs";
 import { WHAT_IT_IS, act, acts, cellActs, doctorOf, jobAct, list, note, operatorOf, ref, runLink, said as cellSaid, tableOf, taskOf, venueHref, waitActs, waitHtml, waitIcon, whileJobEnded } from "./fleet-parts.mjs";
-import { askBlocked, ask, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, readOf, said, says, settingsHref, venueLinks } from "./machine-parts.mjs";
+import { askBlocked, ask, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, pullImage, readOf, said, says, settingsHref, venueLinks } from "./machine-parts.mjs";
 import { HOST_NO_EXPIRY_TEXT, JOBS_UNREAD_TEXT, REGISTRY_UNREAD_TEXT, hostSkewText } from "./overview.mjs";
 import { answerWords, askMark, pausedJob, questionHref } from "./paused-jobs.mjs";
 
@@ -53,12 +54,6 @@ export function hostHead(view) {
 
 // ---- now ---------------------------------------------------------------------------------------------------------------------
 
-/** The disks a hold is for, off the machine's own record: whether any was measured, so that a clean-up can end it. */
-function holdMeasured(view) {
-  const disk = readOf(view).disk;
-  const held = list(disk?.volumes).filter((v) => list(disk?.hold?.volumes).includes(v.id));
-  return held.length === 0 || held.some((v) => v.read === true);
-}
 const HOLD_UNMEASURED = Object.freeze({
   word: "Docker has no image left",
   say: "So how full its disk is cannot be measured, and the hold stays. Pull the job image: the next look measures it again.",
@@ -75,16 +70,17 @@ export function nowItems(view, h) {
   const operator = operatorOf(view);
   const restart = () => ask(view, "host-restart", "Restart", { icon: "rerun" });
   const failing = operator ? list(doctorOf(s, name)?.checks).filter((c) => c.level === "fail") : [];
+  const noImage = holdUnmeasured(readOf(view).disk);
   const OWN = {
     stopped: restart, restart,
-    hold: () => (holdMeasured(view) ? ask(view, "host-disk-clean", "Free space now", { icon: "clock" }) : ask(view, "host-image-pull", "Pull the job image", { icon: "rerun" })),
+    hold: () => (noImage ? pullImage(view) : ask(view, "host-disk-clean", "Free space now", { icon: "clock" })),
     doctor: () => (failing.some((c) => PROXY_CHECK_RE.test(String(c.id))) ? ask(view, "egress-start", "Start the proxy", { icon: "play" }) : null),
     upgrade: (p) => { const offer = p.line ? null : upgradeOfferOf(view, h); return offer === null ? null : ask(view, "host-upgrade", `Upgrade to ${offer.to}`, { icon: "rerun", hidden: [["version", offer.to]] }); },
     orphan: () => ask(view, "host-leftover-remove", "Free the slot", { hidden: [["all", "1"]], kind: "ghost", icon: "cancel" }),
     "doctor-old": () => ask(view, "host-doctor", "Run doctor", { icon: "doctor" }),
   };
   const items = machineProblems(view, h).map((p) => {
-    const words = p.kind === "hold" && !holdMeasured(view) ? { word: HOLD_UNMEASURED.word, say: operator ? HOLD_UNMEASURED.say : p.say } : { word: p.word, say: p.say };
+    const words = p.kind === "hold" && noImage ? { word: HOLD_UNMEASURED.word, say: operator ? HOLD_UNMEASURED.say : p.say } : { word: p.word, say: p.say };
     return { kind: p.kind, mild: p.mild === true, ...words, line: p.line ?? null, act: Object.hasOwn(OWN, p.kind) ? OWN[p.kind](p) : p.act() };
   });
   const skew = hostSkewText(h);

@@ -9,7 +9,7 @@
  */
 import { bytesWords, keptLine, unreadDiskWords } from "@edgehero/pi-dispatch/disk-doctor";
 import { projectBudgetRow } from "@edgehero/pi-dispatch/host-budget";
-import { disksOf } from "../../machine-view.mjs";
+import { disksOf, holdUnmeasured } from "../../machine-view.mjs";
 import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
@@ -17,7 +17,7 @@ import * as ui from "../kit.mjs";
 import { props, wfCard } from "./automation-page.mjs";
 import { BEAT_FRESH_MS, ageText, beatAgeOf, plural, rowLastSeen, timeHtml, utcText } from "./common.mjs";
 import { acts, list, note, operatorOf, runLink, tableOf } from "./fleet-parts.mjs";
-import { askBlocked, ask, blockedNote, byHand, fold, line, machineOf, nameOf, readOf, says, settingsHref } from "./machine-parts.mjs";
+import { askBlocked, ask, blockedNote, byHand, fold, line, machineOf, nameOf, pullImage, readOf, says, settingsHref } from "./machine-parts.mjs";
 import { hostResidentsFact } from "./residents.mjs";
 
 const num = (n) => (n !== null && n !== undefined && n !== "" && Number.isFinite(Number(n)) ? Number(n) : null);
@@ -243,11 +243,11 @@ export function hostDisk(view) {
     return html`${called === null ? null : html`<h3 class="wf-h3">${called}</h3>`}${free}${d.split === null ? (d.read && d.uses !== null ? note("What takes the rest is not known: a part of it was not measured.") : null) : diskBar(d.split)}${rows.length === 0 ? null : tableOf(called ?? title, ["What", { words: "Uses", num: true }, { words: "May remove", num: true }, "Why the rest stays"], rows)}`;
   });
   const held = disk.hold === null ? null : disks.filter((d) => d.held);
-  const unmeasured = held !== null && held.length > 0 && held.every((d) => !d.read);
-  const hold = held === null ? null : unmeasured
+  const noImage = holdUnmeasured(disk);
+  const hold = held === null ? null : noImage
     ? says("attention", ui.mark("fix"), html`<b>No new job starts here, and a clean-up cannot end it.</b> Docker has no image left, so how full its disk is cannot be measured. Pull the job image: the next look measures it again.`)
-    : says("attention", ui.mark("fix"), html`<b>No new job starts here.</b> ${held.filter((d) => d.read && d.marks !== null).map((d) => `${disks.length === 1 ? "Its disk" : diskName(d, 0, 2)} has ${bytesWords(d.free)} left; jobs start again at ${bytesWords(d.marks.again)}.`).join(" ")} Running jobs finish. It cleans up by itself, and so does Free space now.`);
-  const clean = unmeasured ? ask(view, "host-image-pull", "Pull the job image", { icon: "rerun" }) : ask(view, "host-disk-clean", "Free space now", { icon: "clock" });
+    : says("attention", ui.mark("fix"), html`<b>No new job starts here.</b> ${held.map((d) => { const called = disks.length === 1 ? "Its disk" : diskName(d, 0, 2); return !d.read ? `The free space of ${called.replace(/^(?=Its|The)./, (c) => c.toLowerCase())} could not be measured at the last look.` : d.marks === null ? null : `${called} has ${bytesWords(d.free)} left; jobs start again at ${bytesWords(d.marks.again)}.`; }).filter((x) => x !== null).join(" ")} Running jobs finish. It cleans up by itself, and so does Free space now.`);
+  const clean = noImage ? pullImage(view) : ask(view, "host-disk-clean", "Free space now", { icon: "clock" });
   return wfCard({
     title, sub: html`Measured ${timeHtml(disk.at, view.now)}`,
     body: html`${hold}${old ? note("That is long ago for a look it takes every few minutes, so it may not be so any more.") : null}${disk.usage === null ? note("What takes the room was not measured yet.") : null}${parts}${DISK_STATE[disk.state] ? note(DISK_STATE[disk.state]) : null}${disk.imagesUnread ? note(`No image goes now: ${unreadDiskWords(disk.imagesUnread)}.`) : null}${lastClean(view, disk.last)}${acts([clean, operatorOf(view) && machineOf(view) !== null ? html`<a class="link" href="${settingsHref(name)}#p-wdk-alone">When it cleans up by itself</a>` : null])}${askBlocked(view) === null ? null : blockedNote(view)}`,
