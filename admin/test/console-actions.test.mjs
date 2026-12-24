@@ -13645,7 +13645,7 @@ async function folderConsole(t, { roots, perHour = 5, skills = { tidy: "allow", 
   const host = `h-${randomUUID().slice(0, 8)}`;
   let now = T0;
   const tasks = makeFolderTasks({ redis, now: () => now, key });
-  const apply = makeFolderApply({ tasks, changesDir: site.store, now: () => now });
+  const apply = makeFolderApply({ umask: 0o022, tasks, changesDir: site.store, now: () => now });
   const served = serve ? await serveFolderChanges({ redis, host, show: apply.show, showKept: apply.showKept, look: makeFolderLook({ projects: () => projects, roots: roots ?? [site.root], perHour, scratchRoot: site.store }) }) : null;
   t.after(async () => {
     await served?.close();
