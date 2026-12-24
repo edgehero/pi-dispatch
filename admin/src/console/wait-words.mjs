@@ -386,8 +386,8 @@ export const WAIT_REASONS = Object.freeze({
 	canary: { short: "behind the model canary", selfClears: true, levers: () => [] },
 	"pause-window": { short: "in a pause window", selfClears: true, levers: () => [pauseWindows] },
 	"dispatcher-paused": { short: "on a paused dispatcher", selfClears: false, levers: (row, ctx) => [page("Resume the dispatcher", "dispatchers", nameOf(row.dispatcher) === null || ctx?.role === "agent" ? null : { id: row.dispatcher })] },
-	// Issue #1338: the project's size and its share of the host are both its row in the scoped limits; another host is Fleet.
-	"size-never-fits": { short: "too big for this host", selfClears: false, levers: (row) => [...hostPage(row), page(row.fitBy === "share" ? "Change its project's size or share" : "Change its project's size", "config", null, "cf-scoped-limits"), page("See the other hosts", "fleet")] },
+	// Issue #1338: the project's size and its share of the host are both its row in the scoped limits; another host is Fleet. Its trigger may set the size too (issue #1610).
+	"size-never-fits": { short: "too big for this host", selfClears: false, levers: (row) => [...hostPage(row), page(row.fitBy === "share" ? "Change its project's size or share" : "Change its project's size", "config", null, "cf-scoped-limits"), ...editTrigger(row), page("See the other hosts", "fleet")] },
 	"host-slot": { short: "waiting for a job slot", selfClears: true, levers: (row) => [...hostPage(row), page("Change the slots", "config", null, "cf-settings")] },
 	"scope-folder": { short: "on a busy folder", selfClears: true, levers: (row) => (typeof row.scope === "string" ? [limits] : []) },
 	"schedule-busy": { short: "behind their schedule's previous run", selfClears: true, levers: editTrigger },

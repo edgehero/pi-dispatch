@@ -334,11 +334,13 @@ const listOf = (v) => (Array.isArray(v) ? v : []);
 
 /**
  * Issue #1610: the runs that count for the project's own size in one dimension (`field`, `memory` or `cpus`), newest first:
- * those the project, the deployment or the default sized, and those of a flow whose trigger leaves this field to them.
+ * those the project, the deployment or the default sized, and those of a flow whose every sizing trigger leaves this field to them.
  * Without `flows` nothing says which field a trigger set, so its runs count in neither.
  */
 function ownRuns(all, flows, field) {
-	const inherit = new Set(listOf(flows).filter((f) => listOf(f?.triggers).some((t) => t?.[field] === undefined)).map((f) => f.flow));
+	// A run whose source is a trigger came from one that sets a size, so only those are asked, and every one must leave this field.
+	const sizing = (f) => listOf(f?.triggers).filter((t) => t?.memory !== undefined || t?.cpus !== undefined);
+	const inherit = new Set(listOf(flows).filter((f) => sizing(f).length > 0 && sizing(f).every((t) => t[field] === undefined)).map((f) => f.flow));
 	return all.filter((e) => e.size.source !== "trigger" || (e.flow !== null && inherit.has(e.flow))).slice(0, SUGGEST_WINDOW_RUNS);
 }
 
@@ -472,8 +474,8 @@ export function refusalWords(refusal, suggestion, share = null, budget = null) {
  * above the cap (a size already larger than the host). NEVER throws on records.
  *
  * With `flows` (issue #1610, trigger-projects.mjs `projectFlows`), the flows that triggers run for this project, each
- * `{ flow, triggers: [{ index, memory?, cpus?, projects }] }`, the answer also carries `flows`: one suggestion of the same
- * shape per flow, with `flow`, `triggers` (their indexes), `sized` (whether one sets a size) and `shared` (the other projects the
+ * `{ flow, triggers: [{ index, memory?, cpus?, watch?, projects }] }`, the answer also carries `flows`: one suggestion of the same
+ * shape per flow, with `flow`, `triggers` (their indexes), `watch` (those of them that are watch rules, where there is one), `sized` (whether one sets a size) and `shared` (the other projects the
  * same trigger ran it for in the window). A flow's current size is what its trigger sets over the project's, the largest per
  * dimension where several triggers run it. A flow is LEFT OUT when it has nothing of its own to say: no trigger sizes it, and it
  * has no measured run, or every measured run of the project is its own and at the project's size, which is the project's
@@ -499,7 +501,8 @@ export function suggestSize({ project, records = [], current, cap = null, hosts 
 		};
 		const others = [...new Set(triggers.flatMap((t) => listOf(t.projects)))].filter((id) => id !== project).sort();
 		const shared = others.filter((id) => listOf(records).some((r) => r?.project === id && r.flow === flow && evidenceOf(r, id, nowMs) !== null));
-		perFlow.push({ project, flow, triggers: triggers.map((t) => t.index), sized, shared, runs: runs.length, ...judge(runs, runs, size) });
+		const watch = triggers.filter((t) => t.watch === true).map((t) => t.index);
+		perFlow.push({ project, flow, triggers: triggers.map((t) => t.index), ...(watch.length > 0 ? { watch } : {}), sized, shared, runs: runs.length, ...judge(runs, runs, size) });
 	}
 	return { ...suggestion, flows: perFlow };
 }
@@ -529,14 +532,14 @@ function judged(memRuns, cpuRuns, current, { cap, hosts, hostShare }) {
  *
  * A FLOW's suggestion (issue #1610) is a trigger's to apply: `dispatch_trigger_edit` with that trigger's index, where exactly
  * one trigger runs the flow and it ran it for no other project in the window. Null otherwise, and `flowCallWords` says why:
- * one call cannot edit two triggers, and a size read from one project's runs is no evidence for another's.
+ * one call cannot edit two triggers, a size read from one project's runs is no evidence for another's, and a watch rule takes none.
  */
 export function suggestionCall(suggestion, limits = []) {
 	const fields = {};
 	if (suggestion?.memory?.suggested) fields.memory = formatMemory(suggestion.memory.suggested);
 	if (suggestion?.cpu?.suggested) fields.cpus = Number(formatCpus(suggestion.cpu.suggested));
 	if (Object.keys(fields).length === 0) return null;
-	if (suggestion.flow !== undefined) return suggestion.triggers.length === 1 && suggestion.shared.length === 0 ? `dispatch_trigger_edit ${JSON.stringify({ index: suggestion.triggers[0], ...fields })}` : null;
+	if (suggestion.flow !== undefined) return suggestion.triggers.length === 1 && suggestion.shared.length === 0 && suggestion.watch === undefined ? `dispatch_trigger_edit ${JSON.stringify({ index: suggestion.triggers[0], ...fields })}` : null;
 	const scope = `project:${suggestion.project}`;
 	const index = (Array.isArray(limits) ? limits : []).findIndex((l) => l?.scope === scope);
 	return index >= 0 ? `dispatch_limit_edit ${JSON.stringify({ index, ...fields })}` : `dispatch_limit_add ${JSON.stringify({ scope, ...fields })}`;
@@ -544,17 +547,22 @@ export function suggestionCall(suggestion, limits = []) {
 
 /**
  * Why a flow's suggestion carries no call although it suggests a size (issue #1610, `suggestionCall`), in words that say what a
- * person sets instead, or "": `trigger #1 and trigger #3 run it, so set memory 6g on each`. Counted from 1, as
+ * person sets instead, or "": `trigger #1 and trigger #3 run it, so set memory 6g on each`. A watch rule's jobs take the project's
+ * size, whatever its file says, so it is never one to set it on. Counted from 1, as
  * doctor's other lines name a trigger (`automationLabel`).
  */
 export function flowCallWords(suggestion) {
 	if (suggestion?.flow === undefined) return "";
 	const fields = [suggestion.memory?.suggested ? `memory ${formatMemory(suggestion.memory.suggested)}` : null, suggestion.cpu?.suggested ? `cpus ${formatCpus(suggestion.cpu.suggested)}` : null].filter(Boolean).join(" and ");
 	if (fields === "") return "";
-	const rows = suggestion.triggers.map((index) => `trigger #${index + 1}`);
+	const named = (list) => list.map((index) => `trigger #${index + 1}`);
+	const watch = listOf(suggestion.watch);
+	const rows = named(suggestion.triggers.filter((index) => !watch.includes(index)));
+	if (rows.length === 0) return `${named(watch).join(" and ")} ${watch.length === 1 ? "is a watch rule, whose jobs" : "are watch rules, whose jobs"} take the project's size, so set it there`;
+	const beside = watch.length > 0 ? `; the jobs of ${named(watch).join(" and ")}, ${watch.length === 1 ? "a watch rule" : "watch rules"}, keep the project's size` : "";
 	const also = suggestion.shared.length > 0 ? `, which ran it for ${suggestion.shared.join(", ")} too: read what ${suggestion.shared.length === 1 ? "that project's" : "those projects'"} runs of it suggest first, since one size serves them all` : "";
-	if (rows.length > 1) return `${rows.slice(0, -1).join(", ")} and ${rows.at(-1)} run it, so set ${fields} on each${also === "" ? "" : `; they${also.replace(/^, which/, "")}`}`;
-	return also === "" ? "" : `set ${fields} on ${rows[0]}${also}`;
+	if (rows.length > 1) return `${rows.slice(0, -1).join(", ")} and ${rows.at(-1)} run it, so set ${fields} on each${also === "" ? "" : `; they${also.replace(/^, which/, "")}`}${beside}`;
+	return also === "" && beside === "" ? "" : `set ${fields} on ${rows[0]}${also}${beside}`;
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;

@@ -220,7 +220,7 @@ The job's container ran out of memory and the kernel killed it. The same size wo
 retried. The worker only says this when the job's own memory peak reached its limit; a kill by the host's own
 out of memory killer is retried instead.
 
-What to do: raise the project's job memory size, or make the job use less memory. See [sizing.md](sizing.md).
+What to do: raise the job memory size, the project's or [the trigger's own](triggers.md#its-own-job-size), or make the job use less memory. See [sizing.md](sizing.md).
 
 ### awaiting-input
 

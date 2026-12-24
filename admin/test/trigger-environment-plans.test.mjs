@@ -2990,9 +2990,15 @@ test("issue #1610: the Edit tab sets its jobs' own size, says what it takes, ref
   assert.deepEqual([f.entry().run.memory, f.entry().run.cpus], ["6g", 2], "in the file's one spelling");
   assert.equal(JSON.parse(f.read()).version, 24, "a release that cannot read it refuses the file instead of running at another size");
   assert.match(out.summary.join("\n"), /Memory a job: its project's to 6g\./);
+  // The worker reads a size at pickup, so of all a trigger says it alone reaches the jobs in line.
+  assert.match(out.summary.join("\n"), /The job size also counts for its jobs already in line: each takes it as it starts\./);
+  assert.doesNotMatch(out.summary.join("\n"), /keeps what it was queued with|for the jobs they queue after that/);
   const more = await write(f, { memory: "10g" });
   assert.match(more.summary.join("\n"), /This takes more room: each of its jobs holds 10g of its machine while it runs, where it held 6g/);
   assert.equal(f.entry().run.cpus, 2, "what was not sent stays");
+  const mixed = (await write(f, { memory: "8g", maxTurns: 9 })).summary.join("\n");
+  assert.match(mixed, /The job size also counts for its jobs already in line/);
+  assert.match(mixed, /for the jobs they queue after that\.\n.*\nApart from its size, a job already in line keeps what it was queued with/);
   for (const [change, field] of [[{ memory: "6 GB" }, "memory"], [{ memory: "" }, "memory"], [{ cpus: 0.1 }, "cpus"]]) assert.equal((await refusal(f, change)).field, field, JSON.stringify(change));
   await write(f, { memory: null, cpus: null });
   assert.ok(!Object.hasOwn(f.entry().run, "memory") && !Object.hasOwn(f.entry().run, "cpus"));

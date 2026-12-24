@@ -164,7 +164,7 @@ import { RESIDENT_ENTRY_ACTIONS, RESIDENT_ENTRY_FIELDS } from "../resident-plans
 import { STARTER_ACTIONS, STARTER_APPLY_FIELDS, STARTER_ROLLBACK_FIELDS, STARTER_UNDO_FIELDS, STARTER_UPGRADE_FIELDS } from "../starter-apply.mjs";
 // The names only. `trigger-environment-plans.mjs` must stay out of this module's imports, which every tool reaches: the planner
 // arrives through `ctx.a`, which a tool's context does not carry (`trigger-environment-boundary.test.mjs`).
-import { TRIGGER_ENVIRONMENT_EDIT_FIELDS, triggerEntryDigest, triggerRowName } from "../trigger-edit-core.mjs";
+import { SIZE_IN_LINE_WORDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, triggerEntryDigest, triggerRowName } from "../trigger-edit-core.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { planAutomationDelete, renumberedLine } from "../automation-delete.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS } from "./page-deadline.mjs";
@@ -1431,7 +1431,7 @@ const configActions = [
     build: (body, ctx) => withCatalogNotes(withNoLimitLines(ctx.a.plans.planTriggerEdit({ params: { index: index(body), flow: str(body, "flow"), backend: str(body, "backend"), provider: str(body, "provider"), model: str(body, "model"), ...(body.maxTurns !== undefined && body.maxTurns !== "" ? { maxTurns: typeof body.maxTurns === "string" && /^\d+$/.test(body.maxTurns) ? Number(body.maxTurns) : body.maxTurns } : {}), ...Object.fromEntries(["memory", "cpus"].filter((k) => body[k] !== undefined && body[k] !== "").map((k) => [k, body[k]])), ...Object.fromEntries(["progress", "statusComment", "recover", "steer"].filter((k) => body[k] !== undefined).map((k) => [k, body[k]])) }, paths: ctx.a.paths, env: ctx.a.env, surface: "console", fs: ctx.fs }), ctx), ctx),
     target: (ctx) => ctx.a.paths.triggersPath,
     write: writeTriggersOf,
-    bar: (p) => [html`${p.row} (${p.type}) ${changesHtml(p.changes)}`, ...(Array.isArray(p.summary) ? p.summary.slice(1) : []), "New deliveries use the edited fields. Jobs already in line retain their queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run."],
+    bar: (p) => [html`${p.row} (${p.type}) ${changesHtml(p.changes)}`, ...(Array.isArray(p.summary) ? p.summary.slice(1) : []), p.sizeLines?.length > 0 ? SIZE_IN_LINE_WORDS : null, `New deliveries use the edited fields. Jobs already in line retain their ${p.sizeLines?.length > 0 ? "other " : ""}queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run.`].filter((line) => line !== null),
   }),
   fileAction({
     name: "trigger-delete",

@@ -798,6 +798,15 @@ test("a flow is judged on its own runs at its trigger's size, and left out where
 	assert.match(suggestionEvidence(capped).memoryHeld, /^this flow's runs need more than this host offers: they ask for 9g, the largest here is 8g$/);
 });
 
+test("a killed run of a trigger with a size never raises the project's, where another trigger of its flow has none (#1610)", () => {
+	const plan = flowRuns(12, "plan", { peakMiB: 3000 });
+	const killed = flowRuns(1, "review", { memMiB: 10240, source: "trigger", peakMiB: 10240, reason: "oom-killed" });
+	const ask = (...triggers) => suggestSize({ project: "web", records: [...plan, ...killed], current: CURRENT, cap: ROOMY, flows: flowsOf(["plan", {}], ["review", ...triggers]), now: NOW });
+	assert.deepEqual([ask({ memory: "10g" }, {}).memory.reason, ask({ memory: "10g" }, {}).memory.suggested], ["fits", null]);
+	assert.equal(ask({ memory: "10g" }, { cpus: 4 }).memory.suggested, null, "one that sets the other field does not make it the project's");
+	assert.equal(ask({ cpus: 4 }, {}).memory.reason, "oom-killed", "every trigger that sets a size leaves the memory to the project, so this one is its own");
+});
+
 test("a flow's call edits its one trigger; two triggers, or another project's runs of the same one, get words instead (#1610)", () => {
 	const review = (project = "web") => flowRuns(12, "review", { project, memMiB: 6144, cpuCenti: 400, source: "trigger", peakMiB: 1500, cores: 0.5 });
 	const flow = (triggers, records = review()) => suggestSize({ project: "web", records, current: CURRENT, cap: ROOMY, flows: [{ flow: "review", triggers }], now: NOW }).flows[0];

@@ -14,6 +14,7 @@ import { planTriggerAdd, planTriggerEdit } from "../src/write-plans.mjs";
 import { budgetShortText } from "../src/console/wait-words.mjs";
 import { projectSizing } from "../src/console/panels/project.mjs";
 import { projectViewForAgent } from "../src/project-view.mjs";
+import { projectSizing as readSizing } from "../src/insights-assembly.mjs";
 import { normSizing, sizingSectionHtml } from "../src/insights-html.mjs";
 import { jobSizeShown } from "../src/trigger-list.mjs";
 
@@ -89,6 +90,22 @@ test("the two tools take a size, say what it takes, keep one spelling, and refus
   assert.deepEqual(add({ memory: "6g" }).plan.entry?.run?.memory ?? add({ memory: "6g" }).plan.mutate([])[0].run.memory, "6g");
   assert.match(add({ memory: "6g" }).plan.sizeLines.join("\n"), /Each job then holds 6g of its machine/);
   assert.match(add({ cpus: "many" }).refusal, /run\.cpus/);
+});
+
+test("a size is refused on a watch rule before any confirm, as the loader refuses it", () => {
+  const watch = { on: { type: "watch", id: "errors", source: "prod", fingerprint: ["service"], minCount: 1, window: "1s", cooldown: "1m", maxPerDay: 1 }, run: { kind: "local", folder: "/srv/w", flow: "triage", task: "look" } };
+  const paths = { triggersPath: deployed([watch]).triggersPath };
+  writeFileSync(paths.triggersPath, JSON.stringify({ version: 24, watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_SECRET" } }, triggers: [watch] }));
+  assert.match(planTriggerEdit({ params: { index: 0, memory: "6g" }, paths, env: {} }).refusal, /is a watch rule, whose jobs run at their project's size/);
+});
+
+test("the insights page, the project's page and the terminal panel read a flow's size off this deployment's triggers file", () => {
+  const d = deployed([label("review", { memory: "10g" })], many(25, { flow: "review", memMiB: 10240, peakMiB: 3000 }));
+  const dir = join(d.logsDir, "..");
+  writeFileSync(join(dir, "projects.json"), JSON.stringify({ version: 1, projects: PROJECTS }));
+  writeFileSync(join(dir, "limits.json"), JSON.stringify({ version: 3, limits: [{ scope: "project:shop", memory: "10g", cpus: 4 }] }));
+  const got = readSizing({ ...d, projectsFile: join(dir, "projects.json"), scopedLimitsPath: join(dir, "limits.json") }, { nowMs: NOW, envFn: () => ({}) });
+  assert.deepEqual(got.projects.shop.flows.map((f) => [f.flow, f.sized]), [["review", true]]);
 });
 
 test("a project's suggestions come per flow: a trigger's size leaves the project's verdict, and one trigger alone gets a call", () => {

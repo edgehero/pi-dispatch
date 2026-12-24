@@ -1120,14 +1120,15 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   what the triggers that may run for the project run, and the size each sets (`projectFlows`, `worker/src/trigger-projects.mjs`). With
   it the answer gains one suggestion per flow, by the same rules, bounds and caps.
   - *Whose runs*: a run whose `source` is `trigger` is not evidence for the project's size, or a 10 GiB build would hold up the size of
-    every review. Per dimension: where every trigger of the flow leaves one of the two to the project, the run was at the project's size
+    every review. Per dimension: where every trigger of the flow that sets a size leaves one of the two to the project, the run was at the project's size
     there and still counts, or a lowering of the project's memory would starve a flow that only sets its CPUs.
   - *Which flows get a line*: one with a size of its own always. Any other only where triggers run more than one flow for the project and
     its own runs suggest or hold back a change, so a deployment with one flow per project and no trigger sizes reads as before.
   - *The current size* is the largest of each dimension over the flow's triggers, since a lowering must hold for all of them.
   - *The call* names a trigger by its index, so only one trigger running the flow can have one. It is also withheld where that trigger ran
     the flow for another project in the window: one size serves both, and a lowering judged on one project's peaks could end the other's
-    runs `oom-killed`. `flowCallWords` says what to set instead.
+    runs `oom-killed`. And where a watch rule runs the flow: the loader refuses a size there, and its jobs keep the project's.
+    `flowCallWords` says what to set instead.
   - *Residuals*: a repository in no project has records with no project, so runs of the same trigger there are not seen. A run records its
     flow and not its trigger, so two triggers of one flow at two sizes are judged together.
 - **Decision** (issue #596, phase 3): a project's size is SUGGESTED from what its recent runs used, by ONE pure

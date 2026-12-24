@@ -40,9 +40,9 @@ export function sizedTriggers(entries, projects) {
 }
 
 /**
- * The flows that triggers run for `project`, `[{ flow, triggers: [{ index, memory?, cpus?, projects }] }]`, for `suggestSize`'s
+ * The flows that triggers run for `project`, `[{ flow, triggers: [{ index, memory?, cpus?, watch?, projects }] }]`, for `suggestSize`'s
  * `flows`. Only a trigger that starts jobs now: a suggestion for one that is off would be no one's to use. A watch rule is in it with no
- * size, since its runs of the flow take the project's, and an edit of another trigger does not move them. A command has no flow.
+ * size and marked `watch`, since its runs of the flow take the project's and no trigger can set theirs. A command has no flow.
  */
 export function projectFlows(entries, projects, project) {
 	const flows = new Map();
@@ -52,7 +52,7 @@ export function projectFlows(entries, projects, project) {
 		const ids = projectsOfTrigger(entry, projects);
 		if (!ids.includes(project)) return;
 		if (!flows.has(flow)) flows.set(flow, []);
-		flows.get(flow).push({ index, ...(triggerSizeOf(entry.run) ?? {}), projects: ids });
+		flows.get(flow).push({ index, ...(triggerSizeOf(entry.run) ?? {}), ...(entry.on?.type === "watch" ? { watch: true } : {}), projects: ids });
 	});
 	return [...flows].map(([flow, triggers]) => ({ flow, triggers }));
 }

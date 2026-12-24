@@ -159,6 +159,9 @@ export function sizeRun(f) {
   }
 }
 
+/** When a changed job size counts (issue #1610): the one field that reaches jobs already in line, since the worker reads it from the file at pickup. */
+export const SIZE_IN_LINE_WORDS = "The job size also counts for its jobs already in line: each takes it as it starts. A running job keeps the size it has.";
+
 /** The worker's own refusal of a size as sent, or null. */
 export const sizeRefusal = (f) => refusalOf(() => triggerSizeOf(sizeSent(f)));
 
@@ -303,6 +306,7 @@ export function planTriggerEditCore({ params, paths, env, surface, fs = nodeFs, 
   const sizeFault = sizeRefusal(params);
   if (sizeFault !== null) return { refusal: `${row}: ${sizeFault}` };
   const size = sizeRun(params);
+  if (cur.type === "watch" && Object.keys(size).length > 0) return { refusal: `${row} is a watch rule, whose jobs run at their project's size: set memory and cpus on the project's row in the scoped limits` };
   const flags = progressRun(params);
   const index = params.index;
   // What the edit changes, each as `[key, before, after]` in the order the message has always listed them: the flow,

@@ -865,6 +865,7 @@ test("the budget's two deferrals record their reasons: the budget's verdict, and
 	const r = deferRecordOf(redis, "c");
 	// The actual limiting dimension is recorded; the host is the worker's name, the project the pickup's.
 	assert.deepEqual([r.why, r.bucket, r.until, r.budgetWhy, r.host, r.project], ["host-budget", "slot", NOW + BUDGET_RECHECK_MS, "memory", "mini1", "shop"]);
+	assert.deepEqual([r.memMiB, r.cpuCenti], [20480, 400], "and the size it waits for room for (issue #1610)");
 	h.releaseNext();
 	await first;
 

@@ -90,7 +90,7 @@ export function triggerFleetSizeChecks(facts, hosts) {
 		checks.push({
 			ok: false,
 			warn: true,
-			label: `${t.label} (${size}${projects.length > 0 ? `, for ${list(projects)}` : ""}) ${t.own === null ? "fits on no live host's budget, so its jobs on the shared queue wait (they are never refused for it) until a host it fits on is live" : `does not fit the budget of ${t.own}, the host its jobs run on, or a project's share of it, so they are refused before anything is spent`}`,
+			label: `${t.label} (${size}${projects.length > 0 ? `, for ${list(projects)}` : ""}) ${t.own === null ? "fits on no live host (its budget, or the project's hostShare of it), so its jobs on the shared queue wait (they are never refused for it) until a host it fits on is live" : `does not fit the budget of ${t.own}, the host its jobs run on, or a project's share of it, so they are refused before anything is spent`}`,
 			fix: `${t.own === null ? "if a host it fits on is restarting, wait for it; else lower" : "lower"} run.memory or run.cpus on that trigger, or raise a host's budget or the project's hostShare`,
 		});
 	}

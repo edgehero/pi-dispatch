@@ -7451,7 +7451,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   version of it moves. NOT CARRIED, AND NOT NORMALIZED, `run.quotaReserve`'s way: the parsed trigger holds neither, so no filter,
   template or job builder can copy one, and each reader takes it off the raw entry. `makeFindTriggerSize` finds the job's entry as
   `makeFindLocks` does (`rawEntryOfJob`) and answers `{ memory?, cpus? }`, `{}`, or `{ skipped }` with `triggers-unreadable`,
-  `triggers-missing` or `trigger-changed`; it never throws, and an unreadable file answers from the last good read
+  `triggers-missing`, `trigger-changed` or `approval-unread` (the request a decision goes on with could not be read); it never throws, and an unreadable file answers from the last good read
   (`trigger_size_last_good` in the log).
 - **`run.locks`** (ADDED 2026-12-10, issue #1394, `REQ-NAMED-LOCKS`): 1 to 4 (`LOCKS_MAX`) distinct lock names, each
   `LOCK_NAME_RE` (`[a-z0-9-]{1,32}`), on a forge, cron, cron-on-a-repository or local event trigger, never a watch rule

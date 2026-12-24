@@ -598,6 +598,8 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
     writeFileSync(settingsFile, JSON.stringify({ maxCostUsd: "2" }));
     const alloc = { ...paths, projectsFile, envelopeFile, settingsFile, scopedLimitsPath: join(dir, "none.json") };
     const badProjects = join(dir, "bad-projects.json");
+    const watchTriggers = join(dir, "watch-triggers.json");
+    writeFileSync(watchTriggers, JSON.stringify({ watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_SECRET" } }, triggers: [{ on: { type: "watch", id: "errors", source: "prod", fingerprint: ["service"], minCount: 1, window: "1s", cooldown: "1m", maxPerDay: 1 }, run: { kind: "local", folder: "/srv/w", flow: "triage", task: "look" } }] }));
     writeFileSync(badProjects, "{ not json");
     // Issue #834: a triggers file whose one trigger holds a merge grant.
     const grantedTriggers = join(dir, "granted-triggers.json");
@@ -630,6 +632,7 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
       // Issue #1359 row 6: a watch and a learning automation are a person's forms, said with where they are.
       ["a watch or learning kind", plans.planTriggerAdd({ params: { kind: "watch", flow: "fix" }, paths, env }).refusal, "dispatch_trigger_add does not add a watch: a person adds one on New automation (/automation/triggers/new?starts=watch), and the Assistant may propose its form. Nothing was changed"],
       ["unknown trigger field", plans.planTriggerAdd({ params: { kind: "label", flow: "fix", labels: ["bug"], colour: "red" }, paths, env }).refusal, "dispatch_trigger_add does not take colour for a label trigger; it takes kind, flow, forge, repository, labels, any, backend, model, provider, maxTurns, memory, cpus, progress, statusComment, recover, steer. Nothing was changed"],
+      ["a size on a watch rule", plans.planTriggerEdit({ params: { index: 0, memory: "6g" }, paths: { ...paths, triggersPath: watchTriggers }, env }).refusal, "trigger #1 is a watch rule, whose jobs run at their project's size: set memory and cpus on the project's row in the scoped limits"],
       ["a new trigger's job size", plans.planTriggerAdd({ params: { kind: "label", flow: "fix", labels: ["bug"], cpus: 0 }, paths, env }).refusal, "the new trigger: run.cpus: a CPU size must be at least 0.25 (got 0)"],
       ["trigger edit index", plans.planTriggerEdit({ params: { index: 3, flow: "x" }, paths, env }).refusal, "no trigger at index 3 (have 1)"],
       ["no trigger field", plans.planTriggerEdit({ params: { index: 0 }, paths, env }).refusal, "send at least one trigger field to edit"],

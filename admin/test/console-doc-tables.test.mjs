@@ -393,6 +393,7 @@ const CORE_NOT_IN_THE_TABLE = Object.freeze({
   "send at least one trigger field to edit": "a tool's",
   // Issue #1610: a size's own words, the triggers file's; the form's planner says them first, under the box ("Refused: ").
   "${row}: ${sizeFault}": "a tool's, and the Edit form's",
+  "${row} is a watch rule, whose jobs run at their project's size": "a tool's: a watch rule's Edit tab has no such box, and the loader says it there",
 });
 
 const REFUSAL_HEADER = "| It says | Why | What to do |";

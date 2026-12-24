@@ -1513,6 +1513,12 @@ test("the console's Configuration sentences count rows from one, the change in w
   const edit = (await c.act("trigger-edit", { index: 0, flow: "review" })).json();
   assert.deepEqual(edit.summary, ["Edit trigger row 1", "trigger row 1 (label) flow: triage to review"]);
   assert.ok(edit.html.includes("<p class=\"confirm__h\"><svg class=\"ic\" aria-hidden=\"true\"><use href=\"#i-done\"></use></svg>Edit trigger row 1</p><ul class=\"confirm__list\"><li>trigger row 1 (label) flow: <b>triage</b> to <b>review</b></li><li>New deliveries use the edited fields. Jobs already in line retain their queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run.</li><li>Audited as trigger-edit, with your name.</li></ul>"), edit.html);
+  // Issue #1610: what a job size takes, and that it reaches the jobs in line, where no other field does.
+  const size = (await c.act("trigger-edit", { index: 0, flow: "triage", memory: "6g" })).json();
+  assert.match(size.html, /<li>Each job then holds 6g of its machine while it runs/);
+  assert.match(size.html, /<li>The job size also counts for its jobs already in line: each takes it as it starts\./);
+  assert.match(size.html, /Jobs already in line retain their other queued fields/);
+  assert.doesNotMatch(edit.html, /job size/);
   const venue = (await c.act("trigger-edit", { index: 0, flow: "review", model: "m1" })).json();
   assert.equal(venue.summary[1], "trigger row 1 (label) flow: triage to review, model: - to m1");
   assert.ok(venue.html.includes("<li>trigger row 1 (label) flow: <b>triage</b> to <b>review</b>, model: <b>-</b> to <b>m1</b></li>"), venue.html);

@@ -58,7 +58,7 @@ import { followUpSettingsOf } from "./follow-up-view.mjs";
 import { followUpCapStarts, followUpCapText, followUpTriesText } from "./follow-up-words.mjs";
 import { FOLLOW_UP_TRIES, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
 import { erroredReadWords, normalizeTriggerForDisplay, readScopedLimits, writeInputs } from "./read-model.mjs";
-import { CARD_FIELDS, PAGE_RUN_FIELDS, RUN_OPTION_WORDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, backendRefusal, planTriggerEditCore, progressRefusal, recoverVenueRefusal, sizeChangeWords, sizeRefusal, sizeRun, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
+import { CARD_FIELDS, PAGE_RUN_FIELDS, RUN_OPTION_WORDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, backendRefusal, planTriggerEditCore, progressRefusal, recoverVenueRefusal, sizeChangeWords, SIZE_IN_LINE_WORDS, sizeRefusal, sizeRun, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { DEFAULT_MAX_TURNS, isTurnLimit } from "@edgehero/pi-dispatch/no-limit";
 import { TRIGGER_SIZE_FIELDS } from "@edgehero/pi-dispatch/trigger-size";
@@ -1499,6 +1499,8 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     // Issue #1141: the checks that read what only some triggers declare, each named where this one does before or after.
     const beforeOrAfter = (test) => test(judged.wasRun ?? {}) || test(judged.nextRun ?? {});
     const readBy = { approvals: beforeOrAfter((run) => Array.isArray(run.gates)), once: judged.once, merges: beforeOrAfter((run) => run.mayMerge === true), privates: beforeOrAfter((run) => Array.isArray(run.privateEndpoints) && run.privateEndpoints.length > 0) };
+    const sizeMoves = changes.some((change) => TRIGGER_SIZE_FIELDS.includes(change.key));
+    const onlySize = sizeMoves && changes.every((change) => TRIGGER_SIZE_FIELDS.includes(change.key));
     const lines = [
       ...said.flatMap((change) => [change.line, ...(change.takes ? [change.takes] : []), ...(change.widening ? [change.widening] : [])]),
       // Issue #1456: a change that lifts a limit says what still stops a run (the card's No limit, in the Confirm).
@@ -1510,8 +1512,10 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       // Each of these is about when this file's change takes effect, and each holds of a fleet where hosts keep their own copy
       // (docs/multi-host.md, trap 2: syncing the file is the operator's). "New deliveries use this" did not: this host's file is
       // all this page writes, and a receiver in compose's single-file mount reads it only at its restart.
-      "The services reading this file use it from their next reload, for the jobs they queue after that.",
-      noSkew ? "A job already in line keeps what it was queued with and runs without this change. A running job is not touched." : "A job already in line keeps what it was queued with and runs without this change, unless it is named below as refused. A running job is not touched.",
+      ...(onlySize ? [] : ["The services reading this file use it from their next reload, for the jobs they queue after that."]),
+      // Issue #1610: a job's size is the one field the worker reads at pickup, so the sentences on either side do not hold for it.
+      ...(sizeMoves ? [SIZE_IN_LINE_WORDS] : []),
+      ...(onlySize ? [] : [sizeMoves ? `Apart from its size, a job already in line keeps what it was queued with and runs without this change${noSkew ? "" : ", unless it is named below as refused"}. A running job is not touched.` : noSkew ? "A job already in line keeps what it was queued with and runs without this change. A running job is not touched." : "A job already in line keeps what it was queued with and runs without this change, unless it is named below as refused. A running job is not touched."]),
       ...(judged.wasRun?.modelSelection || judged.nextRun?.modelSelection ? ["Random jobs recheck this trigger's current pool and allowed-model list before starting. A changed pool or a candidate no longer allowed refuses the old queued policy."] : []),
       "A host with its own copy of this file keeps what it has until that copy changes.",
       ...(judged.type === "cron" ? ["While hosts' copies differ on a schedule, no host installs a change to one, so this one moves when they agree."] : []),

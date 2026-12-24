@@ -8390,6 +8390,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   changed or is gone, the job takes its project's size and the log says so (`trigger_size_skipped`, with the reason).
 - **Whose jobs**: every trigger that starts a container job, a prepared sandbox of that trigger included. A watch rule refuses both
   fields by name. A job a watch rule starts, a chained child and a fork take their project's size, as they take no named lock.
+  A decision on a parked approval takes the size of the run that asked, read from the approval request, never that of the comment
+  trigger that brought it; a request that cannot be read is the project's size and a log line (`approval-unread`). An answer to a
+  question already carries the trigger that asked.
 - **The bounds are the project's still**: the host's budget and the project's `hostShare` are judged on the resolved size, before
   anything is reserved or spent (`REQ-HOST-BUDGET`, `CONST-BUDGET-BEFORE-TOKENS`).
 - **Said before a job fails**: doctor lists each trigger that sets a size with what its jobs get per project, and warns where it can
@@ -8398,8 +8401,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   value. A fleet worker with projects and no triggers file says it applies no trigger's size.
 - **Recorded**: a run's `size.source` is `trigger` where the trigger set either of the two.
 - **On the console**: the Edit tab and New automation take both, empty for the project's, and so do `dispatch_trigger_add` and
-  `dispatch_trigger_edit`, behind the operator's confirm; a size that takes more room than before is said on a line of its own. The
-  size of a job in line is the one its worker recorded, else its trigger's where the row says which trigger it is, else its project's,
+  `dispatch_trigger_edit`, behind the operator's confirm; a size that takes more room than before is said on a line of its own, and every
+  confirm says that a size, unlike the other fields, also counts for the jobs already in line. The
+  size of a job in line is the one its worker recorded, else its trigger's where the row says which trigger it is, else its project's
+  (as a fork's and a chained job's always is),
   marked "or its automation's own" where a trigger that sets one may have queued it. What applies judges room at the trigger's size.
   A machine's page and Fleet say in words what a job waits for: memory, CPU, its project's share, or the job slots (`PI_CONCURRENCY`).
 - **Acceptance**: with a budget of 33,027 MiB and 4 places, two 10 GiB and two 6 GiB jobs of one project run together, and four of
@@ -8412,10 +8417,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
 ## REQ-SIZE-SUGGESTIONS
 
 - **AMENDED 2026-12-24 (#1610)**: a run whose size its trigger set does not count for its project's suggestion, except in a dimension
-  the trigger leaves to the project. Doctor also suggests per FLOW a trigger runs for the project: always for a flow whose trigger sets
+  every sizing trigger of its flow leaves to the project. Doctor also suggests per FLOW a trigger runs for the project: always for a flow whose trigger sets
   a size, else only where the project's triggers run more than one flow and the flow's own runs suggest or hold back a change. The same
   rules and caps apply. Its call is `dispatch_trigger_edit` with the trigger's index where exactly one trigger runs the flow and that
-  trigger ran it for no other project in the window; otherwise the line says in words what to set. A project whose triggers run one flow
+  trigger ran it for no other project in the window; otherwise the line says in words what to set, and never on a watch rule, which
+  refuses a size. A project whose triggers run one flow
   and set no size shall read as before.
 
 - **AMENDED 2026-10-30 (#751)**: Project memory/CPU suggestions and measured peak series move from Capacity to the project detail page. Spend’s job sizes remain a histogram of per-run metered cost.

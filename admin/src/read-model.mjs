@@ -9005,6 +9005,11 @@ export function supersededFailures(rows, runs) {
 // A waiting row can stay in the reader's cache. Its work key stays here for exactly that long, never in the
 // snapshot, /api/state or the agent's copy. In particular no consumer gets the raw dedup id or the job's data.
 const waitingWork = new WeakMap();
+// Issue #1610: the waiting rows that are another job's copy, kept beside the row for the same reasons. A fork carries the trigger of the
+// run it goes on from, and the worker gives it its project's size all the same (`LOCK_EXEMPT_FIELDS`).
+const waitingCopies = new WeakSet();
+/** A fork's semantic window (queue.mjs `semanticWindowIdOf`): the request it is, after its flow. */
+const FORK_DEID_RE = /:fork:[0-9a-f]{32}(?::|$)/;
 
 // A live job or another failure can stand in for an ordinary flow, never a command without a recorded name or
 // a particular task, child, fork or replica. A scheduler id names the work directly, including a roadmap cadence.
@@ -9672,6 +9677,7 @@ async function hydrateWaiting(redis, entries, { heldIds, projectList, triggerLis
       // Only on a row whose bucket rests on a paused flag that was not read (`readWaiting`'s `pausedUnread`).
       ...(bucket === "unknown" && e.queuePaused === null && e.state !== "delayed" ? { pausedUnknown: true } : {}),
     });
+    if (e.jobId.startsWith("chain-") || (typeof deid === "string" && FORK_DEID_RE.test(deid))) waitingCopies.add(rows.at(-1));
     // The short hash fields already read include the semantic window. Only its plain flow slot is unambiguous. A
     // command, fork, replica, dated or close slot carries another part and cannot stand in for the ordinary flow.
     if (isForgeKind(kind) && typeof deid === "string" && deid.length <= DEID_MAX) {
@@ -9689,11 +9695,12 @@ async function hydrateWaiting(redis, entries, { heldIds, projectList, triggerLis
  * The size a job in line asks for (issue #1610): `{ size }`, or `{ size, sizeUnsure: true }`. What its worker recorded as it waited for
  * room is its size (`host-budget`, `size-never-fits`). Else its trigger's own over its project's, where the row says which trigger it
  * is: a schedule's by its id, another by the row its wait recorded, as long as an entry of that kind stands there. A job with neither
- * is shown at its project's size, and `sizeUnsure` says that a trigger which may have queued it sets its own: a job's data is never
+ * is shown at its project's size, as a fork or a chained job is, and for the first `sizeUnsure` says that a trigger which may have queued it sets its own: a job's data is never
  * read here, so which one it was is not known. `entries` are the triggers file's own, raw.
  */
 export function waitingSizeOf(row, { entries, projects, limits = [], env = {} }) {
   if (["host-budget", "size-never-fits"].includes(row.why) && Number.isSafeInteger(row.memMiB) && Number.isSafeInteger(row.cpuCenti)) return { size: { memMiB: row.memMiB, cpuCenti: row.cpuCenti } };
+  if (waitingCopies.has(row)) return { size: resolveJobSize({ project: row.project, limits, env }) };
   const list = Array.isArray(entries) ? entries : [];
   const cron = triggerRunOf(row.jobId);
   const at = Number.isSafeInteger(row.trigger) && list[row.trigger]?.run?.kind === row.kind && list[row.trigger]?.on?.type !== "watch" ? list[row.trigger] : undefined;

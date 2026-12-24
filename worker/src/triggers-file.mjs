@@ -1507,7 +1507,7 @@ export function makeFindRequires({ triggersPath, fs = nodeFs, log = () => {} } =
 }
 
 /** Why a job ran at its project's size where its trigger could not be asked for one (issue #1610), `makeFindTriggerSize`'s `skipped`. */
-export const TRIGGER_SIZE_SKIPPED_REASONS = Object.freeze(["triggers-unreadable", "triggers-missing", "trigger-changed"]);
+export const TRIGGER_SIZE_SKIPPED_REASONS = Object.freeze(["triggers-unreadable", "triggers-missing", "trigger-changed", "approval-unread"]);
 
 /**
  * Issue #1610: `(job) => { memory?, cpus?, skipped? }`, the size a job's own trigger sets (`REQ-TRIGGER-JOB-SIZE`), read at
@@ -1523,17 +1523,30 @@ export const TRIGGER_SIZE_SKIPPED_REASONS = Object.freeze(["triggers-unreadable"
  *   - `triggers-missing`: no file, or no path, which on a fleet host is normal, and which is why that host applies no
  *     trigger's size (doctor says so);
  *   - `trigger-changed`: the file holds no entry this job came from any more.
+ * A decision on a parked approval goes on with the run that asked, while the job that brings it came in by a comment trigger. Its size
+ * is the asking run's trigger's, so `readApproval` (`(requestId) => Promise`, the approval store's `read`) says which that was, and the
+ * answer is then a promise. A request that cannot be read is `approval-unread`. An answered question needs none of this: its job
+ * already carries the trigger that asked.
  * FAILS OPEN to the project's size, never to a wait: a size bounds a container, and the project's bounds it too. Never throws.
  */
-export function makeFindTriggerSize({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
+export function makeFindTriggerSize({ triggersPath, fs = nodeFs, log = () => {}, readApproval = null } = {}) {
 	const read = makeLiveEntriesRead({ triggersPath, fs, log, event: "trigger_size_last_good" });
-	return function findTriggerSize(job) {
+	const sizeOf = (job) => {
 		if (LOCK_EXEMPT_FIELDS.some((key) => job?.[key] !== undefined) || triggerIdentityOf(job) === null) return {};
 		const doc = read();
 		if (doc.unreadable !== undefined) return { skipped: "triggers-unreadable" };
 		if (doc.missing === true) return { skipped: "triggers-missing" };
 		const entry = rawEntryOfJob(doc.entries, job);
 		return entry === null ? { skipped: "trigger-changed" } : (triggerSizeOf(entry.run) ?? {});
+	};
+	const sizeOfAsker = async (requestId) => {
+		let asked;
+		try { asked = await readApproval(requestId); } catch { asked = null; }
+		const job = asked?.ok === true ? asked.request?.resumeJob : null;
+		return job !== null && typeof job === "object" ? sizeOf(job) : { skipped: "approval-unread" };
+	};
+	return function findTriggerSize(job) {
+		return typeof job?.approvalRequestId === "string" && readApproval !== null ? sizeOfAsker(job.approvalRequestId) : sizeOf(job);
 	};
 }
 

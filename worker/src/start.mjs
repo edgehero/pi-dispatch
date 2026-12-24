@@ -5051,7 +5051,8 @@ export async function startWorker(
 		lockStore: makeLockStore({ redis, holderPrefix: config.workerName, ttlMs: SCOPE_CLAIM_TTL_MS, log }),
 		findLocks: makeFindLocks({ triggersPath: onceTriggersFile, log }),
 		// Issue #1610: the size a job's trigger sets, read at every pickup from the same file, never from the job.
-		findTriggerSize: makeFindTriggerSize({ triggersPath: onceTriggersFile, log }),
+		// A decision on a parked approval takes the size of the run that asked for it.
+		findTriggerSize: makeFindTriggerSize({ triggersPath: onceTriggersFile, log, readApproval: (id) => settleWithin(approvalStore.read(id), 2500, { error: "store-unavailable" }) }),
 		lockWaitMaxMs: () => config.lockWaitMaxMs,
 		// Issue #503: the fleet-wide half of a model endpoint's `slots`, armed like the scope lease (declaring a name is
 		// declaring a fleet) and with its TTL for its reason: the claim lives as long as the job's container, renewed

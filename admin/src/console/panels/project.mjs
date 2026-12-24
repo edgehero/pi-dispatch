@@ -3,6 +3,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { formatCpus, parseMemory } from "@edgehero/pi-dispatch/job-size";
+import { cpusText } from "@edgehero/pi-dispatch/size-suggest";
 import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { bundleDeclaredText } from "../../read-model.mjs";
 import { listed, OUTCOME_KEY_WORDS, reasonWords, shortSentence } from "../../words.mjs";
@@ -92,7 +93,7 @@ export function projectRuns(v) {
 export function projectSize(v) {
   if (!ready(v)) return null;
   const p = data(v); const s = p.size;
-  return card("Job size", s ? html`<div class="proj-kv"><b>${sizeText(s.memMiB)}</b><span>and ${Number.isFinite(s.cpuCenti) ? formatCpus(s.cpuCenti) : "unknown"} CPUs per job</span></div>${note(s.memorySource === s.cpuSource ? `From ${s.memorySource === "project row" ? "the project row" : s.memorySource}.` : `Memory from ${s.memorySource}; CPUs from ${s.cpuSource}.`)}${p.sizing?.memory?.reason === "oversized" ? html`<p class="proj-state tone-attention">${ui.icon("attention", { size: "sm" })}<span>Larger than its runs use: ${memoryWords(p.sizing.words?.memory)}. A smaller size is suggested.</span></p>` : null}` : note("The job size is unknown because its settings could not be read."));
+  return card("Job size", s ? html`<div class="proj-kv"><b>${sizeText(s.memMiB)}</b><span>and ${Number.isFinite(s.cpuCenti) ? cpusText(s.cpuCenti) : "unknown CPUs"} per job</span></div>${note(s.memorySource === s.cpuSource ? `From ${s.memorySource === "project row" ? "the project row" : s.memorySource}.` : `Memory from ${s.memorySource}; CPUs from ${s.cpuSource}.`)}${p.sizing?.memory?.reason === "oversized" ? html`<p class="proj-state tone-attention">${ui.icon("attention", { size: "sm" })}<span>Larger than its runs use: ${memoryWords(p.sizing.words?.memory)}. A smaller size is suggested.</span></p>` : null}` : note("The job size is unknown because its settings could not be read."));
 }
 
 /**
@@ -188,20 +189,20 @@ function flowSizes(v, s) {
   const flows = flowSizesShown(s);
   if (flows.length === 0) return unread;
   const said = (f) => {
-    const parts = [f.memory.suggested ? `${gibText(f.memory.suggested)} of memory` : null, f.cpu.suggested ? `${formatCpus(f.cpu.suggested)} CPUs` : null].filter(Boolean);
+    const parts = [f.memory.suggested ? `${gibText(f.memory.suggested)} of memory` : null, f.cpu.suggested ? cpusText(f.cpu.suggested) : null].filter(Boolean);
     if (parts.length > 0) return `Its runs suggest ${parts.join(" and ")}: ${memoryWords([f.memory.suggested ? f.words.memory : null, f.cpu.suggested ? f.words.cpu : null].filter(Boolean).join("; "))}.`;
     if (f.words.memoryHeld) return `${upperFirst(memoryWords(f.words.memoryHeld))}.`;
     return f.memory.reason === "not-enough-runs" || f.cpu.reason === "not-enough-runs" ? `Not enough runs to judge it: ${memoryWords(f.memory.reason === "not-enough-runs" ? f.words.memory : f.words.cpu)}.` : "Its runs fit it.";
   };
   const open = (f) => (changesOffered(v) && f.call !== null && f.triggers.length === 1 ? html` <a class="link" href="${hrefOf("trigger-edit", { index: f.triggers[0] })}#p-wae-limits">Change its automation</a>` : null);
-  return html`${flows.map((f) => html`<p class="proj-verdict"><b>Flow ${f.flow}:</b> ${sizeText(f.memory.current)} and ${formatCpus(f.cpu.current)} CPUs ${f.sized ? "a job, set on its automation" : "a job, the project's size"}. ${said(f)}${f.words.refusal ? ` ${upperFirst(memoryWords(f.words.refusal))}.` : null}${f.words.byHand ? ` ${upperFirst(memoryWords(f.words.byHand))}.` : null}${open(f)}</p>`)}${unread}`;
+  return html`${flows.map((f) => html`<p class="proj-verdict"><b>Flow ${f.flow}:</b> ${sizeText(f.memory.current)} and ${cpusText(f.cpu.current)} ${f.sized ? "a job, set on its automation" : "a job, the project's size"}. ${said(f)}${f.words.refusal ? ` ${upperFirst(memoryWords(f.words.refusal))}.` : null}${f.words.byHand ? ` ${upperFirst(memoryWords(f.words.byHand))}.` : null}${open(f)}</p>`)}${unread}`;
 }
 const upperFirst = (text) => `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
 
 export function projectSizing(v) {
   if (!ready(v)) return null;
   const p = data(v); const s = p.sizing;
-  const dim = (label, d, words) => html`<p class="proj-verdict"><b>${label}: ${d?.suggested ? `suggest ${label === "Memory" ? gibText(d.suggested) : formatCpus(d.suggested) + " CPUs"}` : d?.reason === "not-enough-runs" ? "not enough runs" : d?.reason ?? "unknown"}.</b> ${(label === "Memory" ? memoryWords(words) : words) ?? "No suggestion could be read."}</p>`;
+  const dim = (label, d, words) => html`<p class="proj-verdict"><b>${label}: ${d?.suggested ? `suggest ${label === "Memory" ? gibText(d.suggested) : cpusText(d.suggested)}` : d?.reason === "not-enough-runs" ? "not enough runs" : d?.reason ?? "unknown"}.</b> ${(label === "Memory" ? memoryWords(words) : words) ?? "No suggestion could be read."}</p>`;
   const action = s?.action;
   return card("Job size", html`${projectSizingChart(p)}${s ? html`${dim("Memory", s.memory, s.words?.memory)}${dim("CPUs", s.cpu, s.words?.cpu)}${[memoryWords(s.words?.memoryHeld), s.words?.memoryFact, s.words?.cpuFact, memoryWords(s.words?.refusal), s.words?.memoryCeiling].filter(Boolean).map(note)}` : note("No size suggestion could be read.")}${flowSizes(v, s)}${p.sizingUnreadable ? note("The measurements or scoped limits could not be read completely.") : null}${p.sizingReadInPart === true ? note(PROJECT_SIZING_PART) : null}${note("Measured inside the jobs, so advisory.")}${changesOffered(v) && action ? html`${note(action.row === null ? `Adds a scoped-limits row for project:${p.id}.` : `Applies to scoped-limits row ${action.row}, project:${p.id}.`)}${actForm(action.action, { hidden: [...(action.index === undefined ? [] : [["index", action.index, "int"]]), ["limit", JSON.stringify(action.limit), "json"]], label: "Preview this size" })}` : null}`, "peak memory per run, last 30 days");
 }

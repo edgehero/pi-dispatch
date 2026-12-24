@@ -1401,6 +1401,24 @@ test("failed jobs stay in Fleet while only the newest unanswered retry for the s
   assert.deepEqual(why(after), { "gh-earlier": "duplicate", "manual:daily:2": "duplicate" }, "when no replacement is in flight, a retry asks again");
 });
 
+test("the snapshot shows each job in line at its trigger's size, and a fork or a chained job at its project's, which the worker gives it (#1610)", async (t) => {
+  const dir = tempDir("pd-1610-waiting-");
+  const at = (name, value) => { nodeFs.writeFileSync(join(dir, name), JSON.stringify(value)); return join(dir, name); };
+  const triggersPath = at("triggers.json", { version: 24, triggers: [{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", memory: "6g" } }] });
+  const v = fakeValkey();
+  const wait = (id, extra = {}, fields = {}) => addJob(v, "pi-jobs", id, { fields, record: rec("host-slot", { trigger: 0, ...extra }) });
+  wait("gh-own", {}, { deid: "acme/web#1:fix" });
+  wait("gh-fork", {}, { deid: `acme/web#2:fix:fork:${"a".repeat(32)}` });
+  wait("chain-0123456789abcdef");
+  wait("gh-room", { why: "host-budget", budgetWhy: "memory", memMiB: 3072, cpuCenti: 100 }, { deid: "acme/web#3:fix" });
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir: dir, triggersPath }, { makeQueueFn: quietQueue, parseConnectionFn: () => ({}), redisFn: () => snapshotValkey(v), readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT, readOnly: true });
+  t.after(() => reader.dispose());
+  const rows = (await reader.snapshot(ASK)).waiting.rows;
+  assert.deepEqual(Object.fromEntries(rows.map((r) => [r.jobId, [r.size.memMiB, r.size.source ?? "recorded", r.sizeUnsure ?? false]])), {
+    "gh-own": [6144, "trigger", false], "gh-fork": [4096, "default", false], "chain-0123456789abcdef": [4096, "default", false], "gh-room": [3072, "recorded", false],
+  });
+});
+
 test("switches set aside only the automation and follow-up they match, without exposing job data", async (t) => {
   const { TRIGGERS_FILE_VERSION } = await import("@edgehero/pi-dispatch/triggers");
   const logsDir = tempDir("pd-retry-off-");

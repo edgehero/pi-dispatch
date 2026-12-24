@@ -43,7 +43,7 @@ test("the sized triggers and a project's flows come off the entries as written, 
 	assert.deepEqual(projectFlows(entries, PROJECTS, "shop"), [
 		{ flow: "build", triggers: [{ index: 0, memory: "10g", projects: ["shop", "api"] }] },
 		{ flow: "deploy", triggers: [{ index: 2, projects: ["shop", "api"] }] },
-		{ flow: "nightly", triggers: [{ index: 3, memory: "1g", projects: ["shop"] }, { index: 4, projects: ["shop"] }] },
+		{ flow: "nightly", triggers: [{ index: 3, memory: "1g", projects: ["shop"] }, { index: 4, watch: true, projects: ["shop"] }] },
 	]);
 	const spent = { on: { type: "issue", action: ["closed"], number: 1, once: true, disarmed: { at: "2026-12-10T10:00:00.000Z" } }, run: { kind: "github", flow: "x", memory: "1g" } };
 	assert.deepEqual([projectFlows([spent], PROJECTS, "shop"), sizedTriggers([spent], PROJECTS)[0].idle], [[], true]);
@@ -94,7 +94,7 @@ test("a trigger whose size fits no live host is a warning, judged on its own hos
 	const rows = [{ name: "mini1", budgetMemMiB: "16384", budgetCpuCenti: "800" }, { name: "big", budgetMemMiB: "65536", budgetCpuCenti: "1600" }];
 	const said = (entries, rowFacts) => labels(fleetBudgetChecks(rows, { limits: LIMITS, triggerSizes: factsOf(entries, rowFacts) })).filter((l) => l.includes("trigger #"));
 	assert.deepEqual(said([label("build", { memory: "20g" })]), [], "big holds it for both projects");
-	assert.deepEqual(said([label("build", { memory: "40g" })]), ["warn: trigger #1 (40g, 2 CPUs, for shop) fits on no live host's budget, so its jobs on the shared queue wait (they are never refused for it) until a host it fits on is live -> if a host it fits on is restarting, wait for it; else lower run.memory or run.cpus on that trigger, or raise a host's budget or the project's hostShare"], "above shop's half of big, inside api's whole");
+	assert.deepEqual(said([label("build", { memory: "40g" })]), ["warn: trigger #1 (40g, 2 CPUs, for shop) fits on no live host (its budget, or the project's hostShare of it), so its jobs on the shared queue wait (they are never refused for it) until a host it fits on is live -> if a host it fits on is restarting, wait for it; else lower run.memory or run.cpus on that trigger, or raise a host's budget or the project's hostShare"], "above shop's half of big, inside api's whole");
 	const own = (host) => [{ label: "trigger #1", served: host === "mini1", own: host }];
 	assert.match(said([label("build", { memory: "20g" })], own("mini1"))[0], /^warn: trigger #1 \(20g, 2 CPUs and 20g, 4 CPUs, for shop and api\) does not fit the budget of mini1, the host its jobs run on, or a project's share of it, so they are refused before anything is spent -> lower run\.memory/);
 	assert.deepEqual(said([label("build", { memory: "20g" })], own("big")), []);
@@ -143,4 +143,13 @@ test("where one call cannot set a flow's size, the line says in words what to se
 	const shared = suggest([label("build", { memory: "6g" })], [...records, rec(0, { project: "api", flow: "build", memMiB: 6144, source: "trigger", peakMiB: 6000 })], PROJECTS);
 	assert.match(shared[1], /; set memory 2g on trigger #1, which ran it for api too: read what that project's runs of it suggest first, since one size serves them all$/);
 	assert.doesNotMatch(shared[1], /dispatch_/);
+	// The loader refuses a size on a watch rule, so no line sends anyone there.
+	const watched = { ...WATCH, run: { ...WATCH.run, flow: "build" } };
+	const own = many(12, { flow: "build", memMiB: 4096, source: "project", peakMiB: 500 });
+	const alone = suggest([watched, cron("plan", "/srv/shop")], [...own, ...many(12, { flow: "plan", peakMiB: 3500 })]).find((line) => line.includes("flow build"));
+	assert.match(alone, /; trigger #1 is a watch rule, whose jobs take the project's size, so set it there$/);
+	assert.doesNotMatch(alone, /dispatch_/);
+	const beside = suggest([cron("a", "/srv/shop", { flow: "build", memory: "6g" }), watched], records).find((line) => line.includes("flow build"));
+	assert.match(beside, /; set memory 2g on trigger #1; the jobs of trigger #2, a watch rule, keep the project's size$/);
+	assert.doesNotMatch(beside, /dispatch_/);
 });

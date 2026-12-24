@@ -471,12 +471,13 @@ Doctor also reads a project's runs per flow, for the flows its triggers run:
 
 - **A flow whose trigger has [its own size](triggers.md#its-own-job-size)** gets its own line, judged on that flow's runs at that size,
   by the same rules and the same caps. Its runs do not count for the project's own suggestion: they were not at the project's size.
-  Where the trigger sets only one of the two, its runs still count for the other.
+  Where every trigger of the flow that sets a size sets only one of the two, its runs still count for the other.
 - **Any other flow** gets a line only where the project's triggers run more than one flow, and only when it suggests a change. That is
   where a size of its own would help.
 - **The call** is `dispatch_trigger_edit {"index":1,"memory":"6g"}`, with the trigger's index in the file. Where more than one trigger
   runs the flow, or the one trigger also ran it for another project, the line says in words what to set. One size then serves both, so
-  read the other project's line too before you lower it.
+  read the other project's line too before you lower it. A watch rule can set no size, so where one runs the flow its jobs keep the
+  project's, and the line says that too.
 
 The project's page, the insights page and the panel say the same per flow.
 

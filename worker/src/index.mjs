@@ -906,7 +906,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// then `runContainer`'s `size`), never through `job.data`, so nothing queued can choose its own size, and every
 		// record below carries it beside the project. A wait, a retry and a job put back are each a new pickup, so an edit
 		// of the file reaches the jobs already in line; a sandbox paused at a question keeps the size it started at.
-		const triggerSize = findTriggerSize(job.data);
+		const triggerSize = await findTriggerSize(job.data);
 		if (triggerSize.skipped !== undefined && firstSizeSkip(triggerSize.skipped, job.id)) deps?.log?.("trigger_size_skipped", { jobId: job.id, reason: triggerSize.skipped });
 		const size = resolveJobSize({ project, limits, env: jobSizeEnv, trigger: triggerSize });
 

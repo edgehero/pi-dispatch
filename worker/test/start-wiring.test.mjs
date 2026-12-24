@@ -6538,6 +6538,7 @@ test("job sizes: the pickup reads a trigger's own size from this host's live PI_
 	assert.deepEqual(captured.findTriggerSize(job), { memory: "6g" });
 	write({ memory: "6g", cpus: 1 }, 1_700_000_001);
 	assert.deepEqual(captured.findTriggerSize(job), { memory: "6g", cpus: 1 }, "an edit, with no restart");
+	assert.deepEqual(await captured.findTriggerSize({ ...job, approvalRequestId: "r-1" }), { skipped: "approval-unread" }, "a decision's asker is read from the approval store, which has no such request here");
 	assert.equal(captured.deps.findTriggerSize, undefined);
 	// createWorker hands it to every processor it builds.
 	const src = readFileSync(new URL("../src/index.mjs", import.meta.url), "utf8");

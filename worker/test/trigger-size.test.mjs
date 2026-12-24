@@ -148,7 +148,7 @@ test("an edit is the size at the next read; a broken file keeps the last good si
 	const f = file();
 	const logs = [];
 	const log = (event, fields) => logs.push({ event, fields });
-	assert.deepEqual(TRIGGER_SIZE_SKIPPED_REASONS, ["triggers-unreadable", "triggers-missing", "trigger-changed"]);
+	assert.deepEqual(TRIGGER_SIZE_SKIPPED_REASONS, ["triggers-unreadable", "triggers-missing", "trigger-changed", "approval-unread"]);
 	const fresh = () => makeFindTriggerSize({ triggersPath: f.path, log });
 	assert.deepEqual(fresh()(labelJob()), { skipped: "triggers-missing" });
 	assert.deepEqual(makeFindTriggerSize({})(labelJob()), { skipped: "triggers-missing" }, "no path at all");
@@ -169,6 +169,21 @@ test("an edit is the size at the next read; a broken file keeps the last good si
 	assert.deepEqual(find(labelJob()), { skipped: "trigger-changed" });
 	f.remove();
 	assert.deepEqual(find(labelJob()), { skipped: "triggers-missing" });
+});
+
+test("a decision on a parked approval takes the size of the run that asked, not of the comment that brought it", async () => {
+	const f = file();
+	const COMMENT = { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "review", memory: "2g" } };
+	f.write(doc([sized(LABEL, { memory: "10g" }), COMMENT]));
+	const reply = labelJob({ flow: "review", approvalRequestId: "r-1", trigger: { deliveryId: "d-2", sender: { id: 1 }, matched: { index: 1, type: "comment", phrase: "@pi" } } });
+	const asks = [];
+	const find = (answer) => makeFindTriggerSize({ triggersPath: f.path, readApproval: async (id) => { asks.push(id); return typeof answer === "function" ? answer() : answer; } });
+	assert.deepEqual(find(null)({ ...reply, approvalRequestId: undefined }), { memory: "2g" }, "the same comment as a request of its own, with nothing read");
+	assert.deepEqual(asks, []);
+	assert.deepEqual(await find({ ok: true, request: { resumeJob: labelJob() } })(reply), { memory: "10g" });
+	assert.deepEqual(asks, ["r-1"]);
+	assert.deepEqual(await find({ ok: true, request: { resumeJob: labelJob({ parentJobId: "j-0" }) } })(reply), {}, "a chained job that asked keeps its project's size");
+	for (const unread of [null, { ok: false }, { ok: true, request: null }, { error: "store-unavailable" }, () => { throw new Error("down"); }]) assert.deepEqual(await find(unread)(reply), { skipped: "approval-unread" });
 });
 
 // ── The pickup ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -255,6 +270,14 @@ test("on a budget of 33027 MiB with four places, two 10 GiB builds and two 6 GiB
 		assert.deepEqual(h.seen.started.map((s) => s.source), together === 4 ? ["project", "project", "trigger", "trigger"] : ["project", "project", "project"]);
 		assert.equal(jobs[3].moves.length, together === 4 ? 0 : 1);
 	}
+});
+
+test("the pickup waits for the size of the run an approval goes on with, and runs at it", { skip }, async () => {
+	const f = file();
+	f.write(doc([sized(LABEL, { memory: "10g" })]));
+	const h = pickup({ limits: limitsOf({ memory: "4g", cpus: 2 }), findTriggerSize: makeFindTriggerSize({ triggersPath: f.path, readApproval: async () => ({ ok: true, request: { resumeJob: labelJob() } }) }), hostBudget: await budgetOf({ memory: "8g", clock: { t: NOW } }) });
+	assert.deepEqual((await h.run(queued("j-1", labelJob({ approvalRequestId: "r-1" })))).reason, "job-size-exceeds-host", "10 GiB, on a budget of 8");
+	assert.deepEqual(h.seen.records[0].size, { memMiB: 10240, cpuCenti: 200, source: "trigger" });
 });
 
 test("a job picks up the size the file holds when it is picked up, and its record says the trigger set it", { skip }, async () => {

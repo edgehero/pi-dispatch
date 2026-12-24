@@ -166,6 +166,8 @@ test("issue #1364: a card holds no field of an entry that is not named for it", 
     assert.ok(!text.includes("PRIVATE"), `${action}: ${text}`);
   }
   assert.equal(row(cardFor("trigger-edit", { index: 0, flow: "b" }, out), "Skill"), "a → b");
+  assert.match(row(cardFor("trigger-edit", { index: 0, flow: "b" }, out), "From"), /Jobs in line keep what they were queued with/);
+  assert.match(row(cardFor("trigger-edit", { index: 0, memory: "6g" }, out), "From"), /Jobs in line take the new job size/, "issue #1610");
 });
 
 test("issue #1364: a tool's object keyed by a project's id takes one kind of value, each held to its bounds", () => {
