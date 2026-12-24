@@ -146,7 +146,7 @@ test("projectsVersionFor is the lowest version the rows need, never above PROJEC
   assert.equal(projectsVersionFor([{ id: "b", members: [], __proto__: { budgetGroup: "x" } }], { table, supported: 2 }), 1, "an inherited field is not the row's");
   // A council's mode has versions of its own (issue #1241), counted as the field `council.mode` here.
   const fields = Object.freeze({ ...PROJECTS_FIELD_VERSIONS, "council.mode": Math.max(...Object.values(COUNCIL_MODE_VERSIONS)) });
-  assert.deepEqual(versionTableProblems(fields, { known: ["id", "name", "members", "roadmap", "followUps", "council", "council.mode"], version: PROJECTS_VERSION }), []);
+  assert.deepEqual(versionTableProblems(fields, { known: ["id", "name", "members", "roadmap", "followUps", "council", "council.mode", "egress"], version: PROJECTS_VERSION }), []);
   const council = (mode) => projectsVersionFor([{ id: "a", members: [], council: { mode, members: [], mandate: { classes: [], gates: [] } } }]);
   assert.deepEqual([council("shadow"), council("decide")], [4, 5]);
 });

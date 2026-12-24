@@ -2901,6 +2901,23 @@ test("a registry read in part keeps only the rows that did not answer: a host wh
   }
 });
 
+test("the fleet snapshot says which machine holds its new jobs for its own disk, and why (#1422)", async () => {
+  const logsDir = tempDir("pd-1422-hold-");
+  const at = Date.now();
+  const idle = (name) => ({ name, beatAt: "1", startedAt: "5", staleMs: 1_000, consumers: JSON.stringify({ v: 1, startedAt: 5, rows: [{ role: "shared", state: "paused", connection: "ready", active: 0, rateLimited: false, lastFetchAt: 1, lastSuccessAt: 1, lastTakenAt: null, fetchAgeMs: 0, successAgeMs: 0 }] }) });
+  const record = JSON.stringify({ v: 1, at, settings: { low: 15, critical: 5, lowGb: 30, criticalGb: 10, cacheHours: 72 }, state: "nothing-left", hold: { cause: "disk", scope: "host", reason: "disk-critical", since: at, volumes: ["jobs", "logs"] }, volumes: ["jobs", "logs"].map((id) => ({ id, read: true, free: 4e9, total: 100e9 })), usage: null, images: null, last: null });
+  const queue = (_c, opts) => ({ name: opts?.name ?? "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return { waiting: 0 }; }, async getWorkers() { return []; }, async getJobSchedulers() { return []; }, async getActive() { return []; }, async getJobs() { return []; }, async getFailed() { return []; }, async getWaiting() { return []; }, async close() {} });
+  const redis = { on() {}, async get() { return null; }, async mget(...keys) { return keys.map((k) => (k === "host:disk:mini1" ? record : null)); }, async smembers() { return []; }, async hgetall() { return {}; }, async zrevrangebyscore() { return []; }, async exists() { return 0; }, disconnect() {}, async quit() {} };
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json"), schedulerStallMax: 2 }, { makeQueueFn: queue, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [idle("mini1"), idle("mini2")] }) });
+  try {
+    const { hostBudgets } = await reader.snapshot();
+    assert.deepEqual(hostBudgets.find((h) => h.name === "mini1").consumerHealth.hold, { cause: "disk", since: new Date(at).toISOString(), volumes: ["jobs", "logs"], text: "the disk with the jobs folder and the logs has 4% free" });
+    assert.equal(Object.hasOwn(hostBudgets.find((h) => h.name === "mini2").consumerHealth, "hold"), false);
+  } finally {
+    await reader.dispose();
+  }
+});
+
 test("the fleet reader's registry read in part joins the rows it read to the last set, keeps the rows it did not read, and says the registry was read in part; its switch reaches every host it read (#1062)", async () => {
   const logsDir = tempDir("pd-1062-tick-");
   let clock = 1_000;

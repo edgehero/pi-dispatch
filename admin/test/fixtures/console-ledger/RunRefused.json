@@ -5,6 +5,7 @@
   "elements": [
     {"el":"p-outcome","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runOutcome","golden":["panels/run-refused.operator"]},
     {"el":"p-run","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runSummary","golden":["panels/run-refused.operator"]},
+    {"el":"run-refused-labels.operator","kind":"state","status":"new","panel":"p-run","source":"admin/src/console/panels/run.mjs#runSummary","golden":["panels/run-refused-labels.operator"],"shows":["Its host needs","the venue podman and the label arch:amd64"]},
     {"el":"p-rest","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runRest","golden":["panels/run-refused.operator"]},
     {"el":"p-why","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runWhy","golden":["panels/run-refused.operator"]},
     {"el":"p-host","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runHost","golden":["panels/run-refused.operator"]},

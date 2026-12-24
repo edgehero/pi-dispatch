@@ -280,6 +280,22 @@ test("Needs you counts a failing doctor only of a host in the registry: a gone h
   assert.equal(String(overviewHeadline(viewOf(live))), "Needs you: 1 to fix. 4 jobs running.");
 });
 
+test("a machine that cannot read everyone's blocked hosts is one to fix, from its own beat, and said once beside its doctor (#1416)", () => {
+  const says = "Everyone&#39;s blocked hosts cannot be read";
+  const hosts = (word) => [{ ...snapshot().hostBudgets[0], name: "mini1", egressLists: [{ runtime: "docker", word }] }];
+  const quiet = snapshot({ ...CALM, hostBudgets: hosts("held") });
+  assert.ok(String(overviewHeadline(viewOf(quiet))).startsWith("All clear."));
+  const snap = snapshot({ ...CALM, hostBudgets: hosts("unreadable") });
+  assert.match(String(overviewHeadline(viewOf(snap))), /^Needs you: 1 to fix\./);
+  for (const role of ["operator", "viewer"]) assert.match(draw(homeYou, snap, { role }), new RegExp(`<b class="ny__t">${says} on mini1</b>`), role);
+  assert.match(draw(homeYou, snap), /Its jobs run as if no host were blocked for everyone/);
+  // Its doctor has said it by now: one item, not two.
+  const doctor = { hosts: [{ name: "mini1", at: NOW - 2 * M, ageMs: 2 * M, counts: { ok: 2, warn: 0, fail: 1 }, checks: [{ id: "egress.lists", level: "fail", label: "podman: Everyone's blocked hosts cannot be read: egress-blocklist.conf in this folder is a folder" }], more: 0 }], more: 0 };
+  assert.match(String(overviewHeadline(viewOf(snapshot({ ...CALM, hostBudgets: hosts("unreadable"), doctor })))), /^Needs you: 1 to fix\./);
+  const other = { hosts: [{ ...doctor.hosts[0], checks: [{ id: "provider.key", level: "fail", label: "Provider key not set" }] }], more: 0 };
+  assert.match(String(overviewHeadline(viewOf(snapshot({ ...CALM, hostBudgets: hosts("unreadable"), doctor: other })))), /^Needs you: 2 to fix\./);
+});
+
 // ---- Needs you -------------------------------------------------------------------------------------------------------
 
 test("Needs you: questions, failed jobs and failing doctors, each with its project and one action; the day's failures as the foot", () => {
@@ -520,6 +536,11 @@ test("a host whose running jobs could not be read has no slot drawn free: no dot
   const running = draw(overviewActive, snapshot({ hostBudgets: hosts }));
   assert.match(running, /<b title="mini1">mini1<\/b><span class="sls" role="img" aria-label="mini1: running jobs unreadable"><\/span><span class="end tinted tone-attention"><b class="tinted">running jobs unreadable<\/b><\/span>/);
   assert.match(running, /<p class="kpi"><b>4<\/b><span>in 3 or more slots<\/span><\/p>/, "build3's 2 and mini2's 1, the rest not known, and no total");
+  const holding = { ...hosts[0], consumerHealth: { state: "held", rows: [], hold: { cause: "disk", text: "Docker's own disk has 3% free" } } };
+  const full = draw(overviewHosts, snapshot({ hostBudgets: [holding] }));
+  assert.match(full, /Starts no new job: Docker('|&#39;)s own disk has 3% free/, "issue #1422");
+  assert.match(full, />Starts no new job</, "and the card says it where every machine does");
+  assert.doesNotMatch(draw(overviewHosts, snapshot({ hostBudgets: [holding, hosts[0]] })), />Starts no new job</);
   const card = draw(overviewHosts, snapshot({ hostBudgets: hosts }));
   assert.ok(card.includes('aria-label="mini1: running jobs unreadable"></span>') && card.includes(JOBS_UNREAD_TEXT));
   assert.ok(!card.includes("mini1: 0 running"));

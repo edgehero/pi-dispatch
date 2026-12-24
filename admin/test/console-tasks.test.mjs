@@ -342,6 +342,11 @@ test("a red pull request says where it goes: back to pi and until when, in line 
   assert.match(await paused({ pausedState: null, pausedPartial: null, counts: {} }), /once dispatch is resumed/, "not known: as the last look found it");
   assert.match(await paused({ pausedState: false, pausedPartial: true, counts: {} }), /once dispatch is resumed/, "one queue is, and which the follow-up goes to is not said");
   assert.match(await paused({ pausedState: false, pausedPartial: false, counts: {} }), /PR #801, in a few minutes/);
+  // Issue #1321: a machine that is gone is named, whether its queue holds the job or no queue does.
+  const away = { ...FOLLOWED[0], followUp: { word: "held", why: "machine-away", cause: "checks", try: 1, of: 3, machine: "mini2" } };
+  const gone = async (role, waiting = []) => lane(await drawTasks({ role, snapshot: await tasksSnapshot({ list: [away], running: [], waiting, parked: [] }) }), "line");
+  assert.match(await gone("operator"), /Goes back to pi for 2 failed checks on PR #801, once mini2 runs again/);
+  assert.match(await gone("operator", [{ jobId: `gh-follow-up-${"a".repeat(32)}`, queue: "pi-jobs@mini2", state: "waiting", bucket: "slot", why: null, known: false, item: away.item, project: "web", queuedAt: ago(MIN), attemptsMade: 0, stalled: 0 }]), /once mini2 runs again/);
   // A person's job in line ahead of it says its own wait.
   const ahead = await tasksSnapshot({ list: [FOLLOWED[1]], running: [], parked: [], waiting: [{ jobId: "gh-person", queue: "pi-jobs", state: "waiting", bucket: "slot", why: null, known: false, item: FOLLOWED[1].item, project: "web", queuedAt: ago(MIN), attemptsMade: 0, stalled: 0 }] });
   assert.match(lane(await drawTasks({ snapshot: ahead }), "line"), /Waits for a free machine/);

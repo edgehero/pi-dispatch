@@ -75,6 +75,8 @@ export const RECOVERY_FIELDS = Object.freeze(["recoveryOf", "recovery", "recover
  * `todoReport` (issue #1470), at 26: what a person reported of a To do. An older worker would take the job for an ordinary
  * answer, whose words it quotes in a comment on the item: an order number and a note that are for pi alone. One version with a
  * lifted limit (issue #1456, the value table below): the release that first reads either reads both.
+ * `requires` (issue #1321), at 28: the labels a machine must hold to run the job. An older worker ignores the list and runs
+ * the job on a machine without them.
  * `byCouncil` (issue #1241), at 28: the run that goes on by what a project's council settled. A worker of an earlier release that asks councils knows no
  * settle: it would run it as one a person answered: past the check that its issue is still open, as a run that gives follow-ups their tries back, and with a
  * prompt that says a person did.
@@ -83,7 +85,7 @@ export const RECOVERY_FIELDS = Object.freeze(["recoveryOf", "recovery", "recover
  * `byChange` (issue #1571), at 28 too: the run that goes on once a change a person approved stands on the branch, or that gets its patch back.
  * A worker of an earlier release would take its fixed words for a reply on the item, and refuse the run nobody then starts again.
  */
-export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25, todoReport: 26, byCouncil: 28, councilWord: 28, byChange: 28 });
+export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25, todoReport: 26, requires: 28, byCouncil: 28, councilWord: 28, byChange: 28 });
 
 /**
  * Each EXISTING top-level field whose range a later release widens, as `field -> (value) => version` (the shared rule,
@@ -100,7 +102,8 @@ export const JOB_DATA_VALUE_VERSIONS = Object.freeze({
 	// Issue #834: a merge gate step, at 17. An older worker reads the unknown kind as a forge it has no credentials for
 	// and records a refused run of a job that was never a run; stamped, it waits for a worker that runs the gate.
 	// Issue #1358: and a draft of a task, at 24.
-	kind: (kind) => kind === "merge-gate" || kind === "merge-review" ? 17 : kind === "task-draft" ? 24 : kind === "protected-change" ? 28 : 1,
+	// Issue #1308: and a look at what became of a run's work, at 28, for the gate's own reason.
+	kind: (kind) => kind === "merge-gate" || kind === "merge-review" ? 17 : kind === "task-draft" ? 24 : kind === "outcome" ? 28 : kind === "protected-change" ? 28 : 1,
 	// Issue #1571: and a person's step on a proposed change to protected files, at 28 (the kind above). A job of a trigger that lets its runs propose
 	// one needs the same: an older worker would ask for an approval in words, and nothing would ever be applied.
 	gates: (gates) => Array.isArray(gates) && gates.includes(PROTECTED_CHANGE_GATE) ? 28 : 1,

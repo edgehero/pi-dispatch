@@ -3524,6 +3524,8 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   needs the index short, and the index is fleet-wide, so a pass at every start would also run in every test that boots
   a worker against the shared test Valkey, beside the tests that plant stale members there. So at `0` it never runs,
   and the panel and `/dispatch status` are its only pruners, as before.
+  **AMENDED 2026-12-23 (#1422)**: one more on the tick alone, `disk`, after `resident_pages`: the images whose time is over. What a
+  low disk removes is not on this timer and runs at `0` too (`DES-DISK-CLEANS-ONLY-ITS-OWN`).
 - **Why**:
   - **The healthy worker was the one that never swept.** `service install` renders a unit that restarts
     only on failure, so the supported deployment is precisely the shape in which a boot-time sweep never
@@ -3721,6 +3723,104 @@ manifest reads and atomic renames remain synchronous and have no hard latency bo
 The hourly/daily cadence, retention windows, pin/open holds and one-worker-per-root rule are unchanged.
 Since #978 the sandbox reaper's per-tree turn is a rest as long as the entry took (100 ms to 10 s) and its
 passes are bounded (the bullet above); the session and fork-source turns are as this paragraph says.
+
+## DES-DISK-CLEANS-ONLY-ITS-OWN
+
+- **Decision (#1422, 2026-12-23)**: the worker reads its machine's disks on a timer of its own (`disk-guard.mjs`), plans what may
+  go with a pure planner (`disk-plan.mjs`) that doctor lists, a host request binds and the cleaning makes again before
+  each image, and removes with Docker's own commands, never with force.
+- **The marks are bytes of each disk** (`diskMarks`, the owner's decision of 23 December): the percentage or the GB, whichever is
+  less. A share alone asks a 460 GB disk for 69 and 23 GB, far more than a job needs, and a 2 TB one for 300. A hold ends at the
+  greatest of a quarter and 2 GB above its limit, but never above the clean-up mark, where a cleaning stops: beyond it nothing
+  would bring the disk. **On a disk under 20 GB** that mark, 15%, is the end and is less than 2 GB above the start: 0.5 and 1.5 GB of a
+  10 GB disk. Where cleaning is off, the end is at most halfway from the limit to the whole
+  disk, so that it is above the start and can be reached. **The hold is under the clean-up mark, by one rule**: a limit that comes out
+  at or above that mark begins at four fifths of it (4 TB with `PI_DISK_CRITICAL_GB=0` asks for 200 GB and gets 24). Otherwise a
+  machine holds its jobs where it cleans nothing, for ever.
+- **Measured before it was built** (docker 27.5 in the lab, the classic and the containerd image store; docker 27.4 for the read
+  times): a helper container's `df` reads Docker's own disk in 0.2 s, in a virtual machine too, where no
+  read of this host does; `docker system df` takes 1.4 to 4.9 s over 192 images and 51 GB, so the split is read once an
+  hour and the free space every five minutes, or every minute while low; on a full disk `docker run` and `docker image rm`
+  fail while `docker rm` of a stopped container works and makes `image rm` work again; `image rm` by id refuses an image with two names
+  or a container, a stopped one too; `builder prune --all --filter until=` counts from the last use, and leaves images.
+- **An image's mark is its id in a file of this machine's** (`.pi-dispatch-images.json`), written by `up` and `doctor --fix` right
+  after their own pull, or by a person's tick. *Rejected, by measurement*: the label alone, which every image built
+  FROM the job image inherits; the repository digest, which the containerd store gives a local build that was only named like
+  the official one. The label (`dev.pi-dispatch.family`) says which images are versions of each other. An image named differently since
+  it was pulled or ticked stays.
+- **Unread is never empty, and missing is unread.** Every place that names an image is read whole, or no image goes; a queue of over
+  1,000 jobs counts as not read, and so does a kept run without a manifest, and a sandbox folder the operator chose
+  (`PI_SANDBOX_DIR`) that is not there, since its disk may not be mounted. The default one is made by the first run that is kept, so
+  without it nothing is kept. A daemon that does not answer removes nothing.
+- **Two deployments on one Docker** know nothing of each other's files and queues. Each says on that Docker which images it names
+  and which it has on its list, as labels of an empty volume (`pi-dispatch-images-*`, `exchange` in `disk-docker.mjs`), and reads the
+  others' before each image goes. It says so again within half a minute after its triggers, its projects or its image list (which a pull
+  writes) changes, and otherwise once an hour. *Rejected*: Valkey, which two deployments need not share, and a file, since they may run as
+  two users. The volume holds no data, and is written again only when what it says changed.
+- **Docker's disk is measured with any image it has** where the job image is gone, after a `docker system prune -a` say. With none left
+  it is `unmeasured`, which starts no hold and ends none: an emptied Docker may still be full of volumes. The record says so, and doctor
+  asks for the job image to be pulled. A runtime that never answered for a day (`silent` in the held row) holds nothing: no job starts there.
+- **The hold is at the consumer** (`consumer-supervision.mjs` `hold`), measured: BullMQ's `pause(true)` lets a fetch that already
+  waits take one more job, and waits for the running jobs before a resume works; `queue.pause()` is every machine's. Each
+  fetch asks a gate instead, so a hold takes no job and its end wakes the fetch. It is published as `hold: { cause, scope, reason,
+  since }`, the shape one request per fault takes over (issue #1580).
+- **Marks apart from the timer**: `PI_SWEEP_INTERVAL_HOURS` says how often what is old by its age goes. At `0` a full disk is cleaned
+  all the same, since the marks have their own `0`; the timed pass over images follows the interval.
+- **Paced as the sandbox sweep is** (issue #1023): a rest as long as the removal took, one to thirty seconds, and the sandboxes'
+  own bounded passes. After every cleaning the disk's own next one waits 15 minutes. `docker system df` runs once an hour, and once
+  more only after a cleaning that removed something.
+- **A hold outlives its worker** (`host:disk-held:<host>`, two days): a restart between the two marks would otherwise start jobs on a disk
+  that has no room yet. The row keeps when each disk was last told of. Folders of one disk are one disk (its device
+  number; Docker's own, which has none here, by its size).
+- **A read that hangs** (a network folder) holds one of the process's few file threads, so that folder is not asked again
+  until it comes back, and a cleaning that hangs does not stop the looks, or a hold would never end.
+- **Known limits**: an image pulled by hand is not marked, so it stays until a person ticks it. Podman's images and cache are not
+  cleaned: its removal rules could not be measured. A disk that other files fill below the limit holds jobs too, and says so.
+  An image two deployments both pulled goes for neither, and a deployment that is gone holds its images until its volume is
+  removed by hand. One of an earlier release, or one whose Docker did not take its new list yet, is not heard. A Docker with no image that
+  has a `df` starts no hold.
+- **For issue #1567**: closing sleeping sandboxes belongs where a hold begins (`disk-guard.mjs` `look`).
+
+## DES-HOST-FAULT-IS-NOT-THE-TASKS
+
+- **Decision (#1422, 2026-12-23)**: a job's last failure is asked of its machine before anything says that it ended
+  (`host-outage.mjs`). Docker is asked twice, three seconds apart, since a daemon that goes down stops its containers before
+  it stops answering (measured: exit 137 first, then 125). Where the machine was not well within a minute of the end, or 15
+  minutes of a stall, and never before the attempt began, the job waits in `host:retry:<host>` and its item is told. The runtime
+  asked is the venue's own; a venue whose runtime cannot say what became of a container (OpenShell) gives nothing back.
+- **The fault is the reason to look; the proof decides** (measured with `kill -9` of dockerd 27.5: the client exits 125 whatever its
+  container does, the container goes on, and may finish and push). Proof is one of: no container was started; its client
+  saw it end by a signal (137, 143) while the runtime does not answer, asked then and three seconds later, never by an earlier fault,
+  since a person's kill, a timeout and a kill for memory look the same; the worker's own stop of a Podman container that still ran
+  (`cutShort`), since Podman says nothing of one that is gone; or, once the runtime answers, it is found running and is removed, or the runtime's events say that
+  it died by one. A container that ended while the daemon was away leaves no such event, and its job ends as
+  `host-cut-unproven`. It is asked at the first answer, not after the 30 seconds, since a running one could finish and events age.
+- **Asked before the record** (`deps.hostWait` in the processor): the last attempt's record is written once, and what is final in it is
+  read by a dozen steps. So the answer is known first, `isFinalOutcome` says no for such an attempt, and `endWaited` runs all of
+  those steps when the job is given up on. An earlier attempt whose container outlived its client (`container-detached`) is asked
+  too. That is the fault itself, whether or not Docker answers again: the worker first asks it for up to ten seconds, and a quick restart is over by
+  then. The queue's own retry is called off (`job.discard()`): it would run the task again a minute
+  later, beside or after a container that finished it. Whoever asks the queue whether such a job is over reads `waiting` (`jobStateNow`).
+- **Exactly once** is one script: the claim (35 days) and the row on the list, or neither. The job goes back by `retry("failed")` of the
+  same job, after Docker answered for 30 seconds and its container is proven gone; a person's own retry, a removal or a later
+  attempt in between leaves nothing to do. A crash between the retry and the row's removal finds the job no longer failed. Every key
+  is of the queue, the id and the time the job was made, so a new job under an old id has none of them.
+- **Live, in one place** (`jobIsLive` and `lostJobsOf` in `host-lost.mjs`): BullMQ calls a waiting job failed, so every read that asks whether an item is
+  being worked asks these too. `host:retry-hosts` names the machines with such a list. By it any worker ends a row whose day is over by five minutes, through the same
+  compare-and-replace as its own machine, so one of them does.
+- **A cancel** marks the row; the turn that would run the job reads it first, and marks the row `going` before it does, so
+  a cancel either stops the run or is told that it comes too late.
+- **Not paid twice**: the run slot of an attempt whose container had started stays counted, and the next attempt
+  carries it in place of a reservation of its own (`host:retry-slot:*`, bound to that very attempt). An attempt that never started
+  a container gave its slot back, so its successor reserves one. *Accepted*: a slot carried over midnight counts in the day it was
+  taken. An armed (durable) run keeps its own claim and is untouched.
+- **A crashed worker**: what it saw of the machine (`host:fault:<host>`) and which machine ran a job (`host:ran:*`) are in
+  Valkey, so the worker that starts after it can tell. A Valkey that runs in the Docker that went down makes the failure
+  arrive as a stall; the attempt's own record then says the reason.
+- **Rejected**: more attempts for every job, which pays again for a task that fails by itself; a new job under a new id, which
+  loses the question, the todo and the run's record that name the old one.
+- **Not covered**: a job whose machine never comes back is not moved to another; it ends after its day. Where the claim cannot be written, the job
+  fails as before.
 
 ## DES-GH-APP-MANIFEST-SETUP
 
@@ -9432,7 +9532,9 @@ decision model is still refused under a cap as `unboundable`.
   record (#1309 asked for one look serving both). The gate's `check-N` reads only the open list (no mergeability, no
   review), and its checks mean something else: only what the branch requires, and passed on two looks
   (`passed-once`). Written through, the record would flip between two meanings. Grants are few, so the double read is
-  small; #1308's outcome record reuses `pr-look.mjs`, never a look of its own.
+  small; #1308's outcome record reads what this look wrote, and asks the forge only for what it does not hold.
+- **What the outcome record needs is read here too (AMENDED 2026-12-23, #1308).** The look also keeps when the pull request was opened and merged, its merge commit and how many files it changed, all in the answers it already reads.
+  A record from before has none of them, so its next look drops the kept ETag once and reads the pull request whole. REJECTED: a second read by the outcome's follower for the same answer.
 - **Measured, then read.** Each new read was measured against a live forge before anything reads it (#1274's way): GitHub
   on 2026-12-12, Forgejo on 2026-12-13. A forge not measured answers `unknown` for review and mergeability
   (`limitedWorkReads`) rather than a guess from its documentation.
@@ -9467,6 +9569,31 @@ decision model is still refused under a cap as `unboundable`.
 - **Bounds that do not go stale.** 500 items across every forge and 200 of a project, counted in sets the same script
   writes; an item of no project is held by the first bound alone. REJECTED: deriving the per-project count from the
   projects file at read time, which would move an item's bound when the file changes.
+
+## DES-OUTCOMES-FROM-FORGE-READS
+
+What became of a run's work is read from the forge in a few looks that a worker takes when each is due, and kept beside the run's record, never in it (issue #1308, 2026-12-23, `REQ-RUN-OUTCOMES`).
+
+- **Decision**: a record of its own in Valkey, bounded as the touch index is, filled by step jobs on the shared queue, over the merge gate's readers and the work record's look.
+- **Why not in the run record.** That is written once, on the host that ran the job, and stays as it was (`DES-RUN-HISTORY-FLAT-FILES-NO-DB`). A look comes up to two weeks later, on whichever worker takes it. Files for it were rejected: they would land on that worker's disk.
+- **Why the looks to come wait in a set of their own.** REJECTED: delayed jobs. The queue's delayed set is what the console lists as work in line, and several readers scan it up to a bound; two weeks of looks for a busy fleet would stand between them and the jobs that wait. A look becomes a job only when it is due, so a worker that never heard of outcomes holds it (`newer-release`) for minutes, not weeks.
+- **Why a job at all.** The merge gate's reason: two workers do not take one look twice, and a worker that stops in the middle has it tried again. The work record's look needs neither, since the next tick reads everything again; a look here is one of eight.
+- **Why the work record's look is read and not run again.** It has the same pull request, head and checks minutes after the run, so the first look waits two minutes for it, and takes its answer while that is recent enough for the question (`OUTCOME_PULL_FRESH_MS`, `OUTCOME_CHECKS_FRESH_MS`). It covers the pull requests of issues and pull requests; a schedule's, a replica's and a fork's branch is read here.
+- **Why the tip is read twice.** A branch may hold an earlier run's work, so a head alone does not say that this run pushed. The first read is made as the container starts and never waited for; where it did not answer the change is `unknown` unless the pull request itself was opened between the run's start and its end.
+- **Why a revert is one sentence with a full SHA.** GitHub's Revert and `git revert` write `This reverts commit <sha>.`, Forgejo's button writes `revert <sha>` in the subject. A shorter match, a title or a diff that looks reversed would each call some honest commit a revert. The message is matched and dropped.
+- **Measured (2026-12-22 and 23)** on GitHub, in two private lab repositories, and on Forgejo 15.0.13: `merge_commit_sha` is the commit on the default branch for a merge, a squash and a rebase; a rebase's commit is dated a second before the merge. Reverts named the SHA for GitHub's squash and rebase and for Forgejo's merge commit and fast-forward.
+  **GitHub's own Revert of a merge commit names no SHA**, only the title, however the revert is merged. On Forgejo a revert that is itself merged by squash loses its message, so a repository that squashes loses its reverts; the way of a merge is told from the merge commit's parents and its head, which do not tell a squash from a rebase, so both read `unknown` there.
+- **Why GitHub's timeline is read beside the SHA.** The SHA match stands as it is; where it finds nothing after a GitHub merge commit, the link GitHub itself keeps is read: the merged pull request's timeline names the revert's own pull request in a `cross-referenced` event, and the Revert button names that one's branch `revert-<number>-<branch>` (measured
+  2026-12-23, pull requests 20 with 23 and 29 with 33, the revert merged by a merge commit and by a rebase). Any mention makes such an event, so it counts only when that pull request is in the same repository, from a branch of that very number, and was merged into the default branch after the original. The event gives no branch, so the pull request is read, at most 5 of them
+  (`GITHUB_REVERTS_READ`). Only that it was taken back, and when, is kept. A timeline that was refused, goes past one page or names more pull requests than that is not told, which is `unknown`. REJECTED: reading it for every merge, which spends requests where a commit already says it; the title, which a person may write alike.
+- **Why a look that comes late writes nothing.** A worker that stalls on a forge has its look taken again by another an hour on, and later looks build on that. So the write asks the record as it is by then: a step already on it adds only the requests it made, and a pull request's state is never written over one a look in between recorded, so a merge is not taken back.
+- **Why a work record's older merge is not copied.** That record goes on naming the last pull request until its next look. A merged one is taken as this run's at any age only at the run's own head, or where the record already names it; any other has to have been read since the run ended.
+- **Why 8 and 24.** A pull request that is merged on the seventh day needs each look once. The requests are counted in the record, the retries among them, and a look that would pass the bound is not begun.
+- **Rejected**: a webhook for merges and pushes (a poller-only deployment has none, and it would make the receiver a writer of history); asking a model whether the work was good; calling a passed check verified, since the tests live in the repository the agent edits.
+- **Residuals**: a revert whose own merge drops the message (a squash on Forgejo, a squash on GitHub that takes the pull request's text) is not seen, except the Revert button's of a GitHub merge commit; a GitHub merge commit taken back by hand under such a squash therefore reads `stable`; a revert past the first page of commits after the merge reads `unknown`; what a run cost that was tried again, or picked up after a stall, under the same id is not known: its record, the settled dollars included, is the last attempt's alone, so its pull request has no cost and the numbers say so, also where the first attempt never started a container and spent nothing, since `earlier` keeps no reason;
+  a revert that was itself reverted still reads `reverted`, by the SHA and by the timeline alike; the lab read with an owner's login, not an App's
+  token; a merge review's record names no forge, so where two forges have the same repository and number its cost is not known.
+- **Traces to**: `REQ-RUN-OUTCOMES`, `INT-RUN-OUTCOME`, `DES-WORK-RECORD-LOOK`, `DES-DELEGATED-MERGE`, `DES-RUN-HISTORY-FLAT-FILES-NO-DB`, `CONST-MERGE-NEVER-AUTOMATIC`
 
 ## DES-WORK-LANES
 
@@ -12510,8 +12637,8 @@ A run that asked a person waits in its own frozen container, and goes on there w
   and its environment is kept by the runtime); a wake as a new job (a second count, a second reserve and a second place in the line); a version of the triggers file for
   `pauseHours` (an older loader drops the key, and the run ends at its question, which is what its absence means).
 - **Residuals**: root on the host can read a frozen container's memory; a process the agent left running sees a jump of the clock, and a connection it held is
-  likely gone; a sandbox that slept lost `/tmp`; what the default branch got is told as a number the agent has to act on; a machine whose disk is under
-  5% free keeps none.
+  likely gone; a sandbox that slept lost `/tmp`; what the default branch got is told as a number the agent has to act on; a machine that starts no
+  job for a full disk keeps none (AMENDED 2026-12-24, #1422: one limit for both, `disk-guard.mjs`).
 - **Traces to**: `REQ-QUESTION-PAUSE`, `INT-QUESTION-WAIT-CONTRACT`, `INT-NAMED-LOCK-KEYS`, `INT-HOST-REGISTRY-CONTRACT`, `DES-AWAIT-INPUT-ENDS-THE-JOB`,
   `DES-SANDBOX-IS-A-FRESH-CONTAINER`, `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-HOST-BUDGET`, `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-BUDGET-BEFORE-TOKENS`
 
@@ -13478,6 +13605,9 @@ A run that asked a person waits in its own frozen container, and goes on there w
 
 ## DES-PRIVATE-ENDPOINT-GRANTS
 
+- **AMENDED 2026-12-23 (#1416)**: the grant file now also carries a job's own allowed and blocked hosts, for any job that has some, and
+  the helper is asked about every request, not an endpoint's alone (`DES-EGRESS-LISTS-IN-THE-GRANT`). What an endpoint's grant
+  opens, and to whom, is UNCHANGED.
 - **AMENDED 2026-11-30 (#1147): a running job's grant follows its proxy.** A job's grant was written once, at the
   proxy's address on the job's network when the network was built, and a proxy recreated while the job ran left the
   network without it and the grant naming an address the proxy may no longer hold. `watchJobEgress`
@@ -13561,7 +13691,7 @@ A run that asked a person waits in its own frozen container, and goes on there w
   to a listed name, the binding is by the declared spelling, and a listed name that resolves to the device would
   reach it ungranted.
 - **The helper's type** is `external_acl_type pi_grant ttl=0 negative_ttl=0 cache=0 children-startup=0 children-max=8
-  queue-size=64 %>la`, defined once, before any ACL names it, and only when something is declared. Read in squid
+  queue-size=1024 %>la` (64 before #1416), defined once, before any ACL names it, and only when something is declared. Read in squid
   6.13's source (`src/external_acl.cc`, `src/helper.cc`, tag `SQUID_6_13`, 2026-11-16):
   - with `ttl=0`, `negative_ttl=0` and `cache=0`, `maybeCacheable` is false, so no answer is ever stored; a grant
     written or removed holds for the next request, and the "queue full, using stale result" fallback has nothing
@@ -13649,6 +13779,46 @@ A run that asked a person waits in its own frozen container, and goes on there w
 - **Residuals**: a grant removed does not cut a tunnel already open; processes on the worker host can reach the
   proxy's address on a job network, so they can use that job's grant while it lives; a network attached to the proxy
   by hand is cleared of a stale grant only when pi-dispatch next attaches to that subnet.
+
+## DES-EGRESS-LISTS-IN-THE-GRANT
+
+- **Decision** (issue #1416, 2026-12-23): a job's own allowed and blocked hosts travel in the grant file that names its address, and
+  squid's one shared configuration never changes for a job. Everyone's blocklist is a second file beside the allowlist.
+- **Why the grant file**: it is the one thing that already tells one job from another at the proxy (`DES-PRIVATE-ENDPOINT-GRANTS`), it
+  changes by a rename without a reload, and it goes with the job. A `reconfigure` for a list of one job would fail 2 to 3 % of every
+  other job's new connections (below).
+- **Why "is it clear?"**: the block question is asked as `pass`, whose OK means clear. A helper that is broken, busy or cannot read
+  the file then refuses. Asked as "is it blocked?", each of those would have opened a blocked host.
+- **Why a helper with no regular expression**: it is asked for every request now. The helper of before, asked so, cost 1.9 to 2.0
+  ms of CPU a question; this one 24 to 137 microseconds.
+- **Why the worker proves it**: a proxy that was made before the blocklist runs, answers and blocks nothing. So before a job that needs
+  a list is paid for, the worker reads the rules, the log and the blocklist's digest inside the proxy (`egress-held.mjs`), asks the
+  helper one question, and compares the file's time with squid's last read. An edit by hand that nobody reloaded passed the digest alone,
+  while the blocked host answered. squid tells no other way what it holds: its log has each reconfigure to the second.
+- **Why a time ties a refusal, and one known job is no proof**: a network's address is given out again 190 ms after it went (measured), so
+  an address with one job known may still have been another's, of the worker's life before a restart, or a shell's. A name of that other
+  job would have been stored without its secrets taken out. Each doubt therefore costs a host, never a secret: the first second, a clock that
+  was set, the first read of a log. Rejected: taking the log's place at each job's start (one more command a job, and a line
+  squid writes late would still be the next job's).
+- **Why a read is confirmed by the next**: killing the client does not stop the command in the container, so a read that timed out had
+  emptied what nobody received.
+- **Why the refusal log is on a tmpfs, emptied in place**: it holds what jobs typed, so it goes with the container and never to a disk.
+  Emptied by `fallocate --punch-hole` it lost no line of 3,750; a truncate lost 88 on Docker and 8 on Podman, and a rename with
+  `squid -k rotate` lost none and refused 752 allowed requests on Docker.
+- **Measured** 2026-12-22 and 23, squid 6.13 (the pinned image), Docker on macOS arm64 (OrbStack) and rootless Podman 6.2.1 nested in it,
+  200 requests a second, median / p99 in ms through the proxy: Docker 0.9 / 8.8 before, 0.9 / 8.7 now; Podman 2.4 / 16.9 before, 3.0 /
+  21.0 now. A burst of 200 at `queue-size=64` refused 51 to 63 of 100 allowed requests; at 1024 none in 48 bursts of up to 1,000. A
+  changed grant held from the next request; a tunnel that was open stayed open. Nine reconfigures under load failed 31 (Docker) and 17
+  (Podman) of 1,000 new connections and cut no tunnel. One read of the log took 77 ms on Docker and 321 ms on Podman, so it is skipped
+  while no job has run since the last one, bounded at eight seconds and never run twice at once.
+- **Not measured**: a real Linux host, SELinux, a Quadlet unit, amd64, Podman 4.9 and 5.8 (`OQ-062`). `podman-conformance` measures the
+  order of the lists and the log on the versions CI has. Where Docker runs in a machine of its own (a Mac), its clock is held against
+  the worker's at each read; a drift there was not seen in the lab, and is judged by test alone.
+- **Compared** 2026-12-23 with the rules and the helper of before: 432 requests (54 spellings of a host, IPv6 and IPv4 literals, odd characters
+  and last dots among them, on five CONNECT ports and three forwards) with no grant, with endpoints, with one endpoint and with a
+  resident's grant. Each was let through, refused or called malformed alike by both.
+- **Rejected**: a squid per job (its memory, and a second place for the policy); cutting open tunnels on a block (squid closes them all
+  or none); a list in job data (a change would not reach what runs, and what waits would carry yesterday's list).
 
 ## DES-REPLICA-INDEX-REACHES-THE-BRANCH
 
@@ -27462,6 +27632,86 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **Traces to**: `REQ-BACKUP-RESTORE`, `INT-BACKUP-MANIFEST`, `REQ-DURABLE-RUN-HISTORY`, `INT-RUN-HISTORY-FILE-CONTRACT`,
   `INT-RUN-BUDGET-LEDGER`, `CONST-BUDGET-BEFORE-TOKENS`, `INT-HOST-REQUESTS`, `INT-ENV-REGISTRY`
 
+## DES-MACHINE-LEAVES-NOTHING-UNREAD
+
+- **Status**: **LANDED 2026-12-23 (#1361)**: `worker/src/machine-names.mjs`, `machine-journal.mjs`, `machine-rename.mjs`,
+  `machine-retire.mjs`, `machine-here.mjs`, `machine-wiring.mjs`.
+- **The decision**: a machine's name is where its queue and its work are found, so a rename or a retirement ends in one of two states
+  whatever stops it: the machine has one name, and no queue stands that nobody reads.
+- **What carries a name is one table** (`NAME_KEYS`, `NAME_QUEUES`, `NAME_FILES`, `NAME_VALUES`), each entry with what becomes of it: moved, removed, holds the
+  change, expires by itself, kept. A test reads every key and queue the code builds from a name and fails for one that is not in
+  the table, so a new key cannot be forgotten.
+- **A name is taken in one step** (AMENDED 2026-12-24): of two machines that ask for it one gets it, before anything is written. Before the worker is seen under
+  it, it looks again for a worker connected to that name's queue or a row that beats on. Where there is one at its first start under the name, the old name goes
+  back into `.env` and it goes on under that. Valkey itself says who is connected, so a row somebody deleted hides no machine.
+- **A job moves in one step, and a queue goes in one** (AMENDED 2026-12-24, `machine-queue.mjs`): a job is on the old queue or on the new one, so it runs once,
+  and a queue is removed by the same script that finds it empty. First the machine's row goes, so nobody places a job there; then the queue is emptied,
+  and once more after the longest a sender keeps the row it read. REJECTED: a mark on a job that moved (it would have to outlive every retention there is).
+- **The same delivery is paid for once, also across a retirement** (AMENDED 2026-12-24). Which deliveries a queue knows is its finished jobs, and they went
+  with it. Now each finished job's id is put where that delivery would go today (`job-placement.mjs`), as a completed job of BullMQ's own with no data in it
+  and the time it ended, so BullMQ drops it when it drops the others. A job that moves takes its duplicate window along where none is there. A job whose id has
+  ended there is dropped, one that is in line there too stays and is named. The window of a finished job stays behind: it is about other deliveries, and
+  ends within minutes. REJECTED: the finished jobs whole, as a rename has them (their data is a machine's that is gone, and a failed one would offer a Retry).
+- **What only this machine may run is bound to it**: a local event's job, a schedule's due run, a job whose needs no other live machine meets
+  (`job-placement.mjs`, the one rule). Neither a rename nor a retirement moves one.
+- **What is signed in under the name is bound to it** (AMENDED 2026-12-24): a subscription connection (`ownerHost`) and an MCP server (`signIn.host`, #1264).
+  The grant of the latter is bound to the host's name, so a rename would end it and its jobs would wait for a machine that is not there. The table of
+  files is held to the code by a test too: every field a machine compares with its own name is in it, or named as no file's. A grant no entry asks for holds nothing.
+- **Not beside a fleet upgrade**: each marks itself before it looks for the other. From its look until its restart a machine takes no new job, or what that
+  job leaves for a person would go by the old name.
+- **A rename has one commit point, the write of `.env`.** The journal goes down before it. Before it, nothing has changed. After it, the
+  worker that starts has the new name, and it goes on every 15 seconds until nothing is left under the old one. Refused while anything
+  is bound, so there is nothing to divide; a job that comes in line in between is moved, and the old queue is removed only once
+  it is empty.
+- **From its first start under the new name a rename only goes forward** (AMENDED 2026-12-24). The journal says `on`, on the disk, before the worker is seen
+  under the name and before a job or a key moves; where that cannot be written it does not go on. From then the old name is never put back, since jobs may lie
+  on the new queue. After a power cut Valkey may still hold this machine's own old connection, which looks like another worker. So the worker takes no job,
+  says in its log and in the journal (`waits`) what it waits for, and looks again: a dead connection ends by itself. Doctor fails with the same words
+  and the command that ends it. Where another machine really has the name, a person renames or stops that one; a reservation that is another's ends within a day, or
+  at once by `pi-dispatch machine finish`, which never goes past a live worker. REJECTED: telling the old connection from another's by its address
+  (behind a container's network they are the same); going back with the jobs (two directions, each cut short in its own way).
+- **The journal names the setup lock its writer held.** A worker killed there leaves it behind, and the next start could then
+  neither go on nor take any other setup step (found in the lab). Only the lock with that very text goes, and only where its process is gone. One ended before it
+  had a journal is known by the lock itself (AMENDED 2026-12-24): it carries a mark of the kind of process that took it, and the next of that kind frees it. For
+  any other the worker's log and `pi-dispatch machine finish` say which file is in the way.
+- **A retirement is done by two processes**, since the one that is asked is what goes: the worker waits for its jobs, then a run its service manager
+  keeps apart from it (`pi-dispatch machine finish`) does the rest. Past the person's deadline it is called off and nothing is
+  ended: the worker takes work again beside the job that runs, and its queue is as a person had it (written down before the first pause, or there is none). It is called off too where something came in line
+  meanwhile that the plan would have been refused for, looked at once more with the queue paused. Each step may run twice. That run sends the `.env`'s password to the `.env`'s own Valkey, which is another machine's
+  (`deploymentValkeyContext`), and removes nothing until that Valkey has answered it.
+- **Valkey is never touched**: neither starts on the machine that holds it, and the worker's service is removed with `keepValkey`, since `pi-dispatch
+  service uninstall` takes Valkey's Quadlet with the worker's.
+- **What does not move**: run records, and automations that name the machine in a triggers file. The preview counts the latter.
+- **REJECTED**: a machine under two names for a while (each reader would need to know both); a retirement that cancels jobs itself (a
+  person cancels them first, each with its own record); retiring a machine that has a live row without asking it.
+- **Lost with a machine that went away**: the runs it had begun. A crashed job is never run again by itself (`DES-HOST-FAULT-IS-NOT-THE-TASKS`), so
+  they are given up and named.
+
+## DES-FLEET-UPGRADE-ONE-AT-A-TIME
+
+- **Status**: **LANDED 2026-12-23 (#1361)**: `admin/src/fleet-upgrade.mjs`, `admin/src/console/fleet-upgrade-actions.mjs`.
+- **The decision**: the order of `docs/upgrading.md` as one plan over the machines, driven by the console, each step the same host request a person can ask
+  of that machine alone. It adds no second way to upgrade a machine.
+- **Each step looks before it asks**, and what is about to be asked is written down first. So a console that restarts, or dies between the two, asks
+  nothing twice, and a step a person did by hand counts. One that cannot move says why while it waits. What changed is told by the machine's own row and results, never by comparing
+  two machines' clocks.
+- **The console's own machine goes last**, and it restarts itself there: the new process finds the record and goes on.
+- **A worker from before `image-pull`** gets its image after its own upgrade and starts once more on it. That is the documented order turned round, and
+  safe only because the queues are paused and nothing runs.
+- **Doctor's failures are compared by their words**, any number in them aside: a check's derived id is its place in that release's list, and the
+  release after it numbers otherwise.
+- **A person's steps stay a person's**: `pi-dispatch service install --force` on Podman, `pi-dispatch up` where a release's proxy needs more than its rules, a console on another machine, a receiver that is not this
+  deployment's service, Windows (its worker refuses `upgrade`, so the preview does).
+- **Going back** is that machine's own Undo with its image first, and refused by what the stores hold: the old worker's own row said which versions it reads.
+- **What was confirmed is on the console's disk**, so a record written into Valkey by anything else starts nothing. The place in Valkey is taken before that file
+  is written (AMENDED 2026-12-24): a second Start would else take the first one's file, and leave its upgrade standing with every queue paused.
+- **Whether a machine can go back is told by its own files**, as its worker says them now, never by the console's: each machine has its own. Not told is no.
+- **An image nobody can prove is the official one is left**, and an upgrade that leaves a machine on an old image ends saying so.
+- **Going on once the queues ran again** pauses the fleet first, as a Start does.
+- **The runs refused as `trigger-skew` or `wait-skew` of jobs that were in line before the upgrade ended** run again by one Confirm (AMENDED 2026-12-24; was: never one button for all),
+  which lists each with its reserve. Each goes through the console's own `rerun`, planned again at the confirm, once: it is written down before it is asked.
+- **REJECTED**: a driver on a worker (each one restarts in its turn); going on past a doctor that fails anew.
+
 ## DES-PICKUP-ORDER-AS-DATA
 
 - **Status**: **LANDED 2026-12-15 (#1325, part 3 as logic)**: `worker/src/pickup-bounds.mjs` (the list and
@@ -28446,7 +28696,18 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1568, what a person answered stays settled) | **`DES-SETTLED-ANSWERS` NEW**: one list an item, written as a run is prepared, refused in the runner's asking tool, with what was rejected and what is left. **UNCHANGED, checked**: `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a request field an earlier reader passes over), `DES-WORK-RECORD-LOOK`. |
 | 2026-12-23 (#1568, a task's finish line) | **`DES-FINISH-LINE` NEW**: one list an item, pi's own once through a tool, a verdict that must follow from findings that each name what they hold back, and the worker opening an issue for the rest, with what was rejected and what is left. **UNCHANGED, checked**: `DES-DELEGATED-MERGE` (the review is the same one condition of the gate), `DES-SETTLED-ANSWERS`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a field of a review's findings an earlier reader passes over), `DES-RECOVERY-REPLAY-CLASSES` (a `done_means` call that a loss cut off is one that is not run again), `DES-WORK-RECORD-LOOK`. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`DES-TASK-ENDS` NEW**: one count, a question the record implies, one answer carried out by the look, the last review's list, why git and no patch id says that a change is the same, and what was rejected. **`DES-FOLLOW-UPS` AMENDED**: rounds of a task in place of tries of a pull request, and the last round in place of Try once more. **`DES-WORK-LANES` AMENDED**, a dated bullet. **UNCHANGED, checked**: `DES-FINISH-LINE`, `DES-DELEGATED-MERGE` (once per head by the same review: a carried verdict is stored under this head's key), `DES-SETTLED-ANSWERS`, `DES-WORK-RECORD-LOOK`. |
+| 2026-12-23 (#1308, what became of a run's work) | **`DES-OUTCOMES-FROM-FORGE-READS` NEW**: a record beside the run's, looks that wait in a set of their own, what the lab measured of merges and reverts on GitHub and Forgejo, and what is not seen. **`DES-WORK-RECORD-LOOK` AMENDED**, NEW bullet: it reads what the outcome needs, and drops an older record's ETag once. **UNCHANGED, checked**: `DES-DELEGATED-MERGE`, `DES-RUN-HISTORY-FLAT-FILES-NO-DB`, `DES-STORE-VERSION-WHEN-NEEDED` (new keys and a new job kind at a version no release has; four fields an earlier reader passes over). |
+| 2026-12-23 (#1308, the review of what became of a run's work) | **`DES-OUTCOMES-FROM-FORGE-READS` AMENDED**, NEW bullets: GitHub's timeline read beside the SHA, a late look that writes nothing, an older merge that is not copied. The owner's full SHA match is kept as it was; the link GitHub's Revert button leaves is added beside it, for merge commits alone, so `stable` and `reverted` can be said of them. **CORRECTED**: the settled dollars of a run tried again under one id are the last attempt's alone, so its cost is not known. |
+| 2026-12-23 (#1416, refused hosts and the allow and block lists) | **`DES-EGRESS-LISTS-IN-THE-GRANT` NEW**: the lists of a job in its grant file, the question asked so that a broken helper refuses, the proof before spend, the log on a tmpfs, the measurements and what was not measured. **`DES-PRIVATE-ENDPOINT-GRANTS` AMENDED**: what else its file holds, and `queue-size` 1024. **UNCHANGED, checked**: `DES-OPENSHELL-VENUE` (its policy gains the added hosts and loses the blocked ones; a block inside a wildcard cannot be written there and refuses as before, `openshell-egress-untranslatable`), `DES-STORE-VERSION-WHEN-NEEDED`. |
+| 2026-12-23 (#1416, after its review) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why time ties a refusal, why a read is confirmed by the next, what proves that squid read the blocklist, and the old rules compared with the new over 432 requests and four grants. |
+| 2026-12-23 (#1422, a machine keeps its own disk free) | **`DES-DISK-CLEANS-ONLY-ITS-OWN` NEW** and **`DES-HOST-FAULT-IS-NOT-THE-TASKS` NEW**, with what the lab measured of Docker, BullMQ and a full disk. **`DES-RETENTION-SWEEPS-ON-A-TIMER` AMENDED**: the images on its tick, and what a low disk removes beside it. |
+| 2026-12-23 (#1422, after two reviews; the owner's decision of 23 December) | **`DES-DISK-CLEANS-ONLY-ITS-OWN` AMENDED**: the marks in bytes of each disk with what happens on a small one, a plan before each image, missing is unread, two deployments on one Docker, measuring without the job image, the rest after a cleaning, and a hold that outlives its worker. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` AMENDED**: proof before a second run, the question before the record, keys of one job, and a person's cancel. |
+| 2026-12-23 (#1422, after the second look of both reviews) | **`DES-DISK-CLEANS-ONLY-ITS-OWN` AMENDED**: one rule keeps the hold under the clean-up mark, `unmeasured` ends no hold, and what a deployment uses is said again as its files change. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` AMENDED**: a signal is proof only while the runtime does not answer, a container that outlived its client is the fault itself (closes about ten seconds in which the queue retried without proof), Podman's own stop is proof, and one shared question says whether a waiting job is live. |
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`DES-OPERATOR-CONSOLE` AMENDED**, in the bullet "The one shell": the sidebar's numbers are one read under the rules of the pages they open, what a refusal's page draws, why the words are "not known"; one search that opens pages that exist, and what was rejected (a results page, a list while typing, a redirect that reads titles). **UNCHANGED, checked**: `DES-WORK-LANES`, `DES-WORK-RECORD-LOOK`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing is stored). |
+| 2026-12-23 (#1361, what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` NEW** and **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` NEW**. **UNCHANGED, checked**: `DES-BROWSER-MANAGED-DEPLOYMENT` (the requests stay one closed list on one queue a machine). |
+| 2026-12-24 (#1361, after two reviews of what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: a name and a job each move in one step, what only one machine may run is bound to it, not beside a fleet upgrade, a retirement called off. **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` AMENDED**: the place before the file, going back by the machine's own files, one Confirm for the runs an older release refused. |
+| 2026-12-24 (#1361, after the last look at what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: the ids of finished deliveries and a waiting job's duplicate window go along with a retirement, an MCP server's sign-in is bound to the machine that holds it, and the fields of files that name a machine are held to the table. **UNCHANGED, checked**: `DES-MCP-HOST-SIGN-IN` (its grant is bound to the host's name, which is why a rename is refused). |
+| 2026-12-24 (#1361, after a second attack on what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` AMENDED**: from its first start under the new name a rename only goes forward, and waits in words; a setup lock says what kind of process took it. **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` AMENDED**: the runs to run again are those of jobs in line before the upgrade ended. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`DES-MCP-HOST-SIGN-IN` NEW**: the worker as the broker, a grant bound to its entry, which addresses a sign-in may use, a lost renewal kept and tried again, the token asked for twice before a start, and what was rejected. **`DES-MCP-EGRESS-PREFLIGHT` AMENDED**: what the check says of a server with `signIn`. **`DES-MCP-OPERATOR-ONLY` AMENDED**, one phrase of what was rejected: pi's own OAuth keys. **UNCHANGED, checked**: `DES-HOST-OWNED-SUBSCRIPTION-AUTH` (its store's file rules are shared, its decisions are its own), `DES-MCP-TRANSPORTS-OWNED` (no `authProvider` still: a 401 is refused, never signed in to). |
 | 2026-12-23 (#1566, a council votes on a set) | **`DES-COUNCIL-COUNT-IS-CODE` AMENDED**, NEW dated bullet: a set is several small councils that settle as one, what was rejected and what is left. **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**: a set has no draft, and has a council. `DES-COUNCIL-SETTLES-IN-ONE-STEP` UNCHANGED, checked: one script, one text and one continuation. |
 | 2026-12-23 (#1568, an answer for the whole project) | **`DES-SETTLED-ANSWERS` AMENDED**: one list a project beside the one an item, written by the console alone, by the project's id, with why and what was rejected. |
@@ -28464,3 +28725,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1264 beside #1567: a sign-in to an MCP server and a sandbox that waits) | **`DES-MCP-HOST-SIGN-IN` AMENDED**: why nothing is renewed for a frozen job and why the thaw reads each grant, due or not. `DES-QUESTION-PAUSE` UNCHANGED, checked: its order holds, and "a new token" there is each credential that ends. |
 | 2026-12-24 (#1571, #834: no merge while somebody is still asked) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "What else of the task is open". **`DES-PROTECTED-CHANGE` UNCHANGED, checked**. |
 | 2026-12-24 (#1589, #1590, #1585, #1535, #1543) | **`DES-OPERATOR-CONSOLE` AMENDED**, two phrases: the job the width check runs in, and that a To do's hold falls back to its preview's question as its report does. The browser checks share one click, which presses again only where the press landed beside the control, and one page load, tried again only where the console never got the request, owes no answer and leaves Chrome a connection to ask with (`.github/scripts/browser-input.mjs`, proven against a real Chrome before they run). **UNCHANGED, checked**: an automation's Delete, whose rules a starter's Undo now follows. |
+| 2026-12-24 (#1361, after a review of the engines together) | **`DES-HOST-REGISTRY` UNCHANGED, checked**: the row's MCP sign-ins get one more reader, the choice of a job's machine. |

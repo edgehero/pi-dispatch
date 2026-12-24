@@ -10,7 +10,7 @@ import { venuesOf } from "./backends.mjs";
 import { makeDockerEndpointResolver } from "./backend-local.mjs";
 import { makePodmanInfoReader, decidePodmanJobUser } from "./backend-podman.mjs";
 import { EGRESS_NETWORK_ARGS, EGRESS_RUN_ARGS } from "./up.mjs";
-import { EGRESS_PROXY_IMAGE, GRANT_HELPER_NAME, GRANTS_DIR_NAME, PRIVATE_DIR_NAME, PRIVATE_INCLUDE_NAME, PROXY_STATE_FORMAT, jobNetworksOf, parseProxyState, rulesIncludeEndpoints, rulesIncludePrivate, shippedProxyDrift } from "./egress-proxy-state.mjs";
+import { EGRESS_PROXY_IMAGE, BLOCKLIST_NAME, GRANT_HELPER_NAME, GRANTS_DIR_NAME, PRIVATE_DIR_NAME, PRIVATE_INCLUDE_NAME, PROXY_STATE_FORMAT, jobNetworksOf, parseProxyState, rulesIncludeEndpoints, rulesIncludePrivate, rulesReadBlocklist, shippedProxyDrift } from "./egress-proxy-state.mjs";
 import { readPackagedGrantHelper, readPackagedProxyConf } from "./egress-conf-copy.mjs";
 import { applyStack, foreignContainers, planStack, stackComponents, managerEnvRefusal, userBusRefusal } from "./podman-stack.mjs";
 
@@ -43,7 +43,7 @@ export async function planSetupEgress(ctx) {
 	// this runtime's grant folder, held to the same owner and write-bit rule as the files.
 	const helperRel = `${PRIVATE_DIR_NAME}/${GRANT_HELPER_NAME}`;
 	try {
-		for (const rel of ["deploy/egress-proxy.conf", "egress-allowlist.conf", "model-endpoints.conf", `${PRIVATE_DIR_NAME}/${PRIVATE_INCLUDE_NAME}`, helperRel]) {
+		for (const rel of ["deploy/egress-proxy.conf", "egress-allowlist.conf", BLOCKLIST_NAME, "model-endpoints.conf", `${PRIVATE_DIR_NAME}/${PRIVATE_INCLUDE_NAME}`, helperRel]) {
 			const path = join(ctx.dir, rel);
 			const st = ctx.fs.lstatSync(path);
 			if (!st.isFile() || st.isSymbolicLink() || st.uid !== ctx.uid || (st.mode & 0o022)) return no("unsafe-proxy");
@@ -97,7 +97,7 @@ export async function planSetupEgress(ctx) {
 	if (current.code === 0 && !state) return no("unsafe-proxy");
 	if (!state && !/No such (?:object|container)/i.test(current.stderr)) return no("unavailable");
 	if (state) {
-		const drift = shippedProxyDrift(state, { cwd: ctx.dir, realpath: ctx.fs.realpathSync, platform: ctx.platform, rulesInclude: rulesIncludeEndpoints(files["deploy/egress-proxy.conf"]), rulesIncludePrivate: rulesIncludePrivate(files["deploy/egress-proxy.conf"]) });
+		const drift = shippedProxyDrift(state, { cwd: ctx.dir, realpath: ctx.fs.realpathSync, platform: ctx.platform, rulesInclude: rulesIncludeEndpoints(files["deploy/egress-proxy.conf"]), rulesIncludePrivate: rulesIncludePrivate(files["deploy/egress-proxy.conf"]), rulesReadBlocklist: rulesReadBlocklist(files["deploy/egress-proxy.conf"]) });
 		if (drift.drift.length || drift.unknown || jobNetworksOf(state).length || !["running", "exited", "created", "stopped"].includes(state.status)) return no("unsafe-proxy");
 	}
 	const image = await run("docker", ["image", "inspect", EGRESS_PROXY_IMAGE]);

@@ -107,6 +107,13 @@ const CASES = {
   "two machines, one without the key": [{ triggers: L(on(KEY)), named: true, others: [{ name: "mini2", named: true, keys: [] }] }, { runs: true, refuses: "provider-unconfigured" }, ["machine"]],
   "a rule only one machine can serve, whose queue is paused": [{ triggers: SERVED, named: true, caps: ["s:vault"], others: [{ name: "mini2", named: true }], paused: ["pi-jobs@mini1"] }, "holds", "queue-pause"],
   "a rule only one machine can serve, the shared queue paused": [{ triggers: SERVED, named: true, caps: ["s:vault"], others: [{ name: "mini2", named: true }], paused: ["pi-jobs"] }, "runs"],
+  // Issue #1321: a venue and a label place a job as a secret profile does, and a machine that lacks one refuses it before it spends.
+  "a label one of two machines holds": [{ triggers: L({ ...on(KEY), requires: ["gpu"] }), named: true, caps: ["b:local", "l:gpu"], others: [{ name: "mini2", named: true, caps: ["b:local"] }] }, "runs"],
+  "the same, on machines without a name": [{ triggers: L({ ...on(KEY), requires: ["gpu"] }), caps: ["b:local", "l:gpu"], others: [{ name: "mini2", caps: ["b:local"] }] }, { runs: true, refuses: "host-requirement-unmet" }, ["machine"]],
+  "a label no machine holds": [{ triggers: L({ ...on(KEY), requires: ["gpu", "tpu"] }), named: true, caps: ["b:local", "l:gpu"], others: [{ name: "mini2", named: true, caps: ["b:local"] }] }, "refuses", "host-requirement-unmet"],
+  "a venue one of two machines runs": [{ triggers: L({ ...on(KEY), backend: "podman" }), named: true, caps: ["b:local", "b:podman"], others: [{ name: "mini2", named: true, caps: ["b:local"] }] }, "runs"],
+  "the same, beside a release that says no venue": [{ triggers: L({ ...on(KEY), backend: "podman" }), named: true, caps: ["b:local", "b:podman"], others: [{ name: "mini2", named: true, caps: [] }] }, { runs: true, refuses: "backend-unblessed" }, ["machine"]],
+  "a label and a venue, each on another machine": [{ triggers: L({ ...on(KEY), backend: "podman", requires: ["gpu"] }), named: true, caps: ["b:local", "l:gpu"], others: [{ name: "mini2", named: true, caps: ["b:local", "b:podman"] }] }, { refuses: ["backend-unblessed", "host-requirement-unmet"] }],
   "a rule every machine serves, the shared queue paused": [{ triggers: L(on(KEY)), named: true, others: [{ name: "mini2", named: true }], paused: ["pi-jobs"] }, "holds", "queue-pause"],
   "a size that fits the one machine never, which has no name": [{ triggers: L(on(KEY)), limits: [BIG], budgetEnv: SMALL }, "refuses", "job-size-exceeds-host"],
   "the same, on a machine with a name": [{ triggers: L(on(KEY)), limits: [BIG], budgetEnv: SMALL, named: true }, "holds", "size-never-fits"],
@@ -160,7 +167,7 @@ for (const [name, [{ truths = [{}], ...state }, expected, third]] of Object.entr
     if (seen.length > 1) {
       assert.deepEqual([view.verdict, view.unread, [...new Set(view.depends.flatMap((d) => d.on))].sort()], ["unknown", [], third ?? ["model"]], says);
       // Where the machines answer apart, no row a machine decides says how the job ends.
-      for (const row of view.rows) if (["release", "drawn", "key", "machines", "venue", "egress", "secrets"].includes(row.key)) assert.ok(!["holds", "refuses"].includes(row.state), `${row.key}: ${says}`);
+      for (const row of view.rows) if (["release", "drawn", "key", "machines", "venue", "labels", "egress", "secrets"].includes(row.key)) assert.ok(!["holds", "refuses"].includes(row.state), `${row.key}: ${says}`);
       return;
     }
     assert.equal(view.verdict, { runs: "clear", holds: "holds", refuses: "refuses" }[seen[0]], says);

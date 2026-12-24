@@ -1036,6 +1036,24 @@ up to four); its hint names the locks other triggers already name. Taking a lock
 preview, since its jobs may then run beside another trigger's. The wait limit, `PI_LOCK_WAIT_MAX_MS`, is a host's
 setting in Settings, Connections, the host's environment.
 
+### Which machine runs an automation's jobs
+
+A person sets the labels a machine must hold (`run.requires`, [which machine runs it](triggers.md#which-machine-runs-it)) on an
+automation's Edit tab, in **Only on a machine with** (`trigger-run-set`, up to four, comma or space separated). Its hint lists
+the labels live machines hold now. Taking one away is said on its own line in the preview, since its jobs may then run on a
+machine without it. New automation's **Machine labels** card lists the same labels.
+
+- **History**, above what its jobs get on each machine: which live machines can run its jobs and what each other one lacks, or
+  **No live host can run this**. It says so only when every live machine was read and lacks something for certain. Where a
+  machine's row was not read it says **Not known**, and a worker of an earlier release, which does not say which venues it runs,
+  is named as not known. An automation that names no venue and no label has no such line.
+- **What applies**, on its Overview: a **Labels** row beside Venue, with the machines that hold them, that no live host can, or
+  that it is not known while a machine was not read.
+- **A run's page**: **Its host needs**, what the job asked of its machine, on a run that asked for something, and which label
+  its machine did not hold on one refused for it.
+- **A machine's page**: its labels and its description, one line a person wrote about it. A viewer reads both. An agent token
+  does not read its description.
+
 ### Look and theme
 
 The console follows your system's light or dark setting. The theme button in the menu under your name cycles three
@@ -1698,7 +1716,8 @@ what is so now:
 - **In line**: what it waits for, in the words Home uses, with when that ends where it is known. A dated task and one
   held on a check offer **Start now** ([what it skips](#starting-a-held-job-now)); a wait only a person can clear links
   the page that clears it. A red pull request that goes back to pi is here too, with what for and what it waits for: "Goes
-  back to pi for 2 failed checks on PR #167, once its other checks end".
+  back to pi for 2 failed checks on PR #167, once its other checks end", or "once mini2 runs again" where the machine it was placed
+  on is gone ([which machine runs it](triggers.md#which-machine-runs-it)).
 - **Working**: what pi says it does, the step it is on ("step 3 of 5" for a skill that
   [declares its steps](workflows.md#say-what-a-skills-steps-are), "phase 2 of 4" for one that does not), how long, and
   its run's limit. What it spent shows once the run ends. A [follow-up](follow-ups.md) says what it went back for and which
@@ -1708,7 +1727,7 @@ what is so now:
   needs first, and the rest in the open task. A task whose last run could not start for
   [the setup](work.md#lanes) is here with why, and its run, which has the buttons. So is a pull request its merge gate
   left to you, one whose checks failed, and one that no longer merges cleanly, each with its page on the forge and, where
-  its follow-ups have a say, why none goes back to pi: every round used, the same failure again, someone else's push, what
+  its follow-ups have a say, why none goes back to pi: every round used, the same failure again, its machine gone for an hour, someone else's push, what
   its trigger may spend, a person who stopped them, or follow-ups in shadow. The same review findings twice say so ("Stopped: the
   reviewer found the same 3 things again on PR #823") and fold what it found, twice. One whose rounds ended leads to its page with
   **Choose how it ends** ([below](#how-a-task-ends)); one that someone else pushed to has **Stop following**. Where pi asks about a task and its checks failed or it no
@@ -2664,6 +2683,10 @@ change, each with its audit row:
   waits for or interrupts. The page says the restart was asked until the worker's start time changes.
 - **Restart the receiver**, beside Connections' "Live receivers do not serve ... yet", on each live receiver's host.
 - **Start the egress proxy**, on the host's page, and on a run refused because its host's proxy was stopped.
+- **Allow, block or remove a host for everyone** (`egress-allow`, `egress-block`, `egress-remove`): each live host writes its own
+  lists and its proxy reads them once. The preview names each host that cannot take it and says what stays as it was. A
+  project's and an automation's lists are the same three actions, written to projects.json and triggers.json ([allow and
+  block a host](egress.md#allow-and-block-a-host)). A person's alone. The console's page for this is not there yet.
 - **Remove a leftover**, and **Remove all leftovers**, on the host's page under Sandboxes left on the host: a job
   container whose stop did not take, or one left from before the worker started. The preview is the host's own list of
   what its runtimes show in this deployment's job namespace and no job running there holds (a sandbox or a resident
@@ -4208,6 +4231,11 @@ queues, the running jobs, the parked questions, or an item's facts that did not 
 `unreadable` with `lanes` null when the lanes could not be read at all. Which lane an item is in is said in [work items](work.md#lanes); the references are on a page and in
 `dispatch_work`.
 
+`refusedHosts` (issue #1416) counts what the egress proxies refused in the last seven days: `{read, recorded, requests, hosts, suggested}`,
+the same for every role, never a host. `read` is `unreadable`, and the numbers null, when they could not be read. `recorded` says
+whether the proxies that run now write down what they refuse, without which a 0 says nothing: `all`; `some`; `none` (a proxy from
+before the lists, or jobs on OpenShell alone); `off`, no machine has an egress policy; `unknown`, no machine said.
+
 Sign in once with a token and keep the session in a cookie file. Never put the token on a command line, where the
 process list and your shell history can see it: read it into a variable and send it on standard input instead. The
 console checks that a sign-in comes from its own origin, so the request names it.
@@ -4272,7 +4300,8 @@ be read; a viewer's and an agent's copy have no such key. It also adds `todo`, t
 do](questions.md#a-to-do) the run asked, which is answered for as long as the To do is open, also once the run has left
 the history. A `question` whose answer came back because its run did not start carries `returned`, when and the reason's
 word, for every role. Once a person reported a To do, the `question` of the run that asked carries `answer` (`{outcome, at}`),
-`outcome` `done` or `cannot`, for every role too. This is what
+`outcome` `done` or `cannot`, for every role too. `outcome`, beside `run`, is [what became of the run's work](outcomes.md)
+on its forge, for every role: null for a run nobody followed, `{ unread: true }` when it could not be read. This is what
 `pi-dispatch chat` asks. The fields are `INT-CONSOLE-STATE-API`'s. A run id is a `404` only when everywhere a run is
 kept was read and holds none of it, the run page's run-not-found rule; when one of those could not be read, the answer
 is a `503` whose sentence names what the console could not read ("whether a run with that id exists could not be
@@ -4751,8 +4780,8 @@ Every edit previews a diff before confirmation, with where it is written, when i
 ticket and Undo. A refusal keeps the input and stands under the field it names. A read-only console says forms are off.
 Everything a person changes on an automation is on its [Edit tab](#an-automations-edit-tab): its name, venue (`backend`),
 `maxTurns`, the progress, statusComment, steer and recover switches (cron offers neither statusComment nor recover), its
-flow, model, caps, servers and tools in the one form, and under **Image, skills folder, waiting, locks** the job image, the skills
-folder, how many hours its sandbox waits for an answer, its locks, which of them it gives back meanwhile, and every other key but `run.kind`, as JSON, each `trigger-run-set`, a person's alone, with a widening said on
+flow, model, caps, servers and tools in the one form, and under **Image, skills folder, waiting, locks, labels** the job image, the skills
+folder, how many hours its sandbox waits for an answer, its locks, the labels its machine must hold, which of them it gives back meanwhile, and every other key but `run.kind`, as JSON, each `trigger-run-set`, a person's alone, with a widening said on
 its own line and an Undo ([triggers](triggers.md#editing-and-firing-from-the-console)).
 A trigger's thinking level (`run.thinkingLevel`) shows there only where the file sets one; raising it is said as more
 spend, and a re-run's preview names it ([thinking level](triggers.md#thinking-level)).
@@ -4791,8 +4820,8 @@ Four parts keep forms of their own, after the one form, each with its own previe
 Review, Repair and Land as this automation's fields set them, and its own review, `run.review`, switched with its skill and what
 one may cost, through `trigger-run-set`, a person's; under a merge grant the grant's review is this one and reads only, set on
 its Merging tab), **Follow-ups** ([follow-ups](follow-ups.md)),
-**When it asks** (its project's council, a switch) and **Image, skills folder, waiting, locks** (`trigger-run-set`, a person's: the job
-image, the skills folder, how long [a sandbox waits](questions.md#a-sandbox-that-waits), the locks and any other field only a person sets, as JSON). A Confirm of one of them, or of the head's
+**When it asks** (its project's council, a switch) and **Image, skills folder, waiting, locks, labels** (`trigger-run-set`, a person's: the job
+image, the skills folder, how long [a sandbox waits](questions.md#a-sandbox-that-waits), the locks, the labels its machine must hold and any other field only a person sets, as JSON). A Confirm of one of them, or of the head's
 On switch, reloads the tab, so the tab says to save a change in the one form first: one not yet saved is dropped. What its jobs
 get on each machine is History's ([What a trigger's jobs get](#what-a-triggers-jobs-get)); Every field and Who and what it trusts
 stand at the tab's foot. Over a triggers file the worker refuses, the tab says so first: a change here is judged over the whole
@@ -4857,7 +4886,7 @@ shows the change before it is saved.
   said as a widening on a line of its own, and a venue this deployment does not bless refused. Lines that do not name
   `secretBundle` opt out of the project's keys, as the form's entry does; lines that name it `true` say that widening on its own
   line. What the file's loader refuses stands under the box, with the file's name and never this host's path to it.
-- **May reach** and **Machine labels** are tiles until #1416 and #1321.
+- **Machine labels** lists the labels live machines hold and says where to ask for one, after the save. **May reach** is a tile until #1416.
 
 A viewer and a read-only console have no New automation.
 

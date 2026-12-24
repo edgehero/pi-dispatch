@@ -221,6 +221,9 @@ jobs:
           as-pdjob sh -c "cd /home/$PDJOB/deploy && node /home/$PDJOB/repo/worker/src/cli.mjs init"
           image="$(sed -n 's/^ *image: *\(ubuntu\/squid@sha256:[0-9a-f]\{64\}\) *$/\1/p' deploy/docker-compose.yml)"
           test -n "$image"
+          # Issue #1416: one name on both of everyone's lists, so the harness reads that the blocklist wins in this squid.
+          as-pdjob sh -c "echo everyone-blocked.example.com >> /home/$PDJOB/deploy/egress-allowlist.conf"
+          as-pdjob sh -c "echo everyone-blocked.example.com >> /home/$PDJOB/deploy/egress-blocklist.conf"
           as-pdjob podman network create pi-dispatch-egress-out
           # Issue #918: a throwaway device on the proxy's upstream network (a TCP listener in the job image), declared as a
           # private endpoint and rendered before the proxy starts, so the harness's canary proves the binding through this
@@ -237,9 +240,11 @@ jobs:
           as-pdjob podman run -d --name pi-dispatch-egress-proxy --network pi-dispatch-egress-out \
             -v "/home/$PDJOB/repo/deploy/egress-proxy.conf:/etc/squid/squid.conf:ro,z" \
             -v "/home/$PDJOB/deploy/egress-allowlist.conf:/etc/pi-dispatch/allowlist.conf:ro,z" \
+            -v "/home/$PDJOB/deploy/egress-blocklist.conf:/etc/pi-dispatch/blocklist.conf:ro,z" \
             -v "/home/$PDJOB/deploy/model-endpoints.conf:/etc/pi-dispatch/model-endpoints.conf:ro,z" \
             -v "/home/$PDJOB/deploy/egress-private:/etc/pi-dispatch/private:ro,z" \
             -v "/home/$PDJOB/deploy/egress-grants/podman:/etc/pi-dispatch/grants:ro,z" \
+            --tmpfs /var/log/pi-egress:rw,size=8m,mode=1777 \
             "docker.io/$image"
           for i in $(seq 1 60); do
             if as-pdjob podman exec pi-dispatch-egress-proxy bash -c 'exec 3<>/dev/tcp/127.0.0.1/3128' 2>/dev/null; then

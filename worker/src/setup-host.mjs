@@ -1,5 +1,6 @@
 /** Closed host-side setup operations. HTTP never chooses a program, argv, directory or environment (#774). */
 import * as nodeFs from "node:fs";
+import { VALKEY_LISTEN_KEY } from "./valkey-auth.mjs";
 import { createHash } from "node:crypto";
 import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -152,6 +153,8 @@ async function makePlan(request, ctx) {
 	// Issue #1293 (INT-ENV-REGISTRY): a `local` key on this, the console's own host, which only this child may change
 	// (`origin: "child"`); the worker's own boot judgement of a worker key, the registry's parse of every key.
 	if (request.operation === "setup-env-set" || request.operation === "setup-env-unset") {
+		// Issue #1361: where Valkey listens is written and applied in one, since a container's port cannot change under it.
+		if (request.input?.key === VALKEY_LISTEN_KEY) return (await import("./valkey-listen.mjs")).planValkeyListen({ value: request.input?.value, unset: request.operation === "setup-env-unset" }, ctx);
 		const { planEnvChange, envDigestInputs } = await import("./host-env-ops.mjs");
 		const planned = planEnvChange({ op: request.operation === "setup-env-set" ? "env-set" : "env-unset", key: request.input?.key, value: request.input?.value, dir: ctx.dir, fs: ctx.fs, uid: ctx.uid, platform: ctx.platform, processEnv: ctx.env, bootCheck: (next) => loadConfig(next), origin: "child" });
 		if (planned.refusal) return planned;
@@ -189,7 +192,7 @@ export async function runSetupHost(request, deps = {}) {
 	let lock;
 	try {
 		if (request.phase === "apply") {
-			lock = acquireSetupLock(dir, { fs, uid });
+			lock = acquireSetupLock(dir, { fs, uid, by: "setup" });
 			if (lock.refusal) return answer("refused", lock.refusal);
 		}
 		const plan = await makePlan(request, ctx);
@@ -229,6 +232,10 @@ export async function runSetupHost(request, deps = {}) {
 			catch (e) { return answer(e?.code === "SETUP_STALE" ? "refused" : "unknown", e?.code === "SETUP_STALE" ? "plan-stale" : "process-failed"); }
 			return answer(saved.changed ? "applied" : "unchanged", "ready", { effects: saved.changed ? plan.effects : [] });
 		}
+		if (plan.valkey) {
+			const done = await (await import("./valkey-listen.mjs")).applyValkeyListen(plan, { ...ctx, lockText: lock.text });
+			return answer(done.state, done.reason, { effects: done.effects });
+		}
 		if (plan.component === "env") {
 			const { writeEnvChange } = await import("./host-env-ops.mjs");
 			const done = writeEnvChange(plan.envPlanned, { dir, fs, uid, platform });
@@ -253,6 +260,16 @@ export async function runSetupHost(request, deps = {}) {
 		return answer("unknown", code === 0 ? "readback-unavailable" : "process-failed", { effects: plan.effects });
 	} catch { return answer(request.phase === "apply" ? "unknown" : "refused", "unavailable"); }
 	finally { lock?.release?.(); }
+}
+
+/** `setup-host --finish` (issue #1361): a change of Valkey's listen address this console was cut short in, taken to its end. One word out, for the console: `unguarded` where Valkey runs on 127.0.0.1 alone for want of a good password. The same in words, for a person, beside it. */
+export async function runSetupHostFinish({ out = (text) => process.stdout.write(text), err = () => {}, cwd = process.cwd(), env = process.env } = {}) {
+	const { finishValkeyListen, finishedListenWords } = await import("./valkey-listen.mjs");
+	const got = await finishValkeyListen({ dir: nodeFs.realpathSync(cwd), fs: nodeFs, env, home: homedir() });
+	out(`${got === null ? "nothing" : got.why && got.state !== "down" ? "unguarded" : got.state}\n`);
+	const words = finishedListenWords(got);
+	if (words !== null) err(words);
+	return got === null || ["applied", "back", "closed", "busy"].includes(got.state) ? 0 : 1;
 }
 
 export async function runSetupHostCli({ input = process.stdin, out = (text) => process.stdout.write(text), ...deps } = {}) {

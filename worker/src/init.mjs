@@ -15,6 +15,7 @@ import { OPENSHELL_BREW_INSTALL, OPENSHELL_GATEWAY_UNIT, OPENSHELL_NO_WINDOWS, O
 import { deploymentVenueEnv } from "./deployment-venue.mjs";
 import { setEnvKeyIfEmpty } from "./env-file.mjs";
 import { PACKAGED_EGRESS_PROXY_CONF, PACKAGED_GRANT_HELPER } from "./egress-conf-copy.mjs";
+import { BLOCKLIST_NAME } from "./egress-proxy-state.mjs";
 import { EMPTY_MODEL_ENDPOINTS, MODEL_ENDPOINTS_FILE_NAME, MODEL_ENDPOINTS_INCLUDE_NAME, renderEndpointsInclude } from "./model-endpoints.mjs";
 import { EMPTY_PRIVATE_ENDPOINTS, GRANT_HELPER_NAME, GRANT_VENUES, GRANTS_DIR_NAME, PRIVATE_DIR_NAME, PRIVATE_ENDPOINTS_FILE_NAME, PRIVATE_INCLUDE_NAME, renderPrivateInclude } from "./private-endpoints.mjs";
 import { VALKEY_PASSWORD_KEY, newValkeyPassword } from "./valkey-auth.mjs";
@@ -69,6 +70,18 @@ api.anthropic.com
 
 # Only needed when a job installs the serviced repo's own dependencies.
 registry.npmjs.org
+`;
+
+/**
+ * The blocklist (issue #1416), with no entry: it blocks nothing until a person adds a host, and it must exist, since the
+ * proxy's rules read it and squid does not start without the file.
+ */
+const EMPTY_EGRESS_BLOCKLIST = `# Hosts no job may reach, one per line, whatever list allows them: egress-allowlist.conf, a project's list, an
+# automation's, a declared endpoint. A leading dot matches the domain and every name under it, so \`.example.com\`
+# blocks example.com and www.example.com.
+#
+# Not read when PI_EGRESS=0. \`pi-dispatch init\` never overwrites this file. After an edit by hand, reload the proxy:
+# \`docker exec pi-dispatch-egress-proxy squid -k reconfigure\` (podman on that venue). See docs/egress.md.
 `;
 
 // The package's own copy of the proxy's rules, which init scaffolds (issue #480). It lives in egress-conf-copy.mjs since
@@ -131,6 +144,7 @@ export function runInit(cwd = process.cwd(), deps = {}) {
 		// job or refuse the boot. The .env written above documents PI_ENVELOPE_FILE (from .env.example), and
 		// docs/allocation.md the file.
 		scaffold(fs, results, join(cwd, "egress-allowlist.conf"), DEFAULT_EGRESS_ALLOWLIST, "egress allowlist (provider + forge + registry; the egress policy is on unless PI_EGRESS=0)");
+		scaffold(fs, results, join(cwd, BLOCKLIST_NAME), EMPTY_EGRESS_BLOCKLIST, "egress blocklist, no host yet (what every job is refused, whatever list allows it)");
 		// Issue #503: the declared model endpoints, empty, and the proxy include rendered from them, which is the empty
 		// render (its header only). squid refuses to start on a missing include file and starts on a comments-only one
 		// (measured), so the include exists from the first init even with nothing declared.

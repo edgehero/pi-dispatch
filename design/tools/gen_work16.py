@@ -86,12 +86,13 @@ def chain_page():
 
 # ---------------------------------------------------------------- WorkDisk
 # (what, uses, may remove, why the rest stays), GB on mini1
-TOTAL, OTHER, LOW, STOP = 460, 236, 69, 23
+# 15% or 30 GB and 5% or 10 GB, whichever is less (#1422, decided 23 December); a hold ends a quarter above its limit, at least 2 GB
+TOTAL, OTHER, LOW, STOP, AGAIN = 460, 236, 30, 10, 13
 DISK = [("Build cache", 47, 39, "used in the last 3 days"), ("Kept sandboxes", 34, 22, "pinned, or a question is open on it"),
         ("Job images", 29, 17, "an automation names it, or it is the version before"), ("Files of runs", 11, 3, "not 30 days old yet"), ("Valkey", 7, 0, "the queue and its history")]
 OURS, MAY = sum(d[1] for d in DISK), sum(d[2] for d in DISK)
 FREE = TOTAL - OTHER - OURS
-assert LOW == round(TOTAL * .15) and STOP == round(TOTAL * .05) and FREE > LOW
+assert LOW == min(round(TOTAL * .15), 30) and STOP == min(round(TOTAL * .05), 10) and AGAIN == round(max(STOP * 1.25, STOP + 2) + .1) and FREE > LOW
 
 
 def disk_bar(parts, label):
@@ -120,15 +121,15 @@ def disk_page():
         "6 old job images. The ones your automations name stay, and the version before each", "Files of runs older than 30 days",
         "Pinned sandboxes stay, and so does every one with an open question"], "what was removed is built or pulled again when a job needs it.", f"Remove {MAY} GB", undoable=False), id_="p-wdk-preview")
     row = lambda tone, tag, title, text: f'<li><span class="wq-pill tone-{tone}">{tag}</span><span><b>{title}</b><small>{text}</small></span></li>'
-    alone = wcard("What it does by itself", '<ul class="wq-lines">' + row("ok", "Above 15%", "The daily sweep", "Sandboxes and files past their time go, as today.") +
-                  row("attention", "Below 15%", "It cleans up at once", f"Under {LOW} GB free. The oldest sandboxes first, then old files, old job images and build cache, a few at a time.") +
-                  row("refused", "Below 5%", "No new job starts", f"Under {STOP} GB free. Running jobs finish. Jobs start again by themselves above 15%.") + "</ul>" +
+    alone = wcard("What it does by itself", '<ul class="wq-lines">' + row("ok", f"Above {LOW} GB", "The daily sweep", "Sandboxes and files past their time go, as today.") +
+                  row("attention", f"Below {LOW} GB", "It cleans up at once", "15% or 30 GB free, whichever is less. The oldest sandboxes first, then old files, old job images and build cache, a few at a time.") +
+                  row("refused", f"Below {STOP} GB", "No new job starts", f"5% or 10 GB free, whichever is less. Running jobs finish. Jobs start again by themselves at {AGAIN} GB.") + "</ul>" +
                   fold("Change when", '<div class="wdk-set">' + "".join(f'<label class="field"><span class="field__l">{l}</span><input class="input" type="number" value="{v}"></label>' for l, v in [
-                      ("Clean up below, % free", 15), ("Start no job below, % free", 5), ("Keep build cache, hours", 72)]) + "</div>" + btn("Preview the change", "")), id_="p-wdk-alone")
+                      ("Clean up below, % free", 15), ("or below, GB free", 30), ("Start no job below, % free", 5), ("or below, GB free", 10), ("Keep build cache, hours", 72)]) + "</div>" + btn("Preview the change", "")), id_="p-wdk-alone")
     states = wcard("In every state", tile_row(
-        state_tile("run", "Cleaning up", "52 GB free. 31 GB removed so far, 50 GB to go.", ""),
-        state_tile("fix", "No new job starts", "mini1 has 18 GB free. 4 tasks wait, and pi-dispatch is making room. This is one notice, and it goes by itself.", ""),
-        state_tile("fix", "Nothing left to remove", "15 GB free, and pi-dispatch removed all it may. Other files on this machine take 398 GB. Free some there.", btn("Check again", "", "doctor")),
+        state_tile("run", "Cleaning up", "21 GB free. 11 GB removed so far, 9 GB to go.", ""),
+        state_tile("fix", "No new job starts", "mini1 has 8 GB free. 4 tasks wait, and pi-dispatch is making room. This is one notice, and it goes by itself.", ""),
+        state_tile("fix", "Nothing left to remove", "9 GB free, and pi-dispatch removed all it may. Other files on this machine take 404 GB. Free some there.", btn("Check again", "", "doctor")),
         state_tile("fix", "Docker did not answer", "The 2 jobs that ran go back in line once, by themselves. Their tasks say it was the machine.", ""),
         state_tile(None, "Not read", "The disk could not be read 4m ago. It says so, and never that it is full or empty.", ""),
         state_tile(None, "On the other pages", "Fleet shows the free space of each machine. Home says one line, only when jobs stopped.", ""),
@@ -241,7 +242,7 @@ README16 = {
                    "- **How much is free** leads, with one bar to scale: other files, what pi-dispatch keeps, what it may remove, and free.\n"
                    "- **A table** says for each kind what it uses, what may go, and why the rest stays.\n"
                    "- **Free space now** opens a preview that names what goes. It has no undo: what is needed again is built or pulled again.\n"
-                   "- **What it does by itself**: the daily sweep, cleaning up at once below 15% free, and no new job below 5%. Jobs start again by themselves. The three numbers can be changed.\n"
+                   "- **What it does by itself**: the daily sweep, cleaning up at once below 15% or 30 GB free, and no new job below 5% or 10 GB, whichever is less for each disk. Jobs start again by themselves a quarter above that, at least 2 GB. The numbers can be changed.\n"
                    "- **Every state**: cleaning up, no new job starts, nothing left to remove, Docker did not answer, not read, on the other pages, as a viewer.",
                    ["p-wdk-now", "p-wdk-preview", "p-wdk-alone", "p-wdk-states"],
                    "Each machine's free space where pi-dispatch writes and where Docker does, the split by kind with what may go, and whether it holds new jobs back (#1422).",

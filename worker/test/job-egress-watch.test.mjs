@@ -29,6 +29,12 @@ const NETWORK = "pi-job-j1-net";
 const HELPER = new URL("../../deploy/egress-endpoint-grant", import.meta.url);
 const T0 = Date.UTC(2026, 10, 30, 12);
 
+/** The SHIPPED helper's answers to `input`, over the grants in `dir`. */
+function askHelper(dir, input) {
+	const script = readFileSync(HELPER, "utf8").replace(`grants=${GRANTS_TARGET}`, `grants=${dir}`);
+	return spawnSync("bash", ["-c", script], { input: String(input), encoding: "utf8" }).stdout;
+}
+
 /**
  * A fake runtime: `inspect` answers the proxy's networks (`state.attached` at `state.address`, or an exit `inspectCode`),
  * `network connect` attaches it (or exits `connectCode`), the helper's read back runs the shipped script against `dir`
@@ -56,9 +62,7 @@ function runtime({ dir, attached = true, address = "192.168.148.2", connectCode 
 			end: (input = "") => {
 				if (!(args[0] === "exec" && args.includes("--user"))) return;
 				if (!state.helper) return answer(0, String(input).split("\n").filter(Boolean).map(() => "ERR").join("\n") + "\n");
-				const script = readFileSync(HELPER, "utf8").replace(`grants=${GRANTS_TARGET}`, `grants=${dir}`);
-				const res = spawnSync("bash", ["-c", script], { input, encoding: "utf8" });
-				answer(res.status ?? 1, res.stdout);
+				answer(0, askHelper(dir, input));
 			},
 		};
 		if (args[0] === "exec") return child;
@@ -254,7 +258,7 @@ function docker({ dir }) {
 			write: () => {},
 			on: () => {},
 			end: (input = "") => {
-				if (args[0] === "exec") answer(0, String(input).split("\n").filter(Boolean).map(() => "OK").join("\n") + "\n");
+				if (args[0] === "exec") answer(0, askHelper(dir, input));
 			},
 		};
 		if (args[0] === "exec") return child;
@@ -439,4 +443,158 @@ test("runContainer: a run that rejects (its CLI child errors) still stops the ch
 	const before = steps.length;
 	await timers.tick();
 	assert.equal(steps.length, before, "a tick after the throw acts on nothing");
+});
+
+// ── the job's own lists, while it runs (issue #1416) ──────────────────────────────────────────────────
+
+const listed = (allow, block = []) => ({ allow, block });
+/** A watch whose lists are `state.next`, with its two timers fired apart: `lists()` the 10 seconds, `check()` the 30. */
+function listsWatch({ rt, dir, ids = [], lists = listed([]), held = async () => ({ held: true }) }) {
+	const logs = [];
+	const fns = {};
+	const state = { next: lists, held, grants: 0, before: [] };
+	const w = mod.watchJobEgress({ spawnFn: rt.spawnFn, bin: "docker", proxy: PROXY, network: NETWORK, grantsDir: dir, ids, lists, listsOf: (before) => (state.before.push(before), state.next), held: () => state.held(), onGrant: () => (state.grants += 1), log: (event, fields) => logs.push([event, fields]), timers: { setInterval: (fn, ms) => ((fns[ms] = fn), ms), clearInterval: (ms) => delete fns[ms] }, now: () => T0 });
+	return { w, logs, state, fns, look: () => fns[10_000](), check: () => fns[30_000]() };
+}
+const GRANT = "192.168.148.2";
+
+test("a change to a running job's lists reaches its grant at the next 10 second look, and asks nothing until there is one", { skip }, async () => {
+	const dir = tempDir("job-lists-");
+	const rt = runtime({ dir });
+	const { w, logs, state, look, fns } = listsWatch({ rt, dir });
+	await look();
+	assert.deepEqual(rt.steps, [], "no command while nothing changed");
+	state.next = listed(["files.example.com"], [".ads.example"]);
+	await look();
+	assert.equal(readFileSync(join(dir, GRANT), "utf8"), grantText(NETWORK, [], state.next));
+	assert.deepEqual(logs, [["job_egress_lists_changed", { network: NETWORK, allow: 1, block: 1 }]], "two counts and no host");
+	assert.equal(state.grants, 1, "the teardown has a grant to remove now");
+	const asked = rt.steps.length;
+	await look();
+	assert.equal(rt.steps.length, asked);
+	state.next = listed([]);
+	await look();
+	assert.deepEqual(readdirSync(dir), [], "the last list gone, so is the file");
+	await w.stop();
+	assert.deepEqual(Object.keys(fns), [], "both timers end with the watch");
+});
+
+test("the 30 second check looks at the lists first, so a change is never a whole look late", { skip }, async () => {
+	const dir = tempDir("job-lists-");
+	const rt = runtime({ dir });
+	const { state, check } = listsWatch({ rt, dir });
+	state.next = listed(["files.example.com"]);
+	await check();
+	assert.equal(readFileSync(join(dir, GRANT), "utf8"), grantText(NETWORK, [], state.next));
+});
+
+test("a running job is given no list by a proxy that does not hold them: said once, nothing written, and tried again", { skip }, async () => {
+	const dir = tempDir("job-lists-");
+	const rt = runtime({ dir });
+	const { logs, state, look } = listsWatch({ rt, dir, held: async () => ({ held: false, why: "rules" }) });
+	state.next = listed([], ["ads.example.com"]);
+	await look();
+	await look();
+	assert.deepEqual(logs, [["job_egress_lists_unheld", { network: NETWORK, why: "rules" }]]);
+	assert.deepEqual([rt.steps, readdirSync(dir)], [[], []]);
+	state.held = async () => ({ held: true });
+	await look();
+	assert.deepEqual(logs.at(-1), ["job_egress_lists_changed", { network: NETWORK, allow: 0, block: 1 }]);
+});
+
+test("a change that is not read back is tried again at the next look", { skip }, async () => {
+	const dir = tempDir("job-lists-");
+	const rt = runtime({ dir, helper: false });
+	const { logs, state, look } = listsWatch({ rt, dir });
+	state.next = listed(["files.example.com"]);
+	await look();
+	assert.deepEqual(logs, [["job_egress_lists_failed", { network: NETWORK, why: "grant-unreadable" }]]);
+	rt.state.helper = true;
+	await look();
+	assert.equal(logs.at(-1)[0], "job_egress_lists_changed");
+});
+
+test("a proxy that came back without the lists' rules is taken off the network of a job that has some", { skip }, async () => {
+	const dir = tempDir("job-lists-");
+	const lists = listed([], ["ads.example.com"]);
+	const rt = runtime({ dir, attached: false });
+	const { logs, state, check } = listsWatch({ rt, dir, lists, held: async () => ({ held: false, why: "rules" }) });
+	await check();
+	assert.equal(rt.state.attached, false, "it reaches nothing rather than a host its project blocks");
+	assert.deepEqual(readdirSync(dir), []);
+	assert.deepEqual(logs, [["job_egress_lost", { network: NETWORK, why: "grant-unreadable" }]]);
+	state.held = async () => ({ held: true });
+	await check();
+	assert.equal(readFileSync(join(dir, GRANT), "utf8"), grantText(NETWORK, [], lists));
+	assert.equal(rt.state.attached, true);
+});
+
+/** Waits for the container, and fails where the run ends without one. */
+async function started(rec, running) {
+	running.catch(() => {});
+	for (let i = 0; rec.state.finish === null; i++) {
+		if (i > 2_000) return running;
+		await settle();
+	}
+}
+
+/** What the wiring hands the run (issue #1416): the lists in `state.next`, the proof, and the book's page. */
+function jobEgressOf(lists, { holds = { held: true } } = {}) {
+	const state = { next: lists, pages: [], proofs: 0 };
+	return {
+		state,
+		listsOf: () => state.next,
+		held: async () => ((state.proofs += 1), holds),
+		opened: (o) => {
+			const page = { ...o, at: (a) => page.seen.push(...a.map((x) => x.address)), close: () => (page.closed = true), seen: [], closed: false };
+			state.pages.push(page);
+			return page;
+		},
+	};
+}
+
+test("runContainer: a job starts with its lists in its grant, its refusals are tied to it with its live secrets, and both end before its network", { skip }, async () => {
+	const dir = tempDir("job-lists-run-");
+	const rec = docker({ dir });
+	const jobEgress = jobEgressOf(listed(["files.example.com"], [".ads.example"]));
+	const timers = handTimers();
+	const run = mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: rec.spawnFn, fs: rec.fs, egress: true, grantsDir: dir, jobEgress, detachedCheck: instantCheck(), egressCheck: { timers, now: () => T0 } });
+	const running = run({ job: JOB, prepared: { workspace: "/host/folder", jobDir: "/host/jobs/j1" }, name: "pi-job-j1", jobId: "run-1", token: "ghs_minted_token_1", signal: new AbortController().signal });
+	await started(rec, running);
+	assert.equal(readFileSync(join(dir, GRANT), "utf8"), grantText(NETWORK, [], jobEgress.state.next));
+	assert.equal(jobEgress.state.proofs, 1, "asked again at the start, since a list may have come after the pickup");
+	const [page] = jobEgress.state.pages;
+	assert.deepEqual([page.jobId, page.network, page.addresses.map((a) => a.address)], ["run-1", NETWORK, [GRANT]]);
+	assert.ok(page.secrets().includes("ghs_minted_token_1"));
+	assert.equal(page.closed, false);
+	rec.state.finish();
+	await running;
+	assert.equal(page.closed, true);
+	assert.deepEqual(readdirSync(dir), []);
+	assert.equal(rec.steps.at(-1), "network rm");
+});
+
+test("runContainer: a job with lists never starts behind a proxy that does not hold them, and a job with none asks no proof and writes nothing", { skip }, async () => {
+	const dir = tempDir("job-lists-run-");
+	const rec = docker({ dir });
+	const logs = [];
+	const make = (r, jobEgress, timers = handTimers()) => mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: r.spawnFn, fs: r.fs, egress: true, grantsDir: dir, jobEgress, detachedCheck: instantCheck(), egressCheck: { timers, now: () => T0 }, log: (e, f) => logs.push([e, f]) });
+	const args = { job: JOB, prepared: { workspace: "/host/folder", jobDir: "/host/jobs/j1" }, name: "pi-job-j1", jobId: "run-1", signal: new AbortController().signal };
+	await assert.rejects(make(rec, jobEgressOf(listed([], ["ads.example.com"]), { holds: { held: false, why: "rules" } }))(args), (e) => e.reason === "container-never-started");
+	assert.deepEqual(logs.filter(([e]) => e.startsWith("endpoint_")), [["endpoint_grant_failed", { network: NETWORK, why: "lists-unheld" }]]);
+	assert.equal(rec.state.finish, null, "no container");
+	assert.equal(rec.steps.at(-1), "network rm");
+	const plain = docker({ dir });
+	const none = jobEgressOf(listed([]));
+	const timers = handTimers();
+	const running = make(plain, none, timers)(args);
+	await started(plain, running);
+	assert.deepEqual([none.state.proofs, readdirSync(dir)], [0, []]);
+	// A list that comes while it runs is written, and goes with the job though it started with no grant.
+	none.state.next = listed(["files.example.com"]);
+	await timers.tick();
+	assert.deepEqual(readdirSync(dir), [GRANT]);
+	plain.state.finish();
+	await running;
+	assert.deepEqual(readdirSync(dir), []);
 });
