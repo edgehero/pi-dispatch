@@ -13879,6 +13879,38 @@ instead of drifting.
 - **Acceptance:** Invalid signatures, stale timestamps, unknown sources, malformed/oversized findings and undeclared authorities never enqueue paid work. Replay, threshold, cooldown and concurrent cardinality/cap tests prove one admitted digest. Golden hostile samples cannot choose model, image, tools, secrets, flow or folder. Samples never reach ordinary logs or run history. Doctor names missing source secrets and invalid safety bounds. Collection transport support and deployment recipes are documented in `docs/watch.md`.
 - **Traces:** `CONST-TRIGGER-AUTHOR-GATE`, `CONST-BUDGET-BEFORE-TOKENS`, `INT-WATCH-EVENT-CONTRACT`, `DES-WATCH-DETERMINISTIC-PRODUCER`.
 
+## REQ-HEALTH-TARGETS
+
+- **Statement** (#1316, 2026-12-24): A person shall be able to say what a project's health is as targets in the reviewed triggers
+  file, and a worker shall measure them itself: how long the default branch's checks have been red, how many open issues and pull
+  requests carry a label, how old the oldest of them is, or a number a script of the operator's answers (a probe). A target that is
+  off shall be a finding like any other watch finding, so the rule's match, caps, window and cooldown hold, and the rule's issue
+  mode keeps one issue a target, closed only once the target was measured as met over the whole of `closeAfter`. A target that
+  could not be measured is `unknown` with a closed reason, shown beside the others and never counted as met.
+- **What it never does**: it makes no model call and spends no token; it reads the forge and writes nothing there but the issue
+  the watch publisher keeps; no agent token, job or tool writes a target or names a probe's script; no reading shows a probe's
+  path to a viewer, an agent token, a log, a record or `/api/state`.
+- **The repair record**: a label trigger may opt in with `run.healthRepair`. After each measurement the worker then writes down
+  whether a roadmap's drive would start that trigger's job on each open issue of a target that is off, and why not where it would
+  not, and compares a person's own start with it by drive's rule and drive's bar. It starts nothing, whatever the bar says.
+- **Acceptance**: Given a target off at every look, then one issue is open and its updates keep the rule's cooldown. Given the forge
+  or a probe that does not answer, for days, then the issue stays open and its quiet time starts again. Given an unknown, or a gap
+  longer than one and a half intervals, between two met measurements, then nothing closes until `closeAfter` has passed since.
+  Given a target that goes off while its issue closes, then the issue is open again. Given a target or a source taken out of the
+  file, then its state goes and its open issue stays open for a person. Given a count longer than the pages read, then it may prove
+  a `max` broken and never one met. Given five workers, then one measures a source each interval. Given a repository the project does
+  not hold, then it is not read. Given a trigger that opts in and a met bar, then the queue holds no job.
+- **Residuals**: a green that came and went between two looks is not seen, so a red clock can run over it. A probe is the
+  operator's own code and its number is taken as it is (`OQ-030`). A branch whose tip has no checks at all is `no-checks` for as
+  long as that lasts. Azure DevOps is not measured but by a probe (`INT-HEALTH-TARGETS`).
+- **Traces to**: `REQ-WATCH-TRIGGER`, `INT-HEALTH-TARGETS`, `INT-WATCH-EVENT-CONTRACT`, `INT-TRIGGERS-FILE-CONTRACT`,
+  `DES-WATCH-DETERMINISTIC-PRODUCER`, `CONST-TRIGGER-AUTHOR-GATE`, `CONST-BUDGET-BEFORE-TOKENS`, `OQ-030`.
+- **Code evidence**: worker/src/health-measurer.mjs -> makeHealthMeasurer; worker/src/health-reads.mjs -> readForgeTarget;
+  worker/src/health-probe.mjs -> makeProbeRunner; worker/src/health-state.mjs -> nextHealthState, coveredMs;
+  worker/src/health-issue.mjs; worker/src/health-repair.mjs; worker/src/health-view.mjs -> readHealth;
+  worker/src/watch-ingest.mjs -> ingestWatchFinding; admin/src/health-forms.mjs; admin/src/health-view.mjs. Tests:
+  worker/test/health-*.test.mjs, admin/test/health-forms.test.mjs.
+
 ## REQ-WATCH-DECISION-STEP
 
 - **Statement:** An optional reviewed `decide` block uses an input-only priced classifier. `shadow` defaults to true: record the decision without changing the rule's original action. Explicit `shadow: false` lets thresholded reviewed options choose investigate, ignore or file_issue. Low probability, invalid answers and an unanswered call fall back to a person through the reviewed issue target. No decision starts a code-changing job.
@@ -16013,3 +16045,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`REQ-MCP-HOST-SIGN-IN` NEW**: a person signs in once, one host keeps and renews it, a job gets one server's access token, and what each cause that stops a job is called. **`REQ-MCP-OPERATOR-SERVERS` AMENDED**, its statement: pi's own OAuth keys stay refused and `signIn` is the way. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet for `host-mcp-login` and `host-mcp-logout`; `host-mcp-logout` joins its list of danger confirms. **UNCHANGED, checked**: `REQ-SUBSCRIPTION-AUTHENTICATION` (its store, its connections and its refusal to replay a refresh token), `REQ-TRIGGER-SECRETS` (a binding may not take the token's variable, by the reserved names it already asks). |
 | 2026-12-24 (#1589, the long check in two jobs) | **`REQ-UPSTREAM-CONTRACT-TESTS` AMENDED**, the bullet "When the long checks run": the required check is the suite's job and the browsers' side by side and a third over them, and the suite runs once, its own totals compared with what arrived. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one phrase: the job the width check is a step of. Nothing is checked less: every test, page, width and control stays. |
 | 2026-12-24 (#1585, #1535, #1543, three small fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line: Home and Needs you are Not live where a job waits on a subscription whose state was not read. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** ("One report at a time"): a confirm that cannot read the To do again looks in the line for the ask its preview showed. **`REQ-STARTERS` AMENDED**, NEW bullet "Undo and what waits in line", and its acceptance. An automation's Delete asks the fleet's reader for the line, as this bullet always said: it never had, so each Delete that had a line to read was refused. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE`. |
+| 2026-12-24 (#1316, health targets) | **`REQ-HEALTH-TARGETS` NEW**: what a target measures, that a target off is a watch finding, that an unknown one keeps its issue open, and the repair record that starts nothing. **`REQ-WATCH-TRIGGER` UNCHANGED, checked**: a sent finding is signed as it was, and a measured one meets the same admission. **`REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked**, its rule for the triggers file's forms: `health-set` is one more of them, a person's, previewed, confirmed and audited. **`REQ-ROADMAPS` UNCHANGED, checked**: drive's checks, `compareStart` and `shadowBar` are read, and none of its state is written. |
