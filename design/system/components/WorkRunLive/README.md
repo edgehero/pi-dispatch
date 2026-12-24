@@ -15,7 +15,7 @@ An attempt while it runs, and the same page in every state it can be in before i
 - **Recovery** (`p-recovery`): each attempt with its machine and what it cost, once; checkpoints written, failed and skipped; where it went on from; the calls replayed, interrupted and not started.
 - **Merge gate** (`p-run-merge`, #834): each condition with what was found, merged by the gate or left for a person, and what that person did.
 - **Workspace** (`p-workspace`), for operators: why you would open it, for each way a run ends; who has a shell on it; Open in browser, Watch, and the command. While the run works it says that it opens when it ends.
-- **A viewer** reads the states, steps and times, and no words of pi's, no cost, no workspace and no button.
+- **A viewer** reads the states, steps and times, and no words of pi's, no cost of this attempt, no workspace and no button.
 
 **Panels.** `p-wrl-progress`, `p-wrl-live`, `p-wrl-steer`, `p-wrl-facts`, `p-wrl-answer`, `p-wrl-confirm`, `p-wrl-state`, `p-wrl-journey`, `p-wrl-refused`, `p-recovery`, `p-wrl-viewer`, `p-run-merge`, `p-workspace`.
 
