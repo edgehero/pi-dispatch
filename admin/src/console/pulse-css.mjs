@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "639a2356dbae291ae803de7908397abc18b5ef2e576be0be04b6f060b9149b5e";
+export const PULSE_CSS_SHA256 = "95cd0e2fb20b027792284009ef1c8454c9c4ea23eaeec9cf1d7d4eb604b7b13b";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2207,4 +2207,20 @@ input.cst-n { width: 76px; }
 .as-plan small { white-space: pre-wrap; }
 .as-full:not(:has(.wf-card)), #p-wap-on:empty { display: none; }  /* a viewer's page is its rules alone */
 .as-in textarea::placeholder { color: var(--ink-muted); opacity: 1; }  /* the box has no other words */
+
+/* Spend > Models (#1361): a group's name with what it is and its one action, and the count a share stands on, under it. */
+.wmd-g { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; margin: 0 0 4px; }
+.wt-wrap + .wmd-g, .wf-fold + .wmd-g { margin-top: 22px; }
+.wmd-g > .wf-h4, .wmd-g > .wf-sys__l { grid-column: 1; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.wmd-g > .wf-h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wmd-g > .btn { grid-column: 2; grid-row: 1 / span 2; }
+.wt-n { display: block; color: var(--ink-faint); font-size: 12px; line-height: 16px; font-weight: 400; }
+.wt--refs .code { white-space: normal; overflow-wrap: anywhere; }
+.wt--refs:not(.wt--slot) :is(th, td):first-child { min-width: 128px; overflow-wrap: anywhere; }
+.wf-rec { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--parked-tint); color: var(--ink); font-size: 13.5px; line-height: 20px; }  /* what pi advises, as on a request */
+.wf-rec b { color: var(--parked-ink); }
+.wf-rec > div { min-width: 0; overflow-wrap: anywhere; }
+.wf-rec + .wf-rec, .wf-rec + .wf-fold { margin-top: 14px; }
+.wf-rec .wf-fold, .wf-rec .tk__acts { margin-top: 8px; }
+.sp-form .textarea--sm { min-height: 84px; }
 `;

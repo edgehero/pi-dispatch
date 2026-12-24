@@ -67,6 +67,8 @@ const run = promisify(execFile);
 export const SHOTS = Object.freeze([
   ["setup", "setup", ""],
   ["models", "models", ""],
+  // Issue #1361: what is changed there, over a deployment with no file of checks yet.
+  ["models-edit", "models-edit", ""],
   ["overview", "overview", ""],
   // Issue #1356: the run timeline, a page of its own; and by machine over its widest window, its other grouping, through
   // its query (issue #737, the overview's until #1356).
@@ -527,6 +529,7 @@ async function renderInChild() {
     residentState: await import("../../../worker/src/resident-state.mjs"),
   };
   const RM = await import("../../src/read-model.mjs");
+  const { readModelChecks } = await import("../../src/model-checks-file.mjs");
   const { makeAppliesReader } = await import("../../src/applies-view.mjs");
   const { readTriggerDigests } = await import("../../src/trigger-gets-view.mjs");
   const { triggerListOf } = await import("../../src/trigger-list.mjs");
@@ -683,7 +686,8 @@ async function renderInChild() {
         coverage: { partial: snapshot.parkedUnreachable ? "a side of the fleet's run records could not be read" : false, whole: snapshot.recordDetails instanceof Map && snapshot.recordsWhole === true, cut: RM.WIDE_RUNS_CUT_TEXT },
       }),
       // The fixture serves GitHub webhooks. Presence is metadata, never a credential in rendered output.
-      modelsView: async (snapshot) => { const { readModelsView } = await import("../../src/models-view.mjs"); return readModelsView({ paths: fleetPaths, env, now: NOW, snapshot, fleet: reader }); },
+      modelsView: async (snapshot, { comparisonDays = null } = {}) => { const { readModelsView } = await import("../../src/models-view.mjs"); return readModelsView({ paths: fleetPaths, env, now: NOW, snapshot, fleet: reader, comparisonDays }); },
+      modelChecks: () => readModelChecks({ dir: deployment }),
       triggerEditor: () => RM.readTriggerEditor({ paths: fleetPaths, env: { ...env, WEBHOOK_SECRET: "fixture-webhook-configured" } }),
       // The transport endpoint comes from the test environment, not the fixture deployment. Keep its display
       // deterministic across local/CI ports; read-model tests separately assert the real urlShown projection.
@@ -766,7 +770,7 @@ async function renderInChild() {
     for (const [shot, name, qs] of SHOTS) {
       const parsed = P.parsePageQuery(name, new URLSearchParams(qs));
       if (parsed.refusal) throw new Error(`${shot}: ${parsed.refusal}`);
-      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "kept-pages" ? KEPT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : undefined);
+      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "kept-pages" ? KEPT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : name === "models-edit" ? { role: "operator" } : undefined);
       if (name === "connections") {
         // Assert outside the page's tolerant read boundary: a reader failure must not
         // become a newly accepted unavailable-state golden in this healthy fixture.

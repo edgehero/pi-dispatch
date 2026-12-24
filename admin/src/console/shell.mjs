@@ -496,6 +496,9 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   } else if (name === "projects-lists" && String(heading) !== PAGES[name].title) {
     // Issue #1363: a list drawn whole is a page under Lists, as the WorkLists card's crumbs say it: "Projects / Lists / Launch".
     parts.push(html`<a href="${PAGES[name].path}">${PAGES[name].title}</a>`, html`<span aria-current="page">${heading}</span>`);
+  } else if (name === "models-edit") {
+    // Issue #1361: what changes a role or a pool is a page under Models, as the WorkModelsEdit card's crumbs say it.
+    parts.push(html`<a href="${PAGES.models.path}">${PAGES.models.title}</a>`, html`<span aria-current="page">Change</span>`);
   } else if (name === "task-new" && query?.goal === true) {
     // Issue #1310: a goal is New task's second tab, as the WorkGoal card's crumbs say it.
     parts.push(html`<a href="${PAGES["task-new"].path}">${PAGES["task-new"].title}</a>`, html`<span aria-current="page">A goal</span>`);

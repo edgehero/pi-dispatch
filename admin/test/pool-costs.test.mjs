@@ -243,12 +243,9 @@ test("issue #1457: Models shows each pool candidate's plan or key, share now whe
   assert.deepEqual([openrouter.planOrKey, openrouter.share, openrouter.shareNow, openrouter.stoppedBy, openrouter.drawsToday], ["OpenRouter", 20, 40, null, 1]);
 
   const panelText = plain(modelsPools({ data: { models: { ...view, state: "ready" } } }));
-  assert.match(panelText, /Plan or key/);
-  assert.match(panelText, /Share now/);
-  assert.match(panelText, /What stops it now/);
-  assert.match(panelText, /Draws today/);
-  assert.match(panelText, /0% \(left out\)/);
-  assert.match(panelText, /Plan needs signing in again/);
-  assert.match(panelText, /Google AI Ultra 60%/);
-  assert.match(panelText, /OpenRouter 40%/);
+  assert.match(panelText, /Model On Share Share now Now Draws, 7 days/);
+  assert.match(panelText, /1 of 3 is left out now; the others keep their shares\./);
+  assert.match(panelText, /claude-opus-4-6 Claude 50% left out Plan needs signing in again not known 0 today/);
+  assert.match(panelText, /gemini-3\.5-flash-lite Google AI Ultra 30% 60%[^]*2 today/);
+  assert.match(panelText, /openai\/gpt-5 OpenRouter 20% 40%[^]*1 today/);
 });

@@ -1,6 +1,5 @@
 import { SUBSCRIPTION_AUTH_CSS } from "../src/console/subscription-auth-css.mjs";
 import { PROVIDER_KEYS_CSS } from "../src/console/provider-keys-css.mjs";
-import { MODELS_CSS } from "../src/console/models-css.mjs";
 import { AGENT_POLICY_CSS } from "../src/console/agent-policy-css.mjs";
 import { ANSWERER_CSS } from "../src/console/answerer-css.mjs";
 import assert from "node:assert/strict";
@@ -44,21 +43,21 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "639a2356dbae291ae803de7908397abc18b5ef2e576be0be04b6f060b9149b5e", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "95cd0e2fb20b027792284009ef1c8454c9c4ea23eaeec9cf1d7d4eb604b7b13b", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
 });
 
 test("the stylesheet is the tokens, then bundle.css, the shell and pages (their breakpoints moved for the sidebar), and it fetches nothing", () => {
-  assert.deepEqual(PAGE_STYLESHEETS, [AGENT_POLICY_CSS, FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, MODELS_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS]);
+  assert.deepEqual(PAGE_STYLESHEETS, [AGENT_POLICY_CSS, FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS]);
   assert.equal(CONSOLE_CSS, [tokenCss(), PULSE_CSS, SHELL_CSS, ...PAGE_STYLESHEETS.map(shellMedia), CHAT_DOCK_PHONE_CSS].join("\n"));
   // The dock's phone rules are the window's (it is fixed to the window), so they stand last and as written.
   assert.match(CHAT_DOCK_PHONE_CSS, /^\n@media \(max-width: 760px\) \{/);
   assert.equal(shellMedia(CHAT_DOCK_PHONE_CSS) === CHAT_DOCK_PHONE_CSS, false, "a page stylesheet's would have moved");
   assert.ok(CONSOLE_CSS.startsWith(tokenCss()), "the tokens come first, so every later rule reads them");
   assert.ok(CONSOLE_CSS.indexOf(PULSE_CSS) > tokenCss().length - 1, "bundle.css after the tokens");
-  assert.ok(CONSOLE_CSS.endsWith([...[TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, MODELS_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS].map(shellMedia), CHAT_DOCK_PHONE_CSS].join("\n")), "the page rules follow the configuration, bundle and shell in their declared order");
+  assert.ok(CONSOLE_CSS.endsWith([...[TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, SUBSCRIPTION_AUTH_CSS, PROVIDER_KEYS_CSS].map(shellMedia), CHAT_DOCK_PHONE_CSS].join("\n")), "the page rules follow the configuration, bundle and shell in their declared order");
   assert.doesNotMatch(CONSOLE_CSS, /--pd-|\.legacy/);
   // Plain rules: no element a page could be broken out by, nothing loaded, no remote font or image.
   for (const needle of ["<", "@import", "url(", "expression(", "@font-face", "javascript:"]) assert.ok(!CONSOLE_CSS.includes(needle), `no ${needle}`);

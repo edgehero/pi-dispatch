@@ -88,9 +88,9 @@ export const waitSlot = (view, row) => slotOf(view, waitNeedsPerson(row, ctxOf(v
 const WAIT_ICONS = Object.freeze({ slot: "hourglass", run: "chain", check: "clock", retry: "rerun", pause: "pause", paused: "pause" });
 export const waitIcon = (view, row) => (waitNeedsPerson(row, ctxOf(view)) !== null ? waitSlot(view, row) : ui.icon(row.why === "size-never-fits" ? "fit" : WAIT_ICONS[row.bucket] ?? "hourglass", { size: "sm" }));
 /** Whether a lever link says what the row's own button does (Start now's run page, Clear cooldown's Models panel). */
-const leverLinked = (r, l, ctx) => waitActionsOf(r, ctx).some((a) => (a.action === "start-now" && l.page === "run" && l.query?.id === r.jobId) || (a.action === "cooldown-clear" && l.page === "models" && l.anchor === "p-cooldowns"));
-/** Why a job waits, what holds it and what a person can do (issue #1298, wait-words.mjs), one wording on every page. */
-export const waitHtml = (view, r) => html`${waitingSentence(r)}${waitMoreHtml(r, { ctx: ctxOf(view), href: (name, query) => ui.pageHref(view.pages ?? WAIT_LINKS, name, query), operator: operatorOf(view), drop: (l) => l.page === "fleet" || l.page === "jobs" || (canAct(view) && leverLinked(r, l, upgradeLeverCtx(view))) })}`;
+const leverLinked = (r, l, ctx) => waitActionsOf(r, ctx).some((a) => (a.action === "start-now" && l.page === "run" && l.query?.id === r.jobId) || (a.action === "cooldown-clear" && l.page === "models" && l.anchor === "p-wm2-cool"));
+/** Why a job waits, what holds it and what a person can do (issue #1298, wait-words.mjs), one wording on every page; no link to the page it stands on (`here`). */
+export const waitHtml = (view, r, { here = null } = {}) => html`${waitingSentence(r)}${waitMoreHtml(r, { ctx: ctxOf(view), href: (name, query) => ui.pageHref(view.pages ?? WAIT_LINKS, name, query), operator: operatorOf(view), drop: (l) => l.page === "fleet" || l.page === "jobs" || l.page === here || (canAct(view) && leverLinked(r, l, upgradeLeverCtx(view))) })}`;
 /** Whether `cancel-queued` takes it: it never started or stalled, recovers no run, and is no schedule's next start. */
 export const cancellable = (r) => r.attemptsMade === 0 && r.stalled === 0 && r.recovery !== true && r.schedulerNext !== true;
 const LEVER_KIND = Object.freeze({ "start-now": [null, "play"], "cooldown-clear": ["ghost", "rerun"], "host-upgrade": [null, "rerun"] });

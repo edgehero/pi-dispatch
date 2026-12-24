@@ -2,7 +2,7 @@
 // just written. The assembly is kept for 30 s, and only here do the console's own cache and its own actions meet.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
@@ -82,6 +82,15 @@ test("the page after a Confirm shows what was just written, not what was read be
     await act("split-remove", {});
     assert.equal(await direct.exists("alloc:plan"), 0);
     assert.deepEqual(await split(), { kept: false, none: true, remove: false });
+    // Models > Change reads and writes the deployment's own file of checks (issue #1361), and an old page's form is refused.
+    const seen = async () => { const page = await call("/spend/models/edit", { cookie }); assert.equal(page.status, 200, page.text.slice(0, 300)); return /name="seen" value="([a-f0-9]{64})"/.exec(page.text)[1]; };
+    const first = await seen();
+    const asks = { anthropic: false, openai: false, proxyUrl: "", noticeDays: "30", replacements: "", routes: "" };
+    await act("model-checks-save", { ...asks, seen: first });
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, "model-proposals.json"), "utf8")), { version: 1, lifecycleProviders: [], noticeDays: 30 });
+    assert.notEqual(await seen(), first, "the page after it is drawn from the file as it is now");
+    assert.equal((await call("/api/act/model-checks-save/preview", { cookie, body: { ...asks, seen: first } })).status, 409, "a second person's form over the first's change");
+    assert.equal((await call("/spend/models?days=90", { cookie })).status, 200);
     assert.deepEqual(err.filter((line) => /unexpected failure|TypeError/.test(line)), []);
   } finally {
     stop();

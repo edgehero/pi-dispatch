@@ -28,6 +28,8 @@ const OUTSIDE_LEDGERS = Object.freeze({
   SpendBudgetSplit: "Replaced by WorkSpendViews and WorkSpendSplit (#1361), whose ledgers hold the page; its folder in design/legacy is deleted at the end of that round.",
   SpendCapacity: "Replaced by WorkSpendViews and WorkSpendCapacity (#1361), whose ledgers hold the page; its folder in design/legacy is deleted at the end of that round.",
   SpendBreakdown: "Replaced by WorkSpendViews and WorkSpendBreakdown (#1361), whose ledgers hold the page; its folder in design/legacy is deleted at the end of that round.",
+  ModelsScreen: "Replaced by WorkModels and WorkModelsEdit (#1361), whose ledgers hold the two pages; its folder in design/legacy is deleted at the end of that round.",
+  ModelPoolChecks: "Replaced by WorkModels' pools and WorkModelsEdit's check (#1361), whose ledgers hold them; its folder in design/legacy is deleted at the end of that round.",
   WorkHost: "Planned by #1361, part of #1352: one machine in full; its ledger arrives when it is built.",
   WorkSignIn: "Planned by #1362, part of #1352: sign in, access and error pages; its ledger arrives when it is built.",
   WorkSecurity: "Planned by #1362, part of #1352: secrets, access, updates and the audit log; its ledger arrives when it is built.",
@@ -45,7 +47,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkCredentials: "Planned by #1311: what jobs hold; its ledger arrives when it is built.",
   WorkOutcomes: "Planned by #1308: outcomes and #1327's delivered work; its ledger arrives when it is built.",
   WorkSettingsEdit: "Planned by #1362, part of #1352: every setting as a control; its ledger arrives when it is built.",
-  WorkModelsEdit: "Planned by #1361, part of #1352: model roles and pools as editors; its ledger arrives when it is built.",
   WorkSetup: "Planned by #1365, part of #1352: setup as a live checklist with buttons; its ledger arrives when it is built.",
   WorkHostAdd: "Planned by #1361, part of #1352: adding a machine to the fleet; its ledger arrives when it is built.",
   WorkHostSettings: "Planned by #1361, part of #1352: a machine's settings, carried out by its worker; its ledger arrives when it is built.",
@@ -55,7 +56,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkFirstRun: "Planned by #1365, part of #1352: Home before the first task; its ledger arrives when it is built.",
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
   WorkProjects: "Planned by #1363, part of #1352: Projects as cards; its ledger arrives when it is built.",
-  WorkModels: "Planned by #1361, part of #1352: Models in the new shell; its ledger arrives when it is built.",
   WorkSettings: "Planned by #1362, part of #1352: Settings in the new shell; its ledger arrives when it is built.",
   // #1193 built the way in as one Setting up panel on Setup (p-setup-way, in SetupScreen's ledger) that walks these
   // four phases, the questions on each starter's page and in the fleet chat; these separate pages stay proposed.
@@ -81,7 +81,8 @@ const folderOf = (card) => (existsSync(new URL(`${card}/`, COMPONENTS)) ? COMPON
 const dirs = (root) => readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 const LEDGERS = new URL("./fixtures/console-ledger/", import.meta.url);
 const CARDS = Object.freeze({
-  ModelsScreen: { page: "models", path: "/spend/models" },
+  WorkModels: { page: "models", path: "/spend/models" },
+  WorkModelsEdit: { page: "models-edit", path: "/spend/models/edit" },
   WorkSandboxes: { page: "sandboxes", path: "/runs/sandboxes", auth: "operator" },
   WorkZeroTouch: { page: "zero-touch", path: "/runs/zero-touch" },
   WorkRuns: { page: "runs", path: "/runs", live: true },

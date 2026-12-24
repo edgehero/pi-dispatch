@@ -357,9 +357,9 @@ const hostPage = (row) => (nameOf(row.host) !== null ? [page(`Open ${row.host}`,
 const holderRun = (row) => (nameOf(row.holder) !== null ? [page("Open the run it waits for", "run", { id: row.holder })] : []);
 const limits = page("Change the limit", "config", null, "cf-scoped-limits");
 const pauseWindows = page("Edit the pause windows", "config", null, "cf-pause-windows");
-const models = page("See the models", "models", null, "p-model-pools");
+const models = page("See the models", "models", null, "p-wm2-pools");
 /** Issue #1337: where a person clears a model's cooldown. */
-const cooldowns = page("Clear a cooldown", "models", null, "p-cooldowns");
+const cooldowns = page("Clear a cooldown", "models", null, "p-wm2-cool");
 /** Issue #1336: where a person starts a held job now: its own run page, which draws the button. */
 const startNowPage = (row) => (typeof row.jobId === "string" && row.jobId !== "" ? [page("Start it now", "run", { id: row.jobId })] : []);
 const subscriptions = page("See the subscription", "connections", null, "p-subscription-auth");

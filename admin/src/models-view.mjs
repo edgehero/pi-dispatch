@@ -203,33 +203,38 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   const subAuth = snapshot?.subscriptionAuth ? subscriptionAuthView(snapshot.subscriptionAuth, { now }) : null;
   const activeSubByProvider = new Map();
   for (const conn of subAuth?.connections ?? []) {
-    if (conn.active === true && conn.provider !== null && !activeSubByProvider.has(conn.provider)) activeSubByProvider.set(conn.provider, conn);
+    if (conn.active === true && conn.provider !== null) activeSubByProvider.set(conn.provider, [...(activeSubByProvider.get(conn.provider) ?? []), conn]);
   }
   const todayUtcStart = now - (now % DAY);
   const { records: historyRecords, newerSkipped } = readableRecords(Array.isArray(records) ? records : []);
   const ordered = historyRecords.filter(record => runId(record?.jobId) && Number.isFinite(atOf(record)) && atOf(record) <= now).sort((a, b) => atOf(b) - atOf(a));
   const dedup = new Map(); for (const record of ordered) if (!dedup.has(record.jobId)) dedup.set(record.jobId, record);
   const retained = [...dedup.values()].slice(0, MODELS_LIMITS.records);
-  const subBlockerOf = (conn) => {
+  const subBlockerOf = (conn, marked) => {
     if (!conn) return null;
     if (conn.state === "reauth-required" || conn.expired === true) return { code: "plan-reauth", text: "Plan needs signing in again" };
     if (conn.state === "disconnected") return { code: "plan-disconnected", text: "Plan disconnected" };
     if (conn.state === "refresh-uncertain") return { code: "plan-refresh", text: "Plan refresh uncertain" };
     if (conn.state === "adapter-unavailable") return { code: "plan-adapter", text: "Plan adapter unavailable" };
-    if (conn.quota?.state === "exhausted") return { code: "plan-window-full", text: "Plan window full" };
-    if (Number.isInteger(conn.reservePercent) && Array.isArray(conn.quota?.windows) && conn.quota.windows.some((w) => w.scope === "account" && Number.isFinite(w.usedPercent) && w.usedPercent >= 100 - conn.reservePercent)) {
-      return { code: "plan-reserve", text: "Plan quota reserve reached" };
-    }
+    if (conn.quota?.state === "exhausted") return { code: "plan-window-full", text: "Plan window full", until: conn.quota.until };
+    // The worker's own rule (`quotaReserveBlock`): held at or above the percent, by a window whose reset is ahead; a job of a trigger with
+    // `run.quotaReserve` is not. Only the whole account's windows count here, since a scoped one may not be this model's.
+    const over = marked || !Number.isInteger(conn.reservePercent) ? [] : (conn.quota?.windows ?? []).filter((w) => w.scope === "account" && w.usedPercent !== null && w.usedPercent >= conn.reservePercent && (w.resetAt === null ? conn.quota.fresh === true : w.resetAt > now));
+    if (over.length > 0) return { code: "plan-reserve", text: "Plan quota reserve reached", until: over.every((w) => w.resetAt !== null) ? Math.max(...over.map((w) => w.resetAt)) : null };
     return null;
   };
-  const candidateBlockerOf = (ref, state, check) => {
-    if (state === "cooling-down") return { code: "cooling-down", text: "Cooling down" };
+  const candidateBlockerOf = (ref, state, check, marked) => {
+    if (state === "cooling-down") return { code: "cooling-down", text: "Cooling down", until: observedCooldowns.find((row) => row.ref === ref)?.until ?? null };
     if (state === "window-full") return { code: "window-full", text: "Dollar window full" };
     if (state === "policy-refused") return { code: "policy-refused", text: "Trigger policy refused" };
     if (state === "unknown-model") return { code: "unknown-model", text: "Unknown model" };
     if (CANNOT_RUN_STATES.includes(check?.state)) return { code: check.state, text: check.text };
     const parsed = splitModelEntry(ref);
-    return parsed ? subBlockerOf(activeSubByProvider.get(parsed.provider) ?? null) : null;
+    // Each machine signs in for itself: a plan stops a model only where none of the machines bound to it can use it.
+    const plans = parsed ? (activeSubByProvider.get(parsed.provider) ?? []).map((conn) => subBlockerOf(conn, marked)) : [];
+    if (plans.length === 0 || plans.some((stop) => stop === null)) return null;
+    // It is free again when the first machine's plan is, which nobody knows where one of them says no time.
+    return { ...plans[0], until: plans.every((stop) => Number.isSafeInteger(stop.until)) ? Math.min(...plans.map((stop) => stop.until)) : null };
   };
   const randomPools = entries.flatMap((entry, index) => {
     if (entry?.run?.modelSelection == null || modelSelectionProblem(entry.run.modelSelection) !== null) return [];
@@ -240,7 +245,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
       const parsed = splitModelEntry(ref);
       const state = models.find(model => model.ref === ref)?.state ?? "unknown";
       const check = poolCheckOf(entry, ref, index);
-      const blocker = candidateBlockerOf(ref, state, check);
+      const blocker = candidateBlockerOf(ref, state, check, entry.run.quotaReserve === true);
       const planOrKey = providerPlanOrKey(parsed.provider, { subscription: activeSubByProvider.has(parsed.provider) });
       const drawsToday = retained.filter(r =>
         ["random", "random-subscription-limit"].includes(r.modelWhy)
@@ -267,6 +272,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
         shareNow: blocker !== null ? 0 : (liveShares.get(c.ref) ?? 0),
         stoppedBy: blocker?.text ?? null,
         stoppedCode: blocker?.code ?? null,
+        ...(Number.isSafeInteger(blocker?.until) ? { stoppedUntil: blocker.until } : {}),
       })),
     }];
   });

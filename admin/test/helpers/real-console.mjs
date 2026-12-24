@@ -85,7 +85,7 @@ export function consoleOn({ redis, queue = quietQueue(), records = [], logs = "f
     selfHost: () => "build3",
     setupGranted: () => false,
     watch: fleet.watch,
-    modelsView: (snapshot, { within } = {}) => readModelsView({ paths, env, deploymentDir: dir, now: now(), snapshot, fleet, redis, within }),
+    modelsView: (snapshot, { within, comparisonDays = null } = {}) => readModelsView({ paths, env, deploymentDir: dir, now: now(), snapshot, fleet, redis, within, comparisonDays }),
     triggerEditor: () => readTriggerEditor({ paths, env, deploymentDir: dir }),
     // Fire now's check, as `cli.mjs` wires it: the real planner over the real triggers file and the queue this console
     // is on, which here knows a schedule for every cron id (`getJobScheduler`) unless the queue itself says otherwise.

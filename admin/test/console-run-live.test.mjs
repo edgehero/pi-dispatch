@@ -362,6 +362,20 @@ test("a run in line has spent nothing on its first try, and one that started bef
   }
 });
 
+test("a run refused for a model its sign-in does not offer names it: its own by its record, else what its automation names now, else the reason alone (#1359, #1361)", async () => {
+  const said = async (over, triggers) => {
+    const world = refused({ record: refusedRecord({ reason: "auth-model-not-offered", ...over }) });
+    if (triggers) world.fleet = { ...world.fleet, snapshot: async () => ({ ...await refused().fleet.snapshot(), triggers: { count: triggers.length, triggers } }) };
+    return (await livePanels(world))["p-wrl-refused"];
+  };
+  const own = await said({ provider: "openai", model: "gpt-5-nano", modelRole: "editor" });
+  assert.match(cardText(own), /The model it does not offer: openai\/gpt-5-nano\s*\. It came from the role editor\s*\./);
+  assert.match(own, /href="\/spend\/models#p-wm2-roles">editor<\/a>/);
+  const listed = await said({ provider: "openrouter", model: "deepseek/deepseek-v3.2", triggerIndex: 0 }, [{ index: 0, models: ["openrouter/deepseek/deepseek-v3.2", "openai/gpt-5-nano"], fallbackModels: ["openai/gpt-5-nano"] }]);
+  assert.match(cardText(listed), /Its automation names a model now that a sign-in does not offer: openai\/gpt-5-nano\s*\./);
+  for (const text of [await said({ provider: "openrouter", model: "deepseek/deepseek-v3.2" }), await said({ reason: "egress-proxy-missing", provider: "openai", model: "gpt-5-nano" })]) assert.doesNotMatch(cardText(text), /does not offer:/);
+});
+
 test("a link to the chat of a page that has none lands on its state, which says why", async () => {
   const land = async (world) => runConsoleScript(CONSOLE_SCRIPT, await page(world), { url: `/run?id=${LIVE_ID}#p-chat` }).location.hash;
   for (const id of ["answered", "being-answered", "asks-approval", "asks-todo", "asks-unknown", "asks-too-many", "queue-unread", "queued"]) assert.equal(await land(LIVE_WORLDS[id]()), "#p-wrl-state", id);

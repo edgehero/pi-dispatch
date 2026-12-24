@@ -64,8 +64,8 @@ export function followed(work, { now, over = {}, from = 1, spreadDays = 20, pric
 }
 
 /** What the console's reader hands the comparison: the runs, their report, and which automation each is of. */
-export function comparisonWorld(now, { pool = POOL_WORK, role = ROLE_WORK, plan = [] } = {}) {
-  const selection = { strategy: "random", candidates: [POOL_A, POOL_B] };
+export function comparisonWorld(now, { pool = POOL_WORK, role = ROLE_WORK, plan = [], others = [], weights = null } = {}) {
+  const selection = { strategy: "random", candidates: [POOL_A, POOL_B, ...others], ...(weights === null ? {} : { weights }) };
   const drawn = followed(pool, { now, plan, over: { modelWhy: "random", modelSelection: selection } });
   const filled = followed(role, { now, from: 2001, over: { triggerIndex: 0, flow: "fix", project: "api", modelRole: "editor", modelWhy: "primary" } });
   const records = [...drawn.records, ...filled.records], outcomes = [...drawn.outcomes, ...filled.outcomes];

@@ -296,6 +296,7 @@ function probe(time, { how = () => "answer", answers = {}, without = [], takes =
     subscriptions: read("subscriptions"),
     triggerEditor: read("triggerEditor"),
     pricedModels: () => [],
+    modelChecks: () => ({ state: "missing", digest: null, value: { version: 1, lifecycleProviders: [] } }),
     devices: () => ({ devices: [] }),
     fleetChat: { state: read("fleetChat.state"), conversations: read("fleetChat.conversations"), conversation: read("fleetChat.conversation") },
     starters: read("starters"),
@@ -348,7 +349,7 @@ const run = (record, more = {}) => ({ page: "run", qs: "id=gh-1", answers: { "fl
 
 /** Every page kind, and for the pages whose reads depend on what an earlier read gave, each such state. */
 const CASES = [
-  { page: "setup" }, { page: "models" }, { page: "sandboxes" }, { page: "sandboxes", qs: "id=gh-1", label: "a kept workspace's run" },
+  { page: "setup" }, { page: "models" }, { page: "models-edit" }, { page: "sandboxes" }, { page: "sandboxes", qs: "id=gh-1", label: "a kept workspace's run" },
   { page: "zero-touch" }, { page: "overview" }, { page: "system" }, { page: "timeline" }, { page: "timeline", qs: "rows=host" }, { page: "runs" }, { page: "runs", qs: "touched=1&days=30", label: "the touched runs" },
   { ...run(RECORD), label: "a record on this host" },
   { page: "run", qs: "id=gh-1", label: "no record anywhere" },

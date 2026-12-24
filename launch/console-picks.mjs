@@ -38,7 +38,7 @@ const LIGHT_PICKS = Object.freeze([
 	{ name: "console-watch", golden: "watch.operator", height: 800 },
 	{ name: "console-audit", golden: "audit.operator", height: 800 },
 	{ name: "console-config", golden: "config.operator", height: 1000 },
-	{ name: "console-subscription", golden: "panels/models-subscription.operator", selector: "#p-subscription-quota" },
+	{ name: "console-subscription", golden: "panels/models-edit-populated.operator", selector: "#p-wme-quota" },
 	{ name: "console-approval", golden: "panels/task-approval.operator", height: 1050 },
 	{ name: "console-draft", golden: "panels/task-draft.operator", height: 900 },
 	{ name: "console-recovery", golden: "panels/run-recovering.operator", selector: "#p-recovery" },

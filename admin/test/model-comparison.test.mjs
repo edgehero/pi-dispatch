@@ -85,6 +85,10 @@ test("an advice keeps its digest while its own two rows stand, and loses it when
   const records = [...world.records, ...more.records];
   const report = { ...computeOutcomes({ outcomes: [...world.outcomes, ...more.outcomes], records, nowMs: NOW, windowDays: 90, coverage: { fromMs: NOW - 90 * DAY, touchFromMs: NOW - 90 * DAY } }), state: "ready" };
   assert.notEqual(digest({ ...world, records, report }), first);
+  // The other side counts too: the advice says both.
+  const other = followed([[OPUS, "first", 1]], { now: NOW, from: 9100, over: { flow: "fix", project: "api", modelRole: "editor" } });
+  const both = [...world.records, ...other.records];
+  assert.notEqual(digest({ ...world, records: both, report: { ...computeOutcomes({ outcomes: [...world.outcomes, ...other.outcomes], records: both, nowMs: NOW, windowDays: 90, coverage: { fromMs: NOW - 90 * DAY, touchFromMs: NOW - 90 * DAY } }), state: "ready" } }), first);
   assert.notEqual(at({ days: 90 }, world).advice.find((a) => a.kind === "role").digest, first, "another range is another comparison");
 });
 

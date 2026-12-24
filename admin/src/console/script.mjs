@@ -944,17 +944,6 @@ export const CONSOLE_SCRIPT = `"use strict";
   // address reads /runs?outcome=failed rather than every field of the bar with no value. A tick later, once the browser
   // has read the form, each is enabled again, so a page brought back by Back works as it was left. Without this script
   // the empty fields are sent too, and the page reads an empty field as no filter.
-  var modelEdits = typeof document.querySelectorAll === "function" ? document.querySelectorAll("[data-model-edit]") : [];
-  for (var mi = 0; mi < modelEdits.length; mi++) (function (link) {
-    link.addEventListener("click", function (ev) {
-      var target = document.getElementById(link.getAttribute("data-model-edit"));
-      if (!target || target.tagName.toLowerCase() !== "details") return;
-      ev.preventDefault(); target.open = true;
-      target.scrollIntoView({ block: "nearest" });
-      var control = target.querySelector("input:not([type=hidden])");
-      if (control) control.focus();
-    });
-  })(modelEdits[mi]);
   // Issue #1359: a link to a fold by its id opens that fold, on the page it lands on and when the address's fragment moves on the
   // same page (Watch's Change and Add, a rule's board's Change when it closes): a details element opens only by a press or by
   // script, so without this the page scrolled to a closed form. Without the script the fold stays closed, one press away.
@@ -2894,7 +2883,7 @@ ${FIT_JS}
       var typedWeight = weightBoxes[w].value.trim();
       if (typedWeight === "") delete pooled.weights[ref];
       else pooled.weights[ref] = Number(typedWeight);
-      if (typedWeight !== weightBoxes[w].defaultValue.trim()) pooled.weightsMoved = true;
+      if (getsTextMoved(weightBoxes[w])) pooled.weightsMoved = true;
     }
     var adds = inForm(form, "[data-gets-add]");
     for (var j = 0; j < adds.length; j++) {
@@ -2913,7 +2902,8 @@ ${FIT_JS}
   function getsTextMoved(box) {
     if (box.tagName === "SELECT") return getsControlMoved(box);
     var now = box.value.trim();
-    var was = box.defaultValue.trim();
+    // A box filled in from pi's advice (issue #1313) moved from what the file says (\`data-gets-was\`), not from what the page wrote in it.
+    var was = (box.hasAttribute("data-gets-was") ? box.getAttribute("data-gets-was") : box.defaultValue).trim();
     if (box.hasAttribute("data-gets-amount") && GETS_PLAIN_AMOUNT.test(now) && GETS_PLAIN_AMOUNT.test(was)) return Number(now) !== Number(was);
     return now !== was;
   }

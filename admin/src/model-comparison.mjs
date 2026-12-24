@@ -135,7 +135,7 @@ export function compareModels({ report = null, records = null, unread = false, w
   const byOpener = new Map();
   for (const pull of ready ? report.pulls : []) {
     const opener = pull.runs.find((id) => change.get(id) !== "none");
-    if (opener !== undefined && change.has(opener) && byId.has(opener)) byOpener.set(opener, [...(byOpener.get(opener) ?? []), pull]);
+    if (change.has(opener) && byId.has(opener)) byOpener.set(opener, [...(byOpener.get(opener) ?? []), pull]);
   }
   const rowsOf = (own, extra = []) => {
     const by = new Map(extra.map((ref) => [ref, []]));

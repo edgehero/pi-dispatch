@@ -363,7 +363,9 @@ test("every anchor of the old Fleet and venue pages opens what took its part, on
   const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
   const { runConsoleScript } = await import("./helpers/script-dom.mjs");
   const drawn = Object.fromEntries(["fleet", "jobs", "venues"].map((shot) => [`/${shot === "fleet" ? "fleet" : `fleet/${shot}`}`, readFileSync(new URL(`./fixtures/console/${shot}.operator.html`, import.meta.url), "utf8")]));
-  assert.deepEqual(OLD_PAGE_ANCHORS, Object.fromEntries(Object.entries(OLD_FLEET_ANCHORS).map(([from, anchors]) => {
+  // Models' own are held with its two pages (`console-models.test.mjs`).
+  const { "/spend/models": _models, ...anchorsOfFleet } = OLD_PAGE_ANCHORS;
+  assert.deepEqual(anchorsOfFleet, Object.fromEntries(Object.entries(OLD_FLEET_ANCHORS).map(([from, anchors]) => {
     const at = new URL(landOf(from).at, "http://x").pathname;
     return [at, Object.fromEntries(Object.entries(anchors).map(([id, to]) => { const url = new URL(to, "http://x"); return [id, url.pathname === at ? url.hash : to]; }))];
   })));

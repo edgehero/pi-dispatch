@@ -444,7 +444,7 @@ function waitMore(row, view, operator, s) {
   // Issues #1336 and #1337: the row's Start now or Clear cooldown is its button, so the link to where a person does it is
   // not said again, and its trigger's Edit is a link.
   const lever = act ? rowLever(row, view) : null;
-  const leverLink = (l) => (lever?.action === "start-now" && l.page === "run" && row.bucket !== "run") || (lever?.action === "cooldown-clear" && l.page === "models" && l.anchor === "p-cooldowns");
+  const leverLink = (l) => (lever?.action === "start-now" && l.page === "run" && row.bucket !== "run") || (lever?.action === "cooldown-clear" && l.page === "models" && l.anchor === "p-wm2-cool");
   const drop = (l) => act && ((l.page === "run" && row.bucket === "run") || ((l.page === "trigger" || l.page === "trigger-edit") && ((row.bucket === "check" && lever === null) || row.schedulerNext === true)) || (l.page === "host" && heldSlot(row, orphansByHost(s))) || leverLink(l));
   return waitMoreHtml(row, { ctx: waitContextOf(s, operator ? "operator" : "viewer", view.now), href: (name, query) => hrefTo(view, name, query), operator, drop });
 }

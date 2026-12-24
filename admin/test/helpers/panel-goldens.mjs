@@ -1,6 +1,6 @@
 import { SETUP_DRAW } from "./setup-goldens.mjs";
 import { noSnapshotFleet, RUNS_PAGE_IN_OUTAGE } from "./no-snapshot.mjs";
-import { MODELS_DRAW } from "./models-goldens.mjs";
+import { MODELS_DRAW, MODELS_EDIT_DRAW } from "./models-goldens.mjs";
 import { ANSWERER_DRAW, AGENT_OVERVIEW_DRAW } from "./answerer-goldens.mjs";
 import { SANDBOX_DRAW } from "./sandbox-goldens.mjs";
 import { UPDATES_CANARY_RECORD, UPDATES_DRAW, updatesFacts } from "./updates-goldens.mjs";
@@ -1522,7 +1522,7 @@ const MODEL_ROLE_CONFIRM = Object.freeze({
   // each by the worker's reason.
   "models-role-preview-jobs.operator": async () => {
     const answer = await actionWorld({ modelRoles: modelRoleWorld() }).preview("model-role-edit", { scope: "default", role: "editor", model: "openai/gpt-5" });
-    return openSlotAfter(String(await MODELS_DRAW["models-populated.operator"]()), "p-roles", { inner: answerHtml(answer, 200, "a role edit a job in line conflicts with") });
+    return openSlotAfter(String(await MODELS_EDIT_DRAW["models-edit-populated.operator"]()), "p-wme-role", { inner: answerHtml(answer, 200, "a role edit a job in line conflicts with") });
   },
 });
 export const MODEL_ROLE_CONFIRM_STATES = Object.freeze(Object.keys(MODEL_ROLE_CONFIRM));
@@ -1881,6 +1881,7 @@ const DRAW = {
   ...TRIGGER_GETS_DRAW,
   ...TRIGGER_GETS_CONFIRM,
   ...MODELS_DRAW,
+  ...MODELS_EDIT_DRAW,
   ...MODEL_ROLE_CONFIRM,
   ...FILE_FORM_CONFIRM,
   ...ZERO_TOUCH_DRAW,

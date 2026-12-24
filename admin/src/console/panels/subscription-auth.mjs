@@ -1,6 +1,9 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { SUBSCRIPTION_ADAPTERS, subscriptionAuthView } from "../../subscription-auth-view.mjs";
+import { providerPlanOrKey } from "../../pool-cost-words.mjs";
+import { hrefOf } from "../addresses.mjs";
+import { wfCard } from "./automation-page.mjs";
 import { subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { GOOGLE_TERMS, PROVIDER_AUTH_GUIDES } from "../../provider-help.mjs";
 import { clockHtml, deploymentUnread, exactTimeHtml, hostRowOf, timeHtml } from "./common.mjs";
@@ -243,12 +246,48 @@ const heldByReserve = (row, now) => row.quota.state !== "exhausted" && row.quota
  */
 const scopedOnly = (row, now) => row.quota.windows.filter(window => atReserve(row, window, now)).every(window => window.scope === "scoped");
 
+/** What a pickup makes of this plan now, the old Models panel's sentences: which jobs start on it and which wait, and until when. */
+function pickupWords(row, now) {
+  const q = row.quota;
+  if (q.blockedUnknownReset) {
+    if (q.trialAvailable) return "Exhausted; reset unknown. One trial is authorized; other pickup gates still apply.";
+    if (q.retestAt === null) return "Exhausted; reset unknown. A fresh observation or explicit host trial is needed.";
+    if (q.trialClaimedAt !== null && now < q.retestAt) return html`Exhausted; reset unknown. One job is retesting the connection since ${clockHtml(q.trialClaimedAt, now)}; a retest the provider answers clears it.`;
+    return html`Exhausted; reset unknown. One job retests the connection from ${exact(q.retestAt)}; a retest the provider answers clears it; an explicit host trial can come sooner.`;
+  }
+  if (q.state === "exhausted") return q.until === null ? "Exhausted; reset not published" : html`Waiting until ${exact(q.until)}`;
+  if (heldByReserve(row, now)) return scopedOnly(row, now) ? html`A scoped window is at or above the quota reserve: on the models it applies to, only jobs of triggers with ${code("run.quotaReserve")} start (the reviewed Fable weekly scope does not apply to ${code("anthropic/claude-opus-5-5")})` : html`Only jobs of triggers with ${code("run.quotaReserve")} start while a window is at or above the quota reserve; the others wait`;
+  return q.fresh && q.state === "available" ? "Quota observation permits checking other pickup gates" : "Quota availability is not known";
+}
+/** One window: its meter, with the reserve as the mark it stops at, or a line of words where no use was measured. */
+function quotaWindow(row, window, now) {
+  const held = atReserve(row, window, now);
+  const resets = window.resetAt === null ? "Reset unknown" : html`Resets ${exact(window.resetAt)}`;
+  const state = window.state === "exhausted" ? "Observed exhausted." : window.state === "unknown" ? "Window status unknown." : null;
+  const outside = !outsideFocus(row, window) ? null : window.state === "exhausted" ? "Required exhaustion evidence outside the monitoring focus. This choice does not disable the cooldown." : "Outside the monitoring focus, shown because the quota reserve holds jobs on it.";
+  const words = html`${resets}${state === null ? null : html`. ${state}`}${held ? ". At or above the quota reserve." : null}${outside === null ? null : html` ${outside}`}`;
+  const name = windowTitle(window);
+  if (window.usedPercent === null) return html`<p class="wf-sys__l"><b>${name}</b>: usage unknown. ${words}</p>`;
+  // The number as it was read, so 99.6% is never drawn as a full window.
+  const used = window.usedPercent;
+  return html`<div class="meterrow"><span class="meterrow__l">${name}<small>${words}</small></span>${ui.meter({ value: Math.round(used), max: 100, label: `${row.id}, ${name}`, status: window.state === "exhausted" ? "failed" : held ? "attention" : "ok", hold: row.reservePercent, height: 10 })}<span class="meterrow__v">${used}% <span>/ 100%</span></span></div>`;
+}
+/** Models > Change, Plans (the WorkModelsEdit card): every plan with its windows, what a pickup makes of it now, and its own acts. */
 export function modelsSubscriptionQuota(view) {
   const data = source(view, "models");
-  return ui.card({ title: "Subscription quota", sub: "account windows, separate from dollar caps", body: html`${partial(data)}<div class="sa-accounts">${data.connections.map(row => html`<article class="sa-account">${title(row, quotaState(row, data.now))}${facts([
-    ["Provider", row.provider ?? "Unknown"], ["Owner host", owner(row)], ["Monitoring focus", monitoringFocus(row)],
-    ["Observation", row.quota.observedAt === null ? "Not published" : html`${row.quota.fresh ? "Fresh" : "Stale or freshness unknown"}, observed ${timeHtml(row.quota.observedAt, data.now)}`],
-    ["Pickup", row.quota.blockedUnknownReset ? row.quota.trialAvailable ? "Exhausted; reset unknown. One trial is authorized; other pickup gates still apply." : row.quota.retestAt === null ? "Exhausted; reset unknown. A fresh observation or explicit host trial is needed." : row.quota.trialClaimedAt !== null && data.now < row.quota.retestAt ? html`Exhausted; reset unknown. One job is retesting the connection since ${clockHtml(row.quota.trialClaimedAt, data.now)}; a retest the provider answers clears it.` : html`Exhausted; reset unknown. One job retests the connection from ${exact(row.quota.retestAt)}; a retest the provider answers clears it; an explicit host trial can come sooner.` : row.quota.state === "exhausted" ? row.quota.until === null ? "Exhausted; reset not published" : html`Waiting until ${exact(row.quota.until)}` : heldByReserve(row, data.now) ? scopedOnly(row, data.now) ? html`A scoped window is at or above the quota reserve: on the models it applies to, only jobs of triggers with ${code("run.quotaReserve")} start (the reviewed Fable weekly scope does not apply to ${code("anthropic/claude-opus-5-5")})` : html`Only jobs of triggers with ${code("run.quotaReserve")} start while a window is at or above the quota reserve; the others wait` : row.quota.fresh && row.quota.state === "available" ? "Quota observation permits checking other pickup gates" : "Quota availability is not known"],
-    ...reserveFacts(row), ["Extra usage", extra(row)], ["Paid overage ceiling", credit(row)],
-  ])}<ul class="sa-windows">${focusedWindows(row, data.now).map(window => html`<li class="sa-window"><b>${windowTitle(window)}</b><span>${window.usedPercent === null ? "Usage unknown" : `${window.usedPercent}% used`}. ${window.resetAt === null ? "Reset unknown" : html`Resets ${exact(window.resetAt)}`}. ${window.state === "exhausted" ? "Observed exhausted." : window.state === "unknown" ? "Window status unknown." : "Observed available."}${atReserve(row, window, data.now) ? " At or above the quota reserve." : null}</span>${outsideFocus(row, window) ? html`<p class="sa-note">${window.state === "exhausted" ? "Required exhaustion evidence outside the monitoring focus. This choice does not disable the cooldown." : "Outside the monitoring focus, shown because the quota reserve holds jobs on it."}</p>` : null}</li>`)}</ul>${row.quota.extraUsage.usedCredits !== null && row.quota.extraUsage.monthlyLimit !== null ? html`<p class="sa-note">Extra usage: ${row.quota.extraUsage.usedCredits} of ${row.quota.extraUsage.monthlyLimit} provider credit units${row.quota.extraUsage.currency ? ` (${row.quota.extraUsage.currency}, decimal scale ${row.quota.extraUsage.decimalPlaces ?? "unknown"})` : " (currency unknown)"}. This is separate from deployment dollar spend.</p>` : null}${row.adapter !== null && SUBSCRIPTION_ADAPTERS[row.adapter]?.usage === false ? html`<p class="sa-note">${NO_USAGE_READ_TEXT}</p>` : null}<p class="sa-note">Known exhausted windows remain visible and still apply at pickup, even outside the monitoring focus. Quota is shared by jobs using this connection and application bucket. Unknown or stale observations are not remaining capacity; deployment dollar windows still apply. A fallback is checked separately at pickup.</p>${commands(view, row, true)}</article>`) }${data.connections.length ? null : empty(data)}</div>` });
+  const props = (rows) => html`<dl class="wf-props">${rows.map(([label, value]) => html`<div><dt>${label}</dt><dd>${value}</dd></div>`)}</dl>`;
+  const plans = data.connections.map((row) => {
+    const extraUse = row.quota.extraUsage;
+    const named = row.provider === null ? row.id : providerPlanOrKey(row.provider, { subscription: true });
+    // Two sign-ins of one plan (two machines) are told apart by the connection's own name.
+    const plan = row.provider !== null && data.connections.filter((c) => c.provider === row.provider).length > 1 ? `${named}, ${row.id}` : named;
+    return html`<h3 class="wf-h4">${plan} ${ui.badge(...quotaState(row, data.now))}</h3>${focusedWindows(row, data.now).map((window) => quotaWindow(row, window, data.now))}${row.adapter !== null && SUBSCRIPTION_ADAPTERS[row.adapter]?.usage === false ? html`<p class="wf-sys__l">${NO_USAGE_READ_TEXT}</p>` : null}${props([
+      ["Now", pickupWords(row, data.now)],
+      ["Read", row.quota.observedAt === null ? "Not published" : html`${row.quota.fresh ? "Fresh" : "Stale or freshness unknown"}, observed ${timeHtml(row.quota.observedAt, data.now)}`],
+      ["Extra use", extra(row)],
+    ])}<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>More about ${plan}</b></summary><div class="wf-fold__b">${props([
+      ["Connection", code(row.id)], ["Machine", owner(row)], ["Monitoring focus", monitoringFocus(row)], ...reserveFacts(row), ["Paid overage ceiling", credit(row)],
+    ])}${extraUse.usedCredits !== null && extraUse.monthlyLimit !== null ? html`<p class="wf-sys__l">Extra usage: ${extraUse.usedCredits} of ${extraUse.monthlyLimit} provider credit units${extraUse.currency ? ` (${extraUse.currency}, decimal scale ${extraUse.decimalPlaces ?? "unknown"})` : " (currency unknown)"}. This is separate from deployment dollar spend.</p>` : null}${commands(view, row, true)}</div></details>`;
+  });
+  return wfCard({ title: "Plans", end: html`<a class="link" href="${hrefOf("connections")}">Connections</a>`, body: html`${partial(data)}${plans}${data.connections.length > 0 ? null : empty(data)}<p class="wf-sys__l">A full plan leaves its models out of new draws. A job that drew it waits, or draws again among the other plans, never onto a key. An unknown or old reading is not room left, and the dollar caps still apply.</p>` });
 }

@@ -220,6 +220,8 @@ export const RUN_LIVE_DRAW = Object.freeze({
   "run-live-refused.viewer": draw(LIVE_WORLDS.refused, "viewer"),
   "run-live-refused-readonly.operator": draw(LIVE_WORLDS.refused, "operator", { readOnly: true }),
   // Issue #1264: refused for a sign-in no host has; and one whose re-run the planner refuses.
+  // Issue #1361: a model its sign-in does not offer, named, with the role it came from.
+  "run-live-refused-model.operator": draw(() => refused({ record: refusedRecord({ reason: "auth-model-not-offered", provider: "openai", model: "gpt-5-nano", modelRole: "editor" }) })),
   "run-live-refused-sign-in.operator": draw(() => refused({ record: refusedRecord({ reason: "mcp-sign-in-needed" }), fleet: { rerunCheck: async () => ({ refusal: "its job is no longer kept, so there is nothing to run again" }) } })),
   "run-live-not-told.operator": draw(LIVE_WORLDS.untold),
   "run-live-record-unread.operator": draw(LIVE_WORLDS.unread),

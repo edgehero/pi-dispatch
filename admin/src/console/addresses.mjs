@@ -45,6 +45,8 @@ export const PAGE_PATHS = Object.freeze({
   "insights-capacity": "/spend/capacity",
   "insights-breakdown": "/spend/breakdown",
   models: "/spend/models",
+  // Issue #1361: Models > Change, a role, a pool's weights, a canary and what doctor asks about models.
+  "models-edit": "/spend/models/edit",
   fleet: "/fleet",
   host: "/fleet/host",
   // Issue #1361: Fleet's other views, each a page of its own (the WorkJobs, WorkLocks and WorkVenues cards).
@@ -412,6 +414,16 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
     "p-venue-props": "#p-wvn-one",
     "p-venue-fix": "#p-wvn-one",
     "p-venue-compare": "#p-wvn-compare",
+  }),
+  // Models before it was drawn from its card: what changes something stands on Models > Change.
+  [PAGE_PATHS.models]: Object.freeze({
+    "p-model-problems": "#p-wm2-states",
+    "p-roles": "#p-wm2-roles",
+    "p-model-pools": "#p-wm2-pools",
+    "p-cooldowns": "#p-wm2-cool",
+    "p-models": "#p-wm2-use",
+    "p-subscription-quota": `${PAGE_PATHS["models-edit"]}#p-wme-quota`,
+    "p-proposals": `${PAGE_PATHS["models-edit"]}#p-wme-canary`,
   }),
 });
 

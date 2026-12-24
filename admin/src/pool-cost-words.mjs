@@ -38,6 +38,9 @@ export function providerPlanOrKey(provider, { notional = null, planId = null, su
   return API_KEY_NAMES[provider] ?? provider;
 }
 
+/** Whether `said` (`providerPlanOrKey`'s word for a provider) names a plan, and not the key its calls are billed on. */
+export const isPlanName = (provider, said) => SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && said === subscriptionRoute(provider).name;
+
 /** Human-joined list: "A", "A and B", "A, B and C". */
 export function joinNames(items) {
   const unique = [...new Set(items.filter((x) => typeof x === "string" && x !== ""))];

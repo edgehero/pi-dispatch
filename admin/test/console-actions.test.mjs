@@ -221,6 +221,9 @@ const fakeCookies = {
   readDeviceCookies: () => [],
 };
 
+/** What the model checks' file holds first (`model-proposals.json`, found by the deployment folder and not by `paths`). */
+const MODEL_CHECKS_FILE = { version: 1, lifecycleProviders: [], noticeDays: 60 };
+
 /** A deployment's config files in a temp dir, and its paths as `resolvePaths` names them. */
 function deployment(valkeyUrl = "redis://127.0.0.1:1/0") {
   const dir = tempDir("console-actions-");
@@ -232,6 +235,7 @@ function deployment(valkeyUrl = "redis://127.0.0.1:1/0") {
     projectsFile: join(dir, "projects.json"),
     envelopeFile: null,
     subscriptionsPath: join(dir, "subscriptions.json"),
+    modelChecksFile: join(dir, "model-proposals.json"),
     logsDir: join(dir, "logs"),
     valkeyUrl,
   };
@@ -242,6 +246,7 @@ function deployment(valkeyUrl = "redis://127.0.0.1:1/0") {
   json(paths.pauseWindowsPath, { windows: [{ scope: "*", from: "01:00", to: "02:00" }] });
   json(paths.scopedLimitsPath, { version: 1, limits: [{ scope: "acme/web", day: 10 }] });
   json(paths.projectsFile, { version: 1, projects: [{ id: "web", members: ["github:acme/web"] }] });
+  json(paths.modelChecksFile, MODEL_CHECKS_FILE);
   json(paths.subscriptionsPath, { version: 1, subscriptions: [{ id: "kimi", vendor: "Moonshot", provider: "kimi-coding", models: ["*"], price: { amount: 19, currency: "USD", per: "month" }, sharedWithOtherProducts: false, hypothetical: false, counterfactualModel: { provider: "moonshotai", id: "kimi-k2" }, windows: [{ per: "month", rolling: false, unit: null, limit: null, scope: null }] }] });
   return { dir, paths };
 }
@@ -252,7 +257,7 @@ after(async () => {
 });
 
 /** A running console over `paths` with the real tickets and audit log; `actionDeps` overrides go in `a`. */
-async function start({ paths, a = {}, readOnly = false, hub = null, realSessions = false, fs = nodeFs, devices = null, writes = null, setupLogins = null, chat = null } = {}) {
+async function start({ paths, a = {}, readOnly = false, hub = null, realSessions = false, fs = nodeFs, devices = null, writes = null, setupLogins = null, chat = null, dir = null } = {}) {
   const tokenFile = structuredClone(FILE);
   let t = T0;
   const now = () => t;
@@ -284,7 +289,7 @@ async function start({ paths, a = {}, readOnly = false, hub = null, realSessions
   };
   const sessions = realSessions ? makeSessionStore({ now }) : fakeSessions();
   const server = createConsoleServer({
-    config: { allowedHosts: [], readOnly, maxMs: 12 * 3600000, pauseWindowsPath: paths.pauseWindowsPath, dir: null },
+    config: { allowedHosts: [], readOnly, maxMs: 12 * 3600000, pauseWindowsPath: paths.pauseWindowsPath, dir },
     now,
     audit,
     sessions,
@@ -391,7 +396,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1359 (row 11): work on other machines.
     "trigger-fire-elsewhere": "trigger-fire-elsewhere", "triggers-copy": "triggers-copy", "triggers-put-back": "triggers-put-back", "resident-log-read": "resident-log-read",
     // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
-    "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "dollar-counter-restore": "dollar-counter-restore", "plan-save": "plan-save", "plan-remove": "plan-remove", "portfolio-manager-setup": "portfolio-manager-setup", "split-remove": "split-remove", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
+    "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "dollar-counter-restore": "dollar-counter-restore", "plan-save": "plan-save", "plan-remove": "plan-remove", "model-checks-save": "model-checks-save", "portfolio-manager-setup": "portfolio-manager-setup", "split-remove": "split-remove", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
     "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
@@ -519,7 +524,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
-    "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
+    "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "model-checks-save": ["seen", "anthropic", "openai", "proxyUrl", "noticeDays", "replacements", "routes"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
@@ -589,8 +594,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1573: a goal's decision, answered and taken back.
   // Issue #1571: a change to a protected file, approved and taken back. Issue #1567: a waiting sandbox kept a day longer, or freed.
   // Issue #1264: a host's sign-in to an MCP server and its end.
-  // Issue #1361: a spend counter that was lost.
-  assert.equal(ACTIONS.length, 229 + SETUP_ACTION_NAMES.length);
+  // Issue #1361: a spend counter that was lost, and what doctor asks about models.
+  assert.equal(ACTIONS.length, 230 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -795,6 +800,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["plan-save", { target: "/s.json", plan: { id: "kimi", was: "kimi", back: { was: "kimi", id: "kimi", amount: "19" } } }, twice("Change kimi back"), { action: "plan-save", body: { was: "kimi", id: "kimi", amount: "19" } }, "Change kimi", "Changed the plan kimi"],
     ["plan-remove", { target: "/s.json", plan: { id: "kimi", was: null, back: { was: "kimi", id: "kimi", amount: "19" } } }, twice("Add kimi again"), { action: "plan-save", body: { id: "kimi", amount: "19" } }, "Remove kimi", "Removed the plan kimi"],
     ["portfolio-manager-setup", { target: "/t.json", plan: { project: "ops" } }, twice("Turn it off on this page: delete its schedule. Its project and its floor stay."), null, "Set it up", "Set up the portfolio manager, paid from ops"],
+    ["model-checks-save", { target: "/m.json", plan: { back: { seen: "a", proxyUrl: "" }, next: "b" } }, twice("Put the checks back as they were, while nobody changed them since"), { action: "model-checks-save", body: { seen: "b", proxyUrl: "" } }, "Save the checks", "Saved the model checks"],
+    ["model-checks-save", { target: "/m.json", plan: { back: null, next: "b" } }, twice("Change it back in the file: it had more lines than the form takes."), null, "Save the checks", "Saved the model checks"],
     ["split-remove", { target: "alloc:plan", plan: {} }, twice("A split comes back when a machine names an envelope again, from its default weights."), null, "Remove the split", "Removed the budget split"],
     ["fleet-upgrade-start", { target: "fleet", payload: { record: { to: "5.9.0" } } }, twice("Stop it on Fleet, then put a machine back to the release it had"), null, "Upgrade the fleet", "Started the fleet upgrade to 5.9.0; Fleet shows each step"],
     ["fleet-upgrade-stop", { target: "fleet" }, twice("Go on with it"), { action: "fleet-upgrade-go-on", body: {} }, "Stop it", "Stopped the fleet upgrade. The queues are still paused"],
@@ -1223,6 +1230,8 @@ const FILE_CASES = [
   ["project-delete", { id: "web" }, "projectsFile", (j) => j.projects.length === 0],
   ["plan-save", { id: "zai", vendor: "Z.ai", provider: "zai", amount: "30", w1per: "5h", w1rolling: true, w1unit: "prompts", w1min: "1500", w1limit: "2000" }, "subscriptionsPath", (j) => j.subscriptions.length === 2 && j.subscriptions[1].windows[0].limit[1] === 2000],
   ["plan-remove", { id: "kimi" }, "subscriptionsPath", (j) => j.subscriptions.length === 0],
+  // Issue #1361: the form sends the whole file beside the digest of the one it was drawn from; an emptied field leaves it.
+  ["model-checks-save", { seen: sha256(`${JSON.stringify(MODEL_CHECKS_FILE, null, 2)}\n`), anthropic: true, openai: false, proxyUrl: "http://127.0.0.1:3128", noticeDays: "", replacements: "anthropic/claude-opus-4-6 = anthropic/claude-opus-5-5", routes: "" }, "modelChecksFile", (j) => j.lifecycleProviders.join() === "anthropic" && j.noticeDays === undefined && j.replacements["anthropic/claude-opus-4-6"] === "anthropic/claude-opus-5-5"],
 ];
 
 /** A file's JSON with every null and empty-object value dropped: an Undo's write may leave `"name": null` or `{}` behind. */
@@ -1241,8 +1250,8 @@ const EMPTY_LINE = Object.freeze({ snapshot: async () => ({ waiting: { rows: [],
 for (const [name, body, field, holds] of FILE_CASES) {
   test(`${name}: preview writes nothing, confirm writes exactly the previewed bytes, the row carries kind and both digests, and its Undo puts the file back`, async () => {
     const { paths } = deployment();
-    const c = await start({ paths, a: { fleet: EMPTY_LINE } });
     const file = paths[field];
+    const c = await start({ paths, a: { fleet: EMPTY_LINE }, dir: field === "modelChecksFile" ? dirname(file) : null });
     const before = read(file);
     // What the file says, as its reader takes it: a pause window's reader fills in the default time zone, which an
     // edit then writes, so the pause-windows file is compared as read and every other one as its JSON.
@@ -10150,8 +10159,9 @@ test("the portfolio manager and the split over their routes: a person sets one u
   const count = asked.length;
   const ro = await start({ paths, a: { portfolioManager }, readOnly: true });
   const saved = { id: "zai", vendor: "Z.ai", provider: "zai", amount: "30" };
-  for (const [name, b] of [["portfolio-manager-setup", body], ["split-remove", {}], ["plan-save", saved], ["plan-remove", { id: "kimi" }]]) {
-    for (const token of [AGENT_TOKEN, VIEW_TOKEN]) assert.equal((await c.act(name, b, await c.cookieFor(token))).status, 403, `${name}: ${token === AGENT_TOKEN ? "an agent token" : "a viewer"}`);
+  const others = [["an agent token", await c.cookieFor(AGENT_TOKEN)], ["a viewer", await c.cookieFor(VIEW_TOKEN)]];
+  for (const [name, b] of [["portfolio-manager-setup", body], ["split-remove", {}], ["plan-save", saved], ["plan-remove", { id: "kimi" }], ["model-checks-save", { seen: "a" }]]) {
+    for (const [who, cookie] of others) assert.equal((await c.act(name, b, cookie)).status, 403, `${name}: ${who}`);
     assert.equal((await ro.act(name, b)).status, 403, `${name}: a read-only console`);
   }
   assert.equal(asked.length, count);
