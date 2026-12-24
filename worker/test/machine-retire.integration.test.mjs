@@ -9,6 +9,7 @@ import { hostRetryKey } from "../src/host-lost.mjs";
 import { HOST_SET, hostKey } from "../src/host-registry.mjs";
 import { MACHINE_JOURNAL_FILE, hostRetiredKey, readJournal, readRetired, writeJournal } from "../src/machine-journal.mjs";
 import { NAME_KEYS, NAME_QUEUES, boundInValkey, hostChangingKey, jobsOn, moveJobs } from "../src/machine-names.mjs";
+import { carryIds } from "../src/machine-queue.mjs";
 import { drainForRetire, finishRetire, makeRetire, retireAtStart, retireGone, goneRefusal } from "../src/machine-retire.mjs";
 import { QUEUE, hostQueueName, makeQueue } from "../src/queue.mjs";
 import { validHostResult } from "../src/setup-contract.mjs";
@@ -132,7 +133,6 @@ test("past the deadline, or with something bound to it since, the retirement is 
 		if (came) over.finished = async () => { await m.own.add("job", came, { jobId: `${m.host}-came` }); };
 		if (wasPaused) await m.own.pause();
 		writeJournal(m.dir, journalOf(m, { jobs }));
-		const { did, run } = drainOf(m, over);
 		let bad = first !== undefined;
 		const once = (act) => (...a) => { if (bad) { bad = false; throw new Error("once"); } return act(...a); };
 		if (first === "read") over.openOwn = () => { const q = open(hostQueueName(m.host)); const real = q.isPaused.bind(q); q.isPaused = async () => once(real)(); return q; };
@@ -140,9 +140,10 @@ test("past the deadline, or with something bound to it since, the retirement is 
 		let onDisk = wasPaused;
 		if (first !== undefined) over.bound = async () => { onDisk = readJournal(m.dir).journal.paused; return lost(); };
 		if (first === "write") over.fs = { ...fs, renameSync: once(fs.renameSync) };
+		const { did, run } = drainOf(m, over);
 		assert.equal(await run(), "off", why);
-		assert.deepEqual(did, ["stop", "give-up"]);
 		assert.deepEqual([bad, onDisk], [false, wasPaused]);
+		assert.deepEqual(did, ["stop", "give-up"]);
 		const kept = await readRetired(redis, m.host);
 		assert.deepEqual([kept.done, kept.off], [false, why]);
 		assert.equal(await m.own.isPaused(), wasPaused, "a person's own pause stays");
@@ -226,7 +227,7 @@ test("the finish asked too early waits, and one step that cannot be done stops t
 	await m.own.close();
 });
 
-test("a job's duplicate window stays behind, so the shared queue's own never drops it; an id another job has there stops the move", { skip }, async () => {
+test("a job's duplicate window never drops another's, and one that is in line there too stays and is named", { skip }, async () => {
 	const m = await machine();
 	const q = open(QUEUE);
 	const id = `${m.host}-twice`, deduplication = { id: `${m.host}-window`, ttl: 60_000 };
@@ -238,25 +239,24 @@ test("a job's duplicate window stays behind, so the shared queue's own never dro
 	assert.equal(await redis.get(`bull:${shared}:de:${deduplication.id}`), `${m.host}-first`, "the window there is still the other's");
 	assert.deepEqual(await moveJobs(redis, m.own, () => q), { moved: [], stayed: [id], taken: [id] });
 	assert.deepEqual((await m.own.getJob(id)).data, { n: 3 }, "and it is still there");
+	// Named where it holds a retirement up, by the machine itself and from a console; gone from the other queue, it moves.
+	const gone = () => retireGone({ again, redis, host: m.host, jobs: "move", by: "alice", open, now: () => at });
+	await m.own.add("job", { kind: "github", n: 4 }, { jobId: `${id}-2` });
+	await q.add("job", {}, { jobId: `${id}-2`, timestamp: 6 });
+	await (await m.own.getJob(id)).remove();
+	writeJournal(m.dir, journalOf(m, { drained: true }));
+	const held = await finishRetire({ again, dir: m.dir, fs, redis, open, ...things() });
+	assert.deepEqual([held.ok, held.stuck, held.steps.at(-1)], [false, [`${id}-2`], { step: "jobs", state: "failed" }]);
+	await redis.del(hostKey(m.host));
+	const partly = await gone();
+	assert.deepEqual([partly.state, partly.reason, partly.stuck], ["partial", "machine-bound", [`${id}-2`]]);
+	await (await q.getJob(`${id}-2`)).remove();
+	assert.equal((await gone()).state, "applied");
+	assert.equal((await q.getJob(`${id}-2`)).data.n, 4);
+	await redis.del(hostRetiredKey(m.host));
 	await Promise.all([q.close(), m.own.close()]);
 });
 
-test("a run a gone machine had begun is given up and said, and one whose lock still runs holds it", { skip }, async () => {
-	const m = await machine({ jobs: ["a", "b"] });
-	const { Worker } = await import("bullmq");
-	const w = new Worker(m.own.name, null, { connection: parseConnection(url), autorun: false, lockDuration: 60_000 });
-	const job = await w.getNextJob("token");
-	await redis.del(hostKey(m.host));
-	const go = () => retireGone({ again, redis, host: m.host, jobs: "move", by: "alice", open, now: () => at });
-	assert.equal((await go()).reason, "machine-bound");
-	await redis.del(jobLockKeyOf(m.own, job.id));
-	const got = await go();
-	assert.deepEqual([got.state, got.facts.cut], ["applied", [`${m.host}-a`]]);
-	const q = open(QUEUE);
-	assert.ok(await q.getJob(`${m.host}-b`));
-	await nothingLeft(m);
-	// A paid run is never started again by itself: the machine that takes it ends it as a run whose worker died.
-	const ran = [], failed = [];
 test("the same delivery sent again after a retirement starts nothing, whatever its first job came to; only its id went along", { skip }, async () => {
 	const { Worker } = await import("bullmq");
 	const m = await machine();
@@ -316,6 +316,22 @@ test("the ids of many finished deliveries go along in steps, to the queue each w
 	await Promise.all([q.close(), other.close(), m.own.close()]);
 });
 
+test("a run a gone machine had begun is given up and said, and one whose lock still runs holds it", { skip }, async () => {
+	const m = await machine({ jobs: ["a", "b"] });
+	const { Worker } = await import("bullmq");
+	const w = new Worker(m.own.name, null, { connection: parseConnection(url), autorun: false, lockDuration: 60_000 });
+	const job = await w.getNextJob("token");
+	await redis.del(hostKey(m.host));
+	const go = () => retireGone({ again, redis, host: m.host, jobs: "move", by: "alice", open, now: () => at });
+	assert.equal((await go()).reason, "machine-bound");
+	await redis.del(jobLockKeyOf(m.own, job.id));
+	const got = await go();
+	assert.deepEqual([got.state, got.facts.cut], ["applied", [`${m.host}-a`]]);
+	const q = open(QUEUE);
+	assert.ok(await q.getJob(`${m.host}-b`));
+	await nothingLeft(m);
+	// A paid run is never started again by itself: the machine that takes it ends it as a run whose worker died.
+	const ran = [], failed = [];
 	const next = new Worker(shared, async (j) => { ran.push(j.id); }, { connection: parseConnection(url), maxStalledCount: 0 });
 	next.on("failed", (j, err) => failed.push([j.id, err.message]));
 	for (let i = 0; i < 200 && failed.length === 0; i += 1) await new Promise((r) => setTimeout(r, 25));

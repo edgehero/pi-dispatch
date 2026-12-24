@@ -114,6 +114,10 @@ test("a gone machine is retired by this console, and only as it was previewed", 
   facts = { ...facts, cut: [] };
   assert.match((await act("host-retire-gone").apply({ payload: out.payload }, ctx)).invalid, /changed since the preview/);
   assert.deepEqual(done, [{ host: "mini1", jobs: "move", by: "ann" }]);
+  goneMachines.facts = async () => ({ facts });
+  const again = await act("host-retire-gone").preview({ host: "mini1", jobs: "move" }, ctx);
+  goneMachines.retire = async () => ({ state: "partial", reason: "machine-bound", stuck: ["gh-1"] });
+  assert.match((await act("host-retire-gone").apply({ payload: again.payload }, ctx)).invalid, /in part: gh-1 did not go to another machine: only mini1 may run it, or it is in line on another queue too\. Cancel it, then confirm this once more\.$/);
   goneMachines.facts = async () => ({ refused: "machine-changing", facts: { live: true, bound: [], cut: [] } });
   assert.match((await act("host-retire-gone").preview({ host: "mini1" }, ctx)).refusal, /reports, so it is not gone/);
   goneMachines.facts = async () => ({ unknown: true });

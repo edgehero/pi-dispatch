@@ -183,6 +183,7 @@ export async function finishRenameOnce({ dir, redis, open, fs, again, dropClaims
 			return got.stayed.length === 0;
 		} finally {
 			await Promise.all([from.close().catch(() => {}), to.close().catch(() => {})]);
+			if (got.taken.length > 0) log("machine_rename_waits", { from: journal.from, to: journal.to, why: "job-id-taken", jobs: got.taken.slice(0, 5) });
 		}
 	};
 	if (!(await emptyName(redis, journal.from, { open, settle, ...(again ? { again } : {}) }))) return false;

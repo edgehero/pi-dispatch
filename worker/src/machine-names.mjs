@@ -22,7 +22,7 @@ import { HOST_SET, hostKey, readLiveHosts } from "./host-registry.mjs";
 import { onlyThere, placeJob } from "./job-placement.mjs";
 import { moveClaims } from "./machine-claims.mjs";
 import { MACHINE_LIMITS } from "./machine-contract.mjs";
-import { endSchedules, moveOne, removeIdle } from "./machine-queue.mjs";
+import { carryIds, endSchedules, moveOne, removeIdle } from "./machine-queue.mjs";
 import { QUEUE, hostQueueName } from "./queue.mjs";
 import { RECOVER_PENDING_KEY, pointedJobDirs } from "./recovery-queue.mjs";
 import { SANDBOX_INVENTORY_HOSTS, sandboxInventoryKey } from "./sandbox-inventory.mjs";
@@ -114,28 +114,28 @@ export async function jobsOn(queue, { now = Date.now(), gone = false } = {}) {
 
 /**
  * Give the jobs in line on `from` to the queue `placeOf(job)` answers, each under its own id and date and with its attempts; one it
- * answers null for stays, and one another job has the id of stops the move (a schedule's run aside: the same id is the same run).
+ * answers null for stays, and so does one that is in line there too (`taken`; a schedule's run aside: the same id is the same run).
  * `from` has no reader by then: its machine has another name or no worker. `dataOf(job, over)` is its data there. Each move is one
  * step in Valkey (machine-queue.mjs), so a job is never on two queues and never runs twice, however often this is done again.
  *
  * A RUN THAT WAS CUT SHORT IS ENDED, NEVER RUN AGAIN: one that is active with nobody's lock on it goes along with the mark a stall
  * check gives, so the next pickup fails it as every stalled job is, with its comment and its record, and starts nothing.
- * `{ moved, stayed }`, each a list of ids.
+ * `{ moved, stayed, taken }`, each a list of ids; `stayed` has those of `taken` too.
  */
 export async function moveJobs(redis, from, placeOf, { dataOf = (job) => job.data } = {}) {
 	const { waiting, active } = await jobsOn(from);
-	const moved = [], stayed = [];
+	const moved = [], stayed = [], taken = [];
 	for (const job of [...waiting, ...active]) {
 		const over = active.includes(job) || job.deferredFailure !== undefined;
 		const to = await placeOf(job, over);
 		if (to === null) { stayed.push(job.id); continue; }
 		const data = dataOf(job, over);
 		const got = await moveOne(redis, from, to, job.id, { data: data === job.data ? null : data, over: STALLED_FAILED_REASON, sameRun: isSchedulerJobId(job.id) });
-		if (got === "taken") throw Object.assign(new Error("another job has this job's id"), { code: "JOB_ID_TAKEN" });
-		if (got === "locked") stayed.push(job.id);
+		if (got === "taken") taken.push(job.id);
+		if (got === "taken" || got === "locked") stayed.push(job.id);
 		if (got === "moved") moved.push(job.id);
 	}
-	return { moved, stayed };
+	return { moved, stayed, taken };
 }
 
 /** The live machines but `host`, by the registry. Throws where it was not read whole: what only `host` can run is then not known. */
@@ -149,7 +149,8 @@ async function othersThan(redis, host) {
 /**
  * The jobs in line for a machine that leaves, given to the machines that stay (`onlyThere` and `placeJob`, job-placement.mjs): the
  * shared queue, or another machine's own where only some can run it. One only this machine may run stays, and so does one whose
- * lock still runs. Then every claim on its queue names the queue its job is on now. `{ moved, stayed }`, as `moveJobs`.
+ * lock still runs. Then every claim on its queue names the queue its job is on now, and the deliveries that ended there are known
+ * where they would go now (`carryIds`). `{ moved, stayed, taken }`, as `moveJobs`.
  */
 export async function giveJobsAway(redis, host, { open }) {
 	const others = await othersThan(redis, host);
@@ -172,6 +173,7 @@ export async function giveJobsAway(redis, host, { open }) {
 		await moveClaims(redis, host, (ids) => went.find(([id]) => ids.some((one) => typeof one === "string" && one !== "" && id.endsWith(one)))?.[1] ?? QUEUE);
 		return got;
 	} finally {
+		await carryIds(redis, from, async ({ id, data }) => at(await place(id, data)));
 		await Promise.all([from, ...queues.values()].map((q) => q.close().catch(() => {})));
 	}
 }

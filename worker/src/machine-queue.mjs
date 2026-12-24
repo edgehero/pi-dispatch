@@ -5,13 +5,17 @@
  * never on both (added first and removed after, one that ran and passed its retention before the removal was made ran twice), and a
  * queue goes only in the moment nothing is in it. A job takes its whole record along: its id, attempts and stall mark. It goes on as
  * a delayed one that is due when it was due, or now, and BullMQ's own next look puts it in line, by its priority and paused or not.
+ * Its duplicate window goes along, unless another job has one there. One whose delivery has ended there already is dropped, as BullMQ
+ * itself does not take an id it knows: it would be paid for twice.
  *
  * The keys and fields are BullMQ's (bullmq-internals.mjs, pinned against the installed one by machine-queue's test).
  */
-import { DELAYED_SCORE_SHIFT, JOB_FIELD, QUEUE_KEY, queueKey } from "./bullmq-internals.mjs";
+import { DELAYED_SCORE_SHIFT, JOB_FIELD, QUEUE_KEY, isSchedulerJobId, queueKey, semanticWindowKeyOf } from "./bullmq-internals.mjs";
 
 /** A queue's keys all begin with its key of no type. */
 const NO_TYPE = "";
+/** What a duplicate window's key has after that, before its id. */
+const WINDOW = semanticWindowKeyOf({ toKey: (type) => type }, "");
 /** What a queue holds beside its jobs, as BullMQ's obliterate removes it. */
 const REST = ["events", "delay", "stalled-check", "stalled", "id", "pc", "marker", "meta", "limiter", "metrics:completed", "metrics:completed:data", "metrics:failed", "metrics:failed:data"];
 const JOB_REST = [":logs", ":dependencies", ":processed", ":failed", ":unsuccessful"];
@@ -23,7 +27,17 @@ local job, there = from .. id, to .. id
 if redis.call('EXISTS', job) == 0 then return 'gone' end
 if redis.call('EXISTS', job .. ':lock') == 1 then return 'locked' end
 local same = redis.call('EXISTS', there) == 1
-if same and ARGV[5] ~= '1' and redis.call('HGET', job, '${JOB_FIELD.timestamp}') ~= redis.call('HGET', there, '${JOB_FIELD.timestamp}') then return 'taken' end
+local born = redis.call('HGET', job, '${JOB_FIELD.timestamp}') == redis.call('HGET', there, '${JOB_FIELD.timestamp}')
+if same and ARGV[5] ~= '1' then
+  local over = redis.call('HEXISTS', there, '${JOB_FIELD.finished}') == 1
+  if not over and not born then return 'taken' end
+  -- Its own id, made known there by a retirement that stopped, and a person has it run again since.
+  if over and born then
+    redis.call('DEL', there)
+    redis.call('ZREM', to .. '${QUEUE_KEY.completed}', id)
+    same = false
+  end
+end
 local score = redis.call('ZSCORE', from .. '${QUEUE_KEY.delayed}', id)
 local n = redis.call('LREM', from .. '${QUEUE_KEY.wait}', 0, id) + redis.call('LREM', from .. '${QUEUE_KEY.paused}', 0, id) + redis.call('ZREM', from .. '${QUEUE_KEY.prioritized}', id) + redis.call('ZREM', from .. '${QUEUE_KEY.delayed}', id)
 local begun = redis.call('LREM', from .. 'active', 0, id)
@@ -38,6 +52,8 @@ end
 redis.call('RENAME', job, there)
 for _, r in ipairs(rest) do if redis.call('EXISTS', job .. r) == 1 then redis.call('RENAME', job .. r, there .. r) end end
 redis.call('HDEL', there, '${JOB_FIELD.schedulerKey}')
+local window = redis.call('HGET', there, '${JOB_FIELD.dedupId}')
+if window and redis.call('GET', from .. '${WINDOW}' .. window) == id then redis.call('RENAMENX', from .. '${WINDOW}' .. window, to .. '${WINDOW}' .. window) end
 if ARGV[2] ~= '' then redis.call('HSET', there, '${JOB_FIELD.data}', ARGV[2]) end
 if begun > 0 and redis.call('HEXISTS', there, '${JOB_FIELD.deferredFailure}') == 0 then redis.call('HSET', there, '${JOB_FIELD.deferredFailure}', ARGV[3], '${JOB_FIELD.stalls}', '1') end
 if not score then score = math.min(tonumber(ARGV[4]), tonumber(redis.call('HGET', there, '${JOB_FIELD.timestamp}')) or 0) * ${DELAYED_SCORE_SHIFT} end
@@ -61,6 +77,18 @@ for i = 1, #ARGV do
   end
 end
 return carried`;
+
+// The id of a delivery that is over, as a completed job of BullMQ's own with nothing in it: a second delivery is not taken.
+const KNOWN = `-- machine-known
+for i = 1, #ARGV do
+  local id = ARGV[i]
+  local job, there = KEYS[1] .. id, KEYS[2] .. id
+  local ended = redis.call('HGET', job, '${JOB_FIELD.finished}')
+  if ended and redis.call('EXISTS', there) == 0 then
+    redis.call('HSET', there, '${JOB_FIELD.name}', redis.call('HGET', job, '${JOB_FIELD.name}') or '', '${JOB_FIELD.data}', '{}', 'opts', '{}', '${JOB_FIELD.timestamp}', redis.call('HGET', job, '${JOB_FIELD.timestamp}') or ended, '${JOB_FIELD.finished}', ended)
+    redis.call('ZADD', KEYS[2] .. '${QUEUE_KEY.completed}', ended, id)
+  end
+end`;
 
 const REMOVE = `-- machine-queue-remove
 local q = KEYS[1]
@@ -86,10 +114,39 @@ export async function endSchedules(queue) {
 	for (const { key } of await queue.getJobSchedulers(0, -1, true)) await queue.removeJobScheduler(key);
 }
 
+/**
+ * The ids of the deliveries that are over on a queue that goes, made known where `placeOf(job)` says each would go now: the same
+ * delivery sent again starts nothing. The id and when it ended, none of its data, for as long as BullMQ keeps a finished job there. A
+ * failed one is known as a completed one is: it can be started again from its run record, and no longer from a queue. In steps of `IDS_AT_ONCE`.
+ */
+const IDS_AT_ONCE = 200;
+export async function carryIds(redis, from, placeOf) {
+	for (const set of [QUEUE_KEY.completed, QUEUE_KEY.failed]) {
+		for (let at = 0; ; at += IDS_AT_ONCE) {
+			const ids = await redis.zrange(base(from) + set, at, at + IDS_AT_ONCE - 1);
+			if (ids.length === 0) break;
+			const read = redis.pipeline();
+			for (const id of ids) read.hget(base(from) + id, JOB_FIELD.data);
+			const rows = await read.exec();
+			const by = new Map();
+			for (const [i, id] of ids.entries()) {
+				if (rows[i][0]) throw rows[i][0];
+				if (isSchedulerJobId(id)) continue; // a schedule's run has its own time in its id, and nobody sends it again
+				let data = {};
+				try { data = JSON.parse(rows[i][1]) ?? {}; } catch { /* the shared queue, as for a job that asks nothing */ }
+				const to = base(await placeOf({ id, data }));
+				if (!by.has(to)) by.set(to, []);
+				by.get(to).push(id);
+			}
+			for (const [to, some] of by) await redis.eval(KNOWN, 2, base(from), to, ...some);
+		}
+	}
+}
+
 async function* windows(redis, queue) {
 	let cursor = "0";
 	do {
-		const [next, keys] = await redis.scan(cursor, "MATCH", `${base(queue)}de:*`, "COUNT", 1000);
+		const [next, keys] = await redis.scan(cursor, "MATCH", `${base(queue)}${WINDOW}*`, "COUNT", 1000);
 		cursor = next;
 		yield* keys;
 	} while (cursor !== "0");

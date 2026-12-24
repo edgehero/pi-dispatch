@@ -300,7 +300,7 @@ const goneAction = {
     } catch { return { invalid: `Valkey did not answer while ${host} was being retired, so it may be done in part. Confirm it once more: it goes on where it was.`, partial: true }; }
     if (got.state === "applied") { moveTarget(ctx, host, null); return { ok: true, state: "applied", host }; }
     if (got.state === "partial" && got.reason === "machine-changing") return { invalid: `${host} reports again, so it is not gone: its retirement stopped there. Jobs that went to other machines stay there. Retire it from its own page.`, partial: true };
-    if (got.state === "partial") return { invalid: `${host} is retired in part: a job came into line for it meanwhile. Confirm it once more.`, partial: true };
+    if (got.state === "partial") return { invalid: got.stuck?.length > 0 ? `${host} is retired in part: ${got.stuck.slice(0, 5).join(", ")}${got.stuck.length > 5 ? ` and ${got.stuck.length - 5} more` : ""} did not go to another machine: only ${host} may run it, or it is in line on another queue too. Cancel it, then confirm this once more.` : `${host} is retired in part: a job came into line for it meanwhile. Confirm it once more.`, partial: true };
     return { invalid: goneWords(host, got.reason, got.facts) };
   },
 };

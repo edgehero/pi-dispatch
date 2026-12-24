@@ -268,12 +268,13 @@ export async function retireGone({ redis, host, jobs, by, open, questions, tasks
 		if (why !== null) return refused(why, { facts });
 		// One that comes back meanwhile writes its row again, and keeps its queue and its keys.
 		const still = async () => Number(await redis.exists(hostKey(host))) === 0;
-		const steps = [{ step: "jobs", state: (await settleJobs(redis, host, { open })).state }];
-		const queue = steps[0].state !== "failed" && (await still()) && (await settleQueue(redis, host, { open, again, still })) === "done" && (await still());
+		let { state, stuck } = await settleJobs(redis, host, { open });
+		const steps = [{ step: "jobs", state }];
+		const queue = steps[0].state !== "failed" && (await still()) && (await settleQueue(redis, host, { open, again, still, stuck: (ids) => { stuck = ids; } })) === "done" && (await still());
 		steps.push({ step: "queue", state: queue ? "done" : "failed" });
 		if (queue) { await clearNameKeys(redis, host); steps.push({ step: "keys", state: "done" }); }
 		await writeRetired(redis, { v: 1, host, at: Number(now()), by, from: "console", done: queue, steps });
-		return queue ? { state: "applied", reason: "ready", steps, facts } : { state: "partial", reason: (await still()) ? "machine-bound" : "machine-changing", steps, facts };
+		return queue ? { state: "applied", reason: "ready", steps, facts } : { state: "partial", reason: (await still()) ? "machine-bound" : "machine-changing", steps, facts, ...(stuck.length > 0 ? { stuck } : {}) };
 	} finally {
 		await redis.del(hostChangingKey(host)).catch(() => {}); // it ends by itself within a day
 	}
