@@ -806,8 +806,9 @@ function answerStarter(r) {
 /**
  * What started an ended run, from its record and its id alone, or "not recorded": never a guess from what is missing. The LATEST cause
  * first, since a job that goes on from another carries that one's fields: a recovery and an answer's run keep who made the task and the
- * automation's row, and every task, drive and follow-up has the row whose settings it runs with. So in this order: a recovery, a
- * fork, a run of pi-dispatch's own, an answer, a person's new task, a roadmap's drive, a follow-up, the run whose outbox asked for
+ * automation's row, a deadline's keeps that the run which asked was a recovery or a fork, an answer's that it was a fork, and every
+ * task, drive and follow-up has the row whose settings it runs with. So in this order: a deadline, a recovery, a fork nobody
+ * answered, a run of pi-dispatch's own, an answer, a person's new task, a roadmap's drive, a follow-up, the run whose outbox asked for
  * it, what the id tells (`cronRunOf`, a folder's task, the console), and the row, which is the whole answer only where nothing
  * else is. The row is still named beside the others. A reader who is no operator gets no person's name and no other run's id.
  */
@@ -819,11 +820,12 @@ export function starterText(r, view) {
   const code = (id) => html`<span class="code">${bannerCut(id)}</span>`;
   const row = Number.isSafeInteger(r.triggerIndex) ? starterRow(r, view) : null;
   const under = (words) => (row === null ? words : html`${words}, with the settings of ${row}`);
+  const answered = answerStarter(r);
+  if (EXPIRY_ID.test(r.jobId ?? "")) return under(answered);
   if (names(r.recoveryOf)) return under(html`a recovery of a run that was lost${run(r.recoveryOf)}`);
-  if (names(r.fork?.fromJob)) return under(html`a fork of another run${run(r.fork.fromJob)}`);
+  if (answered === null && names(r.fork?.fromJob)) return under(html`a fork of another run${run(r.fork.fromJob)}`);
   const own = ownStarter(r);
   if (own !== null) return own;
-  const answered = answerStarter(r);
   if (answered !== null) return under(answered);
   if (r.startedBy === "new-task") return under(operator && typeof r.newTask?.by === "string" ? `${r.newTask.by}, who made the task here` : "a person, who made the task here");
   if (r.startedBy === "roadmap-drive") return under("a drive of its project's roadmap");

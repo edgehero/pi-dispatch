@@ -243,7 +243,9 @@ test("what started a run: every way the worker starts one, from the worker's own
   const recovery = (job) => ({ id: `${job.id}.r1`, name: job.name, attemptsMade: 0, data: recoveryDataOf(job.data, { runId: job.id, n: 1, recoverBy: 1 }) });
   const at = "2026-10-16T13:00:00.000Z";
   const approval = (decision, actorKind, actorId) => ({ approval: { requestId: hex("d", 64), action: "deploy", decision, actorKind, actorId, decidedAt: 1 } });
-  const question = (role) => ({ question: { id: asked.id, generation: 1, role, mode: "fresh", cue: "await" } });
+  const question = (role) => ({ question: { id: asked.id, generation: 1, role, mode: "fresh", cue: "input" } });
+  const forkOf = (job) => ({ ...job, data: { ...job.data, fork: { id: hex("f", 32), fromJob: "gh-7", fromEntry: hex("f", 8), position: "at", sourceDigest: hex("f", 64), rootKey: hex("b", 32) } } });
+  const deadline = { ...(await forgeJob(event(`expiry-${hex("d", 64)}`))), id: approvalExpiryJobId(hex("d", 64)) };
   const ROW = "row 1 (label)", WITH = `, with the settings of ${ROW}`;
   const local = (purpose, over = {}) => ({ kind: "local", purpose, ...over });
 
@@ -258,13 +260,18 @@ test("what started a run: every way the worker starts one, from the worker's own
     ["a follow-up for a review", await forgeJob(followUp("review")), `pi-dispatch, which sent the work back for a review's findings, round 1 of 3${WITH}`],
     ["an answer, on a task a person made", await forgeJob(continuationFields(asked)), `an answer to the question a run asked${WITH}`, question("continue")],
     ["the same, refused before its record held the question", await forgeJob(continuationFields(asked)), `an answer to the question a run asked${WITH}`],
+    ["an answer, by the record's word alone", rerun, `an answer to the question a run asked${WITH}`, question("answer")],
+    ["an answer to a forked run", forkOf(await forgeJob(continuationFields(asked))), `an answer to the question a run asked${WITH}`, question("continue")],
+    ["an approval of a forked run", forkOf(rerun), `a person, who approved what it asked for${WITH}`, approval("approved", "operator", hex("e", 64))],
     ["an approval", await forgeJob(event("console-0123456789abcdef")), `a person, who approved what it asked for${WITH}`, approval("approved", "operator", hex("e", 64))],
     ["a decline on the forge", await forgeJob(event("0b7c1f7e-1111-4222-8333-444455556668")), `a person, who declined what it asked for${WITH}`, approval("declined", "forge", hex("e", 64))],
     ["a council's decision", await forgeJob(event("0b7c1f7e-1111-4222-8333-444455556669")), `its project's council, which approved what it asked for${WITH}`, approval("approved", "council", hex("e", 64))],
-    ["an approval's deadline", { ...(await forgeJob(event(`expiry-${hex("d", 64)}`))), id: approvalExpiryJobId(hex("d", 64)) }, `the deadline of an approval nobody answered${WITH}`, approval("declined", "system", "expiry")],
+    ["an approval's deadline", deadline, `the deadline of an approval nobody answered${WITH}`, approval("declined", "system", "expiry")],
+    ["a deadline after a recovered run", { ...deadline, data: { ...deadline.data, ...recovery(taken).data } }, `the deadline of an approval nobody answered${WITH}`],
+    ["a deadline after a forked run", forkOf(deadline), `the deadline of an approval nobody answered${WITH}`],
     ["Run again in the console", rerun, `the console, to run it again or to answer it${WITH}`],
     ["a recovery of a task a person made", recovery(taken), `a recovery of a run that was lost ${taken.id}${WITH}`],
-    ["a fork", { ...rerun, data: { ...rerun.data, fork: { id: hex("f", 32), fromJob: "gh-7", fromEntry: hex("f", 8), position: "at", sourceDigest: hex("f", 64), rootKey: hex("b", 32) } } }, `a fork of another run gh-7${WITH}`],
+    ["a fork", forkOf(rerun), `a fork of another run gh-7${WITH}`],
     ["a schedule", { id: schedulerJobId("tidy", 1791000000000), name: "local", data: cron.data }, /^the schedule tidy, for .*UTC$/],
     ["a schedule by hand", await queued((q) => enqueueTriggerRunReporting(q, cron, { now: new Date(at) })), "hand, from the schedule tidy"],
     ["a roadmap that was due", { id: "roadmap-due:plan:1764903600000", name: "local", data: cron.data }, "its roadmap, which was due, from the schedule plan"],
