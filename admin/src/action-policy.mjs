@@ -95,7 +95,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "resident-edit": rule("confirm", "A changed entry restarts the resident in a new segment that may spend.", "dispatch_resident_edit"),
   "resident-delete": rule("confirm", "Deleting stops the resident on its worker's next tick.", "dispatch_resident_delete"),
   "starter-apply": rule("confirm", "A starter adds triggers that run and spend, desks that start, and a project with its day cap.", "dispatch_starter_apply"),
-  "starter-undo": rule("confirm", "Undoing a starter removes its triggers, desks, project and day cap.", "dispatch_starter_undo"),
+  "starter-undo": rule("confirm", "Undoing a starter removes its triggers, desks, project and day cap, and cancels its automations' tasks in line.", "dispatch_starter_undo"),
   // Issue #1324 (the owner's 9 Dec decision): the fleet chat may propose upgrading a built-in starter as a card; an outside
   // one's upgrade and every roll back are a person's own, on the starter's page.
   "starter-upgrade": rule("confirm", "An upgrade may add schedules that run and spend, raise a cap, and replace a starter's flows.", "dispatch_starter_upgrade"),
@@ -152,6 +152,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "council-mandate": rule("confirm", "A council that may decide more lets models settle more, so a person confirms it.", "dispatch_council_mandate"),
   "council-notes": rule("confirm", "A council reads the decision notes as the person's own will, so a person confirms every word of them.", "dispatch_council_notes"),
   "council-narrow": rule("unattended", "Narrowing a council only sends a person more; its act refuses anything wider.", "dispatch_council_narrow"),
+  // Issue #1241: whether a council settles by itself is a person's confirm alone. A file edited to say so is shadow without it.
+  "council-decide-on": rule("person", "Only a person lets a council decide, on its project's page, once its shadow record meets the bar; no tool, chat or file can."),
+  "council-decide-off": rule("person", "Putting a council back in shadow is a press of the person's; an agent narrows its mode with the act for that."),
   // Putting that back widens it again, so it is a person's, pressed on the line where the chat said what it did.
   "council-undo": rule("chat-card", "Putting back what the fleet chat narrowed lets a council do more again, so only a person does it, on the chat's own line."),
   // Central lists: which projects a list spans, its goals and its Now limit are a person's, at the console. Its items'
@@ -182,7 +185,14 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issue #1568: what a person settled binds the agents of a task, so only a person lets one ask again.
   // Nor may an agent move the line a task is done by: a review holds its own change to it.
   "finish-set": rule("person", "What a task is done by is a person's to say, on its task."),
+  // Issue #1567: how long a machine keeps a waiting job's memory, files and keys, or a lock others wait for.
+  "question-keep": rule("person", "How long a sandbox waits for an answer is a person's to say, on its task."),
+  "question-free": rule("person", "Whether a waiting sandbox is closed is a person's to say, on its task."),
   "settled-drop": rule("person", "Whether pi may ask again what a person settled is a person's to say, on its task."),
+  "settled-project-drop": rule("person", "Whether pi may ask again what a person settled for a whole project is a person's to say, in the project's Settings."),
+  // Issue #1573: what a goal waits for is decided by a person, whom it binds and whom no council and no job stands in for.
+  "decision-answer": rule("person", "Only a person decides what a project's goal waits for, on Home or on its Roadmap; no council, job or tool can."),
+  "decision-undo": rule("person", "Only a person takes back what a person decided for a project's goal; no tool can."),
   "project-follow-ups": rule("person", "Whether a project's follow-ups start paid runs is a person's to say, in its Settings."),
   "answer-rule-set": rule("person", "An answer rule is a person's, on its own page; no tool can set this rule."),
   "envelope-rebase": rule("person", "Which envelope re-bases the fleet's split is a person's to say, on the budget split."),
@@ -204,6 +214,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issue #1357: an approval whose trigger changed, which nothing can decide any more. Ending it grants nothing, and it is
   // still a person's to say that an answer is not waited for; not the fleet chat's card either.
   "approval-end": rule("person", "Only a person ends an approval request that its trigger left behind; no tool can."),
+  // Issue #1571: the lines of a protected file, and the one way they reach a branch. Reading them and saying yes is what a person is asked for.
+  "change-approve": rule("person", "Only a person approves a change to a protected file, under its lines at the console; no tool, no agent and no council can."),
+  "change-take-back": rule("person", "Only a person takes back a change a person approved; no tool can."),
   "answer-withdraw": rule("person", "Only a person takes back an answer a person gave; no tool can."),
   // Issue #1240: Decide now. It frees a request for the person who decides it and spends nothing, and it is still theirs to say
   // that they will not wait for the votes; an agent may stop the job as any other (`cancel-active`).

@@ -221,7 +221,9 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   for (const role of ["operator", "viewer"]) {
     const list = first[`parked.${role}`].html;
     assert.match(list, /<h2[^>]*>Needs you, most urgent first<\/h2><details class="wf-tip"[^]*?<\/details><span class="wf-card__sub">4 requests<\/span>/, role);
-    assert.equal((/<tbody>([^]*?)<\/tbody>/.exec(list)?.[1].match(/<tr/g) ?? []).length, 4, `${role}: four rows`);
+    // Issue #1573: the four, split over the three kinds, the first that holds something drawn.
+    assert.deepEqual([...list.matchAll(/<a href="\/parked\?kind=(\w+)"[^>]*>[^<]+<b>(\d+)<\/b><\/a>/g)].map((m) => [m[1], m[2]]), [["decide", "2"], ["do", "2"], ["change", "0"]], role);
+    assert.equal((/<tbody>([^]*?)<\/tbody>/.exec(list)?.[1].match(/<tr/g) ?? []).length, 2, `${role}: the two to decide`);
   }
   for (const role of ["operator", "viewer"]) {
     assert.match(first[`parked.${role}`].html, /<a class="link" href="\/tasks\/github%3Aacme%2Fapi%23131" title="acme\/api#131">api#131<\/a>/, `${role}: the parked run's reference opens its task`);

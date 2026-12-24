@@ -544,7 +544,7 @@ test("the triggers watch ARMS under test, and a shut-down watch writes NOTHING (
 	// 500ms is about three times the worst arrival, and overrunning it costs a weaker claim, never a failure.
 	// It is not free on Linux: inotify never delivers a write made before the watch armed (0 of 20 trials in
 	// a node:23.5.0-bookworm container), so there this always runs to the deadline. That is the platform CI
-	// runs on, and `contract-tests` runs the suite three times per job. The settle is also NOT pinned by any
+	// runs on, and `contract-tests` runs the suite there. The settle is also NOT pinned by any
 	// assertion: delete it and this stays green, because what it removes is a false PASS at idle, not a fail.
 	const SETTLE_MS = 500;
 	const settleBy = Date.now() + SETTLE_MS;

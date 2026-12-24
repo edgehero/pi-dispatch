@@ -47,6 +47,14 @@ test("each is written down first, asked of the forge once, and links its issue; 
 	assert.deepEqual(state.finish.judged.open, []);
 });
 
+test("a person's tests left open are two by their lines, whatever key the reviewer gave them", async () => {
+	const { state, left } = harness();
+	const key = "k".repeat(40);
+	const tests = ["Print one label.", "Press the button.", "Print one label."].map((line) => ({ key, line, test: true }));
+	await left({ item: ITEM, kind: "github", repo: "acme/api", pullRequest: 140, runId: "gh-review-1", findings: tests });
+	assert.deepEqual(state.finish.found.map((f) => [f.key, f.line, f.state]), [[key, "Print one label.", "made"], [`${"k".repeat(36)}-2`, "Press the button.", "made"]]);
+});
+
 test("a refusal and an answer that does not say are kept as what they are, and neither is asked again", async () => {
 	const failing = (status) => () => { throw Object.assign(new Error("no"), status === null ? {} : { status }); };
 	for (const [makeItem, want] of [[failing(403), { state: "refused", status: 403 }], [failing(502), { state: "unknown", status: 502 }], [failing(null), { state: "unknown" }], [() => ({}), { state: "unknown" }]]) {

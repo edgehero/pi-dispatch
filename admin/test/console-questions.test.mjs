@@ -114,6 +114,16 @@ test("the run page's Question card: the outcome stays the run's own, the card sa
   assert.match(String(runQuestion(view("viewer", continued))), /answered, and its flow continued with the answer, as <a[^>]*href="\/run\?id=gh-question-eeeeeeeeeeee-2"/);
   const merged = { question: { ...questionViewOf(record({ state: "closed", closed: { cause: "merged", at: T0 } })), target: "acme/web#1360", kind: "github" } };
   assert.match(String(runQuestion(view("viewer", merged))), /<dt>State<\/dt><dd><span>closed because its item was merged<\/span>/);
+  // Issue #1566: which set of the task's this run asked, by the generations of its question; a question asked alone counts none.
+  const third = { question: { ...questionViewOf(record({ generation: 3, state: "closed", closed: { cause: "merged", at: T0 } })), target: "acme/web#1360", kind: "github" } };
+  const ofSet = (questions) => { const v = view("viewer", third); v.data.run.record.request = { priority: "normal", questions }; return String(runQuestion(v)); };
+  assert.match(ofSet(4), /4 questions at once: set 2 of 3 this task has asked so far\./);
+  assert.match(ofSet(1), /1 question at once: set 2 of 3/);
+  assert.doesNotMatch(String(runQuestion(view("viewer", third))), /this task has asked/);
+  // A record made anew since counts from one again, so it says nothing of an earlier run's set.
+  const anew = view("viewer", { question: { ...questionViewOf(record({ generation: 1, state: "closed", closed: { cause: "merged", at: T0 } })), target: "acme/web#1360", kind: "github" } });
+  anew.data.run.record.request = { priority: "normal", questions: 4 };
+  assert.doesNotMatch(String(runQuestion(anew)), /this task has asked/);
   assert.match(String(runQuestion(view("viewer", { unreachable: true }))), new RegExp(QUESTION_STATE_WORDS.unreachable.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.equal(String(runQuestion({ ...view("viewer", open), data: { run: { record: run("gh-plain") } } })), "", "a run that touched no question draws no card");
 });

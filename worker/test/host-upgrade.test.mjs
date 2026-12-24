@@ -161,7 +161,7 @@ test("readDeploymentInstall: an npm install of exact versions; a git checkout, a
 });
 
 test("plan: each package of this folder read in the registry by a fixed argv, the pi peer moved to the release's pin, what restarts, and a valid answer", async () => {
-	const w = world({ env: { PI_UPDATES_REGISTRY: "https://npm.example.test/" }, jobs: [{ id: "gh-1" }, { id: "gh-2" }], consoleHere: true });
+	const w = world({ env: { PI_UPDATES_REGISTRY: "https://npm.example.test/" }, jobs: [{ id: "gh-1" }, { id: "gh-2" }, { id: "gh-3", paused: true }], consoleHere: true });
 	const got = await w.upgrade.plan({ version: "5.7.0" });
 	assert.equal(got.state, "planned", JSON.stringify(got));
 	assert.deepEqual(got.plan, {

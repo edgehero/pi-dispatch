@@ -18,7 +18,7 @@
  * no mark says that it waits for one. A card in a lane
  * (issue #1357) is narrower, so it has short forms of its own: `suggestShort` and `blocksShort` without their reasons,
  * `unsuggested` that pi was asked for a suggestion and gave none, `todoOf` a To do's `{ question, words, act, href }` (issue #1470,
- * `todo-part.mjs`), `answerHref` where its one Answer leads, `titleHref`
+ * `todo-part.mjs`), `waitsTurn` true where something on its task has to be over before it can be answered (issue #1571), `answerHref` where its one Answer leads, `titleHref`
  * the task its title opens and `meta` the numbers under it. In full on its task, `ways` is every way to answer it, already
  * drawn (`panels/request.mjs` `requestWays`), `gate` and `spent` two more of its facts, and `counts` how many of each part
  * pi sent, which is what a viewer reads of them; `folds` are the accordion's parts the page itself adds (`foldHtml`),
@@ -35,6 +35,7 @@ import { artifactFileHref } from "../artifact-links.mjs";
 import { councilHas } from "../council-view.mjs";
 import { isTodo, todoHeld, todoPriority } from "@edgehero/pi-dispatch/question-todo";
 import { requestDetailsOf as everyDetailOf } from "@edgehero/pi-dispatch/request-contract";
+import { isProtectedChange } from "../protected-change-view.mjs";
 import { waitingSinceOf } from "../work-view.mjs";
 import { html, linesOf, quotedLinesOf } from "./html.mjs";
 import * as ui from "./kit.mjs";
@@ -45,36 +46,52 @@ import { todoAfterText, todoBackText, todoBriefHtml, todoFacts, todoForOne, todo
 export const NEEDS_YOU_HOME_MAX = 5;
 
 /**
- * Each kind: its mark (the WorkShell card's status marks: `ask` a question, `decide` a decision, `fix` a problem to fix),
+ * What a person does about it (issue #1573), in the order of the tabs: Decide, Do, or Approve a change. EVERY KIND IS EXACTLY ONE OF THE
+ * THREE (`NEED_KINDS`' `of`, a test fails for one with none), and two are told by the request itself: a To do is done, not decided, and
+ * a change to a protected file is approved under its lines (`needGroupOf`).
+ */
+export const NEED_GROUPS = Object.freeze({ decide: "Decide", do: "Do", change: "Approve a change" });
+
+/**
+ * Each kind: `of`, which of the three it is; its mark (the WorkShell card's status marks: `ask` a question, `decide` a decision, `fix` a problem to fix),
  * its word, and whether its words are a request's (the agent's, an operator's to read) or pi-dispatch's own.
  */
 export const NEED_KINDS = Object.freeze({
-  question: Object.freeze({ mark: "ask", word: "Question", request: true, since: "Asked" }),
-  approval: Object.freeze({ mark: "decide", word: "Approval", request: true, since: "Asked" }),
-  "resident-question": Object.freeze({ mark: "ask", word: "Always on asks", request: true, since: "Asked" }),
-  failed: Object.freeze({ mark: "fix", word: "Failed job", request: false, since: "Failed" }),
-  doctor: Object.freeze({ mark: "fix", word: "Doctor failing", request: false, since: "Checked" }),
-  "subscription-sign-in": Object.freeze({ mark: "fix", word: "Waits for you", request: false, since: "Waiting since" }),
-  "subscription-used": Object.freeze({ mark: "fix", word: "Used up", request: false, since: "Waiting since" }),
-  "wait-unclear": Object.freeze({ mark: "fix", word: "A wait check unread", request: false, since: "Waiting since" }),
-  resident: Object.freeze({ mark: "fix", word: "Always on", request: false, since: "Stopped" }),
+  question: Object.freeze({ of: "decide", mark: "ask", word: "Question", request: true, since: "Asked" }),
+  approval: Object.freeze({ of: "decide", mark: "decide", word: "Approval", request: true, since: "Asked" }),
+  "resident-question": Object.freeze({ of: "decide", mark: "ask", word: "Always on asks", request: true, since: "Asked" }),
+  failed: Object.freeze({ of: "do", mark: "fix", word: "Failed job", request: false, since: "Failed" }),
+  doctor: Object.freeze({ of: "do", mark: "fix", word: "Doctor failing", request: false, since: "Checked" }),
+  "subscription-sign-in": Object.freeze({ of: "do", mark: "fix", word: "Waits for you", request: false, since: "Waiting since" }),
+  "subscription-used": Object.freeze({ of: "do", mark: "fix", word: "Used up", request: false, since: "Waiting since" }),
+  "wait-unclear": Object.freeze({ of: "do", mark: "fix", word: "A wait check unread", request: false, since: "Waiting since" }),
+  resident: Object.freeze({ of: "do", mark: "fix", word: "Always on", request: false, since: "Stopped" }),
   // Issue #1359 (#1462): a dispatcher's workflow that stopped for a person, who resumes or cancels it.
-  "workflow-stopped": Object.freeze({ mark: "decide", word: "Workflow stopped", request: false, since: "Stopped" }),
+  "workflow-stopped": Object.freeze({ of: "decide", mark: "decide", word: "Workflow stopped", request: false, since: "Stopped" }),
   // Issue #1357: a project's roadmap whose flow may not make a change alone (#1254).
-  roadmap: Object.freeze({ mark: "decide", word: "Roadmap", request: false, since: "Asked" }),
+  roadmap: Object.freeze({ of: "decide", mark: "decide", word: "Roadmap", request: false, since: "Asked" }),
   // Issue #1357: what puts a task with an open pull request in Needs you, pi-dispatch's own words on the board's card.
-  "merge-left": Object.freeze({ mark: "decide", word: "A merge left to you", request: false, since: "Left" }),
-  "follow-ups-stopped": Object.freeze({ mark: "fix", word: "Follow-ups stopped", request: false, since: "Stopped" }),
+  "merge-left": Object.freeze({ of: "decide", mark: "decide", word: "A merge left to you", request: false, since: "Left" }),
+  "follow-ups-stopped": Object.freeze({ of: "do", mark: "fix", word: "Follow-ups stopped", request: false, since: "Stopped" }),
   // Issue #1568: a task whose rounds ended asks once how it ends, and one whose last round left something is a person's to finish.
-  "task-end": Object.freeze({ mark: "decide", word: "How should it end?", request: false, since: "Stopped" }),
-  "task-ended": Object.freeze({ mark: "decide", word: "Yours to finish", request: false, since: "Ended" }),
-  "checks-failed": Object.freeze({ mark: "fix", word: "Checks failed", request: false, since: "Since" }),
-  conflict: Object.freeze({ mark: "fix", word: "Does not merge", request: false, since: "Since" }),
+  "task-end": Object.freeze({ of: "decide", mark: "decide", word: "How should it end?", request: false, since: "Stopped" }),
+  "task-ended": Object.freeze({ of: "decide", mark: "decide", word: "Yours to finish", request: false, since: "Ended" }),
+  "checks-failed": Object.freeze({ of: "do", mark: "fix", word: "Checks failed", request: false, since: "Since" }),
+  conflict: Object.freeze({ of: "do", mark: "fix", word: "Does not merge", request: false, since: "Since" }),
   // And a task with none, whose last run could not start for how pi-dispatch is set up (`work-lanes.mjs` `refusedBySetup`).
-  setup: Object.freeze({ mark: "fix", word: "Setup problem", request: false, since: "Refused" }),
+  setup: Object.freeze({ of: "do", mark: "fix", word: "Setup problem", request: false, since: "Refused" }),
   // Issue #1358: and a task pi-dispatch keeps itself whose run is over with no change that waits.
-  "folder-ended": Object.freeze({ mark: "fix", word: "Its run is over", request: false, since: "Ended" }),
+  "folder-ended": Object.freeze({ of: "do", mark: "fix", word: "Its run is over", request: false, since: "Ended" }),
 });
+
+/** Which of the three an item is (`NEED_GROUPS`), by its kind and what its request is: the one rule, for a tab, a count and a card. */
+export const needGroupOf = (item) => (isTodo(item?.request?.question) ? "do" : isProtectedChange(item?.request) ? "change" : NEED_KINDS[item?.kind]?.of ?? "do");
+/** Each tab's words: after how many of its own are shown, and in place of a list that has none. */
+export const NEED_GROUP_WORDS = Object.freeze({ decide: Object.freeze({ tail: "to decide", none: "Nothing to decide." }), do: Object.freeze({ tail: "to do", none: "Nothing to do." }), change: Object.freeze({ tail: "to approve", none: "No change to approve." }) });
+/** The tab a page shows: the one asked for, else the first that has something, by their counts. */
+export const needTab = (kinds, asked) => (Object.hasOwn(NEED_GROUPS, asked ?? "") ? asked : Object.keys(NEED_GROUPS).find((g) => kinds[g] > 0) ?? "decide");
+/** The kind a parked row is, before anything is read of it. */
+export const requestKindOf = (p) => (typeof p?.resident === "string" ? "resident-question" : p?.reason === "awaiting-approval" ? "approval" : "question");
 
 /** A kind's word for who reads it: a viewer clears nothing, so nothing is said to wait for them. */
 const VIEWER_KIND_WORDS = Object.freeze({ "subscription-sign-in": "Waits for a person", "merge-left": "A merge left to a person" });
@@ -82,11 +99,17 @@ export const needWordOf = (kind, viewer = false) => (viewer ? VIEWER_KIND_WORDS[
 /** An item's own word where it has one (a To do's, which is a question's record and no question, issue #1470), else its kind's. */
 export const itemWordOf = (item, viewer = false) => item.word ?? needWordOf(item.kind, viewer);
 
+/** Which of the three an item is and its own word, for a place with no tab over it (issue #1573): "Decide · Question". */
+export const groupedWordOf = (item, viewer = false) => [...new Set([NEED_GROUPS[needGroupOf(item)], itemWordOf(item, viewer)])].join(" · ");
+
 /** Why each kind came to a person: the item's Why you, pi-dispatch's words; one a council looked at says what came of that (`council-part.mjs` `councilWhy`). */
 export const NEED_WHY = Object.freeze({
   question: "pi asked a person, and its run waits for the answer",
   // One a skill asked without a saved conversation (#917): its run ended, so nothing waits in it.
+  "question-paused": "pi asked a person and waits in its paused sandbox; the answer goes to it",
   "question-fresh": "pi asked a person and ended; the answer starts a new run of the flow that asked",
+  // Several questions answered together (issue #1566), in either mode, that no council looked at: the answer rule drafts for none (`choice-question`).
+  "question-set": "pi asked these questions together, and no rule drafts the answers to a set",
   // One a person does outside pi-dispatch (issue #1470), in either mode.
   "question-todo": "only a person can do it; pi-dispatch cannot check it, so it takes your word",
   approval: "the action pi asked for needs a person's approval",
@@ -117,6 +140,9 @@ export const needViewerText = (item) => (typeof item.said === "string" ? `${item
 
 /** What an operator reads on a console that takes no change, in place of an item's choices (the card's read-only row). */
 export const NEED_READ_ONLY_TEXT = "This console is read-only: the choices are made on one that takes changes.";
+
+/** Who asked, where a run did: pi, or the review of what it made, which left a To do for a test only a person can do (issue #1573). */
+export const askerWord = (p) => (p?.question?.review === true ? "the review" : "pi");
 
 /** Beside Answer where the planner's check of whether this console can take the answer could not be read. */
 export const NEED_CHECK_UNREAD = "Whether it can be answered here could not be read; the next refresh checks again.";
@@ -189,7 +215,7 @@ export const NEED_IMAGE_GONE = Object.freeze({
 /** What Needs you means, behind its ? on Home and on Tasks' own list (issue #1325): the kinds, their order, and what is never in it. */
 export const NEEDS_YOU_HELP = Object.freeze({
   what: "Needs you",
-  body: "What goes no further without a person: a question pi or an always-on automation asked, an approval, a To do, a merge left to a person, and what has to be fixed before work goes on. Blocking first, then High, then what has waited longest. A request its project's council still has and a To do held until a day are not here yet.",
+  body: "What goes no further without a person. Decide: a question, an approval, a merge left to a person. Do: a To do, and what has to be fixed before work goes on. Approve a change: a change to a protected file. Blocking first, then High, then what has waited longest. A request its project's council still has, a To do held until a day and a test pi runs itself are not here.",
   docs: "docs/console.md#needs-you",
 });
 
@@ -218,12 +244,13 @@ export function needsYouOrder(items) {
 /**
  * The open requests among the snapshot's parked rows whose words a load reads (`requestTexts`): the most urgent
  * `NEEDS_YOU_HOME_MAX` of each kind, by the same order, so a page asks for exactly what its rows can draw: none of one its
- * project's council has at `now`, which is not a person's yet (#1240), and no To do a person holds until a day (#1470).
+ * project's council has at `now`, which is not a person's yet (#1240), and no To do a person holds until a day (#1470). `of` keeps the
+ * ones of one tab (`needGroupOf`, issue #1573), the one Home draws.
  */
-export function needsYouRequestIds(snapshot, now = null) {
+export function needsYouRequestIds(snapshot, now = null, of = null) {
   // Parked rows that could not be read draw no request, so none of their words are asked for.
   if (snapshot?.parkedUnreachable) return { questions: [], approvals: [] };
-  const rows = (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && p.answered !== true && typeof p.answering !== "string" && !councilHas(p.council, now) && todoHeld(p.question, now) === null);
+  const rows = (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && p.answered !== true && typeof p.answering !== "string" && !councilHas(p.council, now) && todoHeld(p.question, now) === null && (of === null || needGroupOf({ kind: requestKindOf(p), request: p }) === of));
   // Issue #1461: a question by when it opened, as its row is drawn (`waitingSinceOf`), so the rows read are the rows shown.
   const ordered = needsYouOrder(rows.map((p) => ({ p, prio: requestPriority(p, now), at: waitingSinceOf(p) })));
   const questions = ordered.filter(({ p }) => p.reason !== "awaiting-approval" && /^[a-f0-9]{64}$/.test(p.question?.id ?? "")).slice(0, NEEDS_YOU_HOME_MAX).map(({ p }) => p.question.id);
@@ -319,8 +346,10 @@ function refOf(item) {
 
 
 /** The item's top line: mark, project, reference, kind (not in a narrow card), priority, waited. */
-function topHtml(item, now, { kind = true, viewer = false } = {}) {
-  return html`<div class="ny__top">${item.answered === true ? null : itemMark(item, { viewer })}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${kind ? html`<span class="ny__kind">${itemWordOf(item, viewer)}</span>` : null}${item.flagged === true && !viewer && item.answered !== true ? html`<span class="ny__prio">${ui.icon("attention", { size: "sm" })}${NEED_FLAGGED}</span>` : null}${prioHtml(item.prio)}${item.todoOf && !viewer ? todoForOne(item.todoOf.words) : null}${Number.isFinite(item.at) ? timeHtml(item.at, now, { since: item.since ?? NEED_KINDS[item.kind]?.since ?? "Since", cls: "ny__when" }) : null}</div>`;
+function topHtml(item, now, { kind = true, group = false, viewer = false } = {}) {
+  // Issue #1573: where no tab over it says it, which of the three it is, before what it is.
+  const says = kind ? (group ? groupedWordOf(item, viewer) : itemWordOf(item, viewer)) : group ? NEED_GROUPS[needGroupOf(item)] : "";
+  return html`<div class="ny__top">${item.answered === true ? null : itemMark(item, { viewer })}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}${refOf(item)}${says === "" ? null : html`<span class="ny__kind">${says}</span>`}${item.flagged === true && !viewer && item.answered !== true ? html`<span class="ny__prio">${ui.icon("attention", { size: "sm" })}${NEED_FLAGGED}</span>` : null}${prioHtml(item.prio)}${item.todoOf && !viewer ? todoForOne(item.todoOf.words) : null}${Number.isFinite(item.at) ? timeHtml(item.at, now, { since: item.since ?? NEED_KINDS[item.kind]?.since ?? "Since", cls: "ny__when" }) : null}</div>`;
 }
 
 /**
@@ -529,7 +558,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
   if (viewer && request) {
     // Its kind, project, reference, priority and wait, and nothing it says or offers: the card's viewer row has no
     // control, and its reference still leads to the item.
-    const top = head || size !== "full" ? topHtml(item, now, { kind: size !== "card", viewer }) : null;
+    const top = head || size !== "full" ? topHtml(item, now, { kind: size !== "card", group: size !== "row", viewer }) : null;
     if (size === "full") return html`<div class="ny ny--full">${top}<p class="ny__s">${needViewerText(item)}</p>${beside}${item.counts || item.councilText ? html`<dl class="wf-props">${item.counts ? html`<div><dt>The request</dt><dd>${item.counts}</dd></div>` : null}${item.councilText ? html`<div><dt>Council</dt><dd><span>${item.councilText}</span></dd></div>` : null}</dl>` : null}</div>`;
     return size === "card" ? html`<article class="${cardCls}">${top}<p class="ny__s">${needViewerText(item)}</p>${beside}</article>` : html`<li class="ny">${top}<p class="ny__s">${needViewerText(item)}</p>${beside}</li>`;
   }
@@ -579,18 +608,18 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     const left = choices - NEED_CARD_CHOICES;
     const more = parts?.count || left > 0 ? html`<p class="ny__s">${ui.icon("layers", { size: "sm" })}More on its task: ${[...(left > 0 ? [`${left} more ${left === 1 ? "choice" : "choices"}`] : []), ...(parts?.count ? [parts.count] : [])].join(", ")}</p>` : null;
     // What follows the buttons on Home is the row's: a lane card says only what stops its answer.
-    const said = after === NEED_CHECK_UNREAD ? html`<span class="ny__after">${after}</span>` : null;
+    const said = after === NEED_CHECK_UNREAD || item.waitsTurn === true ? html`<span class="ny__after">${after}</span>` : null;
     const answerLink = !answer && !item.readOnly && typeof item.answerHref === "string" ? html`${ui.btn({ href: item.answerHref, kind: ["sm", "answer"], icon: "comment", label: "Answer" })}${typeof item.pageHref === "string" ? ui.btn({ href: item.pageHref, kind: ["sm"], icon: "chev-r", label: "Open its page" }) : null}` : null;
     const cardActs = answer || answerLink || links || item.acts ? html`<div class="ny__acts">${answer ?? answerLink ?? links ?? item.acts}${said}</div>` : null;
     const meta = item.meta ? html`<p class="tk__meta">${item.meta}</p>` : null;
     // `data-slot-here`: the card a choice's preview is for, marked while that stands above the lanes (`script.mjs` `openSlot`).
-    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false, viewer })}${target}<p class="ny__s">${name}</p>${title}${back ?? leadHtml(item, { compact: true })}${effect}${detail}${item.fold ?? null}${beside}${advice}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
+    return html`<article class="${cardCls}" data-slot-here>${topHtml(item, now, { kind: false, group: true, viewer })}${target}<p class="ny__s">${name}</p>${title}${back ?? leadHtml(item, { compact: true })}${effect}${detail}${item.fold ?? null}${beside}${advice}${suggest}${blocks}${more}${ro}${cardActs}${meta}</article>`;
   }
   if (size === "full") {
     // Issue #1462: an always-on automation's To do is its own words, so its folds are credited to it by name.
     const parts = moreParts(item.more, item.checked, item.folds ?? null, typeof item.todoOf?.resident === "string" ? item.todoOf.resident : "the agent");
     // `data-slot-here`: beside the board a choice's preview opens right under the item, not under the panel's whole length.
-    return html`<div class="ny ny--full" data-slot-here>${head || target ? topHtml(item, now, { viewer }) : null}${target}${title}${back}${leadHtml(item, { whole: true })}${effect}${detail}${beside}${parts?.short ?? null}${factsHtml(item, { full: true, now })}${ro}${acts}${item.ways ?? null}${parts?.acc ?? null}${parts === null || !item.more ? null : sourceHtml(item, parts)}</div>`;
+    return html`<div class="ny ny--full" data-slot-here>${head || target ? topHtml(item, now, { group: true, viewer }) : null}${target}${title}${back}${leadHtml(item, { whole: true })}${effect}${detail}${beside}${parts?.short ?? null}${factsHtml(item, { full: true, now })}${ro}${acts}${item.ways ?? null}${parts?.acc ?? null}${parts === null || !item.more ? null : sourceHtml(item, parts)}</div>`;
   }
   // What pi-dispatch raised of a task says its second line here too: why none goes back, or what is wrong beside what stopped it.
   // `data-slot-here`: on Home a choice's preview opens right under its row, not under every row after it.

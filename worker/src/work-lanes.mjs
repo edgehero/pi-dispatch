@@ -35,7 +35,7 @@ const GATE_READY = new Set(["would-merge", "waiting"]);
  *           pull request closed since (issue #1357)
  *   merge   a person chose to merge it as it is (issue #1568), and it is no draft and still merges
  *   line    a person chose to close it, and pi-dispatch has not yet
- *   you     its open pull request needs a person: a merge-mode gate left it, or its checks failed or it does not merge
+ *   you     its open pull request needs a person: a merge-mode gate left it (not for a missing test alone, `waitsForTest`), or its checks failed or it does not merge
  *           cleanly and no follow-up goes back to its job for that (it is off, only recorded, stopped, or cannot be sent)
  *   line    its checks failed or it does not merge cleanly, and a follow-up waits to go back to its job, held or asked for once
  *           more by a person (#1309 part 3)
@@ -80,7 +80,10 @@ export function laneOf(facts, live = {}, now = Date.now()) {
 	const end = facts?.followUp?.word === "stopped" ? facts.followUp.end ?? null : null;
 	if (open && end?.choice === "merge" && pr.draft !== true && facts.mergeable !== "conflict") return { lane: "merge", since: at(end.at) ?? pushed };
 	if (open && end?.choice === "close" && end.refused === undefined) return { lane: "line", since: at(end.at) ?? pushed };
-	if (open && gate?.mode === "merge" && gate.outcome === "left" && !backFor(gate.reason)) return { lane: "you", since: at(gate.at) ?? pushed };
+	// Issue #1573: nor is one its review rejected for a test the pipeline can run, and nothing else. That is pi's to add, whether or not
+	// a round can go back for it now: it waits in line or in review, and Needs you says how many do. Once its rounds ended, a person says how it ends.
+	const lacksTest = gate?.reason === "review-rejected" && waitsForTest(facts);
+	if (open && gate?.mode === "merge" && gate.outcome === "left" && !backFor(gate.reason) && !lacksTest) return { lane: "you", since: at(gate.at) ?? pushed };
 	if (open && isRed(facts)) return goesBack ? { lane: "line", since: asked ?? pushed } : { lane: "you", since: pushed };
 	// Issue #1310: a review's rejection that goes back to its job waits in line with it; one whose follow-ups stopped (the same
 	// findings twice) is a person's. Any other rejection stands in review, where the card says it.
@@ -96,6 +99,18 @@ export function laneOf(facts, live = {}, now = Date.now()) {
 	const ended = pr !== null ? at(pr.closedAt) : facts?.itemState === "closed" ? at(facts.closedAt) : null;
 	if (ended !== null && now - ended < WORK_DONE_MS) return { lane: "done", since: ended };
 	return null;
+}
+
+/**
+ * Whether an item's open pull request waits for a test the pipeline can run, and for nothing else its review found (issue #1573): the
+ * newest review of it as it stands rejected it, and every finding is such a test, with none that only a person can do beside them.
+ */
+export function waitsForTest(facts) {
+	const pr = facts?.pr ?? null;
+	const v = facts?.verdict ?? null;
+	if (pr === null || pr.state !== "open" || v === null || v.verdict !== "reject" || (v.pr !== null && v.pr !== undefined && v.pr !== pr.number)) return false;
+	if (Number.isSafeInteger(pr.movedAt) && Number.isSafeInteger(v.at) && v.at < pr.movedAt) return false;
+	return Number.isSafeInteger(v.count) && v.count > 0 && v.missing === v.count && !(v.yours > 0);
 }
 
 /** Where a task pi-dispatch keeps itself stands by its own facts, once nothing asks, runs or waits on it. */

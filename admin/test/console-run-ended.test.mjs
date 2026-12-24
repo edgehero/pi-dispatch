@@ -331,8 +331,8 @@ test("what started a run: every way the worker starts one, from the worker's own
   }
   // Every builder that puts a paid run in line stands above: one that is added has to be given its sentence here.
   const used = new Set(["enqueueLocalJob", "enqueueLateForgeJob", "enqueueFolderTaskJob", "enqueueWatchJob", "enqueueCouncilJob", "enqueueMergeReviewJob", "enqueueAnswerDraftJob", "enqueueQuestionGroupJob", "enqueueModelPoolCheckJob", "enqueueDispatcherDecisionJob", "enqueueWorkflowStepJob", "enqueueTaskDraftJob"]);
-  // The same forge job under a window, and a step of the merge gate, which starts no container and writes no record.
-  const others = new Set(["enqueueForgeJob", "enqueueGitHubJob", "enqueueGitLabJob", "enqueueMergeGateJob"]);
+  // The same forge job under a window, and a step of the merge gate or on a protected change, which starts no container and writes no record.
+  const others = new Set(["enqueueForgeJob", "enqueueGitHubJob", "enqueueGitLabJob", "enqueueMergeGateJob", "enqueueProtectedChangeJob"]);
   assert.deepEqual(Object.keys(workerQueue).filter((name) => /^enqueue.*Job$/.test(name) && !used.has(name) && !others.has(name)), []);
 });
 

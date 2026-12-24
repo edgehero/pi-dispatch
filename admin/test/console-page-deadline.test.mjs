@@ -82,7 +82,7 @@ const READS = {
   "fleet.runsWindow": ["bound", () => ({ at: NOW, floor: false, partial: false, byOutcome: {}, byProject: [], projectsMore: 0, byReason: {}, values: {}, spentMicros: 0, unpriced: 0 })],
   // Issue #1355: what the workers read of a project's skills, and whether a person's page asks for them again.
   // Issue #1240: a project's councils, and one of them.
-  "councils.ofProject": ["valkey", () => ({ rows: [], more: 0, unreadable: 0, day: null, tallies: {} })],
+  "councils.ofProject": ["valkey", () => ({ rows: [], more: 0, unreadable: 0, day: null })],
   "councils.one": ["valkey", () => ({ none: true })],
   "skills.read": ["valkey", () => ({ repositories: new Map(), hosts: new Map(), asks: new Map() })],
   hostLoads: ["valkey", () => ({ hosts: [], more: 0 })],

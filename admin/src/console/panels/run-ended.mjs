@@ -42,7 +42,7 @@ import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RUN_ID_RE, ageText, bannerCut, canAct, cell, clockHtml, count, capMicrosOf, costText, exactTimeHtml, msOf, outcomeText, plural, runCost, runLink, table, targetLink, timeHtml, usdText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { rerunRefusal } from "./run-actions.mjs";
-import { COUNCIL_VOTES, SANDBOX_KEPT_TEXT, TRANSCRIPT_UNREAD_TEXT, command, councilHrefOf, councilLink, facts, fixActions, hiddenRecord, kindLabel, nestedText, phaseBody, possibleCalls, queuedChildrenHtml, reasonHtml, recordOf, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, titled, withRun, workPull } from "./run-parts.mjs";
+import { COUNCIL_VOTES, SANDBOX_KEPT_TEXT, TRANSCRIPT_UNREAD_TEXT, command, councilHrefOf, councilLink, letGoOnBy, facts, fixActions, hiddenRecord, kindLabel, nestedText, phaseBody, possibleCalls, queuedChildrenHtml, reasonHtml, recordOf, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, titled, withRun, workPull } from "./run-parts.mjs";
 
 /**
  * What the run page draws of a run's record once the run has ended (issue #1360, the WorkRun card), split out of `run.mjs`:
@@ -748,7 +748,7 @@ const DECIDED = Object.freeze({ approved: "approved what it asked for", declined
 
 /** An answer's run, by the question or the approval its record names, or by its id; null for any other. */
 function answerStarter(r) {
-  if (["continue", "answer"].includes(r.question?.role) || QUESTION_ID.test(r.jobId ?? "")) return "an answer to the question a run asked";
+  if (["continue", "answer"].includes(r.question?.role) || QUESTION_ID.test(r.jobId ?? "")) return `${r.startedBy === "council" ? "its project's council, which gave " : ""}an answer to the question a run asked`;
   const { decision, actorKind, actorId } = r.approval ?? {};
   if (actorId === "expiry" || EXPIRY_ID.test(r.jobId ?? "")) return "the deadline of an approval nobody answered";
   if (!Object.hasOwn(DECIDED, decision ?? "")) return null;
@@ -1140,6 +1140,7 @@ export function runEndedProps(view) {
     ["Task", html`${r.project ? html`${ui.ptag(r.project)} ` : null}${task === null ? null : html`<a class="link" href="${task}">${shortRef(item)}</a> `}${targetLink(r, view.env)}`],
     ["Attempt", html`${cell(r.attempt)} · <span class="code">${cell(r.jobId)}</span>${runPathLink(r) === null ? null : html` ${runPathLink(r)}`}`],
     ["Started by", starterText(r, view)],
+    ["Let go on by", letGoOnBy(view)],
     ["Took", html`${tookText(r) ?? "-"}${Number.isFinite(ended) ? html` · ${timeHtml(ended, view.now)}` : null}`],
     ["Turns", turns],
     ["Model", html`${[r.provider, r.model].filter(Boolean).join(" / ") || "-"}${role === null ? "" : `, for the role ${role}`}`],

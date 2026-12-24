@@ -4594,7 +4594,7 @@ test("a real err.reason token rides the hook's argv end to end, through a REAL s
 	// waitForMarker, which this shape is copied from). A nominal count undercharges every iteration by the
 	// existsSync plus the event-loop hop, so the bound it enforces is neither the number in the source nor
 	// knowable, and the term it undercharges is exactly the one that grows under the full parallel suite --
-	// which `contract-tests` runs three times per job. The old `i < 100` at 20ms read as 2s, was less, and
+	// which `contract-tests` runs. The old `i < 100` at 20ms read as 2s, was less, and
 	// missed: the assertion below then failed wearing "the hook really spawned", which reads as a defect in
 	// the failure hook and is not one.
 	//
@@ -7781,6 +7781,9 @@ async function newerFailedBoot({ env = {}, readMirroredRecord, pointer = NEWER_P
 				const from = bootLines.length;
 				handlers.failed(job, await stalledError());
 				await settleDurable();
+				// Issue #1567: a job that may ask is looked up in Valkey first, for a sandbox that waited paused. A round trip on that client is behind that read.
+				await captured.redis.ping();
+				await settleDurable();
 				const lines = parseLines(bootLines.slice(from));
 				return { lines, after: existsSync(file) ? readFileSync(file, "utf8") : null };
 			};
@@ -9229,7 +9232,7 @@ test("issue #1240: the council runtime reads the live projects, the standing ans
 	const dir = tempDir("pi-council-start-");
 	const [projects, triggers] = [join(dir, "projects.json"), join(dir, "triggers.json")];
 	const council = { mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5" }, { role: "cost", model: "openai/gpt-5.2" }] };
-	writeFileSync(projects, JSON.stringify({ version: 4, projects: [{ id: "web", members: ["github:acme/web"], council }] }));
+	writeFileSync(projects, JSON.stringify({ version: 5, projects: [{ id: "web", members: ["github:acme/web"], council }] }));
 	const standing = { id: "limits", title: "Limits", text: "Per key.", projects: ["web"], repo: "github:acme/web" };
 	writeFileSync(triggers, JSON.stringify({ version: 1, triggers: [], standingAnswers: [standing] }));
 	const asked = [];
@@ -9262,6 +9265,9 @@ test("issue #1240: the council runtime reads the live projects, the standing ans
 	assert.equal(options.remoteUrlFor({ kind: "forgejo", repo: "acme/web" }), "https://forge.example/acme/web.git");
 	assert.equal(typeof options.readItem, "function");
 	assert.equal(typeof options.resolveClassifier, "function");
+	// Issue #1568: how a task ends is read off its work record, and what a person says of a settled request joins what is settled there.
+	await assert.rejects(options.taskEnds({ kind: "github", repo: "acme/web", target: { type: "issue", number: 1 } }), /work record could not be read/, "a store that does not answer is not a no");
+	assert.equal(options.settledAnswers, captured.deps.settled, "the one its runs read");
 	assert.equal(state, "missing", "a job nobody queued");
 	assert.equal(typeof captured.deps.councilRuntime.resolve, "function", "handed to the pickup and the processor");
 	assert.equal(preparer.councilRuntime, captured.deps.councilRuntime, "and the same one to the preparer");
@@ -9269,6 +9275,106 @@ test("issue #1240: the council runtime reads the live projects, the standing ans
 	registered.failed({ id: "council-x", data, attemptsMade: 1, finishedOn: 5, opts: {} }, new Error("stalled"));
 	registered.failed({ id: "council-x", data, attemptsMade: 1, opts: {} }, new Error("stalled"));
 	assert.deepEqual(refused, [[data, null]], "the last failure alone");
+});
+
+test("issue #1241: a council that decides is handed the projects file as it is on disk, every live host or none, the item's other jobs, and one queue and one comment for the run that goes on", { skip }, async () => {
+	const { makeCouncilRuntime: real } = await import("../src/council-runtime.mjs");
+	const dir = tempDir("pi-council-decide-");
+	const projects = join(dir, "projects.json");
+	const council = (mode) => ({ version: 5, projects: [{ id: "web", members: ["github:acme/web"], council: { mode, members: [{ role: "risk", model: "anthropic/claude-opus-5-5" }, { role: "cost", model: "openai/gpt-5.2" }] } }] });
+	writeFileSync(projects, JSON.stringify(council("decide")));
+	const triggers = join(dir, "triggers.json");
+	const asks = (run) => writeFileSync(triggers, JSON.stringify({ triggers: run === null ? [] : [{ on: { type: "label", any: ["pi-triage"] }, run: { kind: "github", flow: "triage", awaitInput: true, resume: true, provider: "anthropic", model: "m", ...run } }] }));
+	asks(null);
+	const added = [];
+	const posted = [];
+	const overruled = [];
+	const runEnded = [];
+	let jobs = [];
+	let options = null;
+	const queue = { name: "pi-jobs", add: async (...args) => (added.push(args), { id: args[2]?.jobId }), getJobs: async ([state], from, to) => (state === "wait" ? jobs.slice(from, to + 1) : []), getJob: async () => undefined, waitUntilReady: async () => {}, close: async () => {}, disconnect: async () => {}, on: () => {}, off: () => {}, removeListener: () => {} };
+	const item = { kind: "github", repo: "acme/web", target: { type: "issue", number: 7 } };
+	await runStartWithRecords({
+		env: { PI_PROJECTS_FILE: projects, PI_TRIGGERS_FILE: triggers },
+		makeAuth: async () => ({ mintToken: async () => "gh-tok", selfId: 1, source: "gh" }),
+		makeHost: () => fakeHost({ postStatusComment: async (...args) => { posted.push(args); } }),
+		durable: { makeRuntimeQueue: () => queue },
+		makeCouncilRuntime: (given) => { options = given; const runtime = real(given); return { ...runtime, overruled: async (args) => (overruled.push(args), true), runEnded: async (args) => (runEnded.push(args), false) }; },
+		whileRunning: async ({ captured }) => {
+			const { settling } = options;
+			assert.equal(typeof options.switches.settleSwitch, "function");
+			// The file, not the copy the worker holds: a Confirm a moment ago binds this very settle, and a file half written settles nothing.
+			assert.equal(settling.projectsNow()[0].council.mode, "decide");
+			writeFileSync(projects, JSON.stringify(council("shadow")));
+			assert.equal(settling.projectsNow()[0].council.mode, "shadow");
+			writeFileSync(projects, "{");
+			assert.throws(() => settling.projectsNow());
+			// Every live host with what it reads, or null where one of them did not answer.
+			const { redis } = captured;
+			const row = (name) => ({ name, beatAt: String(Date.now()), jobDataVersion: "22" });
+			const was = { smembers: redis.smembers, hgetall: redis.hgetall, pttl: redis.pttl };
+			Object.assign(redis, { smembers: async () => ["h1", "h2"], hgetall: async (key) => row(key.slice("host:h:".length)), pttl: async () => 60_000 });
+			assert.deepEqual((await settling.hosts()).map((host) => [host.name, host.jobDataVersion]), [["h1", "22"], ["h2", "22"]]);
+			redis.hgetall = async (key) => { if (key.endsWith("h2")) throw new Error("gone"); return row("h1"); };
+			assert.equal(await settling.hosts(), null);
+			redis.smembers = async () => { throw new Error("gone"); };
+			assert.equal(await settling.hosts(), null);
+			// Any other job on the item, and a queue nobody could read whole.
+			redis.smembers = async () => [];
+			const source = { ...item, runId: "gh-asked" };
+			const on = (id, over = {}) => ({ id, data: { ...item, ...over } });
+			for (const [waiting, want] of [[[], false], [[on("gh-asked"), on("gh-else", { target: { type: "issue", number: 8 } }), { id: "council-1", data: { kind: "council", council: { id: "a".repeat(64) } } }], false], [[on("gh-answer", { console: { by: "ops" } })], true], [Array.from({ length: 501 }, (_, i) => on(`gh-${i}`, { repo: "acme/else" })), true]]) {
+				jobs = waiting;
+				assert.equal(await settling.answerWaits(source), want, String(waiting.length));
+			}
+			Object.assign(redis, was);
+			// The run that goes on, under its own id, with nothing in it that says who decided.
+			const request = { requestId: "e".repeat(64), ...item, state: "decided", decision: { decision: "approved", actor: { kind: "council", id: "c".repeat(64) } }, resumeJob: { ...item, flow: "fix", gates: ["budget-raise"], trigger: { deliveryId: "d-1", matched: { type: "label", index: 0 } } } };
+			await settling.enqueue("approval", request);
+			const [kind, data, opts] = added.at(-1);
+			assert.deepEqual([kind, data.approvalRequestId, data.flow, data.trigger.deliveryId, data.trigger.comment, opts.jobId], ["github", request.requestId, "fix", "council-eeeeeeeeeeee", { body: "/approve" }, "gh-council-eeeeeeeeeeee"]);
+			assert.ok(!JSON.stringify([data, opts]).includes("c".repeat(64)));
+			const asked = { id: "f".repeat(64), generation: 2, ...item, queue: "pi-jobs", continueJob: { ...item, flow: "triage", provider: "anthropic", model: "m", maxTurns: 5, trigger: { deliveryId: "d-2", event: "issues", action: "labeled", matched: { type: "label", index: 0 }, sender: { id: 7 } } } };
+			await settling.enqueue("question", asked);
+			assert.deepEqual([added.at(-1)[1].questionContinuation, added.at(-1)[2].jobId], [{ id: asked.id, generation: 2 }, "gh-question-ffffffffffff-2"]);
+			// Under its trigger as the file has it now, as a person's answer is; a file that cannot be read starts nothing, and the next look asks again.
+			const live = { ...asked, triggerIndex: 0, continueJob: { ...asked.continueJob, awaitInput: true, resume: true } };
+			asks({ maxTurns: 9 });
+			await settling.enqueue("question", live);
+			assert.equal(added.at(-1)[1].maxTurns, 9);
+			asks(null);
+			await settling.enqueue("question", live);
+			assert.equal(added.at(-1)[1].maxTurns, 5);
+			writeFileSync(triggers, "{");
+			const before = added.length;
+			await assert.rejects(async () => settling.enqueue("question", live), /the triggers file could not be read/);
+			assert.equal(added.length, before);
+			// What a reply on the item comes to: the run as it was queued, beside the comment trigger the file has now. A file nobody can read throws.
+			const way = (comment, over = {}) => {
+				writeFileSync(triggers, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: comment === null ? [] : [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", ...comment } }] }));
+				return ["question", "approval"].map((kind) => settling.replyWay(kind, kind === "question" ? { ...asked, continueJob: { ...asked.continueJob, ...over } } : { ...request, resumeJob: { ...request.resumeJob, ...over } }));
+			};
+			assert.deepEqual([way(null, { steer: true }), way({}, { steer: true }), way({ steer: true }), way({ steer: true }, { steer: true }), way({ kind: "gitlab", steer: true }, { steer: true })], [[null, null], ["reply", "reply"], ["reply", "reply"], ["steer", "steer"], [null, null]]);
+			writeFileSync(triggers, "{");
+			assert.throws(() => settling.replyWay("approval", request));
+			await settling.comment("approval", request, "The one sentence.");
+			await settling.comment("question", asked, "The other.");
+			assert.deepEqual(posted.map((args) => args.find((arg) => typeof arg === "string" && arg.startsWith("The "))), ["The one sentence.", "The other."]);
+			// A person who cancels a run a council settled, and no other, overrules it.
+			const at = new Date().toISOString();
+			const approval = { requestId: request.requestId, action: "budget-raise", decision: "approved", actorKind: "council", actorId: "c".repeat(64), decidedAt: 5 };
+			for (const [id, reason, over] of [["gh-1", "operator-cancel", { approval }], ["gh-2", "agent-cancel", { approval }], ["gh-3", "operator-cancel", { approval: { ...approval, actorKind: "operator" } }], ["gh-4", "max-minutes", { approval }], ["gh-5", "item-closed", { approval }], ["gh-6", "item-closed", {}]]) captured.recordRun({ job: { id, name: "github", data: item }, result: { outcome: "policy", reason, ...over }, startedAt: at, endedAt: at });
+			assert.deepEqual(overruled, [{ runId: "gh-1", ended: "cancelled" }, { runId: "gh-5", ended: "closed" }]);
+			// Any other end of such a run is looked at for whether its issue closed while it worked.
+			assert.deepEqual(runEnded, ["gh-2", "gh-4"].map((runId) => ({ runId, startedAt: Date.parse(at) })));
+			// The cap is the one the run would start under: its trigger's now where the file still has it, else the one the question was asked under.
+			const cap = (at, run) => { asks(run); return settling.capped({ ...live, continueJob: { ...live.continueJob, maxCostUsd: at } }); };
+			assert.deepEqual([cap("1.00", null), cap(undefined, null), cap(undefined, { maxCostUsd: "2.00" })], [true, false, true]);
+			assert.deepEqual([typeof settling.stop, typeof settling.seen.read, typeof settling.feed], ["function", "function", "function"]);
+		},
+	});
+	assert.deepEqual([overruled.length, posted.length, added.length], [2, 2, 4], "all of it ran");
+	assert.match(readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8"), /await councilOverruled\?\.\(\{ runId, ended: "steered" \}\);/, "and so does one whose words reached it while it ran");
 });
 
 test("issue #1136: a resident's folder is refused inside the stores a local job's folder is (the kept sandboxes), and inside a trigger's skills, through the worker's own wiring", { skip }, async () => {

@@ -575,6 +575,30 @@ const pickedWorkspace = (d) => {
  */
 export const hostLoadsOf = (data) => data?.hostLoads ?? (data?.hostLoadsUnread === true ? { unreachable: true, hosts: [], more: 0 } : null);
 
+/** The waiting read, `{ rows, byBucket, ... }`, or null when it was not made or failed. */
+export function waitingOf(s) {
+  const w = s?.waiting;
+  return w && typeof w === "object" && !w.unreachable && Array.isArray(w.rows) ? w : null;
+}
+
+/**
+ * Whether the subscriptions' state was read for every job waiting on a subscription (issue #1340), which Needs you
+ * needs before it says nothing is to fix: a status that failed (`unavailable`) holds none, and one read in part
+ * (`partial`: a host's status missing, or a connection seen only from another host) holds a wait's connection only where
+ * its owner's row is there. A snapshot with no status field at all (a caller that holds none) is not a failed read.
+ */
+export function subscriptionsReadFor(s, waiting) {
+  if (typeof s?.subscriptionsRead === "boolean") return s.subscriptionsRead;
+  const state = s?.subscriptionAuth?.state;
+  // Only a wait that names its connection can be judged by any read (`waitNeedsPerson`): one for the subscription's host
+  // (`subscription-owner`) or from an older worker names none, so no status could change what is said of it.
+  const rows = waiting === null ? [] : waiting.rows.filter((r) => typeof r?.why === "string" && r.why.startsWith("subscription-") && typeof r.connection === "string");
+  if (rows.length === 0 || (state !== "unavailable" && state !== "partial")) return true;
+  if (state === "unavailable") return false;
+  const connections = Array.isArray(s.subscriptionAuth.connections) ? s.subscriptionAuth.connections : [];
+  return rows.every((r) => connections.some((c) => c?.id === r.connection && c.state !== "other-host"));
+}
+
 /** A snapshot read with one of `parts` unread (`{ unreachable }`, each part's reader's own answer in an outage). */
 const partUnread = (s, parts) => s !== null && typeof s === "object" && parts.some((part) => unreached(s[part]));
 
@@ -617,6 +641,15 @@ const overlayUnread = (s) => {
  * every page, but an agent's copy of the data does not hold that mark's words, and holds these.
  */
 const dayUnread = (s) => s !== null && typeof s === "object" && (s.failures24h === null || s.runsDay === null || s.runsDay?.partial === true || s.spendByHour === null);
+
+/** Whether the decisions the goals wait for (issue #1573) were not read, whole or for one project, or an operator's words of them. */
+const decisionsUnread = (d) => Boolean(d.snapshot?.goalDecisions?.unreadable) || Boolean(d.goalDecisions?.unreadable) || (d.snapshot?.goalDecisions?.rows ?? []).some((r) => r?.unread === true);
+
+/**
+ * Issue #1585: whether a job waits on a subscription whose state was not read, which Home's Needs you and the list of
+ * everything that waits for a person both say ("The subscriptions' state could not be read"). With no such job no card says it.
+ */
+const subscriptionsUnread = (s) => s !== null && typeof s === "object" && !subscriptionsReadFor(s, waitingOf(s));
 
 /** Whether the lanes of work, which a page asked its snapshot for, were not read whole; no snapshot is its own mark. */
 const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "whole";
@@ -685,7 +718,7 @@ const PAGE_UNREAD = Object.freeze({
   // Issue #1356: Home also draws the lanes of work in flight (#1309), whose strip says when they were not read whole (a
   // snapshot without them was not asked for them, and says nothing of them), the day's runs (What pi did), the running jobs ("pi
   // is working on"), the week's spend by day and each roadmap's Now, each saying when it was not read.
-  overview: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || d.snapshot?.councilsUnreachable === true || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
+  overview: (d) => d.homeSettled === null || partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || d.snapshot?.councilsUnreachable === true || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || decisionsUnread(d) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
   // Issue #1357: the board's own: the lanes (what runs, waits and asks among them) where they were not read whole, the
   // titles, which only an operator's page reads and says were not read, and the record of the task open beside it.
   // Issue #1583: and a read behind its Needs you lane's last line ("Not read: the doctor results, so more may wait for you."), which the
@@ -716,7 +749,7 @@ const PAGE_UNREAD = Object.freeze({
   parked: (d, operator) => {
     // Issue #1357: what the list of everything that waits for a person stands on (Home's reads of it, the lanes, the
     // roadmaps and, #1359, the workflows that stopped for a person), each said under the list where it was not read, and an operator's read of the requests' words.
-    if (partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || waitingFloorMarked(d.snapshot) || residentsUnread(d.snapshot) || lanesUnread(d.snapshot) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || Boolean(d.snapshot?.workflowsStopped?.unreadable)) return true;
+    if (partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || waitingFloorMarked(d.snapshot) || residentsUnread(d.snapshot) || lanesUnread(d.snapshot) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || Boolean(d.snapshot?.workflowsStopped?.unreadable)) return true;
     if (d.snapshot?.councilsUnreachable === true || d.councilsSettled?.unreachable === true) return true;
     if (operator && (d.requestTexts?.unreachable === true || (Array.isArray(d.requestTexts?.partial) && d.requestTexts.partial.length > 0))) return true;
     if (draftsUnread(d.answerer) || checksUnread(d.parkedChecks)) return true;
@@ -1677,3 +1710,9 @@ export const RESIDENT_WORDS_WHOLE = "Read all of it on its page";
 
 /** Where a resident's question is read whole: its page, with that question drawn in full. */
 export const residentQuestionHref = (name, id) => `${hrefOf("resident", { name, question: id })}#lp-q-${id.slice(0, 12)}`;
+
+/**
+ * Whether `cancel-queued` would plan this row: it never started, never stalled, recovers no run, is no scheduler's next.
+ * A count Valkey holds malformed reads null, and is not 0.
+ */
+export const cancellable = (row) => row.attemptsMade === 0 && row.stalled === 0 && row.recovery !== true && row.schedulerNext !== true && RUN_ID_RE.test(String(row.jobId)) && typeof row.queue === "string";

@@ -214,7 +214,7 @@ test("run-job.mjs: the variable leaves the environment before pi loads, and ever
 	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
 	const block = src.slice(src.indexOf("if (!nestedRunner) {"));
 	assert.ok(block.indexOf("delete process.env.PI_TRANSCRIPT;") > -1 && block.indexOf("delete process.env.PI_TRANSCRIPT;") < block.indexOf("main()"), "removed in the job runner's block, before main runs");
-	assert.match(block, /write: \(line\) => \{\n\t+transcriptMirror\?\.drain\(\);\n\t+transcriptMirror\?\.stop\(\);\n\t+writeAllSync\(1, line\);/, "the exit writer drains first, on every path it serves");
+	assert.match(block, /write: \(line, \{ more = false \} = \{\}\) => \{\n\t+transcriptMirror\?\.drain\(\);\n\t+if \(!more\) transcriptMirror\?\.stop\(\);\n\t+writeAllSync\(1, line\);/, "the exit writer drains first, on every path it serves");
 });
 
 test("an oversize line's skip moves the line start past it: a failed write after it rewinds to its own line only (#709 review 2)", () => {

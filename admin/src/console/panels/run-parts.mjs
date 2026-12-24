@@ -8,7 +8,7 @@ import { fixButton } from "./loaded-parts.mjs";
 import { recordedSkillSteps } from "@edgehero/pi-dispatch/skill-steps";
 import { STEP_NOTES_TEXT, STEP_STATE_WORDS, stepLine, stepStates, stepsFileText, stepsUnreadableText, stepsWhyText } from "../../skill-steps-words.mjs";
 import { COUNCIL_ID_RE } from "../../council-view.mjs";
-import { councilHref } from "../council-part.mjs";
+import { choiceHtml, councilHref, saidNoText, sayNoText } from "../council-part.mjs";
 import { NO_EXPLANATION, recordReason } from "../../words.mjs";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
@@ -337,4 +337,21 @@ export function workPull(r, view) {
   const pr = r?.pr ?? (r?.type === "pull_request" && item !== null ? { number: Number(item[4]), state: null, ours: null } : null);
   if (pr === null) return null;
   return { kind: item?.[1] ?? null, pr, label: `${sep}${pr.number}`, href: item === null ? null : forgeLinkOf({ kind: item[1], target: `${item[2]}${sep}${pr.number}` }, view.data?.env ?? view.env ?? {}) };
+}
+
+/** Issue #1241: the council whose settle let this run go on with nobody asked, and a person's no to it; null for every other run. */
+export function letGoOnBy(view) {
+  const r = recordOf(view);
+  const c = view.data?.runCouncil ?? null;
+  if (c === null) return r?.startedBy === "council" ? "its project's council: no person answered" : null;
+  return html`<a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a>: ${c.members.length} of ${c.members.length} chose ${choiceHtml(c) ?? "the same"}, and no person answered${c.person === null ? null : `. A person said no to it: they ${saidNoText(c)}`}`;
+}
+
+/** The same on the page of a run that waits or works, which is while a no still stops something, with how a person says it. */
+export function letGoOnHtml(view, { works = false } = {}) {
+  const c = view.data?.runCouncil ?? null;
+  if (recordOf(view) || c === null) return null;
+  if (c.person !== null) return html`<p>${c.project}'s council let it go on, and a person said no to it: they ${saidNoText(c)}.</p>`;
+  const n = c.members.length;
+  return html`<p><a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a> let it go on, with nobody asked: ${n} of ${n} chose ${choiceHtml(c) ?? "the same"}. ${sayNoText(view, c, { it: "it", state: works ? "works" : "waits" })}</p>`;
 }

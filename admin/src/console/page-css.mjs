@@ -424,6 +424,13 @@ main:focus{outline:none}
 .live--out>.live__out{display:block}
 .live--retry .dot,.live--off .dot{animation:none}
 .wf-head__lead{min-width:0}
+/* The line under a question (issue #1567), the WorkQuestions card's own rules (design/tools/gen_work14.py). */
+.wq-lines li{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:14px 0;border-top:1px solid var(--line);font-size:14px;line-height:20px}
+.wq-lines li>span:nth-child(2){display:grid;flex:1 1 280px;gap:2px;min-width:0}
+.wq-lines li>span:nth-child(3){display:flex;flex-wrap:wrap;gap:8px}
+.wq-lines b{font-size:15px;line-height:22px}
+.wq-lines small{color:var(--ink-muted);font-size:13px;line-height:18px;overflow-wrap:anywhere}
+.wq-pill{flex:0 0 118px;padding:4px 12px;border-radius:var(--radius-pill);background:var(--tone-tint);color:var(--tone-ink);font-size:13px;line-height:18px;font-weight:650}
 .wf-crumbs{overflow:hidden;margin:-4px;padding:4px}
 .wf-crumbs>*{flex:none}
 .wf-crumbs>[aria-current]{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}

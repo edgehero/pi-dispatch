@@ -124,7 +124,7 @@ const to = (label, page, anchor = null) => ({ label, page, anchor });
 export const REASON_FAMILIES = Object.freeze([
   family("person", "A person stopped it", /^(operator-cancel|agent-cancel)$/),
   family("waits", "It waits for a person", /^(awaiting-input|awaiting-approval)$/),
-  family("request", "What it asked, and its answer", /^(approval-|answer-draft-|not-parked|question-(?!group-))/),
+  family("request", "What it asked, and its answer", /^(approval-|answer-draft-|not-parked|protected-change-|question-(?!group-))/),
   family("proxy", "Its machine's network proxy", /^egress-/, to("Open Fleet", "fleet")),
   family("machine", "Its machine", /^(backend-|venue-|podman-|netns-|openshell-|job-user-|sessions-dir-unset|recover-store-unset|container-|worker-|oom-killed|runner-policy)/, to("Open Fleet", "fleet")),
   family("settings", "The deployment's settings", /^(config-refused|settings-overlay-invalid)$/, to("Open Settings", "config")),

@@ -1856,6 +1856,8 @@ const DESKTOP_WIDTHS = SHELL_WIDTHS.filter((w) => w > VIEWPORT.width);
 // Derived, so a width added to the sweep cannot leave the step's name counting the old ones.
 const STEP_NAME = `"The console under its CSP at ${WORDS[PHONE_WIDTHS.length]} phone widths and ${WORDS[DESKTOP_WIDTHS.length]} desktop widths (issue #737)"`;
 
+const CHROME_STEP = `      - name: "The pinned Chrome, checked against its sha256 before it is unzipped"`;
+
 /** The lines of job `name` in a workflow (two-space keys under `jobs:`), up to the next job. */
 function jobLines(workflow, name) {
 	const lines = workflow.split("\n");
@@ -1879,41 +1881,44 @@ function step(lines, match) {
 	return { index: at, key, keys, run };
 }
 
-test("the workflow: the width step is in the required contract-tests job, after the install it needs, red-proof and bounded", () => {
-	const job = jobLines(WORKFLOW, "contract-tests");
-	assert.equal(job[1], "    name: pinned assumptions still hold (offline, no API key)", "the job whose name is the required context");
+test("the workflow: the width step is in the console-browsers job, half of the required check, after the install it needs, red-proof and bounded", () => {
+	const job = jobLines(WORKFLOW, "console-browsers");
+	assert.equal(job[1], "    name: the console holds in a real browser", "one of the two jobs the required check stands on (long-checks.test.mjs)");
 	const install = step(job, (line) => line.includes("- id: install"));
 	assert.equal(install.key("run"), "npm ci --no-audit --no-fund", "`id: install` is the npm ci step");
 	const width = step(job, (line) => line === `      - name: ${STEP_NAME}`);
-	assert.ok(width.index > install.index, "after the install");
+	const chrome = step(job, (line) => line === CHROME_STEP);
+	assert.ok(width.index > chrome.index && chrome.index > install.index, "after the install and the Chrome it runs");
 	assert.equal(width.key("if"), "(success() || failure()) && steps.install.outcome == 'success'", "runs after a red suite, never without node_modules");
-	assert.equal(width.key("timeout-minutes"), "39", "full-content exceptional states at nineteen widths retain prior shell coverage, with every page added since (issue #1453); the step allows bounded browser time plus Chrome setup");
+	assert.equal(width.key("timeout-minutes"), "37", "full-content exceptional states at nineteen widths retain prior shell coverage, with every page added since (issue #1453); the step allows its bounded browser time");
 	assert.equal(RUN_MS, 36 * 60_000, "the expanded full-content matrix remains bounded: a run took 22.8 of the earlier 24 minutes (issue #1453)");
 	assert.equal(NAV_MS, 20_000, "each navigation keeps its existing deadline");
-	assert.equal(Number(width.key("timeout-minutes")) * 60_000 - RUN_MS, 3 * 60_000, "the workflow reserves exactly three further minutes for download, verification and unzip");
+	assert.equal(Number(width.key("timeout-minutes")) * 60_000 - RUN_MS, 60_000, "and a minute more to start and to report");
+	assert.equal(chrome.key("timeout-minutes"), "3", "the download, its check and the unzip have their own three");
+	assert.equal(chrome.key("if"), width.key("if"));
+	assert.deepEqual(chrome.keys, ["name", "if", "timeout-minutes", "run"], "nothing else on that step either");
 	assert.ok(job.some(line => line.includes(`${RUN_MS / 60_000} minutes a run`)), "workflow comment matches the script deadline");
 	assert.deepEqual(width.keys, ["name", "if", "timeout-minutes", "run"], "nothing else on the step: no env (a CONSOLE_WIDTH_PIN there would check CI against another pin) and no continue-on-error (a red that blocks nothing)");
 	assert.ok(!job.some((line) => /^\s*continue-on-error:/.test(line)), "no step of the required job, nor the job, may go red without failing it");
 	// A skipped required job reports as passed, so the job's one `if:` is the scope job's word (long-checks.mjs, the owner's
 	// decision of 2026-12-09): it runs unless that job answered "false", and a failed scope job runs it.
-	assert.deepEqual(job.filter((line) => /^ {4}if:/.test(line)), ["    if: ${{ !cancelled() && needs.scope.outputs.long != 'false' }}"], "the required job's only job-level `if:` is the scope's");
+	assert.deepEqual(job.filter((line) => /^ {4}if:/.test(line)), ["    if: ${{ !cancelled() && needs.scope.outputs.long != 'false' }}"], "the job's only job-level `if:` is the scope's");
 	assert.doesNotMatch(WORKFLOW, /CONSOLE_WIDTH_PIN/, "the pin file's override is the worker test's alone");
-	const cmds = width.run.split("\n").filter((line) => line.trim() !== "" && !line.trim().startsWith("#"));
+	const cmds = chrome.run.split("\n").filter((line) => line.trim() !== "" && !line.trim().startsWith("#"));
 	const where = (re) => cmds.findIndex((line) => re.test(line));
 	const pinAt = where(/node \.github\/scripts\/console-width-check\.mjs --check-pin --platform linux64\)"$/);
 	const curlAt = where(/^curl /);
 	const verifyAt = where(/node \.github\/scripts\/console-width-check\.mjs --verify-zip "\$zip" --platform linux64$/);
 	const unzipAt = where(/^unzip /);
-	const runAt = where(/^CHROME="\$RUNNER_TEMP\/cft\/chrome-linux64\/chrome" node \.github\/scripts\/console-width-check\.mjs --require$/);
 	assert.ok(pinAt >= 0 && curlAt > pinAt, "the pin is checked before anything is downloaded");
 	assert.equal(cmds[curlAt], `curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o "$zip" "$url"`, "https only, redirects included, from the url the check printed");
 	assert.ok(verifyAt > curlAt && unzipAt > verifyAt, "the zip is checked against its sha256 before it is unzipped");
-	assert.ok(runAt > unzipAt, "and the check runs last, with --require so a missing Chrome is red");
-	assert.equal(cmds.length, 6, `nothing else runs in the step: ${JSON.stringify(cmds)}`);
+	assert.equal(width.key("run"), 'CHROME="$RUNNER_TEMP/cft/chrome-linux64/chrome" node .github/scripts/console-width-check.mjs --require', "with --require so a missing Chrome is red");
+	assert.equal(cmds.length, 5, `nothing else runs in the step: ${JSON.stringify(cmds)}`);
 });
 
 test("the actual agent-controls and answer-draft browser runs after verified Chrome under the required context", () => {
-	const job = jobLines(WORKFLOW, "contract-tests");
+	const job = jobLines(WORKFLOW, "console-browsers");
 	const width = step(job, line => line === `      - name: ${STEP_NAME}`);
 	const sandbox = step(job, line => line.includes('Sandbox controls work in the real browser'));
 	const answerer = step(job, line => line.includes('Agent controls and answer drafts work under the real console CSP'));
@@ -1929,7 +1934,7 @@ test("what the workflow's comment, the docs and the specs say the check does is 
 	const { states, retry } = await shellLive();
 	const [desk, phone] = [controlDoc(states, retry).expected.length, phoneControlDoc(states).expected.length];
 	const prose = (text) => text.replace(/\s+/g, " ");
-	const comment = prose(jobLines(WORKFLOW, "contract-tests").filter((line) => /^\s*#/.test(line)).map((line) => line.replace(/^\s*#\s?/, "")).join(" "));
+	const comment = prose(jobLines(WORKFLOW, "console-browsers").filter((line) => /^\s*#/.test(line)).map((line) => line.replace(/^\s*#\s?/, "")).join(" "));
 	assert.ok(comment.includes(`at ${listed(PHONE_WIDTHS)} px as a phone and at ${listed(DESKTOP_WIDTHS)} px`), "the workflow's comment names the sweep's widths");
 	assert.ok(comment.includes(`must fail with exactly their ${WORDS[desk]} and ${WORDS[phone]} problems`), "and each control's count");
 	assert.ok(comment.includes(`blind to one of those ${WORDS[desk + phone]} cannot pass`), "and what the two prove together, no more");
@@ -1952,15 +1957,15 @@ test("an Updates button that is cut off or sits on its sentence fails the sweep,
 });
 
 test("the workflow: run as GitHub runs it, a bad pin stops it before curl and a bad zip before unzip", () => {
-	const job = jobLines(WORKFLOW, "contract-tests");
-	const { run } = step(job, (line) => line === `      - name: ${STEP_NAME}`);
+	const job = jobLines(WORKFLOW, "console-browsers");
+	const { run } = step(job, (line) => line === CHROME_STEP);
 	const dir = tempDir("pd-width-step-");
 	const log = join(dir, "calls.log");
 	const stub = (name, body) => {
 		writeFileSync(join(dir, name), `#!/bin/sh\necho "${name} $*" >> "$LOG"\n${body}\n`);
 		chmodSync(join(dir, name), 0o755);
 	};
-	stub("node", 'case "$*" in *--check-pin*) [ "$FAIL" = pin ] && exit 1; echo https://storage.googleapis.com/x/chrome-linux64.zip;; *--verify-zip*) [ "$FAIL" = zip ] && exit 1;; *--require*) echo "CHROME=$CHROME" >> "$LOG";; esac; exit 0');
+	stub("node", 'case "$*" in *--check-pin*) [ "$FAIL" = pin ] && exit 1; echo https://storage.googleapis.com/x/chrome-linux64.zip;; *--verify-zip*) [ "$FAIL" = zip ] && exit 1;; esac; exit 0');
 	stub("curl", "exit 0");
 	stub("unzip", "exit 0");
 	const calls = (fail) => {
@@ -1971,12 +1976,12 @@ test("the workflow: run as GitHub runs it, a bad pin stops it before curl and a 
 	};
 	const ok = calls("");
 	assert.equal(ok.status, 0);
-	assert.deepEqual(ok.calls, ["node .github/scripts/console-width-check.mjs", "curl -fsSL", "node .github/scripts/console-width-check.mjs", "unzip -q", "node .github/scripts/console-width-check.mjs", `CHROME=${dir}/cft/chrome-linux64/chrome`]);
+	assert.deepEqual(ok.calls, ["node .github/scripts/console-width-check.mjs", "curl -fsSL", "node .github/scripts/console-width-check.mjs", "unzip -q"]);
 	assert.match(readFileSync(log, "utf8"), /^curl .* -o \S+\/chrome-linux64\.zip https:\/\/storage\.googleapis\.com\/x\/chrome-linux64\.zip$/m, "curl fetches the url --check-pin printed");
 	const badPin = calls("pin");
 	assert.notEqual(badPin.status, 0);
 	assert.deepEqual(badPin.calls, ["node .github/scripts/console-width-check.mjs"], "nothing is downloaded from a pin that does not hold");
 	const badZip = calls("zip");
 	assert.notEqual(badZip.status, 0);
-	assert.deepEqual(badZip.calls, ["node .github/scripts/console-width-check.mjs", "curl -fsSL", "node .github/scripts/console-width-check.mjs"], "nothing is unzipped or run from a zip that is not the pin's");
+	assert.deepEqual(badZip.calls, ["node .github/scripts/console-width-check.mjs", "curl -fsSL", "node .github/scripts/console-width-check.mjs"], "nothing is unzipped from a zip that is not the pin's");
 });

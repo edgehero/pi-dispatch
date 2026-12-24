@@ -55,7 +55,7 @@ function cannedDeps(overrides = {}) {
     // every render stamps the status header with `Date.now()`, so two renders that straddle a second differ
     // by one character -- and the tests that compare two renders BYTE FOR BYTE then fail on the clock cell
     // while claiming something about images or rows. Measured at 1 in 40 runs before this, in a suite
-    // `contract-tests` runs three times per job. The panel's own issue #293 test already made this point
+    // `contract-tests` ran three times per job then. The panel's own issue #293 test already made this point
     // about the header; this is the harness half, so no canned render takes the wall clock at all.
     now: () => AT,
     ...overrides,

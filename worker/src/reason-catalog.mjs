@@ -60,6 +60,13 @@ export const REASONS_DOC = "docs/reasons.md";
 const imageRefusal = (what, so) => `Refused: the job image does not declare ${what}, so ${so}. Rebuild the image from a version that has this feature. Not run.`;
 const REBUILD = "Rebuild the job image from a release that declares the feature, or set the trigger's `run.image` to one that does.";
 
+/** Issue #1571: what to do next where an approval's common step is not it. */
+const APPROVAL_NEXT = Object.freeze({
+	"protected-change-refused": "Read the run's transcript for the patch and why it was refused, then make the change yourself or start the task again.",
+	"approval-target-pending": "Decide the approval that waits on the task's page, then start the task again: pi asks once more.",
+	"approval-change-console": "Open the task in the console: Approve and apply stands under the lines.",
+});
+
 /**
  * Every top-level reason: `[token, sentence, next]`. Grouped as `docs/reasons.md` groups them. A sentence written as a
  * table read is derived; a string literal is written here for one of the three reasons in the header.
@@ -114,7 +121,7 @@ const ROWS = [
 	["council-day-cap", "The project's councils have no room left in their day for another, so this one did not start and nothing was spent.", "Raise `dayUsd` in the project's `council`, or wait for the next UTC day."],
 	["council-late", "The council waited more than 6 hours for a slot, so it was not held. Nothing was spent.", "Check what holds the job queue: a full host or a paused worker."],
 	["council-refused", TERMINAL_COMMENTS["council-refused"], "Check that each member's model in the project's `council` is a chat model the job image knows."],
-	["council-over-cap", TERMINAL_COMMENTS["council-over-cap"], "Raise `maxCostUsd` in the project's `council`: the job's log says what one vote needs (`council_over_cap`, `needsMicros`). Or put the member on a cheaper model, or on one at Anthropic's, Google's or OpenAI's own API: a member that thinks is counted there at the cap its vote is given, and at any other provider at all its model can write."],
+	["council-over-cap", TERMINAL_COMMENTS["council-over-cap"], "Raise `maxCostUsd` in the project's `council`: the job's log says what it needs to start (`council_over_cap`, `needsMicros`). Or put the member on a cheaper model, or on one at Anthropic's, Google's or OpenAI's own API: a member that thinks is counted there at the cap its vote is given, and at any other provider at all its model can write."],
 	["merge-review-invalid", "The queued merge review was malformed, or this worker cannot prepare one. No call was made.", "Nothing to do unless it repeats; then check what writes to the job queue."],
 	["merge-review-grant-changed", "The trigger no longer grants the run a review, so none was made. The merge gate's next look judges the run by the trigger as it stands.", "Nothing to do: the trigger as it stands decides."],
 	["job-image-task-draft-unsupported", "Refused: the job image cannot draft a task read only and hand the draft back signed. Nothing was spent.", REBUILD],
@@ -179,7 +186,7 @@ const ROWS = [
 	["model-roles-shadowed", TERMINAL_COMMENTS["model-roles-shadowed"], "Remove the conflicting subagent extension or staged package and run again."],
 	["job-image-model-roles-unsupported", "Refused: the job image does not declare modelRoles support. Rebuild it before running role-mapped jobs. Not run.", REBUILD],
 	["job-image-subscription-roles-unsupported", imageRefusal("subscription role children", "its runner would start this job's subagent as a separate pi process, which the subscription refuses, and the job would stop at the first child call"), REBUILD],
-	...Object.entries(APPROVAL_COMMENTS).map(([token, sentence]) => [token, sentence, "Check the current approval, its saved session, and the trigger declaration; reload before replying again."]),
+	...Object.entries(APPROVAL_COMMENTS).map(([token, sentence]) => [token, sentence, APPROVAL_NEXT[token] ?? "Check the current approval, its saved session, and the trigger declaration; reload before replying again."]),
 	// Issue #917: the question reasons. The answer itself is a completed run that started nothing; the rest end a reply or a
 	// continuation before any spend.
 	["question-answered", QUESTION_COMMENTS["question-answered"], "Nothing to fix: open the run the question names to follow the new run of its flow. The job that carries a person's report of a To do ends this way too."],
@@ -187,6 +194,12 @@ const ROWS = [
 	["question-superseded", QUESTION_COMMENTS["question-superseded"], "Answer the question as it stands now, on the item or from the console's Needs you."],
 	["question-policy-changed", QUESTION_COMMENTS["question-policy-changed"], "Review the trigger that asked; if the question still matters, let the flow ask it again under the current trigger."],
 	["question-state-unavailable", QUESTION_COMMENTS["question-state-unavailable"], "Check that Valkey answers and that every worker and the console run this release, then run the flow again if its question still matters."],
+	// Issue #1241: a bare answer on an item whose request the project's council had settled. Neither starts a run, and the comment says what became of it.
+	["council-overruled", "The project's council had settled this request, and this answer chose otherwise: it counts against the council, and the run the council let go on is stopped where it had not ended. Nothing else was started and nothing was spent.", "Nothing to fix. If the work is still wanted another way, ask for it on the item, or run its automation again."],
+	["council-decided", "The project's council had settled this request already, with the same choice, so nothing was started again and nothing was spent.", "Nothing to fix: the run the council let go on is the one there is. Its comment on the item names it."],
+	["council-word-late", "This answer came too late. The council had settled the request, and since then something else was asked there, or the request is no longer kept. Nothing was started and nothing was spent.", "Look at the item: where something waits for you there now, answer that."],
+	// Issue #1241: the same cap the settle asked for, on the worker that took the run.
+	["council-uncapped", "The project's council had let this run go on, and the worker that took it has no dollar cap for it: neither the trigger's `run.maxCostUsd` nor that host's `PI_MAX_COST_USD`. Nothing was started and nothing was spent, and the question is open again for a person.", "Answer the question on the item or in Needs you. Then set `run.maxCostUsd` on the trigger, or `PI_MAX_COST_USD` on every host."],
 	["job-image-questions-unsupported", imageRefusal("questions a fresh job answers (both `questions` and `exitAuth`)", "its runner could not ask the question `run.awaitInput` arms without `run.resume`"), REBUILD],
 	// ── Stopped while running ───────────────────────────────────────────────────────────────────────────────────────
 	["worker-abort", TERMINAL_COMMENTS["worker-abort"], "Check the worker log for the shutdown, then run the job again if its work is still wanted."],

@@ -365,6 +365,8 @@ const NOT_IN_THE_TABLE = Object.freeze({
   // after "Refused: ": docs/console.md's New automation section says what it refuses, and this table is the Edit tab's.
   "The new automation must be an object of its fields": "new",
   "The new automation's fields are missing": "new",
+  "A sandbox waits only where pi may ask": "new",
+  "Given back while it waits names a lock": "new",
   "Refused: paste one automation": "new",
   "Refused: ${": "new",
   "${newer.message}, so nothing was written; add it": "version",

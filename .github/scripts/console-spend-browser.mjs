@@ -6,14 +6,10 @@
  */
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
+import { clickOn } from "./browser-input.mjs";
 
 const ensure = (ok, why) => { if (!ok) throw new Error(why); };
-async function click(t, evaluate, selector) {
-	const at = await evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; e.scrollIntoView({block:"center",inline:"center"}); const r=e.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
-	ensure(at, `missing interactive element ${selector}`);
-	await t.send("Input.dispatchMouseEvent", { type: "mousePressed", button: "left", clickCount: 1, ...at });
-	await t.send("Input.dispatchMouseEvent", { type: "mouseReleased", button: "left", clickCount: 1, ...at });
-}
+const click = (t, evaluate, selector) => clickOn({ tab: t, evaluate, selector, inline: "center" });
 const paused = `new Promise(resolve => setTimeout(resolve, 120))`;
 
 export async function checkSpendBrowser({ browser, docs, origin, openPage, clockMs, shots }) {

@@ -316,3 +316,66 @@ test("9: queue.add refuses exactly the custom ids customJobIdAllowed refuses", {
 		await w.teardown();
 	}
 });
+
+test("10: a job that leaves its slot lets the next one be fetched, keeps its lock and ends as ever; a raised concurrency fetches nothing", { skip }, async () => {
+	const w = await world();
+	const { k } = w;
+	try {
+		const q = w.queue();
+		const ends = new Map();
+		const started = [];
+		const ended = [];
+		const worker = w.worker(q.name, (job) => {
+			started.push(job.id);
+			return new Promise((resolve, reject) => ends.set(job.id, { resolve, reject }));
+		});
+		assert.equal(worker.concurrency, 1);
+		const slots = k.detachableJobs(worker);
+		worker.on("completed", (job, result) => ended.push([job.id, result]));
+		worker.on("failed", (job, error) => ended.push([job.id, error.message]));
+		for (const id of ["waits", "next", "third", "fourth"]) await q.add("local", {}, { jobId: id });
+		await until(() => started.length === 1);
+
+		// What a raise of the concurrency does while the one slot's job waits: nothing, since the loop reads it only once a slot settles.
+		worker.concurrency = 2;
+		await sleep(400);
+		assert.deepEqual(started, ["waits"]);
+		worker.concurrency = 1;
+
+		assert.equal(slots.leave("waits"), true);
+		assert.equal(slots.leave("waits"), false, "a slot is given back once");
+		assert.equal(slots.leave("nobody"), false);
+		await until(() => started.length === 2);
+		await sleep(200);
+		assert.deepEqual(started, ["waits", "next"], "one slot was free, so one job came");
+		assert.equal(await (await q.getJob("waits")).getState(), "active");
+		assert.equal((await k.jobBeside(await q.getJob("next"), "waits")).id, "waits", "a job reaches another of its queue");
+		assert.equal(await k.jobBeside(await q.getJob("next"), "nobody"), undefined);
+		assert.equal(await k.jobBeside({ id: "made by hand" }, "waits"), undefined);
+
+		// Its end is moved and announced, and brings no job into a slot that is another's.
+		ends.get("waits").resolve({ outcome: "completed" });
+		await until(() => ended.length === 1);
+		assert.deepEqual(ended[0], ["waits", { outcome: "completed" }]);
+		await sleep(200);
+		assert.deepEqual(started, ["waits", "next"], "the end of a job outside the slots fetches nothing");
+		assert.equal(await (await q.getJob("third")).getState(), "waiting");
+
+		// The next one in turn, and one that leaves and fails: `idle` waits for it, which a close no longer does by itself.
+		ends.get("next").resolve({});
+		await until(() => started.length === 3);
+		slots.leave("third");
+		await until(() => started.length === 4);
+		let idle = false;
+		const waited = slots.idle().then(() => (idle = true));
+		await sleep(100);
+		assert.equal(idle, false);
+		ends.get("third").reject(new Error("broke"));
+		await waited;
+		assert.deepEqual(ended.find(([id]) => id === "third"), ["third", "broke"]);
+		ends.get("fourth").resolve({});
+		await until(() => ended.length === 4);
+	} finally {
+		await w.teardown();
+	}
+});

@@ -374,7 +374,7 @@ test("the fleet reader's parkedAnswerCheck judges an approval by its own request
   const requestId = "7b".repeat(32);
   let request = { version: 1, requestId, runId: "gh-7b21", kind: "github", repo: "acme/web", target: { type: "issue", number: 415 }, action: "budget-raise", toolCallId: "call-1", configDigest: approvalConfigDigest(policy), sessionKey: "s", host: "host-1", createdAt: NOW, state: "pending", identity: "x", resumeJob: job };
   let down = false;
-  const redis = { on() {}, disconnect() {}, quit: async () => {}, eval: async () => { throw new Error("no write"); }, get: async () => { if (down) throw new Error("Command timed out"); return request === null ? null : JSON.stringify(request); } };
+  const redis = { on() {}, disconnect() {}, quit: async () => {}, eval: async () => { throw new Error("no write"); }, get: async (key) => { if (down) throw new Error("Command timed out"); return request === null ? null : key.startsWith("run:approval:target:") ? requestId : JSON.stringify(request); } };
   const check = (jobs, lookup = { approval: true, requestId }) => readerOn({ jobs, paths: { triggersPath }, redis }).parkedAnswerCheck("gh-7b21", lookup);
   write(policy);
   assert.deepEqual(await check({ "gh-7b21": job }), { ok: true, limitMicros: 5_000_000, raiseMicros: 8_000_000 });
@@ -392,10 +392,15 @@ test("the fleet reader's parkedAnswerCheck judges an approval by its own request
   down = false;
   request = { ...request, state: "finished", jobId: "x", decision: { decisionId: "r", decision: "declined", actor: { kind: "system", id: "revocation" }, text: "", at: NOW } };
   assert.match((await check({ "gh-7b21": job })).refusal, /no longer pending/);
-  // A question of the same run is not asked of the approval store at all.
-  down = true;
+  // A question of the same run is answered where no approval holds its item, and nobody can say that while they are not read (issue #1571).
   write(policy);
-  assert.equal((await check({ "gh-7b21": job }, { approval: false, requestId: null })).ok, true);
+  const question = () => check({ "gh-7b21": job }, { approval: false, requestId: null });
+  assert.equal((await question()).ok, true);
+  down = true;
+  assert.deepEqual(await question(), { unreachable: true });
+  down = false;
+  request = null;
+  assert.equal((await question()).ok, true);
 });
 
 test("a request no listed run asked is judged by its run's own record: there it is answered as any other, gone from both sides a person ends it, and one nobody could read, or asked minutes ago, is neither (issue #1309)", async () => {
@@ -409,7 +414,7 @@ test("a request no listed run asked is judged by its run's own record: there it 
   const requestId = "7b".repeat(32);
   const request = { version: 1, requestId, runId: "gh-7b21", kind: "github", repo: "acme/web", target: { type: "issue", number: 415 }, action: "budget-raise", toolCallId: "call-1", configDigest: approvalConfigDigest(policy), sessionKey: "s", host: "host-1", createdAt: NOW, state: "pending", identity: "x", resumeJob: job };
   let mirror = async () => null;
-  const redis = { on() {}, disconnect() {}, quit: async () => {}, eval: async () => { throw new Error("no write"); }, get: async (key) => (key.startsWith("run:approval:") ? JSON.stringify(request) : mirror(key)) };
+  const redis = { on() {}, disconnect() {}, quit: async () => {}, eval: async () => { throw new Error("no write"); }, get: async (key) => (key.startsWith("run:approval:target:") ? requestId : key.startsWith("run:approval:") ? JSON.stringify(request) : mirror(key)) };
   const check = (age, { env = {}, approval = true } = {}) => readerOn({ jobs: { "gh-7b21": job }, paths: { triggersPath, logsDir }, redis, env }).parkedAnswerCheck("gh-7b21", { approval, requestId: approval ? requestId : null, unlisted: true, askedAt: NOW - age });
   // Neither side holds its record: gone, and past the days a saved conversation is kept no reply reaches pi either.
   assert.deepEqual(await check(2 * DAY), { refusal: RUN_GONE_ANSWER, runGone: true, reply: true, ends: requestId });
@@ -429,7 +434,7 @@ test("a request no listed run asked is judged by its run's own record: there it 
   // Its record is there, however many runs came after it: approved or declined here, as ever.
   writeFileSync(join(logsDir, "gh-7b21.json"), JSON.stringify({ jobId: "gh-7b21", kind: "github", target: "acme/web#415", outcome: "completed", reason: "awaiting-approval", approval: { requestId, action: "budget-raise" }, endedAt: iso(NOW - 20 * DAY) }));
   assert.deepEqual(await check(20 * DAY), { ok: true, limitMicros: 5_000_000, raiseMicros: 8_000_000 });
-  assert.equal((await check(20 * DAY, { approval: false })).ok, true);
+  assert.match((await check(20 * DAY, { approval: false })).refusal, /^Decide the approval that waits on this task first\. Your answer starts a new run/, "a question beside that approval has to wait for it (issue #1571)");
 });
 
 // ---- the checks through the fleet reader ---------------------------------------------------------------------------------
@@ -437,7 +442,7 @@ test("a request no listed run asked is judged by its run's own record: there it 
 /** A fleet reader on fakes: one queue whose jobs are `jobs` (id -> data), no Valkey. */
 function readerOn({ jobs = {}, paths = {}, env = {}, getJob, redis: store = null } = {}) {
   const queue = { name: "pi-jobs", getJob: getJob ?? (async (id) => (Object.hasOwn(jobs, id) ? { id, data: jobs[id] } : null)), close: async () => {} };
-  const redis = store ?? { on() {}, disconnect() {}, quit: async () => {} };
+  const redis = store ?? { on() {}, disconnect() {}, quit: async () => {}, get: async () => null, eval: async () => { throw new Error("no write"); } };
   return createFleetReader({ valkeyUrl: "redis://unused", logsDir: tempDir("pd-710-logs-"), ...paths }, { makeQueueFn: () => queue, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => NOW, dollarEnvFn: () => env, sandboxRetentionFn: sandboxRetentionOf });
 }
 

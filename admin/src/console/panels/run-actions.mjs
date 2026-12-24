@@ -23,7 +23,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { reserveText } from "../reserve-words.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
-import { lineUnread, cell, clockHtml, timeHtml, count, RUN_ID_RE, runLink, targetLink, canAct, noNextRun, runActionsUnread } from "./common.mjs";
+import { lineUnread, cell, clockHtml, timeHtml, count, RUN_ID_RE, runLink, targetLink, canAct, noNextRun, plural, runActionsUnread } from "./common.mjs";
 import { ASKING, recordOf, refusedBeforeStart, runEnded, TRANSCRIPT_UNREAD_TEXT } from "./run-parts.mjs";
 import { terminalChat } from "./run-ended.mjs";
 
@@ -241,7 +241,9 @@ function runRequestHtml(view, p) {
   // The other jobs in line on its item, as its task's page names them: an operator's load reads them while the run asks.
   const line = view.data?.waiting ?? null;
   const behind = item === null || view.role !== "operator" || view.data?.waiting === undefined ? undefined : lineUnread(line) ? null : line.rows.filter((row) => row?.item === item && typeof row.jobId === "string").map((row) => row.jobId);
-  const body = requestFull(p, { ...view, data }, { id: "run-answer", stays: true, at: (over) => (item === null ? `/run?${new URLSearchParams({ id: p.jobId })}` : hrefTo(view, "task", { item, ...over })), facts: { refHref: task, who: asked === "" ? null : `, ${asked}`, spentMicros: run?.settledMicros ?? null, ...(behind === undefined ? {} : { behind }) } });
+  // Issue #1571: an approval on its task that goes before its answer.
+  const first = view.data?.answerFirst?.first ?? view.data?.chatAnswer?.first;
+  const body = requestFull(first === undefined ? p : { ...p, first }, { ...view, data }, { id: "run-answer", stays: true, at: (over) => (item === null ? `/run?${new URLSearchParams({ id: p.jobId })}` : hrefTo(view, "task", { item, ...over })), facts: { refHref: task, who: asked === "" ? null : `, ${asked}`, spentMicros: run?.settledMicros ?? null, ...(behind === undefined ? {} : { behind }) } });
   return html`<div class="wf-card" id="p-wra-question"><div class="wf-card__h"><h2>${recordAnswered(p) ? (isTodo(p.question) ? "Its report" : "Its answer") : todoHeld(p.question, view.now) === null ? "Needs you" : "In line"}</h2>${p.question?.cueWords ? html`<span class="wf-card__sub">${recordAnswered(p) ? `${isTodo(p.question) ? "reported" : "answered"}; its run is in line` : `${p.question.cueWords}: ${isTodo(p.question) ? todoOpenWords(p.question, view.now) : QUESTION_STATE_WORDS.open}`}</span>` : null}${task === null ? null : html`<span class="wf-card__end"><a class="btn btn--sm btn--ghost" href="${task}">Open its task${ui.icon("chev-r", { size: "sm" })}</a></span>`}</div>${where}${body}</div>`;
 }
 
@@ -331,6 +333,9 @@ export function runQuestion(view) {
   const set = view.role === "operator" && Array.isArray(q?.set) && q.set.length > 0 ? q.set : null;
   const asks = Number.isSafeInteger(q?.askCount) ? html`${set === null ? null : html`${setWord(set)}, `}${q.askCount === 1 ? "once" : `${count(q.askCount)} times`}${todo ? ": its report starts a new run of the flow that asked" : q.mode === "fresh" ? ", without a saved conversation: an answer starts a new run of its flow" : ", in a saved conversation the reply resumes"}` : null;
   const item = typeof q?.target === "string" ? targetLink({ kind: q.kind, target: q.target }, view.env) : null;
+  // Issue #1566: of a set, which one it was of all this task asked under that name: each is another round for a person.
+  const sets = asked.role === "ask" && record?.request?.questions !== undefined && Number.isSafeInteger(asked.generation) && Number.isSafeInteger(q?.generation) && q.generation >= asked.generation
+    ? note(`${plural(record.request.questions, "question")} at once: set ${count(asked.generation)} of ${count(q.generation)} this task has asked so far.`) : null;
   const facts = [["Asked", asks], ["State", html`<span>${inLine !== null && state === "open" ? "answered; its run is in line" : words}${cause ? html` ${cause}` : null}${state === "claimed" && next !== null ? html`, as ${runLink(next)}` : null}</span>`], ["This run", Object.hasOwn(QUESTION_ROLE_WORDS, asked.role) ? QUESTION_ROLE_WORDS[asked.role] : null], ["On", item]].filter(([, value]) => value !== null);
   // Its words, an operator's only: a set's stand in its questions.
   const text = view.role === "operator" && set === null && typeof q?.text === "string" && q.text !== "" ? html`<blockquote class="ny__q"><p>${q.text}</p></blockquote>` : null;
@@ -345,7 +350,7 @@ export function runQuestion(view) {
   // One whose new run's job is gone (issue #1357) is withdrawn too: nothing else ends it. Where the planner takes it, alone.
   const stop = inLine === null && state !== "open" && canAct(view) && q !== null && typeof q.id === "string" && Number.isSafeInteger(q.generation) && questionWithdrawRefusalOf(q, asked.generation ?? q.generation, q.lost === true) === null ? html`${note(state === "lost" ? (todo ? TODO_LOST_STOP : QUESTION_LOST_STOP) : todo ? TODO_REPORTED_STOP : QUESTION_ANSWERED_STOP)}${formHtml(ui.questionWithdrawForm({ questionId: q.id, generation: q.generation, ...(todo ? { label: "Withdraw the To do" } : {}) }))}` : null;
   const returned = state === "open" ? returnedHtml(q, view.now) : null;
-  const body = html`${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${inLine}${returned === null ? null : note(returned)}${text}${props(facts)}${questions}${choices}${told}${stop}`;
+  const body = html`${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${inLine}${returned === null ? null : note(returned)}${text}${props(facts)}${sets}${questions}${choices}${told}${stop}`;
   return part("p-wra-question", todo ? "Its To do" : "Its question", body, { sub: state === "open" && inLine === null ? cue : null, end: taskButton(view, workItemOfRun(typeof q?.target === "string" ? q : record)) });
 }
 

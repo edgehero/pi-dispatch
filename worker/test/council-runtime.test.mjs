@@ -451,7 +451,8 @@ test("an issue with an uploaded image on GitLab, and a work item on Azure DevOps
 	};
 	const upload = "/uploads/0f3c1d2e3f4a5b6c7d8e9f0a1b2c3d4e/s.png";
 	const whole = `![s](https://forge.example.com/acme/api${upload})`;
-	assert.deepEqual(await read("gitlab", whole, `![s](${upload})`), ["whole", whole], "and the members read what the run read");
+	// Unchanged, and the members read what the run read; the picture itself is an address nobody here opens.
+	assert.deepEqual(await read("gitlab", whole, `![s](${upload})`), ["item-elsewhere", whole]);
 	assert.deepEqual(await read("gitlab", whole, `![s](${upload}) and more`), ["changed", whole]);
 	assert.deepEqual(await read("azure", "<div>Teams&nbsp;ask.</div>", "<div>Teams ask.</div>\n"), ["whole", "<div>Teams&nbsp;ask.</div>"]);
 	assert.deepEqual(await read("azure", undefined, "<div>Teams ask.</div>"), ["as-of-now", "<div>Teams ask.</div>"], "an event that brought no description gave the run none");
@@ -621,7 +622,7 @@ test("a class that nobody asked for is not this council's: its votes are none, w
 test("no log line of a council holds a word of the agent's: not its question, not a choice, not a member's reason", async () => {
 	const world = await councilWorld();
 	const words = ["zulu-key", "ZULU-LABEL", "ZULU-ASK", "ZULU-REASON", "ZULU-SAID", "ZULU-TITLE"];
-	const record = (over = {}) => question({ text: "ZULU-ASK?", choices: [{ key: "zulu-key", label: "ZULU-LABEL" }, { key: "other", label: "Other" }], ...over });
+	const record = (over = {}) => question({ text: "Keep the name ZULU-ASK?", choices: [{ key: "zulu-key", label: "ZULU-LABEL" }, { key: "other", label: "Other" }], ...over });
 	world.given = { title: "ZULU-TITLE", body: "x" };
 	world.item = { ...world.item, title: "ZULU-TITLE", body: "x" };
 	set(world, record());
@@ -1215,9 +1216,8 @@ test("a request its members could not read whole never starts, and says so", asy
 });
 
 test("a class needs the whole text: with the issue cut or unread the decision model is not asked, and nothing is inside the mandate", async () => {
-	for (const change of [(w) => { w.item = new Error("forge down"); }, (w) => { w.item = { ...w.item, body: "x".repeat(9000) }; w.given.body = w.item.body; }, (w) => { w.item = { ...w.item, older: 3 }; }]) {
+	for (const change of [(w) => { w.item = new Error("forge down"); }, (w) => { w.item = { ...w.item, body: "Teams ask for limits. ".repeat(400) }; w.given.body = w.item.body; }, (w) => { w.item = { ...w.item, older: 3 }; }]) {
 		const world = await councilWorld();
-		set(world, question({ text: "Shall I do what the issue asks?" }));
 		change(world);
 		await world.ask();
 		const { prepared, collected } = await world.run(outputOf(agreed(), { classed: null }));

@@ -16,6 +16,8 @@ import { makeGitHubAuth } from "./get-token.mjs";
 import { octokitLogOptions } from "./octokit-log.mjs";
 import { branchWord } from "./merge-gate.mjs";
 import * as gateReads from "./merge-gate-reads.mjs";
+import { gitHubChangeLacks } from "./protected-change-forges.mjs";
+import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 
 export const MERGE_DOCTOR_LIMIT = 5;
 export const MERGE_DOCTOR_MS = 10_000;
@@ -204,6 +206,44 @@ export async function mergeGrantNetworkChecks({ env, grants, repositories = [], 
 			return { installed: true, word: "unknown" };
 		}
 	}
+}
+
+const CHANGE_FIX = "docs/merge-grant.md, \"Changes to protected files\"";
+
+/** The automations that name the gate `protected-change` on GitHub (issue #1571), from parsed triggers: `{ label, repo }`, `repo` null where it names none. */
+export function changeGatesOf(triggers, labelOf) {
+	return triggers.flatMap((t, index) => (t.run?.kind === "github" && Array.isArray(t.run.gates) && t.run.gates.includes(PROTECTED_CHANGE_GATE) ? [{ label: labelOf(t, index), repo: t.run.repository ?? t.on?.repo ?? null }] : []));
+}
+
+/**
+ * Whether the merge App can put a change a person approved on the branch, for each repository such an automation names (issue #1571): a warning, since
+ * its other work goes on and the page then gives the person the patch. Read with the App's own JWT, so no token is made. Never throws; bounded as above.
+ */
+export async function changeGateChecks({ env, gates, fileExists, makeAuth = makeGitHubAuth, limit = MERGE_DOCTOR_LIMIT, deadlineMs = MERGE_DOCTOR_MS }) {
+	if (gates.length === 0) return [];
+	let identity = null;
+	try { identity = loadMergeIdentity(env, fileExists); } catch { return []; }
+	const named = (list) => list.map((g) => g.label).join(", ");
+	const warn = (label, fix = CHANGE_FIX) => ({ ok: false, warn: true, label, fix });
+	const lost = "a change to a protected file that a person approves is not put on the branch; they get the patch to push by hand";
+	if (identity === null) return [warn(`${named(gates)}: names the gate protected-change, and no merge identity is set up -- ${lost}`, `run \`pi-dispatch setup github --merge-identity\`, and give that App Workflows: Read and write; ${CHANGE_FIX}`)];
+	if ((env.GITHUB_AUTH_SOURCE ?? "gh") !== "app") return [warn(`${named(gates)}: names the gate protected-change, and the jobs do not run as a GitHub App (GITHUB_AUTH_SOURCE is not app) -- ${lost}`, "set GITHUB_AUTH_SOURCE=app (`pi-dispatch setup github`)")];
+	const repos = [...new Set(gates.map((g) => g.repo))];
+	const auth = makeAuth(identity, {});
+	auth.catch(() => {});
+	const checks = [];
+	for (const repo of repos.slice(0, limit)) {
+		const who = named(gates.filter((g) => g.repo === repo));
+		const where = repo === null ? "its installation" : repo;
+		let known = true;
+		const lacks = await withinMs(gitHubChangeLacks(() => auth, { repo, workflows: true, unread: () => { known = false; } }), deadlineMs);
+		if (!known || lacks?.timedOut) checks.push(warn(`merge identity: GitHub did not answer what it may do on ${where}, so whether it can push an approved change to a protected file is not known (${who})`, "run doctor again"));
+		else if (lacks === "no-app") checks.push(warn(`merge identity: cannot write to ${where}, and ${who} names the gate protected-change -- ${lost}`, `install the merge App there with Contents: Read and write, and Workflows: Read and write for workflow files; ${CHANGE_FIX}`));
+		else if (lacks === "no-workflows") checks.push(warn(`merge identity: has no Workflows permission on ${where}, and ${who} names the gate protected-change -- a change to a file under .github/workflows that a person approves is not put on the branch; they get the patch to push by hand`, `set Workflows: Read and write in the merge App's settings on GitHub, then accept it on the App's installation; ${CHANGE_FIX}`));
+		else checks.push({ ok: true, label: `merge identity: can push an approved change to a protected file on ${where}, a workflow file too (${who})` });
+	}
+	if (repos.length > limit) checks.push({ ok: true, label: `merge identity: ${repos.length - limit} more repositor${repos.length - limit === 1 ? "y" : "ies"} of the gate protected-change not checked (doctor reads at most ${limit})` });
+	return checks;
 }
 
 /** One repository's line: a merge-mode grant's fails where it cannot merge; any other only warns on a branch with no review. */

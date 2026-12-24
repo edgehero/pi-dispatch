@@ -82,7 +82,9 @@ import { outcomeKey, recordReason } from "../words.mjs";
 import { answeredWords, erroredReadWords, fieldNamed, FORGE_LABELS, queueErrorsLead, queueErrorsOf, shortItem, shortRef, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { PREVIEW_AGAIN } from "./confirm.mjs";
+import { COUNCIL_BAR } from "@edgehero/pi-dispatch/council-count";
 import { councilStands } from "../council-view.mjs";
+import { projectAt } from "../write-plans.mjs";
 import { hrefOf } from "./addresses.mjs";
 import { bulkResultsHtml, diffHtmlOf, displayLines, entryLinesText, lineDiff, plural, previewBarHtml, REFUSAL_STATES, refusalHtml, textHtml, unchangedBarHtml } from "./confirm-view.mjs";
 import { bindingFailure } from "./device-trust.mjs";
@@ -115,17 +117,24 @@ import { FILE_FORM_ACTIONS, FILE_FORM_ACTION_NAMES, FILE_FORM_WRITE_RULES, eachC
 import { FOLLOW_UP_COST_MOVED } from "../follow-up-words.mjs";
 import { FOLLOW_UP_ASK_ACTIONS, FOLLOW_UP_ASK_ACTION_NAMES, FOLLOW_UP_ASK_WRITE_RULES } from "./follow-up-ask-actions.mjs";
 import { FINISH_ACTIONS, FINISH_ACTION_NAMES, FINISH_WRITE_RULES } from "./finish-actions.mjs";
+import { dropKept, keepAsked, keepNow, keptByAnswer } from "./project-keep.mjs";
+import { DECISION_ACTIONS, DECISION_ACTION_NAMES, DECISION_WRITE_RULES } from "./decision-actions.mjs";
 import { SETTLED_ACTIONS, SETTLED_ACTION_NAMES, SETTLED_WRITE_RULES } from "./settled-actions.mjs";
+import { PAUSE_ACTIONS, PAUSE_ACTION_NAMES, PAUSE_WRITE_RULES } from "./pause-actions.mjs";
+import { PAUSE_ASKS_MAX } from "@edgehero/pi-dispatch/question-pause";
 import { PROJECT_FOLLOW_UPS_ACTION, PROJECT_FOLLOW_UPS_WRITE_RULE, optOutEndAction, optOutEndLabel, projectFollowUpsAction } from "./project-follow-ups.mjs";
 import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES } from "./roadmap-actions.mjs";
 import { LIST_ACTIONS, LIST_WRITE_RULES } from "./list-actions.mjs";
 // Issue #1242: a project's council, its settings, its mandate and its notes.
+import { CHANGE_ACTION_NAMES, CHANGE_WRITE_RULES, changeActions } from "./protected-change-part.mjs";
 import { COUNCIL_ACTION_NAMES, COUNCIL_WRITE_RULES, councilActions } from "./council-actions.mjs";
 // Issue #1358: a task a person writes here, made by a worker that serves its repository (new-task-actions.mjs).
 import { NEW_TASK_ACTIONS, newTaskWriteRules } from "./new-task-actions.mjs";
 import { GOAL_ACTIONS, GOAL_WRITE_RULES } from "./goal-actions.mjs";
 import { TASK_DRAFT_ACTIONS, taskDraftWriteRules } from "./task-draft-actions.mjs";
 import { FOLDER_TASK_ACTIONS, folderTaskWriteRules } from "./folder-task-actions.mjs";
+// Issue #1241: a person lets a project's council decide, and takes that back.
+import { COUNCIL_DECIDE_ACTION_NAMES, COUNCIL_DECIDE_WRITE_RULES, councilDecideActions } from "./council-decide-actions.mjs";
 import { residentsSwitchLines } from "../residents-view.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { blindToSwitch, takesIn } from "@edgehero/pi-dispatch/receiver-status";
@@ -152,6 +161,7 @@ import { STARTER_ACTIONS, STARTER_APPLY_FIELDS, STARTER_ROLLBACK_FIELDS, STARTER
 // The names only. `trigger-environment-plans.mjs` must stay out of this module's imports, which every tool reaches: the planner
 // arrives through `ctx.a`, which a tool's context does not carry (`trigger-environment-boundary.test.mjs`).
 import { TRIGGER_ENVIRONMENT_EDIT_FIELDS, triggerEntryDigest, triggerRowName } from "../trigger-edit-core.mjs";
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { planAutomationDelete, renumberedLine } from "../automation-delete.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS } from "./page-deadline.mjs";
 
@@ -586,7 +596,8 @@ function planned(result) {
   if (result?.refusal) return { refusal: String(result.refusal), ...(Number.isInteger(result.status) ? { status: result.status } : {}) };
   if (result?.unchanged) return { unchanged: String(result.unchanged) };
   if (!result?.plan) return { refusal: "the change could not be planned" };
-  return { plan: result.plan, ...(typeof result.ask === "string" ? { ask: result.ask, ...(typeof result.item === "string" ? { item: result.item } : {}) } : {}) };
+  // `settles` (issue #1568): what the answer settles of its question, for a project to keep (project-keep.mjs).
+  return { plan: result.plan, ...(result.settles !== undefined ? { settles: result.settles } : {}), ...(typeof result.ask === "string" ? { ask: result.ask, ...(typeof result.item === "string" ? { item: result.item } : {}) } : {}) };
 }
 
 /**
@@ -693,7 +704,7 @@ const withinText = ({ minutes }) => (Number.isSafeInteger(minutes) ? `within its
  * record and whether the council would have chosen the same, or that the council still votes. `key` is the choice a person makes,
  * null for their own words, which no council chose. A record that is not read in time says nothing.
  */
-async function councilLines(ctx, asks, key) {
+async function councilLines(ctx, asks, key, rows = null) {
   const got = await snapshotOf(ctx, {}, COUNCIL_LINE_READ_MS);
   const record = (Array.isArray(got.snapshot?.parked) ? got.snapshot.parked : []).find(asks)?.council ?? null;
   if (record === null || record.taken || typeof record.project !== "string") return [];
@@ -701,7 +712,14 @@ async function councilLines(ctx, asks, key) {
   if (record.state === "voting") {
     return ["overdue", "decided"].includes(councilStands(record, ctx.now())) ? [] : [`${record.project}'s council votes on it now and finishes ${withinText(record)}: its votes stay beside your answer as advice.`];
   }
-  if (record.state !== "finished" || record.mode !== "shadow" || typeof record.would !== "string" || key === null) return [];
+  if (record.state !== "finished" || record.mode !== "shadow") return [];
+  // A set counts whole (issue #1566): one other choice, or words of their own, is one miss. One that asks something back counts neither way.
+  if (Array.isArray(record.questions)) {
+    if (rows === null || record.questions.some((q) => q.would === null) || !record.questions.every((q) => rows.some((row) => row?.key === q.key && (row.choice !== undefined || row.words !== undefined)))) return [];
+    const others = record.questions.flatMap((q, i) => (rows.find((row) => row.key === q.key).choice === q.would ? [] : [String(i + 1)]));
+    return [`Counts in ${record.project}'s shadow record: its council would choose ${others.length === 0 ? "the same on every question" : `another on question ${others.join(", ")}, so it counts as a miss`}.`];
+  }
+  if (typeof record.would !== "string" || key === null) return [];
   return [`Counts in ${record.project}'s shadow record: its council would choose ${record.would === key ? "the same" : "another"}.`];
 }
 /** A preview's lines with the council's before the last, which says how the answer is audited. */
@@ -774,6 +792,10 @@ export const DELETE_LINE_READ_MS = 2500;
 /** What a delete's preview says when the jobs in line could not all be read: it cancels what it lists, so it lists them all or none. */
 export const DELETE_LINE_UNREAD = "not every job in line could be read, so the tasks this delete would cancel are not all known; nothing was changed. Try again";
 
+/** The same of a starter's Undo (issue #1543), which removes several automations at once. */
+export const UNDO_LINE_UNREAD = "not every job in line could be read, so the tasks this Undo would cancel are not all known; nothing was changed. Try again";
+export const UNDO_LINE_MOVED = "what waits in line for its automations changed since the preview, so it would cancel what you did not read; nothing was changed. Preview the Undo again";
+
 /** What its Confirm says when what waits in line is not what its preview listed. */
 export const DELETE_LINE_MOVED = "what waits in line for it changed since the preview, so it would cancel what you did not read; nothing was changed. Preview the delete again";
 
@@ -786,16 +808,20 @@ const lineJobName = (row) => { const target = typeof row.target === "string" && 
 /** A planner's refusal inside a preview that changes nothing yet: without its own "nothing was changed". */
 const keptWhy = (text) => String(text).replace(/;?\s*nothing was changed\.?$/i, "");
 
+/** The snapshot a delete reads its line from: with the jobs in line, which a snapshot leaves out unless asked, read now. */
+const lineSnapshotOf = (ctx) => snapshotOf(ctx, { waiting: true, freshWaiting: true });
+
 /**
  * What waits in line for the automation at `at`, read as the worker would judge it: the snapshot's line through the skew read
  * (`readTriggerSkew` by the entry, `byEntry`: a job of it wherever its row number now points, and one its row's number matched
  * that another entry queued named apart, by the worker's `isForgeTriggerOf` and `isCronTriggerOf`).
  * `{ local }` for a command on a forge event, whose generations its worker retires; `{ refusal }` where the line was not read
- * whole; else `{ rows, mine, others }`, each row with what the queue says of it.
+ * whole; else `{ rows, mine, others }`, each row with what the queue says of it. `read` is the snapshot of
+ * `lineSnapshotOf` that several of them share, else it takes its own.
  */
-async function deleteLineOf(ctx, at, entry) {
+async function deleteLineOf(ctx, at, entry, read = null) {
   if (entry?.run?.kind === "local" && entry?.on?.type !== "cron") return { local: true, rows: [], mine: [], others: [], alike: [], orphans: [] };
-  const s = await snapshotOf(ctx);
+  const s = read ?? await lineSnapshotOf(ctx);
   if (!s.snapshot) return s;
   const waiting = s.snapshot.waiting;
   if (!waiting || waiting.unreachable) return { refusal: DELETE_LINE_UNREAD, status: 503 };
@@ -805,6 +831,116 @@ async function deleteLineOf(ctx, at, entry) {
   const byId = new Map((waiting.rows ?? []).map((r) => [r?.jobId, r]));
   const rows = skew.queued.filter((r) => typeof r?.jobId === "string").map((r) => ({ ...byId.get(r.jobId), ...r }));
   return { snapshot: s.snapshot, rows, mine: rows.filter((r) => r.own !== false), others: rows.filter((r) => r.own === false && r.alike !== true && r.orphan !== true), alike: rows.filter((r) => r.alike === true), orphans: rows.filter((r) => r.orphan === true) };
+}
+
+/**
+ * What becomes of an automation's own jobs in line (`mine`) when it goes: each as the queued cancel finds it now, cancelled at the
+ * Confirm where it may be, else `kept` with why not; `ends` what a cancel ends with it. `{ refusal }` where a plan got no answer:
+ * the preview cannot say what the Confirm would do with that job.
+ */
+async function lineCancelsOf(ctx, mine) {
+  const cancels = [];
+  const kept = [];
+  const ends = [];
+  for (const row of mine) {
+    let res = null;
+    try { res = await ctx.a.rm.planCancelQueued({ url: ctx.a.paths.valkeyUrl, jobId: row.jobId, queue: typeof row.queue === "string" ? row.queue : null }); } catch { res = null; }
+    if (res?.plan && typeof res.plan.queue === "string") {
+      cancels.push({ jobId: row.jobId, queue: res.plan.queue, name: lineJobName(row), expect: { queue: res.plan.queue, attemptsMade: res.plan.attemptsMade, stalledCounter: res.plan.stalledCounter } });
+      ends.push(...cancelEndsLines(res.plan, ctx));
+    } else if (typeof res?.refusal === "string" && res?.unreachable === undefined) kept.push(`${lineJobName(row)} is not cancelled: ${keptWhy(res.refusal)}`);
+    else return { refusal: DELETE_LINE_UNREAD, status: 503 };
+  }
+  return { cancels, kept, ends };
+}
+
+/** The jobs beside an automation's own that its delete does not cancel, each named with why: `[jobId, line, no automation's]`. */
+const lineKeptOf = (line) => [
+  ...line.others.map((r) => [r.jobId, `${lineJobName(r)} was queued by an entry this row no longer holds, as it stood before an edit or before a row above it was deleted: it is not cancelled`]),
+  // Issue #1359 row 4: a job this automation and another alike both match may be either's: never cancelled for it.
+  ...line.alike.map((r) => [r.jobId, `${lineJobName(r)} matches this automation and another one alike, so it may be the other's: it is not cancelled, and may still run`]),
+  // A job no entry in the file matches (its entry deleted, or edited since it was queued): every delete names it, as nobody's.
+  ...line.orphans.map((r) => [r.jobId, `${lineJobName(r)} matches no automation in the file; it is not cancelled and may still run`, true]),
+];
+
+/** One more run that waits for a person, as a delete's preview says it. */
+const askingLine = (r) => `${typeof r.target === "string" ? `${shortItem(r.target)} (${r.jobId})` : r.jobId} waits for a person: its question or approval ends with the automation, and an answer starts no run`;
+
+/** The jobs a preview listed, as its Confirm compares them. */
+const listedOf = (rows) => [...new Set(rows.map((r) => r.jobId))].sort();
+
+/**
+ * Cancel what a preview listed, after the file was written, each through the queued cancel's own confirm (`cancelQueuedJob`, held to
+ * what the preview found): what its banner and its audit row say, or `{}` for none. One that could not be cancelled may still run.
+ */
+async function cancelListed(ctx, cancels) {
+  const missed = [];
+  let done = 0;
+  for (const c of cancels) {
+    let out;
+    try { out = await ctx.a.rm.cancelQueuedJob({ url: ctx.a.paths.valkeyUrl, jobId: c.jobId, expect: c.expect }); } catch { out = { unreachable: true }; }
+    if (out?.ok) done += 1;
+    else missed.push(`${c.name} ${typeof out?.invalid === "string" ? `was not cancelled (${keptWhy(out.invalid)})` : "may not have been cancelled: Valkey did not answer"} and may still run`);
+  }
+  if (cancels.length === 0) return {};
+  const counted = `cancelled ${done} of ${plural(cancels.length, "task")} in line`;
+  return { auditNote: counted, ...(missed.length > 0 ? { note: `${counted}: ${missed.join("; ")}` } : { says: `${counted.charAt(0).toUpperCase()}${counted.slice(1)}.` }) };
+}
+
+/**
+ * Issue #1543: what waits in line for the automations a starter's Undo removes (`indexes`, their rows in the file), by the rules of
+ * one automation's Delete: `{ line, lines }`, what the Confirm needs and what the preview says, or `{ refusal }`. A job is named
+ * once, however many of the rows its read finds it at, and never as kept where another of them cancels it. One that two
+ * automations alike match (`alike`) is theirs together where the Undo removes every one of them: nothing it may belong to stays.
+ */
+async function undoLineOf(ctx, entries, indexes) {
+  const removed = [...indexes].sort((a, b) => a - b);
+  const unread = { refusal: UNDO_LINE_UNREAD, status: 503 };
+  const read = removed.some((at) => !(entries[at]?.run?.kind === "local" && entries[at]?.on?.type !== "cron")) ? await lineSnapshotOf(ctx) : null;
+  if (read !== null && !read.snapshot) return read;
+  const found = [];
+  const seen = new Set();
+  for (const at of removed) {
+    const line = await deleteLineOf(ctx, at, entries[at], read);
+    if (line.refusal) return unread;
+    const wholly = (r) => Array.isArray(r.owners) && r.owners.length > 0 && r.owners.every((i) => removed.includes(i));
+    const mine = [...line.mine, ...line.alike.filter(wholly)].filter((r) => !seen.has(r.jobId));
+    for (const r of mine) seen.add(r.jobId);
+    const plan = await lineCancelsOf(ctx, mine);
+    if (plan.refusal) return unread;
+    found.push({ at, name: automationName(entries[at], at, () => `trigger row ${at + 1}`), forge: entries[at]?.on?.type !== "cron" && line.local !== true, line, ...plan });
+  }
+  const cancels = found.flatMap((f) => f.cancels);
+  const rest = found.filter((f) => f.cancels.length === 0 && f.line.local !== true).length;
+  const lines = [];
+  for (const f of found) {
+    if (f.line.local) lines.push(`${f.name}: a generation of its command in line is retired by its worker before another container starts`);
+    if (f.cancels.length > 0) lines.push(`${f.name}: cancels ${f.cancels.length === 1 ? "the task" : `the ${f.cancels.length} tasks`} in line, ${f.cancels.map((c) => c.name).join(", ")}${f.forge ? `. ${f.cancels.length === 1 ? "Its issue stays open" : "Each issue stays open"}, with what started it` : ""}`);
+    for (const line of f.kept) lines.push(`${f.name}: ${line}`);
+    for (const [jobId, line, nobodys] of lineKeptOf(f.line)) {
+      if (seen.has(jobId)) continue;
+      seen.add(jobId);
+      lines.push(nobodys ? line : `${f.name}: ${line}`);
+    }
+  }
+  if (rest > 0) lines.push(cancels.length === 0 ? "No task of its automations is in line that it cancels" : `No task of its ${rest === 1 ? "other automation" : `other ${rest} automations`} is in line that it cancels`);
+  lines.push(...new Set(found.flatMap((f) => f.ends)), "Tasks that started finish");
+  lines.push(...new Set(found.flatMap((f) => askingRunsOf(ctx, f.line.snapshot ?? null, f.at).map(askingLine))));
+  if (entries.some((_, i) => i > removed[0] && !removed.includes(i))) lines.push("The rows below move up, so their addresses change. Questions and approvals that their runs wait for end too: they name the row their automation stood at");
+  return { lines, line: { cancels, listed: listedOf(found.flatMap((f) => f.line.rows)), removed: found.filter((f) => f.line.local !== true).map((f) => ({ at: f.at, entry: entries[f.at] })) } };
+}
+
+/** Whether what waits in line for them is still what the Undo's preview listed: null, or why its Confirm refuses. */
+async function undoLineMoved(ctx, line) {
+  if (line.removed.length === 0) return null;
+  const read = await lineSnapshotOf(ctx);
+  const rows = [];
+  for (const { at, entry } of line.removed) {
+    const again = read.snapshot ? await deleteLineOf(ctx, at, entry, read) : read;
+    if (again.refusal) return UNDO_LINE_UNREAD.replace(/ Try again$/, " Preview the Undo again");
+    rows.push(...again.rows);
+  }
+  return JSON.stringify(listedOf(rows)) === JSON.stringify(line.listed) ? null : UNDO_LINE_MOVED;
 }
 
 /** The runs of the automation that wait for a person now: a question or an approval its deletion ends (`triggerDetailOf`). */
@@ -841,20 +977,9 @@ function automationDeleteAction() {
       const p = got.plan;
       const line = await deleteLineOf(ctx, at, p.entry);
       if (line.refusal) return line;
-      // Each job as the queued cancel finds it now: cancelled at the Confirm where it may be, else said with why not.
-      const cancels = [];
-      const kept = [];
-      const ends = [];
-      for (const row of line.mine) {
-        let res = null;
-        try { res = await ctx.a.rm.planCancelQueued({ url: ctx.a.paths.valkeyUrl, jobId: row.jobId, queue: typeof row.queue === "string" ? row.queue : null }); } catch { res = null; }
-        if (res?.plan && typeof res.plan.queue === "string") {
-          cancels.push({ jobId: row.jobId, queue: res.plan.queue, name: lineJobName(row), expect: { queue: res.plan.queue, attemptsMade: res.plan.attemptsMade, stalledCounter: res.plan.stalledCounter } });
-          ends.push(...cancelEndsLines(res.plan, ctx));
-        } else if (typeof res?.refusal === "string" && res?.unreachable === undefined) kept.push(`${lineJobName(row)} is not cancelled: ${keptWhy(res.refusal)}`);
-        // A plan nobody answered is no reason to keep the job: the preview cannot say what the Confirm would do with it.
-        else return { refusal: DELETE_LINE_UNREAD, status: 503 };
-      }
+      const plan = await lineCancelsOf(ctx, line.mine);
+      if (plan.refusal) return plan;
+      const { cancels, kept, ends } = plan;
       const forge = p.type !== "cron" && !line.local;
       const asking = askingRunsOf(ctx, line.snapshot ?? null, at);
       const later = p.count > p.index + 1;
@@ -862,19 +987,15 @@ function automationDeleteAction() {
         cancels.length > 0 ? `Cancels ${cancels.length === 1 ? "the task" : `the ${cancels.length} tasks`} in line: ${cancels.map((c) => c.name).join(", ")}.${forge ? ` ${cancels.length === 1 ? "Its issue stays open" : "Each issue stays open"}, with what started it` : ""}` : line.local ? "A generation of its command in line is retired by its worker before another container starts" : "No task of it is in line, so nothing is cancelled",
         ...[...new Set(ends)],
         ...kept,
-        ...line.others.map((r) => `${lineJobName(r)} was queued by an entry this row no longer holds, as it stood before an edit or before a row above it was deleted: it is not cancelled`),
-        // Issue #1359 row 4: a job this automation and another alike both match may be either's: never cancelled for it.
-        ...line.alike.map((r) => `${lineJobName(r)} matches this automation and another one alike, so it may be the other's: it is not cancelled, and may still run`),
-        // A job no entry in the file matches (its entry deleted, or edited since it was queued): every delete names it.
-        ...line.orphans.map((r) => `${lineJobName(r)} matches no automation in the file; it is not cancelled and may still run`),
+        ...lineKeptOf(line).map(([, said]) => said),
         "Tasks that started finish",
-        ...asking.map((r) => `${typeof r.target === "string" ? `${shortItem(r.target)} (${r.jobId})` : r.jobId} waits for a person: its question or approval ends with the automation, and an answer starts no run`),
+        ...asking.map(askingLine),
         renumberedLine(p.index, p.count),
         later ? "Questions and approvals that the later rows' runs wait for end too: they name the row their automation stood at" : null,
         p.grant ? "Its merge grant goes with it" : null,
         "Audited as trigger-delete, with your name",
       ].filter((l) => l !== null);
-      const res = await fileChange(ctx, { target: ctx.a.paths.triggersPath, expect: p.expect, summary: [p.title, ...lines], run: (fs, exp) => writeTriggersOf(p, ctx, { fs, expect: exp }), payload: { cancels, listed: line.rows.map((r) => r.jobId).sort(), local: line.local === true, index: at, entry: p.entry }, plan: p });
+      const res = await fileChange(ctx, { target: ctx.a.paths.triggersPath, expect: p.expect, summary: [p.title, ...lines], run: (fs, exp) => writeTriggersOf(p, ctx, { fs, expect: exp }), payload: { cancels, listed: listedOf(line.rows), local: line.local === true, index: at, entry: p.entry }, plan: p });
       if (res.refusal || res.unchanged) return res;
       // The lines it deletes, whole, in place of the file's diff: the preview's way back, with a Copy where the browser can copy.
       // Each line a text of its own with a newline between, written in the markup itself: a newline inside a value is a control
@@ -887,23 +1008,11 @@ function automationDeleteAction() {
       if (entry.payload.local !== true) {
         const again = await deleteLineOf(ctx, entry.payload.index, entry.payload.entry);
         if (again.refusal) return { invalid: `${DELETE_LINE_UNREAD.replace(/; nothing was changed\. Try again$/, "")}; nothing was changed. Preview the delete again` };
-        const now = again.rows.map((r) => r.jobId).sort();
-        if (JSON.stringify(now) !== JSON.stringify(entry.payload.listed ?? [])) return { invalid: DELETE_LINE_MOVED };
+        if (JSON.stringify(listedOf(again.rows)) !== JSON.stringify(entry.payload.listed ?? [])) return { invalid: DELETE_LINE_MOVED };
       }
       const res = await applyFile({ ...entry, action: "automation-delete" }, ctx);
       if (!res.ok) return res;
-      const cancels = entry.payload.cancels ?? [];
-      const missed = [];
-      let done = 0;
-      for (const c of cancels) {
-        let out;
-        try { out = await ctx.a.rm.cancelQueuedJob({ url: ctx.a.paths.valkeyUrl, jobId: c.jobId, expect: c.expect }); } catch { out = { unreachable: true }; }
-        if (out?.ok) done += 1;
-        else missed.push(`${c.name} ${typeof out?.invalid === "string" ? `was not cancelled (${keptWhy(out.invalid)})` : "may not have been cancelled: Valkey did not answer"} and may still run`);
-      }
-      if (cancels.length === 0) return { ok: true };
-      const counted = `cancelled ${done} of ${plural(cancels.length, "task")} in line`;
-      return { ok: true, auditNote: counted, ...(missed.length > 0 ? { note: `${counted}: ${missed.join("; ")}` } : { says: `${counted.charAt(0).toUpperCase()}${counted.slice(1)}.` }) };
+      return { ok: true, ...(await cancelListed(ctx, entry.payload.cancels ?? [])) };
     },
   };
 }
@@ -1266,7 +1375,7 @@ function triggerSwitch(name, off) {
   return {
     ...action,
     // The fleet chat made it alone, so its line names the automation and not the action: a person sees which one rests.
-    tells: (plan) => ({ said: [`${plan.row} is switched off: nothing new starts it until a person switches it on, and jobs it queued before go on`, ...(plan.notes ?? [])] }),
+    tells: (plan) => ({ said: [`${plan.row} is switched off: nothing new starts it until a person switches it on, and jobs it queued before go on`, ...(plan.goesOn ? [plan.goesOn] : []), ...(plan.notes ?? [])] }),
     async preview(body, ctx) {
       const out = await action.preview(body, ctx);
       if (out.policyEvidence === undefined) return out;
@@ -1477,6 +1586,7 @@ const configActions = [
     },
   })),
   ...councilActions({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
+  ...councilDecideActions({ fileAction, write: writeProjectsOf, text: str }),
   optOutEndAction(fileAction({
     name: "project-delete",
     kind: "project-delete",
@@ -1724,6 +1834,9 @@ const todoChange = (name, change, read, words) => ({
 const askLine = (ask, plan) => (typeof ask === "string" && ask !== "" ? `pi asked${typeof plan?.target === "string" && plan.target !== "" ? ` on ${plan.target} (${FORGE_LABELS[plan.forge] ?? plan.forge})` : ""}: “${ask}”` : null);
 
 /** Issue #1566: what a question back does, over the answers sent with it. */
+/** Issue #1567: what an answer does where the sandbox that asked still waits, and what a question back does there. */
+const GOES_ON = "The run that asked still waits in its sandbox, so it goes on with this answer in the same conversation, once it holds what is left of its limit again. If its sandbox closes before that, the worker starts a new run of the flow that asked instead.";
+const BACK_WHERE_IT_WAITS = `The same run answers you and waits in its sandbox again, which costs a model call or more of its own limit. One sandbox takes ${PAUSE_ASKS_MAX} questions back; after that, each starts a new run.`;
 const SET_ASKS_FIRST = "pi answers your question first and then asks again what is still open. What you answered already goes with it and stands.";
 
 /** The label of the choice a resumed question's reply carries (`Chosen: <key> (<label>)`, #1165), or null for any other. */
@@ -2019,6 +2132,24 @@ function cancelEndsLines(plan, ctx) {
   const question = plan?.question === "endsOpen" && agentActs(ctx) ? "waits" : plan?.question;
   return [...(Object.hasOwn(CANCEL_APPROVAL_LINES, plan?.approval ?? "") ? [CANCEL_APPROVAL_LINES[plan.approval]] : []), ...(Object.hasOwn(CANCEL_QUESTION_LINES, question ?? "") ? [CANCEL_QUESTION_LINES[question](questionNamed(plan.questionAsked))] : [])];
 }
+/**
+ * Issue #1241: whether cancelling `jobId` is a person's no to the council that let it go on: `{ project, falls }`, `falls` where that puts it back in shadow, or null for every other
+ * run, for one a person said no to already, and for an agent's cancel, which says nothing of what a person thinks.
+ */
+async function councilNoOf(ctx, jobId) {
+  const fleet = ctx.a.fleet;
+  if (agentActs(ctx) || typeof fleet?.councils?.ofRun !== "function") return null;
+  try {
+    const council = await fleet.councils.ofRun(jobId);
+    if (council === null || council.person !== null) return null;
+    const at = projectAt(ctx.a.paths, council.project, ctx.fs);
+    const stands = at.refusal || typeof fleet.councilSwitch?.standing !== "function" ? null : await fleet.councilSwitch.standing(at.cur);
+    return { project: council.project, falls: stands?.afterNo?.falls === true, next: stands?.afterNo ?? null };
+  } catch { return null; }
+}
+const councilNoLines = (no) => (no === null ? [] : [`${no.project}'s council let this run go on, so this is a person's no to it.${no.falls ? ` With it ${no.next.agreed} of its newest ${no.next.requests} agreed, and ${COUNCIL_BAR.agreed} have to, so it goes back to shadow.` : ""}`]);
+/** The same in the banner, after what was cancelled. `done` is the act's own tense for one that stops a moment later. */
+const councilNoDone = (no, when = "is back in shadow") => (no === null || no === undefined ? "" : `, a no to ${no.project}'s council${no.falls ? `, which ${when}` : ""}`);
 /** Those lines for a held job, whose own row says nothing of what it answers: the same planner's, and none where it has none. */
 async function heldEndsLines(ctx, jobId) {
   if (typeof ctx.a.rm.planCancelQueued !== "function") return [];
@@ -2119,9 +2250,10 @@ const jobActions = [
     bulk: false,
     movesTask: true,
     needs: FLEET_NEEDS,
-    async preview(body) {
+    async preview(body, ctx) {
       const jobId = jobIdOf(body);
-      return { target: jobId, payload: { jobId }, summary: [`Cancel running job ${jobId}`, "The worker that owns it is asked to stop its container; it answers within 10 seconds or the cancel says so."] };
+      const no = await councilNoOf(ctx, jobId);
+      return { target: jobId, payload: { jobId, no }, summary: [`Cancel running job ${jobId}`, "The worker that owns it is asked to stop its container; it answers within 10 seconds or the cancel says so.", ...councilNoLines(no)] };
     },
     async apply(entry, ctx) {
       const res = await ctx.a.fleet.cancelActive({ jobId: entry.payload.jobId });
@@ -2145,7 +2277,8 @@ const jobActions = [
       if (!s.snapshot) return s;
       const row = (s.snapshot.held?.rows ?? []).find((r) => r?.jobId === jobId);
       if (!row) return { refusal: `job ${jobId} is not among the held jobs as read now; nothing to cancel` };
-      return { target: jobId, payload: { jobId }, summary: [`Cancel held job ${jobId}${row.target ? ` (${row.target})` : ""}, waiting for ${row.label ?? "its wait"}`, "It is removed from its queue with its hold; it spent nothing while it waited.", ...(await heldEndsLines(ctx, jobId))] };
+      const no = await councilNoOf(ctx, jobId);
+      return { target: jobId, payload: { jobId, no }, summary: [`Cancel held job ${jobId}${row.target ? ` (${row.target})` : ""}, waiting for ${row.label ?? "its wait"}`, "It is removed from its queue with its hold; it spent nothing while it waited.", ...(await heldEndsLines(ctx, jobId)), ...councilNoLines(no)] };
     },
     async apply(entry, ctx) {
       const res = await ctx.a.rm.cancelHeldJob({ url: ctx.a.paths.valkeyUrl, jobId: entry.payload.jobId });
@@ -2209,10 +2342,11 @@ const jobActions = [
       const p = res?.plan;
       if (!p || typeof p.queue !== "string") return { refusal: "the change could not be planned" };
       const why = waitingLine(p.waiting);
-      const ends = cancelEndsLines(p, ctx);
+      const no = await councilNoOf(ctx, jobId);
+      const ends = [...cancelEndsLines(p, ctx), ...councilNoLines(no)];
       return {
         target: jobId,
-        payload: { jobId, queue: p.queue },
+        payload: { jobId, queue: p.queue, no },
         // What the confirm holds the job to: where it was found, and that it has still made no attempt and never stalled.
         expect: { queue: p.queue, attemptsMade: p.attemptsMade, stalledCounter: p.stalledCounter },
         summary: [`Cancel queued job ${jobId}${p.target ? ` (${p.target})` : ""}`, ...(why ? [why.text] : []), CANCEL_QUEUED_LINE, ...ends],
@@ -2464,23 +2598,26 @@ const jobActions = [
       const choice = body.choice !== undefined ? str(body, "choice", { required: true, max: 24 }) : null;
       const answerText = typeof body.text === "string" ? body.text : "";
       const text = body.decision === "approve" ? "/approve" : body.decision === "decline" ? `/decline${answerText.trim() ? ` ${answerText.trim()}` : ""}` : answerText;
+      const keep = str(body, "keep", { max: 64 }) ?? null;
       const { rm, paths } = ctx.a;
       // `by` is the session's token name, never anything the body says: the trail comment names who answered.
       const request = { jobId, text, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), by: ctx.session.name, ...(body.draftRunId !== undefined ? { draftRunId: str(body, "draftRunId", { required: true, max: 200 }), draftDigest: str(body, "draftDigest", { required: true, max: 64 }) } : {}) };
       const got = planned(await rm.planParkedAnswer({ ...request, url: paths.valkeyUrl, logsDir: paths.logsDir, triggersPath: paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), fs: ctx.fs, now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
+      const kept = await keepAsked(keep, got.settles, ctx);
+      if (kept.refusal) return kept;
       const answer = String(p.job?.trigger?.comment?.body ?? "");
       const said = answerPreviewWords(p, { label: p.approval ? null : choiceLabelOf(answer), by: ctx.session.name, ask: got.ask ?? null });
-      const council = await councilLines(ctx, (row) => row?.jobId === jobId, body.decision ?? choice);
+      const council = await councilLines(ctx, (row) => row?.jobId === jobId, body.decision ?? choice, Array.isArray(body.answers) ? body.answers : null);
       return {
         target: jobId,
-        payload: { plan: p, says: said, request },
+        payload: { plan: p, says: said, keep: kept.keep, request },
         about: said.about,
         reserve: p.reserve ?? null,
         // The answer's digest, never its text: the audit row's afterDigest (INT-CONSOLE-AUDIT-LOG).
         afterDigest: sha256(answer),
-        summary: [said.title, ...(said.about === null ? answeredWhere(p) : []), ...beforeLast(said.lines, council), ...runFieldsLines(p.approval?.decision === "approved" && p.approval.action === "budget-raise" ? { ...p.runFields, maxCostUsd: p.approval.cap } : p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
+        summary: [said.title, ...(said.about === null ? answeredWhere(p) : []), ...beforeLast(said.lines, [...kept.lines, ...council]), ...runFieldsLines(p.approval?.decision === "approved" && p.approval.action === "budget-raise" ? { ...p.runFields, maxCostUsd: p.approval.cap } : p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
         diff: textHtml(answer),
       };
     },
@@ -2508,6 +2645,8 @@ const jobActions = [
           if (!tracked) out.warning = "draft-tracking-incomplete";
         } catch { out.warning = "draft-tracking-incomplete"; }
       }
+      const unkept = out.ok ? await keepNow(entry.payload.keep, ctx) : null;
+      if (unkept !== null) out.note = unkept;
       return out;
     },
   },
@@ -2532,13 +2671,17 @@ const jobActions = [
       const id = str(body, "questionId", { required: true, max: 64 });
       const generation = Number(body.generation);
       if (body.decision !== undefined && body.decision !== "" && !["approve", "decline", "choice"].includes(body.decision)) return { refusal: "a decision is approve, decline or choice; nothing was queued" };
-      const decision = ["approve", "decline", "choice"].includes(body.decision) ? body.decision : null;
-      // Issue #1165: a choice names one of the question's keys, with the decision `choice` and no text (the planner's rule).
+      // Issue #1165: a choice names one of the question's keys, with the decision `choice` and no text (the planner's rule). Issue #1566: the
+      // task's form sends the picked choice, or the person's own words, and no decision beside either, so a choice alone is one.
       const choice = body.choice !== undefined ? str(body, "choice", { required: true, max: 24 }) : null;
+      const keep = str(body, "keep", { max: 64 }) ?? null;
+      const decision = ["approve", "decline", "choice"].includes(body.decision) ? body.decision : choice !== null ? "choice" : null;
       const request = { id, generation, text: typeof body.text === "string" ? body.text : "", decision, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), by: ctx.session.name };
       const got = planned(await ctx.a.rm.planQuestionAnswer({ ...request, url: ctx.a.paths.valkeyUrl, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
+      const kept = await keepAsked(keep, got.settles, ctx);
+      if (kept.refusal) return kept;
       if (typeof p.resident === "string") {
         // Issue #1166: the answer as the resident's file will carry it, its words in the preview alone.
         const said = p.choice ? `/choose ${p.choice.key}` : p.decision === "approved" ? "/approve" : p.decision === "declined" ? `/decline${p.text ? ` ${p.text}` : ""}` : p.text;
@@ -2557,11 +2700,11 @@ const jobActions = [
       const answer = String(p.job?.trigger?.comment?.body ?? "");
       return {
         target: p.id,
-        payload: { plan: p, request },
+        payload: { plan: p, keep: kept.keep, request },
         about: askLine(got.ask, p),
         reserve: p.reserve ?? null,
         afterDigest: sha256(answer),
-        summary: beforeLast([p.said?.set ? (p.said.set.asks ? `Ask pi something first on ${shortItem(p.target)}` : p.said.set.questions === 1 ? `Answer ${shortItem(p.target)}` : `Answer all ${p.said.set.questions} questions on ${shortItem(p.target)}`) : p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is the one that costs money.", ...(p.said?.set?.asks ? [SET_ASKS_FIRST] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision))),
+        summary: beforeLast([p.said?.set ? (p.said.set.asks ? `Ask pi something first on ${shortItem(p.target)}` : p.said.set.questions === 1 ? `Answer ${shortItem(p.target)}` : `Answer all ${p.said.set.questions} questions on ${shortItem(p.target)}`) : p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), p.waits === true ? GOES_ON : "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is the one that costs money.", ...(p.said?.set?.asks ? [SET_ASKS_FIRST, ...(p.waits === true ? [BACK_WHERE_IT_WAITS] : [])] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], [...kept.lines, ...(await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision)))]),
         diff: textHtml(answer),
       };
     },
@@ -2569,7 +2712,10 @@ const jobActions = [
       const { rm, paths } = ctx.a;
       const again = () => rm.planQuestionAnswer({ ...entry.payload.request, url: paths.valkeyUrl, triggersPath: paths.triggersPath ?? null, ...reserveInputs(ctx), now: ctx.now });
       const res = await rm.enqueueQuestionAnswer(entry.payload.plan, { url: paths.valkeyUrl, now: ctx.now, again });
-      return funnelResult(res, { jobIds: Array.isArray(res?.jobIds) ? res.jobIds.map(String) : [], queue: res?.queue ?? null });
+      const out = funnelResult(res, { jobIds: Array.isArray(res?.jobIds) ? res.jobIds.map(String) : [], queue: res?.queue ?? null });
+      const unkept = out.ok ? await keepNow(entry.payload.keep, ctx) : null;
+      if (unkept !== null) out.note = unkept;
+      return out;
     },
   },
   {
@@ -2606,6 +2752,7 @@ const jobActions = [
           p.report.outcome === "done" ? `Report the To do on ${item} as done` : `Report that the To do on ${item} cannot be done`,
           ...(askLine(got.ask, p) === null ? answeredWhere(p) : []),
           "pi-dispatch cannot check it: pi goes on with your word.",
+          ...(p.reviewSays === undefined ? [] : [p.reviewSays]),
           ...(p.lineUnread === true ? ["Whether a report of it waits in line already could not be read. The worker takes the first one alone, and refuses any other with a comment on the item."] : []),
           ...(p.leftOut.length > 0 ? [`pi asked to have back: ${p.leftOut.join(", ")}. Your report has none, and goes as it is.`] : []),
           ...unticked,
@@ -2717,15 +2864,18 @@ const jobActions = [
       // Issue #1470: a To do is reported, so it is the report that comes back, and the To do that asks again.
       const what = p.todo === true ? "report" : p.said?.label ? "choice" : { approved: "approval", declined: "decline", question: "question" }[p.said?.decision] ?? "answer";
       const said = p.said?.label ?? p.said?.words ?? null;
+      // Issue #1568: and what it kept for the whole project goes with it.
+      const kept = p.todo === true ? null : await keptByAnswer(p.settles, ctx);
       return {
         target: jobId,
-        payload: { plan: p, item },
+        payload: { plan: p, item, kept },
         summary: [
           `Take back ${p.by === ctx.session.name ? "your" : `${p.by}'s`} ${what} on ${item}`,
           ...(said === null ? [] : [`It says: ${said}`]),
           ...(p.report ? [["Reference", p.report.reference], ["Date", p.report.date === undefined ? undefined : todoDayText(Date.parse(`${p.report.date}T00:00:00Z`))], [p.report.outcome === "cannot" ? "What stops them" : "Note", p.report.note?.replace(/\s+/g, " ")]].filter(([, value]) => value !== undefined).map(([part, value]) => `${part}: ${value}`) : []),
           `Its run has not started, so nothing was posted${p.what === "approval" ? ", decided" : ""} or spent: ${jobId} leaves the line.`,
           p.waits && p.todo === true ? (Number.isSafeInteger(p.heldUntil) ? `It does not ask again now: the To do goes on waiting for ${todoDayText(p.heldUntil)}, in In line, with its ticks as they are.` : "The To do asks again, with its ticks as they are and the day it expires as it was.") : p.waits ? "The request waits for a person again, with its choices and the day it expires as they were." : "No open question of it is on record: it closed since, or an older release asked it, so it may not ask again.",
+          ...(kept === null ? [] : [`It is no longer kept for the whole project ${kept.project} either.`]),
           ...(p.drafted ? ["The draft it came from counts as dropped: the next answer is in your own words."] : []),
           "Audited as answer-withdraw, with your name.",
         ],
@@ -2740,6 +2890,8 @@ const jobActions = [
         const undone = await Promise.resolve().then(() => ctx.a.answerer?.takenBack?.({ runId: plan.drafted.draftSourceRunId, draftRunId: plan.drafted.draftRunId, digest: plan.drafted.draftDigest })).catch(() => false);
         if (undone !== true) out.note = "its draft still counts as sent";
       }
+      const stays = out.ok ? await dropKept(entry.payload.kept, ctx) : null;
+      if (stays !== null) out.note = `${out.note ? `${out.note}, and ` : ""}${stays}`;
       return out;
     },
   },
@@ -3651,16 +3803,20 @@ const WRITE_RULES = {
   ...FILE_FORM_WRITE_RULES,
   ...FOLLOW_UP_ASK_WRITE_RULES,
   ...SETTLED_WRITE_RULES,
+  ...DECISION_WRITE_RULES,
+  ...PAUSE_WRITE_RULES,
   ...FINISH_WRITE_RULES,
   ...ROADMAP_WRITE_RULES,
   // Central lists (list-actions.mjs): their declarations, a person's, and their items' moves and pins.
   ...LIST_WRITE_RULES,
   ...COUNCIL_WRITE_RULES,
+  ...CHANGE_WRITE_RULES,
   ...newTaskWriteRules(paidLabel),
   // Issue #1310: a goal as several tasks, its plan's close, and a refused task tried again (goal-actions.mjs).
   ...GOAL_WRITE_RULES,
   ...taskDraftWriteRules(paidLabel),
   ...folderTaskWriteRules(paidLabel),
+  ...COUNCIL_DECIDE_WRITE_RULES,
   "roadmap-settings": {
     fields: ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later"],
     danger: false,
@@ -3736,7 +3892,7 @@ const WRITE_RULES = {
   },
   "starter-undo": {
     fields: STARTER_UNDO_FIELDS, danger: true,
-    undo: out => (out.plan.inverseBody ? `Apply ${out.plan.names[0]} again with the same answers` : UNDO_SENTENCES.starterUndo),
+    undo: out => `${out.plan.inverseBody ? `Apply ${out.plan.names[0]} again with the same answers` : UNDO_SENTENCES.starterUndo.replace(/\.$/, "")}${out.payload?.line?.cancels?.length > 0 ? "; the tasks it cancelled stay cancelled" : out.plan.inverseBody ? "" : "."}`,
     inverse: out => (out.plan.inverseBody ? { action: "starter-apply", body: out.plan.inverseBody } : null),
     confirmLabel: () => "Undo the starter",
     done: out => `Undid ${out.plan.names.join(", ")}`,
@@ -3812,10 +3968,10 @@ const WRITE_RULES = {
   "zero-touch-settle": { fields: [], danger: false, undo: () => "Settled accounting stays recorded until its retention ends; no action ran again.", inverse: none, confirmLabel: () => "Settle pending accounting", done: () => "Settled the pending Zero touch accounting" },
   // Issue #1359: each board change's Undo, Confirm and banner are its preview's (`boardActions`).
   ...Object.fromEntries(["freeze", "unfreeze", "clear", "revert", "adopt"].map((op) => [`board-${op}`, { fields: ["rule", "expectedVersion", ...(op === "revert" ? ["version"] : []), ...(op === "adopt" ? ["proposalId"] : [])], danger: op !== "unfreeze" && op !== "adopt", undo: (out) => out.plan.undo, inverse: (out) => out.plan.inverse, confirmLabel: (out) => out.plan.confirm, done: (out) => out.plan.done }])),
-  "cancel-active": { fields: ["jobId"], danger: true, undo: say(UNDO_SENTENCES.cancelled), inverse: none, confirmLabel: () => "Cancel the run", done: (out) => `Cancelled running job ${out.payload.jobId}` },
-  "cancel-held": { fields: ["jobId"], danger: true, undo: say(UNDO_SENTENCES.held), inverse: none, confirmLabel: () => "Cancel the held job", done: (out) => `Cancelled held job ${out.payload.jobId}` },
+  "cancel-active": { fields: ["jobId"], danger: true, undo: say(UNDO_SENTENCES.cancelled), inverse: none, confirmLabel: () => "Cancel the run", done: (out) => `Cancelled running job ${out.payload.jobId}${councilNoDone(out.payload.no, "goes back to shadow")}` },
+  "cancel-held": { fields: ["jobId"], danger: true, undo: say(UNDO_SENTENCES.held), inverse: none, confirmLabel: () => "Cancel the held job", done: (out) => `Cancelled held job ${out.payload.jobId}${councilNoDone(out.payload.no)}` },
   "cancel-all-held": { fields: [], danger: true, undo: say(UNDO_SENTENCES.held), inverse: none, confirmLabel: (out) => `Cancel ${plural(out.targets?.length ?? 0, "held job")}`, done: bulkDone("Cancelled", "held job") },
-  "cancel-queued": { fields: ["jobId", "queue"], danger: true, undo: say(UNDO_SENTENCES.cancelledQueued), inverse: none, confirmLabel: () => "Cancel the queued job", done: (out) => `Cancelled queued job ${out.payload.jobId}` },
+  "cancel-queued": { fields: ["jobId", "queue"], danger: true, undo: say(UNDO_SENTENCES.cancelledQueued), inverse: none, confirmLabel: () => "Cancel the queued job", done: (out) => `Cancelled queued job ${out.payload.jobId}${councilNoDone(out.payload.no)}` },
   // Issues #1336 and #1337: a person's lever on a wait. Neither has an inverse: a start that ran cannot be unrun, and a
   // cooldown the worker set comes back only from the model's next failure.
   "start-now": { fields: ["jobId", "queue"], danger: false, undo: say(UNDO_SENTENCES.startedNow), inverse: none, confirmLabel: (out) => paidLabel("Start now", out.reserve), done: (out) => `Asked held job ${out.payload.jobId} to start now` },
@@ -3861,7 +4017,7 @@ const WRITE_RULES = {
     done: (out) => `Queued a re-run of ${out.target}`,
   },
   // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
-  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
+  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers", "keep"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? UNDO_SENTENCES.todoWithdrawn : UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? "Withdraw the To do" : "Withdraw the question"), done: (out) => `Withdrew the ${out.payload.plan?.cue === QUESTION_TODO_CUE ? "To do" : "question"} on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
   // Issue #1470: a report's Undo is Withdraw, as an answer's is; a tick's is its own opposite, and a hold's is to take it off.
   "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : reportUndo(result, out.payload.plan.heldUntil)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the report" : paidLabel("Report it", out.reserve)), done: (out) => `Reported ${todoNamed(out.payload.plan)} as ${out.payload.plan.report.outcome === "done" ? "done" : "something that cannot be done"}` },
@@ -3879,7 +4035,7 @@ const WRITE_RULES = {
   "council-take-over": { fields: ["council"], danger: false, undo: say(UNDO_SENTENCES.councilTaken), inverse: none, confirmLabel: () => "Decide now", done: (out) => `You decide ${councilItem(out.payload.plan)} now, in place of ${out.payload.plan.project}'s council` },
   "approval-end": { fields: ["requestId"], danger: false, undo: say(UNDO_SENTENCES.approvalEnded), inverse: none, confirmLabel: () => "End this request", done: (out) => `Ended the request of ${answeredItem(out.payload.plan.target, out.payload.plan.jobId)}` },
   // Issue #1357: an answer's Undo is Withdraw, of the job the confirm queued, until its run starts.
-  "parked-answer": { fields: ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest"], danger: false, atConfirm: true, undo: (out, body, result) => answerUndo(result, out.payload?.says?.run), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel(out.payload?.says?.confirm ?? "Post and resume", out.reserve), done: (out) => out.payload?.says?.done ?? `Answered ${out.target}` },
+  "parked-answer": { fields: ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest", "keep"], danger: false, atConfirm: true, undo: (out, body, result) => answerUndo(result, out.payload?.says?.run), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel(out.payload?.says?.confirm ?? "Post and resume", out.reserve), done: (out) => out.payload?.says?.done ?? `Answered ${out.target}` },
   "answer-withdraw": { fields: ["jobId", "queue"], danger: false, undo: (out) => (out.payload.plan?.todo === true ? (Number.isSafeInteger(out.payload.plan.heldUntil) ? `It waits in In line until ${todoDayText(out.payload.plan.heldUntil)}, where it can be reported any time.` : UNDO_SENTENCES.reportWithdrawn) : UNDO_SENTENCES.answerWithdrawn), inverse: none, confirmLabel: () => "Take it back", done: (out) => `Took back the ${out.payload.plan?.todo === true ? "report" : "answer"} on ${out.payload.item}` },
   steer: {
     fields: ["jobId", "mode", "text"],
@@ -3906,7 +4062,7 @@ const WRITE_RULES = {
   "trigger-delete": { fields: ["index"], danger: true, undo: triggerDeleteBack, inverse: none, confirmLabel: (out) => `Delete ${triggerAt(out)}`, done: (out) => `Deleted ${triggerAt(out)}` },
   // Issue #1359: an automation's Delete, from its History tab. No Undo: its preview holds its lines, to copy back.
   "automation-delete": { fields: ["index", "pageDigest"], danger: true, undo: automationDeleteBack, inverse: none, confirmLabel: (out) => `Delete ${out.plan?.name ?? "it"}`, done: (out) => `Deleted ${out.plan?.name ?? "it"}` },
-  "trigger-off": { fields: ["index", "pageDigest"], danger: false, undo: (out) => `Switch ${out.plan.row} on again`, inverse: switchBack("trigger-on"), confirmLabel: () => "Switch off", done: (out) => [`Switched off ${out.plan.row}; jobs it queued before go on`, ...(out.plan.notes ?? [])].join(". ") },
+  "trigger-off": { fields: ["index", "pageDigest"], danger: false, undo: (out) => `Switch ${out.plan.row} on again`, inverse: switchBack("trigger-on"), confirmLabel: () => "Switch off", done: (out) => [`Switched off ${out.plan.row}; jobs it queued before go on`, ...(out.plan.goesOn ? [out.plan.goesOn] : []), ...(out.plan.notes ?? [])].join(". ") },
   "trigger-on": { fields: ["index", "pageDigest"], danger: false, undo: (out) => `Switch ${out.plan.row} off again`, inverse: switchBack("trigger-off"), confirmLabel: () => "Switch on", done: (out) => `Switched on ${out.plan.row}; no run was started` },
   "trigger-name": { fields: ["index", "name", "pageDigest"], danger: false, undo: (out) => (out.plan.before === null ? `Take the name off ${out.plan.row} again` : `Call ${out.plan.row} ${out.plan.before} again`), inverse: switchBack("trigger-name", (out) => ({ name: out.plan.before ?? "" })), confirmLabel: (out) => (out.plan?.after === null ? "Take the name off" : "Name it"), done: (out) => (out.plan.after === null ? `Took the name off ${out.plan.row}` : `${out.plan.row.charAt(0).toUpperCase()}${out.plan.row.slice(1)} is called ${out.plan.after}`) },
   "setting-set": { fields: ["key", "value"], danger: false, undo: (out) => settingBack(out, out.plan.key).undo, inverse: (out) => settingBack(out, out.plan.key).inverse, confirmLabel: confirmWord, done: settingDone },
@@ -4091,12 +4247,20 @@ const starterActions = STARTER_ACTIONS.map((name) => ({
   // Issue #1324: an apply and an upgrade can spend from their first start (a schedule, a desk), so their confirm is a paid
   // act's, as the WorkAutomations card draws both; an undo and a roll back add nothing that runs. An upgrade that only records
   // a version 1 ledger changes no file and no entry, so it is free (`mayBeFree`, the preview's `free`).
-  name, kind: name, paid: name === "starter-apply" || name === "starter-upgrade", ...(name === "starter-upgrade" ? { mayBeFree: true } : {}), bulk: false, needs: ["starters"],
+  name, kind: name, paid: name === "starter-apply" || name === "starter-upgrade", ...(name === "starter-upgrade" ? { mayBeFree: true } : {}), bulk: false,
+  // Issue #1543: an Undo cancels what waits in line for the automations it removes, as one automation's Delete does.
+  ...(name === "starter-undo" ? { movesTask: true, forgetsQuestions: true, needs: ["starters", "rm", "paths", "fleet"] } : { needs: ["starters"] }),
   async preview(body, ctx) {
     const fields = STARTER_FIELDS_OF[name];
     const params = Object.fromEntries(fields.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));
     const out = await ctx.a.starters.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null });
     if (!out.plan) return out;
+    if (name === "starter-undo" && out.payload.removeTriggers.length > 0) {
+      const got = await undoLineOf(ctx, JSON.parse(out.beforeText).triggers, out.payload.removeTriggers);
+      if (!got.line) return got;
+      out.summary = [...out.summary, ...got.lines];
+      out.payload = { ...out.payload, line: got.line };
+    }
     const { diffs, widenings, files, ...rest } = out;
     // A fragment, never a string the bar would escape: before #1324 these diffs were joined into a string and shown as markup.
     const wider = Array.isArray(widenings) && widenings.length > 0 ? html`<h4 class="wf-h4">${STARTER_WIDER_TITLE}</h4><ul class="confirm__list">${widenings.map((w) => html`<li>${w}</li>`)}</ul>` : null;
@@ -4104,8 +4268,17 @@ const starterActions = STARTER_ACTIONS.map((name) => ({
     const folds = (Array.isArray(files) ? files : []).map((f) => html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${f.path}</b><span>${(f.bytes / 1000).toFixed(1)} KB, new</span></summary><div class="wf-fold__b">${textHtml(f.text)}</div></details>`);
     return { ...rest, diff: raw([...(wider ? [wider] : []), ...diffs.map((d) => diffHtmlOf(d.before, d.after, { file: d.file })), ...folds]) };
   },
-  apply(entry, ctx) {
-    return ctx.a.starters.apply(entry, { surface: "console", role: ctx.session?.role });
+  async apply(entry, ctx) {
+    const line = entry?.payload?.line ?? null;
+    const moved = line === null ? null : await undoLineMoved(ctx, line);
+    if (moved !== null) return { invalid: moved };
+    const res = await ctx.a.starters.apply(entry, { surface: "console", role: ctx.session?.role });
+    // A partial Undo removed the automations before it stopped, and a second Undo finds none to cancel for: so now.
+    if (line === null || (res?.ok !== true && res?.partial !== true)) return res;
+    const said = await cancelListed(ctx, line.cancels);
+    if (res.ok === true) return { ...res, ...said };
+    const counted = said.note ?? said.auditNote ?? null;
+    return counted === null ? res : { ...res, invalid: `${res.invalid} It ${counted}.` };
   },
 }));
 
@@ -4508,14 +4681,14 @@ function adoptable(facts, { name, version }) {
 
 /**
  * The configuration actions whose change is a write to VALKEY and to no file a fix could be proven by (issue #987): the
- * applied split's plan and its revert, and the envelope, whose confirm records its digest in Valkey first. A fix's
+ * applied split's plan and its revert, the envelope, whose confirm records its digest in Valkey first, and the switch that lets a council decide (#1241). A fix's
  * accounting is about a file: its row is proven applied, repaired and undone by the changed file's own digest
  * (`trackConfiguration`'s `privateUndo`, the fix store's `repair`), which these do not have (their target is the split,
  * or their digest is the envelope's and not the file's), so a row staged for one could never be settled. And their own
  * answer can be "may or may not", which the tracking around it once replaced with "nothing was changed". They take no
  * `becauseRun`: it is refused by name with every other field they do not take. No page sends it for them.
  */
-const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "allocation-revert"]);
+const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "allocation-revert", ...COUNCIL_DECIDE_ACTION_NAMES]);
 /** The configuration actions that can be made because of a refusal (`becauseRun`), whose fix is then tracked: every one that changes a file alone. The page script sends the field for these and no other. */
 export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => action.name).filter((name) => !VALKEY_CONFIG_ACTIONS.includes(name)));
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */
@@ -4530,7 +4703,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...ELSEWHERE_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...ELSEWHERE_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -4559,7 +4732,8 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
 // Issue #1568: nor an answer taken off a task, nor what the task is done by: a page a job wrote never asks to be allowed to ask again,
 // nor to be judged by less.
 // Issue #1242: nor a project's council: a page a job wrote never asks who judges that job's own requests, or for which of them.
-export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...FINISH_ACTION_NAMES]);
+// Issue #1573: nor an answer to what a project's goal waits for, which binds every later job of it.
+export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FINISH_ACTION_NAMES]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */

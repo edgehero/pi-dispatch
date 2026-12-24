@@ -1148,7 +1148,9 @@ async function getState(ctx) {
     deps.log(`console: /api/state could not read the fleet (${typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? e.code : "error"})`);
     return sendJson(res, 503, { version: STATE_VERSION, error: STATE_UNREADABLE });
   }
-  return sendJson(res, 200, deps.stateOf(snapshot, session.role, { now: deps.now() }));
+  // Issue #1573: the one number of what needs a person is the reader's kept one, the badge's own: this read holds no lanes' cards to count by.
+  const needs = typeof fleet.parkedCount === "function" ? await Promise.resolve().then(() => fleet.parkedCount()).catch(() => null) : null;
+  return sendJson(res, 200, deps.stateOf(snapshot, session.role, { now: deps.now(), needs }));
 }
 
 /**

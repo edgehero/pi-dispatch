@@ -39,8 +39,11 @@ const setIn = (text) => text.split("\n").join("\n   ");
  * `{ key, words }` or `{ key, ask }`, at most one a question, in any order. `rows` are the questions in their own order,
  * `{ n, key, name, question, way, choice?, label?, words? }` with `way` null for one still open, which only a set that asks
  * something back may have; `asks` says whether it does. `text` is the answer, scrubbed and inside an answer's bound.
+ *
+ * `council` is the project whose council settled the set (issue #1241): the same lines under a first one that says no person did, so the run reads the same kind of
+ * text and `setAnswerSaid`, which answers for a person's, reads none in it.
  */
-export function setAnswerOf(questions, answers) {
+export function setAnswerOf(questions, answers, { council = null } = {}) {
 	if (!Array.isArray(questions) || questions.length === 0) return { refusal: "this request holds no set of questions; nothing was queued" };
 	if (!Array.isArray(answers) || answers.length > questions.length || !answers.every(isObject)) return { refusal: "the answers are one for each question of the set; nothing was queued" };
 	const given = new Map();
@@ -83,7 +86,7 @@ export function setAnswerOf(questions, answers) {
 				...(answered.length > 0 ? [`Decided already:\n${answered.map(line).join("\n")}`] : []),
 				`Ask ${rows.filter((row) => row.way === "ask" || row.way === null).map((row) => `${row.n} (${row.key})`).join(", ")} again under the same key, with the answer to my question in that question's text.`,
 			]
-		: [rows.length === 1 ? "My answer:" : `My answers to all ${rows.length} questions:`, answered.map(line).join("\n")];
+		: [council !== null ? `The council of project ${council} settled ${rows.length === 1 ? "this question" : `these ${rows.length} questions`}, and no person did:` : rows.length === 1 ? "My answer:" : `My answers to all ${rows.length} questions:`, answered.map(line).join("\n")];
 	const bounded = boundAnswerText(parts.join("\n\n"));
 	return bounded.refusal ? { refusal: bounded.refusal } : { text: bounded.text, rows, asks };
 }
@@ -149,6 +152,15 @@ export function readSetAnswer(questions, text) {
 }
 
 /** What `pi-dispatch chat` takes for a set, one line each, as its screen says them. */
+/**
+ * Whether `text`, the whole reply, is a person's own words on a question that offers choices (issue #1566): it says something, and it
+ * is no `/approve`, `/decline` or `/choose`. One of those typed wrong is somebody who meant the command, never an answer in words.
+ */
+export function ownWordsIn(text) {
+	const said = String(text ?? "").trim();
+	return said !== "" && !/^\/(?:approve|decline|choose)(?![\w-])/.test(said);
+}
+
 export const SET_COMMANDS = Object.freeze([
 	"/pick 1 per-key takes a choice of question 1, by its key",
 	"/say 2 your words answers question 2 in your own words",

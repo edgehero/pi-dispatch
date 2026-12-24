@@ -17,6 +17,7 @@ import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { councilFlagged } from "../../council-view.mjs";
 import { dayText, exactTimeHtml } from "./common.mjs";
+import { decisionsLine } from "./goal-decisions.mjs";
 import { doneItems, itemStatuses, scheduleRoadmap, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
 import { tidied } from "@edgehero/pi-dispatch/roadmap-asks";
 
@@ -352,7 +353,7 @@ export function projectGoals(view) {
   const m = roadmapModel(view);
   if (m.project === null || m.settings === null || m.settings.mode === "off") return null;
   const text = !m.settings.goals ? html`<p class="muted">No goals are set.</p>` : m.operator ? html`<p class="rm-goals">${m.settings.goals}</p>` : html`<p class="muted">This project has goals; they are shown to operators.</p>`;
-  return ui.card({ title: "Goals", sub: "yours", body: html`${text}<p><a class="link" href="${hrefOf("project-roadmap", { id: m.id })}">Change them on its roadmap</a></p>` });
+  return ui.card({ title: "Goals", sub: "yours", body: html`${text}${decisionsLine(view, m.id)}<p><a class="link" href="${hrefOf("project-roadmap", { id: m.id })}">Change them on its roadmap</a></p>` });
 }
 
 /**

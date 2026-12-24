@@ -2724,7 +2724,14 @@ adversarial passes did.
 
 ## OQ-051: Whether a model may answer a parked question with no person's confirm
 
-- **Status**: **OPEN** (2026-10-27, issue #753). Recorded before implementation; #772 implements drafting only. Unattended sending remains undecided and is not inferred from that build.
+- **Status**: **CLOSED for a project's council** (2026-12-22, issue #1241, the owner's decision of 5 Dec), **OPEN for an answer rule**. Recorded 2026-10-27, issue #753, before implementation; #772 implements drafting only. A draft is
+  still sent by a person, and nothing here is inferred for one from what a council may do.
+- **How it closed for a council** (`REQ-PROJECT-COUNCIL`, `decide`). **Part 1**: `CONST-TRIGGER-AUTHOR-GATE` has a door for it, its clause "Council", with what association
+  the answer carries (none) and what the audit names (the council of the project). **Part 2**: the measured rate is the council's own
+  shadow record, on that project's own requests: of the newest ten it would have settled and a person then decided, at least nine the
+  same (`councilBar`), by the same members under a mandate that held everything it may decide now. It is measured with whatever text the
+  project's issues hold, judged again before every settle, and one the person overrules counts against it. What the rate cannot say of a
+  text nobody has written yet is bounded by code: the floor, the mandate, the closed acts, and the texts that are in no mandate at all.
 - **Position today**: `REQ-PARKED-ANSWERER` implements draft-only assistance: a draft job classifies and drafts, and a person
   sends through the console's answer action. Two further modes were drawn in the design's first version and are
   **not** proposed (the `WorkTask` card's answer rule, and `/parked/rules` built from it, show sending without a person as one locked step, "Send without me"):
@@ -2750,8 +2757,8 @@ adversarial passes did.
   - the closed allow list and the minimum confidence;
   - the rule that a draft with no cited source is never offered;
   - an overturn rate that drops a sending rule back to drafts.
-- **What would close it**:
-  - A constitution amendment (part 1).
+- **What would close it for an answer rule**:
+  - A constitution amendment (part 1). The council's clause names councils alone.
   - A measured misclassification rate (part 2). It comes from rules run in `classify` and `draft` mode, comparing the
     model's verdict and draft with what the person sent, over a stated number of questions per repository, adversarial
     issue text included. A sending mode would be allowed only where that rate is under a bound this row names.
@@ -3545,4 +3552,5 @@ adversarial passes did.
 | 2026-12-13 (#1357, a task's page) | **`OQ-051` AMENDED**, words only, still OPEN: the card that shows the locked step is `WorkTask` now, and the rules' page draws it. |
 | 2026-12-19 (#1397, Google AI Ultra card) | `OQ-064` AMENDED, still OPEN: compare the card's weekly estimate with the grant lifetime on a real account. |
 | 2026-12-20 (#1359 row 11, work on other machines) | **`OQ-063` AMENDED**, still OPEN: the four host requests of work on other machines and what a writer of Valkey can ask with each: a triggers file written over a host's own (bound by a plan's digest, the lock and the host's loader, the replaced file kept), a kept file put back (only over the copy), a run started (held to every gate of a Fire now on the host's own console, its hourly allowance included) and a log read (its lines in Valkey for two minutes, never in the events stream). |
+| 2026-12-22 (#1241, a council that decides) | **`OQ-051` CLOSED for a project's council**, whose measured rate is its own shadow record against one bar, and still OPEN for an answer rule, whose drafts a person sends. `OQ-057` UNCHANGED, checked: a dispatcher gains nothing from the council's clause. `OQ-014` and `OQ-059` UNCHANGED, checked: who may answer on a forge is as it was. |
 | 2026-12-24 (#1360, a run's raw log) | **`OQ-044` AMENDED**, words only, still RESOLVED: the raw log is read on the console of the host that holds it, and does not travel. |

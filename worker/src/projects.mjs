@@ -30,7 +30,7 @@ import { neededVersion } from "./store-version.mjs";
 import { hiddenCharacter, outOfSight, SHAPING, withoutHidden } from "./unseen.mjs";
 
 /** The highest schema version this build reads. A file declaring a higher one is refused loudly. */
-export const PROJECTS_VERSION = 4;
+export const PROJECTS_VERSION = 5;
 
 /**
  * Each project field whose ABSENCE an older build would misread, with the version that introduced it (issue #761,
@@ -42,6 +42,7 @@ export const PROJECTS_VERSION = 4;
  * turn paid follow-up jobs back on for this one with no word.
  * `council` (issue #1240), at 4: an older admin would drop a project's council on its next write, of any project, its caps, its
  * mandate and the person's notes with it, and an older worker would run none, so every request would reach a person with no word why.
+ * 5 is a word inside that block, `mode: "decide"` (issue #1241, `COUNCIL_MODE_VERSIONS`), which an older build refuses and the whole file with it.
  */
 export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4 });
 

@@ -125,7 +125,7 @@ filter, so the chat chooses between few tools:
 
 | Tool | What it reads |
 |---|---|
-| `dispatch_parked` | Every open question and approval, in the order [Needs you](console.md#needs-you) lists them (*blocking*, then *high*, then the longest waiting; the ones a run is answering now last): its project, repository and item, its run (or the resident that asks), how long it has waited, its priority (*blocking*, *high*, *normal* or *low*; *normal* when the request named none), how many items it says it blocks, what its project's [council](council.md) came to in fixed words and whether the council still has it, the roadmap items it holds up (the item itself on a roadmap, the items the forge says it blocks, the items the roadmap's flow says depend on it), whether a run answers it now, its page and its question record's id (which `dispatch_answer` names a resident's question by), and for a [To do](questions.md#a-to-do) how many of its steps are ticked, the day it is needed by and until when somebody holds it; and the roadmaps that wait for you. For an operator also what each request says it blocks, with the agent's words, a resident's question's words and a choice question's choices. Enough for "which parked issues are blocking me most?" |
+| `dispatch_parked` | Every open question and approval, in the order [Needs you](console.md#needs-you) lists them (*blocking*, then *high*, then the longest waiting; the ones a run is answering now last): its project, repository and item, its run (or the resident that asks), how long it has waited, its priority (*blocking*, *high*, *normal* or *low*; *normal* when the request named none), how many items it says it blocks, what its project's [council](council.md) came to in fixed words and whether the council still has it, the roadmap items it holds up (the item itself on a roadmap, the items the forge says it blocks, the items the roadmap's flow says depend on it), whether a run answers it now, its page and its question record's id (which `dispatch_answer` names a resident's question by), and for a [To do](questions.md#a-to-do) how many of its steps are ticked, the day it is needed by and until when somebody holds it; which of the [three kinds](console.md#the-three-kinds) it is, and the count of each; the roadmaps that wait for you; and how many decisions each project's goal waits for, never a word of them, for an operator either. For an operator also what each request says it blocks, with the agent's words, a resident's question's words and a choice question's choices. Enough for "which parked issues are blocking me most?" |
 | `dispatch_projects` | Every project: its members, what is parked and in line for it, its roadmap's mode and Now, its spend in its window against its share, and its [council](council.md): the mode, the members with their models, the caps, what it may decide, and whether it has your notes, never their words. |
 | `dispatch_roadmap` | One project's roadmap whole (`project`), or with none every roadmap and every central list at once (each list's projects, its Now limit, whether its projects' jobs and residents may move its items, a project that went and its lanes), or one list whole (`list`). References only: an item's title is read on the forge. A project's or a list's goals are not read. |
 | `dispatch_automation` | One `section`, or all: `triggers` (each one's row, flow, schedule, next run and stalls, and the rules that can never take effect; with `trigger`, a row number, every limit that trigger's jobs meet now and the first that would stop one), `merge` (each merge grant's mode, its decisions with the shadow's, whether merging is stopped), `watch`, `dispatchers` (and one's journal, `dispatcher`), `held` (requests held on a wait condition; for an operator what each waits on) and `starters`. |
@@ -156,8 +156,9 @@ deploy on gh-9a10") and it drafts the answer as a card with `dispatch_answer`:
 - **What it answers**: the run, or the resident that asks, its item and the question's cue ("Awaiting owner decision"),
   linked to its page, where the question itself is.
 - **The answer, exactly as it will be sent**: one of the question's choices with its label, Approve, Decline with its
-  reason, or the written answer whole, with its line breaks. A question with choices takes one of them and nothing
-  else, and the console checks the choice against the choices the question offers now, as Needs you's own load reads them.
+  reason, or the written answer whole, with its line breaks. A question with choices takes one of them, or your
+  own words, and the console checks a choice against the choices the question offers now, as Needs you's own load reads them. An
+  always-on automation's question takes its choices alone.
 - **Why**, in the chat's own words, from the question's choices and what it read.
 
 For a [To do](questions.md#a-to-do) it writes down what you tell it ("I ordered the batteries of docs#93, they arrive on
@@ -285,7 +286,7 @@ Its setup tools:
 | `dispatch_ask_roles` | Asks which of your models does each role's work (1 to 4 roles), its options the console's, from what you hold. Changes nothing. |
 | `dispatch_starter_apply` | Proposes one to four built-in starters for a repository, a folder or both, each with parts left out or added and a lower cap. |
 | `dispatch_starter_upgrade` | Proposes upgrading one applied built-in starter to this release's copy. |
-| `dispatch_starter_undo` | Proposes undoing applied starters. |
+| `dispatch_starter_undo` | Proposes undoing applied starters, which also cancels the tasks in line for their automations. |
 | `dispatch_resident_add`, `_edit`, `_delete` | Propose a resident's entry, a change to its purpose, models or day hold, or its removal. |
 
 Every one of these waits for your confirm. A role a starter runs on must be mapped first: the chat tells you which and

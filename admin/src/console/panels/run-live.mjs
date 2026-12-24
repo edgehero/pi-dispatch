@@ -21,13 +21,13 @@ import { runPathLink } from "../run-path.mjs";
 import { BUCKET_STATES, LIFE_STATES, WAIT_STATES, familyOf } from "../run-states.mjs";
 import { sandboxBrowserLink, sandboxCopy, sandboxDriverLine, sandboxNativeLink } from "../sandbox-links.mjs";
 import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitActionsOf, waitContextOf, waitLinksOf } from "../wait-words.mjs";
-import { HOSTS_UNREAD, RUN_ID_RE, SHELLS_SHOWN, ageText, bannerCut, canAct, cell, clockHtml, costText, count, exactTimeHtml, hostOperation, hostPartCase, hostsUnread, msOf, registryReadInPart, rowLastSeen, runCost, runLink, shellsShort, staleText, targetLink, timeHtml, upgradeLeverCtx } from "./common.mjs";
+import { HOSTS_UNREAD, RUN_ID_RE, SHELLS_SHOWN, ageText, bannerCut, canAct, cell, clockHtml, costText, count, exactTimeHtml, hostOperation, hostPartCase, hostsUnread, msOf, registryReadInPart, rowLastSeen, runCost, runLink, shellsShort, staleText, targetLink, timeHtml, upgradeLeverCtx, cancellable } from "./common.mjs";
 import { wfCard } from "./home.mjs";
 import { hrefTo } from "./overview.mjs";
 import { requestOfRun } from "./request.mjs";
 import { forkOffer, ownTaskLink, ownTaskOf, rerunRefusal } from "./run-actions.mjs";
 import { NOT_RECORDED, endedProgress, endedTranscriptLine, failedCallsKept, recoveryRows, runCould, runEndedActs, runEndedHeadline, runEndedProps, starterText } from "./run-ended.mjs";
-import { ASKING, REASON_FIXES, TRANSCRIPT_UNREAD_TEXT, callWords, councilLink, kindLabel, phaseBody, possibleCalls, reasonHtml, recordOf, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, stepDuration } from "./run-parts.mjs";
+import { ASKING, REASON_FIXES, TRANSCRIPT_UNREAD_TEXT, callWords, councilLink, kindLabel, letGoOnBy, letGoOnHtml, phaseBody, possibleCalls, reasonHtml, recordOf, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, stepDuration } from "./run-parts.mjs";
 import { windowFloor } from "./runs.mjs";
 import { titleOf } from "./tasks.mjs";
 
@@ -225,21 +225,24 @@ function waitBody(view, wait) {
 }
 
 /**
- * The card that says which state the run is in (`p-wrl-state`): its title, one sentence and one action. Nothing for a run at
- * work, whose progress leads; for one refused, whose cause leads (`p-wrl-refused`); and where its request is drawn.
+ * The card that says which state the run is in (`p-wrl-state`): its title, one sentence and one action. For a run at work, whose
+ * progress leads, only that a council let it go on; for one refused, whose cause leads (`p-wrl-refused`); and where its request is drawn.
  */
 export function runState(view) {
   const s = runStateOf(view);
-  if (s === null || s.id === "working" || s.id === "refused" || s.id === "cancelled") return html``;
+  if (s === null || s.id === "refused" || s.id === "cancelled") return html``;
   if (requestDrawn(view, s.id)) return html``;
+  // Issue #1241: nobody was asked before it went on, so its page says so first, and how a person still says no to it.
+  const council = letGoOnHtml(view, { works: s.id !== "queued" });
+  if (s.id === "working") return council === null ? html`` : wfCard({ title: "A council let it go on", body: council });
   // A recovery with no sign of life is that before it is a recovery, as a run at work is.
   const silent = s.id === "recovering" && Number.isFinite(s.quiet), row = LIFE_STATES[silent ? "quiet" : s.id];
   const r = recordOf(view);
   if (s.id === "queued" || s.id === "queued-again") {
     const wait = waitOf(view);
     return wait === null
-      ? wfCard({ title: row.title, body: html`${say(inLineText(view, row, s))}${small("Why it waits is not in the waiting list this page read. The next update looks again.")}` })
-      : wfCard({ title: wait.state.title, sub: s.id === "queued" ? "in line" : "in line again", body: html`${waitBody(view, wait)}${small(inLineText(view, row, s))}` });
+      ? wfCard({ title: row.title, body: html`${say(inLineText(view, row, s))}${council}${small("Why it waits is not in the waiting list this page read. The next update looks again.")}` })
+      : wfCard({ title: wait.state.title, sub: s.id === "queued" ? "in line" : "in line again", body: html`${waitBody(view, wait)}${council}${small(inLineText(view, row, s))}` });
   }
   const text = {
     unread: () => runUnreadText(s.why),
@@ -264,7 +267,7 @@ export function runState(view) {
     : s.id === "answered" && s.next === null ? small("Which run took the answer is not known here.")
     : s.id === "recovering" && s.next === null ? small("Which run goes on with it is not known here.")
     : s.id === "recovery-queued" ? small(`It waits ${RECOVERY_TTL_MS / 3_600_000} hours for that host, longer while the host is alive, and at most ${RECOVERY_MAX_WAIT_MS / 86_400_000} days.`) : null;
-  return wfCard({ title: row.title, body: html`${say(text)}${acts(button)}${more}` });
+  return wfCard({ title: row.title, body: html`${say(text)}${council}${acts(button)}${more}` });
 }
 
 /** Whether the waiting list says that a try of this job started before the one it waits for: its record is not here where the page has none. */
@@ -342,11 +345,8 @@ export function runActs(view) {
   const active = view.data?.chat?.activeJobId;
   if (view.data?.chat?.jobState === "active" && (!idLike(active) || active === id)) return form("cancel-active", [["jobId", id]]);
   const row = waitingRow(view);
-  return row !== null && queuedCancellable(row) ? form("cancel-queued", [["jobId", id], ["queue", row.queue]]) : html``;
+  return row !== null && cancellable(row) ? form("cancel-queued", [["jobId", id], ["queue", row.queue]]) : html``;
 }
-
-/** Whether `cancel-queued` would plan this waiting row (the System page's rule): it never started, never stalled, recovers no run and is no scheduler's next. */
-const queuedCancellable = (row) => row.attemptsMade === 0 && row.stalled === 0 && row.recovery !== true && row.schedulerNext !== true && RUN_ID_RE.test(String(row.jobId)) && typeof row.queue === "string";
 
 // ---- progress ---------------------------------------------------------------------------------------------------------
 
@@ -463,6 +463,7 @@ export function runLiveFacts(view) {
     ["Task", html`${facts.project ? html`${ui.ptag(facts.project)} ` : null}${task === null ? null : html`<a class="link" href="${task}">${shortRef(item)}</a> `}${facts.target ? targetLink(facts, view.env) : task === null ? "none" : null}`],
     ["Attempt", html`<span class="code">${cell(view.query?.id)}</span>${runPathLink(facts) === null ? null : html` ${runPathLink(facts)}`}`],
     ["Started by", starterHtml(view, r, facts)],
+    ["Let go on by", letGoOnBy(view)],
     ["Machine", facts.host ? `${facts.host}${facts.backend ? `, ${facts.backend}` : ""}` : inLine ? "none yet" : "not known"],
     ["Model", model === "" ? (inLine ? "chosen when it starts" : "not known") : model],
     r === null ? ["Started", inLine ? (first ? "not yet" : "an earlier try did") : Number.isFinite(started) ? html`${timeHtml(started, now)}${waited === null ? "" : `, after ${waited} in line`}` : "not known"] : [s.id === "cancelled" ? "Cancelled" : "Refused", Number.isFinite(ended) ? timeHtml(ended, now) : "not known"],

@@ -33,8 +33,7 @@ import {
   HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, RUN_ID_RE, SCHEDULES_PART_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, ageText, beatAgeOf,
   beatFresh, canAct, count, exactTimeHtml, hostsUnread, killSwitchUnreadForms, moneyHtml, overlayRefused, pausedStateUnknown,
   queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, shownPath, snapshotMissingText, upgradeLeverCtx, usdText,
-  WAITING_CUT_TEXT, waitBucketOf, waitingFloor, waitingPausedUnread, workersOnline,
-} from "./common.mjs";
+  WAITING_CUT_TEXT, waitBucketOf, waitingFloor, waitingPausedUnread, workersOnline, cancellable } from "./common.mjs";
 import { homePlansLine, wfCard } from "./home.mjs";
 import {
   BEAT_NOT_READ_WORDS, CAPS_EMPTY_TEXT, COUNT_WINDOWS_UTC_TEXT, FREE_SLOT_TEXT, HOSTS_DOCTOR_UNREAD_TEXT, HOSTS_EMPTY, HOST_NO_EXPIRY_TEXT,
@@ -355,12 +354,6 @@ function orphansByHost(s) {
 
 /** Whether a row waits for its host's slot while a job that is gone holds one there (the timeline's arrow, too). */
 const heldSlot = (row, orphans) => row.bucket === "slot" && (row.why === "host-slot" || row.why === "host-budget") && typeof row.host === "string" && orphans.has(row.host);
-
-/**
- * Whether `cancel-queued` would plan this row: it never started, never stalled, recovers no run, is no scheduler's next.
- * A count Valkey holds malformed reads null, and is not 0.
- */
-const cancellable = (row) => row.attemptsMade === 0 && row.stalled === 0 && row.recovery !== true && row.schedulerNext !== true && RUN_ID_RE.test(String(row.jobId)) && typeof row.queue === "string";
 
 /** A trigger's Edit link: its Edit tab (issue #1359) by its name once that page exists, Configuration until then. */
 const editTrigger = (view, index) => ui.btn({ kind: ["sm"], label: "Edit", href: hrefTo(view, "trigger-edit", { index }, "config") });

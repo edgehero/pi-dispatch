@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
+import { clickOn, loadPage } from "./browser-input.mjs";
 import { findChrome, chromeLaunchArgs } from "./console-width-check.mjs";
 // A page's phone layout serves up to PAGE_PHONE_MAX beside the sidebar (#1356); a device is emulated as a phone at 760.
 import { PAGE_PHONE_MAX } from "../../admin/src/console/shell-geometry.mjs";
@@ -40,19 +41,12 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     };
     const until = expression => waitFor(() => evaluate(`Boolean(${expression})`), expression);
     const navigate = async path => {
-      const loaded = browser.event(message => message.sessionId === tab.sessionId && message.method === "Page.loadEventFired", "Models load");
-      const response = browser.event(message => message.sessionId === tab.sessionId && message.method === "Network.responseReceived" && message.params.type === "Document" && message.params.response.url.startsWith(fixture.origin + "/"), "Models document");
-      loaded.catch(() => {}); response.catch(() => {});
-      await tab.send("Page.navigate", { url: fixture.origin + path }); await loaded;
-      const headers = Object.fromEntries(Object.entries((await response).params.response.headers).map(([key, value]) => [key.toLowerCase(), value]));
+      const got = await loadPage({ browser, tab, server: fixture.server, url: fixture.origin + path, what: "Models", responseOf: response => response.url.startsWith(fixture.origin + "/") });
+      const headers = Object.fromEntries(Object.entries(got.headers).map(([key, value]) => [key.toLowerCase(), value]));
       assert.equal(headers["content-security-policy"], SECURITY_HEADERS["content-security-policy"]);
       await until("document.readyState==='complete'"); await evaluate("document.fonts.ready.then(()=>true)");
     };
-    const click = async selector => {
-      const point = await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('No click target '+${JSON.stringify(selector)});e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;if(!document.elementFromPoint(x,y)?.closest(${JSON.stringify(selector)}))throw Error('Click target obscured');return{x,y};})()`);
-      await tab.send("Input.dispatchMouseEvent", { type: "mousePressed", button: "left", clickCount: 1, ...point });
-      await tab.send("Input.dispatchMouseEvent", { type: "mouseReleased", button: "left", clickCount: 1, ...point });
-    };
+    const click = selector => clickOn({ tab, evaluate, selector });
     const type = async (selector, text) => { await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.focus();e.select();})()`); await tab.send("Input.insertText", { text }); };
     const key = async (key, code, windowsVirtualKeyCode) => { for (const type of ["keyDown", "keyUp"]) await tab.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode, ...(type === "keyDown" && key === "Enter" ? { text: "\r", unmodifiedText: "\r" } : {}) }); };
     const login = async role => {
