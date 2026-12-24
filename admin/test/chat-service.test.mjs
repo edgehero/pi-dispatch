@@ -579,6 +579,8 @@ test("issue #1292: trigger, pause window, limit, project, pin and central list w
     ["dispatch_list_move", { list: "q1", ref: R, lane: "now", position: 1 }, "list-move", "done"],
     ["dispatch_list_pin", { list: "q1", ref: R }, "list-pin", "done"],
     ["dispatch_list_unpin", { list: "q1", ref: R }, "list-unpin", "done"],
+    ["dispatch_view_propose", { project: "web", spec: { id: "lag", layout: "counts", source: "work" } }, "project-view-propose", "done"],
+    ["dispatch_view_default", { project: "web", view: "lag" }, "project-view-default", "done"],
   ];
   // Issue #1359 row 4: one way to delete an automation, on its History tab. The fleet chat's delete makes no card: it is told where.
   const deleteAsked = await chat.tool({ turn: t.turn, call: "c-dispatch_trigger_delete", tool: "dispatch_trigger_delete", input: { index: 0 } });
@@ -623,7 +625,9 @@ test("issue #1292: trigger, pause window, limit, project, pin and central list w
   assert.match(FLEET_CHAT_INSTRUCTIONS, /Adding, changing or deleting a central list is the person's: describe it and link Projects > Lists \(\/projects\/lists\)/);
   // The image takes at most 96 tools.
   assert.ok(CHAT_TOOLS.length <= 96, String(CHAT_TOOLS.length));
-  assert.equal(CHAT_TOOLS.length, 66);
+  assert.equal(CHAT_TOOLS.length, 68);
+  // Issue #1328: no tool adopts, dismisses, makes or deletes a project's view.
+  for (const action of ["project-view-set", "project-view-delete", "project-view-adopt", "project-view-dismiss", "project-view-repository"]) assert.ok(!Object.values(TOOL_ACTIONS).includes(action) && ACTION_AGENT_POLICIES[action].mode === "person", action);
   unwatch();
 });
 

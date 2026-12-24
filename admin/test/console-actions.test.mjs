@@ -24,6 +24,8 @@ import { CONSOLE_STOPPING, makeWritesInFlight, STOPPED_UNCONFIRMED } from "../sr
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS } from "../src/console/page-deadline.mjs";
 import { makeConsoleAudit, verifyConsoleAudit } from "@edgehero/pi-dispatch/console-audit";
 import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
+import { projectViewDigest } from "@edgehero/pi-dispatch/project-view-store";
+import { makeProjectViewsService } from "../src/project-views.mjs";
 import { DEFER_BUCKET_WORDS, DEFER_TIME_MAX_MS, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { roadmapId } from "@edgehero/pi-dispatch/roadmap-plan";
@@ -411,6 +413,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "council-settings": "council-settings", "council-mandate": "council-mandate", "council-notes": "council-notes", "council-narrow": "council-narrow", "council-undo": "council-undo",
     "list-add": "list-add", "list-edit": "list-edit", "list-delete": "list-delete", "list-move": "list-move", "list-pin": "list-pin", "list-unpin": "list-unpin",
+    // Issue #1328: a project's own views.
+    "project-view-set": "project-view-set", "project-view-delete": "project-view-delete", "project-view-default": "project-view-default", "project-view-propose": "project-view-propose", "project-view-adopt": "project-view-adopt", "project-view-dismiss": "project-view-dismiss", "project-view-repository": "project-view-repository",
     "cancel-held": "cancel-held",
     "cancel-all-held": "held-cancel-all",
     "cancel-queued": "cancel-queued",
@@ -539,6 +543,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #1242: the page's form is sent by place and by box; the fleet chat's narrowing has no field that could widen.
     "council-settings": ["project", "drawn", "whole", "mode", "members", "rounds", "maxCostUsd", "dayUsd", "maxMinutes", "classes", "gates", "notes", "decisionModel", "add", "remove", "put", "drop", "order", ...[1, 2, 3, 4, 5].flatMap((n) => [`role-${n}`, `model-${n}`, `looks-${n}`, `leave-${n}`]), ...COUNCIL_KINDS.map((kind) => `may-${kind.word}`)],
     "council-mandate": ["project", "add", "remove"], "council-notes": ["project", "notes"], "council-narrow": ["project", "remove", "mode", "dayUsd", "maxMinutes"], "council-undo": ["project", "add", "mode", "dayUsd", "maxMinutes"],
+    "project-view-set": ["project", "spec", "digest"], "project-view-delete": ["project", "view", "digest"], "project-view-default": ["project", "view"], "project-view-propose": ["project", "spec"], "project-view-adopt": ["project", "proposal", "digest", "as", "replace"], "project-view-dismiss": ["project", "proposal"], "project-view-repository": ["project", "repository"],
     "list-add": ["id", "name", "projects", "goals", "nowLimit", "projectEdits"], "list-edit": ["id", "name", "projects", "goals", "nowLimit", "projectEdits"], "list-delete": ["id"], "list-move": ["list", "ref", "refs", "lane", "position", "above", "below", "places"], "list-pin": ["list", "ref"], "list-unpin": ["list", "ref"],
     "pause-windows": ["windows"], "trigger-add": ["trigger"], "trigger-edit": ["index", "flow", "backend", "provider", "model", "maxTurns", "progress", "statusComment", "recover", "steer"], "trigger-delete": ["index"], "automation-delete": ["index", "pageDigest"], "trigger-off": ["index", "pageDigest"], "trigger-on": ["index", "pageDigest"], "trigger-name": ["index", "name", "pageDigest"],
     "setting-set": ["key", "value"], "setting-unset": ["key"],
@@ -566,7 +571,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // And what a task is done by, a person's to set.
   // Issue #1264: a host's sign-in to an MCP server and its end.
   // Issue #1316: a health target as a form, a person's.
-  assert.equal(ACTIONS.length, 195 + SETUP_ACTION_NAMES.length);
+  // Issue #1328: a project's own views: made, deleted, opened with, proposed, adopted, dismissed, and the repository they come from too.
+  assert.equal(ACTIONS.length, 202 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -578,7 +584,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-mcp-logout", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-mcp-logout", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "project-view-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -689,6 +695,26 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["roadmap-move", { payload: { project: "api", back: true, changes: [{ ref: "github:acme/api#12", from: "next", fromAt: 1, to: "later", toAt: 4 }, { ref: "github:acme/api#9", from: "next", fromAt: 2, to: null, toAt: null }] } }, twice("Put the 2 items back where they were"), { action: "roadmap-move", body: { project: "api", places: [{ ref: "github:acme/api#12", lane: "next", position: 1 }, { ref: "github:acme/api#9", lane: "next", position: 2 }] } }, "Move", "Put 2 items back where they were"],
     ["roadmap-pin", { payload: { project: "api", ref: "github:acme/api#12", lane: "now" } }, twice("Take the pin off github:acme/api#12"), { action: "roadmap-unpin", body: { project: "api", ref: "github:acme/api#12" } }, "Pin", "Pinned github:acme/api#12 to Now"],
     ["roadmap-unpin", { payload: { project: "api", ref: "github:acme/api#12", lane: "now" } }, twice("Pin github:acme/api#12 again"), { action: "roadmap-pin", body: { project: "api", ref: "github:acme/api#12" } }, "Take the pin off", "Took the pin off github:acme/api#12"],
+    // Issue #1328: a project's own views. The digest an Undo sends is the one the view has after the change.
+    ...(() => {
+      const spec = { id: "lag", layout: "counts", source: "work" };
+      const was = { ...spec, limit: 5 };
+      const made = { project: "web", spec, before: null };
+      const gone = { action: "project-view-delete", body: { project: "web", view: "lag", digest: projectViewDigest(spec) } };
+      const back = { action: "project-view-set", body: { project: "web", spec: was, digest: projectViewDigest(spec) } };
+      return [
+        ["project-view-set", { payload: made }, twice("Delete the view lag again"), gone, "Make the view", "Made the view lag"],
+        ["project-view-set", { payload: { ...made, before: was } }, twice("Change the view lag back to what it was"), back, "Change the view", "Changed the view lag"],
+        ["project-view-delete", { payload: { project: "web", view: "lag", before: spec, wasDefault: true } }, twice("Make the view lag again, as yours; the project opens with the work board until you choose it again"), { action: "project-view-set", body: { project: "web", spec, digest: "" } }, "Delete the view lag", "Deleted the view lag"],
+        ["project-view-delete", { payload: { project: "web", view: "lag", before: null, wasDefault: false } }, twice("No undo: this release cannot read the view, so it cannot be made again"), null, "Delete the view lag", "Deleted the view lag"],
+        ["project-view-default", { payload: { project: "web", view: "lag", was: null } }, twice("Open web with work-board again"), { action: "project-view-default", body: { project: "web", view: "work-board" } }, "Open with this view", "web opens with the view lag"],
+        ["project-view-propose", { payload: { project: "web", spec } }, twice("A person dismisses the proposal on the project's page"), null, "Propose the view", "Proposed the view lag for web"],
+        ["project-view-adopt", { payload: made }, twice("Delete the view lag"), gone, "Adopt the view", "Adopted the view lag"],
+        ["project-view-adopt", { payload: { ...made, before: was } }, twice("Change the view lag back to what it was, as yours"), back, "Replace the view lag", "Adopted the view lag"],
+        ["project-view-dismiss", { payload: { project: "web", view: "lag" } }, twice("No undo: whoever proposed it may propose it again"), null, "Dismiss", "Dismissed the proposed view lag"],
+        ["project-view-repository", { payload: { project: "web", repository: "github:acme/web", was: null } }, twice("Take them from no repository again"), { action: "project-view-repository", body: { project: "web", repository: "" } }, "Save the choice", "web takes views from github:acme/web too"],
+      ];
+    })(),
     // Central lists: a declaration's add, change and delete, a person's; a list's moves and pins as a project's roadmap's.
     ["list-add", { payload: { list: { id: "launch", name: "Launch", projects: ["web", "api"] } } }, twice("Delete the list launch again"), { action: "list-delete", body: { id: "launch" } }, "Declare the list", "Declared the list Launch (launch)"],
     ["list-edit", { payload: { id: "launch", list: { id: "launch", name: "Go", projects: ["web"] }, before: { id: "launch", name: "Launch", projects: ["web", "api"], nowLimit: 2 } } }, twice("Change the list launch back to what it said"), { action: "list-edit", body: { id: "launch", name: "Launch", projects: ["web", "api"], goals: "", nowLimit: 2, projectEdits: true } }, "Change the list", "Changed the list Go (launch)"],
@@ -13573,6 +13599,78 @@ test("a delete's read of the line is whole or refused: a line cut, short of queu
   const p = await c.act("automation-delete", { index: 0, pageDigest: w.digest(0) });
   assert.equal(p.status, 503, p.text);
   assert.equal(w.file().length, 1);
+});
+
+test("a project's own views: a person makes, changes, deletes and adopts one, an agent's token proposes and chooses among those adopted, and no page a job wrote asks a person's act", live, async (t) => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web"] }] }));
+  const redis = makeRedisClient(URL13);
+  t.after(() => redis.disconnect());
+  await redis.flushdb();
+  const service = makeProjectViewsService({ redis, logsDir: paths.logsDir });
+  const c = await start({ paths, a: { projectViews: service, drawProjectView: async (project, e) => `<p>drawn ${project} ${e.id}</p>` } });
+  const [agent, viewer] = [await c.cookieFor(AGENT_TOKEN), await c.cookieFor(VIEW_TOKEN)];
+  const spec = { id: "lag", layout: "matrix", source: "work", rows: "repository", cols: "lane", title: "Which part lags" };
+  for (const [name, body] of [["project-view-set", { project: "web", spec }], ["project-view-delete", { project: "web", view: "lag" }], ["project-view-adopt", { project: "web", proposal: "a".repeat(16) }], ["project-view-dismiss", { project: "web", proposal: "a".repeat(16) }], ["project-view-repository", { project: "web", repository: "github:acme/web" }]]) {
+    assert.equal((await c.act(name, body, agent)).status, 403, `${name}: an agent's token does not`);
+    assert.equal((await c.act(name, body, viewer)).status, 403, `${name}: nor does a viewer`);
+  }
+  assert.equal((await c.act("project-view-default", { project: "web", view: "lag" }, viewer)).status, 403);
+  // What a field may be is the worker's one validator's, and its refusal names the field.
+  assert.match((await c.act("project-view-set", { project: "web", spec: { ...spec, rows: "milestone" } })).json().error, /rows.*milestone/);
+  assert.match((await c.act("project-view-set", { project: "web", spec: { ...spec, id: "work-board" } })).json().error, /id/);
+  assert.match((await c.act("project-view-set", { project: "nope", spec })).json().error, /no project of that id/);
+  assert.match((await c.act("project-view-default", { project: "web", view: "lag" })).json().error, /has no view called lag\. It has work-board/);
+  // An agent proposes: it shows nothing, is no default, and a proposal of a person is refused.
+  assert.match((await c.act("project-view-propose", { project: "web", spec })).json().error, /a person makes a view with New view/);
+  const asked = await c.act("project-view-propose", { project: "web", spec }, agent);
+  assert.equal(asked.status, 200, asked.text);
+  assert.equal((await c.confirm("project-view-propose", asked.json().ticket, agent)).status, 200);
+  assert.equal((await c.act("project-view-propose", { project: "web", spec }, agent)).json().unchanged, true);
+  assert.match((await c.act("project-view-default", { project: "web", view: "lag" }, agent)).text, /preview refused \(invalid\)/);
+  assert.match((await c.act("project-view-default", { project: "web", view: "lag" })).json().error, /lag is only proposed: a person adopts it first/);
+  const [proposal] = (await service.read("web")).proposals;
+  assert.equal(proposal.by.kind, "agent");
+  // A person makes one of the same name: adopting then refuses, until the person says that it takes that one's place.
+  const mine = { id: "lag", layout: "counts", source: "work" };
+  const made = await c.both("project-view-set", { project: "web", spec: JSON.stringify(mine), digest: "" });
+  assert.equal(made.confirm.status, 200, made.confirm.text);
+  assert.equal(made.preview.drawnHtml, "<p>drawn web lag</p>");
+  assert.match((await c.act("project-view-set", { project: "web", spec })).json().error, /has a view called lag/);
+  assert.match((await c.act("project-view-adopt", { project: "web", proposal: proposal.key })).json().error, /has a view called lag, made by .*under another id, or say that it replaces it/);
+  const beside = await c.act("project-view-adopt", { project: "web", proposal: proposal.key, digest: proposal.digest, as: "lag-2" });
+  assert.equal(beside.json().summary[0], "Adopt Which part lags (lag-2) for web, made through an agent's token");
+  const over = await c.both("project-view-adopt", { project: "web", proposal: proposal.key, digest: proposal.digest, replace: "yes" });
+  assert.equal(over.confirm.status, 200, over.confirm.text);
+  const [held] = (await service.read("web")).views;
+  assert.deepEqual([held.spec.layout, held.by.kind, held.adoptedBy.kind], ["matrix", "agent", "person"], "adopted, and still marked as an agent's");
+  assert.deepEqual((await service.read("web")).proposals, []);
+  assert.equal((await c.confirm("project-view-adopt", beside.json().ticket)).status !== 200, true, "a preview of a proposal that went is not applied");
+  // Now it stands, an agent may open the project with it.
+  const chosen = await c.act("project-view-default", { project: "web", view: "lag" }, agent);
+  assert.equal((await c.confirm("project-view-default", chosen.json().ticket, agent)).status, 200);
+  assert.equal((await service.read("web")).default, "lag");
+  assert.match((await c.act("project-view-delete", { project: "web", view: "work-board" })).json().error, /built in: it can be neither changed nor deleted/);
+  const gone = await c.both("project-view-delete", { project: "web", view: "lag", digest: held.digest });
+  assert.equal(gone.confirm.status, 200, gone.confirm.text);
+  assert.ok(gone.preview.summary.includes("The project opens with it: it will open with the work board"));
+  assert.deepEqual([(await service.read("web")).views, (await service.read("web")).default], [[], null]);
+  // Dismissed by a person; the repository is one of the project's own.
+  const again = await c.act("project-view-propose", { project: "web", spec }, agent);
+  assert.equal((await c.confirm("project-view-propose", again.json().ticket, agent)).status, 200);
+  const [waits] = (await service.read("web")).proposals;
+  assert.equal((await c.both("project-view-dismiss", { project: "web", proposal: waits.key })).confirm.status, 200);
+  assert.match((await c.act("project-view-repository", { project: "web", repository: "github:evil/web" })).json().error, /one of web's own/);
+  assert.equal((await c.both("project-view-repository", { project: "web", repository: "github:acme/web" })).confirm.status, 200);
+  assert.equal((await service.read("web")).repository, "github:acme/web");
+  // No row of the console's log holds a word of a spec.
+  assert.ok(!JSON.stringify(seen.audit).includes("Which part lags"));
+  const { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } = await import("../src/console/actions.mjs");
+  for (const name of ["set", "delete", "propose", "adopt", "dismiss", "repository"].map((n) => `project-view-${n}`)) assert.ok(PAGE_UNASKABLE.includes(name) && !PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
+  // A Valkey that does not answer is said, and an unconfirmed write is not a refusal.
+  const down = await start({ paths, a: { projectViews: { read: async () => ({ unread: true }) } } });
+  const unread = await down.act("project-view-set", { project: "web", spec });
+  assert.equal(unread.status, 503, unread.text);
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {

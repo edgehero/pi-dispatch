@@ -36,6 +36,7 @@ import { makeFollowUpTotals } from "./follow-up-view.mjs";
 import { finishDigest, finishWith } from "@edgehero/pi-dispatch/finish-line";
 import { WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { makeRoadmapService } from "./roadmap-view.mjs";
+import { makeProjectViewsService } from "./project-views.mjs";
 import { makeHealthReads } from "./health-view.mjs";
 import { makeNewTaskService } from "./new-task-view.mjs";
 import { makeTaskDraftService } from "./task-draft-view.mjs";
@@ -4435,7 +4436,7 @@ function displayByKind(entry) {
     ...((typeof run.gateBudgetRaiseUsd === "number" || typeof run.gateBudgetRaiseUsd === "string") && { gateBudgetRaiseUsd: String(run.gateBudgetRaiseUsd) }),
     ...(Array.isArray(on.reviewState) && { reviewState: on.reviewState.filter((v) => typeof v === "string") }),
     ...(Array.isArray(run.waitFor) && { waitFor: run.waitFor.flatMap((v) => typeof v?.after === "string" ? [{ after: v.after }] : typeof v?.profile === "string" ? [{ profile: v.profile }] : []) }),
-    ...Object.fromEntries(["awaitInput", "github", "progress", "statusComment", "recover", "steer"].filter((k) => typeof run[k] === "boolean").map((k) => [k, run[k]])),
+    ...Object.fromEntries(["awaitInput", "github", "progress", "statusComment", "recover", "steer", "proposeViews"].filter((k) => typeof run[k] === "boolean").map((k) => [k, run[k]])),
     ...(typeof run.provider === "string" && run.provider !== "" && { provider: run.provider }),
     ...(typeof run.model === "string" && run.model !== "" && { model: run.model }),
     ...(isTurnLimit(run.maxTurns) && { maxTurns: run.maxTurns }),
@@ -6796,6 +6797,8 @@ export function createFleetReader(
     },
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: roadmapService,
+    // Issue #1328: a project's own views and a person's changes to them (project-views.mjs).
+    projectViews: makeProjectViewsService({ redis, logsDir: paths.logsDir, fs, now: nowFn }),
     // Issue #1316: the health targets, their states, issues and repair record (health-view.mjs). Never throws.
     health: (ask = {}) => withTimeout(healthReads.read(ask), FLEET_READ_TIMEOUT_MS, { unread: "store-unreadable" }),
     // Issue #1242: what a project's council did, as its Settings count it, and what it knows. Never throws.

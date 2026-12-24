@@ -11,6 +11,8 @@ import { isOutcomeNote, outcomeNote } from "./loaded-words.mjs";
 import { agentResidents } from "./residents-view.mjs";
 import { agentDispatchers, agentWorkflowsStopped } from "./dispatchers-view.mjs";
 import { ROADMAP_LANES, ROADMAP_MIRROR_OUTCOMES, ROADMAP_REF_RE } from "@edgehero/pi-dispatch/roadmap-plan";
+import { PROJECT_VIEW_AUTHORS } from "@edgehero/pi-dispatch/project-view-store";
+import { judgeProjectView, projectViewWithoutText } from "@edgehero/pi-dispatch/project-view";
 import { agentWork } from "./work-view.mjs";
 import { COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, COUNCIL_MEMBERS_MAX, COUNCIL_MODES, COUNCIL_ROLE_RE } from "@edgehero/pi-dispatch/council-settings";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
@@ -294,6 +296,42 @@ export function agentStarters(v) {
 }
 
 /**
+ * Issue #1328: what a project's own views were drawn from (`readProjectViews`), each source as an agent reads it on its own page:
+ * runs by the record rules below, the roadmap by `agentRoadmap`, spend as ids and amounts. No title, and no always-on automation's page.
+ */
+export function agentViewReads(reads) {
+  if (reads === null || typeof reads !== "object") return undefined;
+  const state = (s) => (["read", "partial", "unread"].includes(s) ? s : "unread");
+  const token = (v) => (typeof v === "string" && /^[A-Za-z0-9._:/@~+-]{1,300}$/.test(v) ? v : null);
+  const row = (r) => ({ at: r.at.map(([key, index]) => [token(key), count(index)]), runs: count(r.runs) ?? 0, cost: { usd: Number.isFinite(r.cost.usd) ? r.cost.usd : 0, class: token(r.cost.class), floor: r.cost.floor === true, ...(Number.isFinite(r.cost.notional) ? { notional: r.cost.notional } : {}) } });
+  return {
+    ...(reads.runs && { runs: { records: agentReadProjection(reads.runs.records, "records") ?? [], state: state(reads.runs.state), cut: reads.runs.cut === true } }),
+    ...(reads.roadmap !== undefined && { roadmap: agentRoadmap(reads.roadmap) ?? null }),
+    ...(Array.isArray(reads.spend) && { spend: reads.spend.map((s) => ({ key: s.key, state: state(s.state), newer: count(s.newer) ?? 0, runs: count(s.runs) ?? 0, rows: s.rows.map(row) })) }),
+  };
+}
+
+/**
+ * And the views themselves: ids, the spec without its author's words, who made each by kind and id, times, a commit and digests. Never
+ * a title or a column's label, nor a person's or a committer's name.
+ */
+export function agentProjectViews(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  if (value.unread === true) return { unread: true };
+  const id = (v) => (typeof v === "string" && ID.test(v) ? v : null);
+  const by = (b) => (PROJECT_VIEW_AUTHORS.includes(b?.kind) ? { kind: b.kind, name: ["job", "resident", "repository"].includes(b.kind) ? id(b.name) : null } : null);
+  const spec = (s) => { const got = s === null ? { ok: false } : judgeProjectView(s); return got.ok ? projectViewWithoutText(got.view) : null; };
+  const one = (v) => ({ id: id(v?.id), spec: spec(v?.spec ?? null), by: by(v?.by), at: time(v?.at), digest: id(v?.digest), ...(v?.adoptedBy ? { adoptedBy: by(v.adoptedBy) } : {}), ...(v?.commit ? { commit: id(v.commit), repository: id(v.repository) } : {}), ...(v?.key ? { key: id(v.key) } : {}) });
+  const list = (l) => (Array.isArray(l) ? l.slice(0, 40).map(one).filter((v) => v.id !== null) : []);
+  const f = value.files;
+  return {
+    views: list(value.views), covered: (Array.isArray(value.covered) ? value.covered : []).map(id).filter((v) => v !== null), default: id(value.default), missingDefault: id(value.missingDefault), proposals: value.proposals === null ? null : list(value.proposals),
+    ...(value.wrong ? { wrong: value.wrong === "newer" ? "newer" : "corrupt" } : {}), repository: id(value.repository),
+    files: f === null || typeof f !== "object" ? null : { state: word(new Set(["read", "over", "empty", "unread"]), f.state), commit: id(f.commit), at: time(f.at), committedAt: time(f.committedAt), author: null, why: id(f.why), lastTry: f.lastTry ? { at: time(f.lastTry.at), why: id(f.lastTry.why) } : null, refused: (Array.isArray(f.refused) ? f.refused : []).slice(0, 24).map((r) => ({ file: id(r?.file), why: id(r?.why) })), more: count(f.more) ?? 0, views: [] },
+  };
+}
+
+/**
  * Issue #1359: the map's graph model (`buildGraphModel`) as an agent reads it. The rules below keep its nodes, edges and
  * counters, and dropped both fields of every warning (`flags`, `{ nodeId, flag, detail }`, under keys they do not know) and
  * the sentence of a triggers file that does not load: an agent's map then drew no warning, a skill that could not be read as
@@ -349,6 +387,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
     if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
     return "outcomes" in value ? ("id" in value ? agentCouncil(value) : councilStateOf(value) ?? undefined) : "mode" in value ? agentCouncilSettings(value) : /^[a-f0-9]{64}$/.test(value.id ?? "") ? { id: value.id } : undefined;
   }
+  // Issue #1328: a project's own views and what they are drawn from.
+  if (key === "projectViews") return agentProjectViews(value);
+  if (key === "viewReads") return agentViewReads(value);
   // Issue #1242: what the council made of each request a roadmap waits with, in their order, each as an agent reads a council.
   if (key === "roadmapCouncils") return value?.unreachable === true ? { unreachable: true } : { rows: (Array.isArray(value?.rows) ? value.rows : []).slice(0, 200).map((record) => agentCouncil(record) ?? null) };
   // Issue #1309: two things go by this name too, told apart by `mode`. A trigger's follow-up settings, rebuilt whole from closed

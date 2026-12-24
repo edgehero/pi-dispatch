@@ -308,6 +308,9 @@ function summaryHtml(summary, tone) {
   return say(html`<b>${lead}</b>${rest}`, tone === "ok" || tone === "attention" || tone === "failed" ? tone : null);
 }
 
+/** A page's summary and blocks for a project's own view of it (issue #1328), an operator's to read; `only` draws the blocks of one type. */
+export const residentBlocksHtml = (page, view, { only = null } = {}) => html`${only === null && typeof page?.summary === "string" ? summaryHtml(page.summary, page.tone) : null}${list(page?.blocks).filter((b) => b.type !== "question" && (only === null || b.type === only)).map((b) => pageBlock(b, view))}`;
+
 /** The seven steps from the file to an answer and back, and the five rules that stay as they are (the card's fold). */
 export const RESIDENT_PAGE_STEPS = Object.freeze([
   ["In its container", "writes page.json in /pages, whole each time. No port, no terminal"],

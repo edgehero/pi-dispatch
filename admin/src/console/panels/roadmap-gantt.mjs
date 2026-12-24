@@ -310,11 +310,12 @@ const GRP_MAX = 60;
  *   - `scope`, the rows its arrows run between (every project's rows share one, so an arrow crosses projects; a central list's
  *     rows their own), and `after`, what it waits on, `[{ ref, flow }]` (`flow` where only a roadmap's flow named it);
  *   - `note`, `[words, kind]` beside its bar, or null.
+ * `id` is put before each id of the drawing, so a page may draw two (issue #1328: a project's views).
  * The weeks are the whole of every row's (`ganttWindow`): a row wholly outside them is left to the table (`outside`), and so are
  * the rows past `FLEET_BAND_ROWS` in a band or `FLEET_ROWS_MAX` in all (`left`). Nothing here moves: a row is moved on its
  * project's own tab.
  */
-export function fleetGanttSvg({ bands, now, range = "all", label }) {
+export function fleetGanttSvg({ bands, now, range = "all", label, id = "wtl" }) {
   const all = bands.flatMap((b) => b.rows);
   const win = ganttWindow(all, now, range);
   let budget = FLEET_ROWS_MAX;
@@ -365,7 +366,7 @@ export function fleetGanttSvg({ bands, now, range = "all", label }) {
       if (Number.isFinite(r.start) && Number.isFinite(r.end)) {
         const x1 = clipX(r.start);
         const x2 = Math.max(x1 + BAR_MIN, clipX(r.end));
-        row.push(barHtml(r, x1, x2, today, barY, "wtl", r.done === true));
+        row.push(barHtml(r, x1, x2, today, barY, id, r.done === true));
         if (r.done !== true) {
           const pos = { x1, x2, y: barY + BAR_H / 2, stuck: r.status === "parked" || r.blocked, band: bandIndex };
           place(r.scope, r.ref, pos);
@@ -384,10 +385,10 @@ export function fleetGanttSvg({ bands, now, range = "all", label }) {
       if (!from) continue;
       const f = from.find((p) => p.band === to.band) ?? from[0];
       const cls = `gt-dep${a.flow ? " gt-dep--flow" : ""}${f.stuck ? " gt-dep--stuck" : ""}`;
-      arrows.push(html`<path class="${cls}" d="${`M${n(f.x2)},${n(f.y)} H${n(f.x2 + 6)} V${n(to.y)} H${n(to.x1 - 1)}`}" marker-end="${f.stuck ? "url(#wtl-gt-arr2)" : "url(#wtl-gt-arr)"}"/>`);
+      arrows.push(html`<path class="${cls}" d="${`M${n(f.x2)},${n(f.y)} H${n(f.x2 + 6)} V${n(to.y)} H${n(to.x1 - 1)}`}" marker-end="${`url(#${id}-gt-arr${f.stuck ? "2" : ""})`}"/>`);
     }
   }
-  const svg = html`<div class="gt-wrap" tabindex="0" aria-label="${`${label}, scrolls sideways`}"><svg class="gt" id="wtl-gt" viewBox="${`0 0 ${GANTT_W} ${n(height)}`}" width="${GANTT_W}" height="${n(height)}" role="img" aria-labelledby="wtl-gt-t"><title id="wtl-gt-t">${label}</title>${defsHtml("wtl")}${bandParts}${weeksHtml(win, now, height)}${arrows}${rowParts}</svg></div>`;
+  const svg = html`<div class="gt-wrap" tabindex="0" aria-label="${`${label}, scrolls sideways`}"><svg class="gt" id="${`${id}-gt`}" viewBox="${`0 0 ${GANTT_W} ${n(height)}`}" width="${GANTT_W}" height="${n(height)}" role="img" aria-labelledby="${`${id}-gt-t`}"><title id="${`${id}-gt-t`}">${label}</title>${defsHtml(id)}${bandParts}${weeksHtml(win, now, height)}${arrows}${rowParts}</svg></div>`;
   return { svg, left, outside: out, clipped, from: win.from, to: win.to, cut: win.cut };
 }
 

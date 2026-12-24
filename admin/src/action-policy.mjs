@@ -163,6 +163,15 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "list-move": rule("unattended", "An operator's agent may move a central list's items, Now included, as a person does.", "dispatch_list_move"),
   "list-pin": rule("unattended", "An operator's agent may pin a central list's item as a person does.", "dispatch_list_pin"),
   "list-unpin": rule("unattended", "An operator's agent may take a pin off a central list's item as a person does.", "dispatch_list_unpin"),
+  // Issue #1328: a project's own views. A view shows only what its source's page shows each person, but which ones a project has is a
+  // person's: an agent proposes one, which shows nothing until a person adopts it, and may choose among those that were adopted.
+  "project-view-set": rule("person", "What a project's view shows is a person's to decide; an agent proposes one with dispatch_view_propose."),
+  "project-view-delete": rule("person", "Deleting a view takes a page away that people open; only a person does it, on the project's page."),
+  "project-view-propose": rule("unattended", "A proposed view is a spec beside the others: it shows nothing until a person adopts it, and spends nothing.", "dispatch_view_propose"),
+  "project-view-adopt": rule("person", "A proposed view becomes a project's own only when a person adopts it, on the project's page."),
+  "project-view-dismiss": rule("person", "Only a person dismisses a proposed view, on the project's page."),
+  "project-view-default": rule("unattended", "Every view it may choose was adopted, and it changes how a page opens, never what is on it.", "dispatch_view_default"),
+  "project-view-repository": rule("person", "Whose files count as adopted views is a person's to choose: whoever merges there then adds views."),
   "merge-grant-on": rule("person", "Only a person turns a merge grant's shadow off, so the worker merges; no tool can."),
   "merge-grant-shadow": rule("person", "Only a person switches a merge grant's mode; the grant belongs to the reviewed file."),
   // Issue #1293 (PR 7, the owner's decision of 2026-12-09): every triggers-file field a page sent a person to the file for

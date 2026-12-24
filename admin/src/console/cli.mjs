@@ -146,7 +146,9 @@ export async function loadModules() {
   // Issue #1359: Check a whole triggers file, by `pi-dispatch triggers check`'s own judge, and the page's words for its answer.
   const triggersCli = await import("@edgehero/pi-dispatch/triggers-cli");
   const eventCheck = await import("./panels/event-check.mjs");
-  return { triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  // Issue #1328: a project's own view drawn small, beside the lines of the preview that makes or adopts it.
+  const projectViewPages = await import("./project-view-page.mjs");
+  return { projectViewPages, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /**
@@ -1191,6 +1193,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       work: fleet.work,
       // Issue #1254: a project\'s Roadmap tab (roadmap-view.mjs).
       roadmap: fleet.roadmap,
+      // Issue #1328: a project's own views (project-views.mjs), and its spend as the Spend page folds it.
+      projectViews: fleet.projectViews,
+      projectSpend: (project) => m.insights.assembleProjectSpend(side.paths, { project, pricing, nowMs: now() }),
       // Issue #1363: a roadmap item's page reads its project's measured item cost, what the last portfolio snapshot kept
       // (`alloc:snapshot`, the reader Budget split's goes through), over the console's held client.
       portfolioEvidence: () => m.readModel.readPortfolioEvidence({ redis }),
@@ -1302,6 +1307,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     mergeGate: fleet.mergeGate,
     // Issue #1254: a person\'s changes to a roadmap (roadmap-actions.mjs).
     roadmap: fleet.roadmap,
+    // Issue #1328: a project's views changed (project-view-actions.mjs), and one drawn small in the preview that makes it.
+    projectViews: fleet.projectViews,
+    drawProjectView: (project, entry) => m.projectViewPages.drawProjectViewPreview(pageDeps, project, entry, { pages: m.pages.PAGES }),
     // Issue #1358: a new task's ask, kept for a worker that serves its repository (new-task-actions.mjs).
     newTask: fleet.newTask,
     taskDrafts: fleet.taskDrafts,

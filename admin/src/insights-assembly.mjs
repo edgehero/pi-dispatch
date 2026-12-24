@@ -150,6 +150,19 @@ export function assembleCosts(paths, window, { flow, repo, project, pricing, now
 }
 
 /**
+ * What a project's own view of its spend is folded from (issue #1328): `assembleCosts`' own records of the project, and its fold over
+ * any part of them, so a group of a view is counted and priced as the Spend page counts and prices it (`foldCosts`, its total and its
+ * models). `{ records, newerSkipped, fold(records) }`, or the scan's `{ unreachable }`.
+ */
+export function assembleProjectSpend(paths, { project, pricing, nowMs = Date.now() }) {
+  const got = assembleCosts(paths, "30d", { project, pricing, nowMs });
+  if (got.unreachable !== undefined) return got;
+  const subs = readSubscriptions({ subscriptionsPath: paths.subscriptionsPath });
+  const subscriptions = Array.isArray(subs?.subscriptions) ? subs.subscriptions : [];
+  return { records: got.records, newerSkipped: got.fold.newerSkipped ?? 0, fold: (records) => foldCosts({ records, subscriptions, pricing, nowMs, sinceMs: costsSinceMs("30d", nowMs) }) };
+}
+
+/**
  * Assemble the trigger/flow graph model for the insights payload: a FRESH triggers read
  * every call (the file live-reloads, OQ-008 -- a cached topology is a stale topology), the resident
  * schedulers, one bounded record scan for the window, the folder/injected enumerations through

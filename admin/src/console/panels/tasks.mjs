@@ -758,6 +758,9 @@ function listSay(card, view, items) {
   return { text: html`${lead ?? `${word}: a person ${todo ? "does" : "decides"} this`}${lead === null ? null : html`<small>${back ? html`${todoReturnedHtml(item.request.question, item.todoOf?.words ?? null, view.now)} ` : null}${todo ? todoListText(item.request.question, view.now) : word}${item.flagged === true ? `. ${NEED_FLAGGED}` : null}</small>`}`, mark: itemMark(item, { viewer: !operatorOf(view) }), acts };
 }
 
+/** A task's status slot as the list draws it, for a project's own view of the same cards (issue #1328). */
+export const taskMarkOf = (card, view, items) => listSay(card, view, items).mark;
+
 /** The list: the board's cards as rows, lane by lane, the same cards in the same order. */
 function listHtml(board, view, items) {
   const s = view.data.snapshot;

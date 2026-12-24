@@ -1382,6 +1382,7 @@ export const runSession = withRun("Session and plan", (r) => {
     ["Plan id", p?.planId ? html`<span class="mono">${p.planId}</span>` : null],
     // Issue #1254: a roadmap job's update, only on its own run: what of it applied, and why not when it did not.
     ...(r.roadmapUpdate ? [["Roadmap", roadmapUpdateText(r.roadmapUpdate)]] : []),
+    ...(r.viewProposal ? [["Proposed view", viewProposalText(r.viewProposal)]] : []),
     ...(typeof r.roadmapUpdate?.id === "string" ? [["Roadmap id", html`<span class="mono">${r.roadmapUpdate.id}</span>`]] : []),
   ]);
 });
@@ -1400,6 +1401,12 @@ export function roadmapUpdateText(u) {
   const broke = typeof u.field === "string" ? ` The field ${u.field} broke ${typeof u.rule === "string" ? `the ${u.rule} rule` : "a rule"}.` : "";
   const why = typeof u.reason === "string" ? ` (${u.reason}): ${nestedText("roadmapUpdate.reason", u.reason)}${broke}` : "";
   return `project ${u.project}, ${u.outcome}${why}${counts.length > 0 ? `${why ? " " : ", "}${counts.join(", ")}` : ""}`;
+}
+
+/** The view a job proposed of its project as one line (issue #1328): closed words and ids of the record's `viewProposal`, never the view's own. */
+export function viewProposalText(u) {
+  const said = u.outcome === "proposed" ? "waits for a person to adopt it" : u.outcome === "unchanged" ? "the project has the same one already" : `refused (${u.reason}): ${nestedText("viewProposal.reason", u.reason)}${typeof u.field === "string" ? ` The field is ${u.field}.` : ""}`;
+  return `${typeof u.view === "string" ? `${u.view}, ` : ""}project ${u.project}: ${said}`;
 }
 
 /**
