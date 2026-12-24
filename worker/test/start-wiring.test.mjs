@@ -9576,3 +9576,11 @@ test("issue #1358: a booted worker takes a folder's task by its own roots and pr
 		},
 	});
 });
+
+test("issue #1363: a roadmap's collector reads what is being worked whole, pull requests too, from the queues and the questions drive reads", () => {
+	// BY SHAPE: a collector given no reader leaves every item where it is, so a wire that fell off would look like a quiet flow.
+	const source = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	assert.match(source, /const busyRefs = makeWorkReader\(workReads\);/);
+	assert.match(source, /const workingRefs = makeWorkReader\(\{ \.\.\.workReads, refOf: jobItemRefOf, whole: true \}\);/);
+	assert.match(source, /makeCollectRoadmap\(\{[^\n]*\bbusyRefs, workingRefs,/);
+});

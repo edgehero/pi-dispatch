@@ -279,7 +279,10 @@ export function roadmapRefusal({ plan, current, lastAt = null, now }) {
  * movesPerUpdate, nowLimit }`. Each change is `{ ref, from, to, kind, outcome }`: kind `reorder`, `next-later`, `add-later`,
  * `into-now`, `out-of-now` or `drop`; outcome `applied`, `clamped` (past the moves allowed), `pinned`, `request` or, in
  * advise mode, `proposed`. An item dropped out of Now is `out-of-now`, and applies alone only where `drop` does too. A move into
- * Now that would pass the Now limit is a request with `because: "now-full"`. A goals proposal is one more request. `settings.mode` `person` is a person applying a
+ * Now that would pass the Now limit is a request with `because: "now-full"`. An item that is being worked is neither dropped nor
+ * taken out of Now alone (issue #1363): `settings.working` holds the references with a queued or running job or a question open to
+ * a person, and such a change is a request with `because: "in-work"`; where it is no Set the work could not be read, and the
+ * request says `work-unread`. A goals proposal is one more request. `settings.mode` `person` is a person applying a
  * proposal: every change applies but a pinned item's, and none is clamped.
  */
 export function applyRoadmapPlan({ plan, current, items, pins = {}, settings = {} }) {
@@ -291,6 +294,8 @@ export function applyRoadmapPlan({ plan, current, items, pins = {}, settings = {
 	const alone = new Set(Array.isArray(settings.alone) ? settings.alone : ROADMAP_ALONE);
 	const movesMax = Number.isSafeInteger(settings.movesPerUpdate) ? settings.movesPerUpdate : 3;
 	const nowMax = Number.isSafeInteger(settings.nowLimit) ? settings.nowLimit : 2;
+	// What is worked, an issue through the open pull request that closes it too: that request's job is work on the issue.
+	const working = settings.working instanceof Set ? new Set([...settings.working, ...(Array.isArray(items) ? items : []).filter((i) => settings.working.has(i.ref) && Array.isArray(i.closes)).flatMap((i) => i.closes)]) : null;
 	const advise = settings.mode === "advise";
 	// A person applying a proposal (`roadmap-apply`) decides every change; only an item they pinned stays.
 	const person = settings.mode === "person";
@@ -320,6 +325,12 @@ export function applyRoadmapPlan({ plan, current, items, pins = {}, settings = {
 		return wasOf(ref) === "now" ? 0 : wantOf(ref) === "now" ? 1 : 2;
 	};
 	const judged = [...open].map((ref, n) => ({ ref, n, turn: turnOf(ref) })).sort((a, b) => a.turn - b.turn || (a.turn === 1 ? proposed.get(a.ref).index - proposed.get(b.ref).index : a.n - b.n));
+	// Why a change the settings allow still waits: Now is at its limit, or the item is being worked, or nobody could read whether it is.
+	const heldBy = (ref, kind) => {
+		if (kind === "into-now") return inNow >= nowMax ? "now-full" : null;
+		if (kind !== "out-of-now" && kind !== "drop") return null;
+		return working === null ? "work-unread" : working.has(ref) ? "in-work" : null;
+	};
 	for (const { ref } of judged) {
 		const was = wasOf(ref);
 		const want = wantOf(ref);
@@ -339,8 +350,8 @@ export function applyRoadmapPlan({ plan, current, items, pins = {}, settings = {
 		} else if (person) {
 			changes.push({ ...change, outcome: "applied" });
 			finalLane.set(ref, want);
-		} else if (!appliesAlone(kind, want) || (kind === "into-now" && inNow >= nowMax)) {
-			const because = appliesAlone(kind, want) ? { because: "now-full" } : null;
+		} else if (!appliesAlone(kind, want) || heldBy(ref, kind) !== null) {
+			const because = appliesAlone(kind, want) ? { because: heldBy(ref, kind) } : null;
 			changes.push({ ...change, outcome: "request" });
 			// The flow's one line for it (a drop's own reason), so the person settling it reads why it was asked.
 			const why = want === "notPlanned" ? plan.roadmap.lanes.notPlanned.find((e) => e.ref === ref)?.why : plan.roadmap.why?.[ref];

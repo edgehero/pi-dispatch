@@ -402,3 +402,36 @@ test("the switch turned off or on between the choice and the start: the starter 
 	assert.equal((await starter(ALONE).start({ project: "web", would: A(1), facts: read })).outcome, "not-a-persons");
 	assert.equal((await starter(THREE).start({ project: "web", would: A(1), facts: read })).outcome, "started", "with it off, what stood there before the record counts, as before");
 });
+
+test("an update takes nothing away that is being worked, asks instead, and reads the work only where a switch lets it take", async () => {
+	const DROP = [...ALONE, "drop"];
+	const run = async (alone, workingRefs) => {
+		const w = world();
+		const was = lanes([A(1), A(2)], [A(3), A(4)]);
+		await w.write(was, "person");
+		const logged = [];
+		const dir = tempDir("roadmap-now-alone-");
+		mkdirSync(join(dir, "outbox"));
+		const no = (n) => ({ ref: A(n), why: "not now" });
+		writeFileSync(join(dir, "outbox", "roadmap.json"), JSON.stringify({ version: 1, basis: roadmapId(was), lanes: { now: [], next: [A(1)], later: [], notPlanned: [no(2), no(3), no(4)] } }));
+		const collect = makeCollectRoadmap({ store: w.store, projects: () => [{ ...project(alone, "keep"), roadmap: { ...project(alone, "keep").roadmap, movesPerUpdate: 9 } }], readItems: async () => ({ items: facts(1, 2, 3, 4), repos: [{ member: "github:acme/web", state: "read" }] }), checkRoadmapFlag: () => "web", now: () => AT, log: (event) => logged.push(event), ...(workingRefs !== undefined && { workingRefs }) });
+		assert.equal((await collect({ job: { id: "cron-1", trigger: { id: "roadmap" } }, prepared: { outboxDir: join(dir, "outbox") }, project: "web" })).outcome, "applied");
+		const { lanes: got } = (await w.store.current("web")).roadmap;
+		return { now: got.now, next: got.next, dropped: got.notPlanned.map((e) => e.ref), why: Object.fromEntries(((await w.store.proposal("web"))?.requests ?? []).map((r) => [r.ref.split("#")[1], r.because ?? null])), logged };
+	};
+	const worked = async () => new Set([A(1), A(3)]);
+	assert.deepEqual({ ...await run(DROP, worked), logged: 0 }, { now: [A(1)], next: [A(3)], dropped: [A(4), A(2)].sort(), why: { 1: "in-work", 3: "in-work" }, logged: 0 }, "a person's unpinned item with no work on it goes, as the switch says");
+	// Unread, by an error or by a caller that gives no reader: each stays, and the request says why.
+	for (const unread of [async () => { throw Object.assign(new Error("x"), { code: "timeout" }); }, () => { throw new Error("x"); }, async () => null, undefined]) {
+		const got = await run(DROP, unread);
+		assert.deepEqual([got.now, got.next, got.dropped, got.why], [[A(1), A(2)], [A(3), A(4)], [], { 1: "work-unread", 2: "work-unread", 3: "work-unread", 4: "work-unread" }]);
+	}
+	assert.ok((await run(DROP, async () => { throw new Error("x"); })).logged.includes("roadmap_work_unread"));
+	// Both switches off: as before, and the work is not even read.
+	let reads = 0;
+	const off = await run(THREE, async () => { reads += 1; return new Set(); });
+	assert.deepEqual([off.now, off.next, off.dropped, off.why, reads], [[A(1), A(2)], [A(3), A(4)], [], { 1: null, 2: null, 3: null, 4: null }, 0]);
+	// One switch reads it too.
+	const drop = await run([...THREE, "drop"], worked);
+	assert.deepEqual([drop.next, drop.dropped, drop.why], [[A(3)], [A(4)], { 1: null, 2: null, 3: "in-work" }]);
+});

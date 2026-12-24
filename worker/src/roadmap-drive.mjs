@@ -95,6 +95,40 @@ export function jobIssueRefOf(data) {
 	return ["github", "gitlab", "forgejo"].includes(data.kind) && typeof data.repo === "string" ? `${data.kind}:${data.repo}#${n}` : null;
 }
 
+/** `jobIssueRefOf`, and the pull or merge request a job is for, as the roadmap spells one (issue #1363): `!` on GitLab and Azure DevOps. */
+export function jobItemRefOf(data) {
+	const n = data?.target?.number;
+	if (data?.target?.type !== "pull_request" || !Number.isSafeInteger(n) || n <= 0) return jobIssueRefOf(data);
+	if (data.kind === "azure") return typeof data.azure?.project === "string" && typeof data.azure.repository === "string" ? `azure:${data.azure.project}/${data.azure.repository}!${n}` : null;
+	return ["github", "gitlab", "forgejo"].includes(data.kind) && typeof data.repo === "string" ? `${data.kind}:${data.repo}${data.kind === "gitlab" ? "!" : "#"}${n}` : null;
+}
+
+/** The most jobs of a queue's one state, and open questions, one read of the work takes. */
+const WORK_JOBS_MAX = 1000;
+/**
+ * What is being worked, read now: the items with a queued or running job on `queues()` (BullMQ queues) and those with a question
+ * open on them (`questions`, the question store), as `refOf` names them. It throws where either did not answer. With `whole`
+ * (issue #1363) it also throws where the read stopped at its bound or met a question a newer release wrote, since it then does
+ * not say which items nothing works on: drive only waits longer for one it missed, an update would take it away.
+ */
+export function makeWorkReader({ queues, questions, refOf = jobIssueRefOf, whole = false }) {
+	return async function workRefs() {
+		const lists = await Promise.all(queues().flatMap((q) => [q.getJobs(["active", "waiting", "prioritized", "paused"], 0, WORK_JOBS_MAX - 1), q.getJobs(["delayed"], 0, WORK_JOBS_MAX - 1)]));
+		const refs = new Set(lists.flat().map((job) => refOf(job?.data)).filter(Boolean));
+		const open = await questions.openIds(whole ? 1000 : 200);
+		if (open?.error) throw Object.assign(new Error("the open questions could not be read"), { code: open.error });
+		const parked = Array.isArray(open?.ids) && open.ids.length > 0 ? await questions.readMany(open.ids) : null;
+		if (parked?.error || parked?.refused) throw Object.assign(new Error("the open questions could not be read"), { code: parked.error ?? parked.refused });
+		const records = parked?.records instanceof Map ? [...parked.records.values()] : [];
+		for (const record of records) {
+			const ref = record && !record.newer ? refOf(record) : null;
+			if (ref) refs.add(ref);
+		}
+		if (whole && (lists.some((jobs) => jobs.length >= WORK_JOBS_MAX) || !Array.isArray(open?.ids) || open.total > open.ids.length || records.some((record) => record?.newer))) throw Object.assign(new Error("what is being worked could not be read whole"), { code: "not-whole" });
+		return refs;
+	};
+}
+
 /** Whether a plan's need names a task whose issue nobody knows (`planNeedsOf`): never known to be closed, so what needs it waits. */
 const unknownNeed = (ref) => ref.startsWith("unknown:");
 

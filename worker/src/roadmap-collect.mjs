@@ -139,9 +139,10 @@ export function itemsToJudge(read, current) {
 /**
  * The collector. `store` the roadmap store, `projects()` the live parsed projects.json, `readItems(members)`
  * `readRoadmapItems` over the host's readers (read again here: an item closed since the snapshot is no longer one a plan
- * may place), `checkRoadmapFlag(job)` the live file's project for this job (triggers-file.mjs).
+ * may place), `checkRoadmapFlag(job)` the live file's project for this job (triggers-file.mjs). `workingRefs(project)` the items
+ * a job is queued or running for, or a question is open on (issue #1363); a caller that gives none leaves it unread.
  */
-export function makeCollectRoadmap({ store, projects = () => [], readItems, checkRoadmapFlag = async () => null, driveStore = null, driveTriggers = () => [], busyRefs = async () => new Set(), driveStarter = null, planNeeds = async () => new Map(), fs = nodeFs, log = () => {}, now = () => Date.now() }) {
+export function makeCollectRoadmap({ store, projects = () => [], readItems, checkRoadmapFlag = async () => null, driveStore = null, driveTriggers = () => [], busyRefs = async () => new Set(), workingRefs = async () => null, driveStarter = null, planNeeds = async () => new Map(), fs = nodeFs, log = () => {}, now = () => Date.now() }) {
 	return async function collectRoadmap({ job, prepared, project }) {
 		if (typeof project !== "string") return null;
 		const jobId = job?.id ?? null;
@@ -231,7 +232,11 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 			const ladder = roadmapRefusal({ plan: parsed.plan, current, lastAt: Date.parse(keptAt ?? ""), now: at });
 			if (ladder !== null) return await done("refused", ladder.reason);
 			const mode = settings.mode === "advise" ? "advise" : "keep";
-			const applied = applyRoadmapPlan({ plan: parsed.plan, current, items, pins, settings: { mode, alone: settings.alone, movesPerUpdate: settings.movesPerUpdate, nowLimit: settings.nowLimit } });
+			// Issue #1363: an update that may take an item out of Now or drop one is told what is being worked, read as late as it
+			// can be; unread is null, and then neither is done alone. With both switches off nothing is read.
+			const mayTake = mode === "keep" && Array.isArray(settings.alone) && (settings.alone.includes("out-of-now") || settings.alone.includes("drop"));
+			const working = mayTake ? await Promise.resolve().then(() => workingRefs(project)).catch((error) => { log("roadmap_work_unread", { jobId, project, code: typeof error?.code === "string" ? error.code : "error" }); return null; }) : null;
+			const applied = applyRoadmapPlan({ plan: parsed.plan, current, items, pins, settings: { mode, alone: settings.alone, movesPerUpdate: settings.movesPerUpdate, nowLimit: settings.nowLimit, working } });
 			const counts = { applied: applied.changes.filter((c) => c.outcome === "applied").length, clamped: applied.clamped, requests: applied.requests.length };
 			if (mode === "advise") {
 				const kept = await store.setProposal(project, { basis: current ? roadmapId(current) : null, roadmap: parsed.plan.roadmap, goalsProposal: parsed.plan.goalsProposal, changes: applied.changes, at: new Date(at).toISOString(), jobId });

@@ -26,7 +26,7 @@ import { recordQueueRetry } from "./defer-write.mjs";
 import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecycleFeed, makeLifecycleFeedReaper } from "./lifecycle-feed.mjs";
 import { enqueueAnswerDraftJob, enqueueTriggerRunReporting } from "./queue.mjs";
 import { ROADMAP_TICK_MS, makeRoadmapCadence } from "./roadmap-cadence.mjs";
-import { DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, makeDriveStore, makeDriveSwitch, makeDriveTriggers } from "./roadmap-drive.mjs";
+import { DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, jobItemRefOf, makeDriveStore, makeDriveSwitch, makeDriveTriggers, makeWorkReader } from "./roadmap-drive.mjs";
 import { makeEditsWithLists, makeRoadmapEditOf, makeRoadmapEdits, makeRoadmapListEdits } from "./roadmap-edit.mjs";
 import { makeRoadmapLists } from "./roadmap-lists.mjs";
 import { makeDriveStarter } from "./roadmap-drive-start.mjs";
@@ -3025,18 +3025,11 @@ export async function startWorker(
 	const driveStore = makeDriveStore({ redis });
 	const driveTriggers = makeDriveTriggers({ triggersPath: onceTriggersFile });
 	// The issues being worked: a queued or running job for one on this host's queues, and an open question parked on
-	// one (its run ended and waits for a person). Drive never starts what is already being worked.
-	const busyRefs = async () => {
-		const queues = cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue];
-		const lists = await Promise.all(queues.flatMap((q) => [q.getJobs(["active", "waiting", "prioritized", "paused"], 0, 999), q.getJobs(["delayed"], 0, 999)]));
-		const busy = new Set(lists.flat().map((job) => jobIssueRefOf(job?.data)).filter(Boolean));
-		const open = await questionStore.openIds(200);
-		if (open?.error) throw Object.assign(new Error("the open questions could not be read"), { code: open.error });
-		const parked = Array.isArray(open?.ids) && open.ids.length > 0 ? await questionStore.readMany(open.ids) : null;
-		if (parked?.error || parked?.refused) throw Object.assign(new Error("the open questions could not be read"), { code: parked.error ?? parked.refused });
-		for (const record of parked?.records instanceof Map ? parked.records.values() : []) { const ref = record && !record.newer ? jobIssueRefOf(record) : null; if (ref) busy.add(ref); }
-		return busy;
-	};
+	// one (its run ended and waits for a person). Drive never starts what is already being worked. Issue #1363: an update that
+	// may drop an item or take it out of Now alone asks the same, pull requests too, and only of a whole read.
+	const workReads = { queues: () => (cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue]), questions: questionStore };
+	const busyRefs = makeWorkReader(workReads);
+	const workingRefs = makeWorkReader({ ...workReads, refOf: jobItemRefOf, whole: true });
 	// Issue #1254, drive's real starts: every check again before a start, the claim, the audit row first, the drive
 	// trigger's label job queued as the receiver queues one, and the item's note (roadmap-drive-start.mjs).
 	const driveSwitch = makeDriveSwitch({ redis });
@@ -3088,7 +3081,7 @@ export async function startWorker(
 		const [on, stopped] = await Promise.all([driveSwitch.state(project), driveSwitch.stopped()]);
 		return on !== null && stopped === null;
 	};
-	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, driveStore, driveTriggers, busyRefs, driveStarter, planNeeds: planNeedsNow, log });
+	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, driveStore, driveTriggers, busyRefs, workingRefs, driveStarter, planNeeds: planNeedsNow, log });
 	// Issue #1254, edits by jobs and residents: where a project's roadmap stands, for a job of it (null unless its roadmap
 	// is in keep or drive mode), and the one applier both jobs and residents go through.
 	// A central list's edits by a job or a resident of one of its projects go through their own applier, beside the

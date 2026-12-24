@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { DRIVE_BAR, compareStart, driveCandidate as candidateOf, driveTriggersOf, jobIssueRefOf, makeDriveStore, servedMembersOf, shadowBar } from "../src/roadmap-drive.mjs";
+import { DRIVE_BAR, compareStart, driveCandidate as candidateOf, driveTriggersOf, jobIssueRefOf, jobItemRefOf, makeDriveStore, makeWorkReader, servedMembersOf, shadowBar } from "../src/roadmap-drive.mjs";
 import { makeCollectRoadmap } from "../src/roadmap-collect.mjs";
 import { emptyRoadmap, roadmapId } from "../src/roadmap-plan.mjs";
 import { parseTriggers } from "../src/triggers.mjs";
@@ -129,4 +129,36 @@ test("what is not a person's start is never compared: a replica, a continuation,
 	for (const extra of [{ replica: 2 }, { questionContinuation: { id: "q" } }, { approvalRequestId: "a" }, { console: { by: "ops" } }, { parkedReply: true }, { duplicateOf: "gh-1" }]) assert.equal(driveSkipsJob({ ...base, ...extra }), true, JSON.stringify(extra));
 	// A local command's label entry refuses the field too, never loads it silently.
 	assert.throws(() => parseTriggers(JSON.stringify({ triggers: [{ on: { type: "label", forge: "github", id: "l1", any: ["go"] }, run: { kind: "local", folder: "/srv/x", worker: "build3", command: "tidy", roadmapDrive: { project: "web" } } }] }), "t.json"), /roadmapDrive/);
+});
+
+test("a job names its pull or merge request as the roadmap spells it, and its issue as before (#1363)", () => {
+	const pull = (data) => jobItemRefOf({ ...data, target: { type: "pull_request", number: 7 } });
+	assert.deepEqual([pull({ kind: "github", repo: "acme/web" }), pull({ kind: "forgejo", repo: "acme/web" }), pull({ kind: "gitlab", repo: "acme/sub/web" }), pull({ kind: "azure", repo: "Fabrikam/web", azure: { project: "Fabrikam", repository: "web" } })], ["github:acme/web#7", "forgejo:acme/web#7", "gitlab:acme/sub/web!7", "azure:Fabrikam/web!7"]);
+	assert.deepEqual([pull({ kind: "local", repo: "x" }), pull({ kind: "azure", repo: "Fabrikam/web" }), jobItemRefOf(null), jobItemRefOf({ kind: "github", repo: "acme/web", target: { type: "pull_request", number: 0 } })], [null, null, null, null]);
+	const issue = { kind: "github", repo: "acme/web", target: { type: "issue", number: 12 } };
+	assert.equal(jobItemRefOf(issue), jobIssueRefOf(issue));
+	assert.equal(jobIssueRefOf({ ...issue, target: { type: "pull_request", number: 12 } }), null, "drive's own reads count issues, as before");
+});
+
+test("the work as it is now: queued, running and delayed jobs of each queue and the open questions; whole or not at all where an update would take an item away (#1363)", async () => {
+	const job = (n, type = "issue") => ({ data: { kind: "github", repo: "acme/web", target: { type, number: n } } });
+	const asked = [];
+	const queue = (now, delayed = []) => ({ getJobs: async (states, from, to) => { asked.push([states.join(), to - from + 1]); return states.includes("delayed") ? delayed : now; } });
+	const question = (n) => ({ kind: "github", repo: "acme/web", target: { type: "issue", number: n } });
+	const questions = ({ ids = ["a", "b"], total = ids.length, records = new Map([["a", question(4)], ["b", null]]), open = {}, many = {} } = {}) => ({ openIds: async () => ({ ok: true, ids, total, ...open }), readMany: async () => ({ ok: true, records, ...many }) });
+	const read = (over = {}) => makeWorkReader({ queues: () => [queue([job(1), job(9, "pull_request")], [job(2)]), queue([job(3), undefined])], questions: questions(), ...over })();
+	assert.deepEqual([...await read()].sort(), [R(1), R(2), R(3), R(4)]);
+	assert.deepEqual(asked.slice(0, 2), [["active,waiting,prioritized,paused", 1000], ["delayed", 1000]]);
+	const all = { refOf: jobItemRefOf, whole: true };
+	assert.deepEqual([...await read(all)].sort(), [R(1), R(2), R(3), R(4), R(9)]);
+	// Neither answers for a store that did not.
+	for (const bad of [{ open: { error: "timeout" } }, { many: { error: "timeout" } }, { many: { refused: "state-invalid" } }]) for (const over of [{}, all]) await assert.rejects(read({ ...over, questions: questions(bad) }), /could not be read/, JSON.stringify(bad));
+	await assert.rejects(read({ queues: () => [{ getJobs: async () => { throw new Error("no answer"); } }] }), /no answer/);
+	// A read at its bound, more open questions than it held, and one a newer release wrote: drive goes by what it saw, an update by nothing.
+	const long = Array.from({ length: 1000 }, (_, i) => job(i + 1));
+	for (const over of [{ queues: () => [queue(long)] }, { queues: () => [queue([], long)] }, { questions: questions({ total: 3 }) }, { questions: questions({ records: new Map([["a", { newer: true, id: "a" }]]) }) }, { questions: questions({ open: { ids: undefined, refused: "limit-invalid" } }) }]) {
+		assert.ok((await read(over)) instanceof Set);
+		await assert.rejects(read({ ...all, ...over }), /not be read whole/);
+	}
+	assert.deepEqual([...await read({ ...all, queues: () => [queue([])], questions: questions({ ids: [], records: new Map() }) })], []);
 });
