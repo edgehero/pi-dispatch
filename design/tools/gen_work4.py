@@ -150,6 +150,12 @@ def sandboxes_page():
         shell("gh-91c3", "mini1", "opened by ops 12m ago · sam is driving in the browser, and lets operators watch: ann", btn("Attach in Terminal", "", "terminal"), btn("Watch", "", "eye"), btn("Preview End", "danger")) +
         shell("gh-7b02", "build3", "opened by ops 2h ago", btn("Attach in Terminal", "", "terminal"), btn("Preview End", "danger")) + "</ul>" +
         note("One shell at a time on a workspace. End closes this exact shell and keeps the workspace."), sub="2 open", id_="p-wsb-open")
+    waits = lambda ref, line, tag, tone, title, text, *b: f'<div><p class="wf-say"><b><a class="link" href="#">{ref}</a></b> {line}</p><ul class="wq-lines"><li><span class="wq-pill tone-{tone}">{tag}</span><span><b>{title}</b><small>{text}</small></span><span>{"".join(b)}</span></li></ul></div>'
+    longer, free = btn("Keep a day longer", ""), btn("Free it now", "")
+    paused = wcard("Waiting for an answer", note("A run that asked a person waits here in its own sandbox. Nobody can open a shell in one that waits, so it is no kept workspace: answer it on its task.") + '<div class="wf-stack">' +
+        waits("api#131", 'on mini1, keeps 8 GiB of memory, attempt <a class="link code" href="#">gh-2f6a</a>', "Holds a lock", "refused", "pi keeps its place for 12 minutes", "It holds staging-stack, and 2 jobs wait for it. After 15 minutes the sandbox closes and the lock is free. An answer then starts a new run.", free) +
+        waits("web#512", 'on mini2, keeps 4 GiB of memory, attempt <a class="link code" href="#">gh-6e1d</a>', "Paused", "parked", "pi keeps its place for 23h 34m", "Its sandbox is paused: no CPU, no job slot, no model cost. It wakes when it is answered.", longer, free) + "</div>" +
+        note("A paused container runs nothing, so nothing can use the keys in it. They do stay there while it waits."), sub="2 sandboxes", id_="p-wsb-paused")
     how = wcard("How it opens", f"""{nexts([("terminal", "In your own terminal", "The opener types the command and waits for Enter. The link carries no command and no secret."),
                                               ("globe", "In the browser, through the gateway", "For a shell that is already open, on an enrolled machine. A fresh sign-in; one driver, who can let up to 3 operators watch. In a window wider than 760 pixels.")])}
   {fold("Install the opener", f'<p>Once, on your own computer: no machine can do it for you.</p>{code("pi-dispatch opener install --config sandbox-hosts.json")}<p><a class="link" href="#">Download the machines&#39; settings</a>. The opener trusts its own copy of them, so download and install again after a change.</p>')}
@@ -169,13 +175,15 @@ def sandboxes_page():
         ("fix", "A list cut short", "At least how many more it keeps, and that the machine lists them all."),
         (None, "No machine published", "Said as that: a machine publishes while its worker runs."),
         ("fix", "Shells that could not be read", "No count, and never none open. What was left after a shell is named with its machine."),
+        ("fix", "Whether a sandbox waits could not be read", "Said so, never as none. A list cut at its bound says what was left out."),
+        (None, "Memory that is not known", "Said in words. A sandbox that sleeps keeps none."),
         (None, "A preparation", "Asked for, being prepared, ready, refused with why, failed, or not known: at the top, with its own link."),
         (None, "On a phone", "The buttons that open a terminal go; the command stays, to copy."),
         (None, "A read-only console", "The same facts, links and commands. No Pin, End or Prepare."),
         (None, "As a viewer or an agent", "No tab and no page: nothing here is theirs to read."),
     ]) + "</div>")
     inner = (head("Sandboxes", SANDBOX_LEAD, end=btn("New sandbox", "")) + subtabs(RUNS_TABS_W, "Sandboxes", "Runs views") +
-             f'<div class="wf-cols"><div class="wf-stack">{one}{kept}{fresh}</div><div class="wf-stack">{open_}{how}</div></div>' + states)
+             f'<div class="wf-cols"><div class="wf-stack">{one}{kept}{fresh}</div><div class="wf-stack">{open_}{paused}{how}</div></div>' + states)
     return wshell("Runs", ["System", "Runs", "Sandboxes"], inner)
 
 
@@ -376,8 +384,8 @@ README4 = {
                         "- **How it opens**: the opener in your own terminal with its install, how each machine is reached, and the gateway after a fresh sign-in (#754).\n"
                         "- **Pin and End** each show a preview first: the machine's pin window, and that End closes this exact shell and keeps the workspace.\n"
                         "- **What a machine published**: old, unreadable, cut short or nothing at all, each said as that and never as an empty list.\n"
-                        "- **The paused sandboxes of #1567** are not here: they get a card of their own under Open now when that is built, apart from the kept workspaces, since a person cannot open a shell in one.",
-                        ["p-wsb-one", "p-wsb-kept", "p-wsb-fresh", "p-wsb-open", "p-wsb-how"],
+                        "- **Waiting for an answer** (#1567): every paused sandbox, over all machines, the one that closes first on top: its task, its machine, the memory it keeps, its state and time in WorkQuestions' words, the lock it holds, Keep a day longer and Free it now. It stands under Open now, apart from the kept workspaces, since a person cannot open a shell in one. Its task takes the answer. None is one quiet line; what could not be read, or was cut, is said.",
+                        ["p-wsb-one", "p-wsb-kept", "p-wsb-fresh", "p-wsb-open", "p-wsb-paused", "p-wsb-how"],
                         "Kept workspaces and their deadlines, preparation, the opener links, the gateway's attachments (#771, #754, #792).",
                         "A shell is asked for from a run or from nothing, so the list is what a person starts from, and each workspace has one place with all that can be done with it. A port is a number the opener and the machine each check again: a link from another page can show the preview and open nothing.",
                         "**Built by #1360, part of #1352**, at `/runs/sandboxes`, for operators. The console says Host where the card says Machine. A kept workspace names no task in the list, since a machine publishes none: the opened one takes it from its run's record."),
@@ -419,6 +427,6 @@ CARDS4 = [
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS4:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + (WAIT_CSS if name == "WorkSandboxes" else ""))
         readme(name, README4[name])
     print("work first, the kept features, written")
