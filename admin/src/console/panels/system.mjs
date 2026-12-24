@@ -130,15 +130,17 @@ function fleetState(s, pauses) {
   if (q.pausedPartial) return { word: `Part paused: ${pausedText(s)}`, ok: false };
   if (window !== null) return { word: html`${pausedNowWords(window)} ${pauseEndHtml(window)}`, ok: false, window: true };
   if (unknown) return { word: "No queue that was read is paused", ok: false };
-  if (everyHostHolds(s)) return { word: NO_MACHINE_STARTS, ok: false };
+  if (everyHostHolds(s)) return { word: NO_MACHINE_STARTS, ok: false, full: true };
   return pauses.read ? { word: "Running", ok: true } : { word: "No queue is paused", ok: false };
 }
 
 /** How many problems, as the sentence says it after the state: a floor where a read behind the list was not made. */
-function problemsWords(health) {
+function problemsWords(health, state) {
   const n = health.problems.length;
   if (health.unread.length > 0) return n === 0 ? ", and not everything was read" : `, with at least ${plural(n, "problem")}`;
-  return n === 0 ? ", no problems" : `, with ${plural(n, "problem")}`;
+  // Disks that are nearly full are a problem, so "no problems" is never said behind them.
+  if (n === 0) return state.full === true ? "" : ", no problems";
+  return `, with ${plural(n, "problem")}`;
 }
 
 /** What runs, what waits and the day's spend: each a number, a floor, or that it is not known; never a 0 nobody read. */
@@ -174,7 +176,7 @@ export function systemState(view) {
     ? html`${none || state.window !== true ? html`${pausedNowWords(window)} ${pauseEndHtml(window)}. ` : null}${SYSTEM_WORDS.windowHolds} `
     : pauses.read ? null : `${s.pauseWindows?.invalid ? SYSTEM_WORDS.windowsInvalid : SYSTEM_WORDS.windowsUnread} `;
   const tone = none ? "failed" : state.ok && health.problems.length === 0 && health.unread.length === 0 ? "ok" : "attention";
-  return html`<p class="wf-sysbig tone-${tone}"><span class="dot"></span><span><b>${lead}${problemsWords(health)}.</b> ${windows}${stateFacts(s, view)}</span></p>`;
+  return html`<p class="wf-sysbig tone-${tone}"><span class="dot"></span><span><b>${lead}${problemsWords(health, state)}.</b> ${windows}${stateFacts(s, view)}</span></p>`;
 }
 
 // ---- Needs a look --------------------------------------------------------------------------------------------------------

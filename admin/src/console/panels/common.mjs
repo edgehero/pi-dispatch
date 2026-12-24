@@ -966,15 +966,16 @@ export function dataUnread(data, page = data?.page, role = null) {
 }
 
 /**
- * Issue #1422: whether the run of this page failed because its machine lost it and runs once more by itself. Its record says so
- * (`hostWait`) until its machine's worker takes it up or ends it; the queue's own row says it too, and alone says that a person has
- * cancelled that since, which a machine that is still away has not written down.
+ * Issue #1422: whether the run of this page failed because its machine lost it and runs once more by itself. The queue's own row says
+ * so, and is believed: it is gone once the job ran again or ended, and says it when a person cancelled, which a machine that is away has
+ * not written down. The run's record (`hostWait`) says it only where the queue did not answer, since the one read here may be of before.
  */
 export function waitsForMachine(data) {
   const r = data?.run?.record, chat = data?.chat ?? null, job = chat?.jobState ?? null;
-  if (r === null || typeof r !== "object" || r === undefined || r.outcome !== "failed") return false;
-  if (job === "active" || QUEUED_STATES.includes(job) || chat?.machineWait === "cancelled") return false;
-  return chat?.machineWait === "waits" || HOST_FAULT_CAUSES.includes(r.hostWait);
+  if (r === null || typeof r !== "object" || r.outcome !== "failed") return false;
+  if (chat?.machineWait === "waits") return true;
+  const asked = chat !== null && chat.unreachable !== true && (job === null ? chat.found === false : job === "failed" ? !["unread", undefined].includes(chat.machineWait) : job !== "unknown");
+  return !asked && HOST_FAULT_CAUSES.includes(r.hostWait);
 }
 
 /**

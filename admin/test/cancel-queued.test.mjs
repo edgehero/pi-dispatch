@@ -378,6 +378,18 @@ test("a failed job that waits for its machine is cancelled as a queued one is, a
     writeFileSync(join(logsDir, `${jobId}.json`), JSON.stringify({ jobId, kind: "github", target: "acme/web#6", outcome: "failed", reason: "container-detached", hostWait: "disk-full", endedAt: new Date().toISOString() }));
     assert.deepEqual([(await status()).state, (await status()).machineWait], ["failed", "waits"]);
     assert.match((await again()).refusal ?? "", /waits for its machine and runs once more by itself/);
+    // One read that fails is no answer: the record says that it waits, and no second run is started beside it.
+    const claim = await v.redis.get(lostClaimKey(job)), rowKey = hostRetryKey(host), rowField = lostField(v.name, job);
+    await v.redis.del(rowKey);
+    await v.redis.set(rowKey, "no hash");
+    assert.equal((await status()).machineWait, "unread");
+    assert.match((await again()).refusal ?? "", /waits for its machine and runs once more by itself/);
+    // The queue answers and has no such row: it ran again or was let go, whatever its record still says.
+    await v.redis.del(rowKey, lostClaimKey(job));
+    assert.equal((await status()).machineWait, "none");
+    assert.doesNotMatch((await again()).refusal ?? "", /waits for its machine/);
+    await v.redis.set(lostClaimKey(job), claim, "PX", 60_000);
+    await v.redis.hset(rowKey, rowField, row);
     const shown = await cancel.preview({ jobId, queue: v.name }, ctx);
     assert.match(shown.summary.join(), new RegExp(`waits for its machine ${host}`));
     assert.match(shown.summary.join(), /would run once more by itself\. It does not/);

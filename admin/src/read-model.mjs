@@ -12427,7 +12427,7 @@ export async function readRunProgress({ redis, queues, jobId, record = null, tim
  * `{ unreachable: true }` for a read that failed or ran out of time. Of the Job's `.data` it reads `recoveryOf` alone
  * (`runIdOf`). `whole` is whether `queues` are every queue the job could be in (issue #737): when they may not be, a
  * job none of them holds is `found: null`, not known to be absent. A job that failed because its machine lost it, and has a row of its
- * own to run once more (issue #1422), says so in `machineWait`: "waits", or "cancelled" once a person cancelled that. Never throws.
+ * own to run once more (issue #1422), says so in `machineWait` (`machineWaitOf`). Never throws.
  */
 export async function readJobStatus({ queues, jobId, whole = true, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {
   if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId)) return { invalid: true };

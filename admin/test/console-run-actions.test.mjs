@@ -136,11 +136,17 @@ test("a run that still goes on, or is a council, offers neither, and one sentenc
 test("a run that waits for its machine offers its Cancel to an operator alone, and once a person cancelled it is over and can go again (#1422)", async () => {
   const world = (chat) => ({ ...LIVE_WORLDS["waits-machine"](), state: { found: true, state: "failed", ...chat } });
   const all = async (w, role, more) => Object.values(await livePanels(w, role, more)).join("");
-  // Its record says it as well, where the queue's own row could not be read.
-  for (const chat of [{ machineWait: "waits" }, {}]) {
+  // Its record says it as well, where the queue or its row could not be read.
+  for (const chat of [{ machineWait: "waits" }, { machineWait: "unread" }, {}, { state: "unknown" }, { found: null, state: null }]) {
     const page = await livePanels(world(chat), "operator");
     assert.match(page["p-wr-acts"], /data-action="cancel-queued"/, JSON.stringify(chat));
     assert.ok(page["p-wrl-state"].includes("Waits for its machine") && page["p-wr-outcome"] === "", JSON.stringify(chat));
+  }
+  // The queue was read and says otherwise: the record is one of before. It ran again on another machine, its job was removed, or it is at work.
+  for (const chat of [{ machineWait: "none" }, { state: "completed" }, { found: false, state: null }, { state: "active" }, { state: "waiting" }]) {
+    const page = await all(world(chat), "operator");
+    assert.ok(!page.includes("Waits for its machine"), JSON.stringify(chat));
+    if (!["active", "waiting"].includes(chat.state)) assert.doesNotMatch(page, /data-action="cancel-queued"/, JSON.stringify(chat));
   }
   assert.doesNotMatch(await all(world({ machineWait: "waits" }), "viewer"), /data-action/);
   assert.doesNotMatch(await all(world({ machineWait: "waits" }), "operator", { readOnly: true }), /data-action/);

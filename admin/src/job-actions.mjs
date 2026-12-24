@@ -67,7 +67,7 @@ import { runIdOf } from "@edgehero/pi-dispatch/recovery-queue";
 import * as steerInbox from "@edgehero/pi-dispatch/steer-inbox";
 import { parkedVerdictOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { carriedQuestion, carriedQuestionEnds, removeQueuedJob } from "@edgehero/pi-dispatch/cancel-state";
-import { cancelLost, lostJobsOf, lostWaitOf } from "@edgehero/pi-dispatch/host-lost";
+import { HOST_FAULT_CAUSES, cancelLost, lostJobsOf, lostWaitOf } from "@edgehero/pi-dispatch/host-lost";
 import { identityForModelSelection, keepModelSelection } from "@edgehero/pi-dispatch/model-selection-state";
 import { keepModelAttempt, modelAttemptIdOf } from "@edgehero/pi-dispatch/model-attempts";
 import { jobKey, START_NOW_TTL_MS, startNowKey, startNowValue } from "@edgehero/pi-dispatch/wait-state";
@@ -2007,15 +2007,14 @@ export function goesOnRefusal(record, live) {
  */
 export const WAITS_FOR_MACHINE = "waits-for-machine";
 /**
- * `{ machineWait: "waits" | "cancelled" }` of a failed job that has such a row, by the row itself, else `{}`: also where that could not
- * be read, since the run's record says it too. `found` is `{ job, queue }`, the queue's name.
+ * `{ machineWait }` of a failed job, by its row: "waits", "cancelled" once a person cancelled that, "none" where it has no row, and
+ * "unread" where that could not be read. `{}` for a job in any other state. `found` is `{ job, queue }`, the queue's name.
  */
 export async function machineWaitOf(found, state) {
   if (state !== "failed" || !found?.job) return {};
   const redis = await Promise.resolve(found.redis ?? found.job.queue?.client).catch(() => null);
-  if (typeof redis?.get !== "function" || typeof redis.hget !== "function") return {};
-  const wait = await lostWaitOf({ redis, queue: found.queue, job: found.job }).catch(() => null);
-  return wait === null ? {} : { machineWait: wait.row.cancelled ? "cancelled" : "waits" };
+  if (typeof redis?.get !== "function" || typeof redis.hget !== "function") return { machineWait: "unread" };
+  return lostWaitOf({ redis, queue: found.queue, job: found.job }).then((wait) => ({ machineWait: wait === null ? "none" : wait.row.cancelled ? "cancelled" : "waits" }), () => ({ machineWait: "unread" }));
 }
 
 /** What a run's progress key says where the queue could not be read: a later try of it began and has not ended. */
@@ -2036,7 +2035,9 @@ async function goesOnFacts({ record, jobId, found, getJob, progressOf }) {
   const byQueue = async () => {
     const own = job ? await job.getState() : null;
     if (own === "unknown") return null;
-    if ((await machineWaitOf(found, own)).machineWait === "waits") return { own: WAITS_FOR_MACHINE, active: null, queued: null };
+    const { machineWait } = await machineWaitOf(found, own);
+    if (machineWait === "waits") return { own: WAITS_FOR_MACHINE, active: null, queued: null };
+    if (machineWait === "unread") return null;
     if (record?.reason !== "recovery-enqueued" || own === "active" || QUEUED_STATES.includes(own)) return { own, active: null, queued: null };
     const got = await liveJobsOfRun(getJob, base, jobId);
     if (got.unread === true) return null;
@@ -2044,6 +2045,8 @@ async function goesOnFacts({ record, jobId, found, getJob, progressOf }) {
   };
   const live = await byQueue().catch(() => null);
   if (live !== null) return live;
+  // The queue did not say, and its record says that it waits: that stands until the queue can be asked.
+  if (record?.outcome === "failed" && HOST_FAULT_CAUSES.includes(record.hostWait)) return { own: WAITS_FOR_MACHINE, active: null, queued: null };
   const progress = await Promise.resolve().then(() => progressOf(base)).catch(() => null);
   return laterTryWorks({ run: { record }, progress }) ? LATER_TRY : null;
 }
