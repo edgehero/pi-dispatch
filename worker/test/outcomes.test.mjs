@@ -199,7 +199,8 @@ test("#1308 a cost that may be too low is not known and says so: a retry under o
 	assert.deepEqual([got.coverage.unfollowed, got.totals.reasons], [1, ["runs-not-followed", "costs-unknown"]]);
 	assert.deepEqual([got.totals.costUnknown, got.pulls.find((p) => p.key === "forgejo:acme/api!4").billedMicros], [1, null], "it was on the item this pull request's own run was on");
 	assert.deepEqual(week({ outcomes: long, filters: { flow: "fix" } }).totals.reasons, ["runs-not-followed", "costs-unknown"], "whichever split shows the pull request");
-	assert.deepEqual(week({}).totals.reasons, [], "it ended before every pull request shown was opened");
+	assert.deepEqual(week({}).totals.reasons, ["runs-not-followed", "costs-unknown"], "also where it ended before that pull request was opened: it was on the same item");
+	assert.deepEqual(week({}, { target: `${A}#200` }).totals.reasons, [], "on another item, it ended before every pull request shown was opened");
 	assert.deepEqual(week({ outcomes: long }, { target: `${W}#3` }).totals.reasons, [], "another repository's");
 });
 
@@ -216,7 +217,9 @@ test("#1313 a run nobody followed takes the cost of the pull request it worked o
 	assert.deepEqual(beside({ target: `${W}#114` }), [110_000, false], "another repository");
 	assert.deepEqual(beside({ kind: "github" }), [110_000, false], "another forge");
 	assert.deepEqual(beside({}, opened + 6 * HOUR), [110_000, false], "it started after the merge");
-	assert.deepEqual(beside({}, opened - HOUR), [110_000, false], "it ended before the pull request was there");
+	assert.deepEqual(beside({}, opened - HOUR), [null, false], "it ended before the pull request was there, on the item it is for: its push is in it");
+	assert.ok(report({ records: [...RECORDS, missed({}, opened - 40 * DAY)] }).coverage.reasons.includes("runs-not-followed"), "and the report says that a run was not followed, however long before");
+	assert.deepEqual(beside({ target: `${A}#200` }, opened - HOUR), [110_000, false], "on another item before it was there");
 	assert.deepEqual(beside({ target: A }), [110_000, true], "its record names no item");
 	assert.deepEqual(beside({ jobId: "repeat:weekly:1700000000000", target: A }), [110_000, false], "another schedule has a branch of its own");
 	// None of its own runs ran when it was opened, and this one did: it may have been the one that opened it.
@@ -227,6 +230,8 @@ test("#1313 a run nobody followed takes the cost of the pull request it worked o
 	const cron = RUNS[5], of = (id) => ({ ...recordOf(cron), jobId: `repeat:${id}:${cron.at + HOUR}`, startedAt: instantOf(cron.at + 60_000), endedAt: instantOf(cron.at + 30 * 60_000) });
 	const web4 = (id) => report({ records: [...RECORDS, of(id)] }).pulls.find((x) => x.key === "github:acme/web!4").billedMicros;
 	assert.deepEqual([web4("nightly"), web4("weekly")], [null, 250_000]);
+	const sooner = { ...of("nightly"), startedAt: instantOf(cron.at - 5 * DAY), endedAt: instantOf(cron.at - 5 * DAY + 60_000) };
+	assert.equal(report({ records: [...RECORDS, sooner] }).pulls.find((x) => x.key === "github:acme/web!4").billedMicros, 250_000, "a schedule's run of days before was a task of its own");
 });
 
 /** Valkey as the three stores read it: one host's runs in the mirror, the outcomes and the touches. */
@@ -259,7 +264,12 @@ test("#1308 read from the stores: this host's files and the other host's mirror 
 	assert.equal((await read({}, { since: null, outcomes: [] })).state, "not-started");
 	const down = await read({}, { down: "outcomes" });
 	assert.deepEqual([down.state, down.totals.partial, down.totals.mergeShare], ["unavailable", true, null]);
-	assert.equal((await read({ enabled: false })).state, "off");
+	// Each machine has its own setting: one that is off still shows what the others followed, and is off only where nothing is kept.
+	const here = await read({ enabled: false });
+	assert.deepEqual([here.state, here.followedHere, here.totals], ["ready", false, HAND]);
+	assert.equal(got.followedHere, true);
+	for (const stores of [{ since: null, outcomes: [] }, { outcomes: [] }]) assert.equal((await read({ enabled: false }, stores)).state, "off");
+	assert.equal((await read({ enabled: false }, { down: "outcomes" })).state, "unavailable", "what did not answer is not off");
 	assert.equal((await read({ redis: null })).state, "unavailable");
 	const big = alphaFiles();
 	writeFileSync(join(big, "big.json"), JSON.stringify({ ...recordOf(RUNS[0]), jobId: "big", pad: "x".repeat(300 * 1024) }));

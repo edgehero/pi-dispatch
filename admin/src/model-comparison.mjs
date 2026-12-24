@@ -127,7 +127,7 @@ function steppedWeights(selection, from, to) {
 
 /**
  * `{ state, days, sinceMs, followedFromMs, historyShort, unreadRuns, groups, advice }`. `state` is the outcome report's (`ready`, `off`,
- * `not-started`, `unavailable`); `unreadRuns` true where no run could be read at all. `entries` are the triggers file's rows as
+ * `not-started`, `unavailable`); `followedHere` false where this console's own machine follows none of its runs; `unreadRuns` true where no run could be read at all. `entries` are the triggers file's rows as
  * `{ index, type, id, run }`, `join` is `attributeRunsToTriggers`' `byJobId`, `roles` the role map's rows (`{ scope, role, model }`).
  */
 export function compareModels({ report = null, records = null, unread = false, wholeFromMs = null, pools = [], join = {}, roles = [], now, days = COMPARISON_DAYS[0] } = {}) {
@@ -203,7 +203,7 @@ export function compareModels({ report = null, records = null, unread = false, w
   }
   const short = unread || (wholeFromMs !== null && wholeFromMs > sinceMs) || (ready && report.coverage.reasons.some((r) => ["runs-not-followed", "run-history-partial", "run-history-unavailable", "run-records-missing"].includes(r)));
   return {
-    state, days, sinceMs, followedFromMs: ready && report.coverage.fromMs > sinceMs ? report.coverage.fromMs : null, historyShort: short, historyFromMs: wholeFromMs !== null && wholeFromMs > sinceMs ? wholeFromMs : null, unreadRuns: false,
+    state, followedHere: report?.followedHere !== false, days, sinceMs, followedFromMs: ready && report.coverage.fromMs > sinceMs ? report.coverage.fromMs : null, historyShort: short, historyFromMs: wholeFromMs !== null && wholeFromMs > sinceMs ? wholeFromMs : null, unreadRuns: false,
     // Whether a model that has enough to be compared has a cost too uncertain to advise on, so the page can say why nothing is advised.
     costsUncertain: [...poolGroups, ...roleGroups].some((g) => g.rows.some((r) => r.pulls !== null && r.pulls.decided >= ADVICE_BAR.decided && (r.pulls.costUnknown > 0 || r.pulls.costInDoubt > 0))),
     groups: [...poolGroups.map(({ selection: _selection, ...g }) => g), ...roleGroups], advice,

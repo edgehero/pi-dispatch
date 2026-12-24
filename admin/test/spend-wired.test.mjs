@@ -163,9 +163,9 @@ test("Adopt, as Models draws it, writes the role beside an automation with a poo
   const cookie = [].concat(login.headers["set-cookie"]).map((c) => c.split(";")[0]).join("; ");
   const page = async (path) => { const got = await call(path, { cookie }); assert.equal(got.status, 200, got.text.slice(0, 300)); return got.text; };
   // Whether outcomes are followed is the worker's line in the deployment's `.env`, which Models' own switch changes: the page after it says
-  // what the file says now, with no restart of the console, and offers the switch where it is off.
-  const followed = async () => { const text = await page("/spend/models?days=30"); return { off: text.includes("What runs deliver is not followed here"), form: text.includes('name="key" value="PI_OUTCOMES"'), shares: text.includes(">Paid, each merged<") }; };
-  for (const [line, want] of [["PI_OUTCOMES=0", { off: true, form: true, shares: false }], ["PI_OUTCOMES=1", { off: false, form: false, shares: true }]]) {
+  // what the file says now, with no restart of the console, and offers the switch where it is off. What the machines followed still shows.
+  const followed = async () => { const text = await page("/spend/models?days=30"); return { off: text.includes("own machine does not follow its runs"), form: text.includes('name="key" value="PI_OUTCOMES"'), shares: text.includes(">Paid, each merged<") }; };
+  for (const [line, want] of [["PI_OUTCOMES=0", { off: true, form: true, shares: true }], ["PI_OUTCOMES=1", { off: false, form: false, shares: true }]]) {
     writeFileSync(join(dir, ".env"), `${line}\n`, { mode: 0o600 });
     assert.deepEqual(await followed(), want, line);
   }
