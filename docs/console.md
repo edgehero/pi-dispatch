@@ -1138,7 +1138,10 @@ card). Its heading greets you by the console's clock, which is UTC on every page
   page says it, and only a window read whole says it is quiet.
 - **What should pi do next?**: a sentence, its project and **Write the task**, which opens [New task](#new-task) with both
   filled in; nothing is made here. The buttons under it start the sentence for you. An operator's alone.
-- **Needs you**: each Needs you item, the most urgent first, five at most (a question an automation that is always on
+- **What a goal waits for** (issue #1573): first on the page, one card for each project whose [roadmap](roadmaps.md#what-a-goal-waits-for) asks a person to decide something, the goal whose decision holds up the most
+  first. A card shows four decisions, the rest under **Show more**. Open one to read why it is asked, what each choice does, what pi suggests and what it unblocks; pick a choice or write your own words, and
+  **Decide**. At most three goals stand here, the others by a link. They are counted apart from Needs you. A viewer reads how many and since when.
+- **Needs you**: under three tabs, **Decide**, **Do** and **Approve a change**, each with its number ([the three kinds](#the-three-kinds)): each Needs you item of the open tab, the most urgent first, five at most (a question an automation that is always on
   asked is in its own words, as on the board, issue #1462), with **All on Tasks** ([Tasks' Needs you](#needs-you), which
   lists them all); then
   what is to fix on Fleet past those five, the questions not shown or being answered now, the failures a later run
@@ -1180,6 +1183,8 @@ lines:
   connected (the queue's own list says only whether a worker is online, not which hosts there are), so the line says
   "The host registry could not be read, so what needs you is not known." (or "so more may need you" beside what it
   counted);
+  A goal's decisions are said first and apart: "billing's goal waits for 6 decisions. Also needs you: 1 question." While
+  one is open, or that could not be read, the line is never All clear;
 - "Nothing needs you. 4 jobs running.", when nothing is to answer or fix but the last 24 hours had a failed or refused
   run, or could not be read back a whole day (the card's last line says which).
 
@@ -1766,6 +1771,18 @@ A question has waited since it opened under its key (its first ask, or the ask t
 keeps its place when it is asked again: an automation that is always on asks again when it rewords a question, and a run
 asks again when its issue or pull request already has the same question open. A run's question asked again says both
 times on its Asked line: when it opened, and when and by which run it was asked last.
+
+#### The three kinds
+
+Each item is one of three (issue #1573), a tab each with its number, on Home too. The page opens the first that holds something, or the one its address names (`?kind=decide`, `do` or `change`):
+
+- **Decide**: pi waits for your word. A question, an approval, a raise of a limit, a roadmap's request, a merge left to you, or [how a task should end](#how-a-task-ends).
+- **Do**: something only a person can do or fix. A To do, a failed job, a machine, a sign-in, a setup problem, or checks that nothing goes back for.
+- **Approve a change**: a job proposes [a change to a protected file](merge-grant.md#changes-to-protected-files).
+
+The three add up to the one count that the sidebar, search, Home, the board, the fleet chat and `/api/state` show. A card on the board, a row of Tasks as a list and a task's own page say the kind too.
+
+**A task that only waits for a test is not here** ([a test nobody ran](follow-ups.md#a-test-nobody-ran)). One line under the list says how many there are. **What a goal waits for** stands on Home, not in this count, and a line here says so.
 
 **What is on it.** A question a run asked; an approval; a question of an automation that is always on, in its own words;
 a [roadmap](roadmaps.md) that waits for a person, with the move it asks for or the proposal to apply; a failed job; a
@@ -3441,6 +3458,8 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A task's page, the run page | Answer, Approve, Decline, Ask a question back | Every way to answer one request ([A task's page](#a-tasks-page)), through `parked-answer` or, for a question asked without a conversation, `question-answer`. Costs money. Its banner offers Withdraw. |
 | A task's page, under a question | Keep a day longer, Free it now | `question-keep`: the sandbox that asked waits 24 hours longer, and never past 48 hours after the run first waited. It is not there once that is reached. `question-free`: it is closed and its lock is free, and the answer then starts a new run. Both free, neither has an undo. A person's actions, which no tool reaches. |
 | A task's page, Done means | Set Done means | `finish-set`: sets the lines the task is done by ([above](#when-a-task-is-done)). Free, and it starts nothing. Written only over the lines its preview showed. Undo puts those back. The audit row names the task and none of the words. A person's action, which no tool reaches. |
+| Home, a project's Roadmap | Decide | `decision-answer`: keeps what you decided of something the project's goal waits for ([above](#home)). Free, and it starts nothing. Every later run of the project and the next roadmap update get it. Refused where the roadmap asks it otherwise since the page was drawn, or somebody decided it. The audit row names the project and none of the words. A person's action, which no tool reaches. |
+| Home, a project's Roadmap | Undo, Take the answer back | `decision-undo`: the decision is open again, or the answer before it stands again. Free, and it starts nothing. A run that works keeps what it was told. A person's action, which no tool reaches. |
 | A project's Settings, Settled for the whole project | Let pi ask again | `settled-project-drop`: takes one answer off the project, so a later run of any of its tasks may ask that question again ([above](#what-is-settled-for-a-project)). Free, and it starts nothing. The audit row names the project and none of the words. A person's action, which no tool reaches. |
 | A task's page, What is settled | Let pi ask again | `settled-drop`: takes one answer off the task, so a later run may ask that question again ([above](#what-is-settled-on-a-task)). Free, and it starts nothing. The audit row names the task and none of the words. A person's action, which no tool reaches. |
 | A task's page, after an answer | Withdraw | `answer-withdraw`: takes back an answer, a decline, a question back or an approval whose run has not started ([below](#answering-a-parked-run)). Free. A person's action, which no tool reaches. |
@@ -4162,7 +4181,7 @@ resident asked on its page, `resident` with neither; a run that parked with a re
 how many blocks, choices, details, links and images it has, never a word, a name or an address of them; and where its project's [council](council.md) was asked
 about it, `council`, `{state, outcomes}`: where the council stands and what it came to, in fixed words. `parked` and its count hold every request
 that waits, one a council has now too. A part the console could not read is marked with a boolean (`fleetDegraded`,
-`parkedUnknown`, `councilsUnknown`, `activeUnknown`, `schedulersReadInPart`, `unreachable`), never with the error, and when Valkey cannot be read at all the answer is `503` with
+`parkedUnknown`, `councilsUnknown`, `activeUnknown`, `schedulersReadInPart`, `unreachable`), never with the error. `needsYou` is the one count of what needs a person in its three kinds, `{count, atLeast, decide, do, change}`, or null where it could not be read, and `goalDecisions` how many decisions each project's goal waits for, `{unknown, projects: [{project, open, since}]}`, without a word of them. When Valkey cannot be read at all the answer is `503` with
 a short `error` sentence. Beside `fleetDegraded`, `registryReadInPart` says the host registry answered and some hosts' rows were not read, and
 `unreadHosts` names those hosts, each with the code of Valkey's error reply for its row (`WRONGTYPE` for a key that is not a hash) or null
 for a row that got no answer; `fleetError` is that code for the registry itself. Whether waiting reads a row with a code depends on the code:
@@ -5445,7 +5464,7 @@ back on previews first: which triggers send them on the project's forges, and wh
 
 **Settled for the whole project**, under what the project opts out of, lists the answers a person kept for
 [all its tasks](questions.md#an-answer-for-the-whole-project) (issue #1568), the newest first: what was asked, when and on which task it was
-answered, and the answer. **Let pi ask again** takes one off, with one free preview; the task it was given on keeps it. A viewer reads how many
+answered, and the answer. **Let pi ask again** takes one off, with one free preview; the task it was given on keeps it. What a person decided of [what the goal waits for](roadmaps.md#what-a-goal-waits-for) is listed too. A viewer reads how many
 there are, and none of their words. Where they could not be read the card says so.
 
 ### What a project's runs load

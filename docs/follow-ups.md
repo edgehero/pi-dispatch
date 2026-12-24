@@ -38,7 +38,8 @@ A review may find that a test is missing. On a job image that declares `reviewMi
 (issue #1573):
 
 - **A test the pipeline can run** goes back to pi like every other finding, as a round. It never comes to a person by itself. The page says
-  that a test is missing.
+  that a test is missing. The task is not in Needs you: one line there says how many tasks wait for a test, outside the count. When the rounds are used, it asks once
+  [how it should end](console.md#how-a-task-ends).
 - **A test only a person can do**, such as printing a label on a real printer, becomes a [To do](questions.md#a-to-do) on the task, once nothing
   else of the review is left for pi. One To do holds all of them, one step a test, in the review's words. It names the commit to try. Your report starts the automation's next run, which reads
   what you saw, and the next review reads it too.

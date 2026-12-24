@@ -3210,7 +3210,8 @@ refactor apart.
   person's page shows, for an `operator` also the operator-only text, which marks the answer below. `dispatch_page`
   answers `{ page, path, title, text, textCut?, readInPart? }` (the page's `<main>` as plain text, at most 48 Ki
   characters), or `{ refusal }` for an address the console does not know, a page the role does not open, or a run,
-  project or resident the console does not have; its `path` field marks it as outside text always. AMENDED 2026-12-13
+  project or resident the console does not have; its `path` field marks it as outside text always. AMENDED 2026-12-24
+  (#1573: `dispatch_parked` answers `needsYou`, `{ count, atLeast, decide, do, change }` or null, and `goalDecisions`, `{ rows: [{ project, open, since? }] }` or `unreadable`, and each item carries `needs`, one of `decide`, `do` and `change`; no word of a goal's decision, for any role), 2026-12-13
   (#1405), and 2026-12-14 (#1240: an item of `dispatch_parked` whose project's council was asked about it carries `council`,
   `{ state, outcomes, hasIt }`, closed words and whether the council has it now, and `councilsUnread` says that none could be read; 2026-12-15, #1470:
   an item that is a To do carries `todo`, `{ steps, ticked, neededBy, hold }`, counts, a day and a hold, and `dispatch_answer` drafts what the person says
@@ -14409,6 +14410,14 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   What the job reads otherwise is unchanged: done items (`INT-ROADMAP-ITEMS`) never reach it, and the 128 KiB bound
   holds.
 
+- **AMENDED 2026-12-24 (#1573), the decisions a goal waits for** (`REQ-GOAL-DECISIONS`): the update may hold `decisions: [{ id, question, why, choices, suggested?,
+  unblocks?, changed? }]`, at most `DECISIONS_MAX` (20; `range`). `id` 1 to 24 of `A-Za-z0-9._-`, a letter or digit first (`decisions.id`); `question` one line of at most 200 characters and `why` of at most 280 (`missing`, `text`); `choices` 2 to 4 (`range`),
+  each its label or `{ label, effect? }`, the label at most 80 characters and the effect 140, no two alike (`duplicate`); `suggested` one of the labels (`range`) or null; `unblocks` at most 20 of the project's open items (`unknown-ref`,
+  `duplicate-ref`, `range`); `changed` one line of at most 280, the fact that changed since a person decided it. A line with a control, a direction mark or anything a reader would not see is `text`; another key is `unknown-key`; two that are one, by id or by the words of the question, are `duplicate`.
+  Absent, or null, says nothing and the last list stands; `[]` clears it. Kept in every mode, beside the roadmap and not in it, so the roadmap's id does not change by them.
+  The snapshot always holds `decisions`: `{ open: [{ id, since }], decided: [{ id, question, answer, at, changed? }], left? }`, days and no name, `left` how many of the oldest answers made way for the 128 KiB bound, or null where the record could not be read. **Mixed versions**: a worker of an earlier release refuses an update that
+  holds `decisions` whole (`plan`, `unknown-key`), so a flow writes the key only where its snapshot holds it as an object, as the example flow does; a flow of an earlier release writes none and changes nothing. No `JOB_DATA_FIELD_VERSIONS`, `PROJECTS_FIELD_VERSIONS` or triggers row moves (UNCHANGED, checked).
+
 ## INT-ROADMAP-STATE
 
 **worker (issue #1254).** Where a project's roadmap lives. pi-dispatch's store is its truth (the owner's decision).
@@ -14447,6 +14456,10 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   `roadmap:<p>:drive:compared`, the newest 50 comparisons `{ at, jobId, started, would, same }`, one for each run a person
   started with the project's drive trigger on an issue, against the journal's last row before the job was queued.
   Neither starts a run.
+  **AMENDED 2026-12-24 (#1573)**: `roadmap:<p>:decisions`, one JSON record `{ v: 1, at, jobId, list, left, decided }` (`roadmap-decisions.mjs`), never expiring: `list` the last update's decisions, each with `since`; `left` the newest 10 an update asks no more,
+  `{ id, question, at }`; `decided` the newest 100 answers, `{ id, question, answer, way, at, by, changed?, before? }`, `way` one of `choice` and `words`, `before` the answer it took the place of. Written under `roadmap-lock:<p>` alone: `askDecisions` by the collector, which tries a held lock five times,
+  `decide` and `undecide` by the console, which write their audit row, then the project's settled answers, then the record, and put the answers back where the record was not written. A record of a later `v` is `newer` and one out of shape `corrupt`: neither is read as none nor written over.
+  An older release never reads or removes the key.
 - **A roadmap**: `{ version: 1, project, lanes: { now, next, later, notPlanned }, why, forecast, dependsOn, waitsFor? }`
   (`waitsFor` AMENDED 2026-12-07, only while an item waits); its id is the first 16 hex of the SHA-256 of its canonical
   JSON.
@@ -17890,7 +17903,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     answer given at a console taken back before its run started, `target` the answer's job id; (issues #1336, #1337, AMENDED 2026-12-09) `start-now`, a
     held or dated job started now, `target` its job id, and `cooldown-clear`, `target` the model's reference; (issue #1309, AMENDED
     2026-12-14) `follow-up-stop` and `follow-up-resume`, `target` the item (and `follow-up-again` until 2026-12-23); (issue #1568, AMENDED 2026-12-23)
-    `settled-drop`, an answer taken off a task, `settled-project-drop`, one taken off a project, `target` its id, `finish-set`, the lines a task is done by, and `task-end`, how a task ends, `target` the item and none of the words; (issue #1358, AMENDED
+    `settled-drop`, an answer taken off a task, `settled-project-drop`, one taken off a project, `target` its id, `decision-answer` and `decision-undo` (issue #1573, AMENDED 2026-12-24), a goal's decision answered and taken back, `target` the project and no word of either, `finish-set`, the lines a task is done by, and `task-end`, how a task ends, `target` the item and none of the words; (issue #1358, AMENDED
     2026-12-13) `task-create`, a new task asked for, and `task-draft`, a draft of one, `target` the repository with its forge before it
     and never the words, and `task-draft-stop`, `target` the draft's job id; and
     `steer` (issue #646), which the console and
@@ -19309,6 +19322,8 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
     "failed": { "unreachable": false, "rows": [ { "jobId": "...", "queue": "pi-jobs", "attemptsMade": 3, "endedAt": 1760432400000, "supersededBy": null, "failedReason": "..." } ], "more": 0 } }
   ```
   `parkedUnknown` true means the parked list could not be read, so an empty `parked` is not "nobody waiting".
+  AMENDED 2026-12-24 (#1573): `needsYou`, `{ count, atLeast, decide, do, change }`, the one number of what needs a person in its three kinds, which add up to it, or null where the questions were not read; and
+  `goalDecisions`, `{ unknown, projects: [{ project, open, since }] }`, how many decisions each project's goal waits for and since when (epoch ms), `open` null for a record that could not be read back and `unknown` true where none could. They are not in `needsYou`, and no word of them is here for any role.
   A `parked` row may carry `resident` (since 2026-12-01, #1166; an added key within `version: 1`), the name of the
   resident that asked its question on its living page, beside a `target` and a `jobId` of null: such a row has no item
   and no run, and its `question` holds the same public facts as any row's (id, state, mode `page`, cue, ask count).
@@ -23928,3 +23943,4 @@ is said before a run draws it.
 | 2026-12-23 (#1567, a write that lands late, and who waits for a paused sandbox) | **`INT-QUESTION-WAIT-CONTRACT` AMENDED**: `woken:` may read `lost`, between the two steps that open a lost run's question; `1` replaces its own job's `goes:` alone; the view, `run:` and `ask:` each say whose word they may replace; a press carries its ask's number. `pi-dispatch status` has `pausedSandboxes`, only where there are any. **UNCHANGED, checked**: `INT-QUESTION-STATE-CONTRACT` (no state and no field: two of its moves write or remove `woken:` in their own script). |
 | 2026-12-24 (#1567, the owner's decision on how long a sandbox may wait) | **`INT-QUESTION-WAIT-CONTRACT` AMENDED**: `most` beside `until`, 48 hours after the run first waited; `keep` is true while a press moves `until`. |
 | 2026-12-24 (#1567 beside #1241, #1566 and #1568: a council and a sandbox that waits) | **`INT-QUESTION-WAIT-CONTRACT` AMENDED**: `settled.runId` of a council's record is the run that asked once that one takes the answer, and the queued run's again where it did not go on. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: `actor` on `withdraw`, an answer of that kind alone. |
+| 2026-12-24 (#1573, three kinds of what needs a person, and a goal's decisions) | **`INT-ROADMAP-CONTRACT` AMENDED**: the update may hold `decisions`, its bounds and rules, and the snapshot holds what is open and decided. **`INT-ROADMAP-STATE` AMENDED**: NEW `roadmap:<p>:decisions`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `decision-answer` and `decision-undo`. **The console's `/api/state` AMENDED**: `needsYou` and `goalDecisions`. **`INT-CONSOLE-CHAT-API` AMENDED**: `dispatch_parked` answers both, and each item's `needs`. **UNCHANGED, checked**: `INT-WORK-RECORD` (the source `goal`, its id and its bounds stand as #1568 wrote them), `INT-CONTAINER-JOB-INPUTS` (`settled` has no new field), and every version table. |

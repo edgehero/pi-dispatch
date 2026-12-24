@@ -27196,6 +27196,18 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   The Overview's Now keeps its chips alone, as it keeps no dependency line either. Rejected: drawing a part as an arrow
   on the Gantt, which would read as an order the flow must keep, and a part is no dependency; and a parts count beside
   the reference, which says less than the four names.
+
+- **AMENDED 2026-12-24 (#1573), the decisions a goal waits for** (`REQ-GOAL-DECISIONS`).
+  - **Beside the roadmap, not in it.** The roadmap's id is what an update is written against, so an answer in it would make the running update stale and every person's move with it. The record has a key of its own under the same lock.
+  - **An update without the key leaves the list.** A flow written before this would otherwise empty what another update asked, with nobody told. Clearing is said: an empty list.
+  - **The same decision by its id or its question.** A flow that numbers its list anew each morning, or rewords a line, must not ask a person twice; and one that gives an old id to a new question must not hide it behind the old answer. So the question is looked at first, and the id only where no other of the list asks the decided question.
+  - **Only a named change asks again**, the rule a settled answer has (`DES-SETTLED-ANSWERS`), and the words of that change are kept with the answer, so the same fact does not ask a third time.
+  - **The settled answers first, then the record.** What a person decided is of use only where jobs get it. The other order could say Decided over an answer no job was ever told; this one is put back where the record fails, and what a crash between the two leaves is an answer the project's Settings lists and a decision that is still open.
+  - **Not in the one number.** A request holds up a run or a merge. A decision holds up a goal, and there may be a dozen of them for weeks. In one number they would hide the request that blocks today, so they stand first and are counted apart.
+  - **Rejected**: a question record for each decision, which would give them a run to resume, a forge comment and a council; writing the answer into the repository's document, a change to a file nobody reviewed; and an answer from the fleet chat, whose words are a model's.
+- **AMENDED 2026-12-24 (#1573), Decide, Do, Approve a change.** Which of the three an item is follows from its kind, in the table the marks and words stand in (`NEED_KINDS`), and from its request for the two that share a kind: a To do and a change to a protected file. A second table would drift from the first. The tabs are links,
+  so they work without a script and a live page keeps the one that is open.
+
 ## DES-BACKUP-RESTORE
 
 - **Status**: **LANDED 2026-12-10 (#1322, parts 1 and 2)**: `worker/src/backup.mjs` (`runBackup`, `runRestore`,
@@ -28358,3 +28370,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1567, a write that lands late, and who waits for a paused sandbox) | **`DES-QUESTION-PAUSE` AMENDED**: why every write says whose word it may replace, who else waits until no job works, and the row of a run that is lost. |
 | 2026-12-24 (#1567, the owner's decision on how long a sandbox may wait) | **`DES-QUESTION-PAUSE` AMENDED**: why 48 hours, counted from the first wait. |
 | 2026-12-24 (#1567 beside #1241, #1566 and #1568: a council and a sandbox that waits) | **`DES-QUESTION-PAUSE` AMENDED**: why a person's no follows the question's record and not the run the council queued, and when it may say that the run stopped or had ended; it takes back the council's own answer alone. |
+| 2026-12-24 (#1573, three kinds of what needs a person, and a goal's decisions) | **`DES-ROADMAPS` AMENDED**: why the decisions stand beside the roadmap and not in it, why an update without them leaves the list, when two are one, the order of the writes, why they are not in the one number, what was rejected, and why the three kinds are one table. **UNCHANGED, checked**: `DES-SETTLED-ANSWERS`, `DES-TASK-ENDS`. |

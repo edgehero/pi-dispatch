@@ -2084,6 +2084,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   job. A log's lines are loaded for an operator's page alone, never a viewer's, an agent's, the fleet chat's or a read-only
   console's. What a writer of Valkey can ask with them is `OQ-063`'s.
 
+- **AMENDED 2026-12-24 (#1573), clause (l), what a goal's decision asks** (`REQ-GOAL-DECISIONS`). Its question, reason, choices, suggestion and answer are an OPERATOR'S, escaped wherever drawn. A viewer, an agent's copy of a page, `/api/state` and the fleet chat for every role get how many are
+  open, of which project and since when. A live load reads the words for an operator's tab and no other stream draws them. An audit row names the project and no word (`admin/test/console-goal-decisions.test.mjs`).
 - **AMENDED 2026-12-23 (#1571), clause (l), a change to a protected file** (`REQ-PROTECTED-CHANGE`). Its lines, its paths, what they can reach, its commit and its
   patch are an OPERATOR'S, escaped wherever drawn, on the task's page alone. A viewer reads that a change waits and for how long. An agent's copy of a page, `/api/state`,
   `dispatch_work` and the fleet chat's load of an operator's page hold none of it; an audit row names the file and the commit and no line. No word of the job's stands among
@@ -3208,6 +3210,18 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `admin/test/console-todo-walk.integration.test.mjs` (a To do asked, ticked, ordered for 45 days, moved, back on its day, reported, its second
     report refused at the preview and at the confirm, and gone on with;
     one that cannot be done; one withdrawn, through the real server, planner, Valkey and the worker's pickup), the goldens of `todo-acts-goldens.mjs`.
+
+- **AMENDED 2026-12-24 (#1573), three kinds of what needs a person, and a goal's decisions first** (the WorkHome, WorkRequests, WorkRoadmap and WorkProject cards).
+  - Everything that needs a person shall be exactly one of three: **Decide** (a question, an approval, a raise of a limit, a roadmap's request, a merge left to a person, How should this task end?, a workflow that stopped for a person), **Do** (a To do, a failed job, a setup
+    problem, a sign-in, a machine, checks or a conflict nothing goes back for) or **Approve a change** (a change to a protected file). One rule says which (`needGroupOf`), and a kind that names none fails a test.
+  - Home and Needs you shall show the three as tabs, each a link with its number (`?kind=decide`, `do` or `change`), and open the first that holds something unless the address names one. The marks and the order inside a kind stay as they were. A card on
+    the board, a line of Tasks as a list and a task's own page shall say the kind in words.
+  - The three numbers shall add up to the one number (`needsCountOf`), which the sidebar, search, Home, Needs you, the board, `/api/state`, the fleet chat and an agent's copy say alike.
+  - A task whose review misses only a test the pipeline can run shall need nobody: it stands in line or in review, and one line under the list says how many such tasks there are and that they are not in the count. One that nothing goes back for by itself is said apart (`waitsForTest`).
+  - The decisions the projects' goals wait for (`REQ-GOAL-DECISIONS`) shall stand on Home above Needs you, each goal its own card, the goal whose decision holds up the most first, four of a goal's decisions in sight and the rest under Show more, at most three goals and the others by a link. Home's sentence shall say
+    them first and count them apart ("billing's goal waits for 6 decisions. Also needs you: ..."). While one is open, or that is not known, no page says All clear, and Needs you says that they stand on Home. They are not in the one number.
+  - The project's Roadmap shall list what is open and what was decided, with who, when and Undo, and What changed names one an update asks no more. The project's Overview says how many its goal waits for.
+  - Tests: `admin/test/console-needs-kinds.test.mjs`, `admin/test/console-goal-decisions.test.mjs`, the goldens of `needs-goldens.mjs` and `decision-goldens.mjs`.
 
 - **AMENDED 2026-12-14 (#1309), one number of what needs a person.** Home, the sidebar's badge beside Tasks, the board and Needs you
   shall say the same number, on every page and for every role, worked out by one function (`needsCountOf`) over one rule
@@ -5966,6 +5980,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `admin/test/agent-policy.test.mjs`, `admin/test/chat-service.test.mjs`, the panel goldens `trigger-off.operator` and
     `trigger-off.viewer`.
 
+- **AMENDED 2026-12-24 (#1573), a goal's decision** (`decision-answer`, fields `project`, `decision`, `digest`, `choice` and `text`; `decision-undo`, fields `project`, `decision` and `at`). A person's alone (`REQ-GOAL-DECISIONS`): for no agent token, no tool, no chat card and no page a job wrote. Each is free, previewed and
+  confirmed. An answer is a choice by its number or 1 to 1,400 characters of the person's own, never both; one read before the roadmap asked it otherwise, one somebody decided since, and one of a project whose roadmap is off are refused and nothing is written. Its Undo is offered once it is done.
+  The audit row names the project, never the question or the answer (`admin/test/console-actions.test.mjs`).
 - **AMENDED 2026-12-23 (#1571), a change to a protected file** (`change-approve`, fields `requestId` and `digest`; `change-take-back`, fields `kind`, `repo`, `branch`, `requestId` and `commit`): puts the change on its pull request's branch as
   one commit, and takes it off again as one more (`REQ-PROTECTED-CHANGE`). A person's alone, for no tool, no chat card and no page a job wrote. The form names what was drawn: another digest is refused with a word to reload. Both queue a step the
   worker does, and say so rather than that it was done; `parked-answer` refuses to approve such a request and still declines it or answers in words (`admin/test/protected-change-jobs.integration.test.mjs`,
@@ -9045,6 +9062,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   **The rule**: a merge grant merges only where every test ever named on the task is known, and each was reported as done on the very change that would merge, or in a report that the review of that change had read and after which no review named it again; anything unread, unwritten, damaged or unclear is `unknown` and leaves the merge to a person.
   Two tests are one by their line alone. A review that had not read the report leaves the test open for its change, and it is asked again. A test that could not be kept is `lost` on the task's record, or else that review counts as not finished; neither ever turns back into a pass. A person who merges a pull request takes what was open on it, and what an earlier pull request of the task left open holds that one alone from then on. A report frees no commit that a review rejected: its merge stays a person's, which the To do, its confirm and the run's page say. The report goes to the next review as data, and the same test is not asked for again on the same change. On another change it may be, and a task asks for its tests at most 3 times (`PERSON_ASKS_MAX`, by the reports): after that it stays open and the merge is a person's. The page says who asks and when, or that nobody will, and Merge it now makes an issue for each that is open. Where no To do can be left (a schedule's run, a closed issue, a forge or Valkey that did not answer) the record says so and the page shows it. Where follow-ups are off, in
   shadow or not sent on the forge, a rejection with findings stands in review and every page says that it was rejected and why nothing goes back.
+- **A test alone reaches no person (AMENDED 2026-12-24, #1573)**: where a gate left a merge because its review was rejected for tests the pipeline can run and for nothing else, the task is not in Needs you, whether or not a follow-up can go out. It counts on the line beside the list
+  (`REQ-OPERATOR-CONSOLE-SCREENS`). Another reason of the gate, a red check, a finding that is no such test, one only a person can do, or rounds that ended bring it to a person as before (`worker/test/work-lanes.test.mjs`).
 - **A review's own number (AMENDED 2026-12-15, #1456)**: a review starts with nobody asking, so it never takes its trigger's
   `"none"`: beside `run.maxCostUsd: "none"` the grant's `review` must name `maxCostUsd`, which takes no such word, and its turns are
   the deployment's number or 30 where the trigger or the deployment lifted theirs.
@@ -11253,7 +11272,7 @@ What a person answered on a task stays settled for its later runs and reviews (i
   or in none, is refused, and so is a projects file that cannot be read. An answer in line whose list could not be written stands, and the banner says that it is not kept. A withdrawn answer is
   taken off the project too. A person reads the list in the project's Settings and takes one off (`settled-project-drop`); a viewer reads the count, an agent nothing. **By the project's id**: its display name changes nothing,
   a new id starts empty, and a deleted project's list is read by nothing and expires. A repository is in one project at most, and its runs read the list of the project it is in as they start. **Not reached**: a council's members, an answer rule's
-  draft, an always-on automation, a watch run and a folder's own event. A second source of entries, `goal`, may be written by the worker for a goal's decisions and by nothing else.
+  draft, an always-on automation, a watch run and a folder's own event. A second source of entries, `goal`, is what a person decided of what the project's goal waits for: the console writes it at the Confirm of `decision-answer`, under the same rules, and nothing else does (`REQ-GOAL-DECISIONS`, AMENDED 2026-12-24, #1573). Letting pi ask again there leaves the Roadmap's own answer, and the preview says so.
 - **It costs no run**: a list that cannot be read or kept is logged by a code and settles nothing; the run starts.
 - **Bounds**: 25 answers and 48 KiB a task, the oldest out first, kept 35 days after the last run that read it.
 - **Not here**: an item's own answers on a folder's run, the list for a council's members or an answer rule's draft, the finish line and
@@ -11438,6 +11457,7 @@ What a person answered on a task stays settled for its later runs and reviews (i
   - **`/decline` alone says no to a settled set.** It answers none of the questions, so nothing of it is kept as a person's answer, and `/choose` and `/approve` are no word on a set.
   - **What cannot judge a set leaves it to a person, before anything is spent**: an image without `councilSets` (`job-image-council-unsupported`), a worker of an earlier release, which asks no council about words, and a set over the 10 KB the members can be handed whole (`request-unreadable`).
   - Tests: `worker/test/council-set.test.mjs`, `worker/test/council-set.integration.test.mjs`, `worker/test/council-output.test.mjs`, `image/runner/test/council-set.test.mjs`, `admin/test/console-council-set.test.mjs`, the image's `council` proof.
+- **What a goal waits for (ADDED 2026-12-24, #1573) is no council's in any mode**: a decision of a roadmap update is no request, no council is asked about one, and `goal-decision` stands among what none settles (`COUNCIL_NEVER`, `REQ-GOAL-DECISIONS`).
 - **What a person settled, and how a task ends (ADDED 2026-12-23, #1568), are a person's in every mode.** A question that holds `changed` asks again what a person answered (`REQ-SETTLED-ANSWERS`), so its floor word is `settled-answer`.
   `task-end` is the word of every request on an item while pi-dispatch asks how its task should end or once a person said it (`taskEnding`, over the work record that `REQ-TASK-ROUNDS` writes), and of every request of a last round's own job (`followUp.end`): `smaller` has
   it show the person the split first. For these two (`COUNCIL_UNASKED`) no member is asked: the record ends at once, why `floor`, with nothing queued or spent and outside the shadow record, and the page says which it is. Both are judged again at the settle (`kept-ending`, or
@@ -15423,6 +15443,32 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   (`REQ-PROJECT-COUNCIL`). They wait for their person as before, who applies or keeps them here; what a person or an agent chose for each is kept
   beside the roadmap (`roadmap:<p>:answers`, `INT-ROADMAP-STATE`).
 
+## REQ-GOAL-DECISIONS
+
+- **Status**: **LANDED** (2026-12-24, issue #1573): `worker/src/roadmap-decisions.mjs`, `roadmap-store.mjs`, `roadmap-collect.mjs`, `roadmap-snapshot.mjs`,
+  `admin/src/console/decision-actions.mjs`, `admin/src/console/panels/goal-decisions.mjs`.
+- **Statement**: A roadmap update may name the decisions its project's goal waits for; a person shall answer each on the console, one of the update's choices or in their own
+  words, before anything else that needs them; and the answer shall reach every later job of the project and the next roadmap update.
+- **What an update may ask** (`decisions`, `INT-ROADMAP-CONTRACT`): at most 20, each with an id, the question, why it is asked, 2 to 4 choices, the one it suggests, the project's open items it unblocks, and what changed. A field is one line of
+  bounded length with nothing in it a reader would not see. **The list is the whole list**: one an update leaves out is asked no more, and What changed on the project's Roadmap says so. An update that has no `decisions` at all says nothing of
+  them, so the list stands; an empty list clears it. One that breaks a rule is refused whole, as for any other part of it. They are kept in every mode, advise too, since they move nothing.
+- **Which stands first**: the one that unblocks the most items that are still open by the last read, then the one asked longest ago, then the update's own order. Where that read was cut or a repository was not read, nothing counts as closed by it.
+- **Asked once**: a decision is the same by its id or by the words of its question. One a person decided is asked again only where the update names the fact that changed (`changed`), and not again for the fact it was decided under. The page then says what was decided before, by whom and when.
+- **Who answers**: a signed-in operator, on Home or on the project's Roadmap, through a preview and a Confirm (`decision-answer`, `REQ-OPERATOR-CONSOLE-ACTIONS`), naming the digest of what they saw. No council (`COUNCIL_NEVER`), answer rule, job, tool, agent token, page a job made, fleet
+  chat, forge comment or viewer can, and a read-only console offers nothing. A suggestion is a choice picked in the form and counts for nothing until a person presses Decide. A question written back is refused: nothing would answer it.
+- **What an answer does**: it is kept with the person's name and the time; it joins what is settled for the project (`REQ-SETTLED-ANSWERS`, source `goal`), so every later run, follow-up and merge review gets it; and the next update's snapshot holds it, with a day and no name.
+  It starts no run, spends nothing, moves nothing on the roadmap and leaves the roadmap's id as it was. The preview names every answer of the project it takes the place of. It is not written into the repository's own document: the roadmap flow reads it and may.
+- **Taking it back** (`decision-undo`): the decision is open again, or the answer that stood before it stands again. A run that works keeps the answers it began with.
+- **Who reads what**: an operator reads the questions, choices and answers, as text and never as markup (CONST-ISSUE-TEXT-IS-DATA). Everybody else, `/api/state`, the fleet chat for every role and an agent's copy of a page read how many are open, of which project and since when. A read-only console shows no choice.
+- **It fails closed**: a record that could not be read, or that a later release wrote, is said to be that, never as none, and is never written over. Where the answer could not be kept for the project, nothing was decided. An update whose decisions could not be written is kept all the same and logs why (`roadmap_decisions_unkept`).
+- **Bounds**: the newest 100 answers a project; one an update still asks goes last. What the project's runs are told has that list's own bounds and life.
+- **Not here**: a decision asked by anything but a roadmap update, an answer from a forge or the chat, a day by which one must fall, and writing the answer into the document.
+- **Rationale**: on the maintainer's deployment 11 decisions of a launch stood in one project's document. Every update moved the lanes round them and no page said that they waited, while Needs you filled with requests no launch depended on.
+- **Traces to**: `REQ-ROADMAPS`, `REQ-SETTLED-ANSWERS`, `REQ-PROJECT-COUNCIL`, `REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-CONSOLE-SECURITY`, `INT-ROADMAP-CONTRACT`, `INT-ROADMAP-STATE`, `INT-WORK-RECORD`, `CONST-ISSUE-TEXT-IS-DATA`, `DES-ROADMAPS`
+- **Acceptance**: Given an update with two decisions, Home shows both above Needs you, the one that unblocks more first, and says how many apart from what else needs a person. Given an answer, that one is gone from Home, a later job of the project has it in `settled`, and the next update's snapshot
+  holds it. Given a viewer, an agent or a read-only console, nothing can be answered and no word of a decision is in what a viewer or an agent is sent. Tests: `worker/test/roadmap-decisions.test.mjs`, `worker/test/roadmap-store.integration.test.mjs`, `worker/test/roadmap-collect.test.mjs`,
+  `admin/test/console-goal-decisions.test.mjs`, `admin/test/console-actions.test.mjs`.
+
 ## Revision History
 
 | Date | Change |
@@ -16185,3 +16231,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1567, a write that lands late, and who waits for a paused sandbox) | **`REQ-QUESTION-PAUSE` AMENDED**: a press is for the ask it was made for; `backup --drain`, `restore --drain`, the console's drained steps and the canary wait for no paused sandbox either, and an answer waits while a canary runs. |
 | 2026-12-24 (#1567, the owner's decision on how long a sandbox may wait) | **`REQ-QUESTION-PAUSE` AMENDED**: a sandbox that waits closes 48 hours after its run first waited, whatever is pressed. It was 7 days of waiting. |
 | 2026-12-24 (#1567 beside #1241, #1566 and #1568: a council and a sandbox that waits) | **`REQ-QUESTION-PAUSE` AMENDED**: a council's answer goes to the sandbox that waits, a set only whole, a follow-up's to its queued run; a person's no stops the run that went on, or takes the answer back; that run is told its project's answers too, and that a person's own words are none of the choices. |
+| 2026-12-24 (#1573, three kinds of what needs a person, and a goal's decisions) | **`REQ-GOAL-DECISIONS` NEW**: what a roadmap update may ask a person, which stands first, who answers, what an answer reaches and who reads it. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Decide, Do and Approve a change by one rule with one number, the line of the tasks that wait for a test, and a goal's decisions first on Home. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `decision-answer` and `decision-undo`. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l): an operator alone reads their words. **`REQ-SETTLED-ANSWERS` AMENDED**: who writes the source `goal`. **`REQ-PROJECT-COUNCIL` AMENDED**: no council settles one. **`REQ-DELEGATED-MERGE` AMENDED**, NEW bullet: a test alone reaches no person. **UNCHANGED, checked**: `REQ-ROADMAPS` (lanes, modes and the id move by none of it), `REQ-FOLLOW-UPS` (no round is added), `REQ-TASK-ROUNDS` (it asks as before once the rounds ended). |
