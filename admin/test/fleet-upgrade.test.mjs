@@ -6,7 +6,7 @@ import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { failuresOf, FLEET_UPGRADE_FILE, FLEET_UPGRADE_KEY, FLEET_UPGRADE_LIMITS, backProblem, confirmedDigest, confirmedHere, driveFleetUpgrade, goOn, machinesFor, makeFleetUpgradeService, newFleetUpgrade, oldImages, parseFleetUpgrade, putBack, removeIntent, skewedRuns, stepFleetUpgrade, writeIntent } from "../src/fleet-upgrade.mjs";
-import { overWords, stoppedWords, waitingWords } from "../src/console/fleet-upgrade-actions.mjs";
+import { onWords, overWords, stoppedWords, waitingWords } from "../src/console/fleet-upgrade-actions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const TO = "5.9.0";
@@ -360,4 +360,11 @@ test("an npm that left a machine half installed is said as that, and go on takes
   assert.equal((await run(goOn(r), w)).reason, "install-broken", "gone on with before it is mended, it says the same");
   w.m.m1.version = TO;
   assert.equal((await run(goOn(r), w)).state, "done");
+});
+
+test("go on says where it goes: on to the new release with who is left, or one machine back to its own", () => {
+  const r = begin(["m1", "m2"]);
+  r.machines[0].state = "done";
+  assert.match(onWords(r)[0], /^It goes on to 5\.9\.0 with m2, from this console\.$/);
+  assert.deepEqual(onWords(putBack(r, "m1")), ["It goes on putting m1 back to 5.8.1, from this console. Nothing else is touched meanwhile."]);
 });

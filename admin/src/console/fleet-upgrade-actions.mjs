@@ -173,6 +173,12 @@ const stop = change("fleet-upgrade-stop", (r, _host, _ctx, got) => (r.state !== 
   next: (record) => ({ ...record, state: "stopped", reason: "asked", waits: null }),
   summary: ["Stop the fleet upgrade", ...[waitingWords(got)].filter(Boolean), "No further step is asked. What a machine was asked already goes on there: an install is not cut off half way.", "Every queue stays paused until you go on or end it."],
 }));
+/** What Go on does next: a machine that goes back is finished alone, and else the rest goes to the new release. */
+export function onWords(record) {
+  const left = record.machines.filter((m) => m.state !== "done");
+  if (left[0]?.back) return [`It goes on putting ${left[0].name} back to ${left[0].from}, from this console. Nothing else is touched meanwhile.`];
+  return [`It goes on to ${record.to} with ${left.map((m) => m.name).join(", ") || "resuming the queues"}, from this console.`, "At the end the queues run again, and jobs that waited start and spend."];
+}
 const go = change("fleet-upgrade-go-on", async (r, _host, ctx, got) => {
   if (["done", "ended"].includes(r.state)) return { refusal: "It is over, so there is nothing to go on with. Start an upgrade again for the machines that are left. Nothing was changed." };
   if (r.state !== "stopped" && !got.stranded) return { refusal: "It does not stand still, so there is nothing to go on with. Nothing was changed." };
@@ -182,7 +188,7 @@ const go = change("fleet-upgrade-go-on", async (r, _host, ctx, got) => {
   const paused = queues.filter((q) => q.paused).map((q) => q.queue);
   return {
   next: (record) => (got.stranded ? record : goOn(record, pauses ? { paused } : {})), danger: false,
-  summary: ["Go on with the fleet upgrade", ...(got.stranded ? [waitingWords(got), `${r.by} began it. Go on only if you know of it: this console then does the rest.`] : [`Why it stands still: ${stoppedWords(r)}`]), ...(pauses ? [`It pauses every queue again first and waits for the jobs that run now${paused.length > 0 ? `; ${paused.join(", ")}, paused now, ${paused.length === 1 ? "stays" : "stay"} paused at the end` : ""}.`] : []), `It goes on to ${r.to} with ${r.machines.filter((m) => m.state !== "done").map((m) => m.name).join(", ") || "resuming the queues"}, from this console.`, "At the end the queues run again, and jobs that waited start and spend."],
+  summary: ["Go on with the fleet upgrade", ...(got.stranded ? [waitingWords(got), `${r.by} began it. Go on only if you know of it: this console then does the rest.`] : [`Why it stands still: ${stoppedWords(r)}`]), ...(pauses ? [`It pauses every queue again first and waits for the jobs that run now${paused.length > 0 ? `; ${paused.join(", ")}, paused now, ${paused.length === 1 ? "stays" : "stay"} paused at the end` : ""}.`] : []), ...onWords(r)],
   };
 });
 const end = change("fleet-upgrade-end", async (r, _host, ctx) => {
