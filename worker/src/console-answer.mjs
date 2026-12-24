@@ -47,9 +47,10 @@ export function consoleDraftOf(meta) {
 
 /**
  * The question a saved conversation's answer was given to (issue #1436), `{ id, generation }` as the run that asked names it:
- * null where the job names none, `{ invalid: true }` for one that is no such name. It is what a cancel of the job ends. The
- * reply's own flow says nothing of it (the comment trigger's, which need not be the flow that asked), and the pickup reads
- * none of this: the reply goes on in the conversation, and the run that resumes it closes the question.
+ * null where the job names none, `{ invalid: true }` for one that is no such name. It is what a cancel of the job ends, and what
+ * the pickup judges it by (issue #1601, `savedAnswerQuestion`): an answer that waited in line while its question was withdrawn
+ * resumes nothing. The reply's own flow says nothing of it (the comment trigger's, which need not be the flow that asked). The
+ * reply goes on in the conversation, and the run that resumes it closes the question.
  */
 export function consoleQuestionOf(meta) {
 	if (!meta || !Object.hasOwn(meta, "question")) return null;

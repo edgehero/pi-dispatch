@@ -1211,6 +1211,14 @@ export const ALREADY_PER_STATE = 200;
 /** What a preview's look answers when it could not tell, and why: a queue it could not read, or a state with more jobs than it asks for. */
 export const ALREADY_UNCHECKED = Object.freeze({ unchecked: true, why: "unread" });
 export const ALREADY_CUT = Object.freeze({ unchecked: true, why: "cut" });
+/**
+ * Whether `job`, in `state`, has its automation's conditions before it (issue #1602): the worker ends a second one that meets it there.
+ * Not only one held now: one that waits for a free place meets its conditions later, and which of the two it is is not read. One that
+ * runs, or that lost its machine as it ran (`lost`), is past them. A fork's window is its own (issue #1360), so one in line says something
+ * of the very same fork alone (`forkAlready`, run-fork.mjs) and nothing of a run again.
+ */
+export const waitsForConditions = (job, state) => state !== "active" && state !== "lost" && Array.isArray(job?.data?.waitFor) && job.data.waitFor.length > 0;
+const ALREADY_WAITS = " While one waits for its automation's conditions, another can end without running.";
 
 /**
  * Whether a run like the one a paid preview is about is already queued or running on `queues` (issue #961): the newest
@@ -1225,19 +1233,20 @@ export async function queuedAlready(queues, match) {
   try {
     let cut = false;
     const hits = [];
+    const waits = new Set();
     for (const q of queues) {
       if (typeof q?.getJobs !== "function") return ALREADY_UNCHECKED;
       const lists = await Promise.all(ALREADY_STATES.map((state) => q.getJobs([state], 0, ALREADY_PER_STATE)));
       lists.forEach((list, i) => {
         const jobs = (Array.isArray(list) ? list : []).filter(Boolean);
         if (jobs.length > ALREADY_PER_STATE) cut = true;
-        for (const job of jobs.slice(0, ALREADY_PER_STATE)) if (match(job, ALREADY_STATES[i])) hits.push(job);
+        for (const job of jobs.slice(0, ALREADY_PER_STATE)) if (match(job, ALREADY_STATES[i])) { hits.push(job); if (!job.data?.fork && waitsForConditions(job, ALREADY_STATES[i])) waits.add(job); }
       });
       // Issue #1422: one that waits for its machine is in none of those states, and runs once more.
-      for (const job of await lostJobsOf(q)) if (match(job, "waiting")) hits.push(job);
+      for (const job of await lostJobsOf(q)) if (match(job, "lost")) hits.push(job);
     }
     hits.sort((x, y) => (Number(y.timestamp) || 0) - (Number(x.timestamp) || 0));
-    if (hits.length > 0) return { jobId: String(hits[0].id), queuedAt: Number.isFinite(hits[0].timestamp) ? hits[0].timestamp : null };
+    if (hits.length > 0) return { jobId: String(hits[0].id), queuedAt: Number.isFinite(hits[0].timestamp) ? hits[0].timestamp : null, ...(waits.size > 0 ? { waits: true } : {}) };
     return cut ? ALREADY_CUT : null;
   } catch {
     return ALREADY_UNCHECKED;
@@ -1280,7 +1289,7 @@ export function alreadyQueuedLine(what, already, { counts = false, fork = false 
   const hhmm = at ? `, queued at ${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}` : "";
   // Issue #1360: a fork runs on a branch of its own beside any other run of its item, and only the very same fork is a duplicate.
   if (fork && already.same !== true) return `${what.charAt(0).toUpperCase()}${what.slice(1)} is already queued or running (${already.jobId}${hhmm}). The fork is one more run, on its own branch.`;
-  return `${fork ? "This same fork" : `${what.charAt(0).toUpperCase()}${what.slice(1)}`} is already queued or running (${already.jobId}${hhmm}). Confirming asks for another: the queue refuses it while it takes it as a duplicate, and queues a second run after that.${counts ? " A refused one still uses a start of this hour." : ""}`;
+  return `${fork ? "This same fork" : `${what.charAt(0).toUpperCase()}${what.slice(1)}`} is already queued or running (${already.jobId}${hhmm}). Confirming asks for another: the queue refuses it while it takes it as a duplicate, and queues a second run after that.${already.waits === true ? ALREADY_WAITS : ""}${counts ? " A refused one still uses a start of this hour." : ""}`;
 }
 
 /** `queuedAlready` for a `dispatch_run`'s preview: this host's queue. */

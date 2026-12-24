@@ -63,7 +63,7 @@ import { githubFailureFields } from "./octokit-log.mjs";
 // The forge-comment tables (issue #710): every fixed sentence this file posts, in one leaf the reason catalog can import
 // without the job path. Re-exported below under the names they always had here.
 import { AUTOMATION_OFF_TODO_COMMENT, COUNCIL_UNCAPPED_COMMENTS, FAILED_COMMENT_BY_REASON, QUESTION_ANSWERED_PAUSED_COMMENT, QUESTION_COMMENTS, SUBSCRIPTION_LIMIT_AFTER_TOOLS, questionOpenComment } from "./comment-tables.mjs";
-import { answersOnly, askModeOf, isAnswerCandidate, phrasedReply, readQuestionHandoff } from "./question-runtime.mjs";
+import { answersOnly, askModeOf, isAnswerCandidate, phrasedReply, readQuestionHandoff, savedAnswerQuestion } from "./question-runtime.mjs";
 import { isTodo, todoTrailComment } from "./question-todo.mjs";
 import { readApprovalHandoff } from "./request-fields.mjs";
 import { requestCounts } from "./request-contract.mjs";
@@ -551,7 +551,7 @@ async function runJobInner(job, deps) {
 	const said = await councilSaid(job, deps);
 	if (said !== null) return said;
 	const questionJob = job.questionAnswer !== undefined || job.questionContinuation !== undefined;
-	if (questionJob || (deps.questionRuntime && isAnswerCandidate(job))) {
+	if (questionJob || (deps.questionRuntime && (isAnswerCandidate(job) || savedAnswerQuestion(job) !== null))) {
 		const id = deps.queueJobId ?? forgeDeliveryJobId(job.kind, job.trigger?.deliveryId, job.replica);
 		// Who answered, where that was no person (issue #1241): off the question's own store, never off the job.
 		const settledBy = (record) => (record?.answer?.actor?.kind === "council" ? record.answer.actor.id : null);

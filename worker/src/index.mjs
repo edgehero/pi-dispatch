@@ -18,8 +18,8 @@ import { modelAttemptIdOf } from "./model-attempts.mjs";
 import { availableParallelism } from "node:os";
 import { DelayedError, UnrecoverableError, Worker } from "bullmq";
 import { assertJudgedConnection, onValkeyError } from "./connection.mjs";
-import { makeConsumerSupervisor, makeConsumerFailureShutdown } from "./consumer-supervision.mjs";
-import { ruleFinishedJobs } from "./bullmq-internals.mjs";
+import { drainFailedConsumer, makeConsumerSupervisor, makeConsumerFailureShutdown } from "./consumer-supervision.mjs";
+import { endsWithItsClient, ruleFinishedJobs } from "./bullmq-internals.mjs";
 import { finishedJobRule } from "./retention.mjs";
 import { jobContainerName } from "./backend-local.mjs";
 import { scrubCredentials } from "./redact.mjs";
@@ -438,6 +438,16 @@ function makeBeforePickupRecorder({ projects, settleSteerBeforePickup, recordRun
 function waitDedupIdOf(job) {
 	const index = job.data?.trigger?.matched?.index;
 	return job.deduplicationId ? `${job.deduplicationId}#${Number.isInteger(index) ? index : "?"}` : null;
+}
+
+/**
+ * When a person confirmed this run on the console, or null (issue #1602): Run again and a fork carry the delivery id the console mints for
+ * one (`console-` and 16 hex digits, admin/src/job-actions.mjs `consoleDeliveryId`), which no forge sends. A recovery is no new request.
+ */
+function confirmedAtOf(job) {
+	const delivery = job.data?.trigger?.deliveryId;
+	if (typeof delivery !== "string" || !/^console-[a-f0-9]{16}$/.test(delivery) || job.data.recoveryOf !== undefined) return null;
+	return Number.isSafeInteger(job.timestamp) ? job.timestamp : null;
 }
 
 export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, leftSlotWaits = () => {}, wakesHeld = () => false, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
@@ -1058,8 +1068,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// no sibling that cleared its conditions, so a re-request with the same, now past, date runs rather than being told
 			// another delivery already finished waiting on conditions it never had.
 			const conditionsArmed = Array.isArray(job.data?.waitFor) && job.data.waitFor.length > 0;
-			if (dedupId && conditionsArmed) {
-				const satisfiedBy = await waitState.satisfiedBy(dedupId);
+			// Issue #1602: one whose own conditions cleared, and that a later gate put back in line, is ended by no other job's mark or
+			// lease. Its conditions are asked again all the same, as they always were. Optional-called, as `startNowOf` is.
+			const clearedBefore = conditionsArmed && (await waitState.hasCleared?.(job.id, job.timestamp)) === true;
+			if (dedupId && conditionsArmed && !clearedBefore) {
+				// Issue #1602: a run a person confirmed after that is no sibling: it asked for conditions of its own, and meets them below.
+				const satisfiedBy = await waitState.satisfiedBy(dedupId, { confirmedAt: confirmedAtOf(job) });
 				if (satisfiedBy && satisfiedBy !== job.id) {
 					return await supersededBy(satisfiedBy, { satisfiedBy }, "Another delivery for this target already finished waiting on the same conditions. Not run.");
 				}
@@ -1221,11 +1235,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					// Claimed BEFORE the check, not after: a second delivery for an already-held target is a free
 					// determinate refusal, and paying for a subprocess first inverts the free-before-costly rule
 					// this gate's own header invokes. Tier 1 already claims in this order.
+					// One that cleared before goes on to its check whoever holds the lease, or may hold it.
 					const claim = await waitState.claim(job.id, { dedupId, untilMs: nowMs + waitBackoffMs(intervalMs(), held), isLive: deps?.isJobLive });
-					if (claim.heldBy) {
+					if (claim.heldBy && !clearedBefore) {
 						return await supersededBy(claim.heldBy, { heldBy: claim.heldBy }, "Another delivery for this target is already waiting on the same conditions. Not run.");
 					}
-					if (claim.retry) {
+					if (claim.retry && !clearedBefore) {
 						deps?.log?.("wait_supersede_unverified", { jobId: job.id, heldBy: claim.holder ?? null, delayMs: SUPERSEDE_RECHECK_MS });
 						await deferTo(job, token, nowMs + SUPERSEDE_RECHECK_MS, "wait-supersede", { project, holder: claim.holder });
 					}
@@ -1272,6 +1287,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					deps?.log?.("wait_check_aborted", { jobId: job.id, profile: checked });
 					await deferTo(job, token, nowMs + THROTTLE_FLOOR_MS, "wait-aborted", { project });
 				}
+
+				// It waits again, so it is one of those that wait: whoever holds the lease ends it at its next pickup.
+				if (clearedBefore && verdict?.verdict !== "go") await waitState.forgetCleared?.(job.id);
 
 				// What every check that did not say go is held to (issue #1335): the hold below, and an answer this gate cannot
 				// read further down. One definition, so the two cannot drift apart again.
@@ -1363,6 +1381,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			const heldForMs = await waitState.heldForMs(job.id);
 			// Say so before releasing: a sibling held on this target must find the answer, not an empty lease.
 			if (heldForMs !== null && conditionsArmed) await waitState.markSatisfied(job.id, { dedupId });
+			if (conditionsArmed) await waitState.noteCleared?.(job.id, job.timestamp);
 			await waitState.release(job.id, { dedupId });
 			if (heldForMs !== null) deps?.log?.("wait_cleared", { jobId: job.id, label: waitLabel(job.data), heldForMs });
 		}
@@ -3876,7 +3895,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 	// Issue #1104: whether `stop` (below) has begun, read by every processor when it classifies a killed client.
 	let shutdownRequested = false;
 	let fatalExit = false;
-	const consumerSupervisor = makeConsumerSupervisor({ onFatal: (fault) => { fatalExit = true; void failureShutdown(fault); } });
+	const consumerSupervisor = makeConsumerSupervisor({ onFatal: (fault) => { fatalExit = true; void failureShutdown(fault); }, onReplaced: (fault) => deps?.log?.("consumer_replaced", fault) });
 
 	// THE HOST-WIDE BOUND, and the reason it has to exist at all. `PI_CONCURRENCY` bounds a HOST -- its RAM
 	// and its share of the provider's concurrent-stream budget (DES-CONCURRENCY-3) -- but BullMQ's own
@@ -4039,6 +4058,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 		// Issue #468: an error of this worker is one line, its message, never BullMQ's console.error of the whole object
 		// (which carried a failed AUTH's password in `command.args` before connection.mjs scrubbed it).
 		onValkeyError(worker, `worker ${queueName}`);
+		endsWithItsClient(worker);
 		// Issue #1594: no job this worker finishes removes another, whatever rule it was queued with.
 		ruleFinishedJobs(worker, finishedJobRule);
 		slots = detachableJobs(worker, { onWaits: (jobId, waits) => consumerSupervisor.waits(queueName === QUEUE ? "shared" : "host", jobId, waits) });
@@ -4129,7 +4149,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			// A release that failed has already stopped mattering; the exit that follows is what a stop owes.
 		}
 	})();
-	failureShutdown = makeConsumerFailureShutdown({ stop, log: deps?.log });
+	failureShutdown = makeConsumerFailureShutdown({ stop, drain: () => drainFailedConsumer(consumerSupervisor, { stopped: () => shutdownRequested }), log: deps?.log });
 	// The signal path is `stop()` then exit, and the split is issue #299's: a boot that refuses AFTER the
 	// Worker exists must be able to undo what it built WITHOUT exiting, because the refusal's own error --
 	// not a 0 -- has to reach `cli.mjs`'s entryExitCode, and with every handle released above the process
