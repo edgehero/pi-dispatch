@@ -9,8 +9,8 @@
  * the runner's pin, and this checks both halves:
  *   - the overrides name every pi package the lockfile holds, each at the pin;
  *   - every pi package entry in package-lock.json (at any depth) is at the pin;
- *   - the places the pin is written by hand agree with it: the runner's pi-mcp and pi-agent-core, the worker's pi-ai
- *     and pi-tui, the admin devDependency, admin/src/index.ts's SUPPORTED_PI_VERSION, image/Dockerfile's PI_VERSION
+ *   - the places the pin is written by hand agree with it: the runner's pi-mcp and pi-agent-core, the worker's pi-ai,
+ *     pi-mcp and pi-tui, the admin devDependency, admin/src/index.ts's SUPPORTED_PI_VERSION, image/Dockerfile's PI_VERSION
  *     and the durable-install commands in README.md and docs/console.md.
  *
  * `piPinProblems` is pure (the files are handed in) so its test pins the rule on constructed input as well as on this
@@ -45,6 +45,8 @@ export function piPinProblems({ root, lock, runner, worker, admin, adminIndex, d
 	want("image/runner/package.json's @earendil-works/pi-durable", runner?.dependencies?.[`${SCOPE}pi-durable`]);
 	want("image/runner/package.json's @earendil-works/chord", runner?.dependencies?.[`${SCOPE}chord`]);
 	want("worker/package.json's @earendil-works/pi-ai", worker?.dependencies?.[`${SCOPE}pi-ai`]);
+	// The host signs in to MCP servers with pi-mcp's OAuth functions (issue #1264, mcp-auth.mjs): the copy the runner uses.
+	want("worker/package.json's @earendil-works/pi-mcp", worker?.dependencies?.[`${SCOPE}pi-mcp`]);
 	// The terminal chat draws with pi-tui (issue #647, chat-view.mjs), the renderer pi itself uses: one copy at the pin,
 	// so the screen it draws and the escapes it can emit are the ones the pinned pi was checked against.
 	want("worker/package.json's @earendil-works/pi-tui", worker?.dependencies?.[`${SCOPE}pi-tui`]);

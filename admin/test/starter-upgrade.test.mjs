@@ -16,6 +16,12 @@ const PERSON = { surface: "console", role: "operator" };
 
 /** dev-light as this release ships it, and as a later release might: fix costs more, tidy goes, ci-note comes, review is offered. */
 const shipped = () => readStarterFolder(join(BUILTIN_STARTERS_DIR, "dev-light")).files;
+/** dev-light as 5.6.0 shipped it, from the deployment the tests keep. */
+function shipped560() {
+  const got = starterFromFiles(readStarterFolder(new URL("./fixtures/starters/ledger-5.6.0/starters/dev-light/", import.meta.url).pathname, { applied: true }).files.filter((f) => f.path !== "applied.json"));
+  assert.ok(got.doc, got.refused);
+  return { name: "dev-light", doc: got.doc, files: got.files };
+}
 function later() {
   const files = shipped().filter((f) => !f.path.startsWith("skills/tidy/")).map((f) => ({ ...f }));
   const doc = JSON.parse(files.find((f) => f.path === "starter.json").text);
@@ -201,7 +207,8 @@ function deployment560(over = {}) {
 
 test("a version 1 ledger as 5.6.0 wrote it: its files are the frozen record's, so it is current, its Record writes version 2, and a release that changes it is A newer copy (#1324)", async () => {
   const d = deployment560();
-  const a = d.actions();
+  // Beside the built-in as 5.6.0 shipped it: a release that changed one since is what `later()` stands for below.
+  const a = d.actions({ builtins: () => [shipped560()] });
   const v1 = await a.appliedView("dev-light");
   assert.deepEqual(v1.states, ["current"], "the built-ins' files as 5.6.0 shipped them are known");
   assert.equal(v1.upgrade.summary[0], "Record what Light dev help wrote", "a version 1 ledger is offered its record");
@@ -221,11 +228,11 @@ test("a version 1 ledger as 5.6.0 wrote it: its files are the frozen record's, s
   const e = deployment560({ release: "5.8.0", builtins: () => [later()] });
   fs.appendFileSync(e.at("skills", "answer", "SKILL.md"), "\nKeep it under 200 words.\n");
   const newer = await e.actions().appliedView("dev-light");
-  assert.deepEqual([newer.states, newer.newer], [["newer", "edited"], { release: "5.8.0", files: 5, parts: 4 }]);
+  assert.deepEqual([newer.states, newer.newer], [["newer", "edited"], { release: "5.8.0", files: 6, parts: 4 }]);
   const out = await e.actions().preview("starter-upgrade", { name: "dev-light" }, PERSON);
   assert.ok(out.payload, out.refusal);
   const acts = Object.fromEntries(out.plan.view.files.map((f) => [f.path, f.why ? `${f.act}:${f.why}` : f.act]));
-  assert.deepEqual(acts, { "skills/answer/SKILL.md": "keep:edited", "skills/ci-note/SKILL.md": "add", "skills/fix/SKILL.md": "replace", "skills/review/SKILL.md": "add", "skills/tidy/SKILL.md": "remove", "starter.json": "replace" });
+  assert.deepEqual(acts, { "README.md": "replace", "skills/answer/SKILL.md": "keep:edited", "skills/ci-note/SKILL.md": "add", "skills/fix/SKILL.md": "replace", "skills/review/SKILL.md": "add", "skills/tidy/SKILL.md": "remove", "starter.json": "replace" });
   assert.equal(out.plan.view.parts.find((p) => p.key === "fix").act, "replace", "its entries' digests say they are as written");
 });
 

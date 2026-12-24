@@ -24,7 +24,7 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 
 /** A refresher on a fake clock that records what it writes. */
-function harness({ forge = { expiresAt: HOUR }, subscriptions = [], mint, extend } = {}) {
+function harness({ forge = { expiresAt: HOUR }, subscriptions = [], mint, extend, ...rest } = {}) {
 	const h = { t: 0, writes: [], stops: [], logs: [], mints: 0, extends: 0 };
 	h.r = makeCredentialRefresher({
 		dir: "/unused",
@@ -32,6 +32,7 @@ function harness({ forge = { expiresAt: HOUR }, subscriptions = [], mint, extend
 		subscriptions,
 		extend: extend ?? (async (snap, { deadlineAt }) => (h.extends++, { ...snap, generation: snap.generation + 1, deadlineAt, expiresAt: deadlineAt + 6 * HOUR, env: { ANTHROPIC_OAUTH_TOKEN: `sk-ant-oat-renewed-${h.extends}` } })),
 		now: () => h.t,
+		...rest,
 		onExpired: (kind) => h.stops.push(kind),
 		log: (event, fields) => h.logs.push({ event, ...fields }),
 		write: (payload) => {
@@ -220,4 +221,95 @@ test("the drop folder is made fresh and owner-only beside the job directory, wri
 	removeCredentialsDir(dir);
 	assert.equal(fs.existsSync(dir), false);
 	assert.equal(makeCredentialsDir(""), null);
+});
+
+// ── Issue #1264: the access tokens of MCP servers the host is signed in to ───────────────────────────────────────────────
+
+const GRANT = { server: "notion", binding: "b1", generation: 4, expiresAt: 60 * MIN, renewAt: 50 * MIN, token: "notion-token-4" };
+const later = (n, more = {}) => ({ ...GRANT, generation: n, expiresAt: (60 + (n - 4) * 60) * MIN, renewAt: (50 + (n - 4) * 60) * MIN, token: `notion-token-${n}`, ...more });
+
+test("an MCP server's token is renewed when it is due, a sibling's renewal is delivered without one, and a job without a server writes the drop it always did (#1264)", async () => {
+	const asked = [];
+	let held = GRANT;
+	const h = harness({ forge: null, mcp: [GRANT], mcpCurrent: async (grant, { renew }) => { asked.push([h.t, grant.generation, renew]); if (renew) held = later(5); return held; } });
+	await h.at(49 * MIN);
+	assert.deepEqual(h.writes, [], "what the host holds is what the job has");
+	await h.at(50 * MIN);
+	assert.deepEqual(h.writes, [{ v: 1, seq: 1, forge: null, subscriptions: [], mcp: [{ server: "notion", expiresAt: 120 * MIN, token: "notion-token-5" }] }]);
+	assert.deepEqual(parseCredentialDrop(JSON.stringify(h.writes[0])).mcp, [{ server: "notion", token: "notion-token-5" }], "the runner reads it");
+	held = later(6);
+	await h.at(60 * MIN);
+	assert.equal(h.writes[1].mcp[0].token, "notion-token-6", "another job's renewal");
+	assert.deepEqual(asked, [[49 * MIN, 4, false], [50 * MIN, 4, true], [60 * MIN, 5, false]]);
+	assert.deepEqual(h.stops, []);
+	assert.ok(!JSON.stringify(h.logs).includes("notion-token"), "no value is logged");
+	const plain = harness();
+	await plain.at(46 * MIN);
+	assert.deepEqual(Object.keys(plain.writes[0]), ["v", "seq", "forge", "subscriptions"]);
+});
+
+test("signed out during a run: the job keeps the token it has and is stopped two minutes before that ends, not sooner (#1264)", async () => {
+	const h = harness({ forge: null, mcp: [GRANT], mcpCurrent: async () => null });
+	await h.at(30 * MIN);
+	assert.equal(h.r.state.failures, 0, "nothing was due, so nothing failed");
+	await h.at(52 * MIN);
+	assert.equal(h.r.state.failures, 1);
+	h.t = 58 * MIN - 1;
+	h.r.checkExpiry();
+	assert.deepEqual(h.stops, []);
+	h.t = 58 * MIN;
+	h.r.checkExpiry();
+	assert.deepEqual(h.stops, ["mcp-sign-in"]);
+	assert.deepEqual(h.writes, []);
+});
+
+test("a token without an end stops no job, and a new sign-in to the same server still reaches it (#1264)", async () => {
+	const endless = { ...GRANT, expiresAt: null, renewAt: null };
+	let held = endless;
+	const h = harness({ forge: null, mcp: [endless], mcpCurrent: async (_grant, { renew }) => { assert.equal(renew, false); return held; } });
+	await h.at(400 * HOUR);
+	assert.deepEqual([h.writes, h.stops], [[], []]);
+	held = { ...endless, generation: 5, token: "notion-token-5" };
+	await h.at(401 * HOUR);
+	assert.deepEqual(h.writes[0].mcp, [{ server: "notion", expiresAt: null, token: "notion-token-5" }]);
+});
+
+test("what is not this server's newer, usable grant is never handed over (#1264)", async () => {
+	for (const wrong of [later(5, { server: "linear" }), later(5, { binding: "b2" }), later(5, { token: "with a space" }), later(5, { token: "t".repeat(4097) }), later(5, { expiresAt: 51 * MIN }), later(3)]) {
+		const h = harness({ forge: null, mcp: [GRANT], mcpCurrent: async () => wrong });
+		await h.at(50 * MIN);
+		assert.deepEqual(h.writes, [], JSON.stringify(wrong).slice(0, 120));
+	}
+});
+
+test("a sign-in's change is delivered at the watch's word, one that arrives during a renewal is read after it, and the watch ends with the job (#1264)", async () => {
+	let changed;
+	let held = GRANT;
+	let ended = 0;
+	let hold = null;
+	const h = harness({ forge: null, mcp: [GRANT], timers: { setInterval: () => ({}), clearInterval: () => {} }, mcpWatch: (grant, tell) => { assert.equal(grant.server, "notion"); changed = tell; return () => { ended += 1; }; }, mcpCurrent: async () => { const now = held; if (hold) await hold; return now; } });
+	const settle = () => new Promise((resolve) => setImmediate(resolve));
+	h.r.start();
+	await settle();
+	held = later(5);
+	changed();
+	await settle();
+	assert.equal(h.writes.at(-1).mcp[0].token, "notion-token-5");
+	let release;
+	hold = new Promise((resolve) => { release = resolve; });
+	held = later(6);
+	changed();
+	await settle();
+	held = later(7);
+	changed();
+	release();
+	hold = null;
+	for (let i = 0; i < 4; i++) await settle();
+	assert.equal(h.writes.at(-1).mcp[0].token, "notion-token-7");
+	h.r.stop();
+	assert.equal(ended, 1);
+	held = later(8);
+	changed();
+	await settle();
+	assert.equal(h.writes.at(-1).mcp[0].token, "notion-token-7", "nothing after the job ended");
 });

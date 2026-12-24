@@ -36,7 +36,8 @@ import { RECEIVER_ONLY_VARS, forgeSpec } from "./forges.mjs";
 import { apiKeyVariable, declaredKeyName, isOAuthTokenValue } from "./provider-key.mjs";
 import { isDeterminateFsCode } from "./transient.mjs";
 import { KEYLESS_HOW, keylessVerdict, providerRenameHint, readOverlayModels, RENAMED_PROVIDERS } from "./model-endpoints.mjs";
-import { KEYLESS_ENV_NAME, isPrivateEndpointEnvName, privateEndpointEnvNames } from "./reserved-env.mjs";
+import { KEYLESS_ENV_NAME, isMcpTokenEnvName, isPrivateEndpointEnvName, privateEndpointEnvNames } from "./reserved-env.mjs";
+import { mcpTokenEnv } from "./mcp-grants.mjs";
 import { AWAIT_INPUT_ENV_VALUES } from "./question-contract.mjs";
 import { turnsForContainer } from "./no-limit.mjs";
 
@@ -537,7 +538,7 @@ export function buildContainerEnv(args) {
  * written, so the word is what reached this container and no gate's guess. run-container hands it to the processor,
  * which puts it on the run record.
  */
-export function buildContainerEnvAndSource({ mainCredential = null, secondaryCredential = null, size = DEFAULT_JOB_SIZE, provider, secondaryProvider = null, model, maxTurns, maxTokens, maxCostMicros = null, subscriptionAllowanceMicros = null, jobId, githubToken, forgeKind, forgeHosts = {}, hostEnv, allowGlobalExtensions = true, packagePaths = [], packageCanaryPath = undefined, forwardEnv = [], secrets = {}, secretFilePaths = {}, sessionFile = null, flow = null, command = null, excludeTools = [], excludeExtensions = [], excludeExtensionTools = [], excludeToolsStrict = false, mcpServers = [], awaitInput = false, requestForge = null, approvalGates = null, approvalDecision = null, reportProgress = false, doneMeans = false, roadmapEdit = false, roadmapLists = false, recover = false, recovering = false, steer = false, layout = "mounts", allowedModels = null, auxiliaryModels = null, authFromPi = false, egress = false, egressProxy, agentDir, home = null, readFile = readFileSync, modelEndpoints = null, privateEndpoints = [], exitAuth = false, transcriptStderr = false, steerStdin = false, bundleEnvFile = false, observableRunner = false, fork = null, thinkingLevel = null, runThinkingLevel = null, subscriptionAuth = [], idleMs = null, stallMs = null, timeLimitMs = null, timeLeftMs = null, credentialRefresh = false }) {
+export function buildContainerEnvAndSource({ mainCredential = null, secondaryCredential = null, size = DEFAULT_JOB_SIZE, provider, secondaryProvider = null, model, maxTurns, maxTokens, maxCostMicros = null, subscriptionAllowanceMicros = null, jobId, githubToken, forgeKind, forgeHosts = {}, hostEnv, allowGlobalExtensions = true, packagePaths = [], packageCanaryPath = undefined, forwardEnv = [], secrets = {}, secretFilePaths = {}, sessionFile = null, flow = null, command = null, excludeTools = [], excludeExtensions = [], excludeExtensionTools = [], excludeToolsStrict = false, mcpServers = [], mcpGrants = [], awaitInput = false, requestForge = null, approvalGates = null, approvalDecision = null, reportProgress = false, doneMeans = false, roadmapEdit = false, roadmapLists = false, recover = false, recovering = false, steer = false, layout = "mounts", allowedModels = null, auxiliaryModels = null, authFromPi = false, egress = false, egressProxy, agentDir, home = null, readFile = readFileSync, modelEndpoints = null, privateEndpoints = [], exitAuth = false, transcriptStderr = false, steerStdin = false, bundleEnvFile = false, observableRunner = false, fork = null, thinkingLevel = null, runThinkingLevel = null, subscriptionAuth = [], idleMs = null, stallMs = null, timeLimitMs = null, timeLeftMs = null, credentialRefresh = false }) {
 	// The provider credential(s), by pi's expected variable name(s) -- from the worker env, or (when
 	// PI_AUTH_FROM_PI is set and the env has none) host-side from pi's auth.json. Throws (config) if
 	// neither source yields one, which the processor turns into a policy refusal that refunds any reserve
@@ -896,6 +897,11 @@ export function buildContainerEnvAndSource({ mainCredential = null, secondaryCre
 		env[names.host] = endpoint.host;
 		env[names.port] = String(endpoint.port);
 	}
+
+	// env-internal PI_DISPATCH_MCP_TOKEN_<SERVER>: issue #1264, the current access token of each MCP server this job names that its host
+	// signed in to. The endpoint variables' backstop: any key with the prefix is dropped first, so a job holds exactly the grants it was given.
+	for (const key of Object.keys(env)) if (isMcpTokenEnvName(key)) delete env[key];
+	Object.assign(env, mcpTokenEnv(mcpGrants));
 
 	// Issue #501: the per-job dollar cap is the worker's answer and nothing else's, so it is settled again AFTER the
 	// PI_FORWARD_ENV and secrets loops, PI_DISPATCH_KEYLESS's backstop. Both lists refuse the name upstream (config.mjs

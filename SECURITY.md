@@ -810,6 +810,15 @@ Stated openly rather than discovered later:
   token or the egress variables is refused before the job starts, and a stdio server never inherits the job's
   environment.
 
+- **A sign-in to an MCP server stays on one host; a job gets a token that ends.** For a server that takes only OAuth, a
+  person signs in once and one worker keeps the refresh token and any client secret in a private folder
+  ([`docs/mcp.md`](docs/mcp.md#sign-in-to-a-server)). A job gets the current access token of the servers its trigger
+  names, in no command line, log or run record. What this does not do: the agent can use that server with everything the
+  person allowed, and code it runs in the container can read the token there, since a renewed one reaches the runner through a folder
+  mounted read-only in the job. A token copied out
+  works until the vendor ends it, which signing out cannot always hurry. How long that is, is the vendor's choice, and
+  can be days. During a sign-in every address after the server's own is the server's choice, so the worker asks only
+  public `https` addresses, follows no redirect, and shows the person one site, the one the preview named.
 - **The forge's own MCP server holds the job's forge token.** A github or gitlab trigger that names `forge` in
   `run.mcp` gives its job github-mcp-server or mcp-gitlab, started with the token the worker minted for that job
   ([`docs/mcp.md`](docs/mcp.md#the-forges-own-server)). It is the one server the pickup hands a forge token, and it

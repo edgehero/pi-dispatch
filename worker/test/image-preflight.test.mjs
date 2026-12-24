@@ -349,7 +349,7 @@ test("Podman's bare-hex image id is published in docker's sha256: spelling, and 
 // --- the capability gates are ONE table (issues #501, #502) ---
 
 test("CAPABILITY_GATES: the old three in their old order, then modelPolicy (#502), costCap (#501), mcp, forgeMcp, awaitInput (#625), reportProgress (#644), recover (#645), steer (#646), sandboxLayout (#683) and observableRunner (#730), each keyed once, each free for a job without its feature", async () => {
-	assert.deepEqual(CAPABILITY_GATES.map((gate) => gate.token), ["replicas", "commands", "excludeTools", "modelPolicy", "costCap", "mcp", "forgeMcp", "awaitInput", "reportProgress", "recover", "steer", "sandboxLayout", "observableRunner", "fork", "approvalGates", "modelFailover", "modelRoles", "watch", "questionGrouping", "answerDraft", "subscriptionAuth", "loadExclusions", "packageCanary", "mergePolicy", "secretFiles", "subscriptionAllowance", "subscriptionRoles", "questions", "modelPoolCheck", "mergeReview", "taskDraft", "resident", "dispatcherWorkflow", "runThinkingLevel", "council"], "the order the branches had, so a job carrying several is refused for the same one; a new row appends, in the order the features landed");
+	assert.deepEqual(CAPABILITY_GATES.map((gate) => gate.token), ["replicas", "commands", "excludeTools", "modelPolicy", "costCap", "mcp", "forgeMcp", "awaitInput", "reportProgress", "recover", "steer", "sandboxLayout", "observableRunner", "fork", "approvalGates", "modelFailover", "modelRoles", "watch", "questionGrouping", "answerDraft", "subscriptionAuth", "loadExclusions", "packageCanary", "mergePolicy", "secretFiles", "subscriptionAllowance", "subscriptionRoles", "questions", "modelPoolCheck", "mergeReview", "taskDraft", "resident", "dispatcherWorkflow", "runThinkingLevel", "council", "mcpSignIn"], "the order the branches had, so a job carrying several is refused for the same one; a new row appends, in the order the features landed");
 	for (const key of ["token", "result", "reason", "event"]) {
 		assert.equal(new Set(CAPABILITY_GATES.map((gate) => gate[key])).size, CAPABILITY_GATES.length, `${key} is unique per row`);
 	}
@@ -368,7 +368,7 @@ test("CAPABILITY_GATES: the old three in their old order, then modelPolicy (#502
 		const preflight = makeImagePreflight({ image: "i", copies: true, brokered: true, spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(declared.join(","))) });
 		const next = CAPABILITY_GATES[i + 1];
 		const job = next?.token === "runThinkingLevel" ? trigger : all;
-		assert.deepEqual(await preflight(job, { subscriptionAuthRequired: true }), next ? { [next.result]: "i", declared } : { ok: true, image: "i", piVersion: "0.99.1", imageDigest: "sha256:abc", capabilities: declared });
+		assert.deepEqual(await preflight(job, { subscriptionAuthRequired: true, mcpSignIn: true }), next ? { [next.result]: "i", declared } : { ok: true, image: "i", piVersion: "0.99.1", imageDigest: "sha256:abc", capabilities: declared });
 	}
 	assert.equal(CAPABILITY_GATES.find((gate) => gate.token === "runThinkingLevel").needed(all), false, "a fork carries no trigger level, so that row asks nothing of it");
 	for (const gate of CAPABILITY_GATES) {
@@ -411,7 +411,7 @@ test("subscriptionRoles (#946): a subscription job with a role map needs it; one
 	const label = (caps) => `sha256:abc${FIELD_SEP}1.6.0${FIELD_SEP}github${FIELD_SEP}${caps}\n`;
 	const row = CAPABILITY_GATES.find((gate) => gate.token === "subscriptionRoles");
 	assert.deepEqual([row.result, row.reason, row.event], ["subscriptionRolesUnsupported", "job-image-subscription-roles-unsupported", "refused_image_subscription_roles_unsupported"]);
-	assert.equal(CAPABILITY_GATES.at(-9), row, "last but the questions row (#917), the model pool check row (#1108), the merge review row (#834), the task draft row (#1358), the resident row (#1136), the workflow step row (#789), the trigger thinking level row (#1409) and the council row (#1240), so a job lacking an older feature is refused for that one as before");
+	assert.equal(CAPABILITY_GATES.at(-10), row, "last but the questions row (#917), the model pool check row (#1108), the merge review row (#834), the task draft row (#1358), the resident row (#1136), the workflow step row (#789), the trigger thinking level row (#1409), the council row (#1240) and the MCP sign-in row (#1264), so a job lacking an older feature is refused for that one as before");
 	// An image with every other row's token: only this row can refuse.
 	const declared = CAPABILITY_GATES.filter((gate) => gate !== row).map((gate) => gate.token);
 	const older = makeImagePreflight({ image: "i", spawnFn: fakeSpawn([], { image: 0, info: 0 }, label(declared.join(","))) });
@@ -601,7 +601,7 @@ test("a resident start (issue #1136) needs resident and exitAuth, a writer's als
 	const row = CAPABILITY_GATES.find((gate) => gate.token === "resident");
 	assert.deepEqual([row.result, row.reason, row.event], ["residentUnsupported", "image-capability", "refused_image_resident_unsupported"]);
 	assert.deepEqual([...row.also], ["exitAuth"]);
-	assert.equal(CAPABILITY_GATES.at(-4), row, "last but the workflow step row (#789), the trigger thinking level row (#1409) and the council row (#1240), which no resident start reads, so a start that also lacks an older feature is refused for that one");
+	assert.equal(CAPABILITY_GATES.at(-5), row, "last but the workflow step row (#789), the trigger thinking level row (#1409), the council row (#1240) and the MCP sign-in row (#1264), which no resident start reads, so a start that also lacks an older feature is refused for that one");
 	const keyless = { image: "lab-resident@sha256:abc", command: "serve", resident: { command: "/serve", venue: "local" } };
 	const writer = { ...keyless, resident: { ...keyless.resident, forge: { profile: "acme-labeler-app", host: "github.com" } } };
 	assert.deepEqual(row.alsoFor(keyless), []);
@@ -710,4 +710,13 @@ test("googleAiUltraAuth (#1397): a job or a resident on a bound Google AI Ultra 
 	const said = row.comment("img", "is absent");
 	assert.ok(said.includes("does not declare the subscription authentication this job's connection needs") && said.includes("or carry the connection's token"), said);
 	assert.match(residentRow.comment("img", "is absent"), /with `googleAiUltraAuth` on a Google AI Ultra plan/);
+});
+
+test("mcpSignIn (#1264): only a job that names a server its host signs in to needs it, with the two capabilities a renewal takes; any other job never reads the row", () => {
+	const row = CAPABILITY_GATES.find((gate) => gate.token === "mcpSignIn");
+	assert.equal(row.reason, "job-image-mcp-sign-in-unsupported");
+	assert.deepEqual([...row.also].sort(), ["credentialRefresh", "idleWatch"]);
+	assert.equal(row.needed({ mcp: ["notes"] }, { mcpSignIn: true }), true);
+	assert.equal(row.needed({ mcp: ["notes"] }, { mcpSignIn: false }), false);
+	assert.equal(row.needed({ mcp: ["notes"] }, {}), false);
 });

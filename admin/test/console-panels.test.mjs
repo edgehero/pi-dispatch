@@ -1651,11 +1651,14 @@ test("the spend screen makes zero external requests: every reference is this con
   }
   assert.ok(!/url\(|@import/.test(CONSOLE_CSS), "the stylesheet loads nothing");
   // The script's absolute URLs are the SVG namespace the label fitter creates a title in, which is never fetched, and
-  // (issue #1397) a sign-in notice's fixed link, Google's terms on https://ai.google.dev, which a person opens in a new
-  // tab and the page never asks for.
+  // (issues #1397 and #1264) a sign-in notice's fixed link, Google's terms or this project's own page on making a client,
+  // which a person opens in a new tab and the page never asks for.
   const notices = Object.values(LOGIN_NOTICES).map((notice) => notice.url);
-  assert.deepEqual(notices.map((url) => new URL(url).origin), ["https://ai.google.dev"]);
-  assert.deepEqual([...new Set(CONSOLE_SCRIPT.match(/https?:\/\/[^"'\s)]+/g))].sort(), ["http://www.w3.org/2000/svg", ...notices].sort());
+  assert.deepEqual(notices.map((url) => new URL(url).origin), ["https://ai.google.dev", "https://github.com"]);
+  // The return address a person gives their own client: words in a notice, linked nowhere.
+  const said = Object.values(LOGIN_NOTICES).flatMap((notice) => notice.text.match(/https?:\/\/[^"'\s)]+/g) ?? []);
+  assert.deepEqual(said, ["http://127.0.0.1:47264/callback,"]);
+  assert.deepEqual([...new Set(CONSOLE_SCRIPT.match(/https?:\/\/[^"'\s)]+/g))].sort(), ["http://www.w3.org/2000/svg", ...notices, ...said].sort());
   for (const m of CONSOLE_SCRIPT.matchAll(/(?:fetch|EventSource)\(\s*("[^"]*"|\w+)/g)) assert.ok(/^"\/|^path$/.test(m[1]), `the script asks this console only: ${m[0]}`);
   const csp = SECURITY_HEADERS["content-security-policy"];
   assert.match(csp, /default-src 'none'/);

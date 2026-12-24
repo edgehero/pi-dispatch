@@ -26,12 +26,18 @@
  *     cancel      the session ended at once: a cancel line to the child, then its group killed after 2 seconds. A
  *                 worker that stops ends a session the same way (issue #1293 PR 6c), and waits for it, bounded.
  *
+ *   mcp-login, mcp-logout (issue #1264)  this host's sign-in to an MCP server and its end. The session is the same one,
+ *                 one at a time beside a subscription's, its child `pi-dispatch mcp login <server> --frames --expect
+ *                 <digest>`. The link such a session may show has no fixed list to be held to, since each server names its
+ *                 own vendor: it is held to `site`, the one origin the person's preview named, here and again by the
+ *                 console that reads the record, and the digest ends a sign-in whose server names another by then.
+ *
  * Each is a plan and an apply bound to the plan's digest; every dependency is injected (`start.mjs` wires the real ones).
  */
 import { spawn as nodeSpawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { LOGIN_LINK_ORIGINS, LOGIN_NOTICES } from "./auth-login-frames.mjs";
-import { AUTH_STATES, HOST_LIMITS, INSTANT_MAX_MS, connectionName } from "./setup-contract.mjs";
+import { LOGIN_ASK_HINTS, LOGIN_LINK_ORIGINS, LOGIN_NOTICES } from "./auth-login-frames.mjs";
+import { AUTH_STATES, HOST_LIMITS, INSTANT_MAX_MS, connectionName, loginOp } from "./setup-contract.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 
 /** A sign-in session's published record (the family `host:*` already names, `docs/backup.md`): never an answer. */
@@ -45,11 +51,13 @@ export const loginSealKey = ({ connection, session, ask }) => `${connection}/${s
 export const LOGIN_RECORD_VERSION = 1;
 const SESSION_RE = /^[a-f0-9]{32}$/;
 const CODE_RE = /^[A-Z0-9-]{4,16}$/;
-const FAILED_RE = /^(?:auth|subscription)-[a-z-]{1,60}$/;
+const FAILED_RE = /^(?:auth|mcp-auth|subscription)-[a-z-]{1,60}$/;
 const LABEL_RE = /^[^\u0000-\u001f\u007f-\u009f]{1,60}$/;
 const OUTPUT_MAX = 64 * 1024;
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra });
+/** How long a preview waits for an MCP server to say where to sign in: inside the console's own wait for a plan. */
+const INSPECT_MS = 8_000;
 /** An instant a `Date` can hold: past 8.64e15 ms `toISOString` throws, so a later one is no instant. */
 const instant = (v) => Number.isSafeInteger(v) && v >= 0 && v <= INSTANT_MAX_MS;
 
@@ -57,15 +65,16 @@ const instant = (v) => Number.isSafeInteger(v) && v >= 0 && v <= INSTANT_MAX_MS;
  * One frame as the child wrote it, held to its shape again (`auth-login-frames.mjs` writes them; the console reads them
  * back through this too), or null: a link only to a provider's https sign-in page, a device code, a notice by its closed
  * id (issue #1397, `LOGIN_NOTICES`), a question (a select's numbered options, a text's hint), and how it ended (`done`
- * with the connection's state, `failed` with a closed code).
+ * with the connection's state, `failed` with a closed code). `site` is an MCP server's sign-in site (issue #1264), then
+ * the only origin a link may have.
  */
-export function loginFrameShape(frame) {
+export function loginFrameShape(frame, site = null) {
 	if (frame === null || typeof frame !== "object" || Array.isArray(frame)) return null;
 	switch (frame.t) {
 		case "link": {
 			if (typeof frame.url !== "string" || frame.url.length > 2048 || !URL.canParse(frame.url)) return null;
 			const url = new URL(frame.url);
-			return url.protocol === "https:" && LOGIN_LINK_ORIGINS.includes(url.origin) ? { t: "link", url: frame.url } : null;
+			return url.protocol === "https:" && (site === null ? LOGIN_LINK_ORIGINS.includes(url.origin) : url.origin === site) ? { t: "link", url: frame.url } : null;
 		}
 		case "code":
 			return typeof frame.code === "string" && CODE_RE.test(frame.code) ? { t: "code", code: frame.code } : null;
@@ -76,7 +85,7 @@ export function loginFrameShape(frame) {
 				const options = frame.options.slice(0, 8).filter((o) => Number.isSafeInteger(o?.n) && o.n >= 1 && o.n <= 8 && typeof o?.label === "string" && LABEL_RE.test(o.label)).map((o) => ({ n: o.n, label: o.label }));
 				return options.length > 0 ? { t: "ask", kind: "select", options } : null;
 			}
-			return frame.kind === "text" ? { t: "ask", kind: "text", hint: frame.hint === "callback-url" ? "callback-url" : "code" } : null;
+			return frame.kind === "text" ? { t: "ask", kind: "text", hint: LOGIN_ASK_HINTS.includes(frame.hint) ? frame.hint : "code" } : null;
 		case "done":
 			return { t: "done", state: AUTH_STATES.includes(frame.state) ? frame.state : "unknown" };
 		case "failed":
@@ -88,7 +97,7 @@ export function loginFrameShape(frame) {
 
 /**
  * A published record read back (the console's read), or null where it is not one, or not the session and host asked
- * for: `{ v, host, session, connection, state, frames, ask, outcome, startedAt, endsAt, endedAt }`, the frames links,
+ * for: `{ v, host, session, connection, site, state, frames, ask, outcome, startedAt, endsAt, endedAt }`, the frames links,
  * codes and notices alone, `ask` the open question with its number, `outcome` the last frame once it ended.
  */
 export function parseLoginRecord(raw, { host, session } = {}) {
@@ -97,7 +106,9 @@ export function parseLoginRecord(raw, { host, session } = {}) {
 	if (r === null || typeof r !== "object" || r.v !== LOGIN_RECORD_VERSION || r.host !== host || r.session !== session || !SESSION_RE.test(String(r.session)) || !connectionName(r.connection)) return null;
 	if (!["running", "done", "failed"].includes(r.state) || !instant(r.startedAt) || !instant(r.endsAt) || !(r.endedAt === null || instant(r.endedAt))) return null;
 	if (!Array.isArray(r.frames) || r.frames.length > HOST_LIMITS.loginFramesMax) return null;
-	const frames = r.frames.map(loginFrameShape);
+	const site = r.site ?? null;
+	if (site !== null && (typeof site !== "string" || site.length > 300 || !URL.canParse(site) || new URL(site).protocol !== "https:" || new URL(site).origin !== site)) return null;
+	const frames = r.frames.map((frame) => loginFrameShape(frame, site));
 	if (frames.some((f) => f === null || !["link", "code", "notice"].includes(f.t))) return null;
 	let ask = null;
 	if (r.ask !== null) {
@@ -111,7 +122,7 @@ export function parseLoginRecord(raw, { host, session } = {}) {
 		if (outcome === null || (outcome.t !== "done" && outcome.t !== "failed")) return null;
 	}
 	if ((r.state === "running") !== (outcome === null) || (r.state === "done") !== (outcome?.t === "done")) return null;
-	return { v: LOGIN_RECORD_VERSION, host: r.host, session: r.session, connection: r.connection, state: r.state, frames, ask, outcome, startedAt: r.startedAt, endsAt: r.endsAt, endedAt: r.endedAt };
+	return { v: LOGIN_RECORD_VERSION, host: r.host, session: r.session, connection: r.connection, site, state: r.state, frames, ask, outcome, startedAt: r.startedAt, endsAt: r.endsAt, endedAt: r.endedAt };
 }
 
 /**
@@ -119,12 +130,13 @@ export function parseLoginRecord(raw, { host, session } = {}) {
  * cancel(session), stateOf(session), busy(), close() }`. `publish(key, json, ttlMs)` writes the record (a `SET ... PX`);
  * a publish that fails is one log line and never stops the session. The child is the worker's own CLI entry with the
  * worker's own environment and folder; its stderr is not read (it can name nothing but a closed code), its stdout is
- * read for frames alone, bounded at 64 KiB.
+ * read for frames alone, bounded at 64 KiB. `mcpChanged()` publishes this host's row, which says its MCP sign-ins: called before
+ * the record says one is done, since the page then tells the person to reload.
  */
 /** How long a stopping worker waits for a killed sign-in child to be reaped (issue #1293 PR 6c), the bound on that wait. */
 const CLOSE_REAP_MS = 2_000;
 
-export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath = process.execPath, spawn = nodeSpawn, publish = async () => {}, now = Date.now, random = randomBytes, setTimer = setTimeout, clearTimer = clearTimeout, boundMs = HOST_LIMITS.loginBoundMs, keepMs = HOST_LIMITS.loginKeepMs, killGraceMs = 2000, platform = process.platform, killGroup = (pid, sig) => process.kill(-pid, sig), log = () => {} } = {}) {
+export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath = process.execPath, spawn = nodeSpawn, publish = async () => {}, mcpChanged = async () => {}, now = Date.now, random = randomBytes, setTimer = setTimeout, clearTimer = clearTimeout, boundMs = HOST_LIMITS.loginBoundMs, keepMs = HOST_LIMITS.loginKeepMs, killGraceMs = 2000, platform = process.platform, killGroup = (pid, sig) => process.kill(-pid, sig), log = () => {} } = {}) {
 	let current = null;
 	// Set by `close()` (the worker stopping): no sign-in starts after it, since a child started then would outlive the worker
 	// (security review of #1293 PR 6b: a start waiting in its status read while the closers ran spawned after them).
@@ -133,7 +145,7 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 
 	function recordOf(s) {
 		const ask = s.ask === null ? null : { n: s.ask.n, kind: s.ask.kind, ...(s.ask.kind === "select" ? { options: s.ask.options } : { hint: s.ask.hint }) };
-		return { v: LOGIN_RECORD_VERSION, host, session: s.id, connection: s.connection, state: s.state, frames: s.frames, ask, outcome: s.outcome, startedAt: s.startedAt, endsAt: s.endsAt, endedAt: s.endedAt };
+		return { v: LOGIN_RECORD_VERSION, host, session: s.id, connection: s.connection, ...(s.site === null ? {} : { site: s.site }), state: s.state, frames: s.frames, ask, outcome: s.outcome, startedAt: s.startedAt, endsAt: s.endsAt, endedAt: s.endedAt };
 	}
 	function push(s) {
 		const ttlMs = s.state === "running" ? Math.max(1, s.endsAt - Number(now())) + keepMs : keepMs;
@@ -154,13 +166,15 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		s.endedAt = Number(now());
 		clearTimer(s.timer);
 		log("host_login_ended", { session: s.id, connection: s.connection, state: s.state, code: outcome.t === "failed" ? outcome.code : null });
-		push(s);
+		if (s.site !== null && s.state === "done") void Promise.resolve().then(mcpChanged).catch(() => {}).then(() => push(s));
+		else push(s);
 		// A child that wrote its last frame exits on its own; one that does not, within the grace, is killed.
 		const later = setTimer(() => kill(s), killGraceMs);
 		later?.unref?.();
 	}
 
-	function start(connection) {
+	/** `mcp` (issue #1264): `{ site, expect }` where `connection` is an MCP server's name, null for a subscription's. */
+	function start(connection, { mcp = null } = {}) {
 		if (!connectionName(connection)) return { refusal: "invalid-request" };
 		if (closed) return { refusal: "worker-stopping" };
 		if (current?.state === "running") return { refusal: "login-busy" };
@@ -168,13 +182,13 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		const id = random(16).toString("hex");
 		let child;
 		try {
-			child = spawn(execPath, [cliPath, "auth", "login", connection, "--frames"], { cwd, env, stdio: ["pipe", "pipe", "ignore"], ...(grouped ? { detached: true } : {}) });
+			child = spawn(execPath, [cliPath, ...(mcp ? ["mcp", "login", connection, "--frames", "--expect", mcp.expect] : ["auth", "login", connection, "--frames"])], { cwd, env, stdio: ["pipe", "pipe", "ignore"], ...(grouped ? { detached: true } : {}) });
 		} catch {
 			return { refusal: "process-failed" };
 		}
 		const at = Number(now());
 		let exited;
-		const s = { id, connection, child, frames: [], ask: null, asks: 0, state: "running", outcome: null, startedAt: at, endsAt: at + boundMs, endedAt: null, timer: null, bytes: 0, buffer: "", closed: false, done: new Promise((resolve) => { exited = resolve; }) };
+		const s = { id, op: mcp ? "mcp-login" : "auth-login", connection, site: mcp?.site ?? null, child, frames: [], ask: null, asks: 0, state: "running", outcome: null, startedAt: at, endsAt: at + boundMs, endedAt: null, timer: null, bytes: 0, buffer: "", closed: false, done: new Promise((resolve) => { exited = resolve; }) };
 		current = s;
 		child.stdout?.setEncoding?.("utf8");
 		child.stdout?.on?.("data", (chunk) => {
@@ -192,7 +206,7 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 				s.buffer = s.buffer.slice(nl + 1);
 				let parsed;
 				try { parsed = JSON.parse(line); } catch { continue; }
-				const frame = loginFrameShape(parsed);
+				const frame = loginFrameShape(parsed, s.site);
 				if (frame === null || s.state !== "running") continue;
 				if (frame.t === "done" || frame.t === "failed") { finish(s, frame); continue; }
 				if (frame.t === "ask") {
@@ -230,7 +244,7 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		const s = current;
 		if (!s || s.id !== session || s.state !== "running") return { refusal: "login-gone" };
 		if (s.ask === null) return { refusal: "login-not-asking" };
-		return { connection: s.connection, session: s.id, ask: s.ask.n, kind: s.ask.kind };
+		return { op: s.op, connection: s.connection, session: s.id, ask: s.ask.n, kind: s.ask.kind };
 	}
 
 	/** The answer to question `ask`, written to the child as one line. The caller holds the text only as long as this call. */
@@ -267,7 +281,7 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		answer,
 		cancel,
 		/** `{ connection, running }` of the session named, or null where it is not this host's current one. */
-		stateOf: (session) => (current && current.id === session ? { connection: current.connection, running: current.state === "running" } : null),
+		stateOf: (session) => (current && current.id === session ? { op: current.op, connection: current.connection, running: current.state === "running" } : null),
 		busy: () => current?.state === "running",
 		/**
 		 * The worker stopping. Issue #1293 (PR 6c): the graceful stop every child of the worker gets, in this child's own
@@ -315,9 +329,10 @@ function windowOf(w) {
  * service as five seams, null where the host configures no connection (`auth-unconfigured`): `status()` its safe rows,
  * `logout(id, { signal })`, `usage(id, { signal })`, `quota(row)` the quota status read for the row's identity, and
  * `grantTrial(row, expectedVersion)`. `logins` is `makeHostLogins`' (null: a start is `unsupported`, and no session is
- * this host's); `seal` the host's opener (null: `no-seal-key`, since no answer could be opened).
+ * this host's); `seal` the host's opener (null: `no-seal-key`, since no answer could be opened). `mcp` is the host's
+ * sign-ins to MCP servers (issue #1264, `mcp-auth-config.mjs`: `status`, `inspect`, `logout`), null without an overlay.
  */
-export function makeAuthOperations({ host, auth = null, logins = null, seal = null, now = Date.now, callMs = HOST_LIMITS.authCallMs, boundMs = HOST_LIMITS.loginBoundMs } = {}) {
+export function makeAuthOperations({ host, auth = null, mcp = null, mcpChanged = async () => {}, logins = null, seal = null, now = Date.now, callMs = HOST_LIMITS.authCallMs, boundMs = HOST_LIMITS.loginBoundMs } = {}) {
 	const provider = (row) => (SUBSCRIPTION_ROUTE_PROVIDERS.includes(row.provider) ? row.provider : null);
 	const stateOf = (row) => (AUTH_STATES.includes(row.state) ? row.state : "unknown");
 	/** What a plan binds of a connection: which one, its provider and adapter, its owner; never a credential. */
@@ -334,8 +349,44 @@ export function makeAuthOperations({ host, auth = null, logins = null, seal = nu
 		return { row };
 	}
 
-	async function loginPlan(input) {
+	/** The server's row on this host, or a closed refusal. */
+	function mcpRowOf(server) {
+		if (!mcp) return { refusal: "mcp-auth-server-unknown" };
+		let rows;
+		try { rows = mcp.status(); } catch { return { refusal: "unavailable" }; }
+		const named = rows.filter((r) => r.server === server);
+		const row = named.find((r) => r.state !== "other-host") ?? named[0] ?? null;
+		if (!row) return { refusal: "mcp-auth-server-unknown" };
+		return row.state === "other-host" ? { refusal: "auth-other-host" } : { row };
+	}
+	async function mcpStartPlan(input) {
+		const got = mcpRowOf(input.connection);
+		if (got.refusal) return refused(got.refusal);
+		if (got.row.state === "left-over") return refused("mcp-auth-server-unknown");
+		if (!logins) return refused("unsupported");
+		if (!seal) return refused("no-seal-key");
+		// Asked before the server is: a sign-in under way answers at once.
+		if (logins.busy() === true) return refused("login-busy");
+		let seen;
+		try { seen = await bounded(mcp.inspect(input.connection, { signal: AbortSignal.timeout(INSPECT_MS) }), INSPECT_MS + 500); }
+		catch (error) { return refused(["mcp-auth-discovery-failed", "mcp-auth-address-refused", "mcp-auth-server-unknown"].includes(error?.code) ? error.code : "unavailable"); }
+		const plan = { step: "start", connection: input.connection, where: seen.where, state: seen.state, site: seen.site, tokenSite: seen.tokenSite, client: seen.client, revocable: seen.revocable, scopes: seen.scopes === null ? null : seen.scopes.length, boundSec: Math.round(boundMs / 1000), busy: false };
+		return { plan, mcp: { site: seen.site, expect: seen.expect }, digest: hash({ op: "mcp-login", step: "start", host, expect: seen.expect, boundMs, keyId: seal.keyId }) };
+	}
+	function mcpLogoutPlan(input) {
+		const got = mcpRowOf(input.connection);
+		if (got.refusal) return refused(got.refusal);
+		const { row } = got;
+		if (row.state === "unavailable") return refused("unavailable");
+		const plan = { connection: input.connection, where: row.where, state: row.state, revocable: row.revocable };
+		if (row.state === "disconnected") return { state: "unchanged", reason: "ready", plan };
+		// Bound to WHICH sign-in, not to its last renewal: one renewed while the person reads is still the one they end.
+		return { plan, digest: hash({ op: "mcp-logout", host, connection: input.connection, state: row.state === "connected" || row.state === "refresh-uncertain" ? "held" : row.state, signedInAt: row.signedInAt }) };
+	}
+
+	async function loginPlan(op, input) {
 		if (input.step === "start") {
+			if (op === "mcp-login") return mcpStartPlan(input);
 			const got = await rowOf(input.connection);
 			if (got.refusal) return refused(got.refusal);
 			if (!logins) return refused("unsupported");
@@ -350,16 +401,16 @@ export function makeAuthOperations({ host, auth = null, logins = null, seal = nu
 		if (input.step === "answer") {
 			const open = logins.openAsk(input.session);
 			if (open.refusal) return refused(open.refusal);
-			if (open.connection !== input.connection) return refused("login-gone");
+			if (open.connection !== input.connection || open.op !== op) return refused("login-gone");
 			if (open.ask !== input.ask) return refused("login-not-asking");
 			if (!seal) return refused("no-seal-key");
-			return { plan: { step: "answer", connection: input.connection, session: input.session, ask: open.ask, kind: open.kind }, digest: hash({ op: "auth-login", step: "answer", host, session: input.session, ask: open.ask, kind: open.kind, keyId: seal.keyId }) };
+			return { plan: { step: "answer", connection: input.connection, session: input.session, ask: open.ask, kind: open.kind }, digest: hash({ op, step: "answer", host, session: input.session, ask: open.ask, kind: open.kind, keyId: seal.keyId }) };
 		}
 		const state = logins.stateOf(input.session);
-		if (!state || state.connection !== input.connection) return refused("login-gone");
+		if (!state || state.connection !== input.connection || state.op !== op) return refused("login-gone");
 		const plan = { step: "cancel", connection: input.connection, session: input.session, running: state.running };
 		if (!state.running) return { state: "unchanged", reason: "ready", plan };
-		return { plan, digest: hash({ op: "auth-login", step: "cancel", host, session: input.session }) };
+		return { plan, digest: hash({ op, step: "cancel", host, session: input.session }) };
 	}
 
 	async function connectionPlan(op, input) {
@@ -386,15 +437,15 @@ export function makeAuthOperations({ host, auth = null, logins = null, seal = nu
 		return { row, quota, plan, digest: hash({ op, host, connection: binding(row), accountGroup: row.accountGroup ?? null, generation: Number.isSafeInteger(row.generation) ? row.generation : null, blocked, trialAvailable: plan.trialAvailable }) };
 	}
 
-	const planOf = (op, input) => (op === "auth-login" ? loginPlan(input) : connectionPlan(op, input));
+	const planOf = (op, input) => (loginOp(op) ? loginPlan(op, input) : op === "mcp-logout" ? mcpLogoutPlan(input) : connectionPlan(op, input));
 
 	/** A sign-in's answer, opened for this request and this question, written to the child; the buffer zeroed after. */
-	function sendAnswer(input, meta) {
+	function sendAnswer(op, input, meta) {
 		// Fresh or refused: the stamp it is sealed under is the request's own, and one past a request's two minutes (or ahead
 		// of this host's clock past its skew) is a copied request put back.
 		const at = Number(now());
 		if (!Number.isSafeInteger(meta?.requestedAt) || at - meta.requestedAt > HOST_LIMITS.requestTtlMs || meta.requestedAt - at > HOST_LIMITS.aheadMs) return refused("expired");
-		const opened = seal.open(input.sealed, { id: meta?.id, host: meta?.host, key: loginSealKey(input), op: "auth-login", requestedAt: meta.requestedAt });
+		const opened = seal.open(input.sealed, { id: meta?.id, host: meta?.host, key: loginSealKey(input), op, requestedAt: meta.requestedAt });
 		if (!opened?.value) return refused("seal-invalid");
 		try {
 			let text;
@@ -419,18 +470,26 @@ export function makeAuthOperations({ host, auth = null, logins = null, seal = nu
 			if (got.state === "refused") return got;
 			if (got.state === "unchanged") return { state: "unchanged", reason: got.reason, plan: got.plan };
 			if (got.digest !== expected) return refused("plan-stale");
-			if (op === "auth-login") {
+			if (loginOp(op)) {
 				// An answer carries its sealed value; a start and a cancel never do.
 				if ((input.step === "answer") !== (input.sealed !== undefined)) return refused("invalid-request");
-				if (input.step === "answer") return sendAnswer(input, meta);
+				if (input.step === "answer") return sendAnswer(op, input, meta);
 				if (input.step === "cancel") {
 					const done = logins.cancel(input.session);
 					if (done.refusal) return refused(done.refusal);
 					return done.unchanged ? { state: "unchanged", reason: "ready" } : { state: "applied", reason: "ready", effects: ["stop-login"] };
 				}
-				const started = logins.start(input.connection);
+				const started = logins.start(input.connection, got.mcp ? { mcp: got.mcp } : {});
 				if (started.refusal) return refused(started.refusal, started.refusal === "login-busy" ? { plan: { ...got.plan, busy: true } } : {});
 				return { state: "applied", reason: "ready", effects: ["start-login"], plan: { ...got.plan, session: started.session } };
+			}
+			if (op === "mcp-logout") {
+				let out;
+				// The signal ends a vendor that does not answer, never the sign-out: this host forgets the sign-in first.
+				try { out = await bounded(mcp.logout(input.connection, { signal: AbortSignal.timeout(callMs) }), callMs + 1000); }
+				catch { return { state: "unknown", reason: "unavailable" }; }
+				await Promise.resolve().then(mcpChanged).catch(() => {});
+				return { state: "applied", reason: "ready", effects: ["sign-out"], plan: { ...got.plan, state: "disconnected", revoked: typeof out.revoked === "boolean" ? out.revoked : null } };
 			}
 			if (op === "auth-logout") {
 				let out;

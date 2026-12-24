@@ -81,6 +81,8 @@ export const DEFER_WHYS = Object.freeze({
 	"model-selection": Object.freeze({ bucket: "check", sentence: "Another pickup is committing this run's model choice. Asks again at {until}" }),
 	"host-budget": Object.freeze({ bucket: "slot", sentence: "{host}'s budget has no room for it yet" }),
 	"bundle-profile": Object.freeze({ bucket: "slot", sentence: "Waits for a host that serves its secret bundle profile" }),
+	// Issue #1264: an MCP server it names is signed in to on one host, which takes it.
+	"mcp-sign-in-host": Object.freeze({ bucket: "slot", sentence: "Waits for the host that is signed in to an MCP server it uses" }),
 	"private-endpoint-host": Object.freeze({ bucket: "slot", sentence: "Waits for a host that declares the private endpoint {endpoint}" }),
 	chained: Object.freeze({ bucket: "run", sentence: "Chained after {holder}; starts when its folder is free" }),
 	// Issue #1394: a named lock its trigger names (`run.locks`) is held by another job, or an older job is first in line

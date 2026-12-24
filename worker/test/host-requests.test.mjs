@@ -76,9 +76,9 @@ test("the vocabulary is one list, checked both ways: every reason and effect the
 	// and a model canary. Nor PR 11's backup and restore: the worker starts each as a run its service manager keeps, which
 	// the setup child has no manager's unit to stand in for. Nor issue #1359's three: each is asked of ANOTHER machine's worker
 	// for what only that machine holds (its schedule, its file and its kept file, its log), and the setup child is this console's
-	// own host alone. Nor issue #1422's two: what may go is judged against what the running worker holds.
+	// own host alone. Nor issue #1264's two: the sign-in's grant stays with the worker that renews it. Nor issue #1422's two: what may go is judged against what the running worker holds.
 	// Nor issue #1361's eight: each is one machine's worker on itself, and a console's own machine is asked as any other.
-	assert.deepEqual(Object.keys(HOST_CHILD_OPERATIONS).sort(), HOST_OPERATIONS.filter((op) => !HOST_OVERLAY_OPERATIONS.includes(op) && !MACHINE_OPERATIONS.includes(op) && !["egress-lists", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary", "backup", "restore", "cron-fire", "triggers-copy", "resident-log", "triggers-restore", "disk-clean", "image-adopt"].includes(op)).sort());
+	assert.deepEqual(Object.keys(HOST_CHILD_OPERATIONS).sort(), HOST_OPERATIONS.filter((op) => !HOST_OVERLAY_OPERATIONS.includes(op) && !MACHINE_OPERATIONS.includes(op) && !["egress-lists", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "mcp-login", "mcp-logout", "upgrade", "pi-update", "canary", "backup", "restore", "cron-fire", "triggers-copy", "resident-log", "triggers-restore", "disk-clean", "image-adopt"].includes(op)).sort());
 	for (const op of Object.values(HOST_CHILD_OPERATIONS)) assert.ok(SETUP_OPERATIONS.includes(op));
 	// The consumer's switch is the list: the operations module answers each, and nothing else.
 	const ops = src("host-operations.mjs");

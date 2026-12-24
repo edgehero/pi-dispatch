@@ -52,6 +52,10 @@
  * that, a worker from before the field and anything off the grammar as unknown (null), never as an empty list: `[]` is a
  * read that found none. Never a value, a variable or a path.
  *
+ * `mcpSignIns` (issue #1264) is this host's sign-ins to MCP servers, JSON built and read back by `mcp-sign-in-view.mjs`:
+ * server names, closed states, the servers' own hosts and instants; never a token, a client or a scope. `[]` is a host that
+ * has none, and nothing at all a worker from before the field, which cannot sign in to one.
+ *
  * VALKEY'S CLOCK IS USED ONLY AS A DURATION (issue #737). The reader asks each row's `PTTL` beside its `HGETALL`, and
  * `ttlMs - PTTL` is how long ago the row's last PEXPIRE landed, counted by the server that holds it. That is a length
  * of time, never an instant: no field here is ever compared with Valkey's own time of day. Set beside `beatAt` (an
@@ -63,6 +67,7 @@
 import { createHash } from "node:crypto";
 import { parseHostDescription } from "./host-labels.mjs";
 import { parseJobsMore, parseLiveJobs } from "./live-jobs.mjs";
+import { parseMcpSignIns } from "./mcp-sign-in-view.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
 /**
@@ -545,6 +550,8 @@ export async function readLiveHosts(redis, { now = () => Date.now(), timeoutMs =
 				restartNeeded: parseHostNames(row.restartNeeded, "envKey"),
 				// Issue #1293 (PR 5): the host's seal key and its id, a pair, both null for none or for an id not the key's own.
 				...parseSealKey(row.sealKey, row.sealKeyId),
+				// Issue #1264: null for a worker from before the field, which the console tells to update first.
+				mcpSignIns: parseMcpSignIns(row.mcpSignIns),
 				// Issue #1359 (row 11): what a Put back of its triggers file would take, null for none.
 				putBack: parsePutBack(row.putBack),
 				// Issue #1321: a person's line about the machine, null for none, a worker before it, or text the rule refuses.

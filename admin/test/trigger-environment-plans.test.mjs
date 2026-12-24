@@ -1568,6 +1568,14 @@ test("each of the check's other answers is said, by the reason it would refuse w
   assert.ok(!said.summary.join(" ").includes("mcp-secret-unmapped"), said.summary.join(" | "));
 });
 
+test("servers whose sign-ins are kept on different hosts are said when an edit brings them together (#1264)", async () => {
+  const at = (name, host) => ({ type: "http", url: `https://${name}.example.com/mcp`, description: name, signIn: { host } });
+  const mcpJson = { mcpServers: { notion: at("notion", "mini1"), sentry: at("sentry", "mini2"), tracker: at("tracker", "mini1") } };
+  const f = fixture({ mcpJson, run: { mcp: ["notion"] } });
+  assert.match(await warned(f, { mcp: ["notion", "sentry"] }), /^On this host this trigger's jobs would be refused as mcp-sign-in-split, before they spend\. The list: their sign-ins are kept on mini1 and mini2, /);
+  await quiet(f, { mcp: ["notion", "tracker"] });
+});
+
 test("the egress rules are this host's: its PI_EGRESS, its allowlist file and its declared endpoints", async () => {
   const armed = { env: { PI_EGRESS: "" } };
   const f = fixture(armed);

@@ -38,7 +38,7 @@ export const SETUP_REASONS = Object.freeze([
 	"job-image-model-failover-unsupported", "job-image-model-roles-unsupported",
 	"job-image-subscription-roles-unsupported", "job-image-subscription-auth-unsupported",
 	"job-image-cost-cap-unsupported", "job-image-subscription-allowance-unsupported", "job-image-any-uid-unsupported",
-	"job-image-mcp-unsupported", "job-image-forge-mcp-unsupported", "job-image-await-input-unsupported",
+	"job-image-mcp-unsupported", "job-image-mcp-sign-in-unsupported", "job-image-forge-mcp-unsupported", "job-image-await-input-unsupported",
 	"job-image-questions-unsupported", "job-image-approval-gates-unsupported", "job-image-approval-auth-unsupported",
 	"job-image-progress-unsupported", "job-image-recover-unsupported", "job-image-secret-files-unsupported",
 	"job-image-steer-unsupported", "job-image-run-thinking-level-unsupported", "job-image-sandbox-layout-unsupported",
@@ -60,7 +60,8 @@ export const SETUP_REASONS = Object.freeze([
 	"secret-file-endpoint-conflict", "secret-files-unusable", "secret-files-placement-unsafe", "mcp-list-invalid",
 	"mcp-config-invalid", "mcp-server-unknown", "mcp-secret-unmapped", "mcp-secret-reserved", "mcp-excluded",
 	"mcp-egress-unreachable", "mcp-package-runner", "mcp-unavailable", "mcp-config-mismatch", "mcp-secret-missing",
-	"mcp-command-missing", "mcp-shadowed",
+	"mcp-command-missing", "mcp-shadowed", "mcp-sign-in-needed", "mcp-sign-in-ended", "mcp-sign-in-changed",
+	"mcp-sign-in-unconfirmed", "mcp-sign-in-other-host", "mcp-sign-in-split", "mcp-sign-in-venue",
 	// The repository's protection and its `.pi/` folder, and the host's skills folder.
 	"unprotected-branch", "branch-protection-unreadable", "repository-altered", "pi-too-many-files", "pi-file-too-large", "pi-too-large",
 	"pi-path-collision", "skills-dir-missing", "skills-dir-empty", "skills-dir-too-large",

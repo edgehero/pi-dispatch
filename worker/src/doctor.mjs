@@ -93,6 +93,8 @@ import { DEFAULT_MAX_TURNS, isNoLimit } from "./no-limit.mjs";
 import { hostDescriptionProblem } from "./host-labels.mjs";
 import { machineNeedChecks, machineWaitChecks, readMachineWaits, venueServedElsewhere } from "./machine-needs-doctor.mjs";
 import { jobNeeds } from "./capabilities.mjs";
+import { configuredMcpAuth } from "./mcp-auth-config.mjs";
+import { mcpSignInChecks } from "./mcp-sign-in-doctor.mjs";
 import { namedLockChecks, readNamedLocks } from "./named-locks-doctor.mjs";
 import { forgejoMergeNetworkChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
 import { loadPauseWindows, parsePauseWindows, parseScopeString, pauseWindowsVersionFor } from "./pause-windows.mjs";
@@ -4022,6 +4024,8 @@ export async function collectChecks(shellVars, seams) {
 					read: () => readOverlayMcp(overlay, { readFileSync: seams.readOverlayFile ?? ((p, enc) => readFileSync(p, enc)), ...(seams.lstatOverlayFile ? { lstatSync: seams.lstatOverlayFile } : {}) }),
 					allowlist: mcpAllowlist,
 					endpoints: () => (seams.declaredEndpoints ?? ((a) => declaredEndpointsIn({ ...a, fs: keylessIo })))({ env, cwd: seams.cwd, platform: seams.platform ?? process.platform, valkeyUrl: env.VALKEY_URL ?? DEFAULT_VALKEY_URL }),
+					signIns: () => (seams.mcpSignIns ?? ((config) => configuredMcpAuth({ config }).status()))({ globalPiDir: overlay, authStoreDir: env.PI_AUTH_STORE_DIR ? resolve(seams.cwd, env.PI_AUTH_STORE_DIR) : null, settingsFile: resolve(seams.cwd, settingsFilePath(env, home)), workerName: workerNameOf(declaredWorkerName) }),
+					liveHosts: (fleet.hosts ?? []).map((h) => printable(h.name)),
 				}),
 			);
 			const modelsPath = join(overlay, "models.json");
@@ -8891,9 +8895,10 @@ export function forgeUrlEgressChecks(env, forges = []) {
  * each one refused and why, no `mcp-auth.json` beside it, and, with the egress policy on, whether each streamable HTTP
  * server is one the proxy lets a job reach. A refused server is one no job can use, so each is ✗; an unreachable one
  * is ⚠, since the policy may be about to change.
- * `read` throws the reader's errors; `endpoints` is called only when a server needs it.
+ * `read` throws the reader's errors; `endpoints` is called only when a server needs it; `signIns` answers this host's
+ * sign-ins (`mcp-auth.mjs` `status`), read from its own files, with nothing sent anywhere.
  */
-export function overlayMcpChecks({ overlay, env, fileExists, read, allowlist = [], endpoints = () => [] }) {
+export function overlayMcpChecks({ overlay, env, fileExists, read, allowlist = [], endpoints = () => [], signIns = () => [], liveHosts = [] }) {
 	const checks = [];
 	const authPath = join(overlay, "mcp-auth.json");
 	if (fileExists(authPath)) {
@@ -8956,6 +8961,8 @@ export function overlayMcpChecks({ overlay, env, fileExists, read, allowlist = [
 			fix: "use an https:// url and allowlist its host for 443, or declare its host and port in model-endpoints.json: docs/egress.md. Until then no job can reach it",
 		});
 	}
+	// Issue #1264: the servers a host signs in to, and what is left of one it no longer does.
+	checks.push(...mcpSignInChecks({ read: signIns, off: names.filter((name) => parsed.servers[name].enabled === false), liveHosts }));
 	return checks;
 }
 
