@@ -592,6 +592,8 @@ ISSUES = [
     (1573, "Needs you in three kinds, and the decisions a goal waits for first", "WorkHome (What a goal waits for, Needs you), WorkRequests, WorkNeedsYou (What a person does with it), WorkRoadmap (Decisions), WorkProject (Goal)"),
     (1580, "One fault, one request: hold the jobs that would hit it, and start those tasks again after the fix", "WorkFault"),
     (1581, "After a merge: prove that main still works, hold merges while it fails, and fix that first", "WorkAfterMerge"),
+    (1605, "Several logins of one subscription provider, chosen per project or automation", "WorkLogins"),
+    (1606, "Use the API credit a plan includes when the plan is full, and never more", "WorkPlanCredit"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),
