@@ -970,6 +970,13 @@ The image cannot ask a question that a fresh job answers: it needs both `questio
 
 The image cannot report progress, so its runner would ignore `run.progress`.
 
+### job-image-view-propose-unsupported
+
+The trigger sets `run.proposeViews`, and the image does not declare `viewPropose`, so its runner would offer the job no way
+to propose a view of its project. No container started and nothing was spent.
+
+What to do: rebuild the job image from this release. See [project-views.md](project-views.md#what-may-propose-one).
+
 ### job-image-recover-unsupported
 
 The image cannot continue a lost run from a checkpoint, so its runner would ignore `run.recover`. See
@@ -1914,6 +1921,21 @@ and if refused, why. See [roadmaps.md](roadmaps.md).
 | `plan-too-soon` | The update came less than 10 minutes after the last one. | Nothing to fix. |
 | `plan-busy` | Another write held the roadmap at the same moment. | Run the roadmap job again if this update should still apply. |
 | `plan-collect-error` | The worker could not finish judging the update; nothing was written. | Check the worker log. |
+
+## View proposal reasons
+
+A job whose trigger sets `run.proposeViews` may propose one view of its project. Its record then carries `viewProposal`: whether
+the proposal was kept, said nothing new, or was refused, and if refused, why. See [project-views.md](project-views.md).
+
+| Reason | What happened | What to do |
+|---|---|---|
+| `view-oversize` | The view was larger than 8 KiB. | Check the skill: a view is a small file. |
+| `view-not-regular-file` | The view was not a plain file. | Check the skill: the `view_propose` tool writes it. |
+| `view-unreadable` | The view could not be read. | Check the worker log. |
+| `view-invalid` | The view broke a rule; the run page names the field. | Check the skill. |
+| `view-full` | 20 proposals were waiting on the project already. | Adopt or dismiss some. |
+| `view-busy` | Another change held the project's views at the same moment. | Run the job again if its view should still be proposed. |
+| `view-store-unread` | The project's views could not be read; nothing was written over them. | Check the worker log and Valkey. |
 
 ## Bundle skipped reasons
 

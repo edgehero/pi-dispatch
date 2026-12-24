@@ -98,7 +98,7 @@ test("every reason the record can carry has a catalog entry, and every entry is 
 });
 
 test("the nested reasons are the spec's nested enums, both ways (INT-RUN-HISTORY-FILE-CONTRACT's record shape)", () => {
-	for (const field of ["session.reason", "recoverSkipped", "plan.reason", "roadmapUpdate.reason"]) {
+	for (const field of ["session.reason", "recoverSkipped", "plan.reason", "roadmapUpdate.reason", "viewProposal.reason"]) {
 		const spec = recordNestedEnum(field);
 		assert.ok(spec.length >= 4, `${field}: ${spec.length} tokens`);
 		assert.equal(new Set(spec).size, spec.length, `${field}: no token twice`);

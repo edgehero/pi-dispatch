@@ -137,7 +137,7 @@ test("every subfolder the source makes in the run history or the session store i
 		}
 	}
 	// Not vacuous: the folders the page names today, found through a literal, a member expression and both constants.
-	for (const name of ["allocations", "console-audit", "touch-outbox", "sandbox-gateway-active", ".checkpoints", ".fork-sources", "forks"]) {
+	for (const name of ["allocations", "project-views", "console-audit", "touch-outbox", "sandbox-gateway-active", ".checkpoints", ".fork-sources", "forks"]) {
 		assert.ok(found.has(name), `the scan finds ${name}`);
 	}
 	const missing = [...found].filter(([name]) => !named(name) && !NOT_A_STORE_FOLDER.has(name)).map(([name, path]) => `${name} (${path})`);
@@ -213,6 +213,14 @@ const KEY_FAMILIES = new Map([
 	["roadmap:*:asks", [["worker/src/roadmap-store.mjs", "asks: `roadmap:${p}:asks`"]]],
 	// Issue #1310: a person's goals as several tasks, each a plan the host that keeps the roadmap takes.
 	["roadmap:*:plans", [["worker/src/roadmap-store.mjs", "plans: `roadmap:${p}:plans`"]]],
+	// Issue #1328: a project's views, what was proposed of them, its repository's files as last read, and the list they are cleaned up by.
+	["project-views:*", [["worker/src/project-view-store.mjs", "views: `project-views:${p}`"]]],
+	["project-views:*:proposals", [["worker/src/project-view-store.mjs", "proposals: `project-views:${p}:proposals`"]]],
+	["project-views:*:files", [["worker/src/project-view-store.mjs", "files: `project-views:${p}:files`"]]],
+	["project-views-lock:*", [["worker/src/project-view-store.mjs", "lock: `project-views-lock:${p}`"]]],
+	["project-views-reading:*", [["worker/src/project-view-store.mjs", "reading: `project-views-reading:${p}`"]]],
+	["project-views-projects", [["worker/src/project-view-store.mjs", 'PROJECT_VIEWS_PROJECTS_KEY = "project-views-projects"']]],
+	["resident:views:*", [["worker/src/resident-views.mjs", "`resident:views:${name}`"]]],
 	// Issue #1242: what was chosen for each request of a roadmap that no longer waits, which its project's council is measured by.
 	["roadmap:*:answers", [["worker/src/roadmap-store.mjs", "answers: `roadmap:${p}:answers`"]]],
 	// Central lists: the index of every list's id, each list's declaration and roadmap, and its write's lock.

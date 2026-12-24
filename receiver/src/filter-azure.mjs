@@ -194,6 +194,7 @@ export function filterAzure(subset, triggers, knownFlows, selfId, authorized, de
 			...(resolved.gates !== undefined ? { gates: resolved.gates, ...(resolved.gateTimeout !== undefined ? { gateTimeout: resolved.gateTimeout } : {}), ...(resolved.gateBudgetRaiseUsd !== undefined ? { gateBudgetRaiseUsd: resolved.gateBudgetRaiseUsd } : {}) } : {}),
 			// Issue #644: the progress tool and the forge status comment, each present only when armed, awaitInput's rule.
 			...(resolved.progress === true ? { progress: true } : {}),
+			...(resolved.proposeViews === true ? { proposeViews: true } : {}),
 			...(resolved.statusComment === true ? { statusComment: true } : {}),
 			// Issue #645: durable runs, present only when armed, the same rule.
 			...(resolved.recover === true ? { recover: true } : {}),
@@ -284,6 +285,7 @@ function matchLabelRules(subset, triggers, labels, action, current) {
 		resume: rule.resume,
 		awaitInput: rule.awaitInput, gates: rule.gates, gateTimeout: rule.gateTimeout, gateBudgetRaiseUsd: rule.gateBudgetRaiseUsd,
 		progress: rule.progress,
+		proposeViews: rule.proposeViews,
 		statusComment: rule.statusComment,
 		recover: rule.recover,
 		steer: rule.steer,
@@ -352,6 +354,7 @@ function routeComment(subset, triggers, knownFlows, targetType, assumeParked = f
 		resume: triggers.comment.resume,
 		awaitInput: triggers.comment.awaitInput, gates: triggers.comment.gates, gateTimeout: triggers.comment.gateTimeout, gateBudgetRaiseUsd: triggers.comment.gateBudgetRaiseUsd,
 		progress: triggers.comment.progress,
+		proposeViews: triggers.comment.proposeViews,
 		statusComment: triggers.comment.statusComment,
 		recover: triggers.comment.recover,
 		steer: triggers.comment.steer,
@@ -400,6 +403,7 @@ function routePullRequest(subset, triggers, action) {
 			resume: rule.resume,
 			awaitInput: rule.awaitInput, gates: rule.gates, gateTimeout: rule.gateTimeout, gateBudgetRaiseUsd: rule.gateBudgetRaiseUsd,
 			progress: rule.progress,
+			proposeViews: rule.proposeViews,
 			statusComment: rule.statusComment,
 			recover: rule.recover,
 			steer: rule.steer,

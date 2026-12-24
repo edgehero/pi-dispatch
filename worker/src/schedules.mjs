@@ -287,6 +287,7 @@ export function cronForgeRunData(run) {
 			"maxCostUsd", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "skillsDir", "secrets", "secretFiles", "secretsProfile", "secretBundle",
 		].filter((key) => run[key] !== undefined).map((key) => [key, run[key]])),
 		...(run.progress === true && { progress: true }),
+		...(run.proposeViews === true && { proposeViews: true }),
 		...(run.steer === true && { steer: true }),
 		...(run.worker !== undefined && { worker: run.worker }),
 	};

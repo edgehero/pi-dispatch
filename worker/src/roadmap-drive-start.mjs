@@ -40,9 +40,9 @@ export const DRIVE_READ_TIMEOUT_MS = 15_000;
  * names the Azure repository); `mayMerge` and its policy digest are added as the receiver adds them. Held equal to the
  * rule's keys by a receiver test.
  */
-export const DRIVE_RUN_FIELDS = Object.freeze(["flow", "packages", "image", "backend", "excludeTools", "excludeExtensions", "excludeExtensionTools", "mcp", "privateEndpoints", "locks", "thinkingLevel", "provider", "model", "maxTurns", "models", "fallbackModels", "modelSelection", "auxiliaryModels", "maxCostUsd", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "skillsDir", "instructions", "resume", "awaitInput", "gates", "gateTimeout", "gateBudgetRaiseUsd", "progress", "statusComment", "recover", "steer", "secrets", "secretFiles", "secretsProfile", "waitFor"]);
+export const DRIVE_RUN_FIELDS = Object.freeze(["flow", "packages", "image", "backend", "excludeTools", "excludeExtensions", "excludeExtensionTools", "mcp", "privateEndpoints", "locks", "thinkingLevel", "provider", "model", "maxTurns", "models", "fallbackModels", "modelSelection", "auxiliaryModels", "maxCostUsd", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "skillsDir", "instructions", "resume", "awaitInput", "gates", "gateTimeout", "gateBudgetRaiseUsd", "progress", "proposeViews", "statusComment", "recover", "steer", "secrets", "secretFiles", "secretsProfile", "waitFor"]);
 /** Switches a label job carries only when armed (the receiver's `=== true` rule), so an unarmed job's data is unchanged. */
-const ARMED_ONLY = ["awaitInput", "progress", "statusComment", "recover", "steer"];
+const ARMED_ONLY = ["awaitInput", "progress", "proposeViews", "statusComment", "recover", "steer"];
 /** Each forge's label event, as the receiver names it on the job (`trigger.event`). */
 export const LABEL_EVENT = Object.freeze({ github: "issues", gitlab: "issue", forgejo: "issues", azure: "workitem.updated" });
 

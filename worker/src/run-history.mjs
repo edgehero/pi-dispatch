@@ -1660,6 +1660,7 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		plan: planOf(source.plan),
 		// Issue #1254: only on a roadmap job's record, so every other record keeps its shape.
 		...(roadmapUpdateOf(source.roadmapUpdate) !== null && { roadmapUpdate: roadmapUpdateOf(source.roadmapUpdate) }),
+		...(viewProposalOf(source.viewProposal) !== null && { viewProposal: viewProposalOf(source.viewProposal) }),
 		// What the container used (issue #596, INT-RUN-HISTORY-FILE-CONTRACT): peak memory, OOM kills, memory pressure, CPU
 		// time and throttling, peak processes, read by the runner from its own cgroup just before its exit line. Additive,
 		// nullable, an explicit literal REBUILT here, TAIL position after `plan` on the same contract. Integers only, so
@@ -2037,6 +2038,19 @@ function planOf(p) {
 	// An applied plan has no reason, and a duplicate or a refusal always has one; a source that breaks that is not trusted.
 	if ((p.outcome === "applied") !== (reason === null)) return null;
 	return { outcome: p.outcome, reason, planId: typeof p.planId === "string" && PLAN_ID_RE.test(p.planId) ? p.planId : null, clamped: p.clamped === true };
+}
+
+/**
+ * The view a job proposed of its project (issue #1328, project-view-collect.mjs), as its record keeps it: `{ project, outcome,
+ * reason, view?, field? }`, every value a closed word or an id; null for anything else. Nothing of the spec's own words.
+ */
+const VIEW_PROPOSAL_OUTCOMES = Object.freeze(["proposed", "unchanged", "refused"]);
+export const VIEW_PROPOSAL_REASONS = Object.freeze(["view-oversize", "view-not-regular-file", "view-unreadable", "view-invalid", "view-full", "view-busy", "view-store-unread"]);
+function viewProposalOf(u) {
+	if (u === null || typeof u !== "object" || !VIEW_PROPOSAL_OUTCOMES.includes(u.outcome) || typeof u.project !== "string" || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(u.project)) return null;
+	const reason = VIEW_PROPOSAL_REASONS.includes(u.reason) ? u.reason : null;
+	if ((u.outcome === "refused") !== (reason !== null)) return null;
+	return { project: u.project, outcome: u.outcome, reason, ...(typeof u.view === "string" && /^[a-z0-9-]{1,32}$/.test(u.view) && { view: u.view }), ...(typeof u.field === "string" && TOKEN_RE.test(u.field) && { field: u.field }) };
 }
 
 /**

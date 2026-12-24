@@ -14,7 +14,7 @@ import { sessionKeyFor } from "./session-key.mjs";
 import { join } from "node:path";
 import { ABSENT, OPENSHELL_BIND_LINGERING, backendFor, DAEMON_APPLIES_BOUNDS, DEFAULT_BACKEND, DOCKER_ENDPOINT_LOCAL, DOCKER_NEVER_STARTED_EXITS, PODMAN_ADDS_NO_MOUNTS, PODMAN_BACKEND, PODMAN_BOUNDS_DELEGATED, PODMAN_CONF_WIDENS_JOB, OPENSHELL_GATEWAY_LOCAL, PODMAN_SERVICE_LOCAL, RUNTIME_ADDS_NO_MOUNTS } from "./backends.mjs";
 import { resolveBackendName } from "./backend-registry.mjs";
-import { lstatSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { checkTokenCap, recordTokenSpend, releaseLedgers, reserveLedgers } from "./budget.mjs";
 import { configError } from "./config.mjs";
 import { unqualifiedScope } from "./pause-windows.mjs";
@@ -1046,6 +1046,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// (roadmap-collect.mjs). Unwired, no job is a roadmap job and nothing is collected.
 		checkRoadmapFlag = async () => null,
 		collectRoadmap = async () => null,
+		// Issue #1328: the collector of the view a completed job proposed (project-view-collect.mjs). Unwired, none is read.
+		collectView = async () => null,
 		// Issue #1254, edits by jobs: where the roadmap of a project whose jobs may change it stands (roadmap-edit.mjs
 		// `roadmapLanesOf`, with the central lists that name the project and let its jobs edit them), as `({ project, own })
 		// => lanes | null`, null where its roadmap is off or in advise mode and no such list names it (`makeRoadmapEditOf`;
@@ -3218,6 +3220,22 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				log("roadmap_edit_unarmed", { code: typeof error?.code === "string" ? error.code : "error" });
 			}
 		}
+		// Issue #1328: a job whose trigger lets it propose a view, of a project alone, and none of the decisions above. Its one file is
+		// read from `/outbox`, which a forge job has none of: it is given one, for that alone (PI_PROPOSE_VIEWS=only).
+		let viewsProject = null;
+		if (job.proposeViews === true && typeof pickupProject === "string" && !job.answerDraft && job.purpose !== "merge-review" && !job.council && !job.taskDraft && !job.watch && typeof prepared?.jobDir === "string") {
+			try {
+				if (typeof prepared.outboxDir !== "string") {
+					const outboxDir = join(prepared.jobDir, "outbox");
+					mkdirSync(outboxDir, { recursive: true });
+					prepared = { ...prepared, outboxDir };
+				}
+				viewsProject = pickupProject;
+				containerJob = { ...containerJob, viewsOf: pickupProject };
+			} catch (error) {
+				log("view_propose_unarmed", { code: typeof error?.code === "string" ? error.code : "error" });
+			}
+		}
 		// Issue #1008: the providers this attempt's subscription snapshots mark notional (a connection with no paid extra
 		// usage, reserve-estimate.mjs `notionalConnection`). Their calls bill nothing: their model rows leave the ledgers
 		// (`billedModelRows`), so no model window reserves or settles for them, and a job that reaches no billed route
@@ -3859,6 +3877,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					const edit = asked.refused ? { outcome: "refused", results: [] } : await Promise.resolve(applyRoadmapEdit({ project: roadmapEditProject, moves: asked.moves, writer: { kind: "job", jobId: sourceRunId } })).catch(() => ({ outcome: "unreadable", results: [] }));
 					log("roadmap_edit", { project: roadmapEditProject, outcome: edit?.outcome ?? "unreadable", asked: roadmapMovesOfRun.length, applied: (edit?.results ?? []).filter((r) => r.outcome === "applied").length });
 				}
+				// Issue #1328: the view this job proposed of its project, the same branch for the same reason. Never throws.
+				const viewProposal = viewsProject !== null ? await collectView({ prepared, project: viewsProject, jobId: sourceRunId }) : null;
 				// COMPLETED-ONLY PROMOTION, and the exclusivity is the point rather than an optimisation.
 				// A policy or infra exit leaves the canonical transcript byte-identical to what it was
 				// before this run, so a retry starts from exactly what the first attempt did -- promote on
@@ -4051,6 +4071,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					// record's `plan` is null otherwise, and every other result is unchanged.
 					...(plan ? { plan } : {}),
 					...(roadmapUpdate ? { roadmapUpdate } : {}),
+					...(viewProposal ? { viewProposal } : {}),
 					...(resources ? { resources } : {}),
 					...(progress ? { progress } : {}),
 				};

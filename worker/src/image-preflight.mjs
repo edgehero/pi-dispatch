@@ -488,6 +488,16 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		event: "refused_image_mcp_sign_in_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare MCP servers a host signs in to (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not use the access token this job would be handed, or the one that replaces it. Rebuild the image from a version that has this feature. Not run.`,
 	}),
+	// Issue #1328: a runner that predates run.proposeViews offers no view_propose, so the trigger's jobs would propose nothing on a
+	// run that reads as fine. Refused for `reportProgress`' reason, before anything is spent.
+	Object.freeze({
+		token: "viewPropose",
+		needed: (job) => job?.proposeViews === true,
+		result: "viewProposeUnsupported",
+		reason: "job-image-view-propose-unsupported",
+		event: "refused_image_view_propose_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare support for proposing a project's view (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would ignore \`run.proposeViews\`. Rebuild the image from a version that has this feature. Not run.`,
+	}),
 ]);
 
 /**

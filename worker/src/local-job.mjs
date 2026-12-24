@@ -14,6 +14,7 @@ export function localRunData(run) {
 		// Issue #1254: the project a roadmap job keeps, at job level as `portfolio` rides, re-checked against the live file.
 		...(run.roadmap !== undefined && { roadmap: run.roadmap }),
 		...(run.progress === true && { progress: true }),
+		...(run.proposeViews === true && { proposeViews: true }),
 		...(run.steer === true && { steer: true }),
 		...(run.worker !== undefined && { worker: run.worker }),
 	};

@@ -574,6 +574,12 @@ PROBE
 					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "report_progress" /app/image/runner/src/report-progress.mjs 2>/dev/null \
 					|| fail "the image declares 'reportProgress' but its baked runner never reads PI_REPORT_PROGRESS or carries the report_progress tool"
 				;;
+			viewPropose)
+				# Same evidence style as 'reportProgress': the baked runner reads the variable and carries the tool.
+				docker run --rm --entrypoint grep "$IMAGE_REF" -q "PI_PROPOSE_VIEWS" /app/image/runner/src/config.mjs 2>/dev/null \
+					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "view_propose" /app/image/runner/src/view-propose.mjs 2>/dev/null \
+					|| fail "the image declares 'viewPropose' but its baked runner never reads PI_PROPOSE_VIEWS or carries the view_propose tool"
+				;;
 			recover)
 				# Same evidence style as 'reportProgress': the baked runner must read both variables and carry the module
 				# that answers the interrupted calls. A runner that does not would resume a crashed run into pi's

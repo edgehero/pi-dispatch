@@ -89,6 +89,7 @@ import { awaitInputShadow, createAwaitInput, parkedTerminal, writeQuestionFile }
 import { createRoleSubagents, readRoleInputs, roleSubagentShadow } from "./src/model-roles.mjs";
 import { createRoleChildSessions } from "./src/role-child-session.mjs";
 import { createReportProgress, reportProgressShadow } from "./src/report-progress.mjs";
+import { createViewPropose } from "./src/view-propose.mjs";
 import { createDoneMeans, writeDoneMeansFile } from "./src/done-means.mjs";
 import { promptWithSteps, readProgressSteps } from "./src/progress-steps.mjs";
 import { createRoadmapMove } from "./src/roadmap-move.mjs";
@@ -707,6 +708,8 @@ async function main() {
 	// its prompt would name a tool the session does not have.
 	const declaredSteps = cfg.reportProgress && !watchReadOnly && !answerDraftInput ? readProgressSteps({ log }) : null;
 	const reportProgress = cfg.reportProgress ? createReportProgress({ steps: declaredSteps?.steps ?? null }) : null;
+	// Issue #1328: the tool a job armed with run.proposeViews proposes a view of its project with, one file in its outbox.
+	const viewPropose = cfg.proposeViews !== null ? createViewPropose() : null;
 	// Issue #1568: the tool pi writes down when its task is done with, where nobody did yet.
 	const doneMeans = cfg.doneMeans && cfg.sessionFile ? createDoneMeans() : null;
 	const prompt = declaredSteps === null ? taskPrompt : promptWithSteps(taskPrompt, declaredSteps);
@@ -802,7 +805,7 @@ async function main() {
 				log,
 			})
 		: null;
-	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(doneMeans?.factories ?? []), ...(roadmapMove?.factories ?? []), ...(mergeVerdict?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(residentMessages?.factories ?? []), ...(fleetChat?.factories ?? []), ...(desk?.factories ?? [])];
+	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(viewPropose?.factories ?? []), ...(doneMeans?.factories ?? []), ...(roadmapMove?.factories ?? []), ...(mergeVerdict?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(residentMessages?.factories ?? []), ...(fleetChat?.factories ?? []), ...(desk?.factories ?? [])];
 	const watchTools = watchReadOnly ? createWatchTools({ config: watchToolsConfig, runtime: modelRuntime }) : null;
 	const dispatcherWait = workflowInput ? createDispatcherWait({ workflow: workflowInput, outboxDir: LAYOUT.outbox }) : null;
 	const answerTools = answerDraftInput ? createAnswerDraftTools({ input: answerDraftInput, runtime: modelRuntime }) : null;
@@ -825,6 +828,8 @@ async function main() {
 		excludeExtensions: cfg.excludeExtensions,
 		log: loadTee.log,
 		...(extensionFactories.length > 0 && { extensionFactories }),
+		// Issue #1328: a forge job's outbox is there for the view it proposes alone. It can chain no job, so its prompt is told of none.
+		...(cfg.proposeViews === "only" && { outboxMount: "" }),
 		// Issue #1136: a resident loads only what its image baked in, from this agent dir (src/loader.mjs
 		// buildResidentResourceLoader), and none of the job's tiers above.
 		...(resident !== null && { resident: true, agentDir, adapterRoots: subscriptionEntries.filter((entry) => !subscriptionRoute(entry.provider).native && typeof entry.root === "string").map((entry) => entry.root) }),

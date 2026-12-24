@@ -40,7 +40,7 @@ export const SETUP_REASONS = Object.freeze([
 	"job-image-cost-cap-unsupported", "job-image-subscription-allowance-unsupported", "job-image-any-uid-unsupported",
 	"job-image-mcp-unsupported", "job-image-mcp-sign-in-unsupported", "job-image-forge-mcp-unsupported", "job-image-await-input-unsupported",
 	"job-image-questions-unsupported", "job-image-approval-gates-unsupported", "job-image-approval-auth-unsupported",
-	"job-image-progress-unsupported", "job-image-recover-unsupported", "job-image-secret-files-unsupported",
+	"job-image-progress-unsupported", "job-image-view-propose-unsupported", "job-image-recover-unsupported", "job-image-secret-files-unsupported",
 	"job-image-steer-unsupported", "job-image-run-thinking-level-unsupported", "job-image-sandbox-layout-unsupported",
 	"job-image-observable-runner-unsupported",
 	// The host: its settings, its size, its container runtime, its egress proxy.

@@ -42,6 +42,7 @@ import { RESIDENT_PAGE_MAX_BYTES, residentPageMaxBytes } from "./resident-page.m
 import { RESIDENT_OUTBOX_FILE } from "./resident-message-flow.mjs";
 import { RESIDENT_PINS_FILE, readResidentPinsFile } from "./resident-pins.mjs";
 import { RESIDENT_ROADMAP_FILE, readResidentRoadmapFile } from "./resident-roadmap.mjs";
+import { RESIDENT_VIEWS_FILE, readResidentViewsFile } from "./resident-views.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 import { residentPaths } from "./residents.mjs";
 
@@ -157,7 +158,7 @@ const sameSource = (a, b) => a !== undefined && b !== undefined && a.ino === b.i
  * count per reason, `changed` the files that changed while being read, `wrote` whether the files were written anew), or
  * null when the pass failed (logged). Never throws.
  */
-export function keepResidentPages({ dir, artifactsDir, name, limits, secretValues = [], retentionDays = 0, seen = new Map(), now = Date.now, fs = nodeFs, log = () => {} }) {
+export function keepResidentPages({ dir, artifactsDir, name, limits, secretValues = [], retentionDays = 0, seen = new Map(), views = false, now = Date.now, fs = nodeFs, log = () => {} }) {
 	try {
 		const storeDir = residentPagesStoreOf(artifactsDir, name);
 		if (typeof dir !== "string" || storeDir === null) return null;
@@ -192,8 +193,8 @@ export function keepResidentPages({ dir, artifactsDir, name, limits, secretValue
 		};
 		for (const file of maxFiles === 0 ? [] : [...names].sort()) {
 			// A temporary name (written, then renamed into place), the living page, its pins (issue #1192), its roadmap ask
-			// (issue #1254) and its outbox (issue #1266) are never this pass's files.
-			if (file.startsWith(".") || file === RESIDENT_PAGE_FILE || file === RESIDENT_PINS_FILE || file === RESIDENT_ROADMAP_FILE || file === RESIDENT_OUTBOX_FILE) continue;
+			// (issue #1254), its outbox (issue #1266) and, of a project alone, the views it proposes (issue #1328) are never this pass's files.
+			if (file.startsWith(".") || file === RESIDENT_PAGE_FILE || file === RESIDENT_PINS_FILE || file === RESIDENT_ROADMAP_FILE || file === RESIDENT_OUTBOX_FILE || (views && file === RESIDENT_VIEWS_FILE)) continue;
 			if (!ARTIFACT_NAME_RE.test(file)) { drop("name"); continue; }
 			held.add(file);
 			if (secrets.some((s) => file.includes(s.toString()))) { drop("secret"); continue; }
@@ -346,12 +347,12 @@ export function makeResidentPagesRuntime({ residentsDir, storeDir, limits = {}, 
 				return null;
 			}
 			if (!seenOf.has(entry.name)) seenOf.set(entry.name, new Map());
-			const kept = keepResidentPages({ dir, artifactsDir: storeDir, name: entry.name, limits: residentPagesLimits(entry.pages, limits), secretValues, retentionDays, seen: seenOf.get(entry.name), now, fs, log });
+			const kept = keepResidentPages({ dir, artifactsDir: storeDir, name: entry.name, limits: residentPagesLimits(entry.pages, limits), secretValues, retentionDays, seen: seenOf.get(entry.name), views: Boolean(entry.project), now, fs, log });
 			// Issue #1164: the living page beside them, read whatever the store kept, `PI_ARTIFACTS_MAX_FILES=0` included.
 			// Issue #1192: its pins file, and the pages its store holds in its folder now, which a pin may name.
 			const manifest = readResidentPagesManifest(storeDir, entry.name, { fs }).manifest;
 			const held = manifest ? manifest.files.filter((f) => f.leftAt === null).map((f) => ({ name: f.name, type: f.type })) : [];
-			return { ...(kept ?? { failed: true }), page: readResidentPageFile(dir, { fs, maxBytes: residentPageMaxBytes({ questions: entry.pages?.questions === true }) }), pinsFile: readResidentPinsFile(dir, { fs }), ...(entry.project ? { roadmapFile: readResidentRoadmapFile(dir, { fs }) } : {}), kept: held };
+			return { ...(kept ?? { failed: true }), page: readResidentPageFile(dir, { fs, maxBytes: residentPageMaxBytes({ questions: entry.pages?.questions === true }) }), pinsFile: readResidentPinsFile(dir, { fs }), ...(entry.project ? { roadmapFile: readResidentRoadmapFile(dir, { fs }), viewsFile: readResidentViewsFile(dir, { fs }) } : {}), kept: held };
 		},
 		forget(name) {
 			seenOf.delete(name);

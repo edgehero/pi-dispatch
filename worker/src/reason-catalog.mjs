@@ -325,6 +325,7 @@ const ROWS = [
 	["job-image-forge-mcp-unsupported", imageRefusal("the forge's own MCP server", "it does not carry the server `run.mcp` names as `forge`"), REBUILD],
 	["job-image-await-input-unsupported", imageRefusal("support for stopping to wait for an answer", "its runner would ignore `run.awaitInput`"), REBUILD],
 	["job-image-progress-unsupported", imageRefusal("support for reporting progress", "its runner would ignore `run.progress`"), REBUILD],
+	["job-image-view-propose-unsupported", imageRefusal("support for proposing a project's view", "its runner would ignore `run.proposeViews`"), REBUILD],
 	["job-image-recover-unsupported", imageRefusal("support for continuing a lost run", "its runner would ignore `run.recover`"), REBUILD],
 	["job-image-secret-files-unsupported", imageRefusal("secret files", "it cannot verify their owner, permissions and paths"), REBUILD],
 	["job-image-steer-unsupported", imageRefusal("support for receiving messages while it runs", "its runner would ignore `run.steer`"), REBUILD],
@@ -575,8 +576,22 @@ const ROADMAP_UPDATE_ROWS = [
 ];
 export const ROADMAP_UPDATE_REASON_TEXT = tableOf(ROADMAP_UPDATE_ROWS, () => ROADMAP_UPDATE_ANCHOR);
 
+const VIEW_PROPOSAL_ANCHOR = `${REASONS_DOC}#view-proposal-reasons`;
+
+/** The record's `viewProposal.reason` (run-history.mjs `VIEW_PROPOSAL_REASONS`, issue #1328): why the view a job proposed was not kept. */
+const VIEW_PROPOSAL_ROWS = [
+	["view-oversize", "The view the job proposed was larger than a view may be, so it was not kept.", "Check the skill: a view is a small file."],
+	["view-not-regular-file", "The view the job proposed was not a regular file (a link or a folder), so it was not kept.", "Check the skill: the view_propose tool writes the file."],
+	["view-unreadable", "The view the job proposed could not be read, so it was not kept.", "Check the worker log for the error."],
+	["view-invalid", "The view the job proposed broke a rule of a view, so it was not kept.", "The run page names the field."],
+	["view-full", "The project already had as many proposals waiting as it keeps, so this one was not kept.", "Adopt or dismiss some of them, then run the job again if its view should still be proposed."],
+	["view-busy", "Another change to this project's views held them at the same moment, so the proposal was not kept.", "Run the job again if its view should still be proposed."],
+	["view-store-unread", "The project's views could not be read, so nothing was written over them.", "Check the worker log and that Valkey answers."],
+];
+export const VIEW_PROPOSAL_REASON_TEXT = tableOf(VIEW_PROPOSAL_ROWS, () => VIEW_PROPOSAL_ANCHOR);
+
 /** The nested tables `explainReason` reads by `field`, keyed by the record's field path. */
-export const NESTED_REASONS = Object.freeze({ "session.reason": SESSION_REASON_TEXT, recoverSkipped: RECOVER_SKIPPED_TEXT, "plan.reason": PLAN_REASON_TEXT, "roadmapUpdate.reason": ROADMAP_UPDATE_REASON_TEXT });
+export const NESTED_REASONS = Object.freeze({ "session.reason": SESSION_REASON_TEXT, recoverSkipped: RECOVER_SKIPPED_TEXT, "plan.reason": PLAN_REASON_TEXT, "roadmapUpdate.reason": ROADMAP_UPDATE_REASON_TEXT, "viewProposal.reason": VIEW_PROPOSAL_REASON_TEXT });
 
 // ── Why a run went without a feature (moved from admin/src/read-model.mjs in issue #710, which re-exports them) ───────
 // Each is a CLAUSE the surfaces print after the token ("skipped (fork): ..."), not a sentence, so they keep their shape.

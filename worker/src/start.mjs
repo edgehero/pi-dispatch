@@ -182,6 +182,10 @@ import { artifactLimitsOf, makeArtifactsReaper, makeArtifactsRuntime } from "./a
 import { makeResidentPagesReaper, makeResidentPagesRuntime } from "./resident-pages.mjs";
 import { makeResidentPinsSync } from "./resident-pins.mjs";
 import { makeResidentRoadmapSync } from "./resident-roadmap.mjs";
+import { makeResidentViewsSync } from "./resident-views.mjs";
+import { makeProjectViewAudit, makeProjectViewStore } from "./project-view-store.mjs";
+import { makeCollectView } from "./project-view-collect.mjs";
+import { makeProjectViewFiles, readRepositoryViews } from "./project-view-files.mjs";
 import { makeResidentQuestions } from "./resident-questions.mjs";
 import { makeResidentMessageFlow } from "./resident-message-flow.mjs";
 import { makeResidentMessages } from "./resident-messages.mjs";
@@ -1207,6 +1211,7 @@ export async function startWorker(
 		makeHostRegistry: makeHostRegistryFn = makeHostRegistry,
 		// Issue #1355: the fetch behind a project's Skills page, so a test can see what it is asked for with no forge.
 		readRepositorySkills: readRepositorySkillsFn = readRepositorySkills,
+		readRepositoryViews: readRepositoryViewsFn = readRepositoryViews,
 		// Issue #1096: the history and artifacts channels' subscriptions and their retries, seams so a wiring test fails a
 		// subscription at boot and sees it held on a later try, with no real wait.
 		serveHistory: serveHistoryFn = serveHistory,
@@ -3913,6 +3918,15 @@ export async function startWorker(
 			return readHostSkills({ globalPiDir: config.globalPiDir, skillsDirs });
 		},
 	}).start());
+	// Issue #1328: a project's views. What a job and an always-on automation propose is kept here for a person, and the view files of
+	// the one repository a person chose are read by the host that serves its forge, as the skills above are.
+	const projectViews = makeProjectViewStore({ redis, audit: makeProjectViewAudit({ logsDir: config.logsDir }), host: config.workerName ?? "worker", now, log });
+	extraClosers.push(makeProjectViewFiles({
+		redis, store: projectViews, host: config.workerName ?? "worker", now, log,
+		projects: () => (config.projectsFile ? projects.current : null),
+		serves: (kind) => Object.hasOwn(forges, kind) && Boolean(forges[kind].auth ?? authRetries.has(kind)),
+		readRepository: async ({ kind, repo, known, signal }) => readRepositoryViewsFn({ remoteUrl: cloneUrlFor(repo, kind), token: await readTokenFor(repo, kind, "a project's view files"), known, signal, env }),
+	}).start());
 	// Issue #1358: the console's asks for a new task (new-task-taker.mjs), which a host that holds the repository's credential
 	// takes: the issue with its own forge identity, then the automation's job on the queue its label's would go on, and the
 	// label last. Beside the processor and never in it: the job it queues passes every gate there.
@@ -4640,6 +4654,7 @@ export async function startWorker(
 		// Issue #1192: a resident's own pins, from its pins file, into `artifact:pins`, its answer into its /inbox.
 		pins: makeResidentPinsSync({ redis, now, log }),
 		roadmap: makeResidentRoadmapSync({ applyRoadmapEdit, redis, readLanes: (project) => roadmapEditOf({ project, own: null }), now, log }),
+		views: makeResidentViewsSync({ store: projectViews, redis, now, log }),
 		residentsDir: config.residentsDir,
 		// Issue #1456: nobody presses for a resident's turns, so it keeps a number where the deployment lifted its own.
 		maxTurns: turnsAsNumber(config.maxTurns),
@@ -4924,6 +4939,8 @@ export async function startWorker(
 			// collector of what a completed roadmap job wrote.
 			checkRoadmapFlag,
 			collectRoadmap,
+			// Issue #1328: the view a completed job proposed of its project.
+			collectView: makeCollectView({ store: projectViews, log }),
 			roadmapEditOf,
 			applyRoadmapEdit,
 			checkDriveStart,

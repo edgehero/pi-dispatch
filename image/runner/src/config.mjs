@@ -122,6 +122,8 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// INT-CONTAINER-JOB-INPUTS (issue #644): the trigger's run.progress -- whether the job is offered the
 		// report_progress tool. `false` (the default) is byte-identical to every job before the feature.
 		reportProgress: parseReportProgress(env, "PI_REPORT_PROGRESS"),
+		// Issue #1328: whether the job is offered view_propose, `1`, and whether its outbox is there for that alone, `only`.
+		proposeViews: parseProposeViews(env, "PI_PROPOSE_VIEWS"),
 		// Issue #1568: whether this job is offered `done_means`, on an issue whose finish line nobody wrote yet.
 		doneMeans: parseDoneMeans(env, "PI_DONE_MEANS"),
 		roadmapEdit: parseRoadmapEdit(env, "PI_ROADMAP_EDIT"),
@@ -407,6 +409,15 @@ function parseDoneMeans(env, name) {
 	if (raw === undefined || raw === "") return false;
 	if (raw === "1") return true;
 	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer done_means, or leave it unset)`);
+}
+
+// env-internal PI_PROPOSE_VIEWS: the worker's own per-job input (issue #1328): "1", "only" (a forge job, whose outbox exists for
+// the proposal and offers no chaining), or absent. Strict for PI_REPORT_PROGRESS' reason.
+function parseProposeViews(env, name) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return null;
+	if (raw === "1" || raw === "only") return raw;
+	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" or "only" to offer view_propose, or leave it unset)`);
 }
 
 // env-internal PI_REPORT_PROGRESS: the worker's own per-job input (issue #644), "1" or absent. Strict for
