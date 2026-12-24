@@ -11,9 +11,10 @@ import { makeGoneMachines } from "../src/gone-machines.mjs";
 import { ENDED_SHOWN_MS, makeFleetChangeReads, valkeyPlace } from "../src/console/fleet-changes-read.mjs";
 import { newFleetUpgrade } from "../src/fleet-upgrade.mjs";
 import { FLEET_DRAW } from "./helpers/fleet-goldens.mjs";
+import { parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
 import { upgradeLine, upgradeOrder } from "../src/console/panels/fleet-upgrade.mjs";
-import { retired, upgradeRead, upgradeRecord } from "./helpers/fleet-change-fixture.mjs";
+import { retired, upgradeRead, upgradeRecord, valkeyAt } from "./helpers/fleet-change-fixture.mjs";
 import { wordsOf } from "./helpers/real-console.mjs";
 
 const AT = 1_800_000_000_000;
@@ -213,4 +214,24 @@ test("the live pill: Not live only where the page says what it could not read", 
   // A viewer's Fleet says nothing of a read behind an operator's line.
   const fleet = { page: "fleet", changes: { unread: true }, snapshot: { hostBudgets: [], queue: { fleetDegraded: null } } };
   assert.deepEqual([dataUnread(fleet, "fleet", "operator"), dataUnread(fleet, "fleet", "viewer")], [true, false]);
+});
+
+test("a deployment that was not read: nothing is started or changed from these pages, though their own reads answered; Stop it stays", async () => {
+  const draw = async (page, over, { name = null, readOnly = false } = {}) => {
+    const query = parsePageQuery(page, new URLSearchParams(name === null ? "" : { name })).query;
+    const got = String((await renderPage(page, { query, session: { name: "ada", role: "operator" }, readOnly, data: { page, now: AT, env: {}, snapshot: null, readFailed: true, ...over } })).html);
+    const main = got.slice(got.indexOf("<main"), got.indexOf("</main>"));
+    return { does: [...new Set([...main.matchAll(/data-action="([^"]+)"/g)].map((m) => m[1]))], words: wordsOf(main) };
+  };
+  const upgrade = (state, left = null) => ({ fleetUpgrade: { ...upgradeRead(upgradeRecord({ state })), ...(left === null ? {} : { left }) }, changes: { changing: [], ended: [] } });
+  const SAYS = "The deployment could not be read, so nothing is started or put back from here. Reload to try again.";
+  assert.deepEqual((await draw("upgrade", upgrade("running"))).does, ["fleet-upgrade-stop"]);
+  const stopped = await draw("upgrade", upgrade("stopped"));
+  assert.deepEqual([stopped.does, stopped.words.split(SAYS).length - 1], [[], 2], "beside the buttons that go, and under Roll back");
+  const done = await draw("upgrade", upgrade("done", { runs: ["gh-1"], claimed: 0, short: false }));
+  assert.deepEqual([done.does, done.words.split(SAYS).length - 1], [[], 2]);
+  assert.ok(!(await draw("upgrade", upgrade("stopped"), { readOnly: true })).words.includes(SAYS));
+  const add = await draw("host-add", { valkeyAt: valkeyAt() }, { name: "build9" });
+  assert.deepEqual([add.does, add.words.includes("so the address is not changed from here"), add.words.includes("was not started to set its machine up")], [[], true, false]);
+  assert.ok((await draw("host-add", { valkeyAt: valkeyAt(), readFailed: false, snapshot: { hostBudgets: [], queue: { fleetDegraded: null } } }, { name: "build9" })).does.includes("valkey-listen"));
 });

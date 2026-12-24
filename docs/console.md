@@ -1140,6 +1140,7 @@ For an operator, from Fleet's head. **Start an upgrade** takes one exact release
 - **The order** shows the four steps and a line for each machine. Any operator's console shows the same, and one that restarts in the middle comes back to it.
 - **Stop it** ends no job. It stands still at its next step, and by itself where a step fails or doctor finds something new. **Go on** tries that step again.
   **End it and resume** leaves the machines as they are and starts the queues, and the jobs in them spend.
+  While the deployment cannot be read, only **Stop it** is offered.
 - **After it** lists the jobs that were refused for want of a field, to run again at once (each spends), and what is left to do by hand.
 - **Roll back** puts one machine back to what it had, once the upgrade stands still or is over. The machine refuses it where a file was written that the old
   release cannot read.

@@ -14,7 +14,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { VALKEY_FINISHED_WORDS } from "../valkey-words.mjs";
 import { wfCard } from "./automation-page.mjs";
-import { HOSTS_UNREAD_TEXT, beatAgeOf, canAct, hostsUnread, registryReadInPart, rowLastSeen, timeHtml } from "./common.mjs";
+import { HOSTS_UNREAD_TEXT, beatAgeOf, changesOffered, deploymentUnread, hostsUnread, registryReadInPart, rowLastSeen, timeHtml } from "./common.mjs";
 import { copyActs, copyTargetsOf } from "./elsewhere-parts.mjs";
 import { acts, doctorOf, hostHref, list, note, operatorOf, tableOf } from "./fleet-parts.mjs";
 import { said, says, settingsHref } from "./machine-parts.mjs";
@@ -45,11 +45,12 @@ export function addValkey(view) {
   const own = v.self === null ? null : v.self;
   const closed = Object.hasOwn(VALKEY_FINISHED_WORDS, v.finished ?? "") ? VALKEY_FINISHED_WORDS[v.finished] : null;
   if (address !== null) return wfCard({ title, body: html`${says(null, ui.mark("ready"), html`<b>It listens on ${html`<span class="code">${address}</span>`}</b> besides this machine itself.`)}${v.hostSetup && own !== null ? acts([html`<a class="link" href="${settingsHref(own)}#p-whs-valkey">Change the address</a>`]) : null}${trust}` });
-  const form = canAct(view) && v.hostSetup ? ui.actForm({
+  const form = changesOffered(view) && v.hostSetup ? ui.actForm({
     action: "valkey-listen", label: "Preview the address", kind: ["sm", "primary"], icon: "eye",
     fields: ui.field({ label: "Also listen on", id: "wha-listen", hint: "An address of this machine on a private network, one that stays.", control: ui.input({ id: "wha-listen", name: "address", value: v.listen ?? "", maxlength: 64, needed: true, autocomplete: "off", spellcheck: false }) }),
   }) : null;
   const how = form !== null ? null : view.readOnly ? note("This console is read-only, so it does not change the address.")
+    : v.hostSetup && deploymentUnread(view) ? note("The deployment could not be read, so the address is not changed from here. Reload to try again.")
     : html`${note("This console was not started to set its machine up, so it does not change the address. Install it with that right, then come back.")}${ui.cmd(["npx", "pi-dispatch", "service", "install", "--console", "--host-setup"], { host: "On the machine Valkey runs on, in its deployment folder." })}`;
   return wfCard({ title, body: html`${closed === null ? null : says("attention", ui.mark("fix"), closed)}${note("Valkey listens on this machine alone. The new one needs an address it can reach.")}${form}${how}${trust}` });
 }

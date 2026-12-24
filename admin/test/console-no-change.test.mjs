@@ -230,8 +230,10 @@ test("Fire now is offered only where its check read what it rests on: the schedu
  */
 const KILL_SWITCH = "the kill switch: stopping and starting the fleet or one queue is what an operator needs most when the page cannot read it";
 const TASKS_SEARCH = '<form class="wf-tools__f" action="/tasks" method="get" role="search" aria-label="Search tasks">';
+const ADD_NAME = '<form method="get" action="/fleet/add">';
 const DRAWN_UNREAD = new Map([
   [TASKS_SEARCH, "the search on Tasks (issue #1449): a GET that filters the board and changes nothing"],
+  [ADD_NAME, "the name on Add a machine (issue #1361): a GET that puts it in the address and prints the step to type there; it changes nothing"],
   ["data-trigger-check", "the event check on /triggers: it reads the triggers file and changes nothing"],
   ["data-triggers-file-check", "Check a whole triggers file on Check an event (issue #1359): it judges a pasted file in memory and writes nothing"],
   ["data-new-task-from", "Home's composer: it takes a sentence to New task's page, which offers its form only over a deployment it read"],
@@ -239,7 +241,7 @@ const DRAWN_UNREAD = new Map([
 ]);
 /** Every form and action control of a page: a form by its action, else by the attribute that names it. */
 const formsOf = (whole) => [...new Set([...[...whole.matchAll(/<form\b[^>]*>/g)].map(([tag]) => tag.match(/data-action="([^"]+)"/)?.[1] ?? tag.match(/\b(data-[a-z-]+)\b/)?.[1] ?? tag), ...[...whole.matchAll(/data-action="([a-z-]+)"/g)].map(([, action]) => action)])];
-const QUERIES = { run: "id=gh-1", host: "name=build3", venue: "name=local", trigger: "index=0", "trigger-tasks": "index=0", "trigger-edit": "index=0", "trigger-merging": "index=0", "trigger-history": "index=0", project: "id=web" };
+const QUERIES = { run: "id=gh-1", host: "name=build3", "host-settings": "name=build3", "host-retire": "name=build3", venue: "name=local", trigger: "index=0", "trigger-tasks": "index=0", "trigger-edit": "index=0", "trigger-merging": "index=0", "trigger-history": "index=0", project: "id=web" };
 
 test("no page of the console draws a form that changes something over a deployment it could not read: every page of the page table, in every state", { timeout: 240_000 }, async () => {
   const found = new Map(), offered = new Set();
@@ -260,7 +262,7 @@ test("no page of the console draws a form that changes something over a deployme
   assert.deepEqual([...found].filter(([form]) => !DRAWN_UNREAD.has(form)), [], "a form drawn over a deployment that was not read, and not on the list");
   // The walk sees the forms it must not find: where the deployment was read the same pages draw them.
   for (const form of ["automation-delete", "trigger-environment-edit", "automation-add", "project-edit", "project-delete", "model-role-edit", "task-create", "data-trigger-check", "data-triggers-file-check"]) assert.ok(offered.has(form), `${form} is drawn where the deployment was read`);
-  assert.deepEqual([...DRAWN_UNREAD.keys()], [TASKS_SEARCH, "data-trigger-check", "data-triggers-file-check", "data-new-task-from", "fleet-pause", "fleet-resume", "queue-pause", "queue-resume"]);
+  assert.deepEqual([...DRAWN_UNREAD.keys()], [TASKS_SEARCH, ADD_NAME, "data-trigger-check", "data-triggers-file-check", "data-new-task-from", "fleet-pause", "fleet-resume", "queue-pause", "queue-resume"]);
   for (const [form, why] of DRAWN_UNREAD) assert.ok(typeof why === "string" && why.length > 30, form);
 });
 

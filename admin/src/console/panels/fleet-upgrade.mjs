@@ -15,9 +15,16 @@ import { onWords, overWords, stoppedWords, waitingWords } from "../fleet-upgrade
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { props, wfCard } from "./automation-page.mjs";
-import { HOSTS_UNREAD_TEXT, hostAskBlocked, hostsUnread, plural, registryReadInPart, timeHtml } from "./common.mjs";
+import { HOSTS_UNREAD_TEXT, canAct, deploymentUnread, hostAskBlocked, hostsUnread, plural, registryReadInPart, timeHtml } from "./common.mjs";
 import { act, acts, linkHost, list, note, operatorOf, runLink, tableOf } from "./fleet-parts.mjs";
 import { said, says } from "./machine-parts.mjs";
+
+/**
+ * A button that starts or changes something: none where the deployment was not read, though the upgrade's own read answered, since what
+ * runs and waits is not known then. Stop it is drawn all the same: it starts nothing, and is what a person reaches for.
+ */
+const change = (view, ...rest) => (deploymentUnread(view) ? null : act(view, ...rest));
+const unjudged = (view) => (canAct(view) && deploymentUnread(view) ? note("The deployment could not be read, so nothing is started or put back from here. Reload to try again.") : null);
 
 /** What this console read of the upgrade (`fleet-changes-read.mjs`), or unread. */
 export const upgradeOf = (view) => view.data?.fleetUpgrade ?? { unread: true };
@@ -82,14 +89,14 @@ export function upgradeOrder(view) {
       : says(null, ui.mark(), html`<b>The upgrade to ${r.to} was ended early,</b> ${timeHtml(r.endedAt ?? r.at, view.now)}. A machine that was not done may still run an older release.`);
   const rows = r.machines.map((m) => [linkHost(m.name), `${m.from}${m.back ? "" : ` to ${r.to}`}`, ...COLUMNS.map((_c, i) => cellOf(r, m, i))]);
   const buttons = [
-    r.state === "stopped" || (r.state === "running" && got.stranded) ? act(view, "fleet-upgrade-go-on", "Go on", [], { kind: "primary", icon: "play" }) : null,
+    r.state === "stopped" || (r.state === "running" && got.stranded) ? change(view, "fleet-upgrade-go-on", "Go on", [], { kind: "primary", icon: "play" }) : null,
     r.state === "running" ? act(view, "fleet-upgrade-stop", "Stop it", [], { icon: "pause" }) : null,
-    r.state === "stopped" ? act(view, "fleet-upgrade-end", "End it and resume", [], { kind: "paid", icon: "cancel" }) : null,
+    r.state === "stopped" ? change(view, "fleet-upgrade-end", "End it and resume", [], { kind: "paid", icon: "cancel" }) : null,
   ];
   const restart = r.machines.some((m) => m.own && m.state !== "done") && upgradeIsOpen(got) ? note("This console runs on the last machine and starts again there. This page comes back by itself.") : null;
   return wfCard({
     title, sub: at === -1 ? (over ? "over" : null) : `step ${at + 1} of ${ORDER.length}, ${lead.at}`,
-    body: html`${words}${acts(buttons)}${r.state === "stopped" ? note(html`Go on: ${onWords(r).join(" ")}`) : null}${phases}${tableOf("Each machine", ["Machine", "Release", "Job image", "Services", "Console", "Doctor"], rows)}${restart}`,
+    body: html`${words}${acts(buttons)}${upgradeIsOpen(got) ? unjudged(view) : null}${r.state === "stopped" ? note(html`Go on: ${onWords(r).join(" ")}`) : null}${phases}${tableOf("Each machine", ["Machine", "Release", "Job image", "Services", "Console", "Doctor"], rows)}${restart}`,
   });
 }
 
@@ -152,9 +159,9 @@ export function upgradeAfter(view) {
   const byHand = r.machines.flatMap((m) => [...(m.notes.includes("console-by-hand") ? [`Restart the console on ${m.name}.`] : []), ...(m.notes.includes("receiver-by-hand") ? [`Upgrade the receiver on ${m.name}: it is not this deployment's service.`] : []), ...(m.notes.includes("doctor-silent") ? [`Doctor gave no result on ${m.name}: run it from its page.`] : [])]);
   const again = left.unread ? note("Which jobs were refused could not be read. This page looks again by itself.")
     : html`${runs.length === 0 ? says(null, ui.mark(left.short ? undefined : "ready"), html`<b>${left.short ? "No refused job was found, and not every run could be read." : "No job was refused for want of a field."}</b>`)
-      : html`${says("attention", ui.mark("fix"), html`<b>${plural(runs.length, "job")} ${runs.length === 1 ? "was" : "were"} refused for want of a field.</b> ${runs.length === 1 ? "It" : "Each"} can run again, and spends then.`)}${note(html`${runs.slice(0, 5).map((id, i) => html`${i > 0 ? ", " : null}${runLink(id)}`)}${runs.length > 5 ? ` and ${runs.length - 5} more` : null}${left.short ? ". Not every run could be read, so there may be more." : null}`)}${acts([act(view, "fleet-upgrade-rerun", `Run ${runs.length === 1 ? "it" : "them"} again`, [], { kind: "paid", icon: "rerun" })])}`}${left.claimed > 0 ? note(`${plural(left.claimed, "job")} refused then ${left.claimed === 1 ? "was" : "were"} asked to run again already.`) : null}`;
+      : html`${says("attention", ui.mark("fix"), html`<b>${plural(runs.length, "job")} ${runs.length === 1 ? "was" : "were"} refused for want of a field.</b> ${runs.length === 1 ? "It" : "Each"} can run again, and spends then.`)}${note(html`${runs.slice(0, 5).map((id, i) => html`${i > 0 ? ", " : null}${runLink(id)}`)}${runs.length > 5 ? ` and ${runs.length - 5} more` : null}${left.short ? ". Not every run could be read, so there may be more." : null}`)}${acts([change(view, "fleet-upgrade-rerun", `Run ${runs.length === 1 ? "it" : "them"} again`, [], { kind: "paid", icon: "rerun" })])}`}${left.claimed > 0 ? note(`${plural(left.claimed, "job")} refused then ${left.claimed === 1 ? "was" : "were"} asked to run again already.`) : null}`;
   const todo = [...overWords(r), ...byHand];
-  return wfCard({ title, body: html`${again}${todo.length > 0 ? html`<ul class="wf-next">${todo.map((t) => said(ui.mark("fix"), "Yours to do", [t]))}</ul>` : null}${yours}` });
+  return wfCard({ title, body: html`${again}${list(left.runs).length > 0 ? unjudged(view) : null}${todo.length > 0 ? html`<ul class="wf-next">${todo.map((t) => said(ui.mark("fix"), "Yours to do", [t]))}</ul>` : null}${yours}` });
 }
 
 // ---- roll back -----------------------------------------------------------------------------------------------------------------
@@ -166,9 +173,9 @@ export function upgradeBack(view) {
   if (r === null || got.unread) return wfCard({ title, body: note(got.unread ? "What can go back is not known until the upgrade can be read." : "Once a machine was upgraded, it can be put back from here, one at a time.") });
   const rows = r.machines.map((m) => {
     const why = backBlocked(r, m, view);
-    return [linkHost(m.name), why === null ? `to ${m.from}` : why, why === null ? act(view, "fleet-upgrade-back", "Put it back", [["host", m.name]], { kind: "ghost", icon: "rerun" }) ?? "" : ""];
+    return [linkHost(m.name), why === null ? `to ${m.from}` : why, why === null ? change(view, "fleet-upgrade-back", "Put it back", [["host", m.name]], { kind: "ghost", icon: "rerun" }) ?? "" : ""];
   });
   return wfCard({
-    title, body: html`${tableOf("Which machine can go back", ["Machine", "Back", { name: "Put it back" }], rows)}${note("Each gets the job image and exactly the packages it had.")}${note("The preview asks the machine first. It is refused where a file was written that the old release cannot read, and names it.")}`,
+    title, body: html`${tableOf("Which machine can go back", ["Machine", "Back", { name: "Put it back" }], rows)}${unjudged(view)}${note("Each gets the job image and exactly the packages it had.")}${note("The preview asks the machine first. It is refused where a file was written that the old release cannot read, and names it.")}`,
   });
 }
