@@ -3115,6 +3115,13 @@ test("managed forks use single-use paid confirmation, preserve point binding and
   assert.equal((await c.confirm("run-fork", ticket)).status, 409);
   assert.equal(applied, 1);
   assert.doesNotMatch(JSON.stringify(c.audit.rows), new RegExp(message));
+  // Issue #1360: Confirm hears whether the preview said that it could not read whether the run still goes on.
+  const heard = [];
+  for (const goesOnUnread of [true, undefined]) {
+    const plain = { ...rm, planRunFork: async (args) => ({ ...(await rm.planRunFork(args)), ...(goesOnUnread ? { goesOnUnread } : {}) }), enqueueRunFork: async (_plan, deps) => (heard.push(deps.goesOnUnread), { ok: true, jobId: "gh-fork", queue: "pi-jobs" }) };
+    assert.equal((await (await start({ paths, a: { rm: plain } })).both("run-fork", { jobId: "gh-source", point: "abc123:before", message })).confirm.status, 200);
+  }
+  assert.deepEqual(heard, [true, false]);
 });
 
 test("a re-run's Undo is decided at the confirm: the bar says the banner will offer it, and the banner's Undo is a cancel-queued form for the job it queued", async () => {

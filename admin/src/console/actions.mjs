@@ -5315,10 +5315,10 @@ async function confirmOne(ctx, action, entry, { actor, tag, actx, flight }) {
   }
   if (entry.payload?.setupRef) deps.actionDeps?.setup?.discard?.(entry.payload.setupRef);
   if (entry.payload?.privateRef) deps.actionDeps?.privateInputs?.discard?.(entry.payload.privateRef);
-  // Issue #1292: an answer card's confirm. Nothing written (its row refused, or the write refused before anything was
-  // sent): the card is given back, so it may be tried again. Sent: kept as the person's answer through the fleet chat,
+  // Issue #1292: an answer card's confirm. Nothing written (its row refused, the write refused before anything was
+  // sent, or Valkey not answering before it, issue #1360): the card is given back, so it may be tried again. Sent: kept as the person's answer through the fleet chat,
   // for the run page. An outcome that may have landed keeps the card taken, so it never sends twice.
-  if (entry.meta?.chatCard) await settleCard(ctx, entry, action, result?.[AUDIT] || (typeof result?.invalid === "string" && result.partial !== true) ? "release" : result?.ok === true ? "sent" : "keep", result);
+  if (entry.meta?.chatCard) await settleCard(ctx, entry, action, result?.[AUDIT] || ((typeof result?.invalid === "string" || result?.unreachable !== undefined) && result.partial !== true) ? "release" : result?.ok === true ? "sent" : "keep", result);
   if (result?.[AUDIT]) return refuse(ctx, "confirm", 500, AUDIT_FAILED, "audit");
   // Issue #1357: before any refusal below, since a cancel nobody answered in time may still land.
   if (action.movesTask === true) forgetKept(deps, "forgetLanes");

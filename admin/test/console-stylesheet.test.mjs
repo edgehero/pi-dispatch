@@ -268,8 +268,10 @@ test("the sidebar: Tasks' badge takes no room while it is empty; the person's na
 test("the crumbs give way: the last is cut with an ellipsis, the ones before it keep their words, a focused link's ring inside the box", () => {
   assert.match(PULSE_CSS, /\n\.wf-crumbs \{ display: flex;[^}]*min-width: 0;[^}]*white-space: nowrap; \}/, "bundle.css keeps them on one line, and lets the row shrink them");
   assert.deepEqual(SHELL.top[".wf-crumbs"], { overflow: "hidden", margin: "-4px", padding: "4px" });
-  assert.deepEqual(SHELL.top[".wf-crumbs>*"], { flex: "none" });
-  assert.deepEqual(SHELL.top[".wf-crumbs>[aria-current]"], { flex: "0 1 auto", "min-width": "0", overflow: "hidden", "text-overflow": "ellipsis" });
+  // A run's page has them in a panel of its own (issue #1360), whose box takes no part.
+  assert.deepEqual(SHELL.top[".wf-crumbs>[data-panel]"], { display: "contents" });
+  assert.deepEqual(SHELL.top[".wf-crumbs>*,.wf-crumbs>[data-panel]>*"], { flex: "none" });
+  assert.deepEqual(SHELL.top[".wf-crumbs>[aria-current],.wf-crumbs>[data-panel]>[aria-current]"], { flex: "0 1 auto", "min-width": "0", overflow: "hidden", "text-overflow": "ellipsis" });
   // 4 px is the ring bundle.css draws around a focused link.
   assert.match(PULSE_CSS, /:focus-visible \{ outline: 2px solid var\(--focus\); outline-offset: 2px; \}/);
 });

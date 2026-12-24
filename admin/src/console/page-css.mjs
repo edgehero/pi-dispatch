@@ -279,7 +279,7 @@ export { SHELL_LAYOUT };
  *   host name in the last crumb pushed a 940 px page to 1,325 px, over the search and the live pill. The last crumb
  *   is cut with an ellipsis where the line is short of room (the head under it holds the name whole, as the page's
  *   `<h1>`), the crumbs before it keep their words, and the crumbs' 4 px of padding keep a focused link's ring inside
- *   the box that cuts them;
+ *   the box that cuts them. A run's page refreshes them as a panel of their own, whose box takes no part (issue #1360);
  * - BETWEEN A PHONE AND 988 PX THE CONTENT IS NARROWER THAN A PHONE'S WAS: beside the 220 px sidebar a 761 px window
  *   leaves 485 px, where the old frame left every page 713 px from 761 px up (`shell-geometry.mjs`). Up to the window
  *   at which the content is as wide as a phone's was (`windowWas(phoneMax)`, 988 px), bundle.css's phone layout of a
@@ -431,8 +431,9 @@ main:focus{outline:none}
 .wq-lines small{color:var(--ink-muted);font-size:13px;line-height:18px;overflow-wrap:anywhere}
 .wq-pill{flex:0 0 118px;padding:4px 12px;border-radius:var(--radius-pill);background:var(--tone-tint);color:var(--tone-ink);font-size:13px;line-height:18px;font-weight:650}
 .wf-crumbs{overflow:hidden;margin:-4px;padding:4px}
-.wf-crumbs>*{flex:none}
-.wf-crumbs>[aria-current]{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.wf-crumbs>[data-panel]{display:contents}
+.wf-crumbs>*,.wf-crumbs>[data-panel]>*{flex:none}
+.wf-crumbs>[aria-current],.wf-crumbs>[data-panel]>[aria-current]{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 @media (min-width: ${SHELL_LAYOUT.phoneMax + 1}px) and (max-width: ${windowWas(SHELL_LAYOUT.phoneMax)}px){${pagePhoneRules()}
 .wf-views{flex-wrap:wrap;overflow-x:visible}
 .proj-chart .proj-axis{font-size:calc(41.32px - 3vw)}}
