@@ -1811,7 +1811,7 @@ async function readHeldForChange({ fleet, redis, jobId, queue, now, timeoutMs, p
 /**
  * Plan another time or check for a held job (issue #1361): free and writes nothing. Refuses a job that is not held on one, a
  * change the worker would end the job for (`heldChangeOf`), and one that changes nothing. Returns `{ plan: { jobId, queue, why,
- * recordedAt, digest, target, was, will, dated, ownAfter, checked, sinceAt, waiting } }`, `{ refusal, status }` or
+ * recordedAt, digest, target, was, will, dated, labelled, ownAfter, checked, sinceAt, waiting } }`, `{ refusal, status }` or
  * `{ unreachable }`. `checked` is how many checks it has used, null where its hold said nothing.
  */
 export async function planHeldChange({ url, jobId, queue = null, after = null, check = HELD_CHECK_KEEP, limits = {}, projects = null, triggers = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = 2500, now = Date.now } = {}) {
@@ -1832,7 +1832,7 @@ export async function planHeldChange({ url, jobId, queue = null, after = null, c
     return {
       plan: {
         jobId, queue: held.found.queue, why: held.row.why, recordedAt: held.row.recordedAt, digest: heldDigest(held.raw), target: targetOf(held.data),
-        was: change.was, will: change.will, dated: change.dated, ownAfter: change.ownAfter, waiting: held.row,
+        was: change.was, will: change.will, dated: change.dated, labelled: change.labelled, ownAfter: change.ownAfter, waiting: held.row,
         checked: held.hold.since ? (Number.isSafeInteger(checks) ? checks : 0) : null, sinceAt: Number.isSafeInteger(since) && since > 0 ? since : null,
       },
     };

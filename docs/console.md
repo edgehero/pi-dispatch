@@ -3903,7 +3903,9 @@ person starts it.
 day alone. The field shows the time the job waits for now, and is empty once that time has passed; leave it as it is to change the
 check alone. A check is one that every machine that may take the job has; the job's own stays unless you pick another. The preview
 says what the wait was and what it becomes, how many checks were used, and that nothing is reserved while it waits. The worker
-then looks at the job at once and holds it to its new wait. A change never starts a job by itself: with nothing left to wait for it is
+then looks at the job at once and holds it to its new wait. **With a check and no time left ahead, that check is asked at once, and its
+go starts the job**, with every limit checked as for any job; the preview says so. So may a job whose date is a label: the label is read
+again, and one that was moved to a day that has passed no longer holds it. A change that leaves nothing to wait for is
 refused, and a time that has already passed is nothing to wait for. Press **Start now** for that, whose preview says what the
 start reserves. This is judged again when the change is written. A new check starts with no unclear answers counted against it. A
 date that a label on the issue gave is changed at the label, until that date has come.

@@ -44,9 +44,9 @@ export function heldChangeRefusal(kind, { jobId, state, name } = {}) {
  * else it is the `after` of `run.waitFor`. A `waitFor` that held conditions never becomes empty: the worker reads a job without
  * its trigger's wait as one a service dropped, and ends it (`makeCheckWaitSkew`).
  *
- * A CHANGE STARTS NOTHING. What comes out is held to the gate's own rule (`waitsForSomething`) at `now`, and one that no longer waits
+ * A CHANGE IS NO START. What comes out is held to the gate's own rule (`waitsForSomething`) at `now`, and one that no longer waits
  * for a time ahead or for a check is refused (`now`), whatever stands in its data: a time that has passed holds nothing. The write
- * judges it again, by its own clock.
+ * judges it again, by its own clock. A check that is left is asked at the job's next look, and its go starts the job: the preview says so.
  */
 export function heldChangeOf(data, { after = null, check = HELD_CHECK_KEEP } = {}, { now, datedMaxMs, afterMaxMs, declared = null } = {}) {
   // A date that came, or whose item was read again at it (`read`), is behind the job: what it waits for then is its trigger's own wait.
@@ -91,7 +91,7 @@ export function heldChangeOf(data, { after = null, check = HELD_CHECK_KEEP } = {
   const out = { ...rest, ...(dated !== null ? { deferredStart: { ...data.deferredStart, at: at ?? now } } : {}), ...(waitFor.length > 0 ? { waitFor } : {}) };
   if (!waitsForSomething(out, now)) return { refusal: "now" };
   if (conditions.length > 0 && waitFor.length === 0) return { refusal: "none" };
-  return { data: out, was, will: { at, checks: next }, dated: dated !== null, ownAfter: dated !== null ? own : null };
+  return { data: out, was, will: { at, checks: next }, dated: dated !== null, labelled: dated?.source === "label", ownAfter: dated !== null ? own : null };
 }
 
 /**

@@ -37,7 +37,7 @@ import { requestSandboxEnd } from "@edgehero/pi-dispatch/sandbox-sessions";
 import { ENVELOPE_EXPECTED_LINES, PACKAGE_MOVED_SENTENCE, PACKAGE_NOT_TAKEN_SENTENCE, UPDATES_UNREAD_SENTENCE } from "../src/console/actions.mjs";
 import { switchPartialWords, actionNamed, agentFailure, AGENT_QUEUES_SHORT, AGENT_QUEUES_SHORT_LASTING, agentShortWord, AGENT_REFUSED, AGENT_UNCONFIRMED, PAUSE_SNAPSHOT_TIMEOUT_MS, START_USED } from "../src/console/actions.mjs";
 import { GOAL_FIELDS } from "../src/goal-view.mjs";
-import { ACTIONS, planForCard, DELETE_LINE_MOVED, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK } from "../src/console/actions.mjs";
+import { ACTIONS, planForCard, DELETE_LINE_MOVED, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK, heldChangeLines, heldLabelText } from "../src/console/actions.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { makeConfirmTickets } from "../src/console/confirm.mjs";
 import { CONFIRM_SLOT_ID, doneBannerHtml, PARTIAL_NOTE } from "../src/console/confirm-view.mjs";
@@ -2825,6 +2825,28 @@ test("start-now: the preview says what is skipped and what still applies, paid; 
   const down = await c.act("start-now", { jobId: "gh-s1" });
   assert.deepEqual([down.status, down.json().error], [503, "the held job could not be read (is Valkey reachable?); nothing was changed"]);
   assert.ok(!down.text.includes("10.9.8.7"));
+});
+
+test("held-change: a check with no time left ahead is asked at once, and the preview says its go starts the job; a label's date is read again (#1361)", () => {
+  const limits = { waitMaxMs: 10 * 86_400_000, maxChecks: 96, checksOf: () => ["ci-green", "nightly"] };
+  const plan = (o) => ({ queue: "pi-jobs", was: { at: T0 + 1000, checks: ["ci-green"] }, will: { at: null, checks: ["ci-green"] }, ownAfter: null, labelled: false, checked: 3, sinceAt: T0 - 1000, ...o });
+  const lines = (o) => heldChangeLines(plan(o), limits, T0).map((l) => l.text ?? l);
+  const asked = "No time is left to wait for, so its check is asked at once: if it says go, the job starts.";
+  assert.ok(lines({}).includes(asked), "the time taken away");
+  assert.ok(lines({ was: { at: null, checks: ["ci-green"] }, will: { at: null, checks: ["nightly"] } }).includes(asked), "another check");
+  assert.ok(lines({ was: { at: T0 - 5, checks: ["ci-green"] }, will: { at: T0 - 5, checks: ["nightly"] } }).includes(asked), "a time that has passed");
+  assert.ok(lines({ will: { at: null, checks: ["ci-green", "nightly"] } }).includes("No time is left to wait for, so its checks are asked at once: if they say go, the job starts."));
+  assert.ok(!lines({ will: { at: T0 + 5000, checks: ["ci-green"] } }).some((l) => l.includes("asked at once")), "a time ahead");
+  assert.ok(!lines({ ownAfter: T0 + 5000 }).some((l) => l.includes("asked at once")), "its automation's own time ahead");
+  const label = "Its date is a label on its item, which is read again at once: if the label now names a time that has passed, the job starts.";
+  assert.ok(lines({ labelled: true, will: { at: T0 + 1000, checks: [] } }).includes(label));
+  assert.ok(!lines({ will: { at: T0 + 1000, checks: [] } }).includes(label));
+});
+
+test("a held job's label in a preview: every instant in it is a time a person reads (#1361)", () => {
+  assert.equal(heldLabelText("ci-green + after 2026-12-24T23:34:17.969Z"), `ci-green + after ${utcText(Date.parse("2026-12-24T23:34:17.969Z"))}`);
+  assert.equal(heldLabelText("after 2026-99-99T00:00:00Z"), "after 2026-99-99T00:00:00Z");
+  assert.deepEqual([heldLabelText(undefined), heldLabelText("")], ["its wait", "its wait"]);
 });
 
 test("held-change: the preview says what was and what will be, with nothing reserved; Undo changes it back; a person's alone (#1361)", async () => {

@@ -31,7 +31,6 @@
  *     an ancestor with computed `overflow-x: auto|scroll` whose own box fits (`<body>` and `<html>` excuse nothing:
  *     their overflow scrolls the viewport, which is the failure);
  *   - the computed `--canvas` is the token's value for the theme the page should show (`colorOf`, pulse-tokens.mjs);
- *   - Fleet Active progress, its phase bars and labels stay inside their cell and clear of the action, with no clipped progress container;
  *   - every `PAGES` name has a golden for each role;
  *   - the window is a phone's: the emulation is read back from the page (`EMULATION_PROBE`), since nothing that SETS
  *     it can say whether DevTools applied it.

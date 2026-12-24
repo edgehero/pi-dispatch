@@ -2234,6 +2234,9 @@ async function heldHosts(ctx) {
   return Array.isArray(s?.hostBudgets) && !s.queue?.fleetDegraded ? s.hostBudgets : null;
 }
 
+/** What a held job waits for, in a preview's words: its label, each instant in it as a time a person reads. */
+export const heldLabelText = (label) => (typeof label === "string" && label !== "" ? label.replace(/\d{4}-\d{2}-\d{2}T[0-9:.]+Z/g, (at) => (Number.isFinite(Date.parse(at)) ? utcText(Date.parse(at)) : at)) : "its wait");
+
 /** Issue #1361: the preview's lines of a held job's change, from `planHeldChange`'s plan: each of its time and its checks, was and will be. */
 export function heldChangeLines(p, limits, now) {
   const at = (ms) => (ms === null ? { text: "none", bar: html`<b>none</b>` } : { text: utcText(ms), bar: html`<b>${exactTimeHtml(ms)}</b>` });
@@ -2254,6 +2257,10 @@ export function heldChangeLines(p, limits, now) {
   const first = Math.max(p.will.at ?? now, p.ownAfter ?? 0);
   if (p.will.checks.length > 0 && p.sinceAt !== null && first - p.sinceAt >= limits.waitMaxMs) lines.push(`It will have been held longer than ${ageText(limits.waitMaxMs)} by then, so its check is asked once: if that does not say go, the job ends.`);
   if (p.will.checks.some((name) => !p.was.checks.includes(name)) && limits.checksOf(p.queue) === null) lines.push("Which checks its machine has is not known here: one it does not have ends the job.");
+  // Nothing ahead but the check: the worker asks it at its next look, which the change brings about, and a go starts the job.
+  if (p.will.checks.length > 0 && first <= now) lines.push(`No time is left to wait for, so ${p.will.checks.length === 1 ? "its check is" : "its checks are"} asked at once: if ${p.will.checks.length === 1 ? "it says" : "they say"} go, the job starts.`);
+  // The date came from a label, and the worker reads the item again: one moved to a day that has passed holds nothing.
+  if (p.labelled === true && p.will.checks.length === 0) lines.push("Its date is a label on its item, which is read again at once: if the label now names a time that has passed, the job starts.");
   lines.push("It reserves nothing while it waits. When it starts, every limit is checked as for any job.");
   return lines;
 }
@@ -2345,7 +2352,7 @@ const jobActions = [
       const row = (s.snapshot.held?.rows ?? []).find((r) => r?.jobId === jobId);
       if (!row) return { refusal: `job ${jobId} is not among the held jobs as read now; nothing to cancel` };
       const no = await councilNoOf(ctx, jobId);
-      return { target: jobId, payload: { jobId, no }, summary: [`Cancel held job ${jobId}${row.target ? ` (${row.target})` : ""}, waiting for ${row.label ?? "its wait"}`, "It is removed from its queue with its hold; it spent nothing while it waited.", ...(await heldEndsLines(ctx, jobId)), ...councilNoLines(no)] };
+      return { target: jobId, payload: { jobId, no }, summary: [`Cancel held job ${jobId}${row.target ? ` (${row.target})` : ""}, waiting for ${heldLabelText(row.label)}`, "It is removed from its queue with its hold; it spent nothing while it waited.", ...(await heldEndsLines(ctx, jobId)), ...councilNoLines(no)] };
     },
     async apply(entry, ctx) {
       const res = await ctx.a.rm.cancelHeldJob({ url: ctx.a.paths.valkeyUrl, jobId: entry.payload.jobId });
@@ -2368,7 +2375,7 @@ const jobActions = [
       const rows = (Array.isArray(h.rows) ? h.rows : []).filter((r) => typeof r?.jobId === "string" && JOB_ID_RE.test(r.jobId)).slice(0, BULK_MAX);
       if (rows.length === 0) return { refusal: "no job is held; nothing to cancel" };
       const more = Number(h.more ?? 0);
-      const lines = rows.map((r) => `${r.jobId}${r.target ? ` (${r.target})` : ""}, waiting for ${r.label ?? "its wait"}`);
+      const lines = rows.map((r) => `${r.jobId}${r.target ? ` (${r.target})` : ""}, waiting for ${heldLabelText(r.label)}`);
       const past = more > 0 ? notInThisAction(plural(more, "more held is", "more held are")) : null;
       return {
         target: "held",
