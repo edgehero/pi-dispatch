@@ -291,12 +291,15 @@ test("issue #1360: System, Runs, Zero touch, Sandboxes and a kept page keep thei
     for (const role of name === "sandboxes" ? ["operator"] : ["operator", "viewer"]) {
       const page = readFileSync(new URL(`./fixtures/console/${name}.${role}.html`, import.meta.url), "utf8");
       for (const [id, now] of Object.entries(moved)) {
-        assert.equal(OLD_PANEL_ANCHORS[id], now, id);
+        assert.equal([OLD_PANEL_ANCHORS[id]].flat()[0], now, id);
         assert.ok(page.includes(`<section id="${now}" data-panel>`) && !page.includes(` id="${id}"`), `${name} for ${role}: ${id}`);
         assert.equal(runConsoleScript(CONSOLE_SCRIPT, page, { url: `${hrefOf(name)}#${id}` }).location.hash, `#${now}`, `${name}: ${id}`);
       }
     }
   }
+  // Zero touch before there is anything to count draws its first card alone, and every old link lands there.
+  const early = readFileSync(new URL("./fixtures/console/panels/zero-touch-not-started.operator.html", import.meta.url), "utf8");
+  for (const id of [...Object.keys(OLD_PANELS_1360["zero-touch"]), "zt-counting"]) assert.equal(runConsoleScript(CONSOLE_SCRIPT, early, { url: `/runs/zero-touch#${id}` }).location.hash, "#p-wzt-numbers", id);
   const fleet = readFileSync(new URL("./fixtures/console/fleet.operator.html", import.meta.url), "utf8");
   for (const id of ["p-active", "p-hosts"]) assert.equal(runConsoleScript(CONSOLE_SCRIPT, fleet, { url: `/fleet#${id}` }).location.hash, `#${id}`, `Fleet draws ${id} itself`);
   const own = readFileSync(new URL("./fixtures/console/project-runs.operator.html", import.meta.url), "utf8");

@@ -16,7 +16,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { REVIEW_WORDS, askedSaid, findingsCount, foundBody, foundCount, rejectionStays, rejectionWent, reviewOfAutomation, testsSaid, verdictMark, verdictOf, verdictWord, yoursCount } from "../review-part.mjs";
 import { VERDICT_REASON_WORDS } from "../../work-view.mjs";
-import { timeHtml, moneyHtml, count, runLink, canAct } from "./common.mjs";
+import { timeHtml, moneyHtml, count, runLink, canAct, usdText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { END_WORDS } from "../task-end-part.mjs";
 import { followUpAsksEnd } from "../../follow-up-words.mjs";
@@ -24,6 +24,9 @@ import { workPull } from "./run-parts.mjs";
 export { refusedBeforeStart, runEnded, TRANSCRIPT_UNREAD_TEXT, startedNowHtml, REASON_FIXES, queuedText } from "./run-parts.mjs";
 export { roleChoiceText, capChargeMicros, notionalRows, floorCountText, settlementText, runCostPanel, runResources, runSession, roadmapUpdateText, childSearchText, runChain, skillsUsedRow, runSecrets, mainCredentialText, runModels, ARTIFACT_STATES, artifactHref, runArtifacts, runNoLimit, runLoaded, runCould, runDid, runEndedActs, runEndedCrumbs, runEndedOutcome, runEndedProps, runEndedTitle } from "./run-ended.mjs";
 export { INBOX_NOT_OPEN, runInbox, CHAT_ANSWERED_WORDS, chatAnsweredNow, runChat, QUESTION_STATE_WORDS, QUESTION_ANSWERED_STOP, QUESTION_LOST_STOP, TODO_REPORTED_STOP, TODO_LOST_STOP, runQuestion, runActionsPanel } from "./run-actions.mjs";
+
+/** An amount as the side of the page says it: under a cent is no `$0.00`. Every digit on hover, as `moneyHtml` has it. */
+const paidHtml = (micros) => (Number.isSafeInteger(micros) && micros > 0 && micros < 5_000 ? html`<span title="${usdText(micros)}">&lt;1¢</span>` : moneyHtml(micros));
 
 // ---- this work (issue #1309) -----------------------------------------------------------------------------------------
 
@@ -73,11 +76,11 @@ export function workBody(r, view, { runId = null, heading = null, now = null, as
     ["Checks", checks === null ? null : html`${checks.mark ? ui.mark(checks.mark) : null} ${checks.text}`],
     ["Review", pr === null || pr.state === null ? null : workReviewText(r)],
     ["Merges", merges],
-    ["Spent on it", html`<span>${moneyHtml(r.spentMicros)}${workSpentTail(r)}</span>`],
+    ["Spent on it", html`<span>${paidHtml(r.spentMicros)}${workSpentTail(r)}</span>`],
   ].filter(([, value]) => value !== null);
   return html`<dl class="wf-props">${rows.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
       ${heading === null ? null : html`<h3 class="wf-h3">${heading}</h3>`}
-      <ul class="wf-att">${runs.map((run) => html`<li><span class="code">${run.runId}</span><span>${workRunText(run, runId, runs)}</span><span class="muted">${moneyHtml(run.settledMicros)}${run.final === true && Number.isSafeInteger(run.endedAt) ? html` · ${when(run.endedAt)}` : null}</span></li>`)}</ul>
+      <ul class="wf-att">${runs.map((run) => html`<li><span class="code">${run.runId}</span><span>${workRunText(run, runId, runs)}</span><span class="muted">${paidHtml(run.settledMicros)}${run.final === true && Number.isSafeInteger(run.endedAt) ? html` · ${when(run.endedAt)}` : null}</span></li>`)}</ul>
       ${own ? null : html`<p class="wf-sys__l">${look ?? html`Looked at ${when(r.lookedAt)}.`}</p>`}`;
 }
 

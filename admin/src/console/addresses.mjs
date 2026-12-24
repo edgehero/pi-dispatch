@@ -353,10 +353,11 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-zt-streak": "p-wzt-numbers",
   "p-zt-wait": "p-wzt-numbers",
   "p-zt-handled": "p-wzt-numbers",
-  "p-zt-projects": "p-wzt-projects",
-  "p-zt-causes": "p-wzt-rules",
-  "p-zt-questions": "p-wzt-asks",
-  "p-zt-fixes": "p-wzt-fixed",
+  "p-zt-projects": ["p-wzt-projects", "p-wzt-numbers"],
+  "p-zt-causes": ["p-wzt-rules", "p-wzt-numbers"],
+  "p-zt-questions": ["p-wzt-asks", "p-wzt-numbers"],
+  "p-zt-fixes": ["p-wzt-fixed", "p-wzt-numbers"],
+  "zt-counting": "p-wzt-numbers",
   // Issue #1360: a run's cards of #747. A list names where its part is by the run's state, and the script takes the first the page
   // draws. #p-chat stays a live page's own; where that page has no chat, its state says why, and an ended one's What pi did. In line, it,
   // the transcript and the workspace are the state's one line, which says when each comes. A refused run's banner says that it has no workspace.

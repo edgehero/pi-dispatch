@@ -137,7 +137,7 @@ test("an old link to a part of the run page lands on the part that says it now, 
   assert.equal(await land("p-run", LIVE_WORLDS.working()), "p-wrl-facts");
   assert.equal(await land("p-run", ended()), "p-wr-props");
   const drawn = new Set(Object.keys(await livePanels(LIVE_WORLDS.working())));
-  for (const [from, to] of Object.entries(OLD_PANEL_ANCHORS)) if (Array.isArray(to)) for (const id of to) assert.ok(drawn.has(id), `${from}: ${id} is a panel of the run page`);
+  for (const [from, to] of Object.entries(OLD_PANEL_ANCHORS)) if (Array.isArray(to) && !from.startsWith("p-zt-")) for (const id of to) assert.ok(drawn.has(id), `${from}: ${id} is a panel of the run page`);
 });
 
 test("a try whose progress key has ended marks no step as the one it is on, for either role", async () => {
@@ -247,6 +247,10 @@ test("Recovery says that none was needed only of a run that completed on its fir
     assert.match(text, /No recovery is on record\./, id);
     assert.ok(!text.includes(none), id);
   }
+  // An armed run records its checkpoints, also none, and that alone is no recovery: nothing is listed, and no call of its transcript stands under it.
+  const armed = await livePanels({ id: LIVE_ID, record: endedRecord({ ...first, checkpoints: { written: 0, failed: 0, skipped: 0 } }), fleet: on });
+  assert.match(cardText(armed["p-recovery"]), /None was needed: this run finished on its first attempt\./);
+  assert.doesNotMatch(armed["p-recovery"], /data-recovery-tools|wf-att/);
   // A run at work has no record, and nothing is said of a recovery yet.
   assert.equal(await said(LIVE_WORLDS.working()), "");
 });

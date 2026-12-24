@@ -464,7 +464,7 @@ export function runLiveFacts(view) {
     ["Attempt", html`<span class="code">${cell(view.query?.id)}</span>${runPathLink(facts) === null ? null : html` ${runPathLink(facts)}`}`],
     ["Started by", starterHtml(view, r, facts)],
     ["Let go on by", letGoOnBy(view)],
-    ["Machine", facts.host ? `${facts.host}${facts.backend ? `, ${facts.backend}` : ""}` : inLine ? "none yet" : "not known"],
+    ["Machine", facts.host ? `${facts.host}${facts.backend ? `, ${facts.backend}` : ""}` : inLine ? "none yet" : r === null ? "not known yet" : "not known"],
     ["Model", model === "" ? (inLine ? "chosen when it starts" : "not known") : model],
     r === null ? ["Started", inLine ? (first ? "not yet" : "an earlier try did") : Number.isFinite(started) ? html`${timeHtml(started, now)}${waited === null ? "" : `, after ${waited} in line`}` : "not known"] : [s.id === "cancelled" ? "Cancelled" : "Refused", Number.isFinite(ended) ? timeHtml(ended, now) : "not known"],
     ["In line since", inLine && Number.isFinite(queued) ? timeHtml(queued, now) : null],
@@ -683,8 +683,12 @@ export function runRecovery(view) {
     ["Calls not started", recovered ? cell(recovered.notStarted) : null],
     ["Wait for a slot", Number.isFinite(queuedAt) ? `${ageText((Number.isFinite(startedAt) ? startedAt : view.now) - queuedAt)}${Number.isFinite(startedAt) ? "" : " so far"}` : null],
   ]);
+  // An armed run records its checkpoints whether or not anything was recovered, so a record of them alone is no recovery.
+  const none = next === null && runStateOf(view)?.id !== "recovering" && !recovered && !rec?.recoveryOf && !rec?.recoverSkipped && listed.length < 2 && (recordedEarlier(r.earlier) ?? []).length === 0 && !String(recordReason(r) ?? "").startsWith("recovery-");
+  // The last calls stand under the attempt they are of: the one that still goes on, or a recovery on its own page.
+  const calls = next !== null || rec?.recoveryOf ? html`<div data-recovery-tools></div>` : null;
   const armed = Number.isInteger(r.triggerIndex) && view.data?.trigger?.recover ? `run.recover is on in ${view.data.trigger.name ?? `row ${r.triggerIndex + 1}`}` : null;
-  return wfCard({ title: "Recovery", sub: armed, body: html`${track}${!rec && next === null && runStateOf(view)?.id !== "recovering" ? say(firstTryDid(view, r) ? "None was needed: this run finished on its first attempt." : "No recovery is on record.") : html`<ul class="wf-att">${rows}</ul>`}${facts}${recovered?.checkpointSeq ? html`${small(`pi was told that it restarts from checkpoint ${recovered.checkpointSeq}, and to check before it repeats anything with outside effects.`)}${small("Its workspace was put back, with .pi/, .agents/ and the root context files as the base commit has them.")}` : null}${r.stalledRepick ? small("Picked up again: its worker stopped answering, and this pickup ran it again.") : null}${html`<div data-recovery-tools></div>`}` });
+  return wfCard({ title: "Recovery", sub: armed, body: html`${track}${none ? say(firstTryDid(view, r) ? "None was needed: this run finished on its first attempt." : "No recovery is on record.") : html`<ul class="wf-att">${rows}</ul>`}${facts}${recovered?.checkpointSeq ? html`${small(`pi was told that it restarts from checkpoint ${recovered.checkpointSeq}, and to check before it repeats anything with outside effects.`)}${small("Its workspace was put back, with .pi/, .agents/ and the root context files as the base commit has them.")}` : null}${r.stalledRepick ? small("Picked up again: its worker stopped answering, and this pickup ran it again.") : null}${calls}` });
 }
 
 // ---- merge gate (issue #834) -----------------------------------------------------------------------------------------------
