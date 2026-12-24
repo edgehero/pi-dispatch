@@ -360,8 +360,12 @@ test("under a name it only goes forward to: a file somebody changed is written a
 	await op.apply({ to: m.to }, (await op.plan({ to: m.to })).digest, { by: "alice" });
 	assert.equal(await ownName({ dir: m.dir, redis, open, env: m.env(), fs, waitMs: 20, everyMs: 10 }), "go-on");
 	const start = (workerName, over = {}) => renameAtStart({ dir: m.dir, workerName, env: m.env(), fs, ...over });
-	writeFileSync(join(m.dir, ".env"), readFileSync(join(m.dir, ".env"), "utf8").replace(`PI_WORKER_NAME=${m.to}`, `PI_WORKER_NAME=${m.from}`));
-	assert.deepEqual([start(m.from), m.name()], ["restart", m.to]);
+	// Also where an earlier start tried it once already, or runs under a third name: neither is a reason to go back.
+	for (const [runsAs, tried] of [[m.from, false], [m.from, true], ["a-third", true]]) {
+		writeFileSync(join(m.dir, MACHINE_JOURNAL_FILE), JSON.stringify({ ...readJournal(m.dir).journal, tried }));
+		writeFileSync(join(m.dir, ".env"), readFileSync(join(m.dir, ".env"), "utf8").replace(/^PI_WORKER_NAME=.*$/m, `PI_WORKER_NAME=${m.from}`));
+		assert.deepEqual([start(runsAs), m.name()], ["restart", m.to], `${runsAs} ${tried}`);
+	}
 	for (let i = 0; i < 3; i += 1) assert.deepEqual([start(m.from), m.name(), readJournal(m.dir).journal.waits], ["wait", m.to, "name-shadowed"]);
 	assert.deepEqual([start(m.from, { lock: () => ({ refusal: "setup-busy" }) }), readJournal(m.dir).journal.waits], ["wait", "setup-lock"]);
 	assert.equal(start(m.to), "go-on");
