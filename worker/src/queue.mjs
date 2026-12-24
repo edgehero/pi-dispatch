@@ -1,3 +1,4 @@
+import { answerStartsChecked } from "./approval-first.mjs";
 import { makeApprovalStore } from "./approval-state.mjs";
 import { councilHears, councilWordOf } from "./council-said.mjs";
 import { validateFork } from "./fork-job.mjs";
@@ -21,6 +22,7 @@ import { chainedJobId, localJobId, deliveryJobId, gitlabDeliveryJobId, forgeDeli
 import { semanticItemOf } from "./forges.mjs";
 import { PR_CLOSE_ACTIONS } from "./triggers.mjs";
 import { consoleAnswerBy, consoleDraftOf, consoleQuestionOf } from "./console-answer.mjs";
+import { makeQuestionPauseStore } from "./question-pause-store.mjs";
 import { makeQuestionStore } from "./question-record.mjs";
 import { questionTakes, readReply } from "./question-runtime.mjs";
 import { isTodo, normalizeTodoReport } from "./question-todo.mjs";
@@ -131,6 +133,10 @@ export async function enqueueMergeGateJob(queue, step, subject, { delayMs = 0, j
  * its question while another run of the task asks for an approval, and an answer to one must not decide the other. The console says which question it
  * answers. On the forge a change to a protected file is decided in the console, so there a reply that an open question takes is that question's,
  * and /decline is so only where a question asks for one.
+ *
+ * A question whose answer could not start its run while the change waits (approval-first.mjs) takes only what can be meant for nothing else, the word it asked
+ * for, and its person hears what comes first. Plain words are then the change's, whose own comment asks for them: taken by the question they
+ * reached neither.
  * Any other approval keeps every reply, as it always did. Throws where the questions could not be read.
  */
 async function answersAQuestion(data, request, redis) {
@@ -139,7 +145,16 @@ async function answersAQuestion(data, request, redis) {
 	const open = await makeQuestionStore({ redis }).openOnItem(data);
 	if (open.error) throw new Error("question-state-unavailable");
 	const reply = readReply(data.trigger.comment.body, { phrase: data.trigger.matched?.phrase });
-	return open.ok && open.records.some((record) => !isTodo(record) && (reply.decision === null || record.options === "approve-decline") && questionTakes(record, reply));
+	if (!open.ok) return false;
+	const plain = reply.decision === null && reply.choice === undefined;
+	for (const record of open.records) {
+		if (isTodo(record) || (reply.decision !== null && record.options !== "approve-decline") || !questionTakes(record, reply)) continue;
+		if (!plain || !answerStartsChecked(record)) return true;
+		const standing = await makeQuestionPauseStore({ redis }).standing(record.id, record.generation);
+		if (standing === "unread") throw new Error("question-state-unavailable");
+		if (standing === "live") return true;
+	}
+	return false;
 }
 
 /**

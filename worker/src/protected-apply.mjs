@@ -20,6 +20,8 @@ export const JOB_BRANCH_RE = /^pi\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export const APPLY_AUTHOR = Object.freeze({ name: "pi-dispatch", email: "pi-dispatch@noreply.invalid" });
 /** How deep a retry looks for its commit below a branch that went on. */
 export const APPLY_LOOK_DEPTH = 100;
+/** And how deep before it is said that a commit was pushed over: that is told to a person and to pi. */
+export const GONE_LOOK_DEPTH = 1_000;
 
 /** A name in a commit message: one plain line that calls nobody (`@name`) and refers to nothing (`#1`). */
 export function nameInMessage(name) {
@@ -106,10 +108,10 @@ export async function holdsCommit(repo, { tip, commit }) {
 	return (await commitsUnder(repo, tip)).has(commit);
 }
 
-/** `tip` and the commits below it, as far down as `APPLY_LOOK_DEPTH`. */
-export async function commitsUnder(repo, tip) {
-	await fetchCommits(repo, [tip], { depth: APPLY_LOOK_DEPTH });
-	return new Set(String(await repo.git(["rev-list", `--max-count=${APPLY_LOOK_DEPTH * 10}`, tip])).split("\n").filter(Boolean));
+/** `tip` and the commits below it, as far down as `depth`. */
+export async function commitsUnder(repo, tip, depth = APPLY_LOOK_DEPTH) {
+	await fetchCommits(repo, [tip], { depth });
+	return new Set(String(await repo.git(["rev-list", `--max-count=${depth * 10}`, tip])).split("\n").filter(Boolean));
 }
 
 /** What `commit` holds at each of `paths`: a Map of path to `{ blob, mode }` or null. */

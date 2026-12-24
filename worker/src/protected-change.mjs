@@ -21,7 +21,7 @@
  */
 import { createHash } from "node:crypto";
 import { changeOf } from "./approval-state.mjs";
-import { JOB_BRANCH_RE, applyMessage, branchTip, commitsUnder, pushCommit, takeBackMessage, takeBackTree } from "./protected-apply.mjs";
+import { GONE_LOOK_DEPTH, JOB_BRANCH_RE, applyMessage, branchTip, commitsUnder, pushCommit, takeBackMessage, takeBackTree } from "./protected-apply.mjs";
 import { protectedChangeOff } from "./protected-change-forges.mjs";
 import { PROTECTED_TRIES_MAX, TAKE_BACK_TRY_MS, isOpen, isOwnCommit, seenByAPerson } from "./protected-change-store.mjs";
 import { PatchRefusal, changeDigest, judgePatch, withScratchRepo } from "./protected-patch.mjs";
@@ -40,7 +40,7 @@ const LOOK_SELDOM_MS = 60 * 60_000;
  * Why a person is asked again, or a take back was not done, one word each. The console holds the sentences. `unreached` is a branch that was read and
  * holds nothing of it, `unread` one that could not be read, so nobody knows.
  */
-export const CHANGE_LAST = Object.freeze(["moved", "identity", "closed", "unreached", "unread", "policy", "changed-since", "merged"]);
+export const CHANGE_LAST = Object.freeze(["moved", "identity", "closed", "unreached", "unread", "policy", "changed-since", "merged", "dropped"]);
 
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const WORKFLOW_DIR = ".github/workflows/";
@@ -52,6 +52,7 @@ const same = (files) => files.map((f) => ({ path: f.path, before: f.before, afte
 export function appliedText({ commit, branch, checks, undone = false }) {
 	const short = commit.slice(0, 12);
 	if (undone) return `A person approved your change, it stood on ${branch} as commit ${short}, and a person took it back since. The files are as they were. Fetch the branch before you go on, and do not propose the same change again.`;
+	if (checks === "dropped") return `A person approved your change and it was put on ${branch} as commit ${short}, but that commit is not on the branch any more: somebody pushed over it. Fetch the branch and look whether those files still hold it. If they do not, propose it again, or go on without it and say so. Do not push those files yourself.`;
 	const said = { passed: "The checks on it passed.", failed: "Checks on it failed: read them and go on from there.", none: "No check was reported on it.", unreadable: "Its checks could not be read.", waiting: "Its checks were still running after two hours." }[checks];
 	return `A person approved your change and it stands on ${branch} as commit ${short}, exactly as you proposed it. Fetch the branch before you go on, and do not push those files yourself. ${said}`;
 }
@@ -185,9 +186,9 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 	}
 
 	/** What stands on the branch now, by the jobs' own read token: `{ tip, has(commit) }`. `gone` is the head to read where the branch is no more. */
-	const lookOn = (forge, repo, branch, token, gone = null) => scratch({ remoteUrl: forge.remoteUrl(repo), token }, async (git) => {
+	const lookOn = (forge, repo, branch, token, gone = null, depth = undefined) => scratch({ remoteUrl: forge.remoteUrl(repo), token }, async (git) => {
 		const tip = (await branchTip(git, branch)) ?? gone;
-		const there = tip === null ? new Set() : await commitsUnder(git, tip);
+		const there = tip === null ? new Set() : await commitsUnder(git, tip, depth);
 		return { tip, has: (commit) => commit !== undefined && there.has(commit) };
 	});
 	/** The same with the pull request `pr`'s own state: `{ tip, has, over, merged }`. A merged branch is often deleted, and its head still says what went in. */
@@ -196,6 +197,23 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 		const state = await forge.read.pullRequestStateOf({ request: reads.request, repo, number: pr });
 		if (state === null) throw new Error("the pull request could not be read");
 		return { ...(await lookOn(forge, repo, branch, reads.token, state.merged ? (state.head ?? null) : null)), merged: state.merged === true, over: state.merged === true || state.closed === true };
+	}
+	/**
+	 * Which of the applied `entries` of one pull request its branch does not hold any more, since somebody pushed over them. Null of a pull request that is
+	 * over. A head that is the commit itself needs no git; one that seems gone is looked for deeper before anybody hears it.
+	 */
+	async function droppedOf(forge, { repo, branch, pr }, entries) {
+		const reads = await forge.reads(repo);
+		const state = await forge.read.pullRequestStateOf({ request: reads.request, repo, number: pr });
+		if (state === null) throw new Error("the pull request could not be read");
+		if (state.merged === true || state.closed === true) return null;
+		let left = entries.filter((c) => c.commit !== state.head);
+		for (const depth of [undefined, GONE_LOOK_DEPTH]) {
+			if (left.length === 0) break;
+			const seen = await lookOn(forge, repo, branch, reads.token, null, depth);
+			left = seen.tip === null ? [] : left.filter((c) => !seen.has(c.commit));
+		}
+		return left;
 	}
 	const isIt = (c) => (x) => x.requestId === c.requestId && x.commit === c.commit;
 
@@ -317,8 +335,9 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 		let seen = null;
 		if (!undone) {
 			try {
+				if ((await droppedOf(f, change, [change]))?.length > 0) word = "dropped";
 				const { request: ask } = await f.reads(change.repo);
-				const checks = await f.read.checksStateOf({ request: ask, repo: change.repo, sha: change.commit, required: null, pullRequest: change.pr });
+				const checks = word !== null ? { state: null } : await f.read.checksStateOf({ request: ask, repo: change.repo, sha: change.commit, required: null, pullRequest: change.pr });
 				seen = hash(JSON.stringify([checks.state, checks.names]));
 				// A pass counts once two looks see the same checks passed: a job that waits on another is not listed yet.
 				if (checks.state === "failed" || (checks.state === "passed" && change.checksSeen === seen)) word = checks.state;
@@ -332,7 +351,7 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 		}
 		const out = await note(request, (is) => (is?.step === "applied" ? { change: { ...is, step: "going", checks: undone ? "taken-back" : word }, text: appliedText({ commit: change.commit, branch: change.branch, checks: word, undone }) } : null));
 		if (!out.ok) return { step: "applied" };
-		await ledger.edit(change, (list) => (list.some((c) => c.requestId === request.requestId) ? list.map((c) => (c.requestId === request.requestId ? { ...c, went: now() } : c)) : null)).catch(() => {});
+		await ledger.edit(change, (list) => (list.some((c) => c.requestId === request.requestId) ? list.map((c) => (c.requestId === request.requestId ? { ...c, went: now(), ...(word === "dropped" && c.state === "applied" ? { last: { word, at: now() } } : {}) } : c)) : null)).catch(() => {});
 		await goOn(out.request);
 		return { step: "going", queued: true };
 	}
@@ -384,7 +403,7 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 			const tip = await branchTip(git, branch);
 			if (tip === null) return { refused: "closed" };
 			const tree = await takeBackTree(git, { tip, parent: entry.parent, files: entry.files });
-			if (tree === null) return { refused: "changed-since" };
+			if (tree === null) return { refused: (await commitsUnder(git, tip, GONE_LOOK_DEPTH)).has(entry.commit) ? "changed-since" : "dropped" };
 			undo.parent = tip;
 			return pushCommit(git, {
 				branch, parent: tip, tree, at: asked.at, message: takeBackMessage({ files: entry.files, by: asked.by, commit: entry.commit }),
@@ -460,8 +479,26 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 		if (c.state === "undoing" && now() - c.undo.at >= TAKE_BACK_TRY_MS) await back({ last: { word: "unreached", at: now() } });
 	}
 
+	/**
+	 * After a run on an item has ended, since it may have pushed over what a person approved there: whether each applied change still stands on its branch, for
+	 * whoever reads that it does (`last`, the word `dropped`). Nothing for an item without one. Never throws; one that could not be read is as it was.
+	 */
+	async function look({ kind, repo, target }) {
+		if (forgeOf(kind) === null || !["issue", "pull_request"].includes(target?.type) || !Number.isSafeInteger(target.number)) return;
+		try {
+			const all = (await ledger.on({ kind, repo, number: target.number })).filter((c) => c.state === "applied" && c.undo === undefined && !["merged", "closed"].includes(c.last?.word));
+			for (const [branch, pr] of new Map(all.map((c) => [`${c.branch} ${c.pr}`, [c.branch, c.pr]])).values()) {
+				const mine = all.filter((c) => c.branch === branch && c.pr === pr);
+				const dropped = await droppedOf(forgeOf(kind), { repo, branch, pr }, mine);
+				if (dropped === null) continue;
+				const moved = mine.filter((c) => dropped.includes(c) !== (c.last?.word === "dropped"));
+				if (moved.length > 0) await ledger.edit({ kind, repo, branch }, (list) => list.map((c) => (c.state === "applied" && moved.some((m) => isIt(m)(c)) ? { ...c, last: c.last?.word === "dropped" ? undefined : { word: "dropped", at: now() } } : c)));
+			}
+		} catch (error) { log("protected_change_look_failed", { code: error?.code ?? "error" }); }
+	}
+
 	return {
-		propose, apply, carry, takeBack, gaveUp, settle,
+		propose, apply, carry, takeBack, gaveUp, settle, look,
 		/** Whether any branch has a push whose end nobody saw. A Valkey error throws. */
 		anyOpen: () => ledger.anyOpen(),
 		/** Whether the worker itself put `head` on the branch for a person: a follow-up reads it as the jobs' own, and it spends no round. Unreadable is no. */
@@ -469,13 +506,14 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 		/**
 		 * The commits this worker put on the branch of a job's item for a person, the oldest first: `[{ branch, commit, undone }]`, or null where they could
 		 * not be read. One that is on its way is among them: whoever is told of it fetches the branch before they push. For a run that waited in its
-		 * sandbox meanwhile (issue #1567), whose clone knows of none of it.
+		 * sandbox meanwhile (issue #1567), whose clone knows of none of it. `sure` leaves out what is on its way, for what a clone made now is sure to
+		 * have: written down before its push, such a commit may still come after the clone.
 		 */
-		placed: async ({ kind, repo, target }) => {
+		placed: async ({ kind, repo, target }, { sure = false } = {}) => {
 			if (!["issue", "pull_request"].includes(target?.type) || !Number.isSafeInteger(target.number)) return [];
 			try {
 				const mine = (c) => (target.type === "issue" ? c.branch === issueBranch(target.number) : c.pr === target.number);
-				return (await ledger.on({ kind, repo, number: target.number })).filter(mine).flatMap((c) => [...(c.state === "applying" && c.last?.word === "unreached" ? [] : [{ branch: c.branch, commit: c.commit, undone: false }]), ...(!["undoing", "taken-back"].includes(c.state) ? [] : [{ branch: c.branch, commit: c.undo.commit, undone: true }])]);
+				return (await ledger.on({ kind, repo, number: target.number })).filter(mine).flatMap((c) => [...(c.last?.word === "dropped" || (c.state === "applying" && (sure || c.last?.word === "unreached")) ? [] : [{ branch: c.branch, commit: c.commit, undone: false }]), ...(!["undoing", "taken-back"].includes(c.state) || (sure && c.state === "undoing") ? [] : [{ branch: c.branch, commit: c.undo.commit, undone: true }])]);
 			} catch { return null; }
 		},
 		/** `seenByAPerson` for one pull request, or null where nothing was approved on its branch or it could not be read. */

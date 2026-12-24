@@ -4,7 +4,7 @@ import { changeShown } from "../../src/protected-change-view.mjs";
 import { parseHunks, rebuild, shownRows } from "../../../worker/src/protected-patch.mjs";
 import { drawNeeds, needsFleet } from "./needs-goldens.mjs";
 import { TASKS_NOW, tasksSnapshot } from "./task-goldens.mjs";
-import { drawTask, gh, recordOf, run, taskFleet } from "./task-page-goldens.mjs";
+import { ASK, ASK_TEXT, drawTask, gh, recordOf, run, taskFleet } from "./task-page-goldens.mjs";
 
 // A change to a protected file on its task and in Needs you (issue #1571, the WorkApproveChange card): the card's own words and lines, the
 // ones that take, a branch that moved, an identity that cannot push it, a long one, and what stands on the branch after an approval.
@@ -61,6 +61,12 @@ export async function changeData(who) {
   const snapshot = await tasksSnapshot({ parked: [CHANGE_ROW] });
   return loadPageData("task", { item: CHANGE_ITEM }, { fleet: fleetOf(CHANGE, { changes: [applied()] })(snapshot), now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" }, work: { ofItem: async () => ({ record: RECORD }) } }, { role: "operator", readOnly: false, ...who });
 }
+/** An open question of another run on the change's own task, whose answer starts a run: `first` is what has to be over before it. */
+export const BESIDE = Object.freeze({ ...ASK, target: "acme/api#183", jobId: "gh-other", first: undefined, question: { ...ASK.question, mode: "fresh" } });
+export const drawBeside = (first, { row = CHANGE_ROW, over = {}, ...opts } = {}) => {
+  const texts = { ...textsOf(CHANGE), [ASK.question.id]: ASK_TEXT };
+  return drawTask(CHANGE_ITEM, { parked: [...(row === null ? [] : [row]), { ...BESIDE, first }], records: { [CHANGE_ITEM]: RECORD }, fleet: (s) => taskFleet(s, { titles: { [CHANGE_ITEM]: "Run the export tests in CI" }, openers: { [CHANGE_ITEM]: "lee" }, texts, over: { changesOn: async () => ({ changes: row === null ? [applied()] : [] }), ...over } }), ...opts });
+};
 const needs = async ({ role = "operator", readOnly = false } = {}) => {
   const snapshot = await tasksSnapshot({ parked: [CHANGE_ROW] });
   return drawNeeds({ snapshot, role, readOnly, fleet: { ...needsFleet(snapshot), requestTexts: async () => ({ texts: textsOf(CHANGE) }) } });
@@ -83,6 +89,10 @@ export const CHANGE_DRAW = Object.freeze({
   "task-change-unread.operator": () => drawChange({ ...CHANGE, last: { word: "unread", at: ago(MIN) } }, { changes: [applied({ state: "applying", last: { word: "unread", at: ago(MIN) } })] }),
   "task-change-stuck.operator": () => drawChange(CHANGE, { row: null, changes: [applied({ last: { word: "unreached", at: ago(MIN) }, undo: { by: "sam", at: ago(9 * MIN), commit: "9a3".padEnd(40, "1") } })] }),
   "task-change-done.operator": () => drawChange(CHANGE, { row: null, changes: [applied()] }),
+  "task-change-over.operator": () => drawChange(CHANGE, { row: null, changes: [applied({ last: { word: "dropped", at: ago(MIN) } })] }),
+  "task-change-first.operator": () => drawBeside({ change: true, state: "waits" }),
+  "task-change-first.viewer": () => drawBeside({ change: true, state: "waits" }, { role: "viewer" }),
+  "task-change-checks.operator": () => drawBeside({ change: true, state: "checks" }, { row: null }),
   "task-change-back.operator": () => drawChange(CHANGE, { row: null, changes: [applied({ state: "applying" }), applied({ requestId: "f".repeat(64), state: "taken-back", undo: { by: "sam", at: ago(MIN), commit: "9a3".padEnd(40, "1") } })] }),
   "needs-change.operator": () => needs(),
   "needs-change.viewer": () => needs({ role: "viewer" }),

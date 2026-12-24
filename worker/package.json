@@ -155,6 +155,7 @@
     "./capabilities": "./src/capabilities.mjs",
     "./parked": "./src/parked.mjs",
     "./deferred-start": "./src/deferred-start.mjs",
+    "./approval-first": "./src/approval-first.mjs",
     "./approval-policy": "./src/approval-policy.mjs",
     "./approval-runtime": "./src/approval-runtime.mjs",
     "./approval-state": "./src/approval-state.mjs",

@@ -2650,6 +2650,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (asked === null || typeof deps.fleet?.question !== "function") return;
     const withText = who?.role === "operator" || (who?.live === true && who?.role === undefined);
     data.question = await askedOr(() => deps.fleet.question(asked.id, { withText }), { unreachable: true });
+    // Issue #1571: and what has to be over before it can be answered, for a form is drawn of it.
+    if (formsDrawn(who) && typeof deps.fleet.answerFirst === "function" && data.question?.question?.state === "open") data.answerFirst = await askedOr(() => deps.fleet.answerFirst(asked.id), null);
   };
   /**
    * The words of `ids`' open requests as this load may hold them (issue #1356), and whether the files their images show are

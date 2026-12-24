@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { InfraRetry, runJob } from "../src/processor.mjs";
 import { AUTOMATION_OFF_TODO_COMMENT, PARKED_COMMENT, parkedComment, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, QUESTION_OPEN_CHOICE_COMMENT, QUESTION_OPEN_COMMENT, QUESTION_OPEN_DECISION_COMMENT, QUESTION_OPEN_TODO_COMMENT, QUESTION_UNSAVED_COMMENT, questionOpenComment, REFUSAL_COMMENTS, TODO_GIVEN_BACK_COMMENT } from "../src/comment-tables.mjs";
+import { replyFirstText } from "../src/approval-first.mjs";
 import { isOwnComment } from "../src/own-comments.mjs";
 import { makeFinishLines } from "../src/finish-line.mjs";
 import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
@@ -1202,5 +1203,35 @@ test("issue #1567: where a question cannot wait it ends the run as before, and t
 		assert.deepEqual(w.none, [[w.id, reason]]);
 		assert.deepEqual([w.did.length, comments(w.calls).length], [1, 1]);
 		assert.doesNotMatch(comments(w.calls)[0], /same run/);
+	}
+});
+
+test("issue #1571: an answer whose run a change on the item holds back is said once, with what comes first, and no council is asked about a question that is so", { skip }, async () => {
+	const first = { change: true, state: "checks" };
+	const store = { before: async () => ({ refused: "approval-request-unbound" }), finish: async () => ({ ok: true }) };
+	for (const kind of KINDS) {
+		const w = await answeredAsk(kind);
+		w.d.calls.length = 0;
+		const out = await pickUp(w, { runContainer: noContainer, data: { gates: ["protected-change"], resume: true }, approvalRuntime: store, approvalFirst: { on: async () => ({ first }) } });
+		assert.deepEqual([out.outcome, out.reason, (await w.d.store.read(w.id)).record.state], ["policy", "approval-request-unbound", "open"], kind);
+		const said = comments(w.d.calls);
+		assert.deepEqual(said, [replyFirstText(first, kind === "a question" ? "started" : "report")], kind);
+		assert.match(said[0], /open again/);
+		assert.equal(isOwnComment(said[0]), true, "a council reads it as nobody's");
+	}
+	const plain = [];
+	const refused = async (over, says) => runJob({ ...commentOf(await answeredAsk("a question").then((w) => w.d), "@pi hello"), gates: ["x"], ...over }, { queueJobId: "gh-plain", approvalRuntime: store, approvalFirst: { on: async () => says }, comment: async (_job, text) => void plain.push(text), log: () => {} });
+	await refused({}, { first });
+	await refused({}, { first: { change: false, state: "waits" } });
+	await refused({}, { error: "x" });
+	assert.equal(plain[0], replyFirstText(first, "reply"));
+	for (const text of plain.slice(1)) assert.match(text, /^Refused: approval-request-unbound\./, "an ordinary approval's words are as they were");
+	for (const held of [null, first]) {
+		const d = await deployment();
+		const councils = [];
+		d.setExit({ reason: "awaiting-input", file: { ask: { key: "merge", cue: "owner-decision", options: "approve-decline", question: "Merge?" }, withdraw: [] } });
+		const got = await runJob(review(d.repo), d.deps({ queueJobId: "gh-council-1571", councilRuntime: { afterPark: async (args) => (councils.push(args.request.kind), null) }, approvalFirst: { asked: async (id) => (assert.match(id, /^[a-f0-9]{64}$/), { first: held }) } }));
+		assert.equal(got.question.role, "ask");
+		assert.deepEqual(councils, held === null ? ["question"] : []);
 	}
 });

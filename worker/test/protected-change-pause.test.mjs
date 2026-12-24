@@ -81,6 +81,26 @@ test("the list is the item's own: an issue's branch, a pull request by its numbe
 	assert.deepEqual([await of({ type: "issue", number: 7 }), await of({ type: "pull_request", number: 9 }), await of({ type: "issue", number: 9 }), await of({ type: "pull_request", number: 7 }), await of(undefined)], [mine, mine, [], [], []]);
 }));
 
+test("a sandbox whose clone was made while a commit was on its way is told of it, and one made after it is not", { skip }, withWorld(async (p, patch) => {
+	const { requestId } = await p.park(patch);
+	// Written down before its push, which came after the clone.
+	const { commit } = await p.approve(requestId);
+	const list = await p.ledger.list(p.at);
+	await p.ledger.edit(p.at, () => list.map((c) => ({ ...c, state: "applying" })));
+	const target = { type: "issue", number: 7 };
+	assert.deepEqual([await p.changes.placed({ kind: "github", repo: p.repo, target }, { sure: true }), (await p.changes.placed({ kind: "github", repo: p.repo, target })).length], [[], 1]);
+	const w = await waiting(p);
+	await p.ledger.edit(p.at, () => list);
+	await goesOn(w, "go left");
+	assert.ok(w.heard[0].includes(`as commit ${commit.slice(0, 12)}`));
+	// What this run pushes over is said to be gone once it has ended.
+	p.site.commit({ "README.md": "from the clone before it\n" });
+	assert.equal((await p.ledger.list(p.at))[0].last, undefined);
+	w.end();
+	await w.result;
+	assert.equal((await p.ledger.list(p.at))[0].last?.word, "dropped");
+}));
+
 /** What the queue makes of a comment on the task, as the receiver or the console hands it over. */
 const comes = async (p, body, over = {}) => {
 	const added = [];

@@ -2600,8 +2600,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					},
 				});
 				let left = null;
-				const placedNow = async () => (deps.protectedChanges?.placed ? deps.protectedChanges.placed(effectiveJob) : []);
-				let placedThen = placedNow();
+				const placedNow = async (over) => (deps.protectedChanges?.placed ? deps.protectedChanges.placed(effectiveJob, over) : []);
+				let placedThen = placedNow({ sure: true });
 				return {
 					why: hostBudget && leaveSlot !== null ? null : "host",
 					run: { holds, store: deps.questionPauses.store, board: deps.questionPauses.board, hours: pauseRule.hours, memMiB: size.memMiB, project, jobId: job.id, queue: job.queueName ?? QUEUE, runId: runIdOf(job), host: hostName || null, startedAt, signal, now, log: deps?.log ?? (() => {}) },
@@ -3661,7 +3661,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				await Promise.resolve(deps.comment(job.data, net.text)).catch(() => {});
 			}
 			// After the refusal's own words: the item read that the answer was received.
-			if (given?.ok && given.say !== null && deps?.comment) await Promise.resolve(deps.comment(job.data, given.say)).catch(() => {});
+			if (given?.ok && given.say !== null && result.itemTold !== true && deps?.comment) await Promise.resolve(deps.comment(job.data, given.say)).catch(() => {});
 			if (shouldReleaseSemanticWindow(result)) await releaseSemanticWindow(job, deps?.log, { cause: "policy" });
 			// Settlement failure must not retry a command that already finished. Reconciliation observes its terminal
 			// queue state and completes the same compare-by-generation transition after the connection recovers.
@@ -3670,6 +3670,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					await deps.localEventRuntime.store.finish(job.data.localEvent, { owner: String(token ?? job.id), discard: job.data.localEvent.once === true });
 				} catch { deps?.log?.("local_event_settle_failed", { jobId: job.id }); }
 			}
+			// Issue #1571: a run that worked may have pushed over a change a person approved on its item, which its task then says.
+			if (result !== null && typeof result === "object" && result.outcome !== "policy") await deps?.protectedChanges?.look?.(job.data);
 			return given?.error ? { ...result, startOnRecord: true } : result;
 		} catch (error) {
 			deferred = error instanceof DelayedError;

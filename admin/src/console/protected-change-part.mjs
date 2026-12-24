@@ -126,7 +126,9 @@ export function changesDone(read, view, { over = false } = {}) {
     const gone = over || c.last?.word === "merged" || c.last?.word === "closed";
     const stuck = backStuck(c, view.now);
     const act = !canAct(view) || (c.state === "undoing" && !stuck) || gone ? null : ui.actForm({ action: "change-take-back", hidden: [["kind", c.kind], ["repo", c.repo], ["branch", c.branch], ["requestId", c.requestId], ["commit", c.commit]], label: CHANGE_WORDS.back, kind: ["sm", "ghost"] });
-    return ui.banner({ status: "ok", sm: true, title: `Applied to #${c.pr}`, body: html`${said}${stuck ? CHANGE_WORDS.stuck : c.state === "undoing" ? "It is being taken back." : why ?? appliedSays(c)}`, ...(act === null ? {} : { actions: act }) });
+    // Said to be there only while the worker finds it there: a person or pi can push over it.
+    const dropped = c.last?.word === "dropped" && !gone;
+    return ui.banner({ status: dropped ? "attention" : "ok", sm: true, title: dropped ? `Pushed over on #${c.pr}` : `Applied to #${c.pr}`, body: html`${said}${stuck ? CHANGE_WORDS.stuck : c.state === "undoing" ? "It is being taken back." : why ?? appliedSays(c)}`, ...(act === null ? {} : { actions: act }) });
   };
   return html`<div data-slot-here>${rows.map(one)}</div>${rows.some((c) => c.state === "applied" && c.last === undefined) ? html`<p class="wf-sys__l">${CHANGE_WORDS.backSays}</p>` : null}`;
 }

@@ -76,7 +76,8 @@ import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { setAskText, setLead, setWord } from "../question-set-part.mjs";
 import { TODO_WORDS, todoListText, todoPlace, todoViewerText } from "../todo-part.mjs";
-import { waitsPaused } from "../pause-part.mjs";
+import { comesFirst, waitsPaused } from "../pause-part.mjs";
+import { answerFirstText } from "@edgehero/pi-dispatch/approval-first";
 import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, askerWord, endWords, endsOf, heldImagesText, heldUnnamedOf, markOfItem, needItemHtml, needsYouOrder, requestDetailsOf, requestPriority } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
@@ -936,7 +937,9 @@ export function needsItemsOf(need, view, projects) {
     const checked = operator ? [["Asked", resident ? html`${at === null ? "" : html`${clockHtml(at, view.now)} `}on its page` : html`${at === null ? null : html`${clockHtml(at, view.now)}${again === null ? "" : html`, again ${clockHtml(again, view.now)}`} `}by <span class="code">${p.jobId}</span>`], ...(heldImagesText(request) === null ? [] : [["Held back", heldImagesText(request)]])] : null;
     // Its controls: one row of answers where the load's check says this console can take the answer (the open task's
     // own preview and Confirm), else Answer where it is answered; nothing on a console that takes no change.
-    const answerable = full && !guarded && !resident && !fresh && check?.ok === true && (approval || (p.question?.options === "choice" && p.question.state === "open" && choices.length > 0));
+    // Issue #1571: one whose answer an approval on its task goes before is no answer to give here yet: it says what comes first.
+    const first = comesFirst(p, view);
+    const answerable = first === null && full && !guarded && !resident && !fresh && check?.ok === true && (approval || (p.question?.options === "choice" && p.question.state === "open" && choices.length > 0));
     let answer = null;
     let acts = null;
     let after = null;
@@ -958,8 +961,9 @@ export function needsItemsOf(need, view, projects) {
       // answered on its page. Where the planner's check could not be read, the item says so.
       const hasId = typeof p?.question?.id === "string" && /^[a-f0-9]{64}$/.test(p.question.id);
       if (!todo) answerHref = resident ? (hasId ? residentQuestionHref(p.resident, p.question.id) : hrefTo(view, "resident", { name: p.resident }, "fleet")) : taskAt;
-      if (!todo) acts = answerHref === null ? null : ui.btn({ href: answerHref, kind: ["sm"], icon: "comment", label: "Answer" });
+      if (!todo) acts = answerHref === null ? null : first !== null ? ui.btn({ href: answerHref, kind: ["sm", "ghost"], icon: "chev-r", label: "Open its task" }) : ui.btn({ href: answerHref, kind: ["sm"], icon: "comment", label: "Answer" });
       if (check?.unreachable === true && !todo) after = NEED_CHECK_UNREAD;
+      if (first !== null) { after = answerFirstText(first); answerHref = null; }
       if (resident && answerHref !== null) after = "Answer opens a preview on its page.";
       // Issue #1495: its choices, or Approve and Decline, as buttons each opening the preview its page opens, as a run's
       // request's are; words are written on its page, which Answer still opens.
@@ -994,7 +998,7 @@ export function needsItemsOf(need, view, projects) {
     // The preview has the planner's exact posting policy. For approvals it depends on the
     // original event, which the parked row does not carry. Never infer that policy from a PR number.
     const forge = FORGE_LABELS[p.kind];
-    const result = !full || moved || typeof p.answering === "string" ? null
+    const result = !full || moved || first !== null || typeof p.answering === "string" ? null
       : resident ? `Your ${todo ? "report" : decision ? "decision" : "answer"} goes to ${p.resident}. No run starts.`
       : guarded ? null
       : approval ? "Your decision is recorded and starts another run. Check the preview for where it is shared."
@@ -1002,7 +1006,7 @@ export function needsItemsOf(need, view, projects) {
       : fresh ? `${waitsPaused(p, view) ? "Your answer goes to the run that waits for it." : "Your answer starts a new run."}${forge ? ` It is posted on ${forge} with your name.` : ""}`
       : p.question?.mode === "resume" && check?.ok === true ? `Your answer resumes this run.${forge ? ` It is posted on ${forge} with your name.` : ""}` : null;
     items.push({
-      kind, ...(word ? { word } : {}), result, project, prio: requestPriority(p, view.now), at, request: p, onHold: todoHeld(p.question, view.now) !== null, limits: check?.ok === true ? check : null,
+      kind, ...(word ? { word } : {}), result, project, prio: requestPriority(p, view.now), at, request: p, onHold: todoHeld(p.question, view.now) !== null, ...(first !== null ? { waitsTurn: true } : {}), limits: check?.ok === true ? check : null,
       // Issue #1357: what its own page draws the answer from (`panels/request.mjs`), an operator's who may answer alone.
       asked: full ? { text: said, choices, labelOf, suggested: marked, advised: advised !== null, why: rec?.why ?? null, change: typeof rec?.change === "string" ? rec.change : null } : { text: null, choices: [], labelOf: null, suggested: null, why: null, change: null },
       jobId: typeof p.jobId === "string" ? p.jobId : null,

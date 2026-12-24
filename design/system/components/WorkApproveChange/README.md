@@ -8,7 +8,7 @@ A change to a protected file: what it is for, what it can reach, its lines, and 
 - **Approve and apply** opens a preview, then adds one commit with exactly those lines, with the person's name in it. Take it back works until the merge.
 - **How it travels**: pi proposes, it is checked, a person sees it, it is applied, pi goes on. A change that does not fit goes back to pi and never reaches a person.
 - **In Needs you**: a row under Approve a change, and what a viewer reads of it.
-- **Every state**: the file changed first, it does not fit, another file, something else, declined, no permission, nobody can say whether it was applied, a take back that stopped, a file that can be run, a long change, a read-only console, another forge.
+- **Every state**: the file changed first, it does not fit, another file, something else, declined, no permission, nobody can say whether it was applied, a question on the same task, somebody pushed over it, a take back that stopped, a file that can be run, a long change, a read-only console, another forge.
 
 **Panels.** `p-wac-ask`, `p-wac-preview`, `p-wac-done`, `p-wac-reach`, `p-wac-how`, `p-wac-where`, `p-wac-states`.
 

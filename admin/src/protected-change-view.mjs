@@ -108,6 +108,7 @@ export const CHANGE_LAST_WORDS = Object.freeze({
 });
 export const TAKE_BACK_WORDS = Object.freeze({
   moved: "The branch moved while it was taken back. Try again.", unreached: "It was not taken back: the forge did not take it, and pi-dispatch stopped trying. Try again.", identity: "The merge identity can't push to it. It needs the Workflows permission.", closed: "The pull request is closed, so nothing was taken back.",
+  dropped: "Somebody pushed over that commit, so it is not on the branch any more. Look at the pull request for what the file holds now.",
   "changed-since": "Somebody changed the same file since, so nothing was taken back. Change it as any other file.", merged: "It has merged, so a change back is a change like any other.",
 });
 

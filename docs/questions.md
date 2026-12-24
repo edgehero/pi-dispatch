@@ -30,6 +30,10 @@ run it ([upgrading.md](upgrading.md)).
 
 In both modes the run ends at its question. With `run.pauseHours` it [waits in its sandbox](#a-sandbox-that-waits) first.
 
+**An approval on the same task comes first.** A task has one run at a time. While an approval, or a [change to a protected file](merge-grant.md#changes-to-protected-files), waits there or
+the run that goes on after it is not over, an answer that needs a new run cannot start one. The question then has no answer box and says what comes first. A sandbox that
+waits takes its answer at once.
+
 ## A sandbox that waits
 
 `run.pauseHours`, a whole number from 1 to 24 beside `run.awaitInput: true`, keeps the sandbox of a run that asked for that many

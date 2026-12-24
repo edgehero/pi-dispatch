@@ -56,6 +56,9 @@ export function pauseAt(p, view) {
 /** Whether the sandbox that asked `p` still waits, so that its answer goes to it. */
 export const waitsPaused = (p, view) => pauseAt(p, view)?.live === true;
 
+/** What has to be over on its task before question `p` can be answered (issue #1571, approval-first.mjs), or null: not where its sandbox still waits for the answer. */
+export const comesFirst = (p, view) => (p?.first === undefined || p.reason === "awaiting-approval" || waitsPaused(p, view) ? null : p.first);
+
 /** What is left of a wait, as the card says it: "12 minutes", "19h", "23h 34m". */
 const leftText = (ms) => (ms < 60_000 ? "less than a minute" : ms < 3_600_000 ? plural(Math.floor(ms / 60_000), "minute") : ageText(ms).replace(/ 0[mh]$/, ""));
 

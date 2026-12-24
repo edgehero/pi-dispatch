@@ -9,6 +9,7 @@ import { changeOf } from "../src/approval-state.mjs";
 import { APPLY_TRY_MS } from "../src/protected-change.mjs";
 import { PROTECTED_LOOK_MS, TAKE_BACK_TRY_MS, protectedBranchKey } from "../src/protected-change-store.mjs";
 import { bytesGit } from "../src/protected-patch.mjs";
+import { APPLY_LOOK_DEPTH } from "../src/protected-apply.mjs";
 import { WORKFLOW } from "./helpers/protected-site.mjs";
 import { protectedWorld } from "./helpers/protected-world.mjs";
 
@@ -280,4 +281,44 @@ test("a gate that was switched off after the press stops the tries that are left
 	w.stands = { refused: "approval-policy-changed" };
 	await w.runtime.sweep();
 	assert.deepEqual([w.site.tip(), (await w.request(requestId)).state, (await w.change(requestId)).last.word], [w.site.head, "pending", "policy"]);
+}));
+
+test("a commit that somebody pushed over is not said to stand: pi hears it once and goes on, and its page knows it, also after a later run", { skip }, withWorld(async (w, { requestId }) => {
+	const { commit } = await w.approve(requestId);
+	w.checks = { state: "passed", names: ["test"] };
+	assert.equal((await w.changes.carry(await w.request(requestId))).step, "applied");
+	// A push from the clone as it was before the change, which no fetch came between.
+	w.site.commit({ "README.md": "over it\n" });
+	assert.deepEqual(await w.changes.carry(await w.request(requestId)), { step: "going", queued: true });
+	const { decision } = await w.request(requestId);
+	assert.match(decision.text, new RegExp(`was put on pi/issue-7 as commit ${commit.slice(0, 12)}, but that commit is not on the branch any more: somebody pushed over it`));
+	assert.ok(!/it stands on/.test(decision.text));
+	assert.deepEqual(await entries(w), [["applied", commit, "dropped"]]);
+	assert.deepEqual(await w.changes.placed({ kind: "github", repo: w.repo, target: { type: "issue", number: 7 } }), [], "a sandbox that waited is not told that it is there");
+	// Put back by whoever has it, it stands again.
+	w.site.git(w.site.bare, ["update-ref", "refs/heads/pi/issue-7", commit]);
+	const item = { kind: "github", repo: w.repo, target: { type: "issue", number: 7 } };
+	await w.changes.look(item);
+	assert.deepEqual(await entries(w), [["applied", commit, undefined]]);
+	// More than a first look reads on top of it: still there.
+	w.site.git(w.site.work, ["fetch", "-q", w.site.bare, w.site.branch]);
+	w.site.git(w.site.work, ["reset", "-q", "--hard", "FETCH_HEAD"]);
+	for (let i = 0; i <= APPLY_LOOK_DEPTH; i += 1) w.site.git(w.site.work, ["commit", "-q", "--allow-empty", "-m", `n${i}`]);
+	w.site.git(w.site.work, ["push", "-q", "-f", w.site.bare, "HEAD:refs/heads/pi/issue-7"]);
+	await w.changes.look(item);
+	assert.deepEqual(await entries(w), [["applied", commit, undefined]]);
+	// A run that goes on may push over it too.
+	w.site.git(w.site.work, ["reset", "-q", "--hard", w.site.head]);
+	w.site.commit({ [YML]: WORKFLOW.replace("npm test", "npm run other") });
+	await w.changes.look({ ...item, target: { type: "pull_request", number: 9 } });
+	assert.deepEqual(await entries(w), [["applied", commit, "dropped"]]);
+	assert.deepEqual(await w.changes.takeBack({ ...w.at, requestId, commit, by: "sam" }), { refused: "dropped" }, "nobody changed that file since: it never held the lines");
+	w.pr.state = "closed";
+	w.site.git(w.site.bare, ["update-ref", "refs/heads/pi/issue-7", commit]);
+	await w.changes.look(item);
+	assert.deepEqual(await entries(w), [["applied", commit, "dropped"]], "over, so nobody looks any more");
+	w.away = true;
+	w.pr.state = "open";
+	await w.changes.look(item);
+	await w.changes.look({ kind: "local" });
 }));

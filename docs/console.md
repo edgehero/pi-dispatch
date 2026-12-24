@@ -1799,6 +1799,9 @@ whose run named choices of its own says that they are on its task. A row about a
 its forge, and names the repository whole where two on the list share a short name. A failing machine says when its doctor
 last ran ("checked Mon 15:39"), and stands in the list by that time.
 
+**A question that waits its turn** stays on the list and in the count. Where an approval or a change to a protected file on the same task comes first, its row has
+**Open its task** in place of an answer and says what comes first; [why](merge-grant.md#changes-to-protected-files).
+
 The list draws 20 rows at a time, with **More urgent** and **Less urgent** under it. A question a run is already
 answering is not on it: a line under the list names it with that run. A line says how many more open questions the
 console did not read, and one for each read that failed; the count is then "at least", and an empty list never says that

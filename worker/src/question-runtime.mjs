@@ -525,9 +525,10 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
  * queued, where a To do's run has to wait for another job that holds its item's window; `readItem(record)`
  * answers the item as the forge has it now (`{ state }`) or throws with the forge's `status`; `comment(job, text)` posts a
  * fixed sentence on the record's item and never throws; `councilBack({ council, id, runId, reason, settled })` gives back what a project's
- * council answered (issue #1241, council-settle.mjs `giveBack`), answering as `store.giveBack` does.
+ * council answered (issue #1241, council-settle.mjs `giveBack`), answering as `store.giveBack` does. `comesFirst(record, job)` (issue #1571) says what has
+ * to be over on the item before `job` can start (approval-first.mjs `before`).
  */
-export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = () => ({ unavailable: true }), now = () => Date.now(), host = null, enqueueContinuation, councilBack = null, pauses = null, readItem = null, comment = async () => {}, log = () => {} } = {}) {
+export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = () => ({ unavailable: true }), now = () => Date.now(), host = null, enqueueContinuation, councilBack = null, pauses = null, comesFirst = null, readItem = null, comment = async () => {}, log = () => {} } = {}) {
 	if (!store || typeof checkPolicy !== "function" || typeof enqueueContinuation !== "function") throw new TypeError("question runtime needs store, checkPolicy and enqueueContinuation");
 	/**
 	 * The digest of the run `record` is being asked under (`askerRunDigest`), or undefined where the live file does not hold it: the
@@ -653,7 +654,16 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 			// The reads and the answer are `decideQuestionPickup`'s (issue #1140), shared with the trigger edit preview; the
 			// writes they lead to are made here, and only here.
 			const decided = await decideQuestionPickup(job, { queuedAt, store, checkPolicy, now, log });
-			if (decided.bind) return bind(decided.bind, decided.answer, decided.found);
+			if (decided.bind) {
+				// Issue #1571: an answer whose run would be refused over an approval on the item is not taken, so nobody reads that it was. A
+				// report of a To do is: the record keeps it, and gives it back whole.
+				if (comesFirst !== null && job.todoReport === undefined) {
+					const waits = await comesFirst(decided.bind, continuationFields(decided.bind, decided.found));
+					if (waits.error) return { error: waits.error };
+					if (waits.first) return { refused: "approval-pending", record: decided.bind, first: waits.first };
+				}
+				return bind(decided.bind, decided.answer, decided.found);
+			}
 			if (decided.rebind) return rebind(decided.rebind, decided.found);
 			// Issue #1567: the run that asked may still wait paused on this host or another, and then the answer is its own to take, or went to it.
 			if (pauses !== null && job.questionContinuation !== undefined && (decided.claim || decided.refused || decided.withdraw)) {

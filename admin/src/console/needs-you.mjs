@@ -18,7 +18,7 @@
  * no mark says that it waits for one. A card in a lane
  * (issue #1357) is narrower, so it has short forms of its own: `suggestShort` and `blocksShort` without their reasons,
  * `unsuggested` that pi was asked for a suggestion and gave none, `todoOf` a To do's `{ question, words, act, href }` (issue #1470,
- * `todo-part.mjs`), `answerHref` where its one Answer leads, `titleHref`
+ * `todo-part.mjs`), `waitsTurn` true where something on its task has to be over before it can be answered (issue #1571), `answerHref` where its one Answer leads, `titleHref`
  * the task its title opens and `meta` the numbers under it. In full on its task, `ways` is every way to answer it, already
  * drawn (`panels/request.mjs` `requestWays`), `gate` and `spent` two more of its facts, and `counts` how many of each part
  * pi sent, which is what a viewer reads of them; `folds` are the accordion's parts the page itself adds (`foldHtml`),
@@ -585,7 +585,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
     const left = choices - NEED_CARD_CHOICES;
     const more = parts?.count || left > 0 ? html`<p class="ny__s">${ui.icon("layers", { size: "sm" })}More on its task: ${[...(left > 0 ? [`${left} more ${left === 1 ? "choice" : "choices"}`] : []), ...(parts?.count ? [parts.count] : [])].join(", ")}</p>` : null;
     // What follows the buttons on Home is the row's: a lane card says only what stops its answer.
-    const said = after === NEED_CHECK_UNREAD ? html`<span class="ny__after">${after}</span>` : null;
+    const said = after === NEED_CHECK_UNREAD || item.waitsTurn === true ? html`<span class="ny__after">${after}</span>` : null;
     const answerLink = !answer && !item.readOnly && typeof item.answerHref === "string" ? html`${ui.btn({ href: item.answerHref, kind: ["sm", "answer"], icon: "comment", label: "Answer" })}${typeof item.pageHref === "string" ? ui.btn({ href: item.pageHref, kind: ["sm"], icon: "chev-r", label: "Open its page" }) : null}` : null;
     const cardActs = answer || answerLink || links || item.acts ? html`<div class="ny__acts">${answer ?? answerLink ?? links ?? item.acts}${said}</div>` : null;
     const meta = item.meta ? html`<p class="tk__meta">${item.meta}</p>` : null;

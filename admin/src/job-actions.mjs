@@ -33,7 +33,9 @@ import { parseConnection, makeRedisClient, VALKEY_COMMAND_TIMEOUT_MS } from "@ed
 import { makeAnswerDraftStore } from "@edgehero/pi-dispatch/answerer";
 import { approvalConfigDigest, approvalReply, makeCheckApprovalPolicy } from "@edgehero/pi-dispatch/approval-policy";
 import { approvalPolicyOf, endChangedApproval, judgeApprovalEnd } from "@edgehero/pi-dispatch/approval-runtime";
+import { answerFirstText, makeApprovalFirst } from "@edgehero/pi-dispatch/approval-first";
 import { approvalChoicesOf, approvalTakenBy, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
+import { makeProtectedChangeStore } from "@edgehero/pi-dispatch/protected-change-store";
 import { QUESTION_CHOICE_KEY_RE } from "@edgehero/pi-dispatch/question-contract";
 import { takeCouncilOver } from "@edgehero/pi-dispatch/council-end";
 import { councilCounts } from "@edgehero/pi-dispatch/council-count";
@@ -2521,6 +2523,11 @@ export async function planParkedAnswer({
       // Issue #1571: a change to a protected file is approved under its own lines, by `change-approve` alone, whatever surface asks.
       if (current.request.change !== undefined && approvalDecision === "approved") return { refusal: "a change to a protected file is approved on its task's page, under its lines (approval-change-console); nothing was queued" };
     }
+    // Issue #1571: an answer of a kept conversation always starts a run that asks the approvals, whoever asked it.
+    if (!approval) {
+      const first = await answerFirstOf(redis, { mode: "resume", kind, repo: data.repo, target: data.target }, undefined, { now, timeoutMs });
+      if (first !== null) return { refusal: first.refusal };
+    }
     // Issue #647: an answer already queued or running has no record yet, so the later-run check above cannot see it.
     const pending = await readPendingAnswer({ queues: fleet.names.map((n) => fleet.queueOf(n)), kind: record.kind, target: record.target, runId: jobId, budget: pendingBudget, timeoutMs });
     if (pending.jobId) return { refusal: `${jobId} is being answered: ${pending.jobId} is queued or running on ${String(record.target)}` };
@@ -2625,6 +2632,19 @@ function planResidentAnswer(record, { who, generation, decision, choice, text, r
   return { ask: record.text, item: record.item, plan: { kind: "question-answer", resident: record.resident, id: record.id, generation: record.generation, decisionId: consoleDeliveryId(random), cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), decision: decides ? (decision === "approve" ? "approved" : "declined") : null, text: words, by: who, target: null, free: true } };
 }
 
+const ANSWER_FIRST_UNREAD = "whether an approval on this task goes first could not be read; try again. Nothing was queued";
+
+/**
+ * What has to be over on its item before an answer to the open question `record` can start its run `next` (issue #1571, approval-first.mjs):
+ * `{ refusal, first? }`, the sentence its page draws in place of the answer box, or null. Asked before anything is typed and before a
+ * preview, since the worker would refuse that run and the words would be typed for nothing. `redis` is the caller's own.
+ */
+export async function answerFirstOf(redis, record, next, { now = () => Date.now(), timeoutMs = 2500, report = false } = {}) {
+  const ask = async () => makeApprovalFirst({ approvals: makeApprovalStore({ redis, now }), changes: makeProtectedChangeStore({ redis, now }), pauses: makeQuestionPauseStore({ redis, now }) }).before(record, next);
+  const got = await within(ask().catch(() => ({ error: "unread" })), timeoutMs, () => ({ error: "timeout" }));
+  return got.error ? { refusal: ANSWER_FIRST_UNREAD, unread: true } : got.first ? { refusal: answerFirstText(got.first, { report }), first: got.first } : null;
+}
+
 /**
  * The run an answer to `record` starts, under its trigger as the file has it now (issue #1470): `{ job }`, the asking job with that
  * trigger's fields, so a preview names the limit the run will have and not the one it had when pi asked; or `{ refusal }`, as the
@@ -2677,6 +2697,8 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
     if (!askStands(record, generation)) return { refusal: "this question was asked again since the page was drawn; reload it and answer the question as it stands now" };
     const next = nextRunOf(record, triggersPath);
     if (next.refusal) return { refusal: next.refusal };
+    const first = await answerFirstOf(redis, record, next.job, { now, timeoutMs });
+    if (first !== null) return { refusal: first.refusal };
     const decides = record.options === "approve-decline";
     const chooses = record.options === "choice";
     if (decides && (decision === null || decision === "choice")) return { refusal: "this question takes a decision: approve, or decline with an optional reason" };
@@ -2854,6 +2876,8 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     if (inLine.refusal) return { refusal: inLine.refusal };
     const next = nextRunOf(record, triggersPath);
     if (next.refusal) return { refusal: next.refusal };
+    const first = await answerFirstOf(redis, record, next.job, { now, timeoutMs, report: true });
+    if (first !== null) return { refusal: first.refusal };
     const deliveryId = consoleDeliveryId(random);
     const job = {
       repo: record.repo,

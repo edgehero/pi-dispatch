@@ -21,9 +21,11 @@
  */
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
+import { answerFirstText } from "@edgehero/pi-dispatch/approval-first";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { QUESTION_EXPIRY_MS } from "@edgehero/pi-dispatch/question-record";
 import { forgeLinkOf } from "../../read-model.mjs";
+import { comesFirst } from "../pause-part.mjs";
 import { SET_WORDS, setWord } from "../question-set-part.mjs";
 import { TODO_WORDS, todoWays, todoWordsOf } from "../todo-part.mjs";
 import { FORGE_LABELS, capitalised } from "../../words.mjs";
@@ -248,6 +250,8 @@ export function requestWays(p, view, { id, solid = true, address = null } = {}) 
   const withdraw = canAct(view) && recordOpen(q) ? html`<div class="ny__acts" data-slot-here>${withdrawForm(q)}</div>` : null;
   // Issue #1470: a To do takes no answer: it is reported, or waits for its day, which an operator reads on a console that takes no change too.
   if (isTodo(q)) return view.role !== "operator" || address === null ? null : html`${todoWays(p, view, todoWordsOf(view, q.id), { id, address, limits: checkOfRow(p, view), solid })}${withdraw}`;
+  // Issue #1571: an answer that would start a run beside an approval that comes first is not asked for.
+  if (canAct(view) && comesFirst(p, view) !== null) return html`<p class="ny__s">${answerFirstText(comesFirst(p, view))}</p>${withdraw}`;
   if (q?.mode === "fresh") return canAct(view) && recordOpen(q) ? html`${setElsewhere(p, view, solid) ?? freshAnswer(q, view, id, solid)}${withdraw}` : null;
   const v = verdictOf(p);
   if (v.answeringJobId !== null) return html`<p class="ny__s">${PARKED_ANSWERING} <a class="link code" href="${hrefTo(view, "run", { id: v.answeringJobId })}">${v.answeringJobId}</a>.</p>`;

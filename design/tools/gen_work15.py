@@ -138,6 +138,8 @@ def approve_page():
         state_tile(None, "Declined", "pi goes on without it, or says that it can&#39;t. Your reason goes with it.", ""),
         state_tile("fix", "The identity can&#39;t push it", "It has no Workflows permission, is not on this repository, or a rule of the branch stops it. The page says how to turn the permission on, and offers the patch to copy.", btn("How to turn on the permission", "ghost", "ext")),
         state_tile("fix", "Nobody can say whether it was applied", "The forge stopped answering while it was put on the branch. pi-dispatch looks again every minute, and Approve looks first.", ""),
+        state_tile(None, "A question on the same task", "Its answer would start a run beside this one, so it has no box yet. It says what comes first: this change, its checks, or the run after them.", ""),
+        state_tile("fix", "Somebody pushed over it", "The commit is not on the branch any more, so the page no longer says that it stands there, and pi is told.", ""),
         state_tile(None, "A take back that stopped", "The page says why, and Take it back stands there again.", ""),
         state_tile(None, "A file that can be run", "Its name says so, &#8220;can be run as a program&#8221;, and so does the preview: no line shows it.", ""),
         state_tile(None, "A long change", "The first 12 lines, then Show all. Approve is offered once all of it was shown.", ""),
@@ -252,7 +254,7 @@ README15 = {
                             "- **Approve and apply** opens a preview, then adds one commit with exactly those lines, with the person's name in it. Take it back works until the merge.\n"
                             "- **How it travels**: pi proposes, it is checked, a person sees it, it is applied, pi goes on. A change that does not fit goes back to pi and never reaches a person.\n"
                             "- **In Needs you**: a row under Approve a change, and what a viewer reads of it.\n"
-                            "- **Every state**: the file changed first, it does not fit, another file, something else, declined, no permission, nobody can say whether it was applied, a take back that stopped, a file that can be run, a long change, a read-only console, another forge.",
+                            "- **Every state**: the file changed first, it does not fit, another file, something else, declined, no permission, nobody can say whether it was applied, a question on the same task, somebody pushed over it, a take back that stopped, a file that can be run, a long change, a read-only console, another forge.",
                             ["p-wac-ask", "p-wac-preview", "p-wac-done", "p-wac-reach", "p-wac-how", "p-wac-where", "p-wac-states"],
                             "The proposed lines on the branch's head, what they ask for that the file did not have, the commit they make and the audit row (#1571). The list of protected files is the merge grant's floor, with `mergeFloor` once #1315 adds it.",
                             "A person's part is to read a few lines and say yes. Copying a patch and pushing it is a program's work. pi never gets the right to push these files, so the person's yes stays the only way in.\n\n"

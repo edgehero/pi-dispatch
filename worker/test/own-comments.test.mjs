@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { approvalFirstComments } from "../src/approval-first.mjs";
 import * as approvals from "../src/approval-runtime.mjs";
 import { ARTIFACT_DROP_REASONS } from "../src/artifacts-record.mjs";
 import { artifactsCommentText } from "../src/artifacts-comment.mjs";
@@ -69,7 +70,7 @@ const gates = CAPABILITY_GATES.map((gate) => gate.comment("ghcr.io/acme/job:1", 
 const reserved = filled(/reservedBindingComment = \(name\) => (`(?:[^`\\]|\\.)*`)/.exec(codeOf("processor.mjs"))[1]);
 const PERSON = Symbol("a person's words");
 /** A comment chosen between templates, by the words before the first of them: what else it may be. */
-const CHOSEN = { "resolved.atLoad ? ": [reserved], "byAllocation ? allocationText : capBelowJob ? ": templatesIn(/const allocationText = ([^;]+);/.exec(codeOf("processor.mjs"))[1]) };
+const CHOSEN = { "says ?? ": approvalFirstComments(), "resolved.atLoad ? ": [reserved], "byAllocation ? allocationText : capBelowJob ? ": templatesIn(/const allocationText = ([^;]+);/.exec(codeOf("processor.mjs"))[1]) };
 /** What each place that hands its comment on by a variable or a call posts: every text of it, or `PERSON`. */
 const NAMED = {
 	"processor.mjs: required.comment(img.image ?? job.image ?? \"selected image\", \"lacks authenticated exit support\")": gates,
@@ -80,6 +81,8 @@ const NAMED = {
 	"processor.mjs: typeof text === \"string\" && text !== \"\" ? text : VENUE_BUNDLE_REFUSED_COMMENT": [tables.VENUE_BUNDLE_REFUSED_COMMENT, ...stringsOf(tables.OPENSHELL_REFUSALS)],
 	"processor.mjs: mcpRefusalComment(mcpChecked.refused, mcpChecked.name)": [...Object.keys(MCP_REFUSAL_COMMENT), "x"].flatMap((refused) => [mcpRefusalComment(refused, "docs"), mcpRefusalComment(refused)]),
 	"processor.mjs: reservedBindingComment(declared)": [reserved],
+	// A change to a protected file that goes before a run on its item (approval-first.mjs), and what the refusal says without one.
+	"processor.mjs: asked.first ? replyFirstText(asked.first, \"answer\", { typed: job.console === undefined }) : asked.refused === \"council-uncapped\" ? COUNCIL_UNCAPPED_COMMENTS.open : QUESTION_COMMENTS[asked.refused] ?? QUESTION_COMMENTS[\"question-state-unavailable\"]": [...approvalFirstComments(), tables.COUNCIL_UNCAPPED_COMMENTS.open, ...stringsOf(tables.QUESTION_COMMENTS)],
 	"processor.mjs: answerTrailComment(by, job.trigger?.comment?.body, job.console?.draftRunId)": PERSON,
 	"processor.mjs: questionOpenComment(questionFacts.opened.options)": QUESTION_OPTIONS.map((options) => tables.questionOpenComment(options)),
 	"processor.mjs: questionOpenComment(questionFacts.opened.options, { unsaved, set: askedSet })": QUESTION_OPTIONS.flatMap((options) => [false, true].flatMap((unsaved) => [false, true].map((set) => tables.questionOpenComment(options, { unsaved, set })))),

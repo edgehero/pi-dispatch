@@ -31,7 +31,7 @@ import { cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf }
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, draftsUnread, moneyHtml, plural, snapshotMissingText, clockHtml } from "./common.mjs";
 import { END_WORDS, endChoiceText, endTagText, taskEndBody } from "../task-end-part.mjs";
-import { PAUSE_WORDS, pauseAt, pauseLineHtml, waitsPaused } from "../pause-part.mjs";
+import { PAUSE_WORDS, comesFirst, pauseAt, pauseLineHtml, waitsPaused } from "../pause-part.mjs";
 import { DECIDE_NOW_TEXT, choiceHtml, councilHref, decideNowForm, saidNoText, sayNoText, standsText } from "../council-part.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
@@ -163,7 +163,8 @@ export function taskStates(view) {
   for (const p of asking) {
     // Issue #1240: its project's council has it now. A person may decide it all the same, and Decide now gives them the votes so far.
     if (councilHas(p.council, view.now)) said.push(tile({ title: TASK_WORDS.withCouncil, text: `${standsText(p.council, view.now)}. ${canAct(view) ? DECIDE_NOW_TEXT : "A person may decide it at any time."}`, acts: canAct(view) && typeof p.council.id === "string" ? decideNowForm(p.council) : null }));
-    const d = draftStateOf(p, view);
+    // Issue #1571: no draft of one that cannot be answered yet.
+    const d = comesFirst(p, view) !== null ? null : draftStateOf(p, view);
     if (d !== null) said.push(tile({ mark: d.mark === "ask" ? ASK_MARK(view) : NO_MARK, title: d.title, text: d.text, acts: d.href ? html`<a class="link" href="${d.href}">${d.label}</a>` : null }));
   }
   // Issue #1241: what a council settled by itself, while the run that goes on by it works or waits: a person reads here that they were not asked, and how to say no.
@@ -577,7 +578,7 @@ export const JOURNEY_OTHERS = Object.freeze({
  */
 export function taskJourney(view) {
   // Issue #1470: a To do is reported and not answered, so these steps are none of its.
-  const p = taskOf(view).requests.find((r) => !isTodo(r.question) && answeringJobOf(r, view) === null && typeof view.data?.parkedChecks?.[r.jobId]?.refusal !== "string") ?? null;
+  const p = taskOf(view).requests.find((r) => !isTodo(r.question) && answeringJobOf(r, view) === null && comesFirst(r, view) === null && typeof view.data?.parkedChecks?.[r.jobId]?.refusal !== "string") ?? null;
   if (p === null) return html``;
   const others = JOURNEY_OTHERS[p.reason === "awaiting-approval" ? "approval" : p.question?.mode === "fresh" ? "fresh" : "asked"] ?? {};
   // Issue #1566: a set of questions goes one way in either mode: a council may look at it, and no rule drafts for it.

@@ -24,6 +24,7 @@
  * HOW BIG. Every answer is held to `CHAT_READ_MAX_BYTES` (`fitAnswer`): its longest lists are cut first, then its longest
  * text, and the answer says it was cut and how to narrow it. The page text is cut at `CHAT_PAGE_TEXT_MAX` characters.
  */
+import { answerFirstText } from "@edgehero/pi-dispatch/approval-first";
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
@@ -413,6 +414,8 @@ export async function answerTargetForChat(input, d, who) {
   const texts = data.requestTexts?.texts;
   const set = questionSetOf(texts !== null && typeof texts === "object" && typeof q?.id === "string" && Object.hasOwn(texts, q.id) ? texts[q.id]?.request : null);
   if (set !== null) return { refusal: `this asks ${set.length === 1 ? "a question with its own choices" : `${set.length} questions at once`}, answered together on its page (${page}) or with pi-dispatch chat ${row.jobId}, so no answer was drafted here` };
+  // Issue #1571: an answer that would start a run which an approval on the same item holds back is refused, so none is drafted.
+  if (row.first !== undefined) return { refusal: `this question cannot be answered yet, so no answer was drafted. ${answerFirstText(row.first)}` };
   // A record answered on itself: a resident's question, or a fresh-mode one (issue #917), of the generation read now.
   if (resident !== null || q?.mode === "fresh") {
     if (q?.state !== "open" || !/^[a-f0-9]{64}$/.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return { refusal: "this question is not open, or its record could not be read, so no answer was drafted" };

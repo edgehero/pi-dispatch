@@ -18,6 +18,7 @@
  * operator's on a console that takes changes; a read-only console draws the ask without its choices; a viewer, and an
  * agent's page, get the kind, the priority, how long it has waited and how many of each part pi sent.
  */
+import { answerFirstText } from "@edgehero/pi-dispatch/approval-first";
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
@@ -30,7 +31,7 @@ import { keepBox } from "../project-keep.mjs";
 import { TODO_WORDS, returnedHtml, todoDayText, todoReportFacts, todoReportedText, todoWays, todoWordsOf } from "../todo-part.mjs";
 import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
 import { askedAgainAt, waitingSinceOf } from "../../work-view.mjs";
-import { waitsPaused } from "../pause-part.mjs";
+import { comesFirst, waitsPaused } from "../pause-part.mjs";
 import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -57,6 +58,7 @@ export const REQUEST_WORDS = Object.freeze({
   decide: "Decide",
   preview: "Preview the answer",
   resume: "Opens a preview first. pi goes on after each answer, as a new run in the same session.",
+  later: "This question waits its turn",
   fresh: "Opens a preview first. The answer starts a new run of the flow that asked, with the question and your answer.",
   // Issue #1567: the same three where the sandbox that asked still waits.
   waits: "Opens a preview first. pi goes on in the same sandbox, from where it stopped. If that closes first, a new run starts.",
@@ -425,6 +427,8 @@ function waysOf(p, item, view, { id, at, drew }) {
     return drafted === null ? null : draftHtml(p, drafted, view, at);
   }
   const withdraw = withdrawQuestionHtml(p, view);
+  // Issue #1571: an answer that starts a run an approval on this task holds back is not asked for: whoever typed one was refused after it.
+  if (comesFirst(p, view) !== null) return html`<h3 class="wf-h4">${REQUEST_WORDS.later}</h3><p class="wf-say">${ui.icon("clock", { size: "sm" })} <span>${answerFirstText(comesFirst(p, view))}</span></p>${withdraw}`;
   if (p.question?.mode === "fresh") {
     if (p.question.state !== "open" || !ID_RE.test(p.question.id ?? "") || !Number.isSafeInteger(p.question.generation)) return html`<p class="ny__s">Its question's state could not be read, so it may be answered already. The next refresh tries again.</p>`;
     return html`${freshForm(p, item, view, id, drew)}${withdraw}`;

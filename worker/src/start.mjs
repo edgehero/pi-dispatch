@@ -204,6 +204,7 @@ import { NO_ENVELOPE_FINGERPRINT, makeAllocationAudit, makeAllocationLogReaper, 
 import { makeConsoleAudit, makeConsoleAuditReaper, mirrorRow } from "./console-audit.mjs";
 import { makeProtectedChanges } from "./protected-change.mjs";
 import { gitHubChangeToken } from "./protected-change-forges.mjs";
+import { makeApprovalFirst } from "./approval-first.mjs";
 import { makeProtectedChangeStore } from "./protected-change-store.mjs";
 import { effectiveCostCapMicros, optionalUsdMicros } from "./money.mjs";
 import { turnsAsNumber } from "./no-limit.mjs";
@@ -4194,6 +4195,8 @@ export async function startWorker(
 		return continuationFields(record, policy.ok ? { entry: policy.entry, index: policy.index } : null);
 	};
 	let councilBack = null;
+	// Issue #1571: what has to be over on an item before an answer there can start its run.
+	const approvalFirst = makeApprovalFirst({ approvals: approvalStore, questions: questionStore, changes: makeProtectedChangeStore({ redis, now }), pauses: { standing: (...args) => pauseStore.standing(...args) } });
 	const questionRuntime = makeQuestionRuntime({
 		store: questionStore,
 		checkPolicy: checkQuestionPolicy,
@@ -4202,6 +4205,7 @@ export async function startWorker(
 		host: durableHost,
 		enqueueContinuation,
 		pauses: { standing: (...args) => pauseStore.standing(...args) },
+		comesFirst: approvalFirst.before,
 		councilBack: (asked) => (councilBack === null ? { error: "council-unavailable" } : councilBack(asked)),
 		readItem: async (item) => {
 			const ready = await statusAuth(item);
@@ -5147,6 +5151,7 @@ export async function startWorker(
 			approvalSessionCheck,
 			// Issue #917: questions a skill asks (question-runtime.mjs).
 			questionRuntime,
+			approvalFirst,
 			questionPauses,
 			// Issue #1568: what people settled on an item, for its later runs.
 			settled: settledAnswers,

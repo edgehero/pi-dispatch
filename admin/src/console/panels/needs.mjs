@@ -18,6 +18,7 @@
  * task. A viewer, and an agent's page, read each row's mark, reference, kind, priority, how many it blocks and how long it
  * has waited, pi-dispatch's own words for what it raises itself, and no button.
  */
+import { answerFirstText } from "@edgehero/pi-dispatch/approval-first";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -36,6 +37,7 @@ import { answererNotes, draftHref, draftLine } from "./answerer.mjs";
 import { fileTrouble } from "./config.mjs";
 import { COUNCILS_UNREAD_TEXT, askHref, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectsByJob, waitingOf, waitingTail } from "./overview.mjs";
 import { QUESTION_EXPIRY_DAYS, expiryFromText, questionStateText, verdictOf } from "./parked.mjs";
+import { comesFirst } from "../pause-part.mjs";
 import { CHANGE_WORDS } from "../protected-change-part.mjs";
 import { isProtectedChange } from "../../protected-change-view.mjs";
 import { TODO_WORDS, todoBackText, todoReportedText, todoReturnedHtml } from "../todo-part.mjs";
@@ -176,7 +178,9 @@ function saysOf(it, view) {
     const todo = it.todoOf?.words ?? null;
     return { says: words ?? "To do.", notes: [todoReturnedHtml(it.request.question, todo, view.now) ?? todoBackText(it.request.question, todo, view.now), it.stands ?? null, typeof todo?.for === "string" ? `For ${todo.for}` : null, unread, it.beside ?? null, state] };
   }
-  return { says: words ?? `${it.title}.`, notes: [word, flagged, unread ?? none, it.beside ?? null, state, stuck, unjudged, draft?.text ?? null] };
+  // Issue #1571: one that cannot be answered yet says what comes first, and nothing of an answer or of a draft.
+  const first = canAct(view) ? comesFirst(it.request, view) : null;
+  return { says: words ?? `${it.title}.`, notes: [word, flagged, unread ?? none, it.beside ?? null, state, ...(first !== null ? [answerFirstText(first)] : [stuck, unjudged, draft?.text ?? null])] };
 }
 
 /** The planner's check of a request's run this load read, or null. */
@@ -223,6 +227,7 @@ function actsOf(it, view, solid) {
       const decide = (decision, btn) => html`<form class="act" data-action="parked-answer" autocomplete="off"><input type="hidden" name="jobId" value="${it.request.jobId}"><input type="hidden" name="decision" value="${decision}">${btn}</form>`;
       return html`${see ?? decide("approve", ui.btn({ type: "submit", kind: ["sm"], icon: raise === null ? "done" : "spend", label: raise === null ? "Approve" : `Approve ${usd2(raise)}` }))}${decide("decline", ui.btn({ type: "submit", kind: ["sm", "ghost"], label: "Decline" }))}`;
     }
+    if (comesFirst(it.request, view) !== null) return at === null ? null : ui.btn({ href: at, kind: ["sm"], icon: "chev-r", label: "Open its task" });
     // A fresh question is answered on its record, so one whose record was not read can only be looked at.
     if (typeof check?.refusal === "string" || (fresh ? it.request.question.state !== "open" : verdictOf(it.request).mode !== "reply")) return open;
     const drafted = draftLine(view, it.request)?.draft === true;

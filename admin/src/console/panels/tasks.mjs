@@ -32,6 +32,7 @@ import { findingsCount, foundCount, keptFindings, rejectionShort, reviewOfAutoma
 import { END_WORDS } from "../task-end-part.mjs";
 import { NEED_FLAGGED, NEED_WHY, itemMark, itemWordOf, needItemHtml, onItsTask, recordAnswered, wholeWithin } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
+import { comesFirst } from "../pause-part.mjs";
 import { TODO_WORDS, todoDayText, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoReturnedHtml, todoStory, todoWordsOf } from "../todo-part.mjs";
 import { answeredHtml, answeringJobOf } from "./request.mjs";
 import { TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
@@ -1012,7 +1013,7 @@ function requestsHtml(requests, view, items, { head = false } = {}) {
   const viewer = !operatorOf(view);
   return html`${asked.map((it, i) => {
     const p = it.request;
-    const draft = draftPart(view, p);
+    const draft = comesFirst(p, view) !== null ? null : draftPart(view, p);
     const held = typeof it.lead === "string" && it.lead !== "";
     const drafted = draft !== null && view.data?.answerer?.rows?.some((r) => r?.runId === p.jobId && r.draftExists === true) === true;
     const ways = html`${draft}${requestFacts(p, { held, moved: it.moved === true })}${requestWays(p, view, { id: `answer-${i + 1}`, solid: i === 0 && !drafted, address: (over) => tasksHref(view, { open: view.query?.open ?? null, ...over }) })}`;

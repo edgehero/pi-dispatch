@@ -14,6 +14,7 @@
  * `worker/test/own-comments.test.mjs` lists every place in worker/src that posts a comment, so a new one fails there until it
  * is known here or named as one that is not.
  */
+import { approvalFirstComments } from "./approval-first.mjs";
 import { APPROVAL_EXPIRED_COMMENT, APPROVAL_REVOKED_COMMENT } from "./approval-runtime.mjs";
 import { ARTIFACT_DROP_TEXT } from "./artifacts-record.mjs";
 import * as tables from "./comment-tables.mjs";
@@ -40,7 +41,7 @@ const fixedWords = () => (fixed ??= new Set([
 	...stringsOf({ ...tables }), ...["free-text", "approve-decline", "choice", "todo"].map((options) => [tables.questionOpenComment(options, { unsaved: true }), tables.questionOpenComment(options, { waits: true })]).flat(),
 	...[{}, { unsaved: true }, { waits: true }].map((how) => tables.questionOpenComment("free-text", { ...how, set: true })), ...["issue", "pull_request"].map((type) => tables.parkedComment({ type }, { set: true })), ...Object.values(REASONS).map((reason) => reason.sentence),
 	...OLDER, ...OLDER.map((text) => `${text} ${tables.QUESTION_UNSAVED_COMMENT}`),
-	APPROVAL_EXPIRED_COMMENT, APPROVAL_REVOKED_COMMENT, DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY, STEER_LATE_REPLY, ENDED_RECEIPT_SENTENCE, ...WAIT_SENTENCES,
+	APPROVAL_EXPIRED_COMMENT, APPROVAL_REVOKED_COMMENT, DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY, STEER_LATE_REPLY, ENDED_RECEIPT_SENTENCE, ...WAIT_SENTENCES, ...approvalFirstComments(),
 ].map(wordsOf).filter((text) => text.includes(" "))));
 
 const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

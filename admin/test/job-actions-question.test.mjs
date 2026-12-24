@@ -17,7 +17,8 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 const T0 = Date.UTC(2026, 10, 29, 12, 0, 0);
 const QID = "c".repeat(64);
 const record = (over = {}) => ({ version: 1, id: QID, state: "open", mode: "fresh", kind: "github", repo: "acme/web", target: { type: "pull_request", number: 1360 }, flow: "review", key: "owner-decision", cue: "owner-decision", options: "approve-decline", generation: 2, askCount: 2, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], text: "PRIVATE question", continueJobJson: JSON.stringify({ kind: "github", provider: "openai", model: "gpt-test", maxCostUsd: "1.50" }), ...over });
-const reading = (raw) => () => ({ on() {}, disconnect() {}, async get() { return raw; } });
+/** The record, on a task no approval holds (issue #1571). */
+const reading = (raw) => () => ({ on() {}, disconnect() {}, async get(key) { return String(key).startsWith("run:approval:") ? null : raw; }, async eval() { throw new Error("no write"); } });
 const plan = (raw, over = {}) => planQuestionAnswer({ url: "redis://unused", id: QID, generation: 2, by: "ops", redisFn: reading(raw), random: () => Buffer.alloc(8, 1), now: () => T0, ...over });
 
 test("an approve-decline question plans the answer job from its record: the decision as the comment, the record named, the shared queue, no text of the question", async () => {

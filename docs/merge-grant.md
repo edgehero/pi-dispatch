@@ -89,8 +89,16 @@ says why, and the button stands there again.
 
 **With a question open on the same task.** A run that asks for a change ends, and a new one goes on after your answer; only a question keeps
 a [sandbox waiting](questions.md#a-sandbox-that-waits). Both can be open at once, and both stand on the task's page. A reply on the
-forge that fits the question answers the question. `/decline` declines the change, unless the question itself is one to approve or decline. An answer that
-needs a new run cannot start one while the change waits: the question is open again, a comment says so, and you answer it once you decided the change.
+forge that fits the question answers the question. `/decline` declines the change, unless the question itself is one to approve or decline.
+
+An answer that needs a new run has to wait, since a task has one run at a time, and the change comes first **until the run that goes on after it has ended**: while you decide it,
+while it is put on the branch, while its checks run (two hours at most), and while pi goes on in line and at work. Taken back or sent back to pi, it is the same: pi goes on first. All
+that time the question has no answer box. Its page, its row in **Needs you** and its card say what comes first instead, and it stays in the count, since it is still yours. If you reply on the
+forge all the same, one comment says why nothing started. Your words still stand in your own comment, so send them again later. Words the question cannot take now, such as "use another image", go to
+the change that waits. A question whose sandbox still waits takes its answer at once: that needs no new run.
+
+**When somebody pushes over it.** pi-dispatch never force pushes, but you or a job can. When the commit is not on the branch any more, the page says **Pushed over** and no longer **Applied**, and pi is
+told. That is read when the checks are looked at and after each run on the task.
 
 At the merge, a protected file that is exactly what you approved counts as seen by you, so it does not send the pull
 request to you again. One more line in it does, whoever wrote it. It merges nothing by itself.

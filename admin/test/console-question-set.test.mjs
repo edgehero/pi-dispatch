@@ -208,7 +208,7 @@ test("the fleet chat drafts no answer to a set, and says where a person answers 
 const T0 = Date.UTC(2026, 11, 22, 12, 0, 0);
 const QID = "c".repeat(64);
 const record = (over = {}) => ({ version: 1, id: QID, state: "open", mode: "fresh", kind: "github", repo: "acme/api", target: { type: "issue", number: 131 }, flow: "triage", key: "limit", cue: "decision", options: "free-text", generation: 2, askCount: 2, askedRunId: "gh-ask", askedAt: T0, expiresAt: T0 + 1, runs: ["gh-ask"], text: questionSetText(SET), request: { questions: SET, askedRunId: "gh-ask" }, continueJobJson: JSON.stringify({ kind: "github", repo: "acme/api", flow: "triage" }), ...over });
-const reading = (raw) => () => ({ on() {}, disconnect() {}, async get(key) { return key === undefined || String(key).includes(QID) ? raw : null; }, async hgetall() { return {}; }, async smembers() { return []; } });
+const reading = (raw) => () => ({ on() {}, disconnect() {}, async get(key) { return key === undefined || String(key).includes(QID) ? raw : null; }, async hgetall() { return {}; }, async smembers() { return []; }, async eval() { throw new Error("no write"); } });
 const fresh = (over = {}, rec = record()) => planQuestionAnswer({ url: "redis://unused", id: QID, generation: 2, by: "ops", answers: ANSWERS, redisFn: reading(JSON.stringify(rec)), random: () => Buffer.alloc(8, 1), now: () => T0, ...over });
 
 test("a set asked without a conversation is answered as one job whose comment holds every answer", async () => {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { APPROVAL_FIRST_STATES, answerFirstText } from "@edgehero/pi-dispatch/approval-first";
 import { reachOf } from "@edgehero/pi-dispatch/protected-reach";
 import { APPROVED_LINES_SHOWN, CHANGE_LAST_WORDS, TAKE_BACK_WORDS, changeCounts, changeShown, linesSay, modeSays, pushSays, reachSays } from "../src/protected-change-view.mjs";
 import { CHANGE_LAST } from "../../worker/src/protected-change.mjs";
@@ -8,13 +9,15 @@ import { gatesSay } from "../src/console/panels/automation-edit.mjs";
 import { TAKE_BACK_TRY_MS } from "../../worker/src/protected-change-store.mjs";
 import { CHANGE_WORDS, changeActions } from "../src/console/protected-change-part.mjs";
 import { answerTargetForChat } from "../src/chat-reads.mjs";
+import { runQuestion } from "../src/console/panels/run.mjs";
+import { REQUEST_WORDS } from "../src/console/panels/request.mjs";
 import { resolveSearch } from "../src/console/search.mjs";
 import { sideOf } from "../src/console/panels/overview.mjs";
 import { drawNeeds, needsFleet } from "./helpers/needs-goldens.mjs";
 import { pauseReads, paused } from "./helpers/pause-goldens.mjs";
-import { TASKS_NOW, active, tasksSnapshot } from "./helpers/task-goldens.mjs";
+import { TASKS_NOW, active, drawTasks, tasksSnapshot } from "./helpers/task-goldens.mjs";
 import { ASK, ASK_TEXT, drawTask, gh, taskFleet } from "./helpers/task-page-goldens.mjs";
-import { CHANGE, CHANGE_COMMIT, CHANGE_DIGEST, CHANGE_DRAW, CHANGE_JOB, CHANGE_PLAN, CHANGE_REQUEST, CHANGE_ROW, TAKE_BACK_PLAN, applied, changeData, drawChange, textsOf } from "./helpers/protected-change-goldens.mjs";
+import { BESIDE, CHANGE, CHANGE_COMMIT, CHANGE_DIGEST, CHANGE_DRAW, CHANGE_JOB, CHANGE_PLAN, CHANGE_REQUEST, CHANGE_ROW, TAKE_BACK_PLAN, applied, changeData, drawBeside, drawChange, textsOf } from "./helpers/protected-change-goldens.mjs";
 
 // A change to a protected file on the console (issue #1571, REQ-PROTECTED-CHANGE, the WorkTask card): who reads its lines, what a person
 // is offered under them, what each form posts, and that nothing a file or pi wrote is markup or pi-dispatch's own word.
@@ -235,4 +238,50 @@ test("a long removed line says that all of it goes, and a take back that goes on
   const lines = async (again) => (await back.preview({}, { a: { rm: { planChangeTakeBack: async () => ({ plan: { ...TAKE_BACK_PLAN, again } }) }, paths: {} }, now: () => 0, session: { name: "ops" } })).summary.join("\n");
   assert.match(await lines(true), /The branch is read first, so nothing is taken back twice/);
   assert.doesNotMatch(await lines(false), /read first/);
+});
+
+test("a question whose answer would start a run beside a change has no box in any state of it: its task, its row and its run say what comes first, and it still counts", async () => {
+  const row = (first) => ({ ...BESIDE, first });
+  for (const state of APPROVAL_FIRST_STATES) {
+    const first = { change: true, state };
+    const said = answerFirstText(first);
+    const page = main(await drawBeside(first, { row: null }));
+    assert.deepEqual([actions(page), text(page).split(said).length - 1, text(page).includes(REQUEST_WORDS.later)], [["question-withdraw", "change-take-back"], 1, true], state);
+    assert.ok(!page.includes("wf-answer") && !/name="(?:text|choice)"/.test(page), state);
+    const s = await tasksSnapshot({ parked: [CHANGE_ROW, row(first)] });
+    const texts = { ...textsOf(CHANGE), [ASK.question.id]: ASK_TEXT };
+    const needs = main(String(await drawNeeds({ snapshot: s, role: "operator", fleet: { ...needsFleet(s), requestTexts: async () => ({ texts }) } })));
+    const mine = needs.split("<tr").find((r) => r.includes("Per API key, or per account"));
+    assert.ok(text(mine).includes(said) && text(mine).includes("Open its task"), text(mine));
+    assert.deepEqual([actions(mine), text(mine).replace(said, "").includes("Answer")], [[], false], state);
+    // The board: its card where the question is the one it draws, and the task beside it.
+    const alone = await tasksSnapshot({ parked: [row(first)] });
+    const board = async (query) => String(await drawTasks({ snapshot: alone, query, fleet: { ...taskFleet(alone, { texts }), parkedAnswerCheck: async () => ({ ok: true }) } }));
+    const card = (await board("")).split("<article").find((a) => a.includes("Per API key, or per account"));
+    assert.deepEqual([text(card).includes(said), text(card).includes("Open its task"), actions(card)], [true, true, []], `${state}: ${text(card)}`);
+    const beside = await board(`open=${encodeURIComponent("github:acme/api#183")}`);
+    const side = beside.slice(beside.indexOf("wf-x"));
+    assert.deepEqual([text(side).includes(said), actions(side).filter((a) => a !== "question-withdraw")], [true, []], `${state}: ${text(side).slice(0, 600)}`);
+    const free = await tasksSnapshot({ parked: [CHANGE_ROW, row(undefined)] });
+    assert.deepEqual(sideOf(s, TASKS_NOW), sideOf(free, TASKS_NOW), "counted as before: nobody but a person can answer it");
+  }
+  // The same page once the change is over, and beside a sandbox that takes the answer itself.
+  assert.ok(actions(main(await drawBeside(undefined))).includes("question-answer"));
+  const live = main(await drawBeside({ change: true, state: "waits" }, { over: pauseReads(paused()) }));
+  assert.ok(actions(live).includes("question-answer") && !text(live).includes(REQUEST_WORDS.later));
+  const viewer = await draw("task-change-first.viewer");
+  assert.ok(!text(viewer).includes("a protected file first"), "and a viewer reads that it waits, and not for what");
+  const record = { v: 1, jobId: BESIDE.jobId, kind: "github", target: BESIDE.target, project: "api", outcome: "completed", reason: "awaiting-input", startedAt: "2026-10-08T15:00:00Z", endedAt: "2026-10-08T15:10:00Z", question: { id: BESIDE.question.id, generation: 1, role: "ask", mode: "fresh", cue: "decision" } };
+  const run = (answerFirst) => String(runQuestion({ page: "run", role: "operator", readOnly: false, query: { id: BESIDE.jobId }, env: {}, now: TASKS_NOW, pages: [], data: { now: TASKS_NOW, run: { record }, chat: { mode: null }, question: { question: { ...BESIDE.question, kind: "github", target: BESIDE.target, askedRunId: BESIDE.jobId, askedAt: BESIDE.parkedAt } }, requestTexts: { texts: { [BESIDE.question.id]: ASK_TEXT } }, questionChoices: { choices: { [BESIDE.question.id]: [{ key: "per-key", label: "Per API key" }] }, words: {} }, ...(answerFirst ? { answerFirst } : {}) } }));
+  const first = { change: true, state: "working" };
+  assert.ok(actions(run()).includes("question-answer"), text(run()));
+  const closed = run({ refusal: answerFirstText(first), first });
+  assert.ok(text(closed).includes(answerFirstText(first)) && !actions(closed).includes("question-answer"), text(closed));
+});
+
+test("a commit that somebody pushed over is not said to be applied, and its take back says so too", async () => {
+  const page = text(await draw("task-change-over.operator"));
+  assert.ok(page.includes(`Pushed over on #${CHANGE.pr}`) && page.includes(TAKE_BACK_WORDS.dropped));
+  assert.ok(!page.includes(`Applied to #${CHANGE.pr}`) && !page.includes("pi goes on in a new run once its checks are over"));
+  assert.ok(text(await draw("task-change-done.operator")).includes(`Applied to #${CHANGE.pr}`));
 });

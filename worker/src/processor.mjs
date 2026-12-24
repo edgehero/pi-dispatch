@@ -50,6 +50,7 @@ import { DOLLAR_CAP_REASON, DOLLAR_KEY_PREFIX, deploymentWindowsOf, dollarLedger
 import { billedModelRows, callableModelRefs, notionalSnapshotProviders, reserveVerdict } from "./reserve-estimate.mjs";
 import { outputCapView } from "./output-cap.mjs";
 import { answerTrailComment, consoleAnswerBy, consoleDraftOf } from "./console-answer.mjs";
+import { replyFirstText } from "./approval-first.mjs";
 import { readDoneMeans } from "./finish-line.mjs";
 import { FOLLOW_UP_STALE_REASON } from "./follow-up.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
@@ -519,6 +520,16 @@ export async function councilSaid(job, deps) {
 	return { outcome: "policy", reason: after.word === "same" ? "council-decided" : "council-overruled", budgetReserved: false, exitCode: null, turns: null, tokens: null };
 }
 
+/** What the item of a run hears that an approval there holds back (approval-first.mjs), or null where the refusal's own words say it: an ordinary approval's, and one nobody could read. */
+async function heldBackText(job, deps) {
+	const { first = null } = (await Promise.resolve(deps.approvalFirst?.on(job)).catch(() => null)) ?? {};
+	const taken = deps.questionTaken?.record ?? null;
+	if (first === null || (!first.change && taken === null)) return null;
+	const by = taken?.answer?.actor?.kind;
+	if (taken !== null) return replyFirstText(first, isTodo(taken) ? "report" : by === "council" ? "council" : "started", { typed: by === "forge" });
+	return replyFirstText(first, typeof job.trigger?.comment?.body === "string" ? "reply" : "start", { typed: job.console === undefined });
+}
+
 async function runJobInner(job, deps) {
 	// Queue fields never confer approval authority. Resolve the host-owned decision before the mint or any reserve.
 	job = { ...job };
@@ -570,7 +581,7 @@ async function runJobInner(job, deps) {
 		if (asked.refused) {
 			// Nobody replied on the item where a person reported a To do on the console, so a report that came second, or to one that
 			// was asked again or ended, says nothing there: its run's own record says it. What ended the To do itself is said.
-			if (job.todoReport === undefined || (asked.refused === "question-policy-changed" && asked.kept !== true)) await deps.comment?.(job, asked.refused === "council-uncapped" ? COUNCIL_UNCAPPED_COMMENTS.open : QUESTION_COMMENTS[asked.refused] ?? QUESTION_COMMENTS["question-state-unavailable"]);
+			if (job.todoReport === undefined || (asked.refused === "question-policy-changed" && asked.kept !== true)) await deps.comment?.(job, asked.first ? replyFirstText(asked.first, "answer", { typed: job.console === undefined }) : asked.refused === "council-uncapped" ? COUNCIL_UNCAPPED_COMMENTS.open : QUESTION_COMMENTS[asked.refused] ?? QUESTION_COMMENTS["question-state-unavailable"]);
 			return { outcome: "policy", reason: asked.refused, ...fact(asked.record, job.questionContinuation !== undefined ? "continue" : "answer"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
 		}
 		if (asked.answered) {
@@ -628,8 +639,10 @@ async function runJobInner(job, deps) {
 		// a worker that reads the file (`newer-release`), never refused, so neither the delivery nor the decision is lost.
 		if (approval.newer === true) throw new NewerReleaseHold("the triggers file");
 		if (!approval.ok) {
-			await deps.comment?.(job, `Refused: ${approval.refused}. Check the pending approval and current trigger declaration. Not run.`);
-			return { outcome: "policy", reason: approval.refused, ...(approval.audit ? { approval: approval.audit } : {}), budgetReserved: false, exitCode: null, turns: null, tokens: null };
+			// Issue #1571: a run that an approval on its item holds back says which one, where it stands and what became of the words, once.
+			const says = ["approval-pending", "approval-request-unbound"].includes(approval.refused) ? await heldBackText(job, deps) : null;
+			await deps.comment?.(job, says ?? `Refused: ${approval.refused}. Check the pending approval and current trigger declaration. Not run.`);
+			return { outcome: "policy", reason: approval.refused, ...(says !== null ? { itemTold: true } : {}), ...(approval.audit ? { approval: approval.audit } : {}), budgetReserved: false, exitCode: null, turns: null, tokens: null };
 		}
 		if (approval.decision) {
 			job.approvalDecision = approval.decision;
@@ -4201,7 +4214,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// project's council, if it has one and the request names its choices. A stage of this run, which its gate admitted: nothing
 				// but a park starts one, and it never throws. The request waits for its person whatever comes of it.
 				const asked = approvalFacts ? { kind: "approval", id: approvalFacts.requestId } : questionFacts?.question ? { kind: "question", id: questionFacts.question.id, generation: questionFacts.question.generation } : null;
-				const council = asked && !asksTodo && changeAsked === null && !wasWaiting && deps.councilRuntime ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: asked, taken: Boolean(taken?.taken || Number(taken?.resumed) > 0) }) : null;
+				// Issue #1571: nor to one whose answer could not start its run now, since an approval on the item goes first: its votes would be paid for nothing.
+				const heldBack = asked?.kind === "question" && !asksTodo && deps.councilRuntime && deps.approvalFirst ? ((await Promise.resolve(deps.approvalFirst.asked(asked.id)).catch(() => null))?.first ?? null) !== null : false;
+				const council = asked && !asksTodo && changeAsked === null && !wasWaiting && !heldBack && deps.councilRuntime ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: asked, taken: Boolean(taken?.taken || Number(taken?.resumed) > 0) }) : null;
 				// The council takes the draft job's place: one request is never both voted on and drafted for.
 				if (council === null && parked && !approvalParked && !asksTodo && promoted?.promoted === true && deps.answerDraftRuntime && sourceRunId) {
 					await deps.answerDraftRuntime.afterPark({ job, prepared, runId: sourceRunId, project: pickupProject, startedAt: now.getTime(), taken: Boolean(taken?.taken || Number(taken?.resumed) > 0), options: askedQuestions ? "choice" : askedOptions }).catch(() => log("answer_draft_enqueue_unavailable", {}));

@@ -134,7 +134,8 @@ import { itemClosedExempt } from "@edgehero/pi-dispatch/item-closed";
 import { stallKey } from "@edgehero/pi-dispatch/scheduler-stall-guard";
 import { askerEntryOf, isTriggersJob, makeParkedApprovalJudge, makePickupFileGates } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { APPROVAL_END_PREFIX } from "@edgehero/pi-dispatch/approval-runtime";
-import { APPROVAL_DUE_KEY, APPROVAL_OPEN_SINCE, approvalCarried, approvalChoicesOf, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
+import { answerStartsChecked, approvalFirstOf } from "@edgehero/pi-dispatch/approval-first";
+import { APPROVAL_DUE_KEY, APPROVAL_OPEN_SINCE, approvalCarried, approvalChoicesOf, approvalTargetKey, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { expectRefusal } from "@edgehero/pi-dispatch/file-expect";
 import { modelFrom, providerFrom, jobImageFrom, allowedModelsFrom, githubServedByServe, githubTriggerTransports, maxTurnsFrom } from "@edgehero/pi-dispatch/config";
 import { parseSandboxes, parseBudgetFrom, parseCpuReserve } from "@edgehero/pi-dispatch/host-telemetry";
@@ -1421,7 +1422,7 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
  * size alone and are re-exported here, so every caller still reaches the queue through this one funnel. And the
  * worker's reserve rule, for the reserve a paid action shows before confirm.
  */
-import { nextRunOf, ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
+import { nextRunOf, answerFirstOf, ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
 import { fileCaseOfError } from "./file-case.mjs";
 import { changeShown, readChangesOn } from "./protected-change-view.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
@@ -7191,12 +7192,12 @@ export function createFleetReader(
       // DOLLAR_RECORDS_TTL_MS). Caught as a unit: a failure here costs these two fields, never the snapshot.
       const nowMs = nowFn();
       const fold = await wideRuns().then(
-        async (w) => { const [questions, approvals] = await Promise.all([questionsRead(w.runs), approvalsRead(w.runs)]); return { w, questions, approvals, projects: readProjects({ projectsPath: paths.projectsFile, fs })?.projects ?? null }; },
+        async (w) => { const [questions, approvals] = await Promise.all([questionsRead(w.runs), approvalsRead(w.runs)]); return { w, questions, approvals, firsts: await firstOfQuestions({ redis, questions, approvals }), projects: readProjects({ projectsPath: paths.projectsFile, fs })?.projects ?? null }; },
       ).then(
-        ({ w, questions, approvals, projects }) => ({
+        ({ w, questions, approvals, firsts, projects }) => ({
           // Answered runs are dropped BEFORE the chain counter is read, so a run nobody waits on costs no fs call. Issue
           // #917: a run that names a question is judged by its record, and open fresh questions are rows of their own.
-          parked: readParkedRuns({ runs: w.runs, now: nowMs, sessionsDir: paths.sessionsDir ?? null, fs, unansweredOnly: true, questions, approvals, projects }),
+          parked: readParkedRuns({ runs: w.runs, now: nowMs, sessionsDir: paths.sessionsDir ?? null, fs, unansweredOnly: true, questions, approvals, projects }).map((p) => (firsts.has(p.question?.id) ? { ...p, first: firsts.get(p.question.id) } : p)),
           // Issue #1461: the items the open questions of automations that are always on name, for the lanes alone.
           residentAsks: residentAsksOf(questions, projects),
           // Issue #1470: which generations each open question asks at, for the scan that looks for its answer: no row carries it.
@@ -8153,7 +8154,23 @@ export function createFleetReader(
           if (asker.gone) return { refusal: asker.reply ? RUN_GONE_ANSWER : RUN_LOST_ANSWER, runGone: true, reply: asker.reply, ...(approval && /^[a-f0-9]{64}$/.test(lookup.requestId ?? "") ? { ends: lookup.requestId } : {}) };
         }
         const judged = parkedAnswerRefusalOf({ jobId, data: job?.data ?? null, triggersPath: paths.triggersPath ?? null, approval, fs });
+        const first = judged.refusal || approval ? null : await answerFirstOf(redis, { mode: "resume", kind: judged.kind, repo: job.data.repo, target: job.data.target }, undefined, { now: nowFn, timeoutMs: FLEET_READ_TIMEOUT_MS });
+        if (first !== null) return first.unread ? { unreachable: true } : first;
         return judged.refusal ? { refusal: judged.refusal, ...(judged.unread === true ? { unread: true } : {}) } : { ok: true, ...answerLimitsOf(judged.approval === true ? job.data : judged.rule.run, judged.approval === true, { settingsFile: paths.settingsFile, env: dollarEnvFn() ?? {} }) };
+      } catch {
+        return { unreachable: true };
+      }
+    },
+    /** Issue #1571: what has to be over before the open question `id` can be answered, for the page of the run that asked it: `{ refusal, first }`, `{ unreachable: true }` or null. Never throws. */
+    async answerFirst(id) {
+      if (!/^[a-f0-9]{64}$/.test(id ?? "")) return null;
+      try {
+        const got = await withTimeout(makeQuestionStore({ redis }).read(id), FLEET_READ_TIMEOUT_MS, { error: "timeout" });
+        if (!got?.ok || got.newer) return { unreachable: true };
+        if (got.record?.state !== "open" || got.record.mode !== "fresh" || isTodo(got.record)) return null;
+        const next = nextRunOf(got.record, paths.triggersPath ?? null, fs);
+        const first = await answerFirstOf(redis, got.record, next.job, { now: nowFn, timeoutMs: FLEET_READ_TIMEOUT_MS });
+        return first?.unread ? { unreachable: true } : first;
       } catch {
         return { unreachable: true };
       }
@@ -8172,6 +8189,8 @@ export function createFleetReader(
         if (!isTodo(got.record) || got.record.state !== "open") return null;
         const next = nextRunOf(got.record, paths.triggersPath ?? null, fs);
         if (next.refusal) return next.unread ? { unreachable: true } : { refusal: next.refusal.replace(/\. Nothing was queued$/, "") };
+        const first = await answerFirstOf(redis, got.record, next.job, { now: nowFn, timeoutMs: FLEET_READ_TIMEOUT_MS, report: true });
+        if (first !== null) return first.unread ? { unreachable: true } : first;
         return { ok: true, ...(next.job ? answerLimitsOf(next.job, false, { settingsFile: paths.settingsFile, env: dollarEnvFn() ?? {} }) : {}) };
       } catch {
         return { unreachable: true };
@@ -10524,14 +10543,17 @@ export async function readOpenQuestions({ redis, ids = [], limit = OPEN_QUESTION
     // Issue #1461: the forge item each open resident's question names, apart from the records, whose public view names none:
     // the lanes alone read it (`residentAsksOf`), as a task's reference.
     const residentItems = new Map();
+    // Issue #1571: the open questions whose answer starts a run that an approval on their item holds back, with that item, for `firstOfQuestions`.
+    const starts = new Map();
     for (const [id, record] of got.records) {
+      if (record?.newer !== true && record?.state === "open" && !isTodo(record) && answerStartsChecked(record)) starts.set(id, { item: approvalTargetKey(record), generation: record.generation, mode: record.mode });
       records.set(id, record === null ? null : record.newer ? { newer: true, id } : publicQuestion(record));
       const item = record?.newer !== true && record?.state === "open" ? residentQuestionWordsOf(record)?.item?.toLowerCase() : undefined;
       if (typeof item === "string" && WORK_FORGE_ITEM_RE.test(item)) residentItems.set(id, item);
     }
     const open = [...records.values()].filter((r) => r && r.newer !== true && r.state === "open").sort((a, b) => b.askedAt - a.askedAt);
     const seen = new Set([...listed, ...open.map((r) => r.id)]);
-    return { unreachable: null, records, open, more: Math.max(0, (index.skills.total ?? 0) + (index.residents.total ?? 0) - seen.size), residentItems };
+    return { unreachable: null, records, open, more: Math.max(0, (index.skills.total ?? 0) + (index.residents.total ?? 0) - seen.size), residentItems, starts };
   } catch {
     return none("the question store could not be read");
   }
@@ -10657,10 +10679,25 @@ export async function readApprovalStandings({ redis, ids: asked, timeoutMs = FLE
     const got = await withTimeout(Promise.all(ids.map(one)), timeoutMs, null);
     if (got === null || got.some((read) => read?.error !== undefined || read?.taken?.error !== undefined)) return { unreachable: "the approval requests could not be read" };
     const at = (r) => [r.endedAt, r.decision?.at].find(Number.isSafeInteger) ?? null;
-    return { standings: new Map(got.flatMap((read, i) => (read?.ok && read.request ? [[ids[i], { state: read.request.state, at: at(read.request), person: read.request.state === "finished" && String(read.request.jobId ?? "").startsWith(APPROVAL_END_PREFIX), ...(approvalCarried(read.request) ? { carried: true } : {}), ...(Number.isSafeInteger(read.request.endedAt) ? { released: true } : {}), ...(read.taken.gone === true ? { lost: true } : {}) }]] : []))), open: got.flatMap((read, i) => (read?.ok && read.request && (read.request.state === "pending" || read.taken?.gone === true) ? [openApprovalOf(ids[i], read.request)] : [])), more: listed.more };
+    // Issue #1571: which items an approval holds, and where it stands, for the questions whose answer it has to go before.
+    const holds = new Map(got.flatMap((read) => { const first = read?.ok && read.request ? approvalFirstOf(read.request, { lost: read.taken.gone === true }) : null; return first === null ? [] : [[approvalTargetKey(read.request), first]]; }));
+    return { holds, standings: new Map(got.flatMap((read, i) => (read?.ok && read.request ? [[ids[i], { state: read.request.state, at: at(read.request), person: read.request.state === "finished" && String(read.request.jobId ?? "").startsWith(APPROVAL_END_PREFIX), ...(approvalCarried(read.request) ? { carried: true } : {}), ...(Number.isSafeInteger(read.request.endedAt) ? { released: true } : {}), ...(read.taken.gone === true ? { lost: true } : {}) }]] : []))), open: got.flatMap((read, i) => (read?.ok && read.request && (read.request.state === "pending" || read.taken?.gone === true) ? [openApprovalOf(ids[i], read.request)] : [])), more: listed.more };
   } catch {
     return { unreachable: "the approval requests could not be read" };
   }
+}
+
+/**
+ * Issue #1571: what has to be over before each open question can be answered, `Map(id -> { change, state })`, from the two reads the parked rows
+ * are made of: an approval on the same item that is not over, for a question whose answer starts a run it holds back. None for one
+ * whose sandbox waits paused and takes the answer itself, or where that could not be read: its planner asks again.
+ */
+export async function firstOfQuestions({ redis, questions, approvals, timeoutMs = FLEET_READ_TIMEOUT_MS }) {
+  const held = [...(questions?.starts ?? [])].flatMap(([id, q]) => { const first = approvals?.holds?.get(q.item); return first === undefined ? [] : [[id, q, first]]; });
+  if (held.length === 0) return new Map();
+  const pauses = makeQuestionPauseStore({ redis });
+  const asked = Promise.all(held.map(async ([id, q, first]) => (q.mode === "resume" || !["live", "unread"].includes(await pauses.standing(id, q.generation)) ? [[id, first]] : [])));
+  return new Map((await withTimeout(asked, timeoutMs, []).catch(() => [])).flat());
 }
 
 /** What a page may know of an open request by its own record: identifiers, its action and an instant, none of its words. */
