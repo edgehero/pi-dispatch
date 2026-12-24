@@ -256,6 +256,8 @@ export const CHAT_FILL_LABEL = "Fill New automation";
 export const CHAT_FILL_FOOT = "It writes nothing: the form opens with these fields, and you read, change and save it there.";
 /** The most a draft may hold in the address, in characters of its JSON: a form's fields, never a file. */
 export const CHAT_DRAFT_MAX = 4096;
+/** And the most the whole address may take: a letter outside ASCII is up to nine characters in one. A console's request line has room for it. */
+export const CHAT_FILL_HREF_MAX = 12 * 1024;
 
 /**
  * The address that opens New automation filled with a proposal's fields, or null for any other proposal. A proposal with no fields
@@ -264,7 +266,9 @@ export const CHAT_DRAFT_MAX = 4096;
 export function fillHrefOf(action, body) {
   if (action !== CHAT_FILL_ACTION) return null;
   const draft = isObject(body?.trigger) ? JSON.stringify(body.trigger) : "";
-  return draft === "" || draft.length > CHAT_DRAFT_MAX ? CHAT_FILL_PATH : `${CHAT_FILL_PATH}?draft=${encodeURIComponent(draft)}`;
+  if (draft === "" || draft.length > CHAT_DRAFT_MAX) return CHAT_FILL_PATH;
+  const href = `${CHAT_FILL_PATH}?draft=${encodeURIComponent(draft)}`;
+  return href.length > CHAT_FILL_HREF_MAX ? CHAT_FILL_PATH : href;
 }
 
 /** The most a card's line of a new automation's fields holds before it counts the rest ("and 2 more"), and the most of one value. */

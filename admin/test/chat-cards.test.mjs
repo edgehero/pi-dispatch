@@ -186,6 +186,13 @@ test("issue #1364: a retry of all says it leaves none out where what a newer run
   assert.doesNotMatch(row(cardFor("retry-all-failed", { all: true }, out), "Leaves out"), /^none/);
 });
 
+test("issue #1364: a start of an automation now is called by the name its plan read", () => {
+  const plan = (over) => ({ payload: { plan: { schedulerId: "nightly", ...over } } });
+  assert.match(cardFor("trigger-fire", { index: 3 }, plan({ name: "Nightly sweep" })).title, /Nightly sweep/);
+  assert.match(cardFor("trigger-fire", { index: 3 }, plan({})).title, /nightly/);
+  assert.match(cardFor("trigger-fire", { index: 3 }).title, /automation 4/);
+});
+
 test("issue #1364: a split put back that goes to each project's own share says so, never the row's weights", () => {
   const shares = (over) => row(cardFor("allocation-revert", { index: 0 }, { payload: { row: { weights: { web: 3 }, planId: "p1", outcome: "applied", ...over } } }), "Shares");
   assert.match(shares({}), /web/);

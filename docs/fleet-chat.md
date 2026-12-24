@@ -283,7 +283,7 @@ reads those rules alone, with no conversation. An agent's token is refused.
 | Ready | Nothing; the box is open. | Ask. |
 | No entry declared | *Not switched on*, with the form that switches it on | Choose a model and switch it on. |
 | Paused | *Paused* | Resume it on its page. |
-| Its container is starting | *It is starting* | Wait until it says Ready. |
+| Its container is starting | *It is starting* | Wait: the page draws itself again once it is ready. |
 | Everything is paused | *Everything is paused* | Resume from Fleet. |
 | Its limit is spent | *Today's money is spent* | Wait for 00:00 UTC, or raise its limit. |
 | Stopped or refused | *It does not run*, or *Its entry is refused*, with why | See its page and doctor. |

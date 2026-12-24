@@ -99,7 +99,7 @@ README18 = {
                         "- **An app of your own**, for a vendor that registers nobody: its id, then its secret, each sealed to the machine's key.\n"
                         "- **Sign out** says what a job that runs now keeps, and afterwards whether the vendor took the access back or what is left to do there.\n"
                         "- **What its jobs get** names the server a token is for, on the automation's page.\n"
-                        "- **Every state**: signed in, renewal not confirmed, sign in again, changed, left over, under way, a private address, an older machine, a machine that is away, read-only, a viewer, the fleet chat.",
+                        "- **Every state**: signed in, renewal not confirmed, sign in again, changed, left over, under way, a private address, an older machine, a machine that is away, read-only, a viewer, the Assistant.",
                         ["p-msi-servers", "p-msi-in", "p-msi-own", "p-msi-gets", "p-msi-out", "p-msi-stops", "p-msi-states"],
                         "Each machine's `mcpSignIns` on its registry row (server, state, when it was signed in and renewed, when the token ends, whether the vendor can take it back), the overlay's mcp.json, the triggers' `run.mcp`, and the sign-in session's record.",
                         "Many vendors offer their MCP server with a browser sign-in and nothing else, and a job has no browser. "

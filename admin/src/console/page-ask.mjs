@@ -36,7 +36,7 @@ export const CHAT_PERSON_REFUSAL = "this action is a person's alone, so no card 
 /** Issue #1359 (the owner's decision 2): a new automation the fleet chat proposes fills New automation's form, and is saved only there. */
 export const CHAT_FILL_REFUSAL = "a new automation the Assistant proposes fills New automation's form and is saved there, so its card opens that form and confirms nothing; nothing was changed";
 /** Issue #1364: a card's change is about a row of a file or a history, and that row holds another entry since the card was made. */
-export const CHAT_CARD_MOVED = "what this card names has changed or moved since the card was made, so it would now change something else; ask the Assistant for it again; nothing was changed";
+export const CHAT_CARD_MOVED = "what this card names has changed or moved since the card was made; ask the Assistant for it again; nothing was changed";
 /** Issue #1191: a fleet chat card's ask that names no conversation id, or one that is not the person's. */
 export const PAGE_ASK_CHAT_MALFORMED = "the conversation that asked is not named as one of the Assistant's (chat=<id>, with card=<call> for an answer card, or seen=<digest> for a row's); nothing was previewed";
 export const PAGE_ASK_CHAT_NOT_YOURS = "no conversation of yours has that id, so it cannot have asked; nothing was previewed";

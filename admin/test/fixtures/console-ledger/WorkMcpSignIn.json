@@ -1,7 +1,7 @@
 {
   "card": "WorkMcpSignIn",
   "pr": 1264,
-  "words": "64c6d6eea5bb6f3e7287a00b9ba146adaabb7cc14a0aa671daa99395faa46b20",
+  "words": "e859d21ff3fbd37262e0c29c6db1388574c7fbc307ea01bc01db6625f7db7547",
   "elements": [
     {"el":"p-msi-servers","kind":"panel","status":"new","as":"p-mcp","source":"admin/src/console/panels/connections.mjs#connectionsMcp","golden":["panels/connections-mcp-sign-in.operator","panels/connections-mcp-sign-in.viewer"],"shows":["notion","mini1 is signed in and renews it by itself.","Not signed in"],"reason":"on today's Connections page the card is a side column, and a server with a fixed token keeps its one line under these; #1362 redraws the page"},
     {"el":"p-msi-in","kind":"panel","status":"new","as":"p-mcp","source":"admin/src/console/host-mcp.mjs#mcpPlanLines","holds":"No other site is linked","golden":["panels/connections-mcp-sign-in.operator"],"shows":"Sign in","reason":"drawn in the confirm bar from the host's plan, which mcp-sign-ins.test.mjs reads line by line"},

@@ -97,7 +97,7 @@ export function chatConversation(view) {
   const state = chat?.state ?? { running: false, state: "no-valkey", sentence: CHAT_NO_VALKEY_WORDS };
   const running = state.running === true && !unread;
   const canConfirm = view?.readOnly !== true;
-  const seed = encodeURIComponent(JSON.stringify({ conv: conv?.id ?? null, messages, running, canConfirm }));
+  const seed = encodeURIComponent(JSON.stringify({ conv: conv?.id ?? null, messages, running, canConfirm, ...(state.state === "starting" ? { starting: true } : {}) }));
   const said = unread ? ui.banner({ status: "attention", icon: "info", title: "This conversation could not be read", body: CHAT_UNREAD_WORDS }) : chat?.missing ? ui.banner({ status: "idle", icon: "info", title: "Not a conversation of yours", body: CHAT_MISSING_WORDS }) : null;
   const parts = conversationTree({ messages, state: unread ? { ...state, running: false } : state, unread, path: hrefOf("chat"), id: "as-text", ctx: { conv: conv?.id ?? null, person: view?.name ?? null, now: view?.data?.now, canConfirm, settled: settledCards(messages), asks: askStates(messages) } });
   return html`<div class="wf-card as-page"><div class="as-chat" data-chat-seed="${seed}">${chatDockHeadHtml({ state, page: true, modes: state.state !== "none" && state.state !== "no-valkey" })}${said}${treeHtml(parts)}</div></div>`;

@@ -5,7 +5,7 @@ import { CHAT_CHANGE_GROUPS, CHAT_MARKS, changeMarkOf, chatChanges } from "../sr
 import { ACTION_AGENT_POLICIES } from "../src/action-policy.mjs";
 import { CHAT_ALWAYS_ASKS, CHAT_TOOLS } from "../src/chat-service.mjs";
 import { TOOL_ACTIONS } from "../src/tool-actions.mjs";
-import { askStates, settledCards, waitingKeys } from "../src/console/chat-parts.mjs";
+import { askStates, fillHrefOf, settledCards, waitingKeys } from "../src/console/chat-parts.mjs";
 import { h, treeNode, TREE_TAGS } from "../src/console/chat-tree.mjs";
 import { treeHtml } from "../src/console/chat-tree-html.mjs";
 import { atWords, conversationTree, messageTree, stateTree, threadTree, tookWords } from "../src/console/chat-view.mjs";
@@ -185,7 +185,20 @@ test("issue #1364: a card the console refused says so and offers a new one; no o
 test("issue #1364: an address of the console's own may be as long as a whole draft; a link in an answer may not", () => {
   const long = `/automation/triggers/new?draft=${"a".repeat(9000)}`;
   assert.match(drawBoth([h("a", { href: long }, "Open")]), /href="\/automation/);
+  // A draft in a script whose letters take nine characters each in an address: what fits goes along, what does not opens the form empty, never no address.
+  for (const n of [500, 1700]) {
+    const href = fillHrefOf("trigger-add", { trigger: { kind: "cron", task: "\u65e5".repeat(n) } });
+    assert.equal(href.includes("?draft="), n === 500);
+    assert.match(drawBoth([h("a", { href }, "Fill")]), /href="\/automation/);
+  }
   assert.doesNotMatch(drawBoth([h("a", { href: `/x?${"a".repeat(20_000)}` }, "Open")]), /href=/);
   const answer = threadTree([{ id: "a1", role: "assistant", parts: [text(`[Open](${long})`)] }], { conv: "c1364cards0a1b2c3d4e", person: "ops", now: NOW });
   assert.doesNotMatch(drawBoth(answer), /href="\/automation/);
+});
+
+test("issue #1364: why a pause waits is said the same for a card an earlier release kept", () => {
+  for (const name of ["the Assistant", "the fleet chat"]) {
+    const messages = [{ id: "a1", role: "assistant", parts: [tool("dispatch_pause", proposal("fleet-pause", {}, { why: `this pause would also stop ${name}, which is answering you` }))] }];
+    assert.match(drawBoth(threadTree(messages, { conv: "c1364cards0a1b2c3d4e", person: "ops", now: NOW })), /This would stop the Assistant too, so it waits for you\./, name);
+  }
 });

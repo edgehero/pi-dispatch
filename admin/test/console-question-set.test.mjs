@@ -211,6 +211,8 @@ test("the Assistant drafts a set as one card: every answer judged by the set's o
   assert.equal(draftAnswer({ answers: ANSWERS.slice(1, 2) }, set).open, 2);
   assert.equal(draftAnswer({ answers: ASKS_BACK }, set).open, 0, "a question back leaves the rest open on purpose");
   const no = (input) => draftAnswer(input, set).refusal;
+  // Issue #1364: a question is named by its place in the set, whatever was left out before it.
+  assert.match(no({ answers: [{ key: set.set[1].key, choice: "no-such-choice" }] }), /question 2 /);
   for (const input of [{}, { answers: [] }]) assert.match(no(input), /^this asks 3 questions at once: answer with answers, .* by the questions' keys: limit, at-limit, start$/);
   for (const beside of [{ choice: "per-key" }, { decision: "approve" }, { text: "yes" }, { todo: "done" }]) assert.match(no({ answers: ANSWERS, ...beside }), /and nothing beside it$/);
   assert.match(no({ answers: [{ key: "limit", choice: "per-team" }] }), /question 1 \(Limit\)/);

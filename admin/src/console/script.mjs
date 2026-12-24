@@ -1578,11 +1578,21 @@ ${FIT_JS}
   // Issue #1192: the kept page's ask the slot holds ({ frame, action, body }), else null: Try again and Preview again
   // ask as the page did, never as a form (the frame is no form), and with the page named again.
   var slotAsk = null;
-  // Issue #1364: a card of the Assistant's whose preview or confirm the console refused for good (another state, not there, not allowed)
-  // is told, and offers a new one. A console that did not answer in time is no refusal: the same card is tried again.
-  function askRefused(r) {
-    if (r.ok || [400, 403, 404, 409].indexOf(r.status) < 0 || !slotAsk || !slotAsk.frame || typeof slotAsk.frame.hasAttribute !== "function" || !slotAsk.frame.hasAttribute("data-chat-ask")) return;
-    try { slotAsk.frame.dispatchEvent(new CustomEvent("pi-dispatch-refused")); } catch (e) { /* the card keeps its button */ }
+  // Issue #1364: a card of the Assistant's is told how its preview went. Refused for good (not there, not allowed, another state), it offers
+  // a new one; a console that did not answer in time is no refusal, and the same card is tried again. A Confirm that was refused is not said
+  // so: its bar has the words, and what it asked for may have been made in part.
+  function askTold(r) {
+    var frame = slotAsk && slotAsk.frame;
+    if (!frame || typeof frame.hasAttribute !== "function" || !frame.hasAttribute("data-chat-ask") || (!r.ok && [400, 403, 404, 409].indexOf(r.status) < 0)) return;
+    try { frame.dispatchEvent(new CustomEvent(r.ok ? "pi-dispatch-previewed" : "pi-dispatch-refused")); } catch (e) { /* the card keeps its button */ }
+  }
+  // The card as it stands on the page: its message may have been drawn again since it asked, and a preview after a node that is gone shows nowhere.
+  function cardNow(frame) {
+    if (frame.isConnected !== false) return frame;
+    var by = frame.hasAttribute("data-chat-key") ? "data-chat-key" : "data-chat-undo-of";
+    var all = document.querySelectorAll("[" + by + "]");
+    for (var i = 0; i < all.length; i++) if (all[i].getAttribute(by) === frame.getAttribute(by)) return all[i];
+    return frame;
   }
   var slotPreviewController = null;
   function abortSetupPreview() {
@@ -2287,7 +2297,6 @@ ${FIT_JS}
         return;
       }
       if (signedOut(c)) return;
-      askRefused(c);
       // Issue #1293 (PR 5): a partial or unknown answer to Generate secret, whose value may be on the host: its words of what
       // is known, then the value once, since no one else will ever see it.
       if (slotAction === "host-webhook-secret" && b.secretShown) {
@@ -4465,14 +4474,14 @@ ${FIT_JS}
     var panel = typeof frame.closest === "function" ? frame.closest("section[data-panel]") : null;
     // Issue #1191: a fleet chat card's preview opens right after the card, in the conversation.
     var chatCard = typeof frame.hasAttribute === "function" && frame.hasAttribute("data-chat-ask");
-    var above = chatCard ? frame : panel ? panel.querySelector("[data-artifact-ask]") : null;
+    var above = chatCard ? cardNow(frame) : panel ? panel.querySelector("[data-artifact-ask]") : null;
     var mine = openSlot(frame, action, action, null, above);
     slotAsk = { frame: frame, action: action, body: body };
     post("/api/act/" + action + "/preview", body, true, undefined, asked).then(function (r) {
       if (mine !== slotGen) return;
       var b = r.body || {};
       if (signedOut(r)) return;
-      askRefused(r);
+      askTold(r);
       if (typeof b.html === "string") {
         answerBar(b);
         if (r.ok && b.unchanged !== true && typeof b.ticket === "string") {
@@ -5451,7 +5460,9 @@ ${FIT_JS}
       var over = chatDock.getAttribute("data-mode") === "overlay";
       if (over) { chatDock.setAttribute("role", "dialog"); chatDock.setAttribute("aria-modal", "true"); }
       else { chatDock.removeAttribute("role"); chatDock.removeAttribute("aria-modal"); }
-      var beside = dockPage && dockPage.children ? dockPage.children : [];
+      var beside = dockPage && dockPage.children ? [].slice.call(dockPage.children) : [];
+      var skip = document.querySelector("a.skip");
+      if (skip) beside.push(skip);
       for (var i = 0; i < beside.length; i++) {
         var node = beside[i];
         if (node === chatDock || (node.classList && node.classList.contains("fc-dockbar__scrim"))) continue;

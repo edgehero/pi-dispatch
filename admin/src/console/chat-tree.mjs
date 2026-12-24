@@ -10,7 +10,7 @@
 import { consolePath } from "./chat-markdown.mjs";
 
 /** The longest address the console's own tree carries: New automation's form with a whole draft in it, which is longer than any link of an answer. */
-export const TREE_LINK_MAX = 14 * 1024;
+export const TREE_LINK_MAX = 12 * 1024;
 export const TREE_TAGS = Object.freeze(["div", "span", "p", "ul", "ol", "li", "b", "em", "small", "code", "pre", "a", "button", "svg", "use", "details", "summary", "dl", "dt", "dd", "form", "label", "select", "option", "textarea", "blockquote"]);
 /** `data-chat-*` and the ones the console's own script reads (`data-asked-by`). A boolean stands alone or not at all. */
 export const TREE_ATTRIBUTES = Object.freeze(["class", "href", "type", "id", "for", "name", "rows", "maxlength", "placeholder", "value", "role", "start", "title", "hidden", "disabled", "selected", "open", "data-asked-by"]);

@@ -258,8 +258,10 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
           if (log.children[i] !== node) log.insertBefore(node, log.children[i] ?? null);
         });
         if (held && !log.contains(held)) (cardOf(after) ?? log).after(held);
-        // The keyboard was in a message drawn again: back to the same button, or to its card where that button is gone.
-        if (focused && !focused.isConnected) {
+        // The keyboard was in what was drawn again: back to the same button, or to its card where that button is gone. The confirm slot was
+        // taken out with its message and put back, which drops the focus of what is in it.
+        if (focused?.isConnected && document.activeElement !== focused) focused.focus();
+        else if (focused && !focused.isConnected) {
           const card = cardOf(focusKey);
           const to = (card && focusMark ? card.querySelector(`[${focusMark}]:not([disabled])`) : null) ?? card;
           if (to && to === card) card.tabIndex = -1;
@@ -386,6 +388,14 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
   if (conv) onConv(conv);
   // A page opened on a message with no answer yet (reloaded while one streamed): its answer is looked for until kept.
   // A turn that ended without an answer leaves the console's note after it, so this is a turn still in flight.
+  // Its container is starting: the page is drawn again once it answers, since the box waits for that.
+  if (seed.starting === true) {
+    resume = setTimeout(async function look() {
+      const got = await request("/api/chat/state");
+      if (got.ok && got.body?.state && got.body.state.state !== "starting") return location.reload();
+      resume = setTimeout(look, RESUME_EVERY_MS);
+    }, RESUME_EVERY_MS);
+  }
   const lastSeed = chat.messages[chat.messages.length - 1];
   if (resumeLook && conv && lastSeed?.role === "user") {
     say(CHAT_STILL_COMING);
@@ -413,7 +423,8 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
       clearTimeout(resume);
       resume = null;
     }
-    if (box) box.value = "";
+    // What the person was typing stays where the message is a button's own words.
+    if (box && box.value === text) box.value = "";
     sentText = text;
     taken = false;
     stopAsked = false;
@@ -444,20 +455,28 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
   // The console's script tells the frame it was handed how its preview or Confirm ended. Heard on that very frame, with its card's key and
   // part held here: the message may be drawn again meanwhile (an answer that still comes, another card), and the frame is then no longer
   // on the page. A card whose Confirm was made and not heard would stand open, to be confirmed a second time.
+  const heard = new WeakSet();
   const ask = ({ frame, key, part }, action, body) => {
-    frame.addEventListener("pi-dispatch-confirmed", () => {
-      if (part.askRoles) {
-        if (mapping) mapping.replaceWith(el("span", "muted", `Mapped ${mapping.getAttribute("data-chat-map-role")} to ${mapping.getAttribute("data-chat-map-model")}.`));
-        mapping = null;
-      } else if (part.done) void settle(key, `You undid ${part.done.action}.`);
-      else if (part.proposal?.answer) void settle(key, answerNoteText(part.proposal));
-      else if (part.proposal) void settle(key, confirmedText(part.proposal));
-    }, { once: true });
-    frame.addEventListener("pi-dispatch-refused", () => {
-      if (!part.proposal || settled.has(key)) return;
-      refused.add(key);
-      draw();
-    }, { once: true });
+    if (!heard.has(frame)) {
+      heard.add(frame);
+      frame.addEventListener("pi-dispatch-confirmed", () => {
+        if (part.askRoles) {
+          if (mapping) mapping.replaceWith(el("span", "muted", `Mapped ${mapping.getAttribute("data-chat-map-role")} to ${mapping.getAttribute("data-chat-map-model")}.`));
+          mapping = null;
+        } else if (part.done) void settle(key, `You undid ${part.done.action}.`);
+        else if (part.proposal?.answer) void settle(key, answerNoteText(part.proposal));
+        else if (part.proposal) void settle(key, confirmedText(part.proposal));
+      });
+      frame.addEventListener("pi-dispatch-refused", () => {
+        if (!part.proposal || settled.has(key)) return;
+        refused.add(key);
+        draw();
+      });
+      // Previewed after all (Preview again): it waits for the Confirm that is open now.
+      frame.addEventListener("pi-dispatch-previewed", () => {
+        if (refused.delete(key)) draw();
+      });
+    }
     if (typeof window.piDispatchAsk === "function") window.piDispatchAsk(frame, action, body);
   };
   let mapping = null;
@@ -640,6 +659,17 @@ export function mountDock({ dock, person = null, personHeader = null, who = null
     body.replaceChildren(shell);
     current = mountChat({ panel: shell, person, personHeader, who, onAuth, aboutOf: () => (keepAbout ? about : null), address: false, onConv, onAboutOff: () => { keepAbout = false; } });
     if (startNew) shell.querySelector("textarea")?.focus();
+    // While its container is starting the box waits, so the dock looks again until it answers.
+    const again = async () => {
+      if (mine !== drawing) return;
+      const now = await read("/api/chat/state");
+      if (mine !== drawing) return;
+      if (!now?.state || now.state.state === "starting") return void setTimeout(again, RESUME_EVERY_MS);
+      const words = shell.querySelector("textarea")?.value ?? "";
+      const drawn = await draw(startNew);
+      if (words !== "") drawn?.write(words);
+    };
+    if (state.state === "starting") setTimeout(again, RESUME_EVERY_MS);
     return current;
   };
   dock.querySelector("[data-chat-new]")?.addEventListener("click", () => void draw(true));

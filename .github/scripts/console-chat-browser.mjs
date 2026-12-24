@@ -47,7 +47,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
 import { chromeLaunchArgs, findChrome } from "./console-width-check.mjs";
-import { previewBarHtml } from "../../admin/src/console/confirm-view.mjs";
+import { previewBarHtml, refusalHtml } from "../../admin/src/console/confirm-view.mjs";
 import { applySecurityHeaders } from "../../admin/src/console/headers.mjs";
 import { ASKED_BY_HEADER } from "../../admin/src/console/page-ask.mjs";
 import { PERSON_HEADER } from "../../admin/src/console/session-ends.mjs";
@@ -60,6 +60,8 @@ const CONV = "c9e1d2c3b4a5f6e7d8c9";
 const MARKDOWN = "Two runs park.\n- **gh-2f6a** waits on [Parked](/parked)\n- `labeler` is paused\n\n<img src=x onerror=\"window.__pwned=1\"> [x](javascript:window.__pwned=2) [y](//evil.example) **open";
 const TURN = "t0a1b2c3d4e5f6a7b8c9";
 /** The preview a press asked for is here, armed. The slot's placeholder has a Confirm too, so this looks for what its ticket alone brings: how long it still holds. */
+/** What the console says of a Confirm whose ticket ended. */
+const LATE = "this preview is over; preview it again";
 const PREVIEWED = `!!document.querySelector("#confirm-slot [data-expires]") && !!document.querySelector("#confirm-slot [data-confirm]:not([disabled])")`;
 // Issue #1292: the body an answer card binds, whole: what the console's preview is asked with, and what the card shows.
 const ANSWER_BODY = { jobId: "gh-4f21", text: "Use the staging database.\n<img src=x onerror=\"window.__pwned=4\"> then run the migrations." };
@@ -522,7 +524,8 @@ export async function checkChatAskCard({ chrome, sandbox = process.env.GITHUB_AC
 			}
 			if (url.pathname === "/api/act/model-role-edit/confirm" && req.method === "POST") return json(200, { ok: true, html: "<p>Mapped.</p>" });
 			if (url.pathname === "/api/act/parked-answer/preview" && req.method === "POST") return json(200, { ticket: "tk-set", action: "parked-answer", html: String(previewBarHtml({ title: "Answer the 3 questions of api#131", lines: ["pi goes on with these answers."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Send the answers" })) });
-			if (url.pathname === "/api/act/parked-answer/confirm" && req.method === "POST") return json(200, { ok: true, html: "<p>Sent.</p>" });
+			// The first Confirm comes too late: its ticket ended, and the bar offers Preview again.
+			if (url.pathname === "/api/act/parked-answer/confirm" && req.method === "POST") return server.requests.filter((r) => r.path === url.pathname).length > 1 ? json(200, { ok: true, html: "<p>Sent.</p>" }) : json(409, { error: LATE, html: String(refusalHtml({ where: "confirm", sentence: LATE, status: 409, state: "ticket" })) });
 			if (url.pathname === "/api/act/limit-add/preview" && req.method === "POST") return json(409, { error: "project:web has a limit already; nothing was changed" });
 			if (url.pathname === "/api/act/council-undo/confirm" && req.method === "POST") return json(200, { ok: true, html: "<p>Changed.</p>" });
 			if (url.pathname === "/api/act/council-undo/preview" && req.method === "POST") return json(200, { ticket: "tk-undo", action: "council-undo", html: String(previewBarHtml({ title: "Change web's council", lines: ["It may decide budget raise requests too."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Change the council" })) });
@@ -610,17 +613,25 @@ export async function checkChatAskCard({ chrome, sandbox = process.env.GITHUB_AC
 		await evaluate(`(() => { window.__old = document.querySelectorAll("#p-wap-chat .as-set")[1].closest("[data-chat-key]"); document.querySelector('[data-chat-key="a4:call_22"] [data-chat-left]').click(); })()`);
 		await until(`!window.__old.isConnected && !document.getElementById("confirm-slot").hidden && document.getElementById("confirm-slot").previousElementSibling?.getAttribute("data-chat-key") === "a4:call_21"`, "the message drawn again, the preview still after its card");
 		await evaluate(`document.querySelector("[data-confirm]").click()`);
+		await until(`/${LATE}/i.test(document.getElementById("confirm-slot").textContent)`, "the Confirm that came too late");
+		assert.equal(await evaluate(`document.querySelector('[data-chat-key="a4:call_21"] .badge').textContent`), "draft", "a Confirm that did not go through is not a refused card");
+		await evaluate(`document.querySelector("#confirm-slot [data-again]").click()`);
+		await until(`${PREVIEWED} && document.getElementById("confirm-slot").previousElementSibling?.getAttribute("data-chat-key") === "a4:call_21"`, "Preview again, after the card as it stands now");
+		await evaluate(`document.querySelector("#confirm-slot [data-confirm]").click()`);
 		await until(`!!document.querySelector('#p-wap-chat [data-chat-key="a4:call_21"] [data-chat-confirmed]') && !document.querySelector('#p-wap-chat [data-chat-key="a4:call_21"] [data-chat-review]')`, "the card sent, and closed");
 		// A change refused at its preview says so on its card, and asking again puts that one away and sends the person's words.
 		await evaluate(`(() => { const box = document.querySelector("#p-wap-chat textarea"); box.value = "limit web"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
 		await until(`!!document.querySelector('[data-chat-key="a5:call_30"] [data-chat-review]')`, "the limit's card");
 		await evaluate(`document.querySelector('[data-chat-key="a5:call_30"] [data-chat-review]').click()`);
 		await until(`document.querySelector('[data-chat-key="a5:call_30"] .badge').textContent === "refused" && /has a limit already/.test(document.getElementById("confirm-slot").textContent)`, "the refusal, on the card and in words");
+		assert.ok(await evaluate(`document.getElementById("confirm-slot").contains(document.activeElement) || document.activeElement.closest("[data-chat-key]") !== null`), "the keyboard is not dropped");
+		await evaluate(`document.querySelector("#p-wap-chat textarea").value = "half a sentence"`);
 		await evaluate(`document.querySelector('[data-chat-key="a5:call_30"] [data-chat-again]').click()`);
 		await until(`document.querySelector("[data-chat-log]").innerText.includes("It has one already.")`, "the answer to asking again");
 		assert.equal(JSON.parse(server.requests.filter((r) => r.path === "/api/chat").at(-1).body).text, "Propose this again, as it is now: Limit project:web");
 		assert.deepEqual(JSON.parse(server.requests.filter((r) => r.path === "/api/chat/note").at(-1).body), { conv: CONV, key: "a5:call_30", text: CHAT_LEFT_NOTE, left: true });
 		assert.ok(await evaluate(`document.getElementById("confirm-slot").hidden && document.querySelector('[data-chat-key="a5:call_30"] .badge').textContent === "not now"`), "one card waits, not two");
+		assert.equal(await evaluate(`document.querySelector("#p-wap-chat textarea").value`), "half a sentence", "what the person was typing stays");
 		const seen = await evaluate("window.__seen");
 		assert.deepEqual(seen, [], `no CSP violation and no page error: ${JSON.stringify(seen)}`);
 		return { ok: true, answer: JSON.parse(answered.body).answer, roles: JSON.parse(rolesSent.body).answer, mapped: JSON.parse(mapAsk.body) };

@@ -1,7 +1,7 @@
 {
   "card": "WorkConfirm",
   "pr": 1356,
-  "words": "c5163509b3dbbf1dd4be1be67f75df56aafba1ae0b6a63c77c024f2873f3c269",
+  "words": "7d30fdd6cf7c8a9bd4c78270c427afcf50444885ddc1bf433498231c6d4bfad9",
   "elements": [
     {"el":"p-wcf-bar","kind":"panel","status":"illustrative","reason":"the card's demo of one preview; the console draws the bar in the slot after the panel that asked (`confirm-view.mjs` `confirmSlotHtml`), each part an element below"},
     {"el":"p-wcf-bulk","kind":"panel","status":"illustrative","reason":"the card's demo of a bulk preview, which the slot draws the same way (the bulk element below)"},
