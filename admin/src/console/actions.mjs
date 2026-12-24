@@ -93,7 +93,8 @@ import { deviceIdOf } from "@edgehero/pi-dispatch/console-devices";
 import { resolverTextShown } from "./secrets-privacy.mjs";
 import { delimitedList } from "@edgehero/pi-dispatch/config";
 import { html, raw } from "./html.mjs";
-import { ASKED_BY_HEADER, CHAT_FILL_REFUSAL, CHAT_PERSON_REFUSAL, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_NOT_THIS, PAGE_ASK_SETUP_REFUSAL, PAGE_ASK_CHAT_NOT_YOURS, askedByOf, askedLine } from "./page-ask.mjs";
+import { seenOf } from "../chat-cards.mjs";
+import { ASKED_BY_HEADER, CHAT_CARD_MOVED, CHAT_FILL_REFUSAL, CHAT_PERSON_REFUSAL, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_NOT_THIS, PAGE_ASK_SETUP_REFUSAL, PAGE_ASK_CHAT_NOT_YOURS, askedByOf, askedLine } from "./page-ask.mjs";
 import { triggerWhoMayFire } from "../trigger-policy.mjs";
 import { fallback, icon } from "./kit.mjs";
 import * as ui from "./kit.mjs";
@@ -2095,6 +2096,7 @@ function failedAll({ name, kind, verb, fn }) {
         // The filter rides the ticket for the banner after the write (`WRITE_RULES` `done`); the apply never reads it.
         payload: { ...(queue ? { queue } : {}), ...(repo ? { repo } : {}) },
         reserve: reserves ? bulkReserve(jobs.map(reserveOf)) : null,
+        ...(verb === "Retry" && judged === null ? { supersededUnread: true } : {}),
         summary: [`${verb} ${plural(jobs.length, "failed job")}${queue ? ` in ${queue}` : ""}${repo ? ` for ${repo}` : ""}; each is re-checked and acted on alone`, ...lines, ...(past ? [past.text] : []), ...(supersededLine ? [supersededLine] : []), ...(noRetryLine ? [noRetryLine] : []), ...(settleLine ? [settleLine] : [])],
         barLines: [...lines, ...(past ? [past.bar] : []), ...(supersededLine ? [supersededLine] : []), ...(noRetryLine ? [noRetryLine] : []), ...(settleLine ? [settleLine] : [])],
       };
@@ -4970,6 +4972,11 @@ export async function previewAction(ctx, action) {
     if (actx.signal?.aborted) {
       out?.onDiscard?.();
       return refuse(ctx, "preview", 409, "the setup preview disconnected; enter its inputs again; nothing was changed");
+    }
+    // Issue #1364: a card that names its entry by a row number, where that row holds another entry since the card was made.
+    if (typeof asked?.seen === "string" && !out?.refusal && !out?.unchanged && seenOf(action.name, body, out) !== asked.seen) {
+      out?.onDiscard?.();
+      return refuse(ctx, "preview", 409, CHAT_CARD_MOVED);
     }
     if (!out?.refusal && !out?.unchanged) meta = metaOf(action, out, body);
   } catch (e) {

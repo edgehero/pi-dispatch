@@ -157,6 +157,7 @@ export async function postChat(ctx) {
   // One the console ended itself is counted with no amount: its money was spent, and nobody says how much.
   let unansweredUsage = null;
   let cutOff = false;
+  let answering = false;
   // Ends the turn for the fleet chat too (its stop, and no more tool calls), with the page's words.
   const stop = async (words) => {
     await deps.chat.stopTurn({ person, turn }).catch(() => {});
@@ -175,6 +176,7 @@ export async function postChat(ctx) {
       for (const row of rows) {
         after = row.id;
         taken = true;
+        if (row.k === "chunk" && row.d?.type !== "data-queued") answering = true;
         if (row.k === "chunk" && row.d?.type === CHAT_SPENT_PART) continue;
         else if (row.k === "chunk" && row.d && typeof row.d === "object") write(scrubDeep(row.d.type === "start" ? { ...row.d, messageId, messageMetadata: { at: Date.now() } } : row.d));
         else if (row.k === "done") {
@@ -189,6 +191,8 @@ export async function postChat(ctx) {
           write({ type: "error", errorText: words });
           unanswered = words;
           unansweredUsage = row.d?.usage ?? null;
+          // An answer that began and ended with no word of its cost: a model may have been paid, so the total is a floor from then on.
+          if (unansweredUsage === null && answering) cutOff = true;
           ended = true;
           break;
         }

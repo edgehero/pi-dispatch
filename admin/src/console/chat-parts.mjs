@@ -217,7 +217,7 @@ function setSaid(said, answers) {
 export const setOpen = (proposal) => (Array.isArray(proposal?.answer?.set) && !(proposal.body.answers ?? []).some((a) => text(a?.ask) !== "") ? proposal.answer.set.filter((r) => r.open).length : 0);
 
 /** An answer card's choice in words (issue #1292): `Choose "label" (key)`, or the key alone where no label was read. */
-export const answerChoiceWords = (choice) => `Choose ${choice.label ? `"${choice.label}" (${choice.key})` : choice.key}`;
+export const answerChoiceWords = (choice) => choice.label || choice.key;
 
 /**
  * An answer card's ask (issue #1292): `chat=<conv>&card=<call>`, the header the console's preview judges the card by, or
@@ -408,7 +408,7 @@ function proposalOf(name, out) {
   // Issue #1310: a goal's card is bound to its very body, as an answer card is (`dispatch_plan`, `chat-card`): its Review asks with its call.
   // A new automation's card confirms nothing (issue #1359), so "needs the person's confirm" is not said of it.
   const fill = fillHrefOf(out.action, body);
-  const base = { action: out.action, body, why: (card !== null || fill !== null) && out.why === CHAT_NEEDS_CONFIRM ? "" : text(out.why), ...(card === null ? {} : { card }), ...(name === "dispatch_plan" && out.action === "plan-create" && out.bound === true ? { bound: true } : {}), ...(fill === null ? {} : { fill }) };
+  const base = { action: out.action, body, why: (card !== null || fill !== null) && out.why === CHAT_NEEDS_CONFIRM ? "" : text(out.why), ...(card === null ? {} : { card }), ...(name === "dispatch_plan" && out.action === "plan-create" && out.bound === true ? { bound: true } : {}), ...(fill === null ? {} : { fill }), ...(typeof out.seen === "string" && /^[0-9a-f]{32}$/.test(out.seen) ? { seen: out.seen } : {}) };
   if (!ANSWER_ACTIONS.includes(out.action)) return base;
   const answer = name === "dispatch_answer" ? answerViewOf(out.answer, out.action, body) : null;
   return answer === null ? null : { ...base, answer };
@@ -529,6 +529,7 @@ export function askNamed(messages, call) {
 export const CHAT_STATE_WORDS = Object.freeze({
   running: Object.freeze(["ok", "Ready"]),
   paused: Object.freeze(["attention", "Paused"]),
+  starting: Object.freeze(["idle", "Starting"]),
   stopped: Object.freeze(["idle", "Stopped"]),
   "fleet-paused": Object.freeze(["attention", "Everything is paused"]),
   spent: Object.freeze(["attention", "Today's money is spent"]),

@@ -218,7 +218,8 @@ would let an agent make the change alone. `/chat` lists every change with its ma
 
 **A card for each change.** A proposal is a card with the change's name, what it changes and what it writes, worked out by
 the console when the Assistant asks, with the action's own planner. A change the console would refuse is refused there and
-then, in words, and never becomes a card. **Review and confirm** opens the console's preview right after the card, in your
+then, in words, and never becomes a card. A card about a row of a file, such as an automation or a limit, is refused at its
+preview when another entry has come into that row since; a refused card says so and offers **Ask again**. **Review and confirm** opens the console's preview right after the card, in your
 session. **Change** puts words to edit in the box, and **Not now** folds the card away, also after a reload, without
 telling the Assistant.
 
@@ -227,11 +228,12 @@ council's members, their models, a higher cap or mode, and starting one: those a
 
 ## The Assistant beside a page, over it, or as its own page
 
-**Ask pi** in the sidebar opens it over the page you are on, and so does ⌘K (Ctrl K on other keyboards), with the cursor
-in its box. Escape closes it and puts you back where you were. At its head you choose where it stands:
+**Ask pi** in the sidebar opens it beside the page you are on, or closes it. ⌘K (Ctrl K on other keyboards) opens it over the
+page from anywhere, with the cursor in its box; Escape, its Close or a press beside it closes it and puts you back where you
+were. On `/chat` the same keys go to its box. At its head you choose where it stands:
 
 - **Sidebar**: on the right of every page, open until you close it. The console remembers this choice in this browser.
-- **Overlay**: over the page.
+- **Overlay**: over the page, which takes no key and no press until the Assistant goes.
 - **Page**: `/chat`, the same conversation as a page of its own.
 - **New** starts a new conversation, which stops an answer still coming. Close leaves a small button in the corner, with a
   count of the cards that wait for you across your conversations (none at zero).
@@ -281,6 +283,7 @@ reads those rules alone, with no conversation. An agent's token is refused.
 | Ready | Nothing; the box is open. | Ask. |
 | No entry declared | *Not switched on*, with the form that switches it on | Choose a model and switch it on. |
 | Paused | *Paused* | Resume it on its page. |
+| Its container is starting | *It is starting* | Wait until it says Ready. |
 | Everything is paused | *Everything is paused* | Resume from Fleet. |
 | Its limit is spent | *Today's money is spent* | Wait for 00:00 UTC, or raise its limit. |
 | Stopped or refused | *It does not run*, or *Its entry is refused*, with why | See its page and doctor. |

@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { ACTION_AGENT_POLICIES } from "../src/action-policy.mjs";
-import { cardFor, CARD_ACTIONS, OWN_CARD_ACTIONS } from "../src/chat-cards.mjs";
+import { cardFor, CARD_ACTIONS, OWN_CARD_ACTIONS, seenOf } from "../src/chat-cards.mjs";
 import { CHAT_ALWAYS_ASKS, CHAT_TOOLS, inputRefusal } from "../src/chat-service.mjs";
 import { ACTIONS, actionNamed, planForCard } from "../src/console/actions.mjs";
 import { CHAT_TOOL_WORDS, partView } from "../src/console/chat-parts.mjs";
@@ -167,4 +167,53 @@ test("issue #1364: a tool's object keyed by a project's id takes one kind of val
 test("issue #1364: every action's preview the chat may plan is one of the console's, so none is drawn that no confirm takes", () => {
   const names = new Set(ACTIONS.map((a) => a.name));
   for (const action of CARD_ACTIONS) assert.ok(names.has(action), action);
+});
+
+test("issue #1364: what a start holds is the most it may cost, and a bulk one's sum is whole only where each job's amount is known", () => {
+  const held = (reserve, targets) => row(cardFor("retry-all-failed", { all: true }, { reserve, targets }), "Holds");
+  const job = (dollarsMicros) => ({ jobId: "gh-1", reserve: { dollarsMicros } });
+  assert.equal(held({ bulk: true, dollarsMicros: 3_000_000 }, [job(1_000_000), job(2_000_000)]), "up to $3.00");
+  assert.equal(held({ bulk: true, dollarsMicros: 1_000_000 }, [job(1_000_000), { jobId: "gh-2" }]), "at least $1.00, and what 1 more holds is not known here");
+  assert.equal(held({ bulk: true, dollarsMicros: 1_000_000 }, [job(1_000_000), { jobId: "gh-2" }, { jobId: "gh-3", reserve: null }]), "at least $1.00, and what 2 more hold is not known here");
+  assert.equal(held({ bulk: true, dollarsMicros: 0 }, [{ jobId: "gh-2" }, { jobId: "gh-3" }]), "an amount not known here: no dollar limit of any of them could be read");
+  assert.equal(held(null, [job(1)]), undefined, "nothing said of money is no row");
+  assert.equal(row(cardFor("run-enqueue", { flow: "a", folder: "/srv/x", task: "t" }, { reserve: { dollarsMicros: 500_000 } }), "Holds"), "up to $0.50");
+});
+
+test("issue #1364: a retry of all says it leaves none out where what a newer run replaced could not be read", () => {
+  const out = { targets: [{ jobId: "gh-1" }] };
+  assert.match(row(cardFor("retry-all-failed", { all: true }, { ...out, supersededUnread: true }), "Leaves out"), /^none/);
+  assert.doesNotMatch(row(cardFor("retry-all-failed", { all: true }, out), "Leaves out"), /^none/);
+});
+
+test("issue #1364: a split put back that goes to each project's own share says so, never the row's weights", () => {
+  const shares = (over) => row(cardFor("allocation-revert", { index: 0 }, { payload: { row: { weights: { web: 3 }, planId: "p1", outcome: "applied", ...over } } }), "Shares");
+  assert.match(shares({}), /web/);
+  for (const over of [{ outcome: "expired" }, { planId: null }]) {
+    assert.match(shares(over), /^each project's own share/);
+    assert.doesNotMatch(shares(over), /web/);
+  }
+});
+
+test("issue #1364: each starter has one row, and a card longer than the page draws says how much its preview adds", () => {
+  const starters = (n) => Array.from({ length: n }, (_, i) => ({ name: `s${i}`, leaveOut: ["comment"], include: ["docs"], capUsd: "4" }));
+  const few = cardFor("starter-apply", { starters: starters(2), repo: "acme/web" });
+  assert.equal(row(few, "s1"), "without comment; with docs; at most $4.00");
+  const many = cardFor("starter-apply", { starters: starters(20), repo: "acme/web" });
+  assert.equal(many.rows.length, 12);
+  assert.deepEqual(many.rows.at(-1), ["And", "11 lines more, which its preview shows"]);
+});
+
+test("issue #1364: a card about a row knows its entry, so another entry in that row is not the one it was made for", async () => {
+  const d = deployment();
+  const out = (action, body) => d.plan(action, body);
+  const first = seenOf("trigger-off", { index: 0 }, (await out("trigger-off", { index: 0 })).out);
+  assert.match(first, /^[0-9a-f]{32}$/);
+  assert.equal(seenOf("trigger-off", { index: 0 }, (await out("trigger-off", { index: 0 })).out), first, "the same entry is the same one");
+  const kept = JSON.parse(readFileSync(d.paths.triggersPath, "utf8"));
+  writeFileSync(d.paths.triggersPath, JSON.stringify({ triggers: [{ name: "Deploy", on: { type: "label", any: ["ship"] }, run: { kind: "github", flow: "triage" } }, ...kept.triggers] }));
+  assert.notEqual(seenOf("trigger-off", { index: 0 }, (await out("trigger-off", { index: 0 })).out), first, "a row put above it moves it");
+  assert.equal(seenOf("setting-set", { key: "maxTurns", value: "3" }, {}), null, "a change that names no row has none");
+  assert.equal(seenOf("trigger-off", { index: 0 }, null), null);
+  assert.notEqual(seenOf("trigger-fire", { index: 0 }, { payload: { plan: { schedulerId: "a" } } }), seenOf("trigger-fire", { index: 0 }, { payload: { plan: { schedulerId: "b" } } }));
 });

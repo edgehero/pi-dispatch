@@ -50,7 +50,7 @@ def confirm_page():
         "Audited as failed-retry, with your name."],
         retry_undo, "Retry for up to $2.00",
         extra='<p class="confirm__note">It holds 1 job slot and $2.00 (the per-job cap) in each dollar window that applies, until it settles.</p>', undoable=False) +
-        note("The preview opens after the panel that asked for it (a kept page&#39;s, under its ask box) and holds for up to 5 minutes. A form&#39;s preview can be confirmed at once; one a kept page or the fleet chat&#39;s card asked for is armed a second after the bar arrives, or once the pointer leaves it if it is over the bar then. The Audited as line is new with #1356."),
+        note("The preview opens after the panel that asked for it (a kept page&#39;s, under its ask box) and holds for up to 5 minutes. A form&#39;s preview can be confirmed at once; one a kept page or the Assistant&#39;s card asked for is armed a second after the bar arrives, or once the pointer leaves it if it is over the bar then. The Audited as line is new with #1356."),
         id_="p-wcf-bar", sub="the preview, before anything changes")
     bulk = wcard("Retry 3 failed jobs in pi-jobs@mini1", policy + confirm("paid", "Retry 3 failed jobs in pi-jobs@mini1; each is re-checked and acted on alone", [
         "gh-f0c2 on pi-jobs@mini1, 2 attempts, web#491, drew qwen3-coder on OpenRouter: reserve $2.00",
@@ -92,7 +92,7 @@ def confirm_page():
         state_tile("ready", "Retried failed job gh-5d10", "Changed by ops. Audit row 44. No undo: A retried job keeps the attempts it made, so the console does not remove it from its queue; once it runs, Cancel stops it. A write with an inverse offers Undo here.", "")), id_="p-wcf-states")
     who = wcard("Who may act", nexts([("done", "Agent may act alone", "pause a queue or the fleet, cancel or remove a job, stop a merge gate, fire a trigger now, pin a page, move a roadmap item"),
                                       ("shield", "Person confirms for an agent", "a setting, trigger, limit or project changed or deleted, a retry or re-run, resuming a pause: pi proposes it on the fleet chat&#39;s card and a person confirms it"),
-                                      ("comment", "Person only, or on the fleet chat&#39;s card", "an answer or an approval: a person sends it, here or on the card the chat drew, in their own session"),
+                                      ("comment", "Person only, or on the Assistant&#39;s card", "an answer or an approval: a person sends it, here or on the card the chat drew, in their own session"),
                                       ("key", "Person only", "merge grants, secrets, egress, Start now, model roles, sandboxes, a fork, signing everyone out: no agent tool reaches them")]) +
                note("Every action says which of the four it is, and so does its Undo."), id_="p-wcf-who")
     inner = (head("Fleet", "Every write in the console goes through this bar: a preview of what changes and what it holds, then one Confirm.") +

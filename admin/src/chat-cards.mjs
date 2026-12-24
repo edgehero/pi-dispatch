@@ -7,6 +7,7 @@
  * entry the change is about: never a preview's own sentences or its diff, which can carry an issue's title or a person's private
  * words, and never a value of a field not named here. A card adds no text from outside to a conversation, so it never marks one.
  */
+import { createHash } from "node:crypto";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { COUNCIL_CHAT_ACTIONS } from "./council-chat.mjs";
 
@@ -32,14 +33,22 @@ const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const writes = (what, action) => ["Writes", `${what}, as ${action}, with your name`];
 const said = (v) => (v === undefined || v === null || v === "" ? "not set" : typeof v === "boolean" ? (v ? "on" : "off") : Array.isArray(v) ? listed(v) : clip(v));
 
-/** The dollars a preview says a start holds, or null where it names none. */
+/**
+ * The dollars a preview says a start holds, or null where it names none. Several starts at once: the sum is said whole only where each
+ * one's is known, since a job without a dollar limit, or one whose data could not be read, adds nothing to it.
+ */
 function holds(out) {
   const r = out?.reserve;
   if (!isObject(r)) return null;
+  if (r.bulk === true) {
+    const all = jobsOf(out).length;
+    const known = jobsOf(out).filter((t) => Number.isSafeInteger(t?.reserve?.dollarsMicros) || t?.reserve?.zeroRated === true).length;
+    if (known < all || all === 0) return known === 0 ? `an amount not known here: no dollar limit of ${all === 1 ? "it" : "any of them"} could be read` : `at least $${formatMicros(r.dollarsMicros)}, and what ${all - known} more ${all - known === 1 ? "holds is" : "hold is"} not known here`;
+  }
   const micros = r.dollarsMicros ?? r.totalMicros;
-  return Number.isSafeInteger(micros) && micros >= 0 ? `$${formatMicros(micros)}` : null;
+  return Number.isSafeInteger(micros) && micros >= 0 ? `up to $${formatMicros(micros)}` : null;
 }
-const heldRow = (out) => (holds(out) === null ? [] : [["Holds", `up to ${holds(out)}`]]);
+const heldRow = (out) => (holds(out) === null ? [] : [["Holds", holds(out)]]);
 
 /** One entry of a file as it is and as it becomes, by its row: the preview's own evidence, read by name. */
 function entryAt(out, list, index) {
@@ -72,7 +81,10 @@ const item = (b) => listed(b.refs ?? b.ref ?? b.item);
 const byRef = (title, where, extra = () => []) => (b, _out, action) => ({ title, rows: [["Item", item(b)], [where === "list" ? "List" : "Project", clip(b[where] ?? "")], ...extra(b), writes(where === "list" ? "the list" : "the roadmap", action)] });
 const NOTHING_STARTS = ["Starts", "nothing"];
 
-/** The jobs a bulk change takes, as its own preview found them. */
+/** A row of the split's history that goes back to the envelope's own shares and not to the row's (`revert`, allocation.mjs). */
+const backToNeutral = (row) => row.outcome === "expired" || typeof row.planId !== "string";
+/** A starter's own answers in one row, so that several starters fit on one card. */
+const starterRow = (s) => { const said = [s?.leaveOut?.length ? `without ${listed(s.leaveOut)}` : null, s?.include?.length ? `with ${listed(s.include)}` : null, s?.capUsd !== undefined ? `at most ${usd(s.capUsd)}` : null].filter(Boolean); return said.length === 0 ? null : [clip(s.name, 40), said.join("; ")]; };
 /** What a bulk change is narrowed to. */
 const narrowed = (b) => [...(b.queue ? [["Queue", clip(b.queue)]] : []), ...(b.repo ? [["Repository", clip(b.repo)]] : [])];
 const jobsOf = (out) => (Array.isArray(out?.targets) ? out.targets : []);
@@ -98,8 +110,8 @@ const CARDS = {
     const { before } = entryAt(out, "triggers", b.index);
     return { title: b.name === "" ? "Take an automation's name away" : "Rename an automation", rows: [["Now", automationCalled(before, b.index)], ["Becomes", b.name === "" ? `automation ${b.index + 1}` : clip(b.name)], ["Changes", "its name alone"], writes(`row ${b.index + 1} of the automations`, action)] };
   },
-  "trigger-fire": (b, out) => ({ title: `Start ${automationCalled(entryAt(out, "triggers", b.index).before, b.index)} now`, rows: [["Starts", "one paid run, when a slot is free"], ...heldRow(out)] }),
-  "starter-apply": (b, _out, action) => ({ title: `Set up ${listed((b.starters ?? []).map((s) => s?.name ?? s))}`, rows: [["Where", listed([b.repo, b.folder])], ...(b.starters ?? []).flatMap((s) => [s?.leaveOut?.length ? [`${clip(s.name, 24)}, without`, listed(s.leaveOut)] : null, s?.include?.length ? [`${clip(s.name, 24)}, with`, listed(s.include)] : null, s?.capUsd ? [`${clip(s.name, 24)}, a day`, `at most ${usd(s.capUsd)}`] : null]).filter(Boolean), writes("its automations and skills", action)] }),
+  "trigger-fire": (b, out) => ({ title: `Start ${automationCalled({ name: out?.payload?.plan?.name ?? out?.payload?.plan?.schedulerId }, b.index)} now`, rows: [["Starts", "one paid run, when a slot is free"], ...heldRow(out)] }),
+  "starter-apply": (b, _out, action) => ({ title: `Set up ${listed((b.starters ?? []).map((s) => s?.name ?? s))}`, rows: [["Where", listed([b.repo, b.folder])], ...(b.starters ?? []).map(starterRow).filter((row) => row !== null), writes("its automations and skills", action)] }),
   "starter-upgrade": (b, _out, action) => ({ title: `Upgrade ${clip(b.name)}`, rows: [["Replaces", "what is still as it was set up"], ["Keeps", "what you changed"], writes("its automations and skills", action)] }),
   "starter-undo": (b, _out, action) => ({ title: `Undo ${listed(b.names)}`, danger: true, rows: [["Takes away", "what it added and is still as it added it"], ["Cancels", "the tasks in line for its automations"], writes("the automations and skills", action)] }),
   "resident-add": (b, _out, action) => ({ title: "New always-on automation", rows: [["Name", clip(b.name ?? "")], ...(b.purpose ? [["Does", clip(b.purpose)]] : []), ...(b.models?.length ? [["Model", listed(b.models)]] : []), ...(b.dayHoldUsd ? [["Limit", `${usd(b.dayHoldUsd)} a day`]] : []), ...(b.project ? [["Project", clip(b.project)]] : []), writes("the automations", action)] }),
@@ -111,7 +123,7 @@ const CARDS = {
   "run-enqueue": (b, out) => ({ title: `Start ${clip(b.flow, 100)} in a folder`, rows: [["Folder", clip(b.folder)], ["Task", clip(b.task)], ...heldRow(out), ["Undo", "none: it edits the folder"]] }),
   rerun: (b, out) => ({ title: `Run ${clip(b.jobId, 100)} again`, rows: [...(out?.payload?.plan?.queue ? [["Queue", clip(out.payload.plan.queue, 100)]] : []), ...heldRow(out), ["Uses", out?.payload?.plan?.kind === "local" ? "its own folder, skill and task" : "its automation as it is now"]] }),
   "retry-failed": (b, out) => ({ title: "Try a failed job again", rows: [["Job", clip(b.jobId)], ...narrowed(b), ...heldRow(out), ["Starts", "when a slot is free, with every check again"]] }),
-  "retry-all-failed": (b, out) => ({ title: `Try ${jobsOf(out).length > 0 ? plural(jobsOf(out).length, "failed job") : "the failed jobs"} again`, rows: [jobRow(out, b), ...heldRow(out), ...narrowed(b), ["Leaves out", "a job whose work was done since"]] }),
+  "retry-all-failed": (b, out) => ({ title: `Try ${jobsOf(out).length > 0 ? plural(jobsOf(out).length, "failed job") : "the failed jobs"} again`, rows: [jobRow(out, b), ...heldRow(out), ...narrowed(b), ["Leaves out", out?.supersededUnread === true ? "none: whether one ran again since could not be read" : "a job whose work was done since"]] }),
   "remove-failed": (b, _out, action) => ({ title: "Clear a failed job", danger: true, rows: [["Job", clip(b.jobId)], ["Loses", "its copy in the queue, so it cannot be tried again"], ...narrowed(b), ["Keeps", "its run record"], writes("the queue", action)] }),
   "remove-all-failed": (b, out, action) => ({ title: `Clear ${jobsOf(out).length > 0 ? plural(jobsOf(out).length, "failed job") : "the failed jobs"}`, danger: true, rows: [jobRow(out, b), ...narrowed(b), ["Loses", "their copies in the queue, so they cannot be tried again"], ["Keeps", "their run records"], writes("the queue", action)] }),
   "cancel-active": (b, _out, action) => ({ title: "Cancel a job that works", danger: true, rows: [["Job", clip(b.jobId)], ["Stops", "its container, on its machine"], ["Spent", "stays spent"], writes("a cancel", action)] }),
@@ -146,7 +158,7 @@ const CARDS = {
     return { title: "Change what may be spent", rows: [...(e.totalUsd !== undefined ? [["In all", usd(e.totalUsd)]] : []), ...(e.window !== undefined ? [["Counted by", clip(e.window)]] : []), ...(e.floorsUsd !== undefined ? [["At least", money(e.floorsUsd)]] : []), ...(e.defaultWeights !== undefined ? [["Shares", listed(Object.entries(e.defaultWeights).map(([k, v]) => `${k} ${v}`))]] : []), ...(e.enabled !== undefined ? [["Splitting by itself", said(e.enabled)]] : []), ...(e.writers !== undefined ? [["Who may split", listed(e.writers)]] : []), ...(e.maxStepPct !== undefined ? [["Most in one step", `${e.maxStepPct}%`]] : []), ...(e.minIntervalHours !== undefined ? [["Between steps", plural(e.minIntervalHours, "hour")]] : []), ...(e.maxPlanDays !== undefined ? [["A split lasts", `at most ${plural(e.maxPlanDays, "day")}`]] : []), writes("this machine's envelope file", action)] };
   },
   "priorities-set": (b, _out, action) => ({ title: "Split the money between projects", rows: [["Shares", listed((b.projects ?? []).map((p) => `${p?.id} ${p?.weight}`))], ...(b.validDays !== undefined ? [["For", plural(b.validDays, "day")]] : []), ["Stays", "inside what may be spent"], writes("the split", action)] }),
-  "allocation-revert": (b, out, action) => ({ title: "Put an earlier split back", rows: [["Row", `${b.index + 1} of the split's history`], ...(isObject(out?.payload?.row?.weights) ? [["Shares", listed(Object.entries(out.payload.row.weights).map(([k, v]) => `${k} ${v}`))]] : []), ["Stays", "inside what may be spent"], writes("the split", action)] }),
+  "allocation-revert": (b, out, action) => ({ title: "Put an earlier split back", rows: [["Row", `${b.index + 1} of the split's history`], ...(isObject(out?.payload?.row?.weights) ? [["Shares", backToNeutral(out.payload.row) ? "each project's own share, as what may be spent says now" : listed(Object.entries(out.payload.row.weights).map(([k, v]) => `${k} ${v}`))]] : []), ["Stays", "inside what may be spent"], writes("the split", action)] }),
   "project-add": (b, _out, action) => ({ title: `New project ${clip(b.name ?? b.id ?? "")}`, rows: [["Holds", listed(b.members)], ["Id", clip(b.id ?? "")], writes("the projects", action)] }),
   "project-edit": (b, out, action) => {
     const find = (side) => (Array.isArray(out?.policyEvidence?.[side]?.projects) ? out.policyEvidence[side].projects.find((p) => p?.id === b.id) ?? null : null);
@@ -173,6 +185,22 @@ const CARDS = {
   "artifact-unpin": (b, _out, action) => ({ title: "Take a page off Home", rows: [["Page", clip(b.pin ?? "")], ["Keeps", "the page itself"], writes("the pins", action)] }),
 };
 
+/** The most rows a page draws of a card (`cardOf`, chat-parts.mjs). */
+const ROWS_MAX = 12;
+
+/**
+ * Which entry a change is about, as a digest, for the actions that name it by its row number alone: the entry as the file or the history
+ * holds it. Null for any other, and where no preview read it. The proposal keeps it, and its preview is refused where that row holds
+ * another entry by then, since the card above it names the one it was made for.
+ */
+export function seenOf(action, body, out) {
+  if (!Number.isSafeInteger(body?.index)) return null;
+  const list = /^trigger-/.test(action) ? "triggers" : /^limit-/.test(action) ? "limits" : /^pause-window-/.test(action) ? "windows" : null;
+  const plan = out?.payload?.plan;
+  const entry = action === "allocation-revert" ? out?.payload?.row ?? null : action === "trigger-fire" ? (typeof plan?.schedulerId === "string" ? [plan.schedulerId, plan.name ?? null] : null) : list === null ? null : entryAt(out, list, body.index).before;
+  return entry === null ? null : createHash("sha256").update(JSON.stringify([action, entry])).digest("hex").slice(0, 32);
+}
+
 /** Every action that has a card here. A council's three are `council-chat.mjs`'s, an answer's and a goal's their own drafts. */
 export const CARD_ACTIONS = Object.freeze(Object.keys(CARDS));
 export const OWN_CARD_ACTIONS = Object.freeze([...COUNCIL_CHAT_ACTIONS, "parked-answer", "question-answer", "todo-hold", "todo-report", "plan-create", "trigger-delete"]);
@@ -182,6 +210,7 @@ export function cardFor(action, body, out = null) {
   const make = Object.hasOwn(CARDS, action) ? CARDS[action] : null;
   if (make === null) return null;
   const card = make(isObject(body) ? body : {}, out, action);
-  const rows = card.rows.map(([k, v]) => [clip(k, 40), clip(v, 600)]).filter(([, v]) => v !== "").slice(0, 12);
+  const all = card.rows.map(([k, v]) => [clip(k, 40), clip(v, 600)]).filter(([, v]) => v !== "");
+  const rows = all.length > ROWS_MAX ? [...all.slice(0, ROWS_MAX - 1), ["And", `${all.length - ROWS_MAX + 1} lines more, which its preview shows`]] : all;
   return { title: clip(card.title, 200), rows, ...(card.danger === true ? { danger: true } : {}) };
 }

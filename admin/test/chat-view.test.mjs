@@ -117,8 +117,13 @@ test("where it does not run: each state says what is so and where it is put righ
 
 test("every change it can bring is listed once, with the mark the console itself goes by", () => {
   const listed = CHAT_CHANGE_GROUPS.flatMap(([, items]) => items.map(([name]) => name));
-  assert.deepEqual([...listed].sort(), CHAT_TOOLS.filter((t) => t.kind === "write").map((t) => t.name).sort(), "every write tool, and nothing else");
-  for (const { items } of chatChanges()) for (const { tool: name, mark } of items) {
+  // A tool listed twice does two things, one of which the console always asks for: that one says so with a mark of its own.
+  const twice = CHAT_CHANGE_GROUPS.flatMap(([, items]) => items).filter(([, , mark]) => mark !== undefined);
+  assert.deepEqual(twice.map(([name, , mark]) => [name, mark]), [["dispatch_pause", "you"], ["dispatch_council_narrow", "you"]]);
+  assert.equal(listed.length, new Set(listed).size + twice.length);
+  assert.deepEqual([...new Set(listed)].sort(), CHAT_TOOLS.filter((t) => t.kind === "write").map((t) => t.name).sort(), "every write tool, and nothing else");
+  for (const { items } of chatChanges()) for (const { tool: name, words, mark } of items) {
+    if (twice.some(([, said]) => said === words)) { assert.equal(mark, "you", words); continue; }
     const { mode } = ACTION_AGENT_POLICIES[TOOL_ACTIONS[name]];
     assert.ok(Object.hasOwn(CHAT_MARKS, mark), name);
     assert.equal(mark === "alone", mode === "unattended" && !CHAT_ALWAYS_ASKS.includes(name), `${name}: ${mark} where its action is ${mode}`);
@@ -162,4 +167,25 @@ test("the console's Assistant is drawn by the cards' own rules, each copied whol
   const rules = part.split("\n").slice(1).filter((l) => l.trim() !== "");
   assert.ok(rules.length > 60, `${rules.length} rules`);
   for (const rule of rules) assert.ok(cards.includes(rule), `a card holds: ${rule}`);
+});
+
+test("issue #1364: a card the console refused says so and offers a new one; no other card changes, and one already settled stays as it ended", () => {
+  const card = (id) => ({ ...tool("dispatch_limit_add", proposal("limit-add", { limit: { scope: "project:web", day: 4 } })), toolCallId: id });
+  const messages = [{ id: "a1", role: "assistant", parts: [card("c1"), card("c2")] }];
+  const draw = (more) => drawBoth(threadTree(messages, { conv: "c1364cards0a1b2c3d4e", person: "ops", now: NOW, ...more }));
+  assert.equal(draw({}).split("data-chat-review").length, 3, "both open");
+  const one = draw({ refused: new Set(["a1:c1"]) });
+  assert.equal(one.split("data-chat-review").length, 2, "the refused one has no Review");
+  assert.equal(one.split("data-chat-again").length, 2);
+  assert.match(one, /refused/);
+  assert.doesNotMatch(draw({ refused: new Set(["a1:c1"]), settled: new Map([["a1:c1", { at: NOW, left: true }], ["a1:c2", { at: NOW, left: true }]]) }), /data-chat-again|refused/);
+  assert.doesNotMatch(draw({ refused: new Set(["a1:c1"]), canConfirm: false }), /data-chat-again/);
+});
+
+test("issue #1364: an address of the console's own may be as long as a whole draft; a link in an answer may not", () => {
+  const long = `/automation/triggers/new?draft=${"a".repeat(9000)}`;
+  assert.match(drawBoth([h("a", { href: long }, "Open")]), /href="\/automation/);
+  assert.doesNotMatch(drawBoth([h("a", { href: `/x?${"a".repeat(20_000)}` }, "Open")]), /href=/);
+  const answer = threadTree([{ id: "a1", role: "assistant", parts: [text(`[Open](${long})`)] }], { conv: "c1364cards0a1b2c3d4e", person: "ops", now: NOW });
+  assert.doesNotMatch(drawBoth(answer), /href="\/automation/);
 });

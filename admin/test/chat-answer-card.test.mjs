@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { request } from "node:http";
+import { writeFileSync } from "node:fs";
 import { after, test } from "node:test";
 import { findToken, findWorkerToken } from "@edgehero/pi-dispatch/console-tokens";
 import { makeConsoleAudit } from "@edgehero/pi-dispatch/console-audit";
@@ -110,6 +111,10 @@ test("an answer card's ask header: its conversation and its call, each once, wit
   assert.ok(answerAskedBy("c9e1d2c3b4a5f6e7d8c9", `a${"|".repeat(127)}`).length <= ASKED_BY_MAX, "the longest call, every character encoded, fits");
   assert.equal(answerAskedBy("c9e1d2c3b4a5f6e7d8c9", "x".repeat(129)), null);
   for (const bad of ["chat=c9e1d2c3b4a5f6e7d8c9&card=", "chat=c9e1d2c3b4a5f6e7d8c9&card=a%20b", `chat=c9e1d2c3b4a5f6e7d8c9&card=${"y".repeat(129)}`]) assert.deepEqual(askedByOf(bad), { refusal: PAGE_ASK_CHAT_MALFORMED }, bad);
+  // Issue #1364: a card about a row names the entry it was made for instead.
+  const seen = "0123456789abcdef".repeat(2);
+  assert.deepEqual(askedByOf(`chat=c9e1d2c3b4a5f6e7d8c9&seen=${seen}`), { chat: "c9e1d2c3b4a5f6e7d8c9", seen, name: "the Assistant", host: null, text: "fleet-chat:c9e1d2c3b4a5f6e7d8c9" });
+  for (const bad of ["", "xyz", seen.slice(1), seen.toUpperCase()]) assert.deepEqual(askedByOf(`chat=c9e1d2c3b4a5f6e7d8c9&seen=${bad}`), { refusal: PAGE_ASK_CHAT_MALFORMED }, bad);
   assert.match(String(askedLine(askedByOf(header))), /Drafted by <b>the Assistant<\/b>, on its card in your conversation\. It is sent as your answer, given through the Assistant/);
   assert.ok(CHAT_CARD_CALL_RE.test(call));
 });
@@ -383,7 +388,7 @@ test("issue #1470: a To do's card says what became of it from the body it binds,
 });
 
 /** The real chat service and a real console over it; the planners and the queue are fakes that record what was sent. */
-async function start({ data = parkedData } = {}) {
+async function start({ data = parkedData, actionDeps = {} } = {}) {
   const r = await client();
   // A fresh person each run: the chat's keys are the person's, and a run's leftovers never meet the next.
   const person = `alice${randomBytes(3).toString("hex")}`;
@@ -427,7 +432,7 @@ async function start({ data = parkedData } = {}) {
     findToken,
     findWorkerToken,
     consumeLoginCode: () => ({ refusal: "unknown" }),
-    actionDeps: { rm, paths: { logsDir, valkeyUrl: url, triggersPath: "/tmp/none/triggers.json" }, env: {} },
+    actionDeps: { rm, paths: { logsDir, valkeyUrl: url, triggersPath: "/tmp/none/triggers.json" }, env: {}, ...actionDeps },
     pageDeps: { fleet: { snapshot: async () => ({}) } },
     chat,
   });
@@ -547,6 +552,36 @@ test("a confirm the write refuses gives its card back; one whose outcome is not 
   const again = await c.send("/api/act/parked-answer/preview", { cookie: op, body: v.body, asked: answerAskedBy(c.conv, "call_r") });
   assert.equal((await c.send("/api/act/parked-answer/confirm", { cookie: op, body: { ticket: again.json.ticket } })).status, 409);
   assert.equal((await c.chat.answerCard(c.person, c.conv, "call_r")).sent, true);
+});
+
+test("issue #1364: drafting an answer brings the question's words into the conversation, so from then on every change in it waits, a refused draft's too", { skip }, async () => {
+  for (const input of [{ questionId: QR, text: "use main", why: "it asks which branch" }, { questionId: QR, why: "nothing was said" }]) {
+    const c = await start();
+    assert.equal(await c.r.hget(`chat:meta:${c.person}:${c.conv}`, "outsideSince"), null);
+    await c.chat.tool({ turn: c.turn, call: "call_m", tool: "dispatch_answer", input });
+    assert.ok(Number(await c.r.hget(`chat:meta:${c.person}:${c.conv}`, "outsideSince")) > 0, JSON.stringify(input));
+  }
+});
+
+test("issue #1364: a card about a row is refused once that row holds another entry, and previewed while it is the same one", { skip }, async () => {
+  const { seenOf } = await import("../src/chat-cards.mjs");
+  const plans = await import("../src/write-plans.mjs");
+  const dir = tempDir("chat-moved-");
+  const scopedLimitsPath = `${dir}/limits.json`;
+  const web = { scope: "project:web", day: 4 };
+  const write = (limits) => writeFileSync(scopedLimitsPath, JSON.stringify({ version: 2, limits }));
+  write([web]);
+  const c = await start({ actionDeps: { rm: RM, plans, fleet: {}, paths: { valkeyUrl: url, logsDir: dir, scopedLimitsPath } } });
+  const op = await c.login(OP);
+  const seen = seenOf("limit-delete", { index: 0 }, { policyEvidence: { before: { limits: [web] } } });
+  const ask = () => c.send("/api/act/limit-delete/preview", { cookie: op, body: { index: 0 }, asked: `chat=${c.conv}&seen=${seen}` });
+  const same = await ask();
+  assert.equal(same.status, 200, same.text);
+  write([{ scope: "project:api", day: 9 }, web]);
+  const moved = await ask();
+  assert.equal(moved.status, 409, moved.text);
+  assert.equal(moved.json?.ticket, undefined, "nothing to confirm");
+  assert.doesNotMatch(moved.text, /project:api/, "the other entry is not offered in its place");
 });
 
 test("outside text in the conversation: an answer still waits on its card, which shows the exact answer; a resident's question is answered on its record through the card (#1292)", { skip }, async () => {

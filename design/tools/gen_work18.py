@@ -71,7 +71,7 @@ def mcp_sign_in_page():
         state_tile(None, "The machine is away", "Its worker is not running, so whether it is signed in is not known. Jobs that need it wait for it.", ""),
         state_tile(None, "A read-only console", "The states, and the command to run on the machine.", ""),
         state_tile(None, "As a viewer", "Each server and its state. No button.", ""),
-        state_tile(None, "From the fleet chat", "pi can say that a sign-in is needed, and links here. It never signs in or out.", "")), id_="p-msi-states")
+        state_tile(None, "From the Assistant", "pi can say that a sign-in is needed, and links here. It never signs in or out.", "")), id_="p-msi-states")
     inner = head("Connections", "What this deployment signs in to, and who gets it") + servers + cols2_(login, own + gets) + cols2_(out, stops) + states
     return wshell("Settings", ["System", "Settings", "Connections"], inner)
 
@@ -104,7 +104,7 @@ README18 = {
                         "Each machine's `mcpSignIns` on its registry row (server, state, when it was signed in and renewed, when the token ends, whether the vendor can take it back), the overlay's mcp.json, the triggers' `run.mcp`, and the sign-in session's record.",
                         "Many vendors offer their MCP server with a browser sign-in and nothing else, and a job has no browser. "
                         "A person can do that once; what a job then needs is only the right to use one server for a while.\n\n"
-                        "**It adds no page.** It is one card on Connections. No agent signs in or out, the fleet chat included.", PMSI),
+                        "**It adds no page.** It is one card on Connections. No agent signs in or out, the Assistant included.", PMSI),
 }
 
 CARDS18 = [("WorkMcpSignIn", 2600, 1440, "Sign in to an MCP server once: the machine keeps it, and a job gets a short-lived token", "Connections, MCP servers", mcp_sign_in_page)]

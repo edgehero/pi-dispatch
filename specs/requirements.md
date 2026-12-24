@@ -14963,19 +14963,21 @@ says so in its own words.
 - **It is the Assistant (LANDED 2026-12-24, #1364; the owner's yes to the drawn cards that day)**: every word a person reads
   says the Assistant. The specs, the code and what machines read keep "fleet chat": the role and token `fleet-chat`, `/chat`,
   `/fleet-chat`, `console: true`, the `chat:*` keys and `docs/fleet-chat.md`, so no deployment, link or record breaks.
-  **Where it opens**: Ask pi or ⌘K (Ctrl K) over any page with the cursor in its box, Escape back to where the person was,
-  and neither moves the kept choice of sidebar or closed; beside every page; and `/chat` whole. **What an answer says of
+  **Where it opens**: Ask pi beside any page; ⌘K (Ctrl K) over it with the cursor in its box, the page under it taking no key or
+  press, Escape or Close back to where the person was, with the kept choice of sidebar or closed not moved; and `/chat` whole. **What an answer says of
   itself**: the console's words for what it read, what it cost by the runner's own meter (a subscription's part named an
   estimate of the plan, "or more" where a call reported no price, and no amount at all from a job image that says none, never $0), its
   time, its tool calls and its thought folded; what the conversation spent, on `/chat`. **A card for every change**: each write
   tool answers a proposal with a title and rows the console works out from the call's own body with the action's planner, run
   as the tool is called, so a change that would be refused is refused in words then and never becomes a card; Review and
   confirm opens the console's preview in the person's session, Change puts words in the box, Not now folds the card, kept
-  over a reload and never told to the model. **Nine more changes**, each always a proposal whatever its action's policy says
+  over a reload and never told to the model. A card about a row by its number holds which entry that was, and its preview is refused where
+  the row holds another by then. A card the console refused says so and offers to ask again. **Nine more changes**, each always a proposal whatever its action's policy says
   (`CHAT_ALWAYS_ASKS`; the owner's decision of 2026-12-10): `dispatch_run`, `dispatch_rerun`, `dispatch_retry_failed`,
   `dispatch_remove_failed`, `dispatch_wait_cancel`, `dispatch_set`, `dispatch_envelope_set`, `dispatch_priorities_set` and
   `dispatch_allocation_revert`: 75 tools, under the job image's 96. What else it makes at once stays as it was (the owner's
-  answer of 2026-12-24). **Suggestions and links** are the console's: the questions it offers are fixed for the page the person is on, and
+  answer of 2026-12-24), so in a clean conversation `dispatch_cancel` takes a held job away at once while `dispatch_wait_cancel` always
+  asks. **Words from outside**: an item `dispatch_answer` read is outside text from the moment it is found, a refused draft's too. **Suggestions and links** are the console's: the questions it offers are fixed for the page the person is on, and
   the buttons under an answer are made from what its reads returned, never from the model's text. A change to a protected file
   (`REQ-PROTECTED-CHANGE`) and a decision a goal waits for (`REQ-GOAL-DECISIONS`) are said and opened, and none is ever drafted. **Its rules** (the four marks,
   what it never does, who may use it, every change with its mark read from the policy, how it is built) stand on `/chat`, which a
@@ -16358,6 +16360,6 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1264 beside #1567: a sign-in to an MCP server and a sandbox that waits) | **`REQ-MCP-HOST-SIGN-IN` and `REQ-QUESTION-PAUSE` AMENDED**: a sandbox that waited past its token's life goes on with the one its host holds then, or closes. |
 | 2026-12-24 (#1571, measured on github.com and on) | **`REQ-PROTECTED-CHANGE` AMENDED**: LANDED ON GITHUB, NEW "Measured" with what a lab on github.com showed and what it did not, and what the merge App lacks is said before the approval. Its page has its own steps in place of an answer's. **`REQ-DELEGATED-MERGE` AMENDED**: a pull request that does not name the run's own push yet is looked at again, and not left as `head-moved`. |
 | 2026-12-24 (#1571, #834: no merge while somebody is still asked) | **`REQ-DELEGATED-MERGE` AMENDED**, NEW bullet "Nobody is still asked": a run that waits is no finished run, by a closed list; a take back holds the merge from the press on; and what else of the task is open is asked right before the merge. A review of an automation's own waits for a lagging pull request too. **`REQ-PROTECTED-CHANGE` AMENDED**: "Take it back"; and a To do whose report would start a run says what comes first before anybody presses, as a question does. |
-| 2026-12-24 (#1364, the Assistant) | **`REQ-FLEET-CHAT` AMENDED**, NEW first bullet "It is the Assistant": its name, where it opens, what an answer cost, a card for every change, nine more changes that always wait, its rules on `/chat` for a viewer too. |
+| 2026-12-24 (#1364, the Assistant) | **`REQ-FLEET-CHAT` AMENDED**, NEW first bullet "It is the Assistant": its name, where it opens, what an answer cost, a card for every change, a row that moved, when an answer's item marks the conversation, nine more changes that always wait, its rules on `/chat` for a viewer too. |
 | 2026-12-24 (#1589, the long check in two jobs) | **`REQ-UPSTREAM-CONTRACT-TESTS` AMENDED**, the bullet "When the long checks run": the required check is the suite's job and the browsers' side by side and a third over them, and the suite runs once, its own totals compared with what arrived. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one phrase: the job the width check is a step of. Nothing is checked less: every test, page, width and control stays. |
 | 2026-12-24 (#1585, #1535, #1543, three small fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line: Home and Needs you are Not live where a job waits on a subscription whose state was not read. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED** ("One report at a time"): a confirm that cannot read the To do again looks in the line for the ask its preview showed. **`REQ-STARTERS` AMENDED**, NEW bullet "Undo and what waits in line", and its acceptance. An automation's Delete asks the fleet's reader for the line, as this bullet always said: it never had, so each Delete that had a line to read was refused. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE`. |

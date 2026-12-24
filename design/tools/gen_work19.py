@@ -129,9 +129,9 @@ TOOLS19 = [
     ("Starters", [("starter_apply", "Set up a starter", Y), ("starter_upgrade", "Upgrade a starter", Y), ("starter_undo", "Undo a starter", Y)]),
     ("Always on", [("resident_add", "New always-on automation", Y), ("resident_edit", "Change it", Y), ("resident_resume", "Resume it", Y), ("resident_restart", "Restart it", Y), ("resident_pause", "Pause it", A), ("resident_delete", "Delete it", Y)]),
     ("Runs", [("run", "Start a run in a folder", Y), ("rerun", "Run again", Y), ("retry_failed", "Try failed jobs again", Y), ("remove_failed", "Clear failed jobs", Y), ("wait_cancel", "Cancel a job that waits", Y), ("cancel", "Cancel a job", A)]),
-    ("Pauses", [("pause", "Pause a queue, or everything", A), ("resume", "Resume", Y), ("pause_add", "Add quiet hours", A), ("pause_edit", "Change quiet hours", Y), ("pause_delete", "Delete quiet hours", Y), ("merge_stop", "Stop all merging", A)]),
+    ("Pauses", [("pause", "Pause a queue", A), ("pause", "Pause everything, the Assistant too", Y), ("resume", "Resume", Y), ("pause_add", "Add quiet hours", A), ("pause_edit", "Change quiet hours", Y), ("pause_delete", "Delete quiet hours", Y), ("merge_stop", "Stop all merging", A)]),
     ("Money and limits", [("limit_add", "New limit", Y), ("limit_edit", "Change a limit", Y), ("limit_delete", "Delete a limit", Y), ("set", "Change a setting", Y), ("envelope_set", "Change what may be spent", Y), ("priorities_set", "Split the money between projects", Y), ("allocation_revert", "Put an earlier split back", Y)]),
-    ("Projects", [("project_add", "New project", Y), ("project_edit", "Change a project", Y), ("project_delete", "Delete a project", Y), ("plan", "A goal as several tasks", K), ("council_narrow", "Let a council decide less", A), ("council_mandate", "Let a council decide more", Y), ("council_notes", "Your notes for a council", Y)]),
+    ("Projects", [("project_add", "New project", Y), ("project_edit", "Change a project", Y), ("project_delete", "Delete a project", Y), ("plan", "A goal as several tasks", K), ("council_narrow", "Let a council decide less", A), ("council_narrow", "Switch a council off", Y), ("council_mandate", "Let a council decide more", Y), ("council_notes", "Your notes for a council", Y)]),
     ("Roadmaps", [("roadmap_add", "Put a task on a roadmap", A), ("roadmap_make", "New issue on a roadmap", Y), ("roadmap_move", "Move a task", A), ("roadmap_pin", "Pin a task", A), ("roadmap_unpin", "Unpin a task", A), ("roadmap_apply", "Apply what waits", A), ("roadmap_dismiss", "Keep it as it is", A), ("roadmap_view", "How it opens", A), ("roadmap_drive_on", "Let it start work", A), ("roadmap_drive_off", "Stop it starting work", A), ("roadmap_drive_stop", "Stop every roadmap", A)]),
     ("Lists and Home", [("list_move", "Move on a list", A), ("list_pin", "Pin on a list", A), ("list_unpin", "Unpin on a list", A), ("artifact_pin", "Pin a page to Home", A), ("artifact_unpin", "Unpin it", A)]),
     ("Answers", [("answer", "An answer, an approval, a To do", K)]),
@@ -294,7 +294,7 @@ CSS19 = """
 
 README19 = {
     "WorkAssistantPage": rd("The Assistant's own page: the conversation full width, its other ways to open, its states, and its rules.",
-        "- **Ask pi** in the sidebar, or ⌘K, opens it over the page; Sidebar, Overlay and Page switch it. It is the same conversation in each.\n"
+        "- **Ask pi** in the sidebar opens it beside the page, ⌘K over the page; Sidebar, Overlay and Page switch it. It is the same conversation in each.\n"
         "- **Under an answer** stands one line: what it read, its cost, its time. The line opens to the tool calls and the thought.\n"
         "- **This conversation** says what it spent and whether its changes wait for you, and since when.\n"
         "- **Closed**, a small button keeps the count of changes that wait for you.\n"

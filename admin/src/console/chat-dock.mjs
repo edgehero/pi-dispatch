@@ -69,7 +69,7 @@ export function fleetChatDeclared(residents) {
 export function chatButtonHtml({ mode = "open", here = false, side = false } = {}) {
   const state = here ? html` aria-current="page"` : html` aria-expanded="${mode === "closed" ? "false" : "true"}"`;
   return side
-    ? html`<a class="wf-ask" href="/chat" data-chat-dock-toggle${state}>${ui.icon("comment")}<span>Ask pi</span></a>`
+    ? html`<a class="wf-ask" href="/chat" data-chat-dock-toggle${state}>${ui.icon("comment")}<span>Ask pi</span><kbd data-chat-keys>⌘K</kbd></a>`
     : html`<a class="btn btn--sm wf-askbtn" href="/chat" data-chat-dock-toggle${state}>${ui.icon("comment", { size: "sm" })}Ask pi</a>`;
 }
 

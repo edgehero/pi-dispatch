@@ -3,7 +3,7 @@ The Assistant's own page: the conversation full width, its other ways to open, i
 **Built by #1364.** The page is `/chat`, where the fleet chat's page was. It replaced FleetChat, FleetChatOverlay, FleetChatStates and FleetChatEngine. What machines read keeps its name: the address, the `fleet-chat` role, `console: true`.
 
 **How a person uses it.**
-- **Ask pi** in the sidebar, or ⌘K, opens it over the page; Sidebar, Overlay and Page switch it. It is the same conversation in each.
+- **Ask pi** in the sidebar opens it beside the page, ⌘K over the page; Sidebar, Overlay and Page switch it. It is the same conversation in each.
 - **Under an answer** stands one line: what it read, its cost, its time. The line opens to the tool calls and the thought.
 - **This conversation** says what it spent and whether its changes wait for you, and since when.
 - **Closed**, a small button keeps the count of changes that wait for you.

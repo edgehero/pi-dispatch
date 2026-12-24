@@ -9,6 +9,8 @@
  */
 import { consolePath } from "./chat-markdown.mjs";
 
+/** The longest address the console's own tree carries: New automation's form with a whole draft in it, which is longer than any link of an answer. */
+export const TREE_LINK_MAX = 14 * 1024;
 export const TREE_TAGS = Object.freeze(["div", "span", "p", "ul", "ol", "li", "b", "em", "small", "code", "pre", "a", "button", "svg", "use", "details", "summary", "dl", "dt", "dd", "form", "label", "select", "option", "textarea", "blockquote"]);
 /** `data-chat-*` and the ones the console's own script reads (`data-asked-by`). A boolean stands alone or not at all. */
 export const TREE_ATTRIBUTES = Object.freeze(["class", "href", "type", "id", "for", "name", "rows", "maxlength", "placeholder", "value", "role", "start", "title", "hidden", "disabled", "selected", "open", "data-asked-by"]);
@@ -22,7 +24,7 @@ export function h(tag, attributes, ...kids) {
   for (const [name, value] of Object.entries(attributes ?? {})) {
     if (!known(name)) throw new RangeError(`chat tree: no such attribute ${name}`);
     if (value === null || value === undefined || value === false) continue;
-    if (name === "href" && !(tag === "use" ? /^#i-[a-z0-9-]+$/.test(value) : consolePath(value))) continue;
+    if (name === "href" && !(tag === "use" ? /^#i-[a-z0-9-]+$/.test(value) : consolePath(value, TREE_LINK_MAX))) continue;
     attrs.push([name, value === true ? "" : String(value)]);
   }
   return Object.freeze({ tag, attrs: Object.freeze(attrs), kids: Object.freeze(flat(kids)) });

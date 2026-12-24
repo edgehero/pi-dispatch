@@ -14,7 +14,7 @@
 import "./chat-zod.mjs";
 import { AbstractChat, DefaultChatTransport } from "ai";
 import { CHAT_LEFT_NOTE, answerAskedBy, answerNoteText, askStates, confirmedKeys, messageView, proposalLine, settledCards, waitingWords, cardKey } from "./chat-parts.mjs";
-import { treeNode } from "./chat-tree.mjs";
+import { h, treeNode } from "./chat-tree.mjs";
 import { conversationTree, convTree, messageTree, stateLineTree } from "./chat-view.mjs";
 
 /** The SDK's chat state, kept as plain arrays, which tells the page to draw again on every change. */
@@ -157,12 +157,12 @@ const RESUME_FOR_MS = 600_000;
 
 /**
  * Starts the chat on the page: `panel` the conversation's element that holds the seed, the log, the status line, the
- * box and Stop; `list` the conversations' panel; `person` and `personHeader` what the console's own script sends with
+ * box and Stop; `list` the conversations' panel; `who` the person's name, as a message says it; `person` and `personHeader` what the console's own script sends with
  * each request (the page's person, so a request from a page drawn for another sign-in is refused, never acted on as
  * the new one); `onAuth` the console's own sign-in probe, asked when an answer says the session ended or changed.
  * Returns `{ chat }`.
  */
-export function mountChat({ panel, list = null, person = null, personHeader = null, onAuth = () => {}, aboutOf = () => null, address = true, resume: resumeLook = true, onConv = () => {}, onAboutOff = () => {} }) {
+export function mountChat({ panel, list = null, person = null, personHeader = null, onAuth = () => {}, aboutOf = () => null, address = true, resume: resumeLook = true, onConv = () => {}, onAboutOff = () => {}, who = null }) {
   const seedText = panel.getAttribute("data-chat-seed") ?? "";
   let seed = {};
   try {
@@ -209,14 +209,15 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
   // the conversation's notes and from this page.
   let nodes = new Map();
   const settled = settledCards(seed.messages);
-  const say = (words) => {
+  const say = (words, link = null) => {
     if (!status) return;
     status.textContent = words ?? "";
+    if (words && link) status.append(" ", treeNode(h("a", { class: "btn btn--sm", href: link[1] }, link[0]), document));
     status.hidden = !words;
   };
-  const draw = (fresh = false) => {
-    // A card confirmed elsewhere in the log: every message is drawn again, each card from what was confirmed.
-    if (fresh) nodes = new Map();
+  // The cards the console refused on this page, until a new one is asked for.
+  const refused = new Set();
+  const draw = () => {
     if (drawPending) return;
     drawPending = true;
     requestAnimationFrame(() => {
@@ -228,10 +229,12 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
       const drawn = chat.messages.map((m, i) => {
         const key = typeof m?.id === "string" && m.id !== "" ? m.id : `#${i}`;
         const coming = busy && i === chat.messages.length - 1 && m?.role === "assistant";
-        const sig = `${JSON.stringify(m)}|${askSig}|${coming}`;
+        // A card's end is its own message's alone, so no other message is drawn again for it.
+        const mine = (k) => k.startsWith(`${typeof m?.id === "string" ? m.id : ""}:`);
+        const sig = `${JSON.stringify(m)}|${askSig}|${coming}|${JSON.stringify([[...settled].filter(([k]) => mine(k)), [...refused].filter(mine)])}`;
         const kept = nodes.get(key);
         if (kept && kept.sig === sig) return kept.node;
-        const node = messageNode(m, { conv, person, now: Date.now(), settled, canConfirm, asks, busy: coming });
+        const node = messageNode(m, { conv, person: who, now: Date.now(), settled, refused, canConfirm, asks, busy: coming });
         // The line under an answer stays open while the answer goes on, once the person opened it.
         if (kept?.node && node) [".as-did", ".as-think"].forEach((c) => { if (kept.node.querySelector(c)?.open) { const d = node.querySelector(c); if (d) d.open = true; } });
         nodes.set(key, { sig, node });
@@ -244,10 +247,23 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
         const slot = document.getElementById("confirm-slot");
         const held = slot && log.contains(slot) ? slot : null;
         const after = held?.previousElementSibling?.getAttribute?.("data-chat-key") ?? null;
-        log.replaceChildren(...drawn);
-        if (held) {
-          const card = after === null ? null : [...log.querySelectorAll("[data-chat-key]")].find((c) => c.getAttribute("data-chat-key") === after);
-          (card ?? log).after(held);
+        const cardOf = (key) => (key === null ? null : [...log.querySelectorAll("[data-chat-key]")].find((c) => c.getAttribute("data-chat-key") === key) ?? null);
+        // Only what changed is put in its place, so a card with the keyboard in it stays, and a screen reader is told of one message.
+        const focused = log.contains(document.activeElement) ? document.activeElement : null;
+        const focusKey = focused?.closest("[data-chat-key]")?.getAttribute("data-chat-key") ?? null;
+        const focusMark = [...(focused?.attributes ?? [])].find((a) => /^data-chat-/.test(a.name))?.name ?? null;
+        const keep = new Set(drawn);
+        for (const old of [...log.children]) if (old !== held && !keep.has(old)) old.remove();
+        drawn.forEach((node, i) => {
+          if (log.children[i] !== node) log.insertBefore(node, log.children[i] ?? null);
+        });
+        if (held && !log.contains(held)) (cardOf(after) ?? log).after(held);
+        // The keyboard was in a message drawn again: back to the same button, or to its card where that button is gone.
+        if (focused && !focused.isConnected) {
+          const card = cardOf(focusKey);
+          const to = (card && focusMark ? card.querySelector(`[${focusMark}]:not([disabled])`) : null) ?? card;
+          if (to && to === card) card.tabIndex = -1;
+          (to ?? box)?.focus();
         }
       }
       const last = chat.messages[chat.messages.length - 1];
@@ -256,11 +272,14 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
         say(null);
       }
       // Stop stands where Send does while an answer comes; the keyboard stays in the box.
+      log.setAttribute("aria-busy", String(busy));
+      const onButton = document.activeElement === send || document.activeElement === stopBtn;
       if (stopBtn) stopBtn.hidden = !busy;
       if (send) {
         send.hidden = busy;
         send.disabled = busy || seed.running === false;
       }
+      if (onButton && (document.activeElement === null || document.activeElement === document.body || document.activeElement.hidden)) box?.focus();
       for (const chip of panel.querySelectorAll("[data-chat-try]")) chip.disabled = busy;
       log.scrollTop = log.scrollHeight;
     });
@@ -325,13 +344,14 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
       turn = null;
       queuedSaid = false;
       const words = refusalWords(error);
-      say(words);
       let body = null;
       try {
         body = JSON.parse(String(error?.message ?? ""));
       } catch {
         body = null;
       }
+      // A message held back as a key: where a key belongs is one press away.
+      say(words, body?.state === "held" ? ["Open Connections", "/settings/connections"] : null);
       if (body && typeof body.ended === "string") onAuth();
       if (!taken && chat.lastMessage?.role === "user") {
         state.popMessage();
@@ -379,7 +399,7 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
         for (const [key, how] of settledCards(messages)) settled.set(key, how);
         chat.messages = messages;
         say(null);
-        draw(true);
+        draw();
         return;
       }
       resume = setTimeout(look, RESUME_EVERY_MS);
@@ -417,10 +437,27 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
   const settle = (key, text, how = {}) => {
     if (settled.has(key)) return null;
     settled.set(key, { at: Date.now(), left: how.left === true });
-    draw(true);
+    refused.delete(key);
+    draw();
     return conv === null ? null : Promise.resolve(post("/api/chat/note", { conv, key, text, ...(how.left === true ? { left: true } : {}) })).then((got) => setDockWaiting(got?.body?.waiting));
   };
-  const ask = (frame, action, body) => {
+  // The console's script tells the frame it was handed how its preview or Confirm ended. Heard on that very frame, with its card's key and
+  // part held here: the message may be drawn again meanwhile (an answer that still comes, another card), and the frame is then no longer
+  // on the page. A card whose Confirm was made and not heard would stand open, to be confirmed a second time.
+  const ask = ({ frame, key, part }, action, body) => {
+    frame.addEventListener("pi-dispatch-confirmed", () => {
+      if (part.askRoles) {
+        if (mapping) mapping.replaceWith(el("span", "muted", `Mapped ${mapping.getAttribute("data-chat-map-role")} to ${mapping.getAttribute("data-chat-map-model")}.`));
+        mapping = null;
+      } else if (part.done) void settle(key, `You undid ${part.done.action}.`);
+      else if (part.proposal?.answer) void settle(key, answerNoteText(part.proposal));
+      else if (part.proposal) void settle(key, confirmedText(part.proposal));
+    }, { once: true });
+    frame.addEventListener("pi-dispatch-refused", () => {
+      if (!part.proposal || settled.has(key)) return;
+      refused.add(key);
+      draw();
+    }, { once: true });
     if (typeof window.piDispatchAsk === "function") window.piDispatchAsk(frame, action, body);
   };
   let mapping = null;
@@ -443,11 +480,19 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
     const card = cardFrom(at);
     if (card === null || card.part === null) return;
     const { frame, key, part } = card;
-    if (at.hasAttribute("data-chat-review") && part.proposal) return ask(frame, part.proposal.action, part.proposal.body);
-    if (at.hasAttribute("data-chat-undo") && part.done?.undo) return ask(frame, part.done.undo.action, part.done.undo.body);
+    if (at.hasAttribute("data-chat-review") && part.proposal) return ask(card, part.proposal.action, part.proposal.body);
+    if (at.hasAttribute("data-chat-undo") && part.done?.undo) return ask(card, part.done.undo.action, part.done.undo.body);
     if (at.hasAttribute("data-chat-change") && part.proposal) return write(`Change "${frame.querySelector(".as-card__h b")?.textContent ?? part.words}": `);
     if (at.hasAttribute("data-chat-left") && part.proposal) return void settle(key, CHAT_LEFT_NOTE, { left: true });
-    if (at.hasAttribute("data-chat-fill") && part.proposal) {
+    if (at.hasAttribute("data-chat-again") && part.proposal) {
+      // The refused one is put away first, so that one card waits and not two.
+      if (busyNow() || seed.running === false) return;
+      const title = frame.querySelector(".as-card__h b")?.textContent ?? part.words;
+      const slot = document.getElementById("confirm-slot");
+      if (slot && frame.nextElementSibling === slot) slot.querySelector("[data-cancel], [data-close]")?.click();
+      return void Promise.resolve(settle(key, CHAT_LEFT_NOTE, { left: true })).finally(() => sayIt(`${part.proposal.answer ? "Draft" : "Propose"} this again, as it is now: ${title}`));
+    }
+    if (at.hasAttribute("data-chat-fill") && part.proposal && at.hasAttribute("href")) {
       // Issue #1359 (the owner's decision 2): a new automation's card opens New automation's form filled, and writes nothing.
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
@@ -469,7 +514,7 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
     }
     if (at.hasAttribute("data-chat-map-role")) {
       mapping = at;
-      ask(frame, "model-role-edit", { scope: "default", role: at.getAttribute("data-chat-map-role"), model: at.getAttribute("data-chat-map-model") });
+      ask(card, "model-role-edit", { scope: "default", role: at.getAttribute("data-chat-map-role"), model: at.getAttribute("data-chat-map-model") });
     }
   });
   log.addEventListener("submit", (event) => {
@@ -481,18 +526,6 @@ export function mountChat({ panel, list = null, person = null, personHeader = nu
     const picked = Object.fromEntries(part.askRoles.roles.map((r) => [r.role, roles.elements.namedItem(r.role)?.value ?? r.suggested]));
     answerAsk({ call: part.id, roles: picked }, part.askRoles.roles.map((r) => `${r.role} ${picked[r.role]}`).join(", "));
   });
-  // The console's script tells the card it asked for that its Confirm was made. The event does not bubble, so it is taken on its way down.
-  log.addEventListener("pi-dispatch-confirmed", (event) => {
-    const card = event.target?.nodeType === 1 ? cardFrom(event.target) : null;
-    if (card === null || card.part === null) return;
-    const { key, part } = card;
-    if (part.askRoles) {
-      if (mapping) mapping.replaceWith(el("span", "muted", `Mapped ${mapping.getAttribute("data-chat-map-role")} to ${mapping.getAttribute("data-chat-map-model")}.`));
-      mapping = null;
-    } else if (part.done) void settle(key, `You undid ${part.done.action}.`);
-    else if (part.proposal?.answer) void settle(key, answerNoteText(part.proposal));
-    else if (part.proposal) void settle(key, confirmedText(part.proposal));
-  }, true);
   box?.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
@@ -555,7 +588,7 @@ async function refreshList(list, convOf, request) {
  * an empty one. The page's address never changes for it. Returns `{ mounted, focus, say }`: a promise of the chat, the keyboard into
  * its box, and words put there for the person to read, change and send (issue #1242).
  */
-export function mountDock({ dock, person = null, personHeader = null, onAuth = () => {} }) {
+export function mountDock({ dock, person = null, personHeader = null, who = null, onAuth = () => {} }) {
   const body = dock.querySelector("[data-chat-dock-body]");
   const pageLink = dock.querySelector("[data-chat-page-link]");
   let about = null;
@@ -603,9 +636,9 @@ export function mountDock({ dock, person = null, personHeader = null, onAuth = (
     const shell = el("div", "as-chat");
     shell.setAttribute("data-chat-seed", encodeURIComponent(JSON.stringify(seedOf)));
     let keepAbout = about !== null;
-    shell.append(...conversationTree({ messages: [], state, about, path: about?.path ?? null, id: "as-dock-text", ctx: { conv: seedOf.conv, person, now: Date.now(), canConfirm: seedOf.canConfirm } }).flat().filter((t) => t !== null).map((t) => treeNode(t, document)));
+    shell.append(...conversationTree({ messages: [], state, about, path: about?.path ?? null, id: "as-dock-text", ctx: { conv: seedOf.conv, person: who, now: Date.now(), canConfirm: seedOf.canConfirm } }).flat().filter((t) => t !== null).map((t) => treeNode(t, document)));
     body.replaceChildren(shell);
-    current = mountChat({ panel: shell, person, personHeader, onAuth, aboutOf: () => (keepAbout ? about : null), address: false, onConv, onAboutOff: () => { keepAbout = false; } });
+    current = mountChat({ panel: shell, person, personHeader, who, onAuth, aboutOf: () => (keepAbout ? about : null), address: false, onConv, onAboutOff: () => { keepAbout = false; } });
     if (startNew) shell.querySelector("textarea")?.focus();
     return current;
   };

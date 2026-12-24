@@ -1874,3 +1874,4 @@ input.cst-n { width: 76px; }
 @media (max-width: 1180px) { .wf-cols--even { grid-template-columns: minmax(0, 1fr); } }
 .as-plan small { white-space: pre-wrap; }
 .as-full:not(:has(.wf-card)), #p-wap-on:empty { display: none; }  /* a viewer's page is its rules alone */
+.as-in textarea::placeholder { color: var(--ink-muted); opacity: 1; }  /* the box has no other words */

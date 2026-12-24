@@ -135,7 +135,7 @@ export const CHAT_CARDS_CONV = Object.freeze({
           ["dispatch_limit_add", "limit-add", { limit: { scope: "acme/web", dayUsd: "5" } }],
           ["dispatch_set", "setting-set", { key: "maxTurns", value: "40" }],
           ["dispatch_project_add", "project-add", { id: "shop", name: "Shop", members: ["github:acme/shop", "github:acme/shop-api"] }],
-          ["dispatch_pause_add", "pause-window-add", { window: { from: "22:00", to: "06:00" } }],
+          ["dispatch_pause_add", "pause-window-add", { scope: "*", from: "22:00", to: "06:00" }],
           ["dispatch_roadmap_make", "roadmap-make", { project: "web", repository: "acme/web", title: "Show the price with tax", lane: "next" }],
         ].map(([tool, action, body], i) => ({ type: `tool-${tool}`, toolCallId: `call_${i + 1}`, state: "output-available", input: body, output: proposed(action, body) })),
         spent(50_000, 72_000, 7, { planMicros: 41_000, floor: true }),
@@ -273,14 +273,14 @@ function councilConversation() {
 export const CHAT_COUNCIL_CONV = councilConversation();
 
 const CONVERSATIONS = Object.freeze([
-  { id: CHAT_CONV.id, title: CHAT_CONV.title, at: NOW - 3 * MIN, outsideSince: CHAT_CONV.outsideSince },
+  { id: CHAT_CONV.id, title: CHAT_CONV.title, at: NOW - 3 * MIN, outsideSince: CHAT_CONV.outsideSince, waiting: 1 },
   { id: CHAT_ALONE_CONV.id, title: CHAT_ALONE_CONV.title, at: NOW - 95 * MIN, outsideSince: null },
 ]);
 
 /** A canned chat service: the fleet chat running, the two conversations above (the pages harness's shot uses it too). */
 export function chatService({ state = RUNNING, conversations = CONVERSATIONS } = {}) {
   const byId = new Map([CHAT_CONV, CHAT_ALONE_CONV, CHAT_SETUP_CONV, CHAT_SETUP_ANSWERED_CONV, CHAT_ANSWER_CONV, CHAT_ONLY_CONV, CHAT_COUNCIL_CONV, CHAT_STARTERS_CONV, CHAT_PLAN_CONV, CHAT_CARDS_CONV, CHAT_SET_CONV].map((c) => [c.id, c]));
-  return { state: async () => state, conversations: async () => conversations, conversation: async (_person, id) => byId.get(id) ?? null, answerCard: async (_person, conv, call) => (conv === CHAT_ANSWER_CONV.id ? CHAT_ANSWER_CARDS[call] ?? null : null) };
+  return { state: async () => state, signedInWith: async () => "subscription", conversations: async () => conversations, conversation: async (_person, id) => byId.get(id) ?? null, answerCard: async (_person, conv, call) => (conv === CHAT_ANSWER_CONV.id ? CHAT_ANSWER_CARDS[call] ?? null : null) };
 }
 
 async function draw(query, { role = "operator", chat = chatService(), readOnly = false, declared = true } = {}) {
@@ -334,7 +334,8 @@ export const CHAT_DRAW = Object.freeze({
   // The WorkAssistantPage card's states: the fleet switch stopped it, its day hold is spent, none is declared, no Valkey client.
   "chat-fleet-paused.operator": () => draw(`conv=${CHAT_CONV.id}`, { chat: chatService({ state: { running: false, state: "fleet-paused", name: "fleet-chat", sentence: "the fleet is paused, and the Assistant with it: resume the fleet from Fleet", entry: ENTRY } }) }),
   "chat-spent.operator": () => draw("", { chat: chatService({ state: { running: false, state: "spent", name: "fleet-chat", sentence: "the Assistant's day hold is spent: it answers again after 00:00 UTC", entry: ENTRY } }) }),
-  "chat-none.operator": () => draw("", { declared: false, chat: chatService({ state: { running: false, state: "none", sentence: "no Assistant is declared: give one resident entry console: true (docs/fleet-chat.md)" }, conversations: [] }) }),
+  "chat-none.operator": () => draw("", { declared: false, chat: chatService({ state: { running: false, state: "none", sentence: "this deployment has no Assistant yet: switch it on from its page" }, conversations: [] }) }),
+  "chat-starting.operator": () => draw("", { chat: chatService({ state: { running: false, state: "starting", name: "fleet-chat", sentence: "the Assistant's container is starting: write once it is ready", entry: ENTRY } }) }),
   "chat-no-valkey.operator": () => draw("", { chat: null }),
   // A conversation that could not be read (the box waits), one that is not the person's, and a console that takes no
   // changes (its card says it cannot be confirmed here).

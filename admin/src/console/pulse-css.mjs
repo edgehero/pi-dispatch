@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "b06d7d3c05301c8ddaf013b87eac81b79c0603a7c1f50cdcb46d58d69a568210";
+export const PULSE_CSS_SHA256 = "729b5ed407c12fea722736a23ee6fbcbc1530a85d6657970621056779073e25d";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1890,4 +1890,5 @@ input.cst-n { width: 76px; }
 @media (max-width: 1180px) { .wf-cols--even { grid-template-columns: minmax(0, 1fr); } }
 .as-plan small { white-space: pre-wrap; }
 .as-full:not(:has(.wf-card)), #p-wap-on:empty { display: none; }  /* a viewer's page is its rules alone */
+.as-in textarea::placeholder { color: var(--ink-muted); opacity: 1; }  /* the box has no other words */
 `;

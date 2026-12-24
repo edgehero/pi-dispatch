@@ -266,6 +266,12 @@ test("issue #1364: an answer's cost goes to the page as it is kept, never one th
   const l = await start({ chat: long });
   await l.send("POST", "/api/chat", { cookie: await l.login(OP), body: { text: "x" } });
   assert.deepEqual(long.calls.filter((x) => x[0] === "finish").map((x) => [x[1].turn, x[1].usage]), [["t0000000001", null]]);
+  // An older image's answer that fails halfway names no usage: some was spent, how much is not known.
+  const half = fakeChat();
+  half.tail = async (_turn, afterId) => (afterId === "-" ? [{ id: "1-0", k: "chunk", d: { type: "text-delta", id: "1", delta: "Tw" } }, { id: "1-1", k: "fail", d: { reason: "stopped" } }] : []);
+  const hs = await start({ chat: half });
+  await hs.send("POST", "/api/chat", { cookie: await hs.login(OP), body: { text: "x" } });
+  assert.deepEqual(half.calls.filter((x) => x[0] === "finish").map((x) => [x[1].turn, x[1].usage]), [["t0000000001", null]]);
   const none = fakeChat();
   none.tail = async () => [];
   const n = await start({ chat: none });

@@ -114,13 +114,14 @@ function card({ key, asked, mark, title, badge = "preview", rows, extra = null, 
   const at = settled === null ? null : atWords(settled.at, ctx.now);
   const left = settled?.left === true;
   const open = settled === null && ctx.canConfirm;
-  const said = left ? null : settled !== null ? `${at === null ? ended.replace(/,$/, "") : `${ended} at ${at}`}.` : ctx.canConfirm ? foot : CHAT_READ_ONLY_CARD;
-  const buttons = !open ? [] : [
+  const said = left || (open && ctx.refused?.has(key) === true) ? null : settled !== null ? `${at === null ? ended.replace(/,$/, "") : `${ended} at ${at}`}.` : ctx.canConfirm ? foot : CHAT_READ_ONLY_CARD;
+  const no = open && ctx.refused?.has(key) === true;
+  const buttons = !open ? [] : no ? [h("button", { type: "button", class: "btn btn--sm", "data-chat-again": true }, attrs["data-chat-answer"] ? "Ask for a new draft" : "Ask again")] : [
     review ?? h("button", { type: "button", class: danger ? "btn btn--sm btn--confirm-danger" : "btn btn--sm btn--confirm", "data-chat-review": true }, "Review and confirm"),
     second === null ? null : second === "change" ? h("button", { type: "button", class: "btn btn--sm", "data-chat-change": true }, "Change") : h("button", { type: "button", class: "btn btn--sm", "data-chat-left": true }, "Not now"),
   ];
   return h("div", { class: "as-card", "data-chat-ask": true, "data-chat-key": key, "data-asked-by": asked, ...attrs },
-    h("div", { class: "as-card__h" }, glyph(settled !== null && !left ? "done" : mark), h("b", null, title), h("span", { class: "badge tone-idle" }, left ? "not now" : settled !== null ? endedBadge : badge)),
+    h("div", { class: "as-card__h" }, glyph(settled !== null && !left ? "done" : no ? "attention" : mark), h("b", null, title), h("span", { class: "badge tone-idle" }, left ? "not now" : settled !== null ? endedBadge : no ? "refused" : badge)),
     left ? null : [rowsTree(rows), extra],
     buttons.length === 0 && said === null ? null : h("div", { class: "as-card__a" }, buttons, said === null ? null : h("span", { class: "muted", "data-chat-confirmed": settled !== null }, said)));
 }
@@ -143,7 +144,7 @@ function answerCard(part, key, ctx) {
   const name = shortItem(a.item) ?? a.resident ?? a.run ?? "";
   const open = setOpen(proposal);
   const rows = [
-    a.cue ? ["Question", a.cue] : null,
+    a.cue ? ["Where it stands", a.cue] : null,
     a.choice ? ["Your answer", answerChoiceWords(a.choice)] : null,
     a.decision ? ["Your decision", CHAT_ANSWER_DECISIONS[a.decision]] : null,
     a.todo ? ["Became", a.todo.says] : null,
@@ -164,7 +165,7 @@ function answerCard(part, key, ctx) {
 function whyWords(why) {
   if (typeof why !== "string" || why === "" || why === CHAT_NEEDS_CONFIRM) return null;
   if (/^text from outside/.test(why)) return "Words from outside are in this conversation, so every change waits for you.";
-  return /would also stop the Assistant/.test(why) ? "This would stop the Assistant too, so it waits for you." : "You had closed the page, so it waits for you.";
+  return /would also stop the (?:Assistant|fleet chat)/.test(why) ? "This would stop the Assistant too, so it waits for you." : "You had closed the page, so it waits for you.";
 }
 
 /** A change the Assistant proposes. One kept before cards had rows shows its action's fields as they are. */
@@ -172,7 +173,7 @@ function proposalCard(part, key, ctx) {
   const { proposal } = part;
   const own = proposal.card ?? null;
   const fill = typeof proposal.fill === "string" ? fillLinkOf(proposal.fill, ctx.conv, part.id) : null;
-  const asked = ctx.conv ? (proposal.bound === true ? answerAskedBy(ctx.conv, part.id) : `chat=${ctx.conv}`) : null;
+  const asked = ctx.conv ? (proposal.bound === true ? answerAskedBy(ctx.conv, part.id) : `chat=${ctx.conv}${proposal.seen ? `&seen=${proposal.seen}` : ""}`) : null;
   const plan = proposal.action === "plan-create" && own !== null;
   const tasks = plan ? own.rows.filter(([k]) => /^Task \d+$/.test(k)) : [];
   const rows = own === null ? [["What", (fill === null ? proposalLine(proposal.body) : fillLine(proposal.body?.trigger ?? {})) || "as its preview says"]] : own.rows.filter((r) => !tasks.includes(r));
@@ -222,10 +223,10 @@ function askCard(part, ctx) {
  * One message, or null for one with nothing to draw. `ctx`: `conv` its conversation, `person` who writes in it, `now`, `canConfirm`,
  * `settled` (`settledCards`), `asks` (`askStates`), `busy` for the answer that is still coming.
  */
-export function messageTree(message, { conv = null, person = null, now = null, canConfirm = true, settled = new Map(), asks = new Map(), busy = false } = {}) {
+export function messageTree(message, { conv = null, person = null, now = null, canConfirm = true, settled = new Map(), refused = new Set(), asks = new Map(), busy = false } = {}) {
   const view = messageView(message);
   if (view === null) return null;
-  const ctx = { conv, now, canConfirm, settled, asks };
+  const ctx = { conv, now, canConfirm, settled, refused, asks };
   const at = atWords(message?.metadata?.at, now);
   if (view.role === "user") {
     const said = view.parts.filter((p) => p.kind === "text");
@@ -268,7 +269,7 @@ export function stateLineTree(state) {
 /** One conversation of the person's list: its title, when it was last written in, and which one is open. */
 export function convTree(c, { here = null, now = null } = {}) {
   const at = atWords(c.at, now);
-  return h("a", { class: c.id === here ? "as-conv as-conv--on" : "as-conv", href: `/chat?conv=${encodeURIComponent(c.id)}`, "aria-current": c.id === here ? "page" : null }, h("span", null, c.title || "A conversation"), at === null ? null : h("small", null, at));
+  return h("a", { class: c.id === here ? "as-conv as-conv--on" : "as-conv", href: `/chat?conv=${encodeURIComponent(c.id)}`, "aria-current": c.id === here ? "page" : null }, h("span", null, c.title || "A conversation"), at === null && !(c.waiting > 0) ? null : h("small", null, [at, c.waiting > 0 ? `${c.waiting} waiting` : null].filter(Boolean).join(" · ")));
 }
 
 /** What stands above the box while the Assistant does not answer: what is so, and where it is put right. Null while it runs. */
@@ -277,6 +278,7 @@ const STATE_CARDS = Object.freeze({
   paused: ["Paused", (s) => ["Open its page", s.page]],
   "fleet-paused": ["Everything is paused", () => ["Open Fleet", "/fleet"]],
   spent: ["Today's money is spent", (s) => ["Change its limit", s.edit]],
+  starting: ["It is starting", () => null],
   stopped: ["It does not run", (s) => ["See why", s.page]],
   refused: ["Its entry is refused", (s) => ["Open its settings", s.edit]],
   waiting: ["It waits for the plan's limit", () => null],
@@ -290,7 +292,7 @@ export function stateTree(state) {
   const at = typeof state?.name === "string" ? `/automation/residents/${encodeURIComponent(state.name)}` : null;
   const [title, act] = STATE_CARDS[state?.state] ?? STATE_CARDS.unknown;
   const link = act({ page: at, edit: at === null ? null : `${at}/edit` });
-  return h("div", { class: "stt", "data-chat-stands": state?.state ?? "unknown" }, glyph(["waiting"].includes(state?.state) ? "hourglass" : "attention", { small: false }),
+  return h("div", { class: "stt", "data-chat-stands": state?.state ?? "unknown" }, glyph(["waiting", "starting"].includes(state?.state) ? "hourglass" : "attention", { small: false }),
     h("div", null, h("b", null, title), h("p", null, sentence(state?.sentence) ?? "The console could not read whether it runs."), link === null || !link[1] ? null : h("div", { class: "tk__acts" }, h("a", { class: "btn btn--sm", href: link[1] }, link[0]))));
 }
 

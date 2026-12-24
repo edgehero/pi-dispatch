@@ -3180,7 +3180,7 @@ refactor apart.
   | Key | Shape | Lifetime |
   |---|---|---|
   | `chat:convs:<person>` | a sorted set of conversation ids by last use | the newest 50; 90 days after the last use |
-  | `chat:meta:<person>:<conv>` | a hash: `title` (the first message's first 80 characters), `createdAt`, `outsideSince` (ms, once outside text entered); AMENDED 2026-12-24 (#1364): `spentMicros` and `planMicros` (sums over its answers) and `spentFloor` (`1` once an answer's amount was not said or was a least amount) | 90 days after the last use |
+  | `chat:meta:<person>:<conv>` | a hash: `title` (the first message's first 80 characters), `createdAt`, `outsideSince` (ms, once outside text entered); AMENDED 2026-12-24 (#1364): `spentMicros` and `planMicros` (sums over its answers) and `spentFloor` (`1` once an answer's amount was not said or was a least amount, or where the first counted answer found one in the conversation that an earlier console kept uncounted) | 90 days after the last use |
   | `chat:msgs:<person>:<conv>` | a list of UI messages as JSON | the newest 200; 90 days after the last use |
   | `chat:waiting:<person>` | a hash: one field per conversation holding its cards still waiting (a field only above zero), recounted from the conversation's messages whenever an answer or a note is kept (ADDED 2026-12-05, #1221) | its fields go with the conversations trimmed past the newest 50; 90 days after the last use |
   | `chat:card:<person>:<conv>:<call>` | a hash (ADDED 2026-12-09, #1292): `card`, JSON `{ action, body, digest, at }` (the answer card `dispatch_answer` drafted under tool call `<call>`: `parked-answer`, `question-answer` or, since 2026-12-15 (#1470), `todo-report` or `todo-hold`, the exact body it binds, `answerCardDigest(action, body)`), set once (`HSETNX`); `sent`, JSON `{ at, ticket }` (the confirm's ticket digest), set once (`HSETNX`) when a confirm takes the card, deleted again when that confirm's write was refused before anything was sent | 90 days from its draft |
@@ -3189,7 +3189,9 @@ refactor apart.
   AMENDED 2026-12-24 (#1364): a kept message holds `metadata.at` (ms), and an answer one `data-console-spent` part, `{ micros,
   planMicros, floor, ms, tools }`, `micros` null where the runner said none. The part is the console's own: one a fleet chat
   streams is dropped. The stream's `start` carries `messageMetadata: { at }`, and the same part comes after a `done`.
-  `GET /api/chat/conversation` answers `spent`, `{ micros, planMicros, floor }` or null.
+  `GET /api/chat/conversation` answers `spent`, `{ micros, planMicros, floor }` or null, and `GET /api/chat/conversations` a
+  row's `waiting`, how many of its cards wait, where any does. A `fail` with no `usage` after a part of the answer came is kept as an
+  amount not known.
   Only their person reads them. A conversation past the newest 50 leaves with its two keys. Backing them up keeps past
   conversations; losing them loses those and nothing else.
 - **A tool call of the fleet chat's.** Only for a live turn (its `chat:turn:<turn>` is there; the relay asks only for
@@ -3267,7 +3269,8 @@ refactor apart.
     the page draws it from its body. `todo-tick` and `todo-release` are `person`: no card asks for one. `chat:answered:question:<id>` is kept for a report and not for a hold.
     AMENDED 2026-12-24 (#1364): a set of questions (`INT-REQUEST-FIELDS-CONTRACT`) takes `answers`, 1 to 5 of `{ key, choice }`, `{ key, words }` or
     `{ key, ask }`, and none of the other fields; its body is `{ jobId, answers }`, or `{ questionId, generation, answers }` for one asked without a
-    conversation. `answer.said.set` names each question in its order, the picked choice's label and what pi suggests. With a question left out and
+    conversation. `answer.said.set` names each question in its order, the picked choice's label and what pi suggests, all of it outside text: the
+    conversation is marked before the draft's answer, a refusal's too, goes back to the model. With a question left out and
     nothing asked back, the proposal carries `open`, how many, and no `chat:card:*` is kept, so no preview takes it. `dispatch_parked` gives an
     operator's turn `questions` on such an item, `[{ key, text, choices, suggests }]`, outside text.
     The page draws the card from its body (the choice's label only where its key is the body's), whole, as text, with
@@ -3358,7 +3361,8 @@ refactor apart.
   not read on `/chat`, which draws no dock), drawn empty with `hidden` when not read in time, and drawn again by the
   bundle (`setDockState`) from the dock's state when it opens and from the state after each answer.
   AMENDED 2026-12-24 (#1364): the button is Ask pi in the sidebar and the phone's bar; it and ⌘K (Ctrl K) open `overlay` for this
-  page alone, the cursor in the box, and Escape gives the focus back; the kept mode in the cookie does not change. The box offers
+  page alone, the cursor in the box, and Escape or Close gives the focus back; the kept mode in the cookie does not change. In `overlay` the dock is
+  `role="dialog"`, `aria-modal`, and what is beside it is `inert`. The box offers
   the console's own questions for the page (`triesFor`) and an answer's links (`answerLinks`, from its reads' parts, console
   paths alone).
 - **A proposal's card.** AMENDED 2026-12-24 (#1364): a proposal holds `card`, `{ title, rows }` (`cardFor`,
@@ -3366,7 +3370,9 @@ refactor apart.
   reads nothing the chat may not; a planner's refusal is the tool's answer in place of a proposal. A pressed button reads its action and
   body from the kept message, never from the page. Review and confirm opens the action's own preview in the person's session, right after the card,
   with `x-pi-dispatch-asked-by: chat=<conv>` (`askedByOf`: `chat` alone, the conversation's id, else
-  `PAGE_ASK_CHAT_MALFORMED`; AMENDED 2026-12-09, #1292: an answer card's is `chat=<conv>&card=<call>`, each once, whose
+  `PAGE_ASK_CHAT_MALFORMED`; AMENDED 2026-12-24, #1364: a card whose body names its entry by `index` holds `seen`, 32 hex digits over that
+  entry as the planner read it (`seenOf`), and asks `chat=<conv>&seen=<digest>`; the preview answers 409, `CHAT_CARD_MOVED`, where the row
+  holds another entry by then; AMENDED 2026-12-09, #1292: an answer card's is `chat=<conv>&card=<call>`, each once, whose
   first line is "Drafted by the fleet chat, on its card in your conversation. It is sent as your answer, given through
   the fleet chat", and its note "You confirmed <the choice, approval, a decline or your written answer> for <the run or
   resident's question>, sent as your answer through the fleet chat."); the preview refuses a conversation that is not the signed-in person's own (404,
@@ -24015,7 +24021,7 @@ is said before a run draws it.
 | 2026-12-23 (#1568, what a person answered stays settled) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:s:<item>`, its entries, bounds, script and readers. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_REQUEST_SETTLED`, and `settled` in event.json with its section of the prompt. **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: NEW `changed` on a question and in a set, and the refusal of what is settled. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `settled-drop`. **UNCHANGED, checked**: `INT-QUESTION-STATE-CONTRACT` (`changed` lives in the private request, no version moves), `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-RUN-HISTORY-FILE-CONTRACT`, the job data version, the image capabilities. |
 | 2026-12-23 (#1568, a task's finish line) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:dm:<item>`, its shape, bounds and readers; a review's findings gain `holds`; the compare and set script serves both keys beside the record (`BESIDE_CAS`). **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_DONE_MEANS`, `doneMeans` and, for a review, `found` in event.json, and `merge-review.json` version 3 with `merge_verdict`'s `holds`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW `doneMeansDigest`, and `done_means` in `LOADED_JOB_TOOLS` with the measured sizes. **The image capabilities AMENDED**: NEW `reviewFinishLine`, not a gate. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `finish-set`. **UNCHANGED, checked**: `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-TRIGGERS-FILE-CONTRACT` (no new field: a review judges by the lines wherever there are some), `INT-RUN-HISTORY-FILE-CONTRACT` but for the measured worst case, the job data version. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`INT-WORK-RECORD` AMENDED**: `followUps.end`, `n` and `end` on an entry of `sent`, the state's why `ended`, the lane facts' `end` and the shown record's `rounds`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp.maxTries` 1 to 5, NEW paragraph "Version 24"; job data version 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a follow-up's `end`. **`INT-MERGE-GATE-STATE` AMENDED**: a stored review's `base` and `by`, and a review that ends `merge-review-same-change` (**`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its reason). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW kind `task-end`, in place of `follow-up-again`. **UNCHANGED, checked**: `/job/merge-review.json` (a last round's review is version 3 with lines, as any); the backup's key families (no new key). |
-| 2026-12-24 (#1364, the Assistant) | **`INT-CONSOLE-CHAT-API` AMENDED**: a card on every proposal, the note's `left`, a message's time and what an answer spent, the conversation's sums, the page's panels, a viewer's rules, ⌘K; 75 tools. **`INT-FLEET-CHAT-RELAY` AMENDED**: `usage`'s `costMicros`, `planMicros` and `floor`, on a `fail` too. |
+| 2026-12-24 (#1364, the Assistant) | **`INT-CONSOLE-CHAT-API` AMENDED**: a card on every proposal, `seen` and its ask, the note's `left`, a conversation's `waiting`, a message's time and what an answer spent, the conversation's sums, the page's panels, a viewer's rules, ⌘K; 75 tools. **`INT-FLEET-CHAT-RELAY` AMENDED**: `usage`'s `costMicros`, `planMicros` and `floor`, on a `fail` too. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`INT-MCP-SIGN-IN-STORE` NEW**: where a host keeps its sign-ins, a file's keys, who writes and who reads. **`INT-OVERLAY-MCP-CONFIG` AMENDED**: `signIn` and the header it becomes. **`INT-CREDENTIAL-DROP` AMENDED**: `mcp`, only for a job that holds such a token. **`INT-HOST-REQUESTS` AMENDED**: `mcp-login` and `mcp-logout`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `mcpSignIns`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `mcpSignIn`. **`INT-DEFER-REASON-KEY` AMENDED**: `mcp-sign-in-host`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: nine reasons, the seven `mcp-sign-in-*`, `job-image-mcp-sign-in-unsupported` and `local-folder-holds-mcp-sign-ins`. No version of the triggers file, the job data or a run record moves. |
 | 2026-12-23 (#1566, a council votes on a set) | **`INT-COUNCIL-JOB` AMENDED**: input and output version 2 for a set, the capability `councilSets`, the file's bound. **`INT-COUNCIL-RECORD` AMENDED**: a record of `v` 2 with a row a question. `INT-QUESTION-STATE-CONTRACT` UNCHANGED, checked: its `settle` takes a text for a question that holds a set, and no record of it moves. |
 | 2026-12-23 (#1566, own words on every question) | **`INT-QUESTION-STATE-CONTRACT` AMENDED**: a fresh `choice` record's answer may hold `text` and no `choice`, the pickup's order, the opening comment's words. No field and no version moves: the reader has always taken an answer without a choice. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a continuation with `options` `choice` and no `choice`. |

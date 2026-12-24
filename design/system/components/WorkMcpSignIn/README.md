@@ -17,6 +17,6 @@ Sign in to an MCP server that takes only OAuth: once, by a person. The machine k
 
 **Why it works this way.** Many vendors offer their MCP server with a browser sign-in and nothing else, and a job has no browser. A person can do that once; what a job then needs is only the right to use one server for a while.
 
-**It adds no page.** It is one card on Connections. No agent signs in or out, the fleet chat included.
+**It adds no page.** It is one card on Connections. No agent signs in or out, the Assistant included.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

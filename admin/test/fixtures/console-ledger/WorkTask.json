@@ -1,7 +1,7 @@
 {
   "card": "WorkTask",
   "pr": 1357,
-  "words": "b803859663cd3d88fa2d6d9d134ac2c8a84001d5b065eef05bb17796ba77dfff",
+  "words": "93d8f98844639e1275496f42065c006a11f218be6aeb2d467915449f524ed628",
   "elements": [
     {"el":"p-wt-ask","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskAsk","golden":["panels/task-question.operator","panels/task-question.viewer","panels/task-approval.operator","task.operator"],"shows":["Needs you","ny ny--full"],"reason":"the parts stand in the WorkTask and WorkNeedsYou cards' order, which were drawn after #1239 and for it (#1404), so In short comes before Why you and the facts. The title of the task stands in the request too, as the card draws it. Open on its forge and Message pi are the title bar's own panel, p-wt-head: Message pi leads to the run's chat and shows only while the run takes a message, so a task that waits for an answer has none. Withdraw the question (question-withdraw, #917) is the console's own and on no card: the card's Withdraw takes an answer back, and this closes the question"},
     {"el":"p-wt-story","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskStory","golden":["panels/task-question.operator","panels/task-working.operator"],"shows":["Story","what happened, in order"],"reason":"told from what pi-dispatch keeps: each run, how it ended and what it cost, what it asked, the pull request and the merge gate's word. Who answered is there too: to an operator from the answer's own job, and to everyone where it was sent from a draft. Who put the label on, what pi found and what it changed are in no record"},

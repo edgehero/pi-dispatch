@@ -53,7 +53,7 @@ import { ASKED_BY_HEADER } from "../../admin/src/console/page-ask.mjs";
 import { PERSON_HEADER } from "../../admin/src/console/session-ends.mjs";
 import { answerStatic, STATIC_ASSETS } from "../../admin/src/console/static-assets.mjs";
 import { CHAT_LEFT_NOTE } from "../../admin/src/console/chat-parts.mjs";
-import { CHAT_DRAW } from "../../admin/test/helpers/chat-goldens.mjs";
+import { CHAT_DRAW, CHAT_SET_CONV } from "../../admin/test/helpers/chat-goldens.mjs";
 
 const CONV = "c9e1d2c3b4a5f6e7d8c9";
 // Issue #1292: the Assistant's markdown, drawn as elements, beside injections that must stay text.
@@ -273,6 +273,12 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await until(`!document.querySelector("[data-chat-status]").hidden`, "the refusal said");
 		const status = await evaluate(`document.querySelector("[data-chat-status]").textContent`);
 		assert.match(status, /looked like a key or a token/);
+		assert.equal(await evaluate(`document.querySelector("[data-chat-status] a")?.getAttribute("href")`), "/settings/connections", "where a key belongs is one press away");
+		// Issue #1364: a message says who wrote it by their name alone, and on the Assistant's own page the keys go to its box.
+		assert.equal(await evaluate(`document.querySelector("#p-wap-chat .as-me .as-time").textContent.split(" · ")[0]`), "ops");
+		await evaluate(`document.activeElement.blur()`);
+		await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 2 });
+		assert.ok(await evaluate(`document.activeElement === document.querySelector("#p-wap-chat textarea")`), "Ctrl K on its own page is its box");
 		const second = server.requests.filter((r) => r.path === "/api/chat")[1];
 		assert.deepEqual(JSON.parse(second.body), { text: "ghp_abcdefghijklmnop1234", conv: CONV }, "the next message names its conversation");
 		assert.ok(!(await evaluate(`document.querySelector("[data-chat-log]").innerText`)).includes("ghp_"), "the refused message left the log");
@@ -354,8 +360,9 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		assert.deepEqual([triedSent.length, JSON.parse(triedSent.at(-1).body).text], [triesBefore + 1, tried], "one press, one message, its own words");
 		await until(`(document.querySelector("#fc-dock .as-did summary") || {}).innerText?.includes("$0.0041 or more")`, "the answer's cost as the stream gave it");
 		const actsBefore = server.requests.filter((r) => r.path.startsWith("/api/act/")).length;
-		await evaluate(`document.querySelector("#fc-dock [data-chat-left]").click()`);
+		await evaluate(`(() => { const b = document.querySelector("#fc-dock [data-chat-left]"); b.focus(); b.click(); })()`);
 		await until(`(document.querySelector("#fc-dock .as-card .badge") || {}).textContent === "not now" && !document.querySelector("#fc-dock .as-card button")`, "the card left as it is, in one line");
+		assert.equal(await evaluate(`document.activeElement.getAttribute("data-chat-key")`), "m11:call_p", "the keyboard stays at the card it was in");
 		await new Promise((resolve) => setTimeout(resolve, 300));
 		assert.deepEqual(JSON.parse(server.requests.filter((r) => r.path === "/api/chat/note").at(-1).body), { conv: CONV, key: "m11:call_p", text: CHAT_LEFT_NOTE, left: true });
 		assert.equal(server.requests.filter((r) => r.path.startsWith("/api/act/")).length, actsBefore, "and nothing was asked of the console");
@@ -365,13 +372,13 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		// Issue #1364: Command K and Ctrl K open it over the page from anywhere, the keyboard in its box; the same keys, Escape and the
 		// dimmed page close it and give the keyboard back; the kept choice does not move.
 		const key = (k, modifiers = 0) => tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code: k === "Escape" ? k : `Key${k.toUpperCase()}`, windowsVirtualKeyCode: k === "Escape" ? 27 : k.toUpperCase().charCodeAt(0), modifiers });
-		const overShown = `document.querySelector(".wf").classList.contains("page--chat-overlay") && document.activeElement.id === "as-dock-text"`;
-		const overGone = `!document.querySelector(".wf").classList.contains("page--chat-overlay") && document.activeElement.id === "at-it"`;
+		const overShown = `document.querySelector(".wf").classList.contains("page--chat-overlay") && document.activeElement.id === "as-dock-text" && document.getElementById("fc-dock").getAttribute("role") === "dialog" && !!document.querySelector("main").closest("[inert]") && !document.getElementById("fc-dock").closest("[inert]")`;
+		const overGone = `!document.querySelector(".wf").classList.contains("page--chat-overlay") && document.activeElement.id === "at-it" && !document.getElementById("fc-dock").hasAttribute("role") && !document.querySelector("[inert]")`;
 		await evaluate(`document.querySelector("main").insertAdjacentHTML("afterbegin", '<button type="button" id="at-it">x</button>')`);
 		for (const kept of ["open", "closed"]) {
 			await evaluate(`document.querySelector('#fc-dock button[data-chat-mode="${kept}"]').click()`);
 			const cookie = await evaluate("document.cookie");
-			for (const [opened, closing] of [[4, () => key("Escape")], [2, () => key("k", 2)], [4, () => evaluate(`document.querySelector(".fc-dockbar__scrim").click()`)]]) {
+			for (const [opened, closing] of [[4, () => key("Escape")], [2, () => key("k", 2)], [4, () => evaluate(`document.querySelector(".fc-dockbar__scrim").click()`)], [2, () => evaluate(`document.querySelector('#fc-dock .fc-dockbar__in button[data-chat-mode="closed"]').click()`)]]) {
 				await evaluate(`document.getElementById("at-it").focus()`);
 				await key("k", opened);
 				await until(overShown, `${opened === 4 ? "Command" : "Ctrl"} K over the page, from ${kept}`);
@@ -385,8 +392,10 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await evaluate(`document.querySelector('#fc-dock button[data-chat-mode="overlay"]').click()`);
 		assert.ok(await evaluate(`document.querySelector(".wf").classList.contains("page--chat-overlay") && document.getElementById("fc-dock").getAttribute("data-mode") === "overlay"`), "overlay");
 		assert.match(await evaluate("document.cookie"), /pd_chat_dock=ops%3Aoverlay/);
+		assert.ok(await evaluate(`document.getElementById("fc-dock").getAttribute("aria-modal") === "true" && !!document.querySelector("main").closest("[inert]")`), "the page under it takes no key");
 		await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
 		await until(`document.querySelector(".wf").classList.contains("page--chat-open")`, "Escape back to the sidebar");
+		assert.ok(await evaluate(`!document.querySelector("[inert]") && !document.getElementById("fc-dock").hasAttribute("role")`), "and the page is the person's again");
 		await evaluate(`document.querySelector('#fc-dock button[data-chat-mode="closed"]').click()`);
 		assert.ok(await evaluate(`document.querySelector(".wf").classList.contains("page--chat-closed") && getComputedStyle(document.querySelector(".fc-dockbar__rail")).display !== "none"`), "closed to its rail");
 		const railCount = await evaluate(`(() => { const c = document.querySelector(".fc-dockbar__rail [data-chat-waiting] .count"); if (!c) return null; const r = c.getBoundingClientRect(); return { shown: c.querySelector("[aria-hidden]").textContent, said: c.querySelector(".sr").textContent, w: r.width, h: r.height }; })()`);
@@ -476,6 +485,7 @@ export async function checkChatAskCard({ chrome, sandbox = process.env.GITHUB_AC
 	const card = { kind: "ask", question: "What will you use it for?", choices: [{ key: "dev-light", label: "Development, light" }, { key: "marketing", label: "Marketing", detail: "Drafts posts from what shipped" }], multi: false };
 	// Issue #1242: a change the chat made at once, with the Undo its line asks for, held to that call.
 	const narrowed = { kind: "done", action: "council-narrow", result: { applied: true }, said: ["web's council: it no longer decides budget raise requests, they come to you"], undo: { action: "council-undo", body: { project: "web", add: ["budget-raise"] }, note: "Undo widens it again, so it opens a preview." } };
+	const sets = [CHAT_SET_CONV.messages[1].parts[0], CHAT_SET_CONV.messages[3].parts[0]].map((part, i) => ({ ...part, toolCallId: `call_2${i}` }));
 	const roles = { kind: "ask-roles", roles: [{ role: "strong", options: ["openai/gpt-6.2-sol", "openai/gpt-6-luna"], suggested: "openai/gpt-6.2-sol" }, { role: "cheap", options: ["ollama/qwen3:8b", "openai/gpt-6-luna"], suggested: "ollama/qwen3:8b" }] };
 	const stream = (res, parts) => {
 		res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-vercel-ai-ui-message-stream": "v1" });
@@ -502,10 +512,18 @@ export async function checkChatAskCard({ chrome, sandbox = process.env.GITHUB_AC
 			if (url.pathname === "/api/chat" && req.method === "POST") {
 				sent += 1;
 				if (sent === 1) return stream(res, [{ type: "data-turn", data: { turn: TURN, conv: CONV }, transient: true }, { type: "start", messageId: "a1" }, { type: "tool-input-available", toolCallId: "call_9|fc_9", toolName: "dispatch_ask_choice", input: {} }, { type: "tool-output-available", toolCallId: "call_9|fc_9", output: card }, { type: "finish" }]);
+				// Issue #1364: a set of questions as one card, first with a question nobody decided and then whole.
+				if (sent === 4) return stream(res, [{ type: "data-turn", data: { turn: "t3a4b5c6d7e8f9a0b1c2", conv: CONV }, transient: true }, { type: "start", messageId: "a4" }, ...[...sets, { toolCallId: "call_22", toolName: "dispatch_resident_pause", output: { kind: "proposal", action: "resident-pause", body: { name: "triage" }, why: "text from outside is in this conversation", card: { title: "Pause triage", rows: [["Stops", "it, once its answer is done"]] } } }].flatMap((set) => [{ type: "tool-input-available", toolCallId: set.toolCallId, toolName: set.toolName ?? "dispatch_answer", input: set.input ?? {} }, { type: "tool-output-available", toolCallId: set.toolCallId, output: set.output }]), { type: "finish" }]);
+				// A change the console refuses by the time the person reviews it, and the answer to asking for it again.
+				if (sent === 5) return stream(res, [{ type: "data-turn", data: { turn: "t4a5b6c7d8e9f0a1b2c3", conv: CONV }, transient: true }, { type: "start", messageId: "a5" }, { type: "tool-input-available", toolCallId: "call_30", toolName: "dispatch_limit_add", input: {} }, { type: "tool-output-available", toolCallId: "call_30", output: { kind: "proposal", action: "limit-add", body: { limit: { scope: "project:web", day: 4 } }, why: "this action needs the person's confirm", card: { title: "Limit project:web", rows: [["Jobs a day", "4"]] } } }, { type: "finish" }]);
+				if (sent === 6) return stream(res, [{ type: "data-turn", data: { turn: "t5a6b7c8d9e0f1a2b3c4", conv: CONV }, transient: true }, { type: "start", messageId: "a6" }, { type: "text-start", id: "v" }, { type: "text-delta", id: "v", delta: "It has one already." }, { type: "text-end", id: "v" }, { type: "finish" }]);
 				if (sent === 2) return stream(res, [{ type: "data-turn", data: { turn: "t1a2b3c4d5e6f7a8b9c0", conv: CONV }, transient: true }, { type: "start", messageId: "a2" }, { type: "text-start", id: "z" }, { type: "text-delta", id: "z", delta: "Marketing it is." }, { type: "text-end", id: "z" }, { type: "tool-input-available", toolCallId: "call_10", toolName: "dispatch_ask_roles", input: { roles: ["strong", "cheap"] } }, { type: "tool-output-available", toolCallId: "call_10", output: roles }, { type: "finish" }]);
 				return stream(res, [{ type: "data-turn", data: { turn: "t2a3b4c5d6e7f8a9b0c1", conv: CONV }, transient: true }, { type: "start", messageId: "a3" }, { type: "text-start", id: "w" }, { type: "text-delta", id: "w", delta: "Map each on its card." }, { type: "text-end", id: "w" }, { type: "tool-input-available", toolCallId: "call_11", toolName: "dispatch_council_narrow", input: {} }, { type: "tool-output-available", toolCallId: "call_11", output: narrowed }, { type: "finish" }]);
 			}
 			if (url.pathname === "/api/act/model-role-edit/confirm" && req.method === "POST") return json(200, { ok: true, html: "<p>Mapped.</p>" });
+			if (url.pathname === "/api/act/parked-answer/preview" && req.method === "POST") return json(200, { ticket: "tk-set", action: "parked-answer", html: String(previewBarHtml({ title: "Answer the 3 questions of api#131", lines: ["pi goes on with these answers."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Send the answers" })) });
+			if (url.pathname === "/api/act/parked-answer/confirm" && req.method === "POST") return json(200, { ok: true, html: "<p>Sent.</p>" });
+			if (url.pathname === "/api/act/limit-add/preview" && req.method === "POST") return json(409, { error: "project:web has a limit already; nothing was changed" });
 			if (url.pathname === "/api/act/council-undo/confirm" && req.method === "POST") return json(200, { ok: true, html: "<p>Changed.</p>" });
 			if (url.pathname === "/api/act/council-undo/preview" && req.method === "POST") return json(200, { ticket: "tk-undo", action: "council-undo", html: String(previewBarHtml({ title: "Change web's council", lines: ["It may decide budget raise requests too."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Change the council" })) });
 			if (url.pathname === "/api/chat/note" && req.method === "POST") return json(200, {});
@@ -572,6 +590,37 @@ export async function checkChatAskCard({ chrome, sandbox = process.env.GITHUB_AC
 		await until(`/You took it back\\.$/.test(document.querySelector("[data-chat-undo-of]").innerText.trim()) && !document.querySelector("[data-chat-undo]")`, "the line saying it was undone");
 		const undoNote = server.requests.filter((r) => r.path === "/api/chat/note").at(-1);
 		assert.equal(JSON.parse(undoNote?.body ?? "{}").text, "You undid council-narrow.");
+		// Issue #1364: a set with a question left open can not be confirmed, by its button or by its form; the whole one is asked
+		// with every answer it shows, in one preview.
+		await evaluate(`(() => { const box = document.querySelector("#p-wap-chat textarea"); box.value = "take pi's suggestions on api#131"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
+		await until(`document.querySelectorAll("#p-wap-chat .as-set").length === 2`, "both cards of the set");
+		const reviews = `[...document.querySelectorAll("#p-wap-chat .as-set")].map((ul) => [...ul.closest("[data-asked-by]").querySelectorAll("button")].find((b) => b.textContent === "Review and confirm"))`;
+		assert.deepEqual(await evaluate(`${reviews}.map((b) => b.disabled)`), [true, false], "the open one waits for its last question");
+		assert.deepEqual(await evaluate(`[...document.querySelectorAll("#p-wap-chat .as-set")].map((ul) => ul.querySelectorAll(".as-set__open").length)`), [1, 0]);
+		await evaluate(`${reviews}[0].click()`);
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		assert.equal(server.requests.filter((r) => r.path === "/api/act/parked-answer/preview").length, 0, "nothing is asked for a set with an open question");
+		await evaluate(`${reviews}[1].click()`);
+		await until(`/Answer the 3 questions of api#131/.test((document.getElementById("confirm-slot") || {}).textContent || "")`, "the set's preview");
+		const setAsk = server.requests.filter((r) => r.path === "/api/act/parked-answer/preview");
+		assert.deepEqual([setAsk.length, JSON.parse(setAsk[0].body), setAsk[0].asked], [1, sets[1].output.body, `chat=${CONV}&card=call_21`], "one preview with every answer the card shows");
+		// The other card of that message is left while this preview is open, which draws the message again: the Confirm still tells its own card,
+		// which would else stand open, to be sent a second time.
+		await until(PREVIEWED, "the set's Confirm armed");
+		await evaluate(`(() => { window.__old = document.querySelectorAll("#p-wap-chat .as-set")[1].closest("[data-chat-key]"); document.querySelector('[data-chat-key="a4:call_22"] [data-chat-left]').click(); })()`);
+		await until(`!window.__old.isConnected && !document.getElementById("confirm-slot").hidden && document.getElementById("confirm-slot").previousElementSibling?.getAttribute("data-chat-key") === "a4:call_21"`, "the message drawn again, the preview still after its card");
+		await evaluate(`document.querySelector("[data-confirm]").click()`);
+		await until(`!!document.querySelector('#p-wap-chat [data-chat-key="a4:call_21"] [data-chat-confirmed]') && !document.querySelector('#p-wap-chat [data-chat-key="a4:call_21"] [data-chat-review]')`, "the card sent, and closed");
+		// A change refused at its preview says so on its card, and asking again puts that one away and sends the person's words.
+		await evaluate(`(() => { const box = document.querySelector("#p-wap-chat textarea"); box.value = "limit web"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
+		await until(`!!document.querySelector('[data-chat-key="a5:call_30"] [data-chat-review]')`, "the limit's card");
+		await evaluate(`document.querySelector('[data-chat-key="a5:call_30"] [data-chat-review]').click()`);
+		await until(`document.querySelector('[data-chat-key="a5:call_30"] .badge').textContent === "refused" && /has a limit already/.test(document.getElementById("confirm-slot").textContent)`, "the refusal, on the card and in words");
+		await evaluate(`document.querySelector('[data-chat-key="a5:call_30"] [data-chat-again]').click()`);
+		await until(`document.querySelector("[data-chat-log]").innerText.includes("It has one already.")`, "the answer to asking again");
+		assert.equal(JSON.parse(server.requests.filter((r) => r.path === "/api/chat").at(-1).body).text, "Propose this again, as it is now: Limit project:web");
+		assert.deepEqual(JSON.parse(server.requests.filter((r) => r.path === "/api/chat/note").at(-1).body), { conv: CONV, key: "a5:call_30", text: CHAT_LEFT_NOTE, left: true });
+		assert.ok(await evaluate(`document.getElementById("confirm-slot").hidden && document.querySelector('[data-chat-key="a5:call_30"] .badge').textContent === "not now"`), "one card waits, not two");
 		const seen = await evaluate("window.__seen");
 		assert.deepEqual(seen, [], `no CSP violation and no page error: ${JSON.stringify(seen)}`);
 		return { ok: true, answer: JSON.parse(answered.body).answer, roles: JSON.parse(rolesSent.body).answer, mapped: JSON.parse(mapAsk.body) };

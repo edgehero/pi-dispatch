@@ -26,7 +26,7 @@ import { props, wfCard } from "./automation-page.mjs";
 import { hrefOf } from "../addresses.mjs";
 
 /** The states the page draws for the Assistant (docs/fleet-chat.md's table), `fleetChatState`'s words. */
-export const CHAT_PAGE_STATES = Object.freeze(["running", "none", "unknown", "paused", "stopped", "fleet-paused", "spent", "refused", "no-valkey", "no-login", "login-expired", "waiting"]);
+export const CHAT_PAGE_STATES = Object.freeze(["running", "none", "unknown", "paused", "starting", "stopped", "fleet-paused", "spent", "refused", "no-valkey", "no-login", "login-expired", "waiting"]);
 export const CHAT_NO_VALKEY_WORDS = "This console has no Valkey client, so the Assistant cannot be reached.";
 export const CHAT_EMPTY_WORDS = "None yet. Ask why a task waits, what today cost, or say what you want done.";
 export const CHAT_CLEAN_WORDS = "No words from outside are in this conversation, so what an agent may do alone it does at once, and says so.";
@@ -59,6 +59,13 @@ const LAYERS = Object.freeze([
 ]);
 /** What it is built with, exact: `console-chat-page.test.mjs` holds each to the package file that pins it. */
 export const CHAT_PINS = Object.freeze([["pi", "1.11.0", "as in every job"], ["ai", "7.1.0"], ["@ai-sdk/harness", "1.0.202"], ["@ai-sdk/harness-pi", "1.0.205"]]);
+/** The libraries looked at for it on 2 December 2026, and what became of each. */
+const LIBRARIES = Object.freeze([
+  ["AI SDK with its pi harness", "Used. It streams, and its tools can wait for a person"],
+  ["pi's own client", "The way out if the harness stops being made"],
+  ["pi's web parts", "Not used: behind pi, and no harness"],
+  ["The AI SDK's React parts", "Not needed: the console has no React"],
+]);
 const MARK_LINES = Object.freeze([
   ["alone", "At once", "It does it, and says so", "“pause triage”. An agent may do this alone. It is in the audit log with your name and your message."],
   ["you", "You confirm", "It shows a card, and nothing happens until you confirm", "“resume labeler”. The console opens its own preview, in your session."],
@@ -118,6 +125,8 @@ export function chatAbout(view) {
   ])}${outside ? html`<p class="muted" data-chat-waits>${CHAT_WAITS_WORDS} A new conversation starts clean.</p>` : html`<p class="muted" data-chat-clean>${CHAT_CLEAN_WORDS}</p>`}` });
 }
 
+/** How the console's machine is signed in to its model (`signedInWith`), in words; no row where that is not known. */
+const SIGNED_IN = Object.freeze({ subscription: "a subscription", key: "a key", local: "nothing: a model on your own server" });
 export function chatResident(view) {
   if (!operatorOf(view)) return html``;
   const state = chatOf(view)?.state ?? null;
@@ -129,6 +138,7 @@ export function chatResident(view) {
   const rows = [
     ["State", html`${line?.word ?? "not known"}${entry?.worker ? `, on ${entry.worker}` : null}`],
     models.length > 0 ? ["Model", html`<span class="code">${models[0]}</span>${models.length > 1 ? html` and ${models.length - 1} more` : null}`] : null,
+    Object.hasOwn(SIGNED_IN, chatOf(view)?.signedIn ?? "") ? ["Signed in with", SIGNED_IN[chatOf(view).signedIn]] : null,
     line?.money ? ["Money", line.money] : entry?.dayHoldUsd ? ["At most", `$${entry.dayHoldUsd} a day`] : null,
     name === null ? null : ["Runs as", html`<a class="link code" href="${hrefOf("resident", { name })}">${name}</a>`],
   ].filter(Boolean);
@@ -160,7 +170,7 @@ export function chatEvery() {
   const n = groups.reduce((sum, g) => sum + g.items.length, 0);
   return wfCard({ title: "Every change it can bring", sub: `${n} changes`, body: html`${fold("Each with its mark", "read from the console's own rules", html`<div class="as-tgs">${groups.map((g) => html`<div class="as-tg"><h3 class="wf-h4">${g.group}</h3><ul>${g.items.map((i) => html`<li><span>${i.words}<small class="code">${i.tool}</small></span>${pill(i.mark, CHAT_MARKS[i.mark][1])}</li>`)}</ul></div>`)}</div>`)}` });
 }
-export const chatBuilt = () => wfCard({ title: "How it is built", body: html`<ol class="as-layers">${LAYERS.map(([glyph, title, text]) => html`<li>${ui.icon(glyph)}<div><b>${title}</b><p>${text}</p></div></li>`)}</ol>${fold("Pinned versions", "exact, checked by the tests", props(CHAT_PINS.map(([name, version, more]) => [name, more ? `${version}, ${more}` : version])))}` });
+export const chatBuilt = () => wfCard({ title: "How it is built", body: html`<ol class="as-layers">${LAYERS.map(([glyph, title, text]) => html`<li>${ui.icon(glyph)}<div><b>${title}</b><p>${text}</p></div></li>`)}</ol>${fold("Pinned versions", "exact, checked by the tests", props(CHAT_PINS.map(([name, version, more]) => [name, more ? `${version}, ${more}` : version])))}${fold("Libraries checked", "2 Dec", props(LIBRARIES))}` });
 
 export const CHAT_PANELS = Object.freeze([
   ["p-wap-list", chatList],

@@ -26,7 +26,7 @@
 export const CHAT_MARKDOWN_TAGS = Object.freeze(["p", "ul", "ol", "li", "b", "code", "pre", "a"]);
 /** The longest answer parsed as markdown; a longer one is drawn as text. */
 export const CHAT_MARKDOWN_MAX = 64 * 1024;
-/** The longest console path a link may carry. */
+/** The longest console path a link of an answer may carry. */
 export const CHAT_LINK_MAX = 300;
 
 const FENCE_OPEN = /^ {0,3}```[A-Za-z0-9_+.-]{0,32}[ \t]*$/;
@@ -43,8 +43,8 @@ const ORIGIN = "http://console.invalid";
  * address, and never a scheme such as `javascript:`), holds only a path's characters, and resolves on the console's own
  * origin. Anything else is no link: the words stay text as written.
  */
-export function consolePath(href) {
-  if (typeof href !== "string" || href.length < 1 || href.length > CHAT_LINK_MAX) return false;
+export function consolePath(href, max = CHAT_LINK_MAX) {
+  if (typeof href !== "string" || href.length < 1 || href.length > max) return false;
   if (href[0] !== "/" || href[1] === "/" || href.includes("\\") || !PATH_CHARS.test(href)) return false;
   try {
     const url = new URL(href, `${ORIGIN}/chat`);
