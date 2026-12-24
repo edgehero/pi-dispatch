@@ -31,6 +31,17 @@ that it was asked for and not told. Neither is ever counted as a success, or as 
 `GET /api/run?id=<run id>` carries the record as `outcome`, the same for an operator, a viewer and an agent
 ([the console](console.md)).
 
+## Where to read it
+
+System > Runs > [Outcomes](console.md#outcomes) counts the runs of 7, 30 or 90 days, by project, repository, automation, skill,
+model or forge, with the runs behind each number. A run's page says what it delivered; an automation's page, Runs, Home, Spend
+and Models each show their part. All count with one reader, so a number is the same on each.
+
+An operator and a viewer read the same numbers and rows. An agent token reads the numbers and the runs, and no repository or
+task on Outcomes.
+
+A run that stopped to ask a person counts as neither completed nor completed with no change: it is not done yet.
+
 ## When it looks
 
 | Look | When |
@@ -81,4 +92,4 @@ made by hand and merged like that is not seen.
 
 `PI_OUTCOMES=0` on a worker stops it for that worker's runs. Looks already asked for are still taken.
 Each machine has its own setting, so what the others followed, and what was followed before, still shows. Where nothing is kept and the
-console's own machine is off, Models says so. Wherever that machine is off, Models offers an operator each machine's own setting to turn it on again.
+console's own machine is off, Outcomes and Models say so. Wherever that machine is off, both offer an operator each machine's own setting to turn it on again.

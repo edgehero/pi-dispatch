@@ -3092,10 +3092,22 @@ writes retain their existing interactive confirmation. This adds no unattended p
   chat. A viewer's banner shall name what is held back: this attempt's tokens and how its cost is made up among it, and never its cost itself, since This work shows a viewer what each run of the task cost, this one too. What the agent could read shall name the MCP servers the record holds and say that whether the job held an access token for one is not recorded. A page open while its run ends shall become the ended page by its live update,
   and be then what a reload draws. Every fact, sentence, action and address the page had shall stay, and a link to an old panel
   by its anchor shall land on what took its part. A part that could not be read says so, and the pill is then Not live. What no
-  record holds yet names its issue: the change and the first pass (#1308), what the forge token could reach and an automation's
+  record holds yet names its issue: what the forge token could reach and an automation's
   own secrets by name (#1311). Acceptance: `admin/test/console-run-ended.test.mjs`, `console-run-pulse.test.mjs`,
   `console-run-outcome.test.mjs`, `console-loaded.test.mjs`, `console-addresses.test.mjs`, `console-page-deadline.test.mjs`,
   the goldens `run-ended*` and the WorkRun card's ledger.
+
+- **NEW 2026-12-24 (#1308), what became of the work.** Every page counts with the one reader (`REQ-RUN-OUTCOMES`), so a number is the same on each.
+  - **`/runs/outcomes`**, a tab of Runs drawn as the WorkOutcomes card draws it, viewer-readable and not live: what the runs of 7 (the default), 30 or 90 days delivered (`p-wo-numbers`), what those numbers miss
+    (`p-wo-states`), the split by project, repository, automation, skill, model or forge (`p-wo-by`), the runs behind the number that was opened, 25 a page (`p-wo-list`), and a tile each for #1572 and #1327. A name of a split
+    narrows the whole page. Each share shall say how many it is of. Paid and plan use at list price shall never be one sum.
+  - **A number nobody can vouch for is none.** Where a run may be missing (a record trimmed, lost or newer, a run nobody followed, a short run history) a count reads "≥" and a zero reads "not known". A window that begins where the records do is whole from there on, and says from when. Records that could not be read, following not started, switched
+    off, and nothing in the window are four sentences, with no number under the first three. A machine that follows none of its own runs is said beside the others' numbers.
+  - **The one write**, `host-env-set` of `PI_OUTCOMES`, a form a machine, shall be offered where this console's own machine is off, to an operator on a console that takes changes; the page after it says what holds now.
+  - **An ended run** says in Outcome what it did to its branch, whether it was merged as the run left it, what followed the merge and that it changed CI or review files. An empty field is "not read yet" while a look is still to come and "not known" after. A run nobody followed says why. A completed run that left its branch as it was shall read "Completed, no
+    change" on its page and in every list of runs; where its record was not read it reads "Completed".
+  - **Runs** (7 days, `p-wrs-delivered`), **Home** (merges by day, `p-wh-week`) and **an automation** (30 days, `p-wa1-delivered`, beside what its runs were paid) each show their part under the same rules and lead to Outcomes. An automation on a folder opens no pull request and shall say so in place of numbers.
+  - Acceptance: `admin/test/console-outcomes.test.mjs`, `console-outcomes-elsewhere.test.mjs`, `outcomes-view.test.mjs`, `outcomes-wired.test.mjs` (a real console over real records), the goldens `outcomes*` and the WorkOutcomes card's ledger.
 
 - **AMENDED 2026-12-23 (#1360), Sandboxes from its card.** `/runs/sandboxes` shall be drawn as the WorkSandboxes card draws it;
   what it holds, and the port a person may publish from it, are `REQ-SANDBOX-FROM-THE-CONSOLE`'s. The pill shall also be Not
@@ -3103,7 +3115,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 - **AMENDED 2026-12-23 (#1360, #1271), Runs, the kept pages and a kept page from their cards.** `/runs` shall be drawn as the
   WorkRuns card draws it, live, in four panels: the filters (`p-wrs-find`), every attempt (`p-wrs-list`), what was delivered
-  (`p-wrs-delivered`: a tile naming #1308 and no number) and the questions runs keep asking (`p-wrs-asks`). Every filter, query
+  (`p-wrs-delivered`: AMENDED 2026-12-24, "what became of the work" below) and the questions runs keep asking (`p-wrs-asks`). Every filter, query
   key, paging link, count and source sentence it had shall stay (clause (b)). `p-wrs-asks` draws, for an operator alone, the
   groups of `REQ-ZERO-TOUCH-RATE` whose runs in the last 7 days asked the most questions, three of them and how many more, each
   with its runs and its questions, every question of one set counted (#1566); it says grouping that is off, history that has not
@@ -3267,7 +3279,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   merge identity per machine while it is in shadow, the gate's decisions against a person's, Stop all merging and Resume, the
   branch rules and the floor; an agent token reads the grant's mode and the gate's counts and sets nothing. Edit and History
   shall hold the trigger page's cards until their own cards are built, Edit with every run field and the trust model at its
-  foot. What waits on other issues (the chain's counts, #1310; Copy the triggers file; delivered work, #1308; what a job
+  foot. What waits on other issues (the chain's counts, #1310; Copy the triggers file; what a job
   holds, #1311 and #1320; merge classes, #1315) shall be a tile that names its issue, never a number.
 
 - **AMENDED 2026-12-20 (#1359, row 4), an automation's History tab.** History shall be drawn from the WorkAutomationHistory
@@ -3705,7 +3717,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   (`p-wh-suggest`, the tile of #1314, #1268 and #1313, an operator's), Pinned (`p-wh-pins`), What pi did
   (`p-wh-activity`: today's runs as sentences, then Always on and an operator's agent writes today), Last 7 days
   (`p-wh-week`: each of the last 7 UTC days' settled spend, Spend's own read; Today, `?week=today`, the day's spend by
-  UTC hour; the merged bars' tile of #1308) and Coming up (`p-wh-next`: the jobs in line, each roadmap's first Next and
+  UTC hour; AMENDED 2026-12-24: the pull requests merged each day as bars, over the day's spend) and Coming up (`p-wh-next`: the jobs in line, each roadmap's first Next and
   each project's Now with each item's lane). Home's panels are drawn on a first run too, under the steps. Needs you
   keeps the overview's reads, items, notes and All clear rule, without its two numbers (the line under the heading
   counts both; AMENDED 2026-12-15, #1462: and reads the words of the always-on automations' questions among its rows); Spend today is Last 7 days' Today and the health line; Residents, Pinned, each project's Now and the
@@ -11638,15 +11650,18 @@ What became of a run's work is followed on its forge and counted (issue #1308, 2
 - **Bounds**: at most 8 looks and 24 forge requests a run, the reads at its start and its end and every retry among them. A look past the record's own time is not asked for. No run waits for any of it.
 - **Nothing read twice**: the pull request, its checks and its merge are taken from the work record's look where that is of this run's pull request and head and recent enough (`DES-WORK-RECORD-LOOK`), and the merge gate's pinned tip, its merge and its review's verdict from the gate (`INT-MERGE-GATE-STATE`).
 - **`stable` is said only of what was measured.** A quiet week reads `stable` for a way of merging whose reverts were seen in a lab to name the merge commit, or on GitHub to be named by the merged pull request's timeline (`OUTCOME_AFTER_MEASURED`), and `unknown` for any other. A revert that is found counts in both, and wins over failed checks.
-- **The numbers** (`worker/src/outcomes.mjs`), over 7, 30 or 90 days and by project, repository, trigger, flow and model: pull requests opened, merged, closed unmerged and open; merge share; first-pass share; the median time to merge; billed cost per merged pull request, with its reviews and the attempts a recovery replaced, and the
+- **The numbers** (`worker/src/outcomes.mjs`), over 7, 30 or 90 days and by project, repository, trigger, flow, model and forge (AMENDED 2026-12-24): pull requests opened, merged, closed unmerged and open; merge share; first-pass share; the median time to merge; billed cost per merged pull request, with its reviews and the attempts a recovery replaced, and the
   subscription's share apart; merged with no touch; completed with no change; and what followed the merge. A pull request is judged by every run that names it. What the records do not reach, a cost or a touch that is not known and a run nobody followed are each a named reason that makes the numbers partial, and are left out of the
   number they would falsify. A share with nothing decided under it is none.
+  AMENDED 2026-12-24: a run that stopped to ask a person counts as neither completed nor completed with no change.
 - **Settings**: `PI_OUTCOMES`, on by default, `0` off for one worker's own runs; any other word refuses to boot.
-- **Not here**: the Outcomes page, the run page's card and an automation's counts (round #1361's later parts), GitLab and Azure DevOps.
+- **On the pages (NEW 2026-12-24)** (`REQ-OPERATOR-CONSOLE-SCREENS`, "what became of the work"): `/runs/outcomes`, the Outcome of an ended run's page, and what was delivered on Runs, Home, an automation's page and Spend, every number of the one reader. The records hold no text, so an operator and a viewer shall read the same numbers and rows; an agent token reads
+  the numbers and the runs, and no repository, target or split by repository there.
+- **Not here**: GitLab and Azure DevOps, whose runs are in no number and no share, which the page says with their count; the week (#1572) and what it learned (#1327).
 - **Rationale**: an exit code says that the agent finished. Whether its work was merged, and stayed, is what decides which skill, model and trigger is worth its money, and nobody counted it.
 - **Acceptance**: Given 20 runs on 12 pull requests over two hosts, every number equals a count made by hand in the test. Given a run whose forge answers nothing, no field of its record reads as passed, merged or none. Given a merge and its revert as each forge wrote them in the lab, the record reads `reverted`. Given a pull request with every
   look due and each read failing twice, no more than 8 looks and 24 requests are made. Given the follower on and off, the run's own record is the same to the byte (`worker/test/outcome-follow.test.mjs`, `worker/test/outcome-record.test.mjs`, `worker/test/outcome-store.integration.test.mjs`, `worker/test/outcomes.test.mjs`,
-  `worker/test/outcome-job.test.mjs`, `worker/test/start-wiring.test.mjs`, `admin/test/console-run-api.test.mjs`).
+  `worker/test/outcome-job.test.mjs`, `worker/test/start-wiring.test.mjs`, `admin/test/console-run-api.test.mjs`, `admin/test/outcomes-view.test.mjs`, `admin/test/outcomes-wired.test.mjs`).
 - **Traces to**: `INT-RUN-OUTCOME`, `DES-OUTCOMES-FROM-FORGE-READS`, `REQ-WORK-ITEMS`, `REQ-DELEGATED-MERGE`, `REQ-ZERO-TOUCH-RATE`, `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-BUDGET-BEFORE-TOKENS`
 
 ## REQ-QUESTION-PAUSE
@@ -16100,6 +16115,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1308, #1361, what became of the work, on the pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet "what became of the work": Outcomes under Runs, an ended run's Outcome, and what was delivered on Runs, Home and an automation's page, in place of the tiles that named #1308. **`REQ-RUN-OUTCOMES` AMENDED**: split by forge, a run that stopped to ask is not completed, and who reads what. |
 | 2026-12-24 (#1361, #1313, Models and its editors) | **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**, NEW top bullet: models compared by what they delivered, the advice bar, the checks form and a first canary. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Models and Change models. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `model-checks-save`. **UNCHANGED, checked**: `REQ-MODEL-POLICY`, `CONST-RETRY-INFRA-ONLY`, `CONST-BUDGET-BEFORE-TOKENS`. |
 | 2026-12-24 (#1361, #1313, Models, after its review) | **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**, its first bullet: a pull request that a run nobody followed worked on has no known cost, no advice stands on a doubtful one, and a run with its recovery is one run. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-SCREENS` (a conflict says its own cause and fix) and `REQ-NEW-TASK` (its preview says a pool where a run draws its model). |
 | 2026-12-24 (#1361, after the second review of Spend) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: no button for a lost counter where a resident with a day hold could only make it refuse; Remove the split while one is stored; what one merged change cost is "in part" and never "≥" where runs are missing; a day since a run nobody followed has no number of merges, as one before the outcomes began. `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED: that refusal names the way by hand. |

@@ -926,7 +926,8 @@ opens the page it pointed at.
 | `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
 | `/system` | System ([System](#system)), live: how the factory runs, for when something is wrong. The state in a sentence, every problem with its fix, the machines, what is in line and why, what is scheduled next, every limit, and the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
 | `/setup` | The live first-run checklist, bounded person-only host setup when explicitly granted, and terminal alternatives ([First run](#first-run)). |
-| `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), with paging. The filters stand first: one search for a repository, a target or a job id, a chip per project, the outcome, and the other lists under **More filters** ([Finding runs](#finding-runs)). Then **Every attempt**: the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled; All, Awaiting input, Failed and Only problems; and a row per run with [its mark](#marks-and-the-help-button), its id, what it worked on with how it ended and why ([Outcomes and reasons](#outcomes-and-reasons)), what started it and its model, its host and venue, how long it took, what was paid with its tokens and cap, and how long ago it ended. A completed run that lacked its flow or an extension says so ([What a run loaded](#what-a-run-loaded)). Under the list the page says where it was read from. Beside it **Questions runs keep asking**, for operators ([Zero touch](#zero-touch)), and a tile for the delivered work of #1308. On a phone each run is a block of its own. |
+| `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), with paging. The filters stand first: one search for a repository, a target or a job id, a chip per project, the outcome, and the other lists under **More filters** ([Finding runs](#finding-runs)). Then **Every attempt**: the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled; All, Awaiting input, Failed and Only problems; and a row per run with [its mark](#marks-and-the-help-button), its id, what it worked on with how it ended and why ([Outcomes and reasons](#outcomes-and-reasons)), what started it and its model, its host and venue, how long it took, what was paid with its tokens and cap, and how long ago it ended. A completed run that lacked its flow or an extension says so ([What a run loaded](#what-a-run-loaded)). Under the list the page says where it was read from. Beside it **Questions runs keep asking**, for operators ([Zero touch](#zero-touch)), and what the runs of the last 7 days delivered ([Outcomes](#outcomes)). On a phone each run is a block of its own. |
+| `/runs/outcomes` | What the runs of the last 7, 30 or 90 days delivered: pull requests, merges, the first pass, what one merged cost and whether it held, split six ways, with the runs behind each number ([Outcomes](#outcomes)). `?days=30`, `?by=forge`, `?show=reverted` and `?part=2` choose what is drawn; `?project=`, `?repository=`, `?trigger=`, `?flow=`, `?model=` and `?forge=` narrow it. |
 | `/runs/sandboxes` | Operators only: kept workspaces, registered shells and the sandboxes that wait for an answer across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
 | `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, against the 5% goal: the numbers, the questions runs keep asking, each project, the fixes and what counts as a touch ([Zero touch](#zero-touch)). |
 | `/run?id=<job id>` | One run, at one address from start to end: [while it goes on](#the-page-of-a-run-that-still-goes-on), waits for a person or was refused before it started, and [once it ended](#the-page-of-an-ended-run). It updates by itself on one connection, transcript included. Its short link stands with its id in About this attempt ([A run's short link](#a-runs-short-link)). Operators get Cancel, the answer, re-run and terminal actions through previews; viewers see states, steps, times and the files a run kept, with a line saying what is hidden. |
@@ -1223,8 +1224,9 @@ card). Its heading greets you by the console's clock, which is UTC on every page
 - **What pi did**: today's runs (UTC), newest first, as sentences of how each ended; under them **Always on**, one chip
   per automation that runs all the time (its state, its open questions, one line and its machine), waiting on a person
   first, six at most and then how many more; and for an operator the agent writes today on this console's host.
-- **Last 7 days**: what each of the last 7 UTC days cost, the days Spend draws, "at least" where a day is not known
-  whole; the pull requests merged each day wait for #1308. Today (`/?week=today`) shows the deployment's spend against
+- **Last 7 days**: the pull requests merged on each of the last 7 UTC days as bars, the part on pi's first push apart, and
+  what the day cost under it, as Spend draws both: "at least" where a day is not known whole, and "merges not known", never
+  0, on a day whose runs nobody followed. Today (`/?week=today`) shows the deployment's spend against
   its cap and each UTC hour's settled spend as a bar.
 - **Coming up**: the jobs in line with what holds each, what is next on each roadmap, and each project's Now with each
   item's lane and a link to its roadmap.
@@ -2945,8 +2947,11 @@ meanwhile turns into it by itself:
   short name. A run on no issue or pull request is titled with its id. **Open the task** and **Run again** stand beside it; the second leads to
   the Run again card below, where the preview says what it costs before anything starts.
 - **Outcome**: why it ended and what to do where it did not complete, then the pull request, its checks at the head, its
-  review and whether it is merged, from the task's [work record](work.md). Which files it changed and whether the first
-  pass was enough are not recorded yet, and the two rows say so (#1308). **Merge** opens the pull request on its forge: a
+  review and whether it is merged, from the task's [work record](work.md). What the run did to its branch, whether it was
+  merged as the run left it, what followed the merge, and that it changed CI or review files, come from its
+  [outcome record](outcomes.md): "not read yet" while a look is still to come, "not known" or "could not be read" after it, and on a
+  run nobody followed why there is none. A run that ended well and left its branch as it was reads **Completed, no
+  change**, here and in every list of runs. **Merge** opens the pull request on its forge: a
   person merges it there.
 - **This work** and **The review**, as below.
 - **What pi did**: the steps its skill declares, or the phases pi named, then folded the calls and turns, the failed tool
@@ -4881,7 +4886,9 @@ The Overview, in order:
 - **What applies**, below.
 - **Follow-ups** ([below](#an-automations-follow-ups), [follow-ups](follow-ups.md)), with Put in shadow and Turn off at once, and Change on the Edit tab.
 - **Merging** in short: its grant's mode and how often a person agreed with the gate, linked to the Merging tab.
-- **Delivered** waits for #1308 and **When it holds a task** for #1311 and #1320: each is a tile that names its issue.
+- **Delivered, 30 days**: what its runs merged, the first pass, no touch, what was taken back, the runs that changed nothing
+  and what they were paid, with a link to the runs behind them on [Outcomes](#outcomes). An automation on a folder opens no
+  pull request, so it says that and shows its spend. **When it holds a task** waits for #1311 and #1320, a tile that names them.
 
 #### What applies
 
@@ -5878,9 +5885,33 @@ operators. An agent reads the priority, the counts, where the council stands wit
 person has Decide now, and not on a read-only console.
 
 
+## Outcomes
+
+Runs has a second tab, **Outcomes** (issue #1308, the WorkOutcomes card): what the runs of the last 7, 30 or 90 days delivered.
+It draws what pi-dispatch [wrote down about each run](outcomes.md), and changes nothing. Its panels, in order:
+
+- **What the runs delivered**: pull requests; merged, with those closed and open beside it; merge share, first pass and time to
+  merge; what one merged pull request cost, every run on it counted, and what plans carried for it at list price, never in one
+  sum; merged with no touch; completed with no change; and, of the merged ones, reverted, checks failed after the merge and
+  stable. Each share says how many it is of. A number is a link to the runs behind it.
+- **What these numbers miss**: runs on a forge nobody follows yet (GitLab, Azure DevOps), left out of every number and share;
+  runs nobody followed and since when; records that were trimmed, lost or written by a newer release; a machine whose
+  `PI_OUTCOMES` is 0. While something may be missing a count reads "≥", and a zero reads "not known".
+- **Split** by project, repository, automation, skill, model or forge. A name narrows the whole page to it, and stands as a
+  chip that takes it off again.
+- **The runs behind them**, 25 a page: the task, the run and how it ended, its pull request and how that ended, the checks at
+  its head, the review, what followed the merge, and what it was paid.
+- **The week** and **What it learned**: tiles that name #1572 and #1327.
+
+Records that could not be read, following that has not started, following that is switched off, and nothing in these days are
+four sentences of their own, with no number under them. Where a machine's setting is off, an operator on a writable console
+gets the form that turns it on for that machine, with its preview. A viewer reads every number and row, and no form. An agent
+token reads the numbers and the runs, without the repositories and tasks. Spend and Models count with the same reader, so a
+number is the same there.
+
 ## Zero touch
 
-Runs has a second tab, **Zero touch** (issue #1360, the WorkZeroTouch card): how often a run needed a person over 7, 30 or 90
+Runs has a third tab, **Zero touch** (issue #1360, the WorkZeroTouch card): how often a run needed a person over 7, 30 or 90
 days, against a goal of 5%, and what would lower it. Its panels, in order:
 
 - **The numbers**: touches per 10 attempts with the change against the interval before, a line week by week over the goal and a

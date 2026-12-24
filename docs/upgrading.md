@@ -1952,6 +1952,9 @@ write, which it has for its jobs. These are the forges' documented calls, and no
 A worker now follows each of its GitHub and Forgejo runs for up to two weeks, reading only: its pull request, its checks, whether it was merged and whether that held ([outcomes](outcomes.md)). It is on without a setting and makes at most 24 requests a run to the forge, with the jobs' own account. `PI_OUTCOMES=0`
 turns it off for one worker. Runs from before the upgrade have no outcome.
 
+System > Runs gains the tab [Outcomes](console.md#outcomes), and a run's page, an automation's page, Runs, Home and Spend say what was delivered. A run that ended well and left its
+branch as it was now reads "Completed, no change". In the portfolio snapshot (#1318) `noChange` no longer counts a run that stopped to ask a person.
+
 | Stored state | What changes and how to move it |
 |---|---|
 | Valkey keys | NEW `outcome:*` ([backup](backup.md)): a record a run, their index and the looks to come, as long as the run history and 92 days at most. It starts empty. |

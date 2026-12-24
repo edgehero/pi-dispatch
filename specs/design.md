@@ -18143,6 +18143,11 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   events several dispatchers took from the watch store's findings of today, which costs a read of every finding of every
   shared rule on each page load, and leaves a shadow event that names none unmatched anyway. REJECTED: reading the whole
   snapshot on a dispatcher's page to draw its stopped workflow, when its own record read makes the same item.
+- **AMENDED 2026-12-24 (#1308, #1361), what became of the work.** `/runs/outcomes` is read once and is not live, since its facts come from looks hours apart. `outcomesView` (`admin/src/outcomes-view.mjs`) is PURE and
+  counts no pull request: it narrows the report of `readOutcomes`, as Spend and Models do. The words are in one leaf (`outcome-words.mjs`), the numbers in one kit (`panels/outcome-parts.mjs`), and Runs, Home, an automation's page and Outcomes draw from both, so no page says a state another way.
+  A count is short, and a zero none, by the reader's own reasons: each but a cut window, an unknown cost or touch and a cut list of pull requests, which are said beside the number they touch. An automation's spend is Spend's Breakdown read, every run of it, and stands apart from what one merged change cost, which counts the runs of any automation on it.
+  A list asks which of its completed runs changed nothing in one read, and draws "Completed" where that read failed. REJECTED: one number for merged and first pass over runs, since three runs on one pull request would be three merges; a zero with a note under it, which is read without the note; the page live, which would ask Valkey for two weeks of records every two seconds.
+  Residuals: Home's sentence of a run says that it finished, also of one that changed nothing.
 - **AMENDED 2026-12-24 (#1361, #1313), Models in two pages.** `/spend/models` reads and `/spend/models/edit` changes, so a page of numbers has
   no form in it and an advice, a banner and a role each link to the one place that changes it. `p-model-pools` is `p-wm2-pools`, `p-cooldowns` is `p-wm2-cool` and
   `p-models` is `p-wm2-use`; the old names still lead there (`OLD_PAGE_ANCHORS`). The comparison is PURE (`admin/src/model-comparison.mjs`): the
@@ -20539,7 +20544,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     Departures from the cards: Host for the cards' machine, the console's word;
     an ask's preview opens above the page, where a frame most of a screen tall would hide it below; Updated only where the
     manifest holds a time for the file. REJECTED: an index of kept files in Valkey, which would outlive the files and hold their
-    names where every client reads them; telling a viewer how many files the list leaves out; an Outcomes tab before #1308.
+    names where every client reads them; telling a viewer how many files the list leaves out.
   - **The page of a run that still goes on, from its card (AMENDED 2026-12-24, #1360).** `panels/run-live.mjs` draws it, over
     `runStateOf`, which answers with ONE KEY of `run-states.mjs`'s table: the page asks which state it is in once, and the head, the
     card at the top and every panel go by that answer. THE TABLE HOLDS NO SENTENCE ANOTHER LIST HAS: a wait's words are `wait-words.mjs`'s, a
@@ -20554,7 +20559,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     THE LATER TRY: an infra retry keeps the id, so a record can be an earlier try's. The try that works now is read from the live
     facts, also where a record exists. The transcript stands beside the page, so the old card with its last lines is gone and `#p-tail` leads
     to it. Departures from the card: "Started by" goes by the ended page's rule over the id and the automation's row, and says what
-    is known only at the end, and what waits for #1308 names its issue.
+    is known only at the end.
     A SANDBOX THAT WAITS (AMENDED 2026-12-24, #1567) is read by the run (`questionPause.ofRun`, a recovery by the run it recovers), and is
     this run's only while its job is active and the question's generation is the wait's (`runPauseOf`). It is asked before every other state,
     since its job reads active and its progress is written on by its worker while nothing in it moves; so the last word is never later than
@@ -20645,8 +20650,8 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     greets by the console's clock, UTC on every page. REJECTED: greeting in the reader's zone (a page is drawn on the
     server; a script rewriting the heading would flash, and the goldens hold the server's words); keeping the overview's
     two numbers above the items (the card draws none, and the line under the heading counts both); a title read now (no
-    page needed one until #1357's board, which alone reads them; Home draws references); drawing merged pull requests from run records now
-    (#1308's outcome records are their source, and a second reckoning would drift from it); a composer or suggestions
+    page needed one until #1357's board, which alone reads them; Home draws references); drawing merged pull requests from run records
+    (the outcome records are their source since 2026-12-24, #1308, and a second reckoning would drift from it); a composer or suggestions
     with buttons that do nothing (#1358 built the composer; #1314, #1268 and #1313 the suggestions). Residuals, said: the week's read assembles Spend's 7-day
     view, at most once per 30 seconds and role (Spend's own cache), to draw 7 numbers; a recovered run's limit is not
     shown, since its hold is kept under the run it recovers, which the running row does not name; and the greeting is
@@ -28018,6 +28023,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1308, #1361, what became of the work, on the pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: one reader, one list of words and one kit of numbers for every page that says what was delivered. `DES-OUTCOMES-FROM-FORGE-READS` UNCHANGED, checked. |
 | 2026-12-24 (#1361, #1313, Models and its editors) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: Models in two pages, its panels' new names, and what a comparison counts. `DES-MODEL-FAILOVER` UNCHANGED, checked, but for the panel's name. |
 | 2026-12-24 (#1361, #1313, Models, after its review) | **`DES-OPERATOR-CONSOLE` AMENDED**, Models in two pages: a mean that may lack a run is put against no other. `DES-MODEL-FAILOVER` UNCHANGED, checked. |
 | 2026-12-24 (#1361, after the second review of Spend) | **`DES-DOLLAR-RESERVE-AND-SETTLE` CORRECTED**: what a crashed, a waiting and a retried try left in a counter is in the restore's sum, from a file each try writes as it takes money. `DES-RETENTION-SWEEPS-ON-A-TIMER` UNCHANGED, checked. |
