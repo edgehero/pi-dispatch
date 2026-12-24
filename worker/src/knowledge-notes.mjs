@@ -129,12 +129,14 @@ export async function collectNotes({ outboxDir, project, member, runId, files, r
 		if (typeof redact !== "function") return none("unchecked", notes.length);
 		let kept = 0;
 		let why = null;
-		for (const note of notes) {
-			if (note.sources.length > 0 && files === null) { why ??= "no-commit"; continue; }
-			if (note.sources.some((source) => !files.has(source))) { why ??= "no-source"; continue; }
-			const said = { project, runId, ...member, title: within(redact(note.title), NOTES_LIMITS.titleBytes).trim(), text: within(redact(note.text), NOTES_LIMITS.textBytes), sources: note.sources.map((source) => ({ ...member, path: source, sha: files.get(source) })) };
-			if (!plain(said.title, NOTES_LIMITS.titleBytes) || !plain(said.text, NOTES_LIMITS.textBytes)) { why ??= "invalid"; continue; }
-			const got = await store.keep({ id: noteIdOf(said), ...said });
+		for (const raw of notes) {
+			if (raw.sources.length > 0 && files === null) { why ??= "no-commit"; continue; }
+			if (raw.sources.some((source) => !files.has(source))) { why ??= "no-source"; continue; }
+			const said = { project, runId, ...member, title: within(redact(raw.title), NOTES_LIMITS.titleBytes).trim(), text: within(redact(raw.text), NOTES_LIMITS.textBytes), sources: raw.sources.map((source) => ({ ...member, path: source, sha: files.get(source) })) };
+			const note = { id: noteIdOf(said), ...said };
+			// Through its own reader first: a note the reader refuses would count as kept, take one of the project's places and be shown to nobody.
+			if (noteOf(JSON.stringify({ v: 1, ...note, at: 0 }), project) === null) { why ??= "invalid"; continue; }
+			const got = await store.keep(note);
 			if (got === "kept") kept += 1;
 			else why ??= got;
 		}

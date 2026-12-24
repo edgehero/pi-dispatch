@@ -195,6 +195,12 @@ test("a bad file, an unknown source, an unread commit, a full list or a store th
 	assert.deepEqual(await collect(outboxOf(t, doc([{ ...NOTE, sources: ["gone.md"] }, { ...NOTE, sources: undefined }]))), { proposed: 2, kept: 1, why: "no-source" });
 });
 
+test("a note its own reader would refuse is not counted as kept: a run with no id leaves none that nobody could be shown", async (t) => {
+	const store = shelf();
+	assert.deepEqual(await collect(outboxOf(t, doc([NOTE])), { runId: null, store }), { proposed: 1, kept: 0, why: "invalid" });
+	assert.equal(store.kept.length, 0);
+});
+
 test("the same words about the same files are one note, and another project's are another", () => {
 	const note = { project: "web", repo: "github:acme/web", title: "t", text: "x", sources: [WEB] };
 	assert.equal(noteIdOf(note), noteIdOf({ ...note, repo: "github:Acme/Web", sources: [{ ...WEB, sha: B }] }));
@@ -235,6 +241,7 @@ async function ran(t, { triggers, answers, looks, job = JOB, write = null, over 
 		isDefaultBranchProtected: async () => true,
 		resolvePullRequestHead: async () => head,
 		pickupProject: project,
+		queueJobId: "gh-1",
 		prepareWorkspace: async (staged) => (seen.prepared.push(staged), { workspace: repo.dir, jobDir, sha: repo.sha }),
 		runContainer: async (opts) => {
 			seen.runs.push(opts);
