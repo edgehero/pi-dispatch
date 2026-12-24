@@ -6,15 +6,15 @@ One project's Overview: the goal and its path, the board in short, what was deli
 - **Tabs**: Overview, Board, Roadmap, Timeline, each view the project adopted (Exports migration), Runs, Skills (WorkSkills), Settings. A view's tab draws that one view.
 - **Goal**: its day, how much slack is left and what is on its path, how many decisions it waits for (#1573), and what stands in Now and Next. An operator changes its name and day here.
 - **Board** (#1309): the five lanes and Done with how many tasks of api stand in each, the first ones by name; a name opens the task, a lane's name and Open the board open Tasks on api. A viewer reads references, no titles. A project that opens with another view has that view drawn here.
-- **How work runs in api**: each automation of the project with its own chain, and how many steps its skill declares in its SKILL.md in acme/api (#1355), or that it declares none.
+- **How work runs in api**: each automation of the project with its own chain, and how many steps its skill declares in its SKILL.md in acme/api (#1355), or that it declares none. One that names no repository stands on every project it may start work in, and a line says so.
 - **Delivered, last 30 days** (#1308): merged, first pass, time to merge, cost per merged change, reverted, and what of it is not known.
 - **Views** (#1328): the board and each view the project adopted, who made it, and Open with it. A proposed view is looked at before it is adopted or dismissed.
-- **Recent runs**: the last ones, a council's and a roadmap's update among them; the Runs tab has all of them with the page's own filters.
+- **Recent runs**: the last ones, a council's and a roadmap's update among them, one that failed or was refused with its badge and why; the Runs tab has all of them with the page's own filters.
 - **What waits for you**: each question, approval, look and failed check of this project, the most urgent first, with its task; one its council looks at first is counted apart.
 - **Health** (#1316): each target, its last value against its bound, since when it is off or why it is not known, and the issue kept for it; what a repair would have started, which nothing starts.
 - **What api knows** (#1317): how many standing answers, how many are held back until a person looks at them again, and the notes pi proposes with their sources: Adopt, Edit, then adopt, or Dismiss.
 - **Council** (#1242): its mode, toward its bar, what it may decide, decision notes.
-- **Spend** and **Settings in short**: what it paid against its share, its floor and weight; its members, what its runs load, its secrets, limits and automations.
+- **Spend** and **Settings in short**: what it paid against its share, what is held apart, its floor and weight; its members, what its runs load, its secrets, limits and automations.
 - **A viewer** reads references, lanes, counts and closed words: no title, no goal's name, no note, no form.
 - Each part says for itself when it could not be read. A part with nothing in it is one line and the one button that starts it.
 
