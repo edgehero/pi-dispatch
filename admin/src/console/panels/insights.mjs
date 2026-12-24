@@ -39,8 +39,9 @@ import { hrefOf } from "../addresses.mjs";
 // ---- insights --------------------------------------------------------------------------------------------------------
 
 /** The spend window's choices, in the order the picker shows them, and the one a bare `/spend` shows. */
-export const INSIGHTS_RANGES = Object.freeze(["7d", "30d", "mtd"]);
-export const INSIGHTS_DEFAULT_RANGE = "30d";
+/** Issue #1361: a day and 90 days beside the three; the tools' own windows (`COSTS_WINDOWS`) stay the three. */
+export const INSIGHTS_RANGES = Object.freeze(["24h", "7d", "30d", "90d", "mtd"]);
+export const INSIGHTS_DEFAULT_RANGE = "7d";
 
 /**
  * Whether this view draws full local folder paths: `?paths=full`, and the OPERATOR role. A viewer always gets

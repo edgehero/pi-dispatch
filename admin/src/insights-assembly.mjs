@@ -11,6 +11,7 @@
  * (`envFn`): the extension reads it through the deployment pointer, which is its own process state.
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
+import { deliveredIn, paidTables } from "./spend-data.mjs";
 import { recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 import { basename } from "node:path";
 import {
@@ -46,7 +47,7 @@ import { costsSinceMs, foldCosts, foldTriggerCosts, recordInProject, recordInRep
 import { sizeBits, outsideEdit, expectedOther, historyBehind, splitTotalMicros } from "./render.mjs";
 import { escapeInterpreted } from "./panel.mjs";
 import { valkeyEndpointTag } from "@edgehero/pi-dispatch/dollar-budget";
-import { heldMoneyOf, inProject, recordInstant, recordSpendOf, spendChartsOf, spendSummaryOf } from "@edgehero/pi-dispatch/spend-money";
+import { heldMoneyOf, inProject, paidOf, recordInstant, recordSpendOf, spendChartsOf, spendSummaryOf } from "@edgehero/pi-dispatch/spend-money";
 import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { SUGGEST_WINDOW_DAYS } from "@edgehero/pi-dispatch/size-suggest";
 import { coverageNotes, historyNotes, hostCaveats, hostFacts, noRunText, notSharedWhy } from "@edgehero/pi-dispatch/capacity-cli";
@@ -108,10 +109,11 @@ export function envelopeProblem(r) {
  * but never by `flow` or `repo`, which are not; the `records` returned beside it hold none, so a caller's further
  * folds never meet one.
  */
-export function assembleCosts(paths, window, { flow, repo, project, pricing, nowMs = Date.now() } = {}) {
+export function assembleCosts(paths, window, { flow, repo, project, pricing, nowMs = Date.now(), records: given = null } = {}) {
   needPricing(pricing);
   const sinceMs = costsSinceMs(window, nowMs);
-  const scanned = scanRunRecords({ logsDir: paths.logsDir, sinceMs, nowMs });
+  // Issue #1361: the console hands in the fleet's records; every other caller folds this host's files.
+  const scanned = given ?? scanRunRecords({ logsDir: paths.logsDir, sinceMs, nowMs });
   if (!Array.isArray(scanned)) return scanned; // { unreachable }
   const { records } = readableRecords(scanned);
   const subs = readSubscriptions({ subscriptionsPath: paths.subscriptionsPath });
@@ -146,7 +148,7 @@ export function assembleCosts(paths, window, { flow, repo, project, pricing, now
   });
   if (newerSkipped > 0) fold.newerSkipped = newerSkipped;
   if (triggerJoin === null) fold.triggersFile = triggersCase;
-  return { fold, records: scoped };
+  return { fold, records: scoped, triggerJoin };
 }
 
 /**
@@ -411,7 +413,7 @@ export async function assembleSizingView(paths, nowMs, { readHostsFn = readHosts
  * six hours over 30 days or the month so far (at most 124). Finer than `CAPACITY_WINDOWS`' own (the CLI prints no
  * chart), coarse enough that a bar stays wider than a few pixels on the page. The headline numbers do not depend on it.
  */
-export const INSIGHTS_CAPACITY_BUCKET_MS = Object.freeze({ "24h": 60 * 60 * 1000, "7d": 60 * 60 * 1000, "30d": 6 * 60 * 60 * 1000, mtd: 6 * 60 * 60 * 1000 });
+export const INSIGHTS_CAPACITY_BUCKET_MS = Object.freeze({ "24h": 60 * 60 * 1000, "7d": 60 * 60 * 1000, "30d": 6 * 60 * 60 * 1000, "90d": 24 * 60 * 60 * 1000, mtd: 6 * 60 * 60 * 1000 });
 
 /**
  * One capacity report as the insights page draws it (issue #599, phase 4, REQ-CAPACITY-INSIGHTS): every sentence and
@@ -691,6 +693,16 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
       io.allocation(paths, null, { consoleView: true, role: "viewer", fullPaths: role === "operator" && fullPaths, envFn, nowMs, ...bound(INSIGHTS_READ_MS) }),
     ])
     : null;
+  // Issue #1361: the fleet's records and what its runs delivered, where the caller has readers for them (the console does). With
+  // none the page is about this host's files alone, as every other caller of the folds is, and says so.
+  const sinceMs = costsSinceMs(window, nowMs);
+  const fleetReads = view === "spend" || view === "breakdown"
+    ? Promise.all([
+      typeof reads.records === "function" ? reads.records({ sinceMs: Math.min(sinceMs, costsSinceMs("week", nowMs), nowMs - INSIGHTS_DAY_MS), nowMs, ...bound(INSIGHTS_READ_MS) }).catch(() => ({ records: null, unread: true })) : null,
+      view === "breakdown" && typeof reads.records === "function" ? registryRead() : null,
+      view === "spend" && typeof reads.delivered === "function" ? reads.delivered({ nowMs, ...bound(INSIGHTS_READ_MS) }).catch(() => null) : undefined,
+    ])
+    : Promise.resolve([null, null, undefined]);
   // Awaited before the folds below hold the event loop (see above); each read handles its own failure, so none rejects.
   const graph = await graphRead;
   // Issue #1359: the map (Automations, Map) counts its runs and its money over one window, the graph's own 30 days of run
@@ -699,19 +711,32 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
     out.graph = graph;
     return out;
   }
-  const spend = await spendReads;
+  const [spend, [fleet, fleetHosts, delivered]] = await Promise.all([spendReads, fleetReads]);
+  const names = (hosts) => (hosts?.unreachable || hosts?.incomplete || !Array.isArray(hosts?.hosts) ? null : hosts.hosts.map((h) => h.name));
+  const given = Array.isArray(fleet?.records) ? fleet.records : null;
+  if (fleet !== null) {
+    if (fleet.unread) unread();
+    // From when on the records hold every machine's runs: a sum over a window that begins before it may be too low.
+    const whole = given === null ? { fromMs: nowMs, partial: true, others: true } : fleet.wholeWith(names(view === "spend" ? spend[1] : fleetHosts));
+    out.records = { fromMs: whole.fromMs, partial: whole.partial || fleet.unread, others: whole.others, short: whole.partial || fleet.unread || sinceMs < whole.fromMs };
+  }
   const pv = io.projects({ projectsPath: paths.projectsFile });
   out.projects = Array.isArray(pv?.projects) ? pv.projects.map(({ id, name }) => ({ id, name })) : [];
   const projectsError = pv?.invalid ?? pv?.unreachable;
   if (projectsError) out.projectsUnreadable = true;
   const loadCosts = () => {
-    const costs = io.costs(paths, window, opts);
+    const costs = fleet !== null && given === null ? { unreachable: "the fleet's run records could not be read" } : io.costs(paths, window, given === null ? opts : { ...opts, records: given.filter((r) => recordInstant(r) >= sinceMs) });
     out.fold = costs?.fold ?? null;
     out.costsUnreachable = costs?.unreachable ? String(costs.unreachable) : null;
     if (costs?.unreachable) unread();
     return costs;
   };
   const costs = loadCosts();
+  // Issue #1361: what was paid and what plans carried, by every way a run is grouped, and over the window.
+  const paidWith = (subscriptions) => {
+    if (!Array.isArray(costs?.records)) return;
+    out.paid = { window: paidOf(costs.records, { subscriptions, pricing }), ...paidTables(costs.records, { subscriptions, pricing, join: costs.triggerJoin ?? null }) };
+  };
   if (view === "breakdown") {
     const groups = new Map();
     for (const record of costs?.records ?? []) {
@@ -719,12 +744,18 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
       if (!groups.has(key)) groups.set(key, new Set());
       groups.get(key).add(projectKeyOf(record));
     }
+    const declared = io.subscriptions({ subscriptionsPath: paths.subscriptionsPath });
+    if (declared?.invalid || declared?.unreadable) out.plansUnread = true;
+    paidWith(declared?.subscriptions ?? []);
     out.repoProjects = Object.fromEntries([...groups].map(([key, ids]) => [key, [...ids].sort((a, b) => String(a).localeCompare(String(b)))]));
     return out;
   }
   const [budget, hosts, allocation] = spend;
   const subs = io.subscriptions({ subscriptionsPath: paths.subscriptionsPath });
   const subscriptions = subs?.subscriptions ?? [];
+  if (subs?.invalid || subs?.unreadable) out.plansUnread = true;
+  paidWith(subscriptions);
+  if (delivered !== undefined) out.delivered = deliveredIn(delivered, { sinceMs, nowMs, project: project || null });
   out.budget = budget;
   if (budget?.unreachable || budget?.scopedUnreachable || budget?.dollars?.countersUnreachable || budget?.dollars?.recordsUnreachable) unread();
   hostsUnread(hosts);
@@ -736,7 +767,8 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   const overlay = settings?.overlay ?? {};
   const { jobCapMicros } = deploymentDollarCaps(overlay, env);
   out.settings = { ...overlay, provider: overlay.provider ?? env.PI_PROVIDER ?? DEFAULT_PROVIDER, model: overlay.model ?? env.PI_MODEL ?? DEFAULT_MODEL, maxCostMicros: jobCapMicros };
-  const scannedAll = io.scan({ logsDir: paths.logsDir, sinceMs: Math.min(costsSinceMs("week", nowMs), nowMs - INSIGHTS_DAY_MS), nowMs });
+  const recentFrom = Math.min(costsSinceMs("week", nowMs), nowMs - INSIGHTS_DAY_MS);
+  const scannedAll = fleet !== null ? given?.filter((r) => recordInstant(r) >= recentFrom) ?? null : io.scan({ logsDir: paths.logsDir, sinceMs: recentFrom, nowMs });
   if (!Array.isArray(scannedAll)) unread();
   // Without a newer release's records (issue #761): every read below goes past the stable core (money, model, trigger).
   // `spendSummaryOf` would leave them out anyway; leaving them out here keeps the loops below to readable ones too.

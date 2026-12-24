@@ -26,6 +26,8 @@ import {
   splitHistoryBehindText,
 } from "../../insights-html.mjs";
 import {
+  INSIGHTS_DEFAULT_RANGE,
+  INSIGHTS_RANGES,
   insightsFullPaths,
   WHATIF_FLOW_RE,
 } from "./insights.mjs";
@@ -49,6 +51,8 @@ const descriptions = [
 ];
 export const spendDescription = (name) =>
   descriptions[SPEND_VIEWS.findIndex(([n]) => n === name)] ?? descriptions[0];
+/** The range picker's words (issue #1361), one per range every Spend view takes. */
+export const RANGE_WORDS = Object.freeze({ "24h": "24 hours", "7d": "7 days", "30d": "30 days", "90d": "90 days", mtd: "Month to date" });
 const spendWindowLabel = (range) =>
   range === "24h" ? "last 24 hours" : insightsWindowLabel(range);
 const payload = (v) => v.data?.insights ?? {};
@@ -159,13 +163,12 @@ function pathLabel(v, value) {
 const fold = (v) => normFold(payload(v).fold);
 function link(v, path, over = {}) {
   const q = {
-    range: v.query?.range ?? "30d",
+    range: v.query?.range ?? INSIGHTS_DEFAULT_RANGE,
     project: v.query?.project,
     paths: v.query?.paths,
     ...over,
   };
   if (path === hrefOf("insights-capacity")) delete q.project;
-  if (q.range === "24h" && path !== hrefOf("insights-capacity")) q.range = "30d";
   const p = new URLSearchParams();
   for (const [k, value] of Object.entries(q))
     if (value !== null && value !== undefined && value !== "")
@@ -181,23 +184,12 @@ export function spendTabsRow(v) {
   return html`<nav class="wf-views sp-tabs spend-tabs" aria-label="Spend views">${SPEND_VIEWS.map(([name, path, label], index) => html`<a href="${link(v, path)}"${v.page === name ? html` aria-current="page"` : null}>${ui.icon(icons[index], { size: "sm" })}${label}</a>`)}<a href="${hrefOf("models")}"${v.page === "models" ? html` aria-current="page"` : null}>${ui.icon("layers", { size: "sm" })}Models</a></nav>`;
 }
 export function spendTabs(v) {
-  return html`${spendTabsRow(v)}${note(`Spend window: ${spendWindowLabel(v.query?.range ?? "30d")}. Series are bounded by log retention and the 92-day scan cap.`)}${v.role !== "operator" && v.query?.paths === "full" ? note("Full local paths are shown to operators only; folder labels show folder names.") : null}`;
+  return html`${spendTabsRow(v)}${note(`Spend window: ${spendWindowLabel(v.query?.range ?? INSIGHTS_DEFAULT_RANGE)}. Series are bounded by log retention and the 92-day scan cap.`)}${v.role !== "operator" && v.query?.paths === "full" ? note("Full local paths are shown to operators only; folder labels show folder names.") : null}`;
 }
 
 export function spendControls(v) {
   const path = SPEND_VIEWS.find(([n]) => n === v.page)?.[1] ?? hrefOf("insights");
-  const ranges =
-    v.page === "insights-capacity"
-      ? [
-          ["24h", "24 hours"],
-          ["7d", "7 days"],
-          ["30d", "30 days"],
-        ]
-      : [
-          ["7d", "7 days"],
-          ["30d", "30 days"],
-          ["mtd", "Month to date"],
-        ];
+  const ranges = INSIGHTS_RANGES.map((range) => [range, RANGE_WORDS[range]]);
   const projects = Array.isArray(payload(v).projects)
     ? payload(v).projects
     : Object.entries(payload(v).projects ?? {}).map(([id, name]) => ({
@@ -212,7 +204,7 @@ export function spendControls(v) {
             ranges.map(([range, label]) => ({
               label,
               href: link(v, path, { range }),
-              on: (v.query?.range ?? "30d") === range,
+              on: (v.query?.range ?? INSIGHTS_DEFAULT_RANGE) === range,
             })),
             { label: "Spend window" },
           )
@@ -648,7 +640,7 @@ function whatif(v, perFlow) {
         <input
           type="hidden"
           name="range"
-          value="${q.range ?? "30d"}"
+          value="${q.range ?? INSIGHTS_DEFAULT_RANGE}"
         />${
           q.project
             ? html`<input type="hidden" name="project" value="${q.project}" />`

@@ -647,7 +647,7 @@ test("assembleCapacityView: the page's window and instant reach the read, mtd fr
   await ia.assembleCapacityView(paths, "30d", CNOW, { readCapacityFn, env: {} });
   assert.equal(seen[2].span.sinceMs(CNOW), CNOW - 30 * 24 * CH);
   assert.equal(seen[2].span.bucketMs, 6 * CH);
-  assert.deepEqual(ia.INSIGHTS_CAPACITY_BUCKET_MS, { "24h": CH, "7d": CH, "30d": 6 * CH, mtd: 6 * CH });
+  assert.deepEqual(ia.INSIGHTS_CAPACITY_BUCKET_MS, { "24h": CH, "7d": CH, "30d": 6 * CH, "90d": 24 * CH, mtd: 6 * CH });
   // a read that fails says so; it is never a host with nothing to show
   assert.deepEqual(await ia.assembleCapacityView(paths, "7d", CNOW, { readCapacityFn: async () => ({ error: "PI_LOG_RETENTION_DAYS must be a non-negative integer" }), env: {} }), { unreachable: "PI_LOG_RETENTION_DAYS must be a non-negative integer" });
   assert.deepEqual(await ia.assembleCapacityView(paths, "7d", CNOW, { readCapacityFn: async () => { throw new Error("EACCES"); }, env: {} }), { unreachable: "the capacity report could not be read (EACCES)" });

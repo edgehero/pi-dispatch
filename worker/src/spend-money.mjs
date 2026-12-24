@@ -168,6 +168,43 @@ export function moneyByModel(record, micros, { notional = false } = {}) {
 	return [...parts].map(([model, n]) => ({ model, micros: n }));
 }
 
+/**
+ * What one run was paid for by model and by plan (issue #1361): `{ models: [{ key, paidMicros, listMicros }], plans: [{ key,
+ * listMicros }] }`. The parts add up to exactly `recordPaidOf`'s paid amount and list price. A plan's key is its id in
+ * subscriptions.json, or the provider of a subscription only the record names. A run of unknown cost has null paid parts.
+ */
+export function paidPartsOf(record, { subscriptions = [], pricing } = {}) {
+	const paid = recordPaidOf(record, { subscriptions, pricing });
+	const named = recordNotionalProviders(record);
+	const owned = subscriptions.filter((sub) => !sub.hypothetical);
+	const nameOf = (provider, model) => (typeof provider === "string" && provider !== "" && typeof model === "string" && model !== "" ? `${provider}/${model}` : null);
+	const own = { provider: record?.provider, model: record?.model, cost: record?.tokens?.cost };
+	const rows = (hasLedger(record) ? record.usage.models.filter((row) => row !== null && typeof row === "object" && !Array.isArray(row)) : [own]).map((row) => {
+		const sub = owned.find((s) => s.provider === row.provider && s.models?.some((glob) => matchesGlob(row.model, glob)));
+		return { key: nameOf(row.provider, row.model), micros: meteredMicros(row.cost) ?? 0, plan: named?.has(row.provider) ? row.provider : sub?.id ?? null };
+	});
+	const split = (total, among, keyOf, rest) => {
+		const parts = new Map();
+		let left = total;
+		const add = (key, n) => { if (n > 0) { parts.set(key, (parts.get(key) ?? 0) + n); left -= n; } };
+		for (const row of among) add(keyOf(row), Math.min(left, row.micros));
+		add(rest, left);
+		return parts;
+	};
+	const onPlan = rows.filter((row) => row.plan !== null);
+	const ownKey = nameOf(own.provider, own.model);
+	const paidBy = split(paid.paidMicros ?? 0, rows.filter((row) => row.plan === null), (row) => row.key, ownKey);
+	const listBy = split(paid.listMicros, onPlan, (row) => row.key, onPlan[0]?.key ?? ownKey);
+	const planBy = split(paid.listMicros, onPlan, (row) => row.plan, onPlan[0]?.plan ?? own.provider ?? null);
+	// A model that ran and cost nothing is still a row of it, and so is a plan whose calls had no price.
+	const models = new Set([...rows.map((row) => row.key), ...paidBy.keys(), ...listBy.keys()]);
+	const plans = new Set([...onPlan.map((row) => row.plan), ...planBy.keys()]);
+	return {
+		models: [...models].map((key) => ({ key, paidMicros: paid.paidMicros === null ? null : paidBy.get(key) ?? 0, listMicros: listBy.get(key) ?? 0 })),
+		plans: [...plans].map((key) => ({ key, listMicros: planBy.get(key) ?? 0 })),
+	};
+}
+
 /** What was paid, and what plans carried, over no run yet; `readable` false for records nobody could read. */
 const paidNothing = (readable) => ({ paidMicros: readable ? 0 : null, paidFloor: !readable, paidEstimated: false, paidUnpriced: 0, planRuns: 0, planListMicros: 0, planListUnknown: 0 });
 /** Add one run to it. A run whose cost is not known makes the sum a floor and is counted; it never adds a zero unsaid. */

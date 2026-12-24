@@ -53,6 +53,7 @@ export function costsSinceMs(windowKey, nowMs) {
 	}
 	if (windowKey === "7d") return nowMs - 7 * DAY_MS;
 	if (windowKey === "30d") return nowMs - 30 * DAY_MS;
+	if (windowKey === "90d") return nowMs - 90 * DAY_MS;
 	const now = new Date(nowMs);
 	return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
 }

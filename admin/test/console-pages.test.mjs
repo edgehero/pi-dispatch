@@ -444,12 +444,11 @@ test("parsePageQuery: each screen takes only its own parameters, bounded and cha
   assert.match(q("run", "id=a%20b").refusal, /id must be a run id/);
   assert.match(q("run", `id=${"a".repeat(201)}`).refusal, /id must be a run id/);
   assert.match(q("run", "id=gh-1&x=2").refusal, /takes only id/);
-  // insights: a closed range vocabulary, 30d by default (the static export's default, kept when the insights moved to
-  // the console); the what-if pair, together or not at all; and paths=full.
+  // insights: a closed range vocabulary, 7d by default, as the WorkSpend card draws it (issue #1361; it was 30d); the what-if pair, together or not at all; and paths=full.
   const none = { whatif: null, flow: null, paths: null, project: null, runs: null };
-  assert.deepEqual(q("insights", "").query, { range: "30d", ...none });
-  for (const r of ["7d", "30d", "mtd"]) assert.deepEqual(q("insights", `range=${r}`).query, { range: r, ...none });
-  for (const r of ["90d", "7D", "mtd ", "<x>"]) assert.match(q("insights", `range=${encodeURIComponent(r)}`).refusal, /range must be one of 7d, 30d, mtd/);
+  assert.deepEqual(q("insights", "").query, { range: "7d", ...none });
+  for (const r of ["24h", "7d", "30d", "90d", "mtd"]) assert.deepEqual(q("insights", `range=${r}`).query, { range: r, ...none });
+  for (const r of ["91d", "7D", "mtd ", "<x>"]) assert.match(q("insights", `range=${encodeURIComponent(r)}`).refusal, /range must be one of 24h, 7d, 30d, 90d, mtd/);
   const asked = q("insights", "range=7d&whatif=openrouter%2Fanthropic%2Fclaude-x&flow=fix-it&paths=full");
   assert.deepEqual(asked.query, { range: "7d", whatif: "openrouter/anthropic/claude-x", flow: "fix-it", paths: "full", project: null, runs: null });
   assert.equal(pageQueryString("insights", asked.query), "range=7d&whatif=openrouter%2Fanthropic%2Fclaude-x&flow=fix-it&paths=full");

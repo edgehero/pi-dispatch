@@ -2058,7 +2058,7 @@ export function costBannersHtml(p, nf, nb, na) {
 
 /** The words a payload's `window` reads as on the page, an em dash (the page's mark for none) for one it does not name. */
 export function insightsWindowLabel(window) {
-  return window === "7d" ? "last 7d" : window === "30d" ? "last 30d" : window === "mtd" ? "month to date" : "\u2014";
+  return window === "24h" ? "last 24 hours" : window === "7d" ? "last 7d" : window === "30d" ? "last 30d" : window === "90d" ? "last 90d" : window === "mtd" ? "month to date" : "\u2014";
 }
 
 /**

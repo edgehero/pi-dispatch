@@ -144,6 +144,8 @@ test("queries validate by view, bound select, accept old what-if and canonicaliz
     ["insights", "range=7d&project=web&whatif=p%2Fm&runs=week"],
     ["insights", "whatif=p%2Fm&flow=fix"],
     ["insights-capacity", "range=24h"],
+    ["insights", "range=24h"],
+    ["insights-breakdown", "range=90d"],
     ["insights-budget-split", "range=mtd&project=web"],
     ["insights-breakdown", "whatif=p%2Fm&flow=fix"],
   ];
@@ -159,7 +161,7 @@ test("queries validate by view, bound select, accept old what-if and canonicaliz
     );
   }
   for (const [name, search] of [
-    ["insights", "range=24h"],
+    ["insights", "range=12h"],
     ["insights-capacity", "project=web"],
     ["insights-breakdown", "select=3"],
     ["insights-breakdown", "view=list"],
@@ -212,7 +214,7 @@ test("loads pass role/project/view boundaries and windowed run-set what-if witho
   ]);
 });
 
-test("tab links retain only destination-supported filters and keep 24h off spend routes", () => {
+test("tab links retain only destination-supported filters, the window among them", () => {
   const text = String(
     spendTabs(
       view({
@@ -223,7 +225,7 @@ test("tab links retain only destination-supported filters and keep 24h off spend
   );
   assert.match(
     text,
-    /href="\/spend\?range=30d&amp;project=web&amp;paths=full"/,
+    /href="\/spend\?range=24h&amp;project=web&amp;paths=full"/,
   );
   assert.match(text, /href="\/spend\/capacity\?range=24h&amp;paths=full"/);
 });

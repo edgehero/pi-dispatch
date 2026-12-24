@@ -126,7 +126,8 @@ import { HELD_RUNTIMES, HELD_WORDS, HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown,
 import { parseHostDescription } from "@edgehero/pi-dispatch/host-labels";
 import { readDoctorResults } from "@edgehero/pi-dispatch/doctor-results";
 import { CAPACITY_WINDOWS, computeCapacity } from "@edgehero/pi-dispatch/capacity";
-import { readCapacityRecords } from "@edgehero/pi-dispatch/capacity-records";
+import { readOutcomes } from "@edgehero/pi-dispatch/outcomes";
+import { readCapacityRecords, recordsWholeFrom } from "@edgehero/pi-dispatch/capacity-records";
 import { capacityText, deploymentFacts, onlyHost } from "@edgehero/pi-dispatch/capacity-cli";
 import { resolveJobSize } from "@edgehero/pi-dispatch/job-size";
 import { projectBudgetRow, publishedBudget } from "@edgehero/pi-dispatch/host-budget";
@@ -143,7 +144,7 @@ import { answerStartsChecked, approvalFirstOf, changeUndone } from "@edgehero/pi
 import { makeProtectedChangeStore } from "@edgehero/pi-dispatch/protected-change-store";
 import { APPROVAL_DUE_KEY, APPROVAL_OPEN_SINCE, approvalCarried, approvalChoicesOf, approvalTargetKey, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { expectRefusal } from "@edgehero/pi-dispatch/file-expect";
-import { modelFrom, providerFrom, jobImageFrom, allowedModelsFrom, githubServedByServe, githubTriggerTransports, maxTurnsFrom } from "@edgehero/pi-dispatch/config";
+import { modelFrom, outcomesEnabled, providerFrom, jobImageFrom, allowedModelsFrom, githubServedByServe, githubTriggerTransports, maxTurnsFrom } from "@edgehero/pi-dispatch/config";
 import { parseSandboxes, parseBudgetFrom, parseCpuReserve } from "@edgehero/pi-dispatch/host-telemetry";
 import { parseJobsMore, parseLiveJobs } from "@edgehero/pi-dispatch/live-jobs";
 import { CAP_SECRET, parseCaps } from "@edgehero/pi-dispatch/capabilities";
@@ -2379,7 +2380,9 @@ export async function readRawCounter({ url, key, redisFn = makeRedisClient, conn
 
 /**
  * The fleet's run records since `sinceMs`, for who ran jobs and what they said (issue #1361): this machine's files and the mirror's
- * records, `{ records, unread }`. `unread` is a mirror that did not answer; a deployment with none has none to read.
+ * records, `{ records, unread, wholeWith(live) }`. `unread` is a mirror that did not answer; a deployment with none has none to
+ * read. `wholeWith` is `recordsWholeFrom`'s answer given the live rows' names (null where they were not read whole), for a sum that
+ * must say when it may be too low.
  */
 export async function readFleetRecords({ url, env = process.env, sinceMs, now = () => Date.now(), redisFn = makeRedisClient, timeoutMs = 2500, fs }) {
   const facts = await deploymentFacts(env);
@@ -2390,7 +2393,30 @@ export async function readFleetRecords({ url, env = process.env, sinceMs, now = 
     redis = redisFn(url);
     redis.on?.("error", () => {});
     const read = await readCapacityRecords({ redis, logsDir: facts.logsDir, sinceMs, nowMs: Number(now()), retentionDays: facts.retentionDays, localHost: facts.localHost, indexMax: facts.runMirrorMaxRuns, timeoutMs, ...(fs ? { fs } : {}) });
-    return { records: read.records, unread: mirrorUnread(read.mirrorState) };
+    return { records: read.records, unread: mirrorUnread(read.mirrorState), wholeWith: (live) => recordsWholeFrom(read, { localHost: facts.localHost, live, nowMs: Number(now()) }) };
+  } finally {
+    try {
+      redis?.disconnect?.();
+    } catch {
+      // best-effort teardown
+    }
+  }
+}
+
+/** What the fleet's runs delivered in 90 days (`readOutcomes`), for a page's own windows inside them. Null where it could not be read. */
+export async function readDelivered({ url, env = process.env, now = () => Date.now(), redisFn = makeRedisClient, timeoutMs = 2500, fs }) {
+  const facts = await deploymentFacts(env);
+  if (facts.problem) return null;
+  let enabled = true;
+  try { enabled = outcomesEnabled(env); } catch { /* a value the worker refuses to start with: what is kept is still read */ }
+  let redis = null;
+  try {
+    parseConnection(url, { failFast: true });
+    redis = redisFn(url);
+    redis.on?.("error", () => {});
+    return await readOutcomes({ redis, logsDir: facts.logsDir, retentionDays: facts.retentionDays, localHost: facts.localHost, indexMax: facts.runMirrorMaxRuns, now, windowDays: 90, timeoutMs, enabled, ...(fs ? { fs } : {}) });
+  } catch {
+    return null;
   } finally {
     try {
       redis?.disconnect?.();
@@ -3359,8 +3385,9 @@ export function readSubscriptions({ subscriptionsPath, fs = nodeFs }) {
   let text;
   try {
     text = fs.readFileSync(subscriptionsPath, "utf8");
-  } catch {
-    return { missing: true };
+  } catch (e) {
+    // Issue #1361: a file that is there and does not read may declare plans, whose runs would then count as paid.
+    return { missing: true, ...(e?.code === "ENOENT" ? {} : { unreadable: true }) };
   }
   try {
     return parseSubscriptions(text, subscriptionsPath);

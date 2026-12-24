@@ -1,0 +1,99 @@
+/**
+ * What Spend's pages and `/api/spend` add up beside the counters (issue #1361): what was paid and what plans carried by every way
+ * a run can be grouped, and what was delivered in a window. PURE: the records, the outcome report and the clock are handed in.
+ *
+ * THE MONEY RULE. Paid is what was billed. What a plan carried is a list price nobody was billed for, a column of its own. A run
+ * whose cost is not known is counted (`paidUnpriced`) and makes its sum a floor; it is never a zero. Each table's paid column adds
+ * up to the window's own `paidOf`, which `spend-data.test.mjs` holds.
+ */
+import { paidOf, paidPartsOf } from "@edgehero/pi-dispatch/spend-money";
+import { projectKeyOf, repoKeyOf } from "./costs.mjs";
+import { readableRecords } from "./newer-release.mjs";
+
+/** The ways a run is grouped, in the order the Breakdown card draws them. */
+export const PAID_DIMENSIONS = Object.freeze(["trigger", "repository", "model", "plan", "flow", "project"]);
+const byAmount = (a, b) => (b.paidMicros ?? -1) - (a.paidMicros ?? -1) || (b.planListMicros ?? 0) - (a.planListMicros ?? 0) || b.runs - a.runs || String(a.key).localeCompare(String(b.key));
+
+/** The groups of one way: `[{ key, label?, runs, ...paidOf }]`, most paid first. `key` is null for the runs that have none. */
+function groupsOf(records, keyOf, opts) {
+  const groups = new Map();
+  for (const record of records) {
+    const { key, ...named } = keyOf(record);
+    if (!groups.has(key)) groups.set(key, { named, list: [] });
+    groups.get(key).list.push(record);
+  }
+  return [...groups].map(([key, { named, list }]) => ({ key, ...named, ...paidOf(list, opts) })).sort(byAmount);
+}
+
+/**
+ * `{ trigger, repository, model, plan, flow, project }` over a window's records. A run that asked two models counts in both rows
+ * of `model`, and its money is split between them. `plan` has no paid column: a plan's calls are billed to nobody. `join` is
+ * `attributeRunsToTriggers`' answer, or null where the triggers file was not read: then `trigger` is null, not empty.
+ */
+export function paidTables(records, { subscriptions = [], pricing, join = null } = {}) {
+  const opts = { subscriptions, pricing };
+  const { records: own } = readableRecords(records);
+  const models = new Map();
+  const plans = new Map();
+  for (const record of own) {
+    const parts = paidPartsOf(record, opts);
+    const single = paidOf([record], opts);
+    for (const part of parts.models) {
+      const row = models.get(part.key) ?? { key: part.key, runs: 0, paidMicros: 0, paidFloor: false, paidEstimated: false, paidUnpriced: 0, planRuns: 0, planListMicros: 0, planListUnknown: 0 };
+      row.runs++;
+      if (part.paidMicros === null) row.paidUnpriced++;
+      else row.paidMicros += part.paidMicros;
+      row.paidFloor ||= single.paidFloor;
+      row.paidEstimated ||= single.paidEstimated;
+      row.planListMicros += part.listMicros;
+      if (part.listMicros > 0) row.planRuns++;
+      models.set(part.key, row);
+    }
+    for (const part of parts.plans) {
+      const row = plans.get(part.key) ?? { key: part.key, runs: 0, planListMicros: 0, planListUnknown: 0 };
+      row.runs++;
+      row.planListMicros += part.listMicros;
+      if (single.planListUnknown > 0) row.planListUnknown++;
+      plans.set(part.key, row);
+    }
+  }
+  for (const row of models.values()) if (row.paidUnpriced === row.runs) row.paidMicros = null;
+  const triggerOf = (record) => { const t = join.byJobId[record.jobId] ?? { key: "manual", index: null, type: null, label: null }; return { key: t.key, index: t.index, type: t.type, label: t.label }; };
+  return {
+    trigger: join === null ? null : groupsOf(own, triggerOf, opts),
+    repository: groupsOf(own, (r) => ({ key: repoKeyOf(r) }), opts),
+    model: [...models.values()].sort(byAmount),
+    plan: [...plans.values()].sort((a, b) => b.planListMicros - a.planListMicros || b.runs - a.runs || String(a.key).localeCompare(String(b.key))),
+    flow: groupsOf(own, (r) => ({ key: typeof r.flow === "string" && r.flow !== "" ? r.flow : null }), opts),
+    project: groupsOf(own, (r) => ({ key: projectKeyOf(r) }), opts),
+  };
+}
+
+const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * What was merged in a window, from a 90 day outcome report (`readOutcomes`): `{ state, merged, priced, billedMicros,
+ * costPerMergedMicros, costUnknown, notKnown, undated, byDay, partial, reasons }`. A pull request counts on the day it was merged.
+ * One whose last look read nothing is `notKnown`, never merged and never not merged. The cost of one is the mean over the merged
+ * ones with a known cost, null where there is none; `costUnknown` are the others. `state` other than `ready` has no number.
+ */
+export function deliveredIn(report, { sinceMs, nowMs, project = null }) {
+  if (!report || report.state !== "ready") return { state: report?.state ?? "unavailable", merged: null, priced: null, billedMicros: null, costPerMergedMicros: null, costUnknown: null, notKnown: null, undated: null, byDay: null, partial: true, reasons: report?.coverage?.reasons ?? [] };
+  const own = project === null ? null : new Set(report.rows.filter((r) => r.project === project).map((r) => r.pull));
+  const pulls = report.pulls.filter((p) => own === null || own.has(p.key));
+  const all = pulls.filter((p) => p.delivery === "merged");
+  const merged = all.filter((p) => p.mergedAt !== null && p.mergedAt >= sinceMs && p.mergedAt <= nowMs);
+  const priced = merged.filter((p) => p.billedMicros !== null);
+  const billedMicros = priced.reduce((n, p) => n + p.billedMicros, 0);
+  const byDay = {};
+  for (const p of merged) byDay[utcDay(p.mergedAt)] = (byDay[utcDay(p.mergedAt)] ?? 0) + 1;
+  const notKnown = pulls.filter((p) => p.unread).length;
+  const undated = all.filter((p) => p.mergedAt === null).length;
+  // The report's own reasons but those a number here already says, and its start where the window begins before it.
+  const reasons = report.coverage.reasons.filter((r) => !["window-cut", "costs-unknown", "touches-unknown", "outcomes-unread"].includes(r));
+  if (sinceMs < report.coverage.fromMs) reasons.push("window-cut");
+  return {
+    state: "ready", merged: merged.length, priced: priced.length, billedMicros: priced.length > 0 ? billedMicros : null, costPerMergedMicros: priced.length > 0 ? Math.round(billedMicros / priced.length) : null,
+    costUnknown: merged.length - priced.length, notKnown, undated, byDay, partial: reasons.length > 0 || notKnown > 0 || undated > 0, reasons,
+  };
+}

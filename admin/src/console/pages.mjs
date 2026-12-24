@@ -1076,8 +1076,7 @@ export function parsePageQuery(name, searchParams) {
     case "insights-breakdown":
     case "insights": {
       const range = one("range") ?? INSIGHTS_DEFAULT_RANGE;
-      const ranges = name === "insights-capacity" ? ["24h", ...INSIGHTS_RANGES] : INSIGHTS_RANGES;
-      if (!ranges.includes(range)) return { refusal: `range must be one of ${ranges.join(", ")}` };
+      if (!INSIGHTS_RANGES.includes(range)) return { refusal: `range must be one of ${INSIGHTS_RANGES.join(", ")}` };
       const whatif = one("whatif");
       const flow = one("flow");
       if (name === "insights-breakdown" && (whatif === null) !== (flow === null)) return { refusal: "whatif and flow go together: give both or neither" };
