@@ -294,7 +294,11 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-edit.operator": () => drawAutomation({ page: "trigger-edit" }),
   "automation-edit-labels.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { requires: ["gpu"] } }, state: { labels: LABELS_HELD } }),
   // Issue #1610: its jobs' own size, on the line and in the two boxes.
-  "automation-edit-size.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { memory: "6g", cpus: 1.5 } } }),
+  "automation-edit-size.operator": async () => {
+    const page = String(await drawAutomation({ page: "trigger-edit", file: { run: { memory: "6g", cpus: 1.5 } } })), part = '<details class="ae-part" data-entry-part="limits" data-gets-part';
+    if (page.split(part).length !== 2) throw new Error("the Edit tab draws one Limits part");
+    return page.replace(part, `${part} open`);
+  },
   "automation-labels-nobody.operator": () => drawAutomation({ file: { run: { requires: ["arch:amd64"] } }, state: { labels: LABELS_HELD } }),
   "automation-labels-part.operator": () => drawAutomation({ file: { run: { requires: ["arch:amd64"] } }, state: { labels: LABELS_HELD, part: true } }),
   "automation-new-labels.operator": () => drawNew({ state: { labels: LABELS_HELD } }),
