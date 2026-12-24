@@ -201,8 +201,9 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		return runInit(process.cwd(), { env });
 	}
 	if (cmd === "setup-host") {
+		const { runSetupHostCli, runSetupHostFinish } = await import("./setup-host.mjs");
+		if (argv.length === 2 && argv[1] === "--finish") return runSetupHostFinish({ out: write, cwd, env });
 		if (argv.length !== 1) return 2;
-		const { runSetupHostCli } = await import("./setup-host.mjs");
 		return runSetupHostCli({ env });
 	}
 
@@ -319,7 +320,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		// Issue #1361: a rename that was cut short is finished or put back first; where that changed the name, the service manager
 		// starts this process again with it (exit 75, exit-code.mjs).
 		const { renameBeforeStart } = await import("./machine-wiring.mjs");
-		const renamed = renameBeforeStart({ env, dir: cwd, log: (event, fields) => write(`${JSON.stringify({ event, ...fields })}\n`) });
+		const renamed = await renameBeforeStart({ env, dir: cwd, log: (event, fields) => write(`${JSON.stringify({ event, ...fields })}\n`) });
 		if (renamed === "restart") return EXIT_WORKER_RESTART;
 		const { startWorker } = await import("./start.mjs");
 		await startWorker(env);

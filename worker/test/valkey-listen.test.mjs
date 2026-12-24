@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import * as nodeFs from "node:fs";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { QUADLET_FILES, withValkeyListen } from "../src/podman-stack.mjs";
 import { validSetupResult } from "../src/setup-contract.mjs";
 import { runSetupHost } from "../src/setup-host.mjs";
+import { VALKEY_LISTEN_JOURNAL, finishValkeyListen, finishedListenWords } from "../src/valkey-listen.mjs";
 import { DEPLOYMENT_LABEL, VALKEY_IMAGE, listenAddressProblem, valkeyDockerRunArgs } from "../src/valkey-auth.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -23,7 +25,14 @@ function world({ env = `VALKEY_URL=redis://127.0.0.1:6400\nVALKEY_PASSWORD=${PAS
 	const path = join(dir, ".config", "containers", "systemd", QUADLET_FILES.valkey.file);
 	if (unit) { mkdirSync(join(path, ".."), { recursive: true }); writeFileSync(path, unit); w.unit = () => readFileSync(path, "utf8"); w.valkey.binds = null; }
 	const publishes = () => [...w.unit().matchAll(/^PublishPort=(.*):(\d+):6379$/gm)].map((m) => [m[1], m[2]]);
+	// Killed at the nth thing that changes something: from there on nothing is written, started or answered.
+	let left = Infinity;
+	const step = () => { if (left <= 0) throw new Error("killed"); left -= 1; };
+	const CHANGES = new Set(["writeFileSync", "renameSync", "rmSync", "unlinkSync"]);
+	const mortal = new Proxy(nodeFs, { get: (t, k) => (CHANGES.has(k) ? (...a) => { step(); return t[k](...a); } : t[k]) });
+	w.killAt = (n) => { left = n; };
 	const runValkey = async (bin, args, opts = {}) => {
+		if (["stop", "rm", "run", "daemon-reload", "restart"].includes(args[0] === "--user" ? args[1] : args[0])) step(); else if (left <= 0) throw new Error("killed");
 		calls.push([bin, ...args].join(" "));
 		const what = args[0] === "container" ? "inspect" : args[0] === "--user" ? args[1] : args[0];
 		if (failAt === what) return { code: 1, stdout: "" };
@@ -40,17 +49,22 @@ function world({ env = `VALKEY_URL=redis://127.0.0.1:6400\nVALKEY_PASSWORD=${PAS
 		if (what === "exec") return { code: w.valkey?.running ? 0 : 1, stdout: "" };
 		return { code: 0, stdout: "" };
 	};
-	const deps = { cwd: dir, home: dir, env: {}, platform, uid: process.getuid(), account: "operator", hostname: () => "host1", resolveEntry: () => ({ entry: "/opt/worker/src/cli.mjs", version: "5.8.1" }), egressDeps: { runValkey, readyMs: 20, pollMs: 1, interfaces: () => ({ en0: [{ address: LAN }, { address: "8.8.4.4" }], lo0: [{ address: "127.0.0.1" }] }) } };
+	const deps = { fs: mortal, cwd: dir, home: dir, env: {}, platform, uid: process.getuid(), account: "operator", hostname: () => "host1", resolveEntry: () => ({ entry: "/opt/worker/src/cli.mjs", version: "5.8.1" }), egressDeps: { runValkey, readyMs: 20, pollMs: 1, interfaces: () => ({ en0: [{ address: LAN }, { address: "8.8.4.4" }], lo0: [{ address: "127.0.0.1" }] }) } };
 	const ask = async (phase, value, expected) => {
 		const got = await runSetupHost({ version: 1, id: "a".repeat(32), phase, operation: value === null ? "setup-env-unset" : "setup-env-set", input: { key: "PI_VALKEY_LISTEN", ...(value === null ? {} : { value }) }, ...(expected ? { expected } : {}) }, deps);
 		assert.equal(validSetupResult(got), true, JSON.stringify(got));
 		return got;
 	};
+	w.finish = () => { left = Infinity; return finishValkeyListen({ dir, fs: nodeFs, uid: process.getuid(), platform, env: {}, home: dir, runValkey, readyMs: 20, pollMs: 1 }); };
+	w.deps = deps;
 	w.ask = ask;
 	w.change = async (value) => { const plan = await ask("plan", value); assert.equal(plan.state, "planned", plan.reason); return ask("apply", value, plan.plan.digest); };
 	w.env = () => readFileSync(join(dir, ".env"), "utf8").split("\n").filter((l) => l !== "" && !l.startsWith("#")).join("\n");
 	return w;
 }
+
+/** The apply in a child that is killed: what it answers nobody hears. */
+const runSetupHostQuietly = (w, expected) => runSetupHost({ version: 1, id: "a".repeat(32), phase: "apply", operation: "setup-env-set", input: { key: "PI_VALKEY_LISTEN", value: LAN }, expected }, w.deps).catch(() => null);
 
 test("Valkey listens on one more address, with its password, its image and its volume, and closes again", async () => {
 	const w = world();
@@ -89,8 +103,57 @@ test("where Valkey does not come up on it, the one before is back and so is the 
 	assert.deepEqual([(await w.change(LAN))].map((g) => [g.state, g.reason]), [["refused", "valkey-not-back"]]);
 	assert.deepEqual([w.valkey.binds, w.valkey.running, w.env()], [[["127.0.0.1", "6400"]], true, before]);
 	const stuck = world({ failAt: "stop" });
-	assert.equal((await stuck.change(LAN)).state, "partial");
+	assert.equal((await stuck.change(LAN)).state, "refused");
+	assert.equal(existsSync(join(stuck.dir, VALKEY_LISTEN_JOURNAL)), false);
 	assert.equal(stuck.valkey.running, true, "a Valkey that would not stop is not removed");
+});
+
+test("cut short at any step, it is finished or put back from there: Valkey runs, and the .env says where", async () => {
+	const unit = template.replace("127.0.0.1:6379:6379", "127.0.0.1:6400:6379");
+	for (const over of [{}, { busy: [LAN] }, { platform: "linux", unit }]) {
+		let kills = 0;
+		for (let n = 1; ; n += 1) {
+			const w = world(over);
+			const plan = await w.ask("plan", LAN);
+			w.killAt(n);
+			await runSetupHostQuietly(w, plan.plan.digest);
+			const cut = existsSync(join(w.dir, ".pi-dispatch-setup.lock"));
+			const got = await w.finish();
+			if (!cut) { assert.equal(got, null); break; }
+			kills += 1;
+			assert.equal(existsSync(join(w.dir, VALKEY_LISTEN_JOURNAL)), false, `${n}: ${got?.state}`);
+			assert.equal(w.valkey?.running, true, `${n}: Valkey runs`);
+			if (got !== null) assert.ok(["applied", "back"].includes(got.state), `${n}: ${got.state}`);
+			const listen = unit === over.unit ? (w.unit().includes(LAN) ? LAN : null) : w.valkey.binds[1]?.[0] ?? null;
+			assert.equal(/^PI_VALKEY_LISTEN=(.*)$/m.exec(w.env())?.[1] ?? null, listen, `${n}: the .env says the same`);
+			if (got !== null) assert.equal(got.listen, listen);
+			if (over.busy) assert.equal(listen, null);
+			assert.equal(w.valkey.image, "docker.io/valkey/valkey:8.0");
+		}
+		assert.ok(kills >= 7, `${kills} steps`);
+	}
+});
+
+test("what a finish leaves alone: a change that still runs, a Valkey a person started, and a file that is no journal", async () => {
+	const cut = async () => { const w = world(); const plan = await w.ask("plan", LAN); w.killAt(8); await runSetupHostQuietly(w, plan.plan.digest); return w; };
+	assert.equal(await world().finish(), null);
+	const w = await cut();
+	const journal = join(w.dir, VALKEY_LISTEN_JOURNAL);
+	assert.ok(existsSync(journal) && !readFileSync(journal, "utf8").includes(PASSWORD));
+	const lock = join(w.dir, ".pi-dispatch-setup.lock");
+	const mine = readFileSync(lock, "utf8");
+	writeFileSync(lock, `1:${"a".repeat(32)}`);
+	assert.deepEqual([(await w.finish()).state, existsSync(journal)], ["busy", true]);
+	writeFileSync(lock, mine);
+	// Somebody ran `docker start`, or up, on the address before: that is not closed or opened again behind their back.
+	w.valkey = { image: "docker.io/valkey/valkey:8.0", labels: { [DEPLOYMENT_LABEL]: w.dir }, binds: [["127.0.0.1", "6400"]], running: true, id: "c5" };
+	const before = w.calls.length;
+	assert.deepEqual(await w.finish(), { state: "back", listen: null });
+	assert.ok(!w.calls.slice(before).some((c) => /docker (?:stop|rm|run)/.test(c)));
+	assert.doesNotMatch(w.env(), /^PI_VALKEY_LISTEN=/m);
+	writeFileSync(journal, JSON.stringify({ v: 1, carrier: "docker", port: 6400, from: null, to: "0.0.0.0", image: "x", lock: "" }), { mode: 0o600 });
+	assert.equal((await w.finish()).state, "unreadable");
+	for (const state of ["applied", "back", "busy", "down", "unreadable"]) assert.match(finishedListenWords({ state, listen: LAN }), /^[✓⚠✗] .+\n$/);
 });
 
 test("a plan made over another container, or another .env, changes nothing", async () => {

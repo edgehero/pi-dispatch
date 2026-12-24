@@ -10,21 +10,28 @@
  * keeps the address. A Valkey that compose or a person started is theirs to change, and is refused.
  *
  * A published port cannot be changed on a container, so Valkey starts again: stopped cleanly, the same volume, the same image, a
- * few seconds away. Where it does not come up, the one before is put back. Cut short in between, `pi-dispatch up` starts it.
+ * few seconds away. Where it does not come up, the one before is put back.
+ *
+ * CUT SHORT, IT IS FINISHED. A journal (`VALKEY_LISTEN_JOURNAL`, no secret in it) is written before the first change and goes with
+ * the last: `finishValkeyListen` takes a change that has one to its end, or back, from whatever it finds. `pi-dispatch up` and the
+ * next start of a console with `--host-setup` in this folder ask it, so no Valkey stays down with nobody knowing why.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { spawn as nodeSpawn } from "node:child_process";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { runWithInput } from "./endpoint-grants.mjs";
-import { envDigestInputs, planEnvChange, writeEnvChange } from "./host-env-ops.mjs";
+import { dropCutEnvEdit, envDigestInputs, planEnvChange, writeEnvChange } from "./host-env-ops.mjs";
 import { DEFAULT_VALKEY_PORT, QUADLET_FILES, valkeyTarget, withValkeyListen } from "./podman-stack.mjs";
 import { deploymentServiceEnv } from "./service-env.mjs";
+import { acquireSetupLock, removeDeadSetupLock } from "./setup-lock.mjs";
 import { DEPLOYMENT_LABEL, VALKEY_HEALTH_SCRIPT, VALKEY_LISTEN_KEY, VALKEY_PASSWORD_KEY, isLoopbackHost, listenAddressProblem, valkeyContainerIsOurs, valkeyDockerRunArgs, valkeyPasswordProblem } from "./valkey-auth.mjs";
 
 const NAME = "pi-dispatch-valkey";
 const UNIT = "pi-dispatch-valkey.service";
 const READY_MS = 25_000;
+export const VALKEY_LISTEN_JOURNAL = ".pi-dispatch-valkey-listen.json";
+const IMAGE_RE = /^[a-z0-9][A-Za-z0-9._/:@-]{0,254}$/;
 const refused = (refusal) => ({ refusal });
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 /** What a container or a unit publishes 6379 on besides 127.0.0.1: an address, null for nothing, or false for what is not ours to read. */
@@ -48,6 +55,7 @@ async function valkeyNow({ dir, home, fs, platform, port, run }) {
 	try { info = JSON.parse(seen.stdout)[0]; } catch { return refused("unavailable"); }
 	const label = info?.Config?.Labels?.[DEPLOYMENT_LABEL];
 	if (typeof label !== "string" || !valkeyContainerIsOurs(info, { dirs: [dir], port }) || info.State?.Running !== true) return refused("valkey-by-hand");
+	if (!IMAGE_RE.test(info.Config.Image ?? "")) return refused("valkey-by-hand");
 	const address = beside((info.HostConfig?.PortBindings?.["6379/tcp"] ?? []).map((b) => ({ ip: b.HostIp, port: Number(b.HostPort) })), port);
 	return address === false ? refused("valkey-by-hand") : { carrier: "docker", address, image: info.Config.Image, id: info.Id };
 }
@@ -81,45 +89,158 @@ export async function planValkeyListen({ value, unset }, ctx) {
 	};
 }
 
-/** The change made: the `.env` first, then Valkey, which is put back as it was where it does not answer. `{ state, reason, effects }`. */
-export async function applyValkeyListen(plan, ctx) {
-	const { dir, fs, uid, platform } = ctx;
+const journalPath = (dir) => join(dir, VALKEY_LISTEN_JOURNAL);
+/** Written whole and on the disk before anything else is touched. */
+function writeJournal(dir, record, fs) {
+	const tmp = `${journalPath(dir)}.${randomBytes(6).toString("hex")}.tmp`;
+	const fd = fs.openSync(tmp, "wx", 0o600);
+	try { fs.writeFileSync(fd, `${JSON.stringify(record)}\n`); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+	fs.renameSync(tmp, journalPath(dir));
+}
+const dropJournal = (dir, fs) => fs.rmSync(journalPath(dir), { force: true });
+/** The change that was begun here: null for none, false for a file this does not take for one. */
+function readJournal(dir, { fs, uid }) {
+	let text;
+	try {
+		const st = fs.lstatSync(journalPath(dir));
+		if (!st.isFile() || st.uid !== uid || (st.mode & 0o077) || st.size > 4096) return false;
+		text = fs.readFileSync(journalPath(dir), "utf8");
+	} catch (error) { return error?.code === "ENOENT" ? null : false; }
+	try {
+		const j = JSON.parse(text);
+		const address = (v) => v === null || listenAddressProblem(v) === null;
+		return j?.v === 1 && ["docker", "podman"].includes(j.carrier) && Number.isInteger(j.port) && j.port > 0 && j.port < 65536 && address(j.from) && address(j.to) && (j.carrier === "podman" ? j.image === null : IMAGE_RE.test(j.image)) && typeof j.lock === "string" ? j : false;
+	} catch { return false; }
+}
+
+/** The address in the Quadlet unit, where that carries it. */
+function unitSays(j, listen, { fs, home, serviceDeps }) {
+	if (j.carrier !== "podman") return true;
+	const unit = join(home ?? serviceDeps?.home ?? "", ".config", "containers", "systemd", QUADLET_FILES.valkey.file);
+	try {
+		const text = String(fs.readFileSync(unit, "utf8"));
+		const next = withValkeyListen(text, j.port, listen);
+		if (next === text) return true;
+		const tmp = `${unit}.pi-dispatch-tmp`;
+		fs.writeFileSync(tmp, next, { mode: 0o644 });
+		fs.renameSync(tmp, unit);
+		return true;
+	} catch { return false; }
+}
+
+/** Whether this deployment's Valkey answers with its password, on 127.0.0.1 and `listen`: brought there from whatever stands. */
+async function standsAt(j, listen, password, ctx) {
+	const { dir } = ctx;
 	const run = runnerOf(ctx);
-	const { carrier, port, password, wanted, address, image, unit, text } = plan.valkey;
-	const wrote = writeEnvChange(plan.envPlanned, { dir, fs, uid, platform });
-	if (!["applied", "unchanged"].includes(wrote.state)) return { ...wrote, effects: [] };
-	if (address === wanted) return { state: "applied", reason: "ready", effects: ["write-env"] };
-	const bin = carrier;
-	const env = { ...ctx.env, [VALKEY_PASSWORD_KEY]: password };
 	const answers = async () => {
 		const until = Date.now() + (ctx.readyMs ?? READY_MS);
 		do {
-			if ((await run(bin, ["exec", NAME, "sh", "-c", VALKEY_HEALTH_SCRIPT], { timeoutMs: 5_000 })).code === 0) return true;
+			if ((await run(j.carrier, ["exec", NAME, "sh", "-c", VALKEY_HEALTH_SCRIPT], { timeoutMs: 5_000 })).code === 0) return true;
 			await new Promise((r) => setTimeout(r, ctx.pollMs ?? 500));
 		} while (Date.now() < until);
 		return false;
 	};
-	const start = async (listen) => {
-		if (carrier === "docker") {
-			const args = valkeyDockerRunArgs({ port, deployment: dir, listen, image });
-			if ((await run("docker", args, { env })).code !== 0) return false;
-		} else {
-			const next = `${unit}.pi-dispatch-tmp`;
-			fs.writeFileSync(next, withValkeyListen(text, port, listen), { mode: 0o644 });
-			fs.renameSync(next, unit);
-			if ((await run("systemctl", ["--user", "daemon-reload"])).code !== 0 || (await run("systemctl", ["--user", "restart", UNIT])).code !== 0) return false;
-		}
-		return answers();
-	};
-	const gone = async () => carrier !== "docker" || (await run("docker", ["rm", "-f", NAME])).code === 0;
-	if (carrier === "docker") {
-		// Stopped by its own shutdown, so what it holds is on the volume before anything else starts on that.
-		if ((await run("docker", ["stop", "-t", "20", NAME])).code !== 0) return { state: "partial", reason: "process-failed", effects: ["write-env"] };
-		if ((await run("docker", ["rm", NAME])).code !== 0) return { state: "partial", reason: "process-failed", effects: ["write-env"] };
+	if (j.carrier === "podman") {
+		if (!unitSays(j, listen, ctx)) return false;
+		// Asked again even where the file was right already: whether the one that runs was made from it is not told.
+		return (await run("systemctl", ["--user", "daemon-reload"])).code === 0 && (await run("systemctl", ["--user", "restart", UNIT])).code === 0 && (await answers());
 	}
-	if (await start(wanted)) return { state: "applied", reason: "ready", effects: ["write-env", "restart-valkey"] };
-	const back = (await gone()) && (await start(address));
-	const undo = planEnvChange({ op: address === null ? "env-unset" : "env-set", key: VALKEY_LISTEN_KEY, value: address ?? undefined, dir, fs, uid, platform, processEnv: ctx.env, origin: "valkey-listen" });
-	const unwritten = !undo.refusal && ["applied", "unchanged"].includes(writeEnvChange(undo, { dir, fs, uid, platform }).state);
-	return { state: back && unwritten ? "refused" : "partial", reason: "valkey-not-back", effects: back && unwritten ? [] : ["restart-valkey"] };
+	const seen = await run("docker", ["container", "inspect", NAME]);
+	if (seen.code === 0) {
+		const info = JSON.parse(seen.stdout)[0];
+		if (!valkeyContainerIsOurs(info, { dirs: [dir], port: j.port })) return false;
+		const address = beside((info.HostConfig?.PortBindings?.["6379/tcp"] ?? []).map((b) => ({ ip: b.HostIp, port: Number(b.HostPort) })), j.port);
+		const runs = info.State?.Running === true;
+		if (runs && address === listen) return answers();
+		// Stopped by its own shutdown, so what it holds is on the volume before anything else starts on that.
+		if (runs && (await run("docker", ["stop", "-t", "20", NAME])).code !== 0) return false;
+		if ((await run("docker", ["rm", NAME])).code !== 0) return false;
+	}
+	const args = valkeyDockerRunArgs({ port: j.port, deployment: dir, listen, image: j.image });
+	return (await run("docker", args, { env: { ...ctx.env, [VALKEY_PASSWORD_KEY]: password } })).code === 0 && (await answers());
+}
+
+const envPlanOf = (listen, ctx) => planEnvChange({ op: listen === null ? "env-unset" : "env-set", key: VALKEY_LISTEN_KEY, value: listen ?? undefined, dir: ctx.dir, fs: ctx.fs, uid: ctx.uid, platform: ctx.platform, processEnv: ctx.env, origin: "valkey-listen" });
+/** The address in the `.env`, which every later start of Valkey is made from. */
+function envSays(listen, ctx) {
+	const plan = envPlanOf(listen, ctx);
+	return !plan.refusal && ["applied", "unchanged"].includes(writeEnvChange(plan, ctx).state);
+}
+
+/** Where the Valkey that runs and answers here listens, whoever started it: an address, null for 127.0.0.1 alone, undefined for none. */
+async function runsAt(j, ctx) {
+	const run = runnerOf(ctx);
+	const seen = await run(j.carrier, ["container", "inspect", NAME]);
+	if (seen.code !== 0) return undefined;
+	const info = JSON.parse(seen.stdout)[0];
+	if (info?.State?.Running !== true || (j.carrier === "docker" && !valkeyContainerIsOurs(info, { dirs: [ctx.dir], port: j.port }))) return undefined;
+	const address = beside((info.HostConfig?.PortBindings?.["6379/tcp"] ?? []).map((b) => ({ ip: b.HostIp, port: Number(b.HostPort) })), j.port);
+	return address !== false && (await run(j.carrier, ["exec", NAME, "sh", "-c", VALKEY_HEALTH_SCRIPT], { timeoutMs: 5_000 })).code === 0 ? address : undefined;
+}
+
+/** The change to its end, or else back: `applied`, `back`, or `down` where neither came up, which keeps the journal. */
+async function settle(j, password, ctx) {
+	for (const [listen, end] of [[j.to, "applied"], [j.from, "back"]]) {
+		if (!envSays(listen, ctx) || !(await standsAt(j, listen, password, ctx).catch(() => false))) continue;
+		dropJournal(ctx.dir, ctx.fs);
+		return end;
+	}
+	return "down";
+}
+
+/** The change made, under the setup lock the caller holds (`ctx.lockText`). `{ state, reason, effects }`. */
+export async function applyValkeyListen(plan, ctx) {
+	const { dir, fs } = ctx;
+	const { carrier, port, password, wanted, address, image } = plan.valkey;
+	if (address === wanted) { const wrote = writeEnvChange(plan.envPlanned, ctx); return { ...wrote, effects: wrote.state === "applied" ? ["write-env"] : [] }; }
+	const j = { v: 1, lock: ctx.lockText ?? "", carrier, port, from: address, to: wanted, image: image ?? null };
+	try { writeJournal(dir, j, fs); } catch { return { state: "refused", reason: "unavailable", effects: [] }; }
+	const wrote = writeEnvChange(plan.envPlanned, ctx);
+	if (!["applied", "unchanged"].includes(wrote.state)) { dropJournal(dir, fs); return { ...wrote, effects: [] }; }
+	const end = await settle(j, password, ctx);
+	if (end === "applied") return { state: "applied", reason: "ready", effects: ["write-env", "restart-valkey"] };
+	return { state: end === "back" ? "refused" : "partial", reason: "valkey-not-back", effects: end === "back" ? [] : ["restart-valkey"] };
+}
+
+/**
+ * A change that was cut short, finished: null where none was, else `{ state, listen }` with `applied` or `back` and where Valkey listens
+ * now, `busy` while the one that makes it still runs, `down` where Valkey came up neither way, `unreadable` for a journal that is not one.
+ */
+export async function finishValkeyListen({ dir, fs, uid = process.geteuid?.(), platform = process.platform, env = process.env, ...rest }) {
+	const j = readJournal(dir, { fs, uid });
+	if (j === null) return null;
+	if (j === false) return { state: "unreadable", listen: null };
+	const ctx = { dir, fs, uid, platform, env, ...rest };
+	removeDeadSetupLock(dir, j.lock, { fs, uid });
+	const lock = acquireSetupLock(dir, { fs, uid });
+	if (lock.refusal) return { state: "busy", listen: null };
+	try {
+		// Its own words again: another start may have finished it before the lock was ours.
+		const now = readJournal(dir, { fs, uid });
+		if (!now) return null;
+		writeJournal(dir, { ...now, lock: lock.text }, fs);
+		dropCutEnvEdit(ctx);
+		// One that runs stays as it is, and the rest is written after it: it was never stopped, or a person started it since.
+		const at = await runsAt(now, ctx).catch(() => undefined);
+		if (at !== undefined && unitSays(now, at, ctx) && envSays(at, ctx)) {
+			dropJournal(dir, fs);
+			return { state: at === now.to ? "applied" : "back", listen: at };
+		}
+		const read = deploymentServiceEnv({ env: {}, dir, keys: [VALKEY_PASSWORD_KEY], fs, uid, platform });
+		const end = await settle(now, read.fromFile?.[VALKEY_PASSWORD_KEY] ?? "", ctx);
+		return { state: end, listen: end === "applied" ? now.to : end === "back" ? now.from : null };
+	} catch { return { state: "down", listen: null }; } finally { lock.release(); }
+}
+
+/** What came of it, for a terminal; null for nothing to say. */
+export function finishedListenWords(got) {
+	if (got === null) return null;
+	const at = got.listen === null ? "127.0.0.1 alone" : `127.0.0.1 and ${got.listen}`;
+	return {
+		applied: `✓ finished the change of Valkey's listen address that was cut short: it runs, on ${at}\n`,
+		back: `⚠ the change of Valkey's listen address that was cut short could not be finished, so the address before it is back: it runs, on ${at}\n`,
+		busy: "⚠ Valkey's listen address is being changed right now, so Valkey may be away for a moment\n",
+		down: `✗ a change of Valkey's listen address was cut short, and Valkey did not start with either address. Its data is in its volume. Look at \`docker logs ${NAME}\` or \`systemctl --user status ${UNIT}\`, then run \`pi-dispatch up\` again\n`,
+		unreadable: `✗ ${VALKEY_LISTEN_JOURNAL} in this folder is not a record this release wrote: see where Valkey listens (PI_VALKEY_LISTEN in .env), then remove the file\n`,
+	}[got.state] ?? null;
 }

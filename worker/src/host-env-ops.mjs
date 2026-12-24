@@ -18,7 +18,7 @@
  */
 import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { ENV_VALUE_UNWRITABLE, ENV_WRITER_FS, planEnvEdit, updateEnvFile } from "./env-file.mjs";
 import { workerName } from "./config.mjs";
 import { deploymentServiceEnv } from "./service-env.mjs";
@@ -122,6 +122,19 @@ export function writeEnvChange(planned, { dir, fs = nodeFs, uid = process.geteui
 	} catch (error) {
 		return error?.code === "SETUP_STALE" ? { state: "refused", reason: "plan-stale" } : { state: "unknown", reason: "process-failed" };
 	}
+}
+
+/**
+ * The half made copy an edit of the `.env` left beside it when its process ended (`updateEnvFile` refuses every later edit over one),
+ * taken away. Only for a caller that holds the setup lock and has that very edit's journal (issue #1361): nobody else edits then. Only
+ * this account's own file; the `.env` itself still stands whole, since the copy takes its place in one step.
+ */
+export function dropCutEnvEdit({ dir, fs = nodeFs, uid = process.geteuid?.() }) {
+	try {
+		const path = `${fs.realpathSync(join(dir, ".env"))}.tmp`;
+		const st = fs.lstatSync(path);
+		if (st.isFile() && st.uid === uid && st.nlink === 1 && (st.mode & 0o022) === 0) fs.unlinkSync(path);
+	} catch { /* none there, or not ours: the edit itself says so */ }
 }
 
 /**

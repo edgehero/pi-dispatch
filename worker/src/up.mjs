@@ -56,6 +56,7 @@ import { recordPull } from "./disk-docker.mjs";
 import { jobImageFix, pullOffered, registryQualified } from "./image-ref.mjs";
 import { DEFAULT_EGRESS_PROXY, egressArmed as egressArmedFn, egressProxyName } from "./egress.mjs";
 import { ENV_WRITER_FS, ENV_VALUE_UNWRITABLE, envKeyIsBlank, envValueShown, readEnvAssignments, updateEnvFile } from "./env-file.mjs";
+import { finishValkeyListen, finishedListenWords } from "./valkey-listen.mjs";
 import { VALKEY_LISTEN_KEY, listenAddressOf, COMPOSE_FILE, COMPOSE_VALKEY_OVERRIDE, OWNER_MARKER_KEY, VALKEY_PASSWORD_KEY, VALKEY_PORT_KEY, OWNER_CHECK_CONTAINER, OWNER_CHECK_EXEC, VALKEY_IMAGE, VALKEY_VOLUME_RECORD, adoptVolumeQuestion, composeArgs, ownerCheckAnswer, readVolumeRecord, valkeyOwnerCheckArgs, volumeRecordMatches, volumeRecordText, composeProjectName, foreignContainerSentence, foreignMarkerRefusal, foreignVolumeLabelRefusal, foreignVolumeRefusal, foreignVolumeUsers, isLoopbackHost, newValkeyPassword, unadoptedVolumeRefusal, valkeyContainerOwner, valkeyDockerRunArgs, valkeyPasswordDecision, valkeyPortEnvDecision, valkeyVolumeCreateArgs, valkeyVolumeOwner } from "./valkey-auth.mjs";
 import { olderValkeyContainerFinding } from "./older-state.mjs";
 import { deploymentValkeyEnv, deploymentVenueEnv } from "./deployment-venue.mjs";
@@ -288,6 +289,8 @@ export async function runUp(argv = [], deps = {}) {
 		// Issue #918: the package's grant helper, which `up` puts back when this folder's copy differs.
 		readPackagedHelper = readPackagedGrantHelper,
 		now = Date.now,
+		// Issue #1361: what finishes a change of Valkey's listen address that was cut short (valkey-listen.mjs).
+		finishListen = finishValkeyListen,
 		// Issue #707: how long `up` waits for a gateway it just started to answer, polled every second (`sleep` above).
 		gatewayWaitMs = 30_000,
 		// How long one read of the openshell CLI may take before it is killed (review round 1 of #715).
@@ -312,6 +315,11 @@ export async function runUp(argv = [], deps = {}) {
 	const summary = [];
 	// env-internal USER: the login running `up`, only ever read on the podman path (see the `user` seam above).
 	const userName = () => user ?? (env.USER || userInfoFn().username);
+
+	// Issue #1361: a change of Valkey's listen address that was cut short left it down, and its `.env` line half made. A person
+	// confirmed that change, so it is finished before anything here reads either.
+	const listenSaid = finishedListenWords(await finishListen({ dir: cwd, fs, uid: euid, platform, env, home }));
+	if (listenSaid) { out(listenSaid); summary.push(["valkey", listenSaid.slice(2).trimEnd()]); }
 
 	// The venue keys, from the same place `service install` reads them (issue #430 review, D2). Nothing loads `.env`
 	// into a process, so `up` used to decide the venue from this shell alone: an operator who followed the docs and put

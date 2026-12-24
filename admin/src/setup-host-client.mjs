@@ -1,7 +1,7 @@
 /** The console's fixed, bounded transport to the local setup child (#774). No provider SDK enters this graph. */
 import { spawn as nodeSpawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SETUP_LIMITS, SETUP_VERSION, validSetupRequest, validSetupResult } from "@edgehero/pi-dispatch/setup-contract";
@@ -36,11 +36,14 @@ export function checkedSetupEntry(entry, { check = resolveSetupWorkerEntry, read
   } catch { return null; }
 }
 
+/** valkey-listen.mjs' journal, by its name alone: that module is the worker's, and never loaded here. */
+const LISTEN_JOURNAL = ".pi-dispatch-valkey-listen.json";
+
 /** The parent and private viewer writer bind the same canonical deployment incarnation. */
 export const checkedSetupDeployment = setupDeploymentIdentity;
 
 /** argv/cwd/env come only from host wiring; request input never selects any of them. */
-export function makeSetupBroker({ cliPath, deployment, env = process.env, execPath = process.execPath, spawn = nodeSpawn, random = randomBytes, setTimer = setTimeout, clearTimer = clearTimeout, checkEntry = checkedSetupEntry, checkDeployment = checkedSetupDeployment } = {}) {
+export function makeSetupBroker({ hasJournal = existsSync, cliPath, deployment, env = process.env, execPath = process.execPath, spawn = nodeSpawn, random = randomBytes, setTimer = setTimeout, clearTimer = clearTimeout, checkEntry = checkedSetupEntry, checkDeployment = checkedSetupDeployment } = {}) {
   const children = new Set();
   let closed = false;
   const initialEntry = cliPath ? checkEntry(cliPath) : null;
@@ -113,9 +116,32 @@ export function makeSetupBroker({ cliPath, deployment, env = process.env, execPa
       } catch { finish(result(uncertain(), "process-failed")); }
     });
   }
+  /**
+   * A change of Valkey's listen address that was cut short (issue #1361), finished by the same child, where its journal stands in the
+   * deployment: at this console's start, and after an apply whose end it did not see. The child's own word, or null for none.
+   */
+  function finish() {
+    if (closed || !initialDeployment || !initialEntry || JSON.stringify(checkEntry(cliPath)) !== JSON.stringify(initialEntry) || !hasJournal(join(initialDeployment.path, LISTEN_JOURNAL))) return Promise.resolve(null);
+    return new Promise((done) => {
+      try {
+        const child = spawn(execPath, [cliPath, "setup-host", "--finish"], { cwd: initialDeployment.path, env: { ...env }, shell: false, stdio: ["ignore", "pipe", "ignore"], detached: false });
+        children.add(child);
+        let text = "";
+        const over = (word) => { children.delete(child); done(word); };
+        child.stdout.on("data", (chunk) => { if (text.length < 64) text += chunk; });
+        child.once("error", () => over("unavailable"));
+        child.once("close", () => over(/^[a-z]{1,16}\n$/.test(text) ? text.trim() : "unavailable"));
+      } catch { done("unavailable"); }
+    });
+  }
   return {
+    finish,
     preview: (action, input, opts) => request("plan", action, input, opts),
-    apply: (action, { expected, input = {} }, opts = {}) => request("apply", action, input, { ...opts, expected }),
+    async apply(action, { expected, input = {} }, opts = {}) {
+      const got = await request("apply", action, input, { ...opts, expected });
+      if (got.state === "unknown") void finish();
+      return got;
+    },
     status: (action, opts) => request("status", action, {}, opts),
     close() {
       closed = true;

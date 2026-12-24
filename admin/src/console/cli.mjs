@@ -984,6 +984,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const setupEnabled = config.hostSetup && setupPlatform && !config.readOnly && typeof setupEntry?.entry === "string";
     const setupReason = !config.hostSetup ? "host-setup-disabled" : !setupPlatform ? "unsupported" : config.readOnly ? "read-only" : setupEntry?.refusal ?? null;
     if (setupEnabled) setupBroker = m.setupHostClient.makeSetupBroker({ cliPath: setupEntry.entry, deployment: config.dir, env: shellEnv });
+    // Issue #1361: a change of Valkey's listen address this console was cut short in may have left Valkey down. Not waited for.
+    void setupBroker?.finish?.().then((word) => { if (word !== null) log(`a change of Valkey's listen address was cut short; looked at again: ${word}`); }, () => {});
     let setupBackends = null;
     const setupProvider = () => setupProviderOf({ m, env: shellEnv, dir: config.dir, fs, platform: io.platform ?? process.platform, uid });
     if (config.hostSetup && typeof m.serviceEnv?.deploymentServiceEnv === "function") {

@@ -233,7 +233,7 @@ export async function runSetupHost(request, deps = {}) {
 			return answer(saved.changed ? "applied" : "unchanged", "ready", { effects: saved.changed ? plan.effects : [] });
 		}
 		if (plan.valkey) {
-			const done = await (await import("./valkey-listen.mjs")).applyValkeyListen(plan, ctx);
+			const done = await (await import("./valkey-listen.mjs")).applyValkeyListen(plan, { ...ctx, lockText: lock.text });
 			return answer(done.state, done.reason, { effects: done.effects });
 		}
 		if (plan.component === "env") {
@@ -260,6 +260,14 @@ export async function runSetupHost(request, deps = {}) {
 		return answer("unknown", code === 0 ? "readback-unavailable" : "process-failed", { effects: plan.effects });
 	} catch { return answer(request.phase === "apply" ? "unknown" : "refused", "unavailable"); }
 	finally { lock?.release?.(); }
+}
+
+/** `setup-host --finish` (issue #1361): a change of Valkey's listen address this console was cut short in, taken to its end. One word out. */
+export async function runSetupHostFinish({ out = (text) => process.stdout.write(text), cwd = process.cwd(), env = process.env } = {}) {
+	const { finishValkeyListen } = await import("./valkey-listen.mjs");
+	const got = await finishValkeyListen({ dir: nodeFs.realpathSync(cwd), fs: nodeFs, env, home: homedir() });
+	out(`${got?.state ?? "nothing"}\n`);
+	return got === null || ["applied", "back", "busy"].includes(got.state) ? 0 : 1;
 }
 
 export async function runSetupHostCli({ input = process.stdin, out = (text) => process.stdout.write(text), ...deps } = {}) {
