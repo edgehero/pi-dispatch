@@ -43,10 +43,10 @@ def hostadd_page():
                     note("Then set these three lines in the .env of that folder, in place of what stands there:") +
                     '<pre class="as-pre">PI_WORKER_NAME=build4\nVALKEY_URL=redis://10.0.0.5:6399\nVALKEY_PASSWORD=</pre>' +
                     note("<b>The password is not shown here.</b> It is the line VALKEY_PASSWORD in the .env of the deployment folder on mini1.") +
-                    note("Last, in the same folder:") + cmdbox("npx pi-dispatch up") + cmdbox("npx pi-dispatch service install") +
+                    note("Last, in the same folder:") + cmdbox("node --env-file=.env node_modules/.bin/pi-dispatch up") + cmdbox("npx pi-dispatch service install") +
                     note("Its logs, jobs and sandboxes stay on the machine itself. One worker for each container engine. It needs its own key for a model."), id_="p-wha-install")
     wait = wcard("3. Its first beat", rows_([(sm("clock"), "Not seen yet", "this page looks again every few seconds")]) +
-                 note("A worker that cannot get in leaves no trace here. On the machine itself, this says what is wrong:") + cmdbox("npx pi-dispatch doctor") +
+                 note("A worker that cannot get in leaves no trace here. On the machine itself, this says what is wrong:") + cmdbox("node --env-file=.env node_modules/.bin/pi-dispatch doctor") +
                  rows_([("", "NOAUTH or WRONGPASS", "the password in its .env is not Valkey&#39;s"), ("", "ECONNREFUSED or a timeout", "the address is wrong, or a firewall stands between"),
                         ("", "Nothing wrong there", "its name in .env may not be build4. The machines here are build3, mini1, mini2")]), id_="p-wha-wait")
     checks = wcard("4. After it joins", wt([("", False), ("What", False), ("build4", False), ("Others", False)], [
