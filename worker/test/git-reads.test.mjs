@@ -83,6 +83,7 @@ const OBJECT_READERS = {
 	"worker/src/folder-task-runtime.mjs": "the same repository, for lines a person reads, each file held to the digest it had at the start",
 	"worker/src/folder-look.mjs": "names for a list a person reads; whether one of them may be started is the gate's to say",
 	"worker/src/repository-skills.mjs": "a clone this worker just made, for a list a person reads",
+	"worker/src/project-view-files.mjs": "the same clone, for how a page is drawn: a file there starts and allows nothing",
 	"worker/src/council-runtime.mjs": "a clone this worker just made, for what a council reads",
 	"worker/src/workspace-checkpoint.mjs": "the worker's own store, whose objects carry a digest of their own",
 	"worker/src/doctor.mjs": "a warning a person reads",

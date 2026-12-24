@@ -18,7 +18,7 @@ import {
 import * as tables from "../src/comment-tables.mjs";
 import { MCP_REFUSAL_COMMENT, mcpRefusalComment } from "../src/mcp-preflight.mjs";
 import { OPENSHELL_BIND_LINGERING } from "../src/backends.mjs";
-import { BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, PLAN_RECORD_REASONS, RECOVER_SKIPPED_REASONS, ROADMAP_UPDATE_REASONS, SESSION_REASONS, STEER_SKIPPED_REASONS } from "../src/run-history.mjs";
+import { BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, PLAN_RECORD_REASONS, RECOVER_SKIPPED_REASONS, ROADMAP_UPDATE_REASONS, SESSION_REASONS, STEER_SKIPPED_REASONS, VIEW_PROPOSAL_REASONS } from "../src/run-history.mjs";
 import { recordNestedEnum, recordReasonEnum } from "./helpers/spec-enum.mjs";
 import { CONTAINER_EXIT_UNKNOWN, CONTAINER_INFRA_EXIT, WORKER_ERROR } from "../src/record-reason.mjs";
 
@@ -131,6 +131,7 @@ test("the nested reasons, both ways: session.reason, recoverSkipped and plan.rea
 		[RECOVER_SKIPPED_TEXT, [...RECOVER_SKIPPED_REASONS], "recoverSkipped"],
 		[PLAN_REASON_TEXT, [...PLAN_RECORD_REASONS], "plan.reason"],
 		[ROADMAP_UPDATE_REASON_TEXT, [...ROADMAP_UPDATE_REASONS], "roadmapUpdate.reason"],
+		[NESTED_REASONS["viewProposal.reason"], [...VIEW_PROPOSAL_REASONS], "viewProposal.reason"],
 	]) {
 		assert.deepEqual(Object.keys(table).sort(), vocabulary.sort(), label);
 		assert.equal(NESTED_REASONS[label], table, `${label} is reachable through explainReason's field`);
@@ -139,7 +140,7 @@ test("the nested reasons, both ways: session.reason, recoverSkipped and plan.rea
 			assert.match(entry.anchor, /^docs\/reasons\.md#[a-z-]+$/, `${label} ${token}`);
 		}
 	}
-	assert.deepEqual(Object.keys(NESTED_REASONS).sort(), ["plan.reason", "recoverSkipped", "roadmapUpdate.reason", "session.reason"]);
+	assert.deepEqual(Object.keys(NESTED_REASONS).sort(), ["plan.reason", "recoverSkipped", "roadmapUpdate.reason", "session.reason", "viewProposal.reason"]);
 });
 
 test("the three skip clauses moved from the admin are their enums, both ways", () => {
@@ -315,6 +316,7 @@ test("docs/reasons.md's nested tables name exactly their enums, under the headin
 		[RECOVER_SKIPPED_TEXT, [...RECOVER_SKIPPED_REASONS]],
 		[PLAN_REASON_TEXT, [...PLAN_RECORD_REASONS]],
 		[ROADMAP_UPDATE_REASON_TEXT, [...ROADMAP_UPDATE_REASONS]],
+		[NESTED_REASONS["viewProposal.reason"], [...VIEW_PROPOSAL_REASONS]],
 	]) {
 		const anchors = new Set(Object.values(table).map((e) => e.anchor));
 		assert.equal(anchors.size, 1, "one section per nested enum");
