@@ -21,19 +21,21 @@ import { childEnvOf, detachedManagerOf, launchDetached } from "./host-backup.mjs
 import { hostKey } from "./host-registry.mjs";
 import { MACHINE_BOUND } from "./machine-contract.mjs";
 import { readJournal, removeJournal, writeJournal, writeRetired } from "./machine-journal.mjs";
-import { boundInValkey, clearNameKeys, cutShort, jobsOn, moveJobs, removeQueues } from "./machine-names.mjs";
-import { QUEUE, hostQueueName } from "./queue.mjs";
+import { boundHere, boundInValkey, clearNameKeys, cutShort, failedOn, giveJobsAway, jobsOn, mergeBound, removeQueues } from "./machine-names.mjs";
+import { hostQueueName } from "./queue.mjs";
 
 const hash = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra });
 /** What a retirement does not wait out or move, so a person settles it first. */
 const HOLDS_RETIRE = Object.freeze(MACHINE_BOUND.filter((what) => what !== "running" && what !== "queued"));
+/** Whether what is bound keeps a machine from leaving, `jobs` what the person said of those in line. */
+const holdsRetire = (rows, jobs) => rows.some((r) => HOLDS_RETIRE.includes(r.what)) || (jobs === "none" && rows.some((r) => r.what === "queued"));
 
 const HAND_ON_AGAIN_MS = 120_000;
 const OFF_AGAIN_MS = 15_000;
 
 /** `proxies()` the runtimes whose proxy is here, `timer()` whether the metrics timer is, `service()` null or why the worker's service cannot be removed here. */
-export function makeRetire({ host, named, managed, manager, dir, fs, valkeyHere, bound, proxies, timer, service, receiverHere, consoleHere, detached, begin, lock = () => ({ release() {} }), now = Date.now, log = () => {} }) {
+export function makeRetire({ host, named, managed, manager, dir, fs, valkeyHere, bound, failed, proxies, timer, service, receiverHere, consoleHere, detached, begin, lock = () => ({ release() {} }), now = Date.now, log = () => {} }) {
 	async function look({ jobs, deadlineMin }) {
 		if (!named) return refused("not-named");
 		if (!managed) return refused("not-managed");
@@ -44,12 +46,12 @@ export function makeRetire({ host, named, managed, manager, dir, fs, valkeyHere,
 		if (!detached()) return refused("no-detached-run");
 		const cannot = await service();
 		if (cannot) return refused(cannot);
-		let rows;
-		try { rows = await bound(); } catch { return refused("bound-unread"); }
-		const plan = { jobs, deadlineMin, bound: rows, proxies: await proxies(), timer: timer(), receiver: await receiverHere(), console: await consoleHere(), manager };
-		if (rows.some((r) => HOLDS_RETIRE.includes(r.what)) || (jobs === "none" && rows.some((r) => r.what === "queued"))) return refused("machine-bound", { plan });
+		let rows, gone;
+		try { [rows, gone] = await Promise.all([bound(), failed()]); } catch { return refused("bound-unread"); }
+		const plan = { jobs, deadlineMin, bound: rows, failed: gone, proxies: await proxies(), timer: timer(), receiver: await receiverHere(), console: await consoleHere(), manager };
+		if (holdsRetire(rows, jobs)) return refused("machine-bound", { plan });
 		// Which jobs run is not bound, they are waited for; which are in line is, by their number.
-		return { plan, digest: hash({ op: "retire", host, jobs, deadlineMin, queued: rows.find((r) => r.what === "queued")?.count ?? 0, proxies: plan.proxies, timer: plan.timer }) };
+		return { plan, digest: hash({ op: "retire", host, jobs, deadlineMin, queued: rows.find((r) => r.what === "queued")?.count ?? 0, failed: gone, proxies: plan.proxies, timer: plan.timer }) };
 	}
 	return {
 		async plan(input) {
@@ -96,21 +98,25 @@ export async function retireAtStart({ dir, fs, host, openOwn, log = () => {} }) 
 	}
 }
 
-/** A retirement that is not to be: the queue as a person had it, and the journal gone. */
-async function callOff({ dir, fs, journal, queue, why, log }) {
+/** A retirement that is not to be: the queue as a person had it, why it is off kept for its page, and the journal gone. */
+async function callOff({ dir, fs, journal, queue, why, now = Date.now, log }) {
 	if (journal.paused === false) await queue.resume();
+	await writeRetired(await queue.client, { v: 1, host: journal.host, at: Number(now()), by: journal.by, from: "machine", done: false, steps: [], off: why });
 	removeJournal(dir, { fs });
 	log("machine_retire_off", { host: journal.host, why });
 }
 
 /**
  * The worker's half: no new job, the own queue paused, the running ones waited for, then the detached run. `stopTaking()` ends
- * this worker's pickups, `finished()` resolves when its jobs are done (false where this worker is ending itself), `stray()` answers whether one of them now waits for this
- * very machine (host-lost.mjs), `launch()` starts the run (true where its manager took it), `giveUp()` lets this worker take
+ * this worker's pickups, `finished()` resolves when its jobs are done (false where this worker is ending itself), `bound()` answers
+ * what is bound here now, `launch()` starts the run (true where its manager took it), `giveUp()` lets this worker take
  * jobs again. A retirement that is off and whose journal or queue could not be put back is tried until it can.
  * Called at the apply and at a start that finds the journal. Never throws.
+ *
+ * LOOKED AT AGAIN BEFORE IT IS HANDED ON, with the queue paused and nothing taken: a job, a lost job or an automation that came
+ * meanwhile holds it as it would have held the plan, and calls it off with that reason.
  */
-export async function drainForRetire({ dir, fs, openOwn, stopTaking, finished, stray = async () => false, launch, giveUp, maxTries = Number.POSITIVE_INFINITY, now = Date.now, wait = (ms) => new Promise((r) => { setTimeout(r, ms).unref?.(); }), log = () => {} }) {
+export async function drainForRetire({ dir, fs, openOwn, stopTaking, finished, bound, launch, giveUp, maxTries = Number.POSITIVE_INFINITY, now = Date.now, wait = (ms) => new Promise((r) => { setTimeout(r, ms).unref?.(); }), log = () => {} }) {
 	let { journal } = readJournal(dir, { fs });
 	if (journal?.op !== "retire") return "none";
 	stopTaking();
@@ -118,7 +124,7 @@ export async function drainForRetire({ dir, fs, openOwn, stopTaking, finished, s
 		giveUp();
 		for (let tries = 1; ; tries += 1) {
 			const queue = openOwn();
-			try { await callOff({ dir, fs, journal, queue, why, log }); return "off"; } catch { if (tries === 1) log("machine_retire_waits", { host: journal.host, why }); } finally { await queue.close().catch(() => {}); }
+			try { await callOff({ dir, fs, journal, queue, why, now, log }); return "off"; } catch { if (tries === 1) log("machine_retire_waits", { host: journal.host, why }); } finally { await queue.close().catch(() => {}); }
 			if (tries >= maxTries) return "waits";
 			await wait(OFF_AGAIN_MS);
 		}
@@ -136,9 +142,13 @@ export async function drainForRetire({ dir, fs, openOwn, stopTaking, finished, s
 		if (ended === "deadline") return off("deadline");
 		// This worker is ending for another reason, its jobs with it: the next one judges the journal (`retireAtStart`).
 		if (ended === "stopping") return "waits";
-		let strays = true;
-		try { strays = await stray(); } catch { strays = true; }
-		if (strays) return off("job-waits-here");
+		let rows;
+		try {
+			const queue = openOwn();
+			try { await queue.pause(); } finally { await queue.close().catch(() => {}); }
+			rows = await bound();
+		} catch { return off("bound-unread"); }
+		if (holdsRetire(rows, journal.jobs)) { log("machine_retire_held", { host: journal.host, by: rows.map((r) => r.what) }); return off("machine-bound"); }
 		try { writeJournal(dir, (journal = { ...journal, drained: true }), { fs }); } catch { return off("journal"); }
 	}
 	// The run stops this very worker. One that is still here after a while was not stopped, so the run died: it is started
@@ -149,7 +159,8 @@ export async function drainForRetire({ dir, fs, openOwn, stopTaking, finished, s
 		log("machine_retire_handed_on", { host: journal.host, started, tries });
 		if (tries >= maxTries) return started ? "handed-on" : "waits";
 		await wait(HAND_ON_AGAIN_MS);
-		if (readJournal(dir, { fs }).journal?.op !== "retire") return "handed-on";
+		// Over, and this worker with it; or called off by that run, and this worker takes work again.
+		if (readJournal(dir, { fs }).journal?.op !== "retire") { giveUp(); return "handed-on"; }
 	}
 }
 
@@ -166,13 +177,27 @@ export function launchFinish({ dir, execPath, cliPath, env, platform = process.p
  * The rest of a retirement, on the machine and with no worker needed: `{ ok, steps }`. `removeWorker()`, `removeProxies()` and
  * `removeTimer()` answer `"done"`, `"nothing"` or `"failed"`. The worker's service goes before anything in Valkey does, or it
  * would write there again; nothing after a failed step that a later one stands on.
+ *
+ * A JOB THAT CAME INTO LINE after the worker's last look. While its worker is there the retirement is called off (`off`), and that
+ * worker takes work again. Once it is gone the jobs that may move are moved, whatever the person said of there being none, and one
+ * that only this machine may run is named (`stuck`): it is cancelled, and the same command ends it.
  */
 export async function finishRetire({ dir, fs, redis, open, workerRuns = async () => false, removeWorker, removeProxies, removeTimer, now = Date.now, log = () => {} }) {
 	const { journal } = readJournal(dir, { fs });
 	if (journal?.op !== "retire") return { ok: false, none: true, steps: [] };
 	const { host } = journal;
 	// Asked by a person while the worker still waits for its jobs: it would end them.
-	if (!journal.drained && (await workerRuns())) return { ok: false, waits: true, steps: [] };
+	const runs = await workerRuns();
+	if (!journal.drained && runs) return { ok: false, waits: true, steps: [] };
+	if (runs) {
+		const rows = (await boundInValkey(redis, host, { open })).filter((r) => ["queued", "pinned"].includes(r.what));
+		if (holdsRetire(rows, journal.jobs)) {
+			const queue = open(hostQueueName(host));
+			try { await callOff({ dir, fs, journal, queue, why: "machine-bound", now, log }); } finally { await queue.close().catch(() => {}); }
+			return { ok: false, off: rows, steps: [] };
+		}
+	}
+	let stuck = [];
 	const steps = [{ step: "pause", state: "done" }, { step: "wait", state: "done" }];
 	const step = async (name, act) => {
 		let state;
@@ -182,57 +207,48 @@ export async function finishRetire({ dir, fs, redis, open, workerRuns = async ()
 	};
 	const said = (done) => writeRetired(redis, { v: 1, host, at: Number(now()), by: journal.by, from: "machine", done, steps }).catch(() => {});
 	const all = await step("worker", removeWorker)
-		&& await step("jobs", () => settleJobs({ host, jobs: journal.jobs, open }))
+		&& await step("jobs", async () => { const got = await settleJobs(redis, host, { open }); stuck = got.stuck; return got.state; })
 		&& await step("proxy", removeProxies)
 		&& await step("timer", removeTimer)
 		&& await step("queue", async () => ((await removeQueues(host, { open })).ok ? "done" : "failed"))
 		&& await step("keys", async () => { await clearNameKeys(redis, host); return "done"; });
 	await said(all);
-	if (!all) return { ok: false, steps };
+	if (!all) return { ok: false, steps, ...(stuck.length > 0 ? { stuck } : {}) };
 	removeJournal(dir, { fs });
 	log("machine_retired", { host });
 	return { ok: true, steps };
 }
 
-/** The jobs in line on a machine's queue go to the shared one, or there are none: `"done"`, `"nothing"`, `"failed"`. */
-async function settleJobs({ host, jobs, open, dropped = 0 }) {
-	const own = open(hostQueueName(host));
-	const shared = open(QUEUE);
-	try {
-		const { waiting, active } = await jobsOn(own);
-		if (waiting.length === 0) return active.length <= dropped ? "nothing" : "failed";
-		if (jobs !== "move") return "failed";
-		await moveJobs(own, shared);
-		return active.length <= dropped ? "done" : "failed";
-	} finally {
-		await Promise.all([own.close().catch(() => {}), shared.close().catch(() => {})]);
-	}
+/** The jobs in line on a machine's queue go to the machines that stay: `{ state, stuck }`, `stuck` the ones that could not. */
+async function settleJobs(redis, host, { open }) {
+	const { moved, stayed } = await giveJobsAway(redis, host, { open });
+	return { state: stayed.length > 0 ? "failed" : moved.length > 0 ? "done" : "nothing", stuck: stayed };
 }
 
 /**
  * A machine that went away, retired from a console with nothing of that machine: planned by `goneFacts`, done by `retireGone`.
  * Only while its row is gone: a machine that beats retires itself, and one whose row was not read is not known to be gone.
- * A run it had begun is given up and named in the plan (`cut`): its queue has no other reader to end it, and a paid run is never
- * started again by itself. Its kept workspaces and its services are on its own disk; where it comes back, it is a machine of that
- * name again.
+ * A run it had begun is named in the plan (`cut`) and ended by the next machine that takes a job, as any run whose worker died: a paid
+ * run is never started again by itself. What only that machine may run holds it, as it holds a machine that is there. Its kept
+ * workspaces and its services are on its own disk; where it comes back, it is a machine of that name again.
  */
-export async function goneFacts(redis, host, { open, questions, tasks }) {
-	if (Number(await redis.exists(hostKey(host))) !== 0) return { live: true, bound: [], cut: [] };
+export async function goneFacts(redis, host, { open, questions, tasks, automations = async () => [] }) {
+	if (Number(await redis.exists(hostKey(host))) !== 0) return { live: true, bound: [], cut: [], failed: 0 };
 	const runs = await cutShort(redis, host, { open });
-	const bound = await boundInValkey(redis, host, { open, questions, tasks });
-	return { live: false, bound: runs.all ? bound.filter((r) => r.what !== "running") : bound, cut: runs.all ? runs.ids : [] };
+	const bound = mergeBound(MACHINE_BOUND, await boundInValkey(redis, host, { open, gone: true, questions, tasks }), boundHere({ automations: await automations(host) }));
+	return { live: false, bound: runs.all ? bound.filter((r) => r.what !== "running") : bound, cut: runs.all ? runs.ids : [], failed: await failedOn(host, { open }) };
 }
 /** Whether a gone machine may be retired as asked, or the reason it may not. */
 export function goneRefusal(facts, jobs) {
 	if (facts.live) return "machine-changing";
 	return facts.bound.some((r) => r.what !== "queued" && r.what !== "recovery") || (jobs !== "move" && facts.bound.some((r) => r.what === "queued")) ? "machine-bound" : null;
 }
-export async function retireGone({ redis, host, jobs, by, open, questions, tasks, now = Date.now }) {
-	const facts = await goneFacts(redis, host, { open, questions, tasks });
+export async function retireGone({ redis, host, jobs, by, open, questions, tasks, automations, now = Date.now }) {
+	const facts = await goneFacts(redis, host, { open, questions, tasks, automations });
 	const why = goneRefusal(facts, jobs);
 	if (why !== null) return refused(why, { facts });
-	const steps = [{ step: "jobs", state: await settleJobs({ host, jobs, open, dropped: facts.cut.length }) }];
-	const queue = steps[0].state !== "failed" && (await removeQueues(host, { open, dropped: facts.cut.length })).ok;
+	const steps = [{ step: "jobs", state: (await settleJobs(redis, host, { open })).state }];
+	const queue = steps[0].state !== "failed" && (await removeQueues(host, { open })).ok;
 	steps.push({ step: "queue", state: queue ? "done" : "failed" });
 	if (queue) { await clearNameKeys(redis, host); steps.push({ step: "keys", state: "done" }); }
 	await writeRetired(redis, { v: 1, host, at: Number(now()), by, from: "console", done: queue, steps });

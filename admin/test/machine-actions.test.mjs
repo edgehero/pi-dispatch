@@ -13,7 +13,7 @@ const D = "a".repeat(64);
 const act = (name) => MACHINE_ACTIONS.find((a) => a.name === name);
 const PLANS = {
   rename: { to: "attic", bound: [], automations: 1, receiver: "restart", console: true, manager: "systemd" },
-  retire: { jobs: "move", deadlineMin: 30, bound: [{ what: "running", count: 1, names: ["gh-1"] }, { what: "queued", count: 2, names: ["gh-2", "gh-3"] }], proxies: ["docker"], timer: true, receiver: true, console: false, manager: "systemd" },
+  retire: { jobs: "move", deadlineMin: 30, bound: [{ what: "running", count: 1, names: ["gh-1"] }, { what: "queued", count: 2, names: ["gh-2", "gh-3"] }], proxies: ["docker"], timer: true, receiver: true, console: false, manager: "systemd", failed: 3 },
   "image-pull": { release: "5.9.0", venues: ["docker"], present: false, setting: { kind: "custom", value: "acme/job:1" }, repoint: false, running: false, last: null },
   "proxy-reload": { proxies: ["docker"] },
   "proxy-rules": { proxies: ["docker"], own: 2, added: 3, removed: 1, jobs: [{ id: "gh-1", ageSec: 90 }], jobsMore: 0 },
@@ -49,7 +49,7 @@ test("a preview says what is cut, moved, left and not undone", async () => {
   assert.match(await said("host-rename"), /1 automation in its triggers file names mini1/);
   assert.match(await said("host-retire"), /If this is cut short, run pi-dispatch machine finish/);
   assert.match(await said("host-rename"), /If this is cut short, its worker goes on[^]*service restart/);
-  assert.match(await said("host-retire"), /waits up to 30 minutes for the 1 job it runs\. Past that nothing is ended[^]*2 jobs in line for it go to the shared queue[^]*egress proxy \(Docker\), its metrics timer[^]*never touches Valkey[^]*cannot be taken back/);
+  assert.match(await said("host-retire"), /waits up to 30 minutes for the 1 job it runs\. Past that nothing is ended[^]*2 jobs in line for it go to machines that can run them: the shared queue[^]*3 failed jobs on its queue are removed with it[^]*egress proxy \(Docker\), its metrics timer[^]*never touches Valkey[^]*cannot be taken back/);
   assert.match(await said("host-image-pull"), /Jobs there run acme\/job:1, an image of your own, and go on running it/);
   const image = (setting, state = "planned") => act("host-image-pull").preview(BODIES["host-image-pull"], world({ plan: () => ({ state, reason: "ready", digest: D, plan: { ...PLANS["image-pull"], setting } }) }).ctx);
   const unproven = { kind: "default", value: "pi-job:latest" };
@@ -66,7 +66,7 @@ test("a machine that is still bound names each thing and what settles it, every 
   const lines = boundLines(bound);
   assert.equal(lines.length, MACHINE_BOUND.length);
   for (const line of lines) assert.match(line, /^7 .+: x and 6 more\. To settle it: .+\.$/);
-  const w = world({ plan: () => ({ state: "refused", reason: "machine-bound", plan: { ...PLANS.rename, bound: bound.slice(4, 5) } }) });
+  const w = world({ plan: () => ({ state: "refused", reason: "machine-bound", plan: { ...PLANS.rename, bound: bound.filter((b) => b.what === "resident") } }) });
   const out = await act("host-rename").preview(BODIES["host-rename"], w.ctx);
   assert.deepEqual([out.status, out.refusal], [409, "mini1 still has work, so it is not renamed. 7 always-on automations run on it: x and 6 more. To settle it: give it another machine in the triggers file. Nothing was changed."]);
 });
@@ -94,12 +94,12 @@ test("a body out of shape asks nothing", async () => {
 });
 
 test("a gone machine is retired by this console, and only as it was previewed", async () => {
-  let facts = { live: false, bound: [{ what: "queued", count: 1, names: ["gh-1"] }], cut: ["gh-9"] };
+  let facts = { live: false, bound: [{ what: "queued", count: 1, names: ["gh-1"] }], cut: ["gh-9"], failed: 1 };
   const done = [];
   const goneMachines = { facts: async () => ({ facts }), retire: async (r) => { done.push(r); return { state: "applied" }; } };
   const ctx = { session: { name: "ann" }, a: { goneMachines } };
   const out = await act("host-retire-gone").preview({ host: "mini1", jobs: "move" }, ctx);
-  assert.match(out.summary.join("\n"), /1 run it had begun and never ended is given up: gh-9[^]*1 job in line for it goes to the shared queue[^]*comes back as mini1/);
+  assert.match(out.summary.join("\n"), /1 run it had begun and never ended is given up: gh-9\. The next machine to take work ends it as failed[^]*1 job in line for it goes to a machine that can run it[^]*1 failed job on its queue is removed[^]*comes back as mini1/);
   assert.deepEqual(await act("host-retire-gone").apply({ payload: out.payload }, ctx), { ok: true, state: "applied", host: "mini1" });
   facts = { ...facts, cut: [] };
   assert.match((await act("host-retire-gone").apply({ payload: out.payload }, ctx)).invalid, /changed since the preview/);

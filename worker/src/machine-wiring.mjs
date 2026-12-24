@@ -7,21 +7,20 @@ import * as nodeFs from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { makeRedisClient, parseConnection } from "./connection.mjs";
-import { makeDockerExec, recordPull } from "./disk-docker.mjs";
-import { keptRuns } from "./disk-keeping.mjs";
+import { dropImageClaims, makeDockerExec, recordPull } from "./disk-docker.mjs";
+import { deploymentOf, keptRuns } from "./disk-keeping.mjs";
 import { openQuestions } from "./question-record.mjs";
 import { publishRedactor, secretValuesIn } from "./doctor-results.mjs";
 import { makeDoctorSpawner } from "./doctor-spawner.mjs";
 import { runWithInput } from "./endpoint-grants.mjs";
 import { detachedManagerOf } from "./host-backup.mjs";
-import { hostRetryKey } from "./host-lost.mjs";
 import { managerOf } from "./host-operations.mjs";
 import { makeReleaseLookup, releaseBefore } from "./host-upgrade.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
 import { MACHINE_BOUND } from "./machine-contract.mjs";
 import { proxiesHere, removeProxies, removeTimer, removeWorker, valkeyIsHere } from "./machine-here.mjs";
 import { freeJournalLock, readJournal, writeJournal } from "./machine-journal.mjs";
-import { boundHere, boundInValkey, mergeBound, nameTaken } from "./machine-names.mjs";
+import { automationsOn, boundHere, boundInValkey, failedOn, mergeBound, nameTaken } from "./machine-names.mjs";
 import { makeImagePull, makeMetricsTimer, makeServiceLog, makeVenueCheck, metricsTimerNow } from "./machine-ops.mjs";
 import { makeProxyOperations } from "./machine-proxy.mjs";
 import { finishRename, finishRenameOnce, makeRename, renameAtStart } from "./machine-rename.mjs";
@@ -37,6 +36,9 @@ const NO_IMAGE_RE = /no such image|image not known/i;
 export const RETIRE_HOLD = "machine-retire";
 const runner = (spawnFn, env) => (bin, args) => runWithInput((b, a, opts) => spawnFn(b, a, { ...opts, env }), bin, args, "", { timeoutMs: COMMAND_MS });
 const once = (events, rest) => makeDoctorSpawner({ intervalMs: 0, events: { overlapped: `${events}_overlapped`, spawnFailed: `${events}_failed`, finished: `${events}_finished` }, ...rest });
+
+/** What the images are held by on Docker goes with the name (`exchange`, disk-docker.mjs). Podman holds none so. */
+const dropClaims = ({ run, bins, dir, fs }) => async (name) => !bins.includes("docker") || dropImageClaims({ run: (args) => run("docker", args), by: deploymentOf(dir, name, { fs }).by });
 
 /** The runtimes a deployment's venues use here, by their CLI. */
 const runtimesOf = (config) => [...(config.backends.includes("local") ? ["docker"] : []), ...(config.backends.includes("podman") ? ["podman"] : [])];
@@ -60,13 +62,19 @@ export function wireMachine({ config, env, redis, connection, deployDir, cliPath
 		const planned = await receiver.plan();
 		return ["missing-service", "missing-receiver"].includes(planned?.refusal) ? "none" : !planned || planned.refusal ? "not-ours" : "restart";
 	};
+	/** The switched-on automations of this machine's triggers file that name it (`run.worker`). Throws where the file does not read; none is none. */
+	const automations = () => {
+		let text;
+		try { text = fs.readFileSync(config.triggersFile, "utf8"); } catch (error) { if (error?.code === "ENOENT") return []; throw error; }
+		return automationsOn(parseTriggersDocument(text, config.triggersFile).triggers, host);
+	};
 	/** What is bound here: this machine's own files and Valkey's, each of which must have been read. */
-	const bound = async () => {
+	const bound = async ({ leaving = false } = {}) => {
 		const mine = residents();
 		const kept = config.sandboxDir ? keptRuns(config.sandboxDir, { set: config.sandboxDirSet, fs }) : [];
 		if (mine === null || kept === null) throw new Error("what is bound here was not read");
 		const running = (runningJobs() ?? []).map((j, i) => publishedJobId(j?.id) ?? `unnamed-${i + 1}`);
-		return mergeBound(MACHINE_BOUND, await boundInValkey(redis, host, { open, questions: () => openQuestions(questions), tasks: () => folderTasks.rows() }), boundHere({ running, residents: mine, sandboxes: kept.map((r) => r.name), connections: await connections() }));
+		return mergeBound(MACHINE_BOUND, await boundInValkey(redis, host, { open, questions: () => openQuestions(questions), tasks: () => folderTasks.rows() }), boundHere({ running, residents: mine, automations: leaving ? automations() : [], sandboxes: kept.map((r) => r.name), connections: await connections() }));
 	};
 	const under = () => readJournal(deployDir, { fs });
 	const shared = { host, named: config.workerNameDeclared === true, managed, dir: deployDir, fs, valkeyHere, bound, lock, now, log };
@@ -77,7 +85,7 @@ export function wireMachine({ config, env, redis, connection, deployDir, cliPath
 			dir: deployDir, fs, openOwn, launch: finish, now, log,
 			stopTaking: () => supervisor()?.hold?.(RETIRE_HOLD),
 			finished: () => supervisor()?.idle?.(RETIRE_HOLD),
-			stray: async () => Number(await redis.hlen(hostRetryKey(host))) > 0,
+			bound: () => bound({ leaving: true }),
 			// Nothing is stopped and nothing restarts: this worker takes work again, beside what it still runs.
 			giveUp: () => supervisor()?.release?.(RETIRE_HOLD),
 		}).catch((error) => log("machine_retire_failed", { code: typeof error?.code === "string" ? error.code : "error" })).finally(() => { draining = null; });
@@ -87,12 +95,10 @@ export function wireMachine({ config, env, redis, connection, deployDir, cliPath
 		rename: makeRename({
 			...shared, manager: managerOf(platform), env: envFile, restart, receiver: receiverState, consoleHere: consoleInstalled,
 			taken: (name) => nameTaken(redis, name, { open }),
-			automations: () => {
-				try { return parseTriggersDocument(fs.readFileSync(config.triggersFile, "utf8"), config.triggersFile).triggers.filter((t) => t?.run?.worker === host).length; } catch { return 0; }
-			},
+			automations: () => automations().length,
 		}),
 		retire: makeRetire({
-			...shared, manager: managerOf(platform), proxies: () => proxiesHere(world), timer: () => ["linux", "darwin"].includes(platform) && metricsTimerNow({ platform, home, fs }).on === true,
+			...shared, bound: () => bound({ leaving: true }), failed: () => failedOn(host, { open }), manager: managerOf(platform), proxies: () => proxiesHere(world), timer: () => ["linux", "darwin"].includes(platform) && metricsTimerNow({ platform, home, fs }).on === true,
 			receiverHere: async () => (await receiverState()) !== "none", consoleHere: consoleInstalled, service: workerInstalled, begin: () => { setTimeout(drain, 250); },
 			// env-internal PATH: the operator's own command search path, to find systemd-run.
 			detached: () => detachedManagerOf({ platform, managed, path: env?.PATH }) !== null,
@@ -127,7 +133,7 @@ export function wireMachine({ config, env, redis, connection, deployDir, cliPath
 			const { journal } = under();
 			if (journal?.op === "retire" && journal.host === host) drain();
 			if (journal?.op === "rename" && journal.to === host) {
-				finishing = finishRename({ dir: deployDir, redis, open, fs, log, afterwards: async () => {
+				finishing = finishRename({ dir: deployDir, redis, open, fs, log, dropClaims: dropClaims({ run, bins, dir: deployDir, fs }), afterwards: async () => {
 					if (!receiver || (await receiverState()) !== "restart") return;
 					const planned = await receiver.plan();
 					if (!planned.refusal) await receiver.apply(planned);
@@ -185,8 +191,8 @@ export async function runMachineFinish({ env, shellEnv = env, dir = process.cwd(
 		const fresh = readJournal(dir, { fs }).journal;
 		if (fresh && (fresh.op === "rename" || fresh.drained || !(await state()).running)) writeJournal(dir, { ...fresh, lock: locked.text }, { fs });
 		if (journal.op === "rename") {
-			const ended = await finishRenameOnce({ dir, redis, open, fs, log });
-			out(ended ? `${journal.from} is ${journal.to} now, and nothing goes by the old name.\n` : "A job still runs under the old name. Run pi-dispatch machine finish again when it is over.\n");
+			const ended = await finishRenameOnce({ dir, redis, open, fs, log, dropClaims: dropClaims(world) });
+			out(ended ? `${journal.from} is ${journal.to} now, and nothing goes by the old name.\n` : "A job still runs under the old name, or Docker did not answer. Run pi-dispatch machine finish again in a minute.\n");
 			return ended ? 0 : 1;
 		}
 		// The last word before anything goes: this is never the machine that holds Valkey.
@@ -195,12 +201,14 @@ export async function runMachineFinish({ env, shellEnv = env, dir = process.cwd(
 		const got = await finishRetire({
 			dir, fs, redis, open, now, log,
 			workerRuns: async () => (await state()).running === true,
-			removeWorker: () => removeWorker({ state, runService, serviceDeps, world }),
+			removeWorker: async () => { const got = await removeWorker({ state, runService, serviceDeps, world }); return got === "failed" || (await dropClaims(world)(journal.host)) ? got : "failed"; },
 			removeProxies: () => removeProxies(world),
 			removeTimer: () => removeTimer(world),
 		});
-		if (got.waits) { out(`${journal.host} still waits for the jobs it runs. Its worker goes on by itself.\n`); return 1; }
+		if (got.waits) { out(`${journal.host} still waits for the jobs it runs, and its worker goes on by itself. To end it without waiting, stop that worker (pi-dispatch service stop), then run pi-dispatch machine finish again.\n`); return 1; }
+		if (got.off) { out(`The retirement of ${journal.host} is called off, and its worker takes work again: ${got.off.map((r) => `${r.count} ${r.what === "pinned" ? "in line that only it may run" : "in line"} (${r.names.join(", ")})`).join("; ")}. Cancel them, or change the automation that starts them, and retire it again.\n`); return 1; }
 		for (const { step, state: how } of got.steps) out(`${how === "failed" ? "not done" : how === "nothing" ? "nothing to do" : "done"}: ${step}\n`);
+		if (got.stuck) out(`Not moved: ${got.stuck.slice(0, 5).join(", ")}${got.stuck.length > 5 ? ` and ${got.stuck.length - 5} more` : ""}. Only ${journal.host} may run ${got.stuck.length === 1 ? "it" : "them"}, or its last worker still holds ${got.stuck.length === 1 ? "it" : "them"}, which ends within a minute. Cancel each that stays: pi-dispatch cancel <jobId>\n`);
 		out(got.ok ? `${journal.host} is retired. Its folder, its images and its logs are left where they are.\n` : "Not all of it is done. Run pi-dispatch machine finish again to go on.\n");
 		return got.ok ? 0 : 1;
 	} catch (error) {

@@ -13,7 +13,9 @@
  * runs once that machine does, and until then the page that shows the start says what it waits for.
  */
 import { forgeDeliveryJobId } from "./job-id.mjs";
-import { jobNeeds, liveHostsSayVenues, routeForgeJob } from "./capabilities.mjs";
+import { capableHosts, jobNeeds, liveHostsSayVenues, routeForgeJob } from "./capabilities.mjs";
+import { isSchedulerJobId } from "./bullmq-internals.mjs";
+import { forgeSpec } from "./forges.mjs";
 import { QUEUE, hostQueueName } from "./queue.mjs";
 
 /**
@@ -27,6 +29,21 @@ export const placeJob = ({ readHosts, now = Date.now }) => async (jobId, fields)
 	const name = routeForgeJob({ hosts, needs, jobId, now });
 	return name === null ? QUEUE : hostQueueName(name);
 };
+
+/**
+ * Whether a job in line on one machine's own queue may run on that machine alone (issue #1361), so it is never given to another.
+ * `others` are the live hosts without that machine. Everything but a forge's job with nothing of the machine in it: a job in one of
+ * its folders, one its automation names it for (`worker`, a local event), a run of its own schedule, one that goes on from a checkpoint,
+ * a parked conversation or a fork kept there, and a job that needs a secret or wait profile, a venue or a label no other live
+ * machine has.
+ */
+export function onlyThere(job, others) {
+	const data = job?.data ?? {};
+	if (!forgeSpec(data.kind) || isSchedulerJobId(job.id) || data.worker !== undefined || data.localEvent !== undefined) return true;
+	if (data.recovery > 0 || data.parkedReply === true || data.fork !== undefined) return true;
+	const needs = jobNeeds(data);
+	return needs.length > 0 && capableHosts({ hosts: others, needs }).capable.length === 0;
+}
 
 /** The same for a new task's job, by its kind and fields: the queue the receiver would choose for its label's. */
 export const taskQueueOf = (deps) => {

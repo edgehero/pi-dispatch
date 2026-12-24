@@ -41,6 +41,17 @@ const idList = (text) => {
 	return ids.every((id) => IMAGE_ID_RE.test(id)) ? ids : null;
 };
 
+/**
+ * Take back what a deployment said on this Docker, where it goes by that name no longer (issue #1361): its images would be held as
+ * another deployment's for good. `run` is a bounded run of the CLI. Whether nothing of it is left.
+ */
+export async function dropImageClaims({ run, by }) {
+	const ls = await run(["volume", "ls", "-q", "--filter", `label=${CLAIM.by}=${by}`]);
+	if (ls.code !== 0) return false;
+	const names = lines(ls.stdout).map((l) => l.trim()).filter((name) => name.startsWith(`${CLAIM_VOLUME}${by}-`));
+	return names.length === 0 || (await run(["volume", "rm", ...names])).code === 0;
+}
+
 /** One bounded run of the CLI: `{ code, stdout, stderr, ended }`, `ended` `close`, `timeout`, `error` or `overflow`. */
 export function makeDockerExec({ spawn = nodeSpawn, bin = "docker", env = undefined } = {}) {
 	return (args, { timeoutMs = DISK_READ_TIMEOUT_MS } = {}) => new Promise((resolve) => {

@@ -280,6 +280,13 @@ export function routeForgeJob({ hosts, needs, jobId, now = () => Date.now(), fre
 	return routable.length === 0 ? null : routable[hashIndex(String(jobId ?? ""), routable.length)];
 }
 
+/** The live hosts that have every one of `needs`, how many are live, and how many needs could be judged (a fleet mid-upgrade, above). */
+export function capableHosts({ hosts, needs, freshMs = ROUTE_FRESH_MS }) {
+	const live = hosts.filter((h) => isFresh(h, freshMs)).map((h) => ({ host: h, caps: parseCaps(h?.caps) }));
+	const judged = live.every((h) => saysVenues(h.caps)) ? needs : needs.filter((n) => !n.startsWith(`${CAP_VENUE}:`));
+	return { live: live.length, judged: judged.length, capable: live.filter((h) => judged.every((n) => h.caps.has(n))).map((h) => h.host) };
+}
+
 /**
  * The hosts a job with `needs` may be placed on, sorted, or an empty list where the rule above abstains and it goes on the
  * shared queue. Which of them takes one job comes with that job's id; the console says all of them, before there is one.
@@ -288,15 +295,10 @@ export function hostsPlacedOn({ hosts, needs, freshMs = ROUTE_FRESH_MS } = {}) {
 	if (!Array.isArray(needs) || needs.length === 0) return []; // (1)
 	if (!Array.isArray(hosts) || hosts.length === 0) return []; // (4) unreadable registry, or nobody home
 
-	const live = hosts.filter((h) => isFresh(h, freshMs)).map((h) => ({ host: h, caps: parseCaps(h?.caps) }));
-	if (live.length === 0) return [];
-
-	const judged = live.every((h) => saysVenues(h.caps)) ? needs : needs.filter((n) => !n.startsWith(`${CAP_VENUE}:`));
-	if (judged.length === 0) return []; // (1), for a job whose one need is a venue some live host says nothing about
-
-	const capable = live.filter((h) => judged.every((n) => h.caps.has(n))).map((h) => h.host);
+	const { live, judged, capable } = capableHosts({ hosts, needs, freshMs });
+	if (live === 0 || judged === 0) return []; // (1), for a job whose one need is a venue some live host says nothing about
 	if (capable.length === 0) return []; // (3)
-	if (capable.length === live.length) return []; // (2)
+	if (capable.length === live) return []; // (2)
 
 	// Only a host that DECLARED a name drains a queue of its own; an undeclared one reads the shared queue
 	// only, so routing to it would be routing into a queue nothing drains. With none of them left, (4).

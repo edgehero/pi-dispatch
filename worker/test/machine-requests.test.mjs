@@ -87,7 +87,7 @@ test("each plan is read back through its own closed facts: a path, a text or an 
 	const bound = [{ what: "queued", count: 7, names: ["gh-1", "gh-2"] }];
 	const plans = {
 		rename: { to: "worker-b", bound: [], automations: 2, receiver: "restart", console: false, manager: "systemd" },
-		retire: { jobs: "move", deadlineMin: 30, bound, proxies: ["docker"], timer: true, receiver: true, console: false, manager: "launchd" },
+		retire: { jobs: "move", deadlineMin: 30, bound, proxies: ["docker"], timer: true, receiver: true, console: false, manager: "launchd", failed: 2 },
 		"image-pull": { release: "5.8.1", venues: ["docker"], present: false, setting: { kind: "official", value: "ghcr.io/edgehero/pi-job:5.8.0" }, repoint: true, running: false, last: { at, release: "5.8.0", state: "refused", reason: "pull-failed" } },
 		"proxy-reload": { proxies: ["docker"] },
 		"proxy-rules": { proxies: ["docker"], own: 1, added: 2, removed: 0, jobs: [{ id: "gh-1", ageSec: 9 }], jobsMore: 0 },

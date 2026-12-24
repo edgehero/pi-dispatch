@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { makeCutShort, makeDiskDocker, makeDockerExec, sizeBytes } from "../src/disk-docker.mjs";
+import { makeCutShort, makeDiskDocker, makeDockerExec, sizeBytes, dropImageClaims } from "../src/disk-docker.mjs";
 
 const id = (n) => `sha256:${String(n).padStart(64, "0")}`;
 const ok = (stdout = "") => ({ code: 0, stdout, stderr: "", ended: "close" });
@@ -84,6 +84,18 @@ test("deployments on one daemon say which images they name and pulled, and read 
 	// Two workers of one folder have one image list: only what each names holds for the other.
 	await a([id(1)], [id(1), id(2)]);
 	assert.deepEqual([...(await sibling([id(6)], [id(2)]))].sort(), [id(1), id(5)]);
+});
+test("a name that is no more takes back what it said, and no other's", async () => {
+	const v = volumes();
+	await v.as("aaaa")([id(1)]);
+	await v.as("bbbb")([id(3)]);
+	const asked = [];
+	const run = async (args) => { asked.push(args.join(" ")); return args[1] === "ls" ? ok([...v.kept].filter(([, l]) => args.at(-1) === `label=dev.pi-dispatch.deployment=${l["dev.pi-dispatch.deployment"]}`).map(([name]) => name).join("\n")) : (v.kept.delete(args[2]), ok()); };
+	assert.equal(await dropImageClaims({ run, by: "aaaa" }), true);
+	assert.deepEqual([...v.kept.values()].map((l) => l["dev.pi-dispatch.deployment"]), ["bbbb"]);
+	assert.equal(await dropImageClaims({ run, by: "aaaa" }), true, "again is nothing more");
+	assert.equal(asked.filter((a) => a.startsWith("volume rm")).length, 1);
+	assert.equal(await dropImageClaims({ run: async () => no("down"), by: "aaaa" }), false, "a Docker that does not answer is asked again");
 });
 test("what another deployment says that does not read is not known, and a full disk still hears the others", async () => {
 	const v = volumes(), a = v.as("aaaa");

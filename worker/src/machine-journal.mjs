@@ -12,7 +12,7 @@
 import { randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
-import { RETIRE_JOBS, RETIRE_STEPS, RETIRE_STEP_STATES, machineName } from "./machine-contract.mjs";
+import { RETIRE_JOBS, RETIRE_OFF, RETIRE_STEPS, RETIRE_STEP_STATES, machineName } from "./machine-contract.mjs";
 import { isSetupLockText, removeDeadSetupLock } from "./setup-lock.mjs";
 
 export const MACHINE_JOURNAL_FILE = ".pi-dispatch-machine.json";
@@ -71,13 +71,14 @@ export function freeJournalLock(dir, { fs = nodeFs, ...opts } = {}) {
 }
 export const removeJournal = (dir, { fs = nodeFs } = {}) => fs.rmSync(join(dir, MACHINE_JOURNAL_FILE), { force: true });
 
-/** How a retirement went, for its page: `{ v, host, at, by, from, steps: [{ step, state }], done }`. */
+/** How a retirement went, for its page: `{ v, host, at, by, from, steps: [{ step, state }], done }`, and `off`, why it was called off, where it was. */
 export function parseRetired(raw) {
 	let v;
 	try { v = typeof raw === "string" ? JSON.parse(raw) : raw; } catch { return null; }
 	if (!object(v) || v.v !== 1 || !machineName(v.host) || !time(v.at) || !byName(v.by) || !["machine", "console"].includes(v.from) || typeof v.done !== "boolean") return null;
 	if (!Array.isArray(v.steps) || v.steps.length > RETIRE_STEPS.length || !v.steps.every((s) => RETIRE_STEPS.includes(s?.step) && RETIRE_STEP_STATES.includes(s?.state))) return null;
-	return { v: 1, host: v.host, at: v.at, by: v.by, from: v.from, done: v.done, steps: v.steps.map(({ step, state }) => ({ step, state })) };
+	if (v.off !== undefined && (v.done || !RETIRE_OFF.includes(v.off))) return null;
+	return { v: 1, host: v.host, at: v.at, by: v.by, from: v.from, done: v.done, steps: v.steps.map(({ step, state }) => ({ step, state })), ...(v.off === undefined ? {} : { off: v.off }) };
 }
 export const writeRetired = (redis, record) => redis.set(hostRetiredKey(record.host), JSON.stringify(record), "EX", RETIRED_TTL_S);
 export const readRetired = async (redis, host) => parseRetired(await redis.get(hostRetiredKey(host)));

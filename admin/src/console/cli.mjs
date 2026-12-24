@@ -1393,7 +1393,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         return got?.refusal ? "with this console's other settings it would not start" : null;
       },
       // Issue #1361: the machines that are gone, and the fleet upgrade with its driver: none without a Valkey client.
-      goneMachines: redis && m.goneMachines ? m.goneMachines.makeGoneMachines({ redis, url: side.paths.valkeyUrl, now }) : null,
+      goneMachines: redis && m.goneMachines ? m.goneMachines.makeGoneMachines({ redis, url: side.paths.valkeyUrl, triggersPath: side.paths.triggersPath, fs, now }) : null,
       fleetUpgrade: fleetUpgrade = redis && hostRequests && m.fleetUpgrade ? m.fleetUpgrade.makeFleetUpgradeService({
         redis, fleet, hostRequests, paths: side.paths, dir: config.dir, version: ownVersion, consoleRestart, readOnly: Boolean(config.readOnly), fs, now, log: (event, facts) => log(`console: ${event} ${JSON.stringify(facts)}`),
         self: () => m.readModel.doctorSelfName?.(side.env) ?? null,

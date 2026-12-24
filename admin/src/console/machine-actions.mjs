@@ -45,9 +45,11 @@ const jobsText = (jobs, more) => `${jobs.map((j) => `${j.id} (${ageText(j.ageSec
 const BOUND = Object.freeze({
   running: ["job runs", "jobs run", "let it finish, or cancel it"],
   queued: ["job is in line for it", "jobs are in line for it", "move or cancel them"],
+  pinned: ["job in line may run on it alone", "jobs in line may run on it alone", "cancel it, or let it run there first"],
   retrying: ["lost job waits for it to come back", "lost jobs wait for it to come back", "cancel it, or let it run again"],
   preparing: ["sandbox is being prepared", "sandboxes are being prepared", "let it finish"],
   resident: ["always-on automation runs on it", "always-on automations run on it", "give it another machine in the triggers file"],
+  automation: ["automation that is on names it", "automations that are on name it", "switch it off, or give it another machine (run.worker) in the triggers file"],
   sandbox: ["kept sandbox is on it", "kept sandboxes are on it", "end it on Sandboxes"],
   recovery: ["run's checkpoint is kept on it", "runs' checkpoints are kept on it", "let it recover, or cancel it"],
   subscription: ["plan is signed in on it", "plans are signed in on it", "move the connection to another machine first"],
@@ -135,6 +137,18 @@ const END = Object.freeze({ applied: "it worked", partial: "it was done in part"
 const lastText = (last, now, what) => (last === null ? [] : [`${what} ${ageText(Math.max(0, now - last.at))} ago: ${END[last.state]}${last.reason === null || last.reason === "ready" ? "" : ` (${last.reason})`}.`]);
 const timerText = (t) => (t.on ? `on, every ${plural(t.everyMin ?? 0, "minute")}` : "off");
 
+/** What becomes of the jobs in line for a machine that leaves: none of these is one that machine alone may run, which holds it. */
+const movedText = (n) => (n === 0 ? "No job is in line for it." : `${plural(n, "job")} in line for it ${n === 1 ? "goes to a machine that can run it" : "go to machines that can run them"}: the shared queue, or a machine's own line where not every machine can.`);
+const failedText = (n) => (n > 0 ? [`${plural(n, "failed job")} on its queue ${n === 1 ? "is" : "are"} removed with it. ${n === 1 ? "Its run record stays, but it" : "Their run records stay, but they"} cannot be tried or run again after this: do that first where you still want ${n === 1 ? "it" : "them"}.`] : []);
+/** Why a retirement was called off, for the machine's page (`host:retired:<host>`, its `off`). */
+export const RETIRE_OFF_WORDS = Object.freeze({
+  deadline: "It was called off: a job still ran at the deadline. Nothing was ended, and the machine works on.",
+  "machine-bound": "It was called off: a job, or something else that belongs to the machine, came while it waited. The machine works on. Preview it again to see what.",
+  "bound-unread": "It was called off: what belongs to the machine could not be read just before the end. The machine works on; try again.",
+  "job-interrupted": "It was called off: the worker ended while a job ran. The machine works on.",
+  journal: "It was called off: the machine could not write down how far it was. The machine works on; look at its disk.",
+});
+
 /** Why jobs there do not use the image that is pulled, and what a person does; null where they do. */
 const leftImageWords = ({ setting, release }) => (setting?.kind === "custom" ? `Jobs there run ${setting.value}, an image of your own, and go on running it: PI_JOB_IMAGE is not changed. Build yours on the new image and set it yourself.`
   : setting?.kind === "default" ? `Jobs there run ${setting.value}, and nothing on that machine proves that it is the official image: it was built there, or where it came from could not be read. So they go on running it and PI_JOB_IMAGE is not changed. To use the official one, set PI_JOB_IMAGE to ghcr.io/edgehero/pi-job:${release} there and restart the worker.` : null);
@@ -160,7 +174,8 @@ export function machineLines(name, host, plan, now = Date.now()) {
     return [
       `Retire ${host}: it leaves the fleet for good`,
       `Its worker takes no new job now${running > 0 ? ` and waits up to ${plural(plan.deadlineMin, "minute")} for the ${plural(running, "job")} it runs. Past that nothing is ended: the retirement is called off and it goes on working` : ""}.`,
-      queued > 0 ? `${plural(queued, "job")} in line for it ${queued === 1 ? "goes" : "go"} to the shared queue, where any machine takes ${queued === 1 ? "it" : "them"}.` : "No job is in line for it.",
+      movedText(queued),
+      ...failedText(plan.failed),
       `Then it stops and removes its worker's service${plan.proxies.length > 0 ? `, its egress proxy (${proxiesText(plan.proxies)})` : ""}${plan.timer ? ", its metrics timer" : ""}, its queue and what else in Valkey carries its name.`,
       `It leaves its deployment folder, images, logs and run records${plan.receiver ? ", and its receiver, which goes on taking webhooks" : ""}${plan.console ? `${plan.receiver ? "," : ", and"} its console` : ""}. It never touches Valkey itself.`,
       "This cannot be taken back. To use the machine again, install the service there again.",
@@ -196,6 +211,12 @@ export function machineLines(name, host, plan, now = Date.now()) {
 
 const LOOK_AGAIN = (host) => `${host}'s worker did not answer in time, so whether it acted is not known; the request expires two minutes after it was asked. Look again on its page.`;
 
+/** This console's own file of terminal targets (sandbox-hosts.json) goes by a machine's name too. */
+const targetOf = (ctx, host) => { try { return ctx.a.sandboxes?.targetOf?.(host) ?? null; } catch { return null; } };
+const moveTarget = (ctx, from, to) => { try { ctx.a.sandboxes?.moveTarget?.(from, to); } catch { /* the page of the new name offers to set it */ } };
+const TARGET_WORDS = Object.freeze({ rename: "How this console opens a terminal there goes along to the new name.", retire: "This console forgets how to open a terminal there. Should the retirement be called off, set that again on its page." });
+const withTarget = (op, target, lines) => (target === null || !TARGET_WORDS[op] ? lines : [...lines.slice(0, -1), TARGET_WORDS[op], lines.at(-1)]);
+
 const machineAction = (name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["hostRequests"],
   async preview(body, ctx) {
@@ -210,28 +231,32 @@ const machineAction = (name) => ({
       target: host,
       payload: { transport: "queue", host, op, input, digest: got.digest, ...(op === "metrics-timer" ? { before: got.plan.before } : {}) },
       beforeDigest: got.digest, afterDigest: sha({ host, op, input }),
-      summary: machineLines(name, host, got.plan, nowOf(ctx)),
+      summary: withTarget(op, targetOf(ctx, host), machineLines(name, host, got.plan, nowOf(ctx))),
       danger: ["rename", "retire", "proxy-rules"].includes(op),
     };
   },
   async apply(entry, ctx) {
     const p = entry.payload;
     const got = await ctx.a.hostRequests.askHost({ host: p.host, op: p.op, phase: "apply", input: { ...p.input, confirm: { at: nowOf(ctx), name: p.host } }, expected: p.digest, by: byOf(ctx) });
-    if (got?.state === "applied" || got?.state === "unchanged") return { ok: true, state: "applied", host: p.host, op: p.op };
+    if (got?.state === "applied" || got?.state === "unchanged") {
+      if (["rename", "retire"].includes(p.op)) moveTarget(ctx, p.host, p.op === "rename" ? p.input.to : null);
+      return { ok: true, state: "applied", host: p.host, op: p.op };
+    }
     if (got?.reason === "host-did-not-answer") return { invalid: got.withdrawn ? `${p.host}'s worker did not take the request, so it was taken back. Nothing was done.` : LOOK_AGAIN(p.host), ...(got.withdrawn ? {} : { partial: true }) };
     return { invalid: machineReasonWords(got?.reason ?? "unavailable", { host: p.host, version: got?.version ?? null, op: p.op, plan: got?.plan ?? null }), ...(got?.state === "partial" || got?.state === "unknown" ? { partial: true } : {}) };
   },
 });
 
 /** The preview's words for a machine that is gone: what this console does itself, and what it cannot reach. */
-export function goneLines(host, facts, jobs) {
+export function goneLines(host, facts) {
   const queued = facts.bound.find((b) => b.what === "queued")?.count ?? 0;
   const kept = facts.bound.find((b) => b.what === "recovery");
   return [
     `Retire ${host}, a machine that is gone`,
     `Its worker does not report any more, so this console does it without that machine: it removes its queue and what else in Valkey carries its name.`,
-    ...(facts.cut.length > 0 ? [`${plural(facts.cut.length, "run")} it had begun and never ended ${facts.cut.length === 1 ? "is" : "are"} given up: ${facts.cut.slice(0, 5).join(", ")}. Look at what ${facts.cut.length === 1 ? "it" : "they"} did before you start ${facts.cut.length === 1 ? "it" : "them"} again.`] : []),
-    queued > 0 && jobs === "move" ? `${plural(queued, "job")} in line for it ${queued === 1 ? "goes" : "go"} to the shared queue, where any machine takes ${queued === 1 ? "it" : "them"}.` : "No job is in line for it.",
+    ...(facts.cut.length > 0 ? [`${plural(facts.cut.length, "run")} it had begun and never ended ${facts.cut.length === 1 ? "is" : "are"} given up: ${facts.cut.slice(0, 5).join(", ")}. The next machine to take work ends ${facts.cut.length === 1 ? "it as failed and says so where it was" : "them as failed and says so where they were"} asked for; nothing runs again by itself. Look at what ${facts.cut.length === 1 ? "it" : "they"} did before you start ${facts.cut.length === 1 ? "it" : "them"} again.`] : []),
+    movedText(queued),
+    ...failedText(facts.failed),
     ...(kept ? [`${plural(kept.count, "run")} whose checkpoint is kept on it cannot recover any more: ${kept.names.join(", ")}.`] : []),
     `Its services, folder and containers are still on that machine. If it is only switched off, do not do this: when it starts again it comes back as ${host}.`,
     "This cannot be taken back.",
@@ -253,7 +278,7 @@ const goneAction = {
     if (got.unknown) return { refusal: `Nothing in this fleet goes by ${host}. Nothing was changed.`, status: 404 };
     if (got.refused) return { refusal: goneWords(host, got.refused, got.facts), status: 409 };
     const digest = sha({ host, jobs, facts: got.facts });
-    return { target: host, payload: { host, jobs, digest }, beforeDigest: digest, afterDigest: sha({ host, retired: true }), summary: goneLines(host, got.facts, jobs), danger: true };
+    return { target: host, payload: { host, jobs, digest }, beforeDigest: digest, afterDigest: sha({ host, retired: true }), summary: withTarget("retire", targetOf(ctx, host), goneLines(host, got.facts)).map((l) => l.replace(" Should the retirement be called off, set that again on its page.", "")), danger: true };
   },
   async apply(entry, ctx) {
     const { host, jobs, digest } = entry.payload;
@@ -263,7 +288,7 @@ const goneAction = {
       if (fresh.unknown || fresh.refused || sha({ host, jobs, facts: fresh.facts }) !== digest) return { invalid: fresh.refused ? goneWords(host, fresh.refused, fresh.facts) : `What is left of ${host} changed since the preview, so nothing was done. Preview it again.` };
       got = await ctx.a.goneMachines.retire({ host, jobs, by: byOf(ctx) });
     } catch { return { invalid: `Valkey did not answer while ${host} was being retired, so it may be done in part. Confirm it once more: it goes on where it was.`, partial: true }; }
-    if (got.state === "applied") return { ok: true, state: "applied", host };
+    if (got.state === "applied") { moveTarget(ctx, host, null); return { ok: true, state: "applied", host }; }
     if (got.state === "partial") return { invalid: `${host} is retired in part: a job came into line for it meanwhile. Confirm it once more.`, partial: true };
     return { invalid: goneWords(host, got.reason, got.facts) };
   },

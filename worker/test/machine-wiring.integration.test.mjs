@@ -6,6 +6,7 @@ import { makeConsumerSupervisor } from "../src/consumer-supervision.mjs";
 import { hostRetryKey } from "../src/host-lost.mjs";
 import { readJournal, writeJournal } from "../src/machine-journal.mjs";
 import { machineBeforeWorker, wireMachine } from "../src/machine-wiring.mjs";
+import { makeQuestionStore } from "../src/question-record.mjs";
 import { hostQueueName, makeQueue } from "../src/queue.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -36,7 +37,7 @@ async function machine({ hold = false, dir = tempDir("machine-wiring-"), host = 
 	await w.waitUntilReady();
 	const wired = wireMachine({
 		config: { workerName: host, workerNameDeclared: true, backends: [], valkeyUrl: url, triggersFile: `${dir}/triggers.json` }, env: { VALKEY_URL: url }, redis, connection: () => parseConnection(url), deployDir: dir, home: dir, cliPath: "/nowhere", own: "0.0.0", managed: true, platform: "darwin",
-		restart: { schedule: (how) => { restarts.push(how); return true; } }, supervisor: () => supervisor, workers: () => [w], runningJobs: () => [], residents: () => [], connections: async () => [], questions: null, folderTasks: null,
+		restart: { schedule: (how) => { restarts.push(how); return true; } }, supervisor: () => supervisor, workers: () => [w], runningJobs: () => [], residents: () => [], connections: async () => [], questions: makeQuestionStore({ redis }), folderTasks: { rows: async () => [] },
 		launch: async () => { launched.push(1); return true; }, spawnFn: () => { throw new Error("nothing is spawned here"); }, log: (event, fields) => logs.push([event, fields]),
 	});
 	return { host, dir, q, w, supervisor, wired, started, ends, faults, restarts, launched, logs, async close() {
@@ -92,9 +93,50 @@ test("a job that now waits for this very machine calls it off the same way: no r
 		await redis.hset(hostRetryKey(m.host), "f", "{}");
 		journal(m);
 		m.wired.start();
-		await until(() => m.logs.some(([e, f]) => e === "machine_retire_off" && f.why === "job-waits-here"), "it is off");
+		await until(() => m.logs.some(([e, f]) => e === "machine_retire_off" && f.why === "machine-bound"), "it is off");
 		await m.q.add("j", {}, { jobId: "next" });
 		await until(() => m.started.includes("next"), "work is taken again");
 		assert.deepEqual([m.restarts, m.faults, m.supervisor.holds()], [[], [], []]);
 	} finally { await m.close(); }
+});
+
+test("what comes while it waits holds it as it would have held the plan: a job, and an automation that names the machine", opts, async () => {
+	for (const come of [
+		async (m) => { await m.q.add("j", {}, { jobId: "late" }); },
+		async (m) => { fs.writeFileSync(`${m.dir}/triggers.json`, JSON.stringify({ version: 5, triggers: [{ on: { type: "cron", id: "nightly", pattern: "0 0 1 1 *" }, run: { kind: "local", folder: m.dir, command: "look", worker: m.host } }] })); },
+	]) {
+		const m = await machine();
+		try {
+			await m.q.add("j", { long: true }, { jobId: "runs" });
+			await until(() => m.started.includes("runs"), "the job runs");
+			journal(m);
+			m.wired.start();
+			await until(() => m.supervisor.holds().length > 0, "nothing is taken");
+			await come(m);
+			m.ends.get("runs")();
+			await until(() => m.logs.some(([e]) => e === "machine_retire_off"), "it is off");
+			assert.deepEqual([m.logs.find(([e]) => e === "machine_retire_off")[1].why, m.launched, m.restarts, await m.q.isPaused()], ["machine-bound", [], [], false]);
+			await m.q.add("j", {}, { jobId: "next" });
+			await until(() => m.started.includes("next"), "work is taken again");
+		} finally { await m.close(); }
+	}
+});
+
+test("a worker that starts again while its machine is retired takes no job, and hands the rest on", opts, async () => {
+	const dir = tempDir("machine-wiring-"), host = `wired-t${process.pid}x${++n}`;
+	const q = makeQueue(parseConnection(url), { name: hostQueueName(host) });
+	await q.add("j", { kind: "github" }, { jobId: "waits" });
+	journal({ dir, host }, { jobs: "move" });
+	const before = () => machineBeforeWorker({ config: { workerName: host, workerNameDeclared: true }, deployDir: dir, connection: () => parseConnection(url) });
+	assert.equal(await before(), "hold");
+	const m = await machine({ hold: true, dir, host });
+	try {
+		m.wired.start();
+		await until(() => m.launched.length === 1, "handed on");
+		await sleep(700);
+		assert.deepEqual([m.started, m.supervisor.holds().length], [[], 1], "it took nothing, and still does not");
+		// Called off by the command meanwhile (machine finish): this worker takes work again without a restart.
+		fs.rmSync(`${dir}/.pi-dispatch-machine.json`);
+		assert.equal(await before(), "go");
+	} finally { await m.close(); await q.close(); }
 });

@@ -92,7 +92,10 @@ test("the installed BullMQ's text says what the module says (a bump that moves o
 	for (const line of ["const data = JSON.parse(json.data || '{}');", "const job = new this(queue, json.name, data, opts, json.id || jobId);", "job.timestamp = parseInt(json.timestamp);", "job.repeatJobKey = json.rjk;", "job.deduplicationId = json.deid;", "job.attemptsMade = parseInt(json.attemptsMade || json.atm || '0');", "job.stalledCounter = parseInt(json.stc || '0');"]) {
 		assert.ok(job.includes(line), `job.js fromJSON: ${line}`);
 	}
-	assert.deepEqual(Object.values(JOB_FIELD).sort(), ["atm", "attemptsMade", "data", "deid", "finishedOn", "name", "returnvalue", "rjk", "stc", "timestamp"]);
+	assert.deepEqual(Object.values(JOB_FIELD).sort(), ["atm", "attemptsMade", "data", "defa", "deid", "finishedOn", "name", "returnvalue", "rjk", "stc", "timestamp"]);
+	// Issue #1361: the mark a stall check leaves, which fails the job at its next pickup, and that a moved job takes along.
+	assert.ok(bullmqFile("commands/moveStalledJobsToWait-9.lua").includes('"defa", failedReason'), "the mark's field");
+	assert.ok(job.includes("job.deferredFailure = json.defa;"), "job.js reads it");
 	// Issue #1470: a job has a finish time only once it is over, and loses it when it is put back in line.
 	for (const script of ["reprocessJob-8.lua", "moveJobsToWait-8.lua"]) assert.match(bullmqFile(`commands/${script}`), /rcall\("HDEL", [^)]*"finishedOn"/, script);
 	for (const script of ["retryJob-11.lua", "moveToDelayed-12.lua"]) assert.ok(!bullmqFile(`commands/${script}`).includes("finishedOn"), `${script}: one that is tried again has none`);

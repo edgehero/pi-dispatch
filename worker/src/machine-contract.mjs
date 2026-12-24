@@ -5,8 +5,8 @@
  *
  *   rename         `{ to }`. The machine takes another name (`machine-rename.mjs`).
  *   retire         `{ jobs, deadlineMin }`. The machine leaves the fleet for good (`machine-retire.mjs`); `jobs` says what
- *                  becomes of the ones waiting on its own queue: `none` (there may be none) or `move` to the shared queue. One
- *                  that must not run is cancelled first, as any job is.
+ *                  becomes of the ones waiting on its own queue: `none` (there may be none) or `move` to the machines that can run
+ *                  them. One that only this machine may run, or that must not run, is cancelled first, as any job is.
  *   image-pull     `{ release }`. The official job image of one published pi-dispatch release, its name fixed in code.
  *   proxy-reload   `{}`. The egress proxy reads its rules and lists again; no open connection ends.
  *   proxy-rules    `{}`. The rules this release ships replace this folder's copy, the operator's own lines kept, and the proxy
@@ -28,12 +28,16 @@ export const MACHINE_LIMITS = Object.freeze({
 	logLines: 100, logAnswerBytes: 192 * 1024, everyMin: Object.freeze([1, 5, 15, 60]), stepsListed: 16,
 });
 /**
- * What still belongs to a machine and holds its rename and its retirement, in the order a plan lists them. The last three wait for
- * a person, and what the answer starts goes to this very machine: under another name nobody would take it.
+ * What still belongs to a machine and holds its rename and its retirement, in the order a plan lists them. `pinned` are the jobs in
+ * line that only this machine may run (`onlyThere`, job-placement.mjs); `automation` the switched-on automations whose `run.worker`
+ * it is, which hold a retirement alone, as a rename says them. The last three wait for a person, and what the answer starts goes to
+ * this very machine: under another name nobody would take it.
  */
-export const MACHINE_BOUND = Object.freeze(["running", "queued", "retrying", "preparing", "resident", "sandbox", "recovery", "subscription", "approval", "question", "folder-task"]);
+export const MACHINE_BOUND = Object.freeze(["running", "queued", "pinned", "retrying", "preparing", "resident", "automation", "sandbox", "recovery", "subscription", "approval", "question", "folder-task"]);
 /** The steps of a retirement, as its record and its end say them. */
 export const RETIRE_STEPS = Object.freeze(["pause", "wait", "jobs", "worker", "proxy", "timer", "queue", "keys"]);
+/** Why a retirement was called off: past its deadline, something came to be bound meanwhile, that was not read, its worker ended with a job running, or its journal could not be written. */
+export const RETIRE_OFF = Object.freeze(["deadline", "machine-bound", "bound-unread", "job-interrupted", "journal"]);
 export const RETIRE_STEP_STATES = Object.freeze(["done", "nothing", "failed"]);
 const RUN_STATES = Object.freeze(["applied", "partial", "refused", "unknown"]);
 
@@ -82,7 +86,7 @@ const logShown = (v) => v === null || (keys(v, ["lines", "size", "cut", "dropped
 export function machinePlanOk(op, p) {
 	const jobs = () => listOf(p.jobs, jobRow, 20) && count(p.jobsMore);
 	if (op === "rename") return keys(p, ["to", "bound", "automations", "receiver", "console", "manager"]) && machineName(p.to) && boundRows(p.bound) && count(p.automations) && ["restart", "none", "not-ours"].includes(p.receiver) && bool(p.console) && (p.manager === null || word(p.manager));
-	if (op === "retire") return keys(p, ["jobs", "deadlineMin", "bound", "proxies", "timer", "receiver", "console", "manager"]) && RETIRE_JOBS.includes(p.jobs) && count(p.deadlineMin, MACHINE_LIMITS.deadlineMaxMin) && boundRows(p.bound) && listOf(p.proxies, runtime, 2) && bool(p.timer) && bool(p.receiver) && bool(p.console) && (p.manager === null || word(p.manager));
+	if (op === "retire") return keys(p, ["jobs", "deadlineMin", "bound", "proxies", "timer", "receiver", "console", "manager", "failed"]) && count(p.failed) && RETIRE_JOBS.includes(p.jobs) && count(p.deadlineMin, MACHINE_LIMITS.deadlineMaxMin) && boundRows(p.bound) && listOf(p.proxies, runtime, 2) && bool(p.timer) && bool(p.receiver) && bool(p.console) && (p.manager === null || word(p.manager));
 	if (op === "image-pull") return keys(p, ["release", "venues", "present", "setting", "repoint", "running", "last"]) && release(p.release) && listOf(p.venues, runtime, 2) && p.venues.length > 0 && bool(p.present) && keys(p.setting, ["kind", "value"]) && ["official", "default", "custom"].includes(p.setting.kind) && imageName(p.setting.value) && bool(p.repoint) && bool(p.running) && last(p.last, ["release"], (l) => release(l.release));
 	if (op === "proxy-reload") return keys(p, ["proxies"]) && listOf(p.proxies, runtime, 2);
 	if (op === "proxy-rules") return keys(p, ["proxies", "own", "added", "removed", "jobs", "jobsMore"]) && listOf(p.proxies, runtime, 2) && [p.own, p.added, p.removed].every((n) => count(n)) && jobs();

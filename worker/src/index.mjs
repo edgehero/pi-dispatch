@@ -95,13 +95,8 @@ export const CLAIM_REFRESH_MS = 5 * 60 * 1000;
  */
 export const LOCK_KEEPER_TICK_MS = 30_000;
 
-/**
- * The failed reason BullMQ gives a job its stall check failed (`maxStalledCount: 0` below): the literal in the pinned
- * bullmq's `moveStalledJobsToWait`, stored as the job's deferred failure and thrown as an UnrecoverableError at the
- * next pickup. Matched EXACTLY by start.mjs's failed listener, and pinned against the installed bullmq source by a
- * test, so a bullmq bump that rewords it fails that test rather than silently turning the lost-lock check off.
- */
-export const STALLED_FAILED_REASON = "job stalled more than allowable limit";
+/** Its home is bullmq-internals.mjs; kept here for its readers. */
+export { STALLED_FAILED_REASON } from "./bullmq-internals.mjs";
 
 /** How many (job, stall count, attempt, source) keys the processor remembers having logged a refused record for. */
 export const REJECTED_SEEN_MAX = 1000;

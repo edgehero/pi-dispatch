@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { makeRedisClient, parseConnection } from "../src/connection.mjs";
-import { jobLockKeyOf } from "../src/bullmq-internals.mjs";
+import { STALLED_FAILED_REASON, jobLockKeyOf } from "../src/bullmq-internals.mjs";
 import { hostRetryKey } from "../src/host-lost.mjs";
 import { hostKey } from "../src/host-registry.mjs";
 import { MACHINE_JOURNAL_FILE, hostRetiredKey, readJournal, readRetired, writeJournal } from "../src/machine-journal.mjs";
@@ -41,9 +41,9 @@ async function machine({ jobs = [] } = {}) {
 	const host = `gone-t${process.pid}x${++n}`;
 	names.add(host);
 	const dir = tempDir("machine-retire-");
-	for (const { of, set, fate } of NAME_KEYS) if (typeof of === "function" && fate !== "holds") { await redis.set(of(host), "x"); if (set) await redis.sadd(set, host); }
+	for (const { of, set, fate } of NAME_KEYS) if (typeof of === "function" && fate !== "holds") { if (/^host:(?:h|moving)$/.test(of("").slice(0, -1))) await redis.hset(of(host), "name", host); else await redis.set(of(host), "x"); if (set) await redis.sadd(set, host); }
 	const own = open(hostQueueName(host));
-	for (const id of jobs) await own.add("job", { id }, { jobId: `${host}-${id}` });
+	for (const id of jobs) await own.add("job", { kind: "github", id }, { jobId: `${host}-${id}` });
 	return { host, dir, own };
 }
 const journalOf = (m, over = {}) => ({ v: 1, op: "retire", host: m.host, jobs: "move", until: at + 60_000, at, by: "alice", ...over });
@@ -60,7 +60,7 @@ const things = () => {
 
 function retireOf(m, over = {}) {
 	const begun = [];
-	return { begun, op: makeRetire({ host: m.host, named: true, managed: true, manager: "systemd", dir: m.dir, fs, now: () => at, valkeyHere: async () => false, bound: () => boundInValkey(redis, m.host, { open }), proxies: async () => ["docker"], timer: () => true, service: async () => null, receiverHere: async () => true, consoleHere: async () => false, detached: () => true, begin: () => begun.push(1), ...over }) };
+	return { begun, op: makeRetire({ host: m.host, named: true, managed: true, manager: "systemd", dir: m.dir, fs, now: () => at, valkeyHere: async () => false, bound: () => boundInValkey(redis, m.host, { open }), failed: async () => 0, proxies: async () => ["docker"], timer: () => true, service: async () => null, receiverHere: async () => true, consoleHere: async () => false, detached: () => true, begin: () => begun.push(1), ...over }) };
 }
 
 test("retire: what is in line holds it until a person says where it goes; the journal is written before anything ends", { skip }, async () => {
@@ -71,7 +71,7 @@ test("retire: what is in line holds it until a person says where it goes; the jo
 	assert.deepEqual([none.reason, none.plan.bound[0].count], ["machine-bound", 2]);
 	const plan = await op.plan({ jobs: "move", deadlineMin: 30 });
 	assert.equal(validHostResult({ version: 1, id: "a".repeat(32), op: "retire", phase: "plan", ...plan }), true, JSON.stringify(plan));
-	await m.own.add("job", {}, { jobId: `${m.host}-c` });
+	await m.own.add("job", { kind: "github" }, { jobId: `${m.host}-c` });
 	assert.equal((await op.apply({ jobs: "move", deadlineMin: 30 }, plan.digest, { by: "alice" })).reason, "plan-stale", "one more in line since");
 	await (await m.own.getJob(`${m.host}-c`)).remove();
 	const got = await op.apply({ jobs: "move", deadlineMin: 30 }, plan.digest, { by: "alice" });
@@ -91,7 +91,7 @@ test("retire: what is in line holds it until a person says where it goes; the jo
 /** One drain with the ends a test gives it. */
 function drainOf(m, over = {}) {
 	const did = [];
-	return { did, run: () => drainForRetire({ dir: m.dir, fs, openOwn: () => open(hostQueueName(m.host)), stopTaking: () => did.push("stop"), finished: async () => {}, launch: async () => { did.push("launch"); return true; }, giveUp: () => did.push("give-up"), maxTries: 1, now: () => at, wait: () => new Promise(() => {}), ...over }) };
+	return { did, run: () => drainForRetire({ dir: m.dir, fs, openOwn: () => open(hostQueueName(m.host)), stopTaking: () => did.push("stop"), finished: async () => {}, bound: () => boundInValkey(redis, m.host, { open }), launch: async () => { did.push("launch"); return true; }, giveUp: () => did.push("give-up"), maxTries: 1, now: () => at, wait: () => new Promise(() => {}), ...over }) };
 }
 
 test("the worker takes nothing more, waits for what runs, and hands the rest on", { skip }, async () => {
@@ -105,14 +105,24 @@ test("the worker takes nothing more, waits for what runs, and hands the rest on"
 	await m.own.close();
 });
 
-test("past the deadline, or with a job that waits for this machine, the retirement is off and nothing is ended", { skip }, async () => {
-	for (const [over, wasPaused] of [[{ finished: () => new Promise(() => {}), wait: async () => {} }, false], [{ finished: () => new Promise(() => {}), wait: async () => {} }, true], [{ stray: async () => true }, false]]) {
+test("past the deadline, or with something bound to it since, the retirement is off, the reason kept, and nothing is ended", { skip }, async () => {
+	const lost = async () => [{ what: "retrying", count: 1, names: [] }];
+	const cases = [
+		[{ finished: () => new Promise(() => {}), wait: async () => {} }, false, "deadline"], [{ finished: () => new Promise(() => {}), wait: async () => {} }, true, "deadline"],
+		[{ bound: lost }, false, "machine-bound"], [{ bound: async () => { throw new Error("no"); } }, false, "bound-unread"],
+		// A job came while it waited: the person said there was none, or it is one no other machine may run.
+		[{ came: { kind: "github" }, jobs: "none" }, false, "machine-bound"], [{ came: { kind: "github", worker: "x" }, jobs: "move" }, false, "machine-bound"],
+	];
+	for (const [{ came, jobs = "move", ...over }, wasPaused, why] of cases) {
 		const m = await machine();
+		if (came) over.finished = async () => { await m.own.add("job", came, { jobId: `${m.host}-came` }); };
 		if (wasPaused) await m.own.pause();
-		writeJournal(m.dir, journalOf(m));
+		writeJournal(m.dir, journalOf(m, { jobs }));
 		const { did, run } = drainOf(m, over);
-		assert.equal(await run(), "off");
+		assert.equal(await run(), "off", why);
 		assert.deepEqual(did, ["stop", "give-up"]);
+		const kept = await readRetired(redis, m.host);
+		assert.deepEqual([kept.done, kept.off], [false, why]);
 		assert.equal(await m.own.isPaused(), wasPaused, "a person's own pause stays");
 		assert.equal(readJournal(m.dir).journal, null);
 		await m.own.close();
@@ -200,10 +210,10 @@ test("a job's duplicate window stays behind, so the shared queue's own never dro
 	const id = `${m.host}-twice`, deduplication = { id: `${m.host}-window`, ttl: 60_000 };
 	await q.add("job", {}, { jobId: `${m.host}-first`, deduplication });
 	await m.own.add("job", { n: 2 }, { jobId: id, deduplication, attempts: 3 });
-	assert.equal(await moveJobs(m.own, q), 1);
+	assert.deepEqual((await moveJobs(m.own, () => q)).moved, [id]);
 	assert.deepEqual((await q.getJob(id)).data, { n: 2 });
 	await m.own.add("job", { n: 3 }, { jobId: id, timestamp: 5 });
-	await assert.rejects(moveJobs(m.own, q), { code: "JOB_ID_TAKEN" });
+	await assert.rejects(moveJobs(m.own, () => q), { code: "JOB_ID_TAKEN" });
 	assert.deepEqual((await m.own.getJob(id)).data, { n: 3 }, "and it is still there");
 	await Promise.all([q.close(), m.own.close()]);
 });
@@ -220,9 +230,15 @@ test("a run a gone machine had begun is given up and said, and one whose lock st
 	const got = await go();
 	assert.deepEqual([got.state, got.facts.cut], ["applied", [`${m.host}-a`]]);
 	const q = open(QUEUE);
-	assert.equal(await q.getJob(`${m.host}-a`), undefined, "a paid run is never started again by itself");
 	assert.ok(await q.getJob(`${m.host}-b`));
 	await nothingLeft(m);
+	// A paid run is never started again by itself: the machine that takes it ends it as a run whose worker died.
+	const ran = [], failed = [];
+	const next = new Worker(shared, async (j) => { ran.push(j.id); }, { connection: parseConnection(url), maxStalledCount: 0 });
+	next.on("failed", (j, err) => failed.push([j.id, err.message]));
+	for (let i = 0; i < 200 && failed.length === 0; i += 1) await new Promise((r) => setTimeout(r, 25));
+	await next.close();
+	assert.deepEqual([failed, ran.includes(`${m.host}-a`)], [[[`${m.host}-a`, STALLED_FAILED_REASON]], false]);
 	await redis.del(hostRetiredKey(m.host));
 	await Promise.all([q.close(), w.close(), m.own.close()]);
 });

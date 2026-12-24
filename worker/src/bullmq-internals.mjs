@@ -163,8 +163,17 @@ export const jobLockKeyOf = (q, jobId) => queueKeyOf(q, `${jobId}:lock`);
  * which `fromJSON` reads first), its stall count (`stc`), its completed result (`returnvalue`), and when it finished
  * (`finishedOn`, issue #1470): moveToFinished-14.lua writes it for a job that completed or failed for good, never for one that is
  * tried again, and reprocessJob-8.lua and moveJobsToWait-8.lua take it off a finished job that is put back in line.
+ * `defa` is the failure a stall check left on a job it put back in line (moveStalledJobsToWait-9.lua): the next pickup fails it with
+ * that and runs nothing, so a job moved to another queue takes it along or it would be paid for again (issue #1361).
  */
-export const JOB_FIELD = Object.freeze({ name: "name", data: "data", timestamp: "timestamp", dedupId: "deid", schedulerKey: "rjk", attempts: "atm", attemptsOld: "attemptsMade", stalls: "stc", result: "returnvalue", finished: "finishedOn" });
+export const JOB_FIELD = Object.freeze({ name: "name", data: "data", timestamp: "timestamp", dedupId: "deid", schedulerKey: "rjk", attempts: "atm", attemptsOld: "attemptsMade", stalls: "stc", result: "returnvalue", finished: "finishedOn", deferredFailure: "defa" });
+/**
+ * The failed reason BullMQ gives a job its stall check failed (`maxStalledCount: 0`): the literal in the pinned
+ * bullmq's `moveStalledJobsToWait`, stored as the job's deferred failure and thrown as an UnrecoverableError at the
+ * next pickup. Matched EXACTLY by start.mjs's failed listener, and pinned against the installed bullmq source by a
+ * test, so a bullmq bump that rewords it fails that test rather than silently turning the lost-lock check off.
+ */
+export const STALLED_FAILED_REASON = "job stalled more than allowable limit";
 
 /** The stored semantic key (scripts.js removeDeduplicationKey, removeDeduplicationKey-1.lua). */
 export const semanticWindowKeyOf = (queue, id) => queueKeyOf(queue, `de:${id}`);

@@ -22,6 +22,7 @@
 import { createHash } from "node:crypto";
 import { envDigestInputs, planEnvChange, writeEnvChange } from "./host-env-ops.mjs";
 import { readJournal, removeJournal, writeJournal } from "./machine-journal.mjs";
+import { moveClaims } from "./machine-claims.mjs";
 import { clearNameKeys, moveJobs, nameTaken, removeQueues } from "./machine-names.mjs";
 import { hostQueueName } from "./queue.mjs";
 
@@ -52,8 +53,9 @@ export function makeRename({ host, named, managed, manager, dir, env, fs, valkey
 		if (here !== false) return refused(here === true ? "holds-valkey" : "valkey-unknown");
 		let rows;
 		let isTaken;
-		try { [rows, isTaken] = await Promise.all([bound(), taken(to)]); } catch { return refused("bound-unread"); }
-		const plan = { to, bound: rows, automations: automations(), receiver: await receiver(), console: await consoleHere(), manager };
+		let naming;
+		try { [rows, isTaken] = await Promise.all([bound(), taken(to)]); naming = automations(); } catch { return refused("bound-unread"); }
+		const plan = { to, bound: rows, automations: naming, receiver: await receiver(), console: await consoleHere(), manager };
 		if (rows.length > 0) return refused("machine-bound", { plan });
 		if (isTaken) return refused("name-taken", { plan });
 		return { plan, planned, digest: hash({ op: "rename", host, to, env: envDigestInputs(planned), receiver: plan.receiver }) };
@@ -121,7 +123,7 @@ export function renameAtStart({ dir, workerName, env, fs, lock = () => ({ releas
 }
 
 /** Step 4, once: true when nothing is left under the old name. `open(name)` opens a queue. */
-export async function finishRenameOnce({ dir, redis, open, fs, afterwards = async () => {}, log = () => {} }) {
+export async function finishRenameOnce({ dir, redis, open, fs, dropClaims = async () => true, afterwards = async () => {}, log = () => {} }) {
 	const { journal } = readJournal(dir, { fs });
 	if (!journal || journal.op !== "rename") return true;
 	const from = open(hostQueueName(journal.from));
@@ -130,16 +132,19 @@ export async function finishRenameOnce({ dir, redis, open, fs, afterwards = asyn
 	try {
 		// The old queue's pause goes with it: a person paused this machine, not its name.
 		if (await from.isPaused()) await to.pause();
-		moved = await moveJobs(from, to);
+		// A job that names this machine names it by its new name there.
+		({ moved } = await moveJobs(from, () => to, { dataOf: ({ data }) => (data?.worker === journal.from && data.localEvent === undefined ? { ...data, worker: journal.to } : data) }));
+		await moveClaims(redis, hostQueueName(journal.from), () => hostQueueName(journal.to));
 	} finally {
 		await Promise.all([from.close().catch(() => {}), to.close().catch(() => {})]);
 	}
 	const gone = await removeQueues(journal.from, { open });
 	if (!gone.ok) return false;
 	await clearNameKeys(redis, journal.from, { to: journal.to });
+	if (!(await dropClaims(journal.from))) return false;
 	await afterwards(journal);
 	removeJournal(dir, { fs });
-	log("machine_renamed", { from: journal.from, to: journal.to, jobs: moved });
+	log("machine_renamed", { from: journal.from, to: journal.to, jobs: moved.length });
 	return true;
 }
 
