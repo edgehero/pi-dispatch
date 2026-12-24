@@ -2596,7 +2596,8 @@ test("the record carries the job's size at its TAIL after resources, rebuilt, nu
 	assert.deepEqual(rec({ memMiB: 2048, cpuCenti: 50, source: "project", leaked: "/home/x" }).size, { memMiB: 2048, cpuCenti: 50, source: "project" });
 	assert.equal(rec(undefined).size, null, "a caller that passes no size (a record before the pickup gate): null, key present");
 	assert.deepEqual(Object.keys(rec(undefined)), keys, "the key SET does not depend on a size");
-	for (const bad of [{ memMiB: 2048, cpuCenti: 50, source: "trigger" }, { memMiB: 2048, cpuCenti: 50 }, { memMiB: 256, cpuCenti: 50, source: "env" }, "4g"]) assert.equal(rec(bad).size, null, JSON.stringify(bad));
+	assert.deepEqual(rec({ memMiB: 2048, cpuCenti: 50, source: "trigger" }).size, { memMiB: 2048, cpuCenti: 50, source: "trigger" }, "a trigger's own size (#1610)");
+	for (const bad of [{ memMiB: 2048, cpuCenti: 50, source: "job" }, { memMiB: 2048, cpuCenti: 50 }, { memMiB: 256, cpuCenti: 50, source: "env" }, "4g"]) assert.equal(rec(bad).size, null, JSON.stringify(bad));
 	// Never off the job's data: a size a queued job carried is not what the worker gave it.
 	assert.equal(rec(undefined).size, null);
 });
