@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { APPROVAL_FIRST_STATES, answerFirstText } from "@edgehero/pi-dispatch/approval-first";
 import { reachOf } from "@edgehero/pi-dispatch/protected-reach";
-import { APPROVED_LINES_SHOWN, CHANGE_LAST_WORDS, TAKE_BACK_WORDS, changeCounts, changeShown, linesSay, modeSays, pushSays, reachSays } from "../src/protected-change-view.mjs";
+import { APPROVED_LINES_SHOWN, CHANGE_BY_HAND, CHANGE_LAST_WORDS, TAKE_BACK_WORDS, changeCounts, changeShown, linesSay, modeSays, pushSays, reachSays } from "../src/protected-change-view.mjs";
 import { CHANGE_LAST } from "../../worker/src/protected-change.mjs";
 import { gatesSay } from "../src/console/panels/automation-edit.mjs";
 import { TAKE_BACK_TRY_MS } from "../../worker/src/protected-change-store.mjs";
@@ -77,11 +77,15 @@ test("what stopped it stands over the lines, and the patch goes to a page only w
   assert.ok(text(await draw("task-change-moved.operator")).includes("The branch moved first Nothing was applied. These are the lines as they would be now."));
   const page = await draw("task-change-identity.operator");
   assert.ok(text(page).includes("The merge identity can't push it") && page.includes("+++ b/.github/workflows/test.yml"));
-  assert.match(page, /href="https:\/\/github\.com\/edgehero\/pi-dispatch\/blob\/main\/docs\/merge-grant\.md#changes-to-protected-files"/);
+  assert.match(page, /href="https:\/\/github\.com\/edgehero\/pi-dispatch\/blob\/main\/docs\/merge-grant\.md#what-the-merge-identity-needs"/);
   assert.deepEqual(actions(page), ["change-approve", "parked-answer"], "approved again once the permission is on");
   const record = (last) => ({ change: JSON.stringify({ v: 1, files: [], patch: "SECRET-SHAPED", ...(last ? { last: { word: last } } : {}) }) });
   for (const last of [null, "moved", "closed", "unreached"]) assert.ok(!JSON.stringify(changeShown(record(last))).includes("SECRET-SHAPED"), String(last));
-  assert.equal(changeShown(record("identity")).patch, "SECRET-SHAPED");
+  for (const word of CHANGE_BY_HAND) assert.equal(changeShown(record(word)).patch, "SECRET-SHAPED", word);
+  // Known before anybody approves: which permission it is, where to read about it, and the patch.
+  const without = await draw("task-change-workflows.operator");
+  assert.ok(text(without).includes("The merge App has no Workflows permission") && text(without).includes(CHANGE_WORDS.permission) && without.includes("+++ b/.github/workflows/test.yml"));
+  assert.deepEqual(actions(without), ["change-approve", "parked-answer"]);
   for (const bad of [null, {}, { change: "{" }, { change: JSON.stringify({ v: 2, files: [] }) }]) assert.equal(changeShown(bad), null);
   // Every word a worker leaves has its sentence, on the one page or the other.
   for (const word of CHANGE_LAST) assert.ok(Object.hasOwn(CHANGE_LAST_WORDS, word) || Object.hasOwn(TAKE_BACK_WORDS, word), word);
@@ -191,7 +195,7 @@ test("nothing is said of a branch nobody read: not that it was applied, and neve
   assert.ok(said.includes("Nobody can say yet whether it was applied") && said.includes("looks first, so it is never on the branch twice"));
   assert.ok(!said.includes("Nothing was applied") && !said.includes("nothing was applied"), said.slice(0, 400));
   assert.ok(said.includes("On its way to #184, and not seen there"));
-  for (const [word, [, body]] of Object.entries(CHANGE_LAST_WORDS)) assert.equal(/othing was applied/.test(body), word !== "unread", word);
+  for (const [word, [, body]] of Object.entries(CHANGE_LAST_WORDS)) assert.equal(/othing (?:was|can be) applied/.test(body), word !== "unread", word);
 });
 
 test("a take back that gave up says why and is offered again, by the worker's word or once its time is over", async () => {
@@ -222,12 +226,12 @@ test("a file's mode is said where no line shows it, in the facts, beside its nam
   assert.deepEqual([linesSay({ from: 4, to: 9 }), linesSay({ from: 1, to: 1 }), linesSay({})], ["Lines 4 to 9", "Line 1", ""]);
 });
 
-test("the Edit tab says beside its one field for it what the gate does, and that it is off until it was measured", () => {
+test("the Edit tab says beside its one field for it what the gate does, what it needs on GitHub, and that it is off elsewhere", () => {
   const page = readFileSync(new URL("./fixtures/console/panels/automation-edit.operator.html", import.meta.url), "utf8");
   assert.ok(text(page).includes(gatesSay()), "in the row that sets it");
   const schedule = readFileSync(new URL("./fixtures/console/panels/automation-edit-schedule.operator.html", import.meta.url), "utf8");
   assert.ok(!schedule.includes("run.gates takes"), "a schedule has no pull request to put it on");
-  assert.ok(gatesSay().endsWith(" It was not yet measured on GitHub, so it is off.") && gatesSay(null).endsWith(" It needs run.resume."), "and no longer than that holds");
+  assert.ok(gatesSay().endsWith(" It needs run.resume, and the merge App needs Workflows: Read and write on GitHub for a workflow file.") && gatesSay("it is off here").endsWith(" It needs run.resume. It is off here."));
 });
 
 test("a long removed line says that all of it goes, and a take back that goes on says that it looks first", async () => {

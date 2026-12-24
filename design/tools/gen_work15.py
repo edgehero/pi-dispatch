@@ -6,8 +6,8 @@ Cards:
 - WorkOutcomes (#1308, #1327, #1572), moved here from gen_work3.py: the week's result stands first on it."""
 from gen_work14 import *
 
-PCHG = ("**Built by #1571**, on a task's page and in Needs you (`admin/src/console/protected-change-part.mjs`), and off on every forge until its push was measured on "
-        "github.com. Decided by the owner on 22 Dec: pi-dispatch applies it after a person's Confirm. Until a forge is on, pi asks a person to copy a patch, as before.")
+PCHG = ("**Built by #1571**, on a task's page and in Needs you (`admin/src/console/protected-change-part.mjs`), measured on github.com on 24 Dec. "
+        "It works on GitHub, and is off until an automation names the gate and the merge App has Workflows. Decided by the owner on 22 Dec: pi-dispatch applies it after a person's Confirm. On another forge pi asks a person to copy a patch, as before.")
 NEEDS15 = NEEDS + 1   # Home's ten, and the protected change, a kind that exists from #1571
 
 
@@ -66,7 +66,7 @@ def approve_page():
         state_tile("run", "It touches another file", "The same: back to pi. So do a rename, a link and a binary file.", ""),
         state_tile("run", "Ask for something else", "Your words go to pi, and it proposes again.", ""),
         state_tile(None, "Declined", "pi goes on without it, or says that it can&#39;t. Your reason goes with it.", ""),
-        state_tile("fix", "The identity can&#39;t push it", "It has no Workflows permission, is not on this repository, or a rule of the branch stops it. The page says how to turn the permission on, and offers the patch to copy.", btn("How to turn on the permission", "ghost", "ext")),
+        state_tile("fix", "The identity can&#39;t push it", "No Workflows permission, or not on this repository: the page says so before you approve. A rule of the branch that stops it is said after. It says how to turn the permission on, and offers the patch to copy.", btn("How to turn on the permission", "ghost", "ext")),
         state_tile("fix", "Nobody can say whether it was applied", "The forge stopped answering while it was put on the branch. pi-dispatch looks again every minute, and Approve looks first.", ""),
         state_tile(None, "A question on the same task", "Its answer would start a run beside this one, so it has no box yet. It says what comes first: this change, its checks, or the run after them.", ""),
         state_tile("fix", "Somebody pushed over it", "The commit is not on the branch any more, so the page no longer says that it stands there, and pi is told.", ""),
@@ -74,7 +74,7 @@ def approve_page():
         state_tile(None, "A file that can be run", "Its name says so, &#8220;can be run as a program&#8221;, and so does the preview: no line shows it.", ""),
         state_tile(None, "A long change", "The first 12 lines, then Show all. Approve is offered once all of it was shown.", ""),
         state_tile(None, "On a read-only console", "The lines and what they reach. No button.", ""),
-        state_tile(None, "Another forge", "Each forge is off until a lab measured it, GitHub first. Until then pi hands over the patch in words, as today.", "")), id_="p-wac-states")
+        state_tile(None, "Another forge", "It works on GitHub. Elsewhere pi hands over the patch in words, as today, until a lab measured that forge.", "")), id_="p-wac-states")
     inner = (head(CHG["title"], f'{ptag("api")} api#183 · its pull request is #184') + ask_ + cols2_(bar, done) + reach + how + where + states)
     return wshell("Tasks", ["Tasks", "api#183"], inner, needs=NEEDS15)
 

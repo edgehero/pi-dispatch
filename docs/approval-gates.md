@@ -40,8 +40,8 @@ windows. Decline, question and expiry grant no increase. Each container reserves
 
 `protected-change` is worker-enforced too: the run hands over a patch for a workflow file, a review rule or an instruction file, an operator
 approves its exact lines in the console, and the worker commits them. `/approve` on the forge does not approve one. An operator sets it like any gate, on the automation's **Edit** tab, in the row **Another field** of
-"Image, skills folder, waiting, locks", as `run.gates`, or in the triggers file. It is off until it was
-measured on GitHub ([changes to protected files](merge-grant.md#changes-to-protected-files)).
+"Image, skills folder, waiting, locks", as `run.gates`, or in the triggers file. It works on GitHub, with a merge
+App that has the permission Workflows ([what it needs](merge-grant.md#what-the-merge-identity-needs)); on another forge the triggers file is refused.
 
 A gate needs `run.resume`, so a flow that holds a credential cannot use one. Such a flow asks a person with
 [questions](questions.md) in fresh mode instead: `await_human_input({ options: "approve-decline", ... })` takes only

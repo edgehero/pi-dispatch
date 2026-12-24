@@ -1592,17 +1592,17 @@ Everything that needs a person is now one of three kinds: Decide, Do, or Approve
 #### A change to a protected file, approved in the console (#1571)
 
 A job can propose a change to a workflow file or an instruction file, a person approves its lines in the console, and the worker commits
-them ([changes to protected files](merge-grant.md#changes-to-protected-files)). It is off on every forge until it was measured on
-github.com, so nothing changes after the upgrade, but for one name.
+them ([changes to protected files](merge-grant.md#changes-to-protected-files)). It works on GitHub and is off until
+an automation names the gate and the merge App has the permission Workflows, so nothing changes after the upgrade, but for one name.
 
 | Stored state | What changes and how to move it |
 |---|---|
-| Triggers file | The gate name `protected-change` now means this, and is refused while it is off. **If one of your automations already has a gate of its own by that name, rename it before you upgrade**: the worker and the receiver do not start on such a file. Once it is on for GitHub, a file that names the gate is version 24, which a loader of 5.8.1 refuses: take the gate out before you go back. |
+| Triggers file | The gate name `protected-change` now means this, and is refused on GitLab, Forgejo and Azure DevOps. **If one of your automations already has a gate of its own by that name, rename it before you upgrade**: the worker and the receiver do not start on such a file, and on GitHub it would turn this on. A file that names the gate is version 24, which a loader of 5.8.1 refuses: take the gate out before you go back. |
 | Job data | NEW kind `protected-change`, a person's step for a worker, and `byChange` on the run that goes on after one, version 28. A worker of 5.8.1 leaves both (`newer-release`). |
 | Approvals | A request may hold a private `change`. Its record keeps its version, and a job of an automation with the gate is stamped 28. A worker of 5.8.1 beside an upgraded one would take a forge `/approve` on such a request for an ordinary approval: nothing would be committed. Upgrade every worker before an automation names the gate. |
 | Valkey keys | NEW `run:protected:*` ([backup](backup.md)): the changes of a branch for 180 days, who writes to it now for 2 minutes, and `run:protected:open`, the branches with a push whose end was not seen. It starts empty. |
 | Merge grants | A protected file passes the floor where it is exactly what a person approved here. NEW branch word `last-push`. A worker of 5.8.1 sends it to a person as before. |
-| Merge identity | `setup github --merge-identity` asks for what it did. The Workflows permission is yours to add, and only for this. |
+| Merge identity | `setup github --merge-identity` asks for what it did. The Workflows permission is yours to add, and only for this; `pi-dispatch doctor` warns where an automation names the gate and the App lacks it. |
 | Run reasons | NEW `protected-change-refused`, `approval-change-console` and `approval-target-pending` ([reasons](reasons.md)). The last one says what was recorded as `target-pending` with an untrue comment: another run of the item already waits for an approval. |
 | Console audit | NEW `change-approve` and `change-take-back`, and the worker's rows `change-applied` and `change-taken-back`. |
 | Job image | NEW capability `protectedChange`. A job with the gate on an older image is refused before it spends (`job-image-approval-gates-unsupported`). |

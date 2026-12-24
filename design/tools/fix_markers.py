@@ -70,7 +70,7 @@ STATUS = {
     "WorkAuditLog": (PLANNED, "#1382. What people and always-on automations did, from every machine, in one list, in the one layout of #1352."),
     "WorkFault": (PLANNED, "#1580. One request when several runs stop for the same cause, in the one layout of #1352."),
     "WorkAfterMerge": (PLANNED, "#1581. Whether main still works after a merge, what waits while it does not, and who fixes it, in the one layout of #1352."),
-    "WorkApproveChange": (BUILT, "Built by #1571, part of #1352: a change to a protected file, approved under its lines and applied by a worker. It is off on every forge until its push was measured on github.com."),
+    "WorkApproveChange": (BUILT, "Built by #1571, part of #1352: a change to a protected file, approved under its lines and applied by a worker. It works on GitHub, and is off until an automation names the gate and the merge App has Workflows; other forges keep today's way."),
     "WorkQuestions": (BUILT, "Built by #1566, #1567 and #1568, part of #1352: the set of questions, the paused sandbox, what is settled, what a person keeps for the whole project, Done means and how a task ends, on a task's page."),
     "WorkNetwork": (PLANNED, "#1416. What the egress proxy refused, and the lists for everyone, a project and an automation, in the one layout of #1352."),
     "WorkMerging": (PLANNED, "#1315. Merge grants by risk class, in the one layout of #1352."),

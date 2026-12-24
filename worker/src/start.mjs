@@ -206,7 +206,7 @@ import { envelopeDigest, envelopeInsideJobPaths, loadEnvelopeChecked } from "./e
 import { NO_ENVELOPE_FINGERPRINT, makeAllocationAudit, makeAllocationLogReaper, makeAllocationState } from "./allocation.mjs";
 import { makeConsoleAudit, makeConsoleAuditReaper, mirrorRow } from "./console-audit.mjs";
 import { makeProtectedChanges } from "./protected-change.mjs";
-import { gitHubChangeToken } from "./protected-change-forges.mjs";
+import { gitHubChangeLacks, gitHubChangeToken } from "./protected-change-forges.mjs";
 import { makeApprovalFirst } from "./approval-first.mjs";
 import { makeProtectedChangeStore } from "./protected-change-store.mjs";
 import { effectiveCostCapMicros, optionalUsdMicros } from "./money.mjs";
@@ -2869,6 +2869,10 @@ export async function startWorker(
 			mint: async (repo, { workflows }) => {
 				if (config.mergeIdentity === null || config.github?.source !== "app") return null;
 				return gitHubChangeToken(async () => (mergeAuth ??= await makeAuth(config.mergeIdentity, { log })), { repo, workflows });
+			},
+			lacks: async (repo, { workflows }) => {
+				if (config.mergeIdentity === null || config.github?.source !== "app") return "no-app";
+				return gitHubChangeLacks(async () => (mergeAuth ??= await makeAuth(config.mergeIdentity, { log })), { repo, workflows });
 			},
 		},
 		...(gateForges.forgejo && {

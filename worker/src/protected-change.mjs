@@ -40,7 +40,7 @@ const LOOK_SELDOM_MS = 60 * 60_000;
  * Why a person is asked again, or a take back was not done, one word each. The console holds the sentences. `unreached` is a branch that was read and
  * holds nothing of it, `unread` one that could not be read, so nobody knows.
  */
-export const CHANGE_LAST = Object.freeze(["moved", "identity", "closed", "unreached", "unread", "policy", "changed-since", "merged", "dropped"]);
+export const CHANGE_LAST = Object.freeze(["moved", "identity", "closed", "unreached", "unread", "policy", "changed-since", "merged", "dropped", "no-app", "no-workflows"]);
 
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const WORKFLOW_DIR = ".github/workflows/";
@@ -60,14 +60,19 @@ export const movedBackText = (say) => `A person approved your patch, and the bra
 export const sentBackText = (say) => `Your patch was not shown to a person, and nothing was changed: ${say} Make a new patch and call request_approval again, or go on without it and say so.`;
 
 /**
- * `forges[kind]` is `{ reads(repo), read, selfId(), remoteUrl(repo), mint(repo, { workflows }) }`: the merge gate's own reads with the jobs' token, and `mint` the
- * merge identity's token for one repository, `null` where there is none or it has no right to write a workflow file. `approvals` is the
+ * `forges[kind]` is `{ reads(repo), read, selfId(), remoteUrl(repo), mint(repo, { workflows }), lacks?(repo, { workflows }) }`: the merge gate's own reads with the jobs' token, and `mint` the
+ * merge identity's token for one repository, `null` where there is none or it has no right to write a workflow file; `lacks` says which of the two
+ * without making a token, so a person reads it before they approve. `approvals` is the
  * approval store, `ledger` protected-change-store.mjs, `goOn(request)` queues the run that goes on, `audit(row)` writes the row that
  * names the person, the file and the commit. `stands(request)` is the approval gate's own look at the triggers file, asked before an approval is
  * taken, so a gate that was switched off or changed since approves nothing. `off(kind)` is why a forge does none of this. `scratch` takes the tests' git.
  */
 export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands = async () => ({ ok: true }), off = protectedChangeOff, audit = () => {}, now = () => Date.now(), log = () => {}, scratch = withScratchRepo }) {
 	const forgeOf = (kind) => (Object.hasOwn(forges, kind) && off(kind) === null ? forges[kind] : null);
+
+	const inWorkflows = (files) => files.some((x) => x.path.startsWith(WORKFLOW_DIR));
+	/** What the merge identity is known to lack for this change, or null. */
+	const lacksOf = async (f, change) => (typeof f.lacks === "function" ? f.lacks(change.repo, { workflows: inWorkflows(change.files) }) : null);
 
 	/** The job's own open pull request, read now: `{ number, branch, head }`, or `{ no: <word> }`. `number` holds it to the one a person was shown. */
 	async function pullOf(f, { repo, target, branch, number = null }, request) {
@@ -135,7 +140,8 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 		try {
 			const change = await judge(f, { kind, repo, target, pr, patch, token });
 			await ledger.triesOver(at);
-			return { change };
+			const lacks = await lacksOf(f, change);
+			return { change: lacks === null ? change : { ...change, last: { word: lacks, at: now() } } };
 		} catch (error) {
 			if (error instanceof PatchRefusal) return back(error.word, error.say);
 			throw error;
@@ -286,8 +292,8 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 			const reads = await f.reads(repo);
 			const pr = await pullOf(f, { repo, target: change.target, branch, number: change.pr }, reads.request);
 			if (pr.no) return await askAgain(request, change, "closed");
-			const token = await f.mint(repo, { workflows: change.files.some((x) => x.path.startsWith(WORKFLOW_DIR)) });
-			if (token === null) return await askAgain(request, change, "identity");
+			const token = await f.mint(repo, { workflows: inWorkflows(change.files) });
+			if (token === null) return await askAgain(request, change, (await lacksOf(f, change)) ?? "identity");
 			const entry = { requestId: request.requestId, runId: request.runId, pr: change.pr, parent: change.head, digest: change.digest, at: change.approvedAt, by: change.by, state: "applying", files: same(change.files), added: change.added, removed: change.removed };
 			const out = await scratch({ remoteUrl: f.remoteUrl(repo), token }, async (git) => {
 				const tip = await branchTip(git, branch);
@@ -404,7 +410,7 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 		if (seen.has(entry.undo?.commit)) return wentBack(at, entry, entry.undo, held);
 		if (seen.merged) return leave("merged");
 		if (seen.over || seen.tip === null) return leave("closed");
-		const token = await f.mint(repo, { workflows: entry.files.some((x) => x.path.startsWith(WORKFLOW_DIR)) });
+		const token = await f.mint(repo, { workflows: inWorkflows(entry.files) });
 		if (token === null) return leave("identity", entry.undo?.parent === seen.tip ? entry.undo : undefined);
 		// One that may still land is made again as it was, so there is one commit of it at most. Any other is this person's own.
 		const asked = entry.undo?.commit !== undefined && entry.undo.parent === seen.tip ? entry.undo : { by, at: now() };

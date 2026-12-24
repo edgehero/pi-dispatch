@@ -86,6 +86,7 @@ export const CHANGE_DRAW = Object.freeze({
   "task-change-all.operator": () => drawChange(MANY, { query: "lines=all" }),
   "task-change-moved.operator": () => drawChange({ ...CHANGE, last: { word: "moved", at: ago(MIN) } }),
   "task-change-identity.operator": () => drawChange(shown(change([WORKFLOW], { last: { word: "identity", at: ago(MIN) } }))),
+  "task-change-workflows.operator": () => drawChange(shown(change([WORKFLOW], { last: { word: "no-workflows", at: ago(MIN) } }))),
   "task-change-unread.operator": () => drawChange({ ...CHANGE, last: { word: "unread", at: ago(MIN) } }, { changes: [applied({ state: "applying", last: { word: "unread", at: ago(MIN) } })] }),
   "task-change-stuck.operator": () => drawChange(CHANGE, { row: null, changes: [applied({ last: { word: "unreached", at: ago(MIN) }, undo: { by: "sam", at: ago(9 * MIN), commit: "9a3".padEnd(40, "1") } })] }),
   "task-change-done.operator": () => drawChange(CHANGE, { row: null, changes: [applied()] }),

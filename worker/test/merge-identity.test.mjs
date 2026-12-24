@@ -155,6 +155,31 @@ test("doctor reads GitHub with the merge identity: installed, the branch ready, 
 	assert.match(down[0].label, /could not be reached/);
 });
 
+test("doctor says whether the merge App can push an approved change to a protected file, before anybody approves one (issue #1571)", async () => {
+	const { changeGateChecks, changeGatesOf } = await import("../src/merge-doctor.mjs");
+	const env = { GITHUB_AUTH_SOURCE: "app", MERGE_APP_ID: "77", MERGE_APP_INSTALLATION_ID: "88", MERGE_APP_PRIVATE_KEY_PATH: "/keys/merge.pem" };
+	const of = (repo, kind = "github", gates = ["protected-change"]) => ({ on: { type: "label" }, run: { kind, repository: repo, gates } });
+	const gates = changeGatesOf([of("acme/web"), of("acme/docs", "github", ["deploy"]), of(undefined), of("acme/forge", "forgejo"), { on: {}, run: { kind: "github" } }], (_, i) => `#${i}`);
+	assert.deepEqual(gates, [{ label: "#0", repo: "acme/web" }, { label: "#2", repo: null }]);
+	const all = { contents: "write", workflows: "write" };
+	const says = async (grantOn, over = {}) => (await changeGateChecks({ env, gates: [{ label: "ship", repo: "acme/web" }], fileExists: exists, makeAuth: async () => ({ grantOn, mintToken: () => assert.fail("a look makes no token") }), deadlineMs: 50, ...over })).map((c) => [c.ok, c.warn === true, c.label, c.fix]);
+	const [yes] = await says(async (repo) => (assert.equal(repo, "acme/web"), all));
+	assert.equal(yes[0], true);
+	const [without] = await says(async () => ({ contents: "write" }));
+	assert.deepEqual(without.slice(0, 2), [false, true]);
+	assert.match(without[2], /has no Workflows permission on acme\/web, and ship names the gate protected-change/);
+	assert.match(without[3], /set Workflows: Read and write/);
+	for (const nothing of [null, { contents: "read", workflows: "write" }]) assert.match((await says(async () => nothing))[0][2], /cannot write to acme\/web/);
+	for (const silent of [async () => { throw Object.assign(new Error("502"), { status: 502 }); }, () => new Promise(() => {})]) assert.match((await says(silent))[0][2], /GitHub did not answer.*is not known/);
+	assert.match((await says(async () => all, { env: {} }))[0][2], /no merge identity is set up/);
+	assert.match((await says(async () => all, { env: { ...env, GITHUB_AUTH_SOURCE: "gh" } }))[0][2], /do not run as a GitHub App/);
+	assert.deepEqual(await says(() => assert.fail("nothing to ask"), { gates: [] }), []);
+	const many = await says(async () => all, { gates: ["a/1", "a/2", "a/3"].map((repo) => ({ label: repo, repo })), limit: 2 });
+	assert.deepEqual([many.length, /1 more repository/.test(many[2][2])], [3, true]);
+	const { readFileSync } = await import("node:fs");
+	assert.match(readFileSync(new URL("../src/doctor.mjs", import.meta.url), "utf8"), /changeGates: changeGatesOf\(triggers, automationLabel\)/);
+});
+
 // -- Forgejo's merge identity (issue #1231) ------------------------------------------------------------------------------
 
 test("Forgejo's merge identity: FORGEJO_MERGE_TOKEN, never the jobs' token, never a job's", async () => {

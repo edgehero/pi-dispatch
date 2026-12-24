@@ -49,8 +49,9 @@ A protected file a person [approved line by line](#changes-to-protected-files) p
 
 ## Changes to protected files
 
-> Built, and off. It has not been measured on github.com yet, so a triggers file that names the gate `protected-change` is
-> refused with that reason, on every forge. Until then a job says in words what a person should change, as before.
+> Works on GitHub. It is off until an automation names the gate `protected-change` and the merge App has the permission **Workflows**
+> ([what it needs](#what-the-merge-identity-needs)). On GitLab, Forgejo and Azure DevOps a triggers file that names the gate is refused, and a job there says
+> in words what a person should change, as before.
 
 Some work needs a line in a workflow file or in `AGENTS.md`. A job should not push one: it would change the checks
 its own work is judged by. On GitHub its token cannot push a workflow file at all, and for every other protected file it is told not to. With this gate it proposes the change instead, a person reads the lines in the console and
@@ -103,17 +104,20 @@ told. That is read when the checks are looked at and after each run on the task.
 At the merge, a protected file that is exactly what you approved counts as seen by you, so it does not send the pull
 request to you again. One more line in it does, whoever wrote it. It merges nothing by itself.
 
-**What the merge identity needs.** The worker makes the commit with the [merge identity](#setting-up-the-merge-identity), not with the
+### What the merge identity needs
+
+The worker makes the commit with the [merge identity](#setting-up-the-merge-identity), not with the
 jobs' App. For a file under `.github/workflows` GitHub also asks for the permission **Workflows: Read and write**. pi-dispatch never asks for it:
 open the App's settings on GitHub, Permissions & events, set Workflows, save, and accept the new permission on the
-App's installation. Without it the page says that the identity cannot push the change and gives you the patch to apply by hand. Taking the
+App's installation. Without it, or where the App is not on the repository, the page says so above the lines before you approve, and gives you the patch to push
+by hand. `pi-dispatch doctor` says it as soon as an automation names the gate. A rule of the branch that stops the push is known only once it is tried: then nothing is applied and the page says that. Taking the
 permission away again turns this off for workflow files. Every other protected file needs Contents alone.
 
 **What it costs you.** An App that may write workflow files can change what your CI runs. Its key stays on the worker's host and no job ever
 gets it, but whoever holds that host holds the key. Leave the permission off if you do not use this.
 
 **Two rules of a branch to know.** Where the default branch wants its last push approved by somebody other than who pushed it, the merge
-identity cannot approve a pull request it just pushed to: that merge is yours (`last-push`). And a rule that lets nobody push to `pi/` branches but the
+identity cannot approve a pull request it just pushed to: that merge is yours (`last-push`). What GitHub does with such an approval has not been measured, so pi-dispatch does not try. And a rule that lets nobody push to `pi/` branches but the
 jobs' App stops the commit too.
 
 ## What the gate checks

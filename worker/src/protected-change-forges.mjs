@@ -1,15 +1,15 @@
 /**
  * Where a person's approval of a change to a protected file ends in a commit (issue #1571), one word per forge. A forge is on
  * only once its lab was run: until then its automations cannot turn this on, and a job there hands over its patch in words, as it
- * always did. GitHub is the first, and the reads and the push are written for it and for Forgejo.
+ * always did. GitHub is on; the reads and the push are written for Forgejo as well, and wait for its lab.
  */
 
 /**
  * Whether the push of a workflow file with the merge App's own Workflows permission, the checks it starts, a take back and a head
- * that moved were measured on github.com. They were not: they are written from GitHub's documentation and tested against a real
- * git server that stands in for it. Set true by the round that ran the lab (docs/merge-grant.md, "Changes to protected files").
+ * that moved were measured on github.com: on 2026-12-24, on a private lab repository with a merge App of its own (`REQ-PROTECTED-CHANGE`,
+ * "Measured"). Not measured: an approval on a branch whose rule wants its last push approved by somebody else, so that merge is a person's.
  */
-export const PROTECTED_CHANGE_GITHUB_MEASURED = false;
+export const PROTECTED_CHANGE_GITHUB_MEASURED = true;
 
 const NOT_YET = "a person's approval cannot put the change on the branch there yet; a job hands over its patch in its own words, as before";
 
@@ -32,4 +32,22 @@ export async function gitHubChangeToken(resolve, { repo, workflows }) {
 		if (error?.piDispatchConfig === true) return null;
 		throw error;
 	}
+}
+
+/**
+ * What the merge App lacks to push such a change on GitHub, before anybody approves it: `no-app` where it cannot write to the repository at all,
+ * `no-workflows` where only that permission is missing, or null. A look that gets no answer is null too: it says nothing it does not know, and the
+ * push itself is the judge; `unread` hears of it, for doctor, which says so. `repo` null asks for the installation as a whole.
+ */
+export async function gitHubChangeLacks(resolve, { repo, workflows, unread = () => {} }) {
+	let granted;
+	try {
+		granted = await (await resolve()).grantOn(repo);
+	} catch (error) {
+		if (error?.piDispatchConfig === true) return "no-app";
+		unread();
+		return null;
+	}
+	if (granted?.contents !== "write") return "no-app";
+	return workflows && granted.workflows !== "write" ? "no-workflows" : null;
 }

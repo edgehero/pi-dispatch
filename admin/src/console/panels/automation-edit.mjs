@@ -482,7 +482,7 @@ export function editParts(view) {
 }
 
 /** What one approval gate does, at the only place of the console that sets `run.gates` (issue #1571). It says it is off as long as the worker refuses it. */
-export const gatesSay = (off = protectedChangeOff("github")) => `run.gates takes ["protected-change"]: pi may then propose lines for a workflow file, a review rule or AGENTS.md, and a person approves them on the task's page. It needs run.resume.${off === null ? "" : ` ${off[0].toUpperCase()}${off.slice(1)}.`}`;
+export const gatesSay = (off = protectedChangeOff("github")) => `run.gates takes ["protected-change"]: pi may then propose lines for a workflow file, a review rule or AGENTS.md, and a person approves them on the task's page. It needs run.resume${off === null ? ", and the merge App needs Workflows: Read and write on GitHub for a workflow file." : `. ${off[0].toUpperCase()}${off.slice(1)}.`}`;
 /**
  * What only a person sets beside the one form, each its own preview through `trigger-run-set`, drawn in the card's rows: the job
  * image, the skills folder, its locks, and any other field a person sets, as JSON. Never a tool's, never an agent's.

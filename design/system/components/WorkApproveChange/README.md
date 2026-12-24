@@ -1,6 +1,6 @@
 A change to a protected file: what it is for, what it can reach, its lines, and one press that applies it to the branch.
 
-**Built by #1571**, on a task's page and in Needs you (`admin/src/console/protected-change-part.mjs`), and off on every forge until its push was measured on github.com. Decided by the owner on 22 Dec: pi-dispatch applies it after a person's Confirm. Until a forge is on, pi asks a person to copy a patch, as before.
+**Built by #1571**, on a task's page and in Needs you (`admin/src/console/protected-change-part.mjs`), measured on github.com on 24 Dec. It works on GitHub, and is off until an automation names the gate and the merge App has Workflows. Decided by the owner on 22 Dec: pi-dispatch applies it after a person's Confirm. On another forge pi asks a person to copy a patch, as before.
 
 **How a person uses it.**
 - **One screen**: the question in pi's words, three facts pi-dispatch worked out, the lines, and three answers: Approve and apply, Ask for something else, Decline.

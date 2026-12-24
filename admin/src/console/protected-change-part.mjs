@@ -9,7 +9,7 @@
  * WHO SEES IT. An operator (REQ-CONSOLE-SECURITY (l)); on a read-only console the lines and no way to act. Both steps are a person's: no
  * tool, no agent token, not the fleet chat's card, and no kept page asks for one (`PAGE_UNASKABLE`).
  */
-import { APPROVED_LINES_SHOWN, CHANGE_LAST_WORDS, TAKE_BACK_WORDS, appliedSays, backStuck, changeCounts, changeWaits, linesSay, modeSays, pushSays, reachSays } from "../protected-change-view.mjs";
+import { APPROVED_LINES_SHOWN, CHANGE_BY_HAND, CHANGE_LAST_WORDS, TAKE_BACK_WORDS, appliedSays, backStuck, changeCounts, changeWaits, linesSay, modeSays, pushSays, reachSays } from "../protected-change-view.mjs";
 import { docsHref } from "../words.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
@@ -82,7 +82,7 @@ function lastHtml(change, view) {
   const words = CHANGE_LAST_WORDS[change.last?.word] ?? null;
   if (words === null) return null;
   const patch = typeof change.patch !== "string" ? null : html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>The patch to copy</b><span>for git apply</span></summary><div class="wf-fold__b"><div class="diff"><div class="diff__b" tabindex="0" role="region" aria-label="The patch">${change.patch.split("\n").map((line) => html`<span class="d-ctx">${line}</span>`)}</div></div></div></details>`;
-  const how = change.last.word === "identity" ? ui.outLink({ href: docsHref("docs/merge-grant.md#changes-to-protected-files"), label: CHANGE_WORDS.permission }) : null;
+  const how = CHANGE_BY_HAND.includes(change.last.word) ? ui.outLink({ href: docsHref("docs/merge-grant.md#what-the-merge-identity-needs"), label: CHANGE_WORDS.permission }) : null;
   return html`${ui.banner({ status: "attention", sm: true, title: words[0], body: words[1], ...(how === null ? {} : { actions: how }) })}${patch}`;
 }
 

@@ -20,12 +20,15 @@ const listed = (names) => (names.length < 2 ? names.join("") : `${names.slice(0,
 /** Whether parked row `p`, a run's record or a request is one of these, for every role: its action says so. */
 export const isProtectedChange = (p) => (p?.approval?.action ?? p?.action) === PROTECTED_CHANGE_GATE;
 
+/** The words after which the merge identity is known not to push it: the page then holds the patch to copy and where to read about the permission. */
+export const CHANGE_BY_HAND = Object.freeze(["identity", "no-app", "no-workflows"]);
+
 /** What an operator's page holds of a waiting change, or null. The patch itself goes along only where a person has to apply it by hand. */
 export function changeShown(request) {
   const change = changeOf(request);
   if (change === null || !Array.isArray(change.files)) return null;
   const { patch, ...rest } = change;
-  return change.last?.word === "identity" && typeof patch === "string" ? { ...rest, patch } : rest;
+  return CHANGE_BY_HAND.includes(change.last?.word) && typeof patch === "string" ? { ...rest, patch } : rest;
 }
 
 /** "1 file, 9 lines added" and "nothing removed": what the change does, counted by the worker. */
@@ -101,6 +104,8 @@ export function reachSays({ path, reach }, { project = null } = {}) {
 export const CHANGE_LAST_WORDS = Object.freeze({
   moved: Object.freeze(["The branch moved first", "Nothing was applied. These are the lines as they would be now."]),
   identity: Object.freeze(["The merge identity can't push it", "Nothing was applied. It has no Workflows permission, is not on this repository, or a rule of the branch stops it. Put that right and approve again, or copy the patch and push it yourself."]),
+  "no-app": Object.freeze(["No merge App can push it", "Nothing can be applied yet: this deployment has no merge App, or it is not installed on this repository with Contents: Read and write. Put that right and then approve, or copy the patch and push it yourself."]),
+  "no-workflows": Object.freeze(["The merge App has no Workflows permission", "GitHub wants it for a workflow file, so nothing can be applied yet. Set Workflows: Read and write on the merge App, accept it on its installation and then approve. Or copy the patch and push it yourself."]),
   closed: Object.freeze(["The pull request is closed", "Nothing was applied."]),
   unreached: Object.freeze(["The forge did not take it", "pi-dispatch tried for a quarter of an hour and then read the branch: nothing was applied. Approve it again."]),
   unread: Object.freeze(["Nobody can say yet whether it was applied", "The forge stopped answering while it was put on the branch. pi-dispatch looks again every minute. Approve it again and it looks first, so it is never on the branch twice."]),

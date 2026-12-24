@@ -1,9 +1,10 @@
 /**
  * Issue #1571 on GitHub, as its documentation says it answers: the real App auth, the real reads and a real git server, with
- * `api.github.com` stood in for. What only github.com can say is measured by a lab, and until it was the feature is off there.
+ * `api.github.com` stood in for. What only github.com can say was measured by a lab on 2026-12-24 (`REQ-PROTECTED-CHANGE`, "Measured").
  *
  * - docs.github.com/en/rest/apps/apps, "Create an installation access token for an app": `repositories` and `permissions` narrow the
  *   token, and one the App was not granted is refused (422);
+ * - the same page, "Get a repository installation for the authenticated app": by the App's JWT, its `permissions`, or 404;
  * - docs.github.com/en/rest/pulls/pulls, "List pull requests" by `head`, and "Get a pull request";
  * - docs.github.com/en/rest/checks/runs, "List check runs for a Git reference", and rest/commits/statuses, "Get the combined status".
  */
@@ -15,24 +16,24 @@ import { validateApprovalConfig } from "../src/approval-policy.mjs";
 import { makeGitHubAuth } from "../src/get-token.mjs";
 import * as mergeGateReads from "../src/merge-gate-reads.mjs";
 import { makeProtectedChanges } from "../src/protected-change.mjs";
-import { PROTECTED_CHANGE_GITHUB_MEASURED, gitHubChangeToken, protectedChangeOff } from "../src/protected-change-forges.mjs";
+import { PROTECTED_CHANGE_GITHUB_MEASURED, gitHubChangeLacks, gitHubChangeToken, protectedChangeOff } from "../src/protected-change-forges.mjs";
 import { WORKFLOW, protectedSite } from "./helpers/protected-site.mjs";
 
 const YML = ".github/workflows/test.yml";
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 
-test("it is off on GitHub until a lab measured it, and everywhere else, and an automation is told so", () => {
-	assert.equal(PROTECTED_CHANGE_GITHUB_MEASURED, false);
-	assert.match(protectedChangeOff("github"), /not yet measured on GitHub/);
+test("it is on for GitHub, which a lab measured, and off everywhere else, and an automation is told so", () => {
+	assert.equal(PROTECTED_CHANGE_GITHUB_MEASURED, true);
+	assert.equal(protectedChangeOff("github"), null);
 	for (const kind of ["gitlab", "forgejo", "azure", "local", undefined]) assert.match(protectedChangeOff(kind), /hands over its patch in its own words, as before/);
 	const run = (kind) => ({ kind, resume: true, awaitInput: true, gates: ["protected-change"] });
-	for (const kind of ["github", "gitlab", "forgejo", "azure"]) assert.throws(() => validateApprovalConfig(run(kind)), /protected-change/);
-	assert.doesNotThrow(() => validateApprovalConfig(run("github"), { changeOff: () => null }));
+	for (const kind of ["gitlab", "forgejo", "azure"]) assert.throws(() => validateApprovalConfig(run(kind)), /protected-change/);
+	assert.doesNotThrow(() => validateApprovalConfig(run("github")));
 	assert.doesNotThrow(() => validateApprovalConfig({ ...run("github"), gates: ["deploy"] }));
 });
 
 /** `api.github.com` for one repository: the merge App with `granted`, the jobs' own pull request, and the checks of a commit. */
-function gitHub(t, site, { granted, checks = [] }) {
+function gitHub(t, site, { granted, checks = [], installed = true }) {
 	const asked = [];
 	const real = globalThis.fetch;
 	const say = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -44,6 +45,7 @@ function gitHub(t, site, { granted, checks = [] }) {
 		asked.push(`${init?.method ?? "GET"} ${url.pathname}${body ? ` ${JSON.stringify(body)}` : ""}`);
 		if (url.pathname === "/app") return say(200, { slug: "merge" });
 		if (url.pathname === "/users/merge%5Bbot%5D") return say(200, { id: 77 });
+		if (url.pathname === "/repos/o/web/installation") return installed === null ? say(502, { message: "down" }) : installed ? say(200, { id: 3, permissions: granted, suspended_at: null, ...(installed === true ? {} : installed) }) : say(404, { message: "Not Found" });
 		if (url.pathname === "/app/installations/3/access_tokens") {
 			if (Object.entries(body?.permissions ?? {}).some(([name, level]) => granted[name] !== level && granted[name] !== "write")) return say(422, { message: "The permissions requested are not granted to this installation." });
 			return say(201, { token: site.token, expires_at: "2099-01-01T00:00:00Z", permissions: body?.permissions ?? granted, repository_selection: "selected" });
@@ -77,7 +79,7 @@ async function world(t, options) {
 	const rows = [];
 	const changes = makeProtectedChanges({ off: () => null, now: () => Date.parse("2026-12-01T00:05:00Z"),
 		approvals, ledger: store, audit: (row) => rows.push(row), goOn: async () => {},
-		forges: { github: { reads: async () => ({ request: new Octokit({ auth: "ghs_job" }).request, token: site.token }), read: mergeGateReads, selfId: () => 41, remoteUrl: () => site.remoteUrl, mint: (repo, { workflows }) => gitHubChangeToken(auth, { repo, workflows }) } },
+		forges: { github: { reads: async () => ({ request: new Octokit({ auth: "ghs_job" }).request, token: site.token }), read: mergeGateReads, selfId: () => 41, remoteUrl: () => site.remoteUrl, mint: (repo, { workflows }) => gitHubChangeToken(auth, { repo, workflows }), lacks: (repo, { workflows }) => gitHubChangeLacks(auth, { repo, workflows }) } },
 	});
 	const out = await changes.propose({ kind: "github", repo: "o/web", target: { type: "issue", number: 7 }, patch: site.patchOf({ [YML]: WORKFLOW.replace("npm test", "npm run all") }), redact: (text) => text });
 	held.request = { requestId: "r", runId: "run", state: "pending", change: JSON.stringify(out.change) };
@@ -86,7 +88,7 @@ async function world(t, options) {
 
 test("an App a person gave Workflows: one token for one repository with three permissions, one commit, and it waits for that commit's checks", async (t) => {
 	const w = await world(t, { granted: { contents: "write", pull_requests: "write", administration: "read", metadata: "read", workflows: "write" }, checks: [{ name: "test", status: "in_progress", conclusion: null, started_at: "2026-12-01T00:00:00Z", app: { id: 15368, slug: "github-actions" } }] });
-	assert.deepEqual([w.change.pr, w.change.head, w.mints()], [9, w.site.head, []], "nothing is minted for a person's look");
+	assert.deepEqual([w.change.pr, w.change.head, w.change.last, w.mints()], [9, w.site.head, undefined, []], "nothing is minted for a person's look");
 	const done = await w.apply();
 	assert.deepEqual([done.step, w.site.tip()], ["applied", done.commit]);
 	assert.deepEqual(w.mints(), ['POST /app/installations/3/access_tokens {"repositories":["web"],"permissions":{"contents":"write","metadata":"read","workflows":"write"}}']);
@@ -98,10 +100,25 @@ test("an App a person gave Workflows: one token for one repository with three pe
 	assert.equal(w.site.requests.some((r) => r.url.includes(w.site.token)), false, "and never in an address");
 });
 
-test("an App without Workflows writes nothing, and the person is told that is why", async (t) => {
-	const w = await world(t, { granted: { contents: "write", pull_requests: "write", administration: "read", metadata: "read" } });
-	assert.deepEqual(await w.apply(), { step: "ask", last: "identity" });
+test("an App without Workflows: the person reads that before they approve, an approval writes nothing, and once the permission is there the same lines go on", async (t) => {
+	const granted = { contents: "write", pull_requests: "write", administration: "read", metadata: "read" };
+	const w = await world(t, { granted });
+	assert.deepEqual([w.change.last?.word, w.mints()], ["no-workflows", []]);
+	assert.deepEqual(await w.apply(), { step: "ask", last: "no-workflows" });
 	assert.deepEqual([w.site.tip(), w.held.request.state, w.rows], [w.site.head, "pending", []]);
+	granted.workflows = "write";
+	const done = await w.apply();
+	assert.deepEqual([done.step, w.site.tip(), JSON.parse(w.held.request.change).last], ["applied", done.commit, undefined]);
+});
+
+test("a repository the merge App is not on says so, and a GitHub that does not answer says nothing", async (t) => {
+	const granted = { contents: "write", metadata: "read", workflows: "write" };
+	assert.equal((await world(t, { granted, installed: false })).change.last?.word, "no-app");
+	assert.equal((await world(t, { granted, installed: null })).change.last, undefined);
+	// Suspended, or an installation of another account than the one this worker makes its tokens for.
+	for (const installed of [{ suspended_at: "2026-12-01T00:00:00Z" }, { id: 4 }]) assert.equal((await world(t, { granted, installed })).change.last?.word, "no-app", JSON.stringify(installed));
+	const lacks = (grant, workflows = true) => gitHubChangeLacks(async () => ({ grantOn: async () => grant }), { repo: "o/web", workflows });
+	assert.deepEqual([await lacks({ contents: "write" }, false), await lacks({ contents: "read", workflows: "write" }), await lacks(null)], [null, "no-app", "no-app"], "Workflows is missed for a workflow file alone");
 });
 
 test("Workflows is asked for a workflow file alone, and a GitHub that is down is tried again rather than read as a missing permission", async () => {

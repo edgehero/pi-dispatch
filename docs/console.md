@@ -1946,6 +1946,9 @@ is undone. Below them every line, as it will be on the branch. A change of more 
 - **Ask for something else** sends your words back to pi. Nothing is applied.
 - **Decline** takes a reason if you want to give one.
 
+Where the merge App lacks the permission **Workflows**, or is not on the repository, the page says so above the lines and holds the patch to copy
+([what it needs](merge-grant.md#what-the-merge-identity-needs)). Put it right and then approve: nothing is lost meanwhile.
+
 A file that can be run as a program says so beside its name.
 
 If the branch moved in the meantime, nothing was applied and the page says so above the new lines. If the merge identity could not push
