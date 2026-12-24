@@ -71,6 +71,8 @@ import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { NO_LIMIT_CONFIRM, NO_LIMIT_WORDS, isNoLimit, noLimitConfirmLines, noLimitFacts, turnsText } from "../no-limit-words.mjs";
 import { hostQueueName } from "@edgehero/pi-dispatch/queue";
 import { deferredStartMaxOf, requestedAfter } from "@edgehero/pi-dispatch/deferred-start";
+import { WAIT_AFTER_MAX_DEFAULT_MS } from "@edgehero/pi-dispatch/wait-for";
+import { HELD_CHECK_KEEP, HELD_CHECK_NONE, waitChecksOf } from "../held-change.mjs";
 import { parseTriggersDocument, sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
 import { PAUSE_WINDOW_FIELDS, heldPauseWindows, parsePauseWindows, pauseWindowsText } from "@edgehero/pi-dispatch/pause-windows";
 import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write.mjs";
@@ -97,7 +99,7 @@ import { fallback, icon } from "./kit.mjs";
 import * as ui from "./kit.mjs";
 import { WATCH_ID_RE, WATCH_RULE_ID_RE, boardBlocksHtml } from "./watch.mjs";
 import { WATCH_BOARD_VERSIONS_KEPT } from "@edgehero/pi-dispatch/watch-store";
-import { PAUSED_UNKNOWN_TEXT, exactTimeHtml, utcText } from "./panels/common.mjs";
+import { PAUSED_UNKNOWN_TEXT, ageText, exactTimeHtml, utcText } from "./panels/common.mjs";
 import { FLASH_MAX_BYTES } from "./sessions.mjs";
 import { actionAgentPolicy, authorizeTransition, evaluateActionPolicy, PERSON_MODES } from "../action-policy.mjs";
 import { answerCardDigest } from "../chat-card.mjs";
@@ -2177,6 +2179,43 @@ export function startNowLines(p) {
   return lines;
 }
 
+/**
+ * Issue #1361: what this deployment lets a held job wait for: the furthest a date and a time may lie, how long checks may go on,
+ * and by a job's queue the wait checks every machine that may take it can ask, by name and never by path (`waitChecksOf`).
+ */
+export function heldLimitsOf(env, hosts = null) {
+  const whole = (key, otherwise) => (/^[1-9][0-9]{0,15}$/.test(String(env?.[key] ?? "").trim()) ? Number(String(env[key]).trim()) : otherwise);
+  return { datedMaxMs: deferredStartMaxOf(env), afterMaxMs: whole("PI_WAIT_AFTER_MAX_MS", WAIT_AFTER_MAX_DEFAULT_MS), waitMaxMs: whole("PI_WAIT_MAX_MS", 24 * 3600 * 1000), maxChecks: whole("PI_WAIT_MAX_CHECKS", 96), checksOf: (queue) => waitChecksOf(queue, hosts) };
+}
+/** The registry's rows for those checks, or null where they could not be read whole: then which checks there are is not known. */
+async function heldHosts(ctx) {
+  const s = (await snapshotOf(ctx, {}).catch(() => null))?.snapshot;
+  return Array.isArray(s?.hostBudgets) && !s.queue?.fleetDegraded ? s.hostBudgets : null;
+}
+
+/** Issue #1361: the preview's lines of a held job's change, from `planHeldChange`'s plan: each of its time and its checks, was and will be. */
+export function heldChangeLines(p, limits, now) {
+  const at = (ms) => (ms === null ? { text: "none", bar: html`<b>none</b>` } : { text: utcText(ms), bar: html`<b>${exactTimeHtml(ms)}</b>` });
+  const lines = [];
+  if (p.was.at !== p.will.at) {
+    const [a, b] = [at(p.was.at), at(p.will.at)];
+    const wait = p.will.at === null ? "" : `, in ${ageText(p.will.at - now)}`;
+    lines.push({ text: `Its time: ${a.text} becomes ${b.text}${wait}.`, bar: html`Its time: ${a.bar} becomes ${b.bar}${wait}.` });
+  } else if (p.will.at !== null) lines.push({ text: `Its time stays ${at(p.will.at).text}.`, bar: html`Its time stays ${at(p.will.at).bar}.` });
+  if (p.ownAfter !== null && p.ownAfter > now) lines.push({ text: `Its automation's own time stays too: ${utcText(p.ownAfter)}. It waits for the later of the two.`, bar: html`Its automation's own time stays too: ${exactTimeHtml(p.ownAfter)}. It waits for the later of the two.` });
+  const was = p.was.checks.join(", ") || "none";
+  const will = p.will.checks.join(", ") || "none";
+  const used = p.checked === null ? "" : `, with ${p.checked} of ${limits.maxChecks} checks used`;
+  if (was !== will) lines.push(`Its check: ${was} becomes ${will}${p.will.checks.length > 0 ? used : ""}.`);
+  else if (p.will.checks.length > 0) lines.push(`Its ${p.will.checks.length === 1 ? "check" : "checks"} ${will} ${p.will.checks.length === 1 ? "stays" : "stay"}${used}.`);
+  // The worker counts the longest wait from the first hold, so a time further out leaves the check one try.
+  const first = Math.max(p.will.at ?? now, p.ownAfter ?? 0);
+  if (p.will.checks.length > 0 && p.sinceAt !== null && first - p.sinceAt >= limits.waitMaxMs) lines.push(`It will have been held longer than ${ageText(limits.waitMaxMs)} by then, so its check is asked once: if that does not say go, the job ends.`);
+  if (p.will.checks.some((name) => !p.was.checks.includes(name)) && limits.checksOf(p.queue) === null) lines.push("Which checks its machine has is not known here: one it does not have ends the job.");
+  lines.push("It reserves nothing while it waits. When it starts, every limit is checked as for any job.");
+  return lines;
+}
+
 /** Issue #1337: what clearing a cooldown does, the preview's last line. */
 export const COOLDOWN_CLEAR_LINE = "The jobs waiting on it ask for it again now; its next failure sets a new cooldown as usual.";
 
@@ -2381,6 +2420,44 @@ const jobActions = [
     async apply(entry, ctx) {
       const res = await ctx.a.rm.startNowJob({ url: ctx.a.paths.valkeyUrl, jobId: entry.payload.jobId, expect: entry.expect, by: ctx.session?.name, now: ctx.now });
       return funnelResult(res, { jobId: entry.payload.jobId, queue: typeof res?.queue === "string" ? res.queue : entry.payload.queue, ...(typeof res?.skip === "string" ? { skip: res.skip } : {}) });
+    },
+  },
+  {
+    // Issue #1361: a person gives a held job another time, another check, or takes one of the two away. The preview says what was
+    // and what will be; the confirm writes it only while the job still waits as the preview read it (`changeHeldJob`), and its
+    // worker holds it to the new wait. It starts nothing: a job held on neither would, so that is refused for Start now.
+    name: "held-change",
+    kind: "held-change",
+    paid: false,
+    bulk: false,
+    movesTask: true,
+    needs: JOB_NEEDS,
+    async preview(body, ctx) {
+      const jobId = jobIdOf(body);
+      const queue = str(body, "queue", { max: 200 });
+      const after = body?.after === undefined || body?.after === null ? null : str(body, "after", { max: 64 }) ?? "";
+      const check = str(body, "check", { max: 64 }) ?? HELD_CHECK_KEEP;
+      const limits = heldLimitsOf(ctx.a.env ?? {}, await heldHosts(ctx));
+      const now = Number(typeof ctx.now === "function" ? ctx.now() : Date.now());
+      const res = await ctx.a.rm.planHeldChange({ url: ctx.a.paths.valkeyUrl, jobId, queue: queue ?? null, after, check, limits, now: ctx.now });
+      if (res?.unreachable !== undefined) return { refusal: "the held job could not be read (is Valkey reachable?); nothing was changed", status: 503 };
+      if (typeof res?.refusal === "string") return { refusal: res.refusal, ...(Number.isSafeInteger(res.status) ? { status: res.status } : {}) };
+      const p = res?.plan;
+      if (!p || typeof p.queue !== "string") return { refusal: "the change could not be planned" };
+      const lines = heldChangeLines(p, limits, now);
+      return {
+        target: jobId,
+        // Whether Undo can put it back: the old time is still ahead, by more than a preview's life.
+        payload: { jobId, queue: p.queue, after, check, was: p.was, back: p.was.at === null || p.was.at > now + 10 * 60_000 },
+        expect: { queue: p.queue, why: p.why, recordedAt: p.recordedAt, digest: p.digest },
+        summary: [`Change when held job ${jobId}${p.target ? ` (${p.target})` : ""} starts`, ...lines.map((l) => (typeof l === "string" ? l : l.text))],
+        barLines: lines.map((l) => (typeof l === "string" ? l : l.bar)),
+      };
+    },
+    async apply(entry, ctx) {
+      const { jobId, after, check } = entry.payload;
+      const res = await ctx.a.rm.changeHeldJob({ url: ctx.a.paths.valkeyUrl, jobId, after, check, limits: heldLimitsOf(ctx.a.env ?? {}, await heldHosts(ctx)), expect: entry.expect, now: ctx.now });
+      return funnelResult(res, { jobId, queue: typeof res?.queue === "string" ? res.queue : entry.payload.queue, ...(res?.woken === false ? { note: "a machine looks at it at its old time first" } : {}) });
     },
   },
   {
@@ -3443,6 +3520,7 @@ export const UNDO_SENTENCES = Object.freeze({
   held: "The job leaves its queue; a redelivery of the same event queues it again.",
   cancelledQueued: "The job leaves its queue before it starts; a redelivery of the same event, or its trigger's next fire, queues it again.",
   startedNow: "A start cannot be taken back; cancel the job from its run page before a worker takes it, or stop its run once it has started.",
+  heldChanged: "Change it again from its row on Jobs: what it waited for before is not a wait it can go back to.",
   cooldownCleared: "The cooldown is not set back; the model's next failure sets a new one as usual.",
   removed: "The queue's copy is gone; the run records its attempts wrote stay.",
   answer: "pi has your answer and goes on with it.",
@@ -3469,6 +3547,14 @@ export const UNDO_SENTENCES = Object.freeze({
   resumeUnread: "Pause the queues that were paused again, each with its own Pause: the fleet was not read before the resume, so which they were is not known.",
   resumeShort: "Pause the queues that were paused again, each with its own Pause: not every queue was read before the resume, so which they were is not fully known.",
 });
+
+/** The body that puts a held job's old time and check back (issue #1361), or null where it cannot: a time that passed, or several checks at once. */
+function heldChangeBack(out) {
+  const { jobId, queue, was, check, back } = out?.payload ?? {};
+  if (typeof jobId !== "string" || !was || back !== true) return null;
+  if (check !== HELD_CHECK_KEEP && was.checks.length > 1) return null;
+  return { action: "held-change", body: { jobId, queue, after: was.at === null ? "" : new Date(was.at).toISOString(), check: check === HELD_CHECK_KEEP ? HELD_CHECK_KEEP : was.checks[0] ?? HELD_CHECK_NONE } };
+}
 
 /** An Undo said in the bar, and in the banner after the write without pointing at the preview that is gone by then. */
 const twice = (bar, after) => Object.freeze({ bar, after });
@@ -3938,6 +4024,8 @@ const WRITE_RULES = {
   // Issues #1336 and #1337: a person's lever on a wait. Neither has an inverse: a start that ran cannot be unrun, and a
   // cooldown the worker set comes back only from the model's next failure.
   "start-now": { fields: ["jobId", "queue"], danger: false, undo: say(UNDO_SENTENCES.startedNow), inverse: none, confirmLabel: (out) => paidLabel("Start now", out.reserve), done: (out) => `Asked held job ${out.payload.jobId} to start now` },
+  // Issue #1361: Undo is the same change back, where the old time is still ahead and it had at most one check of its own to name.
+  "held-change": { fields: ["jobId", "queue", "after", "check"], danger: false, undo: (out) => (heldChangeBack(out) === null ? UNDO_SENTENCES.heldChanged : "Change it back to what it waited for"), inverse: (out) => heldChangeBack(out), confirmLabel: () => "Change when it starts", done: (out) => `Changed when held job ${out.payload.jobId} starts` },
   "cooldown-clear": { fields: ["model"], danger: false, undo: say(UNDO_SENTENCES.cooldownCleared), inverse: none, confirmLabel: () => "Clear the cooldown", done: (out) => `Cleared the cooldown of ${out.payload.model}` },
   "retry-failed": { fields: ["jobId", "queue"], danger: false, undo: say(UNDO_SENTENCES.retried), inverse: none, confirmLabel: (out) => paidLabel("Retry", out.reserve), done: (out) => `Retried failed job ${out.payload.jobId}` },
   "remove-failed": { fields: ["jobId", "queue"], danger: true, undo: say(UNDO_SENTENCES.removed), inverse: none, confirmLabel: () => "Remove the job", done: (out) => `Removed failed job ${out.payload.jobId}` },

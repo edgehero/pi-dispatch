@@ -1,3 +1,4 @@
+import { ageText, utcText } from "../src/console/panels/common.mjs";
 import { SETUP_ACTION_NAMES } from "../src/setup-actions.mjs";
 import { makeSandboxService, SANDBOX_END_TIMEOUT, SANDBOX_END_UNCONFIRMED } from "../src/sandbox-data.mjs";
 import { restoreLines } from "../src/console/backup-words.mjs";
@@ -417,6 +418,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "cancel-all-held": "held-cancel-all",
     "cancel-queued": "cancel-queued",
     "start-now": "start-now",
+    "held-change": "held-change",
     "task-create": "task-create",
     // Issue #1310: a goal, its plan's close and a refused task tried again.
     "plan-create": "plan-create", "plan-close": "plan-close", "plan-task-again": "plan-task-again",
@@ -512,7 +514,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
     "host-mcp-login": ["host", "server"], "host-mcp-logout": ["host", "server"],
     "github-app-create": ["shape", "webhookUrl", "org", "name"], "github-app-callback": ["id", "address"], "github-app-write": ["id"], "github-app-installation": ["id", "installation"], "github-app-share": ["id", "host"], "github-app-end": ["id"],
-    "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "cooldown-clear": ["model"],
+    "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "held-change": ["jobId", "queue", "after", "check"], "cooldown-clear": ["model"],
     "task-draft": ["project", "repository", "folder", "words", "again"],
     "task-draft-stop": ["draft"],
     "folder-task-create": ["project", "folder", "title", "body", "doneWhen", "flow", "model", "maxTurns", "image", "uncommitted"],
@@ -571,7 +573,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1416: hosts allowed, blocked and taken off a list, at three levels, a person's.
   // Issue #1361: nine asked of a machine about itself, and the fleet upgrade's six, a person's.
   // Issue #1264: a host's sign-in to an MCP server and its end.
-  assert.equal(ACTIONS.length, 214 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 215 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -611,6 +613,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     held: "The job leaves its queue; a redelivery of the same event queues it again.",
     cancelledQueued: "The job leaves its queue before it starts; a redelivery of the same event, or its trigger's next fire, queues it again.",
     startedNow: "A start cannot be taken back; cancel the job from its run page before a worker takes it, or stop its run once it has started.",
+    heldChanged: "Change it again from its row on Jobs: what it waited for before is not a wait it can go back to.",
     cooldownCleared: "The cooldown is not set back; the model's next failure sets a new one as usual.",
     removed: "The queue's copy is gone; the run records its attempts wrote stay.",
     answer: "pi has your answer and goes on with it.",
@@ -857,6 +860,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["folder-task-put-back", { target: "local:ops#15" }, twice("It is done once, and what pi made of these files is gone. Make the task again to have it done again."), null, "Put them back", "Asked its machine to put back what ops-15 wrote over"],
     ["folder-task-drop", { target: "local:ops#15" }, twice("What pi changed is gone. Make the task again to have it done again."), null, "Drop it", "Dropped ops-15"],
     ["start-now", { payload: { jobId: "gh-s1", queue: "pi-jobs" }, reserve: { unknown: true } }, twice(U.startedNow), null, "Start now (reserve unknown)", "Asked held job gh-s1 to start now"],
+    ["held-change", { payload: { jobId: "gh-s1", queue: "pi-jobs", check: "jira", was: { at: null, checks: ["ci"] }, back: true } }, twice("Change it back to what it waited for"), { action: "held-change", body: { jobId: "gh-s1", queue: "pi-jobs", after: "", check: "ci" } }, "Change when it starts", "Changed when held job gh-s1 starts"],
+    ["held-change", { payload: { jobId: "gh-s1", queue: "pi-jobs", check: "jira", was: { at: null, checks: ["ci", "docs"] }, back: true } }, twice(U.heldChanged), null, "Change when it starts", "Changed when held job gh-s1 starts"],
     ["cooldown-clear", { payload: { model: "openai/gpt-a" } }, twice(U.cooldownCleared), null, "Clear the cooldown", "Cleared the cooldown of openai/gpt-a"],
     ["remove-failed", { payload: { jobId: "gh-5d10" } }, twice(U.removed), null, "Remove the job", "Removed failed job gh-5d10"],
     ["retry-all-failed", bulk([r(1_500_000), r(1_500_000)], { queue: "pi-jobs" }), twice(U.retried), null, "Retry 2 for up to $3.00", "Retried 2 failed jobs in pi-jobs", { done: 2, count: 2 }],
@@ -2795,6 +2800,66 @@ test("start-now: the preview says what is skipped and what still applies, paid; 
   assert.deepEqual([(await c.act("start-now", { jobId: "gh-s1" })).status, (await c.act("start-now", { jobId: "gh-s1" })).json().error], [409, plan.refusal]);
   plan = { unreachable: "connect ECONNREFUSED 10.9.8.7:6379" };
   const down = await c.act("start-now", { jobId: "gh-s1" });
+  assert.deepEqual([down.status, down.json().error], [503, "the held job could not be read (is Valkey reachable?); nothing was changed"]);
+  assert.ok(!down.text.includes("10.9.8.7"));
+});
+
+test("held-change: the preview says what was and what will be, with nothing reserved; Undo changes it back; a person's alone (#1361)", async () => {
+  const { paths } = deployment();
+  const HOUR = 3_600_000;
+  const plans = [];
+  const writes = [];
+  const base = { jobId: "gh-h1", queue: "pi-jobs@build3", why: "wait-hold", recordedAt: T0 - 1000, digest: "d".repeat(64), target: "acme/web#4", was: { at: T0 + 2 * HOUR, checks: ["ci-green"] }, will: { at: T0 + 5 * HOUR, checks: ["ci-green"] }, dated: false, ownAfter: null, checked: 14, sinceAt: T0 - 2 * HOUR, waiting: {} };
+  let plan = { plan: base };
+  let done = { ok: true, jobId: "gh-h1", queue: "pi-jobs@build3", woken: true };
+  const rm = { ...RM, planHeldChange: async (args) => (plans.push(args), plan), changeHeldJob: async (args) => (writes.push(args), done) };
+  const fleet = { snapshot: async () => ({ hostBudgets: [{ name: "build3", caps: ["w:ci-green", "w:nightly"] }] }) };
+  const c = await start({ paths, a: { rm, fleet, env: { PI_WAIT_PROFILES: JSON.stringify({ "ci-green": "/opt/checks/SECRET-PATH.sh" }) } } });
+  const after = new Date(T0 + 5 * HOUR).toISOString();
+  const p = await c.act("held-change", { jobId: "gh-h1", after, check: ":keep" });
+  assert.equal(p.status, 200, p.text);
+  const pj = p.json();
+  assert.deepEqual([pj.kind, pj.paid, pj.danger, pj.confirmLabel, pj.undo], ["held-change", false, false, "Change when it starts", "Change it back to what it waited for"]);
+  assert.deepEqual(pj.summary, [
+    "Change when held job gh-h1 (acme/web#4) starts",
+    `Its time: ${utcText(T0 + 2 * HOUR)} becomes ${utcText(T0 + 5 * HOUR)}, in ${ageText(5 * HOUR)}.`,
+    "Its check ci-green stays, with 14 of 96 checks used.",
+    "It reserves nothing while it waits. When it starts, every limit is checked as for any job.",
+  ]);
+  assert.deepEqual([plans[0].queue, plans[0].after, plans[0].check, plans[0].limits.checksOf("pi-jobs@build3")], [null, after, ":keep", ["ci-green", "nightly"]]);
+  assert.ok(!p.text.includes("SECRET-PATH"), "a check's path is never said");
+  const ok = await c.both("held-change", { jobId: "gh-h1", after, check: ":keep" });
+  assert.equal(ok.confirm.status, 200, ok.confirm.text);
+  assert.deepEqual([writes[0].after, writes[0].check, writes[0].expect], [after, ":keep", { queue: "pi-jobs@build3", why: "wait-hold", recordedAt: T0 - 1000, digest: "d".repeat(64) }]);
+  assert.deepEqual(ok.confirm.json().change.inverse, { action: "held-change", body: { jobId: "gh-h1", queue: "pi-jobs@build3", after: new Date(T0 + 2 * HOUR).toISOString(), check: ":keep" } });
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target, row.outcome], ["held-change", "gh-h1", "ok"]);
+  // Past the longest wait: its check is asked once. A date its automation sets itself stays, and is said.
+  plan = { plan: { ...base, dated: true, will: { at: T0 + 30 * HOUR, checks: ["nightly"] }, ownAfter: T0 + HOUR } };
+  const far = (await c.act("held-change", { jobId: "gh-h1", after: "2026-12-01", check: "nightly" })).json().summary.join("\n");
+  assert.match(far, /Its automation's own time stays too: .* It waits for the later of the two\./);
+  assert.match(far, /Its check: ci-green becomes nightly, with 14 of 96 checks used\./);
+  assert.match(far, /It will have been held longer than 1d 0h by then, so its check is asked once: if that does not say go, the job ends\./);
+  // An old time that is behind it cannot be put back: said, and no Undo offered.
+  plan = { plan: { ...base, was: { at: T0 - HOUR, checks: ["ci-green"] } } };
+  const gone = await c.both("held-change", { jobId: "gh-h1", after, check: ":keep" });
+  assert.deepEqual([gone.confirm.json().change.inverse, (await c.act("held-change", { jobId: "gh-h1", after, check: ":keep" })).json().undo], [null, UNDO_SENTENCES.heldChanged]);
+  // It moved since the preview: the funnel's sentence and a failed row. A wake that did not take is said.
+  done = { ok: true, jobId: "gh-h1", queue: "pi-jobs@build3", woken: false };
+  assert.match((await c.both("held-change", { jobId: "gh-h1", after, check: ":keep" })).confirm.json().note, /at its old time first/);
+  done = { invalid: "it moved since the preview: a worker took it or it is no longer held; nothing was changed (job gh-h1)" };
+  const moved = await c.both("held-change", { jobId: "gh-h1", after, check: ":keep" });
+  assert.deepEqual([moved.confirm.status, moved.confirm.json().error, lastWrite(c).outcome], [409, done.invalid, "failed"]);
+  // No machine said which checks it has: the console cannot hold a new one to that, and says so.
+  plan = { plan: { ...base, will: { at: base.was.at, checks: ["nightly"] } } };
+  const blind = await start({ paths, a: { rm, fleet: { snapshot: async () => ({ hostBudgets: [{ name: "build3", caps: null }] }) } } });
+  assert.match((await blind.act("held-change", { jobId: "gh-h1", check: "nightly" })).json().summary.join("\n"), /Which checks its machine has is not known here/);
+  assert.equal((await c.act("held-change", { jobId: "gh-h1", after }, await c.cookieFor(AGENT_TOKEN))).status, 403, "a person's alone");
+  assert.equal((await c.act("held-change", { jobId: "gh-h1", after }, await c.cookieFor(VIEW_TOKEN))).status, 403);
+  const ro = await start({ paths, a: { rm }, readOnly: true });
+  assert.equal((await ro.act("held-change", { jobId: "gh-h1", after })).status, 403);
+  plan = { unreachable: "connect ECONNREFUSED 10.9.8.7:6379" };
+  const down = await c.act("held-change", { jobId: "gh-h1", after });
   assert.deepEqual([down.status, down.json().error], [503, "the held job could not be read (is Valkey reachable?); nothing was changed"]);
   assert.ok(!down.text.includes("10.9.8.7"));
 });
