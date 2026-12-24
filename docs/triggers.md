@@ -1445,8 +1445,10 @@ much less than the others, give that flow's trigger its own:
 - **It is allowed on every trigger that starts a job in a container**: the forge triggers, a cron trigger and a local command.
   A watch rule refuses it. A job a watch rule starts, a job [chained after a run](#multi-stage-workflows-and-third-party-pi-extensions)
   and a fork get their project's size, as they take no named lock either.
-- **An answer or a decision goes on at the size of the run that asked.** An `/approve` that arrives through a comment trigger does
-  not take that trigger's size. Where the request cannot be read just then, the job gets its project's size, and the log says so.
+- **An `/approve`, and an answer to a question asked in fresh mode, go on at the size of the run that asked**, not at that of the
+  comment trigger they arrive through. Where the approval request cannot be read just then, the job gets its project's size, and the
+  log says so. Two cases do take the comment trigger's size: a reply that resumes a parked session, and what follows when a run that
+  an approval started asks again. Give a comment trigger that brings such replies to a heavy flow a size that flow can run in.
 - **A project's `hostShare` still holds.** A size above it, or above the machine's whole budget, never starts: the job is refused
   before anything is spent ([reasons](reasons.md#job-size-exceeds-share)), or waits for a bigger machine on the shared queue.
 - **Too small a size ends a run** `oom-killed`, and it is not tried again. What the run spent is spent.

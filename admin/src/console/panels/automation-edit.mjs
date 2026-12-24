@@ -82,7 +82,7 @@ export const EDIT_WORDS = Object.freeze({
   sizeTitle: "Room on its machine",
   sizeMemory: "such as 512m or 6g. Empty takes its project's, or the deployment's",
   sizeCpus: "from 0.25, at most two decimals. Empty takes its project's, or the deployment's",
-  sizeNote: "Each job holds this much of its machine while it runs, so smaller jobs leave room for more beside them, up to that machine's job slots. A change also counts for jobs in line. A job that needs more memory than it has is ended, and what it spent is spent.",
+  sizeNote: "Each job holds this much of its machine while it runs. A change counts for jobs in line too. A job that needs more memory is ended, after it spent.",
   startsStay: "What starts it stays as it is here: another kind, another label or another schedule is a new automation. Add that one, then delete this one under History.",
   // Issue #1310: Its chain, with its own review switched here (run.review), a person's field.
   reviewedBy: "a skill of the default branch, never the change's own",

@@ -147,7 +147,7 @@ test("where one call cannot set a flow's size, the line says in words what to se
 	const watched = { ...WATCH, run: { ...WATCH.run, flow: "build" } };
 	const own = many(12, { flow: "build", memMiB: 4096, source: "project", peakMiB: 500 });
 	const alone = suggest([watched, cron("plan", "/srv/shop")], [...own, ...many(12, { flow: "plan", peakMiB: 3500 })]).find((line) => line.includes("flow build"));
-	assert.match(alone, /; trigger #1 is a watch rule, whose jobs take the project's size, so set it there$/);
+	assert.match(alone, /; trigger #1 is a watch rule, whose jobs take the project's size, so none can be set for this flow alone$/);
 	assert.doesNotMatch(alone, /dispatch_/);
 	const beside = suggest([cron("a", "/srv/shop", { flow: "build", memory: "6g" }), watched], records).find((line) => line.includes("flow build"));
 	assert.match(beside, /; set memory 2g on trigger #1; the jobs of trigger #2, a watch rule, keep the project's size$/);

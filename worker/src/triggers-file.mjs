@@ -1525,8 +1525,10 @@ export const TRIGGER_SIZE_SKIPPED_REASONS = Object.freeze(["triggers-unreadable"
  *   - `trigger-changed`: the file holds no entry this job came from any more.
  * A decision on a parked approval goes on with the run that asked, while the job that brings it came in by a comment trigger. Its size
  * is the asking run's trigger's, so `readApproval` (`(requestId) => Promise`, the approval store's `read`) says which that was, and the
- * answer is then a promise. A request that cannot be read is `approval-unread`. An answered question needs none of this: its job
- * already carries the trigger that asked.
+ * answer is then a promise. A request that cannot be read is `approval-unread`. An answer to a question asked in fresh mode needs none
+ * of this: its job carries the trigger that asked. NOT COVERED, and said in docs/triggers.md: a reply that resumes a parked session
+ * (`parkedReply`) says nowhere which run asked, and a run an approval started that asks again is recorded under the comment trigger it
+ * came in by. Both take that trigger's size.
  * FAILS OPEN to the project's size, never to a wait: a size bounds a container, and the project's bounds it too. Never throws.
  */
 export function makeFindTriggerSize({ triggersPath, fs = nodeFs, log = () => {}, readApproval = null } = {}) {

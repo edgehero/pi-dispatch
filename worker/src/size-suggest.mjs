@@ -558,7 +558,7 @@ export function flowCallWords(suggestion) {
 	const named = (list) => list.map((index) => `trigger #${index + 1}`);
 	const watch = listOf(suggestion.watch);
 	const rows = named(suggestion.triggers.filter((index) => !watch.includes(index)));
-	if (rows.length === 0) return `${named(watch).join(" and ")} ${watch.length === 1 ? "is a watch rule, whose jobs" : "are watch rules, whose jobs"} take the project's size, so set it there`;
+	if (rows.length === 0) return `${named(watch).join(" and ")} ${watch.length === 1 ? "is a watch rule, whose jobs" : "are watch rules, whose jobs"} take the project's size, so none can be set for this flow alone`;
 	const beside = watch.length > 0 ? `; the jobs of ${named(watch).join(" and ")}, ${watch.length === 1 ? "a watch rule" : "watch rules"}, keep the project's size` : "";
 	const also = suggestion.shared.length > 0 ? `, which ran it for ${suggestion.shared.join(", ")} too: read what ${suggestion.shared.length === 1 ? "that project's" : "those projects'"} runs of it suggest first, since one size serves them all` : "";
 	if (rows.length > 1) return `${rows.slice(0, -1).join(", ")} and ${rows.at(-1)} run it, so set ${fields} on each${also === "" ? "" : `; they${also.replace(/^, which/, "")}`}${beside}`;

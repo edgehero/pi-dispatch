@@ -8391,8 +8391,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **Whose jobs**: every trigger that starts a container job, a prepared sandbox of that trigger included. A watch rule refuses both
   fields by name. A job a watch rule starts, a chained child and a fork take their project's size, as they take no named lock.
   A decision on a parked approval takes the size of the run that asked, read from the approval request, never that of the comment
-  trigger that brought it; a request that cannot be read is the project's size and a log line (`approval-unread`). An answer to a
-  question already carries the trigger that asked.
+  trigger that brought it; a request that cannot be read is the project's size and a log line (`approval-unread`). An answer
+  to a question asked in fresh mode carries the trigger that asked. Residual, said in `docs/triggers.md`: a reply that resumes a parked
+  session, and an approval or answer after a run that an approval started asked again, take the size of the comment trigger.
 - **The bounds are the project's still**: the host's budget and the project's `hostShare` are judged on the resolved size, before
   anything is reserved or spent (`REQ-HOST-BUDGET`, `CONST-BUDGET-BEFORE-TOKENS`).
 - **Said before a job fails**: doctor lists each trigger that sets a size with what its jobs get per project, and warns where it can

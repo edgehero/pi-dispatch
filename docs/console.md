@@ -5131,7 +5131,8 @@ holds, and the bar and the Edit form both say so. With no script the page reads 
   its container connects to" where the server is, with its key by name). An extension left out says what goes with it, and one coming back, or an extension's tool back on, is said as a widening, less what another name on the list still leaves out where one means an entry it means;
 - when it takes effect, only as far as is true of this file on this host: "The services reading this file use it from their
   next reload, for the jobs they queue after that." A job in line keeps what it was queued with and runs without this change, unless
-  the preview names it as refused, and a running job is not touched. "A host with its own copy of this file keeps what it has
+  the preview names it as refused, and a running job is not touched. A job size is the exception, and the preview says so: a job in
+  line takes it as it starts. "A host with its own copy of this file keeps what it has
   until that copy changes." A schedule adds that while hosts' copies differ, no host installs a change to one;
 - the jobs in line a host reading this file refuses, judged on the proposed entry and named up to five, each by the worker's
   reason: `trigger-skew` or `wait-skew` for what the job lacks, and `model-selection-policy-changed (its model pool)` for a job
