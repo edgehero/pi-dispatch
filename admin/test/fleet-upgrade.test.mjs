@@ -356,11 +356,8 @@ test("an npm that left a machine half installed is said as that, and go on takes
   };
   const r = await run(begin(["m1"]), w);
   assert.deepEqual([r.state, r.reason, r.machines[0].step], ["stopped", "install-broken", "worker"]);
-  assert.match(stoppedWords(r), /packages are half there\. .* do not restart it yet\. On m1, in its deployment folder, run npm install, then npx pi-dispatch service restart, and go on here\.$/);
+  assert.match(stoppedWords(r), /packages are half there\. .* do not restart it yet\. On m1, in its deployment folder, remove node_modules\/@edgehero and run npm install, then npx pi-dispatch service restart, and go on here\.$/);
+  assert.equal((await run(goOn(r), w)).reason, "install-broken", "gone on with before it is mended, it says the same");
   w.m.m1.version = TO;
   assert.equal((await run(goOn(r), w)).state, "done");
-  // One that never was an npm install keeps its own words.
-  const link = worldOf(["m1"]);
-  link.refuse.upgrade = "not-npm-install";
-  assert.equal((await run(begin(["m1"]), link)).reason, "not-npm-install");
 });

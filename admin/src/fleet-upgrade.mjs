@@ -257,8 +257,8 @@ export async function stepFleetUpgrade(before, world, save) {
     const out = await ask("upgrade", { version: to }, (got) => {
       if (got?.reason === "upgrading" || got?.reason === "restarting") return late(FLEET_UPGRADE_LIMITS.workerMs) ? stop("timed-out") : r;
       if (got?.state === "unchanged") return r;
-      // It was an npm install when it was asked, so npm itself left it half done.
-      if (got?.reason === "not-npm-install" && m.asked !== null) return stop("install-broken");
+      // It was an npm install when the upgrade began (its start asked), so npm itself left it half done since.
+      if (got?.reason === "not-npm-install") return stop("install-broken");
       if (got?.state !== "planned") return null;
       // Back is only ever to the exact versions that machine's own last upgrade replaced.
       if (m.back !== (got.plan?.undo === true)) return stop(m.back ? "nothing-to-put-back" : "not-newer");

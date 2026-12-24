@@ -36,7 +36,7 @@ export function stoppedWords(record) {
     "doctor-failed": `Doctor on ${host} fails on something it did not fail on before: ${(m?.found ?? []).join("; ")}. Its page says what settles it; go on takes it as it is.`,
     "doctor-silent": `No doctor result came back from ${host}. Go on leaves it at that.`,
     "timed-out": `${host} did not finish ${STEP_WORDS[m?.step] ?? "its step"} in time. Look at its page.`,
-    "install-broken": `npm did not finish on ${host}, so its packages are half there. Its worker still runs what it started with: do not restart it yet. On ${host}, in its deployment folder, run npm install, then npx pi-dispatch service restart, and go on here.`,
+    "install-broken": `npm did not finish on ${host}, so its packages are half there. Its worker still runs what it started with: do not restart it yet. On ${host}, in its deployment folder, remove node_modules/@edgehero and run npm install, then npx pi-dispatch service restart, and go on here.`,
     "not-started": `${host} took the request for ${STEP_WORDS[m?.step] ?? "its step"} and shows nothing of it. Go on asks it again.`,
     "nothing-to-put-back": `${host} has no upgrade to put back to ${m?.from}.`,
   };
