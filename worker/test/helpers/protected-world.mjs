@@ -25,8 +25,8 @@ export async function protectedWorld(redis, { site: siteOptions = {}, gateTimeou
 	const pr = { number: 9, authorId: SELF, state: "open", merged: false, headRepo: repo };
 	const world = { site, repo, clock, pr, checks: { state: "pending", names: [] }, jobs: new Map(), audit: [], minted: [], identity: site.token, git: undefined, stands: { ok: true }, off: null };
 	const read = {
-		findJobPullRequest: async ({ branch }) => (pr.state !== "open" ? null : pr.ambiguous ? { ambiguous: true } : { number: pr.number, head: site.tip(), base: "main", authorId: pr.authorId, draft: false, branch }),
-		lookPullRequestOf: async ({ number }) => ({ number, state: pr.state, head: site.tip(), branch: pr.branch ?? site.branch, authorId: pr.authorId, headRepo: pr.headRepo }),
+		findJobPullRequest: async ({ branch }) => (pr.state !== "open" ? null : pr.ambiguous ? { ambiguous: true } : { number: pr.number, head: world.named ?? site.tip(), base: "main", authorId: pr.authorId, draft: false, branch }),
+		lookPullRequestOf: async ({ number }) => ({ number, state: pr.state, head: world.named ?? site.tip(), branch: pr.branch ?? site.branch, authorId: pr.authorId, headRepo: pr.headRepo }),
 		pullRequestStateOf: async () => (world.away ? null : { merged: pr.state === "merged", closed: pr.state !== "open", head: site.tip() }),
 		checksStateOf: async ({ sha }) => { world.checkedSha = sha; return world.checks; },
 	};

@@ -123,6 +123,20 @@ test("a branch that moved so that the patch no longer fits sends it back to pi, 
 	assert.equal([...w.jobs.values()][0].byChange, "sent-back");
 }));
 
+test("a pull request that still names the commit before the last push changes nothing: the branch says what it stands at", { skip }, withWorld(async (w) => {
+	// The commit the pull request names has no such file, so a patch judged there would go back to pi.
+	const before = w.site.tip();
+	const tip = w.site.commit({ ".github/workflows/late.yml": WORKFLOW });
+	w.named = before;
+	const { requestId } = await w.park(w.site.patchOf({ ".github/workflows/late.yml": NEXT }));
+	assert.equal((await w.change(requestId))?.head, tip);
+	// And one that moves after the look is asked again for where it is, not for where the pull request says.
+	const moved = w.site.commit({ "README.md": "more\n" });
+	assert.deepEqual(await w.approve(requestId), { step: "ask", last: "moved" });
+	assert.equal((await w.change(requestId)).head, moved);
+	assert.equal((await w.approve(requestId)).step, "applied");
+}));
+
 test("a forged or old digest, another name's press and a request already answered write nothing", { skip }, withWorld(async (w) => {
 	const { requestId } = await w.park(patch(w));
 	const { digest } = await w.change(requestId);
