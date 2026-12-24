@@ -205,7 +205,7 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeEveryJobQueue, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-store.mjs";
@@ -2225,13 +2225,9 @@ export async function startWorker(
 		},
 	};
 	// The shared queue and every host's, for a read that must see every job of an item wherever it waits or runs (a
-	// follow-up's item-busy check, issue #1309 part 3; the working marker's, issue #1508). Throws when the host queues could
-	// not be listed whole, so a caller never mistakes a short list for "no job".
-	const everyJobQueue = async () => {
-		const found = await discoverHostQueuesReporting(redis);
-		if (found.incomplete || found.names.length > 64) throw Object.assign(new Error("the host queues could not be listed"), { code: "queues-unread" });
-		return [runtimeQueue, ...found.names.map(queueNamed)];
-	};
+	// follow-up's item-busy check, issue #1309 part 3; the working marker's, issue #1508; a roadmap's before it starts an item or
+	// takes one away, issue #1363). Throws when the host queues could not be listed whole, so a short list is never "no job".
+	const everyJobQueue = makeEveryJobQueue({ redis, queueOf: queueNamed });
 	const enqueueRecovery = makeRecoveryEnqueuerFn({ redis, queues: recoveryQueues, hostQueueName, now, log });
 	// Issue #686 part 3, review round 1 (#714): on the openshell-bind venue a lost attempt's job dir is a sandbox's bind,
 	// and that sandbox may still be writing it, so the salvage first has the venue end it and confirm it gone. Resolved at
@@ -3024,12 +3020,13 @@ export async function startWorker(
 	const roadmapSnapshot = makeRoadmapSnapshot({ projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log });
 	const driveStore = makeDriveStore({ redis });
 	const driveTriggers = makeDriveTriggers({ triggersPath: onceTriggersFile });
-	// The issues being worked: a queued or running job for one on this host's queues, and an open question parked on
-	// one (its run ended and waits for a person). Drive never starts what is already being worked. Issue #1363: an update that
-	// may drop an item or take it out of Now alone asks the same, pull requests too, and only of a whole read.
-	const workReads = { queues: () => (cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue]), questions: () => questionStore };
+	// What is being worked anywhere in the fleet: a queued or running job on the shared queue or any host's own (a job that needs
+	// a secret or a wait profile waits on the queue of a host that has it), and an open question (its run ended and waits for a
+	// person). ONE READER for everyone who asks: a read that is not whole throws, and drive then starts nothing, for a job it
+	// missed would be paid twice. `workingRefs` counts pull requests too, for an update that may take an item away (issue #1363).
+	const workReads = { queues: everyJobQueue, questions: () => questionStore };
 	const busyRefs = makeWorkReader(workReads);
-	const workingRefs = makeWorkReader({ ...workReads, refOf: jobItemRefOf, whole: true });
+	const workingRefs = makeWorkReader({ ...workReads, refOf: jobItemRefOf });
 	// Issue #1254, drive's real starts: every check again before a start, the claim, the audit row first, the drive
 	// trigger's label job queued as the receiver queues one, and the item's note (roadmap-drive-start.mjs).
 	const driveSwitch = makeDriveSwitch({ redis });

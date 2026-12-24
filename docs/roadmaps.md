@@ -74,8 +74,8 @@ What still holds with them on:
 - **Pins.** An item you pinned stays in its lane, whatever the update says. One you placed and did not pin may be dropped or
   moved like any other, since that is what these switches allow. Pin what must stay.
 - **Work under way.** An item with a job queued or running, or with a question open to a person, is neither dropped nor taken out
-  of Now by an update: it stays, and the change is a request for you that says so. Where pi-dispatch cannot read what is being
-  worked, the item stays too, and the request says that.
+  of Now by an update: it stays, and the change is a request for you that says so. The queue of every machine counts, one that is
+  switched off too. Where pi-dispatch cannot read all of them, the item stays, and the request says that.
 - **The Now limit.** An update never fills Now past `nowLimit`. What leaves Now goes first, so a swap fits a full Now; a move
   that does not fit is a request for you, which says that Now is full.
 - **The moves of an update.** Every item that changes lanes counts toward `movesPerUpdate`: into Now, out of Now, dropped, or
@@ -535,7 +535,7 @@ Drive will start the runs of the items in Now. Before it may, it keeps a record 
    in its `run`. Drive will start exactly the job that label would, its merge permission and merge grant included.
 2. Set the project's mode to drive.
 3. After each update, drive notes what it would start: the first issue in Now that you put there (or that is pinned there)
-   and that nothing works on (no queued or running job, no question parked on it, no open pull request that closes
+   and that nothing works on (no queued or running job on any machine, no question parked on it, no open pull request that closes
    it), in a repository the trigger serves, while Now holds fewer items being worked than its limit. "You" here is you,
    an agent, a job of the project or one of its residents; an item only the flow's own update put into Now waits
    until someone pins it to Now or moves it into Now from another lane, also where the flow [may fill Now alone](#what-the-flow-may-do-in-now).
@@ -562,7 +562,8 @@ resident (or pinned there).
 - Each item starts once for each time someone moves it into Now. A run that ends with the item still in Now is not started
   again. To start it once more, take it out of Now and move it in again, or start it with its label. An Undo is not such a move:
   if the flow took an item out of Now and you put it back with Undo, its run is not paid for twice. The same goes for a pin, for
-  an order you change inside Now, and for an issue that closed and was opened again.
+  an order you change inside Now, and for an issue that closed and was opened again. Only once 200 other items have left Now after
+  a closed issue does pi-dispatch forget its start: opened again then, it is a new item, and a pin may start it.
 - Every start is written to the roadmap's audit file before the job is queued, the issue gets a note that drive started
   the run, and the run's record says so.
 - **Switch real starts off** stops one project's starts. **Stop every project's drive** stops them all; an agent may

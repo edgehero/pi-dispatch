@@ -25,6 +25,7 @@ import { labelDeferredStart } from "./deferred-start.mjs";
 import { mergePolicyDigest } from "./merge-policy.mjs";
 import { jobLockFields } from "./triggers.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
+import { positionsOf } from "./roadmap-plan.mjs";
 import { personsNow, roadmapKeys } from "./roadmap-store.mjs";
 import { readIsIncomplete } from "./roadmap-collect.mjs";
 
@@ -162,15 +163,16 @@ export function makeDriveStarter({ redis, store, projects = () => [], driveTrigg
 	};
 	return {
 		/**
-		 * The claims nothing can use any more go, so the hash does not grow: those of an item that is not in Now and whose
-		 * placer the store no longer remembers, which no Undo can make anybody's again. Every other claim stays, also of an
-		 * item that left Now (issue #1363): what frees it is someone's own move into Now, in the store's write.
+		 * The claims of items that are gone go, so the hash does not grow: those of an item on no lane whose placer the store no
+		 * longer remembers. Every other claim stays, also of an item that left Now however long ago (issue #1363): the flow may
+		 * put it there again, and a pin would then start it a second time. What frees one is someone's own move into Now, in the
+		 * store's write.
 		 */
 		async release(project) {
 			try {
 				const record = await store.current(project);
 				if (!record || record.corrupt) return;
-				const kept = new Set([...(Array.isArray(record.roadmap?.lanes?.now) ? record.roadmap.lanes.now : []), ...Object.keys(record.before ?? {})]);
+				const kept = new Set([...positionsOf(record.roadmap).keys(), ...Object.keys(record.before ?? {})]);
 				const claims = (await redis.hgetall(driveClaimsKey(project))) ?? {};
 				const gone = Object.keys(claims).filter((ref) => !kept.has(ref));
 				if (gone.length > 0) await redis.hdel(driveClaimsKey(project), ...gone);

@@ -140,25 +140,24 @@ test("a job names its pull or merge request as the roadmap spells it, and its is
 	assert.equal(jobIssueRefOf({ ...issue, target: { type: "pull_request", number: 12 } }), null, "drive's own reads count issues, as before");
 });
 
-test("the work as it is now: queued, running and delayed jobs of each queue and the open questions; whole or not at all where an update would take an item away (#1363)", async () => {
+test("the work as it is now: queued, running and delayed jobs of each queue and the open questions; whole or not at all (#1363)", async () => {
 	const job = (n, type = "issue") => ({ data: { kind: "github", repo: "acme/web", target: { type, number: n } } });
 	const asked = [];
 	const queue = (now, delayed = []) => ({ getJobs: async (states, from, to) => { asked.push([states.join(), to - from + 1]); return states.includes("delayed") ? delayed : now; } });
 	const question = (n) => ({ kind: "github", repo: "acme/web", target: { type: "issue", number: n } });
 	const questions = ({ ids = ["a", "b"], total = ids.length, records = new Map([["a", question(4)], ["b", null]]), open = {}, many = {} } = {}) => () => ({ openIds: async () => ({ ok: true, ids, total, ...open }), readMany: async () => ({ ok: true, records, ...many }) });
-	const read = (over = {}) => makeWorkReader({ queues: () => [queue([job(1), job(9, "pull_request")], [job(2)]), queue([job(3), undefined])], questions: questions(), ...over })();
+	const read = (over = {}) => makeWorkReader({ queues: async () => [queue([job(1), job(9, "pull_request")], [job(2)]), queue([job(3), undefined])], questions: questions(), ...over })();
 	assert.deepEqual([...await read()].sort(), [R(1), R(2), R(3), R(4)]);
 	assert.deepEqual(asked.slice(0, 2), [["active,waiting,prioritized,paused", 1000], ["delayed", 1000]]);
-	const all = { refOf: jobItemRefOf, whole: true };
+	const all = { refOf: jobItemRefOf };
 	assert.deepEqual([...await read(all)].sort(), [R(1), R(2), R(3), R(4), R(9)]);
 	// Neither answers for a store that did not.
 	for (const bad of [{ open: { error: "timeout" } }, { many: { error: "timeout" } }, { many: { refused: "state-invalid" } }]) for (const over of [{}, all]) await assert.rejects(read({ ...over, questions: questions(bad) }), /could not be read/, JSON.stringify(bad));
 	await assert.rejects(read({ queues: () => [{ getJobs: async () => { throw new Error("no answer"); } }] }), /no answer/);
-	// A read at its bound, more open questions than it held, and one a newer release wrote: drive goes by what it saw, an update by nothing.
+	// A read at its bound, more open questions than it held, and one a newer release wrote: nobody is told that an item is free.
 	const long = Array.from({ length: 1000 }, (_, i) => job(i + 1));
 	for (const over of [{ queues: () => [queue(long)] }, { queues: () => [queue([], long)] }, { questions: questions({ total: 3 }) }, { questions: questions({ records: new Map([["a", { newer: true, id: "a" }]]) }) }, { questions: questions({ open: { ids: undefined, refused: "limit-invalid" } }) }]) {
-		assert.ok((await read(over)) instanceof Set);
-		await assert.rejects(read({ ...all, ...over }), /not be read whole/);
+		for (const who of [{}, all]) await assert.rejects(read({ ...who, ...over }), /not be read whole/);
 	}
 	assert.deepEqual([...await read({ ...all, queues: () => [queue([])], questions: questions({ ids: [], records: new Map() }) })], []);
 });

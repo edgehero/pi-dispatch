@@ -429,6 +429,9 @@ without asking.
   could start it. Now only a move into Now from another lane, or a pin, does. This holds with both switches off too.
 - **Drive pays once for one move into Now.** Until now an item that left Now and came back by an Undo could be started again. Now
   only someone's own move into Now lets it start once more ([real starts](roadmaps.md#real-starts)).
+- **Drive sees the work waiting on every machine.** Until now each worker looked at the shared queue and its own, so a job waiting
+  for another machine did not hold drive back. A read that is not whole (a queue does not answer, or one holds 1000 jobs or more
+  waiting, running or delayed) now starts nothing until the next update.
 - **A page a job wrote can no longer ask you to change a roadmap's settings**, its switches among them. Change them on the
   Roadmap tab.
 - **If you copied the example flow**, copy its `SKILL.md` again: it reads the goal and the new switches.
@@ -1450,7 +1453,7 @@ Release numbers come from the git tags.
 | `projects.json` | Version 5, only for a file where a project has the new `goal` (`{ name, date }`) or whose `roadmap.alone` holds `into-now` with `out-of-now`, or `drop`. Every other file keeps the version it has. `alone` left out still means the first three. |
 | `roadmap:<p>` in Valkey | New field `noted`, true once the roadmap was written with who put each item in Now. A roadmap from before has none until its next write. |
 | `roadmap:<p>:placed` in Valkey | New fields `_id` (the roadmap it was written with) and `_b:<ref>` (who had put an item in Now before it left, for Undo, the newest 200), and the new word `unrecorded` for an item that stood in Now before this was kept. The key is the same. |
-| `roadmap:<p>:drive:claims` in Valkey | The key and its shape are the same. A claim now stays after its item leaves Now, and goes when someone moves the item into Now again, or once the item is out of Now and who had placed it is forgotten. An earlier worker still drops it as the item leaves. |
+| `roadmap:<p>:drive:claims` in Valkey | The key and its shape are the same. A claim now stays after its item leaves Now, and goes when someone moves the item into Now again, or once the item is on no lane any more and who had placed it is forgotten. An earlier worker still drops it as the item leaves. |
 | `roadmap:<p>:items` in Valkey | An item may say `linksUnread`, where the forge did not give its links whole. Its goal's slack is then not known. |
 | `/job/roadmap.json` | New field `goal`, the project's or null. A flow that does not read it works as before. |
 | Triggers file, job data, run records, settings | No version moves. |

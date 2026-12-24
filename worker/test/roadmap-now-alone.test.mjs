@@ -6,7 +6,7 @@ import { DRIVE_STOP_KEY, driveCandidate, driveRealKey } from "../src/roadmap-dri
 import { driveClaimsKey, makeDriveStarter } from "../src/roadmap-drive-start.mjs";
 import { makeCollectRoadmap } from "../src/roadmap-collect.mjs";
 import { emptyRoadmap, roadmapId } from "../src/roadmap-plan.mjs";
-import { makeRoadmapStore, personsNow, placedAfter, roadmapKeys } from "../src/roadmap-store.mjs";
+import { ROADMAP_BEFORE_MAX, makeRoadmapStore, personsNow, placedAfter, roadmapKeys } from "../src/roadmap-store.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1363: with `into-now` in a roadmap's `alone`, the flow's update may put an item in Now by itself, and drive starts
@@ -377,7 +377,7 @@ test("attack, a restore of the whole store: what was started before the backup i
 	assert.deepEqual([await d.go(), d.queued.length], ["1 claimed", 1]);
 });
 
-test("a claim goes once the store no longer remembers who placed its item, and with an unreadable roadmap none does", async () => {
+test("a claim goes once its item is on no lane and the store no longer remembers who placed it, and with an unreadable roadmap none does", async () => {
 	const w = world();
 	const d = driving(w);
 	const key = driveClaimsKey("web");
@@ -390,6 +390,29 @@ test("a claim goes once the store no longer remembers who placed its item, and w
 	const starter = makeDriveStarter({ redis: w.redis, store: w.store, audit: { append() {} } });
 	await starter.release("web");
 	assert.equal(Object.keys(await w.redis.hgetall(key)).length, 2);
+});
+
+test("attack, paid twice: a started item whose placer 200 others pushed out of memory starts no second run by a pin", async () => {
+	const w = world();
+	const d = driving(w);
+	await d.on();
+	await w.write(lanes([A(1)]), "person");
+	assert.equal(await d.go(), "1 started");
+	await w.write(lanes([], [A(1)]), "roadmap-job");
+	for (let n = 1000; n <= 1000 + ROADMAP_BEFORE_MAX; n++) {
+		await w.write(lanes([A(n)], [A(1)]), "roadmap-job");
+		await w.write(lanes([], [A(1)]), "roadmap-job");
+	}
+	assert.equal(Object.hasOwn((await w.store.current("web")).before, A(1)), false, "forgotten");
+	await d.go();
+	await w.write(lanes([A(1)]), "roadmap-job");
+	await w.store.pin("web", A(1), "now");
+	assert.equal(await d.go(), "1 claimed");
+	assert.equal(d.queued.length, 1);
+	await w.store.unpin("web", A(1));
+	await w.write(lanes([], [A(1)]), "person");
+	await w.write(lanes([A(1)]), "person");
+	assert.equal(await d.go(), "1 started", "a person's own move still does");
 });
 
 test("the switch turned off or on between the choice and the start: the starter counts what the file says then", async () => {

@@ -1240,6 +1240,23 @@ export async function discoverHostQueuesReporting(redis, { timeoutMs = 2_000, co
 	return { names: [...names].sort().map(hostQueueName), incomplete: String(cursor) === "0" ? null : "the queue scan ran out of time" };
 }
 
+/** The most host queues one read of every queue takes. */
+export const EVERY_QUEUE_HOSTS_MAX = 64;
+
+/**
+ * `makeEveryJobQueue({ redis, queueOf })` -> `async () => [Queue]`: the shared queue and every host's own, for a read that must see
+ * every job of an item wherever it waits or runs. From the keyspace and not the registry: a job on the queue of a host that
+ * stopped still waits there. It throws (`queues-unread`) where the queues could not be listed whole or are more than the bound,
+ * so no caller takes a short list for "no job". `queueOf(name)` opens a queue, or hands back the one already open.
+ */
+export function makeEveryJobQueue({ redis, queueOf, discover = discoverHostQueuesReporting }) {
+	return async () => {
+		const found = await discover(redis);
+		if (found.incomplete || found.names.length > EVERY_QUEUE_HOSTS_MAX) throw Object.assign(new Error("the host queues could not be listed"), { code: "queues-unread" });
+		return [QUEUE, ...found.names].map(queueOf);
+	};
+}
+
 /**
  * The union of what is LIVE (the registry) and what EXISTS (the keyspace), which is the set a kill switch
  * must act on: a live host with no queue yet has nothing to pause, and a dead host's queue still holds
