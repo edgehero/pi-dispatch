@@ -693,7 +693,8 @@ version 21. `"off": true` on an entry
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
 `run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) version 24, as does
-a lock written as an object ([while a question waits](locks.md#while-a-question-waits)).
+a lock written as an object ([while a question waits](locks.md#while-a-question-waits)) and the gate `protected-change`
+([changes to protected files](merge-grant.md#changes-to-protected-files)).
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.

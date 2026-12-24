@@ -225,6 +225,7 @@ import { octokitLogOptions } from "./octokit-log.mjs";
 import { makeMergeGate, mergeGateJobId } from "./merge-gate.mjs";
 import * as mergeGateReads from "./merge-gate-reads.mjs";
 // Issue #834: the ONE file that merges, imported here alone and handed to the gate (no-automatic-merge.test.mjs).
+import { makeTaskOpen } from "./merge-open.mjs";
 import { mergeGrantedPullRequest } from "./merge-gate-github.mjs";
 import { forgejoMergeRequest, mergeGrantedForgejoPullRequest } from "./merge-gate-forgejo.mjs";
 import * as forgejoWorkReads from "./merge-gate-forgejo-reads.mjs";
@@ -241,7 +242,7 @@ import { makeReviewedBefore, makeWorkGateNote, makeWorkRecorder, makeWorkReviewN
 import { makePersonTests } from "./person-tests.mjs";
 import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs";
 import { taskEnding } from "./follow-up.mjs";
-import { makeFollowUps, makeItemAsked, makeItemBusy } from "./follow-up-start.mjs";
+import { makeFollowUps, makeItemAsked, makeItemBusy, makeItemOpen } from "./follow-up-start.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
 import { makeMergeReview, reviewJobIdOf } from "./merge-review.mjs";
 import { commentTriggerOf, councilReplyWay, makeCouncilSwitches } from "./council-decide.mjs";
@@ -2347,12 +2348,14 @@ export async function startWorker(
 	// Issue #1358: the record of the item a job or a merge gate's subject is on, or null where it has none. A record that was not
 	// read throws: what asks for it decides whether a run may start or a pull request may be merged. So does one a newer release
 	// wrote, unless `older` says what is asked has an answer without it.
-	const itemRecordOf = async (job, { older = false } = {}) => {
-		const item = workItemOf(job.kind, job.repo, job.target);
-		if (item === null) return null;
+	const workRecordAt = async (item, { older = false } = {}) => {
 		const got = await workStore.read(item);
 		if (got.error !== undefined || (got.newer === true && !older)) throw Object.assign(new Error("the item's work record could not be read"), { code: got.error ?? "newer" });
 		return got.record ?? null;
+	};
+	const itemRecordOf = async (job, { older = false } = {}) => {
+		const item = workItemOf(job.kind, job.repo, job.target);
+		return item === null ? null : workRecordAt(item, { older });
 	};
 	const ownOptionsOn = async (subject) => ownOptionsOf(await itemRecordOf(subject));
 	// Issue #1309 part 3: what a run pushed is noted on its item's record as the run ends, before the look that judges it.
@@ -2897,6 +2900,7 @@ export async function startWorker(
 		},
 		now, log,
 	});
+	const waitStores = { questions: { openOnItem: (source) => questionStore.openOnItem(source) }, approvals: { find: (source) => approvalStore.find(source) } };
 	mergeGate = makeMergeGate({
 		triggersPath: onceTriggersFile,
 		store: mergeGateStore,
@@ -2908,6 +2912,9 @@ export async function startWorker(
 		forges: gateForges,
 		ownOptions: ownOptionsOn,
 		testOpen: (subject, pullRequest, head) => personTests.open(subject, pullRequest, head),
+		// What else of the task is open, by the reads the follow-ups go by, asked right before the merge.
+		backAsked: (at) => protectedChanges.backAsked(at),
+		taskOpen: makeTaskOpen({ itemOpen: makeItemOpen(waitStores), busy: makeItemBusy({ queues: everyJobQueue }), backAsked: (at) => protectedChanges.backAsked(at), recordOf: workRecordAt }),
 		// Issue #1571: what a person approved for a protected file, and whose the head is.
 		seenChanges: (at) => protectedChanges.seen(at),
 		ownCommit: (at) => protectedChanges.ownCommit(at),
@@ -2944,7 +2951,7 @@ export async function startWorker(
 			return can === null && kind === "forgejo" ? forgejoWorkReads.issueAuthorCanWrite({ ...args, admin: args.request }) : can;
 		},
 		readItem: (item) => readItemNow(item),
-		asked: makeItemAsked({ questions: { openOnItem: (source) => questionStore.openOnItem(source) }, approvals: { find: (source) => approvalStore.find(source) } }),
+		asked: makeItemAsked(waitStores),
 		busy: makeItemBusy({ queues: everyJobQueue }),
 		queuePaused: async () => (await runtimeQueue.isPaused()) === true,
 		jobState: async (jobId) => {

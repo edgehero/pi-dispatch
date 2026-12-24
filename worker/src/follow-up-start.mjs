@@ -583,28 +583,42 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 }
 
 /**
- * Whether a question or an approval is open on the item or its pull request, as `makeFollowUps` asks it: false, `"asked"`, or
- * `"on-hold"` where all that is open is a To do (issue #1470), held until a day or asking now, so the follow-up can say what it
- * waits for: a person's report, and no answer. Either way none goes. A record this build cannot read counts as one that is open,
- * and a store that did not answer throws: a person may be asked.
+ * What waits for somebody on the item or its pull request: `{ questions, todos, approvals }`, how many questions are open, how many of them To
+ * dos, and each approval that is not over. A record this build cannot read counts as an open question, and a store that did not answer
+ * throws. `number` or `pullRequest` is null where there is none. Read by the follow-ups and by the merge gate (merge-open.mjs).
  */
-export function makeItemAsked({ questions, approvals }) {
+export function makeItemOpen({ questions, approvals }) {
 	const answered = (got) => {
 		if (got?.ok !== true) throw Object.assign(new Error("the open questions could not be read"), { code: got?.error ?? got?.refused ?? "unread" });
 		return got;
 	};
 	return async ({ kind, repo, number, pullRequest }) => {
-		let onHold = false;
+		const out = { questions: 0, todos: 0, approvals: [] };
 		for (const target of [{ type: "issue", number }, { type: "pull_request", number: pullRequest }]) {
+			if (target.number === null) continue;
 			const open = answered(await questions.openOnItem({ kind, repo, target }));
-			const todos = open.records.filter((record) => isTodo(record)).length;
-			if (open.records.length > todos || open.unreadable > 0) return "asked";
-			// Issue #1571: a proposed change that is being put on the branch, or whose checks run, holds the item until its own run goes on.
-			const approval = answered(await approvals.find({ kind, repo, target })).request;
-			if (approval?.state === "pending" || (approval?.state === "decided" && approval.change !== undefined)) return "asked";
-			onHold ||= todos > 0;
+			out.questions += open.records.length + open.unreadable;
+			out.todos += open.records.filter((record) => isTodo(record)).length;
+			const { request } = answered(await approvals.find({ kind, repo, target }));
+			if (request && request.state !== "finished") out.approvals.push(request);
 		}
-		return onHold ? "on-hold" : false;
+		return out;
+	};
+}
+
+/**
+ * Whether a question or an approval is open on the item or its pull request, as `makeFollowUps` asks it: false, `"asked"`, or
+ * `"on-hold"` where all that is open is a To do (issue #1470), held until a day or asking now, so the follow-up can say what it
+ * waits for: a person's report, and no answer. Either way none goes. A record this build cannot read counts as one that is open,
+ * and a store that did not answer throws: a person may be asked.
+ */
+export function makeItemAsked(stores) {
+	const openOn = makeItemOpen(stores);
+	return async (item) => {
+		const open = await openOn(item);
+		// Issue #1571: a proposed change that is being put on the branch, or whose checks run, holds the item until its own run goes on.
+		if (open.questions > open.todos || open.approvals.some((a) => a.state === "pending" || (a.state === "decided" && a.change !== undefined))) return "asked";
+		return open.todos > 0 ? "on-hold" : false;
 	};
 }
 
@@ -618,19 +632,21 @@ const JOB_STATES = Object.freeze(["active", "waiting", "prioritized", "paused", 
  * for days after the decision was made, is not a run of the item while it waits (it is once it runs), and neither is the
  * one of the id `except`, the job asking.
  * `states` narrows the states read (issue #1508: `["active"]`, whether another job of an issue still runs, for its working
- * marker); every state a job that has not ended can be in, by default.
+ * marker); every state a job that has not ended can be in, by default. `skip(job)` leaves one out that is not another run, and `also(data, state)` takes one in
+ * that names no item and still writes to its branch (the merge gate's, merge-open.mjs).
  */
 export function makeItemBusy({ queues, states = JOB_STATES }) {
-	return async (items, { except = null } = {}) => {
+	return async (items, { except = null, skip = () => false, also = () => false } = {}) => {
 		for (const queue of await queues()) {
 			for (const state of states) {
 				const jobs = await queue.getJobs([state], 0, FOLLOW_UP_JOBS_READ - 1);
 				for (const job of jobs) {
 					const data = job?.data;
 					if (except !== null && String(job?.id) === except) continue;
+					if (data !== undefined && skip(job)) continue;
 					// The deadline job waits, delayed, for days; one that runs is a run of the item like any other (issue #1508).
 					if (state !== "active" && typeof data?.trigger?.deliveryId === "string" && data.trigger.deliveryId.startsWith("expiry-")) continue;
-					if (items.has(workItemOf(data?.kind, data?.repo, data?.target))) return true;
+					if (items.has(workItemOf(data?.kind, data?.repo, data?.target)) || (data !== undefined && also(data, state))) return true;
 				}
 				if (jobs.length >= FOLLOW_UP_JOBS_READ) throw Object.assign(new Error("a queue holds more jobs than were read"), { code: "queue-long" });
 			}

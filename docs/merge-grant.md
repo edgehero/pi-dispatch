@@ -59,11 +59,24 @@ approves them, and pi-dispatch puts exactly those lines on the branch.
 
 Turn it on for one automation, and give its comment trigger the same gates ([approval gates](approval-gates.md)). In the console: open the
 automation's **Edit** tab, the part "Image, skills folder, waiting, locks", the row **Another field**, choose `run.gates` and give `["protected-change"]`. An operator does this, with a preview and a Confirm.
-`run.resume` has to be on, and is set there the same way. Or write it in the triggers file:
+`run.resume` has to be on, and is set there the same way. Or write it in the triggers file, which then says `"version": 24`:
 
 ```json
-"run": { "kind": "github", "flow": "ship", "resume": true, "gates": ["protected-change"] }
+{
+  "version": 24,
+  "triggers": [
+    { "on": { "type": "label", "any": ["pi:ship"] }, "run": { "kind": "github", "flow": "ship", "resume": true, "gates": ["protected-change"] } },
+    { "on": { "type": "comment", "phrase": "@pi" }, "run": { "kind": "github", "flow": "ship", "resume": true, "gates": ["protected-change"] } }
+  ]
+}
 ```
+
+What it needs, and what happens without it:
+
+- **`"version": 24`** at the top. The console writes it by itself. A file that names the gate with a lower version, or none, does not load.
+- **`run.resume`** on each automation that names the gate: the run that proposes ends, and a later one goes on in the same conversation.
+- **The same gate on the comment automation** of that repository, if you have one. Without it a reply about the change is refused (`approval-policy-changed`).
+- **The permission Workflows on the merge App, accepted on its installation** ([below](#what-the-merge-identity-needs)). Without it the page gives you the patch to push by hand.
 
 What happens then:
 
@@ -94,7 +107,7 @@ forge that fits the question answers the question. `/decline` declines the chang
 
 An answer that needs a new run has to wait, since a task has one run at a time, and the change comes first **until the run that goes on after it has ended**: while you decide it,
 while it is put on the branch, while its checks run (two hours at most), and while pi goes on in line and at work. Taken back or sent back to pi, it is the same: pi goes on first. All
-that time the question has no answer box. Its page, its row in **Needs you** and its card say what comes first instead, and it stays in the count, since it is still yours. If you reply on the
+that time the question has no answer box, and a To do no way to report it. Its page, its row in **Needs you** and its card say what comes first instead, and it stays in the count, since it is still yours. If you reply on the
 forge all the same, one comment says why nothing started. Your words still stand in your own comment, so send them again later. Words the question cannot take now, such as "use another image", go to
 the change that waits. A question whose sandbox still waits takes its answer at once: that needs no new run.
 
@@ -103,6 +116,9 @@ told. That is read when the checks are looked at and after each run on the task.
 
 At the merge, a protected file that is exactly what you approved counts as seen by you, so it does not send the pull
 request to you again. One more line in it does, whoever wrote it. It merges nothing by itself.
+
+**Take it back holds the merge at once**, from the moment you confirm it: while it waits for a worker, while it is done, and also where the forge refused it or it did not
+come through. A grant then leaves the pull request to you as `take-back`. Merge it yourself, or press Take it back again.
 
 ### What the merge identity needs
 
@@ -126,7 +142,10 @@ After each completed run of the trigger, the worker checks, in this order:
 
 1. **The trigger still grants this run.** If the trigger changed, the run is left as `grant-changed`.
 2. **The issue's author can write.** This applies to a label or issue run only. A cron run's task is the file's.
-3. **The run finished clean.** It completed with its flow and no failed extension, by the runner's own report.
+3. **The run finished clean.** It completed with its flow and no failed extension, by the runner's own report, and it waits for
+   nobody. A run that ended on a question, a To do or an approval has not finished: it is left as `run-waits`, in shadow too, and the
+   run that goes on after the answer is judged by itself. Where a reply on the forge starts that run, it is the comment
+   automation's, which no grant covers: that merge is yours.
    A task created in the console [with an option of its own](work.md) is never merged: its run is not the one the trigger
    was reviewed for, so the gate does not judge it, and a later run on the same issue is left as `task-options`. No
    review is bought for either.
@@ -149,6 +168,15 @@ After each completed run of the trigger, the worker checks, in this order:
    review. A stop that cannot be read is `unknown`, never "running". `PI_MERGE_GATE=off` in one worker's env stops that
    worker alone, after its restart. To stop one grant everywhere, set it back to `"mode": "shadow"` or remove it.
 
+Right before it merges, and in shadow before it says it would, the gate looks once more at the task as a whole:
+
+- **Something waits for a person**: a question (also one whose sandbox is paused), an approval, a proposed change, a To do, or how the task should end. The
+  pull request is left at once, as `question-open`, `approval-open`, `change-open`, `todo-open` or `end-open`. The gate does not come back to it by itself: the next
+  run of the automation is judged again, or you merge it.
+- **Another run of the task is in line or at work**, and could still push. The gate looks again every 5 minutes, for as long as the grant waits for
+  checks, and leaves it as `run-open` after that. No run ever waits for a merge.
+- **It cannot be read.** Then it is `unknown`, and yours.
+
 A pull request left as `checks-failed` goes back to its job where the trigger sends [follow-ups](follow-ups.md), as it does
 with no grant. The gate then judges that run as any other of the trigger.
 
@@ -158,8 +186,8 @@ checks. Shadow mode does not wait on it. Merge mode needs all three, and a merge
 If a step keeps failing (GitHub answering errors, a fetch timing out), its last attempt records `unknown`. No tool can
 edit a trigger that holds a grant, whatever field it sends: change it by hand in the file.
 
-The outcome is **would merge** (shadow), **merged** (merge mode), or **left** with a reason word: `job-not-clean`, `task-options`, `floor`, `file-off-paths`,
-`review-rejected`, `test-open`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
+The outcome is **would merge** (shadow), **merged** (merge mode), or **left** with a reason word: `job-not-clean`, `run-waits`, `task-options`, `take-back`, `floor`, `file-off-paths`,
+`review-rejected`, `test-open`, `question-open`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
 pass.
 
 ## A second agent's review

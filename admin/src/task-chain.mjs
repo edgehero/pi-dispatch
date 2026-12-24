@@ -44,7 +44,7 @@ const checksOf = (c) => {
 };
 
 /** What a merge gate left to a person, in a step's few words: a protected file by name, since it is the common one. */
-const LEFT = Object.freeze({ floor: "a protected file", "file-off-paths": "a file outside its grant", "review-rejected": "the review said no", "review-missing": "no review came back", "checks-failed": "a failed check", "test-open": "a test for a person" });
+const LEFT = Object.freeze({ floor: "a protected file", "file-off-paths": "a file outside its grant", "review-rejected": "the review said no", "review-missing": "no review came back", "checks-failed": "a failed check", "run-waits": "pi waits for an answer", "take-back": "a change to take back", "change-open": "a change to approve", "approval-open": "an approval", "question-open": "a question", "todo-open": "a To do", "end-open": "how should it end?", "run-open": "another run", "test-open": "a test for a person" });
 const NEEDS = Object.freeze({ "task-end": "how should it end?", "follow-ups-stopped": "what is left", "checks-failed": "a failed check", conflict: "a conflict" });
 
 /** The step the task stands at, `{ at, ...step }`, or null where nothing of it goes on: it ended, or no lane holds it. */

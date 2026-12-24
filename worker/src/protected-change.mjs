@@ -23,7 +23,7 @@ import { createHash } from "node:crypto";
 import { changeOf } from "./approval-state.mjs";
 import { GONE_LOOK_DEPTH, JOB_BRANCH_RE, applyMessage, branchTip, commitsUnder, pushCommit, takeBackMessage, takeBackTree } from "./protected-apply.mjs";
 import { protectedChangeOff } from "./protected-change-forges.mjs";
-import { PROTECTED_TRIES_MAX, TAKE_BACK_TRY_MS, isOpen, isOwnCommit, seenByAPerson } from "./protected-change-store.mjs";
+import { PROTECTED_TRIES_MAX, TAKE_BACK_TRY_MS, backAskedFor, isOpen, isOwnCommit, seenByAPerson } from "./protected-change-store.mjs";
 import { PatchRefusal, changeDigest, judgePatch, withScratchRepo } from "./protected-patch.mjs";
 import { reachOf } from "./protected-reach.mjs";
 import { issueBranch } from "./branch.mjs";
@@ -380,6 +380,8 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 		const f = forgeOf(kind);
 		if (f === null || !BY.test(by ?? "") || !JOB_BRANCH_RE.test(branch ?? "")) return { refused: "invalid" };
 		const at = { kind, repo, branch };
+		// Written down before anything is tried, so that no merge goes on their earlier yes while this waits its turn, or after it came to nothing.
+		await ledger.edit(at, (list) => (list.some((c) => c.requestId === requestId && c.commit === commit && c.state === "applied" && c.back === undefined) ? list.map((c) => (c.requestId === requestId && c.commit === commit ? { ...c, back: now() } : c)) : null));
 		const held = await ledger.hold(at);
 		// Nothing else asks for it again, so its job does.
 		if (held === null) throw new Error("another worker writes to the branch now");
@@ -532,6 +534,8 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 				return (await ledger.on({ kind, repo, number: target.number })).filter(mine).flatMap((c) => [...(c.last?.word === "dropped" || (c.state === "applying" && (sure || c.last?.word === "unreached")) ? [] : [{ branch: c.branch, commit: c.commit, undone: false }]), ...(!["undoing", "taken-back"].includes(c.state) || (sure && c.state === "undoing") ? [] : [{ branch: c.branch, commit: c.undo.commit, undone: true }])]);
 			} catch { return null; }
 		},
+		/** Whether a person asked for a change on that pull request to go back and it has not. A Valkey error throws. */
+		backAsked: async ({ kind, repo, branch, pr }) => (await ledger.list({ kind, repo, branch })).some((c) => c.pr === pr && backAskedFor(c)),
 		/** `seenByAPerson` for one pull request, or null where nothing was approved on its branch or it could not be read. */
 		seen: async ({ kind, repo, branch, pr }) => { try { const changes = await ledger.list({ kind, repo, branch }); return changes.length === 0 ? null : seenByAPerson(changes, pr); } catch { return null; } },
 	};

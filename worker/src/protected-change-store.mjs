@@ -9,8 +9,8 @@
  *   run:protected:lease:<the same digest>                           who writes to that branch now, for `PROTECTED_LEASE_MS` at a time
  *   run:protected:open                                              the branches with a push nobody saw the end of, by when to look at them again
  *
- * A change: `{ requestId, runId, pr, parent, commit, digest, at, by, state, files: [{ path, before, after }], added, removed, went?, undo?, last? }`, `state` one of
- * `applying` (recorded before the push), `applied`, `undoing`, `taken-back`, `went` when pi went on after it, `undo` `{ by, at, commit, parent }`. Blob ids, paths and
+ * A change: `{ requestId, runId, pr, parent, commit, digest, at, by, state, files: [{ path, before, after }], added, removed, went?, back?, undo?, last? }`, `state` one of
+ * `applying` (recorded before the push), `applied`, `undoing`, `taken-back`, `went` when pi went on after it, `back` when a person first asked for it to go back, `undo` `{ by, at, commit, parent }`. Blob ids, paths and
  * names, never a line of a file.
  *
  * ONE WRITER A BRANCH. A push and the lines that say who approved it belong together, so whoever does them holds the branch's lease, and a write that names a
@@ -147,15 +147,21 @@ export function makeProtectedChangeStore({ redis, openKey = PROTECTED_OPEN_KEY, 
 /** Whether `commit` is one the worker itself put on the branch, for a person: an approved change or its take back. */
 export const isOwnCommit = (changes, commit) => SHA.test(commit ?? "") && changes.some((c) => c.commit === commit || c.undo?.commit === commit);
 
+/**
+ * Whether a person asked for this change to go back and it has not: asked, under way, refused by the forge or given up. Their no stands until the change is off
+ * the branch, whatever became of the push, so nothing merges on their earlier yes. `dropped` alone is no word of theirs: a later push took the change away.
+ */
+export const backAskedFor = (c) => c.state === "undoing" || (c.state === "applied" && (c.back !== undefined || c.undo !== undefined || (c.last !== undefined && c.last.word !== "dropped")));
+
 const key = (s) => (s === null ? "none" : `${s.mode} ${s.blob}`);
 /**
  * Whether a person saw everything the pull request `pr` does to one file (issue #1571): `(path, was, now)`, the file at the merge base and at
  * the head as `{ blob, mode }` or null. What stands at the head must be exactly what was approved, and what it was approved ON must be the base's file, or
  * itself something a person approved, and so on down. So lines that reached the branch some other way are seen by nobody here, and a
- * change that was taken back counts for nothing.
+ * change that was taken back counts for nothing, and neither does one a person wants taken back (`backAskedFor`).
  */
 export function seenByAPerson(changes, pr) {
-	const applied = changes.filter((c) => c.pr === pr && c.state === "applied");
+	const applied = changes.filter((c) => c.pr === pr && c.state === "applied" && !backAskedFor(c));
 	return (path, was, now) => {
 		if (was === undefined || now === undefined) return false;
 		let at = key(now);

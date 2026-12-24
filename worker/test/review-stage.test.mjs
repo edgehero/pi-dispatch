@@ -197,7 +197,14 @@ test("the review stage ends, buying nothing, for a moved head, a draft, another'
 		assert.deepEqual(await h.gate.check(s, 1), { outcome: null, why }, why);
 		assert.equal(h.reviews.length, 0, why);
 	};
-	await ends(harness({ reads: { findJobPullRequest: async () => ({ number: 5, head: "e".repeat(40), base: "main", authorId: 42, draft: false }) } }), "head-moved");
+	await ends(harness({ reads: { findJobPullRequest: async () => ({ number: 5, head: "e".repeat(40), base: "main", authorId: 42, draft: false }), branchTipOf: async () => "e".repeat(40) } }), "head-moved");
+	// Issue #1571: a pull request that is behind the branch is no moved head. It is looked at again, at most as long as its checks are waited for.
+	const lagging = (tip, now) => harness({ ...(now && { now }), reads: { findJobPullRequest: async () => ({ number: 5, head: "e".repeat(40), base: "main", authorId: 42, draft: false }), branchTipOf: async () => tip } });
+	const behind = lagging(SHA);
+	assert.deepEqual([await behind.gate.check(subject, 1), behind.reviews.length], [{ outcome: "waiting", step: 1 }, 0]);
+	assert.deepEqual([behind.queued.length, behind.queued[0].step, behind.queued[0].delayMs, behind.queued[0].subject.head], [1, "check-2", MERGE_GATE_RECHECK_MS, SHA]);
+	await ends(lagging(null), "head-moved");
+	await ends(lagging(SHA, Date.parse("2026-12-05T03:10:00Z") + REVIEW_CHECKS_WAIT_MINUTES * 60_000), "head-moved");
 	await ends(harness({ reads: { findJobPullRequest: async () => ({ number: 5, head: SHA, base: "main", authorId: 42, draft: true }) } }), "draft");
 	await ends(harness({ reads: { findJobPullRequest: async () => ({ number: 5, head: SHA, base: "main", authorId: 7, draft: false }) } }), "not-job-pull-request");
 	await ends(harness({ reads: { findJobPullRequest: async () => null } }), "no-pull-request");
@@ -712,4 +719,10 @@ test("each word the worker asks a review by is one the image of this release dec
 		assert.ok(declared.includes(word), word);
 		assert.ok(read("verify-image.sh").includes(`\t\t\t${word})\n`), `${word} has a proof`);
 	}
+});
+
+test("a review of an automation's own is asked for what a run pushed before it asked something, which merges nothing", async () => {
+	const h = harness();
+	await h.gate.afterRun({ job: labelJob, record: record({ reason: "awaiting-input" }) });
+	assert.equal(h.queued[0].subject.clean, true, "a grant's look says run-waits there (merge-waits.test.mjs)");
 });

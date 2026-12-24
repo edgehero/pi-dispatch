@@ -9267,6 +9267,10 @@ decision model is still refused under a cap as `unboundable`.
 - **A task with an option of its own is no subject (#1358).** `gateSubjectOf` answers none for one, as for a fork, so no step is queued.
   The item's pull request outlives that run, so each look, and a merge review at its pickup, also asks the item's record whether its
   task had one (`ownOptions`); a record that does not answer is `unknown`. Asked before the merge identity is, so nothing is spent.
+- **What else of the task is open (2026-12-24, #1571).** `worker/src/merge-open.mjs`, asked last and again in the merging file's own look at the stop, so that nothing opens between the look and the approval unseen. It has no
+  reading of its own: the follow-ups' two (`makeItemOpen`, `makeItemBusy`), the page's `mayEndTask`, and the changes' ledger. The jobs are read before and after the rest, since a run writes its question down before it leaves the queue and an answer
+  is written down while its job is on it. The run itself is skipped by its own id, a schedule's next tick by its state. A last question that the record holds of an earlier commit is waited for as a run is, since the next look at the pull request may take it
+  back. REJECTED: to wait for a person as for a run, which holds a look open for days and merges at a moment nobody chose; and a list of the two reasons known today, which the next one passes unseen.
 - **Shadow is not held by the branch; merge mode is.** What the default branch requires (an approving review, stale
   approvals dismissed, required checks) is read from its active rulesets and recorded. Shadow decides nothing with it.
   Merge mode requires all three, and reads a classic protection rule too with the merge identity's Administration
@@ -28438,3 +28442,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1571, measured on github.com and on) | **`DES-PROTECTED-CHANGE` AMENDED**: why what the merge App lacks is read by its own JWT and not tried with a token. |
 | 2026-12-24 (#1573, three kinds of what needs a person, and a goal's decisions) | **`DES-ROADMAPS` AMENDED**: why the decisions stand beside the roadmap and not in it, why an update without them leaves the list, why an answer stands for its words and never for an id, the order of the writes, why they are not in the one number, what was rejected, and why the three kinds are one table. **UNCHANGED, checked**: `DES-SETTLED-ANSWERS`, `DES-TASK-ENDS`. |
 | 2026-12-24 (#1264 beside #1567: a sign-in to an MCP server and a sandbox that waits) | **`DES-MCP-HOST-SIGN-IN` AMENDED**: why nothing is renewed for a frozen job and why the thaw reads each grant, due or not. `DES-QUESTION-PAUSE` UNCHANGED, checked: its order holds, and "a new token" there is each credential that ends. |
+| 2026-12-24 (#1571, #834: no merge while somebody is still asked) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "What else of the task is open". **`DES-PROTECTED-CHANGE` UNCHANGED, checked**. |

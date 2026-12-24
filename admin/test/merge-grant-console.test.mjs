@@ -4,6 +4,7 @@ import { normalizeTriggerForDisplay } from "../src/read-model.mjs";
 import { wideningFieldRefusal } from "../src/write-plans.mjs";
 import { MERGE_GATE_FACT_WORDS, MERGE_GATE_REASON_WORDS, makeMergeGateService, mergeGateKeyOf, mergeGateRows } from "../src/merge-gate-view.mjs";
 import { MERGE_GATE_REASONS } from "@edgehero/pi-dispatch/merge-gate";
+import { TASK_OPEN_REASONS } from "../../worker/src/merge-open.mjs";
 
 // Issue #834: what the console shows of a merge grant and the gate's decisions, and that no tool can write a grant.
 
@@ -54,6 +55,18 @@ test("issue #1573: a test only a person can do is a condition of its own, said o
 	assert.deepEqual(row({ test: "open" }), ["The tests for a person are done", "No: one is still open", false]);
 	assert.deepEqual(row({ test: "unknown" }), ["The tests for a person are done", "Not known: not every test of this task is on record for this commit. Test the change yourself, then merge it", false]);
 	assert.equal(MERGE_GATE_REASON_WORDS["test-open"], "A test for a person is still open");
+});
+
+test("issue #1571: every reason of the gate has a word, and what else of its task is open is a condition of its own, said only where something is", () => {
+	assert.deepEqual(Object.keys(MERGE_GATE_REASON_WORDS).sort(), [...MERGE_GATE_REASONS].sort());
+	const row = (facts, of) => mergeGateRows({ facts }).find(([l]) => l === of);
+	assert.equal(row({ test: "open" }, "Nothing else of its task is open"), undefined);
+	for (const open of [...TASK_OPEN_REASONS, "unknown"]) {
+		const [, says, ok] = row({ open }, "Nothing else of its task is open");
+		assert.match(says, /^(No: |Not known: )/, open);
+		assert.equal(ok, false);
+	}
+	assert.deepEqual(row({ clean: "waits" }, "The run finished clean"), ["The run finished clean", "No: it asked something and waits for an answer or an approval", false]);
 });
 
 test("the journal key: a cron trigger by its id, an event rule by its row", () => {
