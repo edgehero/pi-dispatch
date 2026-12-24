@@ -894,7 +894,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["resident-message", { payload: { name: "triage", id: "c".repeat(32), text: "x" } }, twice(`Withdraw message ${"c".repeat(32)} while it is queued or delivered; once delivered, triage may have read it`), { action: "resident-message-withdraw", body: { name: "triage", id: "c".repeat(32) } }, "Send to triage", "Sent a message to resident triage"],
     ["resident-message-withdraw", { payload: { name: "triage", id: "c".repeat(32), delivered: true } }, twice(U.withdrawn), null, "Withdraw", `Withdrew message ${"c".repeat(32)} from resident triage, which it may have read`],
     ["resident-message-withdraw", { payload: { name: "triage", id: "c".repeat(32), delivered: false } }, twice(U.withdrawn), null, "Withdraw", `Withdrew message ${"c".repeat(32)} from resident triage`],
-    ["artifact-pin", { target: "resident|mini2|triage|decisions.html", payload: { pin: { kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain" } } }, twice("Unpin decisions.html"), { action: "artifact-unpin", body: { pin: "resident|mini2|triage|decisions.html" } }, "Pin it", "Pinned decisions.html to Overview"],
+    ["artifact-pin", { target: "resident|mini2|triage|decisions.html", payload: { pin: { kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain" } } }, twice("Unpin decisions.html"), { action: "artifact-unpin", body: { pin: "resident|mini2|triage|decisions.html" } }, "Pin it", "Pinned decisions.html to Home"],
     ["artifact-unpin", { target: "run|mini1|gh-9575|report.html", payload: { pin: { kind: "run", host: "mini1", subject: "gh-9575", name: "report.html", type: "text/plain" }, hold: false } }, twice("Pin report.html again"), { action: "artifact-pin", body: { id: "gh-9575", name: "report.html", host: "mini1" } }, "Unpin it", "Unpinned report.html"],
     ["model-pool-check", { target: "row 1 pool", payload: { index: 0, rowDigest: "a".repeat(64), capMicros: 50_000, candidates: ["anthropic/claude-opus-5-5"] }, reserve: { dollarsMicros: 50_000 } }, twice("A check that started cannot be withdrawn; cancel a queued one from Runs"), null, "Check for up to $0.05", "Queued 1 model pool check of row 1"],
     ["pause-windows", { beforeText: json({ windows: [windows] }), extra: { before: [windows] } }, twice("Put the previous pause windows back"), { action: "pause-windows", body: { windows: [windows] } }, "Confirm", "Replaced the pause windows"],
@@ -10840,7 +10840,7 @@ test("artifact-pin over its route: the file found where its page would find it, 
   const c = await start({ paths, a: { pins, fleet: PIN_FLEET, residents: PIN_RESIDENTS } });
   const { preview, confirm } = await c.both("artifact-pin", { id: "gh-9575", name: "report.html" });
   assert.equal(preview.agent.mode, "unattended");
-  assert.deepEqual(preview.summary, ["Pin report.html, gh-9575's file on mini1, to Overview", "Every console shows it, to every operator and viewer, until someone unpins it", "It is that one file; once mini1's retention removes it, the pin says it is no longer kept", "A page or text is drawn in the sealed frame, 150 pixels high", "1 of 8 pins, shared by people, agents and residents", "Audited as artifact-pin"]);
+  assert.deepEqual(preview.summary, ["Pin report.html, gh-9575's file on mini1, to Home", "Every console shows it, to every operator and viewer, until someone unpins it", "It is that one file; once mini1's retention removes it, the pin says it is no longer kept", "A page or text is drawn in the sealed frame, 150 pixels high", "1 of 8 pins, shared by people, agents and residents", "Audited as artifact-pin"]);
   assert.equal(confirm.status, 200, confirm.text);
   const pin = pins.pins.get("run|mini1|gh-9575|report.html");
   assert.deepEqual([pin.type, pin.by, typeof pin.at], ["text/plain", { role: "operator", who: "alice" }, "number"]);
@@ -10851,7 +10851,7 @@ test("artifact-pin over its route: the file found where its page would find it, 
   assert.equal(page.summary[2], "It follows triage's latest copy of decisions.html");
   for (let i = 0; pins.pins.size < 8; i++) pins.pins.set(`run|mini1|gh-${i}|a.txt`, { id: `run|mini1|gh-${i}|a.txt`, kind: "run", host: "mini1", subject: `gh-${i}`, name: "a.txt", type: "text/plain", by: { role: "agent", who: "bot" }, at: T0 });
   const ninth = await c.act("artifact-pin", { id: "gh-9575", name: "after.png" });
-  assert.deepEqual([ninth.status, ninth.json().error], [409, "Overview holds 8 pins, shared by people, agents and residents: unpin one first; nothing was changed"]);
+  assert.deepEqual([ninth.status, ninth.json().error], [409, "Home holds 8 pins, shared by people, agents and residents: unpin one first; nothing was changed"]);
   assert.equal((await c.act("artifact-pin", { id: "gh-9575", name: "gone.html" })).status, 404);
   assert.equal((await c.act("artifact-pin", { id: "gh-1", name: "a.txt" })).status, 404);
   assert.equal((await c.act("artifact-pin", { id: "gh-9575", resident: "triage", name: "a.txt" })).status, 400);
@@ -10871,7 +10871,7 @@ test("artifact-unpin over its route: the pin goes and the file stays; a person's
   const id = "resident|mini2|triage|decisions.html";
   pins.pins.set(id, { id, kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain", by: { role: "resident", who: "triage" }, at: T0 });
   const { preview, confirm } = await c.both("artifact-unpin", { pin: id });
-  assert.deepEqual(preview.summary, ["Unpin decisions.html, triage's page on mini2", "It leaves Overview on every console; the file itself is not touched", "triage pinned it: it may not pin it again for 7 days", "Audited as artifact-unpin"]);
+  assert.deepEqual(preview.summary, ["Unpin decisions.html, triage's page on mini2", "It leaves Home on every console; the file itself is not touched", "triage pinned it: it may not pin it again for 7 days", "Audited as artifact-unpin"]);
   assert.equal(confirm.status, 200, confirm.text);
   assert.equal(pins.pins.has(id), false);
   const [[, holdUntil, at]] = pins.removed;

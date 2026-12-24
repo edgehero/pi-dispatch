@@ -796,7 +796,7 @@ function registerTools(pi: ExtensionAPI): void {
     name: "dispatch_artifact_pin",
     label: "pi-dispatch artifact pin",
     description:
-      "Pins one kept file of a run (id) or one page a resident keeps (resident), by its name, to the console's Overview, where every console shows it to every person until someone unpins it. At most 8 pins in all, shared by people, agents and residents; a ninth is refused. A resident's page follows its latest copy. Spends nothing. Reversible via dispatch_artifact_unpin.",
+      "Pins one kept file of a run (id) or one page a resident keeps (resident), by its name, to the console's Home, where every console shows it to every person until someone unpins it. At most 8 pins in all, shared by people, agents and residents; a ninth is refused. A resident's page follows its latest copy. Spends nothing. Reversible via dispatch_artifact_unpin.",
     executionMode: "sequential",
     parameters: Type.Object({ id: Type.Optional(Type.String()), resident: Type.Optional(Type.String()), name: Type.String(), host: Type.Optional(Type.String()) }),
   });
@@ -805,7 +805,7 @@ function registerTools(pi: ExtensionAPI): void {
     name: "dispatch_artifact_unpin",
     label: "pi-dispatch artifact unpin",
     description:
-      "Takes one pin off the console's Overview, by the pin's id as the console names it (kind|host|run or resident|name). The file itself is not touched.",
+      "Takes one pin off the console's Home, by the pin's id as the console names it (kind|host|run or resident|name). The file itself is not touched.",
     executionMode: "sequential",
     parameters: Type.Object({ pin: Type.String() }),
   });

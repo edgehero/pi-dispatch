@@ -2786,7 +2786,7 @@ refactor apart.
   `page-questions-too-many` for more than 50, three until 2026-12-05), the last good page kept. Links are a reader's to decide, from the raw ids (`residentPageView`); the resident page draws it with
   the console's own components (#1167).
 - **Its pins (AMENDED 2026-12-03, #1192)**: `pins.json` in `/pages` (`RESIDENT_PINS_FILE`), never kept as a page,
-  lists the resident's own pages it asks Overview to show: `{ "version": 1, "pins": [<page name>, ...] }`, at most 8
+  lists the resident's own pages it asks Home to show: `{ "version": 1, "pins": [<page name>, ...] }`, at most 8
   distinct names in the pages rule, at most 2,048 bytes; anything else is refused whole and changes nothing. The runner
   gives a resident with `pages` two tools that keep it, `pin_page` and `unpin_page` (image/runner/src/resident-pins.mjs,
   written whole by a rename of a leading-dot name); its own code may write it too. On each pages pass the worker makes
@@ -20090,8 +20090,8 @@ readers; the worker's side is `worker/src/skill-ask-taker.mjs`, and one skill's 
 
 ## INT-ARTIFACT-PINS-KEY
 
-**The console, an agent's tools and a resident's worker → Valkey → every console's Overview.** The kept files and pages
-pinned to Overview, the same on every console (issue #1192), and the holds a person's unpin puts on a resident's page.
+**The console, an agent's tools and a resident's worker → Valkey → every console's Home.** The kept files and pages
+pinned to Home, the same on every console (issue #1192), and the holds a person's unpin puts on a resident's page.
 The module is the worker's, `@edgehero/pi-dispatch/artifact-pins` (`ARTIFACT_PINS_KEY`, `ARTIFACT_PINS_HELD_KEY`,
 `ARTIFACT_PINS_MAX`, `ARTIFACT_PIN_HOLD_MS`, `artifactPinId`, `addArtifactPin`, `removeArtifactPin`, `readArtifactPins`,
 `readArtifactPinHolds`); the console's actions (`artifact-pin`, `artifact-unpin`, `REQ-OPERATOR-CONSOLE-ACTIONS`) and a
@@ -23909,3 +23909,4 @@ is said before a run draws it.
 | 2026-12-23 (#1360, a port from the console, after its review) | **`INT-SANDBOX-CONTRACT` CORRECTED**, "Adds exactly": `publish-port-in-use` comes after a `--pin`, which stays, and before a network or a container. The code is UNCHANGED, checked. |
 | 2026-12-24 (#1360, a run's raw log) | **`INT-CONSOLE-RUN-LOG` NEW**: the route's one parameter, what of the file is answered, what is taken out of it and in which order, the headers and the refusals. `INT-RUN-HISTORY-FILE-CONTRACT` is UNCHANGED, checked: the file and who writes it are as they were. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`INT-MCP-SIGN-IN-STORE` NEW**: where a host keeps its sign-ins, a file's keys, who writes and who reads. **`INT-OVERLAY-MCP-CONFIG` AMENDED**: `signIn` and the header it becomes. **`INT-CREDENTIAL-DROP` AMENDED**: `mcp`, only for a job that holds such a token. **`INT-HOST-REQUESTS` AMENDED**: `mcp-login` and `mcp-logout`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `mcpSignIns`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `mcpSignIn`. **`INT-DEFER-REASON-KEY` AMENDED**: `mcp-sign-in-host`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: nine reasons, the seven `mcp-sign-in-*`, `job-image-mcp-sign-in-unsupported` and `local-folder-holds-mcp-sign-ins`. No version of the triggers file, the job data or a run record moves. |
+| 2026-12-24 (#1360, pins are on Home) | **`INT-ARTIFACT-PINS-KEY` CORRECTED**, words only: the page that draws the pins is Home since #1356, and a pin's preview, its answers and the tools' descriptions now say so. The key, its fields and the hold are UNCHANGED, checked. |

@@ -110,7 +110,7 @@ A button needs a line of script, inline, since a page can load none by address:
 `'*'` is the target origin because the page's own origin is opaque and the console is its parent whatever its address;
 the console, not the page, decides what a message may do.
 
-**Pinned to Overview.** A kept file or a resident's page can be pinned to Overview, where every console shows it until
+**Pinned to Home.** A kept file or a resident's page can be pinned to the console's Home, where every console shows it until
 someone unpins it, at most 8 in all, by an operator, an agent or the resident itself
 ([the console](console.md#pinned)). A pin names the file and the host that keeps it; nothing is copied.
 
@@ -123,7 +123,7 @@ and times, and never their contents or digests.
 
 A run that stops to ask a person may show files of `/artifacts` in its request, as images
 ([questions](questions.md#images-in-a-request)). Such a file is an **operator's**, whatever its type, because nothing has
-looked at what is in a picture: an operator sees it in the request and in the Artifacts card, marked "part of its
+looked at what is in a picture: an operator sees it in the request and among the run's kept files, marked "part of its
 request: operators only". A viewer sees how many there are, and is refused the file at its address, on this host and from
 another; an agent is refused as for every file. It is not offered for a pin, and the comment below leaves it out. A file
 whose name differs from the one the request gives only in its capitals counts as named, and is not drawn.

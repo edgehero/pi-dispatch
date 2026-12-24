@@ -1,6 +1,6 @@
 /**
  * Pin and unpin (issue #1192, the WorkKeptPage card): a run's kept file or a resident's page on
- * Overview, the same on every console, 8 in all (`INT-ARTIFACT-PINS-KEY`, the worker's `artifact-pins.mjs`). A person
+ * Home, the same on every console, 8 in all (`INT-ARTIFACT-PINS-KEY`, the worker's `artifact-pins.mjs`). A person
  * pins from the console, an agent through `dispatch_artifact_pin`, by this same action; a resident pins its own pages
  * through its worker, never here.
  *
@@ -27,7 +27,7 @@ export const PINS_UNREAD = "the pins could not be read (is Valkey reachable?); n
 /** What a pin's preview says of where it shows, and an unpin's of a resident's hold (issue #1192). */
 export const PIN_EVERY_CONSOLE = "Every console shows it, to every operator and viewer, until someone unpins it";
 export const unpinHoldLine = (resident) => `${resident} pinned it: it may not pin it again for 7 days`;
-export const PINS_FULL = `Overview holds ${ARTIFACT_PINS_MAX} pins, ${SHARED}: unpin one first; nothing was changed`;
+export const PINS_FULL = `Home holds ${ARTIFACT_PINS_MAX} pins, ${SHARED}: unpin one first; nothing was changed`;
 
 /** Who pins: the person's name, or the agent token's, as the audit names them. */
 function whoOf(ctx) {
@@ -104,13 +104,13 @@ export const PIN_ACTIONS = [
       const id = artifactPinId(pin);
       const read = await ctx.a.pins.read();
       if (read.unread) return { refusal: PINS_UNREAD, status: 503, state: "valkey" };
-      if (read.pins.some((p) => p.id === id)) return { unchanged: `${s.name} is already pinned to Overview; nothing was changed` };
+      if (read.pins.some((p) => p.id === id)) return { unchanged: `${s.name} is already pinned to Home; nothing was changed` };
       if (read.pins.length >= ARTIFACT_PINS_MAX) return { refusal: PINS_FULL, status: 409 };
       return {
         target: id,
         payload: { pin },
         summary: [
-          `Pin ${s.name}, ${whose(pin)} on ${pin.host}, to Overview`,
+          `Pin ${s.name}, ${whose(pin)} on ${pin.host}, to Home`,
           PIN_EVERY_CONSOLE,
           pin.kind === "resident" ? `It follows ${pin.subject}'s latest copy of ${s.name}` : `It is that one file; once ${pin.host}'s retention removes it, the pin says it is no longer kept`,
           pin.type === "text/plain" ? "A page or text is drawn in the sealed frame, 150 pixels high" : pin.type.startsWith("image/") ? "An image is drawn small" : "Anything else is a download",
@@ -124,7 +124,7 @@ export const PIN_ACTIONS = [
       const answer = await ctx.a.pins.add(pin);
       if (answer === "added") return { ok: true };
       if (answer === "exists") return { invalid: `${pin.name} was pinned since the preview; nothing was changed` };
-      if (answer === "full") return { invalid: `Overview filled up since the preview (${ARTIFACT_PINS_MAX} pins, ${SHARED}): unpin one first; nothing was changed` };
+      if (answer === "full") return { invalid: `Home filled up since the preview (${ARTIFACT_PINS_MAX} pins, ${SHARED}): unpin one first; nothing was changed` };
       return { invalid: `the pin was not written (${answer}); nothing was changed` };
     },
   },
@@ -141,14 +141,14 @@ export const PIN_ACTIONS = [
       const read = await ctx.a.pins.read();
       if (read.unread) return { refusal: PINS_UNREAD, status: 503, state: "valkey" };
       const pin = read.pins.find((p) => p.id === id);
-      if (!pin) return { unchanged: `${name} is not pinned to Overview; nothing was changed` };
+      if (!pin) return { unchanged: `${name} is not pinned to Home; nothing was changed` };
       const holds = pin.by.role === "resident" && roleOf(ctx) === "operator";
       return {
         target: id,
         payload: { pin: { kind: pin.kind, host: pin.host, subject: pin.subject, name: pin.name, type: pin.type }, hold: holds },
         summary: [
           `Unpin ${pin.name}, ${whose(pin)} on ${pin.host}`,
-          "It leaves Overview on every console; the file itself is not touched",
+          "It leaves Home on every console; the file itself is not touched",
           ...(holds ? [unpinHoldLine(pin.subject)] : []),
           "Audited as artifact-unpin",
         ],
@@ -170,7 +170,7 @@ export const PIN_WRITE_RULES = {
     undo: (out) => `Unpin ${out.payload.pin.name}`,
     inverse: (out) => ({ action: "artifact-unpin", body: { pin: out.target } }),
     confirmLabel: () => "Pin it",
-    done: (out) => `Pinned ${out.payload.pin.name} to Overview`,
+    done: (out) => `Pinned ${out.payload.pin.name} to Home`,
   },
   "artifact-unpin": {
     fields: ["pin"],
