@@ -86,11 +86,17 @@ export function observeConsumer(worker, events) {
  * A fetch that waits at the gate is `worker.waiting`, as one that blocks in `waitForJob` is: the main loop reads that field to
  * go on with the jobs it already has. Without it, a job whose fetch was under way when the gate shut stayed active and
  * never started: the loop had asked for a second one at once, and waited for that alone. An open gate awaits nothing.
+ *
+ * `busy()` is what this consumer holds now: a take under way and each job from its take until it is settled. BullMQ's own
+ * `whenCurrentJobsFinished` cannot say it here: it closes the blocking connection, which the supervisor reads as a dead
+ * consumer, and its loop never ends while this gate is shut (both seen in machine-wiring.integration.test.mjs).
  */
 export function gateConsumer(worker) {
 	let shut = false;
 	let ended = false;
 	let waiting = [];
+	let taking = 0;
+	const held = new Set();
 	const open = () => {
 		const all = waiting;
 		waiting = [];
@@ -105,15 +111,27 @@ export function gateConsumer(worker) {
 		return next.apply(this, args);
 	};
 	if (typeof take === "function") worker.moveToActive = async function (...args) {
-		return shut ? undefined : take.apply(this, args);
+		if (shut) return undefined;
+		taking += 1;
+		try {
+			const job = await take.apply(this, args);
+			if (job?.id !== undefined) held.add(job.id);
+			return job;
+		} finally { taking -= 1; }
 	};
-	if (typeof run === "function") worker.processJob = function (job, token, fetchNext = () => true, ...rest) {
-		return run.call(this, job, token, () => !shut && fetchNext(), ...rest);
+	if (typeof run === "function") worker.processJob = async function (job, token, fetchNext = () => true, ...rest) {
+		held.add(job?.id);
+		try {
+			const next = await run.call(this, job, token, () => !shut && fetchNext(), ...rest);
+			if (next?.id !== undefined) held.add(next.id);
+			return next;
+		} finally { held.delete(job?.id); }
 	};
 	return {
 		shut: () => { if (!ended) shut = true; },
 		open: () => { shut = false; open(); },
 		isShut: () => shut && !ended,
+		busy: () => taking + held.size,
 		// A stop: BullMQ's own `closing` and `paused` checks decide from here, so a waiting fetch must reach them. The gate
 		// stays shut for `moveToActive`: a worker that is stopping takes no job either.
 		end: () => { ended = true; open(); },

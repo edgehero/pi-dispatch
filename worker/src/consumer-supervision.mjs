@@ -31,7 +31,7 @@ export function makeConsumerSupervisor({ onFatal = () => {}, now = Date.now, mon
 			entry.observer = observer;
 			// Outside the observer's wrappers, so a fetch held at the gate counts as no fetch. The sandbox consumer takes a
 			// person's requests to open a kept run, never a job, so no hold shuts it.
-			entry.gate = role === "sandbox" ? { shut() {}, open() {}, isShut: () => false, end() {} } : gateConsumer(worker);
+			entry.gate = role === "sandbox" ? { shut() {}, open() {}, isShut: () => false, busy: () => 0, end() {} } : gateConsumer(worker);
 			if (holds.size > 0) entry.gate.shut();
 			entries.set(role, entry);
 			const close = worker.close.bind(worker);
@@ -64,6 +64,14 @@ export function makeConsumerSupervisor({ onFatal = () => {}, now = Date.now, mon
 			return true;
 		},
 		holds: () => [...holds],
+		/** When this worker runs no job any more under `reason`'s hold: true, or false where the hold ended first. Ends nothing. */
+		async idle(reason, { everyMs = 250, wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms).unref?.(); }) } = {}) {
+			for (;;) {
+				if (!holds.has(reason)) return false;
+				if ([...entries.values()].every((entry) => entry.gate.busy() === 0)) return true;
+				await wait(everyMs);
+			}
+		},
 		stop() {
 			stopping = true;
 			for (const entry of entries.values()) {

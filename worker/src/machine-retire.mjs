@@ -9,7 +9,8 @@
  * itself at its next start, or it is gone and `pi-dispatch machine finish` in the deployment folder ends it. Where the machine
  * itself is gone, a console retires its name (`retireGone`).
  *
- * PAST THE DEADLINE NOTHING IS ENDED: the retirement is off, the queue takes work again and the worker restarts.
+ * PAST THE DEADLINE NOTHING IS ENDED: the retirement is off, and this worker takes work again beside the jobs it still runs,
+ * its queue as a person had it. No restart: a restart would end them.
  *
  * NEVER VALKEY'S. `pi-dispatch service uninstall` takes the podman venue's units with the worker, Valkey's among them, so it is
  * asked here with `keepValkey`; the proxy's container is removed by its one exact name; and none of this starts at all on the
@@ -29,6 +30,7 @@ const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra })
 const HOLDS_RETIRE = Object.freeze(MACHINE_BOUND.filter((what) => what !== "running" && what !== "queued"));
 
 const HAND_ON_AGAIN_MS = 120_000;
+const OFF_AGAIN_MS = 15_000;
 
 /** `proxies()` the runtimes whose proxy is here, `timer()` whether the metrics timer is, `service()` null or why the worker's service cannot be removed here. */
 export function makeRetire({ host, named, managed, manager, dir, fs, valkeyHere, bound, proxies, timer, service, receiverHere, consoleHere, detached, begin, lock = () => ({ release() {} }), now = Date.now, log = () => {} }) {
@@ -103,8 +105,9 @@ async function callOff({ dir, fs, journal, queue, why, log }) {
 
 /**
  * The worker's half: no new job, the own queue paused, the running ones waited for, then the detached run. `stopTaking()` ends
- * this worker's pickups, `finished()` resolves when its jobs are done, `stray()` answers whether one of them now waits for this
- * very machine (host-lost.mjs), `launch()` starts the run (true where its manager took it), `giveUp()` restarts the worker.
+ * this worker's pickups, `finished()` resolves when its jobs are done (false where this worker is ending itself), `stray()` answers whether one of them now waits for this
+ * very machine (host-lost.mjs), `launch()` starts the run (true where its manager took it), `giveUp()` lets this worker take
+ * jobs again. A retirement that is off and whose journal or queue could not be put back is tried until it can.
  * Called at the apply and at a start that finds the journal. Never throws.
  */
 export async function drainForRetire({ dir, fs, openOwn, stopTaking, finished, stray = async () => false, launch, giveUp, maxTries = Number.POSITIVE_INFINITY, now = Date.now, wait = (ms) => new Promise((r) => { setTimeout(r, ms).unref?.(); }), log = () => {} }) {
@@ -112,10 +115,13 @@ export async function drainForRetire({ dir, fs, openOwn, stopTaking, finished, s
 	if (journal?.op !== "retire") return "none";
 	stopTaking();
 	const off = async (why) => {
-		const queue = openOwn();
-		try { await callOff({ dir, fs, journal, queue, why, log }); } catch { log("machine_retire_waits", { host: journal.host, why: "valkey" }); } finally { await queue.close().catch(() => {}); }
 		giveUp();
-		return "off";
+		for (let tries = 1; ; tries += 1) {
+			const queue = openOwn();
+			try { await callOff({ dir, fs, journal, queue, why, log }); return "off"; } catch { if (tries === 1) log("machine_retire_waits", { host: journal.host, why }); } finally { await queue.close().catch(() => {}); }
+			if (tries >= maxTries) return "waits";
+			await wait(OFF_AGAIN_MS);
+		}
 	};
 	if (!journal.drained) {
 		try {
@@ -126,8 +132,10 @@ export async function drainForRetire({ dir, fs, openOwn, stopTaking, finished, s
 			} finally { await queue.close().catch(() => {}); }
 		} catch { /* nothing is taken here either way, and the finish pauses it before it removes it */ }
 		const left = Math.max(0, journal.until - Number(now()));
-		const ended = await Promise.race([Promise.resolve().then(finished).then(() => "done", () => "done"), wait(left).then(() => "deadline")]);
+		const ended = await Promise.race([Promise.resolve().then(finished).then((all) => (all === false ? "stopping" : "done"), () => "stopping"), wait(left).then(() => "deadline")]);
 		if (ended === "deadline") return off("deadline");
+		// This worker is ending for another reason, its jobs with it: the next one judges the journal (`retireAtStart`).
+		if (ended === "stopping") return "waits";
 		let strays = true;
 		try { strays = await stray(); } catch { strays = true; }
 		if (strays) return off("job-waits-here");

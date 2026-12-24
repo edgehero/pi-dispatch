@@ -143,7 +143,7 @@ import { startHostRequestsWorker } from "./host-requests.mjs";
 import { HOST_SEAL_KEY_FILE, hostSealOpener, loadHostSealKey } from "./host-seal.mjs";
 import { makeGithubAppHook } from "./github-app-hook.mjs";
 import { egressOps, makeHostOperations, receiverOps, runningJobRows } from "./host-operations.mjs";
-import { machineBeforeWorker, wireMachine } from "./machine-wiring.mjs";
+import { RETIRE_HOLD, machineBeforeWorker, wireMachine } from "./machine-wiring.mjs";
 import { makeCronFire, makeResidentLog, makeTriggersCopy, makeTriggersRestore } from "./host-elsewhere.mjs";
 import { gitDirty, localRepoProblem } from "./git-dirty.mjs";
 import { readFlowGate } from "./flow-gate.mjs";
@@ -5316,7 +5316,7 @@ export async function startWorker(
 	// Before its first fetch: a machine whose disk is full takes no job at all.
 	madeWorker = worker;
 	diskKeeping.guard.attach();
-	if (machineStart === "hold") worker.consumerSupervisor?.hold?.("machine-retire");
+	if (machineStart === "hold") worker.consumerSupervisor?.hold?.(RETIRE_HOLD);
 
 	// FROM HERE TO THE RETURN, THE WORKER IS LIVE AND THE BOOT CAN STILL REFUSE (issue #299). The
 	// Worker starts consuming at construction, so everything below runs beside a paid drain --
@@ -5428,7 +5428,6 @@ export async function startWorker(
 			const machine = wireMachineFn({
 				config, env, redis, connection: valkeyConn, deployDir, cliPath: cliEntry, own: WORKER_VERSION, uid, managed: env.PI_SERVICE_MANAGED === "1", restart: hostRestart, receiver: hostReceiver, envFile: hostEnvFile, disk: diskKeeping, now, log,
 				supervisor: () => worker.consumerSupervisor,
-				workers: () => [worker, worker.hostWorker],
 				runningJobs: () => worker.runningJobs?.list?.() ?? [],
 				lock: () => acquireSetupLockNamingStale(deployDir),
 				consoleInstalled: async () => { const seen = await unitHere("console"); return seen.installed === true || seen.system !== false; },

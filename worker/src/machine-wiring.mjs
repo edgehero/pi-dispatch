@@ -32,6 +32,8 @@ import { parseTriggersDocument } from "./triggers.mjs";
 import { deploymentValkeyContext } from "./valkey-endpoint.mjs";
 
 const COMMAND_MS = 15_000;
+/** Why a worker takes no new job while its machine is retired (consumer-supervision.mjs `hold`). */
+export const RETIRE_HOLD = "machine-retire";
 const runner = (spawnFn, env) => (bin, args) => runWithInput((b, a, opts) => spawnFn(b, a, { ...opts, env }), bin, args, "", { timeoutMs: COMMAND_MS });
 const once = (events, rest) => makeDoctorSpawner({ intervalMs: 0, events: { overlapped: `${events}_overlapped`, spawnFailed: `${events}_failed`, finished: `${events}_finished` }, ...rest });
 
@@ -41,7 +43,7 @@ const runtimesOf = (config) => [...(config.backends.includes("local") ? ["docker
 /**
  * The worker's half: `{ operations, changing(), start(), close() }`. `parts` is what `start.mjs` already holds.
  */
-export function wireMachine({ config, env, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, workers, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, questions, folderTasks, proxyJobs, now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined }) {
+export function wireMachine({ config, env, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, questions, folderTasks, proxyJobs, now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined }) {
 	const host = config.workerName;
 	const run = runner(spawnFn, env);
 	const bins = runtimesOf(config);
@@ -72,11 +74,12 @@ export function wireMachine({ config, env, redis, connection, deployDir, cliPath
 	const drain = () => {
 		draining ??= drainForRetire({
 			dir: deployDir, fs, openOwn, launch: finish, now, log,
-			stopTaking: () => supervisor()?.hold?.("machine-retire"),
-			finished: () => Promise.all(workers().filter(Boolean).map((w) => w.whenCurrentJobsFinished?.(false))),
+			stopTaking: () => supervisor()?.hold?.(RETIRE_HOLD),
+			finished: () => supervisor()?.idle?.(RETIRE_HOLD),
 			stray: async () => Number(await redis.hlen(hostRetryKey(host))) > 0,
-			giveUp: () => restart.schedule({ mode: "now" }),
-		}).catch((error) => log("machine_retire_failed", { code: typeof error?.code === "string" ? error.code : "error" }));
+			// Nothing is stopped and nothing restarts: this worker takes work again, beside what it still runs.
+			giveUp: () => supervisor()?.release?.(RETIRE_HOLD),
+		}).catch((error) => log("machine_retire_failed", { code: typeof error?.code === "string" ? error.code : "error" })).finally(() => { draining = null; });
 	};
 	const world = { dir: deployDir, home, fs, run, bins, platform, uid };
 	const operations = {

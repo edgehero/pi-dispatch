@@ -39,6 +39,23 @@ async function bench(concurrency = 3) {
 	} };
 }
 
+test("idle under a hold: not while a job runs, then at once, and never once the hold has ended", { skip }, async () => {
+	const b = await bench();
+	try {
+		await b.add("long", { long: true });
+		await until(() => b.started.includes("long"));
+		b.supervisor.hold("machine-retire");
+		let said;
+		void b.supervisor.idle("machine-retire", { everyMs: 20 }).then((v) => { said = v; });
+		await wait(300);
+		assert.equal(said, undefined);
+		b.ends.get("long")();
+		await until(() => said !== undefined);
+		assert.deepEqual([said, b.faults], [true, []]);
+		assert.equal(await b.supervisor.idle("disk"), false, "nobody holds it for that");
+	} finally { await b.close(); }
+});
+
 test("a hold takes no job that arrives after it, not even in the fetch that was already waiting", { skip }, async () => {
 	const b = await bench();
 	try {
