@@ -31,6 +31,7 @@ import { fileCaseOfView } from "../../file-case.mjs";
 import { mirrorUnread } from "../../mirror-words.mjs";
 import { SCHEDULES_PART_TEXT } from "../../trigger-list.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { runPauseOf } from "../pause-part.mjs";
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -759,8 +760,12 @@ const PAGE_UNREAD = Object.freeze({
   runs: (d) => historyPartUnread(d.runsPage) || windowUnread(d.runsWindow),
   run: (d, operator) => {
     // The jobs in line on its item, read while it waits on a person (#1239): one not read whole says so under its request.
-    if (operator && d.waiting !== undefined && d.run?.record && lineUnread(d.waiting)) return true;
+    if (operator && d.waiting !== undefined && (d.run?.record || runPauseOf(d)?.own) && lineUnread(d.waiting)) return true;
     if (operator && d.councilsUnreachable === true) return true;
+    // Issue #1567: whether the sandbox of a run at work waits, which its state's card says it could not read, for every role.
+    if (d.questionPauses?.unread === true) return true;
+    // And what it asked, which that card says to the operator who would answer it.
+    if (operator && runPauseOf(d)?.own && unreached(d.question)) return true;
     // Issue #1360: an ended run's task's title, and whether this machine holds its raw log: both an operator's.
     if (operator && (unreached(d.workTitles) || d.rawLog?.state === "unread")) return true;
     // Issue #1360: what Run again and Fork stand on.
@@ -797,6 +802,9 @@ const PAGE_UNREAD = Object.freeze({
   sandboxes: (d) => {
     // A report that did not arrive is the page's primary read failing (`readFailed`), which the rule knows on any page.
     if (Boolean(d.sandboxes?.sessionsUnavailable) || noticesShort(d.sandboxes) === "unread") return true;
+    // Issue #1360: the sandboxes that wait for an answer, whole or in part: `unread` is that the read failed, or how many of them did.
+    const waits = d.pausedSandboxes;
+    if (waits?.unread === true || waits?.unread > 0 || waits?.questionsUnread === true || waits?.hostsUnread === true) return true;
     // Two reads that one card each says were not read: the record of the run a kept workspace came from, on the card
     // of the kept workspace the page was opened for; and the hosts' doctor runs, on the card of a sandbox being
     // prepared (`plan`). On a page without that card nothing says so, and the pill is the page's.

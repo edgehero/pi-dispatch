@@ -1,12 +1,13 @@
 {
   "card": "WorkSandboxes",
   "pr": 1360,
-  "words": "55d7171cc05172407e6d29f16b72da4ce34839e79581f2c70e034288a7054fb9",
+  "words": "791256dab6d96296a224c75ff1926a4aee9a4bd479646543d525df97b8785358",
   "elements": [
     {"el":"p-wsb-one","kind":"panel","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxOne","golden":["panels/sandboxes-populated.operator"],"shows":"gh-9575 on mini1"},
     {"el":"p-wsb-kept","kind":"panel","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxKept","golden":["panels/sandboxes-populated.operator"],"shows":"Kept workspaces"},
     {"el":"p-wsb-fresh","kind":"panel","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxNew","golden":["panels/sandboxes-populated.operator"],"shows":"A fresh one, without an attempt"},
     {"el":"p-wsb-open","kind":"panel","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxOpen","golden":["panels/sandboxes-populated.operator"],"shows":"Open now"},
+    {"el":"p-wsb-paused","kind":"panel","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxPaused","golden":["panels/sandboxes-waiting.operator"],"shows":"Waiting for an answer"},
     {"el":"p-wsb-how","kind":"panel","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxHow","golden":["panels/sandboxes-populated.operator"],"shows":"How it opens"},
     {"el":"Kept workspaces: whose each is, its machine, until when, and what can be done","kind":"readme","status":"new","panel":"p-wsb-kept","source":"admin/src/console/panels/sandboxes.mjs#sandboxKept","golden":["panels/sandboxes-none-opened.operator"],"shows":["gh-ebd7","prepared, without a run","build3","13d 0h left","Open in Terminal"],"reason":"The console says Host, the word it uses for a machine. The list names no task: a host publishes none. The opened workspace takes it from its run's record."},
     {"el":"Preview pin where its window has passed","kind":"readme","status":"new","panel":"p-wsb-kept","source":"admin/src/console/panels/sandboxes.mjs#sandboxKept","golden":["panels/sandboxes-past-window.operator"],"shows":["past its window: pin it to open it","Preview pin"]},
@@ -54,7 +55,14 @@
     {"el":"Preparation and Pin (#771)","kind":"provides","status":"real","source":"admin/src/sandbox-data.mjs#makeSandboxService"},
     {"el":"The opener links","kind":"provides","status":"real","source":"worker/src/opener-protocol.mjs#buildSandboxOpenUrl"},
     {"el":"The gateway's attachments (#754, #792)","kind":"provides","status":"real","source":"admin/src/console/sandbox-links.mjs#sandboxBrowserLink"},
-    {"el":"The paused sandboxes of #1567","kind":"readme","status":"illustrative","reason":"#1567 is not on main. They get a card of their own under Open now when it is built, apart from the kept workspaces: nobody can open a shell in one."},
+    {"el":"Waiting for an answer: every paused sandbox, its task, its machine, its memory, its state, its time and its lock","kind":"readme","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxPaused","golden":["panels/sandboxes-waiting.operator"],"shows":["web#501","keeps 4 GiB of memory","pi keeps its place for 23h 34m","It holds staging-stack, and 2 jobs wait for it.","Gave its turn","Asleep"]},
+    {"el":"Waiting for an answer: Keep a day longer and Free it now","kind":"readme","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxPaused","golden":["panels/sandboxes-waiting.operator"],"shows":["data-action=\"question-keep\"","data-action=\"question-free\""],"reason":"The previews are the task page's own, held by task-pause-keep-preview."},
+    {"el":"Waiting for an answer: why it is no kept workspace, and where it is answered","kind":"readme","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxPaused","golden":["panels/sandboxes-waiting.operator"],"shows":["Nobody can open a shell in one that waits","answer it on its task"]},
+    {"el":"Memory that is not known, and a sandbox that sleeps","kind":"readme","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxPaused","golden":["panels/sandboxes-waiting.operator"],"shows":["how much memory it keeps is not known","keeps no memory"]},
+    {"el":"An answer that was sent and not taken yet","kind":"readme","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxPaused","golden":["panels/sandboxes-waiting.operator"],"shows":["The answer was sent, and its worker has not taken it yet."]},
+    {"el":"None that waits is one quiet line","kind":"readme","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxPaused","golden":["panels/sandboxes-waiting-none.operator"],"shows":"No sandbox waits for an answer."},
+    {"el":"Whether a sandbox waits could not be read, or was read in part","kind":"readme","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxPaused","golden":["panels/sandboxes-waiting-unread.operator","panels/sandboxes-waiting-part.operator"],"shows":"could not be read"},
+    {"el":"A read-only console: the waits, and no button","kind":"readme","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxPaused","golden":["panels/sandboxes-waiting-readonly.operator"],"shows":"pi keeps its place for 23h 34m"},
     {"el":"The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan; its workspaces, shells, ports and times","kind":"sample","status":"illustrative","reason":"Sample data. The goldens draw their own workspaces on mini1 and build3."}
   ]
 }

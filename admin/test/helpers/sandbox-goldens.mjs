@@ -35,11 +35,11 @@ export function sandboxFixture(now = NOW) {
     plan: { host: "mini1", repo: "acme/web", ref: "HEAD", triggerIndex: 2, image: "pi-job:4.3.1", backend: "local", size: { memMiB: 2048, cpuCenti: 100, source: "default" }, egress: { armed: true, proxy: "pi-dispatch-egress-proxy" }, retentionHours: 24, pin: false, pinDays: 7, project: "web" },
   };
 }
-async function draw({ role = "operator", readOnly = false, change = () => {}, unavailable = false, down = false, browser = false, query = "id=gh-9575&host=mini1", hosts = { config: SANDBOX_HOSTS_FIXTURE }, record = null } = {}) {
+async function draw({ role = "operator", readOnly = false, change = () => {}, unavailable = false, down = false, browser = false, query = "id=gh-9575&host=mini1", waits = null, hosts = { config: SANDBOX_HOSTS_FIXTURE }, record = null } = {}) {
   const parsed = parsePageQuery("sandboxes", query);
   if (parsed.refusal) throw new Error(parsed.refusal);
   const report = sandboxFixture(); change(report);
-  const deps = { now: () => NOW, fleet: { parkedCount: async () => 1, ...(record === null ? {} : { runById: async () => record }) }, sandboxes: { hosts: () => hosts, read: async () => { if (down) throw new Error("Valkey does not answer"); if (unavailable) throw new Error("sandbox inventory unreadable"); return report; } } };
+  const deps = { now: () => NOW, fleet: { parkedCount: async () => 1, ...(record === null ? {} : { runById: async () => record }), ...(waits === null ? {} : waits) }, sandboxes: { hosts: () => hosts, read: async () => { if (down) throw new Error("Valkey does not answer"); if (unavailable) throw new Error("sandbox inventory unreadable"); return report; } } };
   // A Valkey that does not answer: the inventory read rejects, and so does the gateway's.
   if (down) deps.gatewayView = async () => { throw new Error("Valkey does not answer"); };
   if (browser) deps.gatewayView = async () => browser === "unavailable" ? gatewayUnread() : { enabledHosts: ["mini1"], sessions: report.sessions };
@@ -47,6 +47,27 @@ async function draw({ role = "operator", readOnly = false, change = () => {}, un
   const data = await loadPageData("sandboxes", parsed.query, deps, { role, readOnly });
   return String((await renderPage("sandboxes", { data, query: parsed.query, session: { role, name: role === "operator" ? "ops" : "watcher" }, readOnly })).html);
 }
+// ---- the sandboxes that wait for an answer (issue #1567) -------------------------------------------------------------------
+const MIN = 60_000;
+
+const qid = (n) => String(n).repeat(64);
+/** One of the open questions, as the snapshot lists what waits for a person (`readParkedRuns`). */
+export const waitingRow = (n, over = {}) => ({ target: `acme/web#${500 + n}`, kind: "github", jobId: `gh-wait${n}`, project: "web", parkedAt: NOW - 26 * MIN, waitingSince: NOW - 26 * MIN, answered: false, chainCount: null, question: { id: qid(n), state: "open", mode: "fresh", cue: "decision", options: "choice", generation: 1, askedRunId: `gh-wait${n}` }, ...over });
+const wait = (n, over = {}) => ({ id: qid(n), generation: 1, state: "paused", live: true, runId: `gh-wait${n}`, host: "mini1", since: NOW - 26 * MIN, until: NOW + 23 * HOUR + 34 * MIN, most: NOW + 47 * HOUR, keep: true, lock: null, hold: null, why: null, moved: null, at: NOW, ...over });
+export const hostRow = (name, jobs, over = {}) => ({ name, ttlAgeMs: 5_000, concurrency: 3, jobs, jobsMore: 0, jobsUnreadable: false, ...over });
+const job = (n, m, over = {}) => ({ id: `gh-wait${n}`, p: "web", m, c: 200, at: NOW - 50 * MIN, w: true, ...over });
+/** A deployment where five sandboxes wait: one paused, one that holds a lock, one asleep, one whose answer was sent, and one that goes on and that no list of questions holds any more. */
+export function waitingDeployment({ pauses = {}, parked = null, hosts = null, questions = {}, snapshot = {} } = {}) {
+  const held = { 1: wait(1), 2: wait(2, { state: "lock", keep: false, host: "build3", until: NOW + 12 * MIN, lock: { name: "staging-stack", waiting: 2 } }), 3: wait(3, { state: "asleep", until: NOW + 19 * HOUR }), 4: wait(4, { runId: "gh-wait4" }), 5: wait(5, { state: "turn", hold: null, host: "build3" }), ...pauses };
+  const s = { queue: { fleetDegraded: null, pausedState: false }, parkedUnreachable: null, parked: parked ?? [waitingRow(1), waitingRow(2), waitingRow(3), waitingRow(4, { answering: "gh-answer4" })], hostBudgets: hosts ?? [hostRow("mini1", [job(1, 4096), job(3, null), job(4, 1536), { id: "gh-busy", p: "web", m: 2048, c: 100, at: NOW - MIN }]), hostRow("build3", [job(2, 8192), job(5, null)])], ...snapshot };
+  const byId = (id) => Object.values(held).find((p) => p?.id === id) ?? null;
+  return {
+    snapshot: async () => s,
+    questionPause: { read: async (id) => (byId(id)?.unread ? { unread: true } : { pause: byId(id) }), ofRun: async (run) => { const p = Object.values(held).find((one) => one?.runId === run) ?? null; return p?.unread ? { unread: true } : { pause: p }; } },
+    question: async (id) => (Object.hasOwn(questions, id) ? questions[id] : { question: { id, state: "answered", mode: "fresh", generation: 1, kind: "github", target: "acme/api#131", flow: "fix" } }),
+  };
+}
+
 /** A workspace no shell stands on, on the host whose egress policy a state turns off, with a port typed (issue #1360). */
 const portQuery = (publish, id = "gh-ebd7", host = "build3") => String(new URLSearchParams({ id, host, publish }));
 const egressOff = (r) => { for (const h of r.hosts) h.settings = { ...h.settings, egress: false }; };
@@ -71,6 +92,11 @@ export const SANDBOX_DRAW = Object.freeze({
   "sandboxes-past-window.operator": () => draw({ change: (r) => { r.hosts[0].rows[0].until = NOW - HOUR; r.sessions = []; } }),
   ...Object.fromEntries(["pending", "preparing", "ready", "refused", "failed", "unknown"].map((state) => [`sandboxes-request-${state}.operator`, () => draw({ query: `request=sb-${"c".repeat(32)}&host=mini1`, change: (r) => { r.request = { id: "sb-" + "c".repeat(32), host: "mini1", state, ...(state === "ready" ? { result: { id: "sb-" + "c".repeat(32), host: "mini1", backend: "local", until: NOW + 24 * HOUR, pinned: false } } : state === "refused" ? { message: "The host's image, size, venue, egress or retention changed; preview the sandbox again." } : {}) }; } })])),
   // Issue #1360: no workspace opened, one that two hosts keep, one no host keeps, and the run's record behind the Task.
+  "sandboxes-waiting.operator": () => draw({ query: "", waits: waitingDeployment() }),
+  "sandboxes-waiting-readonly.operator": () => draw({ query: "", waits: waitingDeployment(), readOnly: true }),
+  "sandboxes-waiting-none.operator": () => draw({ query: "", waits: waitingDeployment({ parked: [], hosts: [hostRow("mini1", [])] }) }),
+  "sandboxes-waiting-unread.operator": () => draw({ query: "", waits: { ...waitingDeployment(), snapshot: async () => { throw new Error("Valkey does not answer"); } } }),
+  "sandboxes-waiting-part.operator": () => draw({ query: "", waits: waitingDeployment({ parked: [], hosts: [hostRow("mini1", [job(1, null), job(2, 8192)], { jobsMore: 2 }), hostRow("build3", [], { jobsUnreadable: true })], pauses: { 2: { runId: "gh-wait2", unread: true } }, snapshot: { parkedUnreachable: "the question store could not be read" } }) }),
   "sandboxes-none-opened.operator": () => draw({ query: "" }),
   "sandboxes-same-id.operator": () => draw({ query: "id=gh-9575", change: (r) => { r.hosts[1].rows[0].id = "gh-9575"; } }),
   "sandboxes-not-kept.operator": () => draw({ query: "id=gh-0000&host=mini1" }),

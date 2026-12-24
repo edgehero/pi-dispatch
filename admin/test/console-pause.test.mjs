@@ -35,7 +35,7 @@ test("each step of a sandbox that waits says how long pi keeps its place and wha
     ["task-pause-most.operator", /^Paused pi keeps its place for 3h 12m .* That is 48 hours in all, the longest a sandbox may wait\. After that your answer starts a new run\. Free it now$/, ["question-free"]],
     ["task-pause-asleep.operator", /^Asleep pi keeps its place for 19h Another job needed the memory, .* same files and conversation\. Keep a day longer Free it now$/, ["question-keep", "question-free"]],
     ["task-pause-over.operator", /^Time is over Your questions stay open The sandbox is closed\. Your answer starts a new run on the same branch, with every earlier answer\.$/, []],
-    ["task-pause-stopped.operator", /^Closed Your question stays open The sandbox is closed\. Its worker stopped or restarted, .* Your answer starts a new run/, []],
+    ["task-pause-stopped.operator", /^Closed Your question stays open The sandbox is closed\. Its run was cancelled, or its worker stopped or restarted\. .* Your answer starts a new run/, []],
     ["task-pause-none.operator", /^Not paused Its run ended as it asked Its job image is from before .* Your answer starts a new run/, []],
   ];
   for (const [state, says, acts] of cases) {

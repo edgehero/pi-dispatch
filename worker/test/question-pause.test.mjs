@@ -511,6 +511,7 @@ test("issue #1567: the store never throws, and a queued run that cannot read whe
 	assert.equal(await store.standing(ID, 1), "woken");
 	await store.put(ID, { generation: 1, state: "woken", runId: "r1", moved: 4 });
 	assert.deepEqual([(await store.ofRun("r1")).state, await store.ofRun("r2")], ["woken", null], "a page that knows the run finds what it waited on");
+	assert.equal((await store.ofRun("r1")).id, ID, "and which question it was");
 	redis.kept.set(pauseOfRunKey("r2"), ID);
 	assert.equal(await store.ofRun("r2"), null, "but never another run's wait under the same question");
 	for (const bad of ["{", "null", '{"v":2}', '{"v":1,"generation":1,"state":"dancing"}']) assert.equal(pauseViewOf(bad), null);

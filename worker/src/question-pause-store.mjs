@@ -133,11 +133,11 @@ export function makeQuestionPauseStore({ redis, now = () => Date.now(), log = ()
 			return Number(await redis.eval(PUT_VIEW, 2, pauseKey(id), pauseOfRunKey(runId), JSON.stringify({ v: 1, at: now(), ...view }), ttl, runId, view.generation, view.state, PAUSE_LIVE_STATES.join(" "), id, PAUSE_ENDED_TTL_MS)) === 1;
 		}),
 		read: (id) => quiet("read", null, async () => pauseViewOf(await redis.get(pauseKey(id)))),
-		/** The same of the question the run `runId` waited on last, null where it waited on none. */
+		/** The same of the question the run `runId` waited on last, with that question's `id`; null where it waited on none. */
 		ofRun: (runId) => quiet("of-run", null, async () => {
 			const id = await redis.get(pauseOfRunKey(runId));
 			const view = id === null || !QUESTION_ID.test(id) ? null : pauseViewOf(await redis.get(pauseKey(id)));
-			return view?.runId === runId ? view : null;
+			return view?.runId === runId ? { ...view, id } : null;
 		}),
 		/** A person's `keep` or `free` of the wait on `generation`, for the host that holds the sandbox: pressed as pi goes on, it is not for what pi asks next. */
 		command: (id, generation, what) => quiet("command", false, async () => QUESTION_ID.test(id ?? "") && Number.isSafeInteger(generation) && ["keep", "free"].includes(what) && (await redis.set(pauseCommandKey(id), commandText(what, generation), "PX", PAUSE_COMMAND_TTL_MS)) === "OK"),

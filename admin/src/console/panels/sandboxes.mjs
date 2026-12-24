@@ -1,14 +1,14 @@
 /**
  * Runs > Sandboxes (issue #771; in the one layout since issue #1360: the WorkSandboxes card), `/runs/sandboxes`, an
- * operator's page: private facts and confirmed control requests, never a browser shell. Five panels:
+ * operator's page: private facts and confirmed control requests, never a browser shell. Six panels:
  *   - `p-wsb-one`, the workspace its row opened (`?id=&host=`): whose it is, its image and network, what is in the shell,
  *     Pin, the command and Publish a port; and what became of a preparation (`?request=`). Empty until one is opened;
  *   - `p-wsb-kept`, every workspace the hosts published, and what stands in the way of a whole list, by host;
  *   - `p-wsb-fresh`, a clone prepared without a run: its settings, what they come to, and Prepare;
  *   - `p-wsb-open`, the shells open now, who drives and watches each, Attach, the browser's route and End;
+ *   - `p-wsb-paused`, every sandbox that waits for a person's answer (#1567), over all hosts, in the words its question has on its
+ *     task's page, with Keep a day longer and Free it now. Nobody can open a shell in one, so none is a kept workspace;
  *   - `p-wsb-how`, the opener and its install, how each host is reached, and the gateway.
- * The paused sandboxes of #1567 get a panel of their own after `p-wsb-open`: nobody can open a shell in one, so they are no
- * kept workspace.
  *
  * TWO HOSTS CAN KEEP A WORKSPACE OF ONE ID (a retry that moved). Every link, form and refusal here is of an id AND its host;
  * an address that names only the id opens neither and says who keeps one.
@@ -29,7 +29,11 @@ import { wordsHtml } from "./loaded-parts.mjs";
 import { sandboxFreshRows } from "../../trigger-gets-view.mjs";
 import { sandboxPort } from "../../sandbox-port.mjs";
 import { foldHtml } from "../needs-you.mjs";
+import { PAUSE_WORDS, pauseLineHtml } from "../pause-part.mjs";
+import { shortRef } from "../../words.mjs";
+import { workItemOfRun } from "../../work-view.mjs";
 import { wfCard } from "./home.mjs";
+import { hrefTo } from "./overview.mjs";
 
 export const SANDBOX_WORDS = Object.freeze({
   sub: "A shell on what a run left behind, or on a fresh clone: a job’s image and isolation, no credentials and no agent.",
@@ -50,6 +54,11 @@ export const SANDBOX_WORDS = Object.freeze({
   // (REQ-SANDBOX-BROWSER-GATEWAY).
   browser: "It is off by default and enabled by hand per host. Enabling it needs its own HTTPS address and certificate on that host, and changes the addresses this console takes a sign-in from, so no browser can switch it on.",
   browserStart: "The browser never starts a container: first open a kept or prepared workspace in your own terminal. Only one browser window drives a shell at a time. Closing it keeps the sandbox. pi-dispatch keeps no record of what you type there.",
+  paused: "Waiting for an answer",
+  pausedWhy: "A run that asked a person waits here in its own sandbox. Nobody can open a shell in one that waits, so it is no kept workspace: answer it on its task.",
+  pausedNone: "No sandbox waits for an answer.",
+  pausedUnread: "Which sandboxes wait for an answer could not be read. The next refresh tries again.",
+  pausedPart: "The list may lack one that waits.",
   port: "To reach a server you start in the shell.",
   noScript: "Preparing, pinning, ending a shell and saving terminal targets require JavaScript for Preview and Confirm. Commands remain selectable and the settings form works without JavaScript.",
 });
@@ -305,6 +314,44 @@ export function sandboxOpen(v) {
   return wfCard({ title: "Open now", sub: unread ? null : `${sessions.length} ${short || why !== null ? "shown" : "open"}`, body });
 }
 
+// ---- the ones that wait for an answer ----------------------------------------------------------------------------------
+
+/** What one keeps of its machine's memory, or that nobody says. */
+const keepsText = (m) => (m.asleep ? "keeps no memory" : m.mib ? `keeps ${m.mib % 1024 === 0 ? `${m.mib / 1024} GiB` : `${m.mib} MiB`} of memory` : "how much memory it keeps is not known");
+
+function pausedItem(v, r, held) {
+  const item = workItemOfRun(r), task = item === null ? null : hrefTo(v, "task", { item });
+  const what = task === null ? html`<a class="link code" href="${runHref(r.jobId)}">${r.jobId}</a>` : html`<a class="link" href="${task}">${shortRef(item)}</a>`;
+  // The state's own line, as the task's page has it. That it holds something shared is a state of its own; another lock is said here.
+  const lock = r.pause.lock !== null && typeof r.pause.lock === "object" && r.pause.state !== "lock" ? `, holds ${r.pause.lock.name}` : null;
+  const line = pauseLineHtml(r.pause, { id: r.pause.id, now: v.now, several: r.several, you: false, acts: acts(v), answered: r.answered, held, alone: true });
+  return html`<div><p class="wf-say"><b>${what}</b> ${r.host === null ? "its host is not known" : html`on ${r.host}`}, ${keepsText(r.memory)}${lock}${task === null ? ", its task is not known" : html`, attempt <a class="link code" href="${runHref(r.jobId)}">${r.jobId}</a>`}</p>${line}</div>`;
+}
+
+/** Why the list may lack one, a sentence each: what could not be read, and what a bound left out. */
+function pausedGaps(d) {
+  return [
+    d.questionsUnread ? "The open questions could not be read." : null,
+    d.questionsMore ? "More questions are open than are listed here." : null,
+    d.hostsUnread ? "The jobs of one host or more could not be read." : null,
+    d.unread > 0 ? `Whether ${d.unread === 1 ? "one more sandbox waits" : `${d.unread} more sandboxes wait`} could not be read.` : null,
+    d.cut > 0 ? `${d.cut} more open ${d.cut === 1 ? "question was" : "questions were"} not looked at.` : null,
+    d.hostsMore > 0 ? `The hosts did not name ${d.hostsMore} of their jobs.` : null,
+  ].filter((x) => x !== null);
+}
+
+export function sandboxPaused(v) {
+  const d = v.data?.pausedSandboxes;
+  if (!allowed(v) || v.query?.gatewaySelect || d === undefined) return null;
+  if (!Array.isArray(d?.rows)) return wfCard({ title: SANDBOX_WORDS.paused, body: attention(SANDBOX_WORDS.pausedUnread) });
+  const gaps = pausedGaps(d), n = d.rows.length;
+  const silent = d.silent.map((x) => line(html`${x.host} says that <a class="link code" href="${runHref(x.jobId)}">${x.jobId}</a> waits, and its worker says no more of it yet.`));
+  const none = n === 0 && silent.length === 0 && gaps.length === 0;
+  const keys = d.rows.some((r) => !["asleep", "waking"].includes(r.pause.state)) ? line(PAUSE_WORDS.keys) : null;
+  const body = none ? line(SANDBOX_WORDS.pausedNone) : html`${line(SANDBOX_WORDS.pausedWhy)}${gaps.length === 0 ? null : attention(`${gaps.join(" ")} ${SANDBOX_WORDS.pausedPart}`)}${n === 0 ? null : html`<div class="wf-stack">${d.rows.map((r) => pausedItem(v, r, d.held))}</div>`}${silent}${keys}`;
+  return wfCard({ title: SANDBOX_WORDS.paused, sub: none || n === 0 ? null : `${n} ${gaps.length > 0 ? "shown" : n === 1 ? "sandbox" : "sandboxes"}`, body });
+}
+
 // ---- how one opens -----------------------------------------------------------------------------------------------------
 
 /** How the opener reaches each host the console knows of: its SSH target, this computer, or that none is set. */
@@ -330,4 +377,4 @@ export function sandboxHow(v) {
   return wfCard({ title: "How it opens", body: html`<ul class="wf-next">${way("terminal", "In your own terminal", SANDBOX_WORDS.terminal)}${way("globe", "In the browser, through the gateway", SANDBOX_WORDS.gateway)}</ul>${stands}${!gateway?.problem && shellsShort({ browserGateways: gateway }) === "unread" ? attention("Who drives or watches a shell in the browser could not be read.") : null}${v.data?.sandboxHostsProblem ? attention(html`<b>The terminal targets could not be read</b>: ${v.data.sandboxHostsProblem}`) : null}${v.readOnly ? line("This console is read-only, so browser attachment is unavailable.") : null}${foldHtml("Install the opener", install)}${foldHtml("How each host is reached", reach(v))}${foldHtml("The gateway", html`<p>${SANDBOX_WORDS.browser}</p><p>${SANDBOX_WORDS.browserStart}</p>`)}` });
 }
 
-export const SANDBOX_PANELS = Object.freeze([["p-wsb-one", sandboxOne], ["p-wsb-kept", sandboxKept], ["p-wsb-fresh", sandboxNew], ["p-wsb-open", sandboxOpen], ["p-wsb-how", sandboxHow]]);
+export const SANDBOX_PANELS = Object.freeze([["p-wsb-one", sandboxOne], ["p-wsb-kept", sandboxKept], ["p-wsb-fresh", sandboxNew], ["p-wsb-open", sandboxOpen], ["p-wsb-paused", sandboxPaused], ["p-wsb-how", sandboxHow]]);

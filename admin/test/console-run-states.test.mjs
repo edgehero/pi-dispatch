@@ -62,8 +62,8 @@ test("every reason of the catalog is in one family, by the first that names it, 
 });
 
 test("each state is reached by a real load, for both roles, and the page never shows two solid buttons", async () => {
-  // Three have no page of this kind to load: no such run, no such id (each its own not-found page) and a run nothing pauses yet (#1567).
-  assert.deepEqual([...Object.keys(LIVE_WORLDS), "not-an-id", "absent", "paused"].sort(), Object.keys(LIFE_STATES).sort());
+  // Two have no page of this kind to load: no such run and no such id (each its own not-found page).
+  assert.deepEqual([...Object.keys(LIVE_WORLDS), "not-an-id", "absent"].sort(), Object.keys(LIFE_STATES).sort());
   for (const role of ROLES) for (const [id, world] of Object.entries(LIVE_WORLDS)) {
     const { query, data } = await liveData(world(), role);
     assert.equal(runStateOf({ query, data, role, now: data.now, env: {} })?.id, id, `${role}: ${id}`);

@@ -80,6 +80,37 @@ export const refused = ({ record = refusedRecord(), fleet = {}, ...over } = {}) 
   fleet: { snapshot: async () => SNAPSHOT(), runsWindow: async () => ({ total: 40, byReason: { [record.reason]: 2 }, partial: false, truncated: false, floor: false }), rerunCheck: async () => ({ ok: true }), ...fleet },
 });
 
+// ---- a run whose sandbox waits for its answer (issue #1567) ---------------------------------------------------------------
+export const PAUSED_Q = "5".repeat(64);
+export const PAUSED_AT = NOW - 26 * MIN;
+/** What its worker says of the wait (`pauseViewOf`'s, with the question's id). */
+export const pauseOf = (over = {}) => ({ id: PAUSED_Q, generation: 1, state: "paused", live: true, runId: LIVE_ID, host: "mini1", since: PAUSED_AT, until: PAUSED_AT + 24 * HOUR, most: PAUSED_AT + 48 * HOUR, keep: true, lock: null, hold: null, why: null, moved: null, at: NOW - 5_000, ...over });
+/** The question as its record says it (`fleet.question`), with its words where a load may hold them. */
+export const pausedQuestion = (over = {}) => ({ id: PAUSED_Q, state: "open", mode: "fresh", cue: "decision", cueWords: "Needs a decision", options: "choice", choiceKeys: ["keep", "drop"], askCount: 1, generation: 1, askedRunId: LIVE_ID, askedAt: PAUSED_AT, firstAskedAt: PAUSED_AT, expiresAt: NOW + 29 * 24 * HOUR, runs: [], kind: "github", target: TARGET, flow: "frontend-fix", ...over });
+const PAUSED_TEXT = "Keep the old date format behind a setting, or drop it?";
+const PAUSED_CHOICES = [{ key: "keep", label: "Keep it, off by default" }, { key: "drop", label: "Drop it" }];
+const PAUSED_REQUEST = { summary: "Every export writes ISO 8601 now. Two customers read the old format with a script.", recommendation: { choice: "keep", sure: "likely", why: "both scripts would break on the day it merges" }, effects: { keep: "Adds one setting and its test", drop: "Removes the formatter and its test" } };
+/** A run at work whose sandbox waits: its job reads active, its worker writes its progress on, and no record says that it asked. */
+export const pausedRun = (pause = pauseOf(), { question = pausedQuestion(), answering = null, fleet = {}, ...over } = {}) => atWork({
+  ...over,
+  fleet: {
+    progress: async () => liveProgress({ startedAt: NOW - 42 * MIN, running: [{ tool: "ask_person", since: PAUSED_AT - 2_000 }], recent: [{ tool: "read", status: "ok", durationMs: 120, at: PAUSED_AT - 60_000 }] }),
+    runLiveFacts: async () => liveFacts({ queuedAt: iso(NOW - 43 * MIN), startedAt: iso(NOW - 42 * MIN) }),
+    questionPause: { ofRun: async (runId) => ({ pause: runId === pause?.runId ? pause : null }), read: async (id) => ({ pause: id === pause?.id ? pause : null }) },
+    question: async (id, { withText = false } = {}) => (question === null ? { unreachable: true } : { question: id === question.id ? { ...question, ...(withText ? { text: PAUSED_TEXT, choices: PAUSED_CHOICES } : {}) } : null }),
+    questionAnswering: async () => ({ jobId: answering, ...(answering === null ? {} : { by: "ops" }) }),
+    requestTexts: async () => ({ texts: { [PAUSED_Q]: { text: PAUSED_TEXT, request: PAUSED_REQUEST } } }),
+    questionChoices: async () => ({ choices: { [PAUSED_Q]: PAUSED_CHOICES } }),
+    waiting: async () => ({ at: NOW, rows: [], scheduled: [], byBucket: {}, byQueue: [], truncated: false }),
+    ...fleet,
+  },
+});
+/** A run that ended asking, its sandbox closed or never paused: its record names the question, which is open. */
+export const endedAsking = (state, why, { fleet = {}, ...over } = {}) => pausedRun(pauseOf({ state, why, live: false, until: null }), {
+  record: stopped({ question: { id: PAUSED_Q, generation: 1, role: "ask", mode: "fresh", cue: "decision" } }), state: { found: true, state: "completed" }, ...over,
+  fleet: { progress: async () => null, transcriptMeta: async () => ({ exists: true, ended: true, outcome: "completed", length: 40, lastId: "1-0" }), inbox: async () => ({ found: true, steer: true, state: "completed", open: false, entries: [] }), ...fleet },
+});
+
 const LONG = Object.freeze({ repo: `acme/${"repository-with-a-long-name-".repeat(3)}x`, project: "project-with-a-long-name-of-32-ch", host: "a-host-with-a-name-of-sixty-four-characters-that-has-to-break-ok" });
 const longRun = () => atWork({
   id: `gh-${"1b2c3d4e-5f60-4718-9a0b-c1d2e3f4a5b6"}-r2`,
@@ -105,6 +136,14 @@ export const LIVE_WORLDS = Object.freeze({
   "working-again": () => atWork({ record: stopped({ outcome: "failed", reason: "container-infra-exit" }) }),
   // The queue has let go of the job and its last record is on its way: the one here is the try before it.
   "again-ended": () => atWork({ state: { found: true, state: "completed" }, record: stopped({ outcome: "failed", reason: "container-infra-exit" }), fleet: { progress: async () => liveProgress({ running: [], ended: true, outcome: "completed" }), transcriptMeta: async () => ({ exists: true, ended: true, outcome: "completed", length: 40, lastId: "1-0" }), runLiveFacts: async () => null, inbox: async () => ({ found: true, steer: true, state: "completed", open: false, entries: [] }) } }),
+  // Issue #1567: its sandbox waits for an answer, in each way one can, and goes on with it.
+  paused: () => pausedRun(),
+  "paused-turn": () => pausedRun(pauseOf({ state: "turn" }), { answering: "gh-2f6b" }),
+  "paused-line": () => pausedRun(pauseOf({ state: "turn", hold: "fleet" }), { answering: "gh-2f6b" }),
+  "paused-lock": () => pausedRun(pauseOf({ state: "lock", keep: false, since: NOW - 3 * MIN, until: NOW + 12 * MIN, lock: { name: "staging-stack", waiting: 2 } })),
+  "paused-asleep": () => pausedRun(pauseOf({ state: "asleep" })),
+  "paused-sent": () => pausedRun(pauseOf(), { answering: "gh-2f6b" }),
+  waking: () => pausedRun(pauseOf({ state: "waking", moved: 3 }), { question: pausedQuestion({ state: "claimed" }) }),
   recovering: () => recovering(),
   "recovery-queued": () => recovering({ queued: true }),
   asks: () => asked(),
@@ -140,6 +179,22 @@ export const RUN_LIVE_DRAW = Object.freeze({
   "run-live-queued-again.operator": draw(LIVE_WORLDS["queued-again"]),
   "run-live-working-again.operator": draw(LIVE_WORLDS["working-again"]),
   "run-live-again-ended.operator": draw(LIVE_WORLDS["again-ended"]),
+  "run-live-paused.operator": draw(LIVE_WORLDS.paused),
+  "run-live-paused.viewer": draw(LIVE_WORLDS.paused, "viewer"),
+  "run-live-paused-readonly.operator": draw(LIVE_WORLDS.paused, "operator", { readOnly: true }),
+  "run-live-paused-turn.operator": draw(LIVE_WORLDS["paused-turn"]),
+  "run-live-paused-line.operator": draw(LIVE_WORLDS["paused-line"]),
+  "run-live-paused-lock.operator": draw(LIVE_WORLDS["paused-lock"]),
+  "run-live-paused-asleep.operator": draw(LIVE_WORLDS["paused-asleep"]),
+  "run-live-paused-sent.operator": draw(LIVE_WORLDS["paused-sent"]),
+  "run-live-paused-waking.operator": draw(LIVE_WORLDS.waking),
+  "run-live-paused-woken.operator": draw(() => pausedRun(pauseOf({ state: "woken", live: false, until: null, moved: 3 }), { question: pausedQuestion({ state: "claimed" }), fleet: { progress: async () => liveProgress({ startedAt: NOW - 42 * MIN }) } })),
+  "run-live-paused-unread.operator": draw(() => pausedRun(pauseOf(), { fleet: { questionPause: { ofRun: async () => ({ unread: true }), read: async () => ({ unread: true }) } } })),
+  "run-live-paused-question-unread.operator": draw(() => pausedRun(pauseOf(), { fleet: { question: async () => ({ unreachable: "timeout" }) } })),
+  // It ended asking: its sandbox waited as long as one may, closed for a job, or never could wait.
+  "run-live-paused-over.operator": draw(() => endedAsking("closed", "time")),
+  "run-live-paused-closed.operator": draw(() => endedAsking("closed", "memory")),
+  "run-live-paused-none.operator": draw(() => endedAsking("none", "image")),
   "run-live-recovering.operator": draw(LIVE_WORLDS.recovering),
   "run-live-recovering.viewer": draw(LIVE_WORLDS.recovering, "viewer"),
   "run-live-recovery-queued.operator": draw(LIVE_WORLDS["recovery-queued"]),

@@ -44,9 +44,19 @@ export const LIFE_STATES = Object.freeze({
   "queue-unread": state("The queue could not be read", "Whether this run still works or waits is not known. The page tries again by itself."),
   refused: state("Refused before it started", null, "cause"),
   cancelled: state("Cancelled before it started", null),
-  // Issue #1567: a sandbox that is stopped with its state kept. Nothing pauses a run yet, so no run reaches this row.
-  paused: state("Paused", "Its sandbox is stopped and its state is kept: waits for #1567."),
+  // Issue #1567: a run whose sandbox waits for the answer. The sentence is `pause-part.mjs`'s line, in the state's own title; the
+  // request under it is what moves it on, and where that is not drawn its task holds it.
+  paused: state("Paused", null, "answer"),
+  "paused-turn": state("Gave its turn", null, "answer"),
+  "paused-line": state("In line", null, "answer"),
+  "paused-lock": state("Holds a lock", null, "answer"),
+  "paused-asleep": state("Asleep", null, "answer"),
+  "paused-sent": state("Answered", null),
+  waking: state("Working", null),
 });
+
+/** The state of a run whose sandbox waits, by how its wait stands (`pauseStandsAs`). */
+export const PAUSE_STATE_OF = Object.freeze({ paused: "paused", turn: "paused-turn", line: "paused-line", lock: "paused-lock", asleep: "paused-asleep", sent: "paused-sent", waking: "waking" });
 
 /** Which state each of the chat's refusals is drawn as: a new sentence there needs its state here. */
 export const CHAT_STATE_OF = Object.freeze({ queued: "queued", recoveryQueued: "recovery-queued", answered: "answered", answering: "being-answered", parkedUnknown: "asks-unknown", parkedTooMany: "asks-too-many", endedNoRecord: "ended-unread", unknown: "absent" });

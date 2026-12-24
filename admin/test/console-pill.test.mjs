@@ -87,6 +87,10 @@ test("each read of these pages that fails is said by a panel and by the pill, in
     ["run", "id=gh-2", "operator", () => ({ redis: failing(healthy(HOST), ["mget"]), records: [REFUSED] }), [/p-wrl-refused: .*Its doctor could not be read/], (d) => [Boolean(d.snapshot.doctor.unreachable)]],
     // Sandboxes: the report arrived, its open shells did not.
     ["sandboxes", "", "operator", () => ({ redis: failing(healthy(HOST), ["time"]) }), [/p-wsb-open: .*Open shells could not be read/], (d) => [d.sandboxes.sessionsUnavailable]],
+    // Issue #1567: the sandboxes that wait for an answer: the hosts' rows, which name such a job, the open questions, and both.
+    ["sandboxes", "", "operator", () => ({ redis: failing(healthy(HOST), ["hgetall"]) }), [/p-wsb-paused: .*The jobs of one host or more could not be read/], (d) => [d.pausedSandboxes.hostsUnread]],
+    ["sandboxes", "", "operator", () => ({ redis: failing(healthy(HOST), ["zrevrange"]) }), [/p-wsb-paused: .*The open questions could not be read/], (d) => [d.pausedSandboxes.questionsUnread]],
+    ["sandboxes", "", "operator", () => ({ redis: failing(healthy(HOST), ["get"]) }), [/p-wsb-paused: .*Which sandboxes wait for an answer could not be read/], (d) => [d.pausedSandboxes.unread]],
     // The browser terminals, where the console's read of them threw.
     ["sandboxes", "", "operator", () => ({ redis: healthy(HOST), gateway: async () => { throw new Error("Command timed out"); } }), [/p-wsb-how: .*Browser-terminal information could not be read/], (d) => [/could not be read/.test(d.browserGateways.problem)]],
     // Issue #1360: the terminal targets, in a file that was half written, which the reader answers in words of its own.
