@@ -12,6 +12,7 @@ import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
 import { runEnded } from "../src/console/panels/run-parts.mjs";
 import { endedData, endedDeps, endedPanels, endedRecord } from "./helpers/run-ended-goldens.mjs";
+import { LIVE_ID, LIVE_WORLDS } from "./helpers/run-live-goldens.mjs";
 import { flush, runConsoleScript } from "./helpers/script-dom.mjs";
 import { loadedField } from "./helpers/loaded-samples.mjs";
 import * as workerQueue from "@edgehero/pi-dispatch/queue";
@@ -40,7 +41,7 @@ const snap = (over = {}) => ({ v: 1, turn: 3, steps: 2, failed: 0, interrupted: 
 
 /** The panels an ended run's page fills, and those a live run's page fills and an ended one leaves empty. */
 const ENDED_ONLY = ["p-wr-outcome", "p-wr-did", "p-wr-could", "p-wr-props"];
-const LIVE_ONLY = ["p-outcome", "p-run", "p-progress", "p-cost", "p-resources", "p-session", "p-chain", "p-sandbox"];
+const LIVE_ONLY = ["p-wrl-state", "p-wrl-progress", "p-wrl-facts", "p-wrl-refused"];
 
 test("a run's page is an ended run's only once nothing of its job goes on: each way it can still be going keeps the live page", () => {
   const ended = (record, data = {}) => runEnded(viewOf({ run: { record }, ...data }));
@@ -52,7 +53,7 @@ test("a run's page is an ended run's only once nothing of its job goes on: each 
   // An infra retry keeps the id: a progress key that began after the record ended is the next attempt's.
   assert.equal(ended(endedRecord(), { progress: snap({ startedAt: ENDED_AT + 1 }) }), false);
   assert.equal(ended(endedRecord(), { progress: snap() }), true, "a key the ended attempt left behind is not one");
-  assert.equal(ended(endedRecord(), { progress: snap({ startedAt: ENDED_AT + 1, ended: true }) }), true);
+  assert.equal(ended(endedRecord(), { progress: snap({ startedAt: ENDED_AT + 1, ended: true }) }), false, "that attempt ended and its record is not here yet: this one is not the run's end");
   // A recovery goes on under its own id.
   const recovering = endedRecord({ outcome: "failed", reason: "recovery-enqueued" });
   assert.equal(ended(recovering, { chat: { jobState: "failed", activeJobId: "gh-4c2e.r1" } }), false);
@@ -109,7 +110,7 @@ async function consoleOver(world, t) {
   t.after(async () => { hub.close(); server.closeAllConnections?.(); await new Promise((resolve) => server.close(resolve)); });
   const send = (path, { method = "GET", headers = {}, body } = {}) => new Promise((resolve, reject) => {
     const req = request({ host: "127.0.0.1", port, method, path, headers: { host, ...headers }, setHost: false }, (res) => {
-      const got = { status: res.statusCode, headers: res.headers, text: "" };
+      const got = { status: res.statusCode, headers: res.headers, text: "", close: () => req.destroy() };
       res.on("data", (c) => (got.text += c));
       if (path.startsWith("/api/events")) return resolve(got);
       res.on("end", () => resolve(got));
@@ -129,8 +130,11 @@ async function consoleOver(world, t) {
 const panelsOf = (text) => text.split("\n\n").filter((e) => /^event: panel$/m.test(e)).map((e) => JSON.parse(/^data: (.*)$/m.exec(e)[1]));
 
 const ID = "gh-4c2e";
-const LIVE = { record: null, state: { found: true, state: "active", activeJobId: ID }, work: { none: true }, fleet: { runById: async () => ({ missing: true }), progress: async () => snap(), transcriptMeta: async () => ({ exists: true, entries: 3 }) } };
-const LEFT = { record: endedRecord() };
+/** The states whose own id ends, each with the panel it leads with and those an earlier try's record fills already; a recovery's page ends as the lost attempt it is. */
+const ENDS = Object.freeze({
+  working: { lead: "p-wrl-progress" }, quiet: { lead: "p-wrl-state" }, queued: { lead: "p-wrl-state" }, "queued-again": { lead: "p-wrl-state", tried: true }, "working-again": { lead: "p-wrl-state", tried: true },
+  unread: { lead: "p-wrl-state" }, unnamed: { lead: "p-wrl-state" }, "ended-unread": { lead: "p-wrl-state" }, "again-ended": { lead: "p-wrl-state", tried: true }, recovering: { lead: "p-wrl-state", tried: true, lost: true },
+});
 
 // Issue #1360: these two stood on the old RunSandboxed card and in no golden or test, so they are held here since it is gone.
 test("a cost the meter could not see whole says it is a floor and why, and each reason a run went without steering or a live transcript is said", async () => {
@@ -144,19 +148,20 @@ test("a cost the meter could not see whole says it is a floor and why, and each 
   for (const [why, words] of Object.entries(LIVE_SKIPPED_TEXT)) assert.ok((await read({ liveSkipped: why })).includes(`none: ${words}`), `live transcript, ${why}`);
 });
 
-test("a page open while its run ends turns into the ended run's page by a real live update, and is then the page a reload draws", { timeout: 20_000 }, async (t) => {
-  const world = { now: LIVE };
+test("a page open while its run ends turns into the ended run's page by a real live update, from every state and for both roles, and is then the page a reload draws", { timeout: 60_000 }, async (t) => {
+  const world = { now: LIVE_WORLDS.working() };
   const c = await consoleOver(world, t);
-  for (const role of ["operator", "viewer"]) {
-    world.now = LIVE;
+  for (const [state, { lead, tried = false, lost = false }] of Object.entries(ENDS)) for (const role of ["operator", "viewer"]) {
+    const at = `${role}, ${state}`;
+    world.now = LIVE_WORLDS[state]();
     c.hub.forget?.();
-    const page = await c.get(`/run?id=${ID}`, role);
-    assert.equal(page.status, 200, `${role}: ${c.said.join(" ")}`);
-    const w = runConsoleScript(CONSOLE_SCRIPT, page.text, { url: `/run?id=${ID}` });
+    const page = await c.get(`/run?id=${LIVE_ID}`, role);
+    assert.ok([200, 503].includes(page.status), `${at}: ${c.said.join(" ")}`);
+    const w = runConsoleScript(CONSOLE_SCRIPT, page.text, { url: `/run?id=${LIVE_ID}` });
     const drawn = (id) => { const el = w.document.getElementById(id); return el !== null && el.innerHTML !== ""; };
-    for (const id of ENDED_ONLY) assert.equal(drawn(id), false, `${role}, at work: ${id} is there and empty`);
-    assert.ok(drawn("p-progress"), `${role}: the live page draws its progress`);
-    assert.ok(w.document.getElementById("transcript") === null || w.document.getElementById("transcript").hasAttribute("open"), `${role}: a live transcript stands open`);
+    for (const id of tried ? ["p-wr-outcome", "p-wr-did"] : ENDED_ONLY) assert.equal(drawn(id), false, `${at}: ${id} is there and empty`);
+    assert.ok(drawn(lead), `${at}: the live page leads with ${lead}`);
+    if (state === "working") assert.ok(w.document.getElementById("transcript") === null || w.document.getElementById("transcript").hasAttribute("open"), `${at}: a live transcript stands open`);
     const [stream] = w.EventSource.streams;
     const live = await c.get(stream.url, role);
     assert.equal(live.status, 200, stream.url);
@@ -166,19 +171,22 @@ test("a page open while its run ends turns into the ended run's page by a real l
     const before = panelsOf(live.text).length;
 
     // It ends: the record is written, its job leaves the queue. One tick later the hub sends what changed.
-    world.now = LEFT;
+    world.now = lost ? { ...LIVE_WORLDS[state](), state: { found: true, state: "failed" }, fleet: {} } : { record: endedRecord({ jobId: LIVE_ID }) };
     c.hub.forget?.();
-    for (let i = 0; i < 40 && !panelsOf(live.text).slice(before).some((p) => p.id === "p-wr-props"); i += 1) await settle();
+    for (let i = 0; i < 40 && !panelsOf(live.text).slice(before).some((p) => p.id === "p-wr-outcome"); i += 1) await settle();
     for (const p of panelsOf(live.text)) stream.emit("panel", p);
     await flush();
 
-    const reload = runConsoleScript(CONSOLE_SCRIPT, (await c.get(`/run?id=${ID}`, role)).text, { url: `/run?id=${ID}` });
-    for (const id of role === "operator" ? ENDED_ONLY : ENDED_ONLY.filter((x) => x !== "p-wr-could")) assert.ok(drawn(id), `${role}, ended: ${id} is drawn`);
-    for (const id of LIVE_ONLY) assert.equal(drawn(id), false, `${role}, ended: ${id} is empty`);
+    const reload = runConsoleScript(CONSOLE_SCRIPT, (await c.get(`/run?id=${LIVE_ID}`, role)).text, { url: `/run?id=${LIVE_ID}` });
+    for (const id of role === "operator" ? ENDED_ONLY : ENDED_ONLY.filter((x) => x !== "p-wr-could")) assert.ok(drawn(id), `${at}, ended: ${id} is drawn`);
+    for (const id of LIVE_ONLY) assert.equal(drawn(id), false, `${at}, ended: ${id} is empty`);
     for (const el of reload.document.querySelectorAll("[data-panel]")) {
       if (["p-nav-health", "p-nav-parked", "p-nav-projects", "p-headline"].includes(el.id)) continue;
-      assert.equal(w.document.getElementById(el.id)?.textContent, el.textContent, `${role}: ${el.id} is what a reload draws`);
+      assert.equal(w.document.getElementById(el.id)?.textContent, el.textContent, `${at}: ${el.id} is what a reload draws`);
     }
+    // A session holds a few streams at once: this page is left.
+    live.close();
+    await settle();
   }
 });
 

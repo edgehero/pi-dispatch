@@ -748,7 +748,7 @@ test("end to end: the producer's stream reaches the operator's /api/transcript i
   }
   assert.ok(!JSON.stringify(runData).includes(MARK), "the run page's data holds no text, only the stream's facts");
   const ended = await c.send({ path: `/run?id=${jobId}`, headers: { cookie: op } });
-  assert.match(ended.text, /Ended \(completed\)/);
+  assert.match(ended.text, /It has ended \(completed\); kept 24 hours after the end\./);
   panels.destroy();
   await panels.done;
 });

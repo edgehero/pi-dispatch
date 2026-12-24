@@ -14,7 +14,10 @@ import { AUDIT_BULK_KINDS, AUDIT_OPERATORS_ONLY, AUDIT_OUTCOME_UNKNOWN_TEXT, AUD
 import { ACTIONS } from "../src/console/actions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { secretsView } from "../src/secrets-view.mjs";
+import { html } from "../src/console/html.mjs";
 import { secretsProfiles, secretsProblems } from "../src/console/panels/secrets.mjs";
+import { runDid, runEnded } from "../src/console/panels/run.mjs";
+import { runLiveProgress, runState } from "../src/console/panels/run-live.mjs";
 
 // The console's panels (issue #641): the cost class per run, the formatting, the role rule and determinism, on small
 // hand-built data. The pages over a real seeded deployment are console-pages.test.mjs's.
@@ -970,120 +973,121 @@ test("the audit panels: what a seq page and a search say when they stop, said on
   assert.ok(e.includes("<b>No rows here</b><span>Nothing older is in the log. Newest goes back to the top.</span>") && e.includes('<a class="btn btn--sm btn--ghost" aria-disabled="true">Older</a>'), e);
 });
 
+/** How far a run is, on whichever of its two pages it has (issue #1360): its state and Progress while it goes on, What pi did once it ended. */
+const howFar = (view) => (runEnded(view) ? runDid(view) : html`${runState(view)}${runLiveProgress(view)}`);
+
 test("the run page's Progress panel (issue #644): a finished run shows its record's progress by the worker's rule; the key's names only to an operator", async () => {
-  const { runProgress } = await import("../src/console/panels.mjs");
   const progress = { turns: 9, steps: 14, failed: 2, toolMs: 61_000, longestStepMs: 2_500, phasesDeclared: 3, lastPhaseIndex: 2, tools: { bash: 6, read: 8, "<script>x</script>": 4, other: 1 }, note: "RECORD-TEXT" };
   const record = { jobId: "gh-1", outcome: "completed", startedAt: new Date(NOW - 120_000).toISOString(), endedAt: new Date(NOW).toISOString(), progress };
   const key = { v: 1, turn: 9, steps: 14, failed: 2, interrupted: 0, running: [], recent: [], phase: { index: 2, done: null, total: null }, phases: ["plan", "build", "KEY-PHASE-NAME"], note: "KEY-NOTE", prior: null, startedAt: NOW - 60_000, updatedAt: NOW, ended: true, outcome: "completed" };
   const view = (role, data) => ({ page: "run", role, readOnly: false, query: { id: "gh-1" }, env: {}, now: NOW, data: { now: NOW, ...data } });
-  const op = String(runProgress(view("operator", { run: { record }, progress: key })));
+  const op = String(howFar(view("operator", { run: { record }, progress: key })));
   assert.match(op, /<dt>Turns<\/dt><dd>9<\/dd>/);
   assert.match(op, /<dt>Sum of step durations<\/dt><dd>1m<\/dd>(?:<\/div><div class="fact">)?<dt>Longest step<\/dt><dd>2\.5 s<\/dd>(?:<\/div><div class="fact">)?<dt>Phases declared<\/dt>/, "no interrupted step: no row for it");
   assert.match(op, /<dt>Last phase<\/dt><dd>3 of 3<\/dd>/);
   assert.match(op, /<td class="mono">bash<\/td><td class="num">6<\/td>/);
   assert.ok(!op.includes("script") && !op.includes("RECORD-TEXT"), "a key outside the closed set, and a free string, never leave the record");
   assert.match(op, /KEY-PHASE-NAME/, "an operator also gets the phase names while the key is kept");
-  const viewer = String(runProgress(view("viewer", { run: { record }, progress: key })));
+  const viewer = String(howFar(view("viewer", { run: { record }, progress: key })));
   assert.match(viewer, /<dt>Steps<\/dt><dd>14<\/dd>/);
   assert.ok(!viewer.includes("KEY-PHASE-NAME") && !viewer.includes("KEY-NOTE"), "a viewer never gets the key's words");
   // The worker's longest interrupted step, when the record has one.
-  const cut = String(runProgress(view("viewer", { run: { record: { ...record, progress: { ...progress, interrupted: 1, longestInterruptedMs: 95_000 } } }, progress: key })));
+  const cut = String(howFar(view("viewer", { run: { record: { ...record, progress: { ...progress, interrupted: 1, longestInterruptedMs: 95_000 } } }, progress: key })));
   assert.match(cut, /<dt>Longest interrupted step<\/dt><dd>1m<\/dd>/);
   // A key that has not ended is not this record's attempt's final word: no names beside the record.
-  assert.doesNotMatch(String(runProgress(view("operator", { run: { record }, progress: { ...key, ended: false, outcome: null } }))), /KEY-PHASE-NAME/);
+  assert.doesNotMatch(String(howFar(view("operator", { run: { record }, progress: { ...key, ended: false, outcome: null } }))), /KEY-PHASE-NAME/);
   // An older record without progress, and a running job's three absences, each say which.
-  assert.match(String(runProgress(view("operator", { run: { record: { jobId: "gh-1" } }, progress: { absent: true } }))), /record holds no progress/);
-  assert.match(String(runProgress(view("operator", { run: { missing: true }, progress: { unreachable: "x" } }))), /could not be read/);
-  assert.match(String(runProgress(view("operator", { run: { missing: true }, progress: { invalid: "x" } }))), /not one this console reads/);
-  assert.match(String(runProgress(view("viewer", { run: { missing: true }, progress: { absent: true }, transcript: { exists: true } }))), /No live progress: not published \(run progress is off on its host\)/);
-  // Issue #710: no record and nothing running (a queued job, or no run at all): the outcome banner says it, this draws nothing.
-  assert.equal(String(runProgress(view("viewer", { run: { missing: true }, progress: { absent: true } }))), "");
+  assert.match(String(howFar(view("operator", { run: { record: { jobId: "gh-1" } }, progress: { absent: true } }))), /record holds no progress/);
+  assert.match(String(howFar(view("operator", { run: { missing: true }, progress: { unreachable: "x" } }))), /this page could not read [^.]*the run&#39;s progress/);
+  assert.match(String(howFar(view("operator", { run: { missing: true }, chat: { jobState: "active" }, progress: { invalid: "x" } }))), /not one this console reads/);
+  assert.match(String(howFar(view("viewer", { run: { missing: true }, progress: { absent: true }, transcript: { exists: true } }))), /No live progress: not published \(run progress is off on its host\)/);
+  // Issue #710: no record and nothing running (a queued job, or no run at all): its state says it, and Progress draws nothing.
+  assert.equal(String(runLiveProgress(view("viewer", { run: { missing: true }, progress: { absent: true } }))), "");
 });
 
 test("the Progress panel of an attempt whose run continues as a recovery (issue #662): its own record's progress and a link, never the recovery's live key", async () => {
-  const { runProgress } = await import("../src/console/panels.mjs");
   const ended = NOW - 120_000;
   const record = { jobId: "gh-1", outcome: "failed", reason: "recovery-enqueued", startedAt: new Date(ended - 900_000).toISOString(), endedAt: new Date(ended).toISOString(), progress: { turns: 5, steps: 7 } };
   const recoveryKey = { v: 1, turn: 2, steps: 3, failed: 0, interrupted: 0, running: [{ tool: "bash", since: NOW - 20_000 }], recent: [], phase: null, phases: ["RECOVERY-PHASE"], note: null, prior: { turns: 5, steps: 7 }, startedAt: ended + 30_000, updatedAt: NOW - 1_000, ended: false, outcome: null };
   const view = (data) => ({ page: "run", role: "operator", readOnly: false, query: { id: "gh-1" }, env: {}, now: NOW, data: { now: NOW, ...data } });
-  const base = String(runProgress(view({ run: { record }, progress: recoveryKey, progressContinues: { as: "gh-1.r1" } })));
-  assert.match(base, /This run continues as <a class="mono" href="\/run\?id=gh-1\.r1"/);
+  const base = String(howFar(view({ run: { record }, progress: recoveryKey, progressContinues: { as: "gh-1.r1" } })));
+  assert.match(base, /The same run goes on from its last checkpoint under another id\./);
+  assert.match(base, /href="\/run\?id=gh-1\.r1"/);
   assert.match(base, /<dt>Turns<\/dt><dd>5<\/dd>/, "the attempt's own record");
-  assert.doesNotMatch(base, /RECOVERY-PHASE|An earlier attempt|running 20s/, "the recovery's live key is not this attempt's");
-  // The queue no longer holds the recovery job: still the record, with no link.
-  const gone = String(runProgress(view({ run: { record: { ...record, progress: undefined } }, progress: { absent: true }, progressContinues: { as: null } })));
-  assert.match(gone, /This run continues as a recovery job\./);
-  assert.match(gone, /This attempt's record holds no progress\./);
+  assert.doesNotMatch(base, /RECOVERY-PHASE|An earlier try|bash/, "the recovery's live key is not this attempt's");
+  // The queue no longer holds the recovery job, and nothing of it is at work: the ended run's page, with no link.
+  const gone = String(howFar(view({ run: { record: { ...record, progress: undefined } }, progress: { absent: true }, progressContinues: { as: null } })));
+  assert.match(gone, /record holds no progress/);
+  assert.doesNotMatch(gone, /<a /);
   // A hostile id is never linked.
   for (const as of ["x\"><script>", "", 7, { id: "gh-1.r1" }]) {
-    const out = String(runProgress(view({ run: { record }, progress: recoveryKey, progressContinues: { as } })));
-    assert.doesNotMatch(out, /<script>|href=/, JSON.stringify(as));
-    assert.match(out, /This run continues as a recovery job\./, JSON.stringify(as));
+    const out = String(howFar(view({ run: { record }, progress: recoveryKey, progressContinues: { as } })));
+    assert.doesNotMatch(out, /<script>|<a /, JSON.stringify(as));
+    assert.match(out, /<h2>Recovering<\/h2>.*Which run goes on with it is not known here\./, JSON.stringify(as));
   }
   // A recovery's own page (no record yet) shows its run's key live, as any running job.
-  const own = String(runProgress({ ...view({ run: { missing: true }, progress: recoveryKey }), query: { id: "gh-1.r1" } }));
-  assert.match(own, /<dt>Turn<\/dt><dd><span><b>2<\/b><\/span><\/dd>/);
+  const own = String(howFar({ ...view({ run: { missing: true }, progress: recoveryKey }), query: { id: "gh-1.r1" } }));
+  assert.match(own, /<dt>Turn<\/dt><dd><span>2<\/span><\/dd>/);
 });
 
 // An infra retry keeps the job id: attempt 1 writes its record, then attempt 2 rewrites the progress key. The key
 // belongs to a later attempt when it started after the record ended.
 test("the Progress panel of a retried job (issue #644): a key newer than the record is the running attempt's, shown live; an older one is never mixed in", async () => {
-  const { runProgress } = await import("../src/console/panels.mjs");
   const ended = NOW - 120_000;
   const record = { jobId: "gh-1", outcome: "failed", startedAt: new Date(ended - 900_000).toISOString(), endedAt: new Date(ended).toISOString(), progress: { turns: 5, steps: 7, phasesDeclared: 4, lastPhaseIndex: 3 } };
   const attempt2 = { v: 1, turn: 2, steps: 3, failed: 0, interrupted: 0, running: [{ tool: "bash", since: NOW - 20_000 }], recent: [], phase: { index: 0, done: null, total: null }, phases: ["ATTEMPT-2-PHASE"], note: null, prior: null, startedAt: ended + 30_000, updatedAt: NOW - 1_000, ended: false, outcome: null };
   const view = (role, data) => ({ page: "run", role, readOnly: false, query: { id: "gh-1" }, env: {}, now: NOW, data: { now: NOW, ...data } });
-  const op = String(runProgress(view("operator", { run: { record }, progress: attempt2 })));
-  assert.match(op, /An earlier attempt of this run ended \(failed\); this is the attempt after it\./);
-  assert.match(op, /<dt>Turn<\/dt><dd><span><b>2<\/b><\/span><\/dd>/, "attempt 2's live counters");
-  assert.match(op, /<span class="mono">bash<\/span> running 20s/);
+  const op = String(howFar(view("operator", { run: { record }, progress: attempt2 })));
+  assert.match(op, /An earlier try of this run ended, and this is the one after it\./);
+  assert.match(op, /<dt>Turn<\/dt><dd><span>2<\/span><\/dd>/, "attempt 2's live counters");
+  assert.match(op, /<span class="code">bash<\/span> 20s/);
   assert.match(op, /<span class="name">ATTEMPT-2-PHASE<\/span>/);
   assert.doesNotMatch(op, /Last phase/, "attempt 1's lastPhaseIndex is not set beside attempt 2's names");
   // The same key once attempt 2 has ended (its record not written yet) is still attempt 2's.
-  const done = String(runProgress(view("operator", { run: { record }, progress: { ...attempt2, running: [], ended: true, outcome: "completed" } })));
-  assert.match(done, /An earlier attempt of this run ended \(failed\)/);
-  assert.match(done, /The run has ended \(completed\)\./);
+  const done = String(howFar(view("operator", { run: { record }, progress: { ...attempt2, running: [], ended: true, outcome: "completed" } })));
+  assert.match(done, /<h2>Its last try ended<\/h2>.*An earlier try&#39;s record is here, and this last one&#39;s is not yet\./);
+  assert.match(done, /The run has ended \(completed\); its record is on its way\./);
   // In the console's words (#710 round 2): a refused run's progress never says the record's "policy".
-  const endedRefused = String(runProgress(view("operator", { run: { record }, progress: { ...attempt2, running: [], ended: true, outcome: "policy" } })));
-  assert.match(endedRefused, /The run has ended \(refused\)\./);
+  const endedRefused = String(howFar(view("operator", { run: { record }, progress: { ...attempt2, running: [], ended: true, outcome: "policy" } })));
+  assert.match(endedRefused, /The run has ended \(refused\); its record is on its way\./);
   assert.doesNotMatch(endedRefused, /\(policy\)/);
   // A key of the record's own attempt: ended, started before the record ended. Its names join the record.
-  const same = String(runProgress(view("operator", { run: { record }, progress: { ...attempt2, startedAt: ended - 600_000, updatedAt: ended, running: [], ended: true, outcome: "failed" } })));
+  const same = String(howFar(view("operator", { run: { record }, progress: { ...attempt2, startedAt: ended - 600_000, updatedAt: ended, running: [], ended: true, outcome: "failed" } })));
   assert.match(same, /<dt>Last phase<\/dt><dd>4 of 4<\/dd>/);
   assert.match(same, /ATTEMPT-2-PHASE/);
-  assert.doesNotMatch(same, /An earlier attempt/);
+  assert.doesNotMatch(same, /An earlier try/);
   // A key that started BEFORE the record's attempt did is an earlier attempt's (attempt 2 refused before its container
   // leaves attempt 1's ended key in place): its names never join this record, and an unreadable start pairs with none.
   const earlier = { ...attempt2, startedAt: ended - 1_200_000, updatedAt: ended - 1_000_000, running: [], ended: true, outcome: "failed" };
-  const refused = String(runProgress(view("operator", { run: { record }, progress: earlier })));
+  const refused = String(howFar(view("operator", { run: { record }, progress: earlier })));
   assert.match(refused, /<dt>Turns<\/dt><dd>5<\/dd>/);
-  assert.doesNotMatch(refused, /ATTEMPT-2-PHASE|An earlier attempt/);
+  assert.doesNotMatch(refused, /ATTEMPT-2-PHASE|An earlier try/);
   for (const startedAt of [undefined, "not a date"]) {
-    const noStart = String(runProgress(view("operator", { run: { record: { ...record, startedAt } }, progress: { ...attempt2, startedAt: ended - 600_000, updatedAt: ended, running: [], ended: true, outcome: "failed" } })));
+    const noStart = String(howFar(view("operator", { run: { record: { ...record, startedAt } }, progress: { ...attempt2, startedAt: ended - 600_000, updatedAt: ended, running: [], ended: true, outcome: "failed" } })));
     assert.doesNotMatch(noStart, /ATTEMPT-2-PHASE/, `startedAt ${startedAt}`);
   }
   // A record whose end cannot be read pairs with no key at all.
-  const odd = String(runProgress(view("operator", { run: { record: { ...record, endedAt: null } }, progress: { ...attempt2, startedAt: ended - 600_000, ended: true } })));
+  const odd = String(howFar(view("operator", { run: { record: { ...record, endedAt: null } }, progress: { ...attempt2, startedAt: ended - 600_000, ended: true } })));
   assert.match(odd, /<dt>Turns<\/dt><dd>5<\/dd>/);
-  assert.doesNotMatch(odd, /ATTEMPT-2-PHASE|An earlier attempt/);
+  assert.doesNotMatch(odd, /ATTEMPT-2-PHASE|An earlier try/);
 });
 
 test("stale progress (issue #644): no write past three minutes says the worker may be gone, and a running step gets no live age", async () => {
-  const { progressText, runProgress } = await import("../src/console/panels.mjs");
+  const { progressText } = await import("../src/console/panels.mjs");
   const g = { v: 1, turn: 4, steps: 6, failed: 1, interrupted: 0, running: [{ tool: "bash", since: NOW - 600_000 }], recent: [], phase: null, phases: [], note: null, prior: { turns: 3, steps: 8 }, startedAt: NOW - 900_000, updatedAt: NOW - 300_000, ended: false, outcome: null };
   const view = (data, now = NOW) => ({ page: "run", role: "viewer", readOnly: false, query: { id: "gh-1" }, env: {}, now, data: { now, ...data } });
-  const stale = String(runProgress(view({ run: { missing: true }, progress: g })));
-  assert.match(stale, /<p class="warn">Stale: no update for 5 min; the worker may be gone\. <a href="\/fleet">Open Fleet<\/a>\.<\/p>/);
-  assert.match(stale, /<span class="mono">bash<\/span> open 5m at the last update/, "the age stops at the last write");
-  assert.doesNotMatch(stale, /running 10m/);
-  assert.match(stale, /<dt>Earlier runs of this session<\/dt><dd>3 turns, 8 steps before this run resumed the session<\/dd>/);
+  const stale = String(howFar(view({ run: { missing: true }, progress: g })));
+  assert.match(stale, /<h2>No sign of life<\/h2>.*No update for 5 min; the worker may be gone\..*href="\/fleet"/);
+  assert.match(stale, /<span class="code">bash<\/span> open 5m at the last update/, "the age stops at the last write");
+  assert.doesNotMatch(stale, /<\/span> 10m/);
+  assert.match(stale, /<dt>Earlier runs of this session<\/dt><dd><span>3 turns, 8 steps before this run resumed the session<\/span><\/dd>/);
   // Within the heartbeat's window (here exactly three minutes): live, with no warning.
-  const fresh = String(runProgress(view({ run: { missing: true }, progress: g }, g.updatedAt + 180_000)));
-  assert.doesNotMatch(fresh, /Stale/);
-  assert.match(fresh, /<span class="mono">bash<\/span> running 8m/);
-  // The run page's other panels, which have no record to show, say so too.
+  const fresh = String(howFar(view({ run: { missing: true }, progress: g }, g.updatedAt + 180_000)));
+  assert.doesNotMatch(fresh, /No sign of life|No update/);
+  assert.match(fresh, /<span class="code">bash<\/span> 8m/);
+  // The page says it once, in the card that leads it.
   const pages = (await pagePanels("run", ctxOf("viewer", { run: { missing: true }, progress: g }, { id: "gh-1" }))).map((p) => p.html).join("");
-  assert.match(pages, /This run has no record yet: a run&#39;s record is written when it ends\. Its progress has had no update for 5 min; the worker may be gone\./);
+  assert.match(pages, /<h2>No sign of life<\/h2>.*No update for 5 min; the worker may be gone\. Fleet shows whether its machine still beats\./);
   // The active tables' cell: the same words, and no running age.
   const row = { turn: 4, steps: 6, failed: 1, running: { tool: "bash", since: NOW - 600_000 }, phase: { index: 1, count: 3, done: null, total: null }, ended: false, updatedAt: NOW - 300_000 };
   assert.equal(progressText(row, NOW), "turn 4, 6 steps (1 failed), bash running, phase 2/3, no update for 5 min; the worker may be gone");
@@ -1932,7 +1936,7 @@ test("#739 run panels: running without stream, expired parked stream, cancelled 
   const cases = [
     { name: "running with no stream", data: { run: { missing: true }, chat: { state: "active", mode: "live", jobState: "active" }, transcript: { exists: false } }, expected: /Waiting for the run/, absent: /Reload to check again/ },
     { name: "parked with expired stream", data: { run: { record: { ...base, reason: "awaiting-input" } }, chat: { state: "parked", mode: "reply" }, transcript: { exists: false } }, expected: /Read the question on the forge: <a [^>]*href="https:\/\/github\.com\/acme\/web\/issues\/739"/, absent: /question[^<]*below/ },
-    { name: "cancelled before start", data: { run: { record: { ...base, outcome: "policy", reason: "operator-cancel", budgetReserved: false, tokens: null, dollars: null, exitCode: null } } }, expected: /Nothing ran/, absent: /data-action="parked-answer"/ },
+    { name: "cancelled before start", data: { run: { record: { ...base, outcome: "policy", reason: "operator-cancel", budgetReserved: false, tokens: null, dollars: null, exitCode: null } } }, expected: /It never started, so there is no workspace to open\./, absent: /data-action="parked-answer"/ },
     { name: "completed with saved session", data: { run: { record: { ...base, session: { resumed: false, reason: "absent", bytes: 4096 } } }, chat: { state: "finished", mode: "fork" } }, expected: /<span>pi-dispatch<\/span> <span>chat<\/span> <span>gh-739<\/span>/, absent: /no transcript to fork/ },
   ];
   for (const c of cases) {
@@ -1950,17 +1954,17 @@ test("configuration shows the reviewed fallback list in order and escapes its te
 });
 
 test("the run summary shows selected model and closed provider failure facts (#716)", async () => {
-  const { runSummary } = await import("../src/console/panels/run.mjs");
+  const { runEndedProps } = await import("../src/console/panels/run.mjs");
   const record = { jobId: "gh-model", kind: "github", target: "a/b#1", outcome: "failed", reason: "error", provider: "openai", model: "fallback", modelWhy: "fallback-cooldown", providerFailure: { kind: "quota-exhausted", resetAt: NOW + 60_000, message: "PRIVATE-ERROR-TEXT" } };
   const view = { role: "viewer", now: NOW, data: { run: { record } }, env: {} };
-  const out = String(runSummary(view));
+  const out = String(runEndedProps(view));
   for (const fact of ["openai / fallback", "Model choice", "This run used fallback openai/fallback because the primary model was cooling down.", "Provider failure", "quota was exhausted.", "Provider reset"]) assert.ok(out.includes(fact), fact);
   assert.equal(out.includes(">fallback-cooldown<"), false);
   assert.equal(out.includes(">quota-exhausted<"), false);
   assert.equal(out.includes("PRIVATE-ERROR-TEXT"), false);
   record.modelWhy = "PRIVATE-ERROR-TEXT";
   record.providerFailure = { kind: "PRIVATE-ERROR-TEXT" };
-  const bad = String(runSummary(view));
+  const bad = String(runEndedProps(view));
   assert.equal(bad.includes("PRIVATE-ERROR-TEXT"), false);
   assert.equal(bad.includes("Model choice"), false);
   assert.equal(bad.includes("Provider failure"), false);

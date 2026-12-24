@@ -109,10 +109,10 @@ test("the run page: a transcript that could not be read is said so at each place
 
 test("the run page: a refused run's floor line says the hosts could not be read when they were not, and \"not published\" of a read registry", async () => {
   const refused = { run: { record: record({ outcome: "policy", reason: "job-image-missing", tokens: null, dollars: null, budgetReserved: false, exitCode: null }), source: "local" }, chat: { state: "finished", mode: "none" }, transcript: { exists: false } };
-  const floor = (words) => /Venue floor \(PI_BACKEND_FLOOR\) (.*?) Same reason/.exec(words)?.[1];
+  const floor = (words) => /Its venue's floor (.*?) Nothing was spent\./.exec(words)?.[1];
   assert.equal(floor(await runPage({ ...refused, snapshot: null })), HOSTS_UNREAD);
   assert.equal(floor(await runPage({ ...refused, snapshot: { queue: { fleetDegraded: "ECONNREFUSED" }, hostsReadAt: null, hostBudgets: [] } })), HOSTS_UNREAD, "a registry never read");
-  assert.equal(floor(await runPage({ ...refused, snapshot: { queue: {}, hostsReadAt: NOW, hostBudgets: [{ name: "mini1" }] } })), "This host has not published a floor.");
+  assert.equal(floor(await runPage({ ...refused, snapshot: { queue: {}, hostsReadAt: NOW, hostBudgets: [{ name: "mini1" }] } })), "this host has published none");
 });
 
 test("the child run search is incomplete when a page threw, was no list, or was read without a side of the history", async () => {

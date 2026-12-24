@@ -270,7 +270,7 @@ export const councilHrefOf = (r) => (COUNCIL_ID_RE.test(r?.council?.id ?? "") &&
 export const councilLink = (r) => (councilHrefOf(r) === null ? null : html`<a class="link" href="${councilHrefOf(r)}">${COUNCIL_VOTES}</a>`);
 
 /** The reasons of a run that stopped to ask a person: its page draws the request it waits on (`run.mjs`). */
-const ASKING = Object.freeze(["awaiting-input", "awaiting-approval"]);
+export const ASKING = Object.freeze(["awaiting-input", "awaiting-approval"]);
 
 /**
  * Whether the page is an ENDED run's (issue #1360, the WorkRun card): its record is there and nothing of its job goes on. One
@@ -279,7 +279,8 @@ const ASKING = Object.freeze(["awaiting-input", "awaiting-approval"]);
  *
  * Not ended, and so the page a live run has: no record; a run refused before it started (it has nothing an attempt leaves);
  * one that stopped to ask a person; one whose job is running or in line again under the same id, by the queue's word or by a
- * progress key that began after the record ended (an infra retry keeps the id); one a recovery goes on from right now, by either. A
+ * progress key that began after the record ended (an infra retry keeps the id), also where that later try ended and its own record
+ * is not here yet: the record here is not the run's end; one a recovery goes on from right now, by either. A
  * queue that could not be read says nothing either way, and the record then decides: it is only written at an end.
  */
 export function runEnded(view) {
@@ -290,8 +291,9 @@ export function runEnded(view) {
   const chat = view.data?.chat ?? null;
   if (chat?.jobState === "active" || (typeof chat?.jobState === "string" && QUEUED_STATES.includes(chat.jobState))) return false;
   if (recordReason(r) === "recovery-enqueued" && [chat?.activeJobId, chat?.queuedJobId].some((id) => typeof id === "string" && id !== r.jobId)) return false;
-  const going = [view.data?.progress, view.data?.recoveryProgress?.progress].filter((g) => isProgressSnapshot(g) && !g.ended);
-  return !going.some((g) => Boolean(view.data?.progressContinues) || g.startedAt > msOf(r.endedAt));
+  const continues = Boolean(view.data?.progressContinues), own = view.data?.progress, later = (g) => isProgressSnapshot(g) && g.startedAt > msOf(r.endedAt);
+  if (!continues && later(own)) return false;
+  return ![own, view.data?.recoveryProgress?.progress].some((g) => isProgressSnapshot(g) && !g.ended && (continues || later(g)));
 }
 
 /** What an ended run's reason says (issue #710): the catalog's sentence, the token with "no explanation yet", or that the record names none. */

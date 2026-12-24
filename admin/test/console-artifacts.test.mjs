@@ -555,7 +555,7 @@ test("a live tick never asks another host for the card: the page keeps the card 
   const livePanels = await pagePanels("run", { query: { id: "gh-9" }, data: live, session: { role: "viewer" } });
   assert.ok(drawnPanels.some((panel) => panel.id === "p-artifacts"));
   assert.ok(!livePanels.some((panel) => panel.id === "p-artifacts"), "the card is left as it was drawn");
-  assert.ok(livePanels.some((panel) => panel.id === "p-run"), "the other panels are swapped as before");
+  assert.ok(livePanels.some((panel) => panel.id === "p-wr-props"), "the other panels are swapped as before");
 });
 
 test("the run page waits for the artifacts read under its deadline, handing it the deadline, and draws none for a read that fails (issue #942)", { timeout: 30_000 }, async () => {

@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { runWorkspace, runWorkspaceState, runOutcome, runActionsPanel } from "../src/console/panels/run.mjs";
+import { runActionsPanel } from "../src/console/panels/run.mjs";
+import { runSaid } from "./helpers/run-said.mjs";
+import { runWorkspace, runWorkspaceState } from "../src/console/panels/run-live.mjs";
 import { gatewayRunFacts } from "../src/console/gateway-run-facts.mjs";
 import { WORKSPACE_CSS, WORKSPACE_CSS_SHA256 } from "../src/console/workspace-css.mjs";
 import { WORKSPACE_DRAW, workspaceFixture } from "./helpers/workspace-goldens.mjs";
@@ -35,10 +37,10 @@ test("native opener, authenticated driver and watcher are distinct, with exact l
   assert.match(markup, /pi-dispatch-open:\/\/attach\/gh-9575\?host=mini1/);
   assert.match(markup, /name="nonce" value="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"/);
   assert.match(markup, /name="containerId" value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"/);
-  assert.match(markup, /<details class="ws-more">/);
+  assert.match(markup, /<details class="wf-fold">/);
   assert.match(markup, /<aside data-sandbox-command>[\s\S]*?data-copy[ >]/, "the folded command retains the native opener's shared browser contract");
   const completed = workspaceFixture({ state: "open" });
-  assert.match(String(runOutcome(completed)), /href="#p-workspace"/);
+  assert.match(String(runSaid(completed)), /href="#p-workspace"/);
   assert.doesNotMatch(String(runActionsPanel(completed)), /sandbox\/gateway\/launch|pi-dispatch-open:/, "the workspace action is not duplicated in Actions");
 });
 
@@ -69,13 +71,13 @@ test("a read-only console offers neither Steer nor Prepare; a writable one offer
   }
 });
 
-test("complete run layout keeps Workspace, run facts and Actions in the main column with cost and resources beside them", async () => {
+test("complete run layout keeps Workspace and Actions in the main column with the attempt's facts beside them", async () => {
   const document = parseDocument(await WORKSPACE_DRAW["run-workspace-open.operator"]());
   const main = document.querySelector(".run-main"), side = document.querySelector(".run-side");
-  assert.ok(main.querySelector("#p-workspace")); assert.ok(main.querySelector("#p-run")); assert.ok(main.querySelector("#p-actions"));
-  assert.equal(side.querySelector("#p-run"), null); assert.ok(side.querySelector("#p-cost")); assert.ok(side.querySelector("#p-resources"));
+  assert.ok(main.querySelector("#p-workspace")); assert.ok(main.querySelector("#p-actions"));
+  assert.equal(main.querySelector("#p-wr-props"), null); assert.ok(side.querySelector("#p-wr-props")); assert.ok(side.querySelector("#p-wrl-facts"));
   const panels = main.querySelectorAll("[data-panel]").map((panel) => panel.id);
-  assert.ok(panels.indexOf("p-workspace") < panels.indexOf("p-run")); assert.ok(panels.indexOf("p-run") < panels.indexOf("p-actions"));
+  assert.ok(panels.indexOf("p-workspace") < panels.indexOf("p-actions"));
   const parked = parseDocument(await WORKSPACE_DRAW["run-workspace-awaiting.operator"]());
   assert.equal(parked.querySelector(".run-main").querySelectorAll("[data-panel]")[0].id, "p-chat", "the parked answer still leads its main column");
 });

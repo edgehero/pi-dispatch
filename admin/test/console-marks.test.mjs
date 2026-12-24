@@ -68,9 +68,13 @@ test("the pill knows who looks: a read only an operator's cards say does not mar
   const counted = { page: "run", run: { record: { ...RUN, chainRefused: 2 } }, children: [], childrenIncomplete: true, inbox: { found: false } };
   assert.deepEqual(["operator", "viewer", "agent"].map((role) => dataUnread(counted, "run", role)), [true, true, true]);
   assert.deepEqual(["operator", "viewer", "agent"].map((role) => dataUnread({ ...counted, run: { record: RUN } }, "run", role)), [true, false, false]);
-  // A run refused before it started: its two cards are an operator's, and so are the reads behind them.
+  // A run refused before it started: why it was refused is every role's (#1360), and so are the reads behind it.
   const refused = () => ({ redis: failing(healthy(HOST), ["mget"]), records: [REFUSED] });
-  assert.deepEqual([(await page("run", "id=gh-2", refused(), "operator")).pill, (await page("run", "id=gh-2", refused(), "viewer")).pill, (await page("run", "id=gh-2", refused(), "agent")).pill], [true, false, false]);
+  assert.deepEqual([(await page("run", "id=gh-2", refused(), "operator")).pill, (await page("run", "id=gh-2", refused(), "viewer")).pill, (await page("run", "id=gh-2", refused(), "agent")).pill], [true, true, true]);
+  // Its machine's row, which the same card says could not be read.
+  const partial = { page: "run", run: { record: REFUSED }, inbox: { found: false }, runsWindow: { total: 1, byReason: {} }, snapshot: { queue: { fleetDegraded: true }, doctor: { hosts: [] } } };
+  assert.deepEqual(["operator", "viewer", "agent"].map((role) => dataUnread(partial, "run", role)), [true, true, true]);
+  assert.deepEqual(["operator", "viewer", "agent"].map((role) => dataUnread({ ...partial, run: { record: RUN } }, "run", role)), [false, false, false], "the control: an ended run's page says nothing of it");
 });
 
 test("a host's page is Not live over the fleet's running jobs only where its Jobs card says a job of its own is missing", async () => {

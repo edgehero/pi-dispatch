@@ -179,54 +179,6 @@ function forkRows(record) {
   return [["Forked from", runLink(f.fromJob)], ["Fork point", `${f.position} ${f.fromEntry}`], ["Fork model", typeof f.model === "string" && modelIdProblem(f.model) === null ? f.model : null]];
 }
 
-export const recordSummary = withRun("Run", (r, view, source) => {
-  const started = msOf(r.startedAt);
-  const ended = msOf(r.endedAt);
-  return facts([
-    ["Job", html`<span class="mono">${cell(r.jobId)}</span>`],
-    ["Target", targetLink(r, view.env)],
-    [kindLabel(r.kind), cell(r.kind)],
-    ["Flow", cell(r.flow)],
-    ["Outcome", outcomeText(r)],
-    ["Reason", recordReason(r)],
-
-    ["Exit code", cell(r.exitCode)],
-    ["Attempt", cell(r.attempt)],
-    ...recoveryRows(r),
-    ...forkRows(r),
-    ["Host", cell(r.host)],
-    [VENUE_LABEL, cell(r.backend)],
-    ["Egress proxy", egressProxyText(r)],
-    ...skipRows(r, view),
-
-    ["Project", cell(r.project)],
-    ["Council", councilLink(r)],
-
-    ["Provider and model", [r.provider, r.model].filter(Boolean).join(" / ") || "-"],
-    ["Model role", typeof r.modelRole === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(r.modelRole) ? r.modelRole : null],
-    ["Model roles", roleChoiceText(r)],
-    ["Agent refusals", modelRolesTelemetryOf(r.modelRoles)?.refusals.length || null],
-    ["Model choice", modelChoiceSentence(r)],
-    ["Provider failure", providerFailureSentence(r.providerFailure)],
-    ["Provider reset", providerFailureOf(r.providerFailure)?.resetAt !== undefined ? exactTimeHtml(r.providerFailure.resetAt) : null],
-    // Issue #1456: a run with no turn limit reads its turns as taken, never "of" a number, and says No limit.
-    ["Turns", `${cell(r.turns)}${Number.isSafeInteger(r.maxTurns) ? ` of ${r.maxTurns}` : isNoLimit(r.maxTurns) ? ", No limit" : ""}`],
-    // Not for a run with no turn limit (issue #1456): a job image from before it watched the number that stands for none.
-    ["Turn warning", isNoLimit(r.maxTurns) ? null : limitWarningText(r.tokens?.turnsWarned, "turn limit")],
-    ["Trigger", r.triggerIndex !== null && r.triggerIndex !== undefined ? html`<a href="${hrefOf("config")}">row ${r.triggerIndex + 1}</a> (${cell(r.triggerType)})${triggerMatchWords(view)}` : "-"],
-    ["MCP", triggerServersRow(view, r)],
-    ["Replica", Number.isInteger(r.replica) ? html`${r.replica} of ${cell(r.replicas)}${view.data?.siblings?.length ? html` · ${view.data.siblings.map((s) => html`${runLink(s.jobId)} ${ui.outcomeBadge(s.outcome, recordReason(s))} `)}` : null}` : null],
-    // The clock and not an age (issue #1325): three ages of one run all read "4h ago", and a phone has no hover to tell them apart.
-    ["Queued", Number.isFinite(msOf(r.queuedAt)) ? clockHtml(msOf(r.queuedAt), view.now) : null],
-    ["Wait for a slot", Number.isFinite(msOf(r.queuedAt)) && Number.isFinite(started) ? ageText(started - msOf(r.queuedAt)) : null],
-    ["Stalled re-pick", r.stalledRepick ? "This job was re-picked after its worker stopped reporting." : null],
-    ["Started", clockHtml(started, view.now)],
-    ["Ended", clockHtml(ended, view.now)],
-    ["Took", Number.isFinite(started) && Number.isFinite(ended) ? ageText(ended - started) : "-"],
-    ["Read from", source === "host" ? "the worker holding this run" : source === "mirror" ? "the fleet's run mirror" : "this host's run history"],
-  ]);
-});
-
 /** A whole count of micro-dollars, or null: the shape of every issue #985 amount the record carries. */
 const microsOf = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : null);
 
@@ -668,8 +620,7 @@ export function runArtifacts(view) {
   const r = view.data?.run?.record;
   const a = view.data?.artifacts;
   if (!r || refusedBeforeStart(r) || !a || !ARTIFACT_STATES.includes(a.state)) return html``;
-  if (runEnded(view)) return runKeptFiles(view);
-  return titled("Artifacts", artifactsBody(r, a, view));
+  return runKeptFiles(view);
 }
 
 /**
@@ -759,7 +710,7 @@ function props(pairs) {
 const operatorOf = (view) => view.role === "operator";
 
 /** What a fact no record of this run holds reads: a key that is null says that it did not apply, one that is not there says nothing. */
-const NOT_RECORDED = "not recorded";
+export const NOT_RECORDED = "not recorded";
 const orNotRecorded = (value, none) => (value === undefined ? NOT_RECORDED : none);
 /** `pairs` with the values of `over` in the place of their own: where this page can say less than the live page's shared pairs do. */
 const saidAs = (pairs, over) => pairs.map(([k, v]) => [k, Object.hasOwn(over, k) ? over[k] : v]);
@@ -1073,7 +1024,7 @@ export function endedTranscriptLine(view) {
  * yet: the lines name issue #1311, which records them.
  */
 export function runCould(view) {
-  if (!runEnded(view) || !operatorOf(view) || fromNewerRelease(recordOf(view))) return html``;
+  if (!operatorOf(view) || fromNewerRelease(recordOf(view))) return html``;
   const r = recordOf(view);
   const venue = r.backend ?? UNATTRIBUTED_BACKEND;
   const custody = venueCustody(venue);
@@ -1105,7 +1056,7 @@ export function runCould(view) {
   return wfCard({ title: "What the agent could read", body: html`${never === null ? null : html`<p>${never}</p>`}${items.length === 0 ? null : html`<ul class="wf-next">${items}</ul>`}<div data-live-fold>${foldHtml("Its sandbox", sandbox, { sub: refused ? `${venue}, not started` : `${venue}${endpoints ? ", private endpoints" : ""}` })}</div><p class="wf-sys__l">Names only: no secret value reaches a log, a record or this page. Operators only.</p>` });
 }
 
-/** Kept files (the card's `p-artifacts`) on an ended run: `runArtifacts`' body in the card's own frame. */
+/** Kept files (the card's `p-artifacts`) of a run that ended or stopped to ask: `runArtifacts`' body in the card's own frame. */
 export function runKeptFiles(view) {
   const r = recordOf(view);
   const a = view.data?.artifacts;
@@ -1168,7 +1119,6 @@ function rawLogPart(view) {
  * with the raw log, and what it loaded. A reader who is no operator gets no money, no limits, no memory and no log.
  */
 export function runEndedProps(view) {
-  if (!runEnded(view)) return html``;
   const r = recordOf(view);
   const operator = operatorOf(view);
   const source = view.data?.run?.source;

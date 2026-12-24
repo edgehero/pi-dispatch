@@ -159,7 +159,7 @@ test("an agent's page draws no Loaded card: its copy has no field, by rule, and 
   const record = S.noFlow();
   const data = agentReadProjection({ now: Date.parse(record.endedAt) + 60_000, env: {}, run: { record, source: "local" }, chat: { state: "finished", mode: "none", jobState: "completed" }, transcript: { exists: false }, children: [], childrenSearched: 50, hostLoads: HOST_LOADS });
   const page = String((await renderPage("run", { query: { id: record.jobId }, session: { name: "agent", role: "agent" }, data })).html);
-  assert.ok(empty(page, "p-loaded") && page.includes("About this attempt") && !page.includes("What it loaded"), "no card, and no fold on an ended run's page");
+  assert.ok(!page.includes('id="p-loaded"') && page.includes("About this attempt") && !page.includes("What it loaded"), "no card, and no fold on an ended run's page");
   assert.ok(!page.includes(LOADED_WORDS.notRecorded), "and not the sentence an older record reads");
   // What the agent does read of it is the closed sentence, as its tools have it.
   assert.ok(page.includes("Completed, without its flow"), "its banner and headline read the note");
@@ -236,7 +236,7 @@ test("reading a record leaves its lists alone: the rebuild copies each, and only
 
 test("the fold is a details element, the card's words, and an ended run's page draws it last in About this attempt for both roles", async () => {
   const page = await pageOf(S.everything());
-  assert.ok(loadedPart(page).includes(LOADED_WORDS.foot) && page.includes('<section id="p-loaded" data-panel></section>'), "in the fold, and not a second time in the live page's card");
+  assert.ok(loadedPart(page).includes(LOADED_WORDS.foot) && page.split(LOADED_WORDS.foot).length === 2, "in the fold, and not a second time on the page");
   assert.match(page, /<details class="ld-more"><summary>Each item, and where it came from<\/summary>/);
   assert.ok(page.includes(LOADED_WORDS.foot));
   assert.ok(page.includes(`href="https://github.com/acme/web/commit/${BASE_SHA}"`), "Read them there opens the commit the run was at");
@@ -244,7 +244,7 @@ test("the fold is a details element, the card's words, and an ended run's page d
   assert.ok(viewer.includes(LOADED_WORDS.foot));
   // A record a newer release wrote shows its core alone.
   const newer = await pageOf({ jobId: "gh-v2", outcome: "completed", startedAt: new Date(0).toISOString(), endedAt: new Date(1000).toISOString(), host: "mini1", kind: "github", attempt: 1, project: "web", v: 2 });
-  assert.ok(newer.includes('<section id="p-loaded" data-panel></section>') && !newer.includes("What it loaded"));
+  assert.ok(!newer.includes("What it loaded"));
 });
 
 test("the list cell and the banner say the note in the attention tone; every other run draws as it did", async () => {
@@ -405,6 +405,8 @@ test("each of LOADED_STATES has a golden that draws it, and the fresh sandbox's 
     const v = loadedVerdict(S[sample](), HOST_LOADS, { jobState: S[sample]().outcome === "failed" ? "failed" : null });
     assert.equal(v.state, state, `${golden} draws ${state}`);
     const page = await LOADED_DRAW[golden]();
+    // A run refused before it started draws why, and no list of what it never loaded.
+    if (state === "refused") { assert.ok(page.includes("It never started, so there is no workspace to open.") && !page.includes("What it loaded")); continue; }
     for (const words of [v.bold, v.rest].filter(Boolean)) assert.ok(page.includes(String(words).replaceAll("'", "&#39;")), `${golden}: ${words}`);
   }
   // Two goldens that were one file: a fresh sandbox quotes no run, and the one from a run does.

@@ -23,7 +23,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
 import { lineUnread, cell, clockHtml, timeHtml, count, RUN_ID_RE, moneyHtml, runLink, targetLink, canAct, noNextRun, runActionsUnread } from "./common.mjs";
-import { recordOf, refusedBeforeStart, TRANSCRIPT_UNREAD_TEXT } from "./run-parts.mjs";
+import { recordOf, refusedBeforeStart, runEnded, TRANSCRIPT_UNREAD_TEXT } from "./run-parts.mjs";
 import { terminalChat } from "./run-ended.mjs";
 
 /**
@@ -164,7 +164,7 @@ function chatHeldBy(chat) {
  * `chatModeOf` through `run-api.mjs`'s `chatFactsOf`, the rule `/api/run` and `pi-dispatch chat` share), composed of what
  * the console already has, never a second copy of an action:
  *
- *   - live: the live transcript section below (issue #643, an operator's) and the steer and follow-up forms, which move
+ *   - live: the live transcript on the page (issue #643, an operator's) and the steer and follow-up forms, which move
  *     here from the Inbox panel while this panel shows them (`chatDrawsSteer`);
  *   - reply: the whole request this run waits on with every way to answer it (`runRequestHtml`, issue #1239), the very part
  *     its task's own page draws;
@@ -204,7 +204,7 @@ export function runChat(view) {
   const readOnly = view.readOnly ? tile(...READ_ONLY) : null;
   if (chat.mode === "live") {
     const active = typeof chat.activeJobId === "string" && RUN_ID_RE.test(chat.activeJobId) ? chat.activeJobId : jobId;
-    const via = active !== jobId ? note(html`The run goes on as ${runLink(active)}; its transcript is on that job's page, and a message sent here reaches it.`) : note(html`Its live transcript is <a class="link" href="#transcript">below</a>.`);
+    const via = active !== jobId ? note(html`The run goes on as ${runLink(active)}; its transcript is on that job's page, and a message sent here reaches it.`) : note(html`Its live transcript is <a class="link" href="#transcript">on this page</a>.`);
     const why = messageNotTaken(view);
     const send = !canAct(view) ? null : why === null ? html`${messageForm(jobId)}${ui.fallback([["pi-dispatch", "chat", active]], { host: "Reply from your own pi: it signs in to this console." })}` : why === "unread" ? unread("The run's inbox could not be read (is Valkey reachable?), so whether it takes a message is unknown. The next refresh tries again.") : tile(...MESSAGE_WHY[why]);
     return titled("Message pi", html`${chatAnsweredLine(view, view.data?.chatAnswered?.run, "run")}${send}${readOnly}${via}`);
@@ -236,7 +236,7 @@ function runRequestHtml(view, p) {
   const labels = view.data?.questionChoices ?? (Array.isArray(p.question?.choices) ? { choices: { [id]: p.question.choices } } : null);
   const data = { ...view.data, parkedChecks: { [p.jobId]: (isTodo(p.question) ? view.data?.todoCheck : view.data?.chatAnswer) ?? null }, requestTexts: id === null || own === null ? read : { ...read, texts: { ...read?.texts, [id]: own } }, questionChoices: labels };
   const worded = view.role !== "operator" || typeof own?.[p.approval ? "summary" : "text"] === "string";
-  const where = worded ? null : view.data?.transcript?.exists === true ? html`<div data-run-question></div><p class="ny__s">Its words are the last assistant entry of the transcript <a href="#transcript">below</a>.</p>` : html`<p class="ny__s">Read the question on the forge: ${targetLink(record, view.env)}. ${view.data?.transcript?.unreachable ? TRANSCRIPT_UNREAD_TEXT : "The live transcript is no longer kept."}</p>`;
+  const where = worded ? null : view.data?.transcript?.exists === true ? html`<div data-run-question></div><p class="ny__s">Its words are the last assistant entry of <a href="#transcript">the transcript</a>.</p>` : html`<p class="ny__s">Read the question on the forge: ${targetLink(record, view.env)}. ${view.data?.transcript?.unreachable ? TRANSCRIPT_UNREAD_TEXT : "The live transcript is no longer kept."}</p>`;
   // The other jobs in line on its item, as its task's page names them: an operator's load reads them while the run asks.
   const line = view.data?.waiting ?? null;
   const behind = item === null || view.role !== "operator" || view.data?.waiting === undefined ? undefined : lineUnread(line) ? null : line.rows.filter((row) => row?.item === item && typeof row.jobId === "string").map((row) => row.jobId);
@@ -404,16 +404,6 @@ function rerunRefusal(r, view) {
   return typeof check?.refusal === "string" ? check.refusal : check?.ok === true ? null : rerunRefusalOf(r, view.now);
 }
 
-/** The re-run as a line beside a run's outcome: the button, or the planner's sentence in its place. */
-export function rerunLine(r, view) {
-  // A council looks at a request once (issue #1240), so nothing is offered, the greyed button and its sentence included.
-  if (!canAct(view) || r.purpose === "council") return null;
-  if (ownTaskOf(r) !== null) return ownTaskLink(view, ownTaskOf(r));
-  const refusal = rerunRefusal(r, view);
-  if (refusal !== null) return html`${ui.btn({ label: "Run again", kind: ["sm"], disabled: true })}<p class="card__sub">Not offered for a re-run: ${refusalText(refusal)}</p>`;
-  return ui.actForm({ action: "rerun", hidden: [["jobId", r.jobId]], label: "Run again", kind: ["sm", "paid"], icon: "rerun" });
-}
-
 /** What one start holds, as its preview says it (`reserveText`). What the windows have left is no preview's to say: the worker judges it at pickup. */
 function reservesText(check) {
   const micros = check?.limitMicros;
@@ -421,7 +411,7 @@ function reservesText(check) {
 }
 const refOf = (r) => (typeof r.model === "string" && r.model !== "" ? `${typeof r.provider === "string" ? `${r.provider}/` : ""}${r.model}` : null);
 
-/** Run again (the card's `p-wra-rerun`): what it starts, when, with which model and what it may hold, then the one button. */
+/** Run again (the card's `p-wra-rerun`): what it starts, when, with which model and what it may hold, then the one button. Solid on an ended run's page alone: what puts a refusal right, or an answer, comes first on the others. */
 function rerunCard(r, view) {
   const own = ownTaskOf(r);
   if (own !== null) return part("p-wra-rerun", "Run again", html`${note("It is run again on its task, with what you say to pi, from the folder or from what it changed.")}<div class="tk__acts">${ownTaskLink(view, own)}</div>`);
@@ -436,7 +426,7 @@ function rerunCard(r, view) {
   const model = check === null ? null : html`<span>${check.pool !== null && check.pool !== undefined ? `drawn again from its pool of ${check.pool} when it starts` : typeof check.model === "string" ? html`<span class="code">${check.model}</span>` : "the deployment's default"}${ran === null ? null : html`; this run used <span class="code">${ran}</span>`}</span>`;
   const after = !forge && !cron ? null : [html`<label for="rerun-after">Run after</label>`, html`${ui.input({ id: "rerun-after", name: "after", placeholder: "now, or 2026-12-01T08:00Z", autocomplete: "off", spellcheck: false, describedBy: "rerun-after-hint" })}<span class="wf-hint" id="rerun-after-hint">A day alone is 00:00 UTC. It reads ${cron ? "the trigger" : "the item"} again at that moment; empty runs it now.</span>`];
   const rows = [["Starts", html`<span>${starts}</span>`], after, model === null ? null : ["Model", model], ["Reserves", html`<span>${reservesText(check)}</span>`], ["Undo", "cancels the new run before it starts"]].filter((row) => row !== null);
-  return part("p-wra-rerun", "Run again", html`${formHtml(ui.actForm({ action: "rerun", hidden: [["jobId", r.jobId]], label: "Run again", kind: "primary", icon: "rerun", fields: props(rows) }))}${isSchedulerJobId(r.jobId) ? note(html`A cron run is fired again with Fire now on its trigger's page, as the trigger reads now.`) : null}`);
+  return part("p-wra-rerun", "Run again", html`${formHtml(ui.actForm({ action: "rerun", hidden: [["jobId", r.jobId]], label: "Run again", kind: runEnded(view) ? "primary" : ["paid"], icon: "rerun", fields: props(rows) }))}${isSchedulerJobId(r.jobId) ? note(html`A cron run is fired again with Fire now on its trigger's page, as the trigger reads now.`) : null}`);
 }
 
 /** Why a fork is not offered, by the code its reader or its planner answers: a title and a sentence. */
@@ -495,7 +485,7 @@ export function forkOffer(r, view) {
 }
 
 /** Fork (the card's `p-wra-fork`): only exact retained points are selectable, and their ids carry no transcript text into the page. */
-function forkCard(r, offer) {
+function forkCard(r, offer, solid) {
   const { points, check } = offer;
   const label = (id, words) => html`<label for="${id}">${words}</label>`;
   const model = check?.fork?.model ?? null, models = Array.isArray(check?.fork?.models) ? check.fork.models : null;
@@ -510,7 +500,7 @@ function forkCard(r, offer) {
     ["Reserves", html`<span>${reservesText(check)}</span>`],
   ];
   const [first] = points;
-  return part("p-wra-fork", "Fork", html`${formHtml(html`<form class="act" id="run-fork" data-action="run-fork" autocomplete="off">${ui.hiddenFields([["jobId", r.jobId]])}${props(rows)}<div class="tk__acts">${ui.btn({ type: "submit", label: "Preview the fork", kind: "primary", icon: "rerun" })}</div></form>`)}${ui.fallback([["pi-dispatch", "chat", r.jobId, "--fork-as-job", "--entry", first.id, ...(first.position === "at" ? ["--position", "at"] : [])]], { host: "It asks this console for the same preview." })}`);
+  return part("p-wra-fork", "Fork", html`${formHtml(html`<form class="act" id="run-fork" data-action="run-fork" autocomplete="off">${ui.hiddenFields([["jobId", r.jobId]])}${props(rows)}<div class="tk__acts">${ui.btn({ type: "submit", label: "Preview the fork", kind: solid ? "primary" : ["paid"], icon: "rerun" })}</div></form>`)}${ui.fallback([["pi-dispatch", "chat", r.jobId, "--fork-as-job", "--entry", first.id, ...(first.position === "at" ? ["--position", "at"] : [])]], { host: "It asks this console for the same preview." })}`);
 }
 
 /**
@@ -527,5 +517,5 @@ export function runActionsPanel(view) {
   const rerun = ownTaskOf(r) !== null ? null : rerunRefusal(r, view);
   const fork = forkOffer(r, view);
   const ended = view.data?.chat?.state === "finished" ? [["No message", `It has ended, so nothing reads one.${fork.ok ? " A fork takes one with it." : ""}`]] : [];
-  return html`<div class="wf-stack">${rerun === null ? rerunCard(r, view) : null}${fork.ok ? forkCard(r, fork) : null}${states([...ended, ...(rerun === null ? [] : [["Not offered for a re-run", refusalText(rerun)]]), ...(fork.ok ? [] : [[fork.title, fork.text]])])}</div>`;
+  return html`<div class="wf-stack">${rerun === null ? rerunCard(r, view) : null}${fork.ok ? forkCard(r, fork, runEnded(view)) : null}${states([...ended, ...(rerun === null ? [] : [["Not offered for a re-run", refusalText(rerun)]]), ...(fork.ok ? [] : [[fork.title, fork.text]])])}</div>`;
 }

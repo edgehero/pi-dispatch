@@ -960,11 +960,13 @@ export const CONSOLE_SCRIPT = `"use strict";
   // and brings that panel into view, only where the page draws it and nothing of the old id; a fold of the new id would then
   // open below, as for any link to one.
   var OLD_PANEL_ANCHORS = ${JSON.stringify(OLD_PANEL_ANCHORS)};
-  // Issue #1360: the run page keeps a live run's panels in place, empty, once the run has ended: an empty one is gone to a reader.
+  // Issue #1360: the run page keeps every state's panels in place, those of another state empty: an empty one is gone to a reader.
   function emptyOrGone(id) { var el = document.getElementById(id); return !el || (el.hasAttribute("data-panel") && !el.firstChild); }
   function moveOldAnchor() {
     var id = location.hash.length > 1 ? location.hash.slice(1) : "";
     var to = id && own(OLD_PANEL_ANCHORS, id) && emptyOrGone(id) ? OLD_PANEL_ANCHORS[id] : null;
+    // A list names the places it may be at, by the page's state: the first the page draws.
+    if (Array.isArray(to)) to = to.filter(function (at) { return !emptyOrGone(at); })[0] || null;
     var target = to ? document.getElementById(to) : null;
     if (!target || (document.getElementById(id) && !target.firstChild)) return;
     history.replaceState(history.state, "", location.pathname + location.search + "#" + to);
@@ -5114,18 +5116,21 @@ ${FIT_JS}
   // clone it: its form, held input, and the independent transcript box survive the next state change.
   function placeRunChat() {
     var chat = document.getElementById("p-chat");
+    var draft = document.getElementById("p-answer-draft");
     var main = document.querySelector(".run-main");
-    var side = document.querySelector(".run-side");
-    if (!chat || !main || !side || typeof chat.querySelector !== "function") return;
-    var target = chat.querySelector(".ny--full") ? main : side;
-    if (chat.parentNode !== target && typeof target.insertBefore === "function") target.insertBefore(chat, target.firstChild);
+    var live = main && typeof main.querySelector === "function" ? main.querySelector(".run-did") : null;
+    if (!chat || !live || typeof chat.querySelector !== "function" || typeof main.insertBefore !== "function") return;
+    // Else it stands after the Live card, as the page is drawn (PAGE_LAYOUT.run); the draft answer goes with it.
+    var full = !!chat.querySelector(".ny--full");
+    if ((main.firstChild === chat) === full) return;
+    main.insertBefore(chat, full ? main.firstChild : live.nextSibling);
+    if (draft) main.insertBefore(draft, chat.nextSibling);
   }
   function fillRunSlots() {
     placeRunChat();
     if (!tbox) return;
     var entries = transcriptEntries();
     var question = document.querySelector("[data-run-question]");
-    var tail = document.querySelector("[data-run-tail]");
     var tools = document.querySelector("[data-recovery-tools]");
     if (question) {
       var answer = "";
@@ -5138,10 +5143,6 @@ ${FIT_JS}
         }
       }
       question.textContent = answer;
-    }
-    if (tail) {
-      tail.textContent = "";
-      entries.slice(-3).forEach(function (entry) { var clone = entry.cloneNode(true); clone.hidden = false; tail.appendChild(clone); });
     }
     if (tools) {
       tools.textContent = "";

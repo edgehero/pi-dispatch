@@ -7,7 +7,7 @@ import { confirmSlotHtml, heldNoteHtml } from "../src/console/confirm-view.mjs";
 import { SHELL_PANEL_IDS } from "../src/console/shell.mjs";
 import { PAGES } from "../src/console/pages.mjs";
 import { RUN_PLACES, RUN_RECORD_UNREAD } from "../src/read-model.mjs";
-import { runUntoldText } from "../src/console/panels/run.mjs";
+import { runUntoldText } from "../src/console/panels/run-live.mjs";
 import { ESC, FIXTURES, ROLES, SHOTS, STATIC_SHOTS, assertClean, assertPanelsMatch, renderAll, skip } from "./helpers/console-pages-harness.mjs";
 
 /**
@@ -247,11 +247,11 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   }
   const liveRun = first["run-live.operator"].html;
   assert.equal(first["run-live.operator"].status, 200, "a running job without a record is a page, not a 404");
-  assert.match(liveRun, /This run has no record yet/);
+  assert.match(liveRun, /<h2>Progress<\/h2>/, "how far it is leads the page");
   assert.match(liveRun, /<li class="is-now" aria-current="step"><span class="bar" aria-hidden="true"><i class="on"><\/i><i class="on"><\/i><i class="on"><\/i>/);
   assert.match(liveRun, /three of ten tables migrated/);
   const liveViewer = first["run-live.viewer"].html;
-  assert.match(liveViewer, /<dt>Turn<\/dt><dd><span><b>7<\/b> of 30<\/span><\/dd>/, "a viewer gets the counters");
+  assert.match(liveViewer, /<dt>Turn<\/dt><dd><span>7 of 30<\/span><\/dd>/, "a viewer gets the counters");
   assert.match(liveViewer, /Phase 2 of 4: 3 of 10 done/, "and the phase's integers");
   assert.match(liveViewer, /Phase names and the run's note are shown to operators only\./);
   for (const text of ["migrate the schema", "three of ten tables migrated"]) {
@@ -603,7 +603,8 @@ test("the timeline's query draws, never reads: every Timeline query has one data
 test("the run page says the transcript could not be read when transcriptMeta is unreachable, never that it has not started", async () => {
   const { loadPageData, renderPage } = await import("../src/console/pages.mjs");
   const session = { name: "ops", role: "operator" };
-  const fleetWith = (meta) => ({ runById: async () => ({ missing: true }), runsPage: async () => ({ runs: [], next: null, mirror: "off" }), transcriptMeta: async () => meta });
+  // The queue says the job works, so the page is a run at work whatever its transcript's read answered.
+  const fleetWith = (meta) => ({ runById: async () => ({ missing: true }), runsPage: async () => ({ runs: [], next: null, mirror: "off" }), jobStatus: async () => ({ found: true, state: "active" }), transcriptMeta: async () => meta });
   for (const meta of [{ unreachable: "timed out reaching the transcript" }, { unreachable: "the transcript could not be read (ECONNREFUSED)" }]) {
     const data = await loadPageData("run", { id: "gh-1" }, { fleet: fleetWith(meta), subscriptions: () => ({ subscriptions: [] }), now: () => 1 });
     assert.deepEqual(data.transcript, { unreachable: true, exists: false }, `${meta.unreachable}: a stated failure`);
@@ -634,7 +635,7 @@ test("the run page reads progress by the run (progressOfRun), handing it the rec
   assert.deepEqual(calls, [["progressOfRun", "gh-1", "recovery-enqueued"]], "one read, by the run, after the record");
   assert.deepEqual(data.progressContinues, { as: "gh-1.r1" });
   const html = String((await renderPage("run", { query: { id: "gh-1" }, session, data, readOnly: false })).html);
-  assert.match(html, /This run continues as <a class="mono" href="\/run\?id=gh-1\.r1">gh-1\.r1<\/a>/);
+  assert.match(html, /<h2>Recovering<\/h2>.*href="\/run\?id=gh-1\.r1"/);
   assert.match(html, /<dt>Turns<\/dt><dd>4<\/dd>/);
   // A run that does not continue: no marker, the key as read, the pairing as before.
   calls.length = 0;
@@ -649,7 +650,7 @@ test("the run page reads progress by the run (progressOfRun), handing it the rec
   // Review: a continued attempt whose read threw still shows its own record and says it continues, not the failure.
   assert.deepEqual(down.progressContinues, { as: null });
   const downHtml = String((await renderPage("run", { query: { id: "gh-1" }, session, data: down, readOnly: false })).html);
-  assert.match(downHtml, /This run continues as a recovery job\./);
+  assert.match(downHtml, /the run continues from its last checkpoint in a recovery job/);
   assert.match(downHtml, /<dt>Turns<\/dt><dd>4<\/dd>/);
   assert.doesNotMatch(downHtml, /progress could not be read/);
   // An answer with no progress at all reads as unreachable, never as a snapshot or an absence.
@@ -849,7 +850,7 @@ test("a run page kept because a place could not be read says which, for both rol
     progress: async () => ({ absent: true }),
     runsPage: async () => ({ runs: [], next: null, mirror: "ok" }),
   };
-  const banner = (html) => (String(html).match(/<section id="p-outcome"[\s\S]*?<\/section>/)?.[0] ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/&#39;/g, "'");
+  const banner = (html) => (String(html).match(/<section id="p-wrl-state"[\s\S]*?<\/section>/)?.[0] ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/&#39;/g, "'");
   for (const [what, over, unread] of [
     ["a queue lookup over a set that was not whole", { jobStatus: async () => ({ found: null, state: null, continuesAs: null, queuedAs: null }) }, [RUN_PLACES.queues]],
     ["a queue that could not be read", { jobStatus: async () => ({ unreachable: true }) }, [RUN_PLACES.queues]],

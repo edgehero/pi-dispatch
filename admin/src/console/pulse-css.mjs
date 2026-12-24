@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "6c3bd2ae2a65b5c1bb8c8abd1e06e8a8a0fe6f455ff1f1e4cee8dbc9bc03cfa7";
+export const PULSE_CSS_SHA256 = "43fffb0aba26b4c457c2e7542685a0c7c26633caed112e2b211eb54842134c1c";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1011,6 +1011,7 @@ tr.tk--asked { outline-offset: 2px; }
 .ch--off { background: transparent; border: 1.5px dashed var(--line-strong); }
 .ch--off .ic { color: var(--ink-faint); }
 .chs--plain .ch .ic { color: var(--ink-muted); }  /* a strip that explains: nothing in it runs now, so nothing is blue */
+.chs--4 { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }  /* a strip of a few steps fills its card, wide or narrow */
 
 /* a setting a line, and its switch */
 .setl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; padding: 0; list-style: none; }
@@ -1071,10 +1072,10 @@ input.wf-box.wf-box--field::placeholder { color: var(--ink-faint); font-weight: 
 .wf-pick:has(.wf-pick__s) .ic { pointer-events: none; }
 .wf-pick__s { appearance: none; field-sizing: content; position: relative; flex: 0 1 auto; align-self: stretch; box-sizing: border-box; min-width: 0; max-width: 350px; margin: 0 -34px 0 -96px; padding: 0 34px 0 96px; border: 0; background: transparent; color: var(--ink); font-size: 13px; font-weight: 700; text-overflow: ellipsis; cursor: pointer; outline: none; }  /* the list that names the pill, over all of it: what it adds on each side it takes back, so its name stands where it would */
 .wf-dlg__form { display: grid; gap: 18px; min-width: 0; }  /* a dialog's form, its parts as far apart as the dialog's own */
-@media (max-width: 1180px) { .chs { grid-template-columns: repeat(3, minmax(0, 1fr)); } .wf-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wf-dlg__draft .wf-fold .wf-props { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1180px) { .chs:not(.chs--4) { grid-template-columns: repeat(3, minmax(0, 1fr)); } .wf-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wf-dlg__draft .wf-fold .wf-props { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .wf-panel { padding: 16px; }
-  .chs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chs:not(.chs--4) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .setr { flex-wrap: wrap; }
   .setr:has(.wf-sw) { flex-wrap: nowrap; }  /* a switch keeps its place at the row's end */
   .setr > .seg { max-width: 100%; overflow-x: auto; }  /* a setting's choices scroll inside their row */

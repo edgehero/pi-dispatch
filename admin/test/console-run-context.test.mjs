@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadPageData } from "../src/console/pages.mjs";
-import { runRecovery, runHost, runWhy, runCostPanel, runSummary, runOutcome, runSession, runChain } from "../src/console/panels/run.mjs";
-import { runHeadline, runChat, runResources, runModels, runSecrets, runProgress, runActionsPanel } from "../src/console/panels/run.mjs";
+import { runCostPanel, runEndedProps, runSession, runChain } from "../src/console/panels/run.mjs";
+import { runRecovery, runRefused } from "../src/console/panels/run-live.mjs";
+import { runChat, runResources, runModels, runSecrets, runActionsPanel } from "../src/console/panels/run.mjs";
+import { runHeadline, runLiveProgress } from "../src/console/panels/run-live.mjs";
+import { runSaid } from "./helpers/run-said.mjs";
 import { RECOVERY_CAP } from "@edgehero/pi-dispatch/recovery-queue";
 import { REPLICAS_MAX } from "@edgehero/pi-dispatch/triggers";
 
@@ -25,7 +28,7 @@ test("run context reads only capped sibling/recovery ids and matching current tr
   assert.deepEqual(data.siblings.map((r) => r.jobId), ["gh-747-r1", "gh-747-r3"]);
   assert.deepEqual(data.recoveryRuns.map((r) => r.jobId), ["gh-747-r2", "gh-747-r2.r1", "gh-747-r2.r2"]);
   assert.equal(data.trigger.phrase, "pi:fix");
-  const out = String(runSummary(view(data)));
+  const out = String(runEndedProps(view(data)));
   assert.match(out, /row 3/); assert.match(out, /pi:fix/); assert.match(out, /as the triggers file says now/); assert.match(out, /forge/);
   assert.match(out, /gh-747-r1/);
   const tooMany = record({ replicas: 200, replica: 2, checkpoints: undefined, reason: null });
@@ -70,11 +73,11 @@ test("refusal context uses published host floor, newest doctor and queue facts, 
     runById: async () => ({ record: own }), runsPage: async () => ({ runs: [] }), snapshot: async () => snapshot,
     runsWindow: async () => ({ byReason: { "backend-floor": 3 } }),
   } });
-  const why = String(runWhy(view(data))), host = String(runHost(view(data)));
-  assert.match(why, /PI_BACKEND_FLOOR/); assert.match(why, /2 failing, 1 warning, 4 passing/);
-  assert.match(why, /reason=backend-floor/); assert.match(why, /data-copy/);
-  assert.match(host, /The egress proxy is not running/); assert.match(host, /Queue waiting/); assert.match(host, />4</); assert.match(host, />1</);
-  assert.doesNotMatch(String(runWhy(view(data, "viewer"))), /data-copy|<code>/);
+  const why = String(runRefused(view(data)));
+  assert.match(why, /egress allowlist: enforced/); assert.match(why, /The egress proxy is not running\. 2 failing, 1 warning, 4 passing/);
+  assert.match(why, /reason=backend-floor">3<\/a> in the last 24 hours/); assert.match(why, /data-action="host-doctor"/);
+  assert.match(why, /4 waiting, 1 working/); assert.match(why, /last beat 10s ago/);
+  assert.doesNotMatch(String(runRefused(view(data, "viewer"))), /data-copy|data-action|<code>/);
 });
 
 test("recovery track uses counts without invented checkpoint times, shows restored call judgments and costs per hold", () => {
@@ -83,15 +86,15 @@ test("recovery track uses counts without invented checkpoint times, shows restor
   const recovery = String(runRecovery(view(data)));
   assert.match(recovery, /<svg/); assert.match(recovery, /evenly spaced/); assert.match(recovery, /their times and kinds were not recorded/);
   assert.equal((recovery.match(/<circle/g) ?? []).length, 5);
-  assert.match(recovery, /checkpoint 3/); assert.match(recovery, /Calls interrupted/); assert.match(recovery, /Re-picked/); assert.match(recovery, /mini1/);
+  assert.match(recovery, /checkpoint 3/); assert.match(recovery, /Calls interrupted/); assert.match(recovery, /Picked up again/); assert.match(recovery, /mini1/);
   const cost = String(runCostPanel(view(data)));
   assert.match(cost, /whole hold after it was lost/); assert.match(cost, /held while it runs/); assert.match(cost, /four|4 per-job caps/);
 });
 
 test("cancelled-before-start keeps its word, viewer banner has no actions, session reasons are sentences", () => {
   const own = record({ outcome: "policy", reason: "operator-cancel", budgetReserved: false, exitCode: null, tokens: null });
-  assert.match(String(runOutcome(view({ run: { record: own } }))), /Cancelled before it started/);
-  assert.doesNotMatch(String(runOutcome(view({ run: { record: own } }, "viewer"))), /banner__act|data-action|data-copy/);
+  assert.match(String(runSaid(view({ run: { record: own } }))), /Cancelled before it started/);
+  assert.doesNotMatch(String(runSaid(view({ run: { record: own } }, "viewer"))), /banner__act|data-action|data-copy/);
   const done = record({ outcome: "completed", reason: null, session: { resumed: false, reason: "absent", bytes: 2048 }, plan: { outcome: "refused", reason: "plan-stale" }, chainRefused: 2 });
   const data = { run: { record: done }, children: [], childrenSearched: 100 };
   const session = String(runSession(view(data)));
@@ -120,7 +123,7 @@ test("resources include physical host CPU count alongside its admission CPU budg
 test("the original lost attempt shows its completed recovery's restored-call metadata", () => {
   const own = record(); const recovery = record({ jobId: `${own.jobId}.r1`, recoveryOf: own.jobId, recovered: { n: 1, from: "live", checkpointSeq: 2, fromAttempt: 1, replayed: 3, interrupted: 1, notStarted: 2 } });
   const out = String(runRecovery(view({ run: { record: own }, recoveryRuns: [own, recovery] })));
-  assert.match(out, /checkpoint 2/); assert.match(out, /Calls replayed/); assert.match(out, />3</); assert.match(out, /root context files reset/);
+  assert.match(out, /checkpoint 2/); assert.match(out, /Calls replayed/); assert.match(out, />3</); assert.match(out, /root context files as the base commit has them/);
 });
 
 test("model cache writes count both lifetimes and shadowed bundle names are not received-value chips", () => {
@@ -135,16 +138,16 @@ test("continuation progress pairs the lost attempt summary with live recovery nu
   const own = record({ progress: { turns: 2, steps: 3, failed: 1, interrupted: 0, toolMs: 1000, longestStepMs: 1000, phasesDeclared: 0, lastPhaseIndex: null, tools: { bash: 3 } } });
   const progress = { v: 1, turn: 7, steps: 10, failed: 2, interrupted: 1, replayed: 3, running: [{ tool: "bash", since: AT - 1000 }], recent: [], phase: { index: 0, done: 1, total: 2 }, phases: ["PRIVATE-PHASE"], note: "PRIVATE-NOTE", prior: null, startedAt: AT - 10_000, updatedAt: AT, ended: false, outcome: null };
   const data = { run: { record: own }, progressContinues: { as: `${own.jobId}.r1` }, recoveryProgress: { progress }, recoveryLive: { host: "mini2", maxTurns: 40 } };
-  const op = String(runProgress(view(data))), viewer = String(runProgress(view(data, "viewer")));
-  assert.match(op, /This run continues as/); assert.match(op, /Recovery progress/); assert.match(op, /<b>7<\/b> of 40/); assert.match(op, /Replayed calls/); assert.match(op, /PRIVATE-PHASE/); assert.match(op, /PRIVATE-NOTE/);
-  assert.match(viewer, /<b>7<\/b> of 40/); assert.doesNotMatch(viewer, /PRIVATE-PHASE|PRIVATE-NOTE/);
+  const op = String(runLiveProgress(view(data))), viewer = String(runLiveProgress(view(data, "viewer")));
+  assert.match(op, /The recovery, .*gh-747-r2\.r1.*, is at work\./); assert.match(op, /Before its host was lost/); assert.match(op, /7 of 40/); assert.match(op, /Replayed calls/); assert.match(op, /PRIVATE-PHASE/); assert.match(op, /PRIVATE-NOTE/);
+  assert.match(viewer, /7 of 40/); assert.doesNotMatch(viewer, /PRIVATE-PHASE|PRIVATE-NOTE/);
 });
 
 
 test("a lost attempt that is continuing offers its recovery and sibling, without a paid re-run", () => {
   const data = { run: { record: record() }, chat: { activeJobId: "gh-747-r2.r1" }, siblings: [record({ jobId: "gh-747-r1" })] };
-  const out = String(runOutcome(view(data)));
-  assert.match(out, /Open recovery run/); assert.match(out, /Open sibling replica/); assert.doesNotMatch(out, /data-action="rerun"|Open target on the forge/);
+  const out = String(runSaid(view(data)));
+  assert.match(out, /Open gh-747-r2\.r1/); assert.match(String(runEndedProps(view(data))), /href="\/run\?id=gh-747-r1"/, "its sibling is one of its related runs"); assert.doesNotMatch(out, /data-action="rerun"|Open target on the forge/);
   assert.equal(String(runActionsPanel(view(data))), "");
 });
 
@@ -253,22 +256,22 @@ test("issue #1008: the allowance used rounds up, as the runner's allowance guard
 test("a run says whether the warnings at 70% of its turn and time limits were queued, and a run without the keys renders as before (issue #1055)", () => {
   const run = (tokens, limits = { idleMinutes: 15, stallMinutes: 0, maxMinutes: 60, basis: "activity" }) => view({ run: { record: record({ outcome: "completed", reason: null, turns: 22, maxTurns: 30, tokens: { input: 1, output: 1, total: 2, metered: true, ...tokens }, limits }) } });
   const warned = run({ turnsWarned: 1, timeWarned: 1 });
-  assert.match(String(runSummary(warned)), /<dt>Turn warning<\/dt><dd>queued for the agent at 70% of the turn limit<\/dd>/);
+  assert.match(String(runEndedProps(warned)), /<dt>Turn warning<\/dt><dd><span>queued for the agent at 70% of the turn limit<\/span><\/dd>/);
   assert.match(String(runResources(warned)), /<dt>Time warning<\/dt><dd>queued for the agent at 70% of the time limit<\/dd>/);
   const quiet = run({ turnsWarned: 0, timeWarned: 0 });
-  assert.match(String(runSummary(quiet)), /<dt>Turn warning<\/dt><dd>not queued<\/dd>/);
+  assert.match(String(runEndedProps(quiet)), /<dt>Turn warning<\/dt><dd><span>not queued<\/span><\/dd>/);
   assert.match(String(runResources(quiet)), /<dt>Time warning<\/dt><dd>not queued<\/dd>/);
   // A run that watched no time limit (none was set) carries `turnsWarned` alone; one from before issue #1055 neither.
   const noCeiling = run({ turnsWarned: 0 }, { idleMinutes: 15, stallMinutes: 0, maxMinutes: null, basis: "activity" });
   assert.doesNotMatch(String(runResources(noCeiling)), /Time warning/);
   const older = run({});
-  assert.doesNotMatch(String(runSummary(older)), /Turn warning/);
+  assert.doesNotMatch(String(runEndedProps(older)), /Turn warning/);
   // Issue #1456: a run with no turn limit was never warned of one, whatever an older job image wrote, and its turns stand alone.
   const lifted = run({ turnsWarned: 0 });
   lifted.data.run.record.maxTurns = "none";
-  assert.doesNotMatch(String(runSummary(lifted)), /Turn warning|of none|of 9007199254740991/);
+  assert.doesNotMatch(String(runEndedProps(lifted)), /Turn warning|of none|of 9007199254740991/);
   assert.doesNotMatch(String(runResources(older)), /Time warning/);
-  for (const bad of [true, "1", 2, -1]) assert.doesNotMatch(String(runSummary(run({ turnsWarned: bad }))), /Turn warning/, `${bad}: only 0 or 1 is said`);
+  for (const bad of [true, "1", 2, -1]) assert.doesNotMatch(String(runEndedProps(run({ turnsWarned: bad }))), /Turn warning/, `${bad}: only 0 or 1 is said`);
 });
 
 test("issue #998: the Model usage card says where the main model's credential came from, a declared key by its name and by what declared it, and nothing for a record without it", () => {

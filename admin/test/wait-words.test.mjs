@@ -111,16 +111,16 @@ test("In line's phrase per bucket: the top reasons by count, the rest counted", 
 
 test("a queued job's run page loads the waiting jobs alone (no snapshot) and says why it waits; a viewer is told where it is changed", async () => {
 	const { loadPageData } = await import("../src/console/pages.mjs");
-	const { runOutcome } = await import("../src/console/panels/run.mjs");
+	const { runState } = await import("../src/console/panels/run-live.mjs");
 	const waiting = { rows: [row({ jobId: "gh-q1", why: "scope-repo", bucket: "slot", scope: "0123456789abcdef", limit: 2 })], truncated: false };
 	let snapshots = 0;
 	const fleet = new Proxy({}, { get: (_t, key) => (key === "waiting" ? async () => waiting : key === "snapshot" ? async () => (snapshots++, {}) : undefined) });
 	const data = await loadPageData("run", { id: "gh-q1" }, { fleet, runById: async () => ({ missing: true }) });
 	assert.equal(snapshots, 0, "no snapshot for the run page");
 	assert.deepEqual(data.waiting, waiting);
-	const html = (role) => String(runOutcome({ role, query: { id: "gh-q1" }, data: { waiting, run: { missing: true } } }));
-	assert.match(html("operator"), /Why it waits: Its repository&#39;s concurrent limit is full\. A limit on its repository or folder, 2 at once\.<\/p><p>What you can do: <span class="wl__do"><a class="link" href="\/settings#cf-scoped-limits">Change the limit<\/a><\/span><\/p>/);
-	assert.match(html("viewer"), /<p>Where an operator changes it: /);
+	const html = (role) => String(runState({ role, query: { id: "gh-q1" }, data: { waiting, run: { missing: true } } }));
+	assert.match(html("operator"), /Why it waits: Its repository&#39;s concurrent limit is full\. A limit on its repository or folder, 2 at once\.<\/span><\/p><div class="tk__acts"><a class="btn btn--sm" href="\/settings#cf-scoped-limits">Change the limit<\/a><\/div>/);
+	assert.match(html("viewer"), />Where an operator changes it: /);
 });
 
 test("a paused dispatcher's lever opens that dispatcher; a one-model wait says its time once; a missing file is no proof a row is gone", () => {
@@ -252,7 +252,7 @@ test("the chat's model times: a model a sign-in only a person can renew holds ha
 
 test("a queued job's run page reads the subscriptions' state when its wait names a connection, and says a sign-in to renew as one", async () => {
 	const { loadPageData } = await import("../src/console/pages.mjs");
-	const { runOutcome } = await import("../src/console/panels/run.mjs");
+	const { runState } = await import("../src/console/panels/run-live.mjs");
 	const models = [{ ref: "anthropic/claude-opus-5-5", blocker: "subscription-auth", freeAt: NOW + 240_000 }, { ref: "openai/gpt-5.5", blocker: "cooldown", freeAt: NOW + 600_000 }];
 	const waiting = { rows: [row({ jobId: "gh-q2", why: "subscription-auth", bucket: "check", connection: "claude-max", strategy: "random", models })], truncated: false };
 	const status = { state: "ready", partial: false, connections: [{ id: "claude-max", state: "reauth-required" }] };
@@ -260,7 +260,7 @@ test("a queued job's run page reads the subscriptions' state when its wait names
 	const fleet = { waiting: async () => waiting, subscriptionAuth: async () => (asked++, status) };
 	const data = await loadPageData("run", { id: "gh-q2" }, { fleet, runById: async () => ({ missing: true }) });
 	assert.deepEqual([asked, data.waitingSubscriptions], [1, status]);
-	const out = String(runOutcome({ role: "operator", now: NOW, query: { id: "gh-q2" }, data }));
+	const out = String(runState({ role: "operator", now: NOW, query: { id: "gh-q2" }, data }));
 	assert.match(out, /Subscription <span class="code">claude-max<\/span>, which needs signing in again; its pool: /);
 	assert.ok(!out.includes("renewing"), out);
 	// A wait that names no subscription asks nothing more.

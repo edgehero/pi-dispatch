@@ -5,6 +5,7 @@ import { STEER_MAX_MESSAGES } from "@edgehero/pi-dispatch/steer-inbox";
 import { dataUnread } from "../src/console/panels/common.mjs";
 import { FORK_NOT_SAVED, FORK_WHY, MESSAGE_WHY, forkOffer, runActionsPanel, runChat, runInbox } from "../src/console/panels/run-actions.mjs";
 import { steerNotTaken } from "../src/job-actions.mjs";
+import { LIVE_WORLDS, livePanels } from "./helpers/run-live-goldens.mjs";
 
 // Issue #1360, the WorkRunActions card: what its panels draw of each answer their planners give. That the page and the planners
 // agree over real state is console-run-actions.integration.test.mjs's; here each answer is put in by hand, every one of them.
@@ -101,4 +102,12 @@ test("a viewer's and a read-only console's Actions hold no form", () => {
   assert.equal(draw({}, { role: "viewer" }), "");
   const page = draw({}, { readOnly: true });
   assert.ok(!page.includes("data-action") && page.includes("This console is read-only, so it sends nothing."));
+});
+
+test("a run that goes on under its own id, at work or in line again, offers no Run again and no Fork beside its earlier try's record", async () => {
+  for (const id of ["working-again", "queued-again"]) {
+    const panels = await livePanels(LIVE_WORLDS[id](), "operator");
+    assert.equal(panels["p-actions"], "", id);
+    assert.doesNotMatch(Object.values(panels).join(""), /data-action="(?:rerun|run-fork)"/, id);
+  }
 });

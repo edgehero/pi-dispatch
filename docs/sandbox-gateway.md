@@ -123,7 +123,7 @@ can also end the shell, just as in a native terminal. The gateway itself exposes
 Only new output is shown; the original terminal may already hold the prompt. The gateway does not replay terminal
 history or inject Enter to redraw it, since that could execute a command already being typed in the native terminal.
 
-The run's Workspace row also offers native opening, command copy and confirmed End. Its next step reflects the
+The run's Workspace card also offers native opening, command copy and confirmed End. Its next step reflects the
 run's outcome. **Prepare from this run** opens the existing preparation form; it does not start a shell. Without a
 recorded created pull request, its ref starts at HEAD. Review and explicitly choose a current compatible trigger
 and host when the original trigger cannot be established. Findings go through the existing instruction editor or

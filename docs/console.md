@@ -929,7 +929,7 @@ opens the page it pointed at.
 | `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), with paging. The filters stand first: one search for a repository, a target or a job id, a chip per project, the outcome, and the other lists under **More filters** ([Finding runs](#finding-runs)). Then **Every attempt**: the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled; All, Awaiting input, Failed and Only problems; and a row per run with [its mark](#marks-and-the-help-button), its id, what it worked on with how it ended and why ([Outcomes and reasons](#outcomes-and-reasons)), what started it and its model, its host and venue, how long it took, what was paid with its tokens and cap, and how long ago it ended. A completed run that lacked its flow or an extension says so ([What a run loaded](#what-a-run-loaded)). Under the list the page says where it was read from. Beside it **Questions runs keep asking**, for operators ([Zero touch](#zero-touch)), and a tile for the delivered work of #1308. On a phone each run is a block of its own. |
 | `/runs/sandboxes` | Operators only: kept workspaces and registered shells across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
 | `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, against the 5% goal: the numbers, the questions runs keep asking, each project, the fixes and what counts as a touch ([Zero touch](#zero-touch)). |
-| `/run?id=<job id>` | One run in the Pulse main/side grid: a job id, with the run's short link beside it for an issue, pull request or merge request ([A run's short link](#a-runs-short-link)), status, project/target/host headline and state panels for live, ended, refused, parked or recovering runs. Progress and the transcript update on one connection, attaching without reload. A **Loaded** card says what the run had ([What a run loaded](#what-a-run-loaded)), and an **Artifacts** card lists the files a forge job kept ([A run's artifacts](#a-runs-artifacts)). Chat, Inbox, Sandbox, Secrets, cost/model usage, resources, sessions and chain appear where relevant. Operators get eligible Cancel, answer, re-run and terminal actions through previews; viewers see status, numbers, the Loaded card's names, versions, image and tool names and the files a run kept, with a banner explaining what is hidden. |
+| `/run?id=<job id>` | One run, at one address from start to end: [while it goes on](#the-page-of-a-run-that-still-goes-on), waits for a person or was refused before it started, and [once it ended](#the-page-of-an-ended-run). It updates by itself on one connection, transcript included. Its short link stands with its id in About this attempt ([A run's short link](#a-runs-short-link)). Operators get Cancel, the answer, re-run and terminal actions through previews; viewers see states, steps, times and the files a run kept, with a line saying what is hidden. |
 | `/runs/kept?id=<job id>&name=<file>` | One kept file inside the console ([A kept file inside the console](#a-kept-file-inside-the-console)): a run's (`?id=`) or a resident's page (`?resident=<name>`), with `&host=<host>` for the file of that host and no other; without it, this console's host is looked at first. Text and HTML pages are drawn in a sealed frame under a strip that says what the frame allows; an image is drawn whole; anything else is a Download. A person's page: an agent token is refused it. |
 | `/runs/kept-pages` | Every page and file a run or an always-on automation kept, newest first, whichever host keeps it ([Every kept page and file](#every-kept-page-and-file)). A person's page: an agent token is refused it. `?before=<ms>&name=<file>` with `&id=<job id>` or `&resident=<name>` is the page behind that file, as Older writes it. |
 | `/parked` | Tasks' Needs you: everything that waits for a person, the most urgent first, in one list: questions, approvals, an always-on automation's questions, roadmaps, failed jobs, machines, subscriptions and the board's own Needs you tasks, 20 to a page (`?part=2` is the next). A row's reference opens its task, where every way to answer is ([Needs you](#needs-you)). |
@@ -2780,7 +2780,7 @@ of its own, while always-on automations, reviews and follow-ups use 30 turns.
 ### The page of an ended run
 
 A run's page has one address from start to end. While the run is at work, waits for a person or was refused before it
-started, the page is the live one the sections below describe. Once the run has ended and nothing of its job goes on (no
+started, it has [the page of a run that still goes on](#the-page-of-a-run-that-still-goes-on). Once the run has ended and nothing of its job goes on (no
 retry in line under the same id, no recovery at work), the page draws what an attempt left behind, and a page that was open
 meanwhile turns into it by itself:
 
@@ -2846,70 +2846,77 @@ the file a worker writes where `PI_CAPTURE_JOB_LOGS=1` is set there (off by defa
 
 `GET /api/run-log?id=<run>` is the address behind the button: plain text for an operator's session, and 403 for everybody else.
 
-### The run page's outcome
+### The page of a run that still goes on
 
-A run's page starts with an **Outcome** panel, the same for a viewer and an operator: the outcome word (completed,
-refused, failed, awaiting input or cancelled, in its colour), the reason's whole explanation from the reason catalog,
-**What to do**, and a link to the reason's heading in [reasons.md](reasons.md) on the repository's GitHub page (the
-console serves no docs of its own, and the link goes to `main`, which holds every reason a released worker can write).
-Where the record's detail (`why`) says which of a reason's messages the worker posted, the panel says that one. A
-reason this console does not know (from a newer worker) is shown as its word with "no explanation yet", and an
-outcome word it does not know is shown as it is, cut at 64 characters. For a run refused on this console's own host,
-where a console page has the form that fixes the reason, an operator also gets a button to it beside What to do,
-which stays word for word: an unknown secret profile or bundle profile opens Secrets.
+A run that is in line, at work, waiting for a person, recovering, or was refused before it started has this page. One card
+at the top says which state it is in, in one sentence, with the button that moves it on where there is one. Everything on it
+updates by itself.
 
-When the page has no record to show, the Outcome panel says why, once: the id is not a run id, the run is still going
-(a record is written when a run ends), the job is queued, the job ended but its record is on another host with no run
-mirror, or no such run is known; or that its record could not be read (this host's record file is there but is not one
-it can read, or the fleet's run mirror did not answer), which it names, with Reload to try again, rather than say there
-is no such run; or, when neither holds a record and something else the console looks in could not be read (the queues,
-the live transcript or the run's progress), which of those it could not read, so it cannot say whether the run exists.
-The record's panels are then left out rather than each saying the same thing. A page that cannot say whether the run
-exists answers with status 503; a run the console finds anywhere, a queued job included, is a 200; and an id it looked
-for everywhere and found nowhere opens the run-not-found page instead ([Error pages](#error-pages)). Before it calls a
-job gone, the console looks for the fleet's queues again, once for everything the page asks, so a job queued a moment
-ago on a queue it had not seen yet (a host that started, took a run onto its own queue and stopped) is found. Only
-opening or reloading the page looks again: its live updates do not, and keep what the page was told when it opened
-about a job it did not find. A
-queued or running job's sentence is a grey note (nothing is wrong, the record comes at its end); the others are
-amber. A queued job's page shows the waiting transcript state. When its worker starts publishing, the transcript attaches without a reload.
+- **At work.** **Progress** leads: the skill's step or pi's phase, turns against the limit, the tool that runs now and the last
+  steps ([Run progress](#run-progress)). **Live** under it is the transcript ([The live transcript](#the-live-transcript)), an
+  operator's, and below it the chat with this run and its inbox. **Cancel** stands in the head, for an operator, with the
+  same checks as on Fleet.
+- **In line.** The card says why it waits, in the words the System page has ([In line](#in-line)): the lock it
+  needs, a limit that is full, a pause, a model or a sign-in that is not there now. The one button is what takes it on where
+  something does (Start now, or the page of the limit), and other ways stand beside it. A viewer reads where an operator
+  changes it. Its transcript attaches when it starts, without a reload.
+- **It asks a person.** [The request](#answering-a-request) leads the page, with everything it says and the form that
+  answers it. Where this console cannot take the answer, the card says so, and where to answer.
+  Answered, or being answered, it leads to the run that took the answer.
+- **No sign of life.** Its progress did not change for 3 minutes. That is what the card says, and not that it failed: Fleet
+  shows whether its machine still beats.
+- **Working again, or in line again.** An earlier try of the same run ended and the worker tries once more. The new try's
+  progress and transcript lead, and the card says that what stands beside is the earlier try's. Between the end of the
+  last try and its record, the card says that the record is not here yet.
+- **Recovering.** The machine was lost while it worked, and the run goes on from its last checkpoint under another id
+  ([durable runs](durable-runs.md)). The card leads to that run, and **Recovery**, an operator's, shows both attempts on one line with
+  their checkpoints, each attempt with its own cost and never a sum. A recovery in line says how long it waits for its machine.
+- **Refused before it started.** **Why it was refused** has the reason and what to do from the [reason catalog](reasons.md), the
+  rule that said no, how often the same rule refused in the last 24 hours, and its machine, queue, doctor and venue floor as they are now. Its button is the
+  page that puts the cause right: Secrets for a profile, Connections for a sign-in to an MCP server, Limits for a budget. It had
+  no container, so there is no Progress, transcript or workspace, and nothing was spent.
+- **Cancelled before it started** says only that, and what ran: nothing.
+- **What happens next**, on a refused run's page: what stopped it, the cause, putting it right and running it again, with
+  who moves each one on.
 
-For a run waiting for an answer, **What to do** names answering from the console only where the page's Chat panel can
-take the answer; when it cannot (for example, the queue no longer holds the job's data), it says to reply on the issue
-or pull request instead.
+**About this attempt**, at the side, holds what is known while no record is written: its task, id, machine, model, when it
+started and how long it stood in line, and its limit. What nobody knows until it ends says that, such as what
+started it. The rest of an attempt's facts are written when it ends.
 
-A run **refused before it started** (refused, with no tokens, no exit code and no budget slot held, which is what most
-refusals before any spend write) never had a container, so its page has no Progress, Chat or live transcript section.
+**Workspace**, an operator's, says when a shell can be opened and who is in one
+([the sandbox commands](#opening-a-sandbox)). **Merge gate** shows what the gate decided about its pull request
+([merge grants](merge-grant.md)).
+
+A viewer sees the states, the steps, the counts and the times, and no word pi or a person wrote: no transcript, chat, phase name, note, cost or
+command.
+
+When the console finds no record and nothing at work, the card says which it is: the address is not a run id; the job ended and
+its record is on another host with no run mirror; its record could not be read (this host's file is not one it can read, or the
+fleet's run mirror did not answer); or something else it looks in could not be read (the queues, the live transcript, the
+progress), so it cannot say whether the run exists. A page that cannot say answers with status 503; a run the console finds
+anywhere, a queued job included, is a 200; and an id it looked for everywhere and found nowhere opens the run-not-found page
+([Error pages](#error-pages)). Before it calls a job gone, the console looks for the fleet's queues once more, so a job
+queued a moment ago on a queue it had not seen yet is found. Only opening or reloading the page looks again: its live updates keep what the page was told when it opened.
+
+Every reason on this page is a word of the catalog. One a newer worker wrote is shown as that word with "no explanation yet", an
+outcome this console does not know is shown as it is, cut at 64 characters, and an older worker's error text is hidden.
+
+### A run a newer release recorded
 
 A run whose record a **newer pi-dispatch** wrote (issue #761), or whose record carries a version no release writes,
-shows only what keeps its meaning in every release: the Outcome panel with the outcome word, how long it took and on
-which host, and a Run card with its job id, outcome, attempt, kind, project, host and times, under the sentence
-"Written by a newer pi-dispatch; only its core facts are shown (id, attempt, outcome, times, host, kind and
-project)." Every other panel and the transcript are left out, and the run cannot be re-run from here. Totals on the
+shows only what keeps its meaning in every release: how it ended, how long it took and on which host, and its job id, attempt, kind,
+project and times, under the sentence "Written by a newer pi-dispatch; only its core facts are shown (id, attempt, outcome,
+times, host, kind and project)." Every other panel and the transcript are left out, and the run cannot be re-run from here. Totals on the
 other pages leave such records out and say how many ("2 records from a newer pi-dispatch not read"). Upgrade the
 console to read them whole.
 
-The Run card labels the kind "Forge" when it names a forge (`github`, `gitlab`, `forgejo`, `azure`) and "Kind"
-otherwise (`local`, or a kind a newer release added), on every run's page.
-
-The Session and plan panel and the Recovery row use the catalog's plain sentences. A saved session says it is kept for the next run; session transcript size is shown in KB.
-
-The title shows the wrapping job id, status and a line of project, target, flow, host and start/end. A running job
-has **Cancel run** in that head for an operator on a console that takes changes; its preview and Confirm use the
-same cancellation checks as Fleet. Progress shows elapsed time, turns against the pickup budget, running tool time,
-phase chapters or no-progress stripes and three recent steps. A lost attempt with a queued or active recovery reads
-**Recovering** and **Failed, continuing**, with a link to the recovery. Recovery policy ends read failed, an operator
-cancel reads cancelled and a park reads awaiting input in the banner, transcript end and stream status alike.
-
-An ended run's page is [its own](#the-page-of-an-ended-run). A run refused before it
-started collapses the unused panels into one sentence, explains the host rule and offers Fleet and an eligible re-run.
-A viewer's banner names what is kept from them on the page they have: on a run at work the transcript, chat, phase names, notes, failure
-details and actions, on an ended run [every part of the attempt that is an operator's](#the-page-of-an-ended-run). No form or command
-is sent to a viewer. Every reason shown on this page must be a reason token, so an older worker's error text is hidden.
+A viewer's banner names what is kept from them on the page they have: of a run that has not ended the transcript, chat, phase names,
+notes, failure details and actions, of an ended run [every part of the attempt that is an operator's](#the-page-of-an-ended-run). No
+form or command is sent to a viewer.
 
 ### This work
 
-Below the Outcome panel, a run on an issue or a pull request has **This work** (issue #1309), while it runs and after:
+A run on an issue or a pull request has **This work** (issue #1309), while it runs and after:
 its task across every run on it, from the item's [work record](work.md). The task's pull request (open, a draft, merged or closed, and whether it
 is the job's own) with a link to it on its forge, its head's checks ("9 of 9 passed at the head"), its review, whether
 it merges cleanly, what every run on the task cost, and each run with why it started (the first run, an answer, an
@@ -2948,14 +2955,13 @@ is what ran.
 
 **Where to read it:**
 
-- **A run's page**, folded as **What it loaded** at the side of an ended run, open where something needs a look, and in the
-  **Loaded** card under the Run card of any other. Its top line says whether everything the trigger asks for
+- **A run's page**, folded as **What it loaded** at the side of an ended run, open where something needs a look, once it has a record. Its top line says whether everything the trigger asks for
   loaded, or names what did not, with a button to where that is fixed. Under it is one line per kind: pi and its image,
   the model, extensions, skills, MCP servers and tools, plus **Prompt additions** when their source hashes were
   recorded. A fold holds each item and where it came from, what was left out,
   and what no top line mentions: a skill a package had replaced, prompt templates and themes, and an extension the
   recursion guard dropped.
-- **The Runs list and the run's outcome banner.** A run that completed without its flow reads **Completed, without its
+- **The Runs list and the run's Outcome.** A run that completed without its flow reads **Completed, without its
   flow**, and one with an extension that failed to load reads **Completed, with a failed extension**, or says how many,
   or says both. Its record still says `completed`, so no count moves and `outcome=completed` still finds it, and **Only
   problems** lists it too ([Finding runs](#finding-runs)). The `/dispatch` panel's row and a project's recent runs say the
@@ -3044,7 +3050,7 @@ its hosts view (`u`).
 Every running job shows where it is. The fleet page's running jobs have a Progress column (Home lists each in pi is working on with its step, and the Timeline page draws each
 running job, without one): the
 turn, the steps done and failed, the tool running now and for how long, and the phase (2 of 4) when the job reports
-phases. The run page has a Progress panel at the top: elapsed time, turns against the budget, the same counters, the tool running and its duration, the three most recent steps with how
+phases. The page of a run at work leads with **Progress**: turns against the limit, the same counters, the tool running and its duration, the three most recent steps with how
 long each took, and the phase as numbers ("Phase 2 of 4: 3 of 10 done"). An operator also sees the phase names the
 agent gave, a bar for the current phase and the note the agent gave with its latest report (a report without a note
 clears it); a viewer sees the numbers and the tool names only. A finished run shows the summary its run record
@@ -3078,21 +3084,21 @@ run page is a live page: its panels and transcript share one connection and one 
 - **Where it comes from**: each worker writes one small Valkey key per running job, kept 24 hours after the run
   ends. `PI_RUN_PROGRESS=0` on a worker stops it.
 - **A stale job says so.** The worker rewrites a running job's key at least every 30 seconds. When it has not changed
-  for 3 minutes the worker has probably stopped (a crash, a kill, a lost Valkey): the run page says "Stale: no update
+  for 3 minutes the worker has probably stopped (a crash, a kill, a lost Valkey): the run page says "No sign of life", with "No update
   for 4 min; the worker may be gone.", the Progress column ends with "no update for 4 min; the worker may be gone",
   and the running ages stop counting.
-- **A retried job.** A retry keeps the job's id. While the next attempt runs, the run page shows it live under "An
-  earlier attempt of this run ended (failed); this is the attempt after it." A running job's row never shows the
+- **A retried job.** A retry keeps the job's id. While the next attempt runs, the run page shows it live under "Working
+  again": an earlier try of this run ended, and this is the one after it. A running job's row never shows the
   final numbers of the attempt before it.
 - **A recovered run** (`run.recover`). A recovery has its own job id (`<run>.r1`), so it is not a retry: its page
-  shows the run's live progress, and the page of the attempt it continues shows that attempt's own numbers with
-  "This run continues as" and a link to the recovery job.
+  shows the run's live progress, and the page of the attempt it continues says "Recovering", with a link to the recovery
+  job, how far the recovery is, and folded under that the attempt's own numbers.
 
 The `/dispatch` panel's running rows show the same, with the phase name clipped.
 
 ### Which key a run spent
 
-An ended run's **Tokens and dollars** and the **Model usage** card of any other have a **Credential** row: where its main model got its key. "the trigger's declared key
+**Tokens and dollars**, on the page of a run with a record, has a **Credential** row: where its main model got its key. "the trigger's declared key
 OPENAI_API_KEY" is a key the trigger named in `run.secrets` (an answer draft says "the answer rule's", a question grouping
 "the zeroTouch block's"), "the host's key" a key in the worker's environment, "the host's pi login" a key from pi's
 `auth.json` on the host, "a subscription connection" a connection's access, and "no key (keyless)" a keyless endpoint
@@ -3106,7 +3112,7 @@ release recorded, show no row.
 ### A run's artifacts
 
 A forge job may leave files in `/artifacts` (a screenshot of what it ran, a test report, a log), and the worker keeps
-them for `PI_ARTIFACTS_RETENTION_DAYS` ([artifacts](artifacts.md)). The run page's **Kept files** (**Artifacts** while the run is at work) lists them: each
+them for `PI_ARTIFACTS_RETENTION_DAYS` ([artifacts](artifacts.md)). The run page's **Kept files** lists them: each
 name opens the file, an image is drawn small under its name and opens whole, text opens inside the console
 ([A kept file inside the console](#a-kept-file-inside-the-console)), and anything else downloads. A file that was not kept is one line with its reason. **Viewers see this card and can open the files**, since
 the evidence is for a pull request's reviewer; text files were cleaned of the job's secrets, images and other files were
@@ -3272,7 +3278,7 @@ or not started yet."
   repository", which Tools shows with the calls. Its job image notes it; an image of an earlier release says nothing of
   skills.
 - **Failed calls after the transcript.** Once the transcript has expired, the run's last ten failed tool calls stay on
-  its page under Live transcript, for as long as the run is listed (`PI_LOG_RETENTION_DAYS`, at most 92 days): each
+  its page, with where the transcript stood, for as long as the run is listed (`PI_LOG_RETENTION_DAYS`, at most 92 days): each
   call's tool, its short line and the start and end of its error, at most 1 KiB each, with when it failed. They are
   kept beside the run record, never in it, and only while the transcript is on: with `PI_LIVE_TRANSCRIPTS=0` nothing is
   kept. An operator's alone.
@@ -3297,7 +3303,7 @@ or not started yet."
   mode, how many credential providers the sandbox was given and how many placeholders they bound) and a "Rule hosts"
   row (the hosts its network policy admitted, from your allowlist, model endpoints and the forge; up to 32 listed, the
   rest counted). A run that armed `run.secrets` shows a "Secrets profile" row with the profile's name. The `/dispatch`
-  panel's run detail has the same lines. Whether an MCP server connected is the Loaded card's to say, on any venue
+  panel's run detail has the same lines. Whether an MCP server connected is **What it loaded**'s to say, on any venue
   ([What a run loaded](#what-a-run-loaded)), so none of these rows says it.
 - **A run whose egress proxy went away.** A run whose egress proxy was recreated while it ran shows an "Egress proxy"
   row: how many times the worker put the proxy back on the run's network or granted it again, and, when it was off the
@@ -3862,9 +3868,9 @@ answered by a later run, being answered, finished or unknown) and offers the cha
 - **A run whose question was answered**: **Its question** says how often it was asked, its state, and for a set of
   questions each one with whether it stands in the answer. While the run that takes the answer waits in line, it says
   who answered and offers **Withdraw**, as the task's page does. **Open its task** leads to where it is answered.
-- **Queued, unknown, answered or being answered**: one sentence saying why there is nothing to chat with. A park
-  being answered links the run taking the answer, and a run whose [recovery](durable-runs.md) job is queued links
-  that job.
+- **Queued, unknown, answered or being answered**: no Chat panel. The card at the top of the page says why there is nothing
+  to chat with. A park being answered links the run taking the answer, and a run whose [recovery](durable-runs.md) job is
+  queued links that job.
 
 The running and parked modes keep `pi-dispatch chat <job id>` too, folded below the page's own Chat in a Terminal chat
 card, which opens the same chat in a terminal. A viewer sees the run's
@@ -3971,11 +3977,11 @@ pi-dispatch opener install --config sandbox-hosts.json
 Re-running this command explicitly replaces the opener's approved hosts. A link cannot enroll or change a host. The
 console never sends its own host configuration to the local handler automatically.
 
-A run page has one operator-only **Workspace** row above its facts. A completed run says **Try it before you merge**,
+A run's page has one operator-only **Workspace** card. A completed run says **Try it before you merge**,
 a failed run with a kept workspace says **Reproduce it**, and a parked run says **Look before you answer**. A shell
 edit does not reach the job that an answer starts, so put the finding in the answer. A running or recovering run
-says **Opens when it ends** and links to steering; a refused run or a container that never started has nothing to open.
-The completed outcome banner's **Try it in its workspace** scrolls to this row; it starts nothing.
+says **Opens when it ends** and links to steering. A run whose container never started has nothing to open, and one refused
+before it started has no such card. An ended run's **Try it in its workspace**, in Outcome, scrolls to it and starts nothing.
 
 The row names the host and known kept deadline, and who opened an existing shell. Its native opener remains available;
 The command is folded below Open in Terminal ("Or on the host"), and **End the shell** folds the confirmed End control

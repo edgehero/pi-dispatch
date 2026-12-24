@@ -239,36 +239,96 @@ LIVE = [("14:02", "read", "Read <code class='wf-mono'>src/export/format.ts</code
         ("14:15", "running", "Running <code class='wf-mono'>npm run test:export</code> …")]
 
 
+def live_step(glyph, title, text, who):
+    return f'<li class="ch">{sm(glyph)}<b>{title}</b><small>{text}</small><span>{who}</span></li>'
+
+
+def live_side():
+    """The side of a run with no record yet: what the queue and its host hold, and nothing they do not."""
+    return f"""<aside class="wf-card wf-side2" id="p-wrl-facts" data-panel aria-label="About this attempt">
+  {props([("Task", '<a class="link" href="#">web#520</a> Date format for exports'), ("Attempt", code("gh-8d14") + " · " + code("/run/acme/web/520")),
+          ("Started by", '<a class="link" href="#">row 3</a>'), ("Machine", "mini1, local"), ("Model", "openai-codex / gpt-6.2-sol"),
+          ("Started", "14m ago, 8s after it was queued"), ("Limit", "120 turns"), ("Its cost", "said when it ends")])}
+  {fold("Or follow it from your own pi", f'<p>{code("pi-dispatch chat gh-8d14")}</p>', sub="the same session")}
+  {fold("Under the hood", props([("Kind", "issue"), ("Flow", code("frontend-fix")), ("Queue", code("pi-dispatch")), ("Queued", "14m ago")]) + note("What it loaded, its tokens, its sandbox&#39;s policy and which of its secrets were placeholders are written when it ends."), sub="queue, sandbox")}
+</aside>"""
+
+
+def live_refused():
+    body = props([("The rule that said no", code("egress-proxy-down")), ("Host", "build3, last beat 9s ago"), ("Its doctor", "The egress proxy does not answer"), ("In its queue", "3 waiting, 1 working"),
+                  ("The same reason", "4 times in the last 24 hours"), ("Spent", "nothing")])
+    return wcard("Why it was refused", say("The network proxy of build3 is down, so nothing would have reached the network.", "", "fix") + acts(btn("Start the proxy", "primary", "play"), btn("Run again", "", "rerun")) + body +
+                 '<p class="wf-sys__l">Never started, so there is no workspace to open. <a class="link" href="#">What this reason means</a></p>', id_="p-wrl-refused")
+
+
+def live_journey():
+    steps_ = "".join([live_step("attention", "It was refused", "Before its container started. Nothing was spent.", "pi-dispatch"),
+                      live_step("doctor", "The cause", "egress-proxy-down, on build3.", "pi-dispatch says it"),
+                      live_step("play", "Put it right", "Start the proxy, here or on the machine.", "you"),
+                      live_step("rerun", "Run it again", "Its automation starts it on the next event too.", "you, or its automation")])
+    return wcard("What happens next", f'<ol class="chs chs--plain chs--4">{steps_}</ol>', id_="p-wrl-journey", sub="and who moves each step on")
+
+
+def live_recovery():
+    rows = "".join(f"<li>{code(i)}<span>{t}</span><span class='muted'>{m}</span></li>" for i, t, m in [
+        ("gh-7be0", "attempt 1, on mini2: its host was lost", "$1.12"), ("gh-7be0.r1", "recovery 1 of 2, on mini1: goes on from checkpoint 3", "said when it ends")])
+    calls = props([("Checkpoints", "3 written, 0 failed, 1 skipped"), ("Resumed from", "checkpoint 3, turn 18"), ("Replayed", "2 calls, answered from the record"), ("Interrupted", "1 call: pi was told it may have half happened"),
+                   ("Not started", "0 calls"), ("Waited for a slot", "42s")])
+    return wcard("Recovery", f'<ul class="wf-att">{rows}</ul>{calls}', id_="p-recovery", sub="attempt 2 of 3")
+
+
+def live_gate():
+    marks = [("ok", "The trigger grants it", "Held by the trigger now"), ("ok", "Who started it", "Written by someone with write access"), ("ok", "The run finished clean", "Completed, with its flow"),
+             ("ok", "The pull request is the run&#39;s", "Opened by this worker, on the default branch"), ("ok", "Every file is inside its paths", "3 files, 41 lines, all inside its paths"),
+             ("ok", "The checks passed", "Passed"), ("ok", "A second agent reviewed it", "Approved"), ("ok", "The switch is off", "Off")]
+    li = "".join(f"<li>{sm('done')}<span><b>{t}</b><small>{x}</small></span></li>" for _, t, x in marks)
+    return wcard("Merge gate", say("<b>Would merge. Left for a person: shadow mode.</b>") + props([("Head", code("4f2a1c0")), ("Pull request", '<a class="link" href="#">#533</a>'), ("Checked", "6m ago"), ("A person&#39;s verdict", "Still open")]) +
+                 f'<ul class="wf-next">{li}</ul>', id_="p-run-merge", sub="shadow")
+
+
+def live_workspace():
+    return wcard("Workspace", say("<b>Try it before you merge.</b> Its workspace is kept on mini1 until 18:00.") + acts(btn("Open in browser", "", "terminal"), btn("Watch", "ghost", "eye")) +
+                 props([("Open now", "you, a shell since 14:20 · End"), ("Folder", code("/workspace"))]) +
+                 fold("Or in your own terminal", f'<p>{code("pi-dispatch sandbox open gh-8d14")}</p>', sub="copy") +
+                 fold("Found something?", "<p>Add it to the automation&#39;s instructions, or fork this run with a message.</p>"), id_="p-workspace")
+
+
+def live_viewer():
+    return wcard("The same run, as a viewer reads it", say("You are a viewer: you read this run, and an operator acts on it.") + steps_list(STEPS_WEB, 2) +
+                 props([("Turn", "18 of 120"), ("Calls", "31, 1 failed"), ("Now", "bash, 34s"), ("Machine", "mini1, local")]) +
+                 note("The steps its skill declares, the counts and the times, the machine and how it ended. Never pi&#39;s words, what a call was given or gave back, the chat, the cost, the workspace or a button."), id_="p-wrl-viewer")
+
+
 def runlive_page():
     rows = "".join(f'<li class="lv{" lv--now" if i == len(LIVE) - 1 else ""}"><span class="lv__t">{t}</span>{sm(g if g != "read" else "eye")}<span>{x}</span></li>' for i, (t, g, x) in enumerate(LIVE))
-    live = wcard("Live", f'<ol class="lvs">{rows}</ol><p class="wf-sys__l">pi&#39;s own words and the tools it ran, as they happen. A viewer sees the steps and times, not the text.</p>',
+    live = wcard("Live", f'<ol class="lvs">{rows}</ol><p class="wf-sys__l">pi&#39;s own words and the tools it ran, as they happen. A call&#39;s arguments and result are folded; a failed one is open.</p>',
                  end='<div class="seg" role="group" aria-label="Scrolling"><button aria-pressed="true">Follow</button><button aria-pressed="false">Hold</button></div>', id_="p-wrl-live")
-    prog = wcard("Progress", steps_list(STEPS_WEB, 2) + '<p class="wf-sys__l">The steps frontend-fix declares (#1355). 14m so far; the last run of this skill took 22m.</p>', sub="step 3 of 5", id_="p-wrl-progress")
+    prog = wcard("Progress", steps_list(STEPS_WEB, 2) + props([("Turn", "18 of 120"), ("Calls", "31, 1 failed"), ("Now", "bash, 34s"), ("Last word", "9s ago")]) +
+                 '<p class="wf-sys__l">The steps its skill declares, as pi reports them.</p>', sub="step 3 of 5", id_="p-wrl-progress")
     steer = wcard("Message pi", f"""<textarea class="wf-compose__t wf-box" rows="3" aria-label="Message pi">Keep the old format behind a setting for one release.</textarea>
   <div class="tk__acts">{btn("Send", "primary", "steer")}<span class="muted">pi reads it before its next step. A message cannot change what the job may do.</span></div>""", id_="p-wrl-steer")
-    side = f"""<aside class="wf-card wf-side2" id="p-wrl-facts" data-panel aria-label="Attempt gh-8d14">
-  {props([("Task", '<a class="link" href="#">web#520</a> Date format for exports'), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'),
-          ("Machine", "mini1, local · 2 of 4 slots busy"), ("Model", code("gpt-6.2-sol") + " on ChatGPT Pro, drawn from strong (29%)"), ("Started", "14m ago"), ("Limit", "no dollars on a plan; up to $20.00 at list price, said when the run ends")])}
-  <div class="tk__acts">{btn("Open a terminal", "", "terminal")}<span class="muted">operators; attaches to this attempt on mini1</span></div>
-  {fold("Or follow it from your own pi", code("pi-dispatch chat gh-8d14"), sub="")}
-  {fold("Under the hood", props([("Session", code("pi/issue-520")), ("Loaded", "2 skills, 1 MCP server"), ("Image", code("pi-job 5.6.1"))]), sub="session, loaded")}
-</aside>"""
     tiles = "".join([
-        state_tile("fix", "Could not start", "No machine has the label <code class='wf-mono'>big-disk</code>. Nothing ran and nothing was spent.", btn("Change the labels", "", "edit")),
-        state_tile("ask", "Needs you", "pi asks: &#34;Keep the old date format for API clients?&#34; The question leads the page; the answer box is under it.", btn("Answer", "primary")),
-        state_tile(None, "Recovering", "mini2 restarted mid-run. Attempt 2 goes on from checkpoint 3 of 4; nothing is spent twice.", '<a class="link" href="#">Both attempts</a>'),
-        state_tile(None, "In a sandbox", "It ran in OpenShell on mini2. The cost is a floor until the sandbox reports its last tokens.", ""),
-        state_tile(None, "Waiting for a lock", "staging-stack is held by gh-9a41, web#540&#39;s deploy, since 09:43. First in line; gives up in 1h 22m. It holds no project slot.", '<a class="link" href="#">Locks</a>'),
-        state_tile("ready", "Ended, workspace kept", "Its workspace stays until 18:00. Open a shell on it in your own terminal.", btn("Open a shell", "", "terminal")),
-        state_tile("ready", "At the merge gate", "Class normal. Checks at 4f2a1c0: 3 of 3 passed, review approved. Its grant is in shadow, so merging is yours.", btn("Merge on GitHub", "primary", "pr") + btn("Run again", "ghost", "rerun")),
+        state_tile(None, "In line", "Every slot of mini1 is busy. It starts when one frees.", btn("Open System", "", "fleet")),
+        state_tile(None, "Waiting for a lock", "staging-stack is held by gh-9a41 since 09:43. It holds no slot while it waits.", btn("Open the locks", "", "")),
+        state_tile(None, "Waiting for a sign-in", "The MCP server it needs is signed in on mini2, which is not up.", btn("Open Connections", "", "")),
+        state_tile(None, "Held for a date", "Not before 2 Jan 09:00.", btn("Start now", "", "play")),
+        state_tile("fix", "Could not start", "Its reason in one sentence, the page that puts it right, and Run again once it is.", btn("Start the proxy", "", "play")),
+        state_tile("ask", "Needs you", "The question leads the page, and the answer is under it.", btn("Answer", "")),
+        state_tile(None, "Being answered", "An answer was sent, and waits in line for a slot.", ""),
+        state_tile(None, "Answered", "It goes on as gh-2f6b.", btn("Open gh-2f6b", "", "")),
+        state_tile(None, "Recovering", "Its host was lost. It goes on from checkpoint 3 as recovery 1 of 2.", btn("Open the recovery", "", "")),
+        state_tile(None, "The queue could not be read", "Whether it still runs is not known. The page tries again by itself.", ""),
+        state_tile(None, "No reason was kept", "It failed, and its record holds no reason. The page says so.", btn("Open System", "", "fleet")),
+        state_tile(None, "Paused", "Its sandbox stopped and its state is kept. Waits for #1567.", ""),
     ])
     asked = dict(T["you"][0], details=[], links=[], checked=[])
     answer = f"""<div class="wf-cols wf-cols--task"><div class="wf-stack">{wcard("When it needs you", need(asked, "full") + note("The same request as on its task (WorkTask), and the same preview. Its details, links, the council&#39;s votes and pi-dispatch&#39;s checks follow here too, under the choices."), id_="p-wrl-answer", sub="the page of gh-2f6a")}</div>
   <div class="wf-stack">{wcard("Send answer opens its preview", answer_bar() + fold("Or answer from your own pi", f'<p class="wf-sys__l">{code("pi-dispatch chat gh-2f6a")} on a machine that keeps its session.</p>'), id_="p-wrl-confirm")}</div></div>"""
-    states = wcard("This page in its other states", f'<div class="stts">{tiles}</div><p class="wf-sys__l">Same page, same place: the state leads in one sentence with its one action; the rest stays where it is above.</p>', id_="p-wrl-states")
+    states = wcard("This page in its other states", f'<div class="stts">{tiles}</div><p class="wf-sys__l">Same page, same place: the state leads in one sentence with its one action; the rest stays where it is above. One table holds every state and every wait the worker knows.</p>', id_="p-wrl-state")
+    more = f"""<div class="wf-cols wf-cols--even"><div class="wf-stack">{live_refused()}{live_recovery()}{live_viewer()}</div><div class="wf-stack">{live_gate()}{live_workspace()}</div></div>"""
     inner = (head("Date format for exports", f'<span class="tk__ref">web#520</span> attempt gh-8d14 · {badge("running", "Working")} · Change the code, step 3 of 5',
                   end=btn("Cancel", "ghost", "cancel")) +
-             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{prog}{live}{steer}</div>{side}</div>' + answer + states)
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{prog}{live}{steer}</div>{live_side()}</div>' + answer + states + live_journey() + more)
     return wshell("Runs", ["System", "Runs", "gh-8d14"], inner)
 
 
@@ -900,11 +960,12 @@ README3 = {
                     "Each part draws what its page reads. The shell itself reads the session (name, role, whether this browser is remembered, and when it signed in, which #1356 adds), the projects file and the work lanes for the sidebar's list, the Parked count for the Tasks badge, and the machines' problems for the health dot; all three are one read, kept for a moment, so no page reads more for them (#1449).",
                     "One shell and one kit keep forty pages alike, and let a builder check a page against its card part by part. It replaces the Components group's Shell card and the pill bar #1257 drew.\n\n**Added on 15 Dec.** The ? popover, open, with its rules, from #1325's carry-over item; the card's own long paragraphs moved behind one. The console draws it since #1325: on Home's Needs you, Tasks' Needs you, a project's Skills and a trigger's steps.",
                     "**Built (#1356, #1325, #1449).** Every page of the console is drawn in this shell. Its status marks, the ? of a card head and its rule for a time came with #1325; the projects, the health dot and the one search with #1449."),
-    "WorkRunLive": rd("An attempt while it runs: its declared steps, what pi does live, a message to pi, and its facts; then the same page in each other state.",
-                      "- **Progress**: the steps its skill declares (#1355), the one it is on, and how long the last run of this skill took.\n- **Live**: pi's words and the tools it ran, as they happen; Follow or Hold the scroll. A viewer sees steps and times, not text.\n- **Message pi**: read before its next step; it cannot change what the job may do.\n- **The side**: task, what started it, machine, model, time and its limit (what it spent shows when the run ends); Open a terminal (operators) and Under the hood, folded.\n- **When it needs you**: the request leads the page, the same Needs you item its task draws, with the choices, and Send answer opens its preview: what it posts, that the session goes on, what it holds before the first token, Post and resume for up to its limit, and Withdraw until it starts again, which takes the answer back so the request waits for you again. The same part as on the task (WorkTask). The terminal route is folded under it.\n- **Other states**, each leading with one sentence and one action: could not start, needs you, recovering, in a sandbox, ended with its workspace kept, at the merge gate.",
-                      ["p-wrl-progress", "p-wrl-live", "p-wrl-steer", "p-wrl-facts", "p-wrl-answer", "p-wrl-confirm", "p-wrl-states"],
-                      "The run record and its progress (#644, #1355), the live transcript the run page reads today, steering, the attach command, the recovery track, the sandbox's cost floor, the kept workspace and the merge gate (#834).",
-                      "It replaces RunLive and the Run* state cards with one page whose top line changes with the state, so a person learns one page.\n\n**Added for #1357.** The request on its run's page and the answer's preview, from the carry-over list: Send answer went straight through before."),
+    "WorkRunLive": rd("An attempt while it runs, and the same page in every state it can be in before it has ended.",
+                      "- **The head**: the task's title for an operator, its reference for a viewer, the state, and where it is: the step it is on, what it waits for, or the run it goes on as. Cancel stands at its end, quiet, while there is something to cancel.\n- **The state** (`p-wrl-state`) leads in one sentence with its one action, for a run that waits, asks, was answered, recovers or could not be read. One table holds every state: each wait the worker knows, each way a run is held for a person, and each family of refusals, with its sentence and the one page or press that moves it on. A test fails when the worker learns a word the table does not have. A run at work needs no such line: its progress leads.\n- **Progress**: the steps its skill declares (#1355) and the one it is on; the turn, the calls with how many failed, the call that runs now with its timer, and when it last said something. A skill that reports nothing yet says so.\n- **Live**: pi's words and the tools it ran, as they happen, filtered by kind; Follow or Hold the scroll. A call's arguments and result are folded, and a failed one is open. For operators: a viewer reads the steps and the times.\n- **Message pi**: read before its next step; it cannot change what the job may do (WorkRunActions).\n- **The side**: the task, the attempt with its short address, the automation's row that started it or that this is not known, the machine and its venue, the model, when it started, and its turn limit. Folded: the command that follows it from your own pi, and Under the hood. What a run spent, loaded and was allowed is written when it ends, and the side says that rather than a guess.\n- **When it needs you**: the request leads the page, the same Needs you item its task draws, with the choices, and Send answer opens its preview: what it posts, that the session goes on, what it holds before the first token, Post and resume for up to its limit, and Withdraw until it starts again, which takes the answer back so the request waits for you again. The same part as on the task (WorkTask). The terminal route is folded under it.\n- **Why it was refused** (`p-wrl-refused`): the rule that said no, the machine with its beat, its doctor and its queue, how often the same reason stood in the last 24 hours, its docs page, and that there is no workspace to open. The one action puts the cause right.\n- **What happens next** (`p-wrl-journey`), for a run that failed or was refused: its steps, and who moves each of them on.\n- **Recovery** (`p-recovery`): each attempt with its machine and what it cost, once; checkpoints written, failed and skipped; where it went on from; the calls replayed, interrupted and not started.\n- **Merge gate** (`p-run-merge`, #834): each condition with what was found, merged by the gate or left for a person, and what that person did.\n- **Workspace** (`p-workspace`), for operators: why you would open it, for each way a run ends; who has a shell on it; Open in browser, Watch, and the command. While the run works it says that it opens when it ends.\n- **A viewer** reads the states, steps and times, and no words of pi's, no cost of this attempt, no workspace and no button.",
+                      ["p-wrl-progress", "p-wrl-live", "p-wrl-steer", "p-wrl-facts", "p-wrl-answer", "p-wrl-confirm", "p-wrl-state", "p-wrl-journey", "p-wrl-refused", "p-recovery", "p-wrl-viewer", "p-run-merge", "p-workspace"],
+                      "The run's place in its queue and why it waits, its progress (#644, #1355), the live transcript, its host's row, the request it asks, the recovery track, the kept workspace and the merge gate (#834). A paused run waits for #1567.",
+                      "It replaces RunLive and the Run* state cards with one page whose top line changes with the state, so a person learns one page.\n\n**Added for #1357.** The request on its run's page and the answer's preview, from the carry-over list: Send answer went straight through before.\n\n**Changed by #1360.** Three things the card drew are not on the page, since nothing holds them: how long the last run of a skill took, how many of a machine's slots are busy, and a terminal on an attempt that still works. A shell opens on the workspace a run leaves.",
+                      "**Built (#1360), part of #1352**, at a run's one address (`/run?id=`, and `/run/<repository>/<number>` for the newest). When it ends the page becomes WorkRun's, open in front of you."),
     "WorkHost": rd("One machine in full: what is wrong now and how to fix it, its jobs, its room, where jobs run on it, its week, labels, versions and the doctor.",
                    "- **Now** leads: the problem in a sentence, the fix as a button the machine's worker carries out (#1293), Check again; the command folded.\n- **Jobs on build3**: what runs, waits and why.\n- **Room**: slots, memory and CPU promised against the machine's budget. **Where jobs run here**: each venue, what it declares and serves, when it was checked.\n- **Last 7 days**, **Labels and versions** (#1321), **Doctor**.\n- **Pause its own queue** (shared jobs still come), **Run the doctor**, each with a preview; the **Settings** tab is WorkHostSettings.",
                    ["p-who-now", "p-who-jobs", "p-who-room", "p-who-venues", "p-who-week", "p-who-labels", "p-who-doctor"],

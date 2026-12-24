@@ -45,21 +45,19 @@ const GOLDEN_DIR = new URL("./fixtures/console/", import.meta.url);
 /** The cards whose ledgers are in, each with the pull request of issue #737 that builds it. Each page's pull request adds its own. */
 const IN_SCOPE_CARDS = Object.freeze({
   ModelsScreen: 780,
-  RunWorkspace: 790, RunWorkspaceStates: 790,
   RunLoaded: 800, LoadedStates: 800, ProjectLoads: 800,
   SecretsScreen: 751, ConnectionsScreen: 784, ProjectDetail: 751, UpdatesScreen: 790, DevicesScreen: 849,
   ConfigScreen: 750,
   SpendScreen: 749, SpendBudgetSplit: 749, SpendCapacity: 749, SpendBreakdown: 749, SpendPhone: 749,
   FleetScreen: 6, FleetPartPaused: 6, HostDetail: 6, VenueDetail: 6,
   ModelPoolChecks: 1108,
-  RunMergeGate: 834,
   FleetChat: 1191, FleetChatConfirm: 1191, FleetChatStates: 1191, FleetChatEngine: 1191, FleetChatSidebar: 1191, FleetChatOverlay: 1191,
   // Issue #1259: the Projects section and Automation's All.
   ProjectsScreen: 1259, ProjectHome: 1259,
   // Issue #1363: the old roadmap cards (#1254's and the central lists', after #1332) went with their pages; the Work cards'
   // ledgers below account for every part of them.
-  // Issue #1360: an ended run's RunEnded and RunSandboxed went with their page; WorkRun's ledger accounts for every part of them.
-  RunLive: 5, RunRefused: 5, RunParked: 5, RunRecovered: 5, RunChatStates: 5, RunViewer: 5, Transcript: 5, FactsAndLevels: 5,
+  // Issue #1360: a run's old cards went with their page; WorkRun's ledger accounts for the ended ones and WorkRunLive's for the rest.
+  RunChatStates: 5, Transcript: 5, FactsAndLevels: 5,
   // Issue #1356: the one shell every page is drawn in, and the map of the redesign.
   WorkShell: 1356, WorkMap: 1356, WorkConfirm: 1356, WorkLive: 1356, WorkNeedsYou: 1356, WorkRunTimeline: 1356, WorkHome: 1356,
   // Issue #1357: Tasks as a board and a list, with one task open beside it, its Needs you, and a task's own page with the answer rules.
@@ -76,6 +74,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkRun: 1360,
   // Issue #1360: what a person can do to a run, on its page.
   WorkRunActions: 1360,
+  // Issue #1360: the page of a run that has not ended, in each of its states, the WorkRunLive card.
+  WorkRunLive: 1360,
   // Issue #1309 part 3: the follow-up settings of an automation and a project's opt-out, and a project's board, each a built
   // panel of its card until #1359 and #1363 redraw the pages; and issue #1242: a project's council and an automation's switch for it, on the same two.
   WorkProjectSettings: 1309, WorkProject: 1309,

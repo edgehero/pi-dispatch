@@ -6,7 +6,7 @@
  * action controls and the PATHS rule) are stated once, in `../panels.mjs`'s header. The names exported at the end of
  * this module are shared between the screens' modules only; `../panels.mjs` does not re-export them.
  */
-import { CHAT_REFUSALS, parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
+import { CHAT_REFUSALS, QUEUED_STATES, parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { DEFER_BUCKETS, DEFER_BUCKET_WORDS } from "@edgehero/pi-dispatch/defer-reasons";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { hostKey } from "@edgehero/pi-dispatch/host-registry";
@@ -732,9 +732,9 @@ const PAGE_UNREAD = Object.freeze({
     // Issue #1360: what Run again and Fork stand on.
     if (operator && runActionsUnread(d)) return true;
     const record = d.run?.record !== null && typeof d.run?.record === "object" ? d.run.record : null;
-    // A run refused before it started (run.mjs `refusedBeforeStart`): nothing ran, so its page draws no transcript,
-    // progress, chat or loaded parts, and two cards more, the host with its doctor result and its queue from a
-    // snapshot, and how often the same reason refused from the day's window.
+    // A run refused before it started (`refusedBeforeStart`): nothing ran, so its page draws no transcript, progress, chat or
+    // loaded parts, and why it was refused (`runRefused`, run-live.mjs), for every role: its machine with the doctor result and the
+    // queue from a snapshot, and how often the same reason refused from the day's window. One a person cancelled says none of it.
     const refused = record !== null && record.outcome === "policy" && refusedBeforeSpend(record);
     if (Boolean(d.run?.unreadable) || unreached(d.inbox)) return true;
     // Issue #1309: the work record, which the This work card says it could not read (or that a newer release wrote, which
@@ -742,14 +742,14 @@ const PAGE_UNREAD = Object.freeze({
     if (d.work?.unread === true || d.work?.newer === true) return true;
     // An inbox that was found and is a steer-armed run's: its messages, or whether it takes one now, not read.
     if (d.inbox?.found === true && d.inbox.steer === true && (d.inbox.entries === null || d.inbox.open === null)) return true;
-    // Three reads only an operator's cards are drawn from (`RUN_VIEWER_PANELS` holds none of them): the search for
-    // child runs, which the Chain card says was incomplete, and which anyone's banner says only where it counts the
-    // runs queued (`queuedText`: a child found, or a request refused); the open shells behind the Workspace row; and
-    // a refused run's two cards. On a viewer's or an agent's page nothing says them, so they are no mark there.
+    // Two reads only an operator's cards are drawn from (`RUN_VIEWER_PANELS` holds neither): the search for child runs,
+    // which Related runs says was incomplete, and which anyone's outcome says only where it counts the runs queued
+    // (`queuedText`: a child found, or a request refused); and the open shells behind the Workspace row. On a viewer's or
+    // an agent's page nothing says them, so they are no mark there.
     const bannerCounts = (Array.isArray(d.children) && d.children.length > 0) || Number(record?.chainRefused) > 0;
     if (d.childrenIncomplete === true && (operator || bannerCounts)) return true;
     if (operator && shellsShort(d) === "unread") return true;
-    if (refused) return operator && (d.snapshot === null || unreached(d.snapshot?.doctor) || windowUnread(d.runsWindow));
+    if (refused) return refusedRunOf(d) !== null && (d.snapshot === null || unreached(d.snapshot?.doctor) || windowUnread(d.runsWindow));
     if ([d.transcript, d.chat, d.chatAnswer].some(unreached) || d.chatAnswer?.unread === true || d.chat?.says === CHAT_REFUSALS.parkedUnknown) return true;
     // Issue #1201: the run's tool log, which an operator's Live transcript card says it could not read once the stream
     // is gone (run.mjs `failedCallsKept`); a viewer's and an agent's page never read it.
@@ -851,10 +851,11 @@ const PAGE_PARTS = Object.freeze({
 });
 const EVERY_PART = Object.freeze(["registry", "active", "parked"]);
 
-/** A run page's snapshot is a refused run's, and its two cards an operator's: the one place that page draws the hosts. */
+/** A run page's snapshot is a refused run's, for why it was refused: the one place that page draws the hosts. Not one a person
+ * cancelled, whose card says nothing of them. */
 const refusedRunOf = (data) => {
   const record = data.run?.record !== null && typeof data.run?.record === "object" ? data.run.record : null;
-  return record !== null && record.outcome === "policy" && refusedBeforeSpend(record) ? record : null;
+  return record !== null && record.outcome === "policy" && refusedBeforeSpend(record) && outcomeWord(record.outcome, recordReason(record)).word !== "cancelled" ? record : null;
 };
 
 /**
@@ -914,17 +915,18 @@ export function dataUnread(data, page = data?.page, role = null) {
   if (typeof page === "string" && Object.hasOwn(PAGE_UNREAD, page) && data !== null && typeof data === "object" && PAGE_UNREAD[page](data, operator)) return true;
   const s = data?.snapshot;
   if (s === null || typeof s !== "object") return false;
-  const parts = typeof page !== "string" || !Object.hasOwn(PAGE_PARTS, page) ? EVERY_PART : page === "run" ? (operator && refusedRunOf(data) !== null ? ["registry"] : []) : PAGE_PARTS[page];
+  const parts = typeof page !== "string" || !Object.hasOwn(PAGE_PARTS, page) ? EVERY_PART : page === "run" ? (refusedRunOf(data) !== null ? ["registry"] : []) : PAGE_PARTS[page];
   // The active jobs on a host's page: only where its Jobs card says something of them is missing (`hostActiveGap`).
   const hostName = page === "host" ? (typeof data.hostName === "string" && data.hostName !== "" ? data.hostName : typeof data.host?.name === "string" ? data.host.name : null) : null;
   const activeUnread = s.activeUnreachable === true && (hostName === null || hostActiveGap(s, hostName) !== null);
   return (parts.includes("registry") && registryUnreadOn(page, data, s)) || (parts.includes("active") && activeUnread) || (parts.includes("parked") && Boolean(s.parkedUnreachable));
 }
 
-/** Issue #1360: whether nothing starts from this run's page: a council looked at a request once, and a recovery goes on from this one. */
+/** Issue #1360: whether nothing starts from this run's page: a council looked at a request once, a recovery goes on from this one, and a run at work or in line again under its own id has an earlier try's record alone. */
 export function noNextRun(data) {
   const r = data?.run?.record;
-  return r?.purpose === "council" || (r?.reason === "recovery-enqueued" && [data?.chat?.activeJobId, data?.chat?.queuedJobId].some((id) => typeof id === "string" && id !== r.jobId));
+  const again = r !== null && r !== undefined && (data?.chat?.jobState === "active" || QUEUED_STATES.includes(data?.chat?.jobState));
+  return r?.purpose === "council" || again || (r?.reason === "recovery-enqueued" && [data?.chat?.activeJobId, data?.chat?.queuedJobId].some((id) => typeof id === "string" && id !== r.jobId));
 }
 
 /**

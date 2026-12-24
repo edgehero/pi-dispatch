@@ -143,14 +143,14 @@ test("a queue's refusal says its code through the shared words: the key and its 
 test("a refused run's host with no row over a registry read in part: read in part only where that read may have missed it", async () => {
   const host = async (record) => {
     const got = await drawn("run", `id=${record.jobId}`, consoleOn({ redis: erroringKey(healthy(HOST), /^host:h:build3$/), records: [RUN, record] }), "operator");
-    const at = got.words.indexOf("The host Host");
-    return got.words.slice(at, got.words.indexOf("Open Fleet", at));
+    const at = got.words.indexOf("Its machine ");
+    return got.words.slice(at, got.words.indexOf("Nothing was spent.", at));
   };
   // build3's row is the one the read named as not read: read in part, as before.
-  assert.match(await host(REFUSED), /Heartbeat not read this time: the host registry was read in part/);
+  assert.match(await host(REFUSED), /^Its machine build3, not read this time: the host registry was read in part/);
   // A host the registry does not list, beside a read that named every host it missed: it has no row, as over a whole read.
   const gone = await host({ ...REFUSED, jobId: "gh-9", host: "gone" });
-  assert.match(gone, /Heartbeat no live registry row for gone/);
+  assert.match(gone, /^Its machine gone, no live registry row for gone/);
   assert.ok(!gone.includes("read in part"), gone);
   // The control: with the registry not read at all, nothing is said to be absent.
   const unread = await drawn("run", "id=gh-9", consoleOn({ redis: failing(healthy(HOST), ["smembers"]), records: [RUN, { ...REFUSED, jobId: "gh-9", host: "gone" }] }), "operator");

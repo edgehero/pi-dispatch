@@ -7,7 +7,7 @@ import { HOSTS_UNREAD, HOSTS_UNREAD_TEXT, NO_BEAT_READ, REGISTRY_PART_TEXT, beat
 import { ACTIVE_PARTIAL_TEXT, ACTIVE_UNREAD_TEXT, DOCTOR_HOSTS_UNREAD_TEXT, HOSTS_LAST_EMPTY_TEXT, HOSTS_PART_EMPTY_TEXT, QUEUES_UNREAD_TEXT, STALLS_UNREAD } from "../src/console/panels/fleet.mjs";
 import { beatAgeOf, firstRunState } from "../src/doctor-view.mjs";
 import { stateOf } from "../src/console/live.mjs";
-import { runHost } from "../src/console/panels/run.mjs";
+import { runRefused } from "../src/console/panels/run-live.mjs";
 import { LAST_SEEN_WORDS } from "../src/console/panels/overview.mjs";
 import { HOST_ACTIVE_UNREAD_TEXT } from "../src/console/panels/host.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
@@ -227,8 +227,10 @@ test("over a registry read in part a row it did not read is not counted, dated o
   const host = (await pagePanels("host", { query: { name: "build3" }, session: OP, data: { page: "host", now: NOW, env: {}, snapshot: snap({ queue: partQueue(), hostsReadAt: NOW - 1_000, hostBudgets: rows }) }, readOnly: false })).map((p) => wordsOf(p.html)).join(" ");
   assert.ok(host.includes("Row not read this time") && host.includes("Last beat not read this time: the host registry was read in part.") && !/Stale|Heartbeat late/.test(host), host);
   const record = { jobId: "gh-1062", kind: "github", target: "acme/api#1", outcome: "policy", reason: "backend-floor", host: "build3", backend: "podman", budgetReserved: false, tokens: null, exitCode: null, startedAt: new Date(NOW - 60_000).toISOString(), endedAt: new Date(NOW - 30_000).toISOString() };
-  const run = wordsOf(runHost({ data: { run: { record }, snapshot: snap({ queue: partQueue(), hostsReadAt: NOW - 1_000, hostBudgets: rows }) }, role: "operator", env: {}, query: { id: "gh-1062" }, now: NOW, readOnly: false }));
-  assert.ok(run.includes("Heartbeat not read this time: the host registry was read in part") && !run.includes("could not be read"), run);
+  const run = wordsOf(runRefused({ data: { run: { record }, snapshot: snap({ queue: partQueue(), hostsReadAt: NOW - 1_000, hostBudgets: rows }) }, role: "operator", env: {}, query: { id: "gh-1062" }, now: NOW, readOnly: false }));
+  assert.ok(run.includes("Its machine build3, not read this time: the host registry was read in part"), run);
+  // The day's window is not in this data, and the card says so of the count alone.
+  assert.equal(run.split("could not be read").length - 1, 1, run);
 });
 
 test("the host page's headline over a registry read in part says the host is not known, never that it has no row (#1062)", async () => {

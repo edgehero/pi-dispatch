@@ -248,25 +248,28 @@ const OLD_PANELS_1360 = Object.freeze({
   "zero-touch": { "p-zt-rate": "p-wzt-numbers", "p-zt-streak": "p-wzt-numbers", "p-zt-wait": "p-wzt-numbers", "p-zt-handled": "p-wzt-numbers", "p-zt-projects": "p-wzt-projects", "p-zt-causes": "p-wzt-rules", "p-zt-questions": "p-wzt-asks", "p-zt-fixes": "p-wzt-fixed" },
 });
 
-/** The panels a run's page drew once it had ended before issue #1360 and the one that took its part. A run at work draws them still. */
+/** The panels a run's page drew before issue #1360, each with what took its part on an ended run's page, and on that of one at work (null: nothing it draws). */
 const OLD_RUN_PANELS = Object.freeze({
-  "p-outcome": "p-wr-outcome", "p-progress": "p-wr-did", "p-chat": "p-wr-did", "p-terminal": "p-wr-did", "p-tail": "p-wr-did", "p-secrets": "p-wr-could", "p-sandbox": "p-wr-could",
-  "p-run": "p-wr-props", "p-loaded": "p-wr-props", "p-cost": "p-wr-props", "p-models": "p-wr-props", "p-resources": "p-wr-props", "p-session": "p-wr-props", "p-chain": "p-wr-props",
+  "p-outcome": ["p-wr-outcome", "p-wrl-progress"], "p-why": ["p-wr-outcome", null], "p-host": ["p-wr-props", "p-wrl-facts"], "p-progress": ["p-wr-did", "p-wrl-progress"], "p-chat": ["p-wr-did", null],
+  "p-terminal": ["p-wr-did", "p-wrl-facts"], "p-tail": ["p-wr-did", "p-transcript"], "p-secrets": ["p-wr-could", "p-wrl-facts"], "p-sandbox": ["p-wr-could", "p-wrl-facts"],
+  ...Object.fromEntries(["p-record", "p-rest", "p-run", "p-loaded", "p-cost", "p-models", "p-resources", "p-session", "p-chain"].map((id) => [id, ["p-wr-props", "p-wrl-facts"]])),
 });
 
-test("issue #1360: an ended run's old panel anchors land on what took their part; a run at work and one that asks keep theirs, and a part a reader has none of moves nowhere", async () => {
+test("issue #1360: a run's old panel anchors land on what took their part on the page its state has, and a part a reader has none of moves nowhere", async () => {
   const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
   const { runConsoleScript } = await import("./helpers/script-dom.mjs");
   const page = (name) => readFileSync(new URL(`./fixtures/console/${name}.html`, import.meta.url), "utf8");
   const lands = (html, id) => runConsoleScript(CONSOLE_SCRIPT, html, { url: `/run?id=gh-4c2e#${id}` }).location.hash;
-  const ended = page("panels/run-ended.operator"), live = page("panels/run-live-armed.operator"), viewer = page("panels/run-ended.viewer");
-  for (const [id, now] of Object.entries(OLD_RUN_PANELS)) {
-    assert.equal(OLD_PANEL_ANCHORS[id], now, id);
-    assert.ok(ended.includes(`<section id="${id}" data-panel></section>`) && ended.includes(`<section id="${now}" data-panel><`), `${id}: its place stays empty, and ${now} is drawn`);
+  const ended = page("panels/run-ended.operator"), live = page("panels/run-live.operator"), refused = page("panels/run-live-refused.operator"), viewer = page("panels/run-ended.viewer");
+  for (const [id, [now, atWork]] of Object.entries(OLD_RUN_PANELS)) {
+    assert.ok([OLD_PANEL_ANCHORS[id]].flat().includes(now), id);
+    assert.ok(ended.includes(`<section id="${now}" data-panel><`), `${id}: ${now} is drawn`);
     assert.equal(lands(ended, id), `#${now}`, id);
-    assert.equal(lands(live, id), `#${id}`, `${id}: a run at work`);
+    assert.equal(lands(live, id), `#${atWork ?? id}`, `${id}: a run at work`);
     assert.equal(lands(viewer, id), now === "p-wr-could" ? `#${id}` : `#${now}`, `${id}: a viewer's page, which has no What the agent could read`);
   }
+  // Why a run was refused, and its host, were two cards and are one.
+  for (const id of ["p-outcome", "p-why", "p-host"]) assert.equal(lands(refused, id), "#p-wrl-refused", id);
   // The links other surfaces wrote: a kept file's comment on the forge, the workspace, and the form that runs it again.
   for (const id of ["p-artifacts", "p-workspace", "p-actions"]) assert.equal(lands(ended, id), `#${id}`);
 });

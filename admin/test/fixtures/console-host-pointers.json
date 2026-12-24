@@ -47,6 +47,8 @@
         "panels/run-actions-live-readonly",
         "panels/run-actions-readonly",
         "panels/run-ended-readonly",
+        "panels/run-live-readonly",
+        "panels/run-live-refused-readonly",
         "panels/run-workspace-readonly",
         "panels/runs-readonly",
         "panels/sandboxes-browser-readonly",
