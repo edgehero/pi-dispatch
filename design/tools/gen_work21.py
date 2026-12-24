@@ -20,6 +20,11 @@ def field(label, value, hint="", kind="text"):
     return text_(label, value, hint, kind)
 
 
+def rq(state, text):
+    marks = {"done": "ready", "refused": "fix", "noanswer": "fix"}
+    return f'<li>{mark(marks.get(state))}<span><b>{text[0]}</b><small>{text[1]}</small></span></li>'
+
+
 def ask(name, now, act):
     return [f"<b>{name}</b>", now, act]
 
@@ -130,7 +135,7 @@ def hostsettings_page():
     # One field is one request, so each has its own preview.
     one = lambda f: f"<div>{f}{save()}</div>"
     ident = wcard("Identity", props([("Name", "build3")]) +
-                  fold("Rename it", field("New name", "", "Letters, digits, dots, dashes and underscores. Its queue, its records and the automations that name it move with it.") + save("Preview the new name")) +
+                  acts('<a class="link" href="#">Rename or retire it</a>') +
                   '<div class="wf-cols--even wf-cols">' + one(field("Description", "Linux build box in the office", "One line, up to 80 characters. Empty takes it away. Only people read it.")) +
                   one(field("Labels", "big-disk, node", "Up to 8, with commas. Empty takes them away. An automation asks for them.")) + "</div>" +
                   props([("Its own label", '<span class="lbl">arch:amd64</span> its container engine says it'), ("Time zone", "Europe/Amsterdam, as the others")]), id_="p-whs-ident")
@@ -211,7 +216,7 @@ README21 = {
                    "It replaces HostDetail: a person opens a machine because something is wrong, so the fix comes first.\n\n"
                    "**Corrected by #1361.** The card said that what a venue declares is checked. A promise that something else keeps is asserted, and pi-dispatch cannot check it.", PMAC),
     "WorkHostSettings": rd("A machine's Settings: its name, labels and room, its venues, what it keeps, its services and log, the proxy, its images, Valkey's address on Valkey's own machine, and the requests its worker carried out.",
-                           "- **Identity**: Rename, one line of description and the labels (#1321). An emptied field takes the value away. The description is for people alone.\n"
+                           "- **Identity**: one line of description and the labels (#1321), with a link to rename or retire the machine (WorkHostRetire). An emptied field takes the value away. The description is for people alone.\n"
                            "- **Room**: jobs at once and both budgets, each beside what holds now. A change is written at once and holds once the worker restarts, so several take one restart.\n"
                            "- **Venues**: which are allowed, what the machine asks of one, and Check for real.\n"
                            "- **What it keeps, and for how long**: sandboxes, an idle shell, run records, and the folders of the console's own machine.\n"
@@ -227,7 +232,7 @@ README21 = {
                            ["p-whs-ident", "p-whs-room", "p-whs-venues", "p-whs-folders", "p-whs-terminal", "p-wdk-alone", "p-whs-requests", "p-whs-services", "p-whs-proxy", "p-whs-image", "p-whs-images", "p-whs-valkey", "p-whs-console", "p-whs-states"],
                            "The machine's own settings and .env, read and written by its worker on request (#1293, #1321), its registry row, doctor's result, the last requests to it, and, on the console's own machine, its folders and its service.",
                            "Per-machine settings live with the machine, so a person changes build3 without a terminal on build3.\n\n"
-                           "**Not on the page.** Another machine's folders: no machine publishes a path. Stopping a worker for good is part of retiring it (WorkHostRetire).", PMAC),
+                           "**Not on the page.** Another machine's folders: no machine publishes a path. Its rename and its retirement have a page of their own (WorkHostRetire), since both ask what is still bound to it.", PMAC),
 }
 
 CARDS21 = [

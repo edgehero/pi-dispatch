@@ -1,6 +1,6 @@
 System > Fleet: the machines with their health, slots, labels and version, and what waits in line with the one action that would start each.
 
-**Built (#1361, part of #1352).** Add a machine and Upgrade come with their own pages (WorkHostAdd, WorkUpgrade).
+**Built (#1361, part of #1352).** Add a machine and Upgrade have their own pages (WorkHostAdd, WorkUpgrade).
 
 **How a person uses it.**
 - **Which machines**: four filters, by label, venue, state and version, kept in the address, so a filtered list can be sent to someone. They filter the machines, never what waits.
@@ -8,8 +8,9 @@ System > Fleet: the machines with their health, slots, labels and version, and w
 - **One problem, one action**: a machine names the one thing to put right first, in this order: no work taken, late, disk nearly full, a failed check, an older release, a paused queue, a slot held, no name, a stale result, a warning. The rest is on its page.
 - **In line**: each waiting task says why in words, with its lever: Start now for a dated job (#1336), the task it waits for, the size it needs against the machine's slot (#1338), the newer release that queued it (#1339), a job no machine can run, and each model a pool tried with when it frees. Cancel takes one out of the line.
 - **Pause everything** stops new work on every machine, with its preview.
+- **Changes to the fleet** (`p-wf-changes`): an upgrade that is open, a machine that is being renamed or retired, and how a retirement of the last day ended, each with its page. The page draws it first, and only while there is one.
 
-**Panels.** `p-wf-filter`, `p-wf-machines`, `p-wf-line`, `p-wf-states`.
+**Panels.** `p-wf-filter`, `p-wf-machines`, `p-wf-line`, `p-wf-changes`, `p-wf-states`.
 
 **The server provides.** The host registry, slots, doctor results, labels, descriptions and versions, each machine's disk hold (#1422); each waiting job's reason and its fields (#1298, #1336, #1338, #1339).
 

@@ -427,8 +427,11 @@ def fleet_page():
          state_tile(None, "None matches", "No machine has the label gpu and the venue podman. Clear the filter to see all 3.", btn("Clear", "ghost")),
          state_tile(None, "As a viewer", "The machines, their slots and versions, and why each job waits. No button, address, disk path or name of a check; doctor&#39;s counts, and its checks for operators only.", "")]
     states = wcard("A machine in every state, and this page", f'<div class="stts">{"".join(t)}</div>', id_="p-wf-states", sub="each is drawn in place, where it holds")
-    inner = (head("Fleet", "The machines pi runs on, and what waits for one", end=btn("Add a machine", "", "plus") + btn("Upgrade", "ghost", "rerun") + btn("Pause everything", "danger", "pause", sm=False)) +
-             views(["Machines", "Jobs", "Locks", "Network", "Venues"], "Machines", "Fleet views") + filters + grid + line_ + states)
+    changes = wcard("Changes to the fleet", '<ul class="wf-next">' + "".join(f'<li>{mark(m)}<span><b>{t}</b><small>{x} <a class="link" href="#">{l}</a></small></span></li>' for m, t, x, l in [
+        ("fix", "The upgrade to 5.7.0 stands still", "1 of 3 machines done. The queues stay paused.", "Each step"), (None, "mini2 is leaving the fleet", "It finishes its jobs first.", "How far it is"),
+        ("ready", "mini4 retired", "Its worker, its queue and its name are gone from the fleet.", "Its page")]) + "</ul>", id_="p-wf-changes")
+    inner = (head("Fleet", "The machines pi runs on, and what waits for one", end=btn("Add a machine", "", "plus") + btn("Upgrade", "", "rerun") + btn("Pause everything", "danger", "pause", sm=False)) +
+             views(["Machines", "Jobs", "Locks", "Network", "Venues"], "Machines", "Fleet views") + filters + grid + line_ + changes + states)
     return wshell("Fleet", ["System", "Fleet"], inner)
 
 
@@ -806,7 +809,7 @@ README2 = {
 """,
 "WorkFleet": f"""System > Fleet: the machines with their health, slots, labels and version, and what waits in line with the one action that would start each.
 
-**Built (#1361, part of #1352).** Add a machine and Upgrade come with their own pages (WorkHostAdd, WorkUpgrade).
+**Built (#1361, part of #1352).** Add a machine and Upgrade have their own pages (WorkHostAdd, WorkUpgrade).
 
 **How a person uses it.**
 - **Which machines**: four filters, by label, venue, state and version, kept in the address, so a filtered list can be sent to someone. They filter the machines, never what waits.
@@ -814,8 +817,9 @@ README2 = {
 - **One problem, one action**: a machine names the one thing to put right first, in this order: no work taken, late, disk nearly full, a failed check, an older release, a paused queue, a slot held, no name, a stale result, a warning. The rest is on its page.
 - **In line**: each waiting task says why in words, with its lever: Start now for a dated job (#1336), the task it waits for, the size it needs against the machine's slot (#1338), the newer release that queued it (#1339), a job no machine can run, and each model a pool tried with when it frees. Cancel takes one out of the line.
 - **Pause everything** stops new work on every machine, with its preview.
+- **Changes to the fleet** (`p-wf-changes`): an upgrade that is open, a machine that is being renamed or retired, and how a retirement of the last day ended, each with its page. The page draws it first, and only while there is one.
 
-**Panels.** `p-wf-filter`, `p-wf-machines`, `p-wf-line`, `p-wf-states`.
+**Panels.** `p-wf-filter`, `p-wf-machines`, `p-wf-line`, `p-wf-changes`, `p-wf-states`.
 
 **The server provides.** The host registry, slots, doctor results, labels, descriptions and versions, each machine's disk hold (#1422); each waiting job's reason and its fields (#1298, #1336, #1338, #1339).
 

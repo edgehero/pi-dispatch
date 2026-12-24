@@ -3,7 +3,7 @@ A machine's Settings: its name, labels and room, its venues, what it keeps, its 
 **Built by #1361**, part of #1352, with #1422's disk, #1321's labels and what a sandbox that waits keeps (#1567).
 
 **How a person uses it.**
-- **Identity**: Rename, one line of description and the labels (#1321). An emptied field takes the value away. The description is for people alone.
+- **Identity**: one line of description and the labels (#1321), with a link to rename or retire the machine (WorkHostRetire). An emptied field takes the value away. The description is for people alone.
 - **Room**: jobs at once and both budgets, each beside what holds now. A change is written at once and holds once the worker restarts, so several take one restart.
 - **Venues**: which are allowed, what the machine asks of one, and Check for real.
 - **What it keeps, and for how long**: sandboxes, an idle shell, run records, and the folders of the console's own machine.
@@ -23,6 +23,6 @@ A machine's Settings: its name, labels and room, its venues, what it keeps, its 
 
 **Why it works this way.** Per-machine settings live with the machine, so a person changes build3 without a terminal on build3.
 
-**Not on the page.** Another machine's folders: no machine publishes a path. Stopping a worker for good is part of retiring it (WorkHostRetire).
+**Not on the page.** Another machine's folders: no machine publishes a path. Its rename and its retirement have a page of their own (WorkHostRetire), since both ask what is still bound to it.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.
