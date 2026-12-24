@@ -1520,6 +1520,12 @@ Release numbers come from the git tags.
 
 ### Next release
 
+#### The metrics file (#1312)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `metrics/pi-dispatch.prom` in the deployment folder | NEW, and only where a metrics timer is on or `pi-dispatch metrics --out` is run. It holds nothing that cannot be made again, so a backup leaves it out and removing it loses nothing. |
+
 #### Delivered work in the portfolio snapshot (#1318)
 
 | Stored state | What changes and how to move it |

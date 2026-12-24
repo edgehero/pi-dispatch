@@ -23416,6 +23416,34 @@ is said before a run draws it.
 - **Location**: worker/src/model-pool-checks.mjs -> readOpenRouterKey, parseOpenRouterKey, keyReadOf, poolCheckLine;
   worker/src/doctor-pool-checks.mjs -> poolKeyReadChecks.
 
+## INT-METRICS-FILE
+
+**`pi-dispatch metrics [--out <file>]` -> a Prometheus textfile collector.** The deployment's numbers in the Prometheus text
+exposition format (issue #1312), printed, or written to one file. **LANDED 2026-12-24 (#1312)**: `worker/src/metrics.mjs`
+(the numbers, pure) and `worker/src/metrics-cli.mjs` (the reads).
+
+- **Metrics**: every name starts with `pidispatch_` and is a `gauge` over a window recomputed on each run. `queue_jobs`
+  (`queue`, `state`), `hosts_online`, `host_beat_age_seconds` (`host`), `runs` (`window` `24h` or `7d`, `outcome`, `project`,
+  `flow`), `runs_by_reason` (`window`, `reason`), `queue_wait_seconds` (`window`, `quantile`), `run_seconds` (`window`,
+  `flow`, `quantile`), `parked_runs` and `waiting_hours` (`window` `7d` or `30d`), `touch_rate` (`window`, `project`; 0 to 1),
+  `settled_usd` and `notional_usd` (`window` `day`, `week` or `month`, `project`, `model`), `cap_usd` (`window`),
+  `pull_requests` (`window`, `state`), `cost_per_merged_pr_usd` (`window`, `state` `merged`) and `evidence_complete`
+  (`source` `history`, `mirror`, `touch`, `spend`, `capacity` or `outcomes`; 1 or 0). A later release may add a metric, a
+  label value or a source; it never gives one of these another meaning.
+- **The numbers are the pages'**: the settled money by `recordSpendOf` and `todaysRecord` (`DES-COST-FOLD-BY-SCAN`), the waits
+  by `computeCapacity` (`INT-CAPACITY-REPORT`), the touch metrics by `readZeroTouch`, the pull requests by `readOutcomes`
+  (`INT-RUN-OUTCOME`). A run's settled money is split over its models by its ledger rows and always adds up to its amount.
+- **Missing evidence is no number**: a window that starts before `recordsWholeFrom`, or a read with a record left out, has
+  no line, and `evidence_complete` is 0 for its source. Never a 0 that reads as none. One exception, said by `spend` 0: a
+  settled sum with a run whose cost is not known is printed, since it is what was settled.
+- **Labels**: closed words, or names of the deployment's own configuration held to their own shapes; `~` for none on record;
+  at most 32 flows, 64 projects, 16 models, 20 reasons and 64 hosts a metric, the heaviest over all its windows, the rest
+  added into `other` (OQ-052). No repository, branch, target, title or text.
+- **Writing**: by rename beside the file, `0644`, whole or not at all. A registry, a queue discovery or a queue that did not
+  answer whole is exit 1 with the old file left as it was. The command makes no folder and writes nothing to Valkey.
+- **Compatibility**: read by no part of this project. `REQ-CONSOLE-SECURITY` (c) UNCHANGED, checked: no route and no credential
+  is added.
+
 ## INT-BACKUP-MANIFEST
 
 **`pi-dispatch backup` -> the backup folder -> `pi-dispatch restore`.** The file a backup writes last,
@@ -23504,6 +23532,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-24 (#1312) | **NEW `INT-METRICS-FILE`**: `pi-dispatch metrics [--out <file>]`, its metrics, labels and bounds, the rule that missing evidence is no number, and the write by rename. `INT-CAPACITY-REPORT` and `INT-RUN-OUTCOME` UNCHANGED, checked: they are read as they are. |
 | 2026-12-22 (#1563, pi 1.11.0) | `INT-SDK-SESSION-OPTIONS` records the re-verification: options, `model`, `excludeTools` and the built-in tool names UNCHANGED, checked. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED** in one sentence: a Google AI Ultra job runs on one of the plan's models, five since `gemini-helium`. `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-RESIDENT-RUNTIME-CONTRACT` and `INT-CONTAINER-JOB-INPUTS` UNCHANGED, checked: no record field, job input or mount changes. |
 | 2026-12-12 (#1409, pi 1.10.0 review) | `INT-SDK-SESSION-OPTIONS` updates its thinking-clamp evidence to the 1.10.0 pin. Explicit trigger levels, resumed-transcript recording, exit fields and run-record shape are UNCHANGED, checked. |
 | 2026-12-12 (#1403, pi 1.10.0) | `INT-SDK-SESSION-OPTIONS` records the current-model prompt section and supported-thinking clamping. The SDK model/runtime options, eight exclusions, job inputs, capabilities and environment are UNCHANGED, checked. `INT-OVERLAY-MCP-CONFIG` and `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked: the description bound stays 250, connecting namespaces retain the same readiness and outcomes, and no record field changes. |
