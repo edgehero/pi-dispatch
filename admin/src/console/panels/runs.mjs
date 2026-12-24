@@ -533,8 +533,8 @@ export const RUNS_ASIDE_WORDS = Object.freeze({
   unread: "The question groups could not be read on this load, so which questions repeat is not known.",
   waiting: "Zero touch is waiting for actions that ran to be settled, so its counts are not shown yet.",
   notStarted: "Touch tracking has not started, so no question is counted yet. A worker turns it on when it starts.",
-  part: "Not every run of the last 7 days is counted: some of it is not covered yet, or could not be read. Each count is at least the number shown.",
-  partNone: "Not every run of the last 7 days is counted: some of it is not covered yet, or could not be read. No group is in what was.",
+  part: "Not every run and question of the last 7 days is counted, so each count is at least the number shown.",
+  partNone: "Not every run and question of the last 7 days is counted. No group was asked by the runs that are.",
 });
 const waits = (title, text) => html`<article class="stt">${ui.mark()}<div><b>${title}</b><p>${text}</p></div></article>`;
 
